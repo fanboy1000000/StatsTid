@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router'
 import { useAgreementConfigs, useAgreementConfigActions } from '../../hooks/useAgreementConfigs'
 import type { AgreementConfig, WithEtag } from '../../hooks/useAgreementConfigs'
 import { Spinner } from '../../components/ui'

@@ -7,7 +7,7 @@
 // the MOCKED server `today` — never the client clock (server-today authority).
 import { describe, it, expect, vi, beforeEach, beforeAll, afterEach, afterAll } from 'vitest'
 import { screen, fireEvent, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import type { YearOverview } from '../../hooks/useYearOverview'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { forceTestTimeZone, restoreTestTimeZone } from '../../lib/__tests__/testTimeZone'
@@ -27,8 +27,8 @@ vi.mock('../../contexts/AuthContext', () => ({
 
 // ── useNavigate spy (drill-in target assertions) ──
 const mockNavigate = vi.fn()
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual<typeof import('react-router')>('react-router')
   return { ...actual, useNavigate: () => mockNavigate }
 })
 

@@ -7,15 +7,15 @@
 //  - the three F cases fail their whole-text match, because the old tile read "Barns sygedag–saldo".
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import type { YearOverview } from '../../hooks/useYearOverview'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { employeeId: 'emp001', role: 'Employee' }, role: 'Employee', orgId: 'STY01', agreementCode: 'HK' }),
 }))
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual<typeof import('react-router')>('react-router')
   return { ...actual, useNavigate: () => vi.fn() }
 })
 const mockUseYearOverview = vi.fn()

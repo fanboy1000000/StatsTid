@@ -24,7 +24,7 @@
 // the moment they need to see it: this screen's write does NOT cancel it (only a profile DELETE
 // retires a scheduled profile change; a termination is a different aggregate).
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router'
 import { Alert, Badge, Button, Card, Dialog, FormField, Input, Spinner } from '../../../components/ui'
 import { useToast } from '../../../components/ui/Toast'
 import { useAuth } from '../../../contexts/AuthContext'

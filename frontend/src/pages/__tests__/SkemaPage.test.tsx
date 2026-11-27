@@ -37,7 +37,7 @@
 // NULL) → Diff −3,7. Diff total = −1,6. I alt total = 20,6.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, waitFor, fireEvent, within, act } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { forceTestTimeZone, restoreTestTimeZone } from '../../lib/__tests__/testTimeZone'
 // The R16/W1 source assertions read modules as text via Vite's ?raw suffix

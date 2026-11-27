@@ -12,7 +12,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import { ToastProvider } from '../../../../components/ui/Toast'
 import type { ForestMaoNode } from '../../../../hooks/useForest'
 import type { WithEtag, User } from '../../../../hooks/useAdmin'
@@ -175,7 +175,7 @@ function renderEdit(user: Partial<WithEtag<User>> = {}) {
   const forest = makeForest()
   return renderWithCalendar(
     TEST_TODAY,
-    // The drawer's edit-mode "Fratrædelse" link (react-router-dom `Link`)
+    // The drawer's edit-mode "Fratrædelse" link (react-router `Link`)
     // needs a Router ancestor.
     <MemoryRouter>
       <ToastProvider>

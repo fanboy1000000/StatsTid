@@ -39,7 +39,7 @@
 // `EmploymentHistoryEndpoints.cs`'s own note. This screen's 403 message
 // preserves that ambiguity rather than resolving it one way or the other.
 import { useCallback, useMemo, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { Alert, Badge, Button, Spinner, Table } from '../../../components/ui'
 import { useSearch } from '../../../hooks/useSearch'
 import {

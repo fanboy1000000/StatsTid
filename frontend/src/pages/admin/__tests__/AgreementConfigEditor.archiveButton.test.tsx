@@ -5,7 +5,7 @@
 // The DRAFT arm is R: a DRAFT keeps its "Arkiver" (and its dialog).
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { MemoryRouter, Routes, Route } from 'react-router'
 import { AgreementConfigEditor } from '../AgreementConfigEditor'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'
 import { CONFIG_ID, draftConfig } from './agreementConfigFixture'

@@ -6,7 +6,7 @@
 // The label goes in the merge that makes these values reach pay, so it is never false.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { MemoryRouter, Routes, Route } from 'react-router'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'
 import { AgreementConfigEditor } from '../AgreementConfigEditor'
 import { PositionOverrideManagement } from '../PositionOverrideManagement'

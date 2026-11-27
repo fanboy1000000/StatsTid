@@ -15,7 +15,7 @@
 // The override page also runs the deactivate arm (a norm-setting row): the date is asked and sent.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { MemoryRouter, Routes, Route } from 'react-router'
 import { AgreementConfigEditor } from '../AgreementConfigEditor'
 import { PositionOverrideManagement } from '../PositionOverrideManagement'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'

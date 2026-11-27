@@ -13,7 +13,7 @@
 import { describe, it, expect, vi, beforeEach, beforeAll, afterEach, afterAll } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { MemoryRouter, Routes, Route, Navigate } from 'react-router'
 import { TeamOversigt } from '../TeamOversigt'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'
 import { forceTestTimeZone, restoreTestTimeZone } from '../../../lib/__tests__/testTimeZone'

@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import { ToastProvider } from '../../../../components/ui/Toast'
 import type { ForestMaoNode } from '../../../../hooks/useForest'
 import { orgsFromForest } from '../personDrawerData'
@@ -230,7 +230,7 @@ describe('PersonDrawer — the godkender picker is Organisation-scoped', () => {
     renderWithCalendar(
       TEST_TODAY,
       // S141 / TASK-14107 — the drawer's edit-mode "Fratrædelse" link
-      // (react-router-dom `Link`) needs a Router ancestor; CREATE-mode tests
+      // (react-router `Link`) needs a Router ancestor; CREATE-mode tests
       // in this file don't render it and stay un-wrapped.
       <MemoryRouter>
         <ToastProvider>

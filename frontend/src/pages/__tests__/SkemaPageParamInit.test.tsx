@@ -11,7 +11,7 @@
 // faking the system clock: SkemaPage has nothing left to fake, since it no longer reads it.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 
 vi.mock('../../contexts/AuthContext', () => ({
