@@ -884,7 +884,7 @@ describe('SkemaPage — QUAL-241: no day panel or edit starts from state not cop
     // work-interval state was still empty (three effects copied it a render later), so a click
     // landing in that gap seeded the panel with no periods, and nothing ever refreshed them.
     //
-    // Why this hits the gap reliably in practice rather than 1 in 32 (React 18.3, jsdom): the data
+    // Why this hits the gap reliably in practice rather than 1 in 32 (React, jsdom): the data
     // arrives from a fetch promise, so its setState is a DefaultLane update, rendered and
     // committed in one Scheduler task; the passive effects (and the second render they cause) are
     // queued for a LATER Scheduler task. A MutationObserver callback is a microtask queued by the
