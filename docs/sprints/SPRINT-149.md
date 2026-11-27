@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" and "final + 2") after Step 0b READY on both lenses at cycle 5. **Wave 0 is merged and CI-W0 is green (run `45997941910`), so A0 = `719e7996`. Wave 1 is merged (`43d29385`, GATE green).** Wave 4 runs on `s149/w4`: TASK-14912 accepted, TASK-14913 in its cycle-1 fix-up. Wave 2 is next on master. |
+| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" and "final + 2") after Step 0b READY on both lenses at cycle 5. **Wave 0 is merged and CI-W0 is green (run `45997941910`), so A0 = `719e7996`. Wave 1 is merged (`43d29385`, GATE green).** Wave 4 runs on `s149/w4`: TASK-14912 and TASK-14913 accepted, TASK-14914 dispatched. Wave 2 is next on master. |
 | **Plan** | `.claude/plans/PLAN-s149.md` **FINAL (draft 3.2)**: Step 0b READY on both lenses on 2026-11-27 after five cycles (see "Plan Review (Step 0b)"). Drafts 1–3 by the `planner` (Opus 5.5), 3.1 and 3.2 by the Orchestrator. From here it changes only by ruling, each change a "final + n" row of its Revision history. **20 dispatch ids** (TASK-14900 … 14919), six of them reserved for the runtime wave's fallout (14909–14911, 14917–14919) and DROPPED if unused, plus 3 paired test passes (14903-T, 14904-T, 14905-T); eight CI runs |
 | **Theme** | Bring every dependency to current in one deliberate refresh: the NuGet and npm packages, the GitHub Actions, CI's Node, and the .NET runtime and its base images (.NET 8 → .NET 10). **Nothing may change in behaviour**: no pay figure, seeded row, API contract, persisted hash or access decision. That is proven by pins, some of them new and taken on .NET 8 before anything moves. Dependabot is then set up so this backlog does not quietly rebuild. |
 | **Owner rulings in force** | **"Lets do all the updates now"** (2026-11-26), after the Orchestrator's recommendation to split the 34 stale Dependabot pull requests into a small batch now and the .NET 10 move later. **Q1 = (a) "Updates are S149"** (2026-11-27, AskUserQuestion): S149 is the refresh alone; S150 takes over the old S149, QUAL-284 first and then stage 1. This **supersedes** the ruling of 2026-11-26, "Register High; S149 first" (recorded in ROADMAP § 1, in its Tier-2 Impact Assessment, and on the QUAL-284 register row). **Q2 = (a) ".NET 10"** (2026-11-27): .NET 11 and its framework-tied packages are recorded hold-backs. **The merged `add-claude-github-actions-1772139476170` branch was deleted** (owner-approved 2026-11-26; it was fully contained in master, 2,052 commits behind). |
@@ -48,7 +48,8 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14903 | DONE | `43d29385` | wave 1, IdentityModel 8.23.0 and JwtBearer 8.0.34 (`40bf9308`); the written check P-4, re-issued twice |
 | TASK-14903-T | DONE | `43d29385` | wave 1 paired pass (`673f42b6`, fix-ups `66716a20`, `f1a3efbd`): Smoke JsonWebTokens, the case fact, the 401 header pins, the payload shape |
 | TASK-14912 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, the frontend toolchain (`5db63311`) |
-| TASK-14913 | IN REVIEW on `s149/w4` | — (with the branch) | wave 4, the React 19 family (`35a8c8eb`); cycle-1 fix-up R-3 (the QUAL-241 pin on React 19) |
+| TASK-14913 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, the React 19 family (`466cf5b4`); QUAL-285 registered |
+| TASK-14914 | DISPATCHED | — | wave 4, react-router 8.5.3, on `s149/w4` from `466cf5b4` |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
@@ -624,3 +625,60 @@ No config file needed a change. The lockfile went from 413 to 304 entries: Vite 
 - `eslint.config.mjs:102` lists `src/hooks/useFlexBalance.ts`, which does not exist.
 - `vite.config.ts` is in no tsconfig, so a renamed `test:` option would not fail `tsc`.
 - The report's line about an esbuild postinstall warning describes the pre-change install, not the committed lockfile.
+
+### TASK-14913: the React 19 family (ux), accepted on `s149/w4`
+
+*Plain language.* React, the library the whole frontend is built on, moved from 18 to 19. With it moved its type definitions, the testing helpers, the six Radix building blocks (dialogs, menus, selects, tabs, toasts, tooltips) and the font package. Nothing the app uses was removed in React 19, so no app code changed, and all 1405 tests pass.
+
+The review found two things worth knowing:
+1. **On first visit, the loading placeholder for an on-demand page now stays at least about 300 ms.** That is React 19's deliberate anti-flicker rule, where React 18 swapped in the page as soon as its code arrived. The router move (TASK-14914) changes the same behaviour again, so the owner rules on the combined result at the end of wave 4. This touches the open performance finding F6.
+2. **One safety test stopped catching the bug it was written for.** QUAL-241's test caught a revert of its fix every time on React 18 (6 of 6), and never on React 19 (0 of 6). React 19 now finishes ordinary updates inside the same step as the commit. Two incidental triggers on Skema close the timing gap the bug needed, either one alone: a same-value state reset in the page itself, and a Radix component's mount. So the bug cannot occur today, but nothing would notice if the gap reopened. The test is kept, labelled honestly, and QUAL-285 records when to re-arm it.
+
+**Merge row**
+
+| Item | Value |
+|---|---|
+| Branch | `s149/w4`: `35a8c8eb`, then comment fix-ups `c6627455` (c1) and `466cf5b4` (c2) |
+| Gate on the branch | agent: tsc, lint, typecheck:e2e and build all 0; vitest **122 / 1405** after a clean `npm ci`, with 0 `Warning:`/`act(` lines before and after. Orchestrator at `35a8c8eb`: tsc, lint, typecheck:e2e and build all 0 (302 modules). Fix-ups are comment-only; single file `SkemaPage.test.tsx` 79/79 |
+| 5α | PASS (c1, 7 of 7) |
+| 5a reviewer | c1 APPROVED-WITH-WARNINGS → c2 CHANGES-REQUIRED (the comment's cause) → **c3 APPROVED** |
+| 5a Codex | — (not on this task's checklist) |
+| Accepted | on `s149/w4` at **`466cf5b4`**. Master merge comes with the whole branch. |
+
+**What changed**
+- `frontend/package.json` and `package-lock.json`:
+  - react and react-dom **19.3.1**;
+  - @types/react **19.3.3**, @types/react-dom **19.3.0**;
+  - @testing-library/react **16.3.3**, user-event **14.6.13**, jest-dom **7.0.1** (8 held, young);
+  - Radix dialog **1.3.1**, dropdown-menu **2.2.1**, select **2.4.1**, tabs **1.2.1**, toast **1.3.1**, tooltip **1.4.1**;
+  - @fontsource/ibm-plex-sans **5.3.0**.
+- Test comments only, in `staleResponseGuard.test.ts:3`, `:122-123` and `SkemaPage.test.tsx:887`ff. No executable line, expected value or `setup.ts` changed. The toolchain stayed locked, per TASK-14912's R-7.
+- **The census of React 19 removals:** 20 hits, none a removed API.
+
+**Rulings** (`S149-TASK-14913-5a-rulings-c1.md`: R-1 … R-5, "R-3, continued", and Cycle 2 R2-1 … R2-3)
+- **R-1:** the ~300 ms placeholder hold (`FALLBACK_THROTTLE_MS`). Recorded now; the **owner rules at W4's end** on the combined React 19 + React Router 8 behaviour (F6). TASK-14914's brief was extended to describe it.
+- **R-2: the Radix minors' small visible defaults, accepted.**
+  - A dialog's overlay closes on click release, not on press.
+  - `aria-describedby` and `aria-labelledby` are emitted only when a Description or Title exists.
+  - Tooltip's role now sits on the visible content.
+  - Toast updates run in a transition.
+- **R-3 and R2-1, R2-2: the QUAL-241 pin.**
+  - Measured: 6 of 6 red on React 18.3.1 (an A0 worktree, junctioned to the main checkout's install) and 0 of 6 on 19.3.1. A revert run over the whole file leaves 79 of 79 green.
+  - The cause is React 19's end-of-commit sync flush, which also renders Default-lane updates (`react-dom-client.development.js:1151` against React 18's `:5339-5342`), plus either trigger: `SkemaPage.tsx:518` or the Radix Presence mount. The pin is red 4 of 4 only with both triggers removed (Fable c2, by in-memory transform).
+  - **Labelled `⚠ NON-DISCRIMINATING under React 19 as this page is built today`,** with a "revisit when" list.
+  - **QUAL-285 registered (M).** QUAL-241's row points to it.
+- **R2-3: Vitest 5 caches transformed modules on disk.** Every later frontend mutation runs with `VITEST_FS_MODULE_CACHE=false`, and no probe edits `node_modules`. Fable verified that the probe's two temporary `node_modules` edits were restored exactly, sha512 against the lockfile.
+- **R-4:** vitest wall time locally went from 579 s to 747 s. Uninvestigated; compared at CI-W4.
+- **R-5:** the docs still say React 18 (`ARCHITECTURE.md:138`, `:179`, `FRONTEND.md:5`), and are fixed at close (O-6).
+
+**M1 and M2**
+- 5α: 1 cycle, PASS.
+- Fable 5.2: 3 cycles; cycle 1 had 0 blockers, 1 warning and 4 notes.
+
+**M4: the `(unproven)` NOTEs**
+- **Fable c1, the `SkemaPage.test.tsx:887` provenance:** became R-3 and was proven (the pin went quiet). Closed by the label and QUAL-285.
+- **Fable c1, the wall-time rise:** open until CI-W4.
+- **Fable c2, whether the fix has any discriminating pin:** proven none (79 of 79). Closed, QUAL-285.
+- **Fable c3, "cannot occur" on later data commits:** open. Only the first commit was measured, and QUAL-285 now says so.
+
+**M5 and M6.** No "Not built" item was overruled. No shortcuts.
