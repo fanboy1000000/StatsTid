@@ -884,20 +884,24 @@ describe('SkemaPage — QUAL-241: no day panel or edit starts from state not cop
     // work-interval state was still empty (three effects copied it a render later), so a click
     // landing in that gap seeded the panel with no periods, and nothing ever refreshed them.
     //
-    // ⚠ NON-DISCRIMINATING under React 19 and the current Radix, and labelled so deliberately. The same
-    // partial revert of QUAL-241's fix (the three-effect copy and the ref-seeded handleOpenDay, e9195bcf)
-    // failed 6 of 6 runs on React 18.3.1 ("Unable to find an element with the display value: 08:00") and
-    // fails 0 of 6 on React 19.3.1. Cause, from the installed sources: the data commit runs a Radix
-    // Presence layout effect (@radix-ui/react-presence 1.1.11, dist/index.mjs:114, `send("ANIMATION_END")`)
-    // that schedules a SyncLane update, and at the end of that commit React runs the pending sync work,
-    // which flushes the passive effects first (react-dom-client.development.js, flushSpawnedWork ->
-    // flushSyncWorkAcrossRoots_impl -> performSyncWorkOnRoot -> flushPendingEffects). The effects and the
-    // re-render therefore finish in the same task as the commit, before any microtask or user event can
-    // run, so no click can reach the gap in this tree. With that one Presence dispatch removed, the
-    // reverted page fails again (3 of 3). It is kept as a regression guard, NOT as evidence that the
-    // hydration fix works. The fix stays: it is correct on any scheduler and for any commit in which no
-    // such update is scheduled. Why the React 18.3.1 run did not take the same path was not traced; the
-    // mechanism below is what the 18.3.1 measurement showed.
+    // ⚠ NON-DISCRIMINATING under React 19 as this page is built today, and labelled so deliberately.
+    // The partial revert of QUAL-241's fix (the three-effect copy and the ref-seeded handleOpenDay,
+    // e9195bcf) fails 6 of 6 runs on React 18.3.1 ("Unable to find an element with the display value:
+    // 08:00") and 0 of 6 on React 19.3.1; the whole of this file stays green with it (79 of 79), so no
+    // other test pins the fix on React 19 either. Cause: at the end of a commit React 19 flushes pending
+    // sync work and renders Default-lane updates in that same pass (getHighestPriorityLanes takes
+    // lanes & 42, react-dom-client.development.js:1151), which first flushes the passive effects; React
+    // 18 renders SyncLane only (react-dom.development.js:5339-5342). So when ANY sync update is
+    // scheduled during the data commit, the effects and the re-render finish in the same task, before a
+    // microtask or a user event can run, and no click reaches the gap. This tree has two such triggers,
+    // and either alone suffices: the same-value `setRemovalAnnouncements(0)` in the layout effect at
+    // SkemaPage.tsx:518, and the mount dispatch of the Radix Presence behind the project manager
+    // dialog. With the mutation the test is red only with both removed (4 of 4; Fable c2 review,
+    // S149-TASK-14913-5a-reviewer-c2). The test is kept as a regression guard, NOT as evidence that the
+    // hydration fix works. The fix stays: it is correct on any scheduler, and today it is held by
+    // design reasoning, not by a test.
+    // Revisit when: SkemaPage.tsx:518 changes, the project manager dialog stops mounting with the data,
+    // or React's lane rule in the end-of-commit flush changes; then re-measure this pin.
     //
     // Why this hit the gap reliably on React 18.3 rather than 1 in 32 (jsdom): the data
     // arrives from a fetch promise, so its setState is a DefaultLane update, rendered and
