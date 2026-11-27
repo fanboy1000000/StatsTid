@@ -884,7 +884,22 @@ describe('SkemaPage — QUAL-241: no day panel or edit starts from state not cop
     // work-interval state was still empty (three effects copied it a render later), so a click
     // landing in that gap seeded the panel with no periods, and nothing ever refreshed them.
     //
-    // Why this hits the gap reliably in practice rather than 1 in 32 (React, jsdom): the data
+    // ⚠ NON-DISCRIMINATING under React 19 and the current Radix, and labelled so deliberately. The same
+    // partial revert of QUAL-241's fix (the three-effect copy and the ref-seeded handleOpenDay, e9195bcf)
+    // failed 6 of 6 runs on React 18.3.1 ("Unable to find an element with the display value: 08:00") and
+    // fails 0 of 6 on React 19.3.1. Cause, from the installed sources: the data commit runs a Radix
+    // Presence layout effect (@radix-ui/react-presence 1.1.11, dist/index.mjs:114, `send("ANIMATION_END")`)
+    // that schedules a SyncLane update, and at the end of that commit React runs the pending sync work,
+    // which flushes the passive effects first (react-dom-client.development.js, flushSpawnedWork ->
+    // flushSyncWorkAcrossRoots_impl -> performSyncWorkOnRoot -> flushPendingEffects). The effects and the
+    // re-render therefore finish in the same task as the commit, before any microtask or user event can
+    // run, so no click can reach the gap in this tree. With that one Presence dispatch removed, the
+    // reverted page fails again (3 of 3). It is kept as a regression guard, NOT as evidence that the
+    // hydration fix works. The fix stays: it is correct on any scheduler and for any commit in which no
+    // such update is scheduled. Why the React 18.3.1 run did not take the same path was not traced; the
+    // mechanism below is what the 18.3.1 measurement showed.
+    //
+    // Why this hit the gap reliably on React 18.3 rather than 1 in 32 (jsdom): the data
     // arrives from a fetch promise, so its setState is a DefaultLane update, rendered and
     // committed in one Scheduler task; the passive effects (and the second render they cause) are
     // queued for a LATER Scheduler task. A MutationObserver callback is a microtask queued by the
@@ -892,9 +907,9 @@ describe('SkemaPage — QUAL-241: no day panel or edit starts from state not cop
     // guarantee: React's scheduler works in ~5 ms slices and could in principle drain the passive
     // effects within the same slice if the render and commit were that quick. The first data commit
     // of this page (the whole grid) takes far longer than a slice, which is why the pin is
-    // dependable: it failed 6 of 6 runs against the pre-QUAL-241 page (96cd31e6) and is green on
-    // every run of the fix. The act environment is switched OFF around the wait because this is
-    // not an RTL async utility: with it on, React warns about updates outside act().
+    // dependable there: it failed 6 of 6 runs on React 18.3.1 against the pre-QUAL-241
+    // page (96cd31e6) and is green on every run of the fix. The act environment is switched OFF around
+    // the wait because this is not an RTL async utility: with it on, React warns about updates outside act().
     const globals = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
     const previousActEnv = globals.IS_REACT_ACT_ENVIRONMENT
     globals.IS_REACT_ACT_ENVIRONMENT = false
