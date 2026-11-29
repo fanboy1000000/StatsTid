@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 3") after Step 0b READY on both lenses at cycle 5. **Waves 0, 1 and 2 are merged** (A0 = `719e7996`; wave 2 complete at `73b2ff64`). **CI-W0, CI-W1 and CI-W2 are green** (runs `45997941910`, `46037401544`, `46269829410`). **Wave 3, the .NET 10 flip, is dispatched** (TASK-14908). **Wave 4 is complete on `s149/w4`** (`85ee2e51`), and CI-W4 is running. Owner ruling OR-F6: accept + follow-up. |
+| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 5") after Step 0b READY on both lenses at cycle 5. **Waves 0–3 are merged: StatsTid runs on .NET 10** (W3 merged `c70c81a8`, GATE green; A0 = `719e7996`). **CI-W0, CI-W1, CI-W2 green**; CI-W4 read (one flaky journey, fixed by TASK-14920). **Wave 4 is complete on `s149/w4`** (`c37c8cb7`); CI-W4b and CI-W3 are next. Owner ruling OR-F6: accept + follow-up. |
 | **Plan** | `.claude/plans/PLAN-s149.md` **FINAL (draft 3.2)**: Step 0b READY on both lenses on 2026-11-27 after five cycles (see "Plan Review (Step 0b)"). Drafts 1–3 by the `planner` (Opus 5.5), 3.1 and 3.2 by the Orchestrator. From here it changes only by ruling, each change a "final + n" row of its Revision history. **20 dispatch ids** (TASK-14900 … 14919), six of them reserved for the runtime wave's fallout (14909–14911, 14917–14919) and DROPPED if unused, plus 3 paired test passes (14903-T, 14904-T, 14905-T); eight CI runs |
 | **Theme** | Bring every dependency to current in one deliberate refresh: the NuGet and npm packages, the GitHub Actions, CI's Node, and the .NET runtime and its base images (.NET 8 → .NET 10). **Nothing may change in behaviour**: no pay figure, seeded row, API contract, persisted hash or access decision. That is proven by pins, some of them new and taken on .NET 8 before anything moves. Dependabot is then set up so this backlog does not quietly rebuild. |
 | **Owner rulings in force** | **"Lets do all the updates now"** (2026-11-26), after the Orchestrator's recommendation to split the 34 stale Dependabot pull requests into a small batch now and the .NET 10 move later. **Q1 = (a) "Updates are S149"** (2026-11-27, AskUserQuestion): S149 is the refresh alone; S150 takes over the old S149, QUAL-284 first and then stage 1. This **supersedes** the ruling of 2026-11-26, "Register High; S149 first" (recorded in ROADMAP § 1, in its Tier-2 Impact Assessment, and on the QUAL-284 register row). **Q2 = (a) ".NET 10"** (2026-11-27): .NET 11 and its framework-tied packages are recorded hold-backs. **The merged `add-claude-github-actions-1772139476170` branch was deleted** (owner-approved 2026-11-26; it was fully contained in master, 2,052 commits behind). |
@@ -57,25 +57,25 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14906 | DONE | `0c8db9c5` | wave 2, the test tooling (QUAL-286 registered) |
 | TASK-14907 | DONE | `73b2ff64` | wave 2, BCrypt 4.2.0 (SEC-075 registered) |
 | TASK-14915 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, Playwright 1.65.1 (`85ee2e51`); wave 4 complete on the branch |
-| TASK-14908 | RETURNED (build red) | — (with the W3 stack) | wave 3, the platform flip to .NET 10 (sweep), `0030ed36` on the W3 branch: the table's edits made; 142 CS0433 (`Program` ambiguous) in Regression |
-| TASK-14909 | RETURNED (green locally) | — (with the W3 stack) | wave-3 fallout: the ambiguous `Program` (restore every `Program`'s .NET 8 accessibility) and the two end-of-line ".NET 8" comments (R-2) |
+| TASK-14908 | DONE | `c70c81a8` | wave 3, the platform flip to .NET 10 (sweep), `0030ed36` on the W3 branch: the table's edits made; 142 CS0433 (`Program` ambiguous) in Regression |
+| TASK-14909 | DONE | `c70c81a8` | wave-3 fallout: the ambiguous `Program` (restore every `Program`'s .NET 8 accessibility) and the two end-of-line ".NET 8" comments (R-2) |
 | TASK-14920 | ACCEPTED on `s149/w4` | — (with the branch) | wave-4 fallout from CI-W4 (plan "final + 4"): the Teamoversigt month stepper made pure (`2e753bb4`, fix-up `0fcd68d2`, c2 NOTE `c37c8cb7`); RED-first, one-click included |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
 | | |
 |---|---|
-| **As of** | 2026-11-29, master `e98ce1e7` + the CI-W2 records commit |
-| **Phase** | Waves 0–2 merged; CI-W2 green. Wave 3 (the .NET 10 flip) dispatched. Wave 4 complete on `s149/w4`; CI-W4 running. |
-| **Tasks** | Waves 0–2 merged (14900–14907 and the -T passes). **Wave 3:** TASK-14908 (sweep) dispatched in an agent worktree; the fallout ids 14909–14911 and 14917–14919 wait for what its build reports. **Wave 4 on `s149/w4`:** 14912–14915 accepted (`85ee2e51`). **W5:** TASK-14916 (`dependabot.yml`, Orchestrator). |
+| **As of** | 2026-11-29, master `c70c81a8` + the W3 records commit |
+| **Phase** | Waves 0–3 merged; the W3 GATE green on .NET 10. CI-W3 dispatching; CI-W4b (PR #76) running. Then the W4 merge, then W5. |
+| **Tasks** | Waves 0–3 merged (14900–14909 and the -T passes; fallout ids 14910, 14911, 14917–14919 unused → DROPPED at close). **Wave 4 on `s149/w4`:** 14912–14915 and 14920 accepted (`c37c8cb7`). **W5:** TASK-14916 (`dependabot.yml`, Orchestrator) plus the `ci.yml` curl-comment fix (W3 R-3). |
 | **Pins** | A0 = `719e7996`. All W0 pins green at CI-W0, CI-W1 and CI-W2. |
-| **SDK** | 10.0.404 installed. The local GATE resolves 8.0.423 until W3's F-1 lands. |
-| **Pending gates** | **W3:** the sweep's report, then the fallout dispatch; 5α, Fable and Codex; the GATE on .NET 10 plus P-3 (i); L-11 on the `net10.0` BCrypt asset; the W3 security consult; CI-W3. **W4:** CI-W4's verdict, then the merge into master after CI-W4 and CI-W3 are both green. |
-| **CI** | Green: CI-W0 `45997941910`, CI-W1 `46037401544`, CI-W2 `46269829410`. Red as designed: the mutation run `46269727655`. Running: CI-W4 (PR #75, `5f572328`). |
-| **Worktrees** | The main checkout; `StatsTid-s149-w4` (`s149/w4` at `85ee2e51`); TASK-14908's agent worktree. |
+| **SDK** | 10.0.404, selected by `global.json` `10.0.100` + `latestFeature`. |
+| **Pending gates** | **CI-W3** (reading list A-1 … E-1 in `S149-W3-stack-5a-rulings-c1.md`). **CI-W4b** (CI-W4's list + TASK-14920 R-1 as amended). Then the W4 merge with the full GATE and the frontend gates; then W5; then the close-time records (O-5 ADR-045 with the `Program` rule; O-7 baseline 146). |
+| **CI** | Green: CI-W0 `45997941910`, CI-W1 `46037401544`, CI-W2 `46269829410`. Read: CI-W4 `46270971829` (seven jobs green, one flaky journey). Red as designed: the mutation run `46269727655`. Running: CI-W4b (PR #76). |
+| **Worktrees** | The main checkout; `StatsTid-s149-w4` (`s149/w4` at `c37c8cb7`); the merged W3 agent worktree (to prune). |
 | **Judgment model** | Fable 5.2 available; no stand-in artefacts. |
 | **Open rulings** | A "final + n" at W5 for the CI findings (the empty lizard report; the CA2100 baseline 115 vs 114). |
-| **Next action** | Judge CI-W4 when it lands; review TASK-14908's report and assign the fallout by error ownership. |
+| **Next action** | Push CI-W3; read CI-W4b and CI-W3 by hand (no watchers: memory). |
 
 ## Refinement record (Step 4)
 
@@ -1198,3 +1198,107 @@ The run is on draft PR #76 (`ci/s149-w4b` at `636622f0`) = `s149/w4` `c37c8cb7` 
 - the same preview step as CI-W4.
 
 **The reading list:** CI-W4's list in full, with "no retries beyond CI-W0's level" applied strictly, plus R-1 as amended.
+
+## Wave 3: the platform flip, .NET 8 → .NET 10
+
+*Plain language.* Microsoft ended support for .NET 8 on 10 November 2026. Wave 3 moved StatsTid to **.NET 10**, the current long-term-support release. The move touched:
+- the SDK version and all 16 projects;
+- the 7 Docker base images;
+- CI's .NET version;
+- three framework-tied packages;
+- the comments that named ".NET 8".
+
+It was done in two steps:
+1. **A mechanical sweep** made exactly the planned edits and stopped at the first red build.
+2. **A fix task** then dealt with the only fallout, a name clash, by putting things back exactly as they were on .NET 8.
+
+**The result:** the same tests pass in the same numbers, the API description generated on .NET 10 is **byte-identical** to the committed one, and four independent checks found no change in behaviour.
+
+### TASK-14908: the flip (sweep)
+
+- **The edits:** the table F-1 … F-9 and F-11 (`.claude/plans/s149/TASK-14908.md`): 51 files, 69 / 69 lines; commit `0030ed36`. The agent listed every site before editing.
+- **The build was red, as allowed:** **142 × CS0433**, all in Regression, all "the type 'Program' exists in both 'StatsTid.Backend.Api' and 'StatsTid.Integrations.External'". It stopped there and fixed nothing.
+- **Two sites left for a decision, correctly:** the end-of-line ".NET 8" comments in `AuditResponses.cs:5` and `RosterContracts.cs:18`, where the brief's "delete '.NET 8 '" rule had no clean match. The Orchestrator ruled them in TASK-14909 (R-2): drop the trailing " .NET 8" and the space before it.
+- **M6, by the sweep (Haiku 5.5):** it named its own model in the commit trailer, rather than the brief's dictated "Opus 5.5". That is correct, and it exposed the brief's error (TASK-14920 R-5).
+
+### TASK-14909 + fix-up c0: the ambiguous `Program` (backend-infrastructure)
+
+*Plain language.* Each web service starts from a file the compiler wraps in a class named `Program`. The tests start the Backend in memory through that class, so only the Backend's `Program` was public. ASP.NET Core 10 adds a code generator that makes **every** such `Program` public unless the project declares the class itself. So the tests suddenly saw five `Program` classes and could not tell which one they meant. The fix adds one line, `internal partial class Program { }`, to each other service. That is the generator's own tested opt-out, and it restores every `Program` to its .NET 8 visibility.
+
+- **The mechanism, sourced:**
+  - `PublicProgramSourceGenerator` in `Microsoft.AspNetCore.App.SourceGenerators.dll`, resolved from the 10.0.15 targeting pack.
+  - The generator: `dotnet/aspnetcore` **v10.0.15** `src/Framework/AspNetCoreAnalyzers/src/SourceGenerators/PublicTopLevelProgramGenerator.cs:26-38`. It fires only for a compiler-synthesized `Program` with a single declaration (`:35`).
+  - The opt-out is pinned by the generator's own test, `PublicTopLevelProgramGeneratorTests.cs:78-94` (`internal partial class Program { }` → no output).
+  - No MSBuild-property opt-out exists in SDK 10.0.404 or the targeting pack.
+- **The census:** metadata of every compiled assembly, .NET 8 against .NET 10 (`progvis` reader, scratchpad).
+  - Every web project except the Backend went from internal to public: mock-external, mock-payroll, External, Payroll, Orchestrator and RuleEngine.Api.
+  - So did **`tools/ProjectionBackfill`**, which gets the generator through Infrastructure's FrameworkReference.
+  - Backend.Api stayed public (explicit, `Program.cs:660`). The DemoSeed tool stayed internal.
+  - **Why the compiler named only External:** CS0433 has two assembly slots, and Roslyn orders the candidates ordinally by name (`Binder_Symbols.cs:2038`, `:1962-1983`). Backend.Api and External come first.
+- **The fix:**
+  - `d6aa735c`: the declaration plus a comment in the six web `Program.cs` files, and R-2's two comment lines.
+  - Fix-up `2439ef86`: ProjectionBackfill (authorization widened, R-1), and the Backend's four comment lines `Program.cs:656-659`, which were no longer true on .NET 10 (R-2). Line 660 is byte-identical.
+  - **No test-side change.**
+- **After the fix,** the metadata shows every `Program` at its .NET 8 accessibility.
+
+### The W3 reviews
+
+| Check | Result |
+|---|---|
+| 5α (union) | **PASS** (`S149-W3-stack-5alpha-c1.md`) |
+| W3 security consult (P-4 re-read) | **UNCHANGED** (`S149-W3-security-consult.md`) |
+| 5a internal (Fable 5.2) | **APPROVED-WITH-WARNINGS** (c1) |
+| 5a Codex | **APPROVED** (c1). It reran the build and the local suites itself, with identical numbers. |
+| Rulings | `S149-W3-stack-5a-rulings-c1.md` |
+| Merged | **`c70c81a8`** |
+
+**The security consult, in short:**
+- **The login code that decides who gets in is unchanged.** `JwtBearerHandler.cs` is the same blob at 8.0.34 and 10.0.15 (`c880cb55…`, 16515 bytes, SHA-256 `6af7762d…`).
+- **What did change:**
+  - `JwtBearerOptions.cs` differs only by `Events = new JwtBearerEvents();`, a no-op default.
+  - `JwtBearerConfigureOptions.cs` changes config binding only. StatsTid has no `Authentication:Schemes` section.
+- **The libraries:** IdentityModel stays **8.23.0** in all three projects. JwtBearer 10.0.15's nuspec floors it at 8.19.2.
+- **The pins:** all seven P-4 verdicts are unchanged. L-9b's deciding check is IdentityModel's `CryptoProviderFactory.cs:555-598`, also unchanged.
+- **ASP.NET Core 9 and 10's documented breaking changes:** none touches StatsTid's access control. There is no cookie scheme, no forwarded headers, and no reflection over `Program`.
+
+**Rulings**
+- **R-1 (Fable WARNING) → plan "final + 5":** ADR-045 (O-5) must state the `Program` rule. Eight comments cite it, and the plan's description of ADR-045 did not include it.
+- **R-2: CS1998 is gone from the .NET 10 compiler.**
+  - The cause, confirmed by both lenses: SDK 8.0.423's compiler has `WRN_AsyncLacksAwaits` and 10.0.404's does not. The check moved to IDE0390 and IDE0391, which report only when enabled, and StatsTid does not enable them.
+  - The consequence: an `async` method without `await` no longer fails the build.
+  - O-7 records the baseline as **146**, and a ROADMAP line records the option.
+- **R-3: the stale `ci.yml` comments.** Both lenses found that the "the runtime image lacks curl" comments (`ci.yml:231-237`, `:347-350`) were already false: every Dockerfile installs curl. They are fixed at W5, after CI-W3 shows what `docker compose ps` reports.
+- **R-4 to R-6: the evidence CI-W3 must show.**
+  - The image change: Debian 12 → Ubuntu 24.04, ICU 72 → 74, still root on port 8080, tzdata present.
+  - Possible transitive vulnerability advisories.
+  - The Linux Docker-backed facts.
+  - Two inspected changes with no demonstrated case are recorded as residual: .NET 10's default `HttpClient` handler, and `BackgroundService.ExecuteAsync` scheduling.
+
+**M1 and M2**
+- 5α: 1 cycle, PASS.
+- Fable 5.2: 1 cycle, 0 blockers / 1 warning / 7 notes.
+- Codex: 1 cycle, 0 / 0 / 3, APPROVED.
+- Security consult: 0 / 0 / 3.
+
+**M4: the `(unproven)` NOTEs**
+- Fable: timezone and ICU data in the image; container health, which CI never shows; transitive vulnerability audits.
+- Codex: Linux behaviour and P-3 were pending. P-3 is now settled by the GATE below.
+- All open items are read on CI-W3.
+
+**M5 and M6**
+- No "Not built" item was overruled. No shortcuts.
+- One build was stopped for low memory, overlapping a frontend run. It was not a failure, and it was rerun alone.
+
+### W3 GATE: master `c70c81a8`, on .NET 10
+
+- **The toolchain:** `dotnet --version` **10.0.404** (`global.json` `10.0.100`, `latestFeature`).
+- **The build** (`--no-incremental`): **0 errors / 146 warnings**: CA2100 114, xUnit2031 21, xUnit1031 4, xUnit2029 2, xUnit2013 2, xUnit2030 1, CS0618 1, CS0108 1. That is the .NET 8 table minus CS1998 ×4. There is no NU or NETSDK line.
+- **The suites:** Unit **1864**, DemoSeed **180**, Regression `Category!=Docker` **179**. Every run line reads `(net10.0)`.
+- **L-11 on the `net10.0` asset:** BCrypt.Net-Next 4.2.0 resolves `lib/net10.0/BCrypt-Net-Next.dll` (`project.assets.json`). `L11_SeededHash_VerifiesSeedPassword_AndRejectsWrongOne` and `L11_HashPassword_ThenVerify_RoundTrips` both pass.
+- **P-3 (i) on .NET 10:** `[ok] equal after the allow-list (116 paths, 227 schemas)`, exit 0. The generated document is **byte-identical** to the committed `docs/api/openapi.json`.
+- **The verifying grep** prints nothing.
+- **FROZEN-CHECK:**
+  - line 1 prints nothing;
+  - line 2 prints nothing;
+  - line 3 prints one line, the `Import` at `:21`.
+- **CI-W3 is next,** with the reading list from the rulings, items A-1 … E-1.
