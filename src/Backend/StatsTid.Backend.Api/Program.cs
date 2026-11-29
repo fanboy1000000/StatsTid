@@ -84,8 +84,15 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
     options.SwaggerDoc("v1", new OpenApiInfo { Title = "StatsTid Backend API", Version = "v1" });
-    // Non-nullable record members → required + nullable:false; `string?`/`T?` → nullable:true, not
-    // required. The spec≡runtime gate's nullable-required fidelity check rides this.
+    // Nullability from the C# nullable annotations: a nullable scalar member (`string?`, `int?`) gets
+    // nullable: true, a non-nullable reference member does not, and a nullable complex member stays a
+    // bare $ref, which ResponseStrictTypesFilter wraps (Swashbuckle's
+    // JsonSerializerDataContractResolver.IsNullable, applied per property in
+    // SchemaGenerator.GenerateSchemaForMember). It marks NO member required: that is
+    // NonNullableReferenceTypesAsRequired, not set here (SchemaGenerator.CreateObjectSchema).
+    // `required` in the document comes from ResponseStrictTypesFilter on response schemas, and on
+    // request schemas only from C# `required` (or [Required]/[JsonRequired]) members. The
+    // spec≡runtime gate's nullability check rides this.
     options.SupportNonNullableReferenceTypes();
     // Full-name schema ids — unique across the ~90-endpoint surface (private nested request DTOs in
     // different files share simple names; a collision would crash GetSwagger).
