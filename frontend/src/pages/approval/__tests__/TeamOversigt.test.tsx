@@ -984,8 +984,10 @@ describe('TeamOversigt — server-today authority (S143 / TASK-14304)', () => {
 // S149 / TASK-14920 — kind R (a regression pin: the stepper moves one month per click, also under
 // <React.StrictMode>, which main.tsx wraps the app in and which calls every state updater twice in
 // development). An updater that calls another setter is impure: the double call stepped the year
-// twice at a year boundary. Two clicks inside ONE act leave the second update pending, so React
-// runs the updater during render, where StrictMode doubles it.
+// twice at a year boundary. Proven on the pre-fix stepper (React 19, jsdom): ONE click across
+// December or January double-steps under StrictMode (Januar 2028 instead of 2027), which is the
+// user's and the e2e journey's path. The two-click pins (both clicks in one act) are a second
+// trigger of the same defect.
 describe('TeamOversigt — month stepper is pure under StrictMode (S149 / TASK-14920)', () => {
   function renderStrict(today: string) {
     return renderWithCalendar(
@@ -998,6 +1000,20 @@ describe('TeamOversigt — month stepper is pure under StrictMode (S149 / TASK-1
     )
   }
 
+  // Ends each test on the final month's request, so its state update lands inside act.
+  const awaitMonthFetch = (year: number, month: number) =>
+    waitFor(() =>
+      expect(
+        mockFetch.mock.calls.some(
+          (c: unknown[]) =>
+            typeof c[0] === 'string' &&
+            c[0].includes('/api/approval/team-overview') &&
+            c[0].includes(`year=${year}`) &&
+            c[0].includes(`month=${month}`),
+        ),
+      ).toBe(true),
+    )
+
   it('steps Næste across December into the next year exactly one year', async () => {
     mockOverview()
     renderStrict('2026-11-15')
@@ -1008,6 +1024,31 @@ describe('TeamOversigt — month stepper is pure under StrictMode (S149 / TASK-1
     act(() => { fireEvent.click(next); fireEvent.click(next) })
 
     expect(screen.getByTestId('month-label')).toHaveTextContent('Januar 2027')
+    await awaitMonthFetch(2027, 1)
+  })
+
+  it('steps one Næste click across December into the next year exactly one year', async () => {
+    mockOverview()
+    renderStrict('2026-12-15')
+    await waitFor(() => expect(screen.getByText('Anna Berg')).toBeInTheDocument())
+    expect(screen.getByTestId('month-label')).toHaveTextContent('December 2026')
+
+    fireEvent.click(screen.getByRole('button', { name: /Næste/ }))
+
+    expect(screen.getByTestId('month-label')).toHaveTextContent('Januar 2027')
+    await awaitMonthFetch(2027, 1)
+  })
+
+  it('steps one Forrige click across January into the previous year exactly one year', async () => {
+    mockOverview()
+    renderStrict('2026-01-15')
+    await waitFor(() => expect(screen.getByText('Anna Berg')).toBeInTheDocument())
+    expect(screen.getByTestId('month-label')).toHaveTextContent('Januar 2026')
+
+    fireEvent.click(screen.getByRole('button', { name: /Forrige/ }))
+
+    expect(screen.getByTestId('month-label')).toHaveTextContent('December 2025')
+    await awaitMonthFetch(2025, 12)
   })
 
   it('steps Forrige across January into the previous year exactly one year', async () => {
@@ -1020,5 +1061,6 @@ describe('TeamOversigt — month stepper is pure under StrictMode (S149 / TASK-1
     act(() => { fireEvent.click(prev); fireEvent.click(prev) })
 
     expect(screen.getByTestId('month-label')).toHaveTextContent('December 2025')
+    await awaitMonthFetch(2025, 12)
   })
 })
