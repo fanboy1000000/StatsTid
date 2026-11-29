@@ -56,7 +56,7 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14905-T | DONE | `717c0786` | wave 2 paired pass: the filter tests translated, mutations for every absent shape |
 | TASK-14906 | DONE | `0c8db9c5` | wave 2, the test tooling (QUAL-286 registered) |
 | TASK-14907 | DONE | `73b2ff64` | wave 2, BCrypt 4.2.0 (SEC-075 registered) |
-| TASK-14915 | DISPATCHED | — | wave 4, Playwright 1.65.1, on `s149/w4` from `f8dbd39e` |
+| TASK-14915 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, Playwright 1.65.1 (`85ee2e51`); wave 4 complete on the branch |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
@@ -984,3 +984,54 @@ The only change is packaging: the library's DLL file was renamed, and nothing in
   - BCrypt 4.2.0;
   - **the runtime still .NET 8.**
 - **CI-W2 is next,** with the companion mutation run `ci/s149-w2-mut` (TASK-14904 ruling R-2).
+
+### TASK-14915: the browser-test runner @playwright/test 1.61.0 → 1.65.1 (ux), accepted on `s149/w4`
+
+*Plain language.* The real-browser journeys (login, Skema, approvals, organisation, the on-demand pages) run on Playwright. It moved to 1.65.1. All four releases' notes were read and checked against StatsTid's specs and app code, and **nothing needed changing.** One stale comment ("`vite preview` has no proxy") was made true.
+
+That rewrite first described CI-W4's preview run as already done. A comment cannot report a run that has not happened, so both review lenses sent it back, and it now states only the capability.
+
+**Merge row**
+
+| Item | Value |
+|---|---|
+| Branch | `s149/w4`: `dba41043`, then the comment fix-up `85ee2e51` |
+| Gate on the branch | tsc, lint, typecheck:e2e and build all 0 (376 modules); vitest **122 / 1405** after a clean `npm ci`, with the cache off. The fix-up is comment-only (tsc, lint and typecheck:e2e 0) |
+| 5α | c1 **FAIL** (check 3: the comment's past-tense CI claim); the fix verified by the Orchestrator against the ruled wording |
+| 5a reviewer | APPROVED-WITH-WARNINGS (c1); the warning (the same comment) closed by `85ee2e51` |
+| Accepted | on `s149/w4` at **`85ee2e51`**. **Wave 4 is complete on the branch.** |
+
+**Rulings** (`S149-TASK-14915-5a-rulings-c1.md`)
+- **R-1:** the comment states the capability, not the event.
+- **R-2: the build's 376 modules come from TASK-14914, not this task.** react-router 8 ships as many small ESM files where 6.x shipped three bundles. Fable's bundle check found one copy each of `react`, `react-dom` and `react-router`, and nothing dev-only or server-only (main chunk 406 kB).
+- **R-3:** the `screen` (1.64) and aria-name (1.65) rows were re-checked against `frontend/src`: no effect.
+- **R-4: CI-W4's preview pass must prove its target.** The evidence step fails unless port 3001 serves the **built** `index.html` (`/assets/index-…`, not `/src/main.tsx`), and unless every `pw:api` navigation goes to `:3001`.
+
+**M1 and M2**
+- 5α: 1 cycle, FAIL, then fixed.
+- Fable 5.2: 1 cycle; 0 blockers / 1 warning / 4 notes.
+
+**M5 and M6.** No "Not built" item was overruled. No shortcuts.
+
+### Wave 2's mutation run: the S106 counter cannot pass on zero
+
+- **The run:** `46269727655`, on draft PR #73 (`ci/s149-w2-mut`, closed unmerged). It mutated `server.port` → `db.connection_string` in the counter and ran only `S106SeedScalePerfTests`.
+- **The result:** `build-and-test` **red, as designed**, with 4 of the 9 tests red:
+  - FOREST, SEARCH and ROSTER failed on the new `count > 0` ("The command counter saw no commands…");
+  - TILE-COUNT failed on its pre-existing, zero-sensitive `Assert.Equal(1, 0)`.
+- **AC-N3's non-vacuity is proven.** TASK-14904 R-2 is closed.
+
+### CI-W4: dispatched
+
+The run is on draft PR #75 (`ci/s149-w4`, `5f572328` = `s149/w4` `85ee2e51` + one EVIDENCE-ONLY `ci.yml` step that runs the e2e journeys again against `vite preview :3001`).
+
+**The reading list** (TASK-14912 R-2 and the CI-W4 list, TASK-14914, TASK-14915 R-4):
+- **`npm ci`:** no `EBADENGINE`.
+- **Build:** "376 modules transformed".
+- **Vitest:** 122 / 1405, with nothing skipped.
+- **Install:** Chromium 159.0.8154.6.
+- **e2e, dev-server pass:** 7 journeys green.
+- **e2e, preview pass:** built `index.html` confirmed, every navigation to `:3001`, 7 green, and the lazy-routes summary at `failures: 0 | chunk errors: 0`.
+- **Logs:** no `ECONNREFUSED`, no "External navigation is not allowed", and no retries beyond CI-W0's level.
+- **`login.spec.ts`:** reaches `/tid/registrering` (TASK-14914's open login → shell item).
+- **Backend suites:** equal to CI-W0's (A0's backend).
