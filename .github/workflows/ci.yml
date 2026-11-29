@@ -369,6 +369,21 @@ jobs:
         run: npm run e2e
         working-directory: frontend
 
+      - name: "EVIDENCE ONLY (S149 CI-W4, TASK-14912 R-2; never merge): E2E against the built bundle (vite preview :3001)"
+        working-directory: frontend
+        run: |
+          npm run build
+          npx vite preview --port 3001 --strictPort > ../preview.log 2>&1 &
+          timeout 60 bash -c "until curl -sf http://localhost:3001/ > /dev/null; do sleep 1; done"
+          curl -sf http://localhost:3001/ > ../preview-index.html
+          grep -q '/assets/index-' ../preview-index.html || { echo "::error::port 3001 did not serve the BUILT index.html"; cat ../preview-index.html; exit 1; }
+          if grep -q '/src/main.tsx' ../preview-index.html; then echo "::error::port 3001 served the dev index.html"; exit 1; fi
+          echo "Preview serves the built bundle:"; grep -o '/assets/index-[^"]*' ../preview-index.html
+          DEBUG=pw:api E2E_BASE_URL=http://localhost:3001 npx playwright test 2> ../pw-api.log
+          echo "pw:api navigations to :3001: $(grep -c 'navigating to \"http://localhost:3001/' ../pw-api.log)"
+          echo "pw:api navigations to :3000: $(grep -c 'navigating to \"http://localhost:3000/' ../pw-api.log || true)"
+          grep -q 'navigating to "http://localhost:3001/' ../pw-api.log || { echo "::error::the preview pass never navigated to :3001"; exit 1; }
+          if grep -q 'navigating to "http://localhost:3000/' ../pw-api.log; then echo "::error::the preview pass navigated to the dev server :3000"; exit 1; fi
       - name: Capture container logs on failure
         if: failure()
         working-directory: docker
