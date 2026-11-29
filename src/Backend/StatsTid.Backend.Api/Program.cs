@@ -653,8 +653,8 @@ ApiEndpoints.MapAll(app, useDbAuth);
 
 app.Run();
 
-// Marker for Microsoft.AspNetCore.Mvc.Testing's WebApplicationFactory<TEntryPoint>
-// to anchor on the top-level-statements compilation unit. Required because top-level
-// statements emit an internal Program class by default, which the test assembly cannot
-// reference. This is the documented industry-standard pattern (Microsoft docs).
+// Anchors WebApplicationFactory<Program> in the tests on this app. ASP.NET Core's
+// PublicProgramSourceGenerator would also make this Program public, but it skips a project that
+// declares Program itself, so this line keeps the test anchor independent of the generator. The other
+// apps declare `internal partial class Program`, so `Program` in the tests means this one (ADR-045).
 public partial class Program { }
