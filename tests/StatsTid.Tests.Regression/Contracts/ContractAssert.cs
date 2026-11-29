@@ -19,7 +19,7 @@ namespace StatsTid.Tests.Regression.Contracts;
 ///
 /// <para>The camelCase keys are asserted LITERALLY (<c>"enhedId"</c> etc.) — this is the load-bearing
 /// guard catching any future global <c>AddJsonOptions</c>/serializer-policy regression RED (the
-/// .NET 8 minimal-API <c>JsonSerializerDefaults.Web</c> default camelCases the PascalCase records).</para>
+/// minimal-API <c>JsonSerializerDefaults.Web</c> default camelCases the PascalCase records).</para>
 /// </summary>
 public static class ContractAssert
 {

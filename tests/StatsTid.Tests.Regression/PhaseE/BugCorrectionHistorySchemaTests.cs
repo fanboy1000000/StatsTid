@@ -65,7 +65,7 @@ public class BugCorrectionHistorySchemaTests
         IReadOnlyDictionary<string, string> Fields);
 
     /// <summary>
-    /// Locates the agreement source register on disk. Tries the standard bin/Debug/net8.0
+    /// Locates the agreement source register on disk. Tries the standard bin/Debug/net10.0
     /// relative path (5 levels up); falls back to the STATSTID_REPO_ROOT environment variable.
     /// </summary>
     private static string LocateSourceRegister()
@@ -79,8 +79,8 @@ public class BugCorrectionHistorySchemaTests
                 return envCandidate;
         }
 
-        // bin/Debug/net8.0 -> repo root: 5 levels up
-        // C:\StatsTid\tests\StatsTid.Tests.Regression\bin\Debug\net8.0  -> C:\StatsTid
+        // bin/Debug/net10.0 -> repo root: 5 levels up
+        // C:\StatsTid\tests\StatsTid.Tests.Regression\bin\Debug\net10.0  -> C:\StatsTid
         var baseCandidate = Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory,
             "..", "..", "..", "..", "..",

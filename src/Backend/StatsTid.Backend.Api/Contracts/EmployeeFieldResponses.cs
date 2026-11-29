@@ -3,7 +3,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // S115 / TASK-11501 (Fork B retrofit Pass 2, PAT-010/PAT-012) — named response records for the
 // HR employee field-endpoints (EntitlementEligibilityEndpoints + EmploymentDateEndpoints). Each
 // record is an EXACT shape-copy of the anonymous object its handler previously returned: same
-// member NAMES, same ORDER, same nullability — serialized camelCase via the .NET 8 minimal-API
+// member NAMES, same ORDER, same nullability — serialized camelCase via the minimal-API
 // JsonSerializerDefaults.Web default, NO [JsonPropertyName]. BYTE-IDENTICAL wire JSON.
 //
 // The GET .../entitlement-eligibility/{entitlementType} read is DELIBERATELY NOT typed here —

@@ -3,7 +3,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // S115 / TASK-11501 (Fork B retrofit Pass 2, PAT-010/PAT-012) — named response records for the
 // reporting-lines admin family (ReportingLineEndpoints + the period-status read in AdminEndpoints).
 // Each record is an EXACT shape-copy of the anonymous object its handler previously returned: same
-// member NAMES, same ORDER, same nullability — serialized camelCase via the .NET 8 minimal-API
+// member NAMES, same ORDER, same nullability — serialized camelCase via the minimal-API
 // JsonSerializerDefaults.Web default, NO [JsonPropertyName]. BYTE-IDENTICAL wire JSON.
 
 /// <summary>The shared reporting-line body (the <c>MapLineResponse</c> shape) — serialized by BOTH

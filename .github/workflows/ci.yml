@@ -99,7 +99,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Restore dependencies
         run: dotnet restore StatsTid.sln
@@ -224,12 +224,12 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Bring up docker compose stack
         working-directory: docker
         # NOTE: --wait OMITTED intentionally. Container healthchecks at docker-compose.yml:43-162
-        # all invoke `curl` inside containers built from mcr.microsoft.com/dotnet/aspnet:8.0,
+        # all invoke `curl` inside containers built from the aspnet runtime image,
         # which does NOT ship curl. Compose healthchecks therefore report unhealthy permanently
         # even though the apps respond fine from the host. --wait would block until per-service
         # start_period + (interval × retries) budget expires, then fail. The host-side loop below
@@ -345,7 +345,7 @@ jobs:
       - name: Bring up docker compose stack
         working-directory: docker
         # --wait OMITTED intentionally — same rationale as the smoke-tests job:
-        # container healthchecks invoke `curl` inside aspnet:8.0 images that don't
+        # container healthchecks invoke `curl` inside aspnet runtime images that don't
         # ship curl, so compose healthchecks report unhealthy permanently even though
         # the apps respond fine from the host. The host-side loop below is the wait gate.
         run: docker compose up -d --build

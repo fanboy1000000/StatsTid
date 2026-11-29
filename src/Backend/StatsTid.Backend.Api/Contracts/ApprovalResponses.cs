@@ -5,7 +5,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // S116 / TASK-11600 (Fork B retrofit Pass 3, PAT-010/PAT-012) — named response records for the
 // approval family (ApprovalEndpoints). Each record is an EXACT shape-copy of the anonymous object
 // its handler previously returned: same member NAMES, same ORDER, same nullability — serialized
-// camelCase via the .NET 8 minimal-API JsonSerializerDefaults.Web default, NO [JsonPropertyName].
+// camelCase via the minimal-API JsonSerializerDefaults.Web default, NO [JsonPropertyName].
 // BYTE-IDENTICAL wire JSON.
 //
 // Enum authorities (OQ-3, owner-ruled S116): period status = the approval_periods status CHECK

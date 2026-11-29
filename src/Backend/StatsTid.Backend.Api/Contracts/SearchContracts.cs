@@ -21,7 +21,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // person's home-unit chain stay WITHIN that one accessible Organisation (units belong to exactly one
 // org), so the path build leaks nothing.
 //
-// BYTE-IDENTICAL wire JSON: plain PascalCase records serialized via the .NET 8 minimal-API
+// BYTE-IDENTICAL wire JSON: plain PascalCase records serialized via the minimal-API
 // JsonSerializerDefaults.Web camelCase default — NO [JsonPropertyName]. A dropped/renamed field is a
 // one-line diff a reviewer sees + is caught RED by the registered contract test
 // (SearchEndpointContractTests), closing the recurring "fetchEnheder" false-green bug class (S97 →

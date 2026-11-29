@@ -12,7 +12,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // S112 / TASK-11201 (Fork B retrofit, PAT-010/PAT-012) — named response records for the user +
 // role admin endpoints (AdminEndpoints). Each record is an EXACT shape-copy of the anonymous
 // object its handler previously returned: same member NAMES, same ORDER, same nullability —
-// serialized camelCase via the .NET 8 minimal-API JsonSerializerDefaults.Web default, NO
+// serialized camelCase via the minimal-API JsonSerializerDefaults.Web default, NO
 // [JsonPropertyName]. BYTE-IDENTICAL wire JSON (a dropped/renamed field is now a one-line diff
 // a reviewer sees; the spec gains a real schema via .Produces<T>).
 

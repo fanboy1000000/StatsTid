@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
@@ -11,8 +11,8 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="10.1.1" />
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.*" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.3" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageReference Include="Npgsql" Version="10.0.4" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
@@ -58,7 +58,7 @@
   <ItemGroup>
     <!-- S27 / TASK-2701 / Reviewer W1: copy canonical init.sql alongside the test bin
          output so StatsTidWebApplicationFactory.LocateInitSql() finds it on iteration 0
-         in CI environments where bin/Debug/net8.0/ is detached from the source tree. -->
+         in CI environments where bin/Debug/net10.0/ is detached from the source tree. -->
     <Content Include="..\..\docker\postgres\init.sql"
              Link="docker\postgres\init.sql"
              CopyToOutputDirectory="PreserveNewest" />

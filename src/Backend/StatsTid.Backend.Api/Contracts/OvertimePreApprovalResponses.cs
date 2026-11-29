@@ -5,7 +5,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // S116 / TASK-11600 + TASK-11601 (Fork B retrofit Pass 3, PAT-010/PAT-012) — named response
 // records for the overtime pre-approval family (OvertimeEndpoints). Each retrofit record is an
 // EXACT shape-copy of the anonymous object its handler previously returned: same member NAMES,
-// same ORDER, same nullability — serialized camelCase via the .NET 8 minimal-API
+// same ORDER, same nullability — serialized camelCase via the minimal-API
 // JsonSerializerDefaults.Web default, NO [JsonPropertyName]. BYTE-IDENTICAL wire JSON.
 //
 // THE SIBLINGS STAY SEPARATE RECORDS (S116 Entropy-Scan pin): approve (4f, +approvedBy) vs reject

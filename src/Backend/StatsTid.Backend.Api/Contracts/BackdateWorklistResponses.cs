@@ -3,7 +3,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // S138 / TASK-13803 (ADR-040 D8, Increment 3 — PAT-012 typed contracts) — the HR backdate
 // diagnostic worklist wire shapes. HR-ONLY surface (HROrAbove + the LocalHR per-scope floor):
 // nothing here reaches an Employee-facing DTO, so the correction's effectiveFrom may be carried.
-// Serialized camelCase via the .NET 8 minimal-API JsonSerializerDefaults.Web default.
+// Serialized camelCase via the minimal-API JsonSerializerDefaults.Web default.
 
 /// <summary>
 /// One correction that touched a worklist row, with the baseline it captured at its own append

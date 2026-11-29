@@ -1,7 +1,7 @@
 namespace StatsTid.Backend.Api.Contracts;
 
 // S141 / TASK-14113 (refinement C2, PAT-012 typed contracts) — the employment-history wire shapes.
-// Serialized camelCase via the .NET 8 minimal-API JsonSerializerDefaults.Web default.
+// Serialized camelCase via the minimal-API JsonSerializerDefaults.Web default.
 //
 // WHY THESE EXIST AS NAMED RECORDS RATHER THAN AN ANONYMOUS BODY. The CI convention gate
 // (tools/check_openapi_convention.py) HARD-FAILS any NEW operation whose success response has no
