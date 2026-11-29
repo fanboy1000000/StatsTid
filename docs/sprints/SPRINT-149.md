@@ -55,7 +55,7 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14905 | DONE | `717c0786` | wave 2, Swashbuckle 10.3.1; REGEN `2de18023` |
 | TASK-14905-T | DONE | `717c0786` | wave 2 paired pass: the filter tests translated, mutations for every absent shape |
 | TASK-14906 | DONE | `0c8db9c5` | wave 2, the test tooling (QUAL-286 registered) |
-| TASK-14907 | DISPATCHED | — | wave 2, BCrypt 4.2.0 |
+| TASK-14907 | DONE | `73b2ff64` | wave 2, BCrypt 4.2.0 (SEC-075 registered) |
 | TASK-14915 | DISPATCHED | — | wave 4, Playwright 1.65.1, on `s149/w4` from `f8dbd39e` |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
@@ -928,3 +928,59 @@ Coverage percentages will shift for tool reasons (coverlet 10.1 counts records a
 - build: 0 errors / 150 warnings (126 + 24 analyzers); CA2100 114;
 - Unit 1864, DemoSeed 180, Regression `Category!=Docker` 179;
 - FROZEN-CHECK clean, with line 3 now at `:21` (the pins above it were removed; the import line itself is byte-identical).
+
+### TASK-14907: the password-hashing library BCrypt.Net-Next 4.1.0 → 4.2.0 (backend-infrastructure)
+
+*Plain language.* Login passwords are stored as BCrypt hashes. The library moved from 4.1.0 to 4.2.0, and **nothing about hashing changed:**
+- the compiled hashing code is identical, method by method;
+- new hashes still use cost 11 and the `$2a$` format;
+- every existing hash still verifies.
+
+The only change is packaging: the library's DLL file was renamed, and nothing in StatsTid refers to it by name. The frozen login pin L-11 passed unedited.
+
+**Merge row**
+
+| Item | Value |
+|---|---|
+| Branch | `worktree-agent-a241df7a08aaf460f`: `c08d2e05` (one line) |
+| Build | 0 errors / 150 warnings (126 + QUAL-286's 24); CA2100 114 |
+| 5α | PASS (c1) |
+| 5a reviewer | APPROVED (c1) |
+| 5a Codex | APPROVED (c1) |
+| Merged | **`73b2ff64`** |
+
+**The evidence** (ruling R-1, `S149-TASK-14907-5a-rulings-c1.md`):
+- Fable compared the **compiled code (IL) of every method** in the 4.1.0 and 4.2.0 DLLs, for both the `netstandard2.1` asset that .NET 8 loads and the `net10.0` asset that wave 3 will load: **74 members, 0 differences.** The constants are `DefaultRounds = 11` and `DefaultHashVersion = 'a'`.
+- This is the proof of "no behaviour change". The package was packed from a working tree, not its tag, so a source comparison at the tags alone would not be.
+- Codex confirmed independently that all seven compiled source files have identical git blobs across the tags.
+- The renamed assembly has the same strong-name key and references. Nothing loads it by name, and the deps files list only the new file.
+
+**Rulings and records**
+- **R-3:** L-11 pins the cost (11) but allows `$2[aby]$`. The letter is proven unchanged by the binary constant; a letter pin is a later decision, because L-11 is frozen.
+- **R-4:** **SEC-075 is registered (Low): user creation accepts any password, even an empty one,** with no minimum length and no 72-byte bound (`AdminEndpoints.cs:914`). It is pre-existing, revisited with SEC-020 (local login against SSO), and not fixed in S149.
+- **Fable N2 (correction):** the report's "only the `HAS_SPAN` path could differ" is wrong. `HAS_SPAN` is set for both assets; the differing define is `NET2_1`. L-11 runs against the `net10.0` asset at W3.
+
+**M1 and M2**
+- 5α: 1 cycle.
+- Codex: 1 cycle; 0 blockers / 0 warnings / 3 notes.
+- Fable 5.2: 1 cycle; 0 blockers / 0 warnings / 5 notes.
+
+**M4.** No `(unproven)` NOTE. **M5 and M6.** No "Not built" item was overruled. No shortcuts.
+
+### Wave 2 GATE: master `73b2ff64`, after all five merges
+
+- Build `--no-incremental`: 0 errors and **150 warnings**: 126, plus 24 xunit.analyzers warnings, QUAL-286. CA2100 is 114. No NU16xx or NU19xx line.
+- Unit **1864**, DemoSeed **180**, Regression `Category!=Docker` **179**.
+- FROZEN-CHECK:
+  - line 1 prints nothing;
+  - line 2 prints nothing;
+  - line 3 prints one line, the `Import` at `:21`.
+- **Libraries now on master:**
+  - IdentityModel 8.23.0 and JwtBearer 8.0.34 (wave 1);
+  - Npgsql 10.0.4;
+  - Swashbuckle 10.3.1;
+  - xunit 2.9.3, runner 4.0.1, Test.Sdk 18.12.0 and coverlet 10.1.1;
+  - Testcontainers 4.17.0;
+  - BCrypt 4.2.0;
+  - **the runtime still .NET 8.**
+- **CI-W2 is next,** with the companion mutation run `ci/s149-w2-mut` (TASK-14904 ruling R-2).
