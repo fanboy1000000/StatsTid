@@ -57,7 +57,8 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14906 | DONE | `0c8db9c5` | wave 2, the test tooling (QUAL-286 registered) |
 | TASK-14907 | DONE | `73b2ff64` | wave 2, BCrypt 4.2.0 (SEC-075 registered) |
 | TASK-14915 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, Playwright 1.65.1 (`85ee2e51`); wave 4 complete on the branch |
-| TASK-14908 | DISPATCHED | — | wave 3, the platform flip to .NET 10 (sweep), from master after the CI-W2 records |
+| TASK-14908 | RETURNED (build red) | — (with the W3 stack) | wave 3, the platform flip to .NET 10 (sweep), `0030ed36` on the W3 branch: the table's edits made; 142 CS0433 (`Program` ambiguous) in Regression |
+| TASK-14909 | DISPATCHED | — (with the W3 stack) | wave-3 fallout: the ambiguous `Program` (restore every `Program`'s .NET 8 accessibility) and the two end-of-line ".NET 8" comments (R-2) |
 | TASK-14920 | DISPATCHED on `s149/w4` | — | wave-4 fallout from CI-W4 (plan "final + 4"): the Teamoversigt month stepper's impure updaters, RED-first |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
