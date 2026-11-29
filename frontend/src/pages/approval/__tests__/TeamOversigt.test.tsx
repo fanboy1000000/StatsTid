@@ -1000,7 +1000,7 @@ describe('TeamOversigt — month stepper is pure under StrictMode (S149 / TASK-1
     )
   }
 
-  // Ends each test on the final month's request, so its state update lands inside act.
+  // Ends each test on the final month's request, so its response settles before the test ends.
   const awaitMonthFetch = (year: number, month: number) =>
     waitFor(() =>
       expect(
