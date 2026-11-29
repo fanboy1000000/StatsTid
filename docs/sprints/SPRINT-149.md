@@ -58,6 +58,7 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14907 | DONE | `73b2ff64` | wave 2, BCrypt 4.2.0 (SEC-075 registered) |
 | TASK-14915 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, Playwright 1.65.1 (`85ee2e51`); wave 4 complete on the branch |
 | TASK-14908 | DISPATCHED | — | wave 3, the platform flip to .NET 10 (sweep), from master after the CI-W2 records |
+| TASK-14920 | DISPATCHED on `s149/w4` | — | wave-4 fallout from CI-W4 (plan "final + 4"): the Teamoversigt month stepper's impure updaters, RED-first |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
