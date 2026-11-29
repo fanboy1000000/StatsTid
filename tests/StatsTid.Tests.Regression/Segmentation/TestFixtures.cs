@@ -673,8 +673,7 @@ internal static class TestFixtures
         /// </summary>
         public static async Task<DockerHarness> StartAsync()
         {
-            var container = new PostgreSqlBuilder()
-                .WithImage(ImageTag)
+            var container = new PostgreSqlBuilder(ImageTag)
                 .WithDatabase("statstid_test")
                 .WithUsername("statstid")
                 .WithPassword("statstid_test")

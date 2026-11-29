@@ -212,8 +212,7 @@ public sealed class FlexLedgerHostFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _container = new PostgreSqlBuilder()
-            .WithImage("postgres:16-alpine")
+        _container = new PostgreSqlBuilder("postgres:16-alpine")
             .WithDatabase("statstid_test")
             .WithUsername("statstid")
             .WithPassword("statstid_test")

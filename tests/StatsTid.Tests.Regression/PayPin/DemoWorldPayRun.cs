@@ -61,8 +61,7 @@ internal static class DemoWorldPayRun
             Assert.Fail($"{world.File}: the world holds {approved.Count} APPROVED months at seed {world.Seed}; " +
                         $"the pin needs at least {PinnedWorld.MinApprovedMonths}.");
 
-        await using var container = new PostgreSqlBuilder()
-            .WithImage("postgres:16-alpine")
+        await using var container = new PostgreSqlBuilder("postgres:16-alpine")
             .WithDatabase("statstid_test")
             .WithUsername("statstid")
             .WithPassword("statstid_test")
