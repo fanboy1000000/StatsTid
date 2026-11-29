@@ -11,7 +11,8 @@
 // PAT-007: the useAuth mock returns a referentially-stable object so the page's
 // memoised derivations don't thrash. fetch is mocked at the network boundary.
 import { describe, it, expect, vi, beforeEach, beforeAll, afterEach, afterAll } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { screen, waitFor, within, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, Navigate } from 'react-router'
 import { TeamOversigt } from '../TeamOversigt'
@@ -977,5 +978,47 @@ describe('TeamOversigt — server-today authority (S143 / TASK-14304)', () => {
     const url = call?.[0] as string
     expect(url).toContain('year=2026')
     expect(url).toContain('month=1')
+  })
+})
+
+// S149 / TASK-14920 — kind R (a regression pin: the stepper moves one month per click, also under
+// <React.StrictMode>, which main.tsx wraps the app in and which calls every state updater twice in
+// development). An updater that calls another setter is impure: the double call stepped the year
+// twice at a year boundary. Two clicks inside ONE act leave the second update pending, so React
+// runs the updater during render, where StrictMode doubles it.
+describe('TeamOversigt — month stepper is pure under StrictMode (S149 / TASK-14920)', () => {
+  function renderStrict(today: string) {
+    return renderWithCalendar(
+      today,
+      <StrictMode>
+        <MemoryRouter>
+          <TeamOversigt />
+        </MemoryRouter>
+      </StrictMode>,
+    )
+  }
+
+  it('steps Næste across December into the next year exactly one year', async () => {
+    mockOverview()
+    renderStrict('2026-11-15')
+    await waitFor(() => expect(screen.getByText('Anna Berg')).toBeInTheDocument())
+    expect(screen.getByTestId('month-label')).toHaveTextContent('November 2026')
+
+    const next = screen.getByRole('button', { name: /Næste/ })
+    act(() => { fireEvent.click(next); fireEvent.click(next) })
+
+    expect(screen.getByTestId('month-label')).toHaveTextContent('Januar 2027')
+  })
+
+  it('steps Forrige across January into the previous year exactly one year', async () => {
+    mockOverview()
+    renderStrict('2026-02-15')
+    await waitFor(() => expect(screen.getByText('Anna Berg')).toBeInTheDocument())
+    expect(screen.getByTestId('month-label')).toHaveTextContent('Februar 2026')
+
+    const prev = screen.getByRole('button', { name: /Forrige/ })
+    act(() => { fireEvent.click(prev); fireEvent.click(prev) })
+
+    expect(screen.getByTestId('month-label')).toHaveTextContent('December 2025')
   })
 })
