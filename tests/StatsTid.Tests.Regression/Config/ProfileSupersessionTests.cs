@@ -98,10 +98,10 @@ public sealed class ProfileSupersessionTests : IAsyncLifetime
             "SELECT effective_to FROM local_agreement_profiles WHERE profile_id = @id",
             conn);
         cmd.Parameters.AddWithValue("id", predecessorId);
-        var raw = await cmd.ExecuteScalarAsync();
-        Assert.NotNull(raw);
-        Assert.NotEqual(DBNull.Value, raw);
-        var actualEffectiveTo = DateOnly.FromDateTime((DateTime)raw!);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.False(reader.IsDBNull(0));
+        var actualEffectiveTo = reader.GetFieldValue<DateOnly>(0);
 
         Assert.Equal(expectedPredecessorEffectiveTo, actualEffectiveTo);
 

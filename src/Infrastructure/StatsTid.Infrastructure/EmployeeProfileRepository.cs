@@ -702,7 +702,7 @@ public sealed class EmployeeProfileRepository
         // historical date that no calendar applies to. See the method doc for why the two differ.
         //
         // ── BOUND AS TEXT AND CAST (`@effectiveFrom::date`), NOT AS A DateOnly. Read this before
-        // "simplifying" it back. Npgsql 8 enables DateTime infinity conversions BY DEFAULT: it maps
+        // "simplifying" it back. Npgsql enables DateTime infinity conversions BY DEFAULT: it maps
         // DateOnly.MinValue (0001-01-01) to Postgres `DATE '-infinity'` and DateOnly.MaxValue to
         // `'infinity'`. The backfill seeder's anchor IS DateOnly.MinValue, so binding it as a
         // DateOnly would silently persist `-infinity` where the column previously held the finite

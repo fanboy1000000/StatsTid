@@ -156,10 +156,10 @@ public sealed class WageTypeMappingEndpointTests : IAsyncLifetime
             ORDER BY effective_from DESC
             LIMIT 1
             """, conn);
-        var raw = await cmd.ExecuteScalarAsync();
-        Assert.NotNull(raw);
-        Assert.NotEqual(DBNull.Value, raw);
-        var actualClose = DateOnly.FromDateTime((DateTime)raw!);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.False(reader.IsDBNull(0));
+        var actualClose = reader.GetFieldValue<DateOnly>(0);
         Assert.Equal(today, actualClose);
     }
 
@@ -376,8 +376,9 @@ public sealed class WageTypeMappingEndpointTests : IAsyncLifetime
         await using var cmd = new NpgsqlCommand(
             "SELECT effective_from FROM wage_type_mappings WHERE time_type = @tt", conn);
         cmd.Parameters.AddWithValue("tt", freshTimeType);
-        var stored = (DateTime)(await cmd.ExecuteScalarAsync())!;
-        Assert.Equal(new DateOnly(2026, 7, 16), DateOnly.FromDateTime(stored));
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(new DateOnly(2026, 7, 16), reader.GetFieldValue<DateOnly>(0));
     }
 
     /// <summary>A minimal POST body whose only variable of interest is

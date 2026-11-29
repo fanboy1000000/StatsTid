@@ -21,11 +21,14 @@ namespace StatsTid.Tests.Regression.Performance;
 /// the Organisation. The seed is bulk SQL (<c>generate_series</c>) — fast + deterministic — so the test
 /// measures the reads at realistic volume WITHOUT the slow API-driven DemoSeed loader.</para>
 ///
-/// <para><b>Query-count hook.</b> Npgsql 8 emits one <c>System.Diagnostics.Activity</c> per executed
-/// command under the <c>"Npgsql"</c> ActivitySource. <see cref="DbCommandCounter"/> registers an
+/// <para><b>Query-count hook.</b> Npgsql emits one <c>System.Diagnostics.Activity</c> per executed
+/// command (or batch) under the <c>"Npgsql"</c> ActivitySource, tagged <c>db.query.text</c> and
+/// <c>server.port</c> (Npgsql 10 <c>NpgsqlActivitySource.cs</c>). <see cref="DbCommandCounter"/> registers an
 /// <see cref="ActivityListener"/> filtered to THIS container's port (robust against parallel-test
 /// pollution) and counts/records the exact SQL statements issued by a measured read — the clean
-/// "command interceptor" the task calls for. Each measurement also takes a generous wall-clock ceiling.</para>
+/// "command interceptor" the task calls for. Each measured block also asserts its count is above
+/// zero, so a filter that stops matching can never satisfy an upper bound. Each measurement also
+/// takes a generous wall-clock ceiling.</para>
 ///
 /// <para><b>What is asserted (the bounded-round-trips property).</b>
 /// <list type="bullet">
@@ -111,6 +114,7 @@ public sealed class S106SeedScalePerfTests : IClassFixture<S106SeedScalePerfFixt
         counter.DumpTo(_out);
 
         // The load-bearing assertion: a CONSTANT 4 commands, NOT a function of 3350 users / 75 units.
+        Assert.True(count > 0, "The command counter saw no commands: its Activity filter matches nothing, so no bound below proves anything.");
         Assert.Equal(4, count);
         Assert.True(sw.ElapsedMilliseconds < ForestBudgetMs, $"Forest reads took {sw.ElapsedMilliseconds} ms (budget {ForestBudgetMs} ms).");
 
@@ -151,6 +155,7 @@ public sealed class S106SeedScalePerfTests : IClassFixture<S106SeedScalePerfFixt
         Assert.DoesNotContain(roster.Employees, e => e.EmployeeId.StartsWith("perf_o2_", StringComparison.Ordinal));
 
         // BOUNDED round-trips: a small constant (≤5), NOT a per-person count over ≈2000 rows.
+        Assert.True(count > 0, "The command counter saw no commands: its Activity filter matches nothing, so the upper bound below proves nothing.");
         Assert.True(count <= 5, $"Roster issued {count} commands for {roster.Employees.Count} people — expected a bounded constant (≤5).");
         Assert.True(sw.ElapsedMilliseconds < RosterBudgetMs, $"Roster took {sw.ElapsedMilliseconds} ms (budget {RosterBudgetMs} ms).");
     }
@@ -189,6 +194,7 @@ public sealed class S106SeedScalePerfTests : IClassFixture<S106SeedScalePerfFixt
         counter.DumpTo(_out);
 
         // CONSTANT 4 commands (2 scoped searches + 2 in-memory-map reads), scale-invariant.
+        Assert.True(count > 0, "The command counter saw no commands: its Activity filter matches nothing, so no bound below proves anything.");
         Assert.Equal(4, count);
         Assert.True(sw.ElapsedMilliseconds < SearchBudgetMs, $"Search took {sw.ElapsedMilliseconds} ms (budget {SearchBudgetMs} ms).");
 
@@ -300,6 +306,8 @@ public sealed class S106SeedScalePerfTests : IClassFixture<S106SeedScalePerfFixt
         //
         // Flatness is asserted DIRECTLY rather than via a shrinking multiplier, because "smaller" and
         // "independent of K" are different claims and only the second one survives month-end.
+        Assert.True(count10 > 0, "The command counter saw no commands at K=10: its Activity filter matches nothing, so the equality below is 0 == 0.");
+        Assert.True(count200 > 0, "The command counter saw no commands at K=200: its Activity filter matches nothing, so the bound below proves nothing.");
         Assert.Equal(count10, count200);
         Assert.True(count200 <= 12, $"Expected a small constant command count independent of K, saw {count200} at K=200.");
         // Zero pending still costs exactly the phase-(1) scan — the prefetch must not be built for an
@@ -795,20 +803,24 @@ public sealed class S106SeedScalePerfTests : IClassFixture<S106SeedScalePerfFixt
 
 /// <summary>
 /// Counts (and records) the SQL commands a measured block issues against ONE Postgres container, via the
-/// Npgsql 8 <c>"Npgsql"</c> command <see cref="ActivitySource"/>. Filtered to <paramref name="port"/>
-/// (the testcontainer's unique port, carried on the activity's <c>db.connection_string</c> tag) so a
+/// Npgsql <c>"Npgsql"</c> command <see cref="ActivitySource"/>. Filtered to <paramref name="port"/>
+/// (the testcontainer's unique port, carried on the activity's <c>server.port</c> tag) so a
 /// concurrently-running Docker test class against a DIFFERENT container never pollutes the count.
+/// Only command spans count: Npgsql 10 also emits a <c>CONNECT</c> span per physical connection open
+/// that carries <c>server.port</c> too, and a command span is the one carrying <c>db.query.text</c>.
+/// Npgsql leaves <c>server.port</c> off when the port is 5432, so a container on that port would count
+/// zero, which the measured blocks' <c>count &gt; 0</c> assertions turn into a loud failure.
 /// </summary>
 internal sealed class DbCommandCounter : IDisposable
 {
     private readonly ActivityListener _listener;
-    private readonly string _portToken;
+    private readonly int _port;
     private int _count;
     private readonly List<string> _statements = new();
 
     public DbCommandCounter(int port)
     {
-        _portToken = $"Port={port}";
+        _port = port;
         _listener = new ActivityListener
         {
             ShouldListenTo = src => src.Name == "Npgsql",
@@ -820,13 +832,13 @@ internal sealed class DbCommandCounter : IDisposable
 
     private void OnStopped(Activity a)
     {
-        var cs = a.GetTagItem("db.connection_string") as string ?? string.Empty;
-        if (!cs.Contains(_portToken, StringComparison.Ordinal))
+        if (a.GetTagItem("db.query.text") is not string stmt)
+            return; // not a command span (the physical-open CONNECT span, for one) — ignore.
+        if (a.GetTagItem("server.port") is not int port || port != _port)
             return; // a different container — ignore.
         Interlocked.Increment(ref _count);
-        var stmt = a.GetTagItem("db.statement") as string;
         lock (_statements)
-            _statements.Add(stmt ?? "<no-statement>");
+            _statements.Add(stmt);
     }
 
     public int Count => Volatile.Read(ref _count);
