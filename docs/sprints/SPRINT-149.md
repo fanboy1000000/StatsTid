@@ -50,8 +50,13 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14912 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, the frontend toolchain (`5db63311`) |
 | TASK-14913 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, the React 19 family (`466cf5b4`); QUAL-285 registered |
 | TASK-14914 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, react-router 8.5.3 (`f8dbd39e`) |
-| TASK-14904 | DISPATCHED | — | wave 2, Npgsql 10.0.4 |
-| TASK-14905 | DISPATCHED | — | wave 2, Swashbuckle 10.3.1 |
+| TASK-14904 | DONE | `cb26e557` | wave 2, Npgsql 10.0.4 |
+| TASK-14904-T | DONE | `cb26e557` | wave 2 paired pass: the tests census (12 (a) fixed), the S106 counter |
+| TASK-14905 | DONE | `717c0786` | wave 2, Swashbuckle 10.3.1; REGEN `2de18023` |
+| TASK-14905-T | DONE | `717c0786` | wave 2 paired pass: the filter tests translated, mutations for every absent shape |
+| TASK-14906 | DONE | `0c8db9c5` | wave 2, the test tooling (QUAL-286 registered) |
+| TASK-14907 | DISPATCHED | — | wave 2, BCrypt 4.2.0 |
+| TASK-14915 | DISPATCHED | — | wave 4, Playwright 1.65.1, on `s149/w4` from `f8dbd39e` |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
@@ -743,3 +748,183 @@ Asked by AskUserQuestion after the prose explanation, once TASK-14914's review h
 - **Follow-up:** preload every page's code after login, so first visits are instant too. This is queued as F6's leading candidate remedy (ROADMAP § 2, Usability) for a later sprint.
 
 S149 stays a no-behaviour-change sprint. The real-bundle figure comes from CI-W4's preview run.
+
+## Wave 2: the other libraries, still on .NET 8
+
+*Plain language.* Wave 2 moves the remaining libraries one task at a time, while the runtime stays on .NET 8:
+- the database driver (Npgsql);
+- the API-description generator (Swashbuckle);
+- the test tools;
+- the password-hashing library.
+
+Each move's risks are checked on its own. Wave 3 then moves only the runtime.
+
+### TASK-14904 + TASK-14904-T: the database driver Npgsql 8.0.3 → 10.0.4 (backend-infrastructure; paired test-qa)
+
+*Plain language.* Every database read and write goes through Npgsql. Npgsql 10 changed one thing that could silently change values: a `date` or `time` column read "untyped" (without saying which .NET type is wanted) now comes back as a different .NET type.
+- **Production code (`src`, `tools`):** every untyped read was checked, 101 of them, and **none reads a date or time column**. The typed date and time conversion code is identical between the two versions, compared in the library source.
+- **The tests:** 12 untyped date reads would have broken, 9 of them by crashing. Each now reads the date with an explicit type, and **no expected value changed**.
+- **Npgsql 10 also renamed its tracing labels.** So the S106 performance guard, which counts database round-trips, would have counted zero and passed two of its limits vacuously. It now uses the new labels, and every measured block also asserts the count is above zero.
+
+**Merge row**
+
+| Item | Value |
+|---|---|
+| Branch | `worktree-agent-af3e57ea7bd5df68e`: `d7f406b7` (14904), `ce2d2aae` (14904-T); a census addendum, report only |
+| Build | 0 errors / 126 warnings; CA2100 114; no NU16xx/NU19xx; `--vulnerable` clean |
+| 5α | PASS (c1, union) |
+| 5a reviewer | APPROVED-WITH-WARNINGS (c1); the warning (census arithmetic) closed by the addendum, Orchestrator-verified (610 at `d7f406b7`, 601 at `ce2d2aae`) |
+| 5a Codex | APPROVED (c1) |
+| Mutation | the `count > 0` mutation runs on CI (`ci/s149-w2-mut`, beside CI-W2; ruling R-2) |
+| Merged | **`cb26e557`** |
+
+**What changed**
+- Npgsql 10.0.4 in `src/Infrastructure/…/StatsTid.Infrastructure.csproj`, the Regression and Smoke test csproj, and `tools/StatsTid.DemoSeed`. It sits in one version across 11 projects.
+- Three "Npgsql 8 maps…" comments are now version-free. The infinity workaround stays: Npgsql 10 still converts `±infinity` by default (`PgSerializerOptions.cs:57`).
+- 10 test files read their `date` columns with `GetFieldValue<DateOnly>`.
+- `S106SeedScalePerfTests.DbCommandCounter` now filters on `server.port` and `db.query.text`, counts command spans only (it excludes Npgsql 10's new connection-open spans), and asserts `count > 0` beside FOREST, ROSTER, SEARCH and TILE-COUNT.
+
+**The census (AC-N1)**
+- **`src`/`tools`:** 101 hits; (a) 0.
+- **`tests`:** 610 hits = 12 (a) fixed + 1 (a′) + 597 (b).
+  - The (a′) hit is `EndExclusiveMigrationTests.cs:248`. Its text form changes, but the comparison is snapshot against snapshot, so its meaning does not.
+- **The breaking changes** of Npgsql 9.0 and 10.0 are classified item by item. Two apply:
+  - `Connection Lifetime` now defaults to 1 hour. StatsTid holds no session state: every advisory lock is transaction-scoped.
+  - A harmless Kerberos log line on Linux.
+
+**Rulings** (`S149-TASK-14904-5a-rulings-c1.md`, R-1 … R-5)
+- **R-1:** the census addendum.
+- **R-2:** the counter's edge cases are recorded. On port 5432 the counter fails loudly, never vacuously. The connection-span filter has no pin of its own; that is accepted. The `count > 0` mutation runs on CI.
+- **R-3:** GSS probing per connection open is checked at CI-W2 (wall-clock against CI-W1).
+- **R-4:** AC-N2 and AC-N3 are met only with CI-W2's run id.
+- **R-5:** `ADR-040:105` still says "Npgsql 8", and is fixed at close.
+
+**M1 and M2**
+- 5α: 1 cycle.
+- Codex: 1 cycle; cycle-1 findings 0 blockers / 0 warnings / 2 notes.
+- Fable 5.2: 1 cycle; cycle-1 findings 0 blockers / 1 warning / 4 notes.
+
+**M4: the `(unproven)` NOTEs**
+- Codex: port-5432 reachability. **Open,** recorded; the failure is loud.
+- Fable: the connection-span filter has no pin. **Accepted residual.**
+- Fable: the GSS-probe cost. **Open until CI-W2.**
+
+**M5 and M6.** No "Not built" item was overruled. No shortcuts.
+
+**GATE after the merge** (`cb26e557`):
+- build: 0 errors / 126 warnings; CA2100 114;
+- Unit 1864, DemoSeed 180, Regression `Category!=Docker` 179;
+- FROZEN-CHECK: lines 1 and 2 print nothing, and line 3 prints one line.
+- The worktree is pruned. **TASK-14906 is dispatched.**
+
+### TASK-14905 + TASK-14905-T: the API-description generator Swashbuckle 6.6.2 → 10.3.1 (backend-infrastructure; paired test-qa)
+
+*Plain language.* `docs/api/openapi.json` describes StatsTid's API. The frontend's typed client is generated from it, so it is the contract between backend and frontend. Swashbuckle writes it. Version 10 rests on a rewritten object model (Microsoft.OpenApi 2), so our filter that marks response fields `required` or `nullable` had to be rewritten.
+
+**The document came out the same, with two allowed differences:**
+- the OpenAPI patch version, `3.0.1` → `3.0.4` (AL-1);
+- a top-level list of tag names that Swashbuckle 10 now adds on purpose (AL-2).
+
+AL-2 was **accepted by Orchestrator ruling as an exact-value allow-list entry.** Only that exact list passes the comparison, and any other change to tags still fails it. The frontend types regenerated from the new document are **identical**.
+
+The filter's 14 unit tests were translated one for one. Each can still fail, including on shapes the real document does not contain. Two of them needed re-arming, because Swashbuckle 10 now marks nullable number elements by itself:
+- the scalar rule is still caught, by its `string?` fact;
+- the nested-list fact now uses a `string?` element.
+
+**Merge row**
+
+| Item | Value |
+|---|---|
+| Branch | `worktree-agent-ae0ced40add456733`: `78596a3e` and `d96ea7e9` (14905); `d907816c`, `62dcb4a1` and `e8f6252c` (14905-T) |
+| Build | 0 errors / 126 warnings; CA2100 114; build-time document generation stays off (`OpenApiGenerateDocumentsOnBuild=false`) |
+| 5α | PASS (c1, union) |
+| 5a reviewer | APPROVED-WITH-WARNINGS (c1); the warning (AL-2's record) closed by this entry and the plan corrections |
+| 5a Codex | APPROVED (c1) |
+| Mutation tip | `e8f6252c` (first run `62dcb4a1`): M-8, M-8a … M-8i, M-8g2 |
+| Merged | **`717c0786`**; REGEN `2de18023` |
+
+**AL-2: the ruling** (`S149-TASK-14905-rulings-stop.md` R-1; plan "final + 3")
+- Swashbuckle 10.3.1 declares `"tags": [{"name": "StatsTid.Backend.Api"}]` (`SwaggerGenerator.cs:539-556`). Every operation already carried that tag.
+- No path, operation, parameter or schema changes, and no consumer reads it: `check_openapi_sync.py`, `check_openapi_convention.py`, `SpecRuntimeMatcherTests` and openapi-typescript were checked.
+- `compare-openapi.mjs` drops `/tags` only when the base lacks it and the new document has exactly that value. Fable verified that renamed, extra, described or empty tag lists, and a changed per-operation tag, all still fail.
+- The alternative was rejected: stripping the list in code would only hide a library change.
+
+**REGEN** (at the merge, Orchestrator):
+- `dotnet run … -- --openapi` rewrote `docs/api/openapi.json`.
+- **P-3 (i)** against `df582c20`: exit 0 (116 paths, 227 schemas). The textual diff is exactly AL-1 and AL-2.
+- **P-3 (ii)**: `npm run gen:api` gives an `api-types.ts` diff against `df582c20` that is empty, ignoring line endings. The file was restored, not committed, because its only difference was line endings.
+
+**Rulings**
+- **STOP rulings** (`S149-TASK-14905-rulings-stop.md`):
+  - R-1: AL-2.
+  - R-2: `Program.cs:2`'s `using` (required by 2.x).
+  - R-3: Swashbuckle 10 marks `decimal?` items itself.
+  - R-4: a false `Program.cs` comment is fixed. The inert `Mvc.JsonOptions` line is recorded (Low). The PAT-012 S120 text is due at close.
+- **-T STOP ruling** (`S149-TASK-14905-T-rulings-stop.md` R-T1): the nested-items fact is re-armed with a `string?` element, and M-8g is now red.
+- **Cycle 1** (`S149-TASK-14905-5a-rulings-c1.md`):
+  - R-1: AL-2 recorded here, and the plan corrected at four places.
+  - R-2: REGEN.
+  - R-3: **found, not fixed (Low).** `MarkNullable`'s untyped-element arm (`ResponseStrictTypesFilter.cs:392-393`) has no pin. No such member exists today, and a pin would need a new fact.
+  - R-5: the description now follows the minimal-API JSON options. PAT-012 gets a sentence at close.
+  - R-6: mutation shas.
+
+**M1 and M2**
+- 5α: 1 cycle.
+- Codex: 1 cycle; cycle-1 findings 0 blockers / 0 warnings / 1 note.
+- Fable 5.2: 1 cycle; cycle-1 findings 0 blockers / 1 warning / 4 notes.
+- Two pre-review STOP rulings: AL-2 and R-T1.
+
+**M4: the `(unproven)` NOTEs**
+- Fable: a later naming-policy change would make the filter skip members. **Open,** recorded for PAT-012.
+
+**M5 and M6.** No "Not built" item was overruled. No shortcuts.
+
+**GATE after the merge** (`717c0786` + REGEN):
+- build: 0 errors / 126 warnings; CA2100 114;
+- Unit 1864, DemoSeed 180, Regression `Category!=Docker` 179;
+- FROZEN-CHECK clean.
+
+### TASK-14906: the test tooling (test-qa)
+
+*Plain language.* The tools that find, run and host the tests moved to their newest xunit-2 versions:
+- xunit 2.9.3, its runner 4.0.1, the test SDK 18.12.0 and coverlet 10.1.1;
+- Testcontainers 4.17.0, which starts a real PostgreSQL in Docker for the database tests.
+
+The 18 database fixtures now name their image in the builder's constructor (`postgres:16-alpine`, as before). Two old vulnerability workarounds (explicit pins) came out, because the new tools no longer pull in the vulnerable packages; the vulnerability scan is clean without them. **The same tests are found and pass:** Unit 1864, DemoSeed 180, Regression non-Docker 179, before and after. The Docker-gated total is checked at CI-W2.
+
+**Merge row**
+
+| Item | Value |
+|---|---|
+| Branch | `worktree-agent-a4dfce38635d34ca9`: `64e45aa6` |
+| Build | 0 errors / **150** warnings = 126 + 24 new xunit.analyzers (xUnit2031 ×21, xUnit2029 ×2, xUnit2030 ×1); CA2100 114; `--vulnerable` clean in all four test projects |
+| 5α | PASS (c1) |
+| 5a reviewer | APPROVED-WITH-WARNINGS (c1); the warning (SEC-026's record) closed by a dated note |
+| 5a Codex | — (test-only; the count check is its guard) |
+| Merged | **`0c8db9c5`** |
+
+**Rulings and records**
+- **SEC-026** gets a dated note. The explicit SSH.NET override is gone; Testcontainers 4.17.0 floors SSH.NET at the patched 2026.0.0, and CI's vulnerable gate stays the guard.
+- **QUAL-286 is registered (M)** for the 24 analyzer warnings, per NR-4 (a). Fable read every xUnit2029/2030 site: all are style, and none hides a weaker test.
+- **Fable read the release notes the agent skipped:** xunit 2.6–2.9.3, runner 2.5.4–4.0.1, coverlet 8–10.1.1 and Testcontainers 4.0–4.17. It found no mechanism that would discover fewer tests. Coverage still collects under coverlet 10, run locally: 1,419 classes. Testcontainers' wait strategy, connection string and defaults are unchanged at source.
+
+**CI-W2 must show** (Fable's NOTEs):
+- Regression Total = CI-W1's 3009 + 0 new facts (14904-T and 14905-T add none to Regression), with Skipped 0 and Failed 0; Unit, DemoSeed and Smoke totals equal to CI-W1's;
+- the "Collect coverage" step **succeeding in its own log**, with an `Attachments: …coverage.cobertura.xml` line, and the `coverage-cobertura` artifact near CI-W1's 307,400 bytes. That step is `continue-on-error`, so a green job alone proves nothing;
+- no `ContainerNotRunningException` and no Docker API-version errors.
+
+Coverage percentages will shift for tool reasons (coverlet 10.1 counts records and auto-properties differently), so S149's baseline is not comparable with S148's.
+
+**M1 and M2**
+- 5α: 1 cycle.
+- Fable 5.2: 1 cycle; cycle-1 findings 0 blockers / 1 warning / 5 notes.
+
+**M4: the `(unproven)` NOTEs**
+- Fable: since Testcontainers 4.2.0, host ports are no longer bound to IPv4 only, so cross-fixture IPv6 confusion is possible. **Open**; CI-W2 would show it as "relation does not exist" or foreign rows.
+
+**M5 and M6.** No "Not built" item was overruled. No shortcuts. The agent did not read the release notes its brief named; Fable did, so the gap is closed, and this is recorded under M6.
+
+**GATE after the merge** (`0c8db9c5`):
+- build: 0 errors / 150 warnings (126 + 24 analyzers); CA2100 114;
+- Unit 1864, DemoSeed 180, Regression `Category!=Docker` 179;
+- FROZEN-CHECK clean, with line 3 now at `:21` (the pins above it were removed; the import line itself is byte-identical).
