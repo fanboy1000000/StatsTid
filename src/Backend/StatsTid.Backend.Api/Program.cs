@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using StatsTid.Auth;
 using StatsTid.Backend.Api;
@@ -73,19 +73,26 @@ builder.Services.AddHttpClient();
 
 // ── OpenAPI (S111 / TASK-11101) — DOCUMENT GENERATION ONLY (no Swagger UI exposed in prod —
 //    Program.cs never calls UseSwagger/UseSwaggerUI). The schema source for the Fork-B typed client. ──
-// Swashbuckle's schema generator reads Microsoft.AspNetCore.Mvc.JsonOptions, NOT the minimal-API
-// Http.Json options — so it would emit PascalCase property names unless told otherwise. We set the
-// camelCase naming policy HERE (Swashbuckle-only; the minimal-API runtime serialization is untouched —
-// it already uses the JsonSerializerDefaults.Web camelCase default). A missed config = PascalCase
-// schemas that mismatch the runtime bytes → a loud downstream tsc failure (the gotcha this prevents).
+// Swashbuckle names schema properties with the JSON options the app serializes with: in this
+// minimal-API host (MVC is not registered) those are the Http.Json options, whose
+// JsonSerializerDefaults.Web default is camelCase — the runtime's own naming, so schema names match
+// the wire bytes. Swashbuckle reads Microsoft.AspNetCore.Mvc.JsonOptions only when MVC is
+// registered, so the line below shapes neither this app's document nor its runtime serialization.
 builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(o =>
     o.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
     options.SwaggerDoc("v1", new OpenApiInfo { Title = "StatsTid Backend API", Version = "v1" });
-    // Non-nullable record members → required + nullable:false; `string?`/`T?` → nullable:true, not
-    // required. The spec≡runtime gate's nullable-required fidelity check rides this.
+    // Nullability from the C# nullable annotations: a nullable scalar member (`string?`, `int?`) gets
+    // nullable: true, a non-nullable reference member does not, and a nullable complex member stays a
+    // bare $ref, which ResponseStrictTypesFilter wraps (Swashbuckle's
+    // JsonSerializerDataContractResolver.IsNullable, applied per property in
+    // SchemaGenerator.GenerateSchemaForMember). It marks NO member required: that is
+    // NonNullableReferenceTypesAsRequired, not set here (SchemaGenerator.CreateObjectSchema).
+    // `required` in the document comes from ResponseStrictTypesFilter on response schemas, and on
+    // request schemas only from C# `required` (or [Required]/[JsonRequired]) members. The
+    // spec≡runtime gate's nullability check rides this.
     options.SupportNonNullableReferenceTypes();
     // Full-name schema ids — unique across the ~90-endpoint surface (private nested request DTOs in
     // different files share simple names; a collision would crash GetSwagger).
