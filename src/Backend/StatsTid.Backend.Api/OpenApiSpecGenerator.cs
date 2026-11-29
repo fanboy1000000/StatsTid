@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.OpenApi.Extensions;
-using Microsoft.OpenApi.Writers;
+using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.Swagger;
 
 namespace StatsTid.Backend.Api;
@@ -45,6 +44,8 @@ public static class OpenApiSpecGenerator
         {
             // Pretty-printed JSON (OpenApiJsonWriter default) so the committed spec is reviewable +
             // diffs cleanly; the drift gate compares PARSED JSON so formatting is not load-bearing.
+            // SerializeAsV3 writes OpenAPI 3.0 on purpose: 3.1 expresses nullability as a type
+            // array instead of `nullable: true`, which would change the committed contract (PAT-012).
             var jsonWriter = new OpenApiJsonWriter(textWriter);
             document.SerializeAsV3(jsonWriter);
             await textWriter.FlushAsync();

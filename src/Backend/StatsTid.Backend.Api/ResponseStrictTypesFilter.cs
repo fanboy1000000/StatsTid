@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using Microsoft.OpenApi.Any;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace StatsTid.Backend.Api;
@@ -20,13 +20,13 @@ namespace StatsTid.Backend.Api;
 /// <c>required</c> = ALL of its properties EXCEPT any property whose CLR member carries
 /// <c>[JsonIgnore(Condition = WhenWritingNull/WhenWritingDefault)]</c>. It also reads
 /// <c>[AllowedValues(...)]</c> (System.ComponentModel.DataAnnotations) off closure members and
-/// emits <c>enum: [...]</c> on that property's schema — Swashbuckle 6.6.2 does NOT map
-/// AllowedValues natively, so it is read explicitly here.</para>
+/// emits <c>enum: [...]</c> on that property's schema — Swashbuckle's validation-attribute mapping
+/// has no AllowedValues case, so it is read explicitly here.</para>
 ///
 /// <para><b>Why required=all-members is TRUTHFUL, not aspirational.</b> The minimal-API runtime
-/// serializer runs on the .NET 8 <c>JsonSerializerDefaults.Web</c> defaults with NO
-/// <c>DefaultIgnoreCondition</c> override (verified at Program.cs — the only JSON config touched is
-/// Swashbuckle's naming policy): it null-emits every record member, so every closure member is
+/// serializer runs on the <c>JsonSerializerDefaults.Web</c> defaults with NO
+/// <c>DefaultIgnoreCondition</c> override (verified at Program.cs — no JSON options are configured
+/// for the runtime): it null-emits every record member, so every closure member is
 /// ALWAYS present on the wire (empirically confirmed against all 26 real per-route responses in
 /// S112). Nullable members stay <c>nullable: true</c> AND become required — "always present,
 /// possibly JSON null" → the generated TS is <c>T | null</c>, non-optional. The conditional-ignore
@@ -37,13 +37,14 @@ namespace StatsTid.Backend.Api;
 /// never be claimed required.</para>
 ///
 /// <para><b>The nullable-complex wrapper (S117 — the S113 nullable-$ref escalation FIRED).</b> A
-/// CLR-nullable COMPLEX member generates from Swashbuckle as a BARE <c>$ref</c> — OpenAPI 3.0
-/// forbids a sibling <c>nullable</c> on <c>$ref</c>, and Swashbuckle 6.6.2 silently DROPS the flag.
-/// S113 handled this conservatively by EXCLUDING such members from <c>required</c> (the generated
+/// CLR-nullable COMPLEX member generates from Swashbuckle as a BARE <c>$ref</c>
+/// (an <see cref="OpenApiSchemaReference"/>) — OpenAPI 3.0 forbids a sibling <c>nullable</c> on
+/// <c>$ref</c>, and Swashbuckle records no nullability on a reference. S113 handled this
+/// conservatively by EXCLUDING such members from <c>required</c> (the generated
 /// TS stayed <c>member?: T</c>, consumed via FE Omit/normalization scaffolding), with a numbered
 /// escalation trigger: at 3+ members, do the truthful emission. S117's settlement retrofit would
 /// have created the 3rd member (<c>SettlementReversalResponse.Successor</c>), so the escalation
-/// fired: this filter now REWRITES every CLR-nullable complex member's property schema to the
+/// fired: this filter now REPLACES every CLR-nullable complex member's property schema with the
 /// OAS-3.0.3-legal nullable-complex form — <c>type: object</c> + <c>allOf: [$ref]</c> +
 /// <c>nullable: true</c> — AND includes it in <c>required</c> ("always present, possibly JSON
 /// null", exactly like nullable scalars). <c>openapi-typescript@7.13.0</c> renders the wrapper as
@@ -54,14 +55,15 @@ namespace StatsTid.Backend.Api;
 /// Retro-applied to the 2 pre-existing residual members (<c>RosterEmployeeRow.OutgoingVikar</c>,
 /// <c>ActiveVikarResponse.ActiveVikar</c>) — the nullable-$ref residual class is CLOSED (0 members).</para>
 ///
-/// <para><b>The nullable-ITEMS sibling (S120 — instance #1 fixed at FIRST firing).</b> Swashbuckle
-/// 6.6.2 also drops nullability in the array-ITEMS position: a collection member with a CLR-nullable
-/// ELEMENT type (e.g. <c>IReadOnlyList&lt;decimal?&gt;</c>) generates as <c>items: { type: number }</c>
-/// with NO <c>nullable: true</c> — the items-position sibling of the nullable-$ref class above.
+/// <para><b>The nullable-ITEMS sibling (S120 — instance #1 fixed at FIRST firing).</b> The array-ITEMS
+/// position needs the same care: a collection member with a CLR-nullable ELEMENT type (e.g.
+/// <c>IReadOnlyList&lt;decimal?&gt;</c>) must carry <c>nullable: true</c> on its <c>items</c>, and
+/// Swashbuckle does not mark a nullable REFERENCE-type element (<c>string?</c>, a nullable record) at
+/// all — the items-position sibling of the nullable-$ref class above.
 /// Instance #1 = <c>YearOverviewCategory.Saldo</c>: the year-overview empty-config branch serves an
 /// ALL-null 12-array (<c>new decimal?[12]</c>), and the S120 ruling-#2 runtime pin
 /// (<c>S120BalanceSpecRuntimeTests.YearOverview_EmptyConfigCategoryRows_CarrySettlementNull_Ruling2DeltaPin</c>)
-/// honestly REDs on the spec's never-null items claim ("schema type 'number' but runtime kind
+/// honestly REDs on a never-null items claim ("schema type 'number' but runtime kind
 /// 'Null'"). Unlike S113's numbered deferral of the nullable-$ref class, this class is fixed at its
 /// FIRST firing — a live runtime pin REDs on it, so deferral would mean a standing red. The fix is
 /// GENERIC, spec-metadata only (zero wire bytes): for every closure member whose property schema is
@@ -69,13 +71,20 @@ namespace StatsTid.Backend.Api;
 /// schema is a component processed on its own closure pass), the CLR ELEMENT type is resolved
 /// (array element info, or the single generic argument for IEnumerable&lt;T&gt;/IReadOnlyList&lt;T&gt;/
 /// List&lt;T&gt; etc., via <see cref="NullabilityInfoContext"/>) and, when the element is
-/// CLR-nullable: scalar element → <c>items.nullable: true</c>; complex ($ref) element → the S117
-/// <see cref="WrapAsNullableComplex"/> wrapper applied to the items schema (DEFENSIVE generality —
+/// CLR-nullable: scalar element → <c>items.nullable: true</c> (idempotent where Swashbuckle already
+/// marked a nullable value-type element); complex ($ref) element → the S117
+/// <see cref="WrapAsNullableComplex"/> wrapper replaces the items schema (DEFENSIVE generality —
 /// repo-wide blast radius today is exactly ONE member, Saldo, and ZERO nullable-element COMPLEX
 /// collections exist; verified by grep across Contracts/ and Endpoints/). Nested arrays are
 /// DESCENDED through the Items chain, each level carrying its own element's nullability.
 /// FAIL-CONSERVATIVE: an unresolvable element type leaves the items schema untouched.
 /// <c>openapi-typescript</c> renders the items flag as <c>(number | null)[]</c>, non-optional.</para>
+///
+/// <para><b>How nullability is expressed in the object model.</b> Microsoft.OpenApi 2.x has no
+/// <c>nullable</c> property: nullability is the <see cref="JsonSchemaType.Null"/> flag on
+/// <see cref="OpenApiSchema.Type"/>, which the OpenAPI 3.0 serializer writes as the concrete
+/// <c>type</c> plus <c>nullable: true</c>. The document is serialized as OpenAPI 3.0
+/// (<see cref="OpenApiSpecGenerator"/>), so the emitted keywords are the 3.0 ones above.</para>
 ///
 /// <para><b>What it does NOT touch.</b> Schemas outside the closure (today: all 58 request DTO
 /// schemas) are byte-UNTOUCHED — their <c>required</c> arrays are the C#-<c>required</c>-keyword
@@ -100,10 +109,10 @@ namespace StatsTid.Backend.Api;
 /// decisions need the CLR member (attributes are not carried into <see cref="OpenApiSchema"/>), so
 /// the SAME instance is registered as both an <see cref="ISchemaFilter"/> (runs per generated
 /// schema; records schemaId → CLR type via
-/// <see cref="SchemaRepository.TryLookupByType(Type, out OpenApiSchema)"/>) and an
+/// <see cref="SchemaRepository.TryLookupByType(Type, out OpenApiSchemaReference)"/>) and an
 /// <see cref="IDocumentFilter"/> (runs once at the end, after every schema is generated, and
 /// resolves each spec property back to its CLR <see cref="PropertyInfo"/> by the same camelCase
-/// naming policy the generator uses). FAIL-CONSERVATIVE: an unresolvable CLR type or property is
+/// naming the generator uses). FAIL-CONSERVATIVE: an unresolvable CLR type or property is
 /// SKIPPED (no required/enum emission for it) rather than guessed — the TASK-11302 filter tests +
 /// the spec-inspection validation criteria (full required arrays on the closure) catch a silent
 /// mapping regression loudly.</para>
@@ -114,13 +123,13 @@ public sealed class ResponseStrictTypesFilter : ISchemaFilter, IDocumentFilter
 
     /// <summary>Schema-filter half: record schemaId → CLR type for every registered (ref-able)
     /// schema. Inline member schemas (primitives etc.) are not registered and are skipped.</summary>
-    public void Apply(OpenApiSchema schema, SchemaFilterContext context)
+    public void Apply(IOpenApiSchema schema, SchemaFilterContext context)
     {
         if (context.Type is null)
             return;
 
         if (context.SchemaRepository.TryLookupByType(context.Type, out var referenceSchema)
-            && referenceSchema.Reference?.Id is { Length: > 0 } schemaId)
+            && referenceSchema.Reference.Id is { Length: > 0 } schemaId)
         {
             _clrTypeBySchemaId[schemaId] = context.Type;
         }
@@ -136,7 +145,9 @@ public sealed class ResponseStrictTypesFilter : ISchemaFilter, IDocumentFilter
 
         foreach (var schemaId in ComputeResponseReachableClosure(document, schemas))
         {
-            if (!schemas.TryGetValue(schemaId, out var schema))
+            // A component definition is a concrete OpenApiSchema (Swashbuckle's
+            // SchemaRepository.AddDefinition takes one); only the concrete type is mutable.
+            if (!schemas.TryGetValue(schemaId, out var definition) || definition is not OpenApiSchema schema)
                 continue;
             if (schema.Properties is null || schema.Properties.Count == 0)
                 continue;
@@ -150,43 +161,49 @@ public sealed class ResponseStrictTypesFilter : ISchemaFilter, IDocumentFilter
             var required = new SortedSet<string>(StringComparer.Ordinal);
 
             var nullability = new NullabilityInfoContext();
-            foreach (var (propertyName, propertySchema) in schema.Properties)
+            // Snapshot the entries: a wrapped member's dictionary VALUE is replaced in the loop.
+            foreach (var (propertyName, propertySchema) in schema.Properties.ToList())
             {
                 var member = ResolveClrProperty(clrType, propertyName);
                 if (member is null)
                     continue; // fail-conservative: unmappable property → not claimed required
 
+                var emitted = propertySchema;
                 if (!IsConditionallyIgnored(member))
                 {
                     // S117 — a CLR-nullable COMPLEX member (a bare $ref, which cannot carry a
-                    // sibling nullable in OpenAPI 3.0) is rewritten to the legal nullable-complex
+                    // sibling nullable in OpenAPI 3.0) is replaced by the legal nullable-complex
                     // WRAPPER (type: object + allOf: [$ref] + nullable: true) so it can be claimed
                     // required TRUTHFULLY ("always present, possibly JSON null" — the null-emitting
-                    // serializer fact, same as nullable scalars). See the class doc.
-                    if (IsNullableRef(member, propertySchema, nullability))
-                        WrapAsNullableComplex(propertySchema);
+                    // serializer fact, same as nullable scalars). The replacement keeps the
+                    // property's position in the dictionary. See the class doc.
+                    if (propertySchema is OpenApiSchemaReference reference && IsNullableMember(member, nullability))
+                    {
+                        emitted = WrapAsNullableComplex(reference);
+                        schema.Properties[propertyName] = emitted;
+                    }
                     required.Add(propertyName);
                 }
 
                 // S120 — the nullable-ITEMS sibling: an INLINE array member whose CLR ELEMENT type
-                // is nullable must say so on its items schema (Swashbuckle 6.6.2 drops items-position
-                // nullability). A bare-$ref member schema never enters here (its Type is null; a
-                // $ref'd schema is a component processed on its own closure pass). See the class doc.
-                if (string.Equals(propertySchema.Type, "array", StringComparison.Ordinal)
-                    && propertySchema.Reference is null
-                    && propertySchema.Items is not null)
+                // is nullable must say so on its items schema. A bare-$ref member schema never
+                // enters here (it is an OpenApiSchemaReference, processed as a component on its own
+                // closure pass). See the class doc.
+                if (emitted is OpenApiSchema { Items: not null } arraySchema && IsArray(arraySchema))
                 {
-                    ApplyElementNullability(propertySchema, nullability.Create(member));
+                    ApplyElementNullability(arraySchema, nullability.Create(member));
                 }
 
-                // [AllowedValues] → enum. Read explicitly (6.6.2 has no native mapping). Emitted
-                // ONLY inside the closure by construction — a mistakenly-attributed request DTO
-                // member can never leak an enum into a request schema through this filter.
-                if (member.GetCustomAttribute<AllowedValuesAttribute>() is { } allowed)
+                // [AllowedValues] → enum. Read explicitly (no native mapping). Emitted ONLY inside
+                // the closure by construction — a mistakenly-attributed request DTO member can never
+                // leak an enum into a request schema through this filter. A reference cannot carry
+                // a sibling keyword, so only an inline (concrete) member schema receives it.
+                if (member.GetCustomAttribute<AllowedValuesAttribute>() is { } allowed
+                    && emitted is OpenApiSchema enumTarget)
                 {
-                    propertySchema.Enum = allowed.Values
+                    enumTarget.Enum = allowed.Values
                         .OfType<string>()
-                        .Select(v => (IOpenApiAny)new OpenApiString(v))
+                        .Select(v => (JsonNode)JsonValue.Create(v))
                         .ToList();
                 }
             }
@@ -200,11 +217,13 @@ public sealed class ResponseStrictTypesFilter : ISchemaFilter, IDocumentFilter
     /// transitively closed over nested refs (self-referential schemas — e.g. ForestUnitNode.children
     /// — terminate via the visited set).</summary>
     private static IReadOnlyCollection<string> ComputeResponseReachableClosure(
-        OpenApiDocument document, IDictionary<string, OpenApiSchema> schemas)
+        OpenApiDocument document, IDictionary<string, IOpenApiSchema> schemas)
     {
         var roots = new HashSet<string>(StringComparer.Ordinal);
         foreach (var pathItem in document.Paths.Values)
         {
+            if (pathItem.Operations is null)
+                continue;
             foreach (var operation in pathItem.Operations.Values)
             {
                 if (operation.Responses is null)
@@ -245,14 +264,16 @@ public sealed class ResponseStrictTypesFilter : ISchemaFilter, IDocumentFilter
 
     /// <summary>A $ref node is a LEAF here (its definition is walked from components by the closure
     /// loop, which is what makes self-reference terminate); an inline node recurses into its
-    /// children.</summary>
-    private static void CollectRefs(OpenApiSchema? schema, ISet<string> into)
+    /// children. A reference is never walked through: its read-only members proxy to the resolved
+    /// target, which the closure loop reaches by id instead.</summary>
+    private static void CollectRefs(IOpenApiSchema? schema, ISet<string> into)
     {
         if (schema is null)
             return;
-        if (schema.Reference?.Id is { Length: > 0 } id)
+        if (schema is OpenApiSchemaReference reference)
         {
-            into.Add(id);
+            if (reference.Reference.Id is { Length: > 0 } id)
+                into.Add(id);
             return;
         }
         CollectChildRefs(schema, into);
@@ -260,7 +281,7 @@ public sealed class ResponseStrictTypesFilter : ISchemaFilter, IDocumentFilter
 
     /// <summary>Walk every child position that can carry a schema ref: array items, dictionary
     /// values (additionalProperties), object properties, and the composition keywords.</summary>
-    private static void CollectChildRefs(OpenApiSchema schema, ISet<string> into)
+    private static void CollectChildRefs(IOpenApiSchema schema, ISet<string> into)
     {
         CollectRefs(schema.Items, into);
         CollectRefs(schema.AdditionalProperties, into);
@@ -277,8 +298,8 @@ public sealed class ResponseStrictTypesFilter : ISchemaFilter, IDocumentFilter
 
     /// <summary>Resolve a spec property name back to the CLR property, using the SAME name
     /// derivation the generator used: an explicit [JsonPropertyName] wins (none exist in Contracts/
-    /// by convention — defensive), else the camelCase policy configured for Swashbuckle in
-    /// Program.cs.</summary>
+    /// by convention — defensive), else camelCase — the naming of the JSON options Swashbuckle
+    /// generates from (see the OpenAPI block in Program.cs).</summary>
     private static PropertyInfo? ResolveClrProperty(Type clrType, string specPropertyName)
     {
         foreach (var property in clrType.GetProperties(BindingFlags.Public | BindingFlags.Instance))
@@ -299,19 +320,20 @@ public sealed class ResponseStrictTypesFilter : ISchemaFilter, IDocumentFilter
         member.GetCustomAttribute<JsonIgnoreAttribute>()?.Condition
             is JsonIgnoreCondition.WhenWritingNull or JsonIgnoreCondition.WhenWritingDefault;
 
-    /// <summary>TRUE for a CLR-NULLABLE member whose spec schema is a bare $ref (a nullable complex
-    /// type, e.g. RosterEmployeeRow.OutgoingVikar) — S117: such a member is rewritten by
-    /// <see cref="WrapAsNullableComplex"/> to the OAS-3.0.3-legal nullable-complex wrapper AND
-    /// claimed required (a bare $ref cannot carry nullable:true; required-without-nullable would be
+    /// <summary>TRUE for a CLR-NULLABLE member (a <c>Nullable&lt;T&gt;</c> or a nullable reference
+    /// type). The caller applies it only to a member whose spec schema is a bare $ref (a nullable
+    /// complex type, e.g. RosterEmployeeRow.OutgoingVikar) — S117: such a member is replaced by
+    /// <see cref="WrapAsNullableComplex"/> with the OAS-3.0.3-legal nullable-complex wrapper AND
+    /// claimed required (a bare $ref cannot carry nullable: true; required-without-nullable would be
     /// a never-null over-claim — see the class doc's nullable-complex wrapper paragraph).</summary>
-    private static bool IsNullableRef(
-        PropertyInfo member, OpenApiSchema propertySchema, NullabilityInfoContext nullability)
-    {
-        if (propertySchema.Reference is null)
-            return false;
-        return Nullable.GetUnderlyingType(member.PropertyType) is not null
+    private static bool IsNullableMember(PropertyInfo member, NullabilityInfoContext nullability) =>
+        Nullable.GetUnderlyingType(member.PropertyType) is not null
             || nullability.Create(member).WriteState == NullabilityState.Nullable;
-    }
+
+    /// <summary>TRUE when the schema's type is <c>array</c>, with or without the null flag (a
+    /// nullable array is still an array).</summary>
+    private static bool IsArray(OpenApiSchema schema) =>
+        schema.Type is { } type && (type & ~JsonSchemaType.Null) == JsonSchemaType.Array;
 
     /// <summary>S120 — apply the CLR ELEMENT nullability of a collection member onto an inline array
     /// schema's <c>items</c> (the nullable-ITEMS sibling — see the class doc): a CLR-nullable SCALAR
@@ -332,22 +354,25 @@ public sealed class ResponseStrictTypesFilter : ISchemaFilter, IDocumentFilter
         var elementIsNullable = Nullable.GetUnderlyingType(element.Type) is not null
             || element.WriteState == NullabilityState.Nullable;
 
-        if (items.Reference is not null)
+        if (items is OpenApiSchemaReference itemsReference)
         {
             // Complex ($ref) element. Its component schema is processed on its own closure pass —
             // only the NULLABILITY of the element position is decided here.
             if (elementIsNullable)
-                WrapAsNullableComplex(items);
+                arraySchema.Items = WrapAsNullableComplex(itemsReference);
             return;
         }
 
+        if (items is not OpenApiSchema inlineItems)
+            return; // fail-conservative: an items schema of no known shape → leave untouched
+
         if (elementIsNullable)
-            items.Nullable = true;
+            MarkNullable(inlineItems);
 
         // Nested array element (e.g. IReadOnlyList<IReadOnlyList<decimal?>>) — descend with the
         // element's own nullability info so each Items level is decided by its own element.
-        if (string.Equals(items.Type, "array", StringComparison.Ordinal) && items.Items is not null)
-            ApplyElementNullability(items, element);
+        if (IsArray(inlineItems) && inlineItems.Items is not null)
+            ApplyElementNullability(inlineItems, element);
     }
 
     /// <summary>The <see cref="NullabilityInfo"/> of a collection member's ELEMENT: array element
@@ -361,16 +386,19 @@ public sealed class ResponseStrictTypesFilter : ISchemaFilter, IDocumentFilter
         return genericArguments.Length == 1 ? genericArguments[0] : null;
     }
 
-    /// <summary>S117 — rewrite a CLR-nullable complex member's bare-$ref property schema IN PLACE to
-    /// the OAS-3.0.3-legal nullable-complex form: <c>type: object</c> + <c>allOf: [$ref]</c> +
-    /// <c>nullable: true</c>. (A schema node with <c>Reference</c> set serializes as ONLY the $ref —
-    /// the reference must MOVE into the allOf child for the sibling keywords to survive.)</summary>
-    private static void WrapAsNullableComplex(OpenApiSchema propertySchema)
+    /// <summary>Set the null flag on a schema's type, which the OpenAPI 3.0 serializer writes as
+    /// <c>nullable: true</c>. A schema with no type (any JSON value) gets the null flag alone: the
+    /// serializer then writes <c>nullable: true</c> and still no <c>type</c>.</summary>
+    private static void MarkNullable(OpenApiSchema schema) =>
+        schema.Type = schema.Type is { } type ? type | JsonSchemaType.Null : JsonSchemaType.Null;
+
+    /// <summary>S117 — the OAS-3.0.3-legal nullable-complex form that replaces a CLR-nullable
+    /// complex member's bare $ref: <c>type: object</c> + <c>allOf: [$ref]</c> +
+    /// <c>nullable: true</c>. (A reference serializes as ONLY its $ref, so the reference must sit
+    /// inside the allOf of a new inline schema for the sibling keywords to be written.)</summary>
+    private static OpenApiSchema WrapAsNullableComplex(OpenApiSchemaReference reference) => new()
     {
-        var innerRef = propertySchema.Reference;
-        propertySchema.Reference = null;
-        propertySchema.Type = "object";
-        propertySchema.Nullable = true;
-        propertySchema.AllOf = new List<OpenApiSchema> { new() { Reference = innerRef } };
-    }
+        Type = JsonSchemaType.Object | JsonSchemaType.Null,
+        AllOf = new List<IOpenApiSchema> { reference },
+    };
 }
