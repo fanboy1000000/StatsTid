@@ -834,7 +834,7 @@ internal sealed class DbCommandCounter : IDisposable
     {
         if (a.GetTagItem("db.query.text") is not string stmt)
             return; // not a command span (the physical-open CONNECT span, for one) — ignore.
-        if (a.GetTagItem("server.port") is not int port || port != _port)
+        if (a.GetTagItem("db.connection_string") is not int port || port != _port)
             return; // a different container — ignore.
         Interlocked.Increment(ref _count);
         lock (_statements)
