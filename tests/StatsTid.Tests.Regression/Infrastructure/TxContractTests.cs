@@ -456,7 +456,10 @@ public sealed class TxContractTests : IAsyncLifetime
 
         await AssertTxStillUsable(conn, tx);
         // Visible inside tx
-        var seenInside = await ScalarInsideTx<DateTime?>(
+        // employee_deadline is a DATE column; the assertion is only "visible and non-null inside the
+        // tx", so the value is read as object and its CLR type (DateTime through Npgsql 8, DateOnly
+        // from 10) never enters the check.
+        var seenInside = await ScalarInsideTx<object>(
             conn, tx, "SELECT employee_deadline FROM approval_periods WHERE period_id = @id", periodId);
         Assert.NotNull(seenInside);
         await tx.RollbackAsync();

@@ -437,10 +437,10 @@ public sealed class EntitlementConfigEndpointTests : IAsyncLifetime
             "SELECT effective_to FROM entitlement_configs WHERE config_id = @id", conn))
         {
             rowCmd.Parameters.AddWithValue("id", configId);
-            var raw = await rowCmd.ExecuteScalarAsync();
-            Assert.NotNull(raw);
-            Assert.NotEqual(DBNull.Value, raw);
-            var actualClose = DateOnly.FromDateTime((DateTime)raw!);
+            await using var rowReader = await rowCmd.ExecuteReaderAsync();
+            Assert.True(await rowReader.ReadAsync());
+            Assert.False(rowReader.IsDBNull(0));
+            var actualClose = rowReader.GetFieldValue<DateOnly>(0);
             Assert.Equal(today, actualClose);
         }
 
@@ -663,8 +663,9 @@ public sealed class EntitlementConfigEndpointTests : IAsyncLifetime
         await using var cmd = new NpgsqlCommand(
             "SELECT effective_from FROM entitlement_configs WHERE ok_version = @ok", conn);
         cmd.Parameters.AddWithValue("ok", freshOk);
-        var stored = (DateTime)(await cmd.ExecuteScalarAsync())!;
-        Assert.Equal(new DateOnly(2026, 7, 16), DateOnly.FromDateTime(stored));
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(new DateOnly(2026, 7, 16), reader.GetFieldValue<DateOnly>(0));
     }
 
     /// <summary>A minimal, guard-legal POST body whose only variable of interest is

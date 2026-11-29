@@ -681,10 +681,10 @@ public sealed class ReportingLineRepositoryTests : IAsyncLifetime
         await using var cmd = new NpgsqlCommand(
             "SELECT scheduled_expiry FROM reporting_lines WHERE reporting_line_id = @id", conn);
         cmd.Parameters.AddWithValue("id", result.ReportingLineId);
-        var dbValue = await cmd.ExecuteScalarAsync();
-        Assert.NotNull(dbValue);
-        Assert.NotEqual(DBNull.Value, dbValue);
-        var dbDate = DateOnly.FromDateTime((DateTime)dbValue!);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.False(reader.IsDBNull(0));
+        var dbDate = reader.GetFieldValue<DateOnly>(0);
         Assert.Equal(expiry, dbDate);
     }
 

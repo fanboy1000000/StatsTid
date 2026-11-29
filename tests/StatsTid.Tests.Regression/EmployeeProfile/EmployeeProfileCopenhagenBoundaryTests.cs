@@ -560,17 +560,27 @@ public sealed class EmployeeProfileCopenhagenBoundaryTests : IAsyncLifetime
     /// <summary>
     /// Reads a Postgres <c>DATE</c> column as a <see cref="DateOnly"/>.
     ///
-    /// <para><b>Why this helper exists rather than a direct <c>(DateOnly)</c> cast.</b> Npgsql boxes
-    /// a <c>DATE</c> column as <see cref="DateTime"/>, so <c>(DateOnly)scalar</c> compiles fine and
-    /// then throws <c>InvalidCastException</c> at runtime — and only against a real Postgres, which
-    /// is unreachable on the author's machine. Four facts in this class shipped with that cast and
-    /// failed on their first CI run; the suite's established idiom is
-    /// <c>DateOnly.FromDateTime((DateTime)raw)</c> (see <c>EndExclusiveMigrationTests</c>) or
-    /// <c>GetFieldValue&lt;DateOnly&gt;</c> on a reader. Named once here so the next boundary test
-    /// cannot repeat it.</para>
+    /// <para><b>Why this helper reads through a reader rather than a cast on
+    /// <c>ExecuteScalar</c>.</b> The CLR type an untyped read boxes a <c>DATE</c> as depends on the
+    /// Npgsql major (<see cref="DateTime"/> through 8, <see cref="DateOnly"/> from 10), so a cast
+    /// on the scalar compiles either way and throws <c>InvalidCastException</c> only against a real
+    /// Postgres, which is unreachable on the author's machine. <c>GetFieldValue&lt;DateOnly&gt;</c>
+    /// names the type and holds on every major. Named once here so the next boundary test cannot
+    /// repeat it.</para>
     /// </summary>
     private async Task<DateOnly> ScalarDateAsync(string sql, params object[] args)
-        => DateOnly.FromDateTime((DateTime)(await ScalarAsync(sql, args))!);
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+#pragma warning disable CA2100 // compile-time test constant; values bound via parameters below
+        await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
+        for (var i = 0; i < args.Length; i++)
+            cmd.Parameters.AddWithValue("p" + i, args[i]);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync(), "ScalarDateAsync: the query returned no row.");
+        return reader.GetFieldValue<DateOnly>(0);
+    }
 
     private async Task<object?> ScalarAsync(string sql, params object[] args)
     {

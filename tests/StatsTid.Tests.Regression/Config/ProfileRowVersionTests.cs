@@ -216,10 +216,10 @@ public sealed class ProfileRowVersionTests : IAsyncLifetime
             "SELECT effective_to FROM local_agreement_profiles WHERE profile_id = @id", conn))
         {
             predCmd.Parameters.AddWithValue("id", predId);
-            var raw = await predCmd.ExecuteScalarAsync();
-            Assert.NotNull(raw);
-            Assert.NotEqual(DBNull.Value, raw);
-            var effectiveTo = DateOnly.FromDateTime((DateTime)raw!);
+            await using var predReader = await predCmd.ExecuteReaderAsync();
+            Assert.True(await predReader.ReadAsync());
+            Assert.False(predReader.IsDBNull(0));
+            var effectiveTo = predReader.GetFieldValue<DateOnly>(0);
             Assert.Equal(y, effectiveTo);
         }
 

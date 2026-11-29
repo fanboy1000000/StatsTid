@@ -633,12 +633,17 @@ public sealed class EntitlementConfigFullDayOnlyAdminTests : IAsyncLifetime
             BoundaryChildBody("2026-07-16"));
         Assert.Equal(HttpStatusCode.Created, okRsp.StatusCode);
 
-        var storedRaw = await ScalarAsync(
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
             """
             SELECT effective_from FROM entitlement_configs
             WHERE entitlement_type = 'VACATION' AND agreement_code = @p0
-            """, code);
-        Assert.Equal(new DateOnly(2026, 7, 16), DateOnly.FromDateTime((DateTime)storedRaw!));
+            """, conn);
+        cmd.Parameters.AddWithValue("p0", code);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(new DateOnly(2026, 7, 16), reader.GetFieldValue<DateOnly>(0));
     }
 
     /// <summary>A guard-legal child body whose only variable of interest is

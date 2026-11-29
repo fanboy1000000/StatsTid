@@ -203,9 +203,9 @@ public sealed class EndExclusiveMigrationTests : IAsyncLifetime
         await using var cmd = new NpgsqlCommand(
             "SELECT effective_to FROM local_agreement_profiles WHERE profile_id = @id", conn);
         cmd.Parameters.AddWithValue("id", profileId);
-        var raw = await cmd.ExecuteScalarAsync();
-        if (raw is null || raw is DBNull) return null;
-        return DateOnly.FromDateTime((DateTime)raw);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync() || reader.IsDBNull(0)) return null;
+        return reader.GetFieldValue<DateOnly>(0);
     }
 
     private async Task<long> ReadVersionAsync(Guid profileId)
