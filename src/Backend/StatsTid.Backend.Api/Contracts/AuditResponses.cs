@@ -2,7 +2,7 @@ namespace StatsTid.Backend.Api.Contracts;
 
 // S115 / TASK-11501 (Fork B retrofit Pass 2, PAT-010/PAT-012) — named response records for the
 // GET /api/admin/audit read (AuditEndpoints). EXACT shape-copies of the prior anonymous objects:
-// same member NAMES, same ORDER, same nullability — serialized camelCase via the .NET 8
+// same member NAMES, same ORDER, same nullability — serialized camelCase via the
 // JsonSerializerDefaults.Web default, NO [JsonPropertyName]. BYTE-IDENTICAL wire JSON.
 
 /// <summary>One audit-projection row of <see cref="AuditLogResponse"/> — mirrors the
