@@ -29,6 +29,15 @@ const ALLOW = [
   '/openapi',
 ];
 
+// Exact-value allow-list: a pointer the base document lacks and the new document adds with EXACTLY
+// this value. Any other value, or a base that already has the pointer, is still reported.
+const ALLOW_ADDED_EXACT = [
+  // AL-2 (S149 TASK-14905 ruling R-1, recorded in SPRINT-149.md): Swashbuckle 10.x declares the
+  // document-level tag list (Swashbuckle SwaggerGenerator.cs:539-556 at v10.3.1, citing OpenAPI.NET#2319).
+  // Metadata only: no path, operation, schema or generated api-types.ts line changes.
+  { pointer: '/tags', value: [{ name: 'StatsTid.Backend.Api' }] },
+];
+
 function load(path) {
   return JSON.parse(readFileSync(path, 'utf8').replace(/^﻿/, ''));
 }
@@ -113,9 +122,22 @@ if (!basePath || !newPath) {
 const base = load(basePath);
 const next = load(newPath);
 for (const p of ALLOW) { del(base, p); del(next, p); }
+function getAt(doc, pointer) {
+  let node = doc;
+  for (const raw of pointer.split('/').slice(1)) {
+    const k = raw.replace(/~1/g, '/').replace(/~0/g, '~');
+    if (node == null || typeof node !== 'object' || !(k in node)) return undefined;
+    node = node[k];
+  }
+  return node;
+}
+for (const { pointer, value } of ALLOW_ADDED_EXACT) {
+  if (getAt(base, pointer) === undefined &&
+      JSON.stringify(getAt(next, pointer)) === JSON.stringify(value)) del(next, pointer);
+}
 const out = [];
 diff(base, next, '', out, 'doc');
-console.log(`allow-list: ${ALLOW.join(', ')}`);
+console.log(`allow-list: ${ALLOW.join(', ')}; added-exact: ${ALLOW_ADDED_EXACT.map(e => e.pointer).join(', ')}`);
 if (out.length === 0) {
   console.log(`[ok] equal after the allow-list (${Object.keys(base.paths ?? {}).length} paths, ` +
     `${Object.keys(base.components?.schemas ?? {}).length} schemas)`);

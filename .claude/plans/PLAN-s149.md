@@ -327,7 +327,7 @@ The two commands (named "P-3 (i)" and "P-3 (ii)" wherever they are run):
   `dotnet run --project src/Backend/StatsTid.Backend.Api -- --openapi <scratch>/openapi.new.json`;
   `node .claude/plans/s149/compare-openapi.mjs <scratch>/openapi.base.json <scratch>/openapi.new.json`. The script (Node,
   because Python is not installed locally) parses both, removes the allow-listed JSON pointers, compares the trees and
-  prints every other differing pointer; exit 0 only when none. **Allow-list: AL-1 `/openapi`** (the version string;
+  prints every other differing pointer; exit 0 only when none. **Allow-list: AL-1 `/openapi`; AL-2 `/tags` added with exactly `[{"name":"StatsTid.Backend.Api"}]` (final + 3)** (the version string;
   OpenAPI.NET 2.x writes its own 3.0.x patch). **Array rule (cycle 1 N7, cycle 2 Codex W):** only the JSON Schema
   `required` keyword is a set — a `required` array whose parent is a schema, known by position (a value of
   `components.schemas` or `properties`; an `items`, `not` or `additionalProperties`; an element of `allOf`/`oneOf`/
@@ -1164,6 +1164,7 @@ Both READY-WITH-WARNINGS; every finding ruled by the Orchestrator; none disputed
 
   Both files were measured on the old libraries at `780d0dcf`: only the two audience facts differ. A red in them after a later library move means "report and rule".
 - **Registered:** SEC-074, the issuer text still echoed in the 401 on both versions (pre-existing, R-3). |
+| **final + 3** | 2026-11-29 | Orchestrator | TASK-14905 STOP ruling R-1 (`.claude/reviews/S149-TASK-14905-rulings-stop.md`): **allow-list entry AL-2, `/tags`, exact-value only.** Swashbuckle 10.x declares the document-level tag list `[{"name":"StatsTid.Backend.Api"}]` (`SwaggerGenerator.cs:539-556` at v10.3.1). It is metadata only: no path, operation or schema changes, and `api-types.ts` is identical. `compare-openapi.mjs` drops `/tags` only when the base lacks it and the new document has exactly that value; any other value still fails. REGEN's expected drift becomes AL-1 and AL-2 in `openapi.json`, and none in `api-types.ts`. |
 | **FINAL** | 2026-11-27 | Orchestrator | Step 0b cycle 5: both lenses READY (`.claude/reviews/S149-0b-codex-c5.raw.md`, `.claude/reviews/S149-0b-reviewer-c5.md`). Header and Status row updated (Fable cycle-5 NOTE). The plan is final at draft 3.2. |
 | Draft 3.2 | 2026-11-27 | Orchestrator | Step 0b cycle 4 absorbed (§ above): FROZEN-CHECK line 3 anchored, since `git grep` has no `-x`. |
 | Draft 3.1 | 2026-11-27 | Orchestrator | Step 0b cycle 3 absorbed (§ above): M-12 dropped; the `Goldens.props` import checked by an exact-line match. |
