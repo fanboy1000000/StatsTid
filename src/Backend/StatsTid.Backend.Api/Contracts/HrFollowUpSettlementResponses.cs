@@ -4,7 +4,7 @@ namespace StatsTid.Backend.Api.Contracts;
 
 // S140 / TASK-14003 (refinement B1; HR follow-up register rows HRP-005, HRP-005b, HRP-007,
 // HRP-010) — the SETTLEMENT-FAMILY wire shapes for the HR follow-up surface (PAT-012 typed
-// contracts, camelCase via the .NET 8 minimal-API JsonSerializerDefaults.Web default).
+// contracts, camelCase via the minimal-API JsonSerializerDefaults.Web default).
 //
 // WHY THESE EXIST, in plain language. The system repeatedly hands HR a job and then walks away:
 // a vacation settlement is flagged for manual review and nothing lists it; a departing

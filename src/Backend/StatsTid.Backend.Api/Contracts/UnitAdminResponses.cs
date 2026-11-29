@@ -3,7 +3,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // S112 / TASK-11201 (Fork B retrofit, PAT-010/PAT-012) — named response records for the two
 // UnitEndpoints handlers that still returned anonymous objects (the rename/move handlers already
 // return the S104 UnitResponse). EXACT shape-copies: same member names/order/nullability as the
-// prior anonymous shapes, serialized camelCase via the .NET 8 JsonSerializerDefaults.Web default —
+// prior anonymous shapes, serialized camelCase via the JsonSerializerDefaults.Web default —
 // NO [JsonPropertyName]. BYTE-IDENTICAL wire JSON.
 
 /// <summary>The POST /api/admin/units/{id}/leaders 200 body — the confirmed designation

@@ -176,7 +176,7 @@ public class AuthorizationPolicyTests
 ///  1. Service-layer behaviour with an injected fake IHostEnvironment — pins
 ///     that the dev fallback only activates when IsDevelopment() returns true.
 ///     This is the contract our code controls.
-///  2. Framework-layer integration — pins that the .NET 8 host actually
+///  2. Framework-layer integration — pins that the host actually
 ///     resolves DOTNET_ENVIRONMENT into IHostEnvironment.EnvironmentName, which
 ///     is the upstream guarantee the post-fix code relies on. Without this
 ///     test, the validation criterion "DOTNET_ENVIRONMENT=Development uses the
@@ -263,7 +263,7 @@ public class JwtValidationSetupTests
 }
 
 /// <summary>
-/// Framework-integration test for TASK-1905: pins that the .NET 8 host honors
+/// Framework-integration test for TASK-1905: pins that the host honors
 /// DOTNET_ENVIRONMENT when ASPNETCORE_ENVIRONMENT is unset. Pre-fix the
 /// AddStatsTidJwtAuth code read ASPNETCORE_ENVIRONMENT directly and missed
 /// this case; post-fix it uses IHostEnvironment.IsDevelopment() which the

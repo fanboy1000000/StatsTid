@@ -6,7 +6,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // skema family (SkemaEndpoints: month GET — the program's LARGEST composite — save POST,
 // row-preferences PUT). Each record is an EXACT shape-copy of the anonymous object its handler
 // previously returned: same member NAMES, same ORDER, same nullability — serialized camelCase
-// via the .NET 8 minimal-API JsonSerializerDefaults.Web default, NO [JsonPropertyName].
+// via the minimal-API JsonSerializerDefaults.Web default, NO [JsonPropertyName].
 // BYTE-IDENTICAL wire JSON on every path (the skema family carries NO ruled delta).
 //
 // SIBLING-RULE decisions (S120 fact sheet):

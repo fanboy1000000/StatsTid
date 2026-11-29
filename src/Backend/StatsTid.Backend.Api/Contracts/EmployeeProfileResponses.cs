@@ -4,7 +4,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // employee-profile admin read/edit (GET 200 + PUT 200 on /api/admin/employee-profiles/{employeeId}
 // — both handlers previously returned the SAME anonymous 5-field shape). EXACT shape-copy: member
 // order mirrors the prior anonymous order (employeeId … version), serialized camelCase via the
-// .NET 8 JsonSerializerDefaults.Web default — NO [JsonPropertyName].
+// JsonSerializerDefaults.Web default — NO [JsonPropertyName].
 //
 // S141 / TASK-14104 (refinement B0, owner requirement 2026-09-11) — ONE additive, nullable member:
 // `scheduled`. Additive means every existing client keeps reading the same five fields in the same

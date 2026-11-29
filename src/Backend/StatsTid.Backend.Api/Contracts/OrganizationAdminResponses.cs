@@ -10,7 +10,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // organization admin MUTATIONS (POST create 201 / PUT update 200 / PUT move 200 on
 // /api/admin/organizations). All three handlers previously returned the SAME anonymous 7-field
 // shape; this record is an EXACT shape-copy — member order mirrors the prior anonymous member
-// order (orgId … okVersion), serialized camelCase via the .NET 8 minimal-API
+// order (orgId … okVersion), serialized camelCase via the minimal-API
 // JsonSerializerDefaults.Web default — NO [JsonPropertyName]. BYTE-IDENTICAL wire JSON.
 
 /// <summary>The organization mutation response body (POST create / PUT update / PUT move).

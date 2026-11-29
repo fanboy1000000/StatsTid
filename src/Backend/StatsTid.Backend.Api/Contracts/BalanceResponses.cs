@@ -5,7 +5,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // S120 / TASK-12000 (Fork B retrofit Pass 7, PAT-010/PAT-012) — named response records for the
 // balance family (BalanceEndpoints: /summary, /series, /year-overview). Each record is an EXACT
 // shape-copy of the anonymous object its handler previously returned: same member NAMES, same
-// ORDER, same nullability — serialized camelCase via the .NET 8 minimal-API
+// ORDER, same nullability — serialized camelCase via the minimal-API
 // JsonSerializerDefaults.Web default, NO [JsonPropertyName]. BYTE-IDENTICAL wire JSON except the
 // ONE owner-ruled delta (ruling #2: the year-overview empty-config category row gains
 // settlement: null — see YearOverviewCategory).

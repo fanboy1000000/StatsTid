@@ -5,7 +5,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // S118 / TASK-11800 (Fork B retrofit Pass 5, PAT-010/PAT-012) — named response records for the
 // agreement-config admin endpoints (AgreementConfigEndpoints). Each record is an EXACT
 // shape-copy of the anonymous object its handler previously returned: same member NAMES, same
-// ORDER, same nullability — serialized camelCase via the .NET 8 minimal-API
+// ORDER, same nullability — serialized camelCase via the minimal-API
 // JsonSerializerDefaults.Web default, NO [JsonPropertyName]. BYTE-IDENTICAL wire JSON on the
 // 26 non-wire-changed ops; the create/clone 201s are wire-changed ONLY by owner ruling #1 (the
 // dead `{configId}` fallback branch ceases to exist — the 201 is ALWAYS the full entity).

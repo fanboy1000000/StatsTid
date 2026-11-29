@@ -32,7 +32,7 @@ namespace StatsTid.Tests.Regression.PhaseE;
 public sealed class AuditProjectionParityTests
 {
     /// <summary>
-    /// Navigate from bin/Debug/net8.0 up to the repo root to find the catalog.
+    /// Navigate from bin/Debug/net10.0 up to the repo root to find the catalog.
     /// </summary>
     private static readonly string CatalogPath = Path.Combine(
         AppContext.BaseDirectory, "..", "..", "..", "..", "..", "docs", "operations", "audit-projection-catalog.md");

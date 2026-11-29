@@ -109,3 +109,8 @@ app.MapGet("/api/orchestrator/tasks/{id:guid}", async (
 }).RequireAuthorization("EmployeeOrAbove");
 
 app.Run();
+
+// Program is internal by design: in the test projects, `Program` means Backend.Api's public Program
+// alone. ASP.NET Core's PublicProgramSourceGenerator makes a top-level Program public unless the app
+// declares Program itself, so this declaration keeps it internal (ADR-045).
+internal partial class Program { }

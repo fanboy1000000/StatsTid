@@ -6,7 +6,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // settlement bucket (VacationSettlementEndpoints + SettlementReversalEndpoints +
 // TerminationPayoutRequestEndpoints). Each record is an EXACT shape-copy of the anonymous object
 // its handler previously returned: same member NAMES, same ORDER, same nullability — serialized
-// camelCase via the .NET 8 minimal-API JsonSerializerDefaults.Web default, NO [JsonPropertyName].
+// camelCase via the minimal-API JsonSerializerDefaults.Web default, NO [JsonPropertyName].
 // BYTE-IDENTICAL wire JSON. Every decimal is an ADR-033 D1 DAY-COUNT (NUMERIC(6,2)) copied
 // verbatim from the row/snapshot — never rounded, never recomputed at the serialization site.
 //

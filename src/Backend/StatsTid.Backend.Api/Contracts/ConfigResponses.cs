@@ -5,7 +5,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // S119 / TASK-11900 (Fork B retrofit Pass 6, PAT-010/PAT-012) — named response records for the
 // org-config endpoints (ConfigEndpoints). Each record is an EXACT shape-copy of the anonymous
 // object its handler previously returned: same member NAMES, same ORDER, same nullability —
-// serialized camelCase via the .NET 8 minimal-API JsonSerializerDefaults.Web default, NO
+// serialized camelCase via the minimal-API JsonSerializerDefaults.Web default, NO
 // [JsonPropertyName]. BYTE-IDENTICAL wire JSON on all sites (S119 is a zero-wire-change pass).
 //
 // [property: AllowedValues] discriminators (S113 strict-types mechanism), authorities cited:

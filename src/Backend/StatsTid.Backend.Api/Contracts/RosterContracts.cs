@@ -15,7 +15,7 @@ namespace StatsTid.Backend.Api.Contracts;
 //
 // These replace the anonymous object the handler previously returned. BYTE-IDENTICAL wire JSON: the
 // member order below MIRRORS the prior anonymous shape EXACTLY (employeeId … primaryReportingLineVersion;
-// the nested outgoingVikar / nameResolution entry orders too), serialized camelCase via the .NET 8
+// the nested outgoingVikar / nameResolution entry orders too), serialized camelCase via the
 // minimal-API JsonSerializerDefaults.Web default — NO [JsonPropertyName]. Naming the records lets
 // .Produces<RosterResponse>(200) carry a real schema (the spec source) without changing a single byte
 // of the serialized response (the RosterEndpointContractTests pin that wire shape unchanged).

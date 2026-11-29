@@ -11,7 +11,7 @@ namespace StatsTid.Backend.Api.Contracts;
 
 // S104 / TASK-10403 (ADR-038 D3, PAT-010) — named response records for the units admin endpoints.
 //
-// BYTE-IDENTICAL wire JSON: plain PascalCase records serialized via the .NET 8 minimal-API
+// BYTE-IDENTICAL wire JSON: plain PascalCase records serialized via the minimal-API
 // JsonSerializerDefaults.Web camelCase default — NO [JsonPropertyName]. A dropped/renamed field is a
 // one-line diff a reviewer sees + is caught RED by the registered contract test
 // (UnitEndpointContractTests), closing the recurring "fetchEnheder" false-green bug class

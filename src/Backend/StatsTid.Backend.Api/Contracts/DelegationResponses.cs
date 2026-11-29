@@ -3,7 +3,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // S116 / TASK-11600 (Fork B retrofit Pass 3, PAT-010/PAT-012) — named response records for the
 // self-service delegation trio (ReportingLineEndpoints endpoints 11–13). Each record is an EXACT
 // shape-copy of the anonymous object its handler previously returned: same member NAMES, same
-// ORDER, same nullability — serialized camelCase via the .NET 8 minimal-API
+// ORDER, same nullability — serialized camelCase via the minimal-API
 // JsonSerializerDefaults.Web default, NO [JsonPropertyName]. BYTE-IDENTICAL wire JSON.
 
 /// <summary>One element of <see cref="DelegationStatusResponse.DelegatedEmployees"/> — the

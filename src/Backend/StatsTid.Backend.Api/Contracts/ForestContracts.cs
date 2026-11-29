@@ -19,7 +19,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // actor's accessible orgs. There is NO per-unit visibility predicate and NO descendant/sibling
 // widening. MAO ancestors render as read-only context (exactly as the S98 /organizations/tree does).
 //
-// BYTE-IDENTICAL wire JSON: plain PascalCase records serialized via the .NET 8 minimal-API
+// BYTE-IDENTICAL wire JSON: plain PascalCase records serialized via the minimal-API
 // JsonSerializerDefaults.Web camelCase default — NO [JsonPropertyName]. A dropped/renamed field is a
 // one-line diff a reviewer sees + is caught RED by the registered contract test
 // (ForestEndpointContractTests), closing the recurring "fetchEnheder" false-green bug class for the
