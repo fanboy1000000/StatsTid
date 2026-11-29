@@ -31,7 +31,7 @@ window away from being unrecoverable.
 | F3 | Route-level code splitting (entry chunk 594 kB) | **DONE** S125 (TASK-12504) — 209 kB, −61% |
 | F4 | *description lost; re-derived below* | RE-DERIVED 2026-08-03 — see below |
 | F5 | Flex-balance full-stream replay on the consolidated `employee-{id}` stream | **DONE** S126 — see below |
-| F6 | Loading-flash perception | **OPEN — the S126 measurement was RETRACTED** (harness measured full page loads, and its stop condition was true before the route mounted). Chunk sizes valid; durations and the 250 ms threshold are not. |
+| F6 | Loading-flash perception | **OPEN.** *2026-11-29 (S149): React 19 holds the placeholder at least ~0.3 s on each page's first visit. The owner accepted it, and preloading page code after login is queued as the candidate remedy (see "2026-11-29" below).* **The S126 measurement was RETRACTED** (harness measured full page loads, and its stop condition was true before the route mounted). Chunk sizes valid; durations and the 250 ms threshold are not. |
 | F7 | One extra single-row read per admitted manager–employee pair on the my-reports list and Teamoversigt (S147, TASK-14725) | **OPEN — accepted, revisit** (S147 Step 7a fix; Fable's TASK-14725 review, NOTE 6). See below |
 | F8 | The holiday-balance seed's sum runs on every save that touches an entitlement type, even when the balance row exists (S148, TASK-14842) | **OPEN — accepted, revisit** (both TASK-14842 5a lenses: no merge blocker). See below |
 | F9 | A long configuration publish holds the "pay inputs" lock while it lists the worklist rows it reaches, and every other pay-input writer waiting behind it fails after 30 seconds instead of waiting (S148, TASK-14823) | **OPEN — registered, revisit** (TASK-14823 stack Step 5a cycle 1, ruling R6). See below |
@@ -293,6 +293,27 @@ find the CEILING of the blank interval rather than to model a carrier.
 **Implementation is deliberately not done.** F6 was scoped as measure-then-decide; the measurement and
 the threshold are the deliverable. The skeleton itself is a UI task for a later sprint, now backed by
 numbers instead of intuition.
+
+### 2026-11-29: S149 changed the placeholder's timing; owner ruling "accept + follow-up"
+
+*Plain language.* S149 moved the frontend to React 19 and React Router 8. React 19 deliberately keeps a loading placeholder on screen for **at least about 0.3 seconds** ("fallback throttling", `FALLBACK_THROTTLE_MS = 300` in `react-dom-client.development.js:30031`), even when the page's code arrives sooner. React 18 removed it as soon as the code arrived.
+
+So the first time a user opens each page in a session, the content area stays an empty placeholder for at least ~0.3 s. Before, it was often a flash of a few tens of milliseconds. An already-loaded page still swaps in with no placeholder.
+
+**Navigation behaves like first load.** `RouteErrorBoundary.tsx:82` keys the boundary on the path, so every navigation remounts the `Suspense` and shows its fallback. React Router's `startTransition` therefore does not keep the previous page on screen in this app. This was measured with the real `AppLayout` and `RouteErrorBoundary`, using simulated chunk delays, in S149 TASK-14914's fix-up and Fable's review:
+
+| Case | Placeholder | Page |
+|---|---|---|
+| Navigation, 100 ms chunk | at +12 ms | at +320 ms |
+| Navigation, 600 ms chunk | — | at +642 ms |
+| First load, 30 ms chunk | — | at +341 ms |
+
+**Owner ruling (2026-11-29, AskUserQuestion): "Accept + follow-up".**
+- Accepted as React's intended anti-flicker behaviour, and recorded here.
+- **Preloading every page's code after login** is queued as F6's leading candidate remedy, so first visits are instant too (ROADMAP § 2, Usability). It is a later sprint's work; S149 changes no behaviour.
+- The real-bundle figure is taken from CI-W4's preview e2e run (TASK-14912 ruling R-2).
+
+The F6 measure-then-decide question stays open on the remedy, not on the cause.
 
 ## F7 — the manager-grace read per admitted pair (S147, recorded 2026-11-05)
 

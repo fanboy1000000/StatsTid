@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" and "final + 2") after Step 0b READY on both lenses at cycle 5. **Wave 0 is merged and CI-W0 is green (run `45997941910`), so A0 = `719e7996`. Wave 1 is merged (`43d29385`, GATE green).** Wave 4 runs on `s149/w4`: TASK-14912 and TASK-14913 accepted, TASK-14914 dispatched. Wave 2 is next on master. |
+| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" and "final + 2") after Step 0b READY on both lenses at cycle 5. **Wave 0 is merged and CI-W0 is green (run `45997941910`), so A0 = `719e7996`. Wave 1 is merged (`43d29385`, GATE green).** CI-W1 is green (run `46037401544`). Wave 2 is dispatched (TASK-14904, TASK-14905). Wave 4 runs on `s149/w4`: TASK-14912, 14913 and 14914 accepted, TASK-14915 next. Owner ruling OR-F6: accept + follow-up. |
 | **Plan** | `.claude/plans/PLAN-s149.md` **FINAL (draft 3.2)**: Step 0b READY on both lenses on 2026-11-27 after five cycles (see "Plan Review (Step 0b)"). Drafts 1–3 by the `planner` (Opus 5.5), 3.1 and 3.2 by the Orchestrator. From here it changes only by ruling, each change a "final + n" row of its Revision history. **20 dispatch ids** (TASK-14900 … 14919), six of them reserved for the runtime wave's fallout (14909–14911, 14917–14919) and DROPPED if unused, plus 3 paired test passes (14903-T, 14904-T, 14905-T); eight CI runs |
 | **Theme** | Bring every dependency to current in one deliberate refresh: the NuGet and npm packages, the GitHub Actions, CI's Node, and the .NET runtime and its base images (.NET 8 → .NET 10). **Nothing may change in behaviour**: no pay figure, seeded row, API contract, persisted hash or access decision. That is proven by pins, some of them new and taken on .NET 8 before anything moves. Dependabot is then set up so this backlog does not quietly rebuild. |
 | **Owner rulings in force** | **"Lets do all the updates now"** (2026-11-26), after the Orchestrator's recommendation to split the 34 stale Dependabot pull requests into a small batch now and the .NET 10 move later. **Q1 = (a) "Updates are S149"** (2026-11-27, AskUserQuestion): S149 is the refresh alone; S150 takes over the old S149, QUAL-284 first and then stage 1. This **supersedes** the ruling of 2026-11-26, "Register High; S149 first" (recorded in ROADMAP § 1, in its Tier-2 Impact Assessment, and on the QUAL-284 register row). **Q2 = (a) ".NET 10"** (2026-11-27): .NET 11 and its framework-tied packages are recorded hold-backs. **The merged `add-claude-github-actions-1772139476170` branch was deleted** (owner-approved 2026-11-26; it was fully contained in master, 2,052 commits behind). |
@@ -49,23 +49,25 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14903-T | DONE | `43d29385` | wave 1 paired pass (`673f42b6`, fix-ups `66716a20`, `f1a3efbd`): Smoke JsonWebTokens, the case fact, the 401 header pins, the payload shape |
 | TASK-14912 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, the frontend toolchain (`5db63311`) |
 | TASK-14913 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, the React 19 family (`466cf5b4`); QUAL-285 registered |
-| TASK-14914 | DISPATCHED | — | wave 4, react-router 8.5.3, on `s149/w4` from `466cf5b4` |
+| TASK-14914 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, react-router 8.5.3 (`f8dbd39e`) |
+| TASK-14904 | DISPATCHED | — | wave 2, Npgsql 10.0.4 |
+| TASK-14905 | DISPATCHED | — | wave 2, Swashbuckle 10.3.1 |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
 | | |
 |---|---|
-| **As of** | 2026-11-27, master `43d29385` (+ uncommitted records) |
-| **Phase** | Wave 1 merged; its GATE is green; CI-W1 next. Wave 4 is in progress on `s149/w4`. |
-| **Tasks** | 14900, 14901, 14902 merged (wave 0). 14903 + 14903-T merged `43d29385`: 5α PASS, 5a Fable c3 APPROVED, 5a Codex c3 APPROVED, mutations M-CS `673f42b6`, M-CH and M-PS `66716a20`. 14912 accepted on `s149/w4` (`5db63311`). 14913 on `s149/w4` (`35a8c8eb`): 5α PASS, 5a Fable c1 APPROVED-WITH-WARNINGS, R-3 fix-up in progress (a STOP; a comparison run is going). 14914 has a brief, not yet dispatched. |
-| **Pins** | A0 = `719e7996`. G-1 has 113 keys / 226 lines. L-9b: 31 bytes → 401 with no probe hit; 32 bytes → 200. All W0 pins green in CI-W0 (run `45997941910`) and at the W1 GATE. |
-| **SDK** | O-0 done: `dotnet --list-sdks` shows 8.0.423, 10.0.302 and **10.0.404**. The GATE resolves 8.0.423 until W3's F-1. |
-| **Pending gates** | CI-W1 (master `43d29385` + records); then wave 2 (14904/-T, 14905/-T, 14906, 14907). |
-| **CI** | CI-W0 `45997941910` green on `719e7996`. Others not run. |
-| **Worktrees** | The main checkout. `StatsTid-s149-w4` (`s149/w4`, its own real `node_modules`). A temporary A0 worktree for the 14913 comparison, removed by its agent. |
+| **As of** | 2026-11-29, master `b5ea5cc7` + the records commit |
+| **Phase** | CI-W1 green. Wave 2 is dispatched on master. Wave 4 is on `s149/w4`, with TASK-14915 next. |
+| **Tasks** | Wave 0 merged. Wave 1 merged `43d29385` (14903 + -T). **Wave 2:** 14904 (Npgsql) and 14905 (Swashbuckle) dispatched in agent worktrees; then 14904-T, 14905-T, 14906, 14907. **Wave 4 on `s149/w4`:** 14912 (`5db63311`), 14913 (`466cf5b4`) and 14914 (`f8dbd39e`) accepted; 14915 has a brief, not yet dispatched. |
+| **Pins** | A0 = `719e7996`. All W0 pins green at CI-W0 and CI-W1. Wave 1's non-frozen pins are green at CI-W1. |
+| **SDK** | O-0 done (10.0.404 installed). The GATE resolves 8.0.423 until W3's F-1. |
+| **Pending gates** | Wave 2: each pair's 5α, 5a and GATE, the REGEN at 14905's merge, then CI-W2. Wave 4: 14915, then CI-W4 (with the preview e2e run, TASK-14912 R-2). |
+| **CI** | CI-W0 `45997941910` green; CI-W1 `46037401544` green. |
+| **Worktrees** | The main checkout; `StatsTid-s149-w4` (`s149/w4`); the agent worktrees of 14904 and 14905. |
 | **Judgment model** | Fable 5.2 available; no stand-in artefacts. |
-| **Open rulings** | (1) **W4-end owner ruling:** the lazy-route loading behaviour under React 19 + React Router 8 (performance finding F6; TASK-14913 R-1), after TASK-14914 reports. (2) TASK-14913 R-3: the QUAL-241 pin on React 19, pending the comparison. (3) A "final + n" ruling at W5 for the CI findings: the empty lizard report, and the CA2100 baseline 115 vs 114. |
-| **Next action** | Commit the records, then push CI-W1. |
+| **Open rulings** | A "final + n" at W5 for the CI findings (the empty lizard report; the CA2100 baseline 115 vs 114). |
+| **Next action** | The wave-2 returns; dispatch 14915 when an agent slot frees. |
 
 ## Refinement record (Step 4)
 
@@ -554,6 +556,24 @@ The new library does change two things a careful observer can see. Both are name
 - The wave-1 worktree and its branch are pruned. Disk: 7.9 GB free.
 - **CI-W1 is next,** on a throwaway branch and draft PR, before wave 2 merges anything.
 
+### CI-W1: green
+
+- **The run:** `46037401544`, on draft PR #72 (`ci/s149-w1` at `1bdc39db`, master after the wave-1 records). **All seven jobs are green.** PR #72 is closed unmerged, and the branch is deleted.
+- **Suites, read from the trx files by name:**
+  - Unit 1864;
+  - DemoSeed 180;
+  - Regression **3009 of 3009**: CI-W0's 2992 plus wave 1's 17, Docker facts included;
+  - Smoke 10. The Smoke helper now mints with JsonWebTokens 8.23.0, so the composed stack accepts library-8 tokens end to end;
+  - vitest 122 / 1405;
+  - e2e 7.
+- **The new pins, by name:**
+  - `TokenPathPinTests` 14/14;
+  - `CaseSensitiveClaimNamesTests` 1/1;
+  - `TokenChallengeHeaderTests` 15/15;
+  - `IssuedTokenPayloadShapeTests` 1/1.
+- **Build:** 0 errors and 126 warnings. CA2100 has 114 distinct sites, against the ratchet's baseline of 115, the known W5 item.
+- **Wave 2 is unblocked:** TASK-14904 and TASK-14905 are dispatched.
+
 ### TASK-14912: the frontend toolchain (ux), accepted on `s149/w4`
 
 **Merge row**
@@ -682,3 +702,44 @@ The review found two things worth knowing:
 - **Fable c3, "cannot occur" on later data commits:** open. Only the first commit was measured, and QUAL-285 now says so.
 
 **M5 and M6.** No "Not built" item was overruled. No shortcuts.
+
+### TASK-14914: react-router 8.5.3 replacing react-router-dom 6.30.3 (ux), accepted on `s149/w4`
+
+*Plain language.* The router, the part of the frontend that maps addresses to pages, moved from React Router 6 to 8. Version 8 removed the old `react-router-dom` package, so all 60 references moved to `react-router`: 54 imports, 4 test mocks and 2 comments. Every page sits at the same address and behaves the same, and all 1405 tests pass. The router's three moderate security advisories are gone, and `npm audit` went from 6 findings to 3.
+
+Version 7 switched on a behaviour that could have changed what users see: every navigation runs in a React "transition", which can keep the old page on screen while the next one loads. The first report concluded exactly that. Fable's review found it does **not** happen in this app. The error boundary around the page area is keyed on the address (`RouteErrorBoundary.tsx:82`), so every navigation starts a fresh loading boundary, and the placeholder shows as before. A re-measurement with the real layout confirmed it. So the router changes nothing a user sees. The only loading change in wave 4 is React 19's ~0.3 s placeholder hold, which the owner ruled on (below).
+
+**Merge row**
+
+| Item | Value |
+|---|---|
+| Branch | `s149/w4`: `a7bcf496`, then the comment fix-up `f8dbd39e` |
+| Gate on the branch | agent: tsc, lint, typecheck:e2e and build all 0; vitest **122 / 1405** after a clean `npm ci`, with the cache off. The fix-up is comment-only (tsc and lint 0) |
+| 5α | PASS (c1, 7 of 7) |
+| 5a reviewer | c1 CHANGES-REQUIRED (the lazy-route description) → **c2 APPROVED** |
+| 5a Codex | — (not on this task's checklist) |
+| Accepted | on `s149/w4` at **`f8dbd39e`**. Master merge comes with the whole branch. |
+
+**Rulings** (`S149-TASK-14914-5a-rulings-c1.md`)
+- **R-1:** the comment at `AppLayout.tsx` now says why the placeholder shows on navigation: the boundary's key. It also warns that changing the key changes the behaviour. The report's rows were corrected:
+  - in declarative mode `navigate()` returns nothing;
+  - a new 8.3.1 row: a cross-origin `navigate()` or `<Navigate>` throws. Every StatsTid call site starts with `/`, so it has no effect.
+- **R-2:** the other transition effects were measured and are benign: the nav highlight moves with the content, there is no duplicate history entry, the later click wins, and the error card is unchanged. Login → shell is (unproven) until CI-W4's `login.spec.ts`.
+- **R-3:** `docs/FRONTEND.md:7` ("react-router-dom v6") is fixed at close.
+
+**M1 and M2**
+- 5α: 1 cycle, PASS.
+- Fable 5.2: 2 cycles; cycle 1 had 1 blocker, 0 warnings and 4 notes.
+
+**M4: the `(unproven)` NOTEs**
+- **The login → shell transition on the real app** (the calendar gate in `RequireAuth.tsx`): open until CI-W4.
+
+**M5 and M6.** No "Not built" item was overruled. No shortcuts.
+
+### Owner ruling OR-F6 (2026-11-29): the loading placeholder under React 19, "Accept + follow-up"
+
+Asked by AskUserQuestion after the prose explanation, once TASK-14914's review had settled the facts. The ruling covers React 19's minimum ~0.3 s hold of the empty route placeholder, which applies only when a page's code is not yet loaded: on first load and on each page's first visit in a session.
+- **Accepted** as React's intended anti-flicker behaviour, and recorded on performance finding F6, dated 2026-11-29.
+- **Follow-up:** preload every page's code after login, so first visits are instant too. This is queued as F6's leading candidate remedy (ROADMAP § 2, Usability) for a later sprint.
+
+S149 stays a no-behaviour-change sprint. The real-bundle figure comes from CI-W4's preview run.
