@@ -49,7 +49,7 @@ internal sealed record FilterProbeSeriesResponse(
     IReadOnlyList<decimal?> MaybeNumbers,
     IReadOnlyList<decimal> Numbers,
     IReadOnlyList<string?> MaybeNames,
-    IReadOnlyList<IReadOnlyList<decimal?>> Grid,
+    IReadOnlyList<IReadOnlyList<string?>> Grid,
     IReadOnlyList<FilterProbeChild?> MaybeChildren);
 
 /// <summary>
@@ -372,14 +372,14 @@ public sealed class ResponseStrictTypesFilterTests
     [Fact]
     public void NestedNullableElementCollection_DescendsTheItemsChain()
     {
-        // IReadOnlyList<IReadOnlyList<decimal?>>: the OUTER element (the inner list) is
+        // IReadOnlyList<IReadOnlyList<string?>>: the OUTER element (the inner list) is
         // non-nullable — no flag on the first Items level — while the descent stamps the inner
-        // Items (decimal?) nullable. Each Items level is decided by its OWN element.
+        // Items (string?) nullable. Each Items level is decided by its OWN element.
         var grid = SchemaOf<FilterProbeSeriesResponse>().Properties!["grid"];
         Assert.Equal(JsonSchemaType.Array, grid.Type);
         Assert.Equal(JsonSchemaType.Array, grid.Items!.Type); // exact: the outer element carries no null flag
         Assert.False(IsNullable(grid.Items!));
-        Assert.Equal(JsonSchemaType.Number, BaseType(grid.Items!.Items!));
+        Assert.Equal(JsonSchemaType.String, BaseType(grid.Items!.Items!));
         Assert.True(IsNullable(grid.Items!.Items!),
             "The nested-array descent did not reach the inner Items level.");
     }
