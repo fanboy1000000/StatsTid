@@ -248,6 +248,21 @@ jobs:
           done
           echo "All 7 .NET services healthy."
 
+      - name: "EVIDENCE ONLY (S149 CI-W3, W3 rulings R-3/R-4 item D-5; never merge): container health, OS, curl and LANG"
+        working-directory: docker
+        run: |
+          for i in $(seq 1 24); do
+            starting=$(docker compose ps --format '{{.Health}}' | grep -c starting || true)
+            [ "$starting" = "0" ] && break
+            sleep 5
+          done
+          echo "== docker compose ps"
+          docker compose ps
+          echo "== health by service"; docker compose ps --format '{{.Service}} {{.State}} {{.Health}}'
+          for s in $(docker compose ps --services); do
+            echo "== $s"
+            docker compose exec -T "$s" sh -c 'grep -E "^(ID|VERSION_ID|VERSION_CODENAME)=" /etc/os-release; echo "LANG=${LANG:-<unset>} LC_ALL=${LC_ALL:-<unset>}"; command -v curl || echo "curl: absent"; ls /usr/share/zoneinfo/Europe/Copenhagen 2>/dev/null || echo "tzdata Copenhagen: absent"' || true
+          done
       - name: Run smoke tests
         run: dotnet test tests/StatsTid.Tests.Smoke --logger "trx" --results-directory TestResults/Smoke
 
@@ -365,6 +380,21 @@ jobs:
         run: npx playwright install --with-deps chromium
         working-directory: frontend
 
+      - name: "EVIDENCE ONLY (S149 CI-W3, W3 rulings R-3/R-4 item D-5; never merge): container health, OS, curl and LANG"
+        working-directory: docker
+        run: |
+          for i in $(seq 1 24); do
+            starting=$(docker compose ps --format '{{.Health}}' | grep -c starting || true)
+            [ "$starting" = "0" ] && break
+            sleep 5
+          done
+          echo "== docker compose ps"
+          docker compose ps
+          echo "== health by service"; docker compose ps --format '{{.Service}} {{.State}} {{.Health}}'
+          for s in $(docker compose ps --services); do
+            echo "== $s"
+            docker compose exec -T "$s" sh -c 'grep -E "^(ID|VERSION_ID|VERSION_CODENAME)=" /etc/os-release; echo "LANG=${LANG:-<unset>} LC_ALL=${LC_ALL:-<unset>}"; command -v curl || echo "curl: absent"; ls /usr/share/zoneinfo/Europe/Copenhagen 2>/dev/null || echo "tzdata Copenhagen: absent"' || true
+          done
       - name: Run E2E suite (Playwright webServer starts the vite dev server)
         run: npm run e2e
         working-directory: frontend
