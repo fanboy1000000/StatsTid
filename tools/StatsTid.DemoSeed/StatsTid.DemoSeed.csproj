@@ -22,9 +22,9 @@
   <!-- S84 / TASK-8401 + TASK-8403: deterministic demo-data generator + API loader.
        The generator is pure C#; the loader drives the live API over HttpClient; the
        optional post-load verification uses Npgsql directly. Same Npgsql version as
-       Infrastructure (8.0.3) to avoid transitive drift. -->
+       Infrastructure to avoid transitive drift. -->
   <ItemGroup>
-    <PackageReference Include="Npgsql" Version="8.0.3" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
   </ItemGroup>
 
   <!-- S142 / TASK-14210 — THE S84 "SELF-CONTAINED: no production project references" CONTRACT

@@ -67,7 +67,7 @@ public static class EmployeeProfileSeeder
     /// </para>
     ///
     /// <para>
-    /// <b>This value is <c>DateOnly.MinValue</c>, which Npgsql special-cases.</b> Npgsql 8 maps it to
+    /// <b>This value is <c>DateOnly.MinValue</c>, which Npgsql special-cases.</b> Npgsql maps it to
     /// Postgres <c>DATE '-infinity'</c> by default, so it must NOT be bound as a <c>DateOnly</c>
     /// parameter or the column stops holding the finite date it held before.
     /// <see cref="EmployeeProfileRepository.CreateAsync"/> binds it as text with an explicit

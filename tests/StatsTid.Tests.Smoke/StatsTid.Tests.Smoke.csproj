@@ -14,9 +14,10 @@
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
     <!-- S134 TASK-13404 (QUAL-003): the composed-stack calc-audit probe seeds an APPROVED period +
          reads audit_log / segment_manifests directly against the composed Postgres (localhost:5432),
-         so this HTTP-only smoke suite now also needs a Postgres client. Version pinned to match the
-         regression project (8.0.3). -->
-    <PackageReference Include="Npgsql" Version="8.0.3" />
+         so this HTTP-only smoke suite also needs a Postgres client. Kept on the same Npgsql version as
+         Infrastructure, the regression project and the DemoSeed tool, so one driver version runs
+         across the whole build. -->
+    <PackageReference Include="Npgsql" Version="10.0.4" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />

@@ -50,8 +50,8 @@ public sealed class UserOrganisationRepository
     /// <para><b>Why <c>0001-01-01</c>.</b> It is the first day of history, so every day a profile row can
     /// ever cover has an organisation (NR-P7): HR may backdate a new person's profile and agreement code
     /// to their real first day, before the create. The date is the SQL literal
-    /// <c>DATE '0001-01-01'</c>, never a <see cref="DateOnly"/> parameter: Npgsql 8 maps
-    /// <see cref="DateOnly.MinValue"/> to <c>DATE '-infinity'</c>, which would leave the row disagreeing
+    /// <c>DATE '0001-01-01'</c>, never a <see cref="DateOnly"/> parameter: Npgsql maps
+    /// <see cref="DateOnly.MinValue"/> to <c>DATE '-infinity'</c> by default, which would leave the row disagreeing
     /// with its audit row and event (both say <c>0001-01-01</c>) and with the test fixtures' rows (the
     /// reasoning at <c>EmployeeProfileRepository.CreateAsync</c>'s date binding). Read back through
     /// Npgsql, the stored date is <see cref="DateOnly.MinValue"/>.</para>
