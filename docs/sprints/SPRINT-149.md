@@ -58,8 +58,8 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14907 | DONE | `73b2ff64` | wave 2, BCrypt 4.2.0 (SEC-075 registered) |
 | TASK-14915 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, Playwright 1.65.1 (`85ee2e51`); wave 4 complete on the branch |
 | TASK-14908 | RETURNED (build red) | — (with the W3 stack) | wave 3, the platform flip to .NET 10 (sweep), `0030ed36` on the W3 branch: the table's edits made; 142 CS0433 (`Program` ambiguous) in Regression |
-| TASK-14909 | DISPATCHED | — (with the W3 stack) | wave-3 fallout: the ambiguous `Program` (restore every `Program`'s .NET 8 accessibility) and the two end-of-line ".NET 8" comments (R-2) |
-| TASK-14920 | DISPATCHED on `s149/w4` | — | wave-4 fallout from CI-W4 (plan "final + 4"): the Teamoversigt month stepper's impure updaters, RED-first |
+| TASK-14909 | RETURNED (green locally) | — (with the W3 stack) | wave-3 fallout: the ambiguous `Program` (restore every `Program`'s .NET 8 accessibility) and the two end-of-line ".NET 8" comments (R-2) |
+| TASK-14920 | ACCEPTED on `s149/w4` | — (with the branch) | wave-4 fallout from CI-W4 (plan "final + 4"): the Teamoversigt month stepper made pure (`2e753bb4`, fix-up `0fcd68d2`, c2 NOTE `c37c8cb7`); RED-first, one-click included |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
@@ -1105,3 +1105,96 @@ The "Collect coverage" step **succeeded in its own log**, with `Attachments: …
 The headline percentages fall because the denominator now includes async code, not because tests cover less. S149's coverage baseline is therefore not comparable with S148's, which was already noted at TASK-14906. No document quotes a coverage percentage.
 
 **Wave 3 is unblocked:** TASK-14908 (the platform flip) is dispatched.
+
+### CI-W4: one new flaky journey, so not green on its reading list; TASK-14920 dispatched
+
+*Plain language.* The frontend branch (React 19, react-router 8, Vite 8, Vitest 5, Playwright 1.65) passed almost everything on Linux:
+- the build and all 1,405 unit tests;
+- a second browser pass against the **built** app, which proved its own target.
+
+One real-browser journey, the approval flow, failed twice against the dev server before passing on its third try. Master on React 18 has never needed a retry for it. A flaky test is a signal, not noise, so it was traced. The likely cause is a 2-line bug from S87 in the team-overview month stepper: when "Next" crosses December, the year can jump by two in development mode. It is now TASK-14920, which must prove the cause with a failing test before it fixes anything.
+
+**The run**
+- **Run:** `46270971829`, on draft PR #75 (`ci/s149-w4` at `5f572328` = `s149/w4` `85ee2e51` + the EVIDENCE-ONLY preview step).
+- **Jobs:** all seven are green (a flaky test counts as passed). PR #75 is closed unmerged, and the branch is deleted.
+
+**The reading list, item by item**
+
+| Item | Result |
+|---|---|
+| `npm ci` | no `EBADENGINE` in either job ✓ |
+| Build | `✓ 376 modules transformed.` (frontend-build and the preview step) ✓ |
+| Vitest | `Test Files 122 passed (122)`, `Tests 1405 passed (1405)`, nothing skipped ✓. Wall time **85.45 s** against CI-W0's ~133 s, so the `(unproven)` React 19 slowdown NOTE is closed: there is none |
+| Browser install | Chrome for Testing **159.0.8154.6** ✓ |
+| e2e, dev-server pass | **6 passed, 1 flaky** ✗: `approval.spec.ts:310` failed on attempt 1 ("stepTeamOversigtTo: never reached Marts 2029") and retry #1 ("… April 2029"), then passed on retry #2. Lazy routes `23 checked \| failures: 0 \| chunk errors: 0` |
+| e2e, preview pass | `vite preview :3001` served the **built** `index.html` (`/assets/index-D1WWIPpO.js`, `/assets/index-Dpbg1-5W.css`); **7 passed** (22.9 s) first time; `pw:api` navigations to `:3001`: **39**, to `:3000`: **0**; lazy routes `failures: 0 \| chunk errors: 0` ✓. TASK-14912 R-2 and TASK-14915 R-4 are met |
+| Logs | no `ECONNREFUSED`, no "External navigation is not allowed" ✓. Retries: **not** at CI-W0's level (see above) ✗ |
+| `login.spec.ts` | "emp001 logs in and lands on the registration dashboard" green in both passes ✓. TASK-14914's open login → shell item is closed |
+| Backend suites | Unit 1864, DemoSeed 180, Regression **2992 of 2992** (A0's backend, so CI-W0's 2992; 2 h 16 m), Smoke 10; build 0 errors / 126 warnings, CA2100 114; OpenAPI drift gate in sync (116 paths, 227 schemas) ✓ |
+
+**The flaky journey, traced**
+- **The history:** six master runs on React 18 ran the journey 7 / 7 with no retry, 17.7–23.8 s each: S148's close `45781374620`, its C-5 `45815604149`, CI-W0, CI-W1, CI-W2 and the mutation run. CI-W4's dev-server pass took 45.5 s with the two failures.
+- **What the error means:** the helper clicks "Næste →" on the leader's Teamoversigt until the month label reads the target month. "Never reached" means it used every click its limit allows and never saw that label: the stepper went **past** the month.
+- **The suspect:** the stepper's two handlers (`frontend/src/pages/approval/TeamOversigt.tsx:471-476`, unchanged since S87). Each calls `setYear` from **inside** the function passed to `setMonth`.
+  - React requires that function to be pure, because it may call it twice. In development under `<React.StrictMode>` (`main.tsx:12`) it does, by design, to expose exactly this kind of impurity.
+  - A double call bumps the year twice at a December crossing (December 2028 → January 2030).
+  - The journey steps from late 2026 to 2029 and crosses December three times, so a retry can pass by luck. The production bundle does not double-call, which fits the clean preview pass.
+- **Not established:** why React 18 never showed it. React sometimes computes the new state at click time and skips calling the function again at render, so timing differences between the versions could explain it.
+- **The ruling:** plan "final + 4". The journey and its retry limit stay unchanged as the detector; the code is fixed. **TASK-14920** (`ux`, on `s149/w4`) must first make the bug fail in a StrictMode unit test, and only then make the updaters pure. A census of any other impure updater is report-only. **CI-W4b** re-runs this whole list on the new tip.
+
+### TASK-14920: the Teamoversigt month stepper skipped a year in development (ux), accepted on `s149/w4`
+
+*Plain language.* The leader's team overview has "← Forrige" and "Næste →" buttons that step one month. Since S87 the step crossed a year boundary by changing the year from **inside** the function that computes the new month.
+- **Why that matters:** React may run that function twice, and in development it does so on purpose, to expose exactly this kind of side effect.
+- **What went wrong:** on React 19 the second run moved the year again, so December 2026 → "Januar 2028".
+- **How it was proven:** a test reproduced it before any code changed.
+- **The fix:** year and month are now **one value**, stepped by one function that only computes, so running it twice changes nothing.
+- **What users see:** nothing different. The production build never ran it twice, which is why the preview pass and real use were never affected.
+
+**Merge row**
+
+| Item | Value |
+|---|---|
+| Branch | `s149/w4`: `2e753bb4` (the fix and two pins), `0fcd68d2` (fix-up c1: two one-click pins, a true comment, a trailing await), `c37c8cb7` (the Orchestrator's comment-only c2 NOTE) |
+| The change | `TeamOversigt.tsx`: `useState(() => parseTodayYearMonth(calendarToday))` holds `{ year, month }`, and `goPrevMonth` / `goNextMonth` call `setYm(p => …)` with a pure conditional. No other read of `year` or `month` changed. |
+| RED, on the old stepper | All four StrictMode pins red, verbatim: two clicks Nov→Jan "Received: Januar 2028" (expected 2027); two clicks Feb→Dec "Received: December 2024" (expected 2025); **one click** Dec→Jan "Januar 2028"; **one click** Jan→Dec "December 2024" |
+| GREEN | `TeamOversigt.test.tsx` 49 / 49 |
+| Gate, run by the Orchestrator alone on the machine at `c37c8cb7` | tsc, lint and typecheck:e2e all 0; build "376 modules transformed"; `VITEST_FS_MODULE_CACHE=false npx vitest run`: **122 files / 1409 tests** passed (1405 + 4), 515.7 s |
+| 5α | PASS (c1) |
+| 5a reviewer | c1 APPROVED-WITH-WARNINGS; **c2 APPROVED** |
+| Accepted | on `s149/w4` at **`c37c8cb7`** |
+
+**Rulings** (`S149-TASK-14920-5a-rulings-c1.md`, `-c2.md`)
+- **R-1, amended by R2-1: how CI-W4b is read.** The journey picks its target month from the clock, so a target the old code could still reach (2028) would pass either way.
+  - **Target year 2029, green on the first attempt:** a real browser confirms the mechanism is gone.
+  - **Target in 2028, green:** shows only that nothing else broke.
+  - **Red in `stepTeamOversigtTo`:** the explanation is incomplete.
+  - **A pass on a retry:** not a clean pass.
+- **R-2: the pins sit on the user's path.** Fable read React 19's source and found that StrictMode re-runs an updater during render even for a single click. The one-click pins then proved it: one click across December fails on the old code. **The unit pins now carry the proof, deterministically.**
+- **Why React 18 never showed it:** Fable's reading of the React 18.3.1 source is that it has no extra updater call. It renders twice and throws the first pass away, so the year moved by one.
+- **Why it looked flaky, not broken:** the journey's clock-picked target is sometimes a 2028 month the old code could still reach. The two CI-W4 failures were both 2029 targets.
+- **R-3:** the act warning came from the failing RED run, not from the committed tests. Zero warning lines on the committed code.
+- **R-4: the census, sprint-log note only.** Below the quality register's Medium floor, so not registered.
+  - `PersonDrawer.tsx:368-391`: five same-component setters with constant values inside an updater. Idempotent, so not observable. The file contradicts its own comment at `:379-382`, so tidy it when next touched.
+  - `SkemaPage.tsx:1168-1170`: `++panelIdRef.current` inside an updater burns row-key ids, which stay unique.
+  - There is no `useReducer` in `frontend/src`, and no setter not named `set*`.
+- **R-5: commit trailers.** The briefs dictated "Opus 5.5" while the `ux` role runs on Sonnet (`.claude/agents/ux.md:4`). From fix-up c1 on, each agent names its own model. History is not rewritten.
+
+**M1 and M2**
+- 5α: 1 cycle, PASS.
+- Fable 5.2: 2 cycles. Cycle 1: 0 blockers / 1 warning / 4 notes. Cycle 2: 0 / 0 / 3, APPROVED.
+
+**M4: the `(unproven)` NOTEs.** Fable c1's two `(unproven)` NOTEs were settled by evidence: the one-click RED proved the first, and the zero-warning count disproved the second.
+
+**M5 and M6**
+- No "Not built" item was overruled. No shortcuts.
+- M6: the brief-dictated trailer was inaccurate (R-5).
+- Two runs were stopped for low memory: fix-up c1's full vitest run, overlapping a .NET build. Neither was a failure. The Orchestrator re-ran the gate alone.
+
+### CI-W4b: dispatched
+
+The run is on draft PR #76 (`ci/s149-w4b` at `636622f0`) = `s149/w4` `c37c8cb7` plus two EVIDENCE-ONLY changes:
+- the dev-server pass runs with `--trace on`, and its traces are uploaded (`e2e-dev-pass-traces`), so R-1's target month can be read from the approval journey's `team-overview?year=…&month=…` requests;
+- the same preview step as CI-W4.
+
+**The reading list:** CI-W4's list in full, with "no retries beyond CI-W0's level" applied strictly, plus R-1 as amended.
