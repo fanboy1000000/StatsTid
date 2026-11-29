@@ -345,7 +345,7 @@ The two commands (named "P-3 (i)" and "P-3 (ii)" wherever they are run):
   endings.
 
 **Where they run (N1: the runtime is the second thing that can move the document):** TASK-14905 runs (i) itself on a
-temp path before returning, so only AL-1 is left at its merge; the Orchestrator's REGEN at that merge runs (i) and
+temp path before returning, so only AL-1 and AL-2 (final + 3) are left at its merge; the Orchestrator's REGEN at that merge runs (i) and
 (ii) and commits `docs/api/openapi.json`; **W3's GATE** runs (i) on .NET 10; **C-2** runs (i) and (ii) on K.
 
 - **The spec tests.** `SpecRuntimeMatcherTests` (`tests/StatsTid.Tests.Regression/Contracts/SpecRuntimeMatcherTests.cs`,
@@ -565,7 +565,7 @@ reaped for memory); Unit; DemoSeed; Regression `Category!=Docker`; FROZEN-CHECK.
 
 **REGEN (Orchestrator; `docs/**` is Orchestrator-only).** At TASK-14905's merge:
 `dotnet run --project src/Backend/StatsTid.Backend.Api -- --openapi` (writes `docs/api/openapi.json`), then P-3 (i)
-against it and P-3 (ii). **Expected drift: AL-1 only in `openapi.json`; none in `api-types.ts`.**
+against it and P-3 (ii). **Expected drift: AL-1 and AL-2 (final + 3) only in `openapi.json`; none in `api-types.ts`.**
 
 ---
 
@@ -684,7 +684,7 @@ will carry them (`docs/AGENTS.md:72-85`).*
 | TASK-14903-T | 1 (paired) | `test-qa` on 14903's branch | Smoke csproj `:14` JsonWebTokens → 8.23.0; every auth fact and the login pins run unedited; a new fact only where P-4 names a gap | the Smoke csproj; new test files P-4 names | ADR-007, ADR-009 | 14903 returned | S |
 | **TASK-14904** | 2 | `backend-infrastructure` (Opus) — `Backend + Infrastructure (extended into the Npgsql PackageReference line of tests/StatsTid.Tests.Regression, tests/StatsTid.Tests.Smoke and tools/StatsTid.DemoSeed csproj, cross-domain authorized)` | **Npgsql 8.0.3 → 10.0.4** in all four projects at once (one version across the graph, else NU1605); the `src`/`tools` half of P-5's census; every item of the 9.0 and 10.0 breaking-changes sections classified (P-5, N3); the three infinity comments true-now | Infrastructure csproj `:10`; Regression csproj `:17`; Smoke csproj `:19` (and its comment `:15-18`, which names 8.0.3); DemoSeed tool csproj `:27`; the comment lines in P-5; any (a) hit in `src`/`tools` | ADR-001, ADR-040 | CI-W1 green | M |
 | TASK-14904-T | 2 (paired) | `test-qa` on 14904's branch | The `tests` half of P-5's census; every (a) hit fixed; **`DbCommandCounter` re-pointed with non-vacuity** (P-5); the infinity facts still assert in SQL; the S106 comments `:24-28`, `:797-799` true-now | `tests/**` (each file named by the census) | ADR-001 | 14904 returned | M–L |
-| **TASK-14905** | 2 | `backend-infrastructure` | **Swashbuckle 6.6.2 → 10.3.1**; `ResponseStrictTypesFilter` and `OpenApiSpecGenerator` rewritten for Microsoft.OpenApi 2.x; the document stays OpenAPI 3.0; no build-time document generation (see notes). **The brief says:** the Unit project is expected red until 14905-T (its filter tests read 1.x members), so this task builds `src` only; before returning it runs P-3 (i) on a temp path, so only AL-1 is left at the merge (Fable W1) | Backend.Api csproj `:13`; `src/Backend/StatsTid.Backend.Api/ResponseStrictTypesFilter.cs`; `…/OpenApiSpecGenerator.cs`; `…/Program.cs:74-102` (the `AddSwaggerGen` block) | PAT-012, PAT-010 | CI-W1 green | M |
+| **TASK-14905** | 2 | `backend-infrastructure` | **Swashbuckle 6.6.2 → 10.3.1**; `ResponseStrictTypesFilter` and `OpenApiSpecGenerator` rewritten for Microsoft.OpenApi 2.x; the document stays OpenAPI 3.0; no build-time document generation (see notes). **The brief says:** the Unit project is expected red until 14905-T (its filter tests read 1.x members), so this task builds `src` only; before returning it runs P-3 (i) on a temp path, so only AL-1 (and AL-2, final + 3) is left at the merge (Fable W1) | Backend.Api csproj `:13`; `src/Backend/StatsTid.Backend.Api/ResponseStrictTypesFilter.cs`; `…/OpenApiSpecGenerator.cs`; `…/Program.cs:74-102` (the `AddSwaggerGen` block) | PAT-012, PAT-010 | CI-W1 green | M |
 | TASK-14905-T | 2 (paired) | `test-qa` on 14905's branch | `ResponseStrictTypesFilterTests` translated one-for-one with a translation table that marks, per fact, whether its shape occurs in the real document (DV-2, N6); M-8, and M-8a … for each shape the document lacks; `SpecRuntimeMatcherTests` untouched | `tests/StatsTid.Tests.Unit/OpenApi/ResponseStrictTypesFilterTests.cs` | PAT-012 | 14905 returned | S–M |
 | **TASK-14906** | 2 | `test-qa` | **Test tooling:** xunit 2.9.3, xunit.runner.visualstudio 4.0.1, Test.Sdk 18.12.0, coverlet 10.1.1 in the four test csproj; **Testcontainers 4.17.0** with the 18 builders moved to `new PostgreSqlBuilder(<image>)` (BC-3); SSH.NET and the two legacy pins removed if `--vulnerable --include-transitive` stays clean (DV-4) | the four test csproj; the builder lines of the 18 fixture files | FAIL-002 | 14904 merged | M |
 | **TASK-14907** | 2 | `backend-infrastructure` | **BCrypt.Net-Next 4.1.0 → 4.2.0**; L-11 green unedited | Backend.Api csproj `:9` | ADR-007 | 14905 merged | XS |
@@ -868,7 +868,7 @@ Step-7a outcome and CI ids as marked placeholders; AC-V2 and AC-V3's outputs tak
 sprint log's "## Task ledger" names every TASK id with a disposition (reserved fallout ids unused → DROPPED). Not pushed.
 
 **C-2 — the checkpoint on K**, branch `ci/s149-k`: all seven jobs; every pin of P-1…P-6; P-7's counts; P-8's reads.
-Locally on K: FROZEN-CHECK, **P-3 (i)** (`--openapi <temp>` + `compare-openapi.mjs`: AL-1 only) and **P-3 (ii)**
+Locally on K: FROZEN-CHECK, **P-3 (i)** (`--openapi <temp>` + `compare-openapi.mjs`: AL-1 and AL-2 only) and **P-3 (ii)**
 (`npm run gen:api` + the `api-types.ts` diff against `df582c20`: empty). Red → fix → K′ → repeat. **Before Step 7a:** `git grep -nE "shortcut\s*\(\s*pending" -- '*.cs' '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.sql' '*.ps1' '*.psm1' '*.py' '*.sh' '*.yml' '*.yaml' ':!docs' ':!tools/check_docs.py'`
 prints nothing (`docs/WORKFLOW.md:38`).
 

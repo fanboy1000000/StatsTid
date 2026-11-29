@@ -1,5 +1,5 @@
 {
-  "openapi": "3.0.1",
+  "openapi": "3.0.4",
   "info": {
     "title": "StatsTid Backend API",
     "version": "v1"
@@ -14066,5 +14066,10 @@
         "additionalProperties": false
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "StatsTid.Backend.Api"
+    }
+  ]
 }
