@@ -40,8 +40,7 @@ public sealed class RawExportRoutesRetiredTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _container = new PostgreSqlBuilder()
-            .WithImage(ImageTag)
+        _container = new PostgreSqlBuilder(ImageTag)
             .WithDatabase("statstid_test")
             .WithUsername("statstid")
             .WithPassword("statstid_test")

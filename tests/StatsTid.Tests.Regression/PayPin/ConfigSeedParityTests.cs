@@ -72,8 +72,7 @@ public sealed class ConfigSeedParityTests
         Assert.NotEmpty(agreementKeys);
         Assert.NotEmpty(overrideKeys);
 
-        await using var container = new PostgreSqlBuilder()
-            .WithImage("postgres:16-alpine")
+        await using var container = new PostgreSqlBuilder("postgres:16-alpine")
             .WithDatabase("statstid_test")
             .WithUsername("statstid")
             .WithPassword("statstid_test")
