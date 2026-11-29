@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" and "final + 2") after Step 0b READY on both lenses at cycle 5. **Wave 0 is merged and CI-W0 is green (run `45997941910`), so A0 = `719e7996`. Wave 1 is merged (`43d29385`, GATE green).** CI-W1 is green (run `46037401544`). Wave 2 is dispatched (TASK-14904, TASK-14905). Wave 4 runs on `s149/w4`: TASK-14912, 14913 and 14914 accepted, TASK-14915 next. Owner ruling OR-F6: accept + follow-up. |
+| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 3") after Step 0b READY on both lenses at cycle 5. **Waves 0, 1 and 2 are merged** (A0 = `719e7996`; wave 2 complete at `73b2ff64`). **CI-W0, CI-W1 and CI-W2 are green** (runs `45997941910`, `46037401544`, `46269829410`). **Wave 3, the .NET 10 flip, is dispatched** (TASK-14908). **Wave 4 is complete on `s149/w4`** (`85ee2e51`), and CI-W4 is running. Owner ruling OR-F6: accept + follow-up. |
 | **Plan** | `.claude/plans/PLAN-s149.md` **FINAL (draft 3.2)**: Step 0b READY on both lenses on 2026-11-27 after five cycles (see "Plan Review (Step 0b)"). Drafts 1–3 by the `planner` (Opus 5.5), 3.1 and 3.2 by the Orchestrator. From here it changes only by ruling, each change a "final + n" row of its Revision history. **20 dispatch ids** (TASK-14900 … 14919), six of them reserved for the runtime wave's fallout (14909–14911, 14917–14919) and DROPPED if unused, plus 3 paired test passes (14903-T, 14904-T, 14905-T); eight CI runs |
 | **Theme** | Bring every dependency to current in one deliberate refresh: the NuGet and npm packages, the GitHub Actions, CI's Node, and the .NET runtime and its base images (.NET 8 → .NET 10). **Nothing may change in behaviour**: no pay figure, seeded row, API contract, persisted hash or access decision. That is proven by pins, some of them new and taken on .NET 8 before anything moves. Dependabot is then set up so this backlog does not quietly rebuild. |
 | **Owner rulings in force** | **"Lets do all the updates now"** (2026-11-26), after the Orchestrator's recommendation to split the 34 stale Dependabot pull requests into a small batch now and the .NET 10 move later. **Q1 = (a) "Updates are S149"** (2026-11-27, AskUserQuestion): S149 is the refresh alone; S150 takes over the old S149, QUAL-284 first and then stage 1. This **supersedes** the ruling of 2026-11-26, "Register High; S149 first" (recorded in ROADMAP § 1, in its Tier-2 Impact Assessment, and on the QUAL-284 register row). **Q2 = (a) ".NET 10"** (2026-11-27): .NET 11 and its framework-tied packages are recorded hold-backs. **The merged `add-claude-github-actions-1772139476170` branch was deleted** (owner-approved 2026-11-26; it was fully contained in master, 2,052 commits behind). |
@@ -57,22 +57,23 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14906 | DONE | `0c8db9c5` | wave 2, the test tooling (QUAL-286 registered) |
 | TASK-14907 | DONE | `73b2ff64` | wave 2, BCrypt 4.2.0 (SEC-075 registered) |
 | TASK-14915 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, Playwright 1.65.1 (`85ee2e51`); wave 4 complete on the branch |
+| TASK-14908 | DISPATCHED | — | wave 3, the platform flip to .NET 10 (sweep), from master after the CI-W2 records |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
 | | |
 |---|---|
-| **As of** | 2026-11-29, master `b5ea5cc7` + the records commit |
-| **Phase** | CI-W1 green. Wave 2 is dispatched on master. Wave 4 is on `s149/w4`, with TASK-14915 next. |
-| **Tasks** | Wave 0 merged. Wave 1 merged `43d29385` (14903 + -T). **Wave 2:** 14904 (Npgsql) and 14905 (Swashbuckle) dispatched in agent worktrees; then 14904-T, 14905-T, 14906, 14907. **Wave 4 on `s149/w4`:** 14912 (`5db63311`), 14913 (`466cf5b4`) and 14914 (`f8dbd39e`) accepted; 14915 has a brief, not yet dispatched. |
-| **Pins** | A0 = `719e7996`. All W0 pins green at CI-W0 and CI-W1. Wave 1's non-frozen pins are green at CI-W1. |
-| **SDK** | O-0 done (10.0.404 installed). The GATE resolves 8.0.423 until W3's F-1. |
-| **Pending gates** | Wave 2: each pair's 5α, 5a and GATE, the REGEN at 14905's merge, then CI-W2. Wave 4: 14915, then CI-W4 (with the preview e2e run, TASK-14912 R-2). |
-| **CI** | CI-W0 `45997941910` green; CI-W1 `46037401544` green. |
-| **Worktrees** | The main checkout; `StatsTid-s149-w4` (`s149/w4`); the agent worktrees of 14904 and 14905. |
+| **As of** | 2026-11-29, master `e98ce1e7` + the CI-W2 records commit |
+| **Phase** | Waves 0–2 merged; CI-W2 green. Wave 3 (the .NET 10 flip) dispatched. Wave 4 complete on `s149/w4`; CI-W4 running. |
+| **Tasks** | Waves 0–2 merged (14900–14907 and the -T passes). **Wave 3:** TASK-14908 (sweep) dispatched in an agent worktree; the fallout ids 14909–14911 and 14917–14919 wait for what its build reports. **Wave 4 on `s149/w4`:** 14912–14915 accepted (`85ee2e51`). **W5:** TASK-14916 (`dependabot.yml`, Orchestrator). |
+| **Pins** | A0 = `719e7996`. All W0 pins green at CI-W0, CI-W1 and CI-W2. |
+| **SDK** | 10.0.404 installed. The local GATE resolves 8.0.423 until W3's F-1 lands. |
+| **Pending gates** | **W3:** the sweep's report, then the fallout dispatch; 5α, Fable and Codex; the GATE on .NET 10 plus P-3 (i); L-11 on the `net10.0` BCrypt asset; the W3 security consult; CI-W3. **W4:** CI-W4's verdict, then the merge into master after CI-W4 and CI-W3 are both green. |
+| **CI** | Green: CI-W0 `45997941910`, CI-W1 `46037401544`, CI-W2 `46269829410`. Red as designed: the mutation run `46269727655`. Running: CI-W4 (PR #75, `5f572328`). |
+| **Worktrees** | The main checkout; `StatsTid-s149-w4` (`s149/w4` at `85ee2e51`); TASK-14908's agent worktree. |
 | **Judgment model** | Fable 5.2 available; no stand-in artefacts. |
 | **Open rulings** | A "final + n" at W5 for the CI findings (the empty lizard report; the CA2100 baseline 115 vs 114). |
-| **Next action** | The wave-2 returns; dispatch 14915 when an agent slot frees. |
+| **Next action** | Judge CI-W4 when it lands; review TASK-14908's report and assign the fallout by error ownership. |
 
 ## Refinement record (Step 4)
 
@@ -1035,3 +1036,70 @@ The run is on draft PR #75 (`ci/s149-w4`, `5f572328` = `s149/w4` `85ee2e51` + on
 - **Logs:** no `ECONNREFUSED`, no "External navigation is not allowed", and no retries beyond CI-W0's level.
 - **`login.spec.ts`:** reaches `/tid/registrering` (TASK-14914's open login → shell item).
 - **Backend suites:** equal to CI-W0's (A0's backend).
+
+### CI-W2: green
+
+*Plain language.* Wave 2 (database driver, API generator, test tools, password library) passed the full Linux run, including the database tests this machine cannot run. All three worries left open for this run are settled, two of them better than feared:
+- **The speed tests count real commands.** No test can pass on an empty count.
+- **The new driver did not slow the suite.** It ran an hour faster.
+- **The coverage file grew** because the new coverage tool now measures code the old one skipped.
+
+**The run**
+- **Run:** `46269829410`, on draft PR #74 (`ci/s149-w2` at `b8957485`, master after the wave-2 records).
+- **Jobs:** all seven are green. PR #74 is closed unmerged, and the branch is deleted. The stale remote refs of `ci/s149-w1`, `ci/s149-w2` and `ci/s149-w2-mut` are pruned.
+
+**Suites, read from the trx files by name**
+- **Unit 1864, DemoSeed 180, Smoke 10:** all equal to CI-W1.
+- **Regression 3009 of 3009:** Skipped 0, Failed 0. That is CI-W1's 3009, plus 0, as TASK-14906 predicted. Every Docker fact ran on Testcontainers 4.17.0 and Npgsql 10.0.4.
+
+**Gates**
+- **Build:** 0 errors / **150** warnings (126 + 24 xunit.analyzers, QUAL-286). CA2100 has **114** distinct sites against the ratchet's 115, the known W5 item.
+- **OpenAPI drift gate:** `[ok] committed spec in sync with the live endpoint surface (116 paths, 227 schemas)`.
+- **The other jobs:** the docs, frontend-build (with the `api-types.ts` freshness gate), e2e, Smoke, gitleaks and lizard jobs are all green.
+
+**The acceptance items**
+- **AC-N2 met:** the infinity facts (`ProfileCreateSingleWritePathTests`, `UserAgreementCodeBackfillSeederTests`) passed on Npgsql 10.0.4 inside the 3009.
+- **AC-N3 met:** the S106 counter saw real commands, and all four bounds held. The output, verbatim:
+  - `FOREST: 4 commands, 2 ms; orgs=13 units=79 …`;
+  - `ROSTER (Org1): 4 commands, 24 ms; rows=2000 …`;
+  - `SEARCH (scoped to Org1, term 'Perf'): 4 commands, 8 ms; …`.
+
+  The mutation run `46269727655` already proved that a zero count fails. TASK-14904 R-4 is closed with this run id.
+- **No container failures:**
+  - no `ContainerNotRunningException` in any trx;
+  - no Docker API-version error (daemon and client both on API 1.54);
+  - the only "relation … does not exist" lines are init.sql's own idempotent `NOTICE … skipping` lines.
+- **Fable's IPv6 NOTE (TASK-14906 M4) is closed:** there are no missing-relation failures and no foreign rows.
+
+**TASK-14904 R-3, GSS probing: no slowdown**
+
+| Run | Regression wall-clock | Sum of the test bodies |
+|---|---|---|
+| CI-W0 `45997941910` | 2 h 24 m (2992 tests) | — |
+| CI-W1 `46037401544` | 2 h 15 m | 14.1 min |
+| **CI-W2 `46269829410`** | **1 h 14 m** | **12.8 min** |
+
+- **Where the time goes:** the test bodies themselves take about 13–14 minutes in both runs. The rest is outside the test bodies: fixture and container start-up and runner overhead. Both runs ran one class at a time. So the hour saved is in start-up, not in the tests.
+- **What the plan checked:** only for a slowdown, and there is none. The cause of the speed-up is **not established**. It is not a gate, so it is recorded and not chased.
+- **Fable's GSS NOTE (TASK-14904) is closed.**
+
+**The coverage evidence: the step works, and the file is bigger for a known reason**
+
+The "Collect coverage" step **succeeded in its own log**, with `Attachments: …/TestResults/Coverage/0391d9c6-…/coverage.cobertura.xml`, and the artifact uploaded. The artifact is **446,925 bytes, not "near 307,400"** as the reading list expected. The Orchestrator compared the two files class by class and line by line (CI-W1 against CI-W2):
+
+| | CI-W1 (coverlet 6) | CI-W2 (coverlet 10.1.1) |
+|---|---|---|
+| Packages | 7 | 7, the same |
+| Classes | 786 | 1,419 |
+| Lines counted | 37,363 | 52,628 |
+| Lines hit | 5,463 (14.62 %) | 6,350 (12.07 %) |
+| Branch rate | 53.2 % | 29.5 % |
+
+- **The growth is async method bodies.** All 680 new classes are compiler-generated async state machines (`<Method>d__N`). Of the 15,420 newly counted lines, 15,212 sit inside them. **Coverlet 6 did not measure the inside of async methods at all; coverlet 10 does.**
+- **47 classes are no longer reported.** All are records, or classes holding only auto-property initializers. The 38 lines that lost their hit count are record declarations and initializer lines, with no logic (for example `public sealed record FieldChange(…)` and `DomainEventBase`'s `EventId` default).
+- **One file lost 70 hit lines, and it is a rewrite.** That file is `ResponseStrictTypesFilter.cs`, which TASK-14905 rewrote. It has **108 lines hit in both runs**; the line numbers moved.
+- **No line with logic lost coverage.**
+
+The headline percentages fall because the denominator now includes async code, not because tests cover less. S149's coverage baseline is therefore not comparable with S148's, which was already noted at TASK-14906. No document quotes a coverage percentage.
+
+**Wave 3 is unblocked:** TASK-14908 (the platform flip) is dispatched.
