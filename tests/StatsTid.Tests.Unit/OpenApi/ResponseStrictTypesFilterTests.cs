@@ -71,7 +71,7 @@ public sealed class ResponseStrictTypesFilterTests
 
     private static string Id<T>() => typeof(T).FullName!.Replace("+", ".");
     // A component definition is always a concrete OpenApiSchema (Swashbuckle registers it so).
-    private static OpenApiSchema SchemaOf<T>() => Assert.IsType<OpenApiSchema>(Doc.Value.Components.Schemas[Id<T>()]);
+    private static OpenApiSchema SchemaOf<T>() => Assert.IsType<OpenApiSchema>(Doc.Value.Components!.Schemas![Id<T>()]);
     private static OpenApiSchemaReference Ref(string id) => new(id);
     private static OpenApiResponse JsonResponse(IOpenApiSchema schema) => new()
     {
@@ -188,7 +188,7 @@ public sealed class ResponseStrictTypesFilterTests
             Components = new OpenApiComponents { Schemas = repository.Schemas },
         };
 
-        document.Components.Schemas["UnmappedShape"] = new OpenApiSchema
+        document.Components!.Schemas!["UnmappedShape"] = new OpenApiSchema
         {
             Type = JsonSchemaType.Object,
             Properties = new Dictionary<string, IOpenApiSchema>
@@ -236,7 +236,7 @@ public sealed class ResponseStrictTypesFilterTests
         var schema = SchemaOf<FilterProbeRequestOnly>();
         Assert.True(schema.Required is null || schema.Required.Count == 0,
             $"Request-only schema unexpectedly got required: [{string.Join(", ", schema.Required ?? new HashSet<string>())}]");
-        var kind = schema.Properties["kind"];
+        var kind = schema.Properties!["kind"];
         Assert.True(kind.Enum is null || kind.Enum.Count == 0,
             "Request-only [AllowedValues] member leaked an enum into a request schema.");
     }
@@ -256,7 +256,7 @@ public sealed class ResponseStrictTypesFilterTests
     {
         // In the closure (2xx-referenced) but with NO recorded schemaId→CLR mapping — the filter
         // must SKIP it (no guessed required), never invent claims it cannot verify.
-        var schema = Assert.IsType<OpenApiSchema>(Doc.Value.Components.Schemas["UnmappedShape"]);
+        var schema = Assert.IsType<OpenApiSchema>(Doc.Value.Components!.Schemas!["UnmappedShape"]);
         Assert.True(schema.Required is null || schema.Required.Count == 0,
             "The fail-conservative skip regressed: an unmappable closure schema got required.");
     }
@@ -270,8 +270,8 @@ public sealed class ResponseStrictTypesFilterTests
         // — claiming it required would be the exact lie the strict phase exists to kill. This is
         // the VacationSettlementSnapshot future: RED here if it is ever claimed required.
         var schema = SchemaOf<FilterProbeResponse>();
-        Assert.Contains("sometimesAbsent", schema.Properties.Keys); // still IN the schema…
-        Assert.DoesNotContain("sometimesAbsent", schema.Required);  // …but never required.
+        Assert.Contains("sometimesAbsent", schema.Properties!.Keys); // still IN the schema…
+        Assert.DoesNotContain("sometimesAbsent", schema.Required!);  // …but never required.
     }
 
     // ──────────────── (3) the nullable-complex wrapper (S117 — escalation FIRED) ─────────────
@@ -286,19 +286,19 @@ public sealed class ResponseStrictTypesFilterTests
         // drop the nullable flag (Swashbuckle) or, if required, over-claim never-null — the S113
         // conservative exclusion this escalation replaced.
         var schema = SchemaOf<FilterProbeResponse>();
-        var maybeChild = schema.Properties["maybeChild"];
+        var maybeChild = schema.Properties!["maybeChild"];
         Assert.IsNotType<OpenApiSchemaReference>(maybeChild); // the $ref MOVED into the allOf child
         Assert.Equal(JsonSchemaType.Object, BaseType(maybeChild));
         Assert.True(IsNullable(maybeChild));
-        var wrapped = Assert.Single(maybeChild.AllOf);
+        var wrapped = Assert.Single(maybeChild.AllOf!);
         Assert.Equal(Id<FilterProbeChild>(), Assert.IsType<OpenApiSchemaReference>(wrapped).Reference.Id);
-        Assert.Contains("maybeChild", schema.Required);
+        Assert.Contains("maybeChild", schema.Required!);
 
         // The NON-nullable complex member is the control: a bare $ref (the truthful never-null
         // claim), required, NOT wrapped.
-        Assert.IsType<OpenApiSchemaReference>(schema.Properties["child"]);
-        Assert.True(schema.Properties["child"].AllOf is null || schema.Properties["child"].AllOf.Count == 0);
-        Assert.Contains("child", schema.Required);
+        Assert.IsType<OpenApiSchemaReference>(schema.Properties!["child"]);
+        Assert.True(schema.Properties!["child"].AllOf is null || schema.Properties!["child"].AllOf!.Count == 0);
+        Assert.Contains("child", schema.Required!);
     }
 
     // ─────────────────────────── (4) [AllowedValues] → enum emission ────────────────────────
@@ -306,11 +306,11 @@ public sealed class ResponseStrictTypesFilterTests
     [Fact]
     public void AllowedValues_OnAClosureMember_EmitsTheEnumSet()
     {
-        var status = SchemaOf<FilterProbeResponse>().Properties["status"];
+        var status = SchemaOf<FilterProbeResponse>().Properties!["status"];
         Assert.NotNull(status.Enum);
         Assert.Equal(
             new[] { "OPEN", "CLOSED" },
-            status.Enum.Select(v => Assert.IsAssignableFrom<JsonValue>(v).GetValue<string>()));
+            status.Enum!.Select(v => Assert.IsAssignableFrom<JsonValue>(v).GetValue<string>()));
     }
 
     // ────────────────────────────── (5) the overlap policy ──────────────────────────────────
@@ -338,11 +338,11 @@ public sealed class ResponseStrictTypesFilterTests
         // the ARRAY member itself stays non-nullable. NOTE: the generator marks a value-type
         // element itself, so this fact alone no longer proves the filter's scalar-items rule — the
         // maybeNames fact does (it is the one that fails when that rule is removed).
-        var maybeNumbers = SchemaOf<FilterProbeSeriesResponse>().Properties["maybeNumbers"];
+        var maybeNumbers = SchemaOf<FilterProbeSeriesResponse>().Properties!["maybeNumbers"];
         Assert.Equal(JsonSchemaType.Array, maybeNumbers.Type); // exact: an array, no null flag
         Assert.False(IsNullable(maybeNumbers));
-        Assert.Equal(JsonSchemaType.Number, BaseType(maybeNumbers.Items));
-        Assert.True(IsNullable(maybeNumbers.Items),
+        Assert.Equal(JsonSchemaType.Number, BaseType(maybeNumbers.Items!));
+        Assert.True(IsNullable(maybeNumbers.Items!),
             "A CLR-nullable-element collection did not gain items.nullable: true (the S120 nullable-ITEMS fix).");
     }
 
@@ -352,10 +352,10 @@ public sealed class ResponseStrictTypesFilterTests
         // The control (≙ YearOverviewCategory.Afholdt, IReadOnlyList<decimal>): a non-nullable
         // element must NOT gain the flag — over-emission would claim nulls the wire never serves
         // (the generated TS would degrade every element access with a phantom `| null`).
-        var numbers = SchemaOf<FilterProbeSeriesResponse>().Properties["numbers"];
+        var numbers = SchemaOf<FilterProbeSeriesResponse>().Properties!["numbers"];
         Assert.Equal(JsonSchemaType.Array, numbers.Type);
-        Assert.Equal(JsonSchemaType.Number, numbers.Items.Type); // exact: no null flag
-        Assert.False(IsNullable(numbers.Items),
+        Assert.Equal(JsonSchemaType.Number, numbers.Items!.Type); // exact: no null flag
+        Assert.False(IsNullable(numbers.Items!),
             "A NON-nullable-element collection gained items.nullable: true (over-emission).");
     }
 
@@ -364,9 +364,9 @@ public sealed class ResponseStrictTypesFilterTests
     {
         // The NRT flavor (IReadOnlyList<string?>): element nullability read via
         // NullabilityInfoContext generic-argument info, not Nullable.GetUnderlyingType.
-        var maybeNames = SchemaOf<FilterProbeSeriesResponse>().Properties["maybeNames"];
-        Assert.Equal(JsonSchemaType.String, BaseType(maybeNames.Items));
-        Assert.True(IsNullable(maybeNames.Items));
+        var maybeNames = SchemaOf<FilterProbeSeriesResponse>().Properties!["maybeNames"];
+        Assert.Equal(JsonSchemaType.String, BaseType(maybeNames.Items!));
+        Assert.True(IsNullable(maybeNames.Items!));
     }
 
     [Fact]
@@ -375,12 +375,12 @@ public sealed class ResponseStrictTypesFilterTests
         // IReadOnlyList<IReadOnlyList<decimal?>>: the OUTER element (the inner list) is
         // non-nullable — no flag on the first Items level — while the descent stamps the inner
         // Items (decimal?) nullable. Each Items level is decided by its OWN element.
-        var grid = SchemaOf<FilterProbeSeriesResponse>().Properties["grid"];
+        var grid = SchemaOf<FilterProbeSeriesResponse>().Properties!["grid"];
         Assert.Equal(JsonSchemaType.Array, grid.Type);
-        Assert.Equal(JsonSchemaType.Array, grid.Items.Type); // exact: the outer element carries no null flag
-        Assert.False(IsNullable(grid.Items));
-        Assert.Equal(JsonSchemaType.Number, BaseType(grid.Items.Items));
-        Assert.True(IsNullable(grid.Items.Items),
+        Assert.Equal(JsonSchemaType.Array, grid.Items!.Type); // exact: the outer element carries no null flag
+        Assert.False(IsNullable(grid.Items!));
+        Assert.Equal(JsonSchemaType.Number, BaseType(grid.Items!.Items!));
+        Assert.True(IsNullable(grid.Items!.Items!),
             "The nested-array descent did not reach the inner Items level.");
     }
 
@@ -391,13 +391,13 @@ public sealed class ResponseStrictTypesFilterTests
         // a CLR-nullable COMPLEX element ($ref items cannot carry a sibling nullable in OAS 3.0)
         // gets the S117 wrapper applied to the ITEMS schema — type: object + allOf: [$ref] +
         // nullable: true — exactly like a nullable complex member.
-        var maybeChildren = SchemaOf<FilterProbeSeriesResponse>().Properties["maybeChildren"];
+        var maybeChildren = SchemaOf<FilterProbeSeriesResponse>().Properties!["maybeChildren"];
         Assert.Equal(JsonSchemaType.Array, maybeChildren.Type);
-        var items = maybeChildren.Items;
+        var items = maybeChildren.Items!;
         Assert.IsNotType<OpenApiSchemaReference>(items); // the $ref MOVED into the allOf child
         Assert.Equal(JsonSchemaType.Object, BaseType(items));
         Assert.True(IsNullable(items));
-        var wrapped = Assert.Single(items.AllOf);
+        var wrapped = Assert.Single(items.AllOf!);
         Assert.Equal(Id<FilterProbeChild>(), Assert.IsType<OpenApiSchemaReference>(wrapped).Reference.Id);
     }
 }
