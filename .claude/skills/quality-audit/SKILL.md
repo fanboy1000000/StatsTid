@@ -180,7 +180,8 @@ misleads a future change about where behavior lives).
 them, so effort lands where a mistake would cost most.
 **Universe & coverage — split, both declared:**
 - **C# under `src/`: EXHAUSTIVE via the CI lizard artifact** (`lizard-ccn-report` from the `lizard`
-  CI job: `lizard src/ -l cs -C 15 --warnings_only`, report-only, threshold CCN 15 per S39). The
+  CI job: `lizard src/ -l csharp -C 15 --warnings_only`, report-only, threshold CCN 15 per S39;
+  until S149 the job said `-l cs`, which matches no lizard language, so earlier artifacts are empty). The
   artifact at the baseline is supplied in the agent's prompt by the Orchestrator (TASK-B verifies
   its availability). The agent does not re-run lizard (no execution).
 - **Frontend TS/TSX: SAMPLED (agent-read — the CI artifact covers only `src/` C#).** Declared

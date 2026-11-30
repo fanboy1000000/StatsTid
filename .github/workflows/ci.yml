@@ -33,9 +33,11 @@ jobs:
         # `--warnings_only` prints only methods exceeding the threshold; exit code is 0 even
         # when warnings are emitted (controlled by absence of -W).  We DO NOT pass `--CCN 15
         # -W` (which exits non-zero) — gating-vs-baseline decision deferred to post-launch.
+        # `-l csharp`: lizard names C# "csharp" (`cs` is only the file extension). Until S149
+        # this said `-l cs`, which matched no language, so the report was always empty.
         run: |
           set +e
-          lizard src/ -l cs -C 15 --warnings_only | tee lizard-report.txt
+          lizard src/ -l csharp -C 15 --warnings_only | tee lizard-report.txt
           echo "Lizard complexity scan complete (report-only; exit code ignored)."
           exit 0
 
@@ -137,13 +139,14 @@ jobs:
         # after S132's +2; 116 after S133's +5 — new wire-driven atomic-outbox HTTP tests +
         # per-endpoint If-Match precondition tests + init.sql-extraction migration helper, all
         # test-project SQL in warn-as-error-OFF projects; a production CA2100 is a build ERROR).
+        # 114 since S148 (this step's own "count fell" warning, carried one sprint); lowered in S149.
         # Counting: dedupe by `path(line,col): warning CA2100` — MSBuild prints
         # each warning twice (inline + end-of-build summary), so `sort -u` collapses the
         # doubles to distinct sites, identically on Linux CI and Windows dev.
         # RATCHET-DOWN is manual and intended: when the count falls, LOWER this baseline in
         # ci.yml in the same PR that removed the warnings — it must never drift back up.
         run: |
-          BASELINE=115
+          BASELINE=114
           count=$(grep -oE '[^ (]+\([0-9]+,[0-9]+\): warning CA2100' build.log | sort -u | wc -l | tr -d ' ')
           echo "CA2100 distinct sites: $count (baseline $BASELINE)"
           if [ "$count" -gt "$BASELINE" ]; then
@@ -228,16 +231,14 @@ jobs:
 
       - name: Bring up docker compose stack
         working-directory: docker
-        # NOTE: --wait OMITTED intentionally. Container healthchecks at docker-compose.yml:43-162
-        # all invoke `curl` inside containers built from the aspnet runtime image,
-        # which does NOT ship curl. Compose healthchecks therefore report unhealthy permanently
-        # even though the apps respond fine from the host. --wait would block until per-service
-        # start_period + (interval × retries) budget expires, then fail. The host-side loop below
-        # is the actual wait gate. Fixing container-side healthchecks (curl install in 7 Dockerfiles)
-        # is a separate Phase 4e candidate; out of scope for S39.
+        # The host-side loop below is the wait gate; `--wait` is not used. The container
+        # healthchecks (docker-compose.yml) call `curl`, which every service Dockerfile installs,
+        # and they work: S149's CI-W3 (run 46285840828) showed `docker compose ps` reporting all
+        # eight services healthy on the .NET 10 (Ubuntu 24.04) images. Moving to `--wait` would
+        # be a separate change.
         run: docker compose up -d --build
 
-      - name: Wait for service health (host-side loop — compose healthchecks are broken; see above)
+      - name: Wait for service health (host-side loop; see above)
         run: |
           for port in 5100 5200 5300 5400 5500 5600 5700; do
             echo "Waiting for http://localhost:$port/health ..."
@@ -344,13 +345,11 @@ jobs:
 
       - name: Bring up docker compose stack
         working-directory: docker
-        # --wait OMITTED intentionally — same rationale as the smoke-tests job:
-        # container healthchecks invoke `curl` inside aspnet runtime images that don't
-        # ship curl, so compose healthchecks report unhealthy permanently even though
-        # the apps respond fine from the host. The host-side loop below is the wait gate.
+        # As in the smoke-tests job: the host-side loop below is the wait gate and `--wait` is
+        # not used. The container healthchecks work (every Dockerfile installs curl; S149 CI-W3).
         run: docker compose up -d --build
 
-      - name: Wait for service health (host-side loop — compose healthchecks are broken; see above)
+      - name: Wait for service health (host-side loop; see above)
         run: |
           for port in 5100 5200 5300 5400 5500 5600 5700; do
             echo "Waiting for http://localhost:$port/health ..."
