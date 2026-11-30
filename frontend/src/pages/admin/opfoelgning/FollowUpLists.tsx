@@ -15,7 +15,7 @@
 // on the merged admin page) point there instead of inventing a duplicate
 // control here.
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import { Alert, Badge, Button, Spinner, Table, Textarea } from '../../../components/ui'
 import { useLeaverMonthActions } from '../../../hooks/useHrFollowUp'
 import { ManagerSkemaGrid } from '../../approval/ManagerSkemaGrid'

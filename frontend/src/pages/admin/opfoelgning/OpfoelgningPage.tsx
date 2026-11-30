@@ -28,7 +28,7 @@
 // are fetched once, in full, on the first paint, and reused as both the tile
 // count source and the list content.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router'
 import { ProcessTile } from './ProcessTile'
 import { useHrBackdateWorklist, type BackdateWorklistRow } from '../../../hooks/useHrBackdateWorklist'
 import { useHrFollowUp, type HrPastDeadlineResponse, type HrLeaverFinalMonthResponse } from '../../../hooks/useHrFollowUp'

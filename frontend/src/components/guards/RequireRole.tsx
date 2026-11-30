@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet } from 'react-router'
 import { useAuth } from '../../contexts/AuthContext'
 import { hasMinRole } from '../../lib/roles'
 import { ForbiddenPage } from '../../pages/ForbiddenPage'

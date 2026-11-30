@@ -8,7 +8,7 @@
 // Today is Thursday 12 November 2026 throughout.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, waitFor, fireEvent, within } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { MemoryRouter, Routes, Route } from 'react-router'
 import { AgreementConfigEditor } from '../AgreementConfigEditor'
 import { PositionOverrideManagement } from '../PositionOverrideManagement'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'

@@ -1,6 +1,6 @@
 // S126 / F2 — the stale-response guard, tested rather than assumed.
 //
-// The reported finding was "StrictMode double-fetch". That framing is a non-defect: React 18
+// The reported finding was "StrictMode double-fetch". That framing is a non-defect: React
 // double-invokes effects in DEV builds only, production is unaffected, and removing StrictMode would
 // be strictly negative. What the double-invoke is actually SIGNALLING is that effect-driven fetches
 // had no cancellation discipline: `frontend/src` contained ZERO `AbortController` uses, and only
@@ -119,8 +119,8 @@ describe('stale-response guard (S126 / F2)', () => {
   })
 
   // ⚠ NON-DISCRIMINATING, and labelled so deliberately. The three tests above were verified to FAIL
-  // with the guard removed; this one PASSES either way. React 18 made setState-after-unmount a silent
-  // no-op (the old warning was withdrawn), so there is nothing observable for it to assert. It is kept
+  // with the guard removed; this one PASSES either way. setState-after-unmount is a silent
+  // no-op (React withdrew the old warning), so there is nothing observable for it to assert. It is kept
   // as a crash-regression guard — resolving after unmount must not throw — and NOT as evidence that
   // the stale-response guard works. Reading it as the latter is exactly the "assertion that looks like
   // evidence" failure this sprint exists to drain.

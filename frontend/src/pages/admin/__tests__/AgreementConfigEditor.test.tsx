@@ -7,7 +7,7 @@
 // that clicking "Genindlaes" triggers a refetch and clears the banner.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { MemoryRouter, Routes, Route } from 'react-router'
 import { AgreementConfigEditor } from '../AgreementConfigEditor'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'
 

@@ -18,7 +18,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import { TeamOversigt } from '../TeamOversigt'
 import type { TeamOverviewRow } from '../../../hooks/useTeamOverview'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'

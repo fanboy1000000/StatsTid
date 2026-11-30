@@ -427,8 +427,10 @@ export function TeamOversigt() {
 
   // The initial year/month this view opens on comes from the server-confirmed day, not
   // `new Date()` — a wrong device clock/zone must never seed the wrong month here.
-  const [year, setYear] = useState(() => parseTodayYearMonth(calendarToday).year)
-  const [month, setMonth] = useState(() => parseTodayYearMonth(calendarToday).month)
+  // Year and month are ONE state value so a step is a single pure updater: an updater that calls
+  // another setter is double-run by StrictMode and skipped a year at a year boundary.
+  const [ym, setYm] = useState(() => parseTodayYearMonth(calendarToday))
+  const { year, month } = ym
 
   const { rows, loading, error, refetch } = useTeamOverview(year, month)
 
@@ -469,10 +471,10 @@ export function TeamOversigt() {
   }, [])
 
   const goPrevMonth = useCallback(() => {
-    setMonth(prev => { if (prev === 1) { setYear(y => y - 1); return 12 } return prev - 1 })
+    setYm(p => (p.month === 1 ? { year: p.year - 1, month: 12 } : { year: p.year, month: p.month - 1 }))
   }, [])
   const goNextMonth = useCallback(() => {
-    setMonth(prev => { if (prev === 12) { setYear(y => y + 1); return 1 } return prev + 1 })
+    setYm(p => (p.month === 12 ? { year: p.year + 1, month: 1 } : { year: p.year, month: p.month + 1 }))
   }, [])
 
   // ── KPIs (FULL team, unfiltered) ───────────────────────────────────────────

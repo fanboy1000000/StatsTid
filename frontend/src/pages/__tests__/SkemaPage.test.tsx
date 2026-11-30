@@ -37,7 +37,7 @@
 // NULL) → Diff −3,7. Diff total = −1,6. I alt total = 20,6.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, waitFor, fireEvent, within, act } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { forceTestTimeZone, restoreTestTimeZone } from '../../lib/__tests__/testTimeZone'
 // The R16/W1 source assertions read modules as text via Vite's ?raw suffix
@@ -884,7 +884,26 @@ describe('SkemaPage — QUAL-241: no day panel or edit starts from state not cop
     // work-interval state was still empty (three effects copied it a render later), so a click
     // landing in that gap seeded the panel with no periods, and nothing ever refreshed them.
     //
-    // Why this hits the gap reliably in practice rather than 1 in 32 (React 18.3, jsdom): the data
+    // ⚠ NON-DISCRIMINATING under React 19 as this page is built today, and labelled so deliberately.
+    // The partial revert of QUAL-241's fix (the three-effect copy and the ref-seeded handleOpenDay,
+    // e9195bcf) fails 6 of 6 runs on React 18.3.1 ("Unable to find an element with the display value:
+    // 08:00") and 0 of 6 on React 19.3.1; the whole of this file stays green with it (79 of 79), so no
+    // other test pins the fix on React 19 either. Cause: at the end of a commit React 19 flushes pending
+    // sync work and renders Default-lane updates in that same pass (getHighestPriorityLanes takes
+    // lanes & 42, react-dom-client.development.js:1151), which first flushes the passive effects; React
+    // 18 renders SyncLane only (react-dom.development.js:5339-5342). So when ANY sync update is
+    // scheduled during the data commit, the effects and the re-render finish in the same task, before a
+    // microtask or a user event can run, and no click reaches the gap. This tree has two such triggers,
+    // and either alone suffices: the same-value `setRemovalAnnouncements(0)` in the layout effect at
+    // SkemaPage.tsx:518, and the mount dispatch of the Radix Presence behind the project manager
+    // dialog. With the mutation the test is red only with both removed (4 of 4; Fable c2 review,
+    // S149-TASK-14913-5a-reviewer-c2). The test is kept as a regression guard, NOT as evidence that the
+    // hydration fix works. The fix stays: it is correct on any scheduler, and today it is held by
+    // design reasoning, not by a test.
+    // Revisit when: SkemaPage.tsx:518 changes, the project manager dialog stops mounting with the data,
+    // or React's lane rule in the end-of-commit flush changes; then re-measure this pin.
+    //
+    // Why this hit the gap reliably on React 18.3 rather than 1 in 32 (jsdom): the data
     // arrives from a fetch promise, so its setState is a DefaultLane update, rendered and
     // committed in one Scheduler task; the passive effects (and the second render they cause) are
     // queued for a LATER Scheduler task. A MutationObserver callback is a microtask queued by the
@@ -892,9 +911,9 @@ describe('SkemaPage — QUAL-241: no day panel or edit starts from state not cop
     // guarantee: React's scheduler works in ~5 ms slices and could in principle drain the passive
     // effects within the same slice if the render and commit were that quick. The first data commit
     // of this page (the whole grid) takes far longer than a slice, which is why the pin is
-    // dependable: it failed 6 of 6 runs against the pre-QUAL-241 page (96cd31e6) and is green on
-    // every run of the fix. The act environment is switched OFF around the wait because this is
-    // not an RTL async utility: with it on, React warns about updates outside act().
+    // dependable there: it failed 6 of 6 runs on React 18.3.1 against the pre-QUAL-241
+    // page (96cd31e6) and is green on every run of the fix. The act environment is switched OFF around
+    // the wait because this is not an RTL async utility: with it on, React warns about updates outside act().
     const globals = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
     const previousActEnv = globals.IS_REACT_ACT_ENVIRONMENT
     globals.IS_REACT_ACT_ENVIRONMENT = false

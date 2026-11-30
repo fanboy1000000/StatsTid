@@ -31,7 +31,7 @@
 // 12 B  boundary pin - holds today: a refused action (409) never calls `onResolved`.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../../../test/renderWithCalendar'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))

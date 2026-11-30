@@ -21,7 +21,7 @@
 // version-threading / the move-then-promote ordering on top.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from 'react-router'
 import { Alert, Drawer } from '../../../components/ui'
 import { useToast } from '../../../components/ui/Toast'
 import { useAuth } from '../../../contexts/AuthContext'

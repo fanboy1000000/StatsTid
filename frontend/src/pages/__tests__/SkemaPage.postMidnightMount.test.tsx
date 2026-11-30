@@ -47,7 +47,7 @@
 // keyed on `data` identity) so no network or debounce machinery needs to run.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 
 vi.mock('../../contexts/AuthContext', () => ({

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { lazy, Suspense } from 'react'
-import { MemoryRouter, Routes, Route, Link } from 'react-router-dom'
+import { MemoryRouter, Routes, Route, Link } from 'react-router'
 import { RouteErrorBoundary } from '../RouteErrorBoundary'
 
 // S126 / W4. The regression: after F3 split the bundle, a dynamic import can REJECT (a user on a

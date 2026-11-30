@@ -35,7 +35,7 @@
 //         the legacy add-row wiring (onWorkIntervalsChange grid plumbing for
 //         the deleted "Tilføj periode" row) removed from the page side.
 import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router'
 import { useAuth } from '../contexts/AuthContext'
 import { useCalendarToday } from '../contexts/CalendarContext'
 import { useSkema, buildWorkTimePayload, deriveSkemaRowBasis, periodHours } from '../hooks/useSkema'
