@@ -60,14 +60,14 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14908 | DONE | `c70c81a8` | wave 3, the platform flip to .NET 10 (sweep), `0030ed36` on the W3 branch: the table's edits made; 142 CS0433 (`Program` ambiguous) in Regression |
 | TASK-14909 | DONE | `c70c81a8` | wave-3 fallout: the ambiguous `Program` (restore every `Program`'s .NET 8 accessibility) and the two end-of-line ".NET 8" comments (R-2) |
 | TASK-14920 | DONE | `2d89559c` (W4 merge) | wave-4 fallout from CI-W4 (plan "final + 4"): the Teamoversigt month stepper made pure (`2e753bb4`, fix-up `0fcd68d2`, c2 NOTE `c37c8cb7`); RED-first, one-click included |
-| TASK-14917 | OPEN (W5) | — | wave-5 fallout from the W4 merge GATE (plan "final + 6"): three dev-only npm advisories, pre-existing, fixed lockfile-only (`@redocly/openapi-core` 1.34.24, `js-yaml` 4.3.2, `brace-expansion` 2.1.8); gate `npm audit` 0, P-3 (ii) empty |
+| TASK-14917 | DONE | `616d504f` | wave-5 fallout from the W4 merge GATE (plan "final + 6"): three dev-only npm advisories, pre-existing, fixed lockfile-only (`@redocly/openapi-core` 1.34.24, `js-yaml` 4.3.2, `brace-expansion` 2.1.8); gate `npm audit` 0, P-3 (ii) empty |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
 | | |
 |---|---|
-| **As of** | 2026-11-30, master `2d89559c` (the W4 merge) + its records commit |
-| **Phase** | Waves 0–4 merged: .NET 10 and the frontend refresh together on master; the W4 merge GATE green. Now W5. |
+| **As of** | 2026-11-30, master `616d504f` (TASK-14917) + its records commit |
+| **Phase** | Waves 0–4 merged: .NET 10 and the frontend refresh together on master. **W5 under way:** TASK-14917 done. |
 | **Tasks** | Waves 0–4 merged (14900–14909, 14912–14915, 14920 and the -T passes). **W5:** TASK-14916 (`dependabot.yml`, Orchestrator), TASK-14917 (the three dev-only npm advisories, plan "final + 6"), the `ci.yml` curl-comment fix (W3 R-3), the CA2100 baseline 115 → 114 and the lizard report (a "final + n"). Fallout ids 14910, 14911, 14918, 14919 unused → DROPPED at close. |
 | **Pins** | A0 = `719e7996`. All W0 pins green at CI-W0, CI-W1, CI-W2 and CI-W3 (on .NET 10). |
 | **SDK** | 10.0.404, selected by `global.json` `10.0.100` + `latestFeature`. |
@@ -76,7 +76,7 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | **Worktrees** | The main checkout only (the W3 agent worktree and `StatsTid-s149-w4` removed with their merged branches). |
 | **Judgment model** | Fable 5.2 available; no stand-in artefacts. |
 | **Open rulings** | A "final + n" at W5 for the CI findings (the empty lizard report; the CA2100 baseline 115 vs 114). |
-| **Next action** | W5: TASK-14917's lockfile fix and its gate; then TASK-14916 and the `ci.yml` edits. |
+| **Next action** | W5: TASK-14916 (`dependabot.yml`) and the `ci.yml` edits (the curl comments, W3 R-3; the CA2100 baseline 115 → 114; the lizard report). |
 
 ## Refinement record (Step 4)
 
@@ -1411,3 +1411,20 @@ The facts:
 - `npm audit` reports 0 vulnerabilities;
 - **P-3 (ii)**: `npm run gen:api`, then `api-types.ts` diffed against `df582c20`, must be empty, because the bumped `@redocly/openapi-core` is the parser `gen:api` uses;
 - the frontend gate.
+
+## Wave 5: Dependabot set up, and the last fixes
+
+### TASK-14917: the three dev-only npm advisories (Orchestrator, Small Tasks exception), DONE `616d504f`
+
+*Plain language.* A developer tool that turns the API description into TypeScript types (`npm run gen:api`) depended on two old helper libraries with known denial-of-service bugs. These bugs could only be triggered by feeding the tool crafted input, and the tool only ever reads our own API file. So the risk was small, but the fix is a routine version bump, so it is done.
+
+- **The change:** `frontend/package-lock.json` only, 10 lines out and 10 in, exactly what `npm audit fix --dry-run` listed. `package.json` is untouched.
+  - `@redocly/openapi-core` 1.34.17 → **1.34.24**;
+  - `js-yaml` 4.2.0 → **4.3.2**;
+  - `brace-expansion` 2.1.1 → **2.1.8**.
+- **The gate** (plan "final + 6"):
+  - `npm audit`: **found 0 vulnerabilities**;
+  - **P-3 (ii):** `npm run gen:api` with the bumped parser regenerates `api-types.ts` **equal to `df582c20`** (`git diff --quiet` exit 0; the files on disk differed only in line endings, and the checkout was restored);
+  - `tsc` 0, lint 0, `typecheck:e2e` 0; build `✓ 376 modules transformed.`;
+  - `VITEST_FS_MODULE_CACHE=false npx vitest run`: **122 / 1409**, 432.2 s.
+- **Why the Orchestrator made it:** a lockfile-only patch bump in one domain, with no source change. The Small Tasks exception applies. Step 7a reviews it with the rest of the sprint.
