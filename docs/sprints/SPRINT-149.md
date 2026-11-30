@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 5") after Step 0b READY on both lenses at cycle 5. **Waves 0–3 are merged: StatsTid runs on .NET 10** (W3 merged `c70c81a8`, GATE green; A0 = `719e7996`). **CI-W0, CI-W1, CI-W2 green**; CI-W4 read (one flaky journey, fixed by TASK-14920). **Wave 4 is complete on `s149/w4`** (`c37c8cb7`). **CI-W3 green on .NET 10; CI-W4b green** (the stepper fix confirmed in a browser). **Wave 4 merged** (`2d89559c`, GATE green). W5 is next. Owner ruling OR-F6: accept + follow-up. |
+| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 5") after Step 0b READY on both lenses at cycle 5. **Waves 0–3 are merged: StatsTid runs on .NET 10** (W3 merged `c70c81a8`, GATE green; A0 = `719e7996`). **CI-W0, CI-W1, CI-W2 green**; CI-W4 read (one flaky journey, fixed by TASK-14920). **Wave 4 is complete on `s149/w4`** (`c37c8cb7`). **CI-W3 green on .NET 10; CI-W4b green** (the stepper fix confirmed in a browser). **Wave 4 merged** (`2d89559c`, GATE green). **W5 done** (TASK-14917, TASK-14916, the CI edits); owner ruling OR-F7: repository-level dependency hygiene deferred until production. The close-time records are next. Owner ruling OR-F6: accept + follow-up. |
 | **Plan** | `.claude/plans/PLAN-s149.md` **FINAL (draft 3.2)**: Step 0b READY on both lenses on 2026-11-27 after five cycles (see "Plan Review (Step 0b)"). Drafts 1–3 by the `planner` (Opus 5.5), 3.1 and 3.2 by the Orchestrator. From here it changes only by ruling, each change a "final + n" row of its Revision history. **20 dispatch ids** (TASK-14900 … 14919), six of them reserved for the runtime wave's fallout (14909–14911, 14917–14919) and DROPPED if unused, plus 3 paired test passes (14903-T, 14904-T, 14905-T); eight CI runs |
 | **Theme** | Bring every dependency to current in one deliberate refresh: the NuGet and npm packages, the GitHub Actions, CI's Node, and the .NET runtime and its base images (.NET 8 → .NET 10). **Nothing may change in behaviour**: no pay figure, seeded row, API contract, persisted hash or access decision. That is proven by pins, some of them new and taken on .NET 8 before anything moves. Dependabot is then set up so this backlog does not quietly rebuild. |
 | **Owner rulings in force** | **"Lets do all the updates now"** (2026-11-26), after the Orchestrator's recommendation to split the 34 stale Dependabot pull requests into a small batch now and the .NET 10 move later. **Q1 = (a) "Updates are S149"** (2026-11-27, AskUserQuestion): S149 is the refresh alone; S150 takes over the old S149, QUAL-284 first and then stage 1. This **supersedes** the ruling of 2026-11-26, "Register High; S149 first" (recorded in ROADMAP § 1, in its Tier-2 Impact Assessment, and on the QUAL-284 register row). **Q2 = (a) ".NET 10"** (2026-11-27): .NET 11 and its framework-tied packages are recorded hold-backs. **The merged `add-claude-github-actions-1772139476170` branch was deleted** (owner-approved 2026-11-26; it was fully contained in master, 2,052 commits behind). |
@@ -61,22 +61,23 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14909 | DONE | `c70c81a8` | wave-3 fallout: the ambiguous `Program` (restore every `Program`'s .NET 8 accessibility) and the two end-of-line ".NET 8" comments (R-2) |
 | TASK-14920 | DONE | `2d89559c` (W4 merge) | wave-4 fallout from CI-W4 (plan "final + 4"): the Teamoversigt month stepper made pure (`2e753bb4`, fix-up `0fcd68d2`, c2 NOTE `c37c8cb7`); RED-first, one-click included |
 | TASK-14917 | DONE | `616d504f` | wave-5 fallout from the W4 merge GATE (plan "final + 6"): three dev-only npm advisories, pre-existing, fixed lockfile-only (`@redocly/openapi-core` 1.34.24, `js-yaml` 4.3.2, `brace-expansion` 2.1.8); gate `npm audit` 0, P-3 (ii) empty |
+| TASK-14916 | DONE | `56276d33` | wave 5, `dependabot.yml` (Orchestrator): two groups per ecosystem, the eight hold-back `ignore` rules (AC-D1), docker as one entry over the seven Dockerfile folders |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
 | | |
 |---|---|
-| **As of** | 2026-11-30, master `616d504f` (TASK-14917) + its records commit |
-| **Phase** | Waves 0–4 merged: .NET 10 and the frontend refresh together on master. **W5 under way:** TASK-14917 done. |
-| **Tasks** | Waves 0–4 merged (14900–14909, 14912–14915, 14920 and the -T passes). **W5:** TASK-14916 (`dependabot.yml`, Orchestrator), TASK-14917 (the three dev-only npm advisories, plan "final + 6"), the `ci.yml` curl-comment fix (W3 R-3), the CA2100 baseline 115 → 114 and the lizard report (a "final + n"). Fallout ids 14910, 14911, 14918, 14919 unused → DROPPED at close. |
+| **As of** | 2026-11-30, master `5ef1b7c6` (the W5 CI edits) + the W5 records commit |
+| **Phase** | Waves 0–5 done: .NET 10 and the frontend refresh on master; Dependabot reworked. Next: the close-time records, then C-1 … C-5. |
+| **Tasks** | All dispatched tasks DONE (14900–14909, 14912–14917, 14920 and the -T passes). Fallout ids 14910, 14911, 14918, 14919 unused → DROPPED at close. |
 | **Pins** | A0 = `719e7996`. All W0 pins green at CI-W0, CI-W1, CI-W2 and CI-W3 (on .NET 10). |
 | **SDK** | 10.0.404, selected by `global.json` `10.0.100` + `latestFeature`. |
-| **Pending gates** | W5, then the close-time records (O-5 ADR-045 with the `Program` rule; O-7 baseline 146), then C-1 … C-5 (C-2 on K is the first CI run of the merged halves: e2e against the .NET 10 backend). |
+| **Pending gates** | The close-time records (O-5 ADR-045 with the version rule, the hold-backs and the `Program` rule; O-7 ROADMAP lines per hold-back, OR-F7's deferral, IDE0390/IDE0391, and QUALITY's baseline 146; the other O-items), then C-1 (K) … C-5. C-2 on K is the first CI run of the merged halves and of the W5 CI edits. |
 | **CI** | Green: CI-W0 `45997941910`, CI-W1 `46037401544`, CI-W2 `46269829410`, **CI-W3 `46285840828`**, **CI-W4b `46284902760`**. Read: CI-W4 `46270971829` (one flaky journey, fixed by TASK-14920). Red as designed: the mutation run `46269727655`. Evidence PRs #75, #76, #77 closed unmerged. |
 | **Worktrees** | The main checkout only (the W3 agent worktree and `StatsTid-s149-w4` removed with their merged branches). |
 | **Judgment model** | Fable 5.2 available; no stand-in artefacts. |
-| **Open rulings** | A "final + n" at W5 for the CI findings (the empty lizard report; the CA2100 baseline 115 vs 114). |
-| **Next action** | W5: TASK-14916 (`dependabot.yml`) and the `ci.yml` edits (the curl comments, W3 R-3; the CA2100 baseline 115 → 114; the lizard report). |
+| **Open rulings** | None. |
+| **Next action** | The close-time records (O-items), then C-1. |
 
 ## Refinement record (Step 4)
 
@@ -1428,3 +1429,53 @@ The facts:
   - `tsc` 0, lint 0, `typecheck:e2e` 0; build `✓ 376 modules transformed.`;
   - `VITEST_FS_MODULE_CACHE=false npx vitest run`: **122 / 1409**, 432.2 s.
 - **Why the Orchestrator made it:** a lockfile-only patch bump in one domain, with no source change. The Small Tasks exception applies. Step 7a reviews it with the rest of the sprint.
+
+### Why the Dependabot backlog built up (read before TASK-14916)
+
+The owner asked what the config must change so the backlog cannot rebuild. The facts, from GitHub:
+- **Dependabot has opened 34 PRs in total, all on 2026-05-24,** the day after S39 switched it on. It has opened none since.
+- **The open-PR caps filled that day:** nuget 10 of 10, npm 5 of 5, github-actions 5 of 5. Dependabot opens no new version-update PR while a cap is full, so it went silent for six months, through .NET 8's end of support.
+- **The PRs could not merge one at a time.** One PR per package and per Dockerfile split coupled moves apart. The .NET 8 → 10 images alone came as 14 PRs (7 folders × `dotnet/sdk` and `dotnet/aspnet`), and any one of them on its own breaks the build.
+- **GitHub's Dependabot alerts and security updates are switched off** on the repository: the alerts API answers "Dependabot alerts are disabled", and automated security fixes report `enabled: false`. That is why TASK-14917's advisories surfaced only at an `npm ci`.
+
+### Owner ruling OR-F7 (2026-11-30): repository-level dependency hygiene waits for production
+
+The Orchestrator recommended two additions beyond TASK-14916: an `npm audit` step in CI beside the .NET vulnerable-package step, and a sprint-opening checklist line in `docs/WORKFLOW.md`, "merge or close open Dependabot PRs". It also named turning on GitHub's Dependabot alerts and security updates, a repository setting only the owner can change.
+
+> "No lets wait because we are not in production, lets just focus on the system for now."
+
+**Recorded as deferred** (neither ruled out nor scheduled): the `npm audit` CI step, the sprint-opening Dependabot line, and the GitHub alert settings. They are revisited if the project moves toward production. A ROADMAP backlog line carries them at close (O-7). TASK-14916 proceeds as planned.
+
+### TASK-14916: `dependabot.yml` (Orchestrator), DONE `56276d33`
+
+*Plain language.* Dependabot now sends at most two PRs a week per kind of package: one bundling every small update, one bundling every major one. Packages that must move together arrive together, so a green CI run means the PR can be merged. Versions we deliberately hold back are named in the file, so they never sit open as PRs we will not merge.
+
+- **Groups:** per ecosystem (nuget, npm, github-actions, docker), `*-minor-patch` (`update-types: minor, patch`) and `*-major` (`major`), both `patterns: ["*"]`.
+- **Ignore rules:** the eight from the plan's hold-back table, side by side (**AC-D1**):
+
+  | Hold-back | Rule in `dependabot.yml` |
+  |---|---|
+  | .NET 11-tied packages | nuget `Microsoft.AspNetCore.*` and `Microsoft.Extensions.*`, `>= 11.0.0` |
+  | .NET 11 images | docker `dotnet/sdk` and `dotnet/aspnet`, `>= 11.0` |
+  | Npgsql 11 | nuget `Npgsql`, `>= 11.0.0` |
+  | Swashbuckle 11 | nuget `Swashbuckle.AspNetCore*`, `>= 11.0.0` |
+  | jsdom 31 | npm `jsdom`, `>= 31.0.0` |
+  | @testing-library/jest-dom 8 | npm `@testing-library/jest-dom`, `>= 8.0.0` |
+  | TypeScript 6 and 7 | npm `typescript`, `>= 6.0.0` |
+  | @types/node 25+ | npm `@types/node`, `>= 25.0.0` |
+  | Node 26 in CI; PostgreSQL 17/18; the SDK in `global.json` | no rule possible or needed (the table's reasons); ROADMAP lines only |
+
+  The docker dependency names are the ones Dependabot itself used in PRs #8–#25 (`dotnet/sdk`, `dotnet/aspnet`).
+- **Docker:** one entry with `directories:` over the seven folders that hold a Dockerfile. The old `/docker` entry pointed at a folder with no Dockerfile and scanned nothing. A check script confirmed every tracked `Dockerfile` is covered (7 of 7). No compose ecosystem, as planned.
+- **The check:** the file parses (`js-yaml`), each ecosystem has exactly the two groups, and the rules equal the table (scratchpad `depcheck.js`).
+- **What only GitHub can show:** whether Dependabot accepts the file. It validates the config once the file reaches the default branch, which happens at the close push. The C-5 read after the push checks the repository's Dependabot status for a config error.
+
+### W5 CI edits (Orchestrator), `5ef1b7c6` (plan "final + 7")
+
+- **The lizard report.** `-l cs` → **`-l csharp`**.
+  - **Why:** lizard's `-l` takes a language **name**; its help text lists each language by `language_names[0]` (lizard master `lizard_core/options.py:55-63`), and C#'s is `csharp` (`lizard_languages/csharp.py:28-29`, where `cs` is only the file extension). So `-l cs` matched no language, and the "Cyclomatic complexity report" job has been green while measuring nothing since S39 (`aed01ad5`, the only commit with that command).
+  - **Still `(unproven)` until C-2:** a CI run that shows the report listing methods, or at least a scan that takes measurable time. CCN > 15 methods may legitimately be few.
+  - **A consequence, recorded:** the quality-audit skill (`.claude/skills/quality-audit/SKILL.md:183`) quoted the same command and called the artifact the "EXHAUSTIVE" universe for C# complexity. It is corrected to say so. S131's sweep substituted a pattern-level branch census for its complexity dimension (`SPRINT-131.md:160-166`), so the empty artifact was not its only coverage. The next quality sweep reads a real report.
+- **The CA2100 ratchet:** `BASELINE=115` → **114**, the count since S148, as the step's own "count fell" warning asked.
+- **W3 R-3, the healthcheck comments.** Both "the runtime image lacks curl / unhealthy permanently" comments now say what CI-W3 showed: every service Dockerfile installs curl, and `docker compose ps` reported all eight services healthy. The two step names lose "compose healthchecks are broken". The host-side wait loop stays the gate, unchanged. Moving to `--wait` would be a separate change.
+- **The check:** `ci.yml` parses, with all seven jobs. The CI behaviour of the three edits is read at C-2.
