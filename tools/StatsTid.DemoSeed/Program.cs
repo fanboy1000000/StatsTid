@@ -289,3 +289,8 @@ internal sealed class DisjointnessException : Exception
 {
     public DisjointnessException(string message) : base(message) { }
 }
+
+// Program is internal by design: no ASP.NET Core reference reaches this tool today, so the
+// PublicProgramSourceGenerator does not run here, but this declaration keeps Program internal if one
+// ever does, as every top-level-statements project except Backend.Api must (ADR-045).
+internal partial class Program { }

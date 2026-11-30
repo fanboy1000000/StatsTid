@@ -8,7 +8,7 @@
 # Now, per ecosystem:
 #   - groups: one PR for all minor + patch updates, one for all majors, so coupled packages
 #     move together and two PRs can never fill a cap;
-#   - ignore: one rule per deliberate hold-back (docs/ROADMAP.md lists each with its reason and
+#   - ignore: one rule per deliberate hold-back (ROADMAP.md lists each with its reason and
 #     revisit trigger; ADR-045 states the version rule). A held-back version would otherwise
 #     sit open forever and use up the cap again;
 #   - docker: one entry over the seven folders that hold a Dockerfile (the old "/docker"
@@ -80,7 +80,8 @@ updates:
       # jest-dom 8: a young major (2026-11-19); revisit from 2027-01-14.
       - dependency-name: "@testing-library/jest-dom"
         versions: [">= 8.0.0"]
-      # TypeScript 6 and 7: openapi-typescript supports TypeScript 5 only; revisit when it supports 6+.
+      # TypeScript 6 and 7: openapi-typescript supports TypeScript 5 only and typescript-eslint below 6.1;
+      # revisit when both allow it.
       - dependency-name: "typescript"
         versions: [">= 6.0.0"]
       # @types/node follows Node 24 (local parity); revisit with the Node 26 move.
