@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 5") after Step 0b READY on both lenses at cycle 5. **Waves 0–3 are merged: StatsTid runs on .NET 10** (W3 merged `c70c81a8`, GATE green; A0 = `719e7996`). **CI-W0, CI-W1, CI-W2 green**; CI-W4 read (one flaky journey, fixed by TASK-14920). **Wave 4 is complete on `s149/w4`** (`c37c8cb7`). **CI-W3 green on .NET 10; CI-W4b green** (the stepper fix confirmed in a browser). **Wave 4 merged** (`2d89559c`, GATE green). **W5 done** (TASK-14917, TASK-14916, the CI edits); owner ruling OR-F7: repository-level dependency hygiene deferred until production. The close-time records are next. Owner ruling OR-F6: accept + follow-up. |
+| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 5") after Step 0b READY on both lenses at cycle 5. **Waves 0–3 are merged: StatsTid runs on .NET 10** (W3 merged `c70c81a8`, GATE green; A0 = `719e7996`). **CI-W0, CI-W1, CI-W2 green**; CI-W4 read (one flaky journey, fixed by TASK-14920). **Wave 4 is complete on `s149/w4`** (`c37c8cb7`). **CI-W3 green on .NET 10; CI-W4b green** (the stepper fix confirmed in a browser). **Wave 4 merged** (`2d89559c`, GATE green). **W5 done** (TASK-14917, TASK-14916, the CI edits, ADR-045); owner ruling OR-F7: repository-level dependency hygiene deferred until production. **The close candidate K** carries the close-time records; C-2 and Step 7a are next. Owner ruling OR-F6: accept + follow-up. |
 | **Plan** | `.claude/plans/PLAN-s149.md` **FINAL (draft 3.2)**: Step 0b READY on both lenses on 2026-11-27 after five cycles (see "Plan Review (Step 0b)"). Drafts 1–3 by the `planner` (Opus 5.5), 3.1 and 3.2 by the Orchestrator. From here it changes only by ruling, each change a "final + n" row of its Revision history. **20 dispatch ids** (TASK-14900 … 14919), six of them reserved for the runtime wave's fallout (14909–14911, 14917–14919) and DROPPED if unused, plus 3 paired test passes (14903-T, 14904-T, 14905-T); eight CI runs |
 | **Theme** | Bring every dependency to current in one deliberate refresh: the NuGet and npm packages, the GitHub Actions, CI's Node, and the .NET runtime and its base images (.NET 8 → .NET 10). **Nothing may change in behaviour**: no pay figure, seeded row, API contract, persisted hash or access decision. That is proven by pins, some of them new and taken on .NET 8 before anything moves. Dependabot is then set up so this backlog does not quietly rebuild. |
 | **Owner rulings in force** | **"Lets do all the updates now"** (2026-11-26), after the Orchestrator's recommendation to split the 34 stale Dependabot pull requests into a small batch now and the .NET 10 move later. **Q1 = (a) "Updates are S149"** (2026-11-27, AskUserQuestion): S149 is the refresh alone; S150 takes over the old S149, QUAL-284 first and then stage 1. This **supersedes** the ruling of 2026-11-26, "Register High; S149 first" (recorded in ROADMAP § 1, in its Tier-2 Impact Assessment, and on the QUAL-284 register row). **Q2 = (a) ".NET 10"** (2026-11-27): .NET 11 and its framework-tied packages are recorded hold-backs. **The merged `add-claude-github-actions-1772139476170` branch was deleted** (owner-approved 2026-11-26; it was fully contained in master, 2,052 commits behind). |
@@ -19,12 +19,12 @@
 
 S149 is a maintenance sprint, and it holds itself to the same evidence standard as a feature sprint. It changes no product behaviour, which is exactly what it must prove.
 
-The system has been built on .NET 8 since the start. Microsoft stopped supporting .NET 8 on 10 November 2026. Since May, Dependabot (GitHub's update robot) had opened 34 update proposals that nobody triaged. They were also only part of the picture: Dependabot opens at most a handful per kind of package, so updates such as Vite 5 → 8 and Swashbuckle 6 → 11 never appeared.
+The system has been built on .NET 8 since the start. Microsoft stopped supporting .NET 8 on 10 November 2026. Since May, Dependabot (GitHub's update robot) had opened 34 update proposals that nobody triaged. They were also only part of the picture: Dependabot opens at most a handful per kind of package, so updates such as Vite 5 → 8 and Swashbuckle 6 → 10 never appeared. *(Corrected at close: this said "Swashbuckle 6 → 11"; 10.3.1 was taken and 11 is held back, ADR-045 D3.)*
 
 The owner asked for all of it now. So S149 moves everything to current:
 - the backend to .NET 10, the long-term-support release;
 - the database driver, the login-token library, the API-description generator and the test tools to their current versions;
-- the frontend to React 19, React Router 7 and Vite 8;
+- the frontend to React 19, react-router 8 and Vite 8 *(corrected at close: this said "React Router 7")*;
 - CI to current GitHub Actions and Node 24.
 
 The difficulty is proving that nothing changed. Some changes would be invisible to today's tests. One example: payroll stores a fingerprint (a hash) of each export, so it can tell a repeated export from a new one. Today's tests compute the expected fingerprint on whatever runtime they run on, so if .NET 10 produced different bytes, both sides would move together and every test would stay green. So the sprint's first step, while still on .NET 8, records the actual values as fixed expected answers.
@@ -62,22 +62,26 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14920 | DONE | `2d89559c` (W4 merge) | wave-4 fallout from CI-W4 (plan "final + 4"): the Teamoversigt month stepper made pure (`2e753bb4`, fix-up `0fcd68d2`, c2 NOTE `c37c8cb7`); RED-first, one-click included |
 | TASK-14917 | DONE | `616d504f` | wave-5 fallout from the W4 merge GATE (plan "final + 6"): three dev-only npm advisories, pre-existing, fixed lockfile-only (`@redocly/openapi-core` 1.34.24, `js-yaml` 4.3.2, `brace-expansion` 2.1.8); gate `npm audit` 0, P-3 (ii) empty |
 | TASK-14916 | DONE | `56276d33` | wave 5, `dependabot.yml` (Orchestrator): two groups per ecosystem, the eight hold-back `ignore` rules (AC-D1), docker as one entry over the seven Dockerfile folders |
+| TASK-14910 | DROPPED | — | reserved wave-1/2 fallout id, unused |
+| TASK-14911 | DROPPED | — | reserved wave-1/2 fallout id, unused |
+| TASK-14918 | DROPPED | — | reserved fallout id, unused |
+| TASK-14919 | DROPPED | — | reserved fallout id, unused |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
 | | |
 |---|---|
-| **As of** | 2026-11-30, master `5ef1b7c6` (the W5 CI edits) + the W5 records commit |
-| **Phase** | Waves 0–5 done: .NET 10 and the frontend refresh on master; Dependabot reworked. Next: the close-time records, then C-1 … C-5. |
-| **Tasks** | All dispatched tasks DONE (14900–14909, 14912–14917, 14920 and the -T passes). Fallout ids 14910, 14911, 14918, 14919 unused → DROPPED at close. |
+| **As of** | 2026-11-30, the close candidate K (⟨PENDING: K sha⟩) |
+| **Phase** | C-1 done: every wave merged and recorded, the O-items written, AC-V1 … AC-V3 taken. C-2 (CI on K) and C-3 (Step 7a) next. |
+| **Tasks** | Every task DONE (14900–14909, 14912–14917, 14920 and the -T passes); 14910, 14911, 14918 and 14919 DROPPED (unused fallout ids). |
 | **Pins** | A0 = `719e7996`. All W0 pins green at CI-W0, CI-W1, CI-W2 and CI-W3 (on .NET 10). |
 | **SDK** | 10.0.404, selected by `global.json` `10.0.100` + `latestFeature`. |
-| **Pending gates** | The close-time records (O-5 ADR-045 with the version rule, the hold-backs and the `Program` rule; O-7 ROADMAP lines per hold-back, OR-F7's deferral, IDE0390/IDE0391, and QUALITY's baseline 146; the other O-items), then C-1 (K) … C-5. C-2 on K is the first CI run of the merged halves and of the W5 CI edits. |
+| **Pending gates** | C-2 on K (`ci/s149-k`: all seven jobs; the first run of the merged halves and of the W5 CI edits, including lizard's report); locally on K FROZEN-CHECK, P-3 (i), P-3 (ii) and the shortcut grep; C-3 Step 7a (base `df582c20`, both lenses); C-4 the close commit (the ⟨PENDING⟩ markers filled); C-5 the push, the 34 Dependabot PRs closed (AC-D2), the model-routing row. |
 | **CI** | Green: CI-W0 `45997941910`, CI-W1 `46037401544`, CI-W2 `46269829410`, **CI-W3 `46285840828`**, **CI-W4b `46284902760`**. Read: CI-W4 `46270971829` (one flaky journey, fixed by TASK-14920). Red as designed: the mutation run `46269727655`. Evidence PRs #75, #76, #77 closed unmerged. |
 | **Worktrees** | The main checkout only (the W3 agent worktree and `StatsTid-s149-w4` removed with their merged branches). |
 | **Judgment model** | Fable 5.2 available; no stand-in artefacts. |
 | **Open rulings** | None. |
-| **Next action** | The close-time records (O-items), then C-1. |
+| **Next action** | Commit K; push `ci/s149-k`; run the local reads on K; start Step 7a. |
 
 ## Refinement record (Step 4)
 
@@ -1479,3 +1483,54 @@ The Orchestrator recommended two additions beyond TASK-14916: an `npm audit` ste
 - **The CA2100 ratchet:** `BASELINE=115` → **114**, the count since S148, as the step's own "count fell" warning asked.
 - **W3 R-3, the healthcheck comments.** Both "the runtime image lacks curl / unhealthy permanently" comments now say what CI-W3 showed: every service Dockerfile installs curl, and `docker compose ps` reported all eight services healthy. The two step names lose "compose healthchecks are broken". The host-side wait loop stays the gate, unchanged. Moving to `--wait` would be a separate change.
 - **The check:** `ci.yml` parses, with all seven jobs. The CI behaviour of the three edits is read at C-2.
+
+### W5 continued: ADR-045 and the DemoSeed declaration (O-5), `6d25909b`
+
+- **ADR-045 is drafted, checked and applied** (`docs/knowledge-base/decisions/ADR-045-dotnet-10-platform-and-refresh-proof-standard.md` and its INDEX row). It covers:
+  - D1, the platform: .NET 10, owner Q2;
+  - D2, the version rule;
+  - D3, the hold-backs;
+  - D4, the proof standard for a refresh that must change nothing, binding on every future refresh or platform move;
+  - D5, the `Program` rule.
+- **How it was drafted:** by the planner (Opus 5.5) into `.claude/plans/s149/ADR-045-draft.md`, with a source table of 113 claims. The Orchestrator spot-checked the riskiest claims (support dates, the four "nothing changed" exceptions, the CS1998 consequence) against their sources.
+- **The drafter's report raised six points, all resolved:**
+  - **D5 had an exception:** `tools/StatsTid.DemoSeed` uses top-level statements without the declaration. Ruled **(a)**: it gets `internal partial class Program { }` with the comment, so the rule holds as R-1 wrote it ("including the tools") and nobody needs the reference graph to apply it.
+    - The line changes no visibility; the class was already internal.
+    - Build 0 / 146; DemoSeed **180** (the committed-seed facts included); Regression non-Docker **179**.
+    - The Regression tests reference the tool (`Regression.csproj:49`), so it is pinned like the four `src` services.
+  - **`dependabot.yml:11`** pointed at `docs/ROADMAP.md`; it is `ROADMAP.md`. Fixed.
+  - **The TypeScript hold-back** now names both tools in its revisit trigger, in the ADR and in `dependabot.yml`.
+  - **Not every hold-back has an `ignore` rule** (Node 26, PostgreSQL), and **wave 4 needed two CI runs.** The ADR states both accurately.
+- **The ADR's two marked placeholders** (`⟨PENDING: close date⟩`, `⟨PENDING: C-2 run id⟩`, and the INDEX row's date) are filled in the close commit.
+
+### The close-time records (O-3, O-4, O-5's rest, O-6, O-7)
+
+| Item | Done | Commit |
+|---|---|---|
+| O-3 | `ADR-040:105`: a dated note, "still true on Npgsql 10.x" | `09704489` |
+| O-4 | `PAT-012:62`: a dated note on Swashbuckle 10's nullable items, plus the naming-source sentence (TASK-14905 STOP R-3/R-4; c1 R-5) | `09704489` |
+| O-5's rest | `ARCHITECTURE.md:12-18`, `:173` → .NET 10, C# 14, ADR-045 linked. `SECURITY.md:275` and FAIL-001 (title, `:19`, `:28`, `:57`; INDEX title) → "ASP.NET Core 8 and later", plus IdentityModel 8's `CaseSensitiveClaimsIdentity`. FAIL-001's file name stays | `09704489` |
+| O-6 | `ARCHITECTURE.md:138`, `:179` and `FRONTEND.md:5`, `:7`: React 19, react-router 8. FRONTEND gains the "Supported browsers" line (TASK-14912 R-1), the corrected preview-proxy text (`:278`, R-2) and the 7 journeys. `ADR-011:73` gets a dated note | `09704489` |
+| O-7 | ROADMAP: S149 done, S150 next; the dependency item's S149 outcome and OR-F7; one backlog line per hold-back (reason, revisit, the rule's text); xunit v3; the built-in OpenAPI generator; IDE0390/IDE0391; the built-app e2e pass (TASK-14912 R-2); Vite's native config (R-5). The OR-F6 preload row already exists (§ 2, Usability). `docs/QUALITY.md`: the S149 re-grade, the warning baseline 146 with CS1998's reason, anchor 149. This log's `:22` and `:27` corrected | the close candidate K |
+| O-7 registers | QUAL-285, QUAL-286 (NR-4's xunit analyzer warnings), SEC-074, SEC-075 and F6 were registered when found. F-10 did not fire: CI-W3 B-2 and AC-V3 are clean. No accepted suppression or shortcut | — |
+
+### AC-V1 … AC-V3 and AC-D1, at C-1
+
+- **AC-V1** (the W3 stack): 16 / 16 projects on `net10.0`; `global.json` `10.0.100` + `latestFeature`; 7 / 7 Dockerfiles on `sdk:10.0` / `aspnet:10.0`; CI `10.0.x`; local and CI both on SDK **10.0.404**. The verifying grep prints nothing ✓
+- **AC-V2, `dotnet list package --outdated`:** only hold-backs remain ✓
+  - `Microsoft.AspNetCore.Authentication.JwtBearer`, `Microsoft.AspNetCore.Mvc.Testing` and `Microsoft.Extensions.Logging.Abstractions`, 10.0.15 → 11.0.0 (.NET 11);
+  - `Npgsql` 10.0.4 → 11.0.0;
+  - `Swashbuckle.AspNetCore` 10.3.1 → 11.0.1;
+  - the other nine projects report no updates.
+- **AC-V2, `npm outdated`:** only hold-backs remain ✓
+  - `@testing-library/jest-dom` 8.0.0, `@types/node` 26.6.11, `jsdom` 31.0.1, `typescript` 7.0.2.
+  - **One catch-up taken:** `eslint` 10.15.0 → **10.16.0**, a minor released after TASK-14912. Lockfile only, within `package.json`'s range, with `@eslint/config-array` 0.23.7 and `brace-expansion` 5.1.2. Lint 0. Commit `3a27a5fb`.
+- **AC-V3:** `dotnet list package --vulnerable --include-transitive` reports "no vulnerable packages" for all 16 projects. `npm audit --omit=dev` and the full `npm audit`: **found 0 vulnerabilities** ✓
+- **AC-D1:** the side-by-side table under TASK-14916 ✓
+
+### The close candidate
+
+- **K:** ⟨PENDING: K sha⟩, the commit carrying these records.
+- **C-2 on K:** ⟨PENDING: C-2 run id and reading⟩.
+- **Locally on K:** FROZEN-CHECK, P-3 (i) and P-3 (ii): ⟨PENDING: C-2 local reads⟩.
+- **C-3, Step 7a** (base `df582c20`, both lenses): ⟨PENDING: Step 7a outcome⟩.

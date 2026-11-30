@@ -25,7 +25,7 @@
 
 ## 1. Path to production (the arc)
 
-Loosely sequenced buckets between where we are (S148 closed; S149, the dependency refresh, next; then S150, stage 1) and a system we would consider production-ready.
+Loosely sequenced buckets between where we are (S149, the dependency refresh, closed; S150, stage 1, next) and a system we would consider production-ready.
 Not commitments or dates — direction.
 
 1. **Docs & governance cleanup** — *in progress.* Tracked in
@@ -68,10 +68,10 @@ Not commitments or dates — direction.
    (QUAL-233, QUAL-204). S147's six tidy inputs were built in stage 0. The employee's organisation is dated (owner
    Q-1; QUAL-206), and the editors gained an institution's customary days, the local profile's eighteen new
    settings and two HR facts per person, recorded now and read by pay from stage 1 (S150) or stage 2.
-   **Next: S149, the dependency refresh** (owner rulings 2026-11-27: "Updates are S149" and ".NET 10"): every dependency
-   brought to current with no behaviour change, proven by pins. See § 2 "Tooling / infra / environment", *Dependency
+   **S149, the dependency refresh, is done** (owner rulings 2026-11-27: "Updates are S149" and ".NET 10"): every dependency
+   brought to current on .NET 10 with no behaviour change, proven by pins ([ADR-045](docs/knowledge-base/decisions/ADR-045-dotnet-10-platform-and-refresh-proof-standard.md)). See § 2 "Tooling / infra / environment", *Dependency
    inventory, security and updates*, and the Impact Assessment at the end of this section.
-   **Then S150, stage 1** — the monthly norm and flex by default. Every HK and PROSA payslip moves, so S150 re-pins
+   **Next: S150, stage 1** — the monthly norm and flex by default. Every HK and PROSA payslip moves, so S150 re-pins
    PIN-1 at the recorded seeds (47 and 45). **S150's first task: QUAL-284** (owner ruling 2026-11-26, "S149 first"; moved whole to S150 by the ruling of 2026-11-27), a backdated norm change leaving stored paid absence above the day's new worth: ADR-043 D2's engine-side credit, min(stored, planned − worked), with a quota's consumption clipped to match. **The re-pin should widen PIN-1** (S148 Step 7a, Fable W2): a flex payout, a sick day and a second month with a carried balance, none of which the S148 goldens hold. **Passed on to S150's refinement** (the S148 refinement's "Items ADR-043
    assigned to this refinement, passed on", ruling R-11; ADR-043's S148 notes): QUAL-225's HR-entered opening flex
    balance; how AC's annual-norm variants settle flex; whether HRP-024 ("approve the previous month first") retires
@@ -87,7 +87,7 @@ Not commitments or dates — direction.
 5. **Production hardening pass** — the "owed work" per CONVENTIONS.md: security disclosure posture,
    secrets/credentials (the dev JWT key + demo passwords), dependency audit, real deployment story.
    **The dependency part no longer waits for this pass** (owner-raised 2026-10-26): see §2 "Tooling / infra /
-   environment", *Dependency inventory, security and updates*. The .NET 8 runtime left support on 2026-11-10; **S149 does the updates, on .NET 10** (owner rulings 2026-11-27).
+   environment", *Dependency inventory, security and updates*. The .NET 8 runtime left support on 2026-11-10; **S149 did the updates, on .NET 10** (owner rulings 2026-11-27; ADR-045).
    **Its checklist is the conformance register** (owner-raised 2026-10-26; see §2 "Governance / docs",
    *Standards and requirements conformance*): ISO 27001, the tekniske minimumskrav, NIS2, GDPR, Rigsarkivet,
    accessibility.
@@ -776,6 +776,51 @@ EM B1). Every row here waits on those specifications, except the machine login E
     **Parts 1** (the inventory), **2** (the vulnerability gate, container scanning, Dependabot alerts) **and 4** (central
     package management) **stay here.** PostgreSQL stays on 16. Refinement:
     `.claude/refinements/REFINEMENT-s149-dependency-refresh.md` (r2, READY); plan `.claude/plans/PLAN-s149.md`.
+  - **Done in S149 (2026-11-30; [ADR-045](docs/knowledge-base/decisions/ADR-045-dotnet-10-platform-and-refresh-proof-standard.md)).** Part 3, the updates, is done: every package, image and
+    Action is current on .NET 10 with no behaviour change, proven by pins (`docs/sprints/SPRINT-149.md`). **Dependabot is
+    reworked:** per ecosystem one minor-and-patch group and one major group, an `ignore` rule per hold-back, and the
+    Docker images as one entry. Its open-PR caps had filled on 2026-05-24 and silenced it for six months. The 34 open pull
+    requests are closed at the close with a pointer to the commits that superseded them. The "What exists today" list is the
+    2026-10-26 snapshot.
+  - **Still here:** part 1 (the inventory), part 2 (the npm vulnerability gate, container scanning, Dependabot alerts
+    and security updates) and part 4 (central package management). **Owner ruling OR-F7 (2026-11-30): part 2's
+    repository-level pieces wait until the project moves toward production.** That covers an `npm audit` CI step, a
+    sprint-opening "merge or close open Dependabot PRs" line, and GitHub's Dependabot alerts and security updates
+    (*"No lets wait because we are not in production, lets just focus on the system for now."*).
+- **Backlog — the S149 hold-backs (ADR-045 D2–D3).** Each is a recorded choice, not an oversight. A date is the earliest
+  re-look, not a deadline. Lifting one means deleting its `ignore` rule in `.github/dependabot.yml` in the same change.
+  - **.NET 11** (the framework packages and the images). Why: owner ruling Q2, .NET 10 LTS. Revisit: the .NET 11 move,
+    and no later than .NET 10's end of support (2028-11-14). Rules: nuget `Microsoft.AspNetCore.*` and
+    `Microsoft.Extensions.*` `>= 11.0.0`; docker `dotnet/sdk` and `dotnet/aspnet` `>= 11.0`.
+  - **Npgsql 11.** Why: a young major (2026-11-20) that needs .NET 10+; 10.x was patched the same day. Revisit: from
+    2027-01-15. Rule: nuget `Npgsql` `>= 11.0.0`.
+  - **Swashbuckle 11.** Why: a young major (2026-11-10), ASP.NET Core 11 era; its Microsoft.OpenApi 3.x means a second
+    rewrite of the OpenAPI filter. Revisit: from 2027-01-05, or with .NET 11. Rule: nuget `Swashbuckle.AspNetCore*`
+    `>= 11.0.0`.
+  - **jsdom 31.** Why: a young major (2026-11-05). Revisit: from 2026-12-31. Rule: npm `jsdom` `>= 31.0.0`.
+  - **@testing-library/jest-dom 8.** Why: a young major (2026-11-19). Revisit: from 2027-01-14. Rule: npm
+    `@testing-library/jest-dom` `>= 8.0.0`.
+  - **TypeScript 6 and 7.** Why: openapi-typescript supports TypeScript 5 only, and typescript-eslint supports below
+    6.1. Revisit: when both allow it. Rule: npm `typescript` `>= 6.0.0`.
+  - **@types/node 25+ and Node 26 in CI.** Why: both follow the local Node 24, for parity. Revisit: when the local Node
+    moves. Rule: npm `@types/node` `>= 25.0.0`; CI's `setup-node` version is not a field Dependabot manages, so this
+    line is its only record.
+  - **PostgreSQL 17/18.** Why: a database major is a behaviour change (`postgres:16-alpine` in compose, CI and the test
+    fixtures; 16 is supported upstream until November 2028). Revisit: its own planned change, with its own evidence.
+    No rule: compose files are not scanned.
+- **Backlog — xunit v3 (S149, out of scope).** A different package, with lifecycle changes across about 5,000 tests;
+  StatsTid stays on xunit 2.9.3. Its own planned task, under ADR-045 D4.
+- **Backlog — ASP.NET Core 10's built-in OpenAPI generator (S149, out of scope).** Swashbuckle stays the generator
+  (10.3.1). A move would be a contract-surface change, proven like a refresh (P-3: the generated document and the
+  frontend types compared before and after).
+- **Backlog — enable IDE0390/IDE0391 (S149, W3 R-2).** The .NET 10 compiler dropped CS1998, so an `async` method
+  without `await` no longer fails the production build; the check now lives in these two analyzers, which report only
+  when enabled (`EnforceCodeStyleInBuild`). Enabling them may add diagnostics to fix first.
+- **Backlog — run the browser journeys against the built app in master CI (S149 TASK-14912 R-2).** CI's e2e job drives
+  only the Vite development server. S149's evidence runs added a second pass against `vite build` + `vite preview`
+  (`E2E_BASE_URL=http://localhost:3001`), which is the only gate that has run the shipped bundle.
+- **Backlog — load Vite's config natively (S149 TASK-14912 R-5).** Vite warns that `vite.config.ts` uses ESM syntax in a
+  file loaded as CommonJS, which a future major will stop allowing. The preferred fix is renaming it to `.mts`.
 - **Backlog — pin the Rule Engine's "fixed, value-free 400 sentences" (S145 TASK-14511 adjudication, declined NOTE 1).** Payroll now
   logs the timeline endpoint's 400 `error` sentence, capped at 200 characters, with the employee id. That is safe only because
   every `TimelineInputException` message is a literal with no interpolation (`WeeklyTimelineCore.cs`, `RuleRegistry.cs`), and that

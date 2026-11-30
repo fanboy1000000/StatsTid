@@ -1,12 +1,41 @@
 # StatsTid Quality Grading
 
-<!-- anchor-sprint: 148 -->
+<!-- anchor-sprint: 149 -->
 > **Governance**: Updated by the Orchestrator at sprint end or during entropy scan. See **WORKFLOW.md "Quality Grading"** for grade definitions (the CLAUDE.md section this header used to cite moved there — the stale pointer was itself an S131 finding). Grades below the S131 line are **evidence-cited**: every grade names the QUAL register rows it rests on (`docs/operations/quality-finding-register.md`).
 >
 > **This file is a stack of DATED snapshots, not a living statement.** Each section records the grade *as of that sprint* and
 > is never rewritten — S142's own review proposed editing a line in the S139 section, which would have falsified what was
 > true in September. Supersede by adding a section; leave the old one standing.
 
+
+## S149 re-grade (2026-11-30, at C-1) — the dependency refresh: .NET 10 and every library current, with no behaviour change, proven by pins
+
+**The sprint that moved the whole system onto a supported platform and current libraries without changing a single thing it computes, stores or decides.**
+- **What changed:**
+  - .NET 8 (out of support since 2026-11-10) → **.NET 10**: the 16 projects, the 7 images (Debian 12 → Ubuntu 24.04), CI and the framework-tied packages (ADR-045).
+  - Every library to current: IdentityModel 8.23.0, Npgsql 10.0.4, Swashbuckle 10.3.1, the test tooling, BCrypt 4.2.0, React 19, react-router 8.5.3, Vite 8 and Vitest 5, Playwright 1.65.1.
+  - The GitHub Actions on their newest majors and Node 24; Dependabot reworked.
+- **How "nothing changed" was proven** (ADR-045 D4):
+  - goldens of the stored bytes (G-1 … G-5: every event type's JSON, the payroll manifest and its hash, the proof digests, the frozen month inputs, two hashed ids) and login pins (L-1 … L-13), taken on .NET 8 and frozen;
+  - one concern per task, the runtime last;
+  - one CI evidence run per wave, read by test name;
+  - the API description byte-identical on .NET 10.
+- **What was found and registered:** QUAL-285 (since React 19 no test catches a revert of QUAL-241's fix), QUAL-286 (24 new xunit analyzer warnings, style only), SEC-074 (a refused token's issuer echoed in the 401), SEC-075 (user-create accepts any password), F6 updated (React 19's ~0.3 s placeholder hold; owner OR-F6). Fixed inside the sprint: the Teamoversigt month stepper's impure updater, which skipped a year under StrictMode (TASK-14920), and three dev-only npm advisories (TASK-14917).
+
+| Domain | Grade | Evidence / what changed |
+|--------|-------|-------------------------|
+| **Test Suite (cross-cutting)** | A → **A** (held, ▲) | The persisted-bytes goldens and the login pins now guard surfaces only self-computed tests covered before. Each pin was shown able to fail, and FROZEN-CHECK keeps them unedited mechanically. Counts, S148 → S149: Unit 1848 → **1864**, DemoSeed 180, Regression 2978 → **3009**, Smoke 10, vitest 1405 → **1409**, e2e 7. Seven CI runs before the close candidate (one per wave, CI-W4b's re-run, and one red by design proving a wave-2 pin cannot pass on zero). |
+| **Security & Access Control** | A− → **A−** (held) | The login stack moved (IdentityModel 7 → 8.23.0, JwtBearer 8.0.8 → 10.0.15) with every access decision unchanged. The handler that decides who gets in is the same file at 8.0.34 and 10.0.15, and P-4's seven verdicts were unchanged through the runtime move. Claim names now match case-sensitively; every lookup in `src` already uses the exact name. SEC-074 and SEC-075 registered, Low. |
+| **Frontend** | A → **A** (held) | React 19, react-router 8, Vite 8, Vitest 5 and Playwright 1.65.1. The browsers supported moved to early-2023 versions (Chrome/Edge 111, Firefox 114, Safari 16.4; recorded in FRONTEND.md). A pre-existing impure state updater surfaced as a flaky journey under React 19's StrictMode, and was fixed RED-first (TASK-14920). **Held, not raised:** QUAL-285 and F6's first-visit placeholder are open. |
+| **Infrastructure** | B+ → **B+** (held) | Npgsql 10.0.4, with the infinity workaround still needed and still pinned; .NET 10 everywhere. Every `Program` keeps its pre-refresh visibility through one declared line per host (ADR-045 D5). |
+| **Docker** | — → noted | The images run on Ubuntu 24.04 with curl and the `Europe/Copenhagen` zone file. All eight services report healthy (CI-W3's evidence), so the CI comment saying they could not is corrected. |
+| **CI/Tooling** | — → noted | **A gap found and fixed:** the complexity report had measured nothing since S39 (`-l cs` matches no lizard language; now `-l csharp`, proven at C-2). The CA2100 ratchet was lowered to its real count (114), and Dependabot is reworked (ADR-045 D3). **Recorded, deferred by the owner (OR-F7):** no `npm audit` step, and GitHub's Dependabot alerts are off. |
+
+*(Domains not listed are unchanged in grade by S149. Backend API: Swashbuckle 6 → 10 with the API description byte-identical (`[ok] equal after the allow-list`, 116 paths, 227 schemas). Payroll Integration and the Rule Engine: no code change beyond version words; G-2 and G-3 pin the payroll bytes.)*
+
+**The warning baseline on .NET 10 is 146:** CA2100 114, xUnit2031 21, xUnit1031 4, xUnit2029 2, xUnit2013 2, xUnit2030 1, CS0618 1, CS0108 1. CS1998 is gone. The .NET 10 compiler dropped it, and its check moved to the IDE0390/IDE0391 analyzers, which StatsTid does not enable. So an `async` method without `await` no longer fails the production build (ADR-045, Consequences; ROADMAP backlog).
+
+**PM reading.** S149 is maintenance done the way a regulated system would need it done. It replaced the floor the system stands on, and it proved, rather than assumed, that payslips, stored records, the API contract and every login decision came out identical. The grades hold because nothing the product does was meant to change. What rose is the evidence: the stored formats and the login path now have pins that would catch a silent change. The sprint also found that one CI job had been green while checking nothing for six months, and that Dependabot had been silent for as long. That is the lesson: a green signal is evidence only if something shows it can turn red.
 
 ## S148 re-grade (2026-11-25, at C-1) — stage 0 and the config stage of the overtime/flex model; the pinned demo pay unchanged (PIN-1: six employee-months in two pinned worlds)
 
@@ -576,6 +605,10 @@ Delta since the S35 matrix freeze. This pass updates grades and counts; it does 
 | Reporting-Line & Approval Routing | A- | new (held tightened A− through S83 — S83/ADR-027 D19 closed R1+R2, accepted R3/R4/R5 as named residuals) |
 
 ## Pre-S39 Warning Baseline
+
+> **S149 (2026-11-30): the measured baseline on .NET 10 is 146** (CA2100 114, xUnit2031 21, xUnit1031 4, xUnit2029 2,
+> xUnit2013 2, xUnit2030 1, CS0618 1, CS0108 1). CS1998 no longer exists in the .NET 10 compiler; its check moved to
+> IDE0390/IDE0391, which StatsTid does not enable (ADR-045, Consequences). See the S149 re-grade at the top.
 
 > **⚠ S131 CORRECTION (2026-08-19): this ledger is itself historical drift — the S131 audit's rebuild
 > at `7e4bb1b` measured exactly 137 warnings** (109 CA2100 + 19 CS0618 + 4 xUnit1031 + 3 CS1998 +
