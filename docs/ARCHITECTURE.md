@@ -9,13 +9,13 @@ Eight Docker services compose the runtime (see [ADR-006](knowledge-base/decision
 | Service | Technology | Port | Responsibility |
 |---------|-----------|------|----------------|
 | **postgres** | PostgreSQL 16 | 5432 | Event store, all application tables, outbox |
-| **backend-api** | .NET 8 Minimal API | 5100 | HTTP endpoints for frontend (auth, time, admin, approval, config, skema, etc.) |
-| **rule-engine** | .NET 8 Minimal API | 5200 | Pure deterministic rule evaluation (norm, supplement, overtime, absence, flex, on-call, travel, call-in) |
-| **orchestrator** | .NET 8 | 5300 | Weekly calculation pipeline, task dispatch |
-| **payroll** | .NET 8 Minimal API | 5400 | Wage type mapping, SLS export, period calculation, retroactive corrections |
-| **external** | .NET 8 Minimal API | 5500 | Outbound integrations with circuit breaker and backoff |
-| **mock-payroll** | .NET 8 | 5600 | Test double for the payroll target system |
-| **mock-external** | .NET 8 | 5700 | Test double for external integration targets |
+| **backend-api** | .NET 10 Minimal API | 5100 | HTTP endpoints for frontend (auth, time, admin, approval, config, skema, etc.) |
+| **rule-engine** | .NET 10 Minimal API | 5200 | Pure deterministic rule evaluation (norm, supplement, overtime, absence, flex, on-call, travel, call-in) |
+| **orchestrator** | .NET 10 | 5300 | Weekly calculation pipeline, task dispatch |
+| **payroll** | .NET 10 Minimal API | 5400 | Wage type mapping, SLS export, period calculation, retroactive corrections |
+| **external** | .NET 10 Minimal API | 5500 | Outbound integrations with circuit breaker and backoff |
+| **mock-payroll** | .NET 10 | 5600 | Test double for the payroll target system |
+| **mock-external** | .NET 10 | 5700 | Test double for external integration targets |
 
 *Ports shown are the **host** ports published by docker-compose (5100–5700); every container listens internally on **8080**, so service-to-service URLs are `http://<service>:8080`.*
 
@@ -135,7 +135,7 @@ Outbound integrations to external systems. Async, event-driven, idempotent.
 
 ### Frontend (`frontend/`)
 
-React 18 SPA with TypeScript and Vite ([ADR-011](knowledge-base/decisions/ADR-011-frontend-design-system-and-component-strategy.md)).
+React 19 SPA with TypeScript and Vite ([ADR-011](knowledge-base/decisions/ADR-011-frontend-design-system-and-component-strategy.md)).
 
 - **components/** -- Design system (IBM Plex Sans, `#066b43` primary [oes.dk green, re-skinned S57], CSS Modules + custom properties)
 - **pages/** -- Skema (monthly spreadsheet), Min Tid (employee hub), admin pages, approval dashboard
@@ -170,13 +170,13 @@ Types (SharedKernel)
 
 | Layer | Technology | Notes |
 |-------|-----------|-------|
-| Backend services | .NET 8 Minimal APIs, C# 12 | No controllers, no MVC |
+| Backend services | .NET 10 Minimal APIs, C# 14 | No controllers, no MVC; the platform and the version rule: [ADR-045](knowledge-base/decisions/ADR-045-dotnet-10-platform-and-refresh-proof-standard.md) |
 | Database | PostgreSQL 16, Npgsql | No EF Core ([ADR-001](knowledge-base/decisions/ADR-001-event-sourcing-postgresql-npgsql.md)) |
 | Event sourcing | Append-only event store + outbox | [ADR-001](knowledge-base/decisions/ADR-001-event-sourcing-postgresql-npgsql.md), [ADR-004](knowledge-base/decisions/ADR-004-outbox-pattern-guaranteed-delivery.md) |
 | Serialization | System.Text.Json with explicit type map | [ADR-005](knowledge-base/decisions/ADR-005-explicit-type-map-polymorphic-serialization.md) |
 | Authentication | JWT HMAC-SHA256 with scope-embedded claims | [ADR-007](knowledge-base/decisions/ADR-007-jwt-auth-rbac-correlation-ids.md), [ADR-009](knowledge-base/decisions/ADR-009-scope-embedded-jwt.md) |
 | Org hierarchy | Materialized path in PostgreSQL | [ADR-008](knowledge-base/decisions/ADR-008-materialized-path-org-hierarchy.md) |
-| Frontend | React 18 + TypeScript + Vite | [ADR-011](knowledge-base/decisions/ADR-011-frontend-design-system-and-component-strategy.md) |
+| Frontend | React 19 + TypeScript + Vite | [ADR-011](knowledge-base/decisions/ADR-011-frontend-design-system-and-component-strategy.md) |
 | Styling | CSS Modules + CSS custom properties | designsystem.dk-inspired tokens |
 | Orchestration | Docker Compose | [ADR-006](knowledge-base/decisions/ADR-006-eight-service-docker-compose.md) |
 | Testing | xUnit (.NET), vitest + @testing-library/react (frontend) | see [docs/sprints/INDEX.md](sprints/INDEX.md) for current counts (3269 at S128) |

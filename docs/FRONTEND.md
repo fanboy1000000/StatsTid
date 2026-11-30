@@ -2,11 +2,12 @@
 > Design system, component patterns, routing, and test infrastructure for UX Agent context.
 
 ## Technology Stack
-- React 18 + TypeScript
+- React 19 + TypeScript 5 (TypeScript 6+ is held back: [ADR-045](knowledge-base/decisions/ADR-045-dotnet-10-platform-and-refresh-proof-standard.md) D3)
 - Vite (dev port 3000, proxy `/api` to `localhost:5100`)
-- react-router-dom v6 (BrowserRouter, declarative Routes)
+- react-router 8, imported from `react-router` (it replaced `react-router-dom` in S149); BrowserRouter, declarative Routes
 - CSS Modules + CSS custom properties (`tokens.css`)
 - vitest + @testing-library/react (jsdom environment)
+- **Supported browsers:** Vite 8's default build target: Chrome and Edge 111+, Firefox 114+, Safari 16.4+ (early-2023 versions; S149 TASK-14912 R-1). An older floor would be one `build.target` line in `vite.config.ts`.
 
 ## Design System (ADR-011, palette amended S57)
 - Inspired by designsystem.dk; palette re-skinned S57 to the oes.dk (Økonomistyrelsen) AA-safe scheme
@@ -275,8 +276,8 @@ Centralized fetch wrapper. All API calls go through this client.
 ## End-to-End Tests (Playwright — S82, the A-ceiling lifter)
 - **Runner**: Playwright (`@playwright/test`), config `frontend/playwright.config.ts` (chromium-only headless, `retries: 2`, trace/video on first-retry).
 - **Location**: `frontend/e2e/` (kept OUT of the vitest `src/**` include so the two tiers never collide). `frontend/e2e/helpers/` holds the shared `login()` + the runtime UTC non-boundary-date + per-run-nonce helpers.
-- **What it drives**: a REAL browser against the REAL app — the 7-service docker-compose stack (`:5100-5700`) + the vite **dev** server (`:3000`, whose `server.proxy` forwards `/api`→`:5100`; `vite preview` has no proxy, so the harness uses the dev server). `baseURL` is parameterized via `E2E_BASE_URL` (default `http://localhost:3000`) so the same journeys can later target a staging environment.
-- **Journeys (3 critical)**: (1) login → `/tid/registrering`; (2) `emp001` Skema absence registration → persists across reload; (3) `mgr03` approves one period + rejects another (each created as a raw SUBMITTED period via the MyPeriods submit form, on a per-run-nonce unique non-boundary month so runs are re-run-tolerant + dodge the `/submit` 409 guard).
+- **What it drives**: a REAL browser against the REAL app — the 7-service docker-compose stack (`:5100-5700`) + the vite **dev** server (`:3000`, whose `server.proxy` forwards `/api`→`:5100`). The dev server is a choice, not a necessity: `vite preview` (`:3001`) has its own `preview.proxy` and serves the built bundle, and S149's CI evidence runs drove the journeys against it with `E2E_BASE_URL=http://localhost:3001`; master CI drives only the dev server (a ROADMAP backlog row asks for the built-app pass). `baseURL` is parameterized via `E2E_BASE_URL` (default `http://localhost:3000`) so the same journeys can later target a staging environment.
+- **Journeys (7 tests in 5 spec files, as of S149)**: `login.spec.ts` (`emp001` logs in and lands on the registration dashboard); `skema-registration.spec.ts` (`emp001` registers a Sygedag absence on a non-boundary weekday and it persists across reload); `approval.spec.ts` (`emp001` registers and allocates a whole month in Skema and sends it; `mgr03` rejects it, then approves it, stepping Teamoversigt month by month to it); `organisation.spec.ts` (`admin01` edits a person, and creates, renames and deletes a unit, on the merged Organisation & medarbejdere page); `lazy-routes.spec.ts` (every lazy page in `App.tsx` is covered by a route, and every lazy route renders without blanking the shell).
 - **Run locally**: `cd frontend && npm run e2e` (with the compose stack up + the dev server running; the config's `webServer` auto-starts/reuses the dev server). 
 - **CI**: a dedicated **gated** `e2e-tests` job (`.github/workflows/ci.yml`), independent of `build-and-test`/`smoke-tests` (the S63 "one red must not blind another" lesson): compose up → host `/health` wait (5100-5700) → `playwright install chromium` → `npm run e2e`; on failure it uploads the Playwright report/traces + the compose logs, and `docker compose down -v` runs `if: always()`.
 - **Grade note**: this harness lifted the Frontend grade **B→A−** (S82). The remaining residual to reach **A** is a visual-regression baseline + a component-docs pass (tracked follow-ups).

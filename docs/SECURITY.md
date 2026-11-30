@@ -272,7 +272,7 @@ S83 closed R1 + R2 (modulo the inactive-manager corner) and ruled R3 accepted; R
 
 ### FAIL-001: JWT Claim Remapping
 
-.NET 8 JWT bearer middleware maps standard claims by default (e.g. `sub` becomes `ClaimTypes.NameIdentifier`). This silently breaks lookups for custom claim names. **Fix**: Set `MapInboundClaims = false` on `JwtBearerOptions`. Reference: [FAIL-001](knowledge-base/failures/FAIL-001-jwt-claim-remapping-dotnet8.md).
+ASP.NET Core's JWT bearer middleware (8 and later; unchanged on 10) maps standard claims by default (e.g. `sub` becomes `ClaimTypes.NameIdentifier`). This silently breaks lookups for custom claim names. **Fix**: Set `MapInboundClaims = false` on `JwtBearerOptions`. Since IdentityModel 8 (S149), the identity it builds is a `CaseSensitiveClaimsIdentity`: claim names match case-sensitively, so look a claim up by its exact name (every lookup in `src` does). Reference: [FAIL-001](knowledge-base/failures/FAIL-001-jwt-claim-remapping-dotnet8.md).
 
 ### FindFirst vs FindAll on Array Claims
 

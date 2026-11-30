@@ -1,4 +1,4 @@
-# FAIL-001 — .NET 8 JWT Claim Remapping Silently Breaks Custom Claims
+# FAIL-001 — ASP.NET Core 8+ JWT Claim Remapping Silently Breaks Custom Claims
 
 | Field | Value |
 |-------|-------|
@@ -16,7 +16,7 @@ After Sprint 9 Docker rebuild (fresh volumes), all authenticated endpoints retur
 
 ## What Happened
 
-.NET 8's JWT bearer handler internally uses `JsonWebTokenHandler` (not `JwtSecurityTokenHandler`). By default, it remaps standard JWT claim names to long XML-namespace URIs:
+ASP.NET Core's JWT bearer handler (8 and later) internally uses `JsonWebTokenHandler` (not `JwtSecurityTokenHandler`). By default, it remaps standard JWT claim names to long XML-namespace URIs:
 
 - `"role"` → `"http://schemas.microsoft.com/ws/2008/06/identity/claims/role"`
 - `"sub"` → `"http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"`
@@ -25,7 +25,7 @@ Our `ScopeAuthorizationHandler` and `ActorContext` use `FindFirst("role")` and `
 
 ## What We Tried That Didn't Work
 
-1. **`JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear()`** — This only affects the legacy `JwtSecurityTokenHandler`. .NET 8's `AddJwtBearer()` uses `JsonWebTokenHandler` internally, so clearing the legacy handler's map has no effect.
+1. **`JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear()`** — This only affects the legacy `JwtSecurityTokenHandler`. ASP.NET Core 8+'s `AddJwtBearer()` uses `JsonWebTokenHandler` internally, so clearing the legacy handler's map has no effect.
 
 ## What Fixed It
 
@@ -54,7 +54,8 @@ Also updated `ActorContext.cs` to check `"sub"` as the primary claim for ActorId
 
 ## Agent Guidance
 
-- **Always** set `options.MapInboundClaims = false` when using custom JWT claims in .NET 8
+- **Always** set `options.MapInboundClaims = false` when using custom JWT claims in ASP.NET Core 8 and later (unchanged on 10, S149)
+- **Since IdentityModel 8 (S149):** the handler builds a `CaseSensitiveClaimsIdentity`, so `FindFirst("…")` matches claim names case-sensitively. Use the exact claim name; every lookup in `src` does
 - **Always** set `NameClaimType` and `RoleClaimType` in `TokenValidationParameters` when disabling inbound claim mapping
 - When debugging 403 errors with valid tokens, check claim names first — use breakpoints or logging to inspect `ClaimsPrincipal.Claims` for unexpected long-form URIs
 - `JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear()` is kept as a belt-and-suspenders measure but is not sufficient alone

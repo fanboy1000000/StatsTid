@@ -70,7 +70,7 @@ The aesthetic is: strictly utilitarian Scandinavian government design. High trus
 **Borders**: 1px solid, typically gray-200 for structural borders, gray-600 for focus outlines.
 
 ### Technology Stack
-- **React 18** + TypeScript + Vite
+- **React 18** + TypeScript + Vite *(note 2026-11-30, S149: now React 19, with react-router 8; see [ADR-045](ADR-045-dotnet-10-platform-and-refresh-proof-standard.md))*
 - **ShadCN/ui** (Radix primitives) for interaction-complex components only
 - **CSS Modules** for component-scoped styles
 - **Design tokens** via CSS custom properties in a shared `tokens.css`
