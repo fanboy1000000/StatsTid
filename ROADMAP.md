@@ -788,7 +788,7 @@ EM B1). Every row here waits on those specifications, except the machine login E
     sprint-opening "merge or close open Dependabot PRs" line, and GitHub's Dependabot alerts and security updates
     (*"No lets wait because we are not in production, lets just focus on the system for now."*).
 - **Backlog — the S149 hold-backs (ADR-045 D2–D3).** Each is a recorded choice, not an oversight. A date is the earliest
-  re-look, not a deadline. Lifting one means deleting its `ignore` rule in `.github/dependabot.yml` in the same change.
+  re-look, not a deadline. Lifting one means deleting its `ignore` rule in `.github/dependabot.yml` in the same change, and the major itself moves as a refresh under ADR-045 D4, not as a grouped PR merged whole.
   - **.NET 11** (the framework packages and the images). Why: owner ruling Q2, .NET 10 LTS. Revisit: the .NET 11 move,
     and no later than .NET 10's end of support (2028-11-14). Rules: nuget `Microsoft.AspNetCore.*` and
     `Microsoft.Extensions.*` `>= 11.0.0`; docker `dotnet/sdk` and `dotnet/aspnet` `>= 11.0`.

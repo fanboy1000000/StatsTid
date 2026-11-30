@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 5") after Step 0b READY on both lenses at cycle 5. **Waves 0–3 are merged: StatsTid runs on .NET 10** (W3 merged `c70c81a8`, GATE green; A0 = `719e7996`). **CI-W0, CI-W1, CI-W2 green**; CI-W4 read (one flaky journey, fixed by TASK-14920). **Wave 4 is complete on `s149/w4`** (`c37c8cb7`). **CI-W3 green on .NET 10; CI-W4b green** (the stepper fix confirmed in a browser). **Wave 4 merged** (`2d89559c`, GATE green). **W5 done** (TASK-14917, TASK-14916, the CI edits, ADR-045); owner ruling OR-F7: repository-level dependency hygiene deferred until production. **The close candidate K** carries the close-time records; C-2 and Step 7a are next. Owner ruling OR-F6: accept + follow-up. |
-| **Plan** | `.claude/plans/PLAN-s149.md` **FINAL (draft 3.2)**: Step 0b READY on both lenses on 2026-11-27 after five cycles (see "Plan Review (Step 0b)"). Drafts 1–3 by the `planner` (Opus 5.5), 3.1 and 3.2 by the Orchestrator. From here it changes only by ruling, each change a "final + n" row of its Revision history. **20 dispatch ids** (TASK-14900 … 14919), six of them reserved for the runtime wave's fallout (14909–14911, 14917–14919) and DROPPED if unused, plus 3 paired test passes (14903-T, 14904-T, 14905-T); eight CI runs |
+| **Status** | **CLOSED 2026-11-30 (C-4)** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 7") after Step 0b READY on both lenses at cycle 5. **Everything planned is merged, and StatsTid runs on .NET 10:** waves 0–3 on master (W3 `c70c81a8`; A0 = `719e7996`), wave 4 merged as `2d89559c`, wave 5 done (TASK-14917, TASK-14916, the CI edits, ADR-045). Every task is DONE; the four unused fallout ids are DROPPED. **The close candidate is K `6fbfa02c`. C-2 on K is green on all seven jobs** (run `46396951654`), and **Step 7a cleared it in cycle 1** (Codex APPROVED; Fable APPROVED-WITH-WARNINGS, every warning absorbed docs-only). The close commit is a docs-only child of K. Owner rulings: OR-F6 (accept + follow-up) and OR-F7 (repository-level dependency hygiene waits for production). |
+| **Plan** | `.claude/plans/PLAN-s149.md` **FINAL (draft 3.2)**: Step 0b READY on both lenses on 2026-11-27 after five cycles (see "Plan Review (Step 0b)"). Drafts 1–3 by the `planner` (Opus 5.5), 3.1 and 3.2 by the Orchestrator. From here it changes only by ruling, each change a "final + n" row of its Revision history. **20 dispatch ids** (TASK-14900 … 14919; TASK-14920 was added by "final + 4", for 21), six of them reserved for the runtime wave's fallout (14909–14911, 14917–14919) and DROPPED if unused, plus 3 paired test passes (14903-T, 14904-T, 14905-T); eight CI runs |
 | **Theme** | Bring every dependency to current in one deliberate refresh: the NuGet and npm packages, the GitHub Actions, CI's Node, and the .NET runtime and its base images (.NET 8 → .NET 10). **Nothing may change in behaviour**: no pay figure, seeded row, API contract, persisted hash or access decision. That is proven by pins, some of them new and taken on .NET 8 before anything moves. Dependabot is then set up so this backlog does not quietly rebuild. |
 | **Owner rulings in force** | **"Lets do all the updates now"** (2026-11-26), after the Orchestrator's recommendation to split the 34 stale Dependabot pull requests into a small batch now and the .NET 10 move later. **Q1 = (a) "Updates are S149"** (2026-11-27, AskUserQuestion): S149 is the refresh alone; S150 takes over the old S149, QUAL-284 first and then stage 1. This **supersedes** the ruling of 2026-11-26, "Register High; S149 first" (recorded in ROADMAP § 1, in its Tier-2 Impact Assessment, and on the QUAL-284 register row). **Q2 = (a) ".NET 10"** (2026-11-27): .NET 11 and its framework-tied packages are recorded hold-backs. **The merged `add-claude-github-actions-1772139476170` branch was deleted** (owner-approved 2026-11-26; it was fully contained in master, 2,052 commits behind). |
 | **Predecessor** | S148: close `df582c20`, **CI GREEN `45781374620`** (all seven jobs). C-5 `d092595f` pushed, **CI GREEN `45815604149`** (all seven jobs; Unit 1848, DemoSeed 180, Regression 2978, read from the job log by suite name). |
@@ -13,7 +13,7 @@
 | **Refinement** | `.claude/refinements/REFINEMENT-s149-dependency-refresh.md`, **r2, READY** (2026-11-27). See "Refinement record" below. |
 | **Entropy scan (Step 0a)** | 2026-11-27 at `d092595f`.<br>**Worktrees:** none beyond the main checkout; local branches: master only.<br>**Remote:** the stale `add-claude-github-actions-…` branch is deleted (closing S148's DEBT); Dependabot's 34 update branches remain, and close with their pull requests in W5.<br>**Untracked:** `.claude/plans/s145/{b0,ca1,ca3,cb1,cb5}/`, `.claude/plans/s146/ADR-043-draft.md` and `Tidligere udbud/`, as at S148, none under `src/`, `tests/`, `tools/` or `frontend/`. **DRIFT, fixed in this sprint's opening commit:** `.claude/plans/s148/C5-routing-row-draft.md` is cited by FAIL-009 and `SPRINT-148.md` but was never committed.<br>**Anti-patterns:** no `FindFirst("scopes")` (FAIL-001); no project outside the Rule Engine references it (PAT-005). Every endpoint without a visible authorization call is `/health` or `/api/auth/login`, both anonymous by design. Hard-coded localhost appears only in the frontend's health page, which is QUAL-023, registered.<br>**KB paths:** 258 cited, 6 non-resolving, all benign and as at S148: an elided path in PAT-010, ADR-018's `EventStoreInterfaceTests.cs` (the ADR says "never created"), ADR-023's `UserManagement.tsx` (deleted since), and the three runbooks ADR-025 designs but never built.<br>**Shortcuts (PAT-032):** 24 comments under 16 tags. Each tag's register row is open, except SEC-059, whose FIXED row names its two `ComplianceEndpoints.cs` comments as known residuals to revisit. CLEAN. The SMALLEST COMPLETE CHANGE block is identical in all nine places (`f57be923033c5ab9`).<br>**Freshness (soft, CI's docs job on `d092595f`):** five anchored docs trail by more than three sprints: the security, quality and HR follow-up registers, `SPRINT-140.md`, and `docs/sprints/INDEX.md` (**DEBT**, as at S148). The design-sync advisory ("the UI kit changed since the last Claude Design sync", PAT-011) is **DEBT**. |
 | **Baseline** | S148 final (`SPRINT-148.md`): Unit 1848 · DemoSeed 180 · Regression 2978 (CI) · Smoke 10 · vitest 122 files / 1405 · e2e green. Build 0 errors / 126 warnings; CA2100 distinct 114 locally, 115 in CI's ratchet. Re-measured at the first gate, never carried forward |
-| **Test Verified** | — (pending) |
+| **Test Verified** | **C-2 GREEN `46396951654`** on K `6fbfa02c` (2026-11-30), all seven jobs, read from the job logs and the trx files by name, all on `net10.0`: Unit 1864 · DemoSeed 180 · **Regression 3009 / 3009** (executed 3009, Skipped 0; `TokenPathPinTests` 14 / 14; PIN-1 2 / 2) · Smoke 10 · frontend build (lint, build, vitest 122 files / 1409) · e2e 7 · docs · gitleaks · lizard. CA2100 114 (baseline 114). **Locally on K:** FROZEN-CHECK clean; P-3 (i) equal after the allow-list and byte-identical; P-3 (ii) empty; Codex's Step 7a re-run: build 0 errors / 146 warnings, Unit 1864. The close commit's own run id is added at C-5. |
 
 ## Plain-language summary
 
@@ -71,17 +71,17 @@ If anything breaks, there is only one possible cause. The database stays on Post
 
 | | |
 |---|---|
-| **As of** | 2026-11-30, the close candidate K (⟨PENDING: K sha⟩) |
-| **Phase** | C-1 done: every wave merged and recorded, the O-items written, AC-V1 … AC-V3 taken. C-2 (CI on K) and C-3 (Step 7a) next. |
+| **As of** | 2026-11-30, the close (C-4): a docs-only child of K `6fbfa02c` |
+| **Phase** | C-1 … C-4 done: every wave merged and recorded, C-2 green on K, Step 7a cleared in cycle 1, the close commit made. C-5 next. |
 | **Tasks** | Every task DONE (14900–14909, 14912–14917, 14920 and the -T passes); 14910, 14911, 14918 and 14919 DROPPED (unused fallout ids). |
-| **Pins** | A0 = `719e7996`. All W0 pins green at CI-W0, CI-W1, CI-W2 and CI-W3 (on .NET 10). |
+| **Pins** | A0 = `719e7996`. All W0 pins green at CI-W0, CI-W1, CI-W2, CI-W3 (on .NET 10) and C-2 (on K). FROZEN-CHECK clean on K. |
 | **SDK** | 10.0.404, selected by `global.json` `10.0.100` + `latestFeature`. |
-| **Pending gates** | C-2 on K (`ci/s149-k`: all seven jobs; the first run of the merged halves and of the W5 CI edits, including lizard's report); locally on K FROZEN-CHECK, P-3 (i), P-3 (ii) and the shortcut grep; C-3 Step 7a (base `df582c20`, both lenses); C-4 the close commit (the ⟨PENDING⟩ markers filled); C-5 the push, the 34 Dependabot PRs closed (AC-D2), the model-routing row. |
-| **CI** | Green: CI-W0 `45997941910`, CI-W1 `46037401544`, CI-W2 `46269829410`, **CI-W3 `46285840828`**, **CI-W4b `46284902760`**. Read: CI-W4 `46270971829` (one flaky journey, fixed by TASK-14920). Red as designed: the mutation run `46269727655`. Evidence PRs #75, #76, #77 closed unmerged. |
+| **Pending gates** | C-5: the push and the `Test Verified` close-run id; the model-routing row; the 34 Dependabot PRs closed (AC-D2); GitHub's reading of `dependabot.yml` (Step 7a N-5); PR #78 closed and `ci/s149-k` deleted. |
+| **CI** | Green: CI-W0 `45997941910`, CI-W1 `46037401544`, CI-W2 `46269829410`, **CI-W3 `46285840828`**, **CI-W4b `46284902760`**, **C-2 `46396951654`** (on K). Read: CI-W4 `46270971829` (one flaky journey, fixed by TASK-14920). Red as designed: the mutation run `46269727655`. Evidence PRs #75, #76, #77 closed unmerged; #78 (C-2) closes at C-5. |
 | **Worktrees** | The main checkout only (the W3 agent worktree and `StatsTid-s149-w4` removed with their merged branches). |
 | **Judgment model** | Fable 5.2 available; no stand-in artefacts. |
 | **Open rulings** | None. |
-| **Next action** | Commit K; push `ci/s149-k`; run the local reads on K; start Step 7a. |
+| **Next action** | C-5. |
 
 ## Refinement record (Step 4)
 
@@ -196,13 +196,13 @@ The edits were small and mechanical, so the **Orchestrator made draft 3.1** itse
 - **Fable:** 3 W / 8 N, then 1 W / 3 N, then 1 W, then 1 W, then 1 N.
 
 **`(unproven)` NOTEs carried from refinement Step 4** (`docs/WORKFLOW.md` 5c; `.claude/refinements/` is gitignored):
-- **Fable N2: Node 26 is probably the active LTS, not 24.** Evidence that settles it: the Node release schedule. The planner checks it, and if confirmed, Node 24 is a recorded hold-back (for parity with the local machine). Disposition: **open**, settled at plan time.
+- **Fable N2: Node 26 is probably the active LTS, not 24.** Evidence that settles it: the Node release schedule. The planner checks it, and if confirmed, Node 24 is a recorded hold-back (for parity with the local machine). Disposition: **settled at plan time:** Node 26 is newer, and Node 24 is a recorded hold-back for local parity (the plan's hold-back table; ADR-045 D3). *(Closed at Step 7a, W-3.)*
 - **Fable N4: Swashbuckle 6.6.2 may not run on .NET 10.** Disposition: **moot**. Under r2's order, Swashbuckle moves on .NET 8 before the runtime does.
 - **Fable N7: time-zone data on the Ubuntu-based .NET 10 images.** `CopenhagenBusinessDate.cs:212-240` throws if the zone is missing. Evidence that settles it: Smoke and e2e green on the .NET 10 images. Disposition: **open**, settled at W3's CI evidence run.
 
 **`(unproven)` NOTEs from Step 0b cycle 1**
-- **Fable N1: the API contract was compared only once, on .NET 8.** Evidence that settles it: any difference from `--openapi` on .NET 10. Disposition: **absorbed**; the comparison now also runs at W3's GATE and at C-2. **Open** until W3.
-- **Fable N3: Npgsql 9.0's breaking changes were not checked.** Evidence that settles it: each 9.0 item classified in TASK-14904's brief. Disposition: **absorbed**; **open** until TASK-14904 returns.
+- **Fable N1: the API contract was compared only once, on .NET 8.** Evidence that settles it: any difference from `--openapi` on .NET 10. Disposition: **absorbed**; the comparison now also runs at W3's GATE and at C-2. **Settled:** P-3 (i) on .NET 10 at the W3 GATE and again on K: the generated document is byte-identical to the committed one. *(Closed at Step 7a, W-3.)*
+- **Fable N3: Npgsql 9.0's breaking changes were not checked.** Evidence that settles it: each 9.0 item classified in TASK-14904's brief. Disposition: **absorbed**; **settled:** TASK-14904 classified the 9.0 and 10.0 breaking changes item by item (its section, "The breaking changes"). *(Closed at Step 7a, W-3.)*
 - **Fable N5: the .NET 10 SDK's restore audit could add a gate.** Evidence that settles it: any NU1901/NU1902 line in the flip's restore output. Disposition: **pre-ruled** as F-10; **open** until W3.
 
 ## Wave 0: the "nothing changed" pins, on the pre-refresh runtime
@@ -264,10 +264,10 @@ The rulings are in `.claude/reviews/S149-TASK-14900-5a-rulings-c1.md` (R-1 … R
 - **Fable c1 N2: the `#nulls` lines depend on `NullabilityInfoContext`.**
   - Constructor and member order were made explicit (R-5). The populated lines do not depend on it.
   - Evidence that would prove it: a W1 or W3 red where a serialize fact fails while its replay fact stays green. That would mean the factory drifted, not the stored bytes.
-  - Disposition: **open**, until W3.
+  - Disposition: **settled, no drift:** the G-1 facts, serialize and replay alike, were green at CI-W1, CI-W2 and on .NET 10 at CI-W3 (C-1). *(Closed at Step 7a, W-3.)*
 - **Fable c2: a frozen file could fail to *compile* when the compiler or xunit moves.**
   - Evidence that would prove it: a compile error or new analyzer warning under `Serialization/Goldens/` in the first W1 or W2 build.
-  - Disposition: **open**. If it happens, it is a tooling event for an owner ruling, not "the upgrade is wrong".
+  - Disposition: **settled, it did not happen:** every build through C-2 had 0 errors, and none of CI-W3's 146 warning sites is in a frozen file (re-checked: 0). *(Closed at Step 7a, W-3.)*
 
 **M5 and M6.** No "Not built" item was overruled. Two review findings of missing machinery trace to the never-extras column: every map key with a *populated* instance, and the hash reached by its own fact. No shortcuts.
 
@@ -358,7 +358,7 @@ The rulings are in `.claude/reviews/S149-TASK-14901-5a-rulings-c1.md` (R-1 … R
 
 **M4: the `(unproven)` NOTEs**
 - **Fable c1 N7, L-9a caught only `ArgumentException`.** **Closed by R-9**, which uses `ThrowsAny` with a control.
-- **Fable c2 N2, L-11's cost pin assumes BCrypt 4.2.0 keeps cost 11.** The evidence is TASK-14907 running L-11 against 4.2.0. **Open** until then. If the default moved, that is a true detection and it goes to the owner.
+- **Fable c2 N2, L-11's cost pin assumes BCrypt 4.2.0 keeps cost 11.** The evidence is TASK-14907 running L-11 against 4.2.0. **Settled:** TASK-14907 found 74 members with 0 IL differences and `DefaultRounds = 11` in 4.2.0, and L-11 passed unedited, again on the `net10.0` asset at the W3 GATE. *(Closed at Step 7a, W-3.)*
 - **Fable c2 N3, three facts minted already-expired tokens through the library.** **Closed by R2-3**: the tokens are hand-built now.
 
 **The consult's residuals.** These are recorded as known limits of a test host, not as defects:
@@ -1374,7 +1374,7 @@ Run `46285840828` on `ci/s149-w3` `a6ab448f`, which is master `58b13dce` plus th
   - W3 R-4's predicted image change, as observed.
   - Fable's `(unproven)` NOTEs on container health and tzdata.
   - The ground for **R-3**. Compose reports every service healthy, so the `ci.yml` comments saying the runtime image lacks curl and the healthchecks stay "unhealthy permanently" are false. W5 rewrites them to say what this run showed.
-- **ICU 74 was not printed.** The image it ships in is shown, and the suites that pin number and date text pass on it.
+- **ICU 74 was not printed.** The image it ships in is shown, and the services start. The pins for Danish number text run on the CI runner's own ICU, not in the containers, and Smoke and e2e, the suites that use the images, assert no culture-formatted text. *(Reworded at Step 7a, N-3: this said "the suites that pin number and date text pass on it".)*
 
 **W3 R-6's residual items** (.NET 10's default `HttpClient` handler; `BackgroundService.ExecuteAsync` scheduling): no case appeared. Regression 3009, Smoke 10 and e2e 7, the backstop the ruling named, are green.
 
@@ -1452,7 +1452,7 @@ The Orchestrator recommended two additions beyond TASK-14916: an `npm audit` ste
 
 ### TASK-14916: `dependabot.yml` (Orchestrator), DONE `56276d33`
 
-*Plain language.* Dependabot now sends at most two PRs a week per kind of package: one bundling every small update, one bundling every major one. Packages that must move together arrive together, so a green CI run means the PR can be merged. Versions we deliberately hold back are named in the file, so they never sit open as PRs we will not merge.
+*Plain language.* Dependabot now sends at most two PRs a week per kind of package: one bundling every small update, one bundling every major one. Packages that must move together arrive together. A minor-and-patch bundle that is green in CI can be merged; a major bundle is a prompt to plan the move under ADR-045 D4, never merged whole when it carries a library the frozen pins guard (the database driver, the login library, the API generator). *(Corrected at Step 7a, W-2: this said "so a green CI run means the PR can be merged".)* Versions we deliberately hold back are named in the file, so they never sit open as PRs we will not merge.
 
 - **Groups:** per ecosystem (nuget, npm, github-actions, docker), `*-minor-patch` (`update-types: minor, patch`) and `*-major` (`major`), both `patterns: ["*"]`.
 - **Ignore rules:** the eight from the plan's hold-back table, side by side (**AC-D1**):
@@ -1478,7 +1478,7 @@ The Orchestrator recommended two additions beyond TASK-14916: an `npm audit` ste
 
 - **The lizard report.** `-l cs` → **`-l csharp`**.
   - **Why:** lizard's `-l` takes a language **name**; its help text lists each language by `language_names[0]` (lizard master `lizard_core/options.py:55-63`), and C#'s is `csharp` (`lizard_languages/csharp.py:28-29`, where `cs` is only the file extension). So `-l cs` matched no language, and the "Cyclomatic complexity report" job has been green while measuring nothing since S39 (`aed01ad5`, the only commit with that command).
-  - **Still `(unproven)` until C-2:** a CI run that shows the report listing methods, or at least a scan that takes measurable time. CCN > 15 methods may legitimately be few.
+  - **Proven at C-2** (run `46396951654`): the report lists 103 warning lines, 79 distinct, of which **60 are methods above CCN 15** (the largest `SkemaEndpoints::MapSkemaEndpoints`, CCN 320); the rest are lizard's length warnings. *(Closed at Step 7a, N-2.)*
   - **A consequence, recorded:** the quality-audit skill (`.claude/skills/quality-audit/SKILL.md:183`) quoted the same command and called the artifact the "EXHAUSTIVE" universe for C# complexity. It is corrected to say so. S131's sweep substituted a pattern-level branch census for its complexity dimension (`SPRINT-131.md:160-166`), so the empty artifact was not its only coverage. The next quality sweep reads a real report.
 - **The CA2100 ratchet:** `BASELINE=115` → **114**, the count since S148, as the step's own "count fell" warning asked.
 - **W3 R-3, the healthcheck comments.** Both "the runtime image lacks curl / unhealthy permanently" comments now say what CI-W3 showed: every service Dockerfile installs curl, and `docker compose ps` reported all eight services healthy. The two step names lose "compose healthchecks are broken". The host-side wait loop stays the gate, unchanged. Moving to `--wait` would be a separate change.
@@ -1501,7 +1501,7 @@ The Orchestrator recommended two additions beyond TASK-14916: an `npm audit` ste
   - **`dependabot.yml:11`** pointed at `docs/ROADMAP.md`; it is `ROADMAP.md`. Fixed.
   - **The TypeScript hold-back** now names both tools in its revisit trigger, in the ADR and in `dependabot.yml`.
   - **Not every hold-back has an `ignore` rule** (Node 26, PostgreSQL), and **wave 4 needed two CI runs.** The ADR states both accurately.
-- **The ADR's two marked placeholders** (`⟨PENDING: close date⟩`, `⟨PENDING: C-2 run id⟩`, and the INDEX row's date) are filled in the close commit.
+- **The ADR's two marked placeholders** (the close date and C-2's run id, and the INDEX row's date) were filled in the close commit (C-4).
 
 ### The close-time records (O-3, O-4, O-5's rest, O-6, O-7)
 
@@ -1524,13 +1524,85 @@ The Orchestrator recommended two additions beyond TASK-14916: an `npm audit` ste
   - the other nine projects report no updates.
 - **AC-V2, `npm outdated`:** only hold-backs remain ✓
   - `@testing-library/jest-dom` 8.0.0, `@types/node` 26.6.11, `jsdom` 31.0.1, `typescript` 7.0.2.
-  - **One catch-up taken:** `eslint` 10.15.0 → **10.16.0**, a minor released after TASK-14912. Lockfile only, within `package.json`'s range, with `@eslint/config-array` 0.23.7 and `brace-expansion` 5.1.2. Lint 0. Commit `3a27a5fb`.
+  - **One catch-up taken:** `eslint` 10.15.0 → **10.16.0**, a minor released after TASK-14912. Lockfile only, within `package.json`'s range, with `@eslint/config-array` 0.23.7 and that package's own `brace-expansion` copy 5.1.2 (eslint's own copy stays 5.1.0). Lint 0. Commit `3a27a5fb`.
 - **AC-V3:** `dotnet list package --vulnerable --include-transitive` reports "no vulnerable packages" for all 16 projects. `npm audit --omit=dev` and the full `npm audit`: **found 0 vulnerabilities** ✓
 - **AC-D1:** the side-by-side table under TASK-14916 ✓
 
 ### The close candidate
 
-- **K:** ⟨PENDING: K sha⟩, the commit carrying these records.
-- **C-2 on K:** ⟨PENDING: C-2 run id and reading⟩.
-- **Locally on K:** FROZEN-CHECK, P-3 (i) and P-3 (ii): ⟨PENDING: C-2 local reads⟩.
-- **C-3, Step 7a** (base `df582c20`, both lenses): ⟨PENDING: Step 7a outcome⟩.
+- **K:** `6fbfa02c`, the commit carrying these records.
+- **C-2 on K:** run `46396951654`, green on all seven jobs (read below).
+- **Locally on K:** FROZEN-CHECK prints nothing, nothing and the one `Import` line at `:21`. P-3 (i): "[ok] equal after the allow-list (116 paths, 227 schemas)", and the generated document is byte-identical to the committed one. P-3 (ii): `npm run gen:api` leaves `api-types.ts` equal to `df582c20`'s (the diff exits 0). The `shortcut(pending)` grep prints nothing.
+- **C-3, Step 7a** (base `df582c20`, both lenses): cleared in cycle 1 (read below).
+
+### C-2 judged, 2026-11-30: green on all seven jobs, run `46396951654` on K `6fbfa02c`
+
+*Plain language.* This is the first CI run of the whole sprint together: the .NET 10 backend, the React 19 frontend, and wave 5's CI and Dependabot edits. Every job passed, and every pin that guards a pay figure, a stored record or a login decision passed by name.
+
+Draft PR #78 on `ci/s149-k`; headSha `6fbfa02c` (K) confirmed. Read from the job logs and the trx files (the `test-results` artifact) by name.
+- **Counts, all on `net10.0`:**
+  - Unit 1864 / 1864; DemoSeed 180 / 180; **Regression 3009 / 3009**: executed 3009, Skipped 0, Failed 0, the Docker facts included.
+  - Smoke 10 / 10; e2e 7 passed; frontend-build green, with vitest 122 files and 1409 tests.
+  - gitleaks green.
+- **The pins, by name:**
+  - `TokenPathPinTests` 14 / 14 (L-1 … L-13 with L-5b);
+  - PIN-1 2 / 2 (`DemoPayLinesPinTests.World20260115_December2025_EqualsGolden`, `…World20260715_June2026_EqualsGolden`);
+  - the goldens G-1 … G-5 (`Serialization.Goldens`, 14 facts) and `PasswordHashPinTests` (L-11, 2 facts) in Unit;
+  - `GoldenLegacyPinTests` 2 / 2 and `CommittedDemoSeedTests` 1 / 1 in DemoSeed.
+- **The ratchet:** `CA2100 distinct sites: 114 (baseline 114)`, with no "count fell" warning, so W5's lowered baseline holds.
+- **The OpenAPI drift gate:** "[ok] committed spec in sync with the live endpoint surface (116 paths, 227 schemas)".
+- **Coverage:** the Unit coverage run attached `coverage.cobertura.xml`, uploaded as `coverage-cobertura`.
+- **lizard, the first run with W5's fix:** 103 warning lines, 79 distinct, 60 of them methods above CCN 15 (Step 7a N-2 below).
+- **The docs job:** every hard check passed:
+  - db-schema in sync (74 tables); the KB INDEX (93 entries, ADR-045 included); the sprint inventory through S149;
+  - the shortcut registry (23, all registered); the endpoint contracts; the OpenAPI convention gate (150 typed, 3 grandfathered).
+  - Report-only: four anchored docs trail by more than three sprints (the security, quality and HR follow-up registers, and `SPRINT-140.md`), **DEBT** as at S148. The sprint INDEX no longer trails. The design-sync advisory (4 files drifted) is **DEBT**.
+- **Timing:** build-and-test took 2 h 28 min, Regression 2 h 25 min of it. Regression took 1 h 22 min at CI-W3 and 2 h 21 min at CI-W4b.
+- **CI-verified from here:** everything merged after CI-W3 and CI-W4b: the W4 merge, TASK-14917, TASK-14916, the W5 CI edits, the DemoSeed declaration and the eslint catch-up.
+- PR #78 is closed unmerged, and `ci/s149-k` deleted, at C-5.
+
+### C-3, Step 7a: both lenses clear the sprint (cycle 1), base `df582c20`, K `6fbfa02c`
+
+*Plain language.* Two independent reviewers read everything S149 changed, from the last sprint's close to the close candidate, looking for anything the per-task reviews could not see. Neither found a way a pay figure, stored record, API contract, stored hash or login decision moved without a pin or CI catching it. The internal reviewer found three places where the records said more than the evidence showed. All three are fixed in this close commit's documents, so no code changed and no new candidate was needed.
+
+| Lens | Verdict | B / W / N | Artifact |
+|---|---|---|---|
+| Codex (external) | **APPROVED** | 0 / 0 / 2 | `.claude/reviews/SPRINT-149-step7a-codex.md` |
+| `reviewer` (internal, Fable 5.2) | **APPROVED-WITH-WARNINGS** | 0 / 3 / 5 | `.claude/reviews/SPRINT-149-step7a-reviewer.md` |
+| Rulings | | | `.claude/reviews/SPRINT-149-step7a-rulings-c1.md` |
+
+- **Codex re-ran the build (0 / 146) and Unit (1864) itself.** It checked the protected files, every test change, the Dependabot options against GitHub's reference, and lizard's language name at its tagged source.
+- **The plan's exact Codex command did not work here.** Codex's first attempt, `codex review --base df582c20` as the plan names it, reviewed nothing: its read-only sandbox rejected every `git` command, and its "no findings" was a placeholder. It is kept as `SPRINT-149-step7a-codex-attempt1-blocked.log` and not counted. The counted run uses the invocation every S149 Step 5a Codex review used (`codex exec`, sandbox bypassed, an explicit read-only instruction).
+
+**The rulings, all documents-only (in this close commit):**
+- **W-1 (ADR-045 listed four exceptions to "nothing changed"):** two added. The browser floor (TASK-14912 R-1) and the Radix minors' visible defaults (TASK-14913 R-2), each with who ruled it.
+- **W-2 (a grouped major PR is not "mergeable on green"):**
+  - TASK-14916's plain-language line is corrected.
+  - ADR-045 D3 gains the rule: a major proposal carrying a pinned-surface library is a prompt to plan a refresh under D4, never merged whole.
+  - The ROADMAP hold-back line says the same.
+  - The Orchestrator's message to the owner said a green grouped PR "can be merged"; the close report corrects it.
+- **W-3 (six `(unproven)` NOTEs still read "open"):** each now carries its closing evidence (Node 24 hold-back; P-3 (i) byte-identical; Npgsql's items classified; G-1 green on .NET 10; no frozen file among the 146 warning sites; BCrypt cost 11 unchanged). QUAL-286's "confirm first" is marked confirmed.
+- **N-1 and Codex N1 (C-2's Regression):** settled. Read by name in C-2 above: 3009 / 3009 with Skipped 0, `TokenPathPinTests` 14, PIN-1 2 / 2, the coverage attachment, and the ratchet at 114 (baseline 114) with no "count fell" warning.
+- **N-2 (lizard):** closed. C-2's report lists 60 methods above CCN 15.
+- **N-3 (ICU on the images):** ADR-045 and CI-W3's line reworded to what was observed. The number-text pins run on the CI runner, not in the containers. A residual is recorded.
+- **N-4:** the header, ADR-045's evidence row and the eslint line corrected. `ci.yml:233-234`'s "the container healthchecks … call `curl`" (Postgres' own does not) is **found, not fixed (Low)**: a comment in a non-document file, left for the next `ci.yml` edit rather than making a K′.
+- **N-5 and Codex N2 (GitHub accepting `dependabot.yml`):** read at C-5, after the push.
+
+**M1 and M2 (Step 7a):** Codex 1 cycle (plus the blocked attempt), 0 / 0 / 2. Fable 5.2 1 cycle, 0 / 3 / 5. No BLOCKER, so no verification cycle; each fix was checked by the Orchestrator against its cited lines.
+
+### C-4, the close (2026-11-30)
+
+A docs-only child of K `6fbfa02c`. It holds:
+- C-2's judgement;
+- Step 7a's record and its documents-only fixes (ADR-045, ROADMAP's hold-back line, QUAL-286, this log);
+- every filled placeholder: the close date in ADR-045 and both INDEX rows, the C-2 run id in ADR-045 D4 and the sprint INDEX, and K in this log.
+
+FROZEN-CHECK and the `shortcut(pending)` grep were re-run on K at the close: clean.
+
+**Owed at C-5:**
+- the push to master, and the `**Test Verified**` line with the close run id;
+- the model-routing register's S149 row, with "log ALLOW N / transcripts M";
+- the 34 Dependabot PRs (#2 … #35) closed, each naming the commit that replaced it (AC-D2);
+- GitHub's reading of `dependabot.yml`: no config error, and all seven docker folders (Step 7a N-5, Codex N2);
+- PR #78 closed unmerged, and `ci/s149-k` deleted;
+- the handoff closed.
