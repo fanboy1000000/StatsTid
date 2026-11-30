@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 5") after Step 0b READY on both lenses at cycle 5. **Waves 0–3 are merged: StatsTid runs on .NET 10** (W3 merged `c70c81a8`, GATE green; A0 = `719e7996`). **CI-W0, CI-W1, CI-W2 green**; CI-W4 read (one flaky journey, fixed by TASK-14920). **Wave 4 is complete on `s149/w4`** (`c37c8cb7`); CI-W4b and CI-W3 are next. Owner ruling OR-F6: accept + follow-up. |
+| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 5") after Step 0b READY on both lenses at cycle 5. **Waves 0–3 are merged: StatsTid runs on .NET 10** (W3 merged `c70c81a8`, GATE green; A0 = `719e7996`). **CI-W0, CI-W1, CI-W2 green**; CI-W4 read (one flaky journey, fixed by TASK-14920). **Wave 4 is complete on `s149/w4`** (`c37c8cb7`). **CI-W3 green on .NET 10; CI-W4b green** (the stepper fix confirmed in a browser); the W4 merge is next. Owner ruling OR-F6: accept + follow-up. |
 | **Plan** | `.claude/plans/PLAN-s149.md` **FINAL (draft 3.2)**: Step 0b READY on both lenses on 2026-11-27 after five cycles (see "Plan Review (Step 0b)"). Drafts 1–3 by the `planner` (Opus 5.5), 3.1 and 3.2 by the Orchestrator. From here it changes only by ruling, each change a "final + n" row of its Revision history. **20 dispatch ids** (TASK-14900 … 14919), six of them reserved for the runtime wave's fallout (14909–14911, 14917–14919) and DROPPED if unused, plus 3 paired test passes (14903-T, 14904-T, 14905-T); eight CI runs |
 | **Theme** | Bring every dependency to current in one deliberate refresh: the NuGet and npm packages, the GitHub Actions, CI's Node, and the .NET runtime and its base images (.NET 8 → .NET 10). **Nothing may change in behaviour**: no pay figure, seeded row, API contract, persisted hash or access decision. That is proven by pins, some of them new and taken on .NET 8 before anything moves. Dependabot is then set up so this backlog does not quietly rebuild. |
 | **Owner rulings in force** | **"Lets do all the updates now"** (2026-11-26), after the Orchestrator's recommendation to split the 34 stale Dependabot pull requests into a small batch now and the .NET 10 move later. **Q1 = (a) "Updates are S149"** (2026-11-27, AskUserQuestion): S149 is the refresh alone; S150 takes over the old S149, QUAL-284 first and then stage 1. This **supersedes** the ruling of 2026-11-26, "Register High; S149 first" (recorded in ROADMAP § 1, in its Tier-2 Impact Assessment, and on the QUAL-284 register row). **Q2 = (a) ".NET 10"** (2026-11-27): .NET 11 and its framework-tied packages are recorded hold-backs. **The merged `add-claude-github-actions-1772139476170` branch was deleted** (owner-approved 2026-11-26; it was fully contained in master, 2,052 commits behind). |
@@ -65,17 +65,17 @@ If anything breaks, there is only one possible cause. The database stays on Post
 
 | | |
 |---|---|
-| **As of** | 2026-11-29, master `c70c81a8` + the W3 records commit |
-| **Phase** | Waves 0–3 merged; the W3 GATE green on .NET 10. CI-W3 dispatching; CI-W4b (PR #76) running. Then the W4 merge, then W5. |
+| **As of** | 2026-11-30, master `58b13dce` + the CI-W3 / CI-W4b records commit |
+| **Phase** | Waves 0–3 merged; **CI-W3 green on .NET 10**; **CI-W4b green**. Now the W4 merge into master with the full GATE, then W5. |
 | **Tasks** | Waves 0–3 merged (14900–14909 and the -T passes; fallout ids 14910, 14911, 14917–14919 unused → DROPPED at close). **Wave 4 on `s149/w4`:** 14912–14915 and 14920 accepted (`c37c8cb7`). **W5:** TASK-14916 (`dependabot.yml`, Orchestrator) plus the `ci.yml` curl-comment fix (W3 R-3). |
-| **Pins** | A0 = `719e7996`. All W0 pins green at CI-W0, CI-W1 and CI-W2. |
+| **Pins** | A0 = `719e7996`. All W0 pins green at CI-W0, CI-W1, CI-W2 and CI-W3 (on .NET 10). |
 | **SDK** | 10.0.404, selected by `global.json` `10.0.100` + `latestFeature`. |
-| **Pending gates** | **CI-W3** (reading list A-1 … E-1 in `S149-W3-stack-5a-rulings-c1.md`). **CI-W4b** (CI-W4's list + TASK-14920 R-1 as amended). Then the W4 merge with the full GATE and the frontend gates; then W5; then the close-time records (O-5 ADR-045 with the `Program` rule; O-7 baseline 146). |
-| **CI** | Green: CI-W0 `45997941910`, CI-W1 `46037401544`, CI-W2 `46269829410`. Read: CI-W4 `46270971829` (seven jobs green, one flaky journey). Red as designed: the mutation run `46269727655`. Running: CI-W4b (PR #76). |
+| **Pending gates** | **The W4 merge** (`s149/w4` `c37c8cb7` into master) with the full GATE (backend; frontend tsc, lint, typecheck:e2e, build, vitest) and FROZEN-CHECK. Then W5; then the close-time records (O-5 ADR-045 with the `Program` rule; O-7 baseline 146); then C-1 … C-5. |
+| **CI** | Green: CI-W0 `45997941910`, CI-W1 `46037401544`, CI-W2 `46269829410`, **CI-W3 `46285840828`**, **CI-W4b `46284902760`**. Read: CI-W4 `46270971829` (one flaky journey, fixed by TASK-14920). Red as designed: the mutation run `46269727655`. Evidence PRs #75, #76, #77 closed unmerged. |
 | **Worktrees** | The main checkout; `StatsTid-s149-w4` (`s149/w4` at `c37c8cb7`); the merged W3 agent worktree (to prune). |
 | **Judgment model** | Fable 5.2 available; no stand-in artefacts. |
 | **Open rulings** | A "final + n" at W5 for the CI findings (the empty lizard report; the CA2100 baseline 115 vs 114). |
-| **Next action** | Push CI-W3; read CI-W4b and CI-W3 by hand (no watchers: memory). |
+| **Next action** | Merge `s149/w4` into master; run the full GATE and FROZEN-CHECK; prune the W3 agent worktree and the W4 worktree. |
 
 ## Refinement record (Step 4)
 
@@ -1199,6 +1199,32 @@ The run is on draft PR #76 (`ci/s149-w4b` at `636622f0`) = `s149/w4` `c37c8cb7` 
 
 **The reading list:** CI-W4's list in full, with "no retries beyond CI-W0's level" applied strictly, plus R-1 as amended.
 
+### CI-W4b: green on its full reading list; the stepper fix confirmed in a real browser
+
+Run `46284902760` on `ci/s149-w4b` `636622f0`. **All seven jobs green on the first attempt.** PR #76 was closed unmerged and its branch deleted.
+
+| Item | Result |
+|---|---|
+| `npm ci` | no `EBADENGINE` in either job ✓ |
+| Build | `✓ 376 modules transformed.` ✓ |
+| Vitest | `Test Files 122 passed (122)`, `Tests 1409 passed (1409)` (CI-W4's 1405 + TASK-14920's 4), nothing skipped; 90.78 s ✓ |
+| Browser install | Chrome for Testing **159.0.8154.6** ✓ |
+| e2e, dev-server pass (`--trace on`) | **7 passed (45.7 s), no retry, no flaky** ✓. Lazy routes `23 checked \| failures: 0 \| chunk errors: 0` |
+| e2e, preview pass | the **built** bundle (`/assets/index-COLo2yVF.js`, `/assets/index-Dpbg1-5W.css`); **7 passed** (21.5 s) first time; `pw:api` navigations to `:3001`: **39**, to `:3000`: **0** ✓ |
+| Logs | no `ECONNREFUSED`, no "External navigation is not allowed"; **no retries** in either pass, so CI-W0's level, applied strictly ✓ |
+| `login.spec.ts` | green in both passes ✓ |
+| Backend suites | Unit 1864, DemoSeed 180, Regression **2992 of 2992** (A0's backend on `net8.0`; 2 h 20 m), Smoke 10 ("All 7 .NET services healthy."); build 0 errors / 126 warnings, CA2100 114; OpenAPI drift gate in sync (116 paths, 227 schemas) ✓ |
+
+**TASK-14920 R-1, as amended by R2-1: the target month, read from the trace**
+
+*Plain language.* The browser test clicks "Næste →" on the leader's team overview until it reaches a month picked from the clock. Each click makes the page fetch that month's data, so the trace's list of fetches shows every month the page actually displayed.
+
+- **The method:** the approval journey's trace (artifact `e2e-dev-pass-traces`) was read with a small script that lists every `team-overview?year=…&month=…` request in time order (scratchpad `tracemonths.js`).
+- **What it shows:** two walks, one for the rejection and one for the approval. Each fetches **every month from November 2026 to February 2029, in order**: 28 months, three December crossings, no month skipped or repeated, every response 200. The first and last months are fetched twice in each walk.
+- **The verdict:** the target is **February 2029**, a 2029 target the old stepper could not reliably reach, and the journey was green on the first attempt. Under R-1, **a real browser confirms the mechanism is gone.**
+
+**The verdict:** CI-W4b is green on CI-W4's whole list, applied strictly, and on R-1. With CI-W3 also green (below), `s149/w4` may merge into master (plan, Block W4).
+
 ## Wave 3: the platform flip, .NET 8 → .NET 10
 
 *Plain language.* Microsoft ended support for .NET 8 on 10 November 2026. Wave 3 moved StatsTid to **.NET 10**, the current long-term-support release. The move touched:
@@ -1302,3 +1328,48 @@ It was done in two steps:
   - line 2 prints nothing;
   - line 3 prints one line, the `Import` at `:21`.
 - **CI-W3 is next,** with the reading list from the rulings, items A-1 … E-1.
+
+### CI-W3: green on its full reading list (A-1 … E-1)
+
+Run `46285840828` on `ci/s149-w3` `a6ab448f`, which is master `58b13dce` plus the EVIDENCE-ONLY step D-5 (30 lines in `ci.yml`, nothing else). **All seven jobs green on the first attempt.** PR #77 was closed unmerged and its branch deleted.
+
+*Plain language.* This is the first full Linux run of StatsTid on .NET 10. It runs everything the local machine cannot: the database-backed tests, the seven Docker images on their new Ubuntu base, and the smoke and browser tests against the running system. Every count equals the last run's on .NET 8, and the containers show exactly what the reviews predicted.
+
+| Item | Result |
+|---|---|
+| **A-1** | setup-dotnet `10.0.x` → SDK **10.0.404**, runtime 10.0.15, in both build-and-test and smoke ✓ |
+| **A-2** | all five test-run lines read `(net10.0)`; the trx files are `…_net10.0.trx`; no `net8.0` ✓ |
+| **B-1** | `0 Error(s)`; no CS0433, no CS0262 ✓ |
+| **B-2** | no `NU19xx` and no `NETSDK` line. The vulnerable-package step (`--include-transitive`) reports "no vulnerable packages" for all 16 projects ✓. **W3 R-5 is closed:** no transitive advisory |
+| **B-3** | distinct warning sites by code equal the 146 table exactly: CA2100 114, xUnit2031 21, xUnit1031 4, xUnit2013 2, xUnit2029 2, CS0618 1, xUnit2030 1, CS0108 1. No new code ✓ |
+| **B-4** | `CA2100 distinct sites: 114 (baseline 115)`, plus the ratchet's own warning to lower the baseline to 114 (the W5 "final + n" item) ✓ |
+| **B-5** | `[ok] committed spec in sync with the live endpoint surface (116 paths, 227 schemas)` ✓ |
+| **C-1** | Unit **1864 / 1864**. G-1 … G-5 named and passed: `G1EventSerializerGoldenTests`, `G2PayrollManifestGoldenTests`, `G3HoursDigestGoldenTests`, `G4PlanInputsGoldenTests`, `G5DerivedIdGoldenTests` ✓ |
+| **C-2** | DemoSeed **180 / 180** ✓ |
+| **C-3** | Regression **3009 / 3009**: executed 3009, Skipped 0, Failed 0, Docker facts included. `TokenPathPinTests` **14** passed; `TokenChallengeHeaderTests` 15 passed ✓ |
+| **C-4** | Regression wall time **1 h 21 m**, against CI-W2's 1 h 14 m (+7 min, about 9 %). Recorded. Before wave 2 the same suite took 2 h 15 m – 2 h 24 m, so the runtime move did not bring that back |
+| **C-5** | "Collect coverage" attached `coverage.cobertura.xml`; the artifact is 454,681 bytes (CI-W2: 446,925) ✓ |
+| **D-1** | both jobs resolve `sdk:10.0@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d` and `aspnet:10.0@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21` ✓ |
+| **D-2** | the apt lines read `noble` (34 per job); `bookworm` appears nowhere. "Setting up curl" prints **once** per job, not seven times: BuildKit runs the identical curl-install step once and shares the layer between images (step `#24` is listed under both payroll and orchestrator). D-5 shows curl in all seven running containers, which is the direct evidence ✓ |
+| **D-3** | "All 7 .NET services healthy." in both jobs ✓ |
+| **D-4** | Smoke **10 / 10**; e2e **7 passed** (24.7 s), equal to CI-W2's 7. Master's frontend is still React 18 here (317 modules; vitest 122 / 1405) ✓ |
+| **D-5** | see below ✓ |
+| **E-1** | FROZEN-CHECK at master `58b13dce` (the run's code minus the evidence step): lines 1 and 2 print nothing; line 3 prints the one `Import` at `:21` ✓ |
+
+**D-5, the evidence step: what the containers really are**
+- **Health:** after the wait loop, `docker compose ps` reports all eight services `running healthy` in both jobs: the seven .NET services and Postgres.
+- **The seven .NET containers, every one:**
+  - Ubuntu **24.04** (`noble`);
+  - `/usr/bin/curl` present;
+  - `/usr/share/zoneinfo/Europe/Copenhagen` present;
+  - `LANG` and `LC_ALL` unset.
+- **Postgres:** Alpine 3.24.4, `LANG=en_US.utf8`, no curl. That is the image's own healthcheck, unchanged.
+- **What this settles:**
+  - W3 R-4's predicted image change, as observed.
+  - Fable's `(unproven)` NOTEs on container health and tzdata.
+  - The ground for **R-3**. Compose reports every service healthy, so the `ci.yml` comments saying the runtime image lacks curl and the healthchecks stay "unhealthy permanently" are false. W5 rewrites them to say what this run showed.
+- **ICU 74 was not printed.** The image it ships in is shown, and the suites that pin number and date text pass on it.
+
+**W3 R-6's residual items** (.NET 10's default `HttpClient` handler; `BackgroundService.ExecuteAsync` scheduling): no case appeared. Regression 3009, Smoke 10 and e2e 7, the backstop the ruling named, are green.
+
+**The verdict:** CI-W3 is green on A-1 … E-1. With CI-W4b green, `s149/w4` merges into master (plan, Block W4), and the full GATE and FROZEN-CHECK run there.
