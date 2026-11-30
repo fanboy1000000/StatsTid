@@ -1,12 +1,23 @@
-# Dependabot config — opened by S39 TASK-3903 (2026-05-23)
+# Dependabot config: opened by S39 TASK-3903 (2026-05-23); reworked by S149 TASK-14916 (2026-11-30).
 #
-# 4 ecosystems active: nuget, npm, github-actions, docker.
-# Staggered cron to avoid initial PR firehose:
-#   - nuget on Mondays (largest blast radius — front-loads triage)
-#   - npm + docker + github-actions on Thursdays
-# Manual review only this sprint; no auto-merge configured.
-# Auto-merge policy decision deferred to a follow-up sprint after the
-# first month of PR volume settles.
+# Why the rework: every PR Dependabot ever opened (34) came on 2026-05-24. nuget, npm and
+# github-actions filled their open-PR caps that day, and Dependabot opens nothing new while a
+# cap is full, so it went silent for six months. One PR per package and per Dockerfile also
+# split coupled moves (the .NET 8 -> 10 images came as 14 PRs) into PRs that cannot merge alone.
+#
+# Now, per ecosystem:
+#   - groups: one PR for all minor + patch updates, one for all majors, so coupled packages
+#     move together and two PRs can never fill a cap;
+#   - ignore: one rule per deliberate hold-back (docs/ROADMAP.md lists each with its reason and
+#     revisit trigger; ADR-045 states the version rule). A held-back version would otherwise
+#     sit open forever and use up the cap again;
+#   - docker: one entry over the seven folders that hold a Dockerfile (the old "/docker"
+#     entry pointed at a folder with none). docker-compose files are not scanned, so
+#     PostgreSQL's major stays a deliberate choice.
+# No rule exists for Node 26 (setup-node's node-version is not Dependabot-managed) or for the
+# SDK in global.json (no dotnet-sdk ecosystem is configured).
+# Manual review; no auto-merge. GitHub's Dependabot alerts / security updates and an npm audit
+# CI step are deferred until the project moves toward production (owner, 2026-11-30).
 
 version: 2
 updates:
@@ -22,6 +33,26 @@ updates:
       - "nuget"
     commit-message:
       prefix: "deps(nuget)"
+    groups:
+      nuget-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      nuget-major:
+        patterns: ["*"]
+        update-types: ["major"]
+    ignore:
+      # .NET 11 and its framework packages: we stay on .NET 10 LTS (owner ruling Q2, S149).
+      - dependency-name: "Microsoft.AspNetCore.*"
+        versions: [">= 11.0.0"]
+      - dependency-name: "Microsoft.Extensions.*"
+        versions: [">= 11.0.0"]
+      # Npgsql 11: a young major (2026-11-20) that needs .NET 10+; revisit from 2027-01-15.
+      - dependency-name: "Npgsql"
+        versions: [">= 11.0.0"]
+      # Swashbuckle 11: a young major (2026-11-10), ASP.NET Core 11 era, and a second rewrite of
+      # the OpenAPI filter; revisit from 2027-01-05 or with .NET 11.
+      - dependency-name: "Swashbuckle.AspNetCore*"
+        versions: [">= 11.0.0"]
 
   # --- Frontend / npm ---
   - package-ecosystem: "npm"
@@ -35,6 +66,26 @@ updates:
       - "frontend"
     commit-message:
       prefix: "deps(npm)"
+    groups:
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      npm-major:
+        patterns: ["*"]
+        update-types: ["major"]
+    ignore:
+      # jsdom 31: a young major (2026-11-05); revisit from 2026-12-31.
+      - dependency-name: "jsdom"
+        versions: [">= 31.0.0"]
+      # jest-dom 8: a young major (2026-11-19); revisit from 2027-01-14.
+      - dependency-name: "@testing-library/jest-dom"
+        versions: [">= 8.0.0"]
+      # TypeScript 6 and 7: openapi-typescript supports TypeScript 5 only; revisit when it supports 6+.
+      - dependency-name: "typescript"
+        versions: [">= 6.0.0"]
+      # @types/node follows Node 24 (local parity); revisit with the Node 26 move.
+      - dependency-name: "@types/node"
+        versions: [">= 25.0.0"]
 
   # --- GitHub Actions ---
   - package-ecosystem: "github-actions"
@@ -48,10 +99,24 @@ updates:
       - "github-actions"
     commit-message:
       prefix: "deps(actions)"
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      actions-major:
+        patterns: ["*"]
+        update-types: ["major"]
 
-  # --- Docker (docker-compose + mock service dockerfiles) ---
+  # --- Docker: the seven service images ---
   - package-ecosystem: "docker"
-    directory: "/docker"
+    directories:
+      - "/docker/mock-external"
+      - "/docker/mock-payroll"
+      - "/src/Backend/StatsTid.Backend.Api"
+      - "/src/Integrations/StatsTid.Integrations.External"
+      - "/src/Integrations/StatsTid.Integrations.Payroll"
+      - "/src/Orchestrator/StatsTid.Orchestrator"
+      - "/src/RuleEngine/StatsTid.RuleEngine.Api"
     schedule:
       interval: "weekly"
       day: "thursday"
@@ -61,88 +126,16 @@ updates:
       - "docker"
     commit-message:
       prefix: "deps(docker)"
-
-  # --- Docker (production service dockerfiles) ---
-  - package-ecosystem: "docker"
-    directory: "/docker/mock-payroll"
-    schedule:
-      interval: "weekly"
-      day: "thursday"
-    open-pull-requests-limit: 3
-    labels:
-      - "dependencies"
-      - "docker"
-    commit-message:
-      prefix: "deps(docker)"
-
-  - package-ecosystem: "docker"
-    directory: "/docker/mock-external"
-    schedule:
-      interval: "weekly"
-      day: "thursday"
-    open-pull-requests-limit: 3
-    labels:
-      - "dependencies"
-      - "docker"
-    commit-message:
-      prefix: "deps(docker)"
-
-  - package-ecosystem: "docker"
-    directory: "/src/Backend/StatsTid.Backend.Api"
-    schedule:
-      interval: "weekly"
-      day: "thursday"
-    open-pull-requests-limit: 3
-    labels:
-      - "dependencies"
-      - "docker"
-    commit-message:
-      prefix: "deps(docker)"
-
-  - package-ecosystem: "docker"
-    directory: "/src/Integrations/StatsTid.Integrations.External"
-    schedule:
-      interval: "weekly"
-      day: "thursday"
-    open-pull-requests-limit: 3
-    labels:
-      - "dependencies"
-      - "docker"
-    commit-message:
-      prefix: "deps(docker)"
-
-  - package-ecosystem: "docker"
-    directory: "/src/Integrations/StatsTid.Integrations.Payroll"
-    schedule:
-      interval: "weekly"
-      day: "thursday"
-    open-pull-requests-limit: 3
-    labels:
-      - "dependencies"
-      - "docker"
-    commit-message:
-      prefix: "deps(docker)"
-
-  - package-ecosystem: "docker"
-    directory: "/src/Orchestrator/StatsTid.Orchestrator"
-    schedule:
-      interval: "weekly"
-      day: "thursday"
-    open-pull-requests-limit: 3
-    labels:
-      - "dependencies"
-      - "docker"
-    commit-message:
-      prefix: "deps(docker)"
-
-  - package-ecosystem: "docker"
-    directory: "/src/RuleEngine/StatsTid.RuleEngine.Api"
-    schedule:
-      interval: "weekly"
-      day: "thursday"
-    open-pull-requests-limit: 3
-    labels:
-      - "dependencies"
-      - "docker"
-    commit-message:
-      prefix: "deps(docker)"
+    groups:
+      docker-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      docker-major:
+        patterns: ["*"]
+        update-types: ["major"]
+    ignore:
+      # .NET 11 images: we stay on .NET 10 LTS (owner ruling Q2, S149).
+      - dependency-name: "dotnet/sdk"
+        versions: [">= 11.0"]
+      - dependency-name: "dotnet/aspnet"
+        versions: [">= 11.0"]
