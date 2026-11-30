@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 5") after Step 0b READY on both lenses at cycle 5. **Waves 0–3 are merged: StatsTid runs on .NET 10** (W3 merged `c70c81a8`, GATE green; A0 = `719e7996`). **CI-W0, CI-W1, CI-W2 green**; CI-W4 read (one flaky journey, fixed by TASK-14920). **Wave 4 is complete on `s149/w4`** (`c37c8cb7`). **CI-W3 green on .NET 10; CI-W4b green** (the stepper fix confirmed in a browser); the W4 merge is next. Owner ruling OR-F6: accept + follow-up. |
+| **Status** | **OPEN** (opened 2026-11-27). The plan is **FINAL** (draft 3.2, plus "final + 1" … "final + 5") after Step 0b READY on both lenses at cycle 5. **Waves 0–3 are merged: StatsTid runs on .NET 10** (W3 merged `c70c81a8`, GATE green; A0 = `719e7996`). **CI-W0, CI-W1, CI-W2 green**; CI-W4 read (one flaky journey, fixed by TASK-14920). **Wave 4 is complete on `s149/w4`** (`c37c8cb7`). **CI-W3 green on .NET 10; CI-W4b green** (the stepper fix confirmed in a browser). **Wave 4 merged** (`2d89559c`, GATE green). W5 is next. Owner ruling OR-F6: accept + follow-up. |
 | **Plan** | `.claude/plans/PLAN-s149.md` **FINAL (draft 3.2)**: Step 0b READY on both lenses on 2026-11-27 after five cycles (see "Plan Review (Step 0b)"). Drafts 1–3 by the `planner` (Opus 5.5), 3.1 and 3.2 by the Orchestrator. From here it changes only by ruling, each change a "final + n" row of its Revision history. **20 dispatch ids** (TASK-14900 … 14919), six of them reserved for the runtime wave's fallout (14909–14911, 14917–14919) and DROPPED if unused, plus 3 paired test passes (14903-T, 14904-T, 14905-T); eight CI runs |
 | **Theme** | Bring every dependency to current in one deliberate refresh: the NuGet and npm packages, the GitHub Actions, CI's Node, and the .NET runtime and its base images (.NET 8 → .NET 10). **Nothing may change in behaviour**: no pay figure, seeded row, API contract, persisted hash or access decision. That is proven by pins, some of them new and taken on .NET 8 before anything moves. Dependabot is then set up so this backlog does not quietly rebuild. |
 | **Owner rulings in force** | **"Lets do all the updates now"** (2026-11-26), after the Orchestrator's recommendation to split the 34 stale Dependabot pull requests into a small batch now and the .NET 10 move later. **Q1 = (a) "Updates are S149"** (2026-11-27, AskUserQuestion): S149 is the refresh alone; S150 takes over the old S149, QUAL-284 first and then stage 1. This **supersedes** the ruling of 2026-11-26, "Register High; S149 first" (recorded in ROADMAP § 1, in its Tier-2 Impact Assessment, and on the QUAL-284 register row). **Q2 = (a) ".NET 10"** (2026-11-27): .NET 11 and its framework-tied packages are recorded hold-backs. **The merged `add-claude-github-actions-1772139476170` branch was deleted** (owner-approved 2026-11-26; it was fully contained in master, 2,052 commits behind). |
@@ -47,35 +47,36 @@ If anything breaks, there is only one possible cause. The database stays on Post
 | TASK-14902 | DONE | `90abdfa7` | wave 0, CI hygiene: the Actions' newest majors, Node 24 |
 | TASK-14903 | DONE | `43d29385` | wave 1, IdentityModel 8.23.0 and JwtBearer 8.0.34 (`40bf9308`); the written check P-4, re-issued twice |
 | TASK-14903-T | DONE | `43d29385` | wave 1 paired pass (`673f42b6`, fix-ups `66716a20`, `f1a3efbd`): Smoke JsonWebTokens, the case fact, the 401 header pins, the payload shape |
-| TASK-14912 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, the frontend toolchain (`5db63311`) |
-| TASK-14913 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, the React 19 family (`466cf5b4`); QUAL-285 registered |
-| TASK-14914 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, react-router 8.5.3 (`f8dbd39e`) |
+| TASK-14912 | DONE | `2d89559c` (W4 merge) | wave 4, the frontend toolchain (`5db63311`) |
+| TASK-14913 | DONE | `2d89559c` (W4 merge) | wave 4, the React 19 family (`466cf5b4`); QUAL-285 registered |
+| TASK-14914 | DONE | `2d89559c` (W4 merge) | wave 4, react-router 8.5.3 (`f8dbd39e`) |
 | TASK-14904 | DONE | `cb26e557` | wave 2, Npgsql 10.0.4 |
 | TASK-14904-T | DONE | `cb26e557` | wave 2 paired pass: the tests census (12 (a) fixed), the S106 counter |
 | TASK-14905 | DONE | `717c0786` | wave 2, Swashbuckle 10.3.1; REGEN `2de18023` |
 | TASK-14905-T | DONE | `717c0786` | wave 2 paired pass: the filter tests translated, mutations for every absent shape |
 | TASK-14906 | DONE | `0c8db9c5` | wave 2, the test tooling (QUAL-286 registered) |
 | TASK-14907 | DONE | `73b2ff64` | wave 2, BCrypt 4.2.0 (SEC-075 registered) |
-| TASK-14915 | ACCEPTED on `s149/w4` | — (with the branch) | wave 4, Playwright 1.65.1 (`85ee2e51`); wave 4 complete on the branch |
+| TASK-14915 | DONE | `2d89559c` (W4 merge) | wave 4, Playwright 1.65.1 (`85ee2e51`); wave 4 complete on the branch |
 | TASK-14908 | DONE | `c70c81a8` | wave 3, the platform flip to .NET 10 (sweep), `0030ed36` on the W3 branch: the table's edits made; 142 CS0433 (`Program` ambiguous) in Regression |
 | TASK-14909 | DONE | `c70c81a8` | wave-3 fallout: the ambiguous `Program` (restore every `Program`'s .NET 8 accessibility) and the two end-of-line ".NET 8" comments (R-2) |
-| TASK-14920 | ACCEPTED on `s149/w4` | — (with the branch) | wave-4 fallout from CI-W4 (plan "final + 4"): the Teamoversigt month stepper made pure (`2e753bb4`, fix-up `0fcd68d2`, c2 NOTE `c37c8cb7`); RED-first, one-click included |
+| TASK-14920 | DONE | `2d89559c` (W4 merge) | wave-4 fallout from CI-W4 (plan "final + 4"): the Teamoversigt month stepper made pure (`2e753bb4`, fix-up `0fcd68d2`, c2 NOTE `c37c8cb7`); RED-first, one-click included |
+| TASK-14917 | OPEN (W5) | — | wave-5 fallout from the W4 merge GATE (plan "final + 6"): three dev-only npm advisories, pre-existing, fixed lockfile-only (`@redocly/openapi-core` 1.34.24, `js-yaml` 4.3.2, `brace-expansion` 2.1.8); gate `npm audit` 0, P-3 (ii) empty |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
 | | |
 |---|---|
-| **As of** | 2026-11-30, master `58b13dce` + the CI-W3 / CI-W4b records commit |
-| **Phase** | Waves 0–3 merged; **CI-W3 green on .NET 10**; **CI-W4b green**. Now the W4 merge into master with the full GATE, then W5. |
-| **Tasks** | Waves 0–3 merged (14900–14909 and the -T passes; fallout ids 14910, 14911, 14917–14919 unused → DROPPED at close). **Wave 4 on `s149/w4`:** 14912–14915 and 14920 accepted (`c37c8cb7`). **W5:** TASK-14916 (`dependabot.yml`, Orchestrator) plus the `ci.yml` curl-comment fix (W3 R-3). |
+| **As of** | 2026-11-30, master `2d89559c` (the W4 merge) + its records commit |
+| **Phase** | Waves 0–4 merged: .NET 10 and the frontend refresh together on master; the W4 merge GATE green. Now W5. |
+| **Tasks** | Waves 0–4 merged (14900–14909, 14912–14915, 14920 and the -T passes). **W5:** TASK-14916 (`dependabot.yml`, Orchestrator), TASK-14917 (the three dev-only npm advisories, plan "final + 6"), the `ci.yml` curl-comment fix (W3 R-3), the CA2100 baseline 115 → 114 and the lizard report (a "final + n"). Fallout ids 14910, 14911, 14918, 14919 unused → DROPPED at close. |
 | **Pins** | A0 = `719e7996`. All W0 pins green at CI-W0, CI-W1, CI-W2 and CI-W3 (on .NET 10). |
 | **SDK** | 10.0.404, selected by `global.json` `10.0.100` + `latestFeature`. |
-| **Pending gates** | **The W4 merge** (`s149/w4` `c37c8cb7` into master) with the full GATE (backend; frontend tsc, lint, typecheck:e2e, build, vitest) and FROZEN-CHECK. Then W5; then the close-time records (O-5 ADR-045 with the `Program` rule; O-7 baseline 146); then C-1 … C-5. |
+| **Pending gates** | W5, then the close-time records (O-5 ADR-045 with the `Program` rule; O-7 baseline 146), then C-1 … C-5 (C-2 on K is the first CI run of the merged halves: e2e against the .NET 10 backend). |
 | **CI** | Green: CI-W0 `45997941910`, CI-W1 `46037401544`, CI-W2 `46269829410`, **CI-W3 `46285840828`**, **CI-W4b `46284902760`**. Read: CI-W4 `46270971829` (one flaky journey, fixed by TASK-14920). Red as designed: the mutation run `46269727655`. Evidence PRs #75, #76, #77 closed unmerged. |
-| **Worktrees** | The main checkout; `StatsTid-s149-w4` (`s149/w4` at `c37c8cb7`); the merged W3 agent worktree (to prune). |
+| **Worktrees** | The main checkout only (the W3 agent worktree and `StatsTid-s149-w4` removed with their merged branches). |
 | **Judgment model** | Fable 5.2 available; no stand-in artefacts. |
 | **Open rulings** | A "final + n" at W5 for the CI findings (the empty lizard report; the CA2100 baseline 115 vs 114). |
-| **Next action** | Merge `s149/w4` into master; run the full GATE and FROZEN-CHECK; prune the W3 agent worktree and the W4 worktree. |
+| **Next action** | W5: TASK-14917's lockfile fix and its gate; then TASK-14916 and the `ci.yml` edits. |
 
 ## Refinement record (Step 4)
 
@@ -1373,3 +1374,40 @@ Run `46285840828` on `ci/s149-w3` `a6ab448f`, which is master `58b13dce` plus th
 **W3 R-6's residual items** (.NET 10's default `HttpClient` handler; `BackgroundService.ExecuteAsync` scheduling): no case appeared. Regression 3009, Smoke 10 and e2e 7, the backstop the ruling named, are green.
 
 **The verdict:** CI-W3 is green on A-1 … E-1. With CI-W4b green, `s149/w4` merges into master (plan, Block W4), and the full GATE and FROZEN-CHECK run there.
+
+## Wave 4 merged: the frontend refresh joins .NET 10 on master
+
+*Plain language.* The frontend work (React 19, the new router, the newer browser-test runner and the stepper fix) was built on its own branch so that the backend waves' evidence stayed backend-only. With CI-W3 and CI-W4b both green, the two halves now meet on master. The branch touches only `frontend/`, and master's changes since A0 touch nothing there, so the merge had no overlap.
+
+### W4 merge GATE: master `2d89559c`
+
+- **The merge:** `s149/w4` `c37c8cb7` into master `fc27fe49` (`--no-ff`, as Block W4 allows); `git merge-tree` reported no conflict, and no file is changed on both sides.
+- **Backend** (unchanged by the merge, run in full anyway):
+  - build `--no-incremental`: **0 errors / 146 warnings**;
+  - Unit **1864**, DemoSeed **180**, Regression `Category!=Docker` **179**, every run line `(net10.0)`.
+- **Frontend** (clean `npm ci` on master):
+  - `tsc` 0, lint 0, `typecheck:e2e` 0;
+  - build `✓ 376 modules transformed.`;
+  - `VITEST_FS_MODULE_CACHE=false npx vitest run`: **122 files / 1409 tests** passed, 430.8 s.
+- **The verifying grep** prints nothing.
+- **FROZEN-CHECK:** lines 1 and 2 print nothing; line 3 prints the one `Import` at `:21`.
+- **Worktrees:** the merged W3 agent worktree and `StatsTid-s149-w4` (a real `node_modules` folder, not a junction) were removed, with their merged branches. Only the main checkout remains.
+- **First end-to-end meeting of the halves:** the browser suite against the .NET 10 backend runs at C-2 on K (plan, Block W4).
+
+### A finding at the GATE: three dev-only npm advisories, pre-existing (plan "final + 6")
+
+`npm ci` reported **3 high-severity advisories**. All three are dev-only, and all are in the lockfile since before S149:
+- **`js-yaml` 4.2.0:** quadratic CPU on crafted YAML (GHSA-52cp-r559-cp3m, GHSA-5p4m-2wfm-xmqj, GHSA-2883-xcg3-v3hh).
+- **`brace-expansion` 2.1.1:** six denial-of-service advisories on crafted glob patterns, for example GHSA-3jxr-9vmj-r5cp.
+- **`@redocly/openapi-core` 1.34.17:** listed only because it depends on the vulnerable `js-yaml` and `brace-expansion`.
+
+The facts:
+- **Pre-existing, not introduced by W4.** The same versions are in the lockfile at A0 `719e7996` and at master `fc27fe49` before the merge. W4 in fact moved ESLint's own `brace-expansion` copies to 5.1.0.
+- **Dev-only.** The single path is `openapi-typescript` 7.13.0 (the `npm run gen:api` tool) → `@redocly/openapi-core` → `js-yaml` 4.2.0 and `minimatch` 5.1.9 → `brace-expansion` 2.1.1. Nothing on that path ships in the bundle. The tool reads only the repository's own `docs/api/openapi.json`.
+- **CI has no `npm audit` step,** so no run showed this. The .NET side's vulnerable-package step is clean (CI-W3 B-2).
+- **The fix is lockfile-only.** `npm audit fix --dry-run` changes exactly three packages within their semver ranges: `@redocly/openapi-core` 1.34.17 → 1.34.24, `js-yaml` 4.2.0 → 4.3.2, `brace-expansion` 2.1.1 → 2.1.8.
+
+**The ruling (plan "final + 6"):** fixed in W5, as **TASK-14917** (the first unused fallout id). The owner's "do all the updates now" covers it, and it is the same class of update as the Dependabot backlog. Its gate:
+- `npm audit` reports 0 vulnerabilities;
+- **P-3 (ii)**: `npm run gen:api`, then `api-types.ts` diffed against `df582c20`, must be empty, because the bumped `@redocly/openapi-core` is the parser `gen:api` uses;
+- the frontend gate.
