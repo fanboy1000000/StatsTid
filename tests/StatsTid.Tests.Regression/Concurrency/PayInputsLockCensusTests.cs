@@ -27,7 +27,7 @@ namespace StatsTid.Tests.Regression.Concurrency;
 /// lock while waiting for this one could form a circle with another request and the whole system would stall.
 /// Each fact below holds the lock itself, starts a request, waits until PostgreSQL shows that request waiting
 /// on exactly that lock, and then checks from PostgreSQL's own lock table that the waiting request holds
-/// nothing except its own transaction id. Two negatives prove the lock is not taken where it should not be.
+/// nothing except its own transaction id. A negative proves the lock is not taken where it should not be.
 /// </para>
 ///
 /// <para>
@@ -292,21 +292,77 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>R.</b> A bare settlement reversal (no end-date correction) completes 200 WHILE the test holds the lock.
-    /// <para><b>Red conditions.</b> Taking the lock for a bare reversal (the service's
-    /// <c>command.HasEndDateCorrection</c> condition dropped) makes the request wait:
-    /// <c>AssertCompletesWhileHeldAsync</c> fails.</para>
+    /// <b>N (CI; mutation M-12).</b> // S150 R3 (REF:152, :278): this fact was <c>BareSettlementReversal_DoesNotWait</c>.
+    /// A reversal re-derives the reversed year's quota use in every mode, and the re-derivation reads the dated
+    /// configuration, so a bare reversal (no end-date correction) now waits for the pay-inputs lock, SHARED (the payroll
+    /// routes' mode: it runs beside a recording and waits for a dated configuration writer), as the first statement,
+    /// holding nothing else, and answers 200 once the lock is released. The census's purpose is kept: a writer takes the
+    /// lock first and alone, in the right mode. Spec (REF:152, :278; owner R3): "waits first, shared, holds nothing else",
+    /// like <see cref="CalculateAndExport_WaitsFirst_Shared_HoldsNothingElse"/>.
+    /// <para><b>Red conditions.</b> M-12 (the bare reversal takes the <c>employee-</c> lock before the pay-inputs lock):
+    /// the granted-locks assertion in <see cref="AssertHoldsNothingElseSharedAsync"/> finds an advisory lock besides the
+    /// virtual transaction id. A reversal that takes no pay-inputs lock completes before it is observed waiting
+    /// (<c>Assert.True(observed)</c>); one that takes it exclusive fails the <c>ShareLock</c> assertion.</para>
     /// </summary>
     [Fact]
-    public async Task BareSettlementReversal_DoesNotWait()
+    public async Task BareSettlementReversal_WaitsFirst_Shared_HoldsNothingElse()
     {
         var leaver = await SeedSettledLeaverAsync();
         var client = LocalHrClient(_host, ActorId, "STY01");
 
-        await AssertCompletesWhileHeldAsync(
+        await AssertWaitsFirstSharedAsync(
             () => SendAsync(client, HttpMethod.Post, $"/api/admin/employees/{leaver}/settlement-reversal",
                 new { entitlementYear = LeaverFerieaar, expectedSettlementSequence = 1, mode = "BARE" }, 1L),
             HttpStatusCode.OK, "the bare settlement reversal");
+    }
+
+    /// <summary>
+    /// <b>N (CI).</b> R3: a reverse-and-supersede WITHOUT an end-date correction waits for the lock SHARED too, first,
+    /// holding nothing else (the leaver ends 28 February 2026, the TERMINATION settlement of ferieår 2025 is reversed and
+    /// re-settled against the unchanged end date, 200 after the release). The fact with a correction,
+    /// <see cref="SettlementReversalWithEndDateCorrection_WaitsFirst_HoldsNothingElse"/>, keeps its exclusive take.
+    /// <para><b>Red conditions.</b> A reversal that takes the lock exclusive in every supersede mode fails the
+    /// <c>ShareLock</c> assertion; one that takes none is never observed waiting.</para>
+    /// </summary>
+    [Fact]
+    public async Task ReverseAndSupersedeWithoutCorrection_WaitsFirst_Shared_HoldsNothingElse()
+    {
+        var leaver = await SeedSettledLeaverAsync();
+        var client = LocalHrClient(_host, ActorId, "STY01");
+
+        await AssertWaitsFirstSharedAsync(
+            () => SendAsync(client, HttpMethod.Post, $"/api/admin/employees/{leaver}/settlement-reversal",
+                new { entitlementYear = LeaverFerieaar, expectedSettlementSequence = 1, mode = "REVERSE_AND_SUPERSEDE", hasEndDateCorrection = false }, 1L),
+            HttpStatusCode.OK, "the reverse-and-supersede without an end-date correction");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> R23 (BC-11): <c>POST /api/admin/users</c> takes the pay-inputs lock EXCLUSIVE as its first statement.
+    /// A new employee's agreement-code, organisation and profile rows decide which employees a dated configuration write
+    /// covers, so a creation must not land in the middle of one: it waits on <c>(148, 1)</c>, holds only its virtual
+    /// transaction id, and answers 201 once the lock is released.
+    /// <para><b>Red conditions.</b> On <c>43228bf7</c> the creation takes no pay-inputs lock, so it completes 201 while the
+    /// test holds the lock and <c>Assert.True(observed)</c> in <see cref="AssertWaitsFirstAsync"/> fails.</para>
+    /// </summary>
+    [Fact]
+    public async Task UserCreation_WaitsFirst_HoldsNothingElse()
+    {
+        var client = GlobalAdminClient(_host);
+        var newUserId = "emp_s150_pil_" + Guid.NewGuid().ToString("N")[..8];
+
+        await AssertWaitsFirstAsync(
+            () => client.PostAsJsonAsync("/api/admin/users", new
+            {
+                userId = newUserId,
+                username = newUserId,
+                password = "TestPassword123!",
+                displayName = "S150 PIL creation",
+                email = "s150.pil.creation@example.com",
+                primaryOrgId = "STY01",
+                agreementCode = "AC",
+                okVersion = "OK24",
+            }),
+            HttpStatusCode.Created, "the user creation");
     }
 
     // ─── row (2) (TASK-14823-T): the six configuration writes wait first and hold nothing else ───
@@ -923,5 +979,124 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         await tx.CommitAsync();
         Assert.True(outcome.DidSettle, "the TERMINATION settle drive must produce the settled row");
         return employeeId;
+    }
+}
+
+/// <summary>
+/// S150 TASK-15004-T (AC-0.8; BC-11; r3.1 REF:151, REF:280; owner R3, R23; brief obligation 11) - the STATIC census of
+/// every pay-inputs lock call site, each with its re-derivation disposition. It lives in its own class, without the
+/// Docker trait of <see cref="PayInputsLockCensusTests"/>, because it reads source files and needs no database: it runs
+/// in the local <c>Category!=Docker</c> suite.
+///
+/// <para><b>In plain language.</b> The pay-inputs lock is the one lock every writer of a dated pay input takes first.
+/// From S150 a writer that changes what a past day is worth must also recount the vacation days it touches, in the same
+/// transaction. This test lists every place in <c>src</c> that takes the lock and says, for each, whether it recounts
+/// ("REDERIVES") or why it does not ("EXCLUDED" with the reason). A new place that takes the lock, or one that stops,
+/// fails the test until its disposition is written here, so a writer cannot start taking the lock without someone
+/// deciding whether it owes a recount.</para>
+///
+/// <para><b>The counting rule.</b> A call site is a line of a <c>*.cs</c> file under <c>src</c> that contains
+/// <c>PayInputsLock.AcquireExclusiveAsync</c> or <c>PayInputsLock.AcquireSharedAsync</c> and whose trimmed text does not
+/// start with <c>//</c>. That one rule excludes every doc-comment <c>&lt;see cref&gt;</c> hit (they sit on <c>///</c> lines:
+/// <c>EmployeeConsumptionLock.cs</c>, <c>PayrollExportRecordRepository.cs</c>, <c>PeriodCalculationService.cs</c>). The
+/// declaring file <c>PayInputsLock.cs</c> is skipped. A line naming some other <c>PayInputsLock.Acquire*</c> method is an
+/// unclassified site and fails the test. The expected result after W0 is <b>14 exclusive and 3 shared</b> (at the
+/// pre-W0 head it was 13 and 2: <c>git grep -n "PayInputsLock.Acquire" -- src</c>).</para>
+///
+/// <para><b>Kind F</b> on <c>43228bf7</c>, where the user creation and the shared reversal take are absent (13 and 2).
+/// Red conditions: a site added or removed without its row here, a changed mode, or a total other than 14 and 3.</para>
+/// </summary>
+public sealed class PayInputsLockCallSiteCensusTests
+{
+    private const string Rederives = "REDERIVES";
+
+    private sealed record Site(string File, string Mode, int Count, string Disposition);
+
+    /// <summary>The dispositions, from the spec (REF:151, the per-writer table of the plan, R3, R23); never from a run.</summary>
+    private static readonly Site[] Expected =
+    {
+        // Exclusive, 14.
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs", "Exclusive", 3,
+            "user creation (R23): EXCLUDED, no rows to re-derive, the lock keeps coverage stable; user edit and agreement-code route: REDERIVES"),
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/AgreementConfigEndpoints.cs", "Exclusive", 1, Rederives + " (publish)"),
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/ConfigEndpoints.cs", "Exclusive", 1, Rederives + " (local profile)"),
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/EmployeeProfileEndpoints.cs", "Exclusive", 2,
+            "profile PUT: REDERIVES; profile close: EXCLUDED, no profile after it"),
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/EmploymentDateEndpoints.cs", "Exclusive", 2,
+            "EXCLUDED: the strand guard, the date PUTs re-derive nothing"),
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/PositionOverrideEndpoints.cs", "Exclusive", 4, Rederives + " (the four override writes)"),
+        new("src/Infrastructure/StatsTid.Infrastructure/SettlementReversalService.cs", "Exclusive", 1,
+            Rederives + " (reversal with an end-date correction)"),
+        // Shared, 3.
+        new("src/Infrastructure/StatsTid.Infrastructure/SettlementReversalService.cs", "Shared", 1,
+            Rederives + " (reversal without an end-date correction, R3)"),
+        new("src/Integrations/StatsTid.Integrations.Payroll/Services/PayrollExportService.cs", "Shared", 1,
+            "EXCLUDED: the export writes no quota use"),
+        new("src/Integrations/StatsTid.Integrations.Payroll/Services/RetroactiveCorrectionService.cs", "Shared", 1,
+            "EXCLUDED: the correction writes no quota use"),
+    };
+
+    [Fact]
+    public void EveryPayInputsLockCallSite_HasADisposition()
+    {
+        var root = LocateRepoRoot();
+        var found = new Dictionary<(string File, string Mode), int>();
+        var unclassified = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(root, path).Replace('\\', '/');
+            if (rel.Contains("/bin/", StringComparison.Ordinal) || rel.Contains("/obj/", StringComparison.Ordinal)
+                || rel.EndsWith("/PayInputsLock.cs", StringComparison.Ordinal))
+                continue;
+            var lineNo = 0;
+            foreach (var raw in File.ReadLines(path))
+            {
+                lineNo++;
+                if (!raw.Contains("PayInputsLock.Acquire", StringComparison.Ordinal) || raw.TrimStart().StartsWith("//", StringComparison.Ordinal))
+                    continue;
+                var mode = raw.Contains("PayInputsLock.AcquireExclusiveAsync", StringComparison.Ordinal) ? "Exclusive"
+                    : raw.Contains("PayInputsLock.AcquireSharedAsync", StringComparison.Ordinal) ? "Shared"
+                    : null;
+                if (mode is null)
+                {
+                    unclassified.Add($"{rel}:{lineNo}");
+                    continue;
+                }
+                found[(rel, mode)] = found.GetValueOrDefault((rel, mode)) + 1;
+            }
+        }
+
+        Assert.True(unclassified.Count == 0, "a PayInputsLock.Acquire* site of an unknown mode: " + string.Join(", ", unclassified));
+
+        var expected = Expected.ToDictionary(s => (s.File, s.Mode), s => s.Count);
+        var undisposed = found.Where(f => !expected.ContainsKey(f.Key) || expected[f.Key] != f.Value)
+            .Select(f => $"{f.Key.File} {f.Key.Mode} x{f.Value} (table: {(expected.TryGetValue(f.Key, out var n) ? n : 0)})");
+        var stale = expected.Where(e => !found.ContainsKey(e.Key)).Select(e => $"{e.Key.File} {e.Key.Mode} x{e.Value} (found 0)");
+        Assert.True(!undisposed.Any() && !stale.Any(),
+            "the call sites and the disposition table differ. Without a disposition: [" + string.Join("; ", undisposed)
+            + "]. In the table but not found: [" + string.Join("; ", stale) + "].");
+
+        Assert.Multiple(
+            () => Assert.Equal(14, found.Where(f => f.Key.Mode == "Exclusive").Sum(f => f.Value)),
+            () => Assert.Equal(3, found.Where(f => f.Key.Mode == "Shared").Sum(f => f.Value)));
+
+        // A REDERIVES disposition is evidence-checked: its file names a re-derivation. (The excluded files need none;
+        // AdminEndpoints.cs and EmployeeProfileEndpoints.cs mix both, and the table says which site is which.)
+        foreach (var site in Expected.Where(s => s.Disposition.Contains(Rederives, StringComparison.Ordinal)))
+        {
+            var text = File.ReadAllText(Path.Combine(root, site.File));
+            Assert.True(text.Contains("Rederive", StringComparison.Ordinal),
+                $"{site.File} is dispositioned {Rederives} but never names a re-derivation.");
+        }
+    }
+
+    private static string LocateRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "StatsTid.sln")))
+            dir = dir.Parent;
+
+        Assert.NotNull(dir);
+        return dir!.FullName;
     }
 }
