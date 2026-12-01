@@ -68,7 +68,7 @@ public static class EmployeeConsumptionLock
     /// whose size is fixed at server start (<c>max_locks_per_transaction</c> × connections). On a default
     /// PostgreSQL 16 (64 × 100) one transaction took 12,000 keys and failed at 30,000 with "out of shared
     /// memory", which rolls the whole write back. A write covering more employees than the table holds cannot
-    /// complete; the callers' <c>shortcut(pending)</c> comments name the upgrade trigger.</para>
+    /// complete; the callers' <c>shortcut(F13)</c> comments name the upgrade trigger.</para>
     ///
     /// <para><b>Why ordered by the key, not the id</b> (the <c>PayrollExportRecordRepository.AcquireFlexLedgerLocksAsync</c>
     /// precedent): <c>hashtext</c> is 32-bit, so two ids can hash to one key, which is then one lock. Two

@@ -35,7 +35,7 @@ namespace StatsTid.Infrastructure;
 /// validation, so the non-tx overload suffices there too). Inside a locked transaction it serves the
 /// settlement's carryover seed (S148, TASK-14842) and the balance seed of every quota-use re-derivation
 /// (<c>QuotaUseDeriver.GroupAsync</c>: the Skema save, the profile PUT and the S150 dated writers). The reads
-/// still take their own connection, which is sound because none of those transactions writes config rows;
+/// still take their own connection, which is sound because none of those transactions writes entitlement config rows;
 /// a writer of the employee's agreement code passes its own code in hand rather than have it read here
 /// (S150 R-5a-16).
 /// </para>

@@ -105,7 +105,7 @@ public sealed class SettlementReversalQuotaUse : ISettlementReversalQuotaUse
         var dates = rows.Where(r => absenceTypes.Contains(r.AbsenceType))
             .Select(r => r.Date).Distinct().OrderBy(d => d).ToList();
 
-        // shortcut(pending): this day loop mirrors QuotaUseDeriver.RederiveIntervalAsync's (the rows, the day's work, the dated record, DeriveUseAsync), restricted to one entitlement type; upgrade when QuotaUseDeriver may be edited beyond S150 R-5a-16's parameter, by one public day-derivation method both call
+        // shortcut(QUAL-BF-012): this day loop mirrors QuotaUseDeriver.RederiveIntervalAsync's (the rows, the day's work, the dated record, DeriveUseAsync), restricted to one entitlement type; upgrade when QuotaUseDeriver may be edited beyond S150 R-5a-16's parameter, by one public day-derivation method both call
         var derived = new List<(AbsenceProjectionRow Row, decimal NewUse, EmploymentProfile Profile)>();
         if (dates.Count > 0)
         {

@@ -528,7 +528,7 @@ public static class AgreementConfigEndpoints
                     // read here under the pay-inputs lock, which user creation and every writer of an
                     // agreement code, position or organisation also take, so it cannot change before the
                     // commit. The key is the pre-flight read's: a config row's key never changes.
-                    // shortcut(pending): the publish holds one employee- lock per covered employee for its whole transaction, so a Skema save of any of them waits for it, and the locks fill PostgreSQL's shared lock table, which caps how many one transaction can hold (default PostgreSQL 16: 12,000 taken, 30,000 failed "out of shared memory"), so a publish covering more cannot complete (performance register, O-4); upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait
+                    // shortcut(F13): the publish holds one employee- lock per covered employee for its whole transaction, so a Skema save of any of them waits for it, and the locks fill PostgreSQL's shared lock table, which caps how many one transaction can hold (default PostgreSQL 16: 12,000 taken, 30,000 failed "out of shared memory"), so a publish covering more cannot complete (performance register, O-4); upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait
                     var configChange = new ConfigurationChange(existing.AgreementCode, existing.OkVersion, appliesFrom);
                     var covered = await worklistRepo.GetCoveredEmployeesAsync(conn, tx, configChange, ct);
                     await StatsTid.Backend.Api.Services.EmployeeConsumptionLock.AcquireManyAsync(

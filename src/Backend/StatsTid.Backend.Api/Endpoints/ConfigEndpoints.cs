@@ -315,7 +315,7 @@ public static class ConfigEndpoints
                     // turns out a no-op, which is decided under that lock). The set is the worklist
                     // hand-off's own (GetCoveredEmployeesAsync), read under the pay-inputs lock, which user
                     // creation and every writer of an agreement code or organisation also take.
-                    // shortcut(pending): the local-profile write holds one employee- lock per covered employee for its whole transaction, as the publish does, so a Skema save of any of them waits for it, and the locks fill PostgreSQL's shared lock table, which caps how many one transaction can hold (default PostgreSQL 16: 12,000 taken, 30,000 failed "out of shared memory"), so a write covering more cannot complete (performance register, O-4); upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait
+                    // shortcut(F13): the local-profile write holds one employee- lock per covered employee for its whole transaction, as the publish does, so a Skema save of any of them waits for it, and the locks fill PostgreSQL's shared lock table, which caps how many one transaction can hold (default PostgreSQL 16: 12,000 taken, 30,000 failed "out of shared memory"), so a write covering more cannot complete (performance register, O-4); upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait
                     var configChange = new ConfigurationChange(agreementCode, okVersion, candidate.EffectiveFrom, OrgId: orgId);
                     var covered = await worklistRepo.GetCoveredEmployeesAsync(conn, tx, configChange, ct);
                     await StatsTid.Backend.Api.Services.EmployeeConsumptionLock.AcquireManyAsync(
