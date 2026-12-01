@@ -69,30 +69,35 @@ public sealed class SettlementReversalRederivationTests : QuotaUseWriterTestBase
 
     /// <summary>
     /// <b>N; mutation M-11's UNIQUE red</b> (R-5a-48: M-10, "pending can only rise", reddens every other fact M-11 reddens;
-    /// this one is green under M-10). A GIVE-BACK fixture, pending NEGATIVE before the reversal. From the standard fixture
-    /// (rows Monday 2 and Tuesday 10 March, 1.0 each; frozen <c>used</c> 1.0; pending 1.0) one Skema save clears BOTH
-    /// registrations: the rows' sum is 0, so pending = 0 - frozen 1.0 = <b>-1.0</b> (the frozen booking is given back, a
-    /// clear is never refused). A bare reversal then re-derives: <c>used</c> = the rows' sum = <b>0</b> and pending =
-    /// <b>0</b>. The fact asserts those two literals, and the rows' sum 0 by SQL as the premise, and NOT the negative pending
-    /// before (a premise on it would be red under M-10, which stops pending going negative; under M-10 the reversal still
-    /// sets pending to 0, so the fact stays green). <b>Red conditions:</b> M-11 leaves pending where the clear put it,
-    /// -1.0, so the pending assertion fails (its <c>used</c> is already 0).
+    /// this one is green under M-10). A GIVE-BACK fixture, pending NEGATIVE before the reversal. An HK employee books 7.4 h
+    /// on Monday 2 March 2026 (1.0, <c>used</c> 1.0), the year is settled YEAR_END by SQL, and one Skema save clears that
+    /// registration (a clear is never refused): the rows' sum is 0, so pending = 0 - frozen 1.0 = <b>-1.0</b>. (No second
+    /// booking: pending is 0 before the clear, so under M-10, <c>GREATEST(pending, rows - used)</c>, it stays 0 and never
+    /// goes negative.) A bare reversal then re-derives and the fact asserts <b>pending = 0</b> only: the rows' sum 0 is a
+    /// premise by SQL. It does NOT assert <c>used</c> or the negative pending before: under M-10 <c>used</c> is wrong for
+    /// M-10's own reason, and the negative premise cannot hold there. <b>Red conditions:</b> M-11 leaves pending where the
+    /// first pending call set it, -1.0. Green under M-10 (pending is 0 there before and after).
     /// </summary>
     [Fact]
     public async Task BareReversal_AfterGiveBacks_NegativePendingIsReleasedToZero()
     {
-        var emp = await SeedSettledWithPendingAsync();
-        await SaveOkAsync(emp, Save(clearAbsences: new[] { (Mon2Mar, Vac), (Tue10Mar, Vac) }, year: 2026, month: 3),
-            "the clear of both registrations", EmployeeClient(emp, "HK"));
+        var emp = await SeedEmployeeAsync("HK", employmentStart: new DateOnly(2024, 1, 1));
+        var client = EmployeeClient(emp, "HK");
+        await SaveOkAsync(emp, Save(absences: new[] { (Mon2Mar, Vac, 7.4m) }, year: 2026, month: 3), "the open-year booking", client);
+        await ExecAsync(
+            """
+            INSERT INTO vacation_settlements (employee_id, entitlement_type, entitlement_year, sequence,
+                                              settlement_state, trigger, snapshot)
+            VALUES (@e, 'VACATION', 2025, 1, 'SETTLED', 'YEAR_END',
+                    jsonb_build_object('settlementBoundaryDate', '2026-12-31', 'resetMonth', 9))
+            """, ("e", emp));
+        await SaveOkAsync(emp, Save(clearAbsences: new[] { (Mon2Mar, Vac) }, year: 2026, month: 3), "the give-back", client);
         Assert.Equal(0m, await VacationRowsSum2025Async(emp)); // premise: the rows' sum is 0, frozen used 1.0
 
         using var rsp = await ReverseAsync(HrA(), emp, "BARE");
 
         await AssertStatusAsync(rsp, HttpStatusCode.OK, "the bare reversal");
-        var balance = await BalanceAsync(emp, Vac, Year);
-        Assert.Multiple(
-            () => Assert.Equal(0m, balance.Used),
-            () => Assert.Equal(0m, balance.Pending));
+        Assert.Equal(0m, (await BalanceAsync(emp, Vac, Year)).Pending);
     }
 
     /// <summary>
