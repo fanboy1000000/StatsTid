@@ -287,7 +287,8 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
     }
 
     /// <summary>H1 — the rounded full-day value must be BOOKABLE. An academic on fraction
-    /// 0.335 has basis 7.4 × 0.335 = 2.4790 → RoundBasis 2.48 (ADR-032 D1 AwayFromZero). The
+    /// 0.335 has the engine's day 37 × 0.335 / 5 = 2.4790 → 2.48 (<c>DayNorm.ForWeekday</c>, half to
+    /// even; 2.479 is no midpoint, so the rounding mode does not decide it). The
     /// full-day rule + the served consumptionBasis both use 2.48; pre-fix the D3 per-day cap
     /// compared against the RAW 2.4790, so the exact full day (2.48) was UNBOOKABLE. The cap
     /// now uses the SAME rounded basis: 2.48 → 200 (consumes 1.0 feriedag); 2.49 (above the
@@ -303,7 +304,7 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
         var served = month.GetProperty("consumptionBasis").EnumerateArray()
             .Single(e => e.GetProperty("date").GetString() == "2025-01-06")
             .GetProperty("hours").GetDecimal();
-        Assert.Equal(2.48m, served); // Math.Round(7.4 × 0.335, 2, AwayFromZero)
+        Assert.Equal(2.48m, served); // DayNorm.ForWeekday(37, 0.335): 2.4790 rounded to 2 dp (no midpoint)
 
         // The exact rounded full day is bookable (pre-fix the raw 2.4790 D3 cap rejected it).
         var okRsp = await PostAbsencesAsync(client, employeeId, Monday.Year, Monday.Month,

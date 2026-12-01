@@ -144,7 +144,10 @@ public sealed class ScheduledProfileChangeEndpointTests : IAsyncLifetime
         // 2025-03-21, a weekday (a zero-norm day is rejected by the guard and skipped by revaluation
         // before it could even prove anything — S138/QUAL-153 — so the date must be a working day).
         var dangerZoneAbsence = F.AddDays(9);
-        await SeedAbsenceAsync(employeeId, dangerZoneAbsence, "VACATION", hours: 7.4m, feriedage: 1.0m);
+        // S150 REF:148: 2.96 h recorded 0.5 on today's 0.8 day (37 h x 0.8 / 5 = 5.92 h; 2.96 / 5.92 = 0.5). A 7.4 h
+        // booking would read 1.0 at the pulled-forward 0.5 fraction too (allocated 3.7 of 3.7), so the defect
+        // would go unseen; 2.96 h reads 2.96 / 3.7 = 0.8 there.
+        await SeedAbsenceAsync(employeeId, dangerZoneAbsence, "VACATION", hours: 2.96m, feriedage: 0.5m);
         Assert.True(dangerZoneAbsence.DayOfWeek is >= DayOfWeek.Monday and <= DayOfWeek.Friday);
 
         var client = AdminClient();
@@ -178,8 +181,8 @@ public sealed class ScheduledProfileChangeEndpointTests : IAsyncLifetime
         Assert.Equal(before.Version, after.Version);
 
         // RED: fails if the danger-zone absence was revalued under the pulled-forward 0.500 fraction
-        // (7.4h at a half-time norm of 3.7 would read 2.0, not 1.0).
-        Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, dangerZoneAbsence));
+        // (2.96 h on the half-time day of 3.7 h would read 0.8, not 0.5). S150 REF:148
+        Assert.Equal(0.5m, await ReadFeriedageAsync(employeeId, dangerZoneAbsence));
     }
 
     // ═════════════════════════════════════════════════════════════════════

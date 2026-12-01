@@ -612,7 +612,9 @@ public sealed class ProfileBackdatingEndpointTests : IAsyncLifetime
         // rejected by the guard and skipped by revaluation — S138/QUAL-153), same adjustment as
         // PUT_Backdate_SkipsSettledSpecialHolidayYear's absenceDay.
         var pastAbsence = F.AddDays(-58); // Monday
-        await SeedAbsenceAsync(employeeId, pastAbsence, "SPECIAL_HOLIDAY_ALLOWANCE", hours: 7.4m, feriedage: 1.0m);
+        // S150 REF:148: 3.7 h / 0.5; a window that wrongly reached it would move it to 1.0 at half time,
+        // where a 7.4 h / 1.0 row would stay 1.0 and show nothing.
+        await SeedAbsenceAsync(employeeId, pastAbsence, "SPECIAL_HOLIDAY_ALLOWANCE", hours: 3.7m, feriedage: 0.5m);
         var settledYear = EntitlementPeriodResolver
             .Resolve(EntitlementPeriodResolver.SpecialHolidayType, 1, pastAbsence).EntitlementYear;
         await SeedActiveSettlementAsync(employeeId, "SPECIAL_HOLIDAY", settledYear, F.AddDays(-30));
@@ -627,7 +629,7 @@ public sealed class ProfileBackdatingEndpointTests : IAsyncLifetime
         // RED: fails if the false-positive is still present (a SETTLED_YEAR row would appear even
         // though the correction never reaches this absence).
         Assert.Empty(await ReadWorklistRowsAsync(employeeId, "SETTLED_YEAR"));
-        Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, pastAbsence)); // untouched: outside the window
+        Assert.Equal(0.5m, await ReadFeriedageAsync(employeeId, pastAbsence)); // untouched: outside the window (S150 REF:148)
     }
 
     /// <summary>

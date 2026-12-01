@@ -140,8 +140,8 @@ public sealed class Adr032RevaluationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, putRsp.StatusCode); // ETag flow unchanged
 
         // RED: fails if the revaluation does not touch the future absence (feriedage would stay at
-        // 1.0 instead of doubling to 2.0) or DOES touch the past absence (feriedage would move off
-        // its seeded 1.0) — the real subject this pin catches. (F itself sits in the real past, so
+        // 0.5 instead of doubling to 1.0) or DOES touch the past absence (feriedage would move off
+        // its seeded 0.5) — the real subject this pin catches. (F itself sits in the real past, so
         // an unconverted PUT validator would accept this request too; this pin is clock-insensitive.)
         // Future absence revalued: 3.7 / 3.7 = 1.0 (was 0.5). S150 REF:148
         Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, futureDay));
@@ -163,11 +163,11 @@ public sealed class Adr032RevaluationTests : IAsyncLifetime
         Assert.True(await CountAuditProjectionAsync(employeeId, "EntitlementBalanceRevalued") >= 1,
             "Expected an audit_projection row for EntitlementBalanceRevalued (ADR-026 mapper).");
 
-        // used adjusted by +1.0 (future absence only: 1.0 → 2.0). VACATION entitlement_year for a
+        // used adjusted by +0.5 (future absence only: 0.5 → 1.0). VACATION entitlement_year for a
         // future weekday: reset month 9 ⇒ year = (month ≥ 9 ? year : year−1). Under F, the PAST
         // absence (F-30 = 2025-02-10) and the FUTURE one (F+1 = 2025-03-13) are actually BOTH in
         // ferieår 2024 (Sept 2024 – Aug 2025) — they share this same balance group, not separate
-        // ones. The used==2.0 pin holds because the seeded past row's feriedage was never touched
+        // ones. The used==1.0 pin holds because the seeded past row's feriedage was never touched
         // by the revaluation (asserted above), not because it lives elsewhere; a defect that wrongly
         // revalued the past row too would push this SAME group's used above the figure asserted below
         // (the seeded row never entered used, so a past revaluation would add its +0.5 here).
@@ -252,47 +252,43 @@ public sealed class Adr032RevaluationTests : IAsyncLifetime
 
     /// <summary>
     /// ADR-032 D4: revaluation may push <c>used</c> past the entitlement cap — it is the UNGATED
-    /// path (not the booking guard). A near-cap full-timer (booked 25 future VACATION days) whose
-    /// fraction halves doubles every recorded feriedag (→ 50 used, far past the 25 cap). The PUT
-    /// still succeeds (200), never 500, never clamps. <c>used</c> lands at 50.
+    /// path (not the booking guard). S150 REF:148: a use is the hours a day allowed ÷ the day's planned
+    /// hours, so a booking never counts above 1.0 and only a part-day booking can double. A near-cap
+    /// full-timer books 26 half days (3.7 h, 0.5 each, used 13.0); halving the fraction makes each a whole
+    /// day (1.0), so used reaches 26.0, past the 25 cap, with no adjustment of the quota. The PUT still
+    /// succeeds (200), never 500, and used is never clamped to 25: it lands at 26.0.
     /// </summary>
     [Fact]
     public async Task FractionChange_RevaluationPastCap_Succeeds_NoClampNo500()
     {
         var employeeId = await SeedFullTimeEmployeeAsync();
 
-        // Book 24 future VACATION days WITHIN a single ferieår (≤ the 25-day forskud cap for a
-        // full-timer). To keep them all in ONE ferieår, only book days that share the
+        // Book 26 future VACATION half days WITHIN a single ferieår (13.0 used, inside the 25-day forskud
+        // cap for a full-timer). To keep them all in ONE ferieår, only book days that share the
         // firstAbsenceDate's ferieår (reset month 9): stop at the next Sep-1 boundary. F is
         // 2025-03-12 (March), so firstYear = 2024 and the tail runs to 2025-09-01 — comfortably
-        // enough weekdays to book all 24 (S139/TASK-13908: no runtime NextWeekday nudge needed
-        // since F is fixed; the inline stepping below is plain deterministic calendar math, not a
-        // wall-clock nudge).
+        // enough working days to book all 26 (the stepping skips weekends and Danish public holidays: a
+        // vacation day on a holiday consumes nothing, and Easter 2025 falls on 17, 18 and 21 April).
         var firstDay = F.AddDays(1); // Thursday — same day as the marquee tests' futureDay
         var firstYear = firstDay.Month >= 9 ? firstDay.Year : firstDay.Year - 1;
         var ferieaarEndExclusive = new DateOnly(firstYear + 1, 9, 1); // next Sep-1
         var day = firstDay;
         var booked = 0;
-        while (booked < 24 && day < ferieaarEndExclusive)
+        while (booked < 26 && day < ferieaarEndExclusive)
         {
             // S150 REF:148: 0.5 each at full-time (a 7.4 h booking counts 1.0 on the half-time day too, so the halving would move nothing)
             await BookVacationAsync(employeeId, day, 3.7m);
             booked++;
-            do { day = day.AddDays(1); } while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday);
+            do { day = day.AddDays(1); } while (!DanishPublicHolidays.IsWorkingDay(day, "OK24"));
         }
-        // S139/TASK-13908 Step-5a cycle-2 (W2'): pinned to the EXACT count, not merely >= 1 — under
-        // F the loop deterministically books 24 weekdays (2025-03-13 through 2025-04-15), stopping
-        // on the count cap long before the 2025-09-01 ferieår-tail cap. A future regression that
-        // booked fewer days would fail HERE instead of silently skipping the past-cap check below.
-        Assert.Equal(24, booked);
+        // Pinned to the EXACT count, not merely >= 1: under F the loop books 26 working days
+        // (2025-03-13 through 2025-04-22, past Easter), stopping on the count cap long before the
+        // 2025-09-01 ferieår-tail cap. A future regression that booked fewer days would fail HERE
+        // instead of silently skipping the past-cap check below.
+        Assert.Equal(26, booked);
 
         var (_, usedBefore) = await ReadBalanceAsync(employeeId, "VACATION", firstYear);
-        Assert.Equal(booked * 0.5m, usedBefore); // S150 REF:148: each booked day consumed 0.5 at full-time (3.7 / 7.4)
-
-        // S150 REF:148: a day can never count more than 1.0, so 24 days reach 24.0 at most and the 25-day quota
-        // cannot be passed by the halving alone. The year's quota is lowered to 20.0 here, so the revaluation's
-        // +12.0 (to 24.0) still lands past the cap: the ungated path this fact is about.
-        await SetBalanceTotalQuotaAsync(employeeId, "VACATION", firstYear, 20.0m);
+        Assert.Equal(13.0m, usedBefore); // S150 REF:148: 26 x 0.5 at full-time (3.7 / 7.4)
 
         var adminClient = AdminClient();
         var version = await ReadProfileVersionAsync(adminClient, employeeId);
@@ -304,14 +300,11 @@ public sealed class Adr032RevaluationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, putRsp.StatusCode);
 
         var (_, usedAfter) = await ReadBalanceAsync(employeeId, "VACATION", firstYear);
-        // Every booked day in this ferieår doubled (S150 REF:148: 0.5 → 1.0). used = 2 × usedBefore = 24.0.
+        // Every booked day in this ferieår doubled (S150 REF:148: 0.5 → 1.0). used = 2 × usedBefore = 26.0.
+        // RED: a clamp at the 25-day cap would leave 25.0 and fail the exact assertion.
         Assert.Equal(usedBefore * 2m, usedAfter);
-        Assert.Equal(24.0m, usedAfter);
-        // S139/TASK-13908 Step-5a cycle-2 (W2'): now that `booked` is pinned to EXACTLY 24 (not
-        // merely >= 1 or >= 13), this assertion runs UNCONDITIONALLY — the `if (booked >= 13)` guard
-        // that used to make it conditional is gone. S150 REF:148: 24.0 is past the lowered 20.0 quota.
-        var (quotaAfter, _) = await ReadBalanceAsync(employeeId, "VACATION", firstYear);
-        Assert.True(usedAfter > quotaAfter, $"Revaluation must be allowed past the year's quota ({quotaAfter}); used={usedAfter}.");
+        Assert.Equal(26.0m, usedAfter);
+        Assert.True(usedAfter > 25m, $"Revaluation must be allowed past the 25-day cap; used={usedAfter}.");
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -617,20 +610,6 @@ public sealed class Adr032RevaluationTests : IAsyncLifetime
         await using var reader = await cmd.ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync(), $"Expected an entitlement_balances row for {entitlementType}/{year}.");
         return (reader.GetDecimal(0), reader.GetDecimal(1));
-    }
-
-    private async Task SetBalanceTotalQuotaAsync(string employeeId, string entitlementType, int year, decimal totalQuota)
-    {
-        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
-        await conn.OpenAsync();
-        await using var cmd = new NpgsqlCommand(
-            "UPDATE entitlement_balances SET total_quota = @q WHERE employee_id = @e AND entitlement_type = @t AND entitlement_year = @y",
-            conn);
-        cmd.Parameters.AddWithValue("q", totalQuota);
-        cmd.Parameters.AddWithValue("e", employeeId);
-        cmd.Parameters.AddWithValue("t", entitlementType);
-        cmd.Parameters.AddWithValue("y", year);
-        Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
     }
 
     private async Task<long> ReadProfileVersionAsync(HttpClient adminClient, string employeeId)

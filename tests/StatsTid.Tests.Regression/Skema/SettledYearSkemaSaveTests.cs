@@ -303,6 +303,71 @@ public sealed class SettledYearSkemaSaveTests : QuotaUseTestBase
     }
 
     /// <summary>
+    /// R-5a-11 (i), kind N; mutation <c>15003-T/M-6</c> (the in-lock settled-year check removed). The validation stub
+    /// ALWAYS allows, so the advisory pre-check cannot refuse and only the in-lock gate can. 1.5 days left (frozen
+    /// <c>used</c> 23.5, no pending): a first save of 2.0 days (two 7.4 h vacations, Tuesday and Wednesday) is refused
+    /// 422 with the ordinary quota error, stating <c>requested</c> 2.0 (J) and <c>remaining</c> 25 - 23.5 = 1.5, and writes
+    /// nothing (no row on either date, no event, <c>used</c> 23.5, pending 0). Red conditions: with the in-lock check
+    /// removed the save is a 200 (pending 2.0). M-9 leaves this fact green: pending is 0 here, so frozen <c>used</c> alone
+    /// is the would-be use, 23.5 + 2.0 = 25.5 over 25 in the in-lock check either way.
+    /// </summary>
+    [Fact]
+    public async Task InLockGate_FirstSaveOfTwoDays_WithOneAndAHalfLeft_Refused_WritesNothing()
+    {
+        var emp = await SeedSettledAsync(23.5m);
+        var (client, host) = AlwaysAllowClientFor(emp, "HK");
+        using var _ = host;
+
+        var rsp = await PostSaveAsync(client, emp, Save(
+            absences: new[] { (Tue10Mar, "VACATION", 7.4m), (Wed11Mar, "VACATION", 7.4m) }, year: 2026, month: 3));
+
+        var raw = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.UnprocessableEntity, $"expected the quota 422, got {(int)rsp.StatusCode}: {raw}");
+        var body = JsonDocument.Parse(raw).RootElement;
+        Assert.Multiple(
+            () => Assert.Contains("quota", body.GetProperty("error").GetString()!, StringComparison.OrdinalIgnoreCase),
+            () => Assert.Equal(2.0m, body.GetProperty("requested").GetDecimal()),
+            () => Assert.Equal(1.5m, body.GetProperty("remaining").GetDecimal()));
+        var balance = await BalanceAsync(emp, Vac, Year);
+        var rows = await AbsencesAsync(emp);
+        var events = await RevaluedAsync(emp, Vac, Year);
+        Assert.Multiple(
+            () => Assert.Equal(23.5m, balance.Used),
+            () => Assert.Equal(0m, balance.Pending),
+            () => Assert.DoesNotContain(rows, r => r.Date == Tue10Mar || r.Date == Wed11Mar),
+            () => Assert.Empty(events));
+    }
+
+    /// <summary>
+    /// R-5a-11 (ii), kind N; mutation <c>15003-T/M-6</c>, and M-9 (pending ignored). On the always-allow host, 1.5 days left (frozen
+    /// 23.5): booking 1.0 on Tuesday is a 200 (pending 1.0); a further 1.0 on Wednesday is refused 422 by the in-lock gate alone
+    /// (would-be use before the save 23.5 + 1.0 = 24.5, + J 1.0 = 25.5 over 25): <c>requested</c> 1.0, <c>remaining</c> 25 - 24.5 =
+    /// 0.5, no row on Wednesday, pending still 1.0. Red conditions: the in-lock check removed (200); M-9 (24.5 - 1.0 pending
+    /// ignored: 23.5 + 1.0 = 24.5 fits).
+    /// </summary>
+    [Fact]
+    public async Task InLockGate_SecondBooking_BeyondRemaining_Refused_AfterOneIsBooked()
+    {
+        var emp = await SeedSettledAsync(23.5m);
+        var (client, host) = AlwaysAllowClientFor(emp, "HK");
+        using var _ = host;
+        await AssertStatusAsync(
+            await PostSaveAsync(client, emp, Save(absences: new[] { (Tue10Mar, "VACATION", 7.4m) }, year: 2026, month: 3)),
+            HttpStatusCode.OK, "setup: within N");
+
+        var rsp = await PostSaveAsync(client, emp, Save(absences: new[] { (Wed11Mar, "VACATION", 7.4m) }, year: 2026, month: 3));
+
+        var raw = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.UnprocessableEntity, $"expected the quota 422, got {(int)rsp.StatusCode}: {raw}");
+        var body = JsonDocument.Parse(raw).RootElement;
+        Assert.Multiple(
+            () => Assert.Equal(1.0m, body.GetProperty("requested").GetDecimal()),
+            () => Assert.Equal(0.5m, body.GetProperty("remaining").GetDecimal()));
+        Assert.DoesNotContain(await AbsencesAsync(emp), r => r.Date == Wed11Mar);
+        Assert.Equal(1.0m, (await BalanceAsync(emp, Vac, Year)).Pending);
+    }
+
+    /// <summary>
     /// R11, the pending column's round trip (kind N: the column and <c>SetPendingUsedDeltaAsync</c> are new in S150). A fresh
     /// balance row reads pending 0 (the column's default). With <c>used</c> 1.0 and one current VACATION row of 2.5 days in
     /// the year, setting pending writes Σ rows - used = 1.5, returns (used 1.0, before 0, after 1.5), leaves <c>used</c> at

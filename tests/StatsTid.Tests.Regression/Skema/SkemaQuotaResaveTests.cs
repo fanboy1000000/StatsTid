@@ -202,10 +202,12 @@ public sealed class SkemaQuotaResaveTests : IClassFixture<SkemaQuotaResaveTests.
     /// half day (1.85 h, 0.5) returns 200 and <c>used</c> falls from 26.0 to 25.5, still above the cap
     /// (C-Q2). A reduction must never be refused, whatever a profile change did to the balance.
     ///
-    /// <para><b>Fixture.</b> A full-timer books twelve full days (7.4 h) and two half days (3.7 h) on
-    /// weekdays after the pinned day: <c>used</c> 13.0. A REAL admin profile change halves the part-time
-    /// fraction (norm 7.4 to 3.7), so the revaluation re-records every day at the new norm (twelve times
-    /// 2.0 + two times 1.0): <c>used</c> 26.0 = cap + 1, asserted before the save under test. (The revaluation
+    /// <para><b>Fixture (S150 REF:148).</b> A use is the hours a day allowed ÷ the day's planned hours, so a
+    /// booking never counts more than 1.0 and halving the norm cannot lift a 7.4 h booking above 1.0. The
+    /// fixture therefore books twenty-six half days (3.7 h, 0.5 each) on weekdays after the pinned day (4 March
+    /// to 8 April 2025, no public holiday): <c>used</c> 13.0. A REAL admin profile change halves the part-time
+    /// fraction (norm 7.4 to 3.7), so the revaluation re-records every day at the new norm (26 times 1.0):
+    /// <c>used</c> 26.0 = cap + 1, asserted before the save under test. (The revaluation
     /// is the ungated path, <c>EntitlementBalanceRepository.cs:108-112</c>; it is driven end to end as in
     /// <c>Adr032RevaluationTests</c>.)</para>
     ///
@@ -219,21 +221,17 @@ public sealed class SkemaQuotaResaveTests : IClassFixture<SkemaQuotaResaveTests.
     public async Task UsedAboveCapAfterRevaluation_Reduction_Succeeds()
     {
         var emp = await SeedEmployeeAsync(profileFrom: F);
-        var days = WeekdaysFrom(F.AddDays(1), 14); // 4-21 March 2025, all weekdays, all after "today"
-        var fullDays = days.Take(12).ToArray();
-        var halfDays = days.Skip(12).ToArray();
+        var halfDays = WeekdaysFrom(F.AddDays(1), 26); // S150 REF:148: 4 March to 8 April 2025, all weekdays, all after "today"
 
-        await SaveManyOkAsync(emp,
-            fullDays.Select(d => (d, 7.4m)).Concat(halfDays.Select(d => (d, 3.7m))).ToArray(),
-            "twelve full days and two half days");
-        Assert.Equal(13.0m, await UsedAsync(emp)); // 12 x 1.0 + 2 x 0.5
+        await SaveManyOkAsync(emp, halfDays.Select(d => (d, 3.7m)).ToArray(), "twenty-six half days");
+        Assert.Equal(13.0m, await UsedAsync(emp)); // S150 REF:148: 26 x 0.5
 
         // The REAL D4 revaluation: full-time -> half-time, effective today.
         var admin = ClientWith(MintGlobalAdminToken());
         var version = await ReadProfileVersionAsync(admin, emp);
         var put = await PutProfileAsync(admin, emp, F, 0.500m, ifMatch: $"\"{version}\"");
         await AssertStatusAsync(put, HttpStatusCode.OK, "the profile change that triggers the revaluation");
-        Assert.Equal(26.0m, await UsedAsync(emp)); // 12 x 2.0 + 2 x 1.0 = cap + 1: above the cap, for real
+        Assert.Equal(26.0m, await UsedAsync(emp)); // S150 REF:148: 26 x 1.0 = cap + 1: above the cap, for real
 
         var target = halfDays[^1]; // a full day under the new norm (3.7 h, recorded 1.0)
         var rsp = await SaveAsync(emp, target, 1.85m);

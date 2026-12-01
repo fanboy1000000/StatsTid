@@ -1,6 +1,11 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using StatsTid.Auth;
+using StatsTid.SharedKernel.Security;
 
 namespace StatsTid.Tests.Regression.Skema;
 
@@ -85,19 +90,69 @@ public abstract class QuotaUseTestBase : SkemaCellClearTestBase
     /// before the day). Stored ARCHIVED so the one-ACTIVE-per-agreement index is untouched. Returns its id for
     /// <see cref="DeleteConfigAsync"/>.
     /// </summary>
-    protected async Task<Guid> InsertAcWeeklyNormFromAsync(decimal weeklyNorm, DateOnly from) =>
+    protected Task<Guid> InsertAcWeeklyNormFromAsync(decimal weeklyNorm, DateOnly from) =>
+        InsertWeeklyNormFromAsync("AC", weeklyNorm, from);
+
+    /// <summary><see cref="InsertAcWeeklyNormFromAsync"/> for any agreement code (OK26).</summary>
+    protected async Task<Guid> InsertWeeklyNormFromAsync(string agreementCode, decimal weeklyNorm, DateOnly from) =>
         (Guid)(await ScalarAsync(
             """
             INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, max_flex_balance,
                                            has_overtime, has_merarbejde, published_at, applies_from, created_by)
-            VALUES ('AC', 'OK26', 'ARCHIVED', @w, 150.0, FALSE, TRUE, NOW(), @from, 'S150-TEST')
+            VALUES (@a, 'OK26', 'ARCHIVED', @w, 150.0, FALSE, TRUE, NOW(), @from, 'S150-TEST')
             RETURNING config_id
-            """, ("w", weeklyNorm), ("from", from)))!;
+            """, ("a", agreementCode), ("w", weeklyNorm), ("from", from)))!;
 
     protected Task DeleteConfigAsync(Guid configId) =>
         ExecAsync("DELETE FROM agreement_configs WHERE config_id = @id", ("id", configId));
 
-    protected static JsonElement Trigger(JsonElement payload, string name) => payload.GetProperty(name);
+    /// <summary>
+    /// A host over the same database whose entitlement validation ALWAYS answers "allowed", so the advisory pre-check can
+    /// never refuse and only the in-lock gate can (S150 R-5a-11). The caller disposes the host.
+    /// </summary>
+    protected (HttpClient Client, IDisposable Host) AlwaysAllowClientFor(string emp, string agreement)
+    {
+        var host = Fx.Host.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.AddSingleton<IHttpClientFactory>(new AlwaysAllowRuleStubFactory())));
+        var client = host.CreateClient();
+        var token = new JwtTokenService(new JwtSettings
+        {
+            Issuer = "statstid",
+            Audience = "statstid",
+            SigningKey = DevFallbackSigningKey,
+            ExpirationMinutes = 60,
+        }).GenerateToken(
+            employeeId: emp, name: emp, role: StatsTidRoles.Employee, agreementCode: agreement, orgId: Org,
+            scopes: new[] { new RoleScope(StatsTidRoles.Employee, Org, "ORG_ONLY") });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return (client, host);
+    }
+}
+
+/// <summary>The rule-engine seam that allows every quota request: the advisory pre-check never refuses.</summary>
+internal sealed class AlwaysAllowRuleStubFactory : IHttpClientFactory
+{
+    public HttpClient CreateClient(string name) => new(new Handler(), disposeHandler: false)
+    {
+        BaseAddress = new Uri("http://rule-engine:8080"),
+    };
+
+    private sealed class Handler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            return Task.FromResult(path.EndsWith("/api/rules/validate-entitlement", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"allowed":true,"status":"OK","effectiveQuota":0,"remainingAfter":0,"message":null}""",
+                        System.Text.Encoding.UTF8, "application/json"),
+                }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
 }
 
 /// <summary>
