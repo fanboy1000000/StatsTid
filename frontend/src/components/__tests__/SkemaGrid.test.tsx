@@ -181,20 +181,23 @@ describe('SkemaGrid — Diff. fra normtid (R2/R1 pins)', () => {
     expect(dayCell(rowByLabel(container, 'Diff. fra normtid'), 2).textContent).toBe('')
   })
 
-  it('computes diff = (interval hours + absence hours) − served norm, green ≥ 0 / red < 0', () => {
+  it('computes diff = worked + the absence the day has room for − served norm, green ≥ 0 / red < 0', () => {
     const { container } = renderGrid({
       workIntervals: new Map([
-        ['2026-03-03', [{ start: '08:00', end: '14:00' }]], // Mar 3: 6 + 2 = 8 → +0,6
+        ['2026-03-03', [{ start: '08:00', end: '14:00' }]], // Mar 3: 6 worked + vacation 2 bounded to the room 1,4 → 0,0 (S150 P-3: screen = payroll)
         ['2026-03-04', [{ start: '08:00', end: '12:00' }]], // Mar 4: 4 − 7,4 = −3,4
+        ['2026-03-05', [{ start: '08:00', end: '16:00' }]], // Mar 5: 8 − 7,4 = +0,6
       ]),
       cellValues: new Map([['VACATION:2026-03-03', 2]]),
       dailyNorm: new Map([
         ['2026-03-03', 7.4],
         ['2026-03-04', 7.4],
+        ['2026-03-05', 7.4],
       ]),
     })
     const diffRow = rowByLabel(container, 'Diff. fra normtid')
-    const pos = dayCell(diffRow, 3).querySelector('span') as HTMLElement
+    expect(dayCell(diffRow, 3).textContent).toBe('0,0')
+    const pos = dayCell(diffRow, 5).querySelector('span') as HTMLElement
     expect(pos.textContent).toBe('+0,6')
     expect(pos.className).toContain('diffPos')
     const neg = dayCell(diffRow, 4).querySelector('span') as HTMLElement

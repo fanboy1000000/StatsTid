@@ -353,4 +353,54 @@ describe('computeDayDiffs / computeMonthDiffTotal — the R2 single computation 
     expect(diffs.get('2026-03-02')).toBe(0.6)
     expect(computeMonthDiffTotal(diffs)).toBe(0.6)
   })
+
+  // S150 / TASK-15005 (AC-0.10, kind N: red under M-14 / M-15) — the day's absences count for at most
+  // the day's room (planned - worked at 2 dp); a care or senior day takes the whole room; the whole-day
+  // test is the two-type constant, never the served flag.
+  describe('the bounded day total (P-3)', () => {
+    const one = (cells: [string, number][], over: Partial<Parameters<typeof computeDayDiffs>[0]> = {}) =>
+      computeDayDiffs({
+        ...base,
+        absenceKeys: new Set(['VACATION', 'CARE_DAY', 'SENIOR_DAY', 'SICK_DAY']),
+        cellValues: new Map(cells.map(([k, v]) => [`${k}:2026-03-02`, v])),
+        ...over,
+      }).get('2026-03-02')
+
+    it('an over-bound day: 7.4 stored against a 7.0 planned day shows 0, not +0.4', () => {
+      expect(one([['VACATION', 7.4]], { dailyNorm: new Map([['2026-03-02', 7.0]]) })).toBe(0)
+    })
+
+    it('an unsaved edit: 7.4 typed on an empty day shows 0,0 at once', () => {
+      expect(one([['VACATION', 7.4]])).toBe(0)
+    })
+
+    it('the room reads worked at 2 decimals: work 3.706 h and vacation 3.694 h on a 7.4 h day give room 3.69, not 3.694 (R-5a-33)', () => {
+      // 08:00-11:42:22 is 3.7061 h: worked rounds to 3.71 first (R: a regression pin, green before and after).
+      const diffs = computeDayDiffs({
+        ...base,
+        absenceKeys: new Set(['VACATION']),
+        cellValues: new Map([['VACATION:2026-03-02', 3.694]]),
+        workIntervals: new Map([['2026-03-02', [{ start: '08:00', end: '11:42:22' }]]]),
+      })
+      // worked = round2(3.7061) = 3.71, room = round2(7.4 - 3.71) = 3.69 < 3.694 -> credited 3.69; diff = 3.71 + 3.69 - 7.4 = 0
+      expect(diffs.get('2026-03-02')).toBe(0)
+    })
+
+    it('a care day takes the whole room: 7.4 stored after a raise to 8.0 h shows 0', () => {
+      expect(one([['CARE_DAY', 7.4]], { dailyNorm: new Map([['2026-03-02', 8.0]]) })).toBe(0)
+    })
+
+    it('a senior day crowded out by sick time takes what is left (0) and shows 0', () => {
+      expect(one([['SICK_DAY', 3.7], ['SENIOR_DAY', 7.4]], { dailyNorm: new Map([['2026-03-02', 3.7]]) })).toBe(0)
+    })
+
+    it('a flagged OTHER type keeps stored hours after a raise: the served flag does not widen the room (N-D, M-15)', () => {
+      // VACATION carries a served fullDayOnly flag in the basis, yet the screen takes the room only for CARE_DAY/SENIOR_DAY.
+      const basis = deriveSkemaRowBasis({ absenceTypes: [{ type: 'VACATION', label: 'Ferie', fullDayOnly: true }] })
+      expect(basis.rows.find((r) => r.key === 'VACATION')?.fullDayOnly).toBe(true)
+      expect(
+        one([['VACATION', 7.4]], { absenceKeys: basis.absenceKeys, dailyNorm: new Map([['2026-03-02', 8.0]]) }),
+      ).toBe(-0.6)
+    })
+  })
 })

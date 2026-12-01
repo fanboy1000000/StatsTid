@@ -1139,6 +1139,11 @@ export function deriveSkemaRowBasis(data: SkemaRowBasisInput): SkemaRowBasis {
   return { rows: [...projectRows, ...absenceRows], projectKeys, absenceKeys }
 }
 
+/** The two types that take a day's whole room, by code (owner ruling D-A) — never the served
+    per-type `fullDayOnly` flag: a type flagged only in configuration keeps stored-hours behaviour,
+    as in payroll. */
+const WHOLE_DAY_ABSENCE_TYPES = ['CARE_DAY', 'SENIOR_DAY'] as const
+
 /** Inputs for the R2 month diff arithmetic (W1 — the ONE computation). */
 export interface MonthDiffInputs {
   year: number
@@ -1159,7 +1164,7 @@ export interface MonthDiffInputs {
  * + absence hours) − served norm. A day is ABSENT from the result
  * (renders BLANK) when its norm is null/missing (R1) or when it carries NO
  * registration at all — no workTime, no absence, no allocation (the R2 pinned
- * pro-handoff change). Per-day values round to 2 decimals. The grid's Diff row,
+ * pro-handoff change). The absence hours count for at most the day's room (see the loop). Per-day values round to 2 decimals. The grid's Diff row,
  * the grid's trailing total AND the Flex card's "Denne måned"
  * (useBalanceSummary.computeMonthFlexDelta) all consume THIS computation —
  * there is no copy to drift.
@@ -1178,13 +1183,19 @@ export function computeDayDiffs(inputs: MonthDiffInputs): Map<string, number> {
       absence += inputs.cellValues.get(`${key}:${dateKey}`) ?? 0
     }
     absence = round2(absence)
+    // The day's absences count for at most the day's room (planned - worked, worked at 2 decimals,
+    // as the engine's allocation reads it); a care or senior day takes the whole room. The room
+    // needs no ordering, so typing stays live and the total equals payroll's (ADR-043 D2).
+    const room = Math.max(0, round2(norm - worked))
+    const wholeDay = WHOLE_DAY_ABSENCE_TYPES.some((t) => (inputs.cellValues.get(`${t}:${dateKey}`) ?? 0) > 0)
+    const credited = wholeDay ? room : Math.min(absence, room)
     let allocated = 0
     for (const key of inputs.projectKeys) {
       allocated += inputs.cellValues.get(`${key}:${dateKey}`) ?? 0
     }
     allocated = round2(allocated)
     if (worked === 0 && absence === 0 && allocated === 0) continue
-    diffs.set(dateKey, round2(worked + absence - norm))
+    diffs.set(dateKey, round2(worked + credited - norm))
   }
   return diffs
 }

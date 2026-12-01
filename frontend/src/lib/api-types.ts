@@ -5727,6 +5727,10 @@ export interface components {
             recalculatedSince: boolean | null;
             reversedSince: boolean | null;
             recalcBlockedBy: string | null;
+            /** Format: double */
+            storedUse: number | null;
+            /** Format: double */
+            wouldBeUse: number | null;
         };
         "StatsTid.Backend.Api.Contracts.BalanceEntitlementRow": {
             type: string;
