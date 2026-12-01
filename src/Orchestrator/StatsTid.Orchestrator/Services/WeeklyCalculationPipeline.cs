@@ -89,7 +89,9 @@ public sealed class WeeklyCalculationPipeline
         // The engine reads no configuration of its own (ADR-043 D12), so each evaluate and the flex call send
         // the compiled one the engine used for this profile before: its agreement and OK version, no position
         // (R-8). A pair with no compiled entry sends none; the engine refuses that call and it returns null,
-        // as the engine's failure did. evaluate-absence reads no configuration.
+        // as the engine's failure did. evaluate-absence is sent neither a config nor entries, so the engine answers
+        // it at each absence's stored hours, not bounded by its day (QUAL-284 bounds a request carrying both, as
+        // payroll's does).
         // shortcut(QUAL-262): the Orchestrator's weekly pipeline evaluates with the compiled agreement config, not the dated configured one, so a published, position or local value does not reach it (R-8); upgrade when the pipeline retires (stage 2, S1-4)
         var config = StatsTid.SharedKernel.Config.CentralAgreementConfigs.TryGetConfig(agreementCode, okVersion);
 

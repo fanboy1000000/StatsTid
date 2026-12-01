@@ -356,7 +356,9 @@ internal static class EmploymentWindowPcsFixture
             // per-plan lane sent and the entries it sent with them (context days included).
             IReadOnlyList<TimelinePiece>? Pieces = null,
             IReadOnlyList<TimelineEntry>? TimelineEntries = null,
-            decimal? TimelinePreviousFlexBalance = null);
+            decimal? TimelinePreviousFlexBalance = null,
+            // S150: the request body as sent, for a fact about which members payroll puts on a call.
+            string? Body = null);
 
         /// <summary>One piece of the timeline request: its inclusive range and part-time fraction.</summary>
         public sealed record TimelinePiece(DateOnly From, DateOnly To, decimal PartTimeFraction, string? Position = null, string? AgreementCode = null);
@@ -425,7 +427,8 @@ internal static class EmploymentWindowPcsFixture
                 TimelinePreviousFlexBalance: root.TryGetProperty("previousFlexBalance", out var pfb)
                     && pfb.ValueKind == JsonValueKind.Number
                     ? pfb.GetDecimal()
-                    : null);
+                    : null,
+                Body: body);
 
             lock (_calls) _calls.Add(call);
             return _responder(call);
@@ -450,7 +453,7 @@ internal static class EmploymentWindowPcsFixture
         /// refuses anything less as a failed call.
         /// </summary>
         public static HttpResponseMessage TimelineSuccess(
-            bool failedOvertimeRow = false, bool failedFlexBlock = false)
+            bool failedOvertimeRow = false, bool failedFlexBlock = false, object? clippedAbsences = null)
         {
             object Row(string ruleId, bool ok = true) => new
             {
@@ -475,6 +478,8 @@ internal static class EmploymentWindowPcsFixture
                     absenceNormCredits = 0m,
                     effectiveNorm = 0m,
                     excessForPayout = 0m,
+                    // S150: the engine's clip list, only when a fact gives one (the engine omits it when empty).
+                    clippedAbsences,
                 },
                 evaluationModel = "weekly-timeline-v4", // S150 r3.1 P-5: v3 -> v4, the stub stands for the live engine, whose marker moved
             });

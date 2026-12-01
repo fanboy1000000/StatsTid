@@ -311,16 +311,15 @@ public sealed class PeriodCalculationService
     // JsonIgnoreCondition.WhenWritingNull and OMITS the key — and JSONB preserves explicit-null vs
     // absent-key. So a null-snapshot live row and its rebuilt twin are NOT byte-identical, but BOTH
     // deserialize back to Snapshot == null, so the deserialized-equivalence contract holds. Making
-    // the two byte-identical would require adding WhenWritingNull HERE, but this is the SHARED
-    // options object for the rule-engine HTTP payloads (EmploymentProfile / TimeEntry / …) — that
-    // is a wire-format change out of QUAL-002's scope, deferred to its own task with its own tests.
-    // No consumer depends on segments_jsonb byte-identity; the D10 manifest⋈audit join keys on
-    // manifest_id.
+    // the two byte-identical would require adding WhenWritingNull HERE, which changes every write of
+    // these options (segments_jsonb, FrozenForm) — out of QUAL-002's scope, deferred to its own task
+    // with its own tests. These options write no rule-engine request (EngineRequestOptions, below);
+    // they read the engine's responses. No consumer depends on segments_jsonb byte-identity; the D10
+    // manifest⋈audit join keys on manifest_id.
     //
     // PARTIAL REVERSAL (S137 TASK-13702, 2026-09-02): the sentence above is now only half true.
     // The two-writer null-snapshot delta ("snapshot":null vs an absent key) REMAINS the deliberate
-    // QUAL-146 residual — this object is also the rule-engine HTTP wire format and is NOT changed
-    // here. But as of S137 the WINDOWLESS byte-shape of a segment IS pinned per writer by
+    // QUAL-146 residual and is NOT changed here. But as of S137 the WINDOWLESS byte-shape of a segment IS pinned per writer by
     // SegmentSerializationParityTests: PlannedSegment.EmploymentStatus serializes as an ABSENT key
     // for EMPLOYED (WhenWritingDefault), so a windowless employee's segments_jsonb is byte-identical
     // to pre-S137 output under THESE options. Adding a DefaultIgnoreCondition here would now also
@@ -332,8 +331,8 @@ public sealed class PeriodCalculationService
         Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: true) }
     };
 
-    // Wave-5 batch-C ruling 15: the options the Rule Engine REQUEST bodies of evaluate and evaluate-timeline are
-    // written with — the same camelCase naming as JsonOptions, without its string-enum converter, so an enum (the
+    // Wave-5 batch-C ruling 15: the options every Rule Engine REQUEST body (evaluate, evaluate-absence and
+    // evaluate-timeline) is written with — the same camelCase naming as JsonOptions, without its string-enum converter, so an enum (the
     // configuration's NormModel) goes on the wire as a number. The engine host configures no JSON options and binds
     // enums as numbers only; a converter there would flip its response enums, which the Backend's engine reads take
     // as numbers. Responses are still read through JsonOptions, which accepts both forms. JsonOptions itself stays as
@@ -1102,9 +1101,11 @@ public sealed class PeriodCalculationService
     /// S146 / TASK-14605 (R-3, R-14, R-16) — what <c>/calculate-and-export</c> hands
     /// <see cref="PayrollExportService.ExportAsync"/> about the month's flex balance
     /// (<see cref="PayrollExportContext.FlexLedger"/>): the record's identity (the employee and the calendar month
-    /// of the period start), the derived opening and provenance, the engine's clamped closing, and the under-lock
-    /// recheck bound to this service and the derived pair. <c>null</c> when the month holds no EMPLOYED day (no flex
-    /// is settled and no record is written, ADR-034 D3). Under <c>UNTRACKED</c> both balances are <c>null</c>.
+    /// of the period start), the derived opening and provenance, the engine's clamped closing, the result's clip list
+    /// (<see cref="PeriodCalculationResult.ClippedAbsences"/>, for <see cref="PayrollExportGenerated"/>), and the
+    /// under-lock recheck bound to this service and the derived pair. <c>null</c> when the month holds no EMPLOYED day
+    /// (no flex is settled and no record is written, ADR-034 D3). Under <c>UNTRACKED</c> both balances are <c>null</c>;
+    /// the clip list is carried still, because the month's <c>ABSENCE_CALC</c> lines are bounded either way.
     /// </summary>
     public FlexLedgerWrite? FlexLedgerWriteFor(PeriodCalculationOutcome outcome)
     {
@@ -1137,6 +1138,7 @@ public sealed class PeriodCalculationService
             Provenance = opening.Provenance,
             OpeningBalance = result.OpeningFlexBalance,
             ClosingBalance = result.ClosingFlexBalance,
+            ClippedAbsences = result.ClippedAbsences,
             RecheckUnderLock = (conn, tx, ct) => RecheckFlexOpeningUnderLockAsync(
                 conn, tx, employeeId, month, opening, FlexLedgerRoute.Export, ct),
         };
@@ -1743,6 +1745,10 @@ public sealed class PeriodCalculationService
             OpeningFlexBalance = resultOpening,
             ClosingFlexBalance = resultClosing,
             FlexProvenance = openingFlexProvenance,
+            // QUAL-284 (NR-1): the absence rows the engine counted below their stored hours, as the timeline's flex
+            // answer lists them; the per-segment ABSENCE_CALC lines pay the same allocation. Null when no row was
+            // clipped or no timeline call was made, so a clip-free result keeps its shape.
+            ClippedAbsences = timeline?.Flex.ClippedAbsences is { Count: > 0 } clipped ? clipped : null,
         };
 
         return new PeriodCalculationOutcome(okResult, auditState, plan.ManifestId)
@@ -4744,8 +4750,11 @@ public sealed class PeriodCalculationService
     /// absence (<c>/api/rules/evaluate-absence</c>), run in parallel. Since S145 / TASK-14511 the
     /// norm check, overtime / merarbejde and flex are NOT evaluated here: the per-plan lane evaluates
     /// them once for the whole plan, week by week, and there is no per-segment flex carry any more.
-    /// The two <c>evaluate</c> calls carry <paramref name="segmentConfig"/>, the configuration resolved for the
-    /// segment's run (ADR-043 D12); the absence route reads no configuration and gets none.
+    /// All three calls carry <paramref name="segmentConfig"/>, the configuration resolved for the segment's run
+    /// (ADR-043 D12). The absence call also carries <paramref name="segmentEntries"/>, so the engine gives each
+    /// absence no more than its day's planned hours minus the hours worked, and <c>ABSENCE_CALC</c> pays those
+    /// allocated hours: the same per-day allocation the per-plan lane's flex credit uses, on the same entries and
+    /// absences, so payroll pays what flex credits (QUAL-284; ADR-043 D2).
     /// </summary>
     private async Task<SegmentLaneResults> EvaluateSegmentAsync(
         HttpClient client,
@@ -4762,7 +4771,7 @@ public sealed class PeriodCalculationService
         var onCallTask = CallTimeRuleAsync(
             client, OnCallRuleId, segmentProfile, segmentConfig, segmentEntries, segmentStart, segmentEnd, ct);
         var absenceTask = CallAbsenceRuleAsync(
-            client, segmentProfile, segmentAbsences, segmentStart, segmentEnd, ct);
+            client, segmentProfile, segmentConfig, segmentEntries, segmentAbsences, segmentStart, segmentEnd, ct);
 
         await Task.WhenAll(supplementTask, onCallTask, absenceTask);
 
@@ -4999,9 +5008,21 @@ public sealed class PeriodCalculationService
         }
     }
 
+    /// <summary>
+    /// One per-segment <c>POST /api/rules/evaluate-absence</c>. The body is the engine's <c>EvaluateAbsenceRequest</c>:
+    /// the segment's profile, its absences, its dates, <c>config</c> (the configuration resolved for the segment's run,
+    /// ADR-043 D12) and <c>entries</c> (the segment's time entries). Both are always sent: with them each line carries
+    /// the hours the absence's day allocates it, and a row allocated 0 has no line (QUAL-284; the timeline's
+    /// <see cref="FlexEvaluationResponse.ClippedAbsences"/> names it). The engine refuses a request with only one of the
+    /// two, or with a config that is not the profile's own, with its fixed 400. Written with
+    /// <see cref="EngineRequestOptions"/>, so the configuration's enum goes as a number (ruling 15); the profile and the
+    /// absences carry no enum, so both option sets write them alike.
+    /// </summary>
     private async Task<CalculationResult?> CallAbsenceRuleAsync(
         HttpClient client,
         EmploymentProfile profile,
+        AgreementRuleConfig config,
+        IReadOnlyList<TimeEntry> entries,
         IReadOnlyList<AbsenceEntry> absences,
         DateOnly periodStart,
         DateOnly periodEnd,
@@ -5014,11 +5035,13 @@ public sealed class PeriodCalculationService
                 profile,
                 absences,
                 periodStart,
-                periodEnd
+                periodEnd,
+                config,
+                entries,
             };
 
             var response = await client.PostAsJsonAsync(
-                $"{_ruleEngineUrl}/api/rules/evaluate-absence", payload, JsonOptions, ct);
+                $"{_ruleEngineUrl}/api/rules/evaluate-absence", payload, EngineRequestOptions, ct);
 
             if (!response.IsSuccessStatusCode)
             {
