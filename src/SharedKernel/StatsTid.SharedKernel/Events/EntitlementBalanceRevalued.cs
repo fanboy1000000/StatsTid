@@ -1,11 +1,12 @@
 namespace StatsTid.SharedKernel.Events;
 
 /// <summary>
-/// S66 / ADR-032 D4. Emitted from the profile PUT transaction when a fullDayHours-affecting
-/// field (part_time_fraction or position) changes and future-dated absences are revalued.
-/// One event per (entitlementType, entitlementYear) group of affected absences.
+/// S66 / ADR-032 D4. Emitted by any writer that revalues bookings, named by <see cref="TriggerKind"/>
+/// (the profile PUT, a Skema save, a settlement reversal, ...). One event per
+/// (entitlementType, entitlementYear) group of affected absences.
 /// Stream: consolidated <c>employee-{employeeId}</c> (ADR-018 D6).
-/// Replay applies the replacement set + delta verbatim — deterministic, no recompute.
+/// The rebuild applies <see cref="Replacements"/> only and never replays the counted <c>used</c>
+/// (R25; <c>ProjectionBackfillService.cs:581-590</c>).
 /// </summary>
 public sealed class EntitlementBalanceRevalued : DomainEventBase
 {
@@ -33,8 +34,9 @@ public sealed class EntitlementBalanceRevalued : DomainEventBase
     public required Guid TriggeringProfileEventId { get; init; }
 
     /// <summary>
-    /// What caused the revaluation: <c>PROFILE_CHANGE</c>, <c>SKEMA_SAVE</c> or
-    /// <c>SETTLEMENT_REVERSAL</c> (the writer's, the vocabulary of the HR worklist's trigger kinds).
+    /// What caused the revaluation: the writer's kind, one of the HR worklist's trigger kinds
+    /// (<c>WorklistTriggerKinds</c>), <c>SKEMA_SAVE</c>, or <c>SETTLEMENT_REVERSAL</c>;
+    /// <c>PROFILE_CHANGE</c> on events stored before S150.
     /// Optional and NOT required: an event stored before this member existed has no key and reads
     /// <c>PROFILE_CHANGE</c>, the only writer then, through this default; a JSON null reads it too.
     /// </summary>
