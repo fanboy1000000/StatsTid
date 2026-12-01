@@ -99,9 +99,12 @@ public sealed class QuotaUseGroup
 /// Planned is the day's ADR-032 D3 full-day hours at 2 decimals (<see cref="ConsumptionCalculator.RoundBasisTwoDp"/>),
 /// the figure the Skema day bound reads, so the bound and the divisor agree (REF:132 item 7). Worked is rounded
 /// alike on both sides too: <see cref="DayAllocation"/> rounds it to 2 decimals half to even, and the day bound
-/// judges <c>AllocationBalance.Round(worked)</c> (S150 R-5a-24). So the bound's room is the allocation's room: a
-/// day the bound accepts has every paid row allocated its stored hours, and the Skema save's quota check before
-/// the lock reads the days the lock records.
+/// judges <c>AllocationBalance.Round(worked)</c> (S150 R-5a-24). So the bound's room is the allocation's room, and
+/// on a day the Skema save's guards accept every POSTED paid row is allocated its stored hours: an ordinary row
+/// because the day's paid hours fit the room; a posted whole-day row because the full-day guard makes it the
+/// day's planned hours (the dated flag or a D-A code; S150 R-5a-35). The save's quota check before the lock
+/// therefore reads the days the lock records. A KEPT whole-day row may be allocated more or less than it is
+/// stored at; its use stays 1.0, and kept rows are outside the judged change J (<see cref="JudgeChange"/>).
 ///
 /// <para><b>Who re-derives, and how they read (Block C; R14, R19, R24).</b> Every re-deriving transaction reads
 /// the configuration through the transactional entry on its own <c>(conn, tx)</c>

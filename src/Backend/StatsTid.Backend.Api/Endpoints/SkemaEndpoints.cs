@@ -147,6 +147,19 @@ public static class SkemaEndpoints
         => StatsTid.Backend.Api.Services.ConsumptionCalculator.RoundBasisTwoDp(fullDayHours);
 
     /// <summary>
+    /// S150 R-5a-35 (owner ruling D-A) — whether a row of <paramref name="absenceType"/> is a whole day: its dated
+    /// entitlement config's flag says so (<paramref name="datedFlag"/>, false when no config of its type covers the
+    /// date), OR its code is a whole-day code by D-A (<see cref="AbsenceClassification.FullDayOnlyTypes"/>: care and
+    /// senior days). D-A is a product rule, not a configuration default (the CHECK
+    /// <c>entitlement_configs_full_day_only_types</c>), so a care or senior day dated where no config covers it is
+    /// still a whole day, as pay (<c>DayAllocation</c>) and the quota count (<c>QuotaUseDeriver</c>) treat it. The
+    /// ONE predicate of the full-day guard before the transaction, the in-lock guard's indices and the month
+    /// catalogue, so the screen, the guard and the count agree on every date.
+    /// </summary>
+    private static bool IsWholeDay(string absenceType, bool datedFlag) =>
+        datedFlag || AbsenceClassification.FullDayOnlyTypes.Contains(absenceType);
+
+    /// <summary>
     /// S150 R-5a-8 (N-1 (a)) — what the quota gate judges for <paramref name="entitlementType"/> in this save:
     /// every posted row of the type (its days, <paramref name="postedDays"/>, index for index with
     /// <paramref name="posted"/>, against the current Skema row of its cell in <paramref name="currentCells"/>,
@@ -1340,9 +1353,11 @@ public static class SkemaEndpoints
 
                 // ── S73 / TASK-7301 — the R2 FULL-DAY-ONLY guard (pre-tx advisory mirror) ──
                 // Owner ruling D-A (2026-06-13): CARE_DAY + SENIOR_DAY are whole days. For an
-                // absence row whose entitlement type carries entitlement_configs.full_day_only
-                // (read DATED per ROW at the absence date via the SENIOR_DAY GetByTypeAtAsync
-                // anchor precedent — NOT the quota read's year-start anchor), the row's hours
+                // absence row that is a whole day (IsWholeDay: its entitlement type's dated
+                // entitlement_configs.full_day_only, read DATED per ROW at the absence date via the
+                // SENIOR_DAY GetByTypeAtAsync anchor precedent — NOT the quota read's year-start
+                // anchor — OR a whole-day code by D-A even where no config covers the date, S150
+                // R-5a-35), the row's hours
                 // must equal the day's ADR-032 consumption basis EXACTLY (2-dec via the shared
                 // RoundBasis site; the SAME ConsumptionCalculator path as the D3 cap above,
                 // the academic day included). Otherwise: typed 422
@@ -1380,7 +1395,8 @@ public static class SkemaEndpoints
                             isFullDayOnly = fdConfig?.FullDayOnly ?? false;
                             fullDayFlagCache[(fdEntitlementType, absence.Date)] = isFullDayOnly;
                         }
-                        if (!isFullDayOnly)
+                        // The dated flag, or a whole-day code by D-A (IsWholeDay; S150 R-5a-35).
+                        if (!IsWholeDay(absence.AbsenceType, isFullDayOnly))
                             continue;
 
                         if (!fullDayBasisCache.TryGetValue(absence.Date, out var basis))
@@ -1524,17 +1540,19 @@ public static class SkemaEndpoints
             // balance pass then reads both from the existing row, and creates none.
             var entitlementData = new Dictionary<string, (decimal RequestedDays, int EntitlementYear, decimal? GuardCap, decimal? SeedQuota, int ResetMonth)>(StringComparer.Ordinal);
 
-            // S73 / TASK-7301 Step-7a B1 — resolve which absence rows are FULL-DAY-ONLY by their dated
-            // entitlement config's flag (SPRINT-73 R2), the rows the in-lock full-day guard (B3) judges
-            // and ComputeAsync divides by the 2-dec rounded basis. Reads the dated entitlement config
-            // per (type, date), OK version resolved FROM the absence date (the H2 anchor) — the SAME
-            // predicate the full-day guard evaluates. The (conn, tx) overload reads under the in-lock tx
-            // so a config supersession that committed before the lock is visible to the guard; the
-            // pre-lock provisional call passes null,null (advisory only). Every basis is at 2 decimals
-            // half to even (S150 R-5a-7), so the rounded divisor equals the basis and the flag moves no
-            // advisory figure; a booking's recorded days are step 2c's derivation, where only CARE_DAY and
-            // SENIOR_DAY count 1.0 (AbsenceClassification.FullDayOnlyTypes, never the flag). A null dated
-            // config (or false flag) ⇒ NOT full-day-only.
+            // S73 / TASK-7301 Step-7a B1 — resolve which absence rows are FULL-DAY-ONLY, the rows the
+            // in-lock full-day guard (B3) judges and ComputeAsync divides by the 2-dec rounded basis: a
+            // row is when IsWholeDay says so, its dated entitlement config's flag (SPRINT-73 R2) OR a
+            // whole-day code by D-A (S150 R-5a-35) — the SAME predicate the pre-tx full-day guard
+            // evaluates. Reads the dated entitlement config per (type, date), OK version resolved FROM
+            // the absence date (the H2 anchor). The (conn, tx) overload reads under the in-lock tx so a
+            // config supersession that committed before the lock is visible to the guard; the pre-lock
+            // provisional call passes null,null (advisory only). Every basis is at 2 decimals half to
+            // even (S150 R-5a-7), so the rounded divisor equals the basis and moves no advisory figure.
+            // The guard makes a posted whole-day row exactly the day's planned hours, which is why it is
+            // allocated its stored hours in the lock and records 1.0 there (step 2c counts CARE_DAY and
+            // SENIOR_DAY 1.0 by code, AbsenceClassification.FullDayOnlyTypes) as the advisory 1.0 does.
+            // A row with no dated config (or a false flag) and an ordinary code ⇒ NOT full-day-only.
             async Task<IReadOnlySet<int>> ResolveFullDayOnlyIndicesAsync(
                 NpgsqlConnection? conn, NpgsqlTransaction? tx)
             {
@@ -1558,7 +1576,8 @@ public static class SkemaEndpoints
                         isFullDayOnly = cfg?.FullDayOnly ?? false;
                         flagCache[(entitlementType, absence.Date)] = isFullDayOnly;
                     }
-                    if (isFullDayOnly)
+                    // The dated flag, or a whole-day code by D-A (IsWholeDay; S150 R-5a-35).
+                    if (IsWholeDay(absence.AbsenceType, isFullDayOnly))
                         indices.Add(i);
                 }
                 return indices;
@@ -1626,10 +1645,15 @@ public static class SkemaEndpoints
                 // Each posted row's provisional days are hours ÷ that day's basis (ComputeAsync). They feed
                 // the judged change J (JudgeSave, S150 R-5a-8) that the rule-engine advisory validation is
                 // asked about as its requestedDays; J is not the Σ of the posted rows' days, since it counts
-                // only created or raised rows and give-backs. A posted row that fits its day (the day bound,
-                // judged on round(worked, 2) since S150 R-5a-24) records exactly these days in the lock, so
-                // the advisory J equals the in-lock J. The provisional values are computed OUTSIDE the lock
-                // (the rule-engine HTTP call must never sit inside the lock — ADR-032 D2). A stale
+                // only created or raised rows and give-backs. Every POSTED paid row of a day the guards
+                // accept is allocated its stored hours in the lock, so it records exactly these days and the
+                // advisory J equals the in-lock J: an ordinary row because the day's paid hours fit the
+                // room (the day bound, judged on round(worked, 2) since S150 R-5a-24); a whole-day row
+                // because the full-day guard makes it the day's planned hours (IsWholeDay, R-5a-35), so it
+                // records 1.0 both here and in the lock. A KEPT whole-day row may be allocated more or less
+                // than it is stored at; its use stays 1.0, and kept rows are outside J. The provisional
+                // values are computed OUTSIDE the lock (the rule-engine HTTP call must never sit inside the
+                // lock — ADR-032 D2). A stale
                 // provisional advisory result is benign: the in-lock guard re-derives the AUTHORITATIVE
                 // values and re-enforces (the :910-area TOCTOU comment, extended below for the D2 two-phase
                 // contract).
@@ -2086,9 +2110,12 @@ public static class SkemaEndpoints
             // nobody worked. So for EVERY date this save posts a cell on (a date of any posted entry,
             // absence or work-time day) the day as it will stand after the save must hold
             //     credit-class paid-absence hours <= max(0, planned - round(worked, 2)),
-            // the room DayAllocation hands the day's absences, so a day the bound accepts has every paid
-            // row allocated its stored hours and the quota check before the lock reads the days the
-            // lock records (S150 R-5a-24).
+            // the room DayAllocation hands the day's absences (S150 R-5a-24). So on a day the bound and
+            // the full-day guard accept, every POSTED paid row is allocated its stored hours and the quota
+            // check before the lock reads the days the lock records: an ordinary row because the paid
+            // hours fit the room; a posted whole-day row because the full-day guard makes it the day's
+            // planned hours (R-5a-35). A KEPT whole-day row may be allocated more or less than it is
+            // stored at; its use stays 1.0, and kept rows are outside the judged change J.
             // "As it will stand" = the day's stored current rows that the save neither replaces nor
             // clears, plus the posted rows. A posted absence replaces the current Skema row of its
             // (date, type), a posted entry that of its (date, task), a posted work-time day the stored
@@ -2176,8 +2203,10 @@ public static class SkemaEndpoints
                         continue; // no paid absence on the day: nothing to bound.
 
                     // Worked at the send gate's 2 decimals, half to even, exactly as DayAllocation rounds it
-                    // (S150 R-5a-24; RQ-c): the bound's room is the allocation's room, so every paid row of
-                    // a day the bound accepts is allocated its stored hours.
+                    // (S150 R-5a-24; RQ-c): the bound's room is the allocation's room, so every posted paid
+                    // row of a day it accepts is allocated its stored hours (a posted whole-day row because
+                    // the full-day guard makes it the planned day; a kept whole-day row may differ, its use
+                    // stays 1.0).
                     var workedHours = AllocationBalance.Round(WorkedHoursOnDay(date, storedEntries, storedWorkTime));
 
                     // shortcut(QUAL-BF-001): the paid-absence bound reads the § 7 nr. 2 per-day norm
@@ -3895,7 +3924,9 @@ public static class SkemaEndpoints
         // the GET, today on the row-preferences PUT) — a DISPLAY affordance like the S59
         // eligibility filter above; the POST save guard reads the flag per absence ROW date
         // and stays authoritative (the established display/gate anchor split). One dated read
-        // per distinct entitlement type.
+        // per distinct entitlement type. The served value is IsWholeDay's (S150 R-5a-35): the
+        // dated flag, or a whole-day code by D-A, so care and senior days are served whole-day
+        // on every date, as the save's guard judges them.
         //
         // S73 / TASK-7301 (H2) — the OK version is resolved FROM the anchor date
         // (OkVersionResolver.ResolveVersion(anchor)), matching the convention the month GET's
@@ -3928,8 +3959,10 @@ public static class SkemaEndpoints
                 }
             }
 
+            // The dated flag, or a whole-day code by D-A (IsWholeDay; S150 R-5a-35), as the save's guard
+            // judges the row on the same date.
             catalog.Add(new AbsenceCatalogEntry(
-                t, AbsenceTypeLabels.LabelFor(t), fullDayOnly));
+                t, AbsenceTypeLabels.LabelFor(t), IsWholeDay(t, fullDayOnly)));
         }
 
         return catalog;
