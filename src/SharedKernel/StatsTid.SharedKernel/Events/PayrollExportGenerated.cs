@@ -1,3 +1,5 @@
+using StatsTid.SharedKernel.Models;
+
 namespace StatsTid.SharedKernel.Events;
 
 /// <summary>
@@ -66,4 +68,13 @@ public sealed class PayrollExportGenerated : DomainEventBase
     /// correction's manifest is on its own <c>RetroactiveCorrectionRequested</c>. Optional and NOT required.
     /// </summary>
     public Guid? ManifestId { get; init; }
+
+    /// <summary>
+    /// The absence rows of the period that counted for less than their stored hours because their
+    /// day's room ran out (<see cref="ClippedAbsence"/>; QUAL-284, NR-1), so a past month's clips are
+    /// readable from the stream without replaying it. For unpaid leave <c>Credited</c> is the hours
+    /// taken off the norm, not paid credit. Optional and NOT required: null when no row was clipped
+    /// and on every earlier event, which keep deserializing to null.
+    /// </summary>
+    public IReadOnlyList<ClippedAbsence>? ClippedAbsences { get; init; }
 }

@@ -1882,6 +1882,8 @@ CREATE TABLE IF NOT EXISTS entitlement_balances (
     used                    DECIMAL     NOT NULL DEFAULT 0,
     planned                 DECIMAL     NOT NULL DEFAULT 0,
     carryover_in            DECIMAL     NOT NULL DEFAULT 0,
+    -- Settled year only: Σ current booking rows' stored days − frozen used; set, never incremented; 0 in an open year.
+    pending_used_delta      DECIMAL     NOT NULL DEFAULT 0,
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (employee_id, entitlement_type, entitlement_year)
 );

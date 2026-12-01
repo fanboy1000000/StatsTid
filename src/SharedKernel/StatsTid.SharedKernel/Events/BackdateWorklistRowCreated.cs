@@ -48,7 +48,7 @@ public sealed class BackdateWorklistRowCreated : DomainEventBase
     public string? EntitlementType { get; init; }
     public int? EntitlementYear { get; init; }
 
-    /// <summary><c>PROFILE_CHANGE</c> | <c>AGREEMENT_CODE_CHANGE</c> | <c>EMPLOYMENT_CATEGORY_CHANGE</c> | <c>PRIOR_MONTH_REOPENED</c> (S145) | <c>ORGANISATION_TRANSFER</c> (S148) | <c>EMPLOYMENT_WINDOW_CHANGE</c> (S148) | <c>CONFIG_PUBLISHED</c> (S148).</summary>
+    /// <summary><c>PROFILE_CHANGE</c> | <c>AGREEMENT_CODE_CHANGE</c> | <c>EMPLOYMENT_CATEGORY_CHANGE</c> | <c>PRIOR_MONTH_REOPENED</c> (S145) | <c>ORGANISATION_TRANSFER</c> (S148) | <c>EMPLOYMENT_WINDOW_CHANGE</c> (S148) | <c>CONFIG_PUBLISHED</c> (S148) | <c>SKEMA_SAVE</c> (a Skema save into a settled holiday year).</summary>
     public required string TriggerKind { get; init; }
     /// <summary>The event that caused this trigger: the correction event for the three correction kinds (the causal
     /// link into dated history), the <c>PeriodReopened</c> event for <c>PRIOR_MONTH_REOPENED</c>, the
