@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace StatsTid.SharedKernel.Models;
 
 /// <summary>
@@ -21,4 +23,13 @@ public sealed class FlexEvaluationResponse
     public required decimal AbsenceNormCredits { get; init; }
     public required decimal EffectiveNorm { get; init; }
     public required decimal ExcessForPayout { get; init; }
+
+    /// <summary>
+    /// Every absence row of the period's evaluated days that counted for less than its stored hours,
+    /// because its day's room ran out (<see cref="Calendar.DayAllocation"/>; QUAL-284): by date, then
+    /// code. A row that counted for 0 has no <c>ABSENCE_CALC</c> pay line, and is named here. Null, and
+    /// so absent from the JSON, when no row was clipped: a response without clips keeps its old shape.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ClippedAbsence>? ClippedAbsences { get; init; }
 }

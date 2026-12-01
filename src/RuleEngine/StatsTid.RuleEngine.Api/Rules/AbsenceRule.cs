@@ -26,10 +26,21 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// spelling Skema stores (<c>CHILD_SICK_DAY</c>, <c>_2</c>, <c>_3</c>; before, the list used an
 /// old numbered spelling that nothing stored), and a paid sick day (<c>SICK_DAY</c>) is
 /// credited for every agreement (Statens arbejdstidsaftale § 7 nr. 2; for AC-agreement staff a
-/// labelled default by analogy, owner ruling D-8b = (a)). The amount is unchanged: the stored
-/// hours (<see cref="EffectiveHours"/>), which the Skema save caps at the day's norm. The
-/// evaluation-model marker moved to <c>weekly-timeline-v2</c> with this change
-/// (<see cref="WeeklyTimelineCore.EvaluationModel"/>).
+/// labelled default by analogy, owner ruling D-8b = (a)). The evaluation-model marker moved to
+/// <c>weekly-timeline-v2</c> with this change (<see cref="WeeklyTimelineCore.EvaluationModel"/>).
+/// </para>
+///
+/// <para>
+/// <b>How much an absence counts for (QUAL-284; ADR-043 D2).</b> A day's absences share the day's
+/// planned hours minus the hours worked, in <see cref="DayAllocation"/>'s order, starting from each
+/// row's stored hours (<see cref="EffectiveHours"/>). The Skema save already holds a day to that
+/// bound, but only as the day stood when it was saved; a norm lowered back in time leaves a stored
+/// row larger than its day, and the engine then counts only what fits. <see cref="AllocateByDay"/>
+/// does the per-day split, once, for both readers: the weekly core's flex credit and this rule's
+/// pay lines (the configured <see cref="Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly, AgreementRuleConfig, IReadOnlyList{TimeEntry})"/>),
+/// so payroll pays what flex credits. The four-argument <see cref="Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly)"/>
+/// has no planned or worked hours and still pays stored hours; in production only the
+/// Orchestrator's weekly pipeline reaches it (QUAL-262).
 /// </para>
 /// </summary>
 public static class AbsenceRule
@@ -51,47 +62,125 @@ public static class AbsenceRule
         .Select(kv => kv.Key)
         .ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>
+    /// <c>ABSENCE_CALC</c> without the day's planned and worked hours: one line per absence in the
+    /// period at its stored hours (<see cref="EffectiveHours"/>), unbounded. Only the Orchestrator's
+    /// weekly pipeline reaches it, through a request that carries no config and no entries (QUAL-262);
+    /// payroll sends both and gets the configured overload.
+    /// </summary>
     public static CalculationResult Evaluate(
         EmploymentProfile profile,
         IReadOnlyList<AbsenceEntry> absences,
         DateOnly periodStart,
         DateOnly periodEnd)
     {
-        var lineItems = new List<CalculationLineItem>();
-
-        var periodAbsences = absences
-            .Where(a => a.Date >= periodStart && a.Date <= periodEnd)
+        var lineItems = InPeriod(absences, periodStart, periodEnd)
+            .Select(absence => Line(absence, EffectiveHours(absence, profile.PartTimeFraction)))
             .ToList();
 
-        foreach (var absence in periodAbsences)
-        {
-            var hours = EffectiveHours(absence, profile.PartTimeFraction);
+        return Result(profile, lineItems);
+    }
 
-            lineItems.Add(new CalculationLineItem
-            {
-                // The line's time type IS the stored absence code, which the payroll wage-type
-                // mapping keys on (S147 / TASK-14708: one vocabulary). The pre-S147 code switch
-                // mapped every code to itself except the never-stored old numbered child's-sick
-                // spelling, so for every code Skema stores the line is byte-identical.
-                TimeType = absence.AbsenceType,
-                Hours = hours,
-                Rate = 1.0m,
-                Date = absence.Date
-            });
+    /// <summary>
+    /// <c>ABSENCE_CALC</c> on the segment's <paramref name="config"/> and time
+    /// <paramref name="entries"/>: each absence in the period is paid the hours its day allocates it
+    /// (<see cref="AllocateByDay"/>; QUAL-284), the same hours the weekly core credits toward flex.
+    /// A day's planned hours are <c>DayNorm.ForDay(day, config.WeeklyNormHours, fraction)</c> and its
+    /// worked hours the sum of its entries. A row allocated 0 gets no line: a 0-hour line is noise at
+    /// the payroll boundary, and the row is named instead in the timeline's
+    /// <see cref="FlexEvaluationResponse.ClippedAbsences"/>, which the same allocation produces. Lines
+    /// keep the absences' order.
+    /// </summary>
+    public static CalculationResult Evaluate(
+        EmploymentProfile profile,
+        IReadOnlyList<AbsenceEntry> absences,
+        DateOnly periodStart,
+        DateOnly periodEnd,
+        AgreementRuleConfig config,
+        IReadOnlyList<TimeEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(entries);
+
+        var workedByDay = entries
+            .GroupBy(entry => entry.Date)
+            .ToDictionary(day => day.Key, day => day.Sum(entry => entry.Hours));
+
+        var lineItems = AllocateByDay(
+                InPeriod(absences, periodStart, periodEnd),
+                day => new DayInputs(
+                    DayNorm.ForDay(day, config.WeeklyNormHours, profile.PartTimeFraction),
+                    workedByDay.GetValueOrDefault(day),
+                    profile.PartTimeFraction))
+            .Where(row => row.Allocated > 0m)
+            .Select(row => Line(row.Absence, row.Allocated))
+            .ToList();
+
+        return Result(profile, lineItems);
+    }
+
+    /// <summary>What <see cref="AllocateByDay"/> needs to know about one day.</summary>
+    internal readonly record struct DayInputs(decimal Planned, decimal Worked, decimal PartTimeFraction);
+
+    /// <summary>An absence with the hours it is stored at and the hours its day allocates it.</summary>
+    internal readonly record struct AllocatedAbsence(AbsenceEntry Absence, decimal Stored, decimal Allocated);
+
+    /// <summary>
+    /// Pure (QUAL-284): every absence's share of its day, one <see cref="DayAllocation.Allocate"/> per
+    /// date, returned in the order given. A row's stored hours are <see cref="EffectiveHours"/> at
+    /// that day's fraction; a date's absences reach the allocation in the order given, which is its
+    /// tie-break within a code. No customary-day credit reaches the engine yet (ADR-043 D9), so the
+    /// custom's hours are 0.
+    /// </summary>
+    internal static IReadOnlyList<AllocatedAbsence> AllocateByDay(
+        IReadOnlyList<AbsenceEntry> absences,
+        Func<DateOnly, DayInputs> dayInputs)
+    {
+        var allocated = new AllocatedAbsence[absences.Count];
+        foreach (var day in absences.Select((absence, index) => (absence, index)).GroupBy(x => x.absence.Date))
+        {
+            var inputs = dayInputs(day.Key);
+            var members = day.ToList();
+            var rows = members
+                .Select(m => new DayAllocationRow(m.absence.AbsenceType, EffectiveHours(m.absence, inputs.PartTimeFraction)))
+                .ToList();
+
+            var allocation = DayAllocation.Allocate(inputs.Planned, inputs.Worked, 0m, rows);
+            for (var k = 0; k < members.Count; k++)
+                allocated[members[k].index] = new AllocatedAbsence(members[k].absence, rows[k].Stored, allocation.Allocated[k]);
         }
 
-        return new CalculationResult
+        return allocated;
+    }
+
+    private static List<AbsenceEntry> InPeriod(IReadOnlyList<AbsenceEntry> absences, DateOnly periodStart, DateOnly periodEnd) =>
+        absences.Where(a => a.Date >= periodStart && a.Date <= periodEnd).ToList();
+
+    private static CalculationLineItem Line(AbsenceEntry absence, decimal hours) =>
+        new()
+        {
+            // The line's time type IS the stored absence code, which the payroll wage-type mapping
+            // keys on (one vocabulary, QUAL-231).
+            TimeType = absence.AbsenceType,
+            Hours = hours,
+            Rate = 1.0m,
+            Date = absence.Date
+        };
+
+    private static CalculationResult Result(EmploymentProfile profile, List<CalculationLineItem> lineItems) =>
+        new()
         {
             RuleId = RuleId,
             EmployeeId = profile.EmployeeId,
             Success = true,
             LineItems = lineItems
         };
-    }
 
     /// <summary>
-    /// Returns the total norm credit hours from absences in the period.
-    /// Used by FlexBalanceRule to adjust norm fulfillment.
+    /// The stored hours of the period's credit-class absences, summed with no day bound. Not the flex
+    /// credit, which the weekly core takes from each day's <see cref="AllocateByDay"/>; no production
+    /// caller.
     /// </summary>
     public static decimal GetNormCreditHours(
         EmploymentProfile profile,
@@ -106,7 +195,9 @@ public static class AbsenceRule
     }
 
     /// <summary>
-    /// Returns norm reduction from unpaid leave in the period.
+    /// The stored hours of the period's unpaid leave, summed with no day bound. Not the flex
+    /// reduction, which the weekly core takes from each day's <see cref="AllocateByDay"/>; no
+    /// production caller.
     /// </summary>
     public static decimal GetNormReductionHours(
         EmploymentProfile profile,

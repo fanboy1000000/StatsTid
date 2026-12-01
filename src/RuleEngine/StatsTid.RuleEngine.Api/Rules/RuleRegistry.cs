@@ -366,15 +366,33 @@ public sealed class RuleRegistry
             normRuleId);
 
     /// <summary>
-    /// Evaluates absence rules.
+    /// <c>ABSENCE_CALC</c>. With the segment's <paramref name="config"/> (checked to be the profile's
+    /// own, <see cref="ProfileConfig"/>) and its time <paramref name="entries"/>, each line carries the
+    /// hours the absence's day allocates it, and a row allocated 0 has no line (QUAL-284;
+    /// <see cref="AbsenceRule.Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly, AgreementRuleConfig, IReadOnlyList{TimeEntry})"/>).
+    /// Payroll always sends both. With neither, the stored hours, one line per row, as before the
+    /// allocation: only the Orchestrator's weekly pipeline sends such a request, until it retires
+    /// (QUAL-262). One without the other is refused: a config without entries would bound a worked
+    /// day as if empty, and entries without a config cannot be bounded at all.
     /// </summary>
+    /// <exception cref="AgreementConfigRefusedException">Only one of the two is sent, or the config
+    /// is not the profile's own.</exception>
     public CalculationResult EvaluateAbsenceRule(
         EmploymentProfile profile,
         IReadOnlyList<AbsenceEntry> absences,
         DateOnly periodStart,
-        DateOnly periodEnd)
+        DateOnly periodEnd,
+        AgreementRuleConfig? config,
+        IReadOnlyList<TimeEntry>? entries)
     {
-        return AbsenceRule.Evaluate(profile, absences, periodStart, periodEnd);
+        if (config is null && entries is null)
+            return AbsenceRule.Evaluate(profile, absences, periodStart, periodEnd);
+
+        var checkedConfig = ProfileConfig(profile, config);
+        if (entries is null)
+            throw new AgreementConfigRefusedException("The time entries are required with an agreement configuration.");
+
+        return AbsenceRule.Evaluate(profile, absences, periodStart, periodEnd, checkedConfig, entries);
     }
 
     /// <summary>
@@ -394,12 +412,13 @@ public sealed class RuleRegistry
 
     /// <summary>
     /// As <see cref="EvaluateFlexBalance"/>, plus the core's <c>FLEX_PAYOUT</c> line (dated on the
-    /// settlement day, null when nothing exceeds the cap). An invalid period yields an
-    /// unsuccessful result and no payout. The config is checked first (<see cref="ProfileConfig"/>),
-    /// so a refused config is the route's 400 with its fixed sentence, never that unsuccessful result.
+    /// settlement day, null when nothing exceeds the cap) and the absence rows flex counted below
+    /// their stored hours (QUAL-284). An invalid period yields an unsuccessful result, no payout and
+    /// no clipped rows. The config is checked first (<see cref="ProfileConfig"/>), so a refused config
+    /// is the route's 400 with its fixed sentence, never that unsuccessful result.
     /// </summary>
     /// <exception cref="AgreementConfigRefusedException">The config is missing or not the profile's own.</exception>
-    public (FlexBalanceResult Flex, CalculationLineItem? Payout) EvaluateFlexBalanceWithPayout(
+    public (FlexBalanceResult Flex, CalculationLineItem? Payout, IReadOnlyList<ClippedAbsence> Clipped) EvaluateFlexBalanceWithPayout(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
         IReadOnlyList<AbsenceEntry> absences,
@@ -413,7 +432,7 @@ public sealed class RuleRegistry
         {
             var core = WeeklyTimelineCore.Evaluate(LegacyTimeline(
                 profile, entries, absences, periodStart, periodEnd, checkedConfig, previousBalance, null, NormCheckRule.RuleId));
-            return (core.Flex, core.FlexPayout);
+            return (core.Flex, core.FlexPayout, core.ClippedAbsences);
         }
         catch (TimelineInputException)
         {
@@ -428,7 +447,7 @@ public sealed class RuleRegistry
                 NormHours = 0m,
                 ExcessForPayout = 0m,
                 Success = false
-            }, null);
+            }, null, []);
         }
     }
 
@@ -527,7 +546,9 @@ public sealed class RuleRegistry
     // -----------------------------------------------------------------------------
     // The agreement configuration a request hands the engine (ADR-043 D12, R-8, A-10). The
     // engine reads no configuration of its own, so a request without one is refused rather than
-    // answered from compiled values, and a config that is not the request's own (another
+    // answered from compiled values (the one exception: an evaluate-absence request with neither
+    // a config nor entries is answered at stored hours, which reads no configuration;
+    // EvaluateAbsenceRule), and a config that is not the request's own (another
     // agreement code or OK version, compared ordinally) is refused rather than obeyed. The
     // position is not checked: a config names none. Every refusal is one fixed, value-free
     // sentence (SEC-039) that the route answers as 400 { success: false, error }.
@@ -535,9 +556,9 @@ public sealed class RuleRegistry
 
     /// <summary>
     /// The config of a profile-shaped request (<c>evaluate</c>, <c>evaluate-flex</c>,
-    /// <c>check-overtime-governance</c>), checked: present, then naming the profile's agreement
-    /// code and OK version. Only the profile is compared, never dates: these routes' callers send
-    /// the profile's own OK version.
+    /// <c>evaluate-absence</c>, <c>check-overtime-governance</c>), checked: present, then naming
+    /// the profile's agreement code and OK version. Only the profile is compared, never dates:
+    /// these routes' callers send the profile's own OK version.
     /// </summary>
     /// <exception cref="AgreementConfigRefusedException">The config is missing or not the profile's own.</exception>
     public static AgreementRuleConfig ProfileConfig(EmploymentProfile profile, AgreementRuleConfig? config)
@@ -641,8 +662,9 @@ public sealed record TimelineEvaluation(
     string EvaluationModel);
 
 /// <summary>
-/// A request refused for the agreement configuration it hands the engine: missing, malformed, or
-/// not the profile's or run's own (ADR-043 D12, R-8, A-10). Its message is one fixed, value-free
+/// A request refused for the agreement configuration it hands the engine: missing, malformed, not
+/// the profile's or run's own (ADR-043 D12, R-8, A-10), or, on <c>evaluate-absence</c>, sent without
+/// the time entries it bounds the absences by (QUAL-284). Its message is one fixed, value-free
 /// sentence (SEC-039), which the route answers as <c>400 { success: false, error }</c>. The
 /// timeline's refusals are <see cref="TimelineInputException"/>s, which its route answers the same way.
 /// </summary>

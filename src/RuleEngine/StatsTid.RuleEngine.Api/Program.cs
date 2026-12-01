@@ -29,7 +29,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "rule
 
 app.MapPost("/api/rules/evaluate", (EvaluateRequest request, RuleRegistry registry) =>
 {
-    // The five routes that read an agreement configuration take it from the request (ADR-043
+    // The six routes that read an agreement configuration take it from the request (ADR-043
     // D12, R-8) and answer a refused one 400 { success: false, error } with a fixed, value-free
     // sentence (SEC-039; RuleRegistry.ProfileConfig, ComplianceConfigForDay, EvaluateTimeline).
     CalculationResult result;
@@ -53,11 +53,23 @@ app.MapPost("/api/rules/evaluate", (EvaluateRequest request, RuleRegistry regist
 
 app.MapPost("/api/rules/evaluate-absence", (EvaluateAbsenceRequest request, RuleRegistry registry) =>
 {
-    var result = registry.EvaluateAbsenceRule(
-        request.Profile,
-        request.Absences,
-        request.PeriodStart,
-        request.PeriodEnd);
+    // With the segment's config and entries, each line carries the hours its day allocates the
+    // absence (QUAL-284); with neither, stored hours; with one of the two, a fixed 400.
+    CalculationResult result;
+    try
+    {
+        result = registry.EvaluateAbsenceRule(
+            request.Profile,
+            request.Absences,
+            request.PeriodStart,
+            request.PeriodEnd,
+            request.Config,
+            request.Entries);
+    }
+    catch (AgreementConfigRefusedException ex)
+    {
+        return Results.BadRequest(new { success = false, error = ex.Message });
+    }
 
     return result.Success ? Results.Ok(result) : Results.BadRequest(result);
 }).RequireAuthorization("Authenticated");
@@ -68,9 +80,10 @@ app.MapPost("/api/rules/evaluate-flex", (EvaluateFlexRequest request, RuleRegist
     // the settlement day (for a legacy call, the period's last day — as before).
     FlexBalanceResult result;
     CalculationLineItem? payoutItem;
+    IReadOnlyList<ClippedAbsence> clipped;
     try
     {
-        (result, payoutItem) = registry.EvaluateFlexBalanceWithPayout(
+        (result, payoutItem, clipped) = registry.EvaluateFlexBalanceWithPayout(
             request.Profile,
             request.Entries,
             request.Absences,
@@ -86,10 +99,10 @@ app.MapPost("/api/rules/evaluate-flex", (EvaluateFlexRequest request, RuleRegist
 
     if (!result.Success)
     {
-        return Results.BadRequest(ToFlexResponse(result, null, "Flex balance evaluation failed"));
+        return Results.BadRequest(ToFlexResponse(result, null, [], "Flex balance evaluation failed"));
     }
 
-    return Results.Ok(ToFlexResponse(result, payoutItem, null));
+    return Results.Ok(ToFlexResponse(result, payoutItem, clipped, null));
 }).RequireAuthorization("Authenticated");
 
 // S145 / TASK-14505 — the week-by-week evaluation payroll calls once per plan: overtime /
@@ -131,7 +144,7 @@ app.MapPost("/api/rules/evaluate-timeline", (EvaluateTimelineRequest request, Ru
                 LineItems = flexLineItems
             },
         ],
-        Flex = ToFlexResponse(core.Flex, core.FlexPayout, null),
+        Flex = ToFlexResponse(core.Flex, core.FlexPayout, core.ClippedAbsences, null),
         EvaluationModel = evaluation.EvaluationModel
     });
 }).RequireAuthorization("Authenticated");
@@ -197,7 +210,11 @@ app.MapPost("/api/rules/check-overtime-governance", (CheckOvertimeGovernanceRequ
 
 app.Run();
 
-static FlexEvaluationResponse ToFlexResponse(FlexBalanceResult result, CalculationLineItem? payoutItem, string? errorMessage) =>
+static FlexEvaluationResponse ToFlexResponse(
+    FlexBalanceResult result,
+    CalculationLineItem? payoutItem,
+    IReadOnlyList<ClippedAbsence> clipped,
+    string? errorMessage) =>
     new()
     {
         RuleId = FlexBalanceRule.RuleId,
@@ -213,7 +230,9 @@ static FlexEvaluationResponse ToFlexResponse(FlexBalanceResult result, Calculati
         WorkedHours = result.WorkedHours,
         AbsenceNormCredits = result.AbsenceNormCredits,
         EffectiveNorm = result.NormHours,
-        ExcessForPayout = result.ExcessForPayout
+        ExcessForPayout = result.ExcessForPayout,
+        // Null when nothing was clipped, so the member is left out of the JSON (QUAL-284).
+        ClippedAbsences = clipped.Count > 0 ? clipped.ToList() : null
     };
 
 // Program is internal by design: in the test projects, `Program` means Backend.Api's public Program
