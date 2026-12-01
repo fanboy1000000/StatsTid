@@ -358,12 +358,20 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
     /// on every date (R-5a-35, R-5a-37), so the partial day is refused whichever OK version's config the guard reads: it
     /// proves the typed 422 and <c>requiredHours</c> 7.4 across the OK24/OK26 gap, not the guard's OK-version read. That
     /// read is judged by <see cref="FullDay_CrossOkVersion_VacationFlagOnOk24Only_GuardReadsTheAbsenceDatedConfig"/>, whose
-    /// type is whole-day by the dated flag alone.</summary>
+    /// type is whole-day by the dated flag alone.
+    ///
+    /// <para><b>Kind: R</b> (a regression pin: the typed 422 and <c>requiredHours</c> 7.4 for a part-day CARE_DAY were refused
+    /// before S150 and still are; it names nothing this sprint creates). <b>Red conditions:</b> the full-day guard no longer
+    /// refuses a part-day CARE_DAY on this date: the save answers 200, or another error replaces <c>absence_full_day_only</c>,
+    /// or <c>requiredHours</c> is not 7.4 (37 / 5). Neither <c>15003-T/L-6</c> (the code clause removed, the dated flag kept)
+    /// nor <c>15006/L-1</c> (the live OK version read) turns it red: AC's OK24 CARE_DAY row, which stays open, carries
+    /// <c>full_day_only</c> TRUE by the CHECK <c>entitlement_configs_full_day_only_types</c>, so the day is whole by the flag
+    /// as well as by the code. Only a mutation removing BOTH the code clause and the flag read would redden it.</para></summary>
     [Fact]
     public async Task FullDay_CareDayPartDay_OnAnOk24DateOfAnOk26Employee_Refused422_RequiredHours74()
     {
-        // Close AC's OK26 CARE_DAY entitlement config so the live (OK26) read finds nothing;
-        // the OK24 row (full_day_only TRUE) remains — the absence-dated read must find it.
+        // AC's OK26 CARE_DAY entitlement config is closed, so a read at the live (OK26) version finds nothing;
+        // the OK24 row (full_day_only TRUE) remains. The day is refused by the code either way.
         await CloseCareDayConfigAsync(agreementCode: "AC", okVersion: "OK26");
 
         // OK26-live, full-time employee on AC, covering March 2026.
@@ -382,7 +390,7 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// R-5a-46, the guard's OK-version discriminator (kind N; mutation <c>15006/L-1</c>). VACATION is whole-day by its config
+    /// R-5a-46, the guard's OK-version discriminator (kind R, an existing guard behaviour kept; it names nothing this sprint creates; mutation <c>15006/L-1</c>). VACATION is whole-day by its config
     /// flag alone, never by code (the CHECK <c>entitlement_configs_full_day_only_types</c> allows the flag on it). The fixture
     /// sets <c>full_day_only</c> TRUE on AC's OK24 VACATION row ONLY; the OK26 row keeps FALSE. An OK26-live employee posts a
     /// part-day VACATION of 3.7 h on Monday 9 March 2026, a date <c>OkVersionResolver</c> puts in OK24 (the OK26 era starts
@@ -732,7 +740,7 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
     /// <summary>H2 fixture: closes the seeded CARE_DAY entitlement config for the given
     /// agreement + OK version (stamps effective_to to a sentinel before any real date) so both
     /// the live (GetCurrentOpenAsync) and dated (GetByTypeAtAsync) reads at that OK version
-    /// return null. The OTHER OK version's CARE_DAY row is untouched and stays the discriminator.</summary>
+    /// return null. The OTHER OK version's CARE_DAY row is left untouched (a caller closes both to leave none).</summary>
     private async Task CloseCareDayConfigAsync(string agreementCode, string okVersion)
     {
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);

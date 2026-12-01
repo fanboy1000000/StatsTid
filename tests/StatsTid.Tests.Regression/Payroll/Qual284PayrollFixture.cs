@@ -16,7 +16,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// a raw <c>agreement_configs</c> row. The product would refuse to save a 7.4 h absence on a 7.0 h day, so the stored
 /// 7.4 h rows (what a 37-hour norm saved before the norm was lowered) can only exist by SQL; the configuration row
 /// is what a publish with an applies-from date of 1 June 2026 leaves behind (the old row ARCHIVED, the new one
-/// ACTIVE), written directly so the fact depends on no administrator route.
+/// ACTIVE), written directly so the payroll-half facts depend on no administrator route. The end-to-end facts
+/// (TASK-15006) instead publish the configuration through the real route and write only the stored absences by SQL.
 /// </para>
 ///
 /// <para>
