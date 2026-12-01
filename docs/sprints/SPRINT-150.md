@@ -69,6 +69,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | Task | Disposition | Merge on master | Note |
 |---|---|---|---|
+| TASK-15000 | DONE | `289ec6ff` | W0: `DayAllocation`; the engine's flex credit and `ABSENCE_CALC` bounded by it; marker `weekly-timeline-v4` (`2b787308`) |
+| TASK-15000-T | DONE | `289ec6ff` | W0 paired pass (`ed03a61a`, fix-up `d454fafe`): the shared case table, 35 Unit and 6 Regression facts, nine mutations |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -77,12 +79,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-01, the plan FINAL |
-| **Phase** | **Executing.** The refinement is READY (r3.1). Plan FINAL (draft 4): Step 0b READY on both lenses at cycle 4. Wave 0 (QUAL-284 on the weekly core, marker `weekly-timeline-v4`) is next. |
-| **Pending gates** | Wave 0: briefs for TASK-15000 … 15006, carrying the brief obligations; dispatch; Step 5a per task; the W0 gate; CI-W0, where PIN-1 must be byte-identical. |
+| **As of** | 2026-12-01, wave 0 started |
+| **Phase** | **Wave 0** (QUAL-284 on the weekly core, marker `weekly-timeline-v4`). Plan FINAL `31c7ed6a`; the W0 briefs are committed as `61b6acbd`, carrying the Orchestrator's dispatch rulings R-D1, R-D2, R-D4 and R-D5. **TASK-15000** (`rule-engine`, worktree) is dispatched. |
+| **Pending gates** | TASK-15001 and its pass; {15002, 15003} and their passes; REGEN; 15005; 15004 and its pass; 15006; the W0 gate; CI-W0, where PIN-1 must be byte-identical. |
 | **CI** | S149 C-5's run `46449914141` on `5b557e1e`: **GREEN**, all seven jobs (Unit 1864 · DemoSeed 180 · Regression 3009; CA2100 114), completed 2026-11-30T17:57:41Z. Master is green at S150's base. |
-| **Worktrees** | The main checkout only. |
-| **Next action** | Write wave 0's briefs (`.claude/plans/s150/TASK-150xx.md`) from the plan's ledger rows, Blocks A-D and G, and the brief obligations, then dispatch. |
+| **Worktrees** | The main checkout; TASK-15001's agent worktree; TASK-15001-T's worktree. |
+| **Next action** | When TASK-15001-T returns: 5α, then Step 5a (the Fable `reviewer`, and Codex for the schema), then the merge. |
 
 ## Refinement record (Step 4)
 
@@ -418,3 +420,128 @@ The `planner` is writing draft 4.
 Under adjudication c3's stop rule, the six NOTEs became **brief obligations 6-11** in the plan, with no cycle 5.
 
 **Step 0b: READY on both lenses at cycle 4 of 5. The plan is FINAL** (draft 4, plus brief obligations 6-11 added by the Orchestrator).
+
+## Wave 0: QUAL-284 on the weekly core (marker `weekly-timeline-v4`)
+
+### TASK-15000: one day-level allocation; the engine's flex credit and pay line bounded by it (rule-engine)
+
+- **Dispatched** 2026-12-01 with the brief `.claude/plans/s150/TASK-15000.md` (`61b6acbd`), assembled for dispatch with CONVENTIONS.md verbatim and the KB entries resolved.
+- **Returned** on branch `worktree-agent-afd9f2c9dede001e5`, tip `2b787308`: one commit, 10 files, +507 / −77. The report is saved verbatim at `.claude/plans/s150/reports/TASK-15000-report.md`.
+
+**In plain words.** A single function, `DayAllocation` (SharedKernel/Calendar), hands out each day's budget: the planned hours minus the hours worked. It goes to the day's absences in a fixed order: paid codes without a quota, then quota codes, then the full-day-only codes, then unpaid leave. Whatever does not fit is clipped, and every clipped row is named in `ClippedAbsences`, never silently.
+- **Both lanes use it.** The flex credit and the `ABSENCE_CALC` pay line both draw on the function, so pay and flex tell one story.
+- **The marker** is `weekly-timeline-v4`.
+- **A day where every absence fits is byte-for-byte unchanged.** The scale rule keeps 7.4 from becoming 7.40.
+
+**Measured locally:**
+- **Build:** 0 errors, 146 warnings, the baseline.
+- **Unit:** 1862 of 1864 pass. The two reds are the v3-marker pins that TASK-15000-T moves.
+- **DemoSeed:** 180/180.
+- **Regression without Docker:** 179/179.
+- **Goldens:** the golden check is clean.
+- **The register example:** a throwaway probe runs it and June closes at 0.00, not +8.8.
+
+**Declared deviations,** for Step 5a to confirm:
+- **(1)** A half-sent absence request (a configuration without entries, or entries without a configuration) is refused with a fixed 400.
+- **(2)** Clipped unpaid-leave rows are named in `ClippedAbsences`.
+
+**Found, not fixed.** `AbsenceRule.GetNormCreditHours` and `GetNormReductionHours` have had no production caller since S145. Their remarks were corrected; retiring them is a later candidate.
+
+**Interim until TASK-15002.** Payroll still sends no configuration to the absence route, so its pay line stays at stored hours while flex is already bounded. That matters only in a clipped month, and the demo has none.
+
+**TASK-15000-T** (`test-qa`) returned on branch `s150-15000-t`, tip `ed03a61a`, one commit on `2b787308`; worktree `.claude/worktrees/t-15000`. The report is `.claude/plans/s150/reports/TASK-15000-T-report.md`. It adds:
+- the shared case table (`day-allocation-cases.json`, schema 1, 10 rows derived by hand from P-1);
+- 34 Unit facts and 5 non-Docker Regression facts;
+- the marker moved from v3 to v4, in 14 lines across 9 test files.
+
+Six mutations were run in this first pass. Measured: Unit 1898/1898, DemoSeed 180/180, Regression without Docker 184/184, build 0 errors and 146 warnings, golden check clean, no `src` diff from TASK-15000's tip.
+
+**5α:** PASS. Every changed file is in scope, the engine stays pure and the dependency direction holds.
+
+**Step 5a, cycle 1.**
+- **Codex:** `.claude/reviews/S150-TASK-15000-5a-codex-c1.raw.md`, **APPROVED**, three NOTEs: payroll parity is pending TASK-15002 (known); the mutation report overstates per-fact coverage; byte identity is unproven until PIN-1 runs at CI-W0.
+- **Fable `reviewer`:** `.claude/reviews/S150-TASK-15000-5a-reviewer-c1.md`, **APPROVED-WITH-WARNINGS**, no wrong result and no invariant at risk. Three WARNINGs:
+  - **W1:** the absence route's "the configuration must be the profile's own" check has no test that can fail.
+  - **W2:** the mutation table shows 27 of 34 facts red, not 34, and the full-day-only rule has no mutation.
+  - **W3:** several comments are true only once TASK-15002 and TASK-15003-T merge; until then payroll's pay line still carries stored hours.
+  - **Unproven NOTE:** the decimal-scale rule that keeps clip-free output byte-identical (7.4, not 7.40) has no pin.
+
+**The Orchestrator's dispositions (2026-12-01):**
+- **W1, W2, the scale-rule NOTE and two doc NOTEs** go to a fix-up pass by TASK-15000-T, which runs tests only:
+  - a profile-config refusal fact;
+  - mutation M-7 for the full-day-only rule;
+  - corrected evidence counts;
+  - the scale-rule mutation, plus a serialized-text fact if the mutation survives.
+- **W3** needs no code change in this stack. **It is recorded here:** the remarks about payroll sending both members, and about the pinned type sets, become true at TASK-15002 and TASK-15003-T. TASK-15002's Step 5a re-reads them. QUAL-284 closes only when CI-W0 has run on the whole wave.
+- **Fable's NOTE on two arithmetic steps sharing `weekly-timeline-v4`** is accepted as a recorded choice. Between the TASK-15000 and TASK-15002 merges, no manifest is recorded outside a developer database (master is not pushed until the close).
+- **TASK-15000's declared deviation (2) is accepted as a widening of the ledger's wording.** `ClippedAbsences` names clipped unpaid leave, whose `Credited` is the hours taken off the norm. TASK-15001, 15002 and 15005 must not present it as paid credit.
+- **The table gaps Fable lists** go to TASK-15003-T's additions: no `SENIOR_DAY` row, no weekend row, and no check that every code has a place in the order.
+
+**The fix-up** (TASK-15000-T, `d454fafe`, tests only; report `.claude/plans/s150/reports/TASK-15000-T-fixup-report.md`) adds:
+- the profile-config refusal fact (red under M-8);
+- the decimal-scale fact (red under M-9; deleting the scale rule left everything else green, so the rule had been unprotected);
+- M-7, which turns the three care-day rows red;
+- corrected evidence: **nine mutations; 31 of the 35 new Unit facts are mutation-red.** The other four are `fits-day-unchanged` (kind R) and the non-vacuity fact.
+
+Measured: Unit 1899/1899, Regression without Docker 185/185, build 0 errors and 146 warnings.
+
+**Step 5a, cycle 2, a verification of the fix-up range `ed03a61a..d454fafe`.**
+- **Codex:** `S150-TASK-15000-5a-codex-c2.raw.md`, **APPROVED**. Its one NOTE asked for M-7's run evidence, which is in the fix-up report.
+- **Fable:** `S150-TASK-15000-5a-reviewer-c2.md`, **APPROVED**. W1, W2 and the scale NOTE are RESOLVED. The test pass's reported gap at `RuleRegistry.cs:219` does not hold: `EngineConfigIdentityTests.ProfileRefusal` already goes through that line. **So no QUAL row is registered.** One cosmetic NOTE (the new route fact does not name "M-8") folds into TASK-15002-T's edits to the same file.
+
+**Merged:** `289ec6ff` (`--no-ff` of `s150-15000-t`). The merged tree is identical to the reviewed tip `d454fafe`, so the pass's suite results apply. The Orchestrator's own build on master gives 0 errors and 146 warnings. Both worktrees and branches are removed. The disk is at 96% (6.5 GB free), so worktrees are pruned after every merge.
+
+### TASK-15001: the settled-year pending column and the event members (data-model)
+
+- **Dispatched** 2026-12-01 from master `289ec6ff`.
+- **Returned** on branch `worktree-agent-a5837fbe9ce3e7e9f`, tip `c0e38e31`. The report is `.claude/plans/s150/reports/TASK-15001-report.md`.
+
+**In plain words.** The vacation-balance table gains a "pending" figure, `entitlement_balances.pending_used_delta` (default 0). It holds the use a settled holiday year has accumulated since its settlement while the counted total stays frozen (owner Q3 = A).
+- **The revaluation event** gains three members: `TriggerKind`, `WithheldUsedDelta` and `PendingUsedDeltaAfter`. An older stored event reads `PROFILE_CHANGE` as its trigger.
+- **The two payroll export events** gain the optional `ClippedAbsences`.
+- Everything is optional, so nothing existing breaks.
+
+**Measured:**
+- **Build:** 0 errors, 146 warnings.
+- **Unit:** 1897 of 1899 pass. The two reds are G1's expected move (`G1EventSerializerGoldenTests`), which TASK-15001-T re-captures.
+- **Regression without Docker:** 185/185.
+- **DemoSeed:** 180/180.
+- **Goldens:** the golden check is clean.
+
+**Declared deviations,** for Step 5a:
+- `TriggerKind` is a non-nullable string with a default, rather than `string?`.
+- `ClippedAbsences` is an `IReadOnlyList`, which is PAT-001.
+
+**Not verified locally:** the `init.sql` change against a real PostgreSQL. TASK-15001-T was asked to apply `init.sql` and the demo seed to a throwaway cluster; otherwise the Orchestrator does it at the W0 gate.
+
+**TASK-15001-T** (`test-qa`) returned on branch `s150-15001-t`, tip `ab1db6d6`. It worked in TASK-15001's worktree: the Orchestrator's dispatch omitted `isolation`, so the main checkout was verified untouched. The report is `.claude/plans/s150/reports/TASK-15001-T-report.md`.
+- **G1 re-captured.** 6 of 226 lines changed, all on the three named events.
+- **Three stored-event read facts.** An event stored before S150 reads `PROFILE_CHANGE`; a set value survives; a JSON null reads the default. They were proved red by mutation.
+- **Measured:** Unit 1902/1902, DemoSeed 180, Regression without Docker 185, golden check lists only G1.
+
+**The Orchestrator applied `init.sql` and the committed demo seed to a throwaway PostgreSQL 16 cluster (port 55432).** Both ran with exit 0, and `pending_used_delta` is `numeric`, default 0, `NOT NULL`. The cluster was then deleted.
+
+**5α:** PASS. **Owed by the Orchestrator at the merge:** regenerate `docs/generated/db-schema.md`, which the CI docs job would fail without.
+
+**Step 5a, cycle 1.**
+- **Codex:** `S150-TASK-15001-5a-codex-c1.raw.md`, **APPROVED**. Four NOTEs, all confirming:
+  - the schema is right;
+  - the trigger default keeps old events' meaning;
+  - G1's movement is explained by the fixture;
+  - the audit-mapper enrichment stays scheduled with TASK-15003.
+- **Fable `reviewer`:** `S150-TASK-15001-5a-reviewer-c1.md`, **APPROVED-WITH-WARNINGS**. Nothing hidden in G1.
+  - **W-1:** Block G's wording ("every changed key named") does not fit how G1 is built.
+  - **W-2:** the event's class summary still says "Replay applies the replacement set + delta verbatim", the sentence R25 ruled wrong.
+  - **N-1:** `TriggerKind`'s remark reads as a closed list.
+
+**The Orchestrator's dispositions (2026-12-01):**
+- **W-1, ruling G1-R.** **How Block G reads for G1 in every S150 task:**
+  - only the lines of the events P-5 names for the task may move;
+  - on each named event's full line, the key-set difference must be exactly the named keys;
+  - on its `#nulls` line, flips in which existing optional members are present are the `GoldenInstanceFactory` alternation, not a shape change, and the report lists them.
+  - Anything else is a STOP.
+  - This goes into the briefs of TASK-15010-T, 15040-T, 15041-T, 15061-T and 15072-T.
+- **W-2 and N-1:** a comment-only fix-up by TASK-15001's agent on `s150-15001-t`, followed by a verification review.
+- **N-2** (no pin reads an export event stored without `clippedAbsences`): left to TASK-15002-T, which first writes the member.
+- **N-3:** the audit-catalog rows are written when the mappers project the new keys (TASK-15003, R21; the payroll task for the export events), not at this merge.
+- **The declared deviations are accepted:** `TriggerKind` is a non-nullable string with a default, and `ClippedAbsences` is an `IReadOnlyList`.

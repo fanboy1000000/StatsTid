@@ -989,6 +989,7 @@
 | used | DECIMAL | No |  | 0 |
 | planned | DECIMAL | No |  | 0 |
 | carryover_in | DECIMAL | No |  | 0 |
+| pending_used_delta | DECIMAL | No |  | 0 |
 | updated_at | TIMESTAMPTZ | No |  | NOW() |
 
 **Table constraints:**
