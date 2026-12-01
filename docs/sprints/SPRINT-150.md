@@ -1,0 +1,420 @@
+# Sprint 150 — stage 1: the monthly norm and flex by default (ADR-043), QUAL-284 first
+
+| | |
+|---|---|
+| **Status** | **OPEN, executing** (opened 2026-11-30). The refinement is READY (r3.1) and **the plan is FINAL** (draft 4; Step 0b READY on both lenses at cycle 4). Wave 0 is next. |
+| **Plan** | `.claude/plans/PLAN-s150.md`, **FINAL (draft 4)**. Step 0b was READY on both lenses on 2026-12-01 after four cycles (see "Plan Review (Step 0b)"). Drafts 1-4 were written by the `planner` (Opus 5.5) and the final by the Orchestrator (brief obligations 6-11). From here it changes only by ruling, each change a "final + n" row of its revision history. **44 planned ids** (TASK-15000 … 15082), two of them CUT (15063 and 15064, by cut 3), plus six fallout ids (15090-15095), DROPPED if unused. Also 28 live paired test passes, 47 mutations and eleven CI runs. |
+| **Theme** | Build ADR-043's **stage 1**: the norm becomes a calendar month for all three agreements, hours above it go to flex by default, and the weekly overtime rule is retired. It also brings the holiday-calendar split, the paid-absence credit through the planned-hours figure, the institutions' flex caps with recorded forfeiture, and paid customary and closure days. Payroll's evaluation-model marker moves to `monthly-norm-v1`. **First task: QUAL-284**, a backdated norm change that leaves stored paid absence above the day's new worth (ADR-043 D2's engine-side credit, min(stored, planned − worked), with a quota's consumption clipped to match). Every HK and PROSA demo payslip moves, so PIN-1 is re-pinned at its recorded seeds (47 and 45) and widened (S148 Step 7a, Fable W2). |
+| **Owner rulings in force** | **ADR-043's nine forks and three tender questions** (S147, each on the recommended option). **"Register High; S149 first"** (2026-11-26): QUAL-284 is the stage-1 sprint's first task. **Q1 = (a) "Updates are S149"** (2026-11-27) moved stage 1 whole, QUAL-284 first, to S150; its content is unchanged (ROADMAP § 1, Impact Assessment). **OR-F7** (2026-11-30): repository-level dependency hygiene waits, "lets just focus on the system for now". **S150's own rulings (2026-12-01, AskUserQuestion):** **Q1 = A, "Settle like a leaver".** When HR takes someone off the flex scheme, a positive balance is forfeited (recorded, visible) and a negative one is recorded for HR, never deducted; rejoining opens at 0. It is provisional beside expert item 16. **Q2, "Defer".** The HR-entered opening flex balance (QUAL-225) is out of S150, with its interim named; it goes with the HR back office (E3). **Q3 = A, "Update bookings".** This amends the mechanism of S138's owner ruling OQ-2 (i): in a settled holiday year, each booking's own day count is kept true, while the year's counted total and the settlement stay frozen and every change is reported on HR's SETTLED_YEAR worklist row. |
+| **Predecessor** | S149: close `853012af`, **CI GREEN `46421335263`** (all seven jobs; Smoke and E2E at a rerun after the runner could not reach Ubuntu's package mirror). C-5 `5b557e1e` pushed; its run `46449914141` was in progress at the open, with docs, gitleaks, lizard and the frontend build green. |
+| **Base commit (Step 7a)** | **`853012af`**, the S149 close commit (`docs/WORKFLOW.md` step 7a), so the post-close commit `5b557e1e` falls inside S150's Step-7a diff |
+| **Orchestrator model** | Opus 5.5 seat, never switched (owner ruling 2026-09-29). Census: `trace`. Drafting: `planner` (Opus 5.5). Judgment: `reviewer` on Fable 5.2; **requirement questions go to the `adjudicator`** (S149 C-5, ruling 1). Implementation by role name, on Opus and cheaper. |
+| **Trials and checks this sprint runs** | **The Ponytail-ideas trial, third and last measured sprint: keep or revert is decided at this sprint's close** (`docs/WORKFLOW.md` § Trial; ROADMAP § 2 "Governance / docs"). Whatever the outcome, every `(unproven)` NOTE still open at the close that names an invariant becomes a QUAL or SEC row. From S149's C-5 rulings: **M4** counts every `(unproven)` mark, with the heading-only count beside it; **each M5 line names its cause** (the block, the brief or the implementer). **FAIL-009's ruling is in force:** the routing guard fails closed. |
+| **Refinement** | `.claude/plans/s150/REFINEMENT-s150-stage1-r3.1.md`, **r3.1, READY** (2026-12-01). It took three Step-4 cycles on both lenses (r1 and r2 BLOCKED, r3 APPROVED-WITH-WARNINGS on both) and three `adjudicator` rulings, plus the owner's two answers. Drafts r1 … r3 and their reports are beside it under `.claude/plans/s150/` (tracked), so they reach the repository with the plan. |
+| **Entropy scan (Step 0a)** | 2026-11-30 at `5b557e1e`.<br>**Worktrees:** none beyond the main checkout; local branches: master only.<br>**Remote:** origin holds master only (the 34 Dependabot branches and `ci/s149-k` were deleted at S149 C-5).<br>**Untracked:** `.claude/plans/s145/{b0,ca1,ca3,cb1,cb5}/`, `.claude/plans/s146/ADR-043-draft.md` and `Tidligere udbud/`, as at S149, none under `src/`, `tests/`, `tools/` or `frontend/`. **DRIFT, fixed in this sprint's first commit:** `.claude/plans/s149/C5-routing-row-draft.md` and its report are cited by `SPRINT-149.md`'s C-5 section but were never committed. S148's draft had the same miss, fixed at S149's open.<br>**Anti-patterns:** no `FindFirst("scopes")` (FAIL-001); only the two test projects reference the Rule Engine (PAT-005). The only endpoints without a visible authorization call are `/health` and `/api/auth/login`, both anonymous by design; no `Map*` line has changed since S149's scan. Hard-coded localhost appears only in the frontend's health page, which is QUAL-023, registered.<br>**KB paths:** by S149's method, the same 6 non-resolving, all benign: an elided path in PAT-010, ADR-018's never-created `EventStoreInterfaceTests.cs`, ADR-023's deleted `UserManagement.tsx`, and ADR-025's three unbuilt runbooks. A looser count also flags two other kinds of citation, neither of them stale. Short-form paths all resolve under their project folder. Fourteen citations name gitignored `.claude/refinements/` files that are no longer on this disk; they are provenance pointers and are untracked by design. CLEAN.<br>**Shortcuts (PAT-032):** 23 comments under 16 tags, as at S149. Every tag has a register row, and SEC-059's FIXED row names its two comments as known residuals. CLEAN. The SMALLEST COMPLETE CHANGE block is identical in all nine places (`f57be923033c5ab9`).<br>**Freshness (soft, `tools/check_docs.py` run locally on `5b557e1e`):** all hard checks pass. The same five anchored docs trail by more than three sprints: the security, quality and HR follow-up registers, `SPRINT-140.md`, and `docs/sprints/INDEX.md` (**DEBT**, as at S149). The local run prints no design-sync advisory; CI's docs job is the reading of record. |
+| **Baseline** | S149 final (`SPRINT-149.md`, close run `46421335263`): Unit 1864 · DemoSeed 180 · Regression 3009 (CI) · Smoke 10 · vitest 122 files / 1409 · e2e 7. Build 0 errors / 146 warnings; CA2100 114 (baseline 114). Re-measured at the first gate, never carried forward |
+
+## Plain-language summary
+
+**What S150 changes.** Today StatsTid judges overtime week by week, ignores public holidays when it works out the hours a person owes, and pays out flex above a central cap automatically. S150 replaces that with ADR-043's **stage 1**, in this order:
+- **Wave 0, QUAL-284 first.** A day of paid absence is never credited with more than the day is worth, minus any hours worked, and the vacation-day count always matches.
+  - One shared day-by-day rule decides it, for payroll, the pay line, the vacation count and the Skema screen alike.
+  - A settled holiday year is never changed silently. Each booking's own figure stays true, the settled total stays frozen, and HR sees every change (owner Q3 = A).
+  - The demo payslips must not move.
+- **Wave 1, the stored settings start to count.** S148 stored settings that nothing reads: the eighteen local-profile settings, the customary days and flex membership. Wave 1 freezes them into each month's proof, and their editors join the pay-inputs lock and HR's worklist. Again, no payslip moves.
+- **Wave 2, the model move.**
+  - The holiday calendar is split by what each day does. Grundlovsdag, 24 and 31 December and 1 May are working days.
+  - The norm becomes the calendar month minus its weekday holidays, every hour above it is flex hour for hour, and the weekly overtime rule retires.
+  - Flex above an institution's cap is forfeited and shown, or the calculation says "no flex cap configured".
+  - A leaver's or a scheme-leaver's balance is settled (owner Q1 = A).
+  - Paid customary days are credited, and closure days are shown.
+  - Every HK and PROSA demo payslip changes. The new figures are checked against six employee-months worked out by hand before CI prints them.
+- **Wave 3** retires the week-by-week settlement machinery.
+- **Wave 4** re-records the payroll test (PIN-1) and widens it with a hand-built fixture: forfeiture, a sick day, a carried balance and leavers.
+
+**What waits.**
+- The HR-entered opening flex balance (owner Q2).
+- On-request customary days (cut 3).
+- Everything of stage 2: ordered overtime, the supplements and the overtime account.
+
+**How it was planned.**
+- **Research:** two censuses of the code and five traces.
+- **The refinement:** three review cycles on both lenses (Codex and the Fable `reviewer`), r1 to r3.1.
+- **The plan:** four review cycles on both lenses.
+- **Rulings:** the `adjudicator` ruled every set of findings, and the owner answered three questions. The decisions recorded for the owner without asking are listed below.
+
+## Told, not asked (decisions recorded for the owner)
+
+Each of these is a mechanism, or follows from an owner ruling already in force. None needed the owner's answer. All are provisional where ADR-043 marks the topic provisional.
+- **(a)** The central flex-cap columns are dropped, not left empty and unread, because "there is no central flex cap" (refinement c1, RQ-j).
+- **(b)** AC's research and teaching staff settle flex on the same monthly norm as AC, which is today's behaviour (refinement c1, RQ-d).
+- **(c)** A flex cap set or lowered after balances exist applies to the whole balance from its effective date; forward-dating is the notice (refinement c1).
+- **(1)** Settlement runs stretch by stretch inside a month, so a month may hold several exits from the scheme (refinement c2).
+- **(2)** A month refuses, naming the earliest recorded month whose flex-membership history no longer matches today's; HR corrects that month first (refinement c2, widened at c3).
+- **(3)** A rise in quota use caused by a dated change, or by clearing mistaken work, is never refused, and a negative remaining balance stays visible (ADR-032 D4, extended).
+- **(4)** A paid-absence row credited 0 hours produces no pay line. It is listed in the month's clip list instead.
+- **(5)** In a settled holiday year the quota check still refuses overbooking, judging the frozen use plus everything booked since the settlement.
+- **(6)** Not a told item: the owner was asked and answered (Q3 = A).
+- **(7)** On-request customary days are deferred by cut 3, ahead of the cut order. Until they are built, such a day is booked as leave with pay.
+- **(8)** The frozen flex-membership history runs to the month's end plus one day, independent of employment dates.
+- **(9)** A booking or clear in a settled year is recorded as "revalued, total withheld", never as "balance moved".
+- **(10)** Publishing a configuration change locks every employee it covers, not only those who already have bookings.
+- **(11)** Configuration gains a read that sees the saving transaction's own change. ADR-032 D4 gets a dated note.
+- **(12)** Creating a user takes the pay-inputs lock, so it waits behind a running export or publish.
+- **(13)** A Skema save reads configuration on its own transaction after it takes its lock.
+
+## Task ledger
+
+*Filled as tasks are dispatched. The close guard requires every `TASK-<n>` this log names to appear here with DONE, CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).*
+
+| Task | Disposition | Merge on master | Note |
+|---|---|---|---|
+| TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
+| TASK-15063-T | CUT | — | with TASK-15063 |
+| TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
+
+## Handoff (the Orchestrator rewrites this block at every gate)
+
+| | |
+|---|---|
+| **As of** | 2026-12-01, the plan FINAL |
+| **Phase** | **Executing.** The refinement is READY (r3.1). Plan FINAL (draft 4): Step 0b READY on both lenses at cycle 4. Wave 0 (QUAL-284 on the weekly core, marker `weekly-timeline-v4`) is next. |
+| **Pending gates** | Wave 0: briefs for TASK-15000 … 15006, carrying the brief obligations; dispatch; Step 5a per task; the W0 gate; CI-W0, where PIN-1 must be byte-identical. |
+| **CI** | S149 C-5's run `46449914141` on `5b557e1e`: **GREEN**, all seven jobs (Unit 1864 · DemoSeed 180 · Regression 3009; CA2100 114), completed 2026-11-30T17:57:41Z. Master is green at S150's base. |
+| **Worktrees** | The main checkout only. |
+| **Next action** | Write wave 0's briefs (`.claude/plans/s150/TASK-150xx.md`) from the plan's ledger rows, Blocks A-D and G, and the brief obligations, then dispatch. |
+
+## Refinement record (Step 4)
+
+**r1** (2026-11-30, `planner`, Opus 5.5, at `5b557e1e`) was drafted from the two censuses, S148's build input (S1-1 … S1-11), ADR-043 and the Orchestrator's brief. It is `.claude/plans/s150/REFINEMENT-s150-stage1-r1.md` (256 lines), with its report `REFINEMENT-s150-stage1-r1-report.md` beside it.
+
+**What r1 proposes, in plain words.** Six waves:
+- **W0, QUAL-284 on today's weekly model.** No day's paid absence is credited above what the day is worth, and the quota use matches. The marker moves to `weekly-timeline-v4`, and the demo payslips must not move at all (a gate).
+- **W1, the inputs plumbing.** The eighteen settings, the customary days and flex membership are frozen into each month's proof, and their writers join the pay-inputs lock and the worklist. Again no payslip moves (a gate).
+- **W2, the model move.** The calendar split first, then the monthly norm, flex by default, the caps with forfeiture, the leaver, the customary and closure days, and an empty `SUPPLEMENT_CALC`. The marker becomes `monthly-norm-v1`.
+- **W3, F1's retirement.** The weekly settlement machinery and the Orchestrator's weekly pipeline are retired.
+- **W4, PIN-1.** Re-pinned at seeds 47 and 45, and widened by a hand-built fixture.
+- **W5, records.**
+
+A cut order names what goes first if the sprint cannot carry everything.
+
+**The questions r1 leaves:**
+- **Nine requirement questions (RQ-a … RQ-i), for the `adjudicator`:** the pay line, the quota side, the worked-hours source, the AC annual variants, care and senior days after a raised norm, absence on a fully credited day, the `FROM_TIME` fallback, an empty closure day, and a mid-month membership change.
+- **One owner question (OQ-1):** whether to build the HR-entered opening flex balance (QUAL-225) now. The recommendation is to defer it.
+
+**Census corrections the drafter verified:**
+- **The profile route.** It already revalues quota use without a clip, so QUAL-284 also arises there.
+- **A third flex cap.** AC department heads' 200 h position override reaches pay.
+- **Holidays in the demo picker.** It does not skip public holidays.
+- **Sick days.** They are credited at stored hours, so QUAL-284's register row is wrong to call them immune (a record correction).
+
+**The Orchestrator's rulings on the drafter's three points (2026-11-30):**
+- **(1) The central cap columns:** nullable and unread, or dropped. This departs from ADR-043 D6's wording ("nullable, seeded null"), so it goes to the `adjudicator` with the requirement questions. The Orchestrator leans to dropping them, because a column nobody reads that an editor still offers is QUAL-233's class of defect.
+- **(2) The position override's 200 h cap retires with the central caps in S1-7.** D6's reasoning is that caps live only in the local profile, and that covers every central-level cap. No adjudication is needed.
+- **(3) The manager's cap exception (HRP-029) and the 1:1 cash action are stage 1's.** ADR-043 D6's table and the build input's hand-offs place them there. Both are cuttable, the exception first.
+
+**Cycle 1, both lenses: BLOCKED.**
+- **Codex:** `.claude/reviews/S150-refinement-codex-c1.raw.md`. 2 BLOCKER, 3 WARNING, 1 NOTE (unproven).
+- **Fable `reviewer`:** `.claude/reviews/S150-refinement-reviewer-c1.md`, `reviewed-by-model: claude-fable-5-2`. 1 BLOCKER, 12 WARNING, 6 NOTE (two of them unproven).
+
+The two lenses agree on the largest point. **A person taken off the flex scheme becomes unpayable.** The month they are off records no balance. The ledger's months-in-order rule, which r1 keeps, then refuses every later month with "the previous month is not recorded", and correcting that month cannot help (Codex B2, Fable B1).
+
+They also agree that **the clip must be shared per day, not per absence row.** On a day with two absences, the pay line and the quota use would otherwise disagree (Codex B1, Fable W2).
+
+Their other findings:
+- **Gaps in QUAL-284's fix:**
+  - Unpaid leave gives the same free flex (Fable W1).
+  - The revaluation misses writers and a lock (Fable W3).
+  - Revaluation is undefined on a day credited at zero (Codex W3).
+  - Settled holiday years are skipped (Codex W4).
+- **Acceptance criteria that cannot fail for the right reason:**
+  - No month spans 1 April 2026, so the OK-transition pin tests nothing (Codex W5, Fable W4).
+  - The half-day row figure is wrong (Codex W5, Fable W3).
+  - The retirement grep misses two spellings (Fable W11).
+  - Nothing proves "no new draw" (Fable W9).
+  - The independent oracle covers only two of six employee-months (Fable W10).
+- **Recording gaps:**
+  - Leaver and minus-cap outcomes have no place in the record (Fable W5).
+  - The cap exception sits outside the recheck (Fable W7).
+  - A wrong future HR-facts date cannot be undone (Fable W6).
+  - Cutting the office-hours basis would leave a silent setting (Fable W12).
+- **A wave-order error:** the demo cannot load between W2 and W4 (Fable W8).
+- **A labelling point:** RQ-i (leaving the flex scheme) is the owner's policy, not a mechanism (Fable N1).
+
+Both lenses confirm that **PIN-1 stays byte-identical across W0**. Fable gives a stronger argument for it: every stored demo absence already passed the save bound. Both also confirm the sick-day correction.
+
+**The `adjudicator`** (`.claude/reviews/S150-refinement-adjudication-c1.md`, `adjudicated-by-model: claude-fable-5-2`, verdict RULED-WITH-QUESTIONS) ruled RQ-a … RQ-j and every finding of both lenses. Both BLOCKERs stand for r2 to fix; none is waived.
+
+**The main rulings, in plain words:**
+- **One day budget.** A shared SharedKernel function hands out each day's hours: the customary day first, then the other paid absence, then the quota types, then unpaid leave. The engine, the pay line and quota use all call it, so pay and the vacation count cannot disagree. Clipped days are shown, never silent.
+- **Quota use follows the day.** It is derived from the day's state. Every dated writer of a pay input, and every Skema save, re-derives it for the days it touches, clears included.
+- **An off-scheme month is still a ledger record,** marked `OFF_SCHEME`, so the months-in-order rule keeps working.
+- **Exits close at 0.** A leaver's or scheme-leaver's closing after the exit action is 0, so nothing chains to a rehire.
+- **Better acceptance pins:**
+  - the March→April 2026 chain replaces a "month that spans" the OK transition, which cannot exist;
+  - all six PIN-1 employee-months are derived by hand, the AC one included;
+  - a draw fingerprint proves the demo generator changed no random draw.
+- **The demo generator's absence move happens before the stricter save bound** (W2a), so the demo can always load.
+
+**Told, not asked (recorded for the owner, 2026-12-01).** Each is a provisional default, labelled until a qualified agreement expert confirms it:
+- **(RQ-j)** The central flex-cap columns (`agreement_configs.max_flex_balance` and the position override's cap) are dropped, not left nullable and unread. The owner's ruling is "there is no central flex cap", and a column nothing reads is QUAL-233's class of defect. ADR-043 D6 gets an "as built" note.
+- **(RQ-d)** AC's research and teaching variants settle flex on the same monthly norm as AC, which is what flex already does today. This extends provisional item 4, with an expert question.
+- A flex cap set or lowered after balances exist applies to the whole balance from its effective date. Settings are dated, so forward-dating is the notice.
+
+**Evidence ordered by the adjudicator: Fable N5, PROVED** (`.claude/plans/s150/trace-N5-skema-month-diff.md`).
+- Skema's month difference and the balance page's "Denne måned" are computed in the browser. They add up stored absence hours with no per-day bound (`useSkema.ts:1167-1190`; `useBalanceSummary.ts:96-98`).
+- After QUAL-284's fix, the register's example would show +8.8 h on screen while payroll closes the month at 0. Teamoversigt is unaffected, because it reads the recorded closing.
+- **The fix lands in W0:** the Backend serves each day's credited hours from the shared function, the browser stops re-deriving them, and `ScreenParityTests` gains an over-bound day.
+
+**Owner answers (2026-12-01, AskUserQuestion, each after a plain-language explanation):**
+- **Q1, an existing flex balance when HR takes someone off the scheme: A, "Settle like a leaver".**
+  - On the last day on the scheme, a positive balance is forfeited (recorded and visible), and a negative one is recorded and shown to HR, never deducted.
+  - Rejoining opens at 0.
+  - HR can date the change forward, and the editor warns before saving.
+  - It is provisional beside expert item 16. B (park and restore) and C (park and hand to HR) were not chosen.
+- **Q2 (OQ-1), the HR-entered opening flex balance (QUAL-225): "Defer".** It is out of S150, with its interim named ("the ledger opens at 0; an earlier balance has no way in yet"). It goes with the HR back-office lane (E3).
+
+**The Orchestrator's rulings on r2's two open points (2026-12-01):**
+- **O-1, the settled-year repair route.** A quota-use change in a settled holiday year is skipped and reported, with the stored and would-be figures, as in S138. The repair is HR's existing settlement reversal, which gains one step: before the year is settled again, it re-derives the year's quota use with the shared function. Built in W0.
+- **O-2, where a scheme exit sits.** It sits in the month holding the last day on the scheme, as a leaver's does. When the change starts on the 1st of M, the exit is in M−1, and M is `OFF_SCHEME` with 0 and 0.
+  - A backdated change that reaches an exported M−1 is listed by the `HR_FACTS_CHANGE` worklist trigger, and M−1's correction writes the exit.
+  - A forward-dated change settles in M−1's own calculation.
+
+**r2** (`.claude/plans/s150/REFINEMENT-s150-stage1-r2.md`, `planner`) absorbs the adjudication. It is being finalized with the answers and rulings above, then goes to cycle 2 on both lenses.
+
+**Cycle 2 (r2), both lenses.**
+- **Codex:** `.claude/reviews/S150-refinement-codex-c2.raw.md`, **BLOCKED**. All six of its cycle-1 findings are RESOLVED. It raises one new BLOCKER and two WARNINGs:
+  - **B7:** leaving and rejoining the scheme inside one month loses the hours earned after rejoining, or cannot be recorded.
+  - **W8:** undoing an off-scheme change misses the previous month's exit, which is now wrong.
+  - **W9:** the screen fix still leaves out an empty closure day's flex debit.
+- **Fable `reviewer`:** `.claude/reviews/S150-refinement-reviewer-c2.md`, `reviewed-by-model: claude-fable-5-2`, **APPROVED-WITH-WARNINGS**. 0 BLOCKER, 6 WARNING, 6 NOTE (three of them unproven). Its cycle-1 BLOCKER is RESOLVED; W8 and N5 are only partly closed. Its new findings:
+  - **W-A:** an undone or unworked off-scheme change leaves the wrong balance with nothing refusing it, the same defect family as Codex W8.
+  - **W-B:** off and back on within one month, the same as Codex B7.
+  - **W-C:** the W0 screen fix, as worded, breaks the live figure while the employee types.
+  - **W-D:** W2c drops a column the demo seed still writes.
+  - **W-E:** the W3 retirement grep cannot pass with the scope r2 names.
+  - **W-F:** the customs writer's quota re-derivation has no criterion.
+  - **N-1:** three drafted proposals are still unruled.
+  - **N-6:** this log's handoff was stale. It was rewritten at this gate.
+
+The lenses agree on where the remaining weakness sits: **the scheme-exit design (O-2 as drafted)**, for exits inside a month and for changes that are undone.
+
+**The cycle-2 adjudication** (`.claude/reviews/S150-refinement-adjudication-c2.md`, `adjudicated-by-model: claude-fable-5-2`, verdict RULED, no owner question). Codex B7 (= Fable W-B) stands as a BLOCKER for r3 to fix; nothing is waived. Every other cycle-2 finding is accepted, accept-modified, or a NOTE with ordered evidence.
+
+**The rulings, in plain words:**
+- **R1, stretch by stretch.** A month is settled one on-scheme stretch at a time. When someone leaves the scheme on the 10th, the exit settles the balance at that point. If they rejoin on the 20th, they start again from 0 and keep what they earn after that. A month can hold several exits, so the record keeps the last exit's kind and date, plus two non-negative totals: hours forfeited and deficit hours recorded.
+- **R2, a stale previous month refuses by name.** If HR undoes an off-scheme change, or never works the worklist row, the next month's calculation refuses with `payroll-prior-month-stale`, naming the previous month. That happens whenever the previous month's record contradicts today's membership. Every membership write, including an undo, lists the exported months it reaches. A wrong balance can therefore never stand silently.
+- **R3 and R4, the screen.** The live Skema figure is computed in the browser as the day's bounded total (absence capped at the room left after work and the customary day), so it stays live while the employee types and still equals payroll. A shared table of cases ties the browser's formula to the engine's. An empty closure day shows its debit.
+- **R5 and R6, keeping CI meaningful.**
+  - The demo seed task moves into the wave that drops the legacy cap column.
+  - The week-based setting is retired from every file that names it, under a 23-file disposition table.
+- **R7, a test for the customs case.** A customary day created over a booked vacation gives the vacation day back.
+- **N-1's three proposals are ruled:**
+  - **(a)** A re-derived rise in quota use is not refused, by the same rule ADR-032 D4 applies to revaluation. Only what the employee books is gated.
+  - **(b)** A row credited 0 gets no pay line, but is named in the clip list.
+  - **(c)** The full-day-only set is the two types the database's CHECK names.
+
+**Told, not asked (recorded for the owner, 2026-12-01).** Each follows from the owner's Q1 = A, or extends a ruling already in force:
+- Settlement runs stretch by stretch, so a month may hold several exits.
+- A month refuses, naming the previous month, when that month's record contradicts the person's membership. HR corrects the previous month first.
+- A rise in quota use caused by a dated change (or by clearing mistaken work) is never refused. A negative remaining balance stays visible (ADR-032 D4, extended).
+- A paid-absence row credited 0 hours produces no pay line. It is listed in the month's clip list instead.
+
+**The evidence the adjudicator ordered** (`.claude/plans/s150/trace-N2-N4.md`, `trace`, 2026-12-01):
+- **N-2, PROVED.** A Skema save can reach a date whose holiday year is already settled. The save's only date gate is the month lock (`EMPLOYEE_APPROVED` or `APPROVED`), while settlement runs on a separate clock: year E settles in January E+2. For example, an unsent March 2026 month accepts a vacation save after year 2025 is settled.
+- **N-4.** The generator was run in-process for world 47. `demo_styx1_0016` (an APPROVED month) holds vacation on Fri 26 Dec 2025, a public holiday, and the wrap rule moves it to Mon 29 Dec. Three other holiday-landers move too, none in an APPROVED month. So only 0016's move changes the pinned pay golden: a named, deliberate change, with no extra random draw.
+
+**r3** (`.claude/plans/s150/REFINEMENT-s150-stage1-r3.md`, `planner`, 324 lines, READY) applies R1-R8, N-1 (a)-(c) and both traces.
+
+**The Orchestrator's confirmations of r3's two readings (2026-12-01):**
+- **(contradiction 4) The cap state.** `flex_cap_state` is the outcome of the month's last cap test, and the hours removed are summed over every cap test in the month (a month can forfeit at an exit and still end within the cap).
+- **(contradiction 6) Bookings into a settled year.** The settled-year skip covers every quota-use change a Skema save would write into a settled year, a new booking's own use included. The change is reported on the year's SETTLED_YEAR row with the stored and would-be figures, and the settlement reversal's re-derivation (O-1) later writes it. This also closes the gap N-2 proved: until S150, a booking into a settled year was charged silently.
+
+r3 also re-pins one census fact on purpose: `BareSettlementReversal_DoesNotWait`. Under N-3's lock order, a bare reversal now waits on the pay-inputs lock, shared.
+
+**Cycle 3 (r3), both lenses: APPROVED-WITH-WARNINGS, no BLOCKER.**
+- **Codex:** `.claude/reviews/S150-refinement-codex-c3.raw.md`. Its cycle-2 B7, W8 and W9 are RESOLVED. Two new warnings:
+  - **W10:** the served customary-day credit goes stale while the employee types work.
+  - **W11:** the screen's month total still counts off-scheme days.
+- **Fable `reviewer`:** `.claude/reviews/S150-refinement-reviewer-c3.md`, `reviewed-by-model: claude-fable-5-2`. Every cycle-2 finding is RESOLVED, except W-E (partly). 0 BLOCKER, 4 WARNING, 5 NOTE:
+  - **W-1:** the stale-month refusal misses an undo made a month late and a change wholly inside an exported month.
+  - **W-2:** in a settled holiday year, the quota gate reads a frozen figure, so overbooking passes.
+  - **W-3:** the same defect as Codex W10.
+  - **W-4:** a migration helper fails the retirement grep.
+
+**The Orchestrator's process decision (2026-12-01).** Neither lens holds a BLOCKER at cycle 3. The remaining findings are therefore ruled by the `adjudicator` and applied by the `planner` as **r3.1**. Their resolution is verified by both lenses at **Step 0b**, on the plan built from r3.1, rather than in a fourth refinement cycle. The adjudicator may still require a cycle 4 for any finding it judges a BLOCKER. Refinement cycles used: 3 of 5.
+
+**The cycle-3 adjudication** (`.claude/reviews/S150-refinement-adjudication-c3.md`, `adjudicated-by-model: claude-fable-5-2`, verdict RULED). There is no owner question and no cycle 4. Every finding is accepted:
+- **R1, the stale-month check, widened.** The adjudicator found the hidden-membership hole reaches more than one month back, which neither of Fable's fixes caught. Each recorded month now stores its flex-membership stretches as readable text, and the ledger walk compares every recorded month with today's history. It refuses by naming the earliest month that no longer matches. Leaving the HR worklist as the only hand-off was rejected, because it would let payroll run on a balance the owner's Q1 = A forbids.
+- **R2, settled-year bookings.** In a settled holiday year, the vacation-quota check reads the frozen use plus a durable "pending" figure for everything skipped since. Overbooking is refused as usual, a clear gives days back into the pending figure, and the settlement reversal writes the total and zeroes the pending figure.
+- **R3 and R4, the screen.** The screen computes a customary day's credit from live work, and it leaves off-scheme days out of the flex total (they stay visible, marked as not flex).
+- **R5, the migration helper.** It stops copying the dropped cap column, and a 26-file table covers every `max_flex_balance` occurrence.
+- **NOTEs.** The demo's day-move rule is a pass over the finished picks, so it is draw-free by construction. The browser's full-day-only set is the two fixed types. One table lists every persisted golden's move per wave.
+
+**Told, not asked, widened (recorded for the owner, 2026-12-01).** Item 2 now reads: a month refuses, naming the earliest recorded month whose flex-membership history no longer matches today's. HR corrects that month first. A new item 5: in a settled holiday year, the vacation-quota check still refuses overbooking. It judges the year's frozen use plus everything booked since the settlement.
+
+**Evidence ordered: N-B** (`.claude/plans/s150/trace-NB-pinned-world-moves.md`, `trace`). Both pinned worlds were run in-process. Six absences sit on a day stage 1 credits in full; all move draw-free to the next free working day, with no collision or wrap. **Two are in APPROVED months, so they change the pinned pay goldens:**
+- `demo_styx1_0016`'s vacation moves from Fri 26 Dec 2025, a public holiday, to Mon 29 Dec.
+- `demo_styx1_0023`'s vacation moves from Fri 5 Jun 2026, a whole paid customary day, to Mon 8 Jun.
+
+These are deliberate golden changes. The hand derivations for both use the moved dates.
+
+**r3.1** (`.claude/plans/s150/REFINEMENT-s150-stage1-r3.1.md`, `planner`, 396 lines, **READY**) applies C3-R1 … R6 and N-B. Its report notes two points:
+- G1, the stored-event golden, moves four times rather than three.
+- The ledger walk skips the ledger-start month, so r3.1 compares that month as well.
+
+**The Orchestrator's ruling on r3.1's open point (2026-12-01).** The legacy-profile migrator names the retired `MaxFlexBalance` key in order to drop it (C3-R5), so `LocalAgreementProfileMigrator.cs` is a named allow-list entry in the W3 retirement grep, with that reason recorded. It gets no QUAL row: it is not a dormant setting, and it recognises an input that exists nowhere else.
+
+**The refinement is READY** after three cycles on both lenses and three adjudications, with the owner's two answers. A fresh `planner` is drafting the plan from r3.1.
+
+## Plan Review (Step 0b)
+
+**Draft 1** (`.claude/plans/PLAN-s150.md`, 1,175 lines, a fresh `planner`, 2026-12-01, at `5b557e1e`; report `.claude/plans/s150/PLAN-s150-draft-report.md`).
+
+**The tasks:** 42 dispatch ids, `TASK-15000` …, plus six reserved fallout ids (15090 … 15095), DROPPED if unused. Per wave, with the paired test passes in brackets:
+
+| Wave | Tasks |
+|---|---|
+| W0 | 7 (+5) |
+| W1 | 5 (+4) |
+| W2a | 4 (+3) |
+| W2b | 2 (+2) |
+| W2c | 6 (+4) |
+| W2d | 5 (+3) |
+| W2e (cuttable) | 5 (+3) |
+| W3 | 6 (+5) |
+| W4 | 2 |
+
+**The CI runs: eleven, about 26 hours.**
+- CI-W0 and CI-W1, each requiring PIN-1 to stay byte-identical.
+- CI-W2a, CI-W2, CI-W3 and CI-W4 (the capture).
+- Two mutation runs, CI-M0 and CI-M2.
+- C-2 on K, the close push, and C-5.
+
+**What the drafter found against r3.1:**
+- PIN-1 moves at W2a for three December payslips, not one, because the demo writes work on 24 December today.
+- r3.1's wave order would leave the demo unable to load between W2a and W2d. The plan fixes the order, with an extra checkpoint, CI-W2a.
+- G1, the stored-event golden, is re-captured in five tasks.
+
+There are ten declared deviations (DV-1 … DV-10) for Step 0b to confirm.
+
+**The Orchestrator's rulings on the drafter's four points (2026-12-01), each as the drafter leaned:**
+- **NR-1.** The month's clip list and dated exit list persist as optional members on the two payroll-export events, beside the month's other results, so an auditor can read a past month's clips without a replay.
+- **NR-2.** Cut 5 is struck: F1's peripheral retirements are never cut.
+- **NR-3.** The drafted criteria for `ON_REQUEST` customary days (from ADR-043 ~:483-485) are checked at Step 0b and ruled by the `adjudicator`.
+- **NR-4.** If S149's M5 cannot be evaluated, the Ponytail trial's build block reports MIXED, with the numbers, as the trial's rule says. The keep-or-revert decision itself stays the owner's at the close.
+
+**Cycle 1, both lenses: BLOCKED.**
+- **Codex:** `.claude/reviews/S150-plan-codex-c1.raw.md`. 3 BLOCKER, 1 WARNING. DV-1 … DV-10 are judged reasonable.
+  - **B1:** W3 deletes `WeeklyContext` before the tasks that remove its callers, so the first W3 gate cannot build.
+  - **B2:** the frozen membership history ends at the month's first day, and employed pieces start at the hire date. A mid-month hire with an off-scheme stretch before the hire would get a stale-month refusal that no correction can clear.
+  - **B3:** reverse-and-supersede re-settles a year inside the reversal without the re-derivation, so it settles on the old figure.
+  - **W4:** W2d's parallel tasks share `ApprovalEndpoints.cs` and the API-types regeneration.
+- **Fable `reviewer`:** `.claude/reviews/S150-plan-reviewer-c1.md`, `reviewed-by-model: claude-fable-5-2`. 1 BLOCKER, 6 WARNING, 7 NOTE.
+  - **BLOCKER:** the settled-year "pending" figure, drafted as a sum of deltas, drifts after two backdated changes and double-counts a first booking into a settled year with no balance row. Either way the overbooking check judges a wrong figure.
+  - **WARNINGs:**
+    - The reversal's re-settle mode (the same as Codex B3).
+    - Membership stretches must be maximal runs of equal *resolved* membership, so a regime-only edit refuses nothing.
+    - Dropping the holiday table breaks eight Docker test helpers.
+    - `ON_REQUEST` customary days are not buildable by their task as scoped.
+    - The "independent" hand derivations come after CI has printed the answers.
+    - Two mutation pairs mask each other.
+  - Both lenses confirm the plan builds r3.1 faithfully, and that its ten declared deviations hold, except one fact behind DV-5.
+
+**The Step-0b cycle-1 adjudication** (`.claude/reviews/S150-plan-adjudication-c1.md`, `adjudicated-by-model: claude-fable-5-2`, verdict RULED). Every finding of both lenses is accepted, several of them modified:
+- **R1, W3's order.** A new task, TASK-15076, deletes `WeeklyContext` last, gated on a grep that finds no caller left.
+- **R2, the pending figure.** In a settled year, every route keeps each booking row's own days true. The pending figure becomes "the rows' sum minus the frozen total", recomputed at each write, so it cannot drift. A balance row created in a settled year counts `used` as 0, which is what the settlement counted.
+- **R3, the reversal.** The re-derivation runs in every reversal mode, before the superseding re-settle.
+- **R4 and R5, the membership freeze.** The frozen membership history runs to the month's end plus one day, independent of employment. Stretches are maximal runs of equal *resolved* membership, so a regime-only edit refuses nothing.
+- **R6, the holiday table.** The test census covers the eight Docker helpers that read it.
+- **R7, `ON_REQUEST` customary days are cut now** (cut 3, taken ahead of order because the feature is under-specified, not too large). The writer refuses the value from W1, and the editor drops the option. The interim is to book `LEAVE_WITH_PAY`, and a ROADMAP row carries the five open points.
+- **R8, the hand derivations.** The oracle is split: the figures are derived after W2a and before CI-W2 is pushed, and the canonical text is assembled in W4.
+- **R9, R10 and R11.** Direct assertions for the masked mutations, a serial merge order in W2d, and the NOTEs.
+
+**Owner Q3 (2026-12-01, AskUserQuestion, asked again after the owner requested pros and cons): A, "Update bookings".** It amends the mechanism of S138's owner ruling OQ-2 (i), the settled-year skip:
+- In a settled holiday year, each vacation booking's own day count is kept up to date.
+- The year's counted total and the settlement itself (rows, snapshot, transfers, payouts, forfeits) stay frozen and untouched.
+- Every change is still reported on HR's SETTLED_YEAR worklist row, and HR's reversal and re-settlement apply it.
+- **Why:** this is the version that stays correct by construction. It keeps what OQ-2 (i) protects, the settlement and HR's visibility. The alternative, B, would recompute the whole year from scratch on every change.
+
+**Told, not asked (recorded for the owner, 2026-12-01).**
+- **(7)** On-request customary days are deferred by cut 3, taken ahead of order. Until they are built, such a day is booked as leave with pay.
+- **(8)** The frozen flex-membership history runs to the month's end plus one day, independent of employment dates.
+
+**Evidence ordered: R5's NOTE, PROVED** (`.claude/plans/s150/trace-R5-no-employed-day.md`). An employment-date correction can leave an exported month with no employed day, and the month keeps its ledger record. Neither date writer refuses on export state, and the only guard is the strand check on live registrations. **Rule:** the stretch comparison skips months with no employed day, as the existing walk does, so its successor is the month that gets named. 15044-T pins it.
+
+**Draft 2** (the `planner`, edited in place) absorbs R1-R13, owner Q3 = A and the R5 trace. **The Orchestrator's rulings on draft 2's points (2026-12-01):**
+- **R12** stands as read: NR-1, NR-2 and NR-4 are ruled as the drafter leaned.
+- **TASK-15080a and 15080b get distinct numeric ids in the final plan.** The close guard's task-ledger gate reads `TASK-<number>`, so a letter suffix would merge the two into one id.
+
+**Cycle 2 (draft 2), both lenses: no BLOCKER.**
+- **Codex: APPROVED** (`.claude/reviews/S150-plan-codex-c2.raw.md`). All four of its cycle-1 findings are RESOLVED, and it finds no new BLOCKER or WARNING. One unproven NOTE: the shared re-derivation must see the change its own transaction is saving.
+- **Fable `reviewer`: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-plan-reviewer-c2.md`, `reviewed-by-model: claude-fable-5-2`). Every cycle-1 finding of both lenses is RESOLVED, and the pending figure starts at 0 for special holidays too. 0 BLOCKER, 3 WARNING, 7 NOTE:
+  - **W-1:** a dated writer's re-derivation reads configuration on a separate connection, so it cannot see the change its own transaction is saving. This is Codex's NOTE made concrete.
+  - **W-2:** a booking saved or cleared in a settled year has no defined audit event.
+  - **W-3:** five mutation/fixture pairs cannot be proved as written.
+
+Step 0b requires a verification review of every plan edit, so draft 3 goes to cycle 3 (cycles used: 2 of 5). **The Step-0b cycle-2 adjudication** (`.claude/reviews/S150-plan-adjudication-c2.md`, `adjudicated-by-model: claude-fable-5-2`, verdict RULED, no owner question). All three warnings and all seven NOTEs are accepted:
+- **R14, a writer sees its own change.** Inside a re-deriving transaction, configuration is read on that transaction (a `(conn, tx)` path through the resolver chain), and the employee's own record is substituted in hand. TASK-15003 owns it, with five more files. Two local unit facts and M-44 let the local gate see it.
+- **R15, settled-year audit.** Every settled-year change, a plain booking or clear included, emits one `EntitlementBalanceRevalued` ("revalued, total withheld", `UsedDelta` 0) and no `EntitlementBalanceAdjusted`. M-45 pins it.
+- **R16.** The five mutation and fixture fixes.
+- **R17.**
+  - A publish locks every employee the configuration covers, not only those who already have bookings.
+  - TASK-15080a and 15080b become **TASK-15080** and **TASK-15082**.
+  - The CI-W2 and CI-W4 rows say what each can check.
+
+**Told, not asked (recorded for the owner, 2026-12-01).** These are mechanisms; none changes what an employee sees.
+- **(9)** A vacation booking or clear in a settled year is recorded as "revalued, total withheld", never as "balance moved".
+- **(10)** Publishing a configuration change locks every employee it covers.
+- **(11)** Configuration gains a read that sees the saving transaction's own change. ADR-032 D4 gets a dated note.
+
+**Draft 3** (the `planner`, edited in place) applies R14-R18: 42 live tasks and 45 mutations.
+
+**Cycle 3 (draft 3), both lenses: no BLOCKER.**
+- **Codex: APPROVED** (`.claude/reviews/S150-plan-codex-c3.raw.md`). Every cycle-2 finding of both lenses is RESOLVED. Three NOTEs, two of them unproven:
+  - transactional date boundaries;
+  - mutation uniqueness needs fixture evidence;
+  - R15's replay rationale is inaccurate, though the rule stands.
+- **Fable `reviewer`: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-plan-reviewer-c3.md`, `reviewed-by-model: claude-fable-5-2`). 0 BLOCKER, 4 WARNING, 6 NOTE:
+  - **W1:** a Skema save that waits behind a backdated publish still stores the old vacation count, because its pre-lock read fills the request's cache and its in-lock read reuses it.
+  - **W2:** four mutation/fixture pairs mask each other or pass vacuously.
+  - **W3:** the audit view's mapper for the revaluation event is in no task's files, so a settled-year booking shows nothing there.
+  - **W4:** the publish task has no permitted place to put the "who does this configuration cover" read.
+
+Cycles used: 3 of 5.
+
+**The Step-0b cycle-3 adjudication** (`.claude/reviews/S150-plan-adjudication-c3.md`, `adjudicated-by-model: claude-fable-5-2`, verdict RULED, no owner question). Every finding of both lenses is accepted:
+- **R19, a save waiting behind a publish.** After taking its lock, the save works out its figures on its own transaction, never from the copy it kept before waiting. M-47 pins it.
+- **R20.** The four mutation fixes, plus M-46.
+- **R21.** The audit view shows the withheld figure for a settled-year booking.
+- **R22, coverage.** "Who does this configuration cover" gets one home, beside the worklist's existing definition, built by TASK-15003.
+- **R23, user creation.** Creation takes the pay-inputs lock, so a new employee cannot appear in the middle of a publish.
+- **R24-R26.** The transactional read makes no pool read, the reason for `UsedDelta` 0 is corrected, the triggering id is picked deterministically, and the lock is taken in one statement.
+
+**The convergence check.**
+- **What the cycles found.** Cycles 1-3 each went one layer deeper into the same seam: who reads what, on which connection, under which lock. R19, R23 and R24 close its last three readers.
+- **Expectation.** The adjudicator expects cycle 4 to find NOTE-level items only.
+- **What remains.** The residual risk is mutation bookkeeping, which depends on test bodies that do not exist yet. Five items are therefore carried as **per-task brief obligations, verified at Step 5a**.
+- **Stop rule.** A cycle-4 finding in those classes goes into the brief and is not a reason for cycle 5.
+
+**Told, not asked (recorded for the owner, 2026-12-01).**
+- **(12)** Creating a user takes the pay-inputs lock, so it waits behind a running export or publish.
+- **(13)** A Skema save reads configuration on its own transaction after it takes its lock.
+
+The `planner` is writing draft 4.
+
+**Draft 4** (the `planner`, edited in place) applies R19-R27 and adds the section "Per-task brief obligations, verified at Step 5a".
+
+**Cycle 4 (draft 4), both lenses: APPROVED.**
+- **Codex** (`.claude/reviews/S150-plan-codex-c4.raw.md`): every cycle-3 finding is RESOLVED, and it independently recounted the 47 mutations. One unproven NOTE falls in brief class 1.
+- **Fable `reviewer`** (`.claude/reviews/S150-plan-reviewer-c4.md`, `reviewed-by-model: claude-fable-5-2`): every cycle-3 finding is RESOLVED. 0 BLOCKER, 0 WARNING, 6 NOTE, each one sentence of brief text.
+  - Block C's "waited for" means the request cache, not the dated-profile read.
+  - A second parked case covers the day bound.
+  - The child's-sick-day read joins the in-lock reads.
+  - "Touched" means a date the transaction emits an event for.
+  - M-47's colour under M-13 is to be stated.
+  - The census pins 14 exclusive and 3 shared lock sites.
+
+Under adjudication c3's stop rule, the six NOTEs became **brief obligations 6-11** in the plan, with no cycle 5.
+
+**Step 0b: READY on both lenses at cycle 4 of 5. The plan is FINAL** (draft 4, plus brief obligations 6-11 added by the Orchestrator).
