@@ -140,7 +140,7 @@ public sealed class PayrollAbsenceRequestTests
     /// from it: each segment's absence call carries ITS OWN piece's config and entries, so the first call has 37 h and
     /// exactly the entries before the 16th, the second 32 h and exactly the entries from the 16th. Kind N (the new members
     /// on the call). Red conditions: a mutation sending the first segment's config to every absence call (the second call
-    /// then says 37); a mutation sending only the first entry of each segment (the entry lists are short).
+    /// then says 37); <c>15006/L-4</c> (<c>PeriodCalculationService.CallAbsenceRuleAsync</c> sends only the first entry of its segment).
     /// </summary>
     [Fact]
     public async Task SplitMonth_EachAbsenceCallCarriesItsOwnSegmentsConfigAndEntries()

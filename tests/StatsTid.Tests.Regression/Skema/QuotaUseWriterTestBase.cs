@@ -335,7 +335,9 @@ public abstract class QuotaUseWriterTestBase : QuotaUseTestBase, IAsyncLifetime
     /// prediction (no figures) and the skip-path report (stored and would-be figures); the upsert appends. This asserts
     /// the count, that BOTH triggers are the publish's own (kind <c>CONFIG_PUBLISHED</c>, event id <paramref name="publishEventId"/>), and
     /// returns the figure-bearing one, chosen by its fields (the one carrying <c>storedUse</c>), never by position. An unrelated
-    /// figure-less trigger therefore cannot satisfy the count.
+    /// figure-less trigger therefore cannot satisfy the count. Red conditions (kind N, mutation <c>15006/L-2</c>): the worklist hand-off
+    /// of the publish points its date-path trigger at another event than the publish's own (<c>AgreementConfigEndpoints.cs</c> ~:657, a fresh
+    /// id): the count of two and the figure-bearing pick stay green, the event-id assertion fails.
     /// </summary>
     protected async Task<JsonElement> SettledWorklistTriggerAsync(string emp, Guid publishEventId)
     {
