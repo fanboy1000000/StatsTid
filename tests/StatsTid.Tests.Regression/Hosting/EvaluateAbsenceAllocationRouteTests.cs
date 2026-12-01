@@ -32,7 +32,7 @@ namespace StatsTid.Tests.Regression.Hosting;
 /// row is allocated 7.0; an 18.5-hour week plans 3.7 h a day, sick 3.7 takes it all and vacation 3.7 gets 0.
 /// Red conditions: M-1 (a row granted its stored hours) turns the 7.0 line red; M-5 (a line emitted for a row
 /// allocated 0) turns the "no VACATION line" fact red; M-2 turns the clip list red where the quota row would
-/// be the one served first; M-8 (the profile/config check, <c>ProfileConfig</c>, replaced with a pass-through)
+/// be the one served first; 15000-T/M-8 (the profile/config check, <c>ProfileConfig</c>, replaced with a pass-through)
 /// turns <c>ConfigOfAnotherOkVersion_IsRefused_400FixedSentence</c> red, and the half-sent request fact too,
 /// because the pass-through also drops the null-config refusal.
 /// </para>
@@ -222,7 +222,7 @@ public sealed class EvaluateAbsenceAllocationRouteTests
     /// <summary>
     /// Kind N (names the route's new <c>config</c> member; the refusal is <c>ProfileConfig</c>, A-10). An
     /// HK/OK26 profile with an OK24 config and entries is refused with the fixed sentence, so a pay line is
-    /// never bounded by another OK version's norm. Red conditions: M-8 (the <c>ProfileConfig</c> call in
+    /// never bounded by another OK version's norm. Red conditions: 15000-T/M-8 (the <c>ProfileConfig</c> call in
     /// <c>RuleRegistry.EvaluateAbsenceRule</c> replaced with a pass-through) answers 200.
     /// </summary>
     [Fact]

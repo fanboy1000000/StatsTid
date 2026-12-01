@@ -33,6 +33,14 @@ public abstract class Qual284PayrollFixture : DatedPayrollFixture
     protected static readonly DateOnly May31 = new(2026, 5, 31);
     protected static readonly DateOnly Jun01 = new(2026, 6, 1);
     protected static readonly DateOnly Jun30 = new(2026, 6, 30);
+    protected static readonly DateOnly Jul01 = new(2026, 7, 1);
+
+    /// <summary>
+    /// The Backend host's "today" of the end-to-end facts: Monday 6 July 2026, after June (so the publish dated 1 June is a
+    /// backdated one, which the route allows) and inside the holiday year 2025 (1 September 2025 to 31 August 2026), where
+    /// June's vacation days are counted.
+    /// </summary>
+    protected static readonly DateOnly PublishClock = new(2026, 7, 6);
 
     private long _absenceOutboxSeq = 9_000_000;
 
@@ -81,17 +89,50 @@ public abstract class Qual284PayrollFixture : DatedPayrollFixture
             ("norm", weeklyNorm), ("from", Jun01));
     }
 
-    /// <summary>One stored absence row on one date, exactly as given (no day bound: it is raw SQL).</summary>
-    protected Task SeedStoredAbsenceAsync(string employeeId, DateOnly day, string absenceType, decimal hours) =>
+    /// <summary>
+    /// One stored absence row on one date, exactly as given (no day bound: it is raw SQL). <paramref name="feriedage"/> is the
+    /// recorded use (<c>absences_projection.feriedage</c>) the product stored when it saved the row; null leaves the column unset.
+    /// </summary>
+    protected Task SeedStoredAbsenceAsync(
+        string employeeId, DateOnly day, string absenceType, decimal hours, decimal? feriedage = null) =>
         ExecAsync(
             """
             INSERT INTO absences_projection
-                (event_id, employee_id, date, absence_type, hours, agreement_code, ok_version, occurred_at, outbox_id)
+                (event_id, employee_id, date, absence_type, hours, feriedage, agreement_code, ok_version, occurred_at, outbox_id)
             VALUES
-                (gen_random_uuid(), @emp, @date, @type, @hours, 'HK', @ok, NOW(), @outbox)
+                (gen_random_uuid(), @emp, @date, @type, @hours, @feriedage, 'HK', @ok, NOW(), @outbox)
             """,
-            ("emp", employeeId), ("date", day), ("type", absenceType), ("hours", hours), ("ok", Ok26),
+            ("emp", employeeId), ("date", day), ("type", absenceType), ("hours", hours),
+            ("feriedage", feriedage.HasValue ? (object)feriedage.Value : DBNull.Value), ("ok", Ok26),
             ("outbox", _absenceOutboxSeq++));
+
+    /// <summary>The employee's VACATION balance row of holiday year 2025 (HK's quota, 25 days) as the product holds it after the bookings: <paramref name="used"/> counted.</summary>
+    protected Task SeedVacationBalanceAsync(string employeeId, decimal used) =>
+        ExecAsync(
+            """
+            INSERT INTO entitlement_balances (employee_id, entitlement_type, entitlement_year, total_quota, used)
+            VALUES (@emp, 'VACATION', 2025, 25, @used)
+            """,
+            ("emp", employeeId), ("used", used));
+
+    /// <summary>The recorded use of the employee's current rows of <paramref name="absenceType"/>, by date.</summary>
+    protected async Task<IReadOnlyList<(DateOnly Date, decimal? Use)>> StoredUseAsync(string employeeId, string absenceType)
+    {
+        await using var conn = new NpgsqlConnection(ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT date, feriedage FROM absences_projection
+            WHERE employee_id = @e AND absence_type = @t AND superseded_by_outbox_id IS NULL ORDER BY date
+            """, conn);
+        cmd.Parameters.AddWithValue("e", employeeId);
+        cmd.Parameters.AddWithValue("t", absenceType);
+        var rows = new List<(DateOnly, decimal?)>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            rows.Add((reader.GetFieldValue<DateOnly>(0), reader.IsDBNull(1) ? null : reader.GetDecimal(1)));
+        return rows;
+    }
 
     /// <summary>
     /// An HK full-timer in <see cref="OrgId"/> whose flex ledger closed May at <paramref name="openingBalance"/> (so June
@@ -100,6 +141,16 @@ public abstract class Qual284PayrollFixture : DatedPayrollFixture
     protected async Task SeedHkEmployeeForJuneAsync(string employeeId, decimal openingBalance)
     {
         await SeedEmployeeAsync(employeeId, OrgId, "HK");
+        await SeedHkFlexAndApprovalsForJuneAsync(employeeId, openingBalance);
+    }
+
+    /// <summary>
+    /// The ledger and approvals half of <see cref="SeedHkEmployeeForJuneAsync"/>, for a fact that publishes a configuration
+    /// first: the approvals are seeded AFTER the publish, as every dated payroll fact does, so no approved month is in the
+    /// publish's reach.
+    /// </summary>
+    protected async Task SeedHkFlexAndApprovalsForJuneAsync(string employeeId, decimal openingBalance)
+    {
         await FlexLedgerSeed.SeedAsync(ConnectionString, employeeId, May01, closing: openingBalance);
         await SeedApprovedMonthAsync(employeeId, OrgId, "HK", Ok26, May01, May31);
         await SeedApprovedMonthAsync(employeeId, OrgId, "HK", Ok26, Jun01, Jun30);

@@ -237,13 +237,20 @@ public abstract class QuotaUseWriterTestBase : QuotaUseTestBase, IAsyncLifetime
             HttpMethod.Post, $"/api/agreement-configs/{id}/publish",
             appliesFrom is null ? null : $$"""{"appliesFrom":"{{appliesFrom}}"}""", version));
 
-    /// <summary>A draft of (<paramref name="code"/>, OK26) at <paramref name="weeklyNorm"/> hours, published at <paramref name="appliesFrom"/>; asserts 200.</summary>
-    protected static async Task PublishWeeklyNormAsync(HttpClient admin, string code, decimal weeklyNorm, string? appliesFrom)
+    /// <summary>A draft of (<paramref name="code"/>, OK26) at <paramref name="weeklyNorm"/> hours, published at <paramref name="appliesFrom"/>; asserts 200 and returns the config's id.</summary>
+    protected static async Task<Guid> PublishWeeklyNormAsync(HttpClient admin, string code, decimal weeklyNorm, string? appliesFrom)
     {
         var (id, version) = await CreateDraftAsync(admin, code, weeklyNorm);
         using var rsp = await PublishAsync(admin, id, version, appliesFrom);
         await AssertStatusAsync(rsp, HttpStatusCode.OK, $"the {weeklyNorm} h publish dated {appliesFrom ?? "today"}");
+        return id;
     }
+
+    /// <summary>The event id of the <c>AgreementConfigPublished</c> event of the publish of <paramref name="configId"/>, the one its worklist triggers point at.</summary>
+    protected async Task<Guid> PublishEventIdAsync(Guid configId) =>
+        (Guid)(await ScalarAsync(
+            "SELECT event_id FROM outbox_events WHERE stream_id = @s AND event_type = 'AgreementConfigPublished'",
+            ("s", $"agreement-config-{configId}")))!;
 
     /// <summary>The local-profile PUT for (org, agreement, OK26) with a weekly norm only; <c>If-Match "n"</c>, or <c>If-None-Match: *</c> when null.</summary>
     protected static async Task<HttpResponseMessage> PutLocalProfileAsync(
@@ -326,9 +333,11 @@ public abstract class QuotaUseWriterTestBase : QuotaUseTestBase, IAsyncLifetime
     /// <summary>
     /// The (VACATION, 2025) SETTLED_YEAR row holds TWO triggers of a dated writer (S138 design, R-5a-47): the date-path
     /// prediction (no figures) and the skip-path report (stored and would-be figures); the upsert appends. This asserts
-    /// the count and returns the figure-bearing one, chosen by its fields (the one carrying <c>storedUse</c>), never by position.
+    /// the count, that BOTH triggers are the publish's own (kind <c>CONFIG_PUBLISHED</c>, event id <paramref name="publishEventId"/>), and
+    /// returns the figure-bearing one, chosen by its fields (the one carrying <c>storedUse</c>), never by position. An unrelated
+    /// figure-less trigger therefore cannot satisfy the count.
     /// </summary>
-    protected async Task<JsonElement> SettledWorklistTriggerAsync(string emp)
+    protected async Task<JsonElement> SettledWorklistTriggerAsync(string emp, Guid publishEventId)
     {
         var worklist = await ScalarAsync(
             "SELECT triggers::text FROM hr_backdate_worklist WHERE employee_id = @e AND kind = 'SETTLED_YEAR' AND entitlement_type = 'VACATION' AND entitlement_year = 2025",
@@ -336,6 +345,9 @@ public abstract class QuotaUseWriterTestBase : QuotaUseTestBase, IAsyncLifetime
         Assert.NotNull(worklist);
         var triggers = JsonDocument.Parse((string)worklist!).RootElement.EnumerateArray().Select(t => t.Clone()).ToList();
         Assert.Equal(2, triggers.Count);
+        Assert.All(triggers, t => Assert.Multiple(
+            () => Assert.Equal("CONFIG_PUBLISHED", t.GetProperty("kind").GetString()),
+            () => Assert.Equal(publishEventId, t.GetProperty("eventId").GetGuid())));
         return Assert.Single(triggers, t => t.TryGetProperty("storedUse", out _));
     }
 

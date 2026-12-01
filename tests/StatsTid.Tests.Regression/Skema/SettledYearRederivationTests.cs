@@ -64,7 +64,7 @@ public sealed class SettledYearRederivationTests : QuotaUseWriterTestBase
         var admin = AdminB();
         var before = await RevaluedCountAsync(emp);
 
-        await PublishWeeklyNormAsync(admin, "AC", 35m, "2026-06-01");
+        var publishedConfigId = await PublishWeeklyNormAsync(admin, "AC", 35m, "2026-06-01");
 
         // The publish: rows true, `used` frozen, pending set, one event, reported.
         Assert.Equal(0.5286m, (await CurrentVacationAsync(emp)).Feriedage);
@@ -75,7 +75,7 @@ public sealed class SettledYearRederivationTests : QuotaUseWriterTestBase
         var events = await RevaluedAsync(emp, Vac, Year);
         Assert.Equal(before + 1, events.Count);
         var published = events[^1].Payload;
-        var trigger = await SettledWorklistTriggerAsync(emp);
+        var trigger = await SettledWorklistTriggerAsync(emp, await PublishEventIdAsync(publishedConfigId));
         Assert.Multiple(
             () => Assert.Equal("CONFIG_PUBLISHED", published.GetProperty("triggerKind").GetString()),
             () => Assert.Equal(0m, published.GetProperty("usedDelta").GetDecimal()),
