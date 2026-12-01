@@ -78,8 +78,8 @@ public sealed class Qual284RegisterExampleTests : Qual284PayrollFixture
     /// <b>Kind: N (CI).</b> The same month for vacation: the calculation's export event and, after a recalculation of
     /// the month, the correction event both carry the 22 cut rows (r3.1 P-3, NR-1), as <c>clippedAbsences</c> with
     /// (date, type, stored, credited). Red conditions: <c>PayrollExportService</c> or <c>RetroactiveCorrectionService</c>
-    /// leaves the member unset (the event then has no <c>clippedAbsences</c> key, an empty list here). CI-M0's
-    /// mutations (M-8 ... M-47) all act on the quota writers and the Backend, none on these payroll events.
+    /// leaves the member unset (the event then has no <c>clippedAbsences</c> key, an empty list here). None of the plan's
+    /// CI-M0 mutations acts on these payroll events.
     /// </summary>
     [Fact]
     public async Task PayrollHalf_BothEventsCarryTheClipList()
