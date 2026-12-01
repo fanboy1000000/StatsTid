@@ -1120,7 +1120,7 @@ public static class EmployeeProfileEndpoints
                         // stream. Caught by the Adr032RevaluationTests stream pin (TASK-6607).
                         skippedSettledGroups = await quotaUseDeriver.RederiveIntervalAsync(
                             conn, tx, employeeId, writtenFrom, writtenTo,
-                            inHand: dated => dated with
+                            inHand: (dated, _) => dated with
                             {
                                 PartTimeFraction = partTimeFraction,
                                 Position = position,

@@ -232,9 +232,10 @@ public sealed class QuotaUseDeriver
     /// read (its own connection, committed state after the caller's locks; no re-deriving writer writes work
     /// time), as the Skema save's worked figure reads it. The employee's dated record of
     /// each day: through <see cref="IEmploymentProfileResolver"/>, which sees the committed state after the
-    /// caller's locks, with the writer's own change substituted by <paramref name="inHand"/> (the profile PUT's
-    /// new fraction and position; a user edit's organisation, agreement code or category; an agreement-code
-    /// writer's code), so every later read in this call uses the substituted record. The configuration: through
+    /// caller's locks, with the writer's own change substituted by <paramref name="inHand"/>, given the record and
+    /// its day (the profile PUT's new fraction and position; a user edit's organisation, agreement code or
+    /// category, each from the day its own written row covers; an agreement-code writer's code), so every later
+    /// read in this call uses the substituted record. The configuration: through
     /// the transactional entry, never a pooled read or the request's cache. <paramref name="fallbackOrgId"/> is
     /// the organisation a record without one keys on (the new one, for a user edit that changes it).</para>
     ///
@@ -259,7 +260,7 @@ public sealed class QuotaUseDeriver
         string employeeId,
         DateOnly from,
         DateOnly? toExclusive,
-        Func<EmploymentProfile, EmploymentProfile>? inHand,
+        Func<EmploymentProfile, DateOnly, EmploymentProfile>? inHand,
         string fallbackOrgId,
         string liveAgreementCode,
         string triggerKind,
@@ -293,7 +294,7 @@ public sealed class QuotaUseDeriver
             var datedProfile = await _profileResolver.GetByEmployeeIdAtAsync(employeeId, date, ct);
             if (datedProfile is null)
                 continue; // no committed profile covers the day: left as recorded (the deferral above).
-            var profile = inHand is null ? datedProfile : inHand(datedProfile);
+            var profile = inHand is null ? datedProfile : inHand(datedProfile, date);
 
             var dayRows = rows.Where(r => r.Date == date).ToList();
             var worked = Math.Max(
