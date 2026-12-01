@@ -1212,3 +1212,10 @@ Two NOTEs remain:
 - **ADR-032:** an S150 note covering D1 (use = allocated ÷ planned), D2 (re-derived in the writer's transaction), D3 (the academic day, the bound's rounding, whole-day by code), D4 (the judged change J, the refusal figures) and the settled year (Q3 = A). This is R-5a-14.
 - **ADR-043 D2:** an S150 note that the bound reads worked at 2 decimals, as the allocation does (R-5a-33).
 - **The `PayrollExportGenerated` and `RetroactiveCorrectionRequested` catalog rows are unchanged until TASK-15004** (R-5a-1).
+
+**Worktrees pruned after the merge.**
+- TASK-15005's `node_modules` junction was unlinked first, with `rmdir` on the link; the main checkout's `node_modules` is intact.
+- Both stack worktrees are removed, and the six merged branches are deleted.
+- Disk: 7.1 GB free.
+
+**TASK-15004 (`backend-infrastructure`) dispatched** in its own worktree, from local master `f4cad7bf`. Its brief was reassembled, so it carries R-D2, R-5a-1, R-5a-2, R-5a-15, R-5a-16 and R-5a-30. TASK-15004-T follows on its branch.
