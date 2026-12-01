@@ -78,18 +78,20 @@ public sealed class QuotaUseWriterCensusTests : QuotaUseWriterTestBase
     /// <summary>
     /// <b>F.</b> A user edit changing BOTH the organisation (to STY02) and the agreement code (to HK) from 1 June runs two
     /// re-derivations (the code's, then the transfer's); each is given both changes in hand (REF:151; deviation 9 of the
-    /// task), so the booking moves ONCE, to the final state's 3.7 / 7.00 = 0.5286 (HK at STY02, whose local profile sets
-    /// 35 h; HK's central version is also 35 h from 1 June so the code change alone moves it too). Spec: no booking's use is
-    /// counted twice. The fact pins: the replacement 0.5286 appears in exactly ONE event across the edit's events (the second
-    /// carries only what the first did not move, here nothing, so it does not exist); the events' <c>usedDelta</c>s sum to
-    /// the total move 0.0286; <c>used</c> ends 0.5286. <b>Red conditions:</b> a second pass that re-derived under the
-    /// committed (old) record would undo or repeat the move: two events for the row, or a sum other than 0.0286.
+    /// task), so the booking moves ONCE, to the final state's value: HK at STY02, whose local profile sets <b>36 h</b>
+    /// (a 7.20 h day), so 3.7 / 7.20 = <b>0.5139</b>. HK's central version is a DIFFERENT norm, 35 h from 1 June (7.00 h,
+    /// 3.7 / 7.00 = 0.5286), so a pass that dropped the organisation substitution would land on 0.5286 and fail (R-5a-55;
+    /// mutation 15004-T/L-4). Spec: no booking's use is counted twice. The fact pins: the replacement 0.5139 appears in exactly
+    /// ONE event across the edit's events (with one shared <c>effectiveFrom</c> the second pass finds nothing left to move, so
+    /// it writes no event); the events' <c>usedDelta</c>s sum to the total move 0.5139 - 0.5000 = <b>0.0139</b>; <c>used</c>
+    /// ends 0.5139. <b>Red conditions:</b> L-4 (0.5286, delta 0.0286); a second pass that re-derived under the committed
+    /// (old) record would undo or repeat the move.
     /// </summary>
     [Fact]
     public async Task UserEdit_OrganisationAndAgreementCode_EachBookingMovesOnce_DeltasSumToTheTotalMove()
     {
         var emp = await SeedBookedAsync();
-        await SeedLocalProfileAsync("STY02", "HK", 35m);
+        await SeedLocalProfileAsync("STY02", "HK", 36m);
         await InsertWeeklyNormFromAsync("HK", 35m, June1);
         var before = await RevaluedCountAsync(emp);
 
@@ -101,11 +103,63 @@ public sealed class QuotaUseWriterCensusTests : QuotaUseWriterTestBase
         var rowId = (await CurrentVacationAsync(emp)).EventId;
         var usedAfter = await UsedAsync(emp, Vac);
         Assert.Multiple(
-            () => Assert.Equal(0.5286m, events.SelectMany(e => e.Payload.GetProperty("replacements").EnumerateArray())
+            () => Assert.Equal(0.5139m, events.SelectMany(e => e.Payload.GetProperty("replacements").EnumerateArray())
                 .Where(r => r.GetProperty("absenceEventId").GetGuid() == rowId)
                 .Select(r => r.GetProperty("newFeriedage").GetDecimal()).Single()),
-            () => Assert.Equal(0.0286m, events.Sum(e => e.Payload.GetProperty("usedDelta").GetDecimal())),
-            () => Assert.Equal(0.5286m, usedAfter));
+            () => Assert.Equal(0.0139m, events.Sum(e => e.Payload.GetProperty("usedDelta").GetDecimal())),
+            () => Assert.Equal(0.5139m, usedAfter));
+    }
+
+    /// <summary>
+    /// <b>F</b> (R-5a-55, the scheduled-change fixture). The code write ENDS where a scheduled code change begins, so its
+    /// agreement reach is shorter than the transfer's open-ended one and the SECOND re-derivation has something of its own to
+    /// do. The employee (AC, STY01) books 3.7 h on Wednesday 10 June (booking A) and on Wednesday 8 July 2026 (booking B),
+    /// both 0.5000 at 7.40 h; then HR's scheduled change is set by SQL: AC until Wednesday 1 July, PROSA from then. One edit
+    /// changes the code to HK and the organisation to STY02, both from 1 June. STY02's local profiles set 36 h for HK and for
+    /// PROSA; HK's central version is 35 h. First pass (the code, reach [1 June, 1 July), both changes in hand): A becomes
+    /// HK at STY02 = 3.7 / 7.20 = <b>0.5139</b>; B is outside the reach. Second pass (the transfer, from 1 June, open-ended):
+    /// A is already 0.5139 (unchanged, not carried again); B, under PROSA at STY02 = 3.7 / 7.20 = <b>0.5139</b>, moves.
+    /// Asserted: two new events in order, the first <c>AGREEMENT_CODE_CHANGE</c> carrying A's replacement only, the second
+    /// <c>ORGANISATION_TRANSFER</c> carrying B's only, each <c>usedDelta</c> 0.5139 - 0.5000 = <b>0.0139</b>; <c>used</c> ends
+    /// 0.5 + 0.5 + 0.0139 + 0.0139 = <b>1.0278</b>. <b>Red conditions:</b> a second pass that did not run (B stays 0.5000), or
+    /// one that re-carried A (A in both events); L-4 (the organisation not in hand) lands A on 0.5286 and B on 0.5000.
+    /// </summary>
+    [Fact]
+    public async Task UserEdit_OrganisationAndAgreementCode_ScheduledChange_SecondEventCarriesOnlyWhatTheFirstDidNotMove()
+    {
+        var emp = await SeedBookedAsync();
+        var jul8 = new DateOnly(2026, 7, 8);
+        await SaveOkAsync(emp, Save(absences: new[] { (jul8, Vac, 3.7m) }, year: 2026, month: 7), "booking B, Wednesday 8 July",
+            EmployeeClient(emp, "AC"));
+        await SeedLocalProfileAsync("STY02", "HK", 36m);
+        await SeedLocalProfileAsync("STY02", "PROSA", 36m);
+        await InsertWeeklyNormFromAsync("HK", 35m, June1);
+        await ExecAsync("UPDATE user_agreement_codes SET effective_to = DATE '2026-07-01' WHERE user_id = @e AND effective_to IS NULL", ("e", emp));
+        await ExecAsync(
+            "INSERT INTO user_agreement_codes (assignment_id, user_id, agreement_code, effective_from, effective_to) VALUES (gen_random_uuid(), @e, 'PROSA', DATE '2026-07-01', NULL)",
+            ("e", emp));
+        var rowsBefore = await AbsencesAsync(emp);
+        var idA = rowsBefore.Single(r => r.Date == Wed10 && r.SupersededBy is null).EventId;
+        var idB = rowsBefore.Single(r => r.Date == jul8 && r.SupersededBy is null).EventId;
+        var before = await RevaluedCountAsync(emp);
+
+        using var rsp = await PutUserAsync(Admin(), Fx.ConnectionString, emp,
+            new { primaryOrgId = "STY02", agreementCode = "HK", effectiveFrom = From });
+
+        await AssertStatusAsync(rsp, HttpStatusCode.OK, "the user edit carrying both, with a scheduled change");
+        var events = (await RevaluedAsync(emp, Vac, Year)).Skip(before).ToList();
+        var usedAfter = await UsedAsync(emp, Vac);
+        Assert.Equal(2, events.Count);
+        static List<(Guid Id, decimal Use)> Replacements(OutboxRow e) => e.Payload.GetProperty("replacements").EnumerateArray()
+            .Select(r => (r.GetProperty("absenceEventId").GetGuid(), r.GetProperty("newFeriedage").GetDecimal())).ToList();
+        Assert.Multiple(
+            () => Assert.Equal("AGREEMENT_CODE_CHANGE", events[0].Payload.GetProperty("triggerKind").GetString()),
+            () => Assert.Equal(new[] { (idA, 0.5139m) }, Replacements(events[0]).ToArray()),
+            () => Assert.Equal(0.0139m, events[0].Payload.GetProperty("usedDelta").GetDecimal()),
+            () => Assert.Equal("ORGANISATION_TRANSFER", events[1].Payload.GetProperty("triggerKind").GetString()),
+            () => Assert.Equal(new[] { (idB, 0.5139m) }, Replacements(events[1]).ToArray()),
+            () => Assert.Equal(0.0139m, events[1].Payload.GetProperty("usedDelta").GetDecimal()),
+            () => Assert.Equal(1.0278m, usedAfter));
     }
 
     /// <summary>

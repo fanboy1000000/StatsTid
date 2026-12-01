@@ -323,13 +323,20 @@ public abstract class QuotaUseWriterTestBase : QuotaUseTestBase, IAsyncLifetime
 
     protected async Task<int> RevaluedCountAsync(string emp) => (await RevaluedAsync(emp, Vac, Year)).Count;
 
+    /// <summary>
+    /// The (VACATION, 2025) SETTLED_YEAR row holds TWO triggers of a dated writer (S138 design, R-5a-47): the date-path
+    /// prediction (no figures) and the skip-path report (stored and would-be figures); the upsert appends. This asserts
+    /// the count and returns the figure-bearing one, chosen by its fields (the one carrying <c>storedUse</c>), never by position.
+    /// </summary>
     protected async Task<JsonElement> SettledWorklistTriggerAsync(string emp)
     {
         var worklist = await ScalarAsync(
             "SELECT triggers::text FROM hr_backdate_worklist WHERE employee_id = @e AND kind = 'SETTLED_YEAR' AND entitlement_type = 'VACATION' AND entitlement_year = 2025",
             ("e", emp));
         Assert.NotNull(worklist);
-        return JsonDocument.Parse((string)worklist!).RootElement.EnumerateArray().Last().Clone();
+        var triggers = JsonDocument.Parse((string)worklist!).RootElement.EnumerateArray().Select(t => t.Clone()).ToList();
+        Assert.Equal(2, triggers.Count);
+        return Assert.Single(triggers, t => t.TryGetProperty("storedUse", out _));
     }
 
     // ─── the lock order, from pg_locks ───

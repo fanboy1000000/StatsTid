@@ -29,7 +29,8 @@ namespace StatsTid.Tests.Regression.Skema;
 /// figure only if the reversal re-derived first); a TERMINATION one sums the rows.</para>
 ///
 /// <para><b>Colours under the mutations</b> (the full table is in the task report): M-11 (the reversal re-derives but leaves
-/// pending) turns red <see cref="BareReversal_UsedEqualsWouldBe_PendingZero"/> (its unique red) and
+/// pending) turns red <see cref="BareReversal_UsedEqualsWouldBe_PendingZero"/> (also red under M-10, which stops pending going down, so NOT M-11's unique red) and
+/// <see cref="BareReversal_AfterGiveBacks_NegativePendingIsReleasedToZero"/> (M-11's unique red: pending is negative there, which M-10 prevents),
 /// <see cref="ReverseAndSupersede_PendingZero"/>, and the event facts that assert pending; M-40 (the re-derivation runs in
 /// bare mode only) turns red <see cref="ReverseAndSupersede_SuccessorUsedEqualsWouldBe"/> (its unique red),
 /// <see cref="ReverseAndSupersede_PendingZero"/> and <see cref="TerminationSupersede_BalanceUsedEqualsRowsSum"/>; M-36 turns
@@ -47,7 +48,7 @@ public sealed class SettlementReversalRederivationTests : QuotaUseWriterTestBase
         ("e", emp));
 
     /// <summary>
-    /// <b>N; mutation M-11's UNIQUE red</b> (the reversal re-derives but leaves pending; under M-40, bare-only, it stays
+    /// <b>N; red under M-11 and M-10 (not unique; R-5a-48)</b> (the reversal re-derives but leaves pending; under M-40, bare-only, it stays
     /// green). AC-0.7's last fact, AC-0.13. A bare reversal of the YEAR_END year: <c>used</c> becomes 2.0 and pending 0,
     /// both literals; the frozen 1.0 and the pending 1.0 were the premises. <b>Red conditions:</b> M-11 leaves pending at 1.0;
     /// a reversal that does not re-derive leaves <c>used</c> at 1.0.
@@ -63,6 +64,34 @@ public sealed class SettlementReversalRederivationTests : QuotaUseWriterTestBase
         var balance = await BalanceAsync(emp, Vac, Year);
         Assert.Multiple(
             () => Assert.Equal(2.0m, balance.Used),
+            () => Assert.Equal(0m, balance.Pending));
+    }
+
+    /// <summary>
+    /// <b>N; mutation M-11's UNIQUE red</b> (R-5a-48: M-10, "pending can only rise", reddens every other fact M-11 reddens;
+    /// this one is green under M-10). A GIVE-BACK fixture, pending NEGATIVE before the reversal. From the standard fixture
+    /// (rows Monday 2 and Tuesday 10 March, 1.0 each; frozen <c>used</c> 1.0; pending 1.0) one Skema save clears BOTH
+    /// registrations: the rows' sum is 0, so pending = 0 - frozen 1.0 = <b>-1.0</b> (the frozen booking is given back, a
+    /// clear is never refused). A bare reversal then re-derives: <c>used</c> = the rows' sum = <b>0</b> and pending =
+    /// <b>0</b>. The fact asserts those two literals, and the rows' sum 0 by SQL as the premise, and NOT the negative pending
+    /// before (a premise on it would be red under M-10, which stops pending going negative; under M-10 the reversal still
+    /// sets pending to 0, so the fact stays green). <b>Red conditions:</b> M-11 leaves pending where the clear put it,
+    /// -1.0, so the pending assertion fails (its <c>used</c> is already 0).
+    /// </summary>
+    [Fact]
+    public async Task BareReversal_AfterGiveBacks_NegativePendingIsReleasedToZero()
+    {
+        var emp = await SeedSettledWithPendingAsync();
+        await SaveOkAsync(emp, Save(clearAbsences: new[] { (Mon2Mar, Vac), (Tue10Mar, Vac) }, year: 2026, month: 3),
+            "the clear of both registrations", EmployeeClient(emp, "HK"));
+        Assert.Equal(0m, await VacationRowsSum2025Async(emp)); // premise: the rows' sum is 0, frozen used 1.0
+
+        using var rsp = await ReverseAsync(HrA(), emp, "BARE");
+
+        await AssertStatusAsync(rsp, HttpStatusCode.OK, "the bare reversal");
+        var balance = await BalanceAsync(emp, Vac, Year);
+        Assert.Multiple(
+            () => Assert.Equal(0m, balance.Used),
             () => Assert.Equal(0m, balance.Pending));
     }
 

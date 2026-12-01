@@ -49,7 +49,7 @@ public sealed class SettledYearRederivationTests : QuotaUseWriterTestBase
     /// clock Monday 11 January 2027. It rewrites the row (0.5286), withholds the counted use (frozen <c>used</c> 0.5000),
     /// sets pending to 0.5286 - 0.5000 = 0.0286, emits ONE <c>EntitlementBalanceRevalued</c> (<c>usedDelta</c> 0, withheld
     /// 0.0286, pending after 0.0286, trigger <c>CONFIG_PUBLISHED</c>) and REPORTS it on the (VACATION, 2025) SETTLED_YEAR
-    /// worklist row (a <c>CONFIG_PUBLISHED</c> trigger, stored use 0.5000, would-be use 0.5286). HR's reverse-and-supersede
+    /// worklist row (two <c>CONFIG_PUBLISHED</c> triggers of the publish; the figure-bearing one has stored use 0.5000, would-be use 0.5286). HR's reverse-and-supersede
     /// (no end-date correction; boundary 31 December 2026 passed on this clock) then re-derives the year before re-settling:
     /// <c>used</c> becomes 0.5286, pending 0, one <c>EntitlementBalanceRevalued</c> with trigger <c>SETTLEMENT_REVERSAL</c>
     /// (<c>usedDelta</c> 0.0286, withheld -0.0286, pending after 0), and the successor (sequence 3) was valued on the new

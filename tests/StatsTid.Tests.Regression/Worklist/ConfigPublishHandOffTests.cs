@@ -320,8 +320,9 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
     /// bookings it moves, so "no revaluation" is no longer the rule. A person on HK in STY01 whose VACATION year 2025 is
     /// settled (an ACTIVE YEAR_END settlement whose valuation boundary is 2026-12-31; balance total 25, used 0.5) and holds
     /// ONE booking, 3.7 h on Wednesday 3 June 2026 stored at 3.7 / 7.40 = 0.5000; STY01's (HK, OK26) local profile written
-    /// dated Monday 1 June 2026 with a 35 hour week (a 7.00 h day) lands ONE SETTLED_YEAR row (VACATION, 2025) with one
-    /// <c>CONFIG_PUBLISHED</c> trigger dated 2026-06-01 (the fact's original purpose), and the balance's counted total stays
+    /// dated Monday 1 June 2026 with a 35 hour week (a 7.00 h day) lands ONE SETTLED_YEAR row (VACATION, 2025) holding TWO
+    /// <c>CONFIG_PUBLISHED</c> triggers of the write's one event, both dated 2026-06-01 (the fact's original purpose; R-5a-47):
+    /// the skip-path report (stored use 0.5000, would-be use 0.5286) and the date-path hand-off (no figures); the upsert appends. And the balance's counted total stays
     /// FROZEN at 25 / 0.5: the booking row is rewritten to 3.7 / 7.00 = 0.5286, pending is set to 0.5286 - 0.5 = 0.0286, and
     /// exactly ONE <c>EntitlementBalanceRevalued</c> is written (<c>usedDelta</c> 0, withheld 0.0286, trigger
     /// <c>CONFIG_PUBLISHED</c>). No month was exported, so no EXPORTED_MONTH row lands.
@@ -362,13 +363,20 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
         var rows = await ReadRowsAsync(person);
         var row = Assert.Single(rows, r => r.Kind == "SETTLED_YEAR");
         Assert.Equal(("VACATION", 2025), (row.EntitlementType, row.EntitlementYear));
-        var trigger = Assert.Single(row.Triggers);
-        Assert.Equal(Kind, trigger.GetProperty("kind").GetString());
-        Assert.Equal("2026-06-01", trigger.GetProperty("effectiveFrom").GetString());
-        Assert.Equal(
-            await EventIdAsync("local-agreement-profile-STY01-HK-OK26", "LocalAgreementProfileChanged"),
-            trigger.GetProperty("eventId").GetGuid());
-        Assert.Equal(AdminId, trigger.GetProperty("actorId").GetString());
+        // S150 R-5a-47: the skip path (the figures) then the date path, the same kind, event and actor.
+        Assert.Equal(2, row.Triggers.Count);
+        var writeEvent = await EventIdAsync("local-agreement-profile-STY01-HK-OK26", "LocalAgreementProfileChanged");
+        foreach (var t in row.Triggers)
+        {
+            Assert.Equal(Kind, t.GetProperty("kind").GetString());
+            Assert.Equal("2026-06-01", t.GetProperty("effectiveFrom").GetString());
+            Assert.Equal(writeEvent, t.GetProperty("eventId").GetGuid());
+            Assert.Equal(AdminId, t.GetProperty("actorId").GetString());
+        }
+        var figures = Assert.Single(row.Triggers, t => t.TryGetProperty("storedUse", out _));
+        Assert.Multiple(
+            () => Assert.Equal(0.5000m, figures.GetProperty("storedUse").GetDecimal()),
+            () => Assert.Equal(0.5286m, figures.GetProperty("wouldBeUse").GetDecimal()));
         Assert.Single(rows);
 
         // The counted total is frozen; the row is rewritten; pending holds the difference; one event reports it.
@@ -381,9 +389,9 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
         Assert.Equal(1L, await CountAsync(
             "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'",
             ("s", $"employee-{person}")));
-        using var revalued = JsonDocument.Parse(await ScalarAsync<string>(
+        using var revalued = JsonDocument.Parse((await ScalarAsync<string>(
             "SELECT event_payload::text FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'",
-            ("s", $"employee-{person}")));
+            ("s", $"employee-{person}")))!);
         Assert.Multiple(
             () => Assert.Equal("CONFIG_PUBLISHED", revalued.RootElement.GetProperty("triggerKind").GetString()),
             () => Assert.Equal(0m, revalued.RootElement.GetProperty("usedDelta").GetDecimal()),

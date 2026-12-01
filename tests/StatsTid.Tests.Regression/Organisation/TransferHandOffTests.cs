@@ -90,8 +90,10 @@ public sealed class TransferHandOffTests : IAsyncLifetime
     /// settled (an ACTIVE YEAR_END settlement whose valuation boundary is 2026-12-31, the
     /// <c>ProfileBackdatingEndpointTests</c> shape; balance total 25, used 0.5) and holds ONE booking, 3.7 h on Wednesday
     /// 3 June 2026 stored at 3.7 / 7.40 = 0.5000. STY02's local (AC, OK26) profile sets 35 h a week (in force since 5 January
-    /// 2026). A move dated Monday 1 June 2026 lands ONE SETTLED_YEAR row (VACATION, 2025) with the <c>ORGANISATION_TRANSFER</c>
-    /// trigger dated 2026-06-01 (the fact's original purpose), and the counted total stays FROZEN at its exact values (total 25,
+    /// 2026). A move dated Monday 1 June 2026 lands ONE SETTLED_YEAR row (VACATION, 2025) holding TWO <c>ORGANISATION_TRANSFER</c>
+    /// triggers of the transfer's one event, both dated 2026-06-01 (the fact's original purpose; R-5a-47): the date-path
+    /// prediction (no figures) and the skip-path report (stored use 0.5000, would-be use 0.5286); the upsert appends, as
+    /// <c>ProfileBackdatingEndpointTests</c> pins for the profile PUT. And the counted total stays FROZEN at its exact values (total 25,
     /// used 0.5): the booking row is rewritten to 3.7 / 7.00 = 0.5286, pending is set to 0.5286 - 0.5 = 0.0286, and exactly ONE
     /// <c>EntitlementBalanceRevalued</c> is written (<c>usedDelta</c> 0, withheld 0.0286, trigger <c>ORGANISATION_TRANSFER</c>).
     /// <para><b>Red conditions.</b> Before C-13 a transfer writes no worklist row: the <c>Assert.Single</c> on the SETTLED_YEAR
@@ -135,9 +137,19 @@ public sealed class TransferHandOffTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         var row = Assert.Single(await ReadWorklistRowsAsync(cs, userId, "SETTLED_YEAR"));
         Assert.Equal(("VACATION", 2025), (row.EntitlementType, row.EntitlementYear));
-        var trigger = Assert.Single(row.Triggers);
-        Assert.Equal("ORGANISATION_TRANSFER", trigger.GetProperty("kind").GetString());
-        Assert.Equal("2026-06-01", trigger.GetProperty("effectiveFrom").GetString());
+        // S150 R-5a-47: the date path (transfer date, no figures) then the skip path (the figures), the same kind and event.
+        Assert.Equal(2, row.Triggers.Count);
+        var transferEvent = Assert.Single(await ReadEventsAsync(cs, userId, "UserOrganisationTransferred"));
+        foreach (var t in row.Triggers)
+        {
+            Assert.Equal("ORGANISATION_TRANSFER", t.GetProperty("kind").GetString());
+            Assert.Equal("2026-06-01", t.GetProperty("effectiveFrom").GetString());
+            Assert.Equal(transferEvent.EventId, t.GetProperty("eventId").GetGuid());
+        }
+        var figures = Assert.Single(row.Triggers, t => t.TryGetProperty("storedUse", out _));
+        Assert.Multiple(
+            () => Assert.Equal(0.5000m, figures.GetProperty("storedUse").GetDecimal()),
+            () => Assert.Equal(0.5286m, figures.GetProperty("wouldBeUse").GetDecimal()));
 
         // The counted total is frozen; the row is rewritten; pending holds the difference; one event reports it.
         Assert.Equal((25m, 0.5m), await ReadBalanceAsync(cs, userId));
@@ -146,6 +158,8 @@ public sealed class TransferHandOffTests : IAsyncLifetime
         Assert.Equal(0.0286m, await ScalarDecimalAsync(cs,
             "SELECT pending_used_delta FROM entitlement_balances WHERE employee_id = @e AND entitlement_type = 'VACATION' AND entitlement_year = 2025",
             ("e", userId)));
+        Assert.Equal(1L, await ScalarLongAsync(cs,
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'", ("s", $"employee-{userId}")));
         var revalued = JsonSerializer.Deserialize<JsonElement>((await ScalarStringAsync(cs, "SELECT event_payload::text FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'", ("s", $"employee-{userId}")))!);
         Assert.Multiple(
             () => Assert.Equal("ORGANISATION_TRANSFER", revalued.GetProperty("triggerKind").GetString()),
