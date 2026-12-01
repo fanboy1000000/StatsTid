@@ -78,6 +78,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15003 | DONE | `67e11754` | W0: quota use derived from each day's state through the shared allocation, inside the writer's transaction; the settled-year pending figure (Q3 = A); the judged change J; the academic day at the source; the bound's rounding; whole-day by code (`fdf43df4`, `5954cdae`, fix-ups `80c08655`, `91a88b33`, `1407c4ea`). Step 5a took four cycles |
 | TASK-15003-T | DONE | `67e11754` | W0 paired pass (`3cdfe672`, `fc8f0769`, fix-ups `f7df9bc0`, `6adadc0a`, `6c1c911a`): the table's use column and five rows; settled-year, judged-change, parity and whole-day facts; nine re-pins; ten CI-M0 patches |
 | TASK-15005 | DONE | `67e11754` | W0, stacked on TASK-15003 after REGEN `4903c6b8`: the Skema day total bounded like payroll's; the shared table read in vitest; the worklist's SKEMA_SAVE kind and figures (`35f1f945`, `965281a0`, fix-up `96b9a751`) |
+| TASK-15004 | DONE | `fcdcdebb` | W0: every dated writer re-derives quota use inside its transaction under one lock order (user edit, agreement-code route, publish, local profile, four overrides, the reversal in three modes); user creation takes the pay-inputs lock; `clippedAbsences` on both export events' audit rows (`f753ad5b`, fix-up `1c6c245e`) |
+| TASK-15004-T | DONE | `fcdcdebb` | W0 paired pass (`e0015ee8`, fix-ups `759c2e21`, `f5bf66ed`): the lock and writer censuses, settled-year and reversal facts, parked saves, the mapper facts, CI-M0 patches |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -86,12 +88,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-01, wave 0: TASK-15002 and the TASK-15003 + TASK-15005 stack merged |
+| **As of** | 2026-12-02, wave 0: TASK-15000 to TASK-15005 merged; TASK-15006 next |
 | **Phase** | **Wave 0** (QUAL-284 on the weekly core, marker `weekly-timeline-v4`). Plan FINAL `31c7ed6a`; the W0 briefs are committed as `61b6acbd`, carrying the Orchestrator's dispatch rulings R-D1, R-D2, R-D4 and R-D5. **TASK-15000** (`rule-engine`, worktree) is dispatched. |
-| **Pending gates** | 15004 and its pass; 15006; the W0 gate (including init.sql and the demo seed on a throwaway PostgreSQL 16); CI-W0, where PIN-1 must be byte-identical; then CI-M0. |
+| **Pending gates** | 15006; the W0 gate (including init.sql and the demo seed on a throwaway PostgreSQL 16); CI-W0, where PIN-1 must be byte-identical; then CI-M0 (20 patches in `.claude/plans/s150/ci-m0/`, all applying at `13e3829d`). |
 | **CI** | S149 C-5's run `46449914141` on `5b557e1e`: **GREEN**, all seven jobs (Unit 1864 · DemoSeed 180 · Regression 3009; CA2100 114), completed 2026-11-30T17:57:41Z. Master is green at S150's base. |
 | **Worktrees** | The main checkout. The W0 worktrees merged so far are pruned. |
-| **Next action** | Dispatch TASK-15004 (`backend-infrastructure`) from master `67e11754`+records; then TASK-15004-T; then TASK-15006; then the W0 gate and CI-W0. |
+| **Next action** | Dispatch TASK-15006 (`test-qa`) from master `fcdcdebb`+records, carrying R-5a-3 to R-5a-6, R-5a-46 and R-5a-58; then the W0 gate and CI-W0. |
 
 ## Refinement record (Step 4)
 
@@ -1219,3 +1221,212 @@ Two NOTEs remain:
 - Disk: 7.1 GB free.
 
 **TASK-15004 (`backend-infrastructure`) dispatched** in its own worktree, from local master `f4cad7bf`. Its brief was reassembled, so it carries R-D2, R-5a-1, R-5a-2, R-5a-15, R-5a-16 and R-5a-30. TASK-15004-T follows on its branch.
+
+**TASK-15004 returned** on `worktree-agent-ad6ec26d8e92d8a51`, commit `f753ad5b` on `43228bf7`: 11 files, +738 / −70. The report is `.claude/plans/s150/reports/TASK-15004-report.md`, a faithful condensation.
+
+**In plain words.** Every dated writer now re-derives the quota use of the bookings its change affects, in its own transaction: the user edit (transfer and agreement code), the agreement-code route, the publish, the local profile, the four override writes, and the settlement reversal in all three modes.
+- **Locking:** each writer first locks every employee it covers, in one statement in hashed order. User creation now waits on the pay-inputs lock (R23).
+- **The reversal:** it recounts the reversed year before any re-settle. `used` becomes Σ rows and pending 0.
+- **The audit log:** both export events' rows now name the cut absences (R-5a-1).
+
+**Obligations:**
+- **Obligation 4:** neither STOP fires.
+- **Obligation 6:** holds.
+
+**R-5a-16, the agreement in hand:** the user edit's code change and the agreement route pass the agreement in hand. The other writers write no agreement row, so their committed read is correct.
+
+**R-5a-30:** none of these writers records a quota absence. The only known path that books one without a balance row is QUAL-238.
+
+**Census:** 14 exclusive pay-inputs sites and 3 shared.
+
+**Lock orders:** no inversion found.
+
+**R-5a-15, measured** (derived from the code and the demo generator; the timing is CI-pending):
+- A backdated AC/OK26 publish on the full demo locks 1,915 employees and makes about 6,130 reads, of which about 4,840 are on the transaction.
+- The fixed two reads per employee (3,830) dominate. F12's layer reads are 828.
+- A set-based pre-read is the larger upgrade. Neither upgrade is built.
+
+**Twelve declared deviations,** for Step 5a. The notable ones:
+- The reversal's event fields: `WithheldUsedDelta` = −pending, the release.
+- A copied day loop in `SettlementReversalQuotaUse`, because `QuotaUseDeriver.cs` was authorized for one parameter only.
+- `agreementInHand` repeats part of the dated resolver's fallback chain. The cleaner fix is cross-domain.
+- A reversal whose snapshot has no reset month now fails closed.
+
+**Seven `shortcut(pending)` tags,** registered and tagged by the Orchestrator at the merge:
+- six on the fan-out lock hold (publish, local profile, the four overrides): Medium, performance register F13;
+- one on the copied day loop: Low, QUAL-BF-012.
+
+**Predicted red:** `PayInputsLockCensusTests.BareSettlementReversal_DoesNotWait`, because the bare reversal now waits by design.
+
+**Found, not fixed:** stale remarks in `HrBackdateWorklistRepository`, `PayInputsLock`, `EntitlementBalanceRevaluedAuditMapper`, `EntitlementBalanceRevalued`, `DatedEntitlementConfigResolver` and `EntitlementBalanceRepository`, all outside its files.
+
+**Measured:** build 0 errors and 146 warnings; Unit 1969; DemoSeed 180; Regression without Docker 185; golden check empty; `init.sql` untouched.
+
+**TASK-15004-T** was dispatched in its own worktree, on `s150-15004-t` from `f753ad5b`. On top of its brief:
+- the predicted census red;
+- R-5a-19's two re-pins;
+- R-5a-16's evidence fact;
+- R-5a-1's mapper facts;
+- the reversal's event fields in all three modes;
+- the double re-derivation of a user edit.
+
+**TASK-15004-T returned:** `e0015ee8` on `s150-15004-t`, one `tests` commit on `f753ad5b`, 9 files, +1847 / −34. The report is `.claude/plans/s150/reports/TASK-15004-T-report.md`.
+
+**Local facts (5):**
+- **A static census of the pay-inputs lock sites** (non-Docker, F): 14 exclusive, 3 shared, each with a disposition.
+- **R-5a-1's mapper facts** (4 Unit); `15004-T/L-1` turns red locally.
+
+**Docker facts (32, CI-pending, never run; one container each):**
+- the lock-census re-pins: the bare reversal now waits, shared; user creation waits;
+- a writer census: each of the 13 writer paths re-derives, under the lock order seen from `pg_locks`, with its `TriggerKind`;
+- R-5a-16's evidence: the created `total_quota` is the new agreement's 27, not AC's 25;
+- settled-year re-derivation:
+  - A then B;
+  - two different publishes: pending 0.0139, not 0.0425;
+  - a back-dated publish, then reversal;
+- the reversal in all three modes: `used` 2.0, pending 0, withheld −1.0;
+- parked Skema saves behind a publish (R17, R22, M-47, the day bound).
+
+**Re-pinned, each labelled:**
+- `PayInputsLockCensusTests.BareSettlementReversal_DoesNotWait` → `…_WaitsFirst_Shared_HoldsNothingElse`;
+- R-5a-19's two hand-off facts → `…_RowsRewritten_UsedFrozen_PendingSet`.
+
+**CI-M0:**
+- Patches for the plan's M-11, M-12, M-13, M-36, M-40 and M-47, and the task-local `15004-T/L-1` to `L-3`, are stored as `.claude/plans/s150/ci-m0/*15004-T*.at-f753ad5b.patch`. All pass `git apply --check` at the tip.
+- Each mutation has a unique red, and M-11, M-36 and M-40 split the reversal facts by mode (obligation 2).
+
+**Brief contradiction:** a user edit that changes both organisation and code re-derives twice, and the second pass is a no-op unless a scheduled code change shortens the agreement reach. So the pass pinned "each booking moves once, and the deltas sum to the total".
+
+**Measured:** build 0 errors and 143 warnings (incremental); Unit 1973; DemoSeed 180; Regression without Docker 186; the `src` and golden diffs are empty.
+
+**Step 5a on the stack `43228bf7..e0015ee8` is running:** Codex (retroactive corrections), Fable, and 5α.
+
+**5α on `43228bf7..e0015ee8`: PASS.**
+- Every file is in its owner's set.
+- The new interface keeps the dependency pointing inward.
+- No raw SQL was added.
+- The `Program.cs` change is one DI registration.
+- There are seven `shortcut(pending)` tags, as expected.
+
+**Step 5a cycle 1 on the TASK-15004 stack: Codex BLOCKED** (`.claude/reviews/S150-TASK-15004-5a-codex-c1.raw.md`) **and Fable BLOCKED** (`.claude/reviews/S150-TASK-15004-5a-reviewer-c1.md`).
+- **The block is on the same test defect.** Neither lens found a wrong figure or a lock cycle in the production code.
+- **Why it is not a production defect.** A dated writer that reaches a settled year writes two triggers on HR's SETTLED_YEAR row:
+  - the date-path prediction, with no figures;
+  - the skip-path report, with stored and would-be figures.
+
+  The upsert appends (`HrBackdateWorklistRepository.cs:1100`). This has been the design since S138, and `ProfileBackdatingEndpointTests.cs:592` already pins two for the profile PUT.
+- **What fails.** Three facts assume one trigger, or read the last one. They would be red in CI with no mutation: `TransferHandOffTests.cs:138`, `ConfigPublishHandOffTests.cs:365`, and `SettledYearRederivationTests` AC-0.6 through `QuotaUseWriterTestBase.cs:326-333`. The Orchestrator checked the call order and the upsert in the code.
+
+**The Orchestrator's rulings (2026-12-01).** The lenses agree, so no adjudication was needed.
+- **R-5a-47: the BLOCKER is upheld, and the fix is in the tests.** Assert both triggers, of the writer's kind and event, and read the figures from the one carrying `storedUse`. Correct the three docstrings. (`test-qa`)
+- **R-5a-48: Fable's WARNING is upheld. M-11 has no unique red,** because M-10 (pending only rises) reddens everything M-11 does.
+  - Add one fact on a give-back fixture, with pending negative before the reversal, asserting pending = 0. It is green under M-10 and red under M-11.
+  - Correct the colour table's M-10 column.
+  - Name the two re-pinned hand-off facts as M-36's unique reds, and add 15003-T's two settled profile facts to M-36's list. (`test-qa`)
+- **R-5a-49: Fable's WARNING is upheld. The fan-out hold has a hard ceiling.**
+  - Fable's local PostgreSQL probe of the lock statement at default settings: 12,000 keys work, 30,000 fail with "out of shared memory".
+  - No code change. The six comments and `AcquireManyAsync`'s doc state the ceiling, with the trigger "before any dataset above about 10,000 covered employees per write, or when CI shows the wait". (TASK-15004, comments)
+  - F13's row states the ceiling at the merge.
+- **R-5a-50: R-5a-15's timing was not measured.** The read count is derived from the code, and the fixed per-employee cost dominates.
+  - F12 is set to **Medium** at the merge (R-5a-15's floor).
+  - CI-W0's `PayInputsLockTimingTests.LargePublishWhileExportsWait_Recorded` (`publishFromReleaseToAnswerMs`) is recorded against S148's figure.
+  - F11 notes the about 32 fresh containers (roughly 10 to 20 minutes more).
+- **R-5a-51:** QUAL-BF-012 (Low) registers the copied day loop, and the three copies of the per-employee writer loop (publish, local profile, override helper).
+- **R-5a-52: comments that are no longer true.** TASK-15004 fixes them, comments only, cross-domain authorized for this round:
+  - three in its files;
+  - `HrBackdateWorklistRepository`, `DatedEntitlementConfigResolver`, `EntitlementBalanceRepository`, `PayInputsLock`, `EmployeeConsumptionLock`, `EntitlementBalanceRevaluedAuditMapper`, and the two settled-year fields of `EntitlementBalanceRevalued`.
+
+  `test-qa` fixes `ScheduledProfileChangeEndpointTests.cs:668-671`.
+- **R-5a-53:** the reset-month refusal gets a named failure, still a 500. (TASK-15004)
+- **R-5a-54: duplicate keys, and one change shown twice.**
+  - `WorklistList.tsx:383` keys the trigger lines by `eventId`, so React gets duplicate keys when one change yields two lines. The Orchestrator fixes the key, one line, under the small-task exception.
+  - Whether HR should see one change once is a product question that predates the sprint. It is registered neutrally as a QUAL row at the merge, with no outcome presumed.
+- **R-5a-55: Codex's NOTE 2.** The both-change user edit's fixture cannot tell HK's central 35 h norm from STY02's local 35 h.
+  - Give them different norms, with a task-local mutation that drops the organisation substitution.
+  - Add the scheduled-change fixture: a booking beyond a scheduled agreement boundary. (`test-qa`)
+- **R-5a-56:** the transfer re-pin asserts the event count its docstring claims. (`test-qa`)
+- **R-5a-57: recorded, no action now.** "A record gap inside a publish's span fails the whole publish" is unproven: no product path is known to leave a quota booking on a day with no agreement-code row.
+
+**Order:**
+1. TASK-15004's `src` comment round, on `s150-15004-fix` from `e0015ee8`.
+2. The Orchestrator's key fix.
+3. TASK-15004-T fast-forwards and makes its `tests` round.
+4. Cycle 2 verifies on both lenses.
+
+**The fix round for TASK-15004:**
+- **TASK-15004's `1c6c245e`,** on `s150-15004-fix` from `e0015ee8`:
+  - R-5a-49: the ceiling is stated in the six comments and in `AcquireManyAsync`'s doc.
+  - R-5a-53: `SettlementSnapshotResetMonthMissingException`, still a 500.
+  - R-5a-52: comments only across the named files, in and outside its set.
+  - Gate: build 0 errors; Unit 1973; Regression without Docker 186; golden check empty.
+  - Warnings are at 147 against 146. The extra one is a CS8604 in the paired pass's `ConfigPublishHandOffTests.cs:384`, now assigned to TASK-15004-T.
+- **The Orchestrator's `0bfbd021`, R-5a-54:**
+  - The worklist trigger line's React key adds its position, since one change can append two lines.
+  - Checked in the worktree: `tsc` 0, and the five worklist test files pass, 86 tests.
+  - The project's lint script covers a fixed list that leaves this file out.
+  - The worktree's `node_modules` junction was made with PowerShell; Git Bash's `mklink /J` was mangled. It was then unlinked with `rmdir`, and the main copy is intact.
+- **`s150-15004-t` fast-forwarded** to `0bfbd021`. TASK-15004-T is resumed on R-5a-47, R-5a-48, R-5a-55, R-5a-56, its half of R-5a-52, and the CS8604. CI-M0 patches are regenerated.
+
+**TASK-15004-T's fix-up returned** on `s150-15004-t`, tip `f5bf66ed`: two `tests` commits on `0bfbd021`, 7 files, +151 / −33. The report is `.claude/plans/s150/reports/TASK-15004-T-fixup-report.md`.
+
+**What it does:**
+- **R-5a-47:** asserts both triggers, and selects the figure-bearing one by its fields.
+- **R-5a-48:** adds `BareReversal_AfterGiveBacks_NegativePendingIsReleasedToZero`, now M-11's unique red. Pending −1.0 becomes 0. It stays green under M-10, because pending is 0 before and after there.
+- **R-5a-55:**
+  - The both-change fixture now separates STY02's local 36 h from HK's central 35 h, so the final figure is 0.5139. Task-local mutation `L-4` drops the organisation substitution.
+  - A new scheduled-change fact: the second event carries only booking B, and `used` ends at 1.0278.
+  - That fact assumes the repository ends the written code row at the scheduled boundary. Cycle 2 is asked to confirm it.
+- **R-5a-56:** the event count.
+- **The CS8604 warning** is removed.
+
+**The corrected colour table:**
+- M-36's unique reds are the two re-pinned hand-off facts.
+- `SettledYearLocalProfileAThenB_…` is no longer unique to M-36, because M-10 reddens it too.
+- 15003-T's two settled profile facts join M-36's list.
+
+**CI-M0:** ten patches stored as `.claude/plans/s150/ci-m0/*at-0bfbd021.patch`; the `f753ad5b` copies are removed. All pass `git apply --check`.
+
+**Measured:** build 0 errors and 146 warnings; Unit 1973; DemoSeed 180; Regression without Docker 186; golden check empty.
+
+**Step 5a cycle 2** is running on both lenses: a verification of `e0015ee8..f5bf66ed`. 5α is re-running on `43228bf7..f5bf66ed`.
+
+**5α rerun on `43228bf7..f5bf66ed`: PASS.**
+- Outside the named exception and the Orchestrator's one-line key fix, the out-of-set edits are comments only.
+- There are seven `shortcut(pending)` tags.
+
+**Step 5a cycle 2 on the TASK-15004 stack** (a verification of `e0015ee8..f5bf66ed`):
+- **Codex: APPROVED** (`.claude/reviews/S150-TASK-15004-5a-codex-c2.raw.md`).
+  - The BLOCKER is closed.
+  - The scheduled-change fact's assumption is confirmed in the code: `TemporalWriteRouter.cs:203`, `UserAgreementCodeRepository.cs:656`, `AdminEndpoints.cs:4499`.
+  - One NOTE: the publish helper does not check the triggers' event identity. Assigned to **TASK-15006 as R-5a-58**.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15004-5a-reviewer-c2.md`).
+  - The BLOCKER and both of its cycle-1 WARNINGs are closed, and Fable confirms the same assumption.
+  - One WARNING, against the TASK-15003 stack: the stored patch `15003-T/L-3` no longer applied, because the Orchestrator's comment commit `f5c1e68a` changed its context line.
+  - NOTEs:
+    - the ceiling's idle-server figure exceeds PostgreSQL's documented guarantee, 64 × 100 = 6,400, shared by all sessions;
+    - `DatedEntitlementConfigResolver`'s remark should say "entitlement config rows";
+    - the Docker facts are traced, not run.
+
+**The Orchestrator's dispositions:**
+- **Fable's WARNING:** `15003-T/L-3` is regenerated at `13e3829d`. All 20 stored patches pass `git apply --check` there.
+- **The resolver remark** is fixed in `13e3829d` (comments only).
+- **The ceiling caveat** is written into F13's row and section.
+
+**`13e3829d` (Orchestrator, comments only)** retags the seven shortcuts: the six fan-out holds and `AcquireManyAsync`'s doc become `shortcut(F13)`, and the copied reversal day loop becomes `shortcut(QUAL-BF-012)`. The Backend project builds with 0 errors.
+
+**Merged as `fcdcdebb`** (`--no-ff` of `13e3829d` onto `43228bf7`).
+- **The gate stands.** The merge's `src`, `tests`, `frontend` and `docker` trees equal the tip's, and the only change since the pass's gate is comments. The gate was build 0 errors and 146 warnings; Unit 1973; DemoSeed 180; Regression without Docker 186; golden check empty.
+- **CI-pending:** the 32 Docker facts, Smoke and e2e.
+
+**Records written with the merge:**
+- **Performance register:**
+  - **F13** (Medium): the fan-out lock hold. It covers the wait and the ceiling: 12,000 keys taken and 30,000 failing on an idle server, with a lower documented guarantee. The trigger is "before any dataset above about 10,000 covered employees per write". The candidates are a set-based pre-read, batches, or `max_locks_per_transaction`.
+  - **F12** set to Medium (R-5a-50).
+  - **F11:** a note on the about 32 new containers.
+- **Quality register:**
+  - **QUAL-BF-012** (Low): the copied reversal day loop, and the three copies of the per-employee writer loop.
+  - **QUAL-289** (M, neutral): one dated change into a settled year shows on HR's worklist as two lines. The screen's key collision is fixed; whether HR should see one line is a product question.
+- **Audit catalog:**
+  - `clippedAbsences?` on `PayrollExportGenerated` and `RetroactiveCorrectionRequested` (R-5a-1);
+  - `EntitlementBalanceRevalued`'s new emitters and kinds.
+- **TASK-15006's brief** gains R-5a-58.

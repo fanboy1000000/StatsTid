@@ -36,8 +36,9 @@ window away from being unrecoverable.
 | F8 | The holiday-balance seed's sum runs on every save that touches an entitlement type, even when the balance row exists (S148, TASK-14842) | **OPEN — accepted, revisit** (both TASK-14842 5a lenses: no merge blocker). See below |
 | F9 | A long configuration publish holds the "pay inputs" lock while it lists the worklist rows it reaches, and every other pay-input writer waiting behind it fails after 30 seconds instead of waiting (S148, TASK-14823) | **OPEN — registered, revisit** (TASK-14823 stack Step 5a cycle 1, ruling R6). See below |
 | F10 | Every weekday resolves its own agreement configuration (no reuse across days): about 135 configuration reads for one Skema month read with a position, about 780 for a year overview (S148, TASK-14825) | **DONE** S148 (TASK-14828, the T14b stack, merged `b5f167aa`, 2026-11-23) — reuse restored per stretch of unchanged days; CI figures: year overview median 728 ms (CI-W5a) → 386 ms (CI-W5); at CI-W5 a Skema month read 113 ms, a save 47 ms. See below |
-| F11 | The Regression suite's CI step grew from about 75 minutes to about 2 h 15 min during S148, almost all of it container start-up for new Docker test classes run one at a time (S148, CI-W1 to CI-W6) | **OPEN — registered, revisit** (CI-W1 and CI-W1b; carried to the close). See below. *C-2 (run 45700916293, 2026-11-25): build-and-test 1 h 30 min, against 2 h 17 min at CI-W6; the runner varies, so the trend needs more runs.* |
-| F12 | A re-derivation inside a writer's transaction resolves each weekday's configuration alone, with no reuse across days: three layer reads per weekday on the writer's transaction plus one pooled profile read (S150, TASK-15003) | **OPEN — registered, revisit** (TASK-15003's declared shortcut, registered at its merge; ruling R-5a-15: Low in W0; at least Medium after TASK-15004, set on a measured figure). See below |
+| F11 | The Regression suite's CI step grew from about 75 minutes to about 2 h 15 min during S148, almost all of it container start-up for new Docker test classes run one at a time (S148, CI-W1 to CI-W6) | **OPEN — registered, revisit** (CI-W1 and CI-W1b; carried to the close). See below. *C-2 (run 45700916293, 2026-11-25): build-and-test 1 h 30 min, against 2 h 17 min at CI-W6; the runner varies, so the trend needs more runs.* *S150 (R-5a-50, 2026-12-02): TASK-15004-T adds about 32 Docker facts at one fresh container each, roughly 10 to 20 minutes more; its seven reversal facts touch one employee each and could share a container.* |
+| F12 | A re-derivation inside a writer's transaction resolves each weekday's configuration alone, with no reuse across days: three layer reads per weekday on the writer's transaction plus one pooled profile read (S150, TASK-15003) | **OPEN — registered, revisit** (TASK-15003's declared shortcut, registered at its merge; ruling R-5a-15: Low in W0; at least Medium after TASK-15004, set on a measured figure). **Medium since TASK-15004's merge (2026-12-02, R-5a-50):** no timing was measured; the derived read count puts F12's layer reads (828 on a back-dated demo publish) below the fixed per-employee cost recorded as F13. See below |
+| F13 | A configuration write that re-derives holds one `employee-` lock per covered employee for its whole transaction (the publish, the local profile, the four override writes): every covered employee's Skema save waits for it, and above PostgreSQL's lock-table size the write fails outright (S150, TASK-15004) | **OPEN — registered, revisit** (TASK-15004's declared shortcut, registered at its merge; Medium, R-5a-49). Upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait. See below |
 
 ---
 
@@ -437,6 +438,27 @@ passes 3 hours, or at S149's refinement if stage 1 adds a comparable number of D
 - The `shortcut(F12)` comment in `DailyNormCalculator.ComputeNormForProfileAsync(conn, tx, …)` points here.
 - **The upgrade:** a transaction-scoped stretch set handed in by the caller. It still reads only on `(conn, tx)`, and removes most of the cost without version-date overloads. The fuller alternative is `(conn, tx)` overloads of the three version-date reads.
 - **Condition of the upgrade** (ruling R-5a-19): R24's "no pooled read" is today pinned only at the lookup. Whoever builds the upgrade adds a fact that fails if the transactional entry reaches a pooled version-date read.
+
+## F13 — one lock per covered employee in a re-deriving configuration write (S150, recorded 2026-12-02)
+
+**What it is.**
+- Since S150 (TASK-15004) every dated configuration write re-derives the quota use of the bookings it affects, inside its own transaction: the agreement-config publish, the local profile and the four position-override writes.
+- Before reading, it locks every covered employee in one statement (`EmployeeConsumptionLock.AcquireManyAsync`, hashed keys in a fixed order), under the exclusive pay-inputs lock, and holds those locks until it commits (Block C).
+- **The wait.** Every covered employee's Skema save waits for the whole write.
+- **The ceiling.** Each advisory lock takes a slot in PostgreSQL's shared lock table, whose documented guarantee is `max_locks_per_transaction` × (`max_connections` + prepared transactions): 64 × 100 = 6,400 at default settings, shared by all sessions. A write whose covered set exceeds what is free fails with "out of shared memory" and rolls back whole, so it cannot be done at all.
+
+**Size** (R-5a-15; derived from the code and the demo generator, not timed):
+- **Reads.** A back-dated AC/OK26 publish on the full demo dataset locks 1,915 employees and makes about 6,130 reads. About 4,840 are on the transaction: the fixed two per employee (3,830), plus F12's layer reads (828). About 1,290 are pooled.
+- **The ceiling, probed** (Fable's TASK-15004 review, a throwaway PostgreSQL 16 at default settings, otherwise idle): 12,000 keys were taken and 30,000 failed with "out of shared memory". The idle figure exceeds the documented guarantee because spare shared memory was free; a busy server may fail lower. The demo's 1,915 fit.
+- **The timing** is not yet measured. CI-W0's `PayInputsLockTimingTests.LargePublishWhileExportsWait_Recorded` (`publishFromReleaseToAnswerMs`, 300 covered people without bookings) gives the fixed cost against S148's figure.
+
+**Disposition: registered, revisit. Medium** (R-5a-49).
+- The six `shortcut(F13)` comments point here: `AgreementConfigEndpoints.cs`, `ConfigEndpoints.cs`, and four in `PositionOverrideEndpoints.cs`. So does `AcquireManyAsync`'s doc.
+- **Upgrade before any dataset above about 10,000 covered employees per write**, or when CI shows the wait.
+- **The candidates:**
+  - a set-based pre-read of the covered employees' users and quota rows that skips employees with no bookings in reach, so only employees with bookings are locked;
+  - re-deriving in bounded batches, each under its own lock set;
+  - raising `max_locks_per_transaction` as an operational stopgap.
 
 ## Standing convention
 

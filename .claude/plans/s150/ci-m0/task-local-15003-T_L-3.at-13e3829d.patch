@@ -1,11 +1,11 @@
 diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs
-index b9aa23b1..15c18355 100644
+index d2bec473..dfa98470 100644
 --- a/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs
 +++ b/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs
-@@ -2207,7 +2207,7 @@ public static class SkemaEndpoints
+@@ -2209,7 +2209,7 @@ public static class SkemaEndpoints
                      // row of a day it accepts is allocated its stored hours (a posted whole-day row because
                      // the full-day guard makes it the planned day; a kept whole-day row may differ, its use
-                     // stays 1.0).
+                     // being 1.0 when allocated above 0, otherwise 0).
 -                    var workedHours = AllocationBalance.Round(WorkedHoursOnDay(date, storedEntries, storedWorkTime));
 +                    var workedHours = WorkedHoursOnDay(date, storedEntries, storedWorkTime);
  
