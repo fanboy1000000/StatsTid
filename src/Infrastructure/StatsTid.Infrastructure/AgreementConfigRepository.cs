@@ -57,15 +57,35 @@ public sealed class AgreementConfigRepository
     {
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);
-        await using var cmd = new NpgsqlCommand(
-            """
-            SELECT * FROM agreement_configs
-            WHERE agreement_code = @agreementCode AND ok_version = @okVersion
-              AND published_at IS NOT NULL
-              AND applies_from <= @day
-            ORDER BY applies_from DESC, published_at DESC
-            LIMIT 1
-            """, conn);
+        return await ReadInForceAsync(new NpgsqlCommand(InForceSql, conn), agreementCode, okVersion, day, ct);
+    }
+
+    /// <summary>
+    /// <see cref="GetInForceAsync(string, string, DateOnly, CancellationToken)"/> on the caller's
+    /// <paramref name="conn"/>/<paramref name="tx"/>: the same statement, so a transaction that wrote or waited
+    /// for a version reads it (S150 R14; the transactional configuration lookup,
+    /// <see cref="IAgreementConfigTransactionalLookup"/>). The caller owns the transaction.
+    /// </summary>
+    public Task<AgreementConfigEntity?> GetInForceAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string agreementCode, string okVersion, DateOnly day,
+        CancellationToken ct = default) =>
+        ReadInForceAsync(new NpgsqlCommand(InForceSql, conn, tx), agreementCode, okVersion, day, ct);
+
+    // The one in-force statement behind both GetInForceAsync overloads.
+    private const string InForceSql =
+        """
+        SELECT * FROM agreement_configs
+        WHERE agreement_code = @agreementCode AND ok_version = @okVersion
+          AND published_at IS NOT NULL
+          AND applies_from <= @day
+        ORDER BY applies_from DESC, published_at DESC
+        LIMIT 1
+        """;
+
+    private static async Task<AgreementConfigEntity?> ReadInForceAsync(
+        NpgsqlCommand command, string agreementCode, string okVersion, DateOnly day, CancellationToken ct)
+    {
+        await using var cmd = command;
         cmd.Parameters.AddWithValue("agreementCode", agreementCode);
         cmd.Parameters.AddWithValue("okVersion", okVersion);
         cmd.Parameters.AddWithValue("day", day);

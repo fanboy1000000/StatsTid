@@ -1,3 +1,5 @@
+using Npgsql;
+using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Interfaces;
 using StatsTid.SharedKernel.Models;
 
@@ -142,6 +144,65 @@ public sealed class ConsumptionCalculator
     }
 
     /// <summary>
+    /// S150 R14, R19 — <see cref="FullDayHoursForProfileAsync(EmploymentProfile, DateOnly, string, CancellationToken)"/>
+    /// with the configuration read on the caller's <paramref name="conn"/>/<paramref name="tx"/>, through
+    /// <see cref="DailyNormCalculator"/>'s transactional entry (no pooled read, no request cache). For a
+    /// transaction that re-derives quota use, or the Skema save after its employee lock.
+    /// </summary>
+    public async Task<decimal?> FullDayHoursForProfileAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        EmploymentProfile profile,
+        DateOnly date,
+        string fallbackOrgId,
+        CancellationToken ct = default)
+    {
+        var norm = await _dailyNormCalculator.ComputeNormForProfileAsync(conn, tx, profile, date, fallbackOrgId, ct);
+        return norm ?? StandardDayHours * profile.PartTimeFraction; // null norm: ANNUAL_ACTIVITY, as above.
+    }
+
+    /// <summary>
+    /// S150 R19 — <see cref="FullDayHoursAsync(string, DateOnly, string, CancellationToken)"/> on the caller's
+    /// transaction: the same ADR-032 D3 answers (weekend 0, ANNUAL_ACTIVITY 7.4 × fraction, no dated profile
+    /// null). The dated profile is read through the resolver, which sees the committed state after the caller's
+    /// lock (obligation 6), and handed to the transactional entry, which makes no pooled read.
+    /// </summary>
+    public async Task<decimal?> FullDayHoursAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        string employeeId,
+        DateOnly date,
+        string fallbackOrgId,
+        CancellationToken ct = default)
+    {
+        if (!DayNorm.IsWeekday(date))
+            return 0m; // the weekend answer of the pooled path, which reads no profile for it either.
+
+        var profile = await _profileResolver.GetByEmployeeIdAtAsync(employeeId, date, ct);
+        return profile is null
+            ? null // no profile covering the day — propagate (anchor-422 family).
+            : await FullDayHoursForProfileAsync(conn, tx, profile, date, fallbackOrgId, ct);
+    }
+
+    /// <summary>
+    /// S150 P-4 — one day's quota use under <paramref name="profile"/>, the configuration read on the caller's
+    /// transaction: <see cref="QuotaUseDeriver.DeriveDay"/> over this day's full-day hours
+    /// (<see cref="FullDayHoursForProfileAsync(NpgsqlConnection, NpgsqlTransaction, EmploymentProfile, DateOnly, string, CancellationToken)"/>).
+    /// Index for index with <paramref name="rows"/>; null for a row that draws on no quota.
+    /// </summary>
+    public async Task<IReadOnlyList<decimal?>> DeriveUseAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        EmploymentProfile profile,
+        DateOnly date,
+        string fallbackOrgId,
+        decimal worked,
+        IReadOnlyList<QuotaUseRow> rows,
+        CancellationToken ct = default) =>
+        QuotaUseDeriver.DeriveDay(
+            await FullDayHoursForProfileAsync(conn, tx, profile, date, fallbackOrgId, ct), worked, rows);
+
+    /// <summary>
     /// Computes the per-row consumed feriedage for a batch of (date, hours) absence rows.
     /// Resolves <c>fullDayHours</c> per distinct date (cached) and applies the ADR-032 D1
     /// rounding. A row on a no-profile day yields a null <see cref="Consumption.Feriedage"/>.
@@ -166,12 +227,35 @@ public sealed class ConsumptionCalculator
     /// (raw-norm division, ADR-032 D1).
     /// </para>
     /// </summary>
-    public async Task<IReadOnlyList<Consumption>> ComputeAsync(
+    public Task<IReadOnlyList<Consumption>> ComputeAsync(
         string employeeId,
         IReadOnlyList<(DateOnly Date, decimal Hours)> rows,
         string fallbackOrgId,
         CancellationToken ct = default,
-        IReadOnlySet<int>? fullDayOnlyRowIndices = null)
+        IReadOnlySet<int>? fullDayOnlyRowIndices = null) =>
+        ComputeCoreAsync(rows, date => FullDayHoursAsync(employeeId, date, fallbackOrgId, ct), fullDayOnlyRowIndices);
+
+    /// <summary>
+    /// S150 R19 — <see cref="ComputeAsync(string, IReadOnlyList{ValueTuple{DateOnly, decimal}}, string, CancellationToken, IReadOnlySet{int})"/>
+    /// with each day's full-day hours read on the caller's transaction
+    /// (<see cref="FullDayHoursAsync(NpgsqlConnection, NpgsqlTransaction, string, DateOnly, string, CancellationToken)"/>):
+    /// the Skema save's in-lock reading of its posted rows' basis.
+    /// </summary>
+    public Task<IReadOnlyList<Consumption>> ComputeAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        string employeeId,
+        IReadOnlyList<(DateOnly Date, decimal Hours)> rows,
+        string fallbackOrgId,
+        CancellationToken ct = default,
+        IReadOnlySet<int>? fullDayOnlyRowIndices = null) =>
+        ComputeCoreAsync(rows, date => FullDayHoursAsync(conn, tx, employeeId, date, fallbackOrgId, ct), fullDayOnlyRowIndices);
+
+    // The loop behind both ComputeAsync overloads: one full-day read per distinct date.
+    private static async Task<IReadOnlyList<Consumption>> ComputeCoreAsync(
+        IReadOnlyList<(DateOnly Date, decimal Hours)> rows,
+        Func<DateOnly, Task<decimal?>> fullDayHoursOn,
+        IReadOnlySet<int>? fullDayOnlyRowIndices)
     {
         var fullDayCache = new Dictionary<DateOnly, decimal?>();
         var result = new List<Consumption>(rows.Count);
@@ -181,7 +265,7 @@ public sealed class ConsumptionCalculator
             var (date, hours) = rows[i];
             if (!fullDayCache.TryGetValue(date, out var fullDay))
             {
-                fullDay = await FullDayHoursAsync(employeeId, date, fallbackOrgId, ct);
+                fullDay = await fullDayHoursOn(date);
                 fullDayCache[date] = fullDay;
             }
 

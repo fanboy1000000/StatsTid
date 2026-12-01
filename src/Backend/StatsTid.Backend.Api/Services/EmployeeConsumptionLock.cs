@@ -51,4 +51,33 @@ public static class EmployeeConsumptionLock
         cmd.Parameters.AddWithValue("employeeId", employeeId);
         await cmd.ExecuteScalarAsync(ct);
     }
+
+    /// <summary>
+    /// S150 R26 — the same lock for several employees, in ONE statement: the keys of
+    /// <paramref name="employeeIds"/>, de-duplicated and taken in order of the hashed key value. A writer
+    /// that re-derives several employees' quota use (a configuration publish, a local profile, an override
+    /// write: Block C's affected set) takes them all here, directly after the pay-inputs lock and before any
+    /// other lock or <c>FOR UPDATE</c>, held to commit like <see cref="AcquireAsync"/>.
+    ///
+    /// <para><b>Why ordered by the key, not the id</b> (the <c>PayrollExportRecordRepository.AcquireFlexLedgerLocksAsync</c>
+    /// precedent): <c>hashtext</c> is 32-bit, so two ids can hash to one key, which is then one lock. Two
+    /// writers ordering by id could take such a pair in opposite orders; ordering by the key value cannot, so
+    /// no two multi-employee acquires wait on each other in a cycle. A single-employee <see cref="AcquireAsync"/>
+    /// takes one key and so cannot form a cycle with this either. An empty set takes no lock.</para>
+    /// </summary>
+    public static async Task AcquireManyAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, IReadOnlyCollection<string> employeeIds, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(employeeIds);
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT pg_advisory_xact_lock(k)
+            FROM (SELECT DISTINCT hashtext('employee-' || e) AS k FROM unnest(@employeeIds) AS e ORDER BY k) s;
+            """, conn, tx);
+        cmd.Parameters.Add(new NpgsqlParameter("employeeIds", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Text)
+        {
+            Value = employeeIds.ToArray(),
+        });
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
 }

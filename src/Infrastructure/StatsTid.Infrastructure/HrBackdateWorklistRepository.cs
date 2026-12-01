@@ -43,7 +43,8 @@ namespace StatsTid.Infrastructure;
 /// configuration write's own event for <see cref="WorklistTriggerKinds.ConfigPublished"/>:
 /// <c>AgreementConfigPublished</c>, <c>PositionOverrideCreated</c>, <c>PositionOverrideUpdated</c>,
 /// <c>PositionOverrideDeactivated</c>, <c>PositionOverrideActivated</c> or
-/// <c>LocalAgreementProfileChanged</c>.</param>
+/// <c>LocalAgreementProfileChanged</c>; and for <see cref="WorklistTriggerKinds.SkemaSave"/> the save's
+/// <c>EntitlementBalanceRevalued</c> for that year, which carries the withheld use and the pending figure.</param>
 /// <param name="EffectiveFrom">
 /// The EARLIEST DAY whose change can alter the flagged period — the date HR should start looking
 /// from. Its meaning is the same for every kind; only where the date comes from differs (S145,
@@ -79,6 +80,8 @@ namespace StatsTid.Infrastructure;
 ///     NOT each employee's first matching day, which is later for an employee who matched only
 ///     after the date, or for an OK26 write dated before its OK version begins (ruling A7; the
 ///     per-employee exactness is given up for the date HR can recognise).</item>
+///   <item><b><see cref="WorklistTriggerKinds.SkemaSave"/></b> (S150): the first day of the settled year whose
+///     bookings the save changed (a posted, cleared or re-derived row).</item>
 /// </list>
 /// </param>
 /// <param name="ActorId">Who made the correction or the reopen (becomes <c>created_by</c> on a new row; recorded per trigger).</param>
@@ -99,6 +102,15 @@ public sealed record ConfigurationChange(
     DateOnly AppliesFrom,
     string? PositionCode = null,
     string? OrgId = null);
+
+/// <summary>
+/// S150 R22 — one employee a <see cref="ConfigurationChange"/> covers
+/// (<see cref="HrBackdateWorklistRepository.GetCoveredEmployeesAsync"/>), with the stretches of the change's
+/// reach on which their dated rows match it, each half-open <c>[From, ToExclusive)</c> (null = open).
+/// </summary>
+public sealed record CoveredEmployee(
+    string EmployeeId,
+    IReadOnlyList<(DateOnly From, DateOnly? ToExclusive)> Intervals);
 
 /// <summary>
 /// The kinds of change that can land a worklist row: the three corrections of dated history
@@ -156,6 +168,18 @@ public static class WorklistTriggerKinds
     /// </summary>
     public const string ConfigPublished = "CONFIG_PUBLISHED";
 
+    /// <summary>
+    /// S150 (N-2, owner Q3 = A, R2) — a Skema save changed the booked days of a SETTLED holiday year: it
+    /// booked, cleared or re-derived a row there (a save's only date gate is the month lock, so an unsent
+    /// month of a settled year still saves). The rows keep their own days, the year's counted <c>used</c>
+    /// and the settlement stay frozen, and the difference waits as the balance's pending figure; the row's
+    /// trigger carries the stored and would-be use. HR's settlement reversal applies it. Raised on the skip
+    /// path only (<see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>). A settled-year
+    /// row is never an exported-month row, so <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/>
+    /// derives no block.
+    /// </summary>
+    public const string SkemaSave = "SKEMA_SAVE";
+
     public static bool IsKnown(string? kind) =>
         string.Equals(kind, ProfileChange, StringComparison.Ordinal)
         || string.Equals(kind, AgreementCodeChange, StringComparison.Ordinal)
@@ -163,7 +187,8 @@ public static class WorklistTriggerKinds
         || string.Equals(kind, PriorMonthReopened, StringComparison.Ordinal)
         || string.Equals(kind, OrganisationTransfer, StringComparison.Ordinal)
         || string.Equals(kind, EmploymentWindowChange, StringComparison.Ordinal)
-        || string.Equals(kind, ConfigPublished, StringComparison.Ordinal);
+        || string.Equals(kind, ConfigPublished, StringComparison.Ordinal)
+        || string.Equals(kind, SkemaSave, StringComparison.Ordinal);
 }
 
 /// <summary>The two row kinds of <c>hr_backdate_worklist</c> (the <c>kind</c> CHECK).</summary>
@@ -197,6 +222,11 @@ public static class WorklistResolutions
 /// the export record's <c>content_hash</c> for an EXPORTED_MONTH row, the active settlement's
 /// <c>sequence</c> + <c>settlement_state</c> for a SETTLED_YEAR row. Serialized camelCase via
 /// <see cref="WorklistTriggerJson"/>.
+/// <para><paramref name="StoredUse"/> and <paramref name="WouldBeUse"/> (S150 R2, owner Q3 = A) are the settled
+/// year's figures as they stood when THIS trigger was appended, on the skip path only
+/// (<see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>): the frozen counted
+/// <c>used</c>, and <c>used</c> + <c>pending_used_delta</c>, the Σ of the year's current rows' days. Null on
+/// every other trigger, on a trigger appended before S150, and where the year has no balance row.</para>
 /// </summary>
 public sealed record StoredWorklistTrigger(
     string Kind,
@@ -206,7 +236,9 @@ public sealed record StoredWorklistTrigger(
     string ActorId,
     string? BaselineContentHash,
     int? BaselineSettlementSequence,
-    string? BaselineSettlementState);
+    string? BaselineSettlementState,
+    decimal? StoredUse = null,
+    decimal? WouldBeUse = null);
 
 /// <summary>
 /// What the referenced export record / settlement tuple looks like NOW — read alongside the row
@@ -813,7 +845,8 @@ public static class BackdateWorklistDerivation
     ///
     /// <para>
     /// This is the DATE rule only. A SETTLED_YEAR row is ALSO raised, unconditionally and with no
-    /// geometry test at all, whenever the revaluation ACTUALLY SKIPPED a (type, year) group — see
+    /// geometry test at all, whenever a re-derivation ACTUALLY rewrote a settled (type, year) group's
+    /// rows while withholding its counted use — see
     /// <see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>, which explains
     /// why that path must not be conjoined with anything.
     /// </para>
@@ -877,15 +910,16 @@ public static class BackdateWorklistDerivation
 ///     evaluated (an unreadable boundary; no live config to place the window) that half flags
 ///     CONSERVATIVELY: a dismissable false positive beats a silently-missed stale settlement —
 ///     "the flag is the honesty".</item>
-///   <item><b>The SKIP path</b> (<see cref="WriteForSkippedSettledYearsAsync"/>) — every group the
-///     caller's revaluation ACTUALLY declined to re-record because that year is settled, with NO
-///     date test of any kind. This is what keeps a withheld correction from being silent, and it is
+///   <item><b>The SKIP path</b> (<see cref="WriteForSkippedSettledYearsAsync"/>) — every settled group
+///     whose rows the caller's re-derivation ACTUALLY rewrote while withholding the year's counted
+///     <c>used</c> (owner Q3 = A), with NO date test of any kind and with the year's stored and would-be
+///     use on the trigger. This is what keeps a withheld change from being silent, and it is
 ///     deliberately unconditional where the date path is conjoined (that path predicts; this one
 ///     reports).</item>
 /// </list>
-/// Only revaluing callers (the profile / category corrections) use the second path; an
-/// agreement-code correction runs no revaluation, so it uses the date path alone — the asymmetry
-/// is spelled out on <see cref="WriteForSkippedSettledYearsAsync"/>.
+/// Only re-deriving callers (the profile correction of a fraction or position, and the Skema save) use
+/// the second path; an agreement-code correction re-derives nothing today, so it uses the date path
+/// alone — the asymmetry is spelled out on <see cref="WriteForSkippedSettledYearsAsync"/>.
 /// </para>
 ///
 /// <para>
@@ -981,6 +1015,18 @@ public sealed class HrBackdateWorklistRepository
           AND agreement_code = @agreementCode
           AND ok_version = @okVersion
           AND effective_to IS NULL
+        """;
+
+    // S150 R2 (owner Q3 = A) — a settled year's two figures for the skip path's trigger, read on the caller's tx
+    // after its rewrite: the frozen counted `used`, and the pending figure the rewrite set (used + pending =
+    // the year's would-be use).
+    private const string SelectBalanceFiguresSql =
+        """
+        SELECT used, pending_used_delta
+        FROM entitlement_balances
+        WHERE employee_id = @employeeId
+          AND entitlement_type = @entitlementType
+          AND entitlement_year = @entitlementYear
         """;
 
     // Subject facts — deliberately NO is_active filter (HR corrects deactivated leavers; the
@@ -1426,23 +1472,29 @@ public sealed class HrBackdateWorklistRepository
     }
 
     /// <summary>
-    /// S138 / TASK-13810 — the SKIP path, and the more important half of the 2026-09-03 ruling.
+    /// S138 / TASK-13810 — the SKIP path, and the more important half of the 2026-09-03 ruling, with the
+    /// mechanism of owner ruling S150 Q3 = A (R2).
     ///
     /// <para>
     /// <b>Plain language.</b> The date rule above asks "could this correction have changed what the
-    /// settlement froze?". This one answers a question that needs no guessing: the revaluation
-    /// ALREADY REFUSED to re-record a group's consumption because that holiday year is settled. A
-    /// withheld correction that nobody is told about is worse than a false positive — the system
-    /// would quietly hold back a change HR believes it made. So every group the revaluation actually
-    /// skipped gets a row, whatever the dates say.
+    /// settlement froze?". This one answers a question that needs no guessing: the re-derivation
+    /// ALREADY rewrote a settled holiday year's bookings to their true days but withheld the change
+    /// from the year's counted <c>used</c>, which stays frozen with the settlement; the difference waits
+    /// as the balance's pending figure until HR's settlement reversal applies it. A withheld change
+    /// that nobody is told about is worse than a false positive — the system would quietly hold back a
+    /// change HR believes it made. So every such group gets a row, whatever the dates say, and its
+    /// trigger carries the year's stored use (<c>used</c>) and would-be use (<c>used</c> + pending), read
+    /// on the caller's transaction after its rewrite (<see cref="StoredWorklistTrigger.StoredUse"/>,
+    /// <see cref="StoredWorklistTrigger.WouldBeUse"/>; null when the year has no balance row).
     /// </para>
     ///
     /// <para>
     /// <b>Why both paths are needed.</b> A TODAY-forward fraction change cannot alter anything the
     /// settlement valued, so the date rule (correctly) raises nothing — yet it CAN still hit a
     /// settled year, because absences already booked into the FUTURE fall inside a taking window
-    /// that is still open, and those belong to a (type, year) group the revaluation skips. Without
-    /// this path that skip would be silent.
+    /// that is still open, and those belong to a (type, year) group whose counted use is withheld.
+    /// A Skema save into an unsent month of a settled year is the same case. Without this path the
+    /// withholding would be silent.
     /// </para>
     ///
     /// <para>
@@ -1452,16 +1504,17 @@ public sealed class HrBackdateWorklistRepository
     /// two conjoined tests (valuation boundary AND window overlap; see
     /// <see cref="BackdateWorklistDerivation.SettledYearThreatened"/>). This path is not a
     /// prediction at all: it is a REPORT of something the code already did. Adding a geometry test
-    /// here would mean second-guessing an action that has definitely happened — the revaluation
-    /// refused to re-record this group — and the only possible outcome of that is to withhold a
+    /// here would mean second-guessing an action that has definitely happened — the re-derivation
+    /// withheld this group's counted use — and the only possible outcome of that is to withhold a
     /// correction AND withhold the notice. So this path takes no date test of any kind.
     /// </para>
     ///
     /// <para>
     /// <b>The trigger-kind asymmetry, stated here because this is where the two rules diverge.</b>
-    /// Only a PROFILE correction (part-time fraction or position) runs a revaluation, so only it can
-    /// have a skip to report and only it uses BOTH paths. The other two run none and keep the date
-    /// path alone, for two different reasons: an AGREEMENT_CODE change moves the wage-type KEY
+    /// Of the three corrections only a PROFILE correction (part-time fraction or position) runs a
+    /// re-derivation, so only it can have a withholding to report and only it uses BOTH paths; a Skema
+    /// save uses this path alone (kind <see cref="WorklistTriggerKinds.SkemaSave"/>). The other two
+    /// corrections run none and keep the date path alone, for two different reasons: an AGREEMENT_CODE change moves the wage-type KEY
     /// (which lønart a line books under, ADR-020), not the consumption divisor; and an
     /// EMPLOYMENT_CATEGORY change is not an input to that divisor either — full-day hours come from
     /// `DailyNormCalculator`, whose inputs are the day's OK version and the dated agreement code,
@@ -1484,10 +1537,10 @@ public sealed class HrBackdateWorklistRepository
     /// </para>
     /// </summary>
     /// <param name="skipped">
-    /// The (entitlement type, entitlement year) groups the caller's revaluation declined to
-    /// re-record because an ACTIVE settlement exists. Each must still have that active settlement
-    /// in the caller's transaction — the baseline sequence/state captured on the trigger is read
-    /// from it, and a tuple that cannot be found is a caller/state defect and fails LOUD.
+    /// The (entitlement type, entitlement year) groups whose counted use the caller's re-derivation
+    /// withheld because an ACTIVE settlement exists. The baseline sequence/state captured on the trigger
+    /// is read from that settlement in the caller's transaction; a tuple the stricter selection read
+    /// cannot find degrades to a row with no baseline (see the body), never a failed write.
     /// </param>
     public async Task<IReadOnlyList<Guid>> WriteForSkippedSettledYearsAsync(
         NpgsqlConnection conn,
@@ -1518,7 +1571,7 @@ public sealed class HrBackdateWorklistRepository
             {
                 // S138 Step-7a (Reviewer WARNING, absorbed) — do NOT throw here.
                 //
-                // The revaluation skipped this group because IT saw an active settlement, using
+                // The re-derivation withheld this group's use because IT saw an active settlement, using
                 // `VacationSettlementRepository.GetActiveAsync`'s predicate (`state <> 'REVERSED'`).
                 // This lookup reads the STRICTER selection predicate (that, AND highest sequence).
                 // Today the ADR-033 D5 state machine plus the single-active unique index keep the
@@ -1539,12 +1592,31 @@ public sealed class HrBackdateWorklistRepository
             selected.Add(settlement);
         }
 
-        return await UpsertAndEmitSettledYearsAsync(conn, tx, employeeId, subject, trigger, selected, ct);
+        // S150 R2 (owner Q3 = A): every skipped group is a settled year whose rows the caller rewrote, `used`
+        // frozen and the pending figure set; each trigger carries the year's figures as they stand now
+        // (PAT-026: the baseline at append), read on the caller's tx after its rewrite.
+        var figures = new Dictionary<(string, int), (decimal Stored, decimal WouldBe)>(selected.Count);
+        foreach (var settlement in selected)
+        {
+            await using var cmd = new NpgsqlCommand(SelectBalanceFiguresSql, conn, tx);
+            cmd.Parameters.AddWithValue("employeeId", employeeId);
+            cmd.Parameters.AddWithValue("entitlementType", settlement.EntitlementType);
+            cmd.Parameters.AddWithValue("entitlementYear", settlement.EntitlementYear);
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+            {
+                var used = reader.GetDecimal(0);
+                figures[(settlement.EntitlementType, settlement.EntitlementYear)] = (used, used + reader.GetDecimal(1));
+            }
+        }
+
+        return await UpsertAndEmitSettledYearsAsync(conn, tx, employeeId, subject, trigger, selected, ct, figures);
     }
 
     /// <summary>The shared tail of both SETTLED_YEAR entry points: one upsert + one event per
     /// selected settlement, in the caller's tx, against the SAME partial UNIQUE (so a year reached
-    /// by both paths appends rather than duplicates).</summary>
+    /// by both paths appends rather than duplicates). <paramref name="figures"/> holds the stored and
+    /// would-be use per year on the skip path; the date path passes none.</summary>
     private async Task<IReadOnlyList<Guid>> UpsertAndEmitSettledYearsAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction tx,
@@ -1552,7 +1624,8 @@ public sealed class HrBackdateWorklistRepository
         Subject subject,
         WorklistTrigger trigger,
         IReadOnlyList<ActiveSettlement> selected,
-        CancellationToken ct)
+        CancellationToken ct,
+        IReadOnlyDictionary<(string, int), (decimal Stored, decimal WouldBe)>? figures = null)
     {
         if (selected.Count == 0)
             return Array.Empty<Guid>();
@@ -1562,6 +1635,10 @@ public sealed class HrBackdateWorklistRepository
 
         foreach (var settlement in selected)
         {
+            (decimal Stored, decimal WouldBe)? yearFigures =
+                figures is not null && figures.TryGetValue((settlement.EntitlementType, settlement.EntitlementYear), out var f)
+                    ? f
+                    : null;
             var stored = new StoredWorklistTrigger(
                 Kind: trigger.Kind,
                 EventId: trigger.EventId,
@@ -1570,7 +1647,9 @@ public sealed class HrBackdateWorklistRepository
                 ActorId: trigger.ActorId,
                 BaselineContentHash: null,
                 BaselineSettlementSequence: settlement.Sequence,
-                BaselineSettlementState: settlement.SettlementState);
+                BaselineSettlementState: settlement.SettlementState,
+                StoredUse: yearFigures?.Stored,
+                WouldBeUse: yearFigures?.WouldBe);
 
             var (worklistId, version) = await UpsertSettledYearAsync(
                 conn, tx, employeeId, settlement, stored, trigger.ActorId, ct);
@@ -1671,44 +1750,11 @@ public sealed class HrBackdateWorklistRepository
         var trigger = new WorklistTrigger(WorklistTriggerKinds.ConfigPublished, eventId, change.AppliesFrom, actorId);
         ValidateTrigger(trigger);
 
-        if (BackdateWorklistDerivation.OkVersionReach(change.OkVersion, change.AppliesFrom) is not { } reach)
-            return Array.Empty<Guid>();
-
-        Dictionary<string, List<(DateOnly From, DateOnly? ToExclusive)>> agreementRows;
-        await using (var cmd = new NpgsqlCommand(SelectAgreementCodeRowsInReachSql, conn, tx))
-            agreementRows = await ReadRowsInReachAsync(cmd, change.AgreementCode, reach, ct);
-        if (agreementRows.Count == 0)
-            return Array.Empty<Guid>();
-
-        Dictionary<string, List<(DateOnly From, DateOnly? ToExclusive)>>? secondRows = null;
-        if (change.PositionCode is { } positionCode)
-        {
-            await using var cmd = new NpgsqlCommand(SelectPositionRowsInReachSql, conn, tx);
-            secondRows = await ReadRowsInReachAsync(cmd, positionCode, reach, ct);
-        }
-        else if (change.OrgId is { } orgId)
-        {
-            await using var cmd = new NpgsqlCommand(SelectOrganisationRowsInReachSql, conn, tx);
-            secondRows = await ReadRowsInReachAsync(cmd, orgId, reach, ct);
-        }
-
         // The open-ended clip's "today", read once for the whole write (PAT-028).
         var today = CopenhagenBusinessDate.Today(_timeProvider);
         var ids = new List<Guid>();
-        foreach (var (employeeId, rows) in agreementRows.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        foreach (var (employeeId, intervals) in await GetCoveredEmployeesAsync(conn, tx, change, ct))
         {
-            IEnumerable<(DateOnly From, DateOnly? ToExclusive)>? second = null;
-            if (secondRows is not null)
-            {
-                if (!secondRows.TryGetValue(employeeId, out var employeeSecondRows))
-                    continue;
-                second = employeeSecondRows;
-            }
-
-            var intervals = BackdateWorklistDerivation.MatchingIntervals(reach, rows, second);
-            if (intervals.Count == 0)
-                continue;
-
             // Exported months: the union of every interval's selection, one row each (A8).
             var exports = new SortedDictionary<(int Year, int Month), ExportedMonth>();
             foreach (var (from, toExclusive) in intervals)
@@ -1741,6 +1787,73 @@ public sealed class HrBackdateWorklistRepository
         }
 
         return ids;
+    }
+
+    /// <summary>
+    /// S150 R22 — the employees a dated configuration write COVERS, each with the stretches of the write's
+    /// reach on which their dated rows match it: the one matching <see cref="WriteForConfigurationChangeAsync"/>
+    /// lists by (it calls this), so the employees a re-deriving writer locks and the employees whose paid
+    /// months and settled years the worklist names cannot differ (Block C's affected set, R17). The reach is
+    /// <see cref="BackdateWorklistDerivation.OkVersionReach"/>; an employee is covered when the agreement code
+    /// (<c>user_agreement_codes</c>) and, for an override, the position (<c>employee_profiles</c>) or, for a
+    /// local profile, the organisation (<c>user_organisations</c>) carry the write's values on the same day
+    /// inside it (<see cref="BackdateWorklistDerivation.MatchingIntervals"/>), with or without registrations.
+    /// No <c>is_active</c> filter: a leaver's paid months can be stale too.
+    ///
+    /// <para>Read on the caller's <paramref name="conn"/>/<paramref name="tx"/> and nothing else: it takes no
+    /// lock and opens no connection. A re-deriving writer reads it under the pay-inputs lock, before its
+    /// employee locks (Block C); user creation takes the pay-inputs lock too (R23), so the set cannot grow
+    /// under it. Employees come back in ordinal id order, each interval half-open
+    /// <c>[From, ToExclusive)</c> (null = open).</para>
+    /// </summary>
+    public async Task<IReadOnlyList<CoveredEmployee>> GetCoveredEmployeesAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        ConfigurationChange change,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (change.PositionCode is not null && change.OrgId is not null)
+            throw new ArgumentException("A configuration write has a position or an organisation, never both.", nameof(change));
+
+        if (BackdateWorklistDerivation.OkVersionReach(change.OkVersion, change.AppliesFrom) is not { } reach)
+            return Array.Empty<CoveredEmployee>();
+
+        Dictionary<string, List<(DateOnly From, DateOnly? ToExclusive)>> agreementRows;
+        await using (var cmd = new NpgsqlCommand(SelectAgreementCodeRowsInReachSql, conn, tx))
+            agreementRows = await ReadRowsInReachAsync(cmd, change.AgreementCode, reach, ct);
+        if (agreementRows.Count == 0)
+            return Array.Empty<CoveredEmployee>();
+
+        Dictionary<string, List<(DateOnly From, DateOnly? ToExclusive)>>? secondRows = null;
+        if (change.PositionCode is { } positionCode)
+        {
+            await using var cmd = new NpgsqlCommand(SelectPositionRowsInReachSql, conn, tx);
+            secondRows = await ReadRowsInReachAsync(cmd, positionCode, reach, ct);
+        }
+        else if (change.OrgId is { } orgId)
+        {
+            await using var cmd = new NpgsqlCommand(SelectOrganisationRowsInReachSql, conn, tx);
+            secondRows = await ReadRowsInReachAsync(cmd, orgId, reach, ct);
+        }
+
+        var covered = new List<CoveredEmployee>();
+        foreach (var (employeeId, rows) in agreementRows.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            IEnumerable<(DateOnly From, DateOnly? ToExclusive)>? second = null;
+            if (secondRows is not null)
+            {
+                if (!secondRows.TryGetValue(employeeId, out var employeeSecondRows))
+                    continue;
+                second = employeeSecondRows;
+            }
+
+            var intervals = BackdateWorklistDerivation.MatchingIntervals(reach, rows, second);
+            if (intervals.Count > 0)
+                covered.Add(new CoveredEmployee(employeeId, intervals));
+        }
+
+        return covered;
     }
 
     /// <summary>

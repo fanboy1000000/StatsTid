@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using StatsTid.SharedKernel.Config;
 using StatsTid.SharedKernel.Models;
 
@@ -49,6 +50,29 @@ public interface IAgreementConfigLookup
 }
 
 /// <summary>
+/// The full chain in force on a day, read on the caller's transaction (S150 R14): a transaction that wrote a
+/// configuration layer, or waited for an employee lock while another transaction wrote one, reads the layer it
+/// holds, never a figure from another connection. The same layering, the same refusals and the same
+/// definition of "in force" as <see cref="IAgreementConfigLookup.ResolveAsync"/>; only the connection differs.
+/// A separate interface, so the test fakes of <see cref="IAgreementConfigLookup"/> need not implement it.
+/// Implemented by <see cref="ConfigResolutionService"/>; the Backend's per-day norm reaches it through its
+/// transactional entry (<c>DailyNormCalculator</c>).
+/// </summary>
+public interface IAgreementConfigTransactionalLookup
+{
+    /// <summary>
+    /// <see cref="IAgreementConfigLookup.ResolveAsync"/> with every layer read on
+    /// <paramref name="conn"/>/<paramref name="tx"/>. The caller owns the transaction.
+    /// </summary>
+    /// <exception cref="ConfigLookupUnavailableException">A read of any layer failed with a database error.</exception>
+    /// <exception cref="NoConfigInForceException">No published central version is in force on the day.</exception>
+    Task<AgreementRuleConfig> ResolveAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string orgId, string agreementCode, string okVersion, string? position, DateOnly asOf,
+        CancellationToken ct = default);
+}
+
+/// <summary>
 /// Resolves the agreement configuration in force on a day and merges its three layers at the service
 /// layer (ADR-014, ADR-017 D3, ADR-043 D12); the rule engine never loads a configuration and receives a
 /// plain <see cref="AgreementRuleConfig"/> (ADR-002).
@@ -77,14 +101,16 @@ public interface IAgreementConfigLookup
 /// (<c>ConfigLookupRefusalMiddleware</c>); payroll answers them with its own 503 and 422 (wave-5 batch-C
 /// ruling 12).</para>
 ///
-/// <para>No cache, no <c>(conn, tx)</c> overload and no lock: each read opens its own connection, so a caller
-/// may call the lookup before or inside its own transaction without taking the pay-inputs lock (S148 PIL,
-/// rule 3).</para>
+/// <para>No cache and no lock. Two ways to read: <see cref="IAgreementConfigLookup.ResolveAsync"/> opens its own
+/// connection per layer, so a caller may call it before or inside its own transaction without taking the
+/// pay-inputs lock (S148 PIL, rule 3); <see cref="IAgreementConfigTransactionalLookup.ResolveAsync"/> reads every
+/// layer on the caller's <c>(conn, tx)</c>, for a transaction that must see a layer it wrote or waited for
+/// (S150 R14, R19). Both run the one layering body below.</para>
 ///
 /// <para>The <see cref="LocalConfigurationRepository"/> parameter is stored and never read; it stays
 /// because a Unit fact constructs the service with it.</para>
 /// </summary>
-public sealed class ConfigResolutionService : IAgreementConfigLookup
+public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreementConfigTransactionalLookup
 {
     private readonly AgreementConfigRepository _agreementConfigRepo;
     private readonly LocalConfigurationRepository _localConfigRepo;
@@ -111,42 +137,64 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup
     }
 
     /// <inheritdoc />
-    public async Task<AgreementRuleConfig> ResolveAsync(
+    public Task<AgreementRuleConfig> ResolveAsync(
         string orgId, string agreementCode, string okVersion, string? position, DateOnly asOf,
-        CancellationToken ct = default)
-    {
-        var request = new LookupRequest(agreementCode, okVersion, position, orgId, asOf);
+        CancellationToken ct = default) =>
+        ResolveLayersAsync(
+            new LookupRequest(agreementCode, okVersion, position, orgId, asOf),
+            () => _agreementConfigRepo.GetInForceAsync(agreementCode, okVersion, asOf, ct),
+            () => _positionOverrideRepo.GetInForceAsync(agreementCode, okVersion, position!, asOf, ct),
+            () => _localAgreementProfileRepo.GetInForceAsync(orgId, agreementCode, okVersion, asOf, ct));
 
+    /// <inheritdoc />
+    public Task<AgreementRuleConfig> ResolveAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string orgId, string agreementCode, string okVersion, string? position, DateOnly asOf,
+        CancellationToken ct = default) =>
+        ResolveLayersAsync(
+            new LookupRequest(agreementCode, okVersion, position, orgId, asOf),
+            () => _agreementConfigRepo.GetInForceAsync(conn, tx, agreementCode, okVersion, asOf, ct),
+            () => _positionOverrideRepo.GetInForceAsync(conn, tx, agreementCode, okVersion, position!, asOf, ct),
+            () => _localAgreementProfileRepo.GetInForceAsync(conn, tx, orgId, agreementCode, okVersion, asOf, ct));
+
+    /// <inheritdoc />
+    public Task<AgreementRuleConfig> ResolveCentralAsync(
+        string agreementCode, string okVersion, DateOnly asOf, CancellationToken ct = default) =>
+        ReadCentralAsync(
+            new LookupRequest(agreementCode, okVersion, Position: null, OrgId: null, asOf),
+            () => _agreementConfigRepo.GetInForceAsync(agreementCode, okVersion, asOf, ct));
+
+    /// <summary>
+    /// The one layering body of both full-chain reads: central, then the position override (when the request
+    /// names a position), then the organisation's local profile, each the one in force on the request's day.
+    /// The three reads are the caller's: on pooled connections, or on its <c>(conn, tx)</c>.
+    /// </summary>
+    private async Task<AgreementRuleConfig> ResolveLayersAsync(
+        LookupRequest request,
+        Func<Task<AgreementConfigEntity?>> readCentral,
+        Func<Task<PositionOverrideConfigEntity?>> readPositionOverride,
+        Func<Task<LocalAgreementProfile?>> readLocalProfile)
+    {
         // Layer 1 — central, in force on the day.
-        var config = await ReadCentralAsync(request, ct);
+        var config = await ReadCentralAsync(request, readCentral);
 
         // Layer 2 — the position override in force on the day (only when a position is supplied).
-        if (position is not null)
+        if (request.Position is not null)
         {
-            var positionOverride = await ReadAsync(
-                () => _positionOverrideRepo.GetInForceAsync(agreementCode, okVersion, position, asOf, ct),
-                "position override", request);
+            var positionOverride = await ReadAsync(readPositionOverride, "position override", request);
             if (positionOverride is not null)
                 config = PositionOverrideConfigs.ApplyOverride(config, positionOverride.ToPositionConfigOverride());
         }
 
         // Layer 3 — the organisation's local profile in force on the day.
-        var profile = await ReadAsync(
-            () => _localAgreementProfileRepo.GetInForceAsync(orgId, agreementCode, okVersion, asOf, ct),
-            "local agreement profile", request);
-        return profile is null ? config : ApplyProfileOverlay(config, profile, orgId);
+        var profile = await ReadAsync(readLocalProfile, "local agreement profile", request);
+        return profile is null ? config : ApplyProfileOverlay(config, profile, request.OrgId!);
     }
 
-    /// <inheritdoc />
-    public Task<AgreementRuleConfig> ResolveCentralAsync(
-        string agreementCode, string okVersion, DateOnly asOf, CancellationToken ct = default) =>
-        ReadCentralAsync(new LookupRequest(agreementCode, okVersion, Position: null, OrgId: null, asOf), ct);
-
-    private async Task<AgreementRuleConfig> ReadCentralAsync(LookupRequest request, CancellationToken ct)
+    private async Task<AgreementRuleConfig> ReadCentralAsync(
+        LookupRequest request, Func<Task<AgreementConfigEntity?>> readCentral)
     {
-        var central = await ReadAsync(
-            () => _agreementConfigRepo.GetInForceAsync(request.AgreementCode, request.OkVersion, request.Day, ct),
-            "central agreement configuration", request);
+        var central = await ReadAsync(readCentral, "central agreement configuration", request);
         if (central is not null)
             return central.ToRuleConfig();
 

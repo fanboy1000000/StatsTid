@@ -100,15 +100,36 @@ public sealed class LocalAgreementProfileRepository
     {
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);
-        await using var cmd = new NpgsqlCommand(
-            """
-            SELECT * FROM local_agreement_profiles
-            WHERE org_id = @orgId
-              AND agreement_code = @agreementCode
-              AND ok_version = @okVersion
-              AND effective_from <= @day
-              AND (effective_to IS NULL OR effective_to > @day)
-            """, conn);
+        return await ReadInForceAsync(new NpgsqlCommand(InForceSql, conn), orgId, agreementCode, okVersion, day, ct);
+    }
+
+    /// <summary>
+    /// <see cref="GetInForceAsync(string, string, string, DateOnly, CancellationToken)"/> on the caller's
+    /// <paramref name="conn"/>/<paramref name="tx"/>: the same statement, so a transaction that wrote or waited
+    /// for a profile reads it (S150 R14; the transactional configuration lookup,
+    /// <see cref="IAgreementConfigTransactionalLookup"/>). The caller owns the transaction.
+    /// </summary>
+    public Task<LocalAgreementProfile?> GetInForceAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string orgId, string agreementCode, string okVersion, DateOnly day, CancellationToken ct = default) =>
+        ReadInForceAsync(new NpgsqlCommand(InForceSql, conn, tx), orgId, agreementCode, okVersion, day, ct);
+
+    // The one in-force statement behind both GetInForceAsync overloads.
+    private const string InForceSql =
+        """
+        SELECT * FROM local_agreement_profiles
+        WHERE org_id = @orgId
+          AND agreement_code = @agreementCode
+          AND ok_version = @okVersion
+          AND effective_from <= @day
+          AND (effective_to IS NULL OR effective_to > @day)
+        """;
+
+    private static async Task<LocalAgreementProfile?> ReadInForceAsync(
+        NpgsqlCommand command, string orgId, string agreementCode, string okVersion, DateOnly day,
+        CancellationToken ct)
+    {
+        await using var cmd = command;
         cmd.Parameters.AddWithValue("orgId", orgId);
         cmd.Parameters.AddWithValue("agreementCode", agreementCode);
         cmd.Parameters.AddWithValue("okVersion", okVersion);

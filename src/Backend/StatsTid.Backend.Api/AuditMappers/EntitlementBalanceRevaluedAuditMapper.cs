@@ -7,14 +7,16 @@ namespace StatsTid.Backend.Api.AuditMappers;
 
 /// <summary>
 /// S66 / TASK-6604 (ADR-032 D4). <see cref="IAuditProjectionMapper{TEvent}"/> for
-/// <see cref="EntitlementBalanceRevalued"/> — the profile-change revaluation balance event
-/// emitted from the EmployeeProfile PUT transaction (one per affected (entitlementType,
-/// entitlementYear) group). TENANT_TARGETED; target_org_id = <c>context.ResolvedTargetOrgId</c>
-/// (the employee's primary org, resolved at the endpoint before the mapper runs);
-/// target_resource_id = employee_id — mirroring the EmployeeProfile family conventions for the
-/// same PUT surface. The details capture the revaluation outcome: entitlement type/year, the
-/// aggregate used-delta, the affected-absence count, the per-absence replacement set, and the
-/// triggering profile-change event id (audit lineage back to the profile mutation).
+/// <see cref="EntitlementBalanceRevalued"/> — the re-derived quota-use balance event (one per affected
+/// (entitlementType, entitlementYear) group), emitted by the writer named in
+/// <see cref="EntitlementBalanceRevalued.TriggerKind"/>: the EmployeeProfile PUT and the Skema save today.
+/// TENANT_TARGETED; target_org_id = <c>context.ResolvedTargetOrgId</c> (the employee's primary org,
+/// resolved at the endpoint before the mapper runs); target_resource_id = employee_id. The details
+/// capture the outcome: entitlement type/year, the aggregate used-delta, the affected-absence count,
+/// the per-absence replacement set, the triggering event id (audit lineage back to the change; the
+/// <c>triggeringProfileEventId</c> label keeps its name), and since S150 (R21) the trigger kind and, for a
+/// settled holiday year's rewrite (owner Q3 = A), the withheld use and the pending figure after — both
+/// null in an open year and on events stored before S150.
 /// </summary>
 public sealed class EntitlementBalanceRevaluedAuditMapper : IAuditProjectionMapper<EntitlementBalanceRevalued>
 {
@@ -22,7 +24,9 @@ public sealed class EntitlementBalanceRevaluedAuditMapper : IAuditProjectionMapp
     {
         // Null-tolerant per the mapper-family convention: the catalog visibility test
         // instantiates events via Activator.CreateInstance, which bypasses `required`
-        // init — Replacements arrives null there (never in production emission).
+        // init — Replacements arrives null there (never in production emission). TriggerKind
+        // reads PROFILE_CHANGE by the event's own default; the two settled-year members are null
+        // outside a settled year's rewrite.
         var replacements = @event.Replacements ?? Array.Empty<AbsenceFeriedageReplacement>();
         var details = new
         {
@@ -33,6 +37,9 @@ public sealed class EntitlementBalanceRevaluedAuditMapper : IAuditProjectionMapp
             affectedAbsenceCount = replacements.Count,
             replacements,
             triggeringProfileEventId = @event.TriggeringProfileEventId,
+            triggerKind = @event.TriggerKind,
+            withheldUsedDelta = @event.WithheldUsedDelta,
+            pendingUsedDeltaAfter = @event.PendingUsedDeltaAfter,
         };
         return new AuditProjectionRowData(
             VisibilityScope: AuditVisibilityScope.TenantTargeted,

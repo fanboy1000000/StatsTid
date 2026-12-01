@@ -454,6 +454,7 @@ builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(EmployeeHrFact
 // ── Services ──
 builder.Services.AddSingleton<ConfigResolutionService>();
 builder.Services.AddSingleton<IAgreementConfigLookup>(sp => sp.GetRequiredService<ConfigResolutionService>()); // the same singleton: the dated, fail-closed configuration lookup (P-13)
+builder.Services.AddSingleton<IAgreementConfigTransactionalLookup>(sp => sp.GetRequiredService<ConfigResolutionService>()); // the same singleton, read on a caller's (conn, tx): DailyNormCalculator's transactional entry (S150 R14)
 builder.Services.AddSingleton<StatsTid.Infrastructure.VacationSettlementService>(); // S68 ADR-033 slice 1a — the atomic settlement pass
 // S71 / TASK-7104 (ADR-033 slice 3b) — the reversal surface: the §26 payout-request repository
 // (created by 7104, consumed by the 7102 request endpoint + the reversal's R6 VOID), the ONE
@@ -473,6 +474,9 @@ builder.Services.AddSingleton<StatsTid.Backend.Api.Services.DailyNormCalculator>
 // shared DailyNormCalculator (one norm impl, no drift) + the dated profile resolver for the
 // ANNUAL_ACTIVITY fallback discriminator. Stateless (per-call caches) ⇒ singleton-safe.
 builder.Services.AddSingleton<StatsTid.Backend.Api.Services.ConsumptionCalculator>();
+// S150 P-4 — the quota use derived from the day's state: the rule, the dated writers' re-derivation and the
+// open / settled-year apply steps (QuotaUseDeriver). Stateless over DI'd singletons ⇒ singleton-safe.
+builder.Services.AddSingleton<StatsTid.Backend.Api.Services.QuotaUseDeriver>();
 // S81 / TASK-8101 (R3) — singleton factory for the per-request graceful dated-entitlement-config
 // resolver (hoisted byte-for-byte from the YearOverview handler's former local functions). The
 // resolver INSTANCE is per-request (its agreement-by-date + live-by-(type,agreement) caches are

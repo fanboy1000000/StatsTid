@@ -145,6 +145,41 @@ public static class SkemaEndpoints
         // (Null / non-positive pass through; positive ⇒ 2-dec AwayFromZero, ADR-032 D1.)
         => StatsTid.Backend.Api.Services.ConsumptionCalculator.RoundBasisTwoDp(fullDayHours);
 
+    /// <summary>
+    /// S150 N-1 (a) (r3.1 REF:150) — the part of a save's change to <paramref name="entitlementType"/> that the
+    /// quota gate judges: Σ over the posted rows of that type that the save CREATES (no current Skema row of the
+    /// cell in <paramref name="currentCells"/>) or RAISES (more hours than that row), of their days
+    /// (<paramref name="postedDays"/>, index for index with <paramref name="posted"/>) less the replaced row's
+    /// stored days. A cell re-posted at or below its hours, a clear and a re-derived rise are never judged: they
+    /// are not bookings. The ONE predicate of the advisory pre-check and the in-lock balance pass (PAT-015), so the
+    /// two cannot disagree on what is gated.
+    /// </summary>
+    private static decimal GatedChange(
+        IReadOnlyList<SkemaAbsence> posted, Func<int, decimal> postedDays,
+        IReadOnlyCollection<AbsenceProjectionRow> currentCells, string entitlementType)
+    {
+        var gated = 0m;
+        for (var i = 0; i < posted.Count; i++)
+        {
+            if (!string.Equals(GetEntitlementType(posted[i].AbsenceType), entitlementType, StringComparison.Ordinal))
+                continue;
+            var current = currentCells.FirstOrDefault(r =>
+                r.Date == posted[i].Date && string.Equals(r.AbsenceType, posted[i].AbsenceType, StringComparison.Ordinal));
+            if (current is not null && posted[i].Hours <= current.Hours)
+                continue; // re-posted at or below its hours: not a booking.
+            gated += postedDays(i) - (current?.Feriedage ?? 0m);
+        }
+        return gated;
+    }
+
+    /// <summary>
+    /// S150 C3-R2 (owner Q3 = A) — the use a booking is judged against: the year's counted <c>used</c> plus the
+    /// pending figure (<c>pending_used_delta</c>), which is 0 outside a settled holiday year and in a settled
+    /// one holds every change since the settlement. The ONE expression of the advisory pre-check and the
+    /// in-lock settled-year gate.
+    /// </summary>
+    private static decimal WouldBeUsed(decimal used, decimal pendingUsedDelta) => used + pendingUsedDelta;
+
     // S128 / TASK-12803 — the S127/TASK-12704 IsPeriodLockedForSave / PeriodLockedForSaveConflict
     // pair moved VERBATIM to the shared StatsTid.Backend.Api.ApprovalPeriodSaveLock (the
     // ApprovalVisibility precedent: one predicate, one 409 construction site) so
@@ -717,6 +752,10 @@ public static class SkemaEndpoints
             // (2) the AUTHORITATIVE in-lock re-derivation that stamps AbsenceRegistered.Feriedage
             // and drives the guard delta. Composes DailyNormCalculator (shared norm seam).
             StatsTid.Backend.Api.Services.ConsumptionCalculator consumptionCalculator,
+            // S150 P-4 — the touched days' quota use re-derived, and the open / settled-year apply steps
+            // (QuotaUseDeriver); a settled year's withheld use is reported on HR's worklist.
+            StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
+            HrBackdateWorklistRepository worklistRepo,
             OrgScopeValidator scopeValidator,
             // S147 / TASK-14710 (QUAL-230 T5a point 3) — the departed-subject write floor's date
             // (read ONCE below, PAT-028) and its refusal log.
@@ -1892,6 +1931,7 @@ public static class SkemaEndpoints
                 // disposed at the end of this scope: no config read, no profile read and no HTTP call
                 // happens while it is open. Skipped when no type was planned (nothing to read).
                 var provisionalReplacedByEntitlementType = new Dictionary<string, decimal>(StringComparer.Ordinal);
+                IReadOnlyList<AbsenceProjectionRow> provisionalCurrentCells = Array.Empty<AbsenceProjectionRow>();
                 var preCheckBalances = new Dictionary<(string EntitlementType, int EntitlementYear), EntitlementBalance?>();
                 if (preCheckPlans.Any(p => !p.HasNoLiveConfig))
                 {
@@ -1902,8 +1942,8 @@ public static class SkemaEndpoints
                     await using (var readOnlyCmd = new NpgsqlCommand("SET TRANSACTION READ ONLY", preCheckConn, preCheckTx))
                         await readOnlyCmd.ExecuteNonQueryAsync(ct);
 
-                    provisionalReplacedByEntitlementType = ReplacedFeriedageByType(
-                        await ReadCurrentAbsenceCellsAsync(preCheckConn, preCheckTx));
+                    provisionalCurrentCells = await ReadCurrentAbsenceCellsAsync(preCheckConn, preCheckTx);
+                    provisionalReplacedByEntitlementType = ReplacedFeriedageByType(provisionalCurrentCells);
                     foreach (var plan in preCheckPlans)
                     {
                         if (plan.HasNoLiveConfig)
@@ -1957,7 +1997,16 @@ public static class SkemaEndpoints
                     // (balance.Used − Σ replaced) and requestedDays is the full Σ new, so the rule sees
                     // exactly "does the CHANGE fit" (identical to used = balance.Used with
                     // requestedDays = delta).
-                    if (signedDelta > 0m)
+                    //
+                    // S150 N-1 (a) — and only when the save CREATES or RAISES a row of the type
+                    // (GatedChange, the in-lock balance pass's own predicate): a cell re-posted at or below
+                    // its hours is not a booking, whatever its use does. S150 C3-R2 (owner Q3 = A) — the
+                    // `used` the rule judges is the would-be use, frozen `used` + the pending figure
+                    // (WouldBeUsed; the pending figure is 0 outside a settled holiday year).
+                    var gatedDelta = GatedChange(
+                        request.Absences ?? Array.Empty<SkemaAbsence>(),
+                        i => provisional[i].Feriedage ?? 0m, provisionalCurrentCells, entitlementType);
+                    if (signedDelta > 0m && gatedDelta > 0m)
                     {
                         // Call Rule Engine via HTTP (PAT-005 compliance). Accrual inputs are carried so
                         // the rule applies the per-type cap; the warning-threshold + per-episode branches
@@ -1965,7 +2014,7 @@ public static class SkemaEndpoints
                         var validationRequest = new
                         {
                             annualQuota = config.AnnualQuota,
-                            used = (balance?.Used ?? 0m) - replacedDays,
+                            used = WouldBeUsed(balance?.Used ?? 0m, balance?.PendingUsedDelta ?? 0m) - replacedDays,
                             planned = balance?.Planned ?? 0m,
                             carryoverIn,
                             requestedDays,
@@ -2112,9 +2161,14 @@ public static class SkemaEndpoints
                     // shortcut(QUAL-BF-001): the paid-absence bound reads the § 7 nr. 2 per-day norm
                     // (FullDayHoursAsync), not the configured credit basis; upgrade when stage 1 serves
                     // the one planned-hours figure (ADR-043 D2, S1-5)
+                    // Inside the lock on this save's (conn, tx) through the transactional entry (S150 R19);
+                    // before the transaction on the request path (advisory).
                     if (!basisByDate.TryGetValue(date, out var fullDayHours))
-                        fullDayHours = await consumptionCalculator.FullDayHoursAsync(
-                            employeeId, date, user.PrimaryOrgId, ct);
+                        fullDayHours = conn is not null
+                            ? await consumptionCalculator.FullDayHoursAsync(
+                                conn, tx!, employeeId, date, user.PrimaryOrgId, ct)
+                            : await consumptionCalculator.FullDayHoursAsync(
+                                employeeId, date, user.PrimaryOrgId, ct);
                     if (fullDayHours is null)
                         continue; // no dated profile covers the day: not bounded, as both caps skip it.
 
@@ -2136,19 +2190,10 @@ public static class SkemaEndpoints
             }
 
             // One work-time day's hours by the work-time check's convention above (positive-duration
-            // intervals only, seconds to hours at 2 dp), rounded as that check's 24-hour total is.
-            static decimal WorkTimeDayHours(IEnumerable<(string Start, string End)> intervals)
-            {
-                var seconds = 0;
-                foreach (var (start, end) in intervals)
-                {
-                    if (TryParseTimeToSeconds(start, out var startSec)
-                        && TryParseTimeToSeconds(end, out var endSec)
-                        && endSec > startSec)
-                        seconds += endSec - startSec;
-                }
-                return Math.Round(seconds / 3600m, 2);
-            }
+            // intervals only, seconds to hours at 2 dp), rounded as that check's 24-hour total is: the one
+            // implementation the quota-use derivation of a stored day reads too (QuotaUseDeriver).
+            static decimal WorkTimeDayHours(IEnumerable<(string Start, string End)> intervals) =>
+                StatsTid.Backend.Api.Services.QuotaUseDeriver.WorkTimeDayHours(intervals);
 
             // The stored project entries and work-time days of [from, to] that the save's worked figure
             // reads. Inside the lock the entries are read on the save's own (conn, tx); before the
@@ -2328,8 +2373,13 @@ public static class SkemaEndpoints
                                 continue;
                             if (!plannedByDate.TryGetValue(dayK, out var planned))
                             {
-                                planned = await consumptionCalculator.FullDayHoursAsync(
-                                    employeeId, dayK, user.PrimaryOrgId, ct);
+                                // In-lock on this save's (conn, tx), the transactional entry (S150 R19);
+                                // before the transaction on the request path (advisory).
+                                planned = conn is not null
+                                    ? await consumptionCalculator.FullDayHoursAsync(
+                                        conn, tx!, employeeId, dayK, user.PrimaryOrgId, ct)
+                                    : await consumptionCalculator.FullDayHoursAsync(
+                                        employeeId, dayK, user.PrimaryOrgId, ct);
                                 plannedByDate[dayK] = planned;
                             }
                             if (planned == 0m)
@@ -2671,15 +2721,17 @@ public static class SkemaEndpoints
                             conn, tx, employeeId, clearedWorkTimeDates, ct))
                         .ToDictionary(d => d.Date);
 
-                    // THEN re-derive the AUTHORITATIVE per-row feriedage INSIDE the lock. This
-                    // re-read is the whole point of D2's two phases: a profile PUT that committed
-                    // before we acquired the lock MUST now be visible. The profile resolver opens
-                    // its OWN connection (not enrolled in this tx) — that is fine: the advisory
-                    // lock serializes the WRITERS, so the resolver observes whatever committed
-                    // before the lock, never a half-written racing PUT (D4 separate-connection
-                    // rationale). These authoritative values feed BOTH AbsenceRegistered.Feriedage
-                    // and the guard delta (the single-valuation identity: Σ event Feriedage ==
-                    // guard delta, computed once here and reused).
+                    // THEN re-read the AUTHORITATIVE per-day basis INSIDE the lock. This re-read is the
+                    // whole point of D2's two phases: a profile PUT that committed before we acquired the
+                    // lock MUST now be visible. The profile resolver opens its OWN connection (not enrolled
+                    // in this tx) — that is fine: the advisory lock serializes the WRITERS, so the resolver
+                    // observes whatever committed before the lock, never a half-written racing PUT (D4
+                    // separate-connection rationale; obligation 6). The configuration is read on THIS
+                    // (conn, tx) through the transactional entry (S150 R19): never the request's stretch
+                    // cache, which may hold a figure read before the wait. The basis feeds the in-lock
+                    // guards below and the touched days' derivation; the recorded per-row days are the
+                    // derivation's (step 2c), which the guard delta sums (the single-valuation identity:
+                    // Σ event Feriedage == the type's posted side of the delta).
                     // S73 / TASK-7301 Step-7a B1 — resolve the full-day-only rows UNDER the lock
                     // (in-tx dated config read) so the authoritative consumption divisor for those
                     // rows is the SAME rounded basis the in-lock full-day guard requires: an exact
@@ -2690,7 +2742,7 @@ public static class SkemaEndpoints
                         : (IReadOnlySet<int>)new HashSet<int>();
                     var authoritativeConsumption = request.Absences is { Length: > 0 }
                         ? await consumptionCalculator.ComputeAsync(
-                            employeeId,
+                            conn, tx, employeeId,
                             request.Absences.Select(a => (a.Date, a.Hours)).ToList(),
                             user.PrimaryOrgId, ct, authoritativeFullDayOnly)
                         : (IReadOnlyList<StatsTid.Backend.Api.Services.ConsumptionCalculator.Consumption>)
@@ -2873,6 +2925,94 @@ public static class SkemaEndpoints
                     if (lockedChainBreach is not null)
                         throw new SkemaConsumptionValidationException(lockedChainBreach);
 
+                    // Step 2c. THE TOUCHED DAYS' QUOTA USE (S150 P-4; r3.1 REF:148-150). Every quota row on a
+                    // day this save touches gets the use that day, as it will stand after the save, allows it
+                    // (QuotaUseDeriver.DeriveDay over DayAllocation): a posted row records it in its
+                    // AbsenceRegistered.Feriedage (step 4); a row the save neither posts nor clears whose use
+                    // moves is re-derived in step 5 (EntitlementBalanceRevalued, SKEMA_SAVE). A day is TOUCHED
+                    // only when this transaction emits an event for it (obligation 9): a posted entry,
+                    // work-time day or absence, or a clear that retires a current row (step 1's read); a clear
+                    // of nothing touches nothing, so every touched day has an event to name as the trigger.
+                    // Read before any write, on this (conn, tx) under the lock: the stored absences and entries
+                    // (the work time on its own connection, see ReadStoredWorkAsync), the dated record through
+                    // the resolver (committed state, obligation 6), and the configuration through the
+                    // transactional entry (R19), reusing the basis the authoritative read above took for the
+                    // posted days. The day's absences are the bound's: the stored current rows the save neither
+                    // replaces nor clears, then the posted rows; worked is the save's one worked figure
+                    // (WorkedHoursOnDay). A day with no quota row derives nothing; a day no dated profile
+                    // covers keeps every row as recorded.
+                    var postedForWrite = request.Absences ?? Array.Empty<SkemaAbsence>();
+                    var postedAbsenceEventIds = postedForWrite.Select(_ => Guid.NewGuid()).ToArray();
+                    var derivedPostedUse = new decimal?[postedForWrite.Length];
+                    var rederivedRows = new List<(AbsenceProjectionRow Row, decimal NewUse, EmploymentProfile Profile)>();
+                    var touchedDates = new SortedSet<DateOnly>(
+                        (request.Entries ?? Array.Empty<SkemaEntry>()).Select(e => e.Date)
+                            .Concat((request.WorkTime ?? Array.Empty<SkemaWorkTimeDay>()).Select(d => d.Date))
+                            .Concat(postedForWrite.Select(a => a.Date))
+                            .Concat(entryRowsToClear.Keys.Select(k => k.Date))
+                            .Concat(workTimeDaysToClear.Keys)
+                            .Concat(absenceRowsToClear.Keys.Select(k => k.Date)));
+                    if (touchedDates.Count > 0)
+                    {
+                        var touchedBasis = new Dictionary<DateOnly, decimal?>();
+                        foreach (var consumption in authoritativeConsumption)
+                            touchedBasis[consumption.Date] = consumption.FullDayHours;
+                        var storedDayAbsences = await absenceProjectionRepo.GetByEmployeeAndDateRangeAsync(
+                            conn, tx, employeeId, touchedDates.Min, touchedDates.Max, ct);
+                        var (storedDayEntries, storedDayWork) = await ReadStoredWorkAsync(
+                            conn, tx, touchedDates.Min, touchedDates.Max);
+                        foreach (var date in touchedDates)
+                        {
+                            var keptRows = storedDayAbsences
+                                .Where(r => r.Date == date)
+                                .Where(r => !(r.Source == HoursSource.Skema
+                                    && (postedAbsenceCells.Contains((r.Date, r.AbsenceType))
+                                        || clearedAbsenceCells.Contains((r.Date, r.AbsenceType)))))
+                                .ToList();
+                            var postedOfDay = Enumerable.Range(0, postedForWrite.Length)
+                                .Where(i => postedForWrite[i].Date == date)
+                                .ToList();
+                            if (!keptRows.Any(r => AbsenceClassification.QuotaTypes.Contains(r.AbsenceType))
+                                && !postedOfDay.Any(i => AbsenceClassification.QuotaTypes.Contains(postedForWrite[i].AbsenceType)))
+                                continue;
+
+                            var datedProfile = await profileResolver.GetByEmployeeIdAtAsync(employeeId, date, ct);
+                            decimal? dayBasis = null;
+                            if (datedProfile is not null && !touchedBasis.TryGetValue(date, out dayBasis))
+                                dayBasis = await consumptionCalculator.FullDayHoursForProfileAsync(
+                                    conn, tx, datedProfile, date, user.PrimaryOrgId, ct);
+
+                            var dayRows = keptRows
+                                .Select(r => new StatsTid.Backend.Api.Services.QuotaUseRow(r.EventId, r.AbsenceType, r.Hours, r.Feriedage))
+                                .Concat(postedOfDay.Select(i => new StatsTid.Backend.Api.Services.QuotaUseRow(
+                                    postedAbsenceEventIds[i], postedForWrite[i].AbsenceType, postedForWrite[i].Hours, null)))
+                                .ToList();
+                            var uses = StatsTid.Backend.Api.Services.QuotaUseDeriver.DeriveDay(
+                                datedProfile is null ? null : dayBasis,
+                                WorkedHoursOnDay(date, storedDayEntries, storedDayWork), dayRows);
+                            for (var k = 0; k < keptRows.Count; k++)
+                            {
+                                if (uses[k] is { } use
+                                    && use != StatsTid.Backend.Api.Services.QuotaUseDeriver.RecordedOrLegacy(keptRows[k]))
+                                    rederivedRows.Add((keptRows[k], use, datedProfile!));
+                            }
+                            for (var k = 0; k < postedOfDay.Count; k++)
+                                derivedPostedUse[postedOfDay[k]] = uses[keptRows.Count + k];
+                        }
+                    }
+
+                    // The first event this transaction emits for each date, in append order (R26): the
+                    // triggering event a re-derived or settled group names. Noted at every date-bearing
+                    // enqueue below (the clears, then the posted entries, work time and absences).
+                    var firstEventOnDate = new Dictionary<DateOnly, (int Order, Guid EventId)>();
+                    void NoteEvent(DateOnly date, Guid eventId) =>
+                        firstEventOnDate.TryAdd(date, (firstEventOnDate.Count, eventId));
+                    Guid FirstEventOn(IEnumerable<DateOnly> dates) =>
+                        dates.Where(firstEventOnDate.ContainsKey)
+                            .Select(d => firstEventOnDate[d])
+                            .MinBy(e => e.Order)
+                            .EventId;
+
                     // Step 3. THE CLEARS (owner Q2; addendum A1 D-3, D-4, D-5). For each cleared cell with
                     // a current row from step 1: enqueue its …Cleared event FIRST (allocating the outbox
                     // id, ADR-018 D3), then retire the row with that id (exactly one row, else the
@@ -2914,6 +3054,7 @@ public static class SkemaEndpoints
                             CorrelationId = actor.CorrelationId
                         };
                         var clearOutboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, clearEvent, ct);
+                        NoteEvent(row.Date, clearEvent.EventId);
                         await timeEntryProjectionRepo.RetireSkemaCellAsync(
                             conn, tx, employeeId, row.Date, row.TaskId!, clearOutboxId, ct);
                         await WriteClearAuditRowAsync(clearEvent, clearOutboxId, timeEntryClearedAuditMapper);
@@ -2936,6 +3077,7 @@ public static class SkemaEndpoints
                             CorrelationId = actor.CorrelationId
                         };
                         var clearOutboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, clearEvent, ct);
+                        NoteEvent(day.Date, clearEvent.EventId);
                         await workTimeProjectionRepo.ClearDayAsync(conn, tx, employeeId, day.Date, clearOutboxId, ct);
                         await WriteClearAuditRowAsync(clearEvent, clearOutboxId, workTimeClearedAuditMapper);
                     }
@@ -2963,6 +3105,7 @@ public static class SkemaEndpoints
                             CorrelationId = actor.CorrelationId
                         };
                         var clearOutboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, clearEvent, ct);
+                        NoteEvent(row.Date, clearEvent.EventId);
                         await absenceProjectionRepo.RetireSkemaCellAsync(
                             conn, tx, employeeId, row.Date, row.AbsenceType, clearOutboxId, ct);
                         await WriteClearAuditRowAsync(clearEvent, clearOutboxId, absenceClearedAuditMapper);
@@ -3004,6 +3147,7 @@ public static class SkemaEndpoints
                             };
                             // Per-event ordering: enqueue FIRST (allocates outbox_id), projection SECOND.
                             var outboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, @event, ct);
+                            NoteEvent(entry.Date, @event.EventId);
                             await timeEntryProjectionRepo.InsertAsync(conn, tx, @event, outboxId, ct);
                             savedCount++;
                         }
@@ -3036,6 +3180,7 @@ public static class SkemaEndpoints
                             };
                             // Per-event ordering: enqueue FIRST (allocates outbox_id), projection SECOND.
                             var outboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, @event, ct);
+                            NoteEvent(day.Date, @event.EventId);
                             await workTimeProjectionRepo.UpsertAsync(conn, tx, @event, outboxId, ct);
                             savedCount++;
                         }
@@ -3053,18 +3198,20 @@ public static class SkemaEndpoints
                             var hasEntitlement = AbsenceToEntitlementType.TryGetValue(
                                 absence.AbsenceType, out var entitlementType) && entitlementType is not null;
 
-                            // ── S66 / TASK-6603 — ADR-032 D2 authoritative per-row feriedage ──
-                            // Entitlement-consuming rows carry the AUTHORITATIVE in-lock feriedage;
-                            // non-entitlement absence types (null entitlement mapping, e.g.
-                            // SICK_DAY / PARENTAL_LEAVE / LEAVE_*) carry null Feriedage (they consume
-                            // no entitlement). The same authoritative value drives the guard delta
-                            // below (single-valuation identity).
+                            // ── ADR-032 D2 authoritative per-row feriedage, S150 P-4 ──
+                            // Entitlement-consuming rows carry the use step 2c derived for them in-lock
+                            // (allocated ÷ planned on the day as it stands after this save); non-entitlement
+                            // absence types (null entitlement mapping, e.g. SICK_DAY / PARENTAL_LEAVE /
+                            // LEAVE_*) carry null Feriedage (they consume no entitlement). The same value
+                            // drives the balance delta below (single-valuation identity). The event id was
+                            // fixed in step 2c, where it broke ties within a code on the day.
                             decimal? rowFeriedage = hasEntitlement
-                                ? authoritativeConsumption[i].Feriedage
+                                ? derivedPostedUse[i]
                                 : null;
 
                             var @event = new AbsenceRegistered
                             {
+                                EventId = postedAbsenceEventIds[i],
                                 EmployeeId = employeeId,
                                 Date = absence.Date,
                                 AbsenceType = absence.AbsenceType,
@@ -3085,6 +3232,7 @@ public static class SkemaEndpoints
                             };
                             // Per-event ordering: enqueue FIRST (allocates outbox_id), projection SECOND.
                             var outboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, @event, ct);
+                            NoteEvent(absence.Date, @event.EventId);
                             await absenceProjectionRepo.InsertAsync(conn, tx, @event, outboxId, ct);
                             savedCount++;
 
@@ -3101,12 +3249,35 @@ public static class SkemaEndpoints
                     }
 
                     // Step 5. ONE BALANCE PASS over the posted entitlement types and the types whose
-                    // cleared rows step 3 retired (addendum A1 D-4, D-6). Outside the absences block, so a
-                    // save that only clears gives its days back too; a cleared cell that retired nothing
-                    // brings its type no balance change. Atomically check quota and adjust balances via
-                    // the (conn, tx) overloads from S26 TASK-2603(a), so every UPDATE participates in the
-                    // outer tx. A breach (concurrent modification raced past the pre-validation HTTP
-                    // check) throws to roll back the entire save, the clears with it (S27 TASK-2706).
+                    // cleared rows step 3 retired (addendum A1 D-4, D-6), then over the (type, year) groups
+                    // of the rows step 2c re-derived. Outside the absences block, so a save that only clears
+                    // gives its days back too; a cleared cell that retired nothing brings its type no
+                    // balance change. Atomically check quota and adjust balances via the (conn, tx)
+                    // overloads from S26 TASK-2603(a), so every UPDATE participates in the outer tx. A
+                    // breach (concurrent modification raced past the pre-validation HTTP check) throws to
+                    // roll back the entire save, the clears with it (S27 TASK-2706).
+                    //
+                    // S150 (owner Q3 = A; R2, R15) — a SETTLED holiday year (an active settlement, which a
+                    // save can reach because its only date gate is the month lock, N-2): the rows above keep
+                    // their own days, but the year's counted `used` and the settlement are never touched;
+                    // instead the pending figure is set (Σ the year's rows − `used`), exactly ONE
+                    // EntitlementBalanceRevalued is emitted for the group (UsedDelta 0, the withheld use, the
+                    // pending figure after; its replacements are the re-derived rows of the year) and NO
+                    // EntitlementBalanceAdjusted, and the year is reported on HR's worklist (SKEMA_SAVE). A
+                    // created or raised booking there is judged against the would-be use, `used` + pending
+                    // (WouldBeUsed), and refused with the ordinary quota error.
+                    var rederivedGroups = rederivedRows.Count == 0
+                        ? (IReadOnlyList<StatsTid.Backend.Api.Services.QuotaUseGroup>)Array.Empty<StatsTid.Backend.Api.Services.QuotaUseGroup>()
+                        : await quotaUseDeriver.GroupAsync(employeeId, rederivedRows, user.AgreementCode, ct);
+                    var appliedGroups = new HashSet<StatsTid.Backend.Api.Services.QuotaUseGroup>();
+                    var settledReports = new List<(string EntitlementType, int EntitlementYear, Guid RevaluedEventId, DateOnly From)>();
+                    var balanceAuditCtx = new AuditProjectionContext(
+                        ActorId: actor.ActorId,
+                        ActorPrimaryOrgId: actor.OrgId,
+                        CorrelationId: actor.CorrelationId,
+                        OccurredAt: timeProvider.GetUtcNow(), // each event's own OccurredAt replaces it
+                        ResolvedTargetOrgId: lockedSubject.PrimaryOrgId);
+
                     var balanceTypes = savedByEntitlementType.Keys
                         .Concat(clearedBalanceTypes.Where(t => !savedByEntitlementType.ContainsKey(t)))
                         .ToList();
@@ -3166,11 +3337,64 @@ public static class SkemaEndpoints
                             guardCap = data.GuardCap ?? existingBalance.TotalQuota;
                         }
 
+                        // S150 N-1 (a) — the gate judges only a row the save CREATES or RAISES (GatedChange,
+                        // the advisory pre-check's own predicate): a cell re-posted at or below its hours is
+                        // not a booking, whatever its use does, and is never refused. The gate then judges
+                        // the request's whole signed change, as before (a give-back in the same save counts).
+                        var gatedDelta = GatedChange(
+                            postedForWrite, i => derivedPostedUse[i] ?? 0m, currentAbsenceCells, entitlementType);
+                        var gated = deltaDays > 0m && gatedDelta > 0m;
+
+                        if (await quotaUseDeriver.IsSettledAsync(conn, tx, employeeId, entitlementType, data.EntitlementYear, ct))
+                        {
+                            // The settled branch (see the step's remark): the re-derived rows of the same
+                            // year join this group's one event.
+                            var sameYear = rederivedGroups.FirstOrDefault(g =>
+                                string.Equals(g.EntitlementType, entitlementType, StringComparison.Ordinal)
+                                && g.EntitlementYear == data.EntitlementYear);
+                            if (sameYear is not null)
+                                appliedGroups.Add(sameYear);
+                            var groupDates = postedForWrite
+                                .Where(a => string.Equals(GetEntitlementType(a.AbsenceType), entitlementType, StringComparison.Ordinal))
+                                .Select(a => a.Date)
+                                .Concat(absenceRowsToClear.Values
+                                    .Where(r => string.Equals(GetEntitlementType(r.AbsenceType), entitlementType, StringComparison.Ordinal))
+                                    .Select(r => r.Date))
+                                .Concat(sameYear?.Rows.Select(r => r.Row.Date) ?? Enumerable.Empty<DateOnly>())
+                                .ToList();
+                            var (settledRevalued, frozenUsed, pendingAfter) = await quotaUseDeriver.ApplySettledYearAsync(
+                                conn, tx, employeeId, entitlementType, data.EntitlementYear,
+                                sameYear?.ChangedReplacements ?? Array.Empty<AbsenceFeriedageReplacement>(),
+                                seedQuota, data.ResetMonth, seedAbsenceTypes,
+                                WorklistTriggerKinds.SkemaSave, FirstEventOn(groupDates), actor, balanceAuditCtx, ct);
+
+                            if (gated)
+                            {
+                                // The would-be use before this request's own rows: `used` + pending after,
+                                // less the re-derived rows' change (a re-derived rise is never judged, N-1 (a))
+                                // and less this request's change; the booking fits when adding it back stays
+                                // within the cap (carryover added once, as the open year's guard does).
+                                var wouldBeAfterRequest = WouldBeUsed(frozenUsed, pendingAfter) - (sameYear?.UsedDelta ?? 0m);
+                                var settledBalance = await entitlementBalanceRepo.GetByEmployeeAndTypeAsync(
+                                    conn, tx, employeeId, entitlementType, data.EntitlementYear, ct);
+                                if (wouldBeAfterRequest > guardCap + (settledBalance?.CarryoverIn ?? 0m))
+                                    throw new SkemaQuotaBreachException(
+                                        entitlementType,
+                                        requestedDays: deltaDays,
+                                        currentUsed: wouldBeAfterRequest - deltaDays,
+                                        effectiveQuota: guardCap);
+                            }
+
+                            settledReports.Add((entitlementType, data.EntitlementYear, settledRevalued.EventId, groupDates.Min()));
+                            continue;
+                        }
+
                         bool success;
                         decimal newUsed;
-                        if (deltaDays > 0m)
+                        if (gated)
                         {
-                            // An INCREASE (or a first booking) is held to the cap exactly as before.
+                            // An INCREASE (or a first booking) that creates or raises a row is held to the
+                            // cap exactly as before.
                             // S60 / TASK-6005 — split guard: GuardCap (carryover-EXCLUDED per-type
                             // bookable cap; the WHERE-clause re-adds carryover once) + SeedQuota
                             // (= annual entitlement, seeds total_quota on a first-INSERT only).
@@ -3181,7 +3405,8 @@ public static class SkemaEndpoints
                         }
                         else
                         {
-                            // Zero or a REDUCTION, a give-back included: ungated, in this transaction.
+                            // Zero or a REDUCTION, a give-back included, or a rise no created or raised row
+                            // carries (a re-post whose day changed, N-1 (a)): ungated, in this transaction.
                             // A reduction gives days back and is never refused, not even when an
                             // ADR-032 D4 revaluation already left `used` above the cap (the guard would
                             // refuse `used + delta <= cap` there although the save lowers `used`).
@@ -3238,10 +3463,46 @@ public static class SkemaEndpoints
                             ActorRole = actor.ActorRole,
                             CorrelationId = actor.CorrelationId
                         };
-                        // No projection write for EntitlementBalanceAdjusted: entitlement_balances is
-                        // a write-back projection mutated by CheckAndAdjustAsync above (not event-
-                        // derived); the event captures the balance transition for audit/replay only.
+                        // One EntitlementBalanceAdjusted per type whose posted or cleared rows moved an
+                        // OPEN year's `used` (a settled year's type took the branch above and emits none).
+                        // No projection write for it: entitlement_balances is a write-back projection
+                        // mutated by CheckAndAdjustAsync / AdjustUsedAsync above (not event-derived); the
+                        // event captures the balance transition for audit/replay only.
                         await outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, balanceEvent, ct);
+                    }
+
+                    // The re-derived rows' groups not applied above: rows the save neither posted nor
+                    // cleared, whose use step 2c moved (N-1 (a): applied ungated). An open year: the rows'
+                    // days and `used` move by the delta, one EntitlementBalanceRevalued (SKEMA_SAVE); a
+                    // settled year: as the branch above, without a request of its own to judge.
+                    foreach (var group in rederivedGroups.Where(g => !appliedGroups.Contains(g)))
+                    {
+                        var groupDates = group.Rows.Select(r => r.Row.Date).ToList();
+                        if (await quotaUseDeriver.IsSettledAsync(conn, tx, employeeId, group.EntitlementType, group.EntitlementYear, ct))
+                        {
+                            var (settledRevalued, _, _) = await quotaUseDeriver.ApplySettledYearAsync(
+                                conn, tx, employeeId, group.EntitlementType, group.EntitlementYear,
+                                group.ChangedReplacements, group.SeedQuota, group.SeedResetMonth, group.SeedAbsenceTypes,
+                                WorklistTriggerKinds.SkemaSave, FirstEventOn(groupDates), actor, balanceAuditCtx, ct);
+                            settledReports.Add((group.EntitlementType, group.EntitlementYear, settledRevalued.EventId, groupDates.Min()));
+                        }
+                        else
+                        {
+                            await quotaUseDeriver.ApplyOpenYearAsync(
+                                conn, tx, employeeId, group, WorklistTriggerKinds.SkemaSave, FirstEventOn(groupDates),
+                                actor, balanceAuditCtx, ct);
+                        }
+                    }
+
+                    // Each settled year this save wrote into is reported on HR's worklist (SKEMA_SAVE),
+                    // with the year's stored and would-be use; the trigger points at the year's
+                    // EntitlementBalanceRevalued and dates from the group's first changed day.
+                    foreach (var (reportType, reportYear, revaluedEventId, from) in settledReports)
+                    {
+                        await worklistRepo.WriteForSkippedSettledYearsAsync(
+                            conn, tx, employeeId,
+                            new WorklistTrigger(WorklistTriggerKinds.SkemaSave, revaluedEventId, from, actor.ActorId ?? "unknown"),
+                            new[] { (reportType, reportYear) }, ct);
                     }
 
                     await tx.CommitAsync(ct);
@@ -3477,23 +3738,11 @@ public static class SkemaEndpoints
 
     // ── S58 TASK-5802 work-time validation helpers ──
 
-    // Parse an "HH:MM" / "HH:MM:SS" wall-clock string to seconds-since-midnight.
-    // Mirrors the frontend calcIntervalHours parsing (split on ':', seconds optional).
-    // Returns false for malformed or out-of-range values so they are simply skipped
-    // (consistent with the frontend ignoring intervals it cannot measure).
-    private static bool TryParseTimeToSeconds(string? value, out int seconds)
-    {
-        seconds = 0;
-        if (string.IsNullOrWhiteSpace(value)) return false;
-        var parts = value.Split(':');
-        if (parts.Length < 2) return false;
-        if (!int.TryParse(parts[0], out var h) || !int.TryParse(parts[1], out var m)) return false;
-        var s = 0;
-        if (parts.Length >= 3 && !int.TryParse(parts[2], out s)) return false;
-        if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59) return false;
-        seconds = h * 3600 + m * 60 + s;
-        return true;
-    }
+    // Parse an "HH:MM" / "HH:MM:SS" wall-clock string to seconds-since-midnight (false for a malformed or
+    // out-of-range value, which is skipped): the one parser the work-time checks and the quota-use
+    // derivation share (QuotaUseDeriver.TryParseTimeToSeconds).
+    private static bool TryParseTimeToSeconds(string? value, out int seconds) =>
+        StatsTid.Backend.Api.Services.QuotaUseDeriver.TryParseTimeToSeconds(value, out seconds);
 
     // Danish "Xt Ym" formatting for validation messages (e.g. 25.5 -> "25t 30m").
     private static string FormatHoursMinutes(decimal hours)
