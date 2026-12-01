@@ -165,7 +165,7 @@ public static class PositionOverrideEndpoints
                     // (0b) S150 R17, R22, R26 — the covered holders' employee- locks, in one statement,
                     // before the key lock (LockCoveredHoldersAsync); the key is the body's, which the head
                     // row is written with.
-                    // shortcut(pending): the override write holds one employee- lock per covered holder for its whole transaction, as the publish does (performance register, O-4); upgrade when the demo publish's measured transaction time (CI) shows the wait
+                    // shortcut(pending): the override write holds one employee- lock per covered holder for its whole transaction, as the publish does, so a Skema save of any of them waits for it, and the locks fill PostgreSQL's shared lock table, which caps how many one transaction can hold (default PostgreSQL 16: 12,000 taken, 30,000 failed "out of shared memory"), so a write covering more cannot complete (performance register, O-4); upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait
                     var covered = await LockCoveredHoldersAsync(
                         conn, tx, new ConfigurationChange(
                             body.AgreementCode, body.OkVersion, appliesFrom, PositionCode: body.PositionCode),
@@ -373,7 +373,7 @@ public static class PositionOverrideEndpoints
 
                     // (0b) S150 R17, R22, R26 — the covered holders' employee- locks, in one statement,
                     // before the key lock; the key is the stored triple, which an edit never moves (SEC-034).
-                    // shortcut(pending): the override write holds one employee- lock per covered holder for its whole transaction, as the publish does (performance register, O-4); upgrade when the demo publish's measured transaction time (CI) shows the wait
+                    // shortcut(pending): the override write holds one employee- lock per covered holder for its whole transaction, as the publish does, so a Skema save of any of them waits for it, and the locks fill PostgreSQL's shared lock table, which caps how many one transaction can hold (default PostgreSQL 16: 12,000 taken, 30,000 failed "out of shared memory"), so a write covering more cannot complete (performance register, O-4); upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait
                     var covered = await LockCoveredHoldersAsync(
                         conn, tx, new ConfigurationChange(
                             previous.AgreementCode, previous.OkVersion, appliesFrom, PositionCode: previous.PositionCode),
@@ -531,7 +531,7 @@ public static class PositionOverrideEndpoints
 
                     // (0b) S150 R17, R22, R26 — the covered holders' employee- locks, in one statement,
                     // before the key lock; the key is the stored triple, which never moves (SEC-034).
-                    // shortcut(pending): the override write holds one employee- lock per covered holder for its whole transaction, as the publish does (performance register, O-4); upgrade when the demo publish's measured transaction time (CI) shows the wait
+                    // shortcut(pending): the override write holds one employee- lock per covered holder for its whole transaction, as the publish does, so a Skema save of any of them waits for it, and the locks fill PostgreSQL's shared lock table, which caps how many one transaction can hold (default PostgreSQL 16: 12,000 taken, 30,000 failed "out of shared memory"), so a write covering more cannot complete (performance register, O-4); upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait
                     var covered = await LockCoveredHoldersAsync(
                         conn, tx, new ConfigurationChange(
                             existing.AgreementCode, existing.OkVersion, appliesFrom, PositionCode: existing.PositionCode),
@@ -694,7 +694,7 @@ public static class PositionOverrideEndpoints
 
                     // (0b) S150 R17, R22, R26 — the covered holders' employee- locks, in one statement,
                     // before the key lock; the key is the stored triple, which never moves (SEC-034).
-                    // shortcut(pending): the override write holds one employee- lock per covered holder for its whole transaction, as the publish does (performance register, O-4); upgrade when the demo publish's measured transaction time (CI) shows the wait
+                    // shortcut(pending): the override write holds one employee- lock per covered holder for its whole transaction, as the publish does, so a Skema save of any of them waits for it, and the locks fill PostgreSQL's shared lock table, which caps how many one transaction can hold (default PostgreSQL 16: 12,000 taken, 30,000 failed "out of shared memory"), so a write covering more cannot complete (performance register, O-4); upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait
                     var covered = await LockCoveredHoldersAsync(
                         conn, tx, new ConfigurationChange(
                             existing.AgreementCode, existing.OkVersion, appliesFrom, PositionCode: existing.PositionCode),

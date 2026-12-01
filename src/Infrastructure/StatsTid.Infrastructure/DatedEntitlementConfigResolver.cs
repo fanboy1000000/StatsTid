@@ -32,10 +32,12 @@ namespace StatsTid.Infrastructure;
 /// lives in Infrastructure (NOT the pure SharedKernel <see cref="EntitlementPeriodResolver"/>). Uses
 /// the non-tx <see cref="EntitlementConfigRepository.GetByTypeAtAsync(string, string, string, DateOnly, System.Threading.CancellationToken)"/>
 /// read overload (YearOverview is a pure read; the Skema consumer in TASK-8102 is a pre-transaction
-/// validation, so the non-tx overload suffices there too). Since S148 (TASK-14842) two callers use it
-/// inside a locked transaction (the profile PUT's revaluation seed, the settlement's carryover seed);
-/// the reads still take their own connection, which is sound because config rows are not written
-/// under the employee lock those transactions hold.
+/// validation, so the non-tx overload suffices there too). Inside a locked transaction it serves the
+/// settlement's carryover seed (S148, TASK-14842) and the balance seed of every quota-use re-derivation
+/// (<c>QuotaUseDeriver.GroupAsync</c>: the Skema save, the profile PUT and the S150 dated writers). The reads
+/// still take their own connection, which is sound because none of those transactions writes config rows;
+/// a writer of the employee's agreement code passes its own code in hand rather than have it read here
+/// (S150 R-5a-16).
 /// </para>
 /// </summary>
 public sealed class DatedEntitlementConfigResolver

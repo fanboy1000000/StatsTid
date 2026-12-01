@@ -190,9 +190,9 @@ public sealed class SettlementReversalService
             else
                 await PayInputsLock.AcquireSharedAsync(conn, tx, ct);
 
-            // (1) R12 — the employee advisory lock before ANY read (first after the pay-inputs lock,
-            // when that is taken; held to commit; the SAME key SettleAsync / Step A / the end-date
-            // PUT / reconcile-payout acquire).
+            // (1) R12 — the employee advisory lock before ANY read (the first lock after the pay-inputs
+            // lock, which every mode takes; held to commit; the SAME key SettleAsync / Step A / the
+            // end-date PUT / reconcile-payout acquire).
             await using (var lockCmd = new NpgsqlCommand(
                 "SELECT pg_advisory_xact_lock(hashtext('employee-' || @employeeId))", conn, tx))
             {
@@ -203,11 +203,13 @@ public sealed class SettlementReversalService
             // (1b) SEC-062 — the users row FOR UPDATE, in every mode, then the organisation-drift
             // guard. The route checked the actor's scope against the employee's organisation on its
             // own connection before this transaction; a transfer committed since would leave this
-            // reversal acting on a person the actor was never checked for. The row lock closes that
-            // window (a bare reversal holds no other lock a transfer takes), and the compare is
-            // against the organisation the scope check itself read, so even two transfers timed
-            // around the request cannot slip through. Fails closed: a missing row answers
-            // UserNotFound, a different organisation OrganisationDrift (409, date- and org-free).
+            // reversal acting on a person the actor was never checked for. A transfer takes the pay-inputs
+            // lock exclusive and this employee's employee- lock (S150), both already held here, and the
+            // users row lock besides, so none commits while this transaction runs; the compare is
+            // against the organisation the scope check itself read, so a transfer that committed before
+            // these locks, even two timed around the request, cannot slip through. Fails closed: a
+            // missing row answers UserNotFound, a different organisation OrganisationDrift (409, date-
+            // and org-free).
             var lockedSubject = await _userRepo.GetByIdWithVersionIncludingTerminatedAsync(
                 conn, tx, command.EmployeeId, ct);
             if (lockedSubject is null)
@@ -574,7 +576,8 @@ public sealed class SettlementReversalService
     /// locks this transaction holds. The year's dates come from the reversed row's snapshot (its
     /// <c>reset_month</c>, which the settlement's own carryover seed reads too); the organisation and the live
     /// agreement code from the users row locked at (1b), which no reversal leg changes. A snapshot without a
-    /// reset month cannot place the year, so the reversal fails closed rather than counting the wrong days.
+    /// reset month cannot place the year, so the reversal fails closed rather than counting the wrong days
+    /// (<see cref="SettlementSnapshotResetMonthMissingException"/>).
     /// </summary>
     private async Task RederiveReversedYearAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, SettlementReversalCommand command,
@@ -582,11 +585,8 @@ public sealed class SettlementReversalService
     {
         var resetMonth = DeserializeSnapshot(reversed.SnapshotJson)?.ResetMonth;
         if (resetMonth is not (>= 1 and <= 12))
-        {
-            throw new InvalidOperationException(
-                $"Settlement reversal: the snapshot of settlement sequence {reversed.Sequence} records no reset month, " +
-                "so the reversed year's bookings cannot be re-derived.");
-        }
+            throw new SettlementSnapshotResetMonthMissingException(
+                command.EntitlementType, command.EntitlementYear, reversed.Sequence);
 
         await _quotaUse.RederiveAsync(
             conn, tx, command.EmployeeId, command.EntitlementType, command.EntitlementYear, resetMonth.Value,
@@ -783,6 +783,36 @@ public sealed class SettlementReversalService
     // adapter to the injected TimeProvider. ──
 
     private DateOnly CopenhagenToday() => CopenhagenBusinessDate.Today(_timeProvider);
+}
+
+/// <summary>
+/// S150 R-5a-53 — the reversed settlement row's snapshot records no reset month, so the reversal cannot place the
+/// reversed holiday year's dates and will not re-derive its bookings (O-1) on a guess. It fails closed: the
+/// service rolls the whole reversal back and rethrows, and the route answers 500. No product path reaches it,
+/// because both snapshot writers record the reset month (<see cref="VacationSettlementService"/>); a row
+/// without one is a data-integrity fault, and this names it in the log. The message carries the entitlement
+/// type, year and settlement sequence, never a date.
+/// </summary>
+public sealed class SettlementSnapshotResetMonthMissingException : InvalidOperationException
+{
+    public SettlementSnapshotResetMonthMissingException(string entitlementType, int entitlementYear, int settlementSequence)
+        : base($"Settlement reversal refused: the snapshot of the {entitlementType} {entitlementYear} settlement " +
+               $"(sequence {settlementSequence}) records no reset month, so the reversed year's bookings cannot be " +
+               "re-derived. The settlement row's snapshot must be repaired before it can be reversed.")
+    {
+        EntitlementType = entitlementType;
+        EntitlementYear = entitlementYear;
+        SettlementSequence = settlementSequence;
+    }
+
+    /// <summary>The reversed settlement's entitlement type.</summary>
+    public string EntitlementType { get; }
+
+    /// <summary>The reversed settlement's entitlement year.</summary>
+    public int EntitlementYear { get; }
+
+    /// <summary>The reversed settlement row's sequence.</summary>
+    public int SettlementSequence { get; }
 }
 
 /// <summary>The operator-explicit reversal mode (SPRINT-71 R4 — the endpoint never infers it).</summary>

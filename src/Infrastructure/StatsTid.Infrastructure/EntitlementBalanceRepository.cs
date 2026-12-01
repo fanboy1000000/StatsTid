@@ -217,8 +217,9 @@ public sealed class EntitlementBalanceRepository
     /// </para>
     ///
     /// <para>
-    /// <b>An omitted seed input</b> (no test calls this method; the one production call passes all
-    /// three). Without <paramref name="seedAbsenceTypes"/> no Σ is read and a created row starts at
+    /// <b>An omitted seed input</b> (no test calls this method; both production calls, an open year's
+    /// re-derivation and the settlement reversal's release of the pending figure, pass all three). Without
+    /// <paramref name="seedAbsenceTypes"/> no Σ is read and a created row starts at
     /// <c>used = usedDelta</c>; without <paramref name="seedQuota"/> it starts at
     /// <c>total_quota = 0</c>, so readers show "of 0 days" and a negative remaining.
     /// <paramref name="seedResetMonth"/> is required when <paramref name="seedAbsenceTypes"/> is

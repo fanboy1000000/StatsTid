@@ -139,8 +139,10 @@ public static class WorklistTriggerKinds
     /// S148 C-13 (P-24, A-4, NR-11) — the user edit moved the employee to another organisation from a
     /// date, and that date reaches an exported month or a settled holiday year: from that day the new
     /// organisation's local profile (its weekly norm, its flex cap) applies, so the figures already
-    /// sent or settled may be stale. Flag only; nothing is recalculated or revalued. NON-BLOCKING:
-    /// a transfer changes no wage-type key, so <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/>
+    /// sent or settled may be stale. Flag only for pay; nothing is recalculated. The transfer re-derives
+    /// the employee's quota use from the date on (S150 P-4), and a settled year whose bookings that
+    /// rewrote is reported under this kind on the skip path (<see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>).
+    /// NON-BLOCKING: a transfer changes no wage-type key, so <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/>
     /// derives no block.
     /// </summary>
     public const string OrganisationTransfer = "ORGANISATION_TRANSFER";
@@ -163,8 +165,11 @@ public static class WorklistTriggerKinds
     /// may lie in months already sent to payroll or in settled holiday years (whose day counts come
     /// from the configured weekly norm), so those figures may be stale. Raised for every employee who
     /// matched the write on such a day (<see cref="HrBackdateWorklistRepository.WriteForConfigurationChangeAsync"/>).
-    /// Flag only; nothing is recalculated or revalued. NON-BLOCKING: a configuration write changes no
-    /// wage-type key, so <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/> derives no block.
+    /// Flag only for pay; nothing is recalculated. The write re-derives every covered employee's quota
+    /// use (S150 P-4), and a settled year whose bookings that rewrote is reported under this kind on the
+    /// skip path as well (<see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>).
+    /// NON-BLOCKING: a configuration write changes no wage-type key, so
+    /// <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/> derives no block.
     /// </summary>
     public const string ConfigPublished = "CONFIG_PUBLISHED";
 
@@ -1511,12 +1516,13 @@ public sealed class HrBackdateWorklistRepository
     ///
     /// <para>
     /// <b>The trigger-kind asymmetry, stated here because this is where the two rules diverge.</b>
-    /// Of the three corrections only a PROFILE correction (part-time fraction or position) runs a
-    /// re-derivation, so only it can have a withholding to report and only it uses BOTH paths; a Skema
-    /// save uses this path alone (kind <see cref="WorklistTriggerKinds.SkemaSave"/>). The other two
-    /// corrections run none and keep the date path alone, for two different reasons: an AGREEMENT_CODE change moves the wage-type KEY
-    /// (which lønart a line books under, ADR-020), not the consumption divisor; and an
-    /// EMPLOYMENT_CATEGORY change is not an input to that divisor either — full-day hours come from
+    /// Every writer that changes an input of a day's planned hours runs a re-derivation (S150 P-4), so it
+    /// can have a withholding to report and uses BOTH paths: a PROFILE correction (part-time fraction or
+    /// position), an AGREEMENT_CODE change (the agreement's norm is an input, besides the wage-type key it
+    /// moves), an ORGANISATION_TRANSFER (the organisation's local profile), and a configuration write
+    /// (<see cref="WorklistTriggerKinds.ConfigPublished"/>). A Skema save uses this path alone (kind
+    /// <see cref="WorklistTriggerKinds.SkemaSave"/>). An EMPLOYMENT_CATEGORY change runs none and keeps the
+    /// date path alone: category is not an input to the divisor — full-day hours come from
     /// `DailyNormCalculator`, whose inputs are the day's OK version and the dated agreement code,
     /// position, part-time fraction and organisation, and category is not among them. Category selects
     /// <c>role_config_overrides</c> instead, which the norm path does not read.
@@ -1690,8 +1696,10 @@ public sealed class HrBackdateWorklistRepository
     /// may already have paid, and nothing recalculates by itself (ADR-043 D12; ADR-013). So every
     /// month already sent to payroll, and every settled holiday year, that the write reaches for an
     /// employee it applies to, is listed on HR's worklist under <see cref="WorklistTriggerKinds.ConfigPublished"/>,
-    /// pointing at the write's own event. A GlobalAdmin recalculates; a settled year is flagged, never
-    /// revalued.
+    /// pointing at the write's own event. A GlobalAdmin recalculates; a settled year is flagged here and
+    /// its settlement is never revalued. The writer's own re-derivation (S150 P-4) rewrites that year's
+    /// bookings to their own days and sets its pending figure, with its counted <c>used</c> frozen (owner
+    /// Q3 = A); HR's settlement reversal applies the pending figure.
     /// </para>
     ///
     /// <para>

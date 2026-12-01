@@ -9,14 +9,17 @@ namespace StatsTid.Backend.Api.AuditMappers;
 /// S66 / TASK-6604 (ADR-032 D4). <see cref="IAuditProjectionMapper{TEvent}"/> for
 /// <see cref="EntitlementBalanceRevalued"/> — the re-derived quota-use balance event (one per affected
 /// (entitlementType, entitlementYear) group), emitted by the writer named in
-/// <see cref="EntitlementBalanceRevalued.TriggerKind"/>: the EmployeeProfile PUT and the Skema save today.
+/// <see cref="EntitlementBalanceRevalued.TriggerKind"/>: the EmployeeProfile PUT, the Skema save, the user
+/// edit, the agreement-code PUT, the agreement-config publish, the local profile, the four position-override
+/// writes, and the settlement reversal (S150 P-4, O-1).
 /// TENANT_TARGETED; target_org_id = <c>context.ResolvedTargetOrgId</c> (the employee's primary org,
-/// resolved at the endpoint before the mapper runs); target_resource_id = employee_id. The details
+/// resolved by the writer before the mapper runs); target_resource_id = employee_id. The details
 /// capture the outcome: entitlement type/year, the aggregate used-delta, the affected-absence count,
 /// the per-absence replacement set, the triggering event id (audit lineage back to the change; the
 /// <c>triggeringProfileEventId</c> label keeps its name), and since S150 (R21) the trigger kind and, for a
-/// settled holiday year's rewrite (owner Q3 = A), the withheld use and the pending figure after — both
-/// null in an open year and on events stored before S150.
+/// settled holiday year's rewrite (owner Q3 = A) and the settlement reversal's release of the pending
+/// figure, the withheld use and the pending figure after — both null in an open year and on events stored
+/// before S150.
 /// </summary>
 public sealed class EntitlementBalanceRevaluedAuditMapper : IAuditProjectionMapper<EntitlementBalanceRevalued>
 {
