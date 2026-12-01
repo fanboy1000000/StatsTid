@@ -100,6 +100,9 @@ public sealed class ScreenParityTests
     /// day's flex difference 0 and the row named as clipped (stored 7.4, credited 7.0). Before QUAL-284 the core
     /// credited 7.4, so the employee saw a day that closed even and payroll booked 0.4 h of flex nobody earned.
     ///
+    /// <para>This is the C# half of AC-0.10: it compares the day's norm with the core's credit, not what the
+    /// browser shows. The browser half (its day total and the unsaved-edit case) is TASK-15005's vitest.</para>
+    ///
     /// <para><b>Expected, derived from the spec.</b> r3.1 P-1: room = max(0, planned - worked) = 7.0 - 0; a row
     /// gets min(stored, room) = min(7.4, 7.0) = 7.0; the day's difference = 0 + 7.0 - 7.0 = 0; REF:282 "an
     /// over-bound day (screen = payroll)".</para>

@@ -217,6 +217,28 @@ public sealed class EvaluateAbsenceAllocationRouteTests
         AssertRefusal(configOnly.Status, configOnly.Body, "The time entries are required with an agreement configuration.");
     }
 
+    /// <summary>
+    /// Kind N (names the route's new <c>config</c> member; the refusal is <c>ProfileConfig</c>, A-10). An
+    /// HK/OK26 profile with an OK24 config and entries is refused with the fixed sentence, so a pay line is
+    /// never bounded by another OK version's norm. Red conditions: a mutation replacing the
+    /// <c>ProfileConfig</c> call in <c>RuleRegistry.EvaluateAbsenceRule</c> with a pass-through answers 200.
+    /// </summary>
+    [Fact]
+    public async Task ConfigOfAnotherOkVersion_IsRefused_400FixedSentence()
+    {
+        var (status, body) = await PostAsync("/api/rules/evaluate-absence", new
+        {
+            profile = Profile(),
+            absences = new[] { Absence(AbsenceTypes.Vacation, 7.4m) },
+            periodStart = Wednesday,
+            periodEnd = Wednesday,
+            config = EngineConfigRequests.Config("HK", "OK24"),
+            entries = Array.Empty<object>(),
+        });
+
+        AssertRefusal(status, body, "The agreement configuration names another agreement code or OK version than the profile.");
+    }
+
     private static void AssertRefusal(HttpStatusCode status, JsonElement body, string sentence)
     {
         Assert.Equal(HttpStatusCode.BadRequest, status);

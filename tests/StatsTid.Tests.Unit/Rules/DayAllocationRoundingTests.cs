@@ -42,6 +42,21 @@ public class DayAllocationRoundingTests
             () => Assert.Equal(fromEntries.Allocated, fromIntervals.Allocated));
     }
 
+    /// <summary>
+    /// Kind N (names <see cref="DayAllocation"/>). A row that fits keeps its stored figure's own decimal
+    /// scale: 7.4 h stored on a day planned at <c>7.40m</c> (<c>DayNorm</c>'s 2 dp) serializes as
+    /// <c>7.4</c>, not <c>7.40</c>, so a clip-free day's pay line reads byte for byte as before the sprint
+    /// (the PIN-1 premise). Red conditions: the mutation "drop the scale-keeping
+    /// <c>if (share == stored) share = stored;</c>" lets <c>Math.Min(7.4, 7.40)</c> return 7.40.
+    /// </summary>
+    [Fact]
+    public void AFittingRow_KeepsItsStoredScale_7_4_Not_7_40()
+    {
+        var allocation = DayAllocation.Allocate(7.40m, 0m, 0m, Vacation74);
+
+        Assert.Equal("7.4", System.Text.Json.JsonSerializer.Serialize(allocation.Allocated[0]));
+    }
+
     [Fact]
     public void Entries167_AndInterval_100Minutes_GiveTheSameAllocation()
     {
