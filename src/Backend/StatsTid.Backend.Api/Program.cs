@@ -477,6 +477,8 @@ builder.Services.AddSingleton<StatsTid.Backend.Api.Services.ConsumptionCalculato
 // S150 P-4 — the quota use derived from the day's state: the rule, the dated writers' re-derivation and the
 // open / settled-year apply steps (QuotaUseDeriver). Stateless over DI'd singletons ⇒ singleton-safe.
 builder.Services.AddSingleton<StatsTid.Backend.Api.Services.QuotaUseDeriver>();
+// S150 O-1 (DV-4) — the settlement reversal's re-derivation: declared in Infrastructure, implemented with the derivation above.
+builder.Services.AddSingleton<StatsTid.Infrastructure.ISettlementReversalQuotaUse, StatsTid.Backend.Api.Services.SettlementReversalQuotaUse>();
 // S81 / TASK-8101 (R3) — singleton factory for the per-request graceful dated-entitlement-config
 // resolver (hoisted byte-for-byte from the YearOverview handler's former local functions). The
 // resolver INSTANCE is per-request (its agreement-by-date + live-by-(type,agreement) caches are

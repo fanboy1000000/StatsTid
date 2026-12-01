@@ -458,6 +458,9 @@ public static class AgreementConfigEndpoints
             IAuditProjectionMapper<AgreementConfigArchived> archivedMapper,
             AuditProjectionRepository auditRepo,
             HrBackdateWorklistRepository worklistRepo,
+            // S150 P-4 (TASK-15004) — every covered employee's quota use re-derived under the new version.
+            UserRepository userRepo,
+            StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
             TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
@@ -488,10 +491,12 @@ public static class AgreementConfigEndpoints
                 return dateRefusal;
 
             // 3. Atomic publish (ADR-018 D3): archive prior ACTIVE + activate DRAFT + audit
-            //    (with version-transition pair) + outbox enqueue + the worklist hand-off, all in a
-            //    single tx. Lock order (Block C): the pay-inputs lock (0) → the key's rows FOR UPDATE
-            //    → the worklist rows. The v3 PublishAsync(conn, tx, configId, expectedVersion,
-            //    appliesFrom, ...) takes the key lock (every row of the key FOR UPDATE, ruling B4),
+            //    (with version-transition pair) + outbox enqueue + the covered employees' quota-use
+            //    re-derivation + the worklist hand-off, all in a single tx. Lock order (Block C): the
+            //    pay-inputs lock (0) → the covered employees' employee- locks (0b) → the key's rows FOR
+            //    UPDATE → the re-derived quota rows and balances → the worklist rows. The v3
+            //    PublishAsync(conn, tx, configId, expectedVersion, appliesFrom, ...) takes the key
+            //    lock (every row of the key FOR UPDATE, ruling B4),
             //    enforces ETag/If-Match + status='DRAFT' (OptimisticConcurrencyException → 412), then
             //    the date rules (AppliesFromRefusedException → 400), before it writes.
             //
@@ -513,8 +518,21 @@ public static class AgreementConfigEndpoints
                 {
                     // (0) S148 PIL — the pay-inputs lock exclusive, the FIRST statement; nothing is held
                     // before it on this or any other connection (the pre-flight read above has finished).
-                    // Lock order: pay inputs → the key's rows FOR UPDATE → the worklist rows.
+                    // Lock order: pay inputs → employee- × n → the key's rows FOR UPDATE → the quota rows
+                    // and balances → the worklist rows.
                     await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
+                    // (0b) S150 R17, R22, R26 (Block C) — the employee- lock of every employee the new
+                    // version covers on a day in its reach, with or without bookings, in one statement,
+                    // before the key's rows. The set is the worklist hand-off's own (GetCoveredEmployeesAsync),
+                    // read here under the pay-inputs lock, which user creation and every writer of an
+                    // agreement code, position or organisation also take, so it cannot change before the
+                    // commit. The key is the pre-flight read's: a config row's key never changes.
+                    // shortcut(pending): the publish holds one employee- lock per covered employee for its whole transaction, so a Skema save of any of them waits for it (performance register, O-4); upgrade when the demo publish's measured transaction time (CI) shows the wait
+                    var configChange = new ConfigurationChange(existing.AgreementCode, existing.OkVersion, appliesFrom);
+                    var covered = await worklistRepo.GetCoveredEmployeesAsync(conn, tx, configChange, ct);
+                    await StatsTid.Backend.Api.Services.EmployeeConsumptionLock.AcquireManyAsync(
+                        conn, tx, covered.Select(c => c.EmployeeId).ToList(), ct);
 
                     saveResult = await agreementConfigRepo.PublishAsync(
                         conn, tx, configId, expectedVersion, appliesFrom, actor.ActorId ?? "system", ct);
@@ -602,10 +620,35 @@ public static class AgreementConfigEndpoints
                         await auditRepo.InsertAsync(conn, tx, archivedEvent.EventId, archivedOutboxId, archivedEvent.EventType, archivedAuditRow, archivedAuditCtx, ct);
                     }
 
+                    // S150 P-4 (TASK-15004) — the quota use of every covered employee re-derived under the
+                    // new version (read on this transaction, the transactional entry, R14), over the hull of
+                    // the days the version covers for them, so each (type, year) gets one
+                    // EntitlementBalanceRevalued (CONFIG_PUBLISHED, pointing at the publish's event). A
+                    // settled year's rows get their own days while its counted `used` stays frozen and its
+                    // pending figure is set (owner Q3 = A); those years are reported on HR's worklist.
+                    var configTrigger = new WorklistTrigger(
+                        WorklistTriggerKinds.ConfigPublished, @event.EventId, appliesFrom, actor.ActorId ?? "unknown");
+                    foreach (var (coveredId, intervals) in covered)
+                    {
+                        var holder = await userRepo.GetByIdIncludingTerminatedAsync(conn, tx, coveredId, ct)
+                            ?? throw new InvalidOperationException($"Covered employee '{coveredId}' has no users row.");
+                        var settledGroups = await quotaUseDeriver.RederiveIntervalAsync(
+                            conn, tx, coveredId,
+                            intervals.Min(i => i.From),
+                            intervals.Any(i => i.ToExclusive is null) ? null : intervals.Max(i => i.ToExclusive),
+                            inHand: null, fallbackOrgId: holder.PrimaryOrgId, liveAgreementCode: holder.AgreementCode,
+                            WorklistTriggerKinds.ConfigPublished, @event.EventId, actor,
+                            new AuditProjectionContext(
+                                actor.ActorId, actor.OrgId, actor.CorrelationId, DateTimeOffset.UtcNow, holder.PrimaryOrgId),
+                            ct);
+                        await worklistRepo.WriteForSkippedSettledYearsAsync(
+                            conn, tx, coveredId, configTrigger, settledGroups, ct);
+                    }
+
                     // The hand-off (S148 T19, Q-2 = (a)), last before the commit: every exported month
                     // and settled holiday year the new version reaches, for every employee on the
                     // agreement code on such a day, is listed on HR's worklist under CONFIG_PUBLISHED,
-                    // pointing at the publish's own event and dated the publish's date. Flag only;
+                    // pointing at the publish's own event and dated the publish's date. Flag only for pay;
                     // nothing is recalculated (ADR-043 D12), and the trigger never blocks the re-plan.
                     // The key is the activated row's, read under the key lock.
                     await worklistRepo.WriteForConfigurationChangeAsync(

@@ -1017,10 +1017,20 @@ public static class AdminEndpoints
             // recomputed as "expected + 1") — the same one-authority-per-fact rule the users PUT uses.
             long createdUsersVersion = 1L;
 
-            await using var tx = await conn.BeginTransactionAsync(ct);
+            // READ COMMITTED, stated explicitly (PAT-015): the first statement waits for the pay-inputs lock, and
+            // everything after it must see what committed during the wait.
+            await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
             try
             {
+                // (0) S150 R23 — the pay-inputs lock exclusive, the FIRST statement; nothing is held before it on this
+                // or any other connection (the scope check, the organisation read and the existence check above have
+                // finished). A new employee's agreement-code, organisation and profile rows decide which employees a
+                // dated configuration write covers; a re-deriving writer reads that set under this lock and locks
+                // those employees (Block C, R17), so a creation must not land in the middle of one. Lock order: pay
+                // inputs → reporting-org- (step 6, with an approver) → the users rows.
+                await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
                 // (1) users INSERT
                 await using var cmd = new NpgsqlCommand(
                     """
@@ -1632,6 +1642,8 @@ public static class AdminEndpoints
             UserOrganisationRepository userOrganisationRepo,
             // S138 / TASK-13803 — the HR diagnostic worklist writers (in-tx).
             HrBackdateWorklistRepository worklistRepo,
+            // S150 P-4 (TASK-15004) — the quota use re-derived under an organisation or agreement-code change.
+            StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
             ReportingLineRepository reportingLineRepo,
             UnitRepository unitRepo,
             ManagerVikarRepository vikarRepo,
@@ -1850,12 +1862,21 @@ public static class AdminEndpoints
                 // request alone, the one presence-based decision (refinement B-6): it must be made
                 // before the locked read, so a stale snapshot cannot skip it; every edit-drawer save
                 // carries both fields and so takes it (B-7). Nothing is held before it on this or any
-                // other connection (the reads above have finished). Lock order: pay inputs →
-                // reporting-org- → unit-org- → the users row → the agreement-code and organisation
-                // rows → the worklist rows. A tree-root drift retry rolls this transaction back and
-                // runs the whole handler again, so it takes this lock first again.
+                // other connection (the reads above have finished). Lock order: pay inputs → employee-
+                // → reporting-org- → unit-org- → the users row → the agreement-code and organisation
+                // rows → the re-derived quota rows and balances → the worklist rows. A tree-root drift
+                // retry rolls this transaction back and runs the whole handler again, so it takes these
+                // locks first again.
+                //
+                // S150 R26 (Block C) — the edited employee's employee- lock directly after it, under the
+                // same condition: an organisation or agreement-code change re-derives the employee's quota
+                // use below, which the lock serialises against a Skema save of theirs. Before every other
+                // lock, so it never follows a row lock.
                 if (request.PrimaryOrgId is not null || request.AgreementCode is not null)
+                {
                     await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+                    await StatsTid.Backend.Api.Services.EmployeeConsumptionLock.AcquireManyAsync(conn, tx, new[] { userId }, ct);
+                }
 
                 // S78 R3/R9 — CROSS-STYRELSE TRANSFER serialization. When this PUT moves primary_org_id
                 // to a different org, acquire the reporting-tree advisory for BOTH the OLD (current) and
@@ -1902,8 +1923,8 @@ public static class AdminEndpoints
                 // pre-tx existingUser for null-coalescing fallbacks, which could
                 // pick up stale data under concurrent admin edits.
                 //
-                // Lock order (S78): pay inputs (above, S148, when the request carries an
-                // organisation or a code) → tree advisory (above, on transfer) → users (this
+                // Lock order (S78): pay inputs and employee- (above, S148 and S150, when the request
+                // carries an organisation or a code) → tree advisory (above, on transfer) → users (this
                 // read) → user_organisations (the timeline lock below, on a transfer; S148 C-13)
                 // → user_agreement_codes (the agreementPredecessor read below, on
                 // the mutation branch). users is the foreign-key parent in conventional
@@ -2299,6 +2320,29 @@ public static class AdminEndpoints
                 var userUpdatedAuditRow = auditMapper.Map(@event, userUpdatedAuditCtx);
                 await auditRepo.InsertAsync(conn, tx, @event.EventId, userUpdatedOutboxId, @event.EventType, userUpdatedAuditRow, userUpdatedAuditCtx, ct);
 
+                // ── S150 P-4 (R14, R26) — this request's own changes, in hand, for the re-derivations below ──
+                // An organisation or agreement-code change moves the norm the employee's bookings are counted
+                // against (ADR-032 D1, ADR-043 D2), so each change re-derives the quota use over the days it
+                // reaches (TASK-15004). The dated resolver reads committed history on its own connection and
+                // cannot see this transaction's rows, so each day's committed record gets this request's values:
+                // the new organisation from the transfer date on (and as the fallback organisation, R26), the
+                // new code on the days its rows now cover (filled in once the write and any carry-forward ran).
+                var agreementReach = new List<(DateOnly From, DateOnly? To)>();
+                bool InAgreementReach(DateOnly day) =>
+                    agreementReach.Any(r => day >= r.From && (r.To is null || day < r.To));
+                SharedKernel.Models.EmploymentProfile InHand(SharedKernel.Models.EmploymentProfile dated, DateOnly day) =>
+                    dated with
+                    {
+                        AgreementCode = InAgreementReach(day) ? request.AgreementCode! : dated.AgreementCode,
+                        OrgId = isTransfer && day >= transferDate ? newPrimaryOrgId : dated.OrgId,
+                    };
+                var rederiveAuditCtx = new AuditProjectionContext(
+                    ActorId: actor.ActorId,
+                    ActorPrimaryOrgId: actor.OrgId,
+                    CorrelationId: actor.CorrelationId,
+                    OccurredAt: DateTimeOffset.UtcNow,
+                    ResolvedTargetOrgId: newPrimaryOrgId);
+
                 // S34 / TASK-3407 (ADR-023 D2 option (b)) — agreement_code routing.
                 // Extends the S33 / TASK-3309 narrow-signal UserAgreementCodeChanged
                 // emission with full versioned-history routing through
@@ -2507,11 +2551,13 @@ public static class AdminEndpoints
                     // that day the code reverts by itself — taking the payroll wage-type key with it
                     // (ADR-020). Covering only the profile fields would have left the owner's defect
                     // one field over. See ResolveAgreementCarryForwardTarget for the two conditions.
+                    agreementReach.Add((agreementWorklistFrom, agreementWrite.NewEffectiveTo));
                     var carryTarget = ResolveAgreementCarryForwardTarget(
                         request.CarryForwardToScheduledChange == true, agreementWrite, today);
                     if (carryTarget is { } carryFrom)
                     {
-                        newVersion = await ApplyAgreementCarryForwardAsync(
+                        SaveUserAgreementCodeResult carry;
+                        (newVersion, carry) = await ApplyAgreementCarryForwardAsync(
                             conn, tx, userAgreementCodeRepo, worklistRepo, outbox, auditRepo,
                             uacChangedMapper, uacSupersededMapper,
                             userId, request.AgreementCode!, carryFrom,
@@ -2523,7 +2569,28 @@ public static class AdminEndpoints
                         // copy has to be refreshed here or the drawer would be handed a number this
                         // very request has already superseded and its next save would 412.
                         newUserVersion = newVersion;
+                        if (!carry.IsNoOp)
+                            agreementReach.Add((carry.NewEffectiveFrom ?? carryFrom, carry.NewEffectiveTo));
                     }
+
+                    // ── S150 P-4 (TASK-15004) — the quota use re-derived under the new code ──
+                    // Over the days the code now covers (the written row, and the scheduled row a carry-forward
+                    // rewrote), in this transaction, with one EntitlementBalanceRevalued per (type, year)
+                    // (AGREEMENT_CODE_CHANGE, pointing at this write's event). A settled year's rows get their own
+                    // days while its counted `used` stays frozen and its pending figure is set (owner Q3 = A); those
+                    // years are reported on HR's worklist under the same trigger. The code at a year start, which a
+                    // balance row this creates is seeded from, is this write's own row, so it comes in hand too
+                    // (R-5a-16).
+                    var agreementSettled = await quotaUseDeriver.RederiveIntervalAsync(
+                        conn, tx, userId,
+                        agreementReach.Min(r => r.From),
+                        agreementReach.Any(r => r.To is null) ? null : agreementReach.Max(r => r.To),
+                        InHand, fallbackOrgId: newPrimaryOrgId, liveAgreementCode: newAgreementCode,
+                        WorklistTriggerKinds.AgreementCodeChange, agreementChangedEvent.EventId,
+                        actor, rederiveAuditCtx, ct,
+                        agreementInHand: day => InAgreementReach(day) ? request.AgreementCode : null);
+                    await worklistRepo.WriteForSkippedSettledYearsAsync(
+                        conn, tx, userId, agreementTrigger, agreementSettled, ct);
                 }
 
                 // S52 / ADR-027 deferred — when deactivating a user who is a manager,
@@ -2606,9 +2673,9 @@ public static class AdminEndpoints
 
                     // The hand-off (P-24, A-4, NR-11): a transfer dated back into a month already sent to
                     // payroll, or into a settled holiday year, flags it on HR's worklist under its own
-                    // trigger. Open-ended: the new organisation applies from the date onward. Flag only —
-                    // nothing is recalculated or revalued (ADR-013, ADR-040 D8), and the trigger never
-                    // blocks the re-plan.
+                    // trigger. Open-ended: the new organisation applies from the date onward. Flag only for
+                    // pay — nothing is recalculated (ADR-013, ADR-040 D8), and the trigger never blocks the
+                    // re-plan; the quota use is re-derived just below (S150 P-4).
                     var transferTrigger = new WorklistTrigger(
                         WorklistTriggerKinds.OrganisationTransfer,
                         organisationTransferred.EventId,
@@ -2618,6 +2685,20 @@ public static class AdminEndpoints
                         conn, tx, userId, transferTrigger, transferDate, null, ct);
                     await worklistRepo.WriteForSettledYearsAsync(
                         conn, tx, userId, transferTrigger, transferDate, null, ct);
+
+                    // ── S150 P-4 (TASK-15004) — the quota use re-derived under the new organisation ──
+                    // From the transfer date on, open-ended: the new organisation's local profile can set another
+                    // weekly norm. One EntitlementBalanceRevalued per (type, year) (ORGANISATION_TRANSFER, pointing at
+                    // the transfer's event); settled years as above. Days the agreement re-derivation already
+                    // rewrote under both changes come out unchanged here, so no booking's use moves twice.
+                    var transferSettled = await quotaUseDeriver.RederiveIntervalAsync(
+                        conn, tx, userId, transferDate, null,
+                        InHand, fallbackOrgId: newPrimaryOrgId, liveAgreementCode: newAgreementCode,
+                        WorklistTriggerKinds.OrganisationTransfer, organisationTransferred.EventId,
+                        actor, rederiveAuditCtx, ct,
+                        agreementInHand: day => InAgreementReach(day) ? request.AgreementCode : null);
+                    await worklistRepo.WriteForSkippedSettledYearsAsync(
+                        conn, tx, userId, transferTrigger, transferSettled, ct);
 
                     // S140 / TASK-14009 (PAT-028: one operation, one date) — the FAN-OUT's single
                     // BUSINESS date, read off the INJECTED TimeProvider seam, NOT from the audit
@@ -2896,6 +2977,8 @@ public static class AdminEndpoints
             DbConnectionFactory dbFactory,
             UserAgreementCodeRepository userAgreementCodeRepo,
             HrBackdateWorklistRepository worklistRepo,
+            // S150 P-4 (TASK-15004) — the quota use re-derived under the new code.
+            StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
             IOutboxEnqueue outbox,
             IAuditProjectionMapper<UserAgreementCodeChanged> uacChangedMapper,
             IAuditProjectionMapper<UserAgreementCodeSuperseded> uacSupersededMapper,
@@ -2970,14 +3053,19 @@ public static class AdminEndpoints
             {
                 // S148 PIL — the pay-inputs lock exclusive, the FIRST statement: an agreement code is
                 // a pay input. Nothing is held before it on this or any other connection (the reads
-                // above have finished). Lock order: pay inputs → the users row → the agreement-code
-                // rows → the worklist rows.
+                // above have finished). Lock order: pay inputs → employee- → the users row → the
+                // agreement-code rows → the re-derived quota rows and balances → the worklist rows.
                 await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
+                // S150 R26 (Block C) — the employee's employee- lock directly after it, before any row
+                // lock: the new code re-derives the employee's quota use below, which this lock
+                // serialises against a Skema save of theirs.
+                await StatsTid.Backend.Api.Services.EmployeeConsumptionLock.AcquireManyAsync(conn, tx, new[] { userId }, ct);
 
                 // In-tx FOR-UPDATE re-read of the users row, terminated-INCLUSIVE. This locked
                 // snapshot — not the pre-tx read above — is canonical for the If-Match check, the
                 // employment-start floor and the audit row's previous_data. Lock order matches the
-                // general users PUT: users first (after the pay-inputs lock), then
+                // general users PUT: users first (after the pay-inputs and employee- locks), then
                 // user_agreement_codes (the writer's own timeline lock), so the two handlers cannot
                 // deadlock against each other.
                 var lockedHit = await userRepo.GetByIdWithVersionIncludingTerminatedAsync(conn, tx, userId, ct);
@@ -3264,12 +3352,11 @@ public static class AdminEndpoints
                 // its outbox event. Nothing recalculates automatically (ADR-013); the list is what
                 // tells HR which months and years the correction made stale.
                 //
-                // S138 / TASK-13810 — THE ASYMMETRY, stated where it is visible: the profile PUT
-                // calls a THIRD writer (WriteForSkippedSettledYearsAsync) for the settled groups its
-                // revaluation actually refused to re-record. This endpoint has no such call because
-                // an agreement-code change runs NO revaluation at all — it changes the wage-type KEY
-                // a line is booked under (ADR-020), not the consumption divisor (ADR-032 D3) — so
-                // there is no withheld correction to report and the date-based rule stands alone.
+                // The date rule here PREDICTS which months and settled years the correction reaches.
+                // The code is also an input to the day's planned hours (the agreement's norm, ADR-032 D3),
+                // so the quota use is re-derived below, after any carry-forward, and the settled years
+                // whose rows that rewrote, with `used` withheld (owner Q3 = A), are REPORTED through the
+                // third writer, WriteForSkippedSettledYearsAsync, under this same trigger (S150 P-4).
                 var trigger = new WorklistTrigger(
                     WorklistTriggerKinds.AgreementCodeChange,
                     agreementChangedEvent.EventId,
@@ -3285,17 +3372,49 @@ public static class AdminEndpoints
                 // a correction made today ends where a scheduled code change begins, and on that day
                 // the code reverts by itself. See ResolveAgreementCarryForwardTarget for the two
                 // conditions, and ApplyAgreementCarryForwardAsync for what the second write owes.
+                var agreementReach = new List<(DateOnly From, DateOnly? To)> { (writtenFrom, result.NewEffectiveTo) };
                 var carryTarget = ResolveAgreementCarryForwardTarget(
                     request.CarryForwardToScheduledChange == true, result, today);
                 if (carryTarget is { } carryFrom)
                 {
-                    newUsersVersion = await ApplyAgreementCarryForwardAsync(
+                    SaveUserAgreementCodeResult carry;
+                    (newUsersVersion, carry) = await ApplyAgreementCarryForwardAsync(
                         conn, tx, userAgreementCodeRepo, worklistRepo, outbox, auditRepo,
                         uacChangedMapper, uacSupersededMapper,
                         userId, request.AgreementCode, carryFrom,
                         lockedUser.EmploymentStartDate, newUsersVersion,
                         lockedUser.AgreementCode, lockedUser.PrimaryOrgId, actor, ct);
+                    if (!carry.IsNoOp)
+                        agreementReach.Add((carry.NewEffectiveFrom ?? carryFrom, carry.NewEffectiveTo));
                 }
+
+                // ── S150 P-4 (R14; TASK-15004) — the quota use re-derived under the new code ──
+                // Over the days the code now covers (the written row, and the scheduled row a carry-forward
+                // rewrote), in this transaction, with one EntitlementBalanceRevalued per (type, year)
+                // (AGREEMENT_CODE_CHANGE, pointing at this write's event). The dated resolver reads committed
+                // history on its own connection and cannot see this transaction's rows, so the new code is
+                // handed in for each day, and for a year start a balance row this creates is seeded from
+                // (R-5a-16). A settled year's rows get their own days while its counted `used` stays frozen
+                // and its pending figure is set (owner Q3 = A); those years are reported on HR's worklist.
+                bool InAgreementReach(DateOnly day) =>
+                    agreementReach.Any(r => day >= r.From && (r.To is null || day < r.To));
+                var settledGroups = await quotaUseDeriver.RederiveIntervalAsync(
+                    conn, tx, userId,
+                    agreementReach.Min(r => r.From),
+                    agreementReach.Any(r => r.To is null) ? null : agreementReach.Max(r => r.To),
+                    inHand: (dated, day) => InAgreementReach(day) ? dated with { AgreementCode = request.AgreementCode } : dated,
+                    fallbackOrgId: lockedUser.PrimaryOrgId,
+                    liveAgreementCode: result.NewAgreementCodeCache ?? lockedUser.AgreementCode,
+                    WorklistTriggerKinds.AgreementCodeChange, agreementChangedEvent.EventId, actor,
+                    new AuditProjectionContext(
+                        ActorId: actor.ActorId,
+                        ActorPrimaryOrgId: actor.OrgId,
+                        CorrelationId: actor.CorrelationId,
+                        OccurredAt: DateTimeOffset.UtcNow,
+                        ResolvedTargetOrgId: lockedUser.PrimaryOrgId),
+                    ct,
+                    agreementInHand: day => InAgreementReach(day) ? request.AgreementCode : null);
+                await worklistRepo.WriteForSkippedSettledYearsAsync(conn, tx, userId, trigger, settledGroups, ct);
 
                 await tx.CommitAsync(ct);
 
@@ -4412,8 +4531,9 @@ public static class AdminEndpoints
     /// </summary>
     /// <returns>The <c>users.version</c> after this write, or <paramref name="tokenBefore"/>
     /// unchanged when the carry-forward turned out to be a no-op (HR asked to propagate a code the
-    /// scheduled row already carries — nothing written, nothing to record).</returns>
-    private static async Task<long> ApplyAgreementCarryForwardAsync(
+    /// scheduled row already carries — nothing written, nothing to record); and the routed write's
+    /// result, whose interval the caller's quota-use re-derivation covers (S150 P-4).</returns>
+    private static async Task<(long TokenAfter, SaveUserAgreementCodeResult Carry)> ApplyAgreementCarryForwardAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction tx,
         UserAgreementCodeRepository userAgreementCodeRepo,
@@ -4456,7 +4576,7 @@ public static class AdminEndpoints
         // nothing is audited and the token has not moved. Recording it would manufacture an audit row
         // describing a change that did not happen.
         if (carry.IsNoOp)
-            return tokenBefore;
+            return (tokenBefore, carry);
 
         var covering = carry.Covering;
         var tokenAfter = carry.UsersVersionAfter ?? tokenBefore;
@@ -4632,7 +4752,7 @@ public static class AdminEndpoints
         await worklistRepo.WriteForSettledYearsAsync(
             conn, tx, userId, trigger, writtenFrom, carry.NewEffectiveTo, ct);
 
-        return tokenAfter;
+        return (tokenAfter, carry);
     }
 
     /// <summary>

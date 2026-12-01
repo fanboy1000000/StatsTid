@@ -82,10 +82,13 @@ public static class PositionOverrideEndpoints
         // Every override write (create, PUT, deactivate, activate) runs at READ COMMITTED, stated
         // explicitly, takes the pay-inputs lock as its first statement, and lists on HR's worklist,
         // last before its commit, the exported months and settled holiday years it reaches for the
-        // holders of the position (S148 T19, Q-2 = (a)). Lock order (Block C; the TASK-14818 Step 5a
-        // ruling 1.1): pay inputs → the position-override- key lock (in the repository) → the heads
-        // FOR UPDATE → the head write, then the version row → the audit, outbox and projection rows,
-        // then the worklist rows. A transaction holding position-override- takes no other advisory lock.
+        // holders of the position (S148 T19, Q-2 = (a)), and re-derives their quota use under the
+        // override as written (S150 P-4, TASK-15004). Lock order (Block C; the TASK-14818 Step 5a
+        // ruling 1.1; S150 R26): pay inputs → the employee- locks of every holder the write covers, in
+        // one statement → the position-override- key lock (in the repository) → the heads FOR UPDATE →
+        // the head write, then the version row → the audit, outbox and projection rows → the
+        // re-derived quota rows and balances → the worklist rows. A transaction holding
+        // position-override- takes no other advisory lock: the employee- locks come before it.
         app.MapPost("/api/admin/position-overrides", async (
             CreatePositionOverrideRequest body,
             DbConnectionFactory connectionFactory,
@@ -94,6 +97,9 @@ public static class PositionOverrideEndpoints
             IAuditProjectionMapper<PositionOverrideCreated> createdMapper,
             AuditProjectionRepository auditRepo,
             HrBackdateWorklistRepository worklistRepo,
+            // S150 P-4 (TASK-15004) — every covered holder's quota use re-derived under the override.
+            UserRepository userRepo,
+            StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
             TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
@@ -151,9 +157,19 @@ public static class PositionOverrideEndpoints
                 try
                 {
                     // (0) S148 PIL — the pay-inputs lock exclusive, the FIRST statement; nothing is held
-                    // before it on this or any other connection. Lock order: pay inputs →
-                    // position-override- → the heads FOR UPDATE → the version row → the worklist rows.
+                    // before it on this or any other connection. Lock order: pay inputs → employee- × n →
+                    // position-override- → the heads FOR UPDATE → the version row → the quota rows and
+                    // balances → the worklist rows.
                     await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
+                    // (0b) S150 R17, R22, R26 — the covered holders' employee- locks, in one statement,
+                    // before the key lock (LockCoveredHoldersAsync); the key is the body's, which the head
+                    // row is written with.
+                    // shortcut(pending): the override write holds one employee- lock per covered holder for its whole transaction, as the publish does (performance register, O-4); upgrade when the demo publish's measured transaction time (CI) shows the wait
+                    var covered = await LockCoveredHoldersAsync(
+                        conn, tx, new ConfigurationChange(
+                            body.AgreementCode, body.OkVersion, appliesFrom, PositionCode: body.PositionCode),
+                        worklistRepo, ct);
 
                     // The head row and its first version row, dated appliesFrom (NR-P8, NR-P21).
                     created = await repo.CreateReturningAsync(conn, tx, entity, appliesFrom, ct);
@@ -193,8 +209,12 @@ public static class PositionOverrideEndpoints
                     var auditRow = createdMapper.Map(@event, auditCtx);
                     await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
 
+                    // S150 P-4 (TASK-15004) — every covered holder's quota use re-derived (see RederiveHoldersAsync).
+                    await RederiveHoldersAsync(
+                        conn, tx, covered, appliesFrom, @event.EventId, actor, userRepo, quotaUseDeriver, worklistRepo, ct);
+
                     // The hand-off (S148 T19), last before the commit: the holders of the position on
-                    // the agreement code, from the override's date (CONFIG_PUBLISHED, flag only).
+                    // the agreement code, from the override's date (CONFIG_PUBLISHED, flag only for pay).
                     await worklistRepo.WriteForConfigurationChangeAsync(
                         conn, tx,
                         new ConfigurationChange(created.AgreementCode, created.OkVersion, appliesFrom, PositionCode: created.PositionCode),
@@ -249,6 +269,9 @@ public static class PositionOverrideEndpoints
             IAuditProjectionMapper<PositionOverrideUpdated> updatedMapper,
             AuditProjectionRepository auditRepo,
             HrBackdateWorklistRepository worklistRepo,
+            // S150 P-4 (TASK-15004) — every covered holder's quota use re-derived under the override.
+            UserRepository userRepo,
+            StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
             TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
@@ -344,9 +367,17 @@ public static class PositionOverrideEndpoints
                 {
                     // (0) S148 PIL — the pay-inputs lock exclusive, the FIRST statement; nothing is held
                     // before it (the pre-flight read above has finished on its own connection). Lock
-                    // order: pay inputs → position-override- → the heads FOR UPDATE → the version row →
-                    // the worklist rows.
+                    // order: pay inputs → employee- × n → position-override- → the heads FOR UPDATE → the
+                    // version row → the quota rows and balances → the worklist rows.
                     await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
+                    // (0b) S150 R17, R22, R26 — the covered holders' employee- locks, in one statement,
+                    // before the key lock; the key is the stored triple, which an edit never moves (SEC-034).
+                    // shortcut(pending): the override write holds one employee- lock per covered holder for its whole transaction, as the publish does (performance register, O-4); upgrade when the demo publish's measured transaction time (CI) shows the wait
+                    var covered = await LockCoveredHoldersAsync(
+                        conn, tx, new ConfigurationChange(
+                            previous.AgreementCode, previous.OkVersion, appliesFrom, PositionCode: previous.PositionCode),
+                        worklistRepo, ct);
 
                     saveResult = await repo.UpdateAsync(
                         conn, tx, overrideId, expectedVersion, updatedEntity, appliesFrom, actorId, ct);
@@ -386,8 +417,12 @@ public static class PositionOverrideEndpoints
                     var auditRow = updatedMapper.Map(@event, auditCtx);
                     await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
 
+                    // S150 P-4 (TASK-15004) — every covered holder's quota use re-derived (see RederiveHoldersAsync).
+                    await RederiveHoldersAsync(
+                        conn, tx, covered, appliesFrom, @event.EventId, actor, userRepo, quotaUseDeriver, worklistRepo, ct);
+
                     // The hand-off (S148 T19), last before the commit: the holders of the position on
-                    // the agreement code, from the edit's date (CONFIG_PUBLISHED, flag only). The key is
+                    // the agreement code, from the edit's date (CONFIG_PUBLISHED, flag only for pay). The key is
                     // the written head's, read under the key lock.
                     await worklistRepo.WriteForConfigurationChangeAsync(
                         conn, tx,
@@ -444,6 +479,9 @@ public static class PositionOverrideEndpoints
             IAuditProjectionMapper<PositionOverrideDeactivated> deactivatedMapper,
             AuditProjectionRepository auditRepo,
             HrBackdateWorklistRepository worklistRepo,
+            // S150 P-4 (TASK-15004) — every covered holder's quota use re-derived without the override.
+            UserRepository userRepo,
+            StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
             TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
@@ -487,9 +525,17 @@ public static class PositionOverrideEndpoints
                 {
                     // (0) S148 PIL — the pay-inputs lock exclusive, the FIRST statement; nothing is held
                     // before it (the pre-flight read above has finished on its own connection). Lock
-                    // order: pay inputs → position-override- → the heads FOR UPDATE → the version row →
-                    // the worklist rows.
+                    // order: pay inputs → employee- × n → position-override- → the heads FOR UPDATE → the
+                    // version row → the quota rows and balances → the worklist rows.
                     await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
+                    // (0b) S150 R17, R22, R26 — the covered holders' employee- locks, in one statement,
+                    // before the key lock; the key is the stored triple, which never moves (SEC-034).
+                    // shortcut(pending): the override write holds one employee- lock per covered holder for its whole transaction, as the publish does (performance register, O-4); upgrade when the demo publish's measured transaction time (CI) shows the wait
+                    var covered = await LockCoveredHoldersAsync(
+                        conn, tx, new ConfigurationChange(
+                            existing.AgreementCode, existing.OkVersion, appliesFrom, PositionCode: existing.PositionCode),
+                        worklistRepo, ct);
 
                     saveResult = await repo.DeactivateAsync(
                         conn, tx, overrideId, expectedVersion, appliesFrom, actorId, ct);
@@ -523,8 +569,12 @@ public static class PositionOverrideEndpoints
                     var auditRow = deactivatedMapper.Map(@event, auditCtx);
                     await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
 
+                    // S150 P-4 (TASK-15004) — every covered holder's quota use re-derived (see RederiveHoldersAsync).
+                    await RederiveHoldersAsync(
+                        conn, tx, covered, appliesFrom, @event.EventId, actor, userRepo, quotaUseDeriver, worklistRepo, ct);
+
                     // The hand-off (S148 T19), last before the commit: the holders of the position on
-                    // the agreement code, from the date the override stops (CONFIG_PUBLISHED, flag only).
+                    // the agreement code, from the date the override stops (CONFIG_PUBLISHED, flag only for pay).
                     await worklistRepo.WriteForConfigurationChangeAsync(
                         conn, tx,
                         new ConfigurationChange(
@@ -590,6 +640,9 @@ public static class PositionOverrideEndpoints
             IAuditProjectionMapper<PositionOverrideActivated> activatedMapper,
             AuditProjectionRepository auditRepo,
             HrBackdateWorklistRepository worklistRepo,
+            // S150 P-4 (TASK-15004) — every covered holder's quota use re-derived under the override.
+            UserRepository userRepo,
+            StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
             TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
@@ -635,9 +688,17 @@ public static class PositionOverrideEndpoints
                 {
                     // (0) S148 PIL — the pay-inputs lock exclusive, the FIRST statement; nothing is held
                     // before it (the pre-flight read above has finished on its own connection). Lock
-                    // order: pay inputs → position-override- → the heads FOR UPDATE → the version row →
-                    // the worklist rows.
+                    // order: pay inputs → employee- × n → position-override- → the heads FOR UPDATE → the
+                    // version row → the quota rows and balances → the worklist rows.
                     await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
+                    // (0b) S150 R17, R22, R26 — the covered holders' employee- locks, in one statement,
+                    // before the key lock; the key is the stored triple, which never moves (SEC-034).
+                    // shortcut(pending): the override write holds one employee- lock per covered holder for its whole transaction, as the publish does (performance register, O-4); upgrade when the demo publish's measured transaction time (CI) shows the wait
+                    var covered = await LockCoveredHoldersAsync(
+                        conn, tx, new ConfigurationChange(
+                            existing.AgreementCode, existing.OkVersion, appliesFrom, PositionCode: existing.PositionCode),
+                        worklistRepo, ct);
 
                     saveResult = await repo.ActivateAsync(
                         conn, tx, overrideId, expectedVersion, appliesFrom, actorId, ct);
@@ -671,9 +732,13 @@ public static class PositionOverrideEndpoints
                     var auditRow = activatedMapper.Map(@event, auditCtx);
                     await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
 
+                    // S150 P-4 (TASK-15004) — every covered holder's quota use re-derived (see RederiveHoldersAsync).
+                    await RederiveHoldersAsync(
+                        conn, tx, covered, appliesFrom, @event.EventId, actor, userRepo, quotaUseDeriver, worklistRepo, ct);
+
                     // The hand-off (S148 T19), last before the commit: the holders of the position on
                     // the agreement code, from the date the override starts again (CONFIG_PUBLISHED,
-                    // flag only).
+                    // flag only for pay).
                     await worklistRepo.WriteForConfigurationChangeAsync(
                         conn, tx,
                         new ConfigurationChange(
@@ -776,6 +841,60 @@ public static class PositionOverrideEndpoints
             Description = description,
             AppliesFrom = appliesFrom,
         });
+
+    /// <summary>
+    /// S150 R17, R22, R26 (Block C) — the four override writes' affected set, locked: every holder of the
+    /// position on the agreement code on a day in the write's reach, with or without bookings
+    /// (<see cref="HrBackdateWorklistRepository.GetCoveredEmployeesAsync"/>, the worklist hand-off's own
+    /// set), their <c>employee-</c> locks taken in one statement ordered by the hashed key. Called directly
+    /// after the pay-inputs lock, which user creation and every writer of an agreement code or position also
+    /// take, so the set cannot change before the commit, and before the position-override- key lock, so no
+    /// <c>employee-</c> lock follows another lock.
+    /// </summary>
+    private static async Task<IReadOnlyList<CoveredEmployee>> LockCoveredHoldersAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, ConfigurationChange change,
+        HrBackdateWorklistRepository worklistRepo, CancellationToken ct)
+    {
+        var covered = await worklistRepo.GetCoveredEmployeesAsync(conn, tx, change, ct);
+        await StatsTid.Backend.Api.Services.EmployeeConsumptionLock.AcquireManyAsync(
+            conn, tx, covered.Select(c => c.EmployeeId).ToList(), ct);
+        return covered;
+    }
+
+    /// <summary>
+    /// S150 P-4 (TASK-15004) — the four override writes' re-derivation: each covered holder's quota use
+    /// re-derived under the override as written (the position-override layer read on this transaction
+    /// through the transactional entry, R14), over the hull of the days the write covers for them, so each
+    /// (type, year) gets one <see cref="EntitlementBalanceRevalued"/> (CONFIG_PUBLISHED, pointing at the
+    /// write's event). A settled year's rows get their own days while its counted <c>used</c> stays frozen and
+    /// its pending figure is set (owner Q3 = A); those years are reported on HR's worklist under the same
+    /// trigger as the hand-off's. Each holder's record is read on this transaction for its organisation and
+    /// live agreement code.
+    /// </summary>
+    private static async Task RederiveHoldersAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, IReadOnlyList<CoveredEmployee> covered,
+        DateOnly appliesFrom, Guid eventId, ActorContext actor, UserRepository userRepo,
+        StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver, HrBackdateWorklistRepository worklistRepo,
+        CancellationToken ct)
+    {
+        var trigger = new WorklistTrigger(
+            WorklistTriggerKinds.ConfigPublished, eventId, appliesFrom, actor.ActorId ?? "unknown");
+        foreach (var (coveredId, intervals) in covered)
+        {
+            var holder = await userRepo.GetByIdIncludingTerminatedAsync(conn, tx, coveredId, ct)
+                ?? throw new InvalidOperationException($"Covered employee '{coveredId}' has no users row.");
+            var settledGroups = await quotaUseDeriver.RederiveIntervalAsync(
+                conn, tx, coveredId,
+                intervals.Min(i => i.From),
+                intervals.Any(i => i.ToExclusive is null) ? null : intervals.Max(i => i.ToExclusive),
+                inHand: null, fallbackOrgId: holder.PrimaryOrgId, liveAgreementCode: holder.AgreementCode,
+                WorklistTriggerKinds.ConfigPublished, eventId, actor,
+                new AuditProjectionContext(
+                    actor.ActorId, actor.OrgId, actor.CorrelationId, DateTimeOffset.UtcNow, holder.PrimaryOrgId),
+                ct);
+            await worklistRepo.WriteForSkippedSettledYearsAsync(conn, tx, coveredId, trigger, settledGroups, ct);
+        }
+    }
 
     // ── Request DTOs (co-located) ──
 

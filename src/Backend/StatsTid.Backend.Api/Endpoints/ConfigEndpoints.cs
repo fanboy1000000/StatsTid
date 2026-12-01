@@ -135,6 +135,9 @@ public static class ConfigEndpoints
             IAuditProjectionMapper<LocalAgreementProfileChanged> auditMapper,
             AuditProjectionRepository auditRepo,
             HrBackdateWorklistRepository worklistRepo,
+            // S150 P-4 (TASK-15004) — every covered employee's quota use re-derived under the new profile.
+            UserRepository userRepo,
+            StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
             ILoggerFactory loggerFactory,
             // S142 / TASK-14201 — the server-"today" seam. DI supplies TimeProvider.System in
             // production; a fixed provider in tests. Injected so the Copenhagen business date
@@ -268,9 +271,10 @@ public static class ConfigEndpoints
                 });
             }
 
-            // 6. Single-transaction profile + audit + outbox + worklist write (ADR-018 D3).
-            //    Lock order (Block C): the pay-inputs lock (0) → the open profile row FOR UPDATE
-            //    → the worklist rows. The repo's in-transaction overload performs the row lock +
+            // 6. Single-transaction profile + audit + outbox + quota-use re-derivation + worklist write
+            //    (ADR-018 D3). Lock order (Block C): the pay-inputs lock (0) → the covered employees'
+            //    employee- locks (0b) → the open profile row FOR UPDATE → the re-derived quota rows and
+            //    balances → the worklist rows. The repo's in-transaction overload performs the row lock +
             //    the check that the locked row is the one step 4 read (6a) + (close+insert |
             //    update-in-place | no-op short-circuit) + (route same-day-vs-supersession). The
             //    route then repeats that check with the version (6b), inserts the audit row,
@@ -301,8 +305,21 @@ public static class ConfigEndpoints
                     // when the save turns out to be a no-op (decided only under the row lock); nothing
                     // is held before it on this or any other connection (the scope check and the
                     // step-4 read above have finished on their own connections). Lock order: pay inputs
-                    // → the open profile row FOR UPDATE → the worklist rows.
+                    // → employee- × n → the open profile row FOR UPDATE → the quota rows and balances →
+                    // the worklist rows.
                     await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
+                    // (0b) S150 R17, R22, R26 (Block C) — the employee- lock of every employee of the
+                    // organisation on the agreement code on a day in the profile's reach, with or without
+                    // bookings, in one statement, before the profile row's lock (so also on a save that
+                    // turns out a no-op, which is decided under that lock). The set is the worklist
+                    // hand-off's own (GetCoveredEmployeesAsync), read under the pay-inputs lock, which user
+                    // creation and every writer of an agreement code or organisation also take.
+                    // shortcut(pending): the local-profile write holds one employee- lock per covered employee for its whole transaction, as the publish does (performance register, O-4); upgrade when the demo publish's measured transaction time (CI) shows the wait
+                    var configChange = new ConfigurationChange(agreementCode, okVersion, candidate.EffectiveFrom, OrgId: orgId);
+                    var covered = await worklistRepo.GetCoveredEmployeesAsync(conn, tx, configChange, ct);
+                    await StatsTid.Backend.Api.Services.EmployeeConsumptionLock.AcquireManyAsync(
+                        conn, tx, covered.Select(c => c.EmployeeId).ToList(), ct);
 
                     // 6a. The stale predecessor (S148 ruling A9, Case A; TASK-14823 Step 5a ruling R1;
                     //     auditability). The audit action, the field delta, the alignment validation
@@ -404,19 +421,46 @@ public static class ConfigEndpoints
                         var auditRow = auditMapper.Map(@event, auditCtx);
                         await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
 
+                        // S150 P-4 (TASK-15004) — the quota use of every covered employee re-derived under
+                        // the new profile (the local layer just written, read on this transaction through
+                        // the transactional entry, R14), over the hull of the days it covers for them, so
+                        // each (type, year) gets one EntitlementBalanceRevalued (CONFIG_PUBLISHED, pointing
+                        // at this event). A settled year's rows get their own days while its counted `used`
+                        // stays frozen and its pending figure is set (owner Q3 = A); those years are reported
+                        // on HR's worklist.
+                        var configTrigger = new WorklistTrigger(
+                            WorklistTriggerKinds.ConfigPublished, @event.EventId, candidate.EffectiveFrom, actor.ActorId ?? "unknown");
+                        foreach (var (coveredId, intervals) in covered)
+                        {
+                            var holder = await userRepo.GetByIdIncludingTerminatedAsync(conn, tx, coveredId, ct)
+                                ?? throw new InvalidOperationException($"Covered employee '{coveredId}' has no users row.");
+                            var settledGroups = await quotaUseDeriver.RederiveIntervalAsync(
+                                conn, tx, coveredId,
+                                intervals.Min(i => i.From),
+                                intervals.Any(i => i.ToExclusive is null) ? null : intervals.Max(i => i.ToExclusive),
+                                inHand: null, fallbackOrgId: holder.PrimaryOrgId, liveAgreementCode: holder.AgreementCode,
+                                WorklistTriggerKinds.ConfigPublished, @event.EventId, actor,
+                                new AuditProjectionContext(
+                                    actor.ActorId, actor.OrgId, actor.CorrelationId, DateTimeOffset.UtcNow, holder.PrimaryOrgId),
+                                ct);
+                            await worklistRepo.WriteForSkippedSettledYearsAsync(
+                                conn, tx, coveredId, configTrigger, settledGroups, ct);
+                        }
+
                         // The hand-off (S148 T19, Q-2 = (a)), last before the commit: the exported
                         // months and settled holiday years the new profile reaches, for every employee
                         // on the agreement code in this organisation on such a day (the dated
                         // organisation), listed on HR's worklist under CONFIG_PUBLISHED, pointing at
                         // this event and dated the profile's effective date. The LocalAdmin who saves
-                        // is not who recalculates; the worklist is how that person learns. Flag only.
+                        // is not who recalculates; the worklist is how that person learns. Flag only for pay.
                         await worklistRepo.WriteForConfigurationChangeAsync(
                             conn, tx,
                             new ConfigurationChange(agreementCode, okVersion, candidate.EffectiveFrom, OrgId: orgId),
                             @event.EventId, actor.ActorId ?? "unknown", ct);
                     }
 
-                    // Always commit — on no-op the tx held only the two locks, no writes.
+                    // Always commit — on no-op the tx held only its locks (pay inputs, the covered
+                    // employees', the profile row), no writes.
                     await tx.CommitAsync(ct);
                 }
                 catch

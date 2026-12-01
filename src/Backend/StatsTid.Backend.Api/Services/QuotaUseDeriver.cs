@@ -305,8 +305,9 @@ public sealed class QuotaUseDeriver
     }
 
     /// <summary>
-    /// A dated writer's re-derivation (r3.1 REF:151; the profile PUT today, the writers of TASK-15004's census
-    /// next): every quota row of the employee dated in <c>[from, toExclusive)</c> (null = open) is re-derived
+    /// A dated writer's re-derivation (r3.1 REF:151): the profile PUT, the user edit, the agreement-code PUT, the
+    /// agreement-config publish, the local profile and the four position-override writes. Every quota row of the
+    /// employee dated in <c>[from, toExclusive)</c> (null = open) is re-derived
     /// under the writer's own change, and each (type, year) group whose use moved is applied in the caller's
     /// transaction, with one <see cref="EntitlementBalanceRevalued"/> and its ADR-026 audit row per group.
     ///
@@ -336,6 +337,9 @@ public sealed class QuotaUseDeriver
     /// (<see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>). A group whose rows did not
     /// move was withheld from no one and is neither applied nor returned.</para>
     /// </summary>
+    /// <param name="agreementInHand">The agreement code the writer's own change gives a day, or null where its change
+    /// does not cover the day: for a writer of the employee's agreement code, whose row the seed's year-start read
+    /// would otherwise read committed (<see cref="GroupAsync"/>; S150 R-5a-16).</param>
     /// <returns>The settled (type, year) groups whose counted use was withheld; empty when none.</returns>
     public async Task<IReadOnlyList<(string EntitlementType, int EntitlementYear)>> RederiveIntervalAsync(
         NpgsqlConnection conn,
@@ -350,7 +354,8 @@ public sealed class QuotaUseDeriver
         Guid triggeringEventId,
         ActorContext actor,
         AuditProjectionContext auditCtx,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<DateOnly, string?>? agreementInHand = null)
     {
         // The interval is end-EXCLUSIVE (ADR-018 D8); the row read is inclusive on both ends.
         var lastDay = toExclusive is { } upper ? upper.AddDays(-1) : DateOnly.MaxValue;
@@ -394,7 +399,7 @@ public sealed class QuotaUseDeriver
         }
 
         var settledGroups = new List<(string EntitlementType, int EntitlementYear)>();
-        foreach (var group in await GroupAsync(employeeId, derived, liveAgreementCode, ct))
+        foreach (var group in await GroupAsync(employeeId, derived, liveAgreementCode, ct, agreementInHand))
         {
             if (group.ChangedReplacements.Count == 0)
                 continue; // every row's use is unchanged (e.g. full-time to full-time): nothing to apply.
@@ -427,13 +432,17 @@ public sealed class QuotaUseDeriver
     /// first-date live row as the chain's live operand), pro-rated by the first date's record's fraction where
     /// that config says so. <paramref name="liveAgreementCode"/> is the chain's live agreement fallback (the
     /// user's current code). Entitlement configs are read on pooled connections: no re-deriving writer writes
-    /// them.
+    /// them. The agreement at the year start is read the same way, except where <paramref name="agreementInHand"/>
+    /// names it: a writer of the employee's agreement code hands over its own uncommitted row there (S150
+    /// R-5a-16, R14), and the chain then continues from that code exactly as
+    /// <see cref="DatedEntitlementConfigResolver.ResolveDatedConfigAsync"/> continues from its own read.
     /// </summary>
     public async Task<IReadOnlyList<QuotaUseGroup>> GroupAsync(
         string employeeId,
         IEnumerable<(AbsenceProjectionRow Row, decimal NewUse, EmploymentProfile Profile)> rows,
         string liveAgreementCode,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<DateOnly, string?>? agreementInHand = null)
     {
         var liveConfigCache = new Dictionary<string, EntitlementConfig?>(StringComparer.Ordinal);
         var keyed = new Dictionary<(string Type, int Year), List<(AbsenceProjectionRow Row, decimal NewUse, EmploymentProfile Profile, EntitlementConfig LiveConfig)>>();
@@ -464,10 +473,17 @@ public sealed class QuotaUseDeriver
             var anchor = list.MinBy(r => r.Row.Date);
             var seedResetMonth = anchor.LiveConfig.ResetMonth;
             var yearStart = EntitlementPeriodResolver.ResolveForYear(entitlementType, seedResetMonth, year).AccrualStart;
-            var yearStartConfig = await _datedConfigResolverFactory
-                .Create(employeeId, anchor.Profile.OkVersion, liveAgreementCode, anchor.Profile.AgreementCode)
-                .ResolveDatedConfigAsync(
-                    entitlementType, yearStart, OkVersionResolver.ResolveVersion(yearStart), anchor.LiveConfig, ct);
+            var yearStartOkVersion = OkVersionResolver.ResolveVersion(yearStart);
+            var datedConfigResolver = _datedConfigResolverFactory
+                .Create(employeeId, anchor.Profile.OkVersion, liveAgreementCode, anchor.Profile.AgreementCode);
+            var yearStartConfig = agreementInHand?.Invoke(yearStart) is { } heldAgreement
+                ? await _entitlementConfigRepo.GetByTypeAtAsync(entitlementType, heldAgreement, yearStartOkVersion, yearStart, ct)
+                    ?? (string.Equals(heldAgreement, anchor.Profile.AgreementCode, StringComparison.Ordinal)
+                        ? anchor.LiveConfig
+                        : await datedConfigResolver.ResolveFallbackLiveAsync(entitlementType, heldAgreement, ct)
+                            ?? anchor.LiveConfig)
+                : await datedConfigResolver.ResolveDatedConfigAsync(
+                    entitlementType, yearStart, yearStartOkVersion, anchor.LiveConfig, ct);
 
             var group = new QuotaUseGroup
             {
