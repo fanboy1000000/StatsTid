@@ -372,8 +372,8 @@ public sealed class SettledYearSkemaSaveTests : QuotaUseTestBase
     /// refusal). Always-allow host. Frozen <c>used</c> 23.5, total quota 25, carryover 3.0 (cap with carryover 28). A save of three days (J =
     /// 3.0) is within: 23.5 + 3.0 = 26.5 over 25 but under 28, so it is a 200 (pending 3.0). A save of two more days (J = 2.0) is refused 422:
     /// would-be use before 23.5 + 3.0 = 26.5, + 2.0 = 28.5 over 28; <c>requested</c> 2.0, <c>remaining</c> 28 - 26.5 = <b>1.5</b>; nothing
-    /// written (no row on 16 or 17 March, pending 3.0). Red conditions: L-5 refuses the three days (26.5 over 25) and states 0 for the
-    /// remaining; the in-lock check removed (M-6) answers 200 to the two days.
+    /// written (no row on 16 or 17 March, pending 3.0). Red conditions: under L-5 the save refuses the three days (26.5 over 25) with <c>remaining</c> 1.5, so the fact fails at its expected 200; M-9 (pending ignored)
+    /// lets the two days through (frozen 23.5 + 2.0 fits 28), failing the second step; the in-lock check removed (M-6) answers 200 to the two days.
     /// </summary>
     [Fact]
     public async Task InLockGate_SettledYear_WithCarryover_CountsItInTheCap_AndInTheRefusal()

@@ -28,6 +28,8 @@ public class PaidAbsenceDayBoundRoomTests
     [InlineData(7.4, 0.015, 7.38, true)]   // 0.015 rounds half to even to 0.02, room 7.38
     [InlineData(7.4, 0.015, 7.381, false)]
     [InlineData(7.4, 0.0049, 7.4, true)]   // 0.0049 rounds to 0.00, room 7.4
+    [InlineData(7.4, 0.025, 7.38, true)]   // 0.025 rounds half to even to 0.02, room 7.38 (half away from zero would give 0.03, room 7.37)
+    [InlineData(7.4, 0.025, 7.381, false)]
     [InlineData(7.0, 0, 7.0, true)]
     [InlineData(7.4, 7.4, 0.001, false)]   // no room left
     public void WhenPaidHoursFitTheBoundsRoom_TheAllocationGivesStoredHours(double planned, double worked, double paid, bool fits)

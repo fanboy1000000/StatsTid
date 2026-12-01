@@ -362,7 +362,15 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
     /// OkVersionResolver.ResolveVersion(2026-03-09) = OK24 → finds the OK24 config → enforces the
     /// full-day rule → the partial 422s. (AC's agreement_configs resolve the norm under both OK
     /// versions, so the basis is 7.4 either way — the discriminator is purely the CARE_DAY
-    /// entitlement config's OK version.)</summary>
+    /// entitlement config's OK version.)
+    ///
+    /// <para><b>What it proves since S150 (R-5a-35, R-5a-37).</b> CARE_DAY and SENIOR_DAY are whole-day by the
+    /// owner's ruling D-A on every date, so the partial CARE_DAY is refused whichever OK version's config the
+    /// guard reads, and this fact no longer discriminates the guard's OK-version read: it proves the typed 422 and
+    /// <c>requiredHours</c> 7.4 across the OK24/OK26 gap. The OK-version read of the DATED FLAG is observable only
+    /// for a type that is whole-day by its config flag alone (not CARE_DAY, SENIOR_DAY); whether a flag can be
+    /// set on such a type in this fixture (the DB CHECK allows it) is not verified here, so the discriminator
+    /// is not restored (reported to the Orchestrator).</para></summary>
     [Fact]
     public async Task FullDay_CrossOkVersion_GuardReadsAbsenceDatedOkConfig()
     {
@@ -383,6 +391,75 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
         Assert.Equal("absence_full_day_only", body.GetProperty("error").GetString());
         Assert.Equal(7.4m, body.GetProperty("requiredHours").GetDecimal());
         Assert.Equal(0, await CountAbsenceRowsAsync(employeeId, march));
+    }
+
+    // ── S150 R-5a-35, R-5a-37: a care or senior day is whole-day on every date, config or no config ──
+
+    /// <summary>Fixture: AC's open CARE_DAY configs (both OK versions) start in 2099, so no dated config
+    /// covers any date the facts book on (the live open read still finds them), the state an admin's
+    /// soft-delete of the config also leaves for a later booking.</summary>
+    private Task NoDatedCareDayConfigCoversTheDateAsync() => ExecAsync(
+        """
+        UPDATE entitlement_configs SET effective_from = DATE '2099-01-01'
+        WHERE entitlement_type = 'CARE_DAY' AND agreement_code = 'AC' AND effective_to IS NULL
+        """);
+
+    /// <summary>
+    /// R-5a-37 (kind F on <c>6adadc0a</c>; mutation <c>15003-T/L-6</c>, <c>IsWholeDay</c> returns the dated flag only). No dated CARE_DAY config
+    /// covers Monday 6 January 2025, so the day is whole by the owner's ruling D-A alone: a part-day CARE_DAY of 3.7 h on the full-time day
+    /// of 7.4 h is refused 422 <c>absence_full_day_only</c> with <c>requiredHours</c> 7.4 and nothing is written. Red conditions: with the code
+    /// clause removed, the missing config reads as "not whole-day" and the part day is saved (200).
+    /// </summary>
+    [Fact]
+    public async Task FullDay_NoDatedConfigCoversTheDate_PartDayCareDay_Rejected422_NothingWritten()
+    {
+        var employeeId = await SeedEmployeeAsync(fraction: 1.000m);
+        await NoDatedCareDayConfigCoversTheDateAsync();
+        var client = CreateEmployeeClient(employeeId, CreateRuleStubbedClient());
+
+        var rsp = await PostAbsencesAsync(client, employeeId, Monday.Year, Monday.Month,
+            new[] { (Monday, "CARE_DAY", 3.7m) });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rsp.StatusCode);
+        var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("absence_full_day_only", body.GetProperty("error").GetString());
+        Assert.Equal(7.4m, body.GetProperty("requiredHours").GetDecimal());
+        Assert.Equal(0, await CountAbsenceRowsAsync(employeeId, Monday));
+    }
+
+    /// <summary>
+    /// R-5a-37 (kind R). On the same fixture the whole day, CARE_DAY 7.4 h on the 7.4 h day, is a 200 and records 1.0 (the derivation counts a whole-day
+    /// code 1.0 by the code, never by the flag).
+    /// </summary>
+    [Fact]
+    public async Task FullDay_NoDatedConfigCoversTheDate_WholeCareDay_Accepted_RecordsOne()
+    {
+        var employeeId = await SeedEmployeeAsync(fraction: 1.000m);
+        await NoDatedCareDayConfigCoversTheDateAsync();
+        var client = CreateEmployeeClient(employeeId, CreateRuleStubbedClient());
+
+        var rsp = await PostAbsencesAsync(client, employeeId, Monday.Year, Monday.Month,
+            new[] { (Monday, "CARE_DAY", 7.4m) });
+
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, Monday));
+    }
+
+    /// <summary>
+    /// R-5a-37 (kind F; mutation <c>15003-T/L-6</c>). On the same fixture the month GET serves <c>fullDayOnly</c> true for CARE_DAY and SENIOR_DAY
+    /// on the catalogue (the legacy <c>absenceTypes</c> and <c>catalogs.absenceTypes</c>), as the guard judges them. Red conditions: the code clause removed
+    /// serves false for CARE_DAY here.
+    /// </summary>
+    [Fact]
+    public async Task MonthGet_NoDatedConfigCoversTheDate_ServesFullDayOnlyForCareAndSenior()
+    {
+        var employeeId = await SeedEmployeeAsync(fraction: 1.000m, birthDate: new DateOnly(1960, 1, 1));
+        await NoDatedCareDayConfigCoversTheDateAsync();
+
+        var body = await GetMonthAsync(employeeId, Monday.Year, Monday.Month);
+
+        AssertTypeFlag(body.GetProperty("absenceTypes"), "CARE_DAY", expected: true);
+        AssertTypeFlag(body.GetProperty("catalogs").GetProperty("absenceTypes"), "CARE_DAY", expected: true);
     }
 
     // ════════════════════════════════════════════════════════════════════════
