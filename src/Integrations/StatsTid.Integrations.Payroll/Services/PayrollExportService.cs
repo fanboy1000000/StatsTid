@@ -402,6 +402,9 @@ public sealed class PayrollExportService
                         FlexProvenance = balances?.Provenance,
                         // S146 Step 7a (R-54): the calculation's manifest — null only with no flex-ledger write.
                         ManifestId = context.ManifestId,
+                        // QUAL-284 (NR-1): the absence rows the calculation counted below their stored hours, beside the
+                        // flex mirror; null when none was clipped (the key is then absent) or with no flex-ledger write.
+                        ClippedAbsences = flex?.ClippedAbsences,
                     };
                     var streamId = $"employee-{key.EmployeeId}";
                     var outboxId = await _outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, @event, ct);
@@ -935,7 +938,8 @@ public sealed class PayrollExportContext
 
     /// <summary>
     /// S146 / TASK-14605 (QUAL-188; R-3, R-14, R-16) — the calculating route's flex-ledger write: the record's
-    /// identity, the derived opening and provenance, the computed closing, and the under-lock recheck. Set ONLY by
+    /// identity, the derived opening and provenance, the computed closing, the calculation's clip list (QUAL-284), and
+    /// the under-lock recheck. Set ONLY by
     /// <c>/calculate-and-export</c>, from <see cref="PeriodCalculationService.FlexLedgerWriteFor"/>, for a month
     /// holding an EMPLOYED day, which is the only month that route exports. <c>null</c> only on a direct service
     /// call (no route sends one since the raw routes were retired, S147 TASK-14716); its record then holds null
@@ -999,7 +1003,8 @@ public sealed class PayrollExportContext
 /// <b>Members.</b> The record's identity (<see cref="EmployeeId"/>, <see cref="Year"/>, <see cref="Month"/>), so a
 /// month with an EMPLOYED day but no lines still writes its record (R-3); the derived
 /// <see cref="OpeningBalance"/> and <see cref="Provenance"/> and the computed <see cref="ClosingBalance"/> (both
-/// balances null under <c>UNTRACKED</c>, which is never stored); and <see cref="RecheckUnderLock"/>, the
+/// balances null under <c>UNTRACKED</c>, which is never stored); the calculation's clip list
+/// (<see cref="ClippedAbsences"/>), which rides the event beside the balances; and <see cref="RecheckUnderLock"/>, the
 /// derivation's in-transaction re-run, owned by <see cref="PeriodCalculationService"/>
 /// (<see cref="PeriodCalculationService.RecheckFlexOpeningUnderLockAsync"/>), which the export calls right after the
 /// ledger lock. Built by <see cref="PeriodCalculationService.FlexLedgerWriteFor"/>.
@@ -1024,6 +1029,13 @@ public sealed class FlexLedgerWrite
 
     /// <summary>The engine's clamped closing balance (<c>Flex.NewBalance</c>); <c>null</c> under <c>UNTRACKED</c>.</summary>
     public decimal? ClosingBalance { get; init; }
+
+    /// <summary>
+    /// The calculation's clip list (<see cref="PeriodCalculationResult.ClippedAbsences"/>; QUAL-284, NR-1), carried onto
+    /// <see cref="PayrollExportGenerated.ClippedAbsences"/>; not stored on the record. <c>null</c> when no row was clipped.
+    /// Set under <c>UNTRACKED</c> too: the month's <c>ABSENCE_CALC</c> lines are bounded whether or not flex is tracked.
+    /// </summary>
+    public IReadOnlyList<ClippedAbsence>? ClippedAbsences { get; init; }
 
     /// <summary>
     /// The derivation's re-run on in-transaction reads, called inside the export transaction right after the

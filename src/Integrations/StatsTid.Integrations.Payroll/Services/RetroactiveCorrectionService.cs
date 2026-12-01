@@ -502,6 +502,9 @@ public sealed class RetroactiveCorrectionService
                 ClosingFlexBalanceBefore = closingBefore,
                 ClosingFlexBalanceAfter = closingAfter,
                 FlexProvenance = flexOpening?.Provenance,
+                // QUAL-284 (NR-1): the absence rows the recalculation counted below their stored hours; null when none
+                // was clipped, and then absent from the event.
+                ClippedAbsences = newResult.ClippedAbsences,
             };
 
             var streamId = $"retro-correction-{profile.EmployeeId}-{periodStart:yyyy-MM-dd}";
