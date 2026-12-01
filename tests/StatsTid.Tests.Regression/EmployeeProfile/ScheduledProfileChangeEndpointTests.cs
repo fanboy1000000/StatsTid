@@ -506,9 +506,11 @@ public sealed class ScheduledProfileChangeEndpointTests : IAsyncLifetime
         foreach (var d in new[] { beforeWindow, insideWindow, pastNextScheduled })
             Assert.True(d.DayOfWeek is >= DayOfWeek.Monday and <= DayOfWeek.Friday, $"{d} must be a weekday (S138/QUAL-153).");
 
-        await SeedAbsenceAsync(employeeId, beforeWindow, "VACATION", hours: 7.4m, feriedage: 1.0m);
-        await SeedAbsenceAsync(employeeId, insideWindow, "VACATION", hours: 7.4m, feriedage: 1.0m);
-        await SeedAbsenceAsync(employeeId, pastNextScheduled, "VACATION", hours: 7.4m, feriedage: 1.0m);
+        // S150 REF:148: 3.7 h, 0.5 at the full-time norm. A 7.4 h booking counts 1.0 on the half-time day
+        // (allocated 3.7 of 3.7) and on the quarter-time day alike, so no bound could fail.
+        await SeedAbsenceAsync(employeeId, beforeWindow, "VACATION", hours: 3.7m, feriedage: 0.5m);
+        await SeedAbsenceAsync(employeeId, insideWindow, "VACATION", hours: 3.7m, feriedage: 0.5m);
+        await SeedAbsenceAsync(employeeId, pastNextScheduled, "VACATION", hours: 3.7m, feriedage: 0.5m);
 
         var client = AdminClient();
         var before = await GetProfileAsync(client, employeeId);
@@ -522,12 +524,12 @@ public sealed class ScheduledProfileChangeEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
 
         // Before the written interval: untouched.
-        Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, beforeWindow));
-        // Inside [writeFrom, nextScheduledFrom): revalued at the new 0.500 fraction (7.4h / 3.7 = 2.0).
-        Assert.Equal(2.0m, await ReadFeriedageAsync(employeeId, insideWindow));
+        Assert.Equal(0.5m, await ReadFeriedageAsync(employeeId, beforeWindow));
+        // Inside [writeFrom, nextScheduledFrom): revalued at the new 0.500 fraction (S150 REF:148: 3.7h / 3.7 = 1.0).
+        Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, insideWindow));
         // Past the NEXT scheduled row's start: untouched by THIS write — it belongs to the
         // already-scheduled 0.250 interval, which this write must not reach into.
-        Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, pastNextScheduled));
+        Assert.Equal(0.5m, await ReadFeriedageAsync(employeeId, pastNextScheduled));
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -682,7 +684,9 @@ public sealed class ScheduledProfileChangeEndpointTests : IAsyncLifetime
         var futureAbsence = F.AddDays(90);
         Assert.Equal(new DateOnly(2025, 6, 10), futureAbsence);
         Assert.Equal(DayOfWeek.Tuesday, futureAbsence.DayOfWeek);
-        await SeedAbsenceAsync(employeeId, futureAbsence, "VACATION", hours: 7.4m, feriedage: 1.0m);
+        // S150 REF:148: 3.7 h recorded 0.5; a 7.4 h booking counts 1.0 on the half-time day too, so no use
+        // would move and nothing would reach the settled year.
+        await SeedAbsenceAsync(employeeId, futureAbsence, "VACATION", hours: 3.7m, feriedage: 0.5m);
 
         // The ferieår VACATION accrues under reset_month = 9 (the schema's own CHECK — VACATION's
         // reset_month is fixed at September). June 2025 < September, so it belongs to ferieår 2024 —
@@ -708,8 +712,9 @@ public sealed class ScheduledProfileChangeEndpointTests : IAsyncLifetime
         // lifted; this is the same status the other future-dated pins in this file already expect).
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
 
-        // The skip actually happened: the settled year's absence keeps its recorded feriedage instead
-        // of being silently rewritten to the new fraction's value (which would be 2.0, not 1.0).
+        // S150 R2 (owner Q3 = A): in a settled year the booking stores its own days (3.7 / 3.7 = 1.0,
+        // S150 REF:148), not the recorded 0.5; only the year's counted total stays frozen. The withheld
+        // difference is reported on the worklist row below.
         Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, futureAbsence));
 
         // RED: fails if the withheld correction goes unreported — a future reader who "fixed" the

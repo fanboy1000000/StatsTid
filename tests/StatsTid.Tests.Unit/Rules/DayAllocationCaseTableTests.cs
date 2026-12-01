@@ -70,6 +70,12 @@ public class DayAllocationCaseTableTests
         "zero-use-day",
         "entries-3.33-against-intervals-3.3333",
         "flagged-other-type-after-raise",
+        // The five rows TASK-15003-T added (the review's table gaps; each also carries the Backend lane's use).
+        "senior-day-after-raise-to-40h",
+        "weekend-planned-0",
+        "care-day-shares-day-with-work",
+        "care-day-after-sick-on-7.4",
+        "senior-day-crowded-out-by-sick",
     };
 
     public static IEnumerable<object[]> CaseIds() => W0Ids.Select(id => new object[] { id });
@@ -249,7 +255,7 @@ public class DayAllocationCaseTableTests
     private static TimeOnly Time(JsonElement node, string name) =>
         TimeOnly.ParseExact(node.GetProperty(name).GetString()!, "HH:mm", CultureInfo.InvariantCulture);
 
-    private static JsonElement ReadTable()
+    internal static JsonElement ReadTable()
     {
         var path = Path.Combine(LocateRepoRoot(), "tests", "StatsTid.Tests.Unit", "TestData", "day-allocation-cases.json");
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
