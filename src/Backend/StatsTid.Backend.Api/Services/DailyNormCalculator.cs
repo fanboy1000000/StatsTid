@@ -271,9 +271,10 @@ public sealed class DailyNormCalculator
         string fallbackOrgId,
         CancellationToken ct = default)
     {
-        // shortcut(pending): the transactional entry resolves each weekday alone (three layer reads per day
-        // and key, no stretch reuse across days); upgrade when a re-deriving writer's transaction time shows in
-        // the performance register, then by (conn, tx) overloads of the three version-date reads
+        // shortcut(F12): the transactional entry resolves each weekday alone (three layer reads per day
+        // and key, no stretch reuse across days); upgrade when TASK-15004's measured publish sets F12 above Low,
+        // by a transaction-scoped stretch set handed in by the caller (or (conn, tx) overloads of the three
+        // version-date reads)
         if (!DayNorm.IsWeekday(day))
             return 0m;
 

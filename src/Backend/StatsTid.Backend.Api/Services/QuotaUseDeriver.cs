@@ -104,7 +104,8 @@ public sealed class QuotaUseGroup
 /// because the day's paid hours fit the room; a posted whole-day row because the full-day guard makes it the
 /// day's planned hours (the dated flag or a D-A code; S150 R-5a-35). The save's quota check before the lock
 /// therefore reads the days the lock records. A KEPT whole-day row may be allocated more or less than it is
-/// stored at; its use stays 1.0, and kept rows are outside the judged change J (<see cref="JudgeChange"/>).
+/// stored at; its use is 1.0 when it is allocated above 0, otherwise 0, and kept rows are outside the judged
+/// change J (<see cref="JudgeChange"/>).
 ///
 /// <para><b>Who re-derives, and how they read (Block C; R14, R19, R24).</b> Every re-deriving transaction reads
 /// the configuration through the transactional entry on its own <c>(conn, tx)</c>

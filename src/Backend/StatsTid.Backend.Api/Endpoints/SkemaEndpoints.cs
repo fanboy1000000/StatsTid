@@ -1651,7 +1651,8 @@ public static class SkemaEndpoints
                 // room (the day bound, judged on round(worked, 2) since S150 R-5a-24); a whole-day row
                 // because the full-day guard makes it the day's planned hours (IsWholeDay, R-5a-35), so it
                 // records 1.0 both here and in the lock. A KEPT whole-day row may be allocated more or less
-                // than it is stored at; its use stays 1.0, and kept rows are outside J. The provisional
+                // than it is stored at; its use is 1.0 when it is allocated above 0, otherwise 0 (a legacy
+                // part-day kept row a whole-day row before it crowds out), and kept rows are outside J. The provisional
                 // values are computed OUTSIDE the lock (the rule-engine HTTP call must never sit inside the
                 // lock — ADR-032 D2). A stale
                 // provisional advisory result is benign: the in-lock guard re-derives the AUTHORITATIVE
@@ -2115,7 +2116,8 @@ public static class SkemaEndpoints
             // check before the lock reads the days the lock records: an ordinary row because the paid
             // hours fit the room; a posted whole-day row because the full-day guard makes it the day's
             // planned hours (R-5a-35). A KEPT whole-day row may be allocated more or less than it is
-            // stored at; its use stays 1.0, and kept rows are outside the judged change J.
+            // stored at; its use is 1.0 when it is allocated above 0, otherwise 0, and kept rows are outside the
+            // judged change J.
             // "As it will stand" = the day's stored current rows that the save neither replaces nor
             // clears, plus the posted rows. A posted absence replaces the current Skema row of its
             // (date, type), a posted entry that of its (date, task), a posted work-time day the stored
@@ -2206,7 +2208,7 @@ public static class SkemaEndpoints
                     // (S150 R-5a-24; RQ-c): the bound's room is the allocation's room, so every posted paid
                     // row of a day it accepts is allocated its stored hours (a posted whole-day row because
                     // the full-day guard makes it the planned day; a kept whole-day row may differ, its use
-                    // stays 1.0).
+                    // being 1.0 when allocated above 0, otherwise 0).
                     var workedHours = AllocationBalance.Round(WorkedHoursOnDay(date, storedEntries, storedWorkTime));
 
                     // shortcut(QUAL-BF-001): the paid-absence bound reads the § 7 nr. 2 per-day norm
@@ -2912,7 +2914,7 @@ public static class SkemaEndpoints
                         // zero-norm by B2's weekend branch.
                         //
                         // S73 Step-7a cycle-2 B1 (TOCTOU) — the full-day predicate is read EXACTLY
-                        // ONCE in-lock: `authoritativeFullDayOnly` was resolved above (line ~1350)
+                        // ONCE in-lock: `authoritativeFullDayOnly` was resolved above (the in-lock call)
                         // by ResolveFullDayOnlyIndicesAsync(conn, tx) AND fed to the in-lock
                         // ComputeAsync that produced `authoritativeConsumption`. The guard REUSES
                         // that same index set rather than querying entitlement_configs a second
@@ -3820,8 +3822,8 @@ public static class SkemaEndpoints
 
     /// <summary>
     /// One addable absence type: the type code + its Danish display label.
-    /// S73 / TASK-7301 (R3): <paramref name="FullDayOnly"/> carries the dated
-    /// <c>entitlement_configs.full_day_only</c> flag resolved at the catalog anchor — served on
+    /// S73 / TASK-7301 (R3): <paramref name="FullDayOnly"/> carries <c>IsWholeDay</c> (S150 R-5a-35): the dated
+    /// <c>entitlement_configs.full_day_only</c> flag resolved at the catalog anchor, or a CARE_DAY / SENIOR_DAY code — served on
     /// every absence-type DTO surface (catalog AND visible rows) so the FE renders the
     /// "hele dage" notes and snaps entries to the served consumption basis.
     /// </summary>
