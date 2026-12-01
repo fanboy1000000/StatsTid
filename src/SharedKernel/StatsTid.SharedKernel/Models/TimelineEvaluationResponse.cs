@@ -9,8 +9,9 @@ namespace StatsTid.SharedKernel.Models;
 /// <c>OVERTIME_CALC</c> (overtime / merarbejde lines, each dated on its week's settlement day),
 /// <c>NORM_CHECK_37H</c> (norm totals and one <c>NORMAL_HOURS</c> line per in-period entry), and
 /// <c>FLEX_BALANCE</c> (the <c>FLEX_PAYOUT</c> line, or none). <see cref="Flex"/> carries the
-/// flex balances. <see cref="EvaluationModel"/> names the arithmetic version (<c>weekly-timeline-v3</c>
-/// since S148): payroll records it so a replay can refuse a changed engine by name. The agreement
+/// flex balances and the absence rows whose day clipped them (<see cref="FlexEvaluationResponse.ClippedAbsences"/>).
+/// <see cref="EvaluationModel"/> names the arithmetic version (<c>weekly-timeline-v4</c>, QUAL-284):
+/// payroll records it so a replay can refuse a changed engine by name. The agreement
 /// configurations are not echoed: the engine computes only with those the request carries, and payroll
 /// freezes what it sent (ADR-043 D12, ADR-016 D10).
 /// </para>

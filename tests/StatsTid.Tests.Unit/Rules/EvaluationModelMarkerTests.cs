@@ -10,7 +10,7 @@ namespace StatsTid.Tests.Unit.Rules;
 public sealed class EvaluationModelMarkerTests
 {
     [Fact]
-    public void Timeline_EvaluationModel_IsWeeklyTimelineV3()
+    public void Timeline_EvaluationModel_IsWeeklyTimelineV4()
     {
         // The marker a replay must match (`replay-evaluation-model-changed`, refinement A7). Changing
         // the arithmetic means bumping this string on purpose; changing the string by accident would
@@ -26,6 +26,12 @@ public sealed class EvaluationModelMarkerTests
         // returns v2). Why v3: the child's call-home day (CHILD_SICK_CALL_HOME) is a credited absence code, so a
         // period holding call-home hours closes differently than v2 would close it; a manifest recorded under
         // v2 is refused on replay (ADR-016 D10).
-        Assert.Equal("weekly-timeline-v3", WeeklyTimelineCore.EvaluationModel); // S148 S0-2 (R-24): v2 -> v3
+        //
+        // S150 r3.1 P-5: v3 -> v4 (renamed from ..._IsWeeklyTimelineV3). Kind F ("v4" fails on the base, which
+        // returns v3; AC-0.11). Why v4: a day's absences now share the day's planned hours minus the hours
+        // worked (DayAllocation, QUAL-284), so a month holding an absence stored above its day closes
+        // differently than v3 would close it; a manifest recorded under v3 is refused on replay by name
+        // (ADR-016 D10). Red conditions: any other value of the constant fails the exact-string assertion.
+        Assert.Equal("weekly-timeline-v4", WeeklyTimelineCore.EvaluationModel); // S150 r3.1 P-5: v3 -> v4
     }
 }

@@ -446,7 +446,7 @@ internal static class EmploymentWindowPcsFixture
         /// <summary>
         /// S145 F1: a COMPLETE timeline answer: exactly the three results (overtime, norm, flex) with
         /// no line items (this harness has no wage-type mappings), the full flex block with delta 0
-        /// and <c>evaluationModel: "weekly-timeline-v3"</c>. PCS
+        /// and <c>evaluationModel: "weekly-timeline-v4"</c>. PCS
         /// refuses anything less as a failed call.
         /// </summary>
         public static HttpResponseMessage TimelineSuccess(
@@ -476,7 +476,7 @@ internal static class EmploymentWindowPcsFixture
                     effectiveNorm = 0m,
                     excessForPayout = 0m,
                 },
-                evaluationModel = "weekly-timeline-v3", // S148 S0-2 (R-24): v2 -> v3, the stub stands for the live engine, whose marker moved
+                evaluationModel = "weekly-timeline-v4", // S150 r3.1 P-5: v3 -> v4, the stub stands for the live engine, whose marker moved
             });
         }
 
