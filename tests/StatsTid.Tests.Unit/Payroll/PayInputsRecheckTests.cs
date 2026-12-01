@@ -79,7 +79,7 @@ public sealed class PayInputsRecheckTests
             AsOfOutboxId: 1,
             EntriesDigest: new string('a', 64),
             AbsencesDigest: new string('b', 64),
-            EvaluationModel: "weekly-timeline-v3")
+            EvaluationModel: "weekly-timeline-v4") // S150 r3.1 P-5: v3 -> v4
         {
             ConfigRuns = runs,
         };

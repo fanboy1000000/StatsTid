@@ -292,13 +292,15 @@ public class RestPeriodNotCheckedTests
     /// the expected value is updated at that merge (Orchestrator merge fix-up). S148's TASK-14811 then
     /// moved it to <c>weekly-timeline-v3</c> (the call-home day is credited; its own pin is
     /// <c>EvaluationModelMarkerTests.Timeline_EvaluationModel_IsWeeklyTimelineV3</c>); re-pointed here,
-    /// kind F (the "v3" string fails on the base). Red conditions: any
+    /// kind F (the "v3" string fails on the base). S150's QUAL-284 moved it to <c>weekly-timeline-v4</c>
+    /// (the fact renamed from ..._IsWeeklyTimelineV3, its pin now <c>EvaluationModelMarkerTests.Timeline_EvaluationModel_IsWeeklyTimelineV4</c>),
+    /// re-pointed again, kind F (the "v4" string fails on the base). Red conditions: any
     /// change of the constant fails the exact-string assertion. The "a calculated month's lines are
     /// identical" half is carried by the existing golden payroll facts; 14706 changes no payroll code.
     /// </summary>
     [Fact]
-    public void ReplayMarker_IsWeeklyTimelineV3_RestCheckMovedNone()
+    public void ReplayMarker_IsWeeklyTimelineV4_RestCheckMovedNone()
     {
-        Assert.Equal("weekly-timeline-v3", WeeklyTimelineCore.EvaluationModel); // S148 S0-2 (R-24): v2 -> v3
+        Assert.Equal("weekly-timeline-v4", WeeklyTimelineCore.EvaluationModel); // S150 r3.1 P-5: v3 -> v4
     }
 }

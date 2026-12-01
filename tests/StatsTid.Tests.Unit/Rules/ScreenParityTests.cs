@@ -4,6 +4,7 @@ using StatsTid.RuleEngine.Api.Rules;
 using StatsTid.SharedKernel.Config;
 using StatsTid.SharedKernel.Interfaces;
 using StatsTid.SharedKernel.Models;
+using StatsTid.Tests.Shared;
 
 namespace StatsTid.Tests.Unit.Rules;
 
@@ -90,25 +91,87 @@ public sealed class ScreenParityTests
             () => Assert.Equal(screenWeek, ruleWeekNorm));
     }
 
-    private static DailyNormCalculator CreateScreenCalculator()
+    /// <summary>
+    /// S150 TASK-15000-T (AC-0.10), kind <b>N</b> (names <c>ClippedAbsences</c>, which the sprint creates). An
+    /// over-bound day: a 35-hour week makes each weekday 7.0 h, and a vacation day saved earlier at 7.4 h (on the
+    /// 37-hour norm) no longer fits it. What the employee SEES for a whole-absence day is the day's norm, 7.0
+    /// (the screen's per-day figure, <c>DailyNormCalculator</c>), a day with nothing owed and nothing earned; what
+    /// payroll CREDITS the same day is the weekly core's flex credit. They must agree: 7.0 on both sides, the
+    /// day's flex difference 0 and the row named as clipped (stored 7.4, credited 7.0). Before QUAL-284 the core
+    /// credited 7.4, so the employee saw a day that closed even and payroll booked 0.4 h of flex nobody earned.
+    ///
+    /// <para><b>Expected, derived from the spec.</b> r3.1 P-1: room = max(0, planned - worked) = 7.0 - 0; a row
+    /// gets min(stored, room) = min(7.4, 7.0) = 7.0; the day's difference = 0 + 7.0 - 7.0 = 0; REF:282 "an
+    /// over-bound day (screen = payroll)".</para>
+    ///
+    /// <para><b>Red conditions.</b> M-1 (a row is granted its stored hours): the core credits 7.4, so the credit
+    /// assertion, the parity assertion, the difference (0.4) and the clip list (empty) all fail.</para>
+    /// </summary>
+    [Fact]
+    public async Task OverBoundDay_ScreenEqualsPayroll()
+    {
+        var day = new DateOnly(2026, 9, 9); // a Wednesday
+        var profile = new EmploymentProfile
+        {
+            EmployeeId = "EMP-S150-PARITY",
+            AgreementCode = "HK",
+            OkVersion = "OK26",
+            EmploymentCategory = "Standard",
+        };
+        var week35 = EngineConfigRequests.With(
+            CentralAgreementConfigs.GetConfig("HK", "OK26"), nameof(AgreementRuleConfig.WeeklyNormHours), 35.0m);
+
+        // The screen: the day's norm, from the real calculator on the 35-hour configuration.
+        var screenNorm = await CreateScreenCalculator(week35).ComputeNormForProfileAsync(profile, day, "ORG-PARITY");
+
+        // Payroll: the weekly core's credit for one vacation day stored at 7.4 on that day.
+        var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+            profile.EmployeeId, day, day, null,
+            [new ResolvedPiece(day, day, 1.0m, week35)],
+            Array.Empty<TimeEntry>(),
+            [new AbsenceEntry
+            {
+                EmployeeId = profile.EmployeeId,
+                Date = day,
+                AbsenceType = AbsenceTypes.Vacation,
+                Hours = 7.4m,
+                AgreementCode = "HK",
+                OkVersion = "OK26",
+            }],
+            0m));
+
+        Assert.Multiple(
+            () => Assert.Equal(7.0m, screenNorm),
+            () => Assert.Equal(7.0m, core.Flex.AbsenceNormCredits),
+            () => Assert.Equal(screenNorm, core.Flex.AbsenceNormCredits),
+            () => Assert.Equal(0m, core.Flex.Delta),
+            () => Assert.Equal(
+                [new ClippedAbsence { Date = day, AbsenceType = AbsenceTypes.Vacation, Stored = 7.4m, Credited = 7.0m }],
+                core.ClippedAbsences.ToList()));
+    }
+
+    private static DailyNormCalculator CreateScreenCalculator(AgreementRuleConfig? config = null)
     {
         // S148 TASK-14825 (B8): the lookup is faked, the calculator is real. The compiled HK / OK26 config is the
         // value the seeds carry (PIN-2), so the screen's per-day norms are derived from the same figures as before.
-        return new DailyNormCalculator(new NoProfileResolver(), new CompiledHkOk26Lookup());
+        return new DailyNormCalculator(new NoProfileResolver(), new CompiledHkOk26Lookup(config));
     }
 
-    /// <summary>Answers the compiled HK / OK26 configuration for any organisation, position and day.</summary>
+    /// <summary>Answers the compiled HK / OK26 configuration, or the one handed in, for any organisation, position and day.</summary>
     private sealed class CompiledHkOk26Lookup : IAgreementConfigLookup
     {
-        private static readonly AgreementRuleConfig Config = CentralAgreementConfigs.GetConfig("HK", "OK26");
+        private readonly AgreementRuleConfig _config;
+
+        public CompiledHkOk26Lookup(AgreementRuleConfig? config = null) =>
+            _config = config ?? CentralAgreementConfigs.GetConfig("HK", "OK26");
 
         public Task<AgreementRuleConfig> ResolveAsync(
             string orgId, string agreementCode, string okVersion, string? position, DateOnly asOf,
-            CancellationToken ct = default) => Task.FromResult(Config);
+            CancellationToken ct = default) => Task.FromResult(_config);
 
         public Task<AgreementRuleConfig> ResolveCentralAsync(
             string agreementCode, string okVersion, DateOnly asOf, CancellationToken ct = default) =>
-            Task.FromResult(Config);
+            Task.FromResult(_config);
     }
 
     /// <summary>Not used by <c>ComputeNormForProfileAsync</c> (the profile is handed in).</summary>

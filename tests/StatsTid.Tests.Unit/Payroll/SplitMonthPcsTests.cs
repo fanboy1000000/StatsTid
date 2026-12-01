@@ -91,7 +91,7 @@ public sealed class SplitMonthPcsTests
                 previousBalance = 0m, newBalance = 0m, delta = 0m, workedHours = 0m,
                 absenceNormCredits = 0m, effectiveNorm = 0m, excessForPayout = 0m,
             },
-            evaluationModel = "weekly-timeline-v3", // S148 S0-2 (R-24): v2 -> v3, the stub stands for the live engine, whose marker moved
+            evaluationModel = "weekly-timeline-v4", // S150 r3.1 P-5: v3 -> v4, the stub stands for the live engine, whose marker moved
         };
         return Json(payload);
     }
