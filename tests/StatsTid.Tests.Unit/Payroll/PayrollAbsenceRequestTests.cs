@@ -134,4 +134,63 @@ public sealed class PayrollAbsenceRequestTests
         var json = JsonSerializer.Serialize(outcome.Result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.DoesNotContain("clippedAbsences", json);
     }
+
+    /// <summary>
+    /// A month split in two (a profile change on 16 March) with a 37-hour week before the 16th and a 32-hour week
+    /// from it: each segment's absence call carries ITS OWN piece's config and entries, so the first call has 37 h and
+    /// only entries before the 16th, the second 32 h and only entries from the 16th. Kind N (the new members on the
+    /// call). Red conditions: a mutation sending the first segment's config to every absence call (the second call
+    /// then says 37).
+    /// </summary>
+    [Fact]
+    public async Task SplitMonth_EachAbsenceCallCarriesItsOwnSegmentsConfigAndEntries()
+    {
+        var change = new DateOnly(2026, 3, 16);
+        var plan = Plan(EmployeeId, Mar01, Mar31, windows: null, profileChangeDates: new[] { change });
+        Assert.Equal(2, plan.Segments.Count);
+        var engine = new RecordingRuleEngine();
+        var pcs = BuildPcs(engine, hoursReader: WeekdayHours(EmployeeId, Mar01, Mar31),
+            profileResolver: new CountingProfileResolver(), configLookup: new NormByDateLookup(change, 32m));
+
+        var outcome = await pcs.CalculateWithOutcomeAsync(plan, Profile(EmployeeId));
+        Assert.True(outcome.Result.Success, outcome.Result.ErrorMessage);
+
+        var calls = engine.Calls.Where(c => c.Path.EndsWith("/evaluate-absence", StringComparison.Ordinal))
+            .OrderBy(c => c.PeriodStart).ToList();
+        Assert.Equal(2, calls.Count);
+        (decimal Norm, List<DateOnly> Dates) Read(RecordingRuleEngine.Call c)
+        {
+            var root = JsonDocument.Parse(c.Body!).RootElement;
+            return (root.GetProperty("config").GetProperty("weeklyNormHours").GetDecimal(),
+                root.GetProperty("entries").EnumerateArray().Select(e => DateOnly.Parse(e.GetProperty("date").GetString()!)).ToList());
+        }
+        var first = Read(calls[0]);
+        var second = Read(calls[1]);
+        Assert.Equal(37m, first.Norm);
+        Assert.Equal(32m, second.Norm);
+        Assert.NotEmpty(first.Dates);
+        Assert.NotEmpty(second.Dates);
+        Assert.All(first.Dates, d => Assert.True(d < change));
+        Assert.All(second.Dates, d => Assert.True(d >= change));
+    }
+
+    private sealed class NormByDateLookup : StatsTid.Infrastructure.IAgreementConfigLookup
+    {
+        private readonly DateOnly _from;
+        private readonly decimal _norm;
+        public NormByDateLookup(DateOnly from, decimal norm) { _from = from; _norm = norm; }
+
+        public Task<AgreementRuleConfig> ResolveAsync(
+            string orgId, string agreementCode, string okVersion, string? position, DateOnly asOf, CancellationToken ct = default)
+        {
+            var config = StatsTid.Tests.Shared.EngineConfigRequests.Config(agreementCode, okVersion, position);
+            return Task.FromResult(asOf >= _from
+                ? StatsTid.Tests.Shared.EngineConfigRequests.With(config, nameof(AgreementRuleConfig.WeeklyNormHours), _norm)
+                : config);
+        }
+
+        public Task<AgreementRuleConfig> ResolveCentralAsync(
+            string agreementCode, string okVersion, DateOnly asOf, CancellationToken ct = default) =>
+            ResolveAsync("", agreementCode, okVersion, null, asOf, ct);
+    }
 }

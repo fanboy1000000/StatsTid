@@ -86,6 +86,7 @@ public sealed class PayrollCalcAuditSmokeTests
         // /evaluate-absence call payroll makes has something to bound. Replaced on every run and removed at the end
         // of the probe, so no other probe sees it.
         await SeedStoredVacationAsync(db, EmployeeId, AbsenceDay, AbsenceStoredHours);
+        await using var absenceCleanup = new SeededAbsenceCleanup(db); // declared after `db`, so it disposes first
 
         // High-water mark BEFORE the call, DB-side, so THIS run's manifest is identifiable on a
         // lived-in database where earlier runs left their own segment_manifests rows.
@@ -191,9 +192,17 @@ public sealed class PayrollCalcAuditSmokeTests
             """,
             ("m", manifestId.Value));
         Assert.Equal(1L, joinedRows);
+    }
 
-        await ExecAsync(db, "DELETE FROM absences_projection WHERE employee_id = @emp AND date = @d",
-            ("emp", EmployeeId), ("d", AbsenceDay));
+    /// <summary>Deletes the probe's seeded absence row on disposal, so a red run leaves none behind.</summary>
+    private sealed class SeededAbsenceCleanup : IAsyncDisposable
+    {
+        private readonly NpgsqlConnection _conn;
+        public SeededAbsenceCleanup(NpgsqlConnection conn) => _conn = conn;
+
+        public async ValueTask DisposeAsync() =>
+            await ExecAsync(_conn, "DELETE FROM absences_projection WHERE employee_id = @emp AND date = @d",
+                ("emp", EmployeeId), ("d", AbsenceDay));
     }
 
     // ──────────────────────────────────────────────────────────────────────

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using StatsTid.SharedKernel.Models;
 
 namespace StatsTid.Tests.Regression.Payroll;
@@ -25,11 +26,13 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// </para>
 ///
 /// <para>
-/// <b>Kind: F (CI).</b> On master the pay lines are stored hours: 22 lines of 7.4 (162.80 h), and the flex closes at
-/// 10.00 + 8.80 = 18.80 for the credit types; so the 7.0 h, the 154.00 total and the closing assertions fail there.
-/// Docker-gated; CI-pending, never locally green. The cut-row assertions name <c>PeriodCalculationResult.ClippedAbsences</c>
-/// (created by the sprint). Red conditions beyond master: payroll's absence call omits <c>config</c> or <c>entries</c>
-/// (the lines are then stored hours again), the engine's list is not carried onto the result, or either event drops it.
+/// <b>Kind: F (CI).</b> At <c>784d8a39</c> payroll sends the absence call neither member, so the pay lines are the
+/// stored hours: 22 lines of 7.4 (162.80 h); a request with only one member is refused. The flex is already bounded
+/// there (the engine's timeline has allocated each day since TASK-15000), so the closing equals the opening already
+/// and is a control, not a red. Only the pay-line assertions (7.00 h a line, the 154.00 total) and the clip-list
+/// assertion (the member is created by the sprint) fail there. Docker-gated; CI-pending, never locally green. Red
+/// conditions beyond master: payroll's absence call omits <c>config</c> or <c>entries</c> (the lines are stored hours
+/// again), the engine's list is not carried onto the result, or either event drops it.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -101,5 +104,32 @@ public sealed class Qual284RegisterExampleTests : Qual284PayrollFixture
         AssertOk(recalculated);
         using var correctionEvent = await LatestEventAsync(employeeId, "RetroactiveCorrectionRequested");
         Assert.Equal(expected, Clipped(correctionEvent.RootElement).OrderBy(c => c.Date).ToList());
+
+        // The /recalculate response names the same rows as the event: date, code, stored, credited.
+        // Red condition (15002-T/M-1): ClippedAbsences = newResult.ClippedAbsences dropped from RetroactiveCorrectionResult,
+        // so the response has no clippedAbsences key and this list is empty.
+        using var response = JsonDocument.Parse(recalculated.Json);
+        Assert.Equal(expected, Clipped(response.RootElement).OrderBy(c => c.Date).ToList());
+    }
+
+    /// <summary>
+    /// <b>Kind: N (CI).</b> A month with no clip (HK at 37 h, three vacation days stored at 7.4 h, each within its
+    /// 7.4 h day): the <c>/recalculate</c> response has no <c>clippedAbsences</c> key at all (omitted when null, r3.1
+    /// P-3). Red condition (15002-T/M-2): the response property is serialized as an empty list or as null.
+    /// </summary>
+    [Fact]
+    public async Task PayrollHalf_NoClip_RecalculateResponseOmitsClippedAbsences()
+    {
+        const string employeeId = "EMP-S150-REG-NOCLIP";
+        await SeedHkEmployeeForJuneAsync(employeeId, openingBalance: 10m);
+        foreach (var day in JuneWeekdays().Take(3))
+            await SeedStoredAbsenceAsync(employeeId, day, AbsenceTypes.Vacation, 7.4m);
+
+        AssertOk(await CalculateAndExportAsync(employeeId, "HK", Ok26, OrgId, Jun01, Jun30));
+        var recalculated = await RecalculateAsync(employeeId, "HK", Ok26, OrgId, Jun01, Jun30);
+
+        AssertOk(recalculated);
+        using var response = JsonDocument.Parse(recalculated.Json);
+        Assert.False(response.RootElement.TryGetProperty("clippedAbsences", out _));
     }
 }
