@@ -71,6 +71,10 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 |---|---|---|---|
 | TASK-15000 | DONE | `289ec6ff` | W0: `DayAllocation`; the engine's flex credit and `ABSENCE_CALC` bounded by it; marker `weekly-timeline-v4` (`2b787308`) |
 | TASK-15000-T | DONE | `289ec6ff` | W0 paired pass (`ed03a61a`, fix-up `d454fafe`): the shared case table, 35 Unit and 6 Regression facts, nine mutations |
+| TASK-15001 | DONE | `87f778dc` | W0: `entitlement_balances.pending_used_delta`; the revaluation event's `TriggerKind`, withheld use and pending-after; `ClippedAbsences` on the two export events (`c0e38e31`, fix-up `bcf2fa42`) |
+| TASK-15001-T | DONE | `87f778dc` | W0 paired pass (`ab1db6d6`): G1 re-captured under ruling G1-R; the stored-event read facts |
+| TASK-15002 | DONE | `857a29e4` | W0: payroll's absence call sends each segment's configuration and entries, written with `EngineRequestOptions`; the clip list on the result, both responses and both export events (`d9e39ceb`, fix-up `e6f36987`) |
+| TASK-15002-T | DONE | `857a29e4` | W0 paired pass (`4bfb073a`, `03e0a9b8`, `059b7384`, fix-up `40b62c21`): R-D1's request pins, the register example's payroll half, the zero-use day, the split month, the Smoke hop |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -79,12 +83,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-01, wave 0 started |
+| **As of** | 2026-12-01, wave 0: TASK-15002 merged |
 | **Phase** | **Wave 0** (QUAL-284 on the weekly core, marker `weekly-timeline-v4`). Plan FINAL `31c7ed6a`; the W0 briefs are committed as `61b6acbd`, carrying the Orchestrator's dispatch rulings R-D1, R-D2, R-D4 and R-D5. **TASK-15000** (`rule-engine`, worktree) is dispatched. |
-| **Pending gates** | TASK-15001 and its pass; {15002, 15003} and their passes; REGEN; 15005; 15004 and its pass; 15006; the W0 gate; CI-W0, where PIN-1 must be byte-identical. |
+| **Pending gates** | TASK-15003-T's return, then 5α and Step 5a for the TASK-15003 stack, and its merge; REGEN; 15005; 15004 and its pass; 15006; the W0 gate; CI-W0, where PIN-1 must be byte-identical. |
 | **CI** | S149 C-5's run `46449914141` on `5b557e1e`: **GREEN**, all seven jobs (Unit 1864 · DemoSeed 180 · Regression 3009; CA2100 114), completed 2026-11-30T17:57:41Z. Master is green at S150's base. |
-| **Worktrees** | The main checkout; TASK-15001's agent worktree; TASK-15001-T's worktree. |
-| **Next action** | When TASK-15001-T returns: 5α, then Step 5a (the Fable `reviewer`, and Codex for the schema), then the merge. |
+| **Worktrees** | The main checkout; TASK-15003's worktree and TASK-15003-T's. TASK-15002's two worktrees are pruned. |
+| **Next action** | When TASK-15003-T returns: 5α and Step 5a (Fable and Codex) on the TASK-15003 stack, then the merge with the horizon=day shortcut registered and tagged, then REGEN. Then TASK-15005, TASK-15004 with its pass, and TASK-15006. |
 
 ## Refinement record (Step 4)
 
@@ -545,3 +549,168 @@ Measured: Unit 1899/1899, Regression without Docker 185/185, build 0 errors and 
 - **N-2** (no pin reads an export event stored without `clippedAbsences`): left to TASK-15002-T, which first writes the member.
 - **N-3:** the audit-catalog rows are written when the mappers project the new keys (TASK-15003, R21; the payroll task for the export events), not at this merge.
 - **The declared deviations are accepted:** `TriggerKind` is a non-nullable string with a default, and `ClippedAbsences` is an `IReadOnlyList`.
+
+**The fix-up** (TASK-15001's agent, `bcf2fa42`, comments only) rewrites the event's class summary. It is now emitted by any writer that revalues bookings, and the rebuild applies `Replacements` only. The `TriggerKind` remark is made open-ended.
+
+**Step 5a, cycle 2, a verification of `ab1db6d6..bcf2fa42`: both lenses APPROVED.**
+- **Codex:** `S150-TASK-15001-5a-codex-c2.raw.md`.
+- **Fable:** `S150-TASK-15001-5a-reviewer-c2.md`. W-2 and N-1 are RESOLVED, and **W-1 is RESOLVED by ruling G1-R**. Two NOTEs:
+  - **N-4:** a line-number pointer in the summary will go stale. Optional.
+  - **N-5:** G1-R must be pasted into the five later briefs when they are written. That is an Orchestrator obligation.
+
+**Merged** as `87f778dc`, a `--no-ff` of `s150-15001-t`. The tree is identical to the reviewed tip `bcf2fa42`.
+- `docs/generated/db-schema.md` was regenerated (one line).
+- `tools/check_docs.py`: all hard checks pass.
+- The Orchestrator's build on master: 0 errors, 146 warnings.
+- The records were committed as `784d8a39`, and the worktree and branches removed.
+
+### TASK-15002 and TASK-15003, in parallel
+
+Both were **dispatched 2026-12-01 from master `784d8a39`**, each in its own worktree. Their authorized files do not overlap.
+- **TASK-15002** (`payroll-integration`): payroll's absence-route request carries the segment's configuration and entries, so `ABSENCE_CALC` pays the allocated hours, and the clip list reaches the payroll records.
+- **TASK-15003** (`backend-infrastructure`), the wave's largest task:
+  - quota use derived from each day's state through the shared allocation;
+  - the absolute settled-year pending figure;
+  - the transaction-bound configuration read;
+  - the Skema save's in-lock reads;
+  - the coverage method;
+  - the audit mapper.
+
+**TASK-15002 returned** on branch `worktree-agent-a4ec95883855fb285`, tip `d9e39ceb`: one commit, 5 files, +73 / −20. The report is `.claude/plans/s150/reports/TASK-15002-report.md`, a faithful condensation; the full text is in the agent transcript.
+
+**In plain words.** Payroll's absence call now always sends the segment's configuration and entries, so `ABSENCE_CALC` pays the allocated hours and pay and flex tell one story. The clip list reaches the calculation result, the `/calculate-and-export` response and both export events. The Rule Engine remarks TASK-15000's review flagged are now true.
+
+**A defect the plan missed, caught and fixed in the task.** The absence call wrote its body with payroll's `JsonOptions`, whose string enums the engine host cannot bind (probe 0b). Sending the configuration that way would have refused every payroll month. The call moved to `EngineRequestOptions`, which the other two engine calls already use.
+
+**Measured:**
+- **Build:** 0 errors, 146 warnings (full rebuild).
+- **Suites:** Unit 1902/1902, DemoSeed 180/180, Regression without Docker 185/185.
+- **Goldens:** the golden check is clean; G1 did not move.
+- **The in-process wire probe:**
+  - the register example gives 22 lines of 7.0 h;
+  - at 37 h, `7.4` keeps its scale;
+  - zero use gives no `VACATION` line;
+  - a configuration from another OK version is refused.
+
+**Declared deviations,** for Step 5a:
+- `FlexLedgerWrite.ClippedAbsences`, a member not named in the ledger, which avoids an out-of-scope `Program.cs` edit.
+- The clip list is carried under `UNTRACKED`.
+- The serializer switch.
+- Empty is normalized to null.
+- Three extra remarks were made true-now.
+
+**Open, to be ruled after Step 5a:**
+- The `/recalculate` response does not carry the clip list, though its event does. The S146 precedent mirrors the event's flex members onto that response.
+- The two export events' audit mappers do not project `clippedAbsences`, and no task is assigned them.
+
+**TASK-15002-T** was dispatched in its own worktree on this branch. Extra items assigned:
+- make `EmploymentWindowPayrollTests`'s stub and comments true for payroll's new request;
+- correct `EngineConfigRequiredTests`'s stale comment;
+- name M-8 on the route fact;
+- add the N-2 fact (an export event stored without `clippedAbsences` reads null).
+
+**TASK-15002-T returned** on branch `s150-15002-t`, tip `059b7384`: three commits on `d9e39ceb`, in its own worktree `agent-a55b7d1787468c26e`. The report is `.claude/plans/s150/reports/TASK-15002-T-report.md`.
+
+**What it adds, run locally (Unit, non-Docker):**
+- R-D1's pin: payroll's request carries both members, with `normModel` as a JSON number;
+- the clip list on the result, absent when empty;
+- reads of export events stored before S150.
+
+**What it adds for CI only (Docker):**
+- the register example's payroll half: 22 lines of 7.00 h, 154.00 h, closing equals opening, and 22 clip rows;
+- both events carry the clip list;
+- the zero-use day: no `VACATION` line, and the row named;
+- the v3-refused replay fact;
+- a Smoke extension that proves the composed hop from `/calculate-and-export` to `/evaluate-absence`.
+
+**The assigned items are done.** `EmploymentWindowPayrollTests`' vacations moved off worked days, so the stub's answer is the real rule's. The two comments are corrected and N-2's fact is added.
+
+**Measured:** Unit 1909/1909 (+7), DemoSeed 180, Regression without Docker 185, build 0 errors and 146 warnings, golden check and `src` diff both empty. Five mutations each turn their facts red.
+
+**The Orchestrator's rulings on its findings (2026-12-01):**
+- **(a) Mutation ids, ruling M-ID.** The plan's ids `M-1` … `M-47` are the plan's only. A test pass labels any mutation of its own as `<task>/M-<n>`, so TASK-15000-T's M-1 … M-9 read as `15000-T/M-1` … `15000-T/M-9`. The bare "M-8" on `EvaluateAbsenceAllocationRouteTests` must be read as `15000-T/M-8`. The next test task that edits that file relabels it, and CI-M0 reads only the plan's ids.
+- **(b) A stale name.** `RestPeriodNotCheckedTests.cs:294` still cites the v3-named marker fact. This goes to TASK-15006, W0's last test task, as a one-line correction.
+
+**Step 5a** is running: Codex (payroll export) and the Fable `reviewer`. 5α follows when an agent slot frees.
+
+**TASK-15003 returned** on branch `worktree-agent-a4f876d9bd7f59e67`, tip `5954cdae`: two commits on `784d8a39`. The report is `.claude/plans/s150/reports/TASK-15003-report.md`, a faithful condensation.
+
+**In plain words.** A vacation, særlige feriedage, care or senior day now counts against its quota by the hours its day actually allowed it, divided by the day's planned hours. That is the same `DayAllocation` the engine's pay line and flex credit use. The count is recomputed whenever something feeding the day changes.
+
+**How it is built.**
+- **Transactional reads.** Every recomputation reads configuration on the writer's own transaction: `IAgreementConfigTransactionalLookup`, plus a transactional entry that never touches the request cache (R14, R19, R24).
+- **The Skema save** reads the authoritative derivation, the day bound and the child's-sick-day check after its lock, on its own transaction.
+- **A settled year** (owner Q3 = A) keeps each booking's own days true. It sets the absolute pending figure, emits one `EntitlementBalanceRevalued` with `UsedDelta` 0, and reports the stored and would-be figures on HR's worklist.
+- **Also delivered:**
+  - the coverage method (R22) and `AcquireManyAsync` (R26), ready for TASK-15004;
+  - the audit mapper (R21);
+  - the profile route's helper, moved into a reusable `QuotaUseDeriver`.
+
+**Measured:** build 0 errors and 146 warnings; Unit 1902, DemoSeed 180, Regression without Docker 185; golden check clean. The new SQL was tried on a throwaway PostgreSQL 16.
+
+**Eight declared deviations,** for Step 5a. The notable one is that the divisor is planned hours at 2 dp for every quota row, which changes academics' partial-day use in the 4th decimal.
+
+**One shortcut:** horizon = day in the transactional entry, three configuration reads per weekday. It is Low in W0 and Medium once TASK-15004's publish fans out. The code carries `shortcut(pending)`, **registered and tagged by the Orchestrator at the merge**.
+
+**Eight Docker facts its rule moves.** A full day no longer becomes 2.0 after a fraction drop. These go to TASK-15003-T to re-pin from the spec.
+
+**Found, not fixed:**
+- `AbsenceCleared.cs:7`'s remark is stale (data-model's file).
+- `AdminEndpoints.cs:3268-3272` is stale (TASK-15004's file).
+- There are three more private copies of the work-time interval parser, a QUAL candidate.
+
+**TASK-15003-T** was dispatched in its own worktree. Assigned:
+- the eight re-pins, derived from the spec;
+- the table gaps (`SENIOR_DAY`, weekend, whole-day-with-work, every code placed);
+- ruling M-ID.
+
+**Step 5a on TASK-15002 and its pass, cycle 1** (range `784d8a39..059b7384`):
+- **Codex:** **APPROVED**, three NOTEs. Saved verbatim as `.claude/reviews/S150-TASK-15002-5a-codex-c1.raw.md`.
+- **Fable `reviewer`:** **APPROVED-WITH-WARNINGS**, one WARNING and six NOTEs. Saved verbatim as `.claude/reviews/S150-TASK-15002-5a-reviewer-c1.md`.
+- Neither lens found a wrong result. Both confirm that pay and flex agree per segment by construction, and that the serializer switch is complete.
+
+**The Orchestrator's dispositions (2026-12-01):**
+- **WARNING: the `/recalculate` response does not name the cut absences. Fix now.** That is the route HR uses to repair a back-dated norm change, and r3.1 P-3 says a clip is never silent. TASK-15002 adds `ClippedAbsences` to `RetroactiveCorrectionResult` on a fix branch. TASK-15002-T extends `PayrollHalf_BothEventsCarryTheClipList` to read it from the `/recalculate` body.
+- **NOTE (both lenses): the two export events' audit rows do not project `clippedAbsences`. Assigned to TASK-15004.** Auditability is an invariant, and TASK-15004 already works in the audit projections. `PayrollExportGeneratedAuditMapper` and `RetroactiveCorrectionRequestedAuditMapper` gain the member, and the catalog rows say so.
+- **NOTE (both lenses): the register fact's "fails on master" sentence is half wrong.** Flex is already bounded since TASK-15000, so only the pay-line and clip-list assertions fail at this base. TASK-15002-T rewords the docstring, and its report is corrected.
+- **NOTE (Codex): the request facts cover one segment only. Fixed in TASK-15002-T.** It adds a split-period request assertion: each absence call carries its own piece's configuration and entries.
+- **NOTE (Fable): nothing pins the clip list on an `UNTRACKED` month's export event. Assigned to TASK-15006** as one Docker fact.
+- **NOTE (Fable): the bare M-ids have no named owner. Assigned to TASK-15006,** beside the `RestPeriodNotCheckedTests.cs:294` correction. It relabels bare M-8 in `EvaluateAbsenceAllocationRouteTests` (`:35`, `:225`) and bare M-7 in `DayAllocationCaseTableTests` (`:43`, `:98`) under ruling M-ID.
+- **NOTE (Fable, unproven): the Smoke cleanup runs only on success. Fixed in TASK-15002-T:** the delete moves into a `finally`.
+- **NOTE (Fable): `EmploymentWindowPayrollTests.cs:646-648` reads the wrong way round. Fixed in TASK-15002-T** ("…is not cut at all").
+
+**TASK-15002's fix-up** is on `s150-15002-fix`, tip `e6f36987`, one commit on `059b7384`. The only file is `RetroactiveCorrectionService.cs` (+15).
+- **The change:** `RetroactiveCorrectionResult.ClippedAbsences` is set from the recalculation's result. It is nullable and omitted when null, so a clip-free `/recalculate` body is unchanged.
+- **Measured:** build 0 errors and 146 warnings; Unit 1909, Regression without Docker 185; golden check empty.
+- **Next:** TASK-15002-T fast-forwarded to it and is making its five test fix-ups. The implementation worktree is pruned.
+
+**TASK-15002-T's fix-ups** are on `s150-15002-t`, tip `40b62c21`: one commit on `e6f36987`, 4 test files, +107 / −9. It fast-forwarded to TASK-15002's fix first.
+- **The `/recalculate` body (Docker, CI-pending).** `PayrollHalf_BothEventsCarryTheClipList` reads `clippedAbsences` from the response and requires the event's rows. A new fact, `PayrollHalf_NoClip_RecalculateResponseOmitsClippedAbsences`, requires the key to be absent on a clip-free month. Their mutations are `15002-T/M-1` and `15002-T/M-2`, task-local labels as ruling M-ID asks.
+- **Split month (Unit).** `PayrollAbsenceRequestTests.SplitMonth_EachAbsenceCallCarriesItsOwnSegmentsConfigAndEntries`: March splits at a profile change, 37 h, then 32 h. Run locally, it is red when every absence call is given the first segment's configuration, and the other five facts stay green.
+- **Smaller fixes:**
+  - the red explanation is reworded, and the report's line is corrected by the Orchestrator;
+  - the Smoke row's cleanup is an `IAsyncDisposable` used as `await using`, so it also runs on a red path (no literal `finally`, which would have re-indented ~100 lines);
+  - the comment now reads "is not cut at all".
+- **Measured:** build 0 errors and 146 warnings; Unit 1910; Regression without Docker 185; the `src` diff against `e6f36987` is empty; the golden diff is empty.
+
+**Step 5a cycle 2** (verification of `059b7384..40b62c21`): Codex is running. 5α (the constraint validator, on the whole range `784d8a39..40b62c21`) is running. Fable c2 follows when an agent slot frees.
+
+**5α** on the whole range `784d8a39..40b62c21`: **PASS**.
+- Every file is in its task's set, and the pipeline change is a comment only.
+- Nothing protected is touched, the dependency direction holds, and no Rule Engine file changed.
+- The trailers are present and the golden paths unchanged.
+
+**Step 5a cycle 2** (verification of `059b7384..40b62c21`):
+- **Codex:** **APPROVED**, three NOTEs (`.claude/reviews/S150-TASK-15002-5a-codex-c2.raw.md`).
+- **Fable:** **APPROVED**, two NOTEs (`.claude/reviews/S150-TASK-15002-5a-reviewer-c2.md`). The agent's output again omitted the `reviewed-by-model` line. The artifact records the model from the `reviewer` definition, as for TASK-15001's c2.
+- **The WARNING is closed:** the `/recalculate` response names the event's rows, and a clip-free body omits the key.
+
+**Disposition of the cycle-2 NOTEs: all assigned to TASK-15006 as ruling R-5a-6.** All are in tests, and TASK-15006 already edits these classes.
+- **One parenthetical in the red explanation** (both lenses). "Omits config or entries" gives stored hours only when both are missing; with one missing, the month is refused.
+- **The split-month fact checks each call's dates fall in its segment, not the exact dates and hours** (Codex). Fable notes the single-segment fact pins completeness. The exact list is cheap, so it is added.
+- **The Smoke cleanup** deletes by employee and date, not by the seeded `event_id` (Codex, unproven; Fable shows the seed replaces any row on that key). A failing delete would also hide the first assertion (Fable, unproven). Both are tightened.
+
+**Merged** as `857a29e4` (`--no-ff` of `40b62c21` onto `784d8a39`).
+- **The merge's tree equals the tested tip's tree** (`563a2de6`). The agents' gate therefore stands for master: build 0 errors and 146 warnings, Unit 1910, Regression without Docker 185, golden diff empty. No second build was run.
+- **The Docker and Smoke facts run at CI-W0.**
+- **The audit catalog is unchanged at this merge.** The rows for `PayrollExportGenerated` and `RetroactiveCorrectionRequested` list the projected keys. The clip list is not projected until TASK-15004 (R-5a-1), and those rows change then.
