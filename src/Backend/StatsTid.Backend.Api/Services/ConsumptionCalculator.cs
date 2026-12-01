@@ -20,8 +20,9 @@ namespace StatsTid.Backend.Api.Services;
 /// <list type="bullet">
 ///   <item><description>weekend (norm == 0) ⇒ <c>fullDayHours = 0</c>;</description></item>
 ///   <item><description><c>ANNUAL_ACTIVITY</c> (academic, norm == null but a dated profile DOES
-///     cover the day) ⇒ fallback <c>7.4 × partTimeFraction</c> (the AbsenceRule convention —
-///     vacation stays bookable for academics; ADR-032 D3);</description></item>
+///     cover the day) ⇒ the engine's own academic day, <c>DayNorm.ForWeekday(37, partTimeFraction)</c>
+///     (<see cref="AcademicDayHours"/>; 7.4 × fraction at 2 decimals, half to even — vacation stays
+///     bookable for academics; ADR-032 D3);</description></item>
 ///   <item><description>no dated profile covering the day (norm == null AND profile == null) ⇒
 ///     <c>null</c> propagates — the caller's existing anchor-422 family handles it
 ///     (ADR-032 D3; do NOT relax).</description></item>
@@ -40,10 +41,20 @@ namespace StatsTid.Backend.Api.Services;
 /// </para>
 ///
 /// <para>
-/// <b>feriedage rounding (ADR-032 D1).</b>
-/// <c>feriedage = Math.Round(hours / fullDayHours, 4, MidpointRounding.AwayFromZero)</c> —
-/// 4 decimals, AwayFromZero, matching the Postgres <c>ROUND(.., 4)</c> backfill convention so the
-/// live-write value and the backfilled value agree byte-for-byte.
+/// <b>Every full-day figure is at 2 decimals, half to even</b> (S150 R-5a-7): the weekday norm is
+/// <c>DayNorm.ForWeekday</c> and the academic day <see cref="AcademicDayHours"/>, the figures the Rule
+/// Engine plans the same day with, so the Skema day bound, the full-day guard and the quota divisor read
+/// the one figure pay reads (REF:132 item 7).
+/// </para>
+///
+/// <para>
+/// <b>What is recorded, and the 4-decimal rounding (ADR-032 D1, S150 P-4).</b> A booking's recorded
+/// days are the derivation's (<see cref="QuotaUseDeriver.DeriveDay"/>: allocated ÷ planned on the day as
+/// it stands). <see cref="ToFeriedage"/> is the one 4-decimal rounding both use,
+/// <c>Math.Round(x / fullDayHours, 4, MidpointRounding.AwayFromZero)</c>, matching the Postgres
+/// <c>ROUND(.., 4)</c> backfill convention. <see cref="ComputeAsync(string, IReadOnlyList{ValueTuple{DateOnly, decimal}}, string, CancellationToken, IReadOnlySet{int})"/>'s
+/// <c>hours ÷ fullDayHours</c> is the Skema save's ADVISORY figure (the pre-lock quota check), which
+/// equals the recorded one whenever the booking fits its day.
 /// </para>
 ///
 /// <para>
@@ -58,12 +69,23 @@ public sealed class ConsumptionCalculator
     private readonly IEmploymentProfileResolver _profileResolver;
 
     /// <summary>
-    /// The ANNUAL_ACTIVITY (academic) fallback base — the legacy standard work day (7.4h). Per
-    /// ADR-032 this is NO LONGER the consumption divisor for the WEEKLY_HOURS case (that is the
-    /// real per-day norm); it survives ONLY as the academic-fallback base, scaled by the dated
-    /// part-time fraction. Single source: <see cref="EntitlementMapping.StandardDayHours"/>.
+    /// The ANNUAL_ACTIVITY (academic) day's base — the standard work day (7.4h), five of which make the
+    /// 37-hour week the Rule Engine credits an academic day from. Per ADR-032 this is NO LONGER the
+    /// consumption divisor for the WEEKLY_HOURS case (that is the real per-day norm); it survives ONLY
+    /// as the academic day's base (<see cref="AcademicDayHours"/>). Single source:
+    /// <see cref="EntitlementMapping.StandardDayHours"/>.
     /// </summary>
     private const decimal StandardDayHours = EntitlementMapping.StandardDayHours;
+
+    /// <summary>
+    /// The ANNUAL_ACTIVITY (academic) day at <paramref name="partTimeFraction"/>: the Rule Engine's own
+    /// figure, <c>DayNorm.ForWeekday(7.4 × 5, fraction)</c> (2 decimals, half to even; the engine's
+    /// 0-hour absence day, <c>AbsenceRule.DefaultHoursForZeroHourAbsence</c>). The one place the Backend
+    /// forms it, so the day bound, the full-day guard and the quota divisor plan an academic day as pay
+    /// does (S150 R-5a-7; REF:132 item 7): at fraction 0.325 it is 2.40, never 7.4 × 0.325 = 2.405.
+    /// </summary>
+    private static decimal AcademicDayHours(decimal partTimeFraction) =>
+        DayNorm.ForWeekday(StandardDayHours * DayNorm.WorkingDaysPerWeek, partTimeFraction);
 
     public ConsumptionCalculator(
         DailyNormCalculator dailyNormCalculator,
@@ -75,15 +97,16 @@ public sealed class ConsumptionCalculator
 
     /// <summary>
     /// One absence row's consumption result. <see cref="FullDayHours"/> is the resolved per-day
-    /// norm under ADR-032 D3 (0 on weekends, 7.4×fraction for ANNUAL_ACTIVITY, null when no dated
-    /// profile covers the day). <see cref="Feriedage"/> is the consumed day-equivalent, or null
-    /// when <see cref="FullDayHours"/> is null (no-profile) — the caller's anchor-422 handles it.
+    /// norm under ADR-032 D3 (0 on weekends, the academic day for ANNUAL_ACTIVITY, null when no dated
+    /// profile covers the day). <see cref="Feriedage"/> is the advisory day-equivalent, hours ÷ that
+    /// figure, or null when <see cref="FullDayHours"/> is null (no-profile) — the caller's anchor-422
+    /// handles it. A Skema save records the derivation's figure instead (<see cref="QuotaUseDeriver"/>).
     /// </summary>
     public readonly record struct Consumption(DateOnly Date, decimal? FullDayHours, decimal? Feriedage);
 
     /// <summary>
     /// Resolves <c>fullDayHours</c> for a single day per ADR-032 D3 (weekend 0 / ANNUAL_ACTIVITY
-    /// 7.4×fraction / no-profile null), reusing <see cref="DailyNormCalculator"/> for the weekday
+    /// the academic day / no-profile null), reusing <see cref="DailyNormCalculator"/> for the weekday
     /// norm. <paramref name="fallbackOrgId"/> mirrors the norm calculator's fallback org.
     /// </summary>
     public async Task<decimal?> FullDayHoursAsync(
@@ -106,8 +129,8 @@ public sealed class ConsumptionCalculator
         if (profile is null)
             return null; // no profile covering the day — propagate (anchor-422 family).
 
-        // ANNUAL_ACTIVITY academic fallback: 7.4 × dated part-time fraction (AbsenceRule convention).
-        return StandardDayHours * profile.PartTimeFraction;
+        // ANNUAL_ACTIVITY: the engine's academic day at the dated part-time fraction (R-5a-7).
+        return AcademicDayHours(profile.PartTimeFraction);
     }
 
     /// <summary>
@@ -123,7 +146,7 @@ public sealed class ConsumptionCalculator
     /// the weekday norm is delegated to <see cref="DailyNormCalculator.ComputeNormForProfileAsync"/>
     /// (weekend ⇒ 0, ANNUAL_ACTIVITY ⇒ null, else <c>WeeklyNorm × fraction / 5</c>). A null norm here
     /// means ANNUAL_ACTIVITY (the caller already HOLDS the covering profile, so the "no dated profile"
-    /// branch of the resolver path is N/A) ⇒ academic fallback <c>7.4 × fraction</c>.
+    /// branch of the resolver path is N/A) ⇒ the academic day, <see cref="AcademicDayHours"/>.
     /// </para>
     /// </summary>
     public async Task<decimal?> FullDayHoursForProfileAsync(
@@ -139,8 +162,8 @@ public sealed class ConsumptionCalculator
             return norm;
 
         // norm == null: ANNUAL_ACTIVITY (academic) — the caller HOLDS the profile, so this is never
-        // the no-profile case here. Apply the AbsenceRule academic fallback: 7.4 × dated fraction.
-        return StandardDayHours * profile.PartTimeFraction;
+        // the no-profile case here. The engine's academic day at the dated fraction (R-5a-7).
+        return AcademicDayHours(profile.PartTimeFraction);
     }
 
     /// <summary>
@@ -158,12 +181,12 @@ public sealed class ConsumptionCalculator
         CancellationToken ct = default)
     {
         var norm = await _dailyNormCalculator.ComputeNormForProfileAsync(conn, tx, profile, date, fallbackOrgId, ct);
-        return norm ?? StandardDayHours * profile.PartTimeFraction; // null norm: ANNUAL_ACTIVITY, as above.
+        return norm ?? AcademicDayHours(profile.PartTimeFraction); // null norm: ANNUAL_ACTIVITY, as above.
     }
 
     /// <summary>
     /// S150 R19 — <see cref="FullDayHoursAsync(string, DateOnly, string, CancellationToken)"/> on the caller's
-    /// transaction: the same ADR-032 D3 answers (weekend 0, ANNUAL_ACTIVITY 7.4 × fraction, no dated profile
+    /// transaction: the same ADR-032 D3 answers (weekend 0, ANNUAL_ACTIVITY the academic day, no dated profile
     /// null). The dated profile is read through the resolver, which sees the committed state after the caller's
     /// lock (obligation 6), and handed to the transactional entry, which makes no pooled read.
     /// </summary>
@@ -213,18 +236,19 @@ public sealed class ConsumptionCalculator
     /// </para>
     ///
     /// <para>
-    /// <b>S73 / TASK-7301 Step-7a B1 — the full-day-only consumption-consistency contract.</b>
-    /// For a FULL-DAY-ONLY entitlement row (CARE_DAY / SENIOR_DAY under SPRINT-73 R2), the save
-    /// guard requires the booked <c>hours</c> to equal the 2-decimal-rounded basis
-    /// (<c>RoundBasis(fullDayHours)</c>). To make such a booking record EXACTLY 1.0 feriedage
-    /// (not <c>2.48 / 2.479 = 1.0004</c> for a non-clean fraction), the consumption divisor for
-    /// those rows must be the SAME rounded basis the guard required — so the indices in
-    /// <paramref name="fullDayOnlyRowIndices"/> divide by <see cref="RoundBasisTwoDp"/> instead of
-    /// the raw norm, yielding <c>roundedBasis / roundedBasis = 1.0</c> by construction.
-    /// <see cref="Consumption.FullDayHours"/> still carries the RAW norm (the guard derives
-    /// <c>requiredHours</c> from it via the same rounding); only the divisor for full-day rows
-    /// changes. Partial / non-full-day rows are byte-identical to the unparameterised path
-    /// (raw-norm division, ADR-032 D1).
+    /// <b>What the figures are for.</b> <see cref="Consumption.FullDayHours"/> is the day's basis, which
+    /// the Skema save's guards read (the all-types cap, the full-day guard, the day bound) both before
+    /// and inside its lock. <see cref="Consumption.Feriedage"/> is <c>hours ÷ basis</c>, the advisory
+    /// figure of the pre-lock quota check only; the save records the derivation's figure
+    /// (<see cref="QuotaUseDeriver.DeriveDay"/>), which equals it whenever the booking fits its day.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>The full-day-only rows</b> (<paramref name="fullDayOnlyRowIndices"/>; S73 / TASK-7301 Step-7a B1)
+    /// divide by <see cref="RoundBasisTwoDp"/>(basis), the figure the full-day guard requires the booked
+    /// hours to equal, so an exact full day reads 1.0. Every basis is now at 2 decimals half to even
+    /// (<c>DayNorm</c>, <see cref="AcademicDayHours"/>; S150 R-5a-7), so that divisor equals the basis and
+    /// the indices change no figure; the parameter stays for its callers.
     /// </para>
     /// </summary>
     public Task<IReadOnlyList<Consumption>> ComputeAsync(
@@ -269,8 +293,8 @@ public sealed class ConsumptionCalculator
                 fullDayCache[date] = fullDay;
             }
 
-            // FULL-DAY-ONLY rows divide by the rounded basis so an exact full day → 1.0 (B1);
-            // every other row keeps the raw-norm ADR-032 D1 divisor (byte-identical).
+            // FULL-DAY-ONLY rows divide by the rounded basis the full-day guard requires (B1); with
+            // every basis at 2 decimals that is the basis itself, the divisor of every other row.
             var divisor = fullDayOnlyRowIndices is not null && fullDayOnlyRowIndices.Contains(i)
                 ? RoundBasisTwoDp(fullDay)
                 : fullDay;
@@ -282,15 +306,19 @@ public sealed class ConsumptionCalculator
     }
 
     /// <summary>
-    /// The 2-decimal AwayFromZero projection of the per-day norm — the SAME rounding the
-    /// SkemaEndpoints full-day-only guard applies (<c>RoundBasis</c>) and the month GET serves as
-    /// <c>consumptionBasis</c>. Centralised here so the full-day consumption divisor and the
-    /// guard's <c>requiredHours</c> route through ONE rounding convention (SPRINT-73 R2/R3).
-    /// Null / non-positive passes through (the caller's anchor / weekend guards own those).
+    /// The 2-decimal projection of the per-day basis, half to even (<c>DayNorm</c>'s convention, so the
+    /// Rule Engine and every Backend reader round a day alike; S150 R-5a-7, REF:132 item 7). The ONE
+    /// rounding site behind the Skema full-day guard's <c>requiredHours</c> and day bound
+    /// (<c>RoundBasis</c>), the month GET's served <c>consumptionBasis</c>, the full-day consumption
+    /// divisor and the quota derivation's planned hours (<see cref="QuotaUseDeriver.DeriveDay"/>). Every
+    /// basis the calculator forms is already at 2 decimals half to even (<c>DayNorm.ForWeekday</c>,
+    /// <see cref="AcademicDayHours"/>), so it returns that figure unchanged; it stays the single site a
+    /// caller rounds through. Null / non-positive passes through (the caller's anchor / weekend guards
+    /// own those).
     /// </summary>
     public static decimal? RoundBasisTwoDp(decimal? fullDayHours)
         => fullDayHours is { } fdh && fdh > 0m
-            ? Math.Round(fdh, 2, MidpointRounding.AwayFromZero)
+            ? Math.Round(fdh, 2, MidpointRounding.ToEven)
             : fullDayHours;
 
     /// <summary>

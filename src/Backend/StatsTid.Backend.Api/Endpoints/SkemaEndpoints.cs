@@ -129,47 +129,55 @@ public static class SkemaEndpoints
     /// <summary>
     /// S73 / TASK-7301 — the ONE 2-decimal projection of the ADR-032 consumption basis
     /// (<see cref="StatsTid.Backend.Api.Services.ConsumptionCalculator"/> <c>fullDayHours</c>),
-    /// shared by BOTH the full-day-only guard's <c>requiredHours</c> (pre-tx + in-lock sites)
-    /// and the month GET's served <c>consumptionBasis</c> array — the SPRINT-73 R3
-    /// served==guard IDENTITY holds by construction because both surfaces route the same
-    /// calculator value through this single rounding site. 2-dec AwayFromZero matches the
-    /// ADR-032 D1 rounding convention (<c>ConsumptionCalculator.ToFeriedage</c>); the weekday
-    /// norm path is already 2-dec (DailyNormCalculator), so rounding only materially touches
-    /// the academic 7.4 × fraction fallback. Null (no dated profile) passes through — the
-    /// guard skips it (the anchor-422 family owns it) and the GET serves null per R3.
+    /// shared by the full-day-only guard's <c>requiredHours</c>, the all-types cap and the paid-absence
+    /// day bound (pre-tx + in-lock sites) and the month GET's served <c>consumptionBasis</c> array — the
+    /// SPRINT-73 R3 served==guard IDENTITY holds by construction because every surface routes the same
+    /// calculator value through this single rounding site. Half to even, <c>DayNorm</c>'s convention
+    /// (<c>ConsumptionCalculator.RoundBasisTwoDp</c>; S150 R-5a-7), and every basis the calculator forms
+    /// is already at 2 decimals that way (the weekday norm and the academic day are both
+    /// <c>DayNorm.ForWeekday</c>), so the guards, the quota divisor and the Rule Engine's pay read one
+    /// figure per day (REF:132 item 7). Null (no dated profile) passes through — the guard skips it (the
+    /// anchor-422 family owns it) and the GET serves null per R3.
     /// </summary>
     private static decimal? RoundBasis(decimal? fullDayHours)
-        // S73 Step-7a B1 — ONE rounding convention shared with the consumption divisor: delegate
-        // to the calculator's RoundBasisTwoDp so the guard's requiredHours, the served
-        // consumptionBasis, and the full-day-only consumption divisor are mutually consistent.
-        // (Null / non-positive pass through; positive ⇒ 2-dec AwayFromZero, ADR-032 D1.)
+        // ONE rounding convention shared with the consumption divisor and the quota derivation: delegate
+        // to the calculator's RoundBasisTwoDp, so the guard's requiredHours, the served consumptionBasis,
+        // the day bound's planned hours and the divisor are mutually consistent.
+        // (Null / non-positive pass through; positive ⇒ 2 decimals, half to even.)
         => StatsTid.Backend.Api.Services.ConsumptionCalculator.RoundBasisTwoDp(fullDayHours);
 
     /// <summary>
-    /// S150 N-1 (a) (r3.1 REF:150) — the part of a save's change to <paramref name="entitlementType"/> that the
-    /// quota gate judges: Σ over the posted rows of that type that the save CREATES (no current Skema row of the
-    /// cell in <paramref name="currentCells"/>) or RAISES (more hours than that row), of their days
-    /// (<paramref name="postedDays"/>, index for index with <paramref name="posted"/>) less the replaced row's
-    /// stored days. A cell re-posted at or below its hours, a clear and a re-derived rise are never judged: they
-    /// are not bookings. The ONE predicate of the advisory pre-check and the in-lock balance pass (PAT-015), so the
-    /// two cannot disagree on what is gated.
+    /// S150 R-5a-8 (N-1 (a)) — what the quota gate judges for <paramref name="entitlementType"/> in this save:
+    /// every posted row of the type (its days, <paramref name="postedDays"/>, index for index with
+    /// <paramref name="posted"/>, against the current Skema row of its cell in <paramref name="currentCells"/>,
+    /// if any) and every cleared row of the type that has a current row (<paramref name="clearedCells"/>), handed
+    /// to <see cref="StatsTid.Backend.Api.Services.QuotaUseDeriver.JudgeChange"/>. A row the save does not post
+    /// or clear is not passed: its re-derived change is applied ungated. The ONE builder of the advisory pre-check
+    /// and the in-lock balance pass (PAT-015), so the two judge the same change.
     /// </summary>
-    private static decimal GatedChange(
+    private static StatsTid.Backend.Api.Services.QuotaJudgement JudgeSave(
         IReadOnlyList<SkemaAbsence> posted, Func<int, decimal> postedDays,
-        IReadOnlyCollection<AbsenceProjectionRow> currentCells, string entitlementType)
+        IReadOnlyCollection<AbsenceProjectionRow> currentCells,
+        IReadOnlySet<(DateOnly Date, string AbsenceType)> clearedCells, string entitlementType)
     {
-        var gated = 0m;
+        var rows = new List<StatsTid.Backend.Api.Services.SavedQuotaRow>();
         for (var i = 0; i < posted.Count; i++)
         {
             if (!string.Equals(GetEntitlementType(posted[i].AbsenceType), entitlementType, StringComparison.Ordinal))
                 continue;
             var current = currentCells.FirstOrDefault(r =>
                 r.Date == posted[i].Date && string.Equals(r.AbsenceType, posted[i].AbsenceType, StringComparison.Ordinal));
-            if (current is not null && posted[i].Hours <= current.Hours)
-                continue; // re-posted at or below its hours: not a booking.
-            gated += postedDays(i) - (current?.Feriedage ?? 0m);
+            rows.Add(new StatsTid.Backend.Api.Services.SavedQuotaRow(
+                posted[i].Hours, postedDays(i), current?.Hours, current?.Feriedage ?? 0m));
         }
-        return gated;
+        foreach (var cleared in currentCells)
+        {
+            if (clearedCells.Contains((cleared.Date, cleared.AbsenceType))
+                && string.Equals(GetEntitlementType(cleared.AbsenceType), entitlementType, StringComparison.Ordinal))
+                rows.Add(new StatsTid.Backend.Api.Services.SavedQuotaRow(
+                    PostedHours: null, PostedDays: 0m, cleared.Hours, cleared.Feriedage ?? 0m));
+        }
+        return StatsTid.Backend.Api.Services.QuotaUseDeriver.JudgeChange(rows);
     }
 
     /// <summary>
@@ -179,6 +187,16 @@ public static class SkemaEndpoints
     /// in-lock settled-year gate.
     /// </summary>
     private static decimal WouldBeUsed(decimal used, decimal pendingUsedDelta) => used + pendingUsedDelta;
+
+    /// <summary>
+    /// S150 R-5a-23 — the <c>remaining</c> every quota refusal states, advisory and in-lock, open and settled
+    /// year alike: the figure the gate judged against, the cap with carryover (<paramref name="capWithCarryover"/>)
+    /// less the would-be use before the save (<see cref="WouldBeUsed"/>; <c>used</c> in an open year), at
+    /// 2 decimals and never below 0. With <c>requested</c> = J (<see cref="JudgeSave"/>), the refusal states
+    /// exactly what was judged: J does not fit in what remains.
+    /// </summary>
+    private static decimal RefusalRemaining(decimal capWithCarryover, decimal wouldBeBefore) =>
+        Math.Round(Math.Max(0m, capWithCarryover - wouldBeBefore), 2);
 
     // S128 / TASK-12803 — the S127/TASK-12704 IsPeriodLockedForSave / PeriodLockedForSaveConflict
     // pair moved VERBATIM to the shared StatsTid.Backend.Api.ApprovalPeriodSaveLock (the
@@ -540,7 +558,7 @@ public static class SkemaEndpoints
             // ── S73 / TASK-7301 — the R3 per-day dated consumptionBasis array ──
             // One entry per day of the viewed month: { date, hours|null } where hours is the
             // ADR-032 consumption basis from THE SAME ConsumptionCalculator path the full-day
-            // save guard demands (weekday norm / weekend 0 / academic 7.4 × fraction fallback /
+            // save guard demands (weekday norm / weekend 0 / the academic day, DayNorm.ForWeekday(37, fraction) /
             // null where no dated profile covers the day), rounded through the SHARED
             // RoundBasis site — the served value IS the guard's requiredHours (the R3
             // served==guard identity). The FE snap reads consumptionBasis[date]; it never does
@@ -747,10 +765,12 @@ public static class SkemaEndpoints
             // S81 / TASK-8102 (R1) — year-start-aligned dated entitlement-config resolution for the
             // pre-transaction quota validation (the GRACEFUL family; mirrors the year-overview path).
             DatedEntitlementConfigResolverFactory datedConfigResolverFactory,
-            // S66 / TASK-6603 — ADR-032 consumption (feriedage) calculator. Used in TWO places:
-            // (1) the D3 per-day norm cap + the provisional pre-lock requestedDays (advisory),
-            // (2) the AUTHORITATIVE in-lock re-derivation that stamps AbsenceRegistered.Feriedage
-            // and drives the guard delta. Composes DailyNormCalculator (shared norm seam).
+            // ADR-032 consumption calculator, the per-day basis (composes DailyNormCalculator, the shared
+            // norm seam). Before the lock: the D3 per-day norm cap, the full-day guard and the advisory
+            // quota figures. Inside the lock, on this save's (conn, tx) (S150 R19): the basis the guards,
+            // the day bound and the child's-sick check read, and the planned hours of step 2c's derivation
+            // (QuotaUseDeriver.DeriveDay), whose figure is what AbsenceRegistered.Feriedage records and
+            // the balance change sums.
             StatsTid.Backend.Api.Services.ConsumptionCalculator consumptionCalculator,
             // S150 P-4 — the touched days' quota use re-derived, and the open / settled-year apply steps
             // (QuotaUseDeriver); a settled year's withheld use is reported on HR's worklist.
@@ -1234,8 +1254,8 @@ public static class SkemaEndpoints
                 // employee's day caps at 3.7h; a full-time 5-day employee still caps at 7.4h
                 // (byte-identical). fullDayHours resolution (ADR-032 D3):
                 //   • weekday WEEKLY_HOURS norm > 0 ⇒ that norm is the cap;
-                //   • ANNUAL_ACTIVITY (academic) ⇒ 7.4 × fraction (calculator fallback) — vacation
-                //     stays bookable;
+                //   • ANNUAL_ACTIVITY (academic) ⇒ the engine's academic day, DayNorm.ForWeekday(37,
+                //     fraction) (the calculator's fallback) — vacation stays bookable;
                 //   • weekend (norm == 0) ⇒ entitlement-consuming rows are rejected (you cannot
                 //     consume a feriedag on a non-working day); NON-entitlement rows are capped here
                 //     at the legacy flat 7.4 only (a sick/leave hour on a Saturday is not gated by an
@@ -1273,12 +1293,10 @@ public static class SkemaEndpoints
                         {
                             // Working day: total hours (all types) capped at the day's real norm.
                             // S73 / TASK-7301 (H1) — cap against the SAME RoundBasis-rounded basis
-                            // (ADR-032 D1 AwayFromZero 2-dec) the full-day rule + served
-                            // consumptionBasis use. The raw norm (e.g. academic 7.4 × 0.335 =
-                            // 2.4790) under-rounds the bookable full day (RoundBasis ⇒ 2.48),
-                            // making the exact full omsorgsdag unbookable. The cap was the
-                            // D1-inconsistent side; reuse the existing RoundBasis helper (one
-                            // rounding site, no second convention).
+                            // the full-day rule + served consumptionBasis use (one rounding site, no
+                            // second convention), so the exact full omsorgsdag is bookable. Every
+                            // basis is already at 2 decimals half to even (the academic day included,
+                            // S150 R-5a-7), so the projection keeps it unchanged.
                             var cappedHours = RoundBasis(fullDayHours)!.Value;
                             var totalHours = dayGroup.Sum(a => a.Hours);
                             if (totalHours > cappedHours)
@@ -1327,7 +1345,7 @@ public static class SkemaEndpoints
                 // anchor precedent — NOT the quota read's year-start anchor), the row's hours
                 // must equal the day's ADR-032 consumption basis EXACTLY (2-dec via the shared
                 // RoundBasis site; the SAME ConsumptionCalculator path as the D3 cap above,
-                // academic 7.4 × fraction fallback included). Otherwise: typed 422
+                // the academic day included). Otherwise: typed 422
                 // `absence_full_day_only` carrying requiredHours (== the month GET's served
                 // consumptionBasis value for the day — the R3 identity).
                 //
@@ -1553,11 +1571,13 @@ public static class SkemaEndpoints
             //             or clears.
             // "Stored" is absences_projection.feriedage, i.e. after any ADR-032 D4 revaluation: exactly
             // what entitlement_balances.used holds for those rows. An unchanged re-save therefore
-            // moves nothing, a reduction gives days back, and a clear gives back exactly what the row
-            // holds, never a recomputation (addendum A1 D-6). Read twice, like the valuation, and
+            // moves `used` only by its row's re-derived days (step 2c, S150 P-4), a reduction gives days
+            // back, and a clear gives back exactly what the row holds, never a recomputation (addendum
+            // A1 D-6). The same rows give the quota gate its judged change J (JudgeSave, S150 R-5a-8).
+            // Read twice, like the valuation, and
             // both times on the caller's transaction: first in phase 2 of the pre-check, on its short
             // read-only REPEATABLE READ snapshot, which the pre-check's balance reads share, so the
-            // advisory subtraction is over one real state; then the AUTHORITATIVE re-read under the
+            // advisory J is over one real state; then the AUTHORITATIVE re-read under the
             // consumption lock, before the first write, which drives the clears and the balance write.
             // A null stored feriedage counts 0, mirroring the `?? 0m` with which the replaced save
             // added it to `used`. Additive (TIME_POST) rows are never replaced or cleared, so the
@@ -1919,7 +1939,8 @@ public static class SkemaEndpoints
                 // ── Phase 2: one short read-only snapshot ─────────────────────────────────────────────
                 // S145 / TASK-14507 (R23; Step-5a cycles 1-2). The advisory read of what this save
                 // replaces and EVERY balance read of the pre-check share this one REPEATABLE READ
-                // snapshot, so `balance.Used − Σ replaced` is a subtraction over one real state of the
+                // snapshot, so the would-be use and the judged change J (whose replaced and cleared rows'
+                // days come from this read) are figures of one real state of the
                 // database. Read on separate connections, a concurrent save of the same cell landing
                 // between the two reads would pair numbers that were never true at once, and since S145
                 // that can make the pre-check STRICTER than the truth (a stale refusal), not only more
@@ -1930,7 +1951,6 @@ public static class SkemaEndpoints
                 // never with a save. Only these reads run inside it, and it is
                 // disposed at the end of this scope: no config read, no profile read and no HTTP call
                 // happens while it is open. Skipped when no type was planned (nothing to read).
-                var provisionalReplacedByEntitlementType = new Dictionary<string, decimal>(StringComparer.Ordinal);
                 IReadOnlyList<AbsenceProjectionRow> provisionalCurrentCells = Array.Empty<AbsenceProjectionRow>();
                 var preCheckBalances = new Dictionary<(string EntitlementType, int EntitlementYear), EntitlementBalance?>();
                 if (preCheckPlans.Any(p => !p.HasNoLiveConfig))
@@ -1943,7 +1963,6 @@ public static class SkemaEndpoints
                         await readOnlyCmd.ExecuteNonQueryAsync(ct);
 
                     provisionalCurrentCells = await ReadCurrentAbsenceCellsAsync(preCheckConn, preCheckTx);
-                    provisionalReplacedByEntitlementType = ReplacedFeriedageByType(provisionalCurrentCells);
                     foreach (var plan in preCheckPlans)
                     {
                         if (plan.HasNoLiveConfig)
@@ -1966,58 +1985,46 @@ public static class SkemaEndpoints
                     var requestedDays = plan.RequestedDays;
                     var config = plan.Config!;
 
-                    // S145 / TASK-14507 (R23, W1 ruling) — the signed change this save makes to the
-                    // type's quota: new feriedage minus the stored feriedage of the replaced and cleared
-                    // cells. A type the save only clears, or whose net change is ≤ 0, skips the rule
-                    // below: a clear is never refused for quota. A mixed request whose net is an
-                    // increase is checked like any increase, and a refusal refuses the whole save, the
-                    // clear with it (addendum A1 D-6, cycle-2 ruling R4).
-                    var replacedDays = provisionalReplacedByEntitlementType.GetValueOrDefault(entitlementType);
-                    var signedDelta = requestedDays - replacedDays;
-
                     var balance = preCheckBalances[(entitlementType, plan.EntitlementYear)];
                     var carryoverIn = balance?.CarryoverIn ?? 0m;
                     // carryover-INCLUSIVE business cap for MONTHLY_ACCRUAL types (see phase 1); IMMEDIATE
                     // types carry no BookableLimit override.
                     decimal? bookableLimit = plan.IsMonthlyAccrual ? plan.AccruableCap + carryoverIn : null;
 
-                    // ── S145 / TASK-14507 (R23 as amended by W1; cycle-5 ruling) — the quota pre-check
-                    // runs ONLY for a type whose signed delta is > 0 ─────────────────────────────────
-                    // Why: an unchanged re-save (delta 0) or a reduction (delta < 0) cannot overdraw the
-                    // quota, and must never be refused: not at an exhausted quota, and not when an
-                    // ADR-032 D4 revaluation left `used` above the cap. Asking the rule anyway would
-                    // refuse it, because the rule rejects whenever remainingAfter < 0, which is already
-                    // true with `used` above the cap and nothing requested. Nothing else is lost by the
-                    // skip: this call carries no age gate or per-episode limit (perEpisodeLimit is null;
-                    // the SENIOR_DAY age gate is its own call above). The other validation of the
-                    // pre-check (the dated config, the profile-missing 422) and the AUTHORITATIVE in-lock
-                    // check still run for every type.
-                    //
-                    // For delta > 0 the mirror: `used` excludes the replaced cells
-                    // (balance.Used − Σ replaced) and requestedDays is the full Σ new, so the rule sees
-                    // exactly "does the CHANGE fit" (identical to used = balance.Used with
-                    // requestedDays = delta).
-                    //
-                    // S150 N-1 (a) — and only when the save CREATES or RAISES a row of the type
-                    // (GatedChange, the in-lock balance pass's own predicate): a cell re-posted at or below
-                    // its hours is not a booking, whatever its use does. S150 C3-R2 (owner Q3 = A) — the
-                    // `used` the rule judges is the would-be use, frozen `used` + the pending figure
-                    // (WouldBeUsed; the pending figure is 0 outside a settled holiday year).
-                    var gatedDelta = GatedChange(
+                    // ── S150 R-5a-8 (N-1 (a)) — the quota pre-check judges J, the in-lock gate's own figure ──
+                    // JudgeSave over the save's posted and cleared rows of the type, on the provisional days
+                    // (hours ÷ the day's basis; the recorded figure whenever a booking fits its day) and the
+                    // snapshot's current cells. The rule is asked ONLY when the save creates or raises a row
+                    // (Gated > 0) and J > 0: an unchanged re-save, a reduction or a clear is never refused,
+                    // not at an exhausted quota, and not when a revaluation left `used` above the cap (the
+                    // rule rejects whenever remainingAfter < 0, already true with `used` above the cap and
+                    // nothing requested). J counts the created or raised rows and every give-back (a cleared
+                    // row, a lowered row's fall), so a mixed save whose J is ≤ 0 passes; it excludes a row
+                    // re-posted at the same hours whatever its days do, so the same edit is judged alike
+                    // whether or not the client re-sends that cell. Nothing else is lost by the skip: this
+                    // call carries no age gate or per-episode limit (perEpisodeLimit is null; the SENIOR_DAY
+                    // age gate is its own call above). The other validation of the pre-check (the dated
+                    // config, the profile-missing 422) and the AUTHORITATIVE in-lock check still run for
+                    // every type. The rule sees `used` = the would-be use before the save, frozen `used` +
+                    // the pending figure (WouldBeUsed; 0 pending outside a settled holiday year, C3-R2), and
+                    // requestedDays = J, so it judges exactly what the in-lock gate judges.
+                    var judgement = JudgeSave(
                         request.Absences ?? Array.Empty<SkemaAbsence>(),
-                        i => provisional[i].Feriedage ?? 0m, provisionalCurrentCells, entitlementType);
-                    if (signedDelta > 0m && gatedDelta > 0m)
+                        i => provisional[i].Feriedage ?? 0m, provisionalCurrentCells, clearedAbsenceCells, entitlementType);
+                    if (judgement.Fires)
                     {
+                        var wouldBeBefore = WouldBeUsed(balance?.Used ?? 0m, balance?.PendingUsedDelta ?? 0m);
+
                         // Call Rule Engine via HTTP (PAT-005 compliance). Accrual inputs are carried so
                         // the rule applies the per-type cap; the warning-threshold + per-episode branches
                         // stay on the ANNUAL quota (no spurious early-ferieår warnings).
                         var validationRequest = new
                         {
                             annualQuota = config.AnnualQuota,
-                            used = WouldBeUsed(balance?.Used ?? 0m, balance?.PendingUsedDelta ?? 0m) - replacedDays,
+                            used = wouldBeBefore,
                             planned = balance?.Planned ?? 0m,
                             carryoverIn,
-                            requestedDays,
+                            requestedDays = judgement.Judged,
                             partTimeFraction = plan.PartTimeFraction,
                             proRateByPartTime = config.ProRateByPartTime,
                             isPerEpisode = config.IsPerEpisode,
@@ -2041,12 +2048,15 @@ public static class SkemaEndpoints
 
                         if (!validationResult.Allowed)
                         {
+                            // S150 R-5a-23 — the figures the gate judged: J, and the cap with carryover less
+                            // the would-be use before the save (never below 0). The rule's own limit is that
+                            // cap (BookableLimit, or effectiveQuota + carryover); `planned` has no writer.
                             return Results.Json(new
                             {
                                 error = "Entitlement quota exceeded",
                                 absenceType = entitlementType,
-                                remaining = Math.Round(validationResult.RemainingAfter + requestedDays, 2),
-                                requested = Math.Round(requestedDays, 2),
+                                remaining = RefusalRemaining(plan.GuardCap + carryoverIn, wouldBeBefore),
+                                requested = Math.Round(judgement.Judged, 2),
                                 message = validationResult.Message
                             }, statusCode: 422);
                         }
@@ -3264,7 +3274,8 @@ public static class SkemaEndpoints
                     // EntitlementBalanceRevalued is emitted for the group (UsedDelta 0, the withheld use, the
                     // pending figure after; its replacements are the re-derived rows of the year) and NO
                     // EntitlementBalanceAdjusted, and the year is reported on HR's worklist (SKEMA_SAVE). A
-                    // created or raised booking there is judged against the would-be use, `used` + pending
+                    // save there that creates or raises a booking is judged as in an open year (J, R-5a-8)
+                    // against the would-be use before the save, `used` + the pending figure the last write set
                     // (WouldBeUsed), and refused with the ordinary quota error.
                     var rederivedGroups = rederivedRows.Count == 0
                         ? (IReadOnlyList<StatsTid.Backend.Api.Services.QuotaUseGroup>)Array.Empty<StatsTid.Backend.Api.Services.QuotaUseGroup>()
@@ -3337,13 +3348,16 @@ public static class SkemaEndpoints
                             guardCap = data.GuardCap ?? existingBalance.TotalQuota;
                         }
 
-                        // S150 N-1 (a) — the gate judges only a row the save CREATES or RAISES (GatedChange,
-                        // the advisory pre-check's own predicate): a cell re-posted at or below its hours is
-                        // not a booking, whatever its use does, and is never refused. The gate then judges
-                        // the request's whole signed change, as before (a give-back in the same save counts).
-                        var gatedDelta = GatedChange(
-                            postedForWrite, i => derivedPostedUse[i] ?? 0m, currentAbsenceCells, entitlementType);
-                        var gated = deltaDays > 0m && gatedDelta > 0m;
+                        // S150 R-5a-8 (N-1 (a)) — the gate judges J (JudgeSave, the advisory pre-check's own
+                        // builder, on the in-lock derived days and step 1's current cells): the rows the save
+                        // creates or raises, plus its give-backs (a cleared row, a lowered row's fall). It
+                        // fires only when a row is created or raised (Gated > 0) and J > 0, and refuses when
+                        // the would-be use before the save + J exceeds the cap + carryover. A row re-posted at
+                        // the same hours, and a row the save does not post (the re-derived rows), are not
+                        // judged whatever their days do; `used` still moves by the full signed change.
+                        var judgement = JudgeSave(
+                            postedForWrite, i => derivedPostedUse[i] ?? 0m, currentAbsenceCells,
+                            clearedAbsenceCells, entitlementType);
 
                         if (await quotaUseDeriver.IsSettledAsync(conn, tx, employeeId, entitlementType, data.EntitlementYear, ct))
                         {
@@ -3362,27 +3376,28 @@ public static class SkemaEndpoints
                                     .Select(r => r.Date))
                                 .Concat(sameYear?.Rows.Select(r => r.Row.Date) ?? Enumerable.Empty<DateOnly>())
                                 .ToList();
-                            var (settledRevalued, frozenUsed, pendingAfter) = await quotaUseDeriver.ApplySettledYearAsync(
+                            var (settledRevalued, frozenUsed, pendingBefore, _) = await quotaUseDeriver.ApplySettledYearAsync(
                                 conn, tx, employeeId, entitlementType, data.EntitlementYear,
                                 sameYear?.ChangedReplacements ?? Array.Empty<AbsenceFeriedageReplacement>(),
                                 seedQuota, data.ResetMonth, seedAbsenceTypes,
                                 WorklistTriggerKinds.SkemaSave, FirstEventOn(groupDates), actor, balanceAuditCtx, ct);
 
-                            if (gated)
+                            if (judgement.Fires)
                             {
-                                // The would-be use before this request's own rows: `used` + pending after,
-                                // less the re-derived rows' change (a re-derived rise is never judged, N-1 (a))
-                                // and less this request's change; the booking fits when adding it back stays
-                                // within the cap (carryover added once, as the open year's guard does).
-                                var wouldBeAfterRequest = WouldBeUsed(frozenUsed, pendingAfter) - (sameYear?.UsedDelta ?? 0m);
+                                // The would-be use before the save, frozen `used` + the pending figure as the
+                                // last write set it (C3-R2; 0 and 0 for a balance row this save created), + J
+                                // against the cap with carryover (added once, as the open year's guard does).
+                                // Refused with the ordinary quota error; the rollback undoes the rewrite above.
+                                var wouldBeBefore = WouldBeUsed(frozenUsed, pendingBefore);
                                 var settledBalance = await entitlementBalanceRepo.GetByEmployeeAndTypeAsync(
                                     conn, tx, employeeId, entitlementType, data.EntitlementYear, ct);
-                                if (wouldBeAfterRequest > guardCap + (settledBalance?.CarryoverIn ?? 0m))
+                                var capWithCarryover = guardCap + (settledBalance?.CarryoverIn ?? 0m);
+                                if (wouldBeBefore + judgement.Judged > capWithCarryover)
                                     throw new SkemaQuotaBreachException(
                                         entitlementType,
-                                        requestedDays: deltaDays,
-                                        currentUsed: wouldBeAfterRequest - deltaDays,
-                                        effectiveQuota: guardCap);
+                                        requestedDays: judgement.Judged,
+                                        currentUsed: wouldBeBefore,
+                                        effectiveQuota: capWithCarryover);
                             }
 
                             settledReports.Add((entitlementType, data.EntitlementYear, settledRevalued.EventId, groupDates.Min()));
@@ -3391,22 +3406,25 @@ public static class SkemaEndpoints
 
                         bool success;
                         decimal newUsed;
-                        if (gated)
+                        if (judgement.Fires)
                         {
-                            // An INCREASE (or a first booking) that creates or raises a row is held to the
-                            // cap exactly as before.
+                            // A save that creates or raises a row, with J > 0: judged in ONE guarded
+                            // statement under the lock while `used` moves by the full signed change Δ.
+                            // The statement guards `used + Δ <= cap + carryover`; given the cap
+                            // guardCap + (Δ − J), that reads `used + J <= guardCap + carryover` (S150
+                            // R-5a-8). A missing row's seed (Σ − Δ) is judged the same way.
                             // S60 / TASK-6005 — split guard: GuardCap (carryover-EXCLUDED per-type
                             // bookable cap; the WHERE-clause re-adds carryover once) + SeedQuota
                             // (= annual entitlement, seeds total_quota on a first-INSERT only).
                             (success, newUsed) = await entitlementBalanceRepo.CheckAndAdjustAsync(
                                 conn, tx, employeeId, entitlementType, data.EntitlementYear,
-                                deltaDays, guardCap, seedQuota,
+                                deltaDays, guardCap + (deltaDays - judgement.Judged), seedQuota,
                                 seedResetMonth: data.ResetMonth, seedAbsenceTypes: seedAbsenceTypes, ct);
                         }
                         else
                         {
-                            // Zero or a REDUCTION, a give-back included, or a rise no created or raised row
-                            // carries (a re-post whose day changed, N-1 (a)): ungated, in this transaction.
+                            // Nothing created or raised, or J ≤ 0 (a reduction, a give-back, a re-post whose
+                            // day changed, N-1 (a)): ungated, in this transaction.
                             // A reduction gives days back and is never refused, not even when an
                             // ADR-032 D4 revaluation already left `used` above the cap (the guard would
                             // refuse `used + delta <= cap` there although the save lowers `used`).
@@ -3425,15 +3443,17 @@ public static class SkemaEndpoints
                             // here is the current used balance (the (conn, tx) overload routes the
                             // failure-path read through the same snapshot — see EntitlementBalanceRepository
                             // CheckAndAdjustInternalAsync). Caught at the outer try/catch below
-                            // and mapped to a 422 response. The 422 "remaining" uses the same
-                            // carryover-EXCLUDED GuardCap the guard enforced (the catch block
-                            // re-adds nothing — see note there) so the surfaced number matches
-                            // the per-type bookable cap, not the annual seed.
+                            // and mapped to a 422 response. S150 R-5a-23: the refusal states what the
+                            // guard judged — requested J, and remaining = the per-type bookable cap with
+                            // carryover (as the guard adds it once) less `used` before the save (the
+                            // would-be use of an open year), never below 0.
+                            var breachBalance = await entitlementBalanceRepo.GetByEmployeeAndTypeAsync(
+                                conn, tx, employeeId, entitlementType, data.EntitlementYear, ct);
                             throw new SkemaQuotaBreachException(
                                 entitlementType,
-                                requestedDays: deltaDays,
+                                requestedDays: judgement.Judged,
                                 currentUsed: newUsed,
-                                effectiveQuota: guardCap);
+                                effectiveQuota: guardCap + (breachBalance?.CarryoverIn ?? 0m));
                         }
 
                         // Read the carryover via the (conn, tx) overload so it observes the same
@@ -3480,7 +3500,7 @@ public static class SkemaEndpoints
                         var groupDates = group.Rows.Select(r => r.Row.Date).ToList();
                         if (await quotaUseDeriver.IsSettledAsync(conn, tx, employeeId, group.EntitlementType, group.EntitlementYear, ct))
                         {
-                            var (settledRevalued, _, _) = await quotaUseDeriver.ApplySettledYearAsync(
+                            var (settledRevalued, _, _, _) = await quotaUseDeriver.ApplySettledYearAsync(
                                 conn, tx, employeeId, group.EntitlementType, group.EntitlementYear,
                                 group.ChangedReplacements, group.SeedQuota, group.SeedResetMonth, group.SeedAbsenceTypes,
                                 WorklistTriggerKinds.SkemaSave, FirstEventOn(groupDates), actor, balanceAuditCtx, ct);
@@ -3517,12 +3537,14 @@ public static class SkemaEndpoints
             {
                 // 422 body shape mirrors the pre-validation 422 above (error / absenceType /
                 // remaining / requested / message) so frontend useSkema.ts retry semantics
-                // are unchanged.
+                // are unchanged. S150 R-5a-23: both throw sites pass the figures the gate judged —
+                // RequestedDays = J, CurrentUsed = the would-be use before the save, EffectiveQuota =
+                // the cap with carryover — so `remaining` is what the person has left, never below 0.
                 return Results.Json(new
                 {
                     error = "Entitlement quota exceeded",
                     absenceType = ex.EntitlementType,
-                    remaining = Math.Round(ex.EffectiveQuota - ex.CurrentUsed, 2),
+                    remaining = RefusalRemaining(ex.EffectiveQuota, ex.CurrentUsed),
                     requested = Math.Round(ex.RequestedDays, 2),
                     message = ex.Message
                 }, statusCode: 422);

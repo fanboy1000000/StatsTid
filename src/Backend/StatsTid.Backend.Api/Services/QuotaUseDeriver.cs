@@ -19,6 +19,31 @@ namespace StatsTid.Backend.Api.Services;
 public sealed record QuotaUseRow(Guid EventId, string AbsenceType, decimal Hours, decimal? RecordedUse);
 
 /// <summary>
+/// One absence row of one entitlement type that a save posts or clears, as the quota gate's judged change
+/// sees it (<see cref="QuotaUseDeriver.JudgeChange"/>).
+/// </summary>
+/// <param name="PostedHours">The hours the save posts the row at; null for a clear.</param>
+/// <param name="PostedDays">The days the posted row records (0 for a clear).</param>
+/// <param name="ReplacedHours">The hours of the current row the save replaces or clears; null when the save
+/// creates the row (no current row of its cell).</param>
+/// <param name="ReplacedDays">That current row's stored days (0 when there is none, or when it stores none).</param>
+public readonly record struct SavedQuotaRow(
+    decimal? PostedHours, decimal PostedDays, decimal? ReplacedHours, decimal ReplacedDays);
+
+/// <summary>
+/// What the quota gate judges for one entitlement type and year of a save (S150 R-5a-8; N-1 (a)).
+/// <see cref="Gated"/> is the change of the rows the save creates or raises; <see cref="Judged"/> is J, that
+/// change plus what the save gives back. The gate fires only when both are above 0 (<see cref="Fires"/>) and
+/// then refuses when the would-be use before the save + J exceeds the cap + carryover.
+/// </summary>
+public readonly record struct QuotaJudgement(decimal Gated, decimal Judged)
+{
+    /// <summary>True when the save creates or raises a booking (<see cref="Gated"/> above 0) and its judged
+    /// change J is above 0: only then is the save judged against the cap.</summary>
+    public bool Fires => Gated > 0m && Judged > 0m;
+}
+
+/// <summary>
 /// The quota-use rows of one (entitlement type, entitlement year) a writer re-derived, keyed and seeded the way
 /// every re-deriving writer keys a row (<see cref="QuotaUseDeriver.GroupAsync"/>).
 /// </summary>
@@ -175,6 +200,56 @@ public sealed class QuotaUseDeriver
         }
 
         return uses;
+    }
+
+    /// <summary>
+    /// S150 R-5a-8 (N-1 (a): the gate "applies to a row whose hours the save creates or raises"; S145 R23 and
+    /// R4: give-backs count) — the change the quota gate judges for one entitlement type and year of a save,
+    /// from every row of that type the save posts or clears. Pure; the ONE computation of the advisory
+    /// pre-check and the in-lock gate, so the two judge the same change.
+    /// <list type="bullet">
+    ///   <item><description>A row the save CREATES (no current row) or RAISES (more hours than the current
+    ///   row): its new days less the replaced row's stored days count in <see cref="QuotaJudgement.Gated"/>
+    ///   and in J.</description></item>
+    ///   <item><description>A give-back counts in J: a cleared row (minus its stored days), and a row posted
+    ///   at LOWER hours whose change is negative.</description></item>
+    ///   <item><description>Excluded, either sign: a row re-posted at the SAME hours; and a positive change
+    ///   on a lowered row. A row the save does not post (the touched days' re-derivation) is never passed
+    ///   in: its change is the delayed effect of the day's other edits, applied ungated.</description></item>
+    /// </list>
+    /// So the same edit is judged alike whether or not the client re-sends an unchanged cell. Given up: a
+    /// side-effect fall on an unchanged row does not make room for a booking in the same save; a second save
+    /// does.
+    /// </summary>
+    public static QuotaJudgement JudgeChange(IEnumerable<SavedQuotaRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var gated = 0m;
+        var judged = 0m;
+        foreach (var row in rows)
+        {
+            if (row.PostedHours is not { } postedHours)
+            {
+                // A clear gives the current row's stored days back (a clear of nothing gives nothing).
+                if (row.ReplacedHours is not null)
+                    judged -= row.ReplacedDays;
+                continue;
+            }
+
+            var change = row.PostedDays - row.ReplacedDays;
+            if (row.ReplacedHours is not { } replacedHours || postedHours > replacedHours)
+            {
+                gated += change; // created or raised: a booking.
+                judged += change;
+            }
+            else if (postedHours < replacedHours && change < 0m)
+            {
+                judged += change; // lowered: a give-back.
+            }
+            // Re-posted at the same hours, or lowered with days that rose: not judged.
+        }
+
+        return new QuotaJudgement(gated, judged);
     }
 
     /// <summary>
@@ -453,8 +528,9 @@ public sealed class QuotaUseDeriver
     /// − pending before (the write's net change in the rows' days), pending after, and its audit row. The caller
     /// emits no <c>EntitlementBalanceAdjusted</c> for the year and reports the group on HR's worklist.
     /// </summary>
-    /// <returns>The event, the frozen <c>used</c> and the pending figure after.</returns>
-    public async Task<(EntitlementBalanceRevalued Event, decimal Used, decimal PendingAfter)> ApplySettledYearAsync(
+    /// <returns>The event, the frozen <c>used</c>, and the pending figure before the write (0 for a balance
+    /// row it created) and after it: the would-be use before the save is <c>used</c> + pending before.</returns>
+    public async Task<(EntitlementBalanceRevalued Event, decimal Used, decimal PendingBefore, decimal PendingAfter)> ApplySettledYearAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction tx,
         string employeeId,
@@ -477,7 +553,7 @@ public sealed class QuotaUseDeriver
             conn, tx, employeeId, entitlementType, entitlementYear, replacements, usedDelta: 0m,
             withheldUsedDelta: pendingAfter - pendingBefore, pendingUsedDeltaAfter: pendingAfter,
             triggerKind, triggeringEventId, actor, auditCtx, ct);
-        return (revalued, used, pendingAfter);
+        return (revalued, used, pendingBefore, pendingAfter);
     }
 
     // One EntitlementBalanceRevalued on the consolidated employee-{id} stream (ADR-018 D6) and its ADR-026 audit
