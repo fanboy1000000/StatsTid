@@ -1,0 +1,22 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs
+index b9aa23b1..d7a01f1d 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs
+@@ -3432,7 +3432,7 @@ public static class SkemaEndpoints
+                                 var wouldBeBefore = WouldBeUsed(frozenUsed, pendingBefore);
+                                 var settledBalance = await entitlementBalanceRepo.GetByEmployeeAndTypeAsync(
+                                     conn, tx, employeeId, entitlementType, data.EntitlementYear, ct);
+-                                var capWithCarryover = guardCap + (settledBalance?.CarryoverIn ?? 0m);
++                                var capWithCarryover = guardCap;
+                                 if (wouldBeBefore + judgement.Judged > capWithCarryover)
+                                     throw new SkemaQuotaBreachException(
+                                         entitlementType,
+@@ -3494,7 +3494,7 @@ public static class SkemaEndpoints
+                                 entitlementType,
+                                 requestedDays: judgement.Judged,
+                                 currentUsed: newUsed,
+-                                effectiveQuota: guardCap + (breachBalance?.CarryoverIn ?? 0m));
++                                effectiveQuota: guardCap);
+                         }
+ 
+                         // Read the carryover via the (conn, tx) overload so it observes the same

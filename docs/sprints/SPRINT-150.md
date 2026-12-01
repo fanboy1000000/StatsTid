@@ -714,3 +714,432 @@ Both were **dispatched 2026-12-01 from master `784d8a39`**, each in its own work
 - **The merge's tree equals the tested tip's tree** (`563a2de6`). The agents' gate therefore stands for master: build 0 errors and 146 warnings, Unit 1910, Regression without Docker 185, golden diff empty. No second build was run.
 - **The Docker and Smoke facts run at CI-W0.**
 - **The audit catalog is unchanged at this merge.** The rows for `PayrollExportGenerated` and `RetroactiveCorrectionRequested` list the projected keys. The clip list is not projected until TASK-15004 (R-5a-1), and those rows change then.
+
+**TASK-15003-T returned** on branch `s150-15003-t`, tip `fc8f0769`: two commits on `5954cdae`. The report is `.claude/plans/s150/reports/TASK-15003-T-report.md`, a faithful condensation.
+
+**In plain words.** The shared case table of worked days now carries each row's quota use, worked by hand. The vacation counter is tested against the same table as the engine's pay and flex lanes, so the three cannot drift. Five rows fill the gaps the plan review found: a senior day, a weekend, a care day sharing its day with work, and two crowded-out cases. The settled-year behaviour of owner ruling Q3 = A is pinned step by step. Every fact checks that used + pending equals the rows' sum after each write.
+
+**Measured, local:**
+- **Build:** 0 errors and 146 warnings.
+- **Suites:** Unit 1942 (+40); DemoSeed 180; Regression without Docker 185.
+- **Diffs:** the golden diff and the `src` diff are both empty.
+
+**Mutations (local):**
+- **M-7** turns six facts red.
+- **M-44** turns two red. **M-46** turns exactly one red: the stretch-cache fact.
+- **Four of the pass's own:** `15003-T/M-1`, `M-2`, `M-3`, `M-5`.
+  - Under `15003-T/M-2`, the new senior-day row goes red. The old table could not see that mutation.
+- **The five CI-M0 patches** (M-8, M-9, M-10, M-37, M-45) are copied to `.claude/plans/s150/ci-m0/`, each with its expected reds. M-11 to M-13, M-36, M-40 and M-47 are predicted to have no unique red here, because they belong to TASK-15004-T.
+
+**Re-pins and CI-pending facts:**
+- **Nine Docker facts re-pinned** (TASK-15003's report listed eight; the ninth is `FractionChange_RevaluationPastCap_...`). Each was re-derived from REF:148 or ruling R2, and each keeps its purpose.
+- **Fourteen new Docker facts** are CI-pending.
+
+**Not checked:**
+- **26 other Docker files mention revaluation and were not hand-traced.** Both Step 5a lenses are asked to name any that would go red in CI.
+- **Several Docker setups are untried:** an ARCHIVED configuration row, entries and work time in one save, a settled-year booking passing the advisory pre-check.
+
+**Step 5a on the stack** `784d8a39..fc8f0769` is running: Codex (legal rule logic: entitlement quotas), the Fable `reviewer`, and 5α.
+
+**5α** on `784d8a39..fc8f0769`: **PASS**.
+- Every file is in its task's set, and the `src` and `tests` commits are split.
+- Nothing protected changed; dependencies point inward; no Rule Engine file changed.
+- Every new SQL is parameterized.
+- `Program.cs` gains two DI registrations.
+- The trailers are present and the golden paths unchanged.
+- The one `shortcut(pending)` is the expected one.
+
+**Step 5a cycle 1 on the TASK-15003 stack.**
+- **Codex: BLOCKED** (`.claude/reviews/S150-TASK-15003-5a-codex-c1.raw.md`).
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15003-5a-reviewer-c1.md`).
+- Neither lens found a wrong figure in the settled-year mechanics, the transactional reads, or the coverage and lock building blocks.
+
+**The Orchestrator checked three of Codex's claims in the code, and all hold:**
+- **BLOCKER 1: the academic day is rounded two ways.** For an ANNUAL_ACTIVITY (academic) employee the vacation counter takes planned hours as 7.4 × fraction rounded half away from zero. The pay engine uses `DayNorm`, half to even. At a midpoint fraction such as 0.325 (2.405 h) the counter plans 2.41 and the engine 2.40. A 1.20 h vacation then counts 0.4979 instead of 0.5000. The Skema day bound shares the counter's rounding, so that half of the mismatch is older than this sprint.
+- **BLOCKER 2: a mixed save judges its whole change.** A save that books something new also judges the derived rise of a re-posted, unchanged row. N-1 (a) says derived rises are never gated. Fable recorded the same behaviour as a NOTE ("the conservative choice").
+- **WARNING: `SkemaQuotaResaveTests` Q6 goes red in CI** (expected 26.0, now 14.0). Fable found it too.
+
+**Fable adds three test WARNINGs:**
+- Two hand-made test schemas lack `pending_used_delta`, so four existing Docker facts would crash in CI.
+- The settled year's authoritative in-lock gate has no fact that can fail without the advisory check failing first.
+- Three existing facts now pass for the wrong reason.
+
+The lenses disagree, so the findings went to the `adjudicator` for rulings.
+
+**The adjudicator's rulings on TASK-15003's Step 5a cycle 1** (2026-12-01; verbatim in `.claude/reviews/S150-TASK-15003-5a-adjudication-c1.md`, verdict RULED). No owner question now.
+
+*Codex's two blockers are upheld, and both are fixed now by `backend-infrastructure`:*
+- **R-5a-7: academic rounding is fixed at the source.**
+  - The three ANNUAL_ACTIVITY fallbacks in `ConsumptionCalculator` return `DayNorm.ForWeekday(37, fraction)`, the engine's own figure. `RoundBasisTwoDp` becomes half-to-even.
+  - The vacation counter, the Skema day bound, the full-day guard and the advisory check then all agree with pay (REF:132 item 7).
+  - At midpoint fractions (0.025, 0.325, …) the academic day drops 0.01 h. No existing pin moves.
+- **R-5a-8: the gate judges only what the save books, less what it gives back.**
+  - The judged change J adds the created or raised rows and every give-back (clears, rows posted at lower hours). It excludes the change of a row re-posted at the same hours, and of a row the save does not post.
+  - It is one public pure function on `QuotaUseDeriver`, called by both the advisory and the in-lock check. A settled year judges used + pending-before + J.
+  - TASK-15003's deviation 4 (the whole signed change) is not accepted. Source: N-1 (a) as ruled at refinement c2 ("a rise from another row's edit on the day" is ungated).
+  - **What is given up:** a side-effect fall on an unchanged row does not make room for a booking in the same save; a second save does.
+
+*All of Fable's test WARNINGs are fixed now by `test-qa`:*
+- **R-5a-9:** the two cut-down test schemas gain `pending_used_delta`, with a census of every copy.
+- **R-5a-10:** `SkemaQuotaResaveTests` Q6 is re-pinned: 26 half days, so the halving reaches 26.0 > 25.
+- **R-5a-11:** two facts on an always-allowing stub, so the settled year's in-lock gate can fail on its own. Mutation `15003-T/M-<n>` joins CI-M0, amending ruling M-ID's last clause.
+- **R-5a-12:** the three facts that passed for the wrong reason, and `PayInputsLockTimingTests`, get bookings that actually move.
+
+*The NOTEs:*
+- **R-5a-13: stale comments.**
+  - TASK-15003's agent: three in `SkemaEndpoints` and `ConsumptionCalculator`.
+  - The Orchestrator: `AbsenceCleared.cs:6-8`, comment only, in the fix range.
+  - TASK-15004: `AdminEndpoints.cs:3267-3272`, already R-5a-2.
+  - `test-qa`: the re-pinned tests' text.
+- **R-5a-14:** the ADR-032 amendment (D1, D3, D4) is the Orchestrator's, at the merge.
+- **R-5a-15:** F12 is worded "Low in W0; at least Medium after TASK-15004, set on a measured figure", with the multiplier stated. TASK-15004 reports the measured count.
+- **R-5a-16:** the pooled agreement-history read in `QuotaUseDeriver.GroupAsync` goes to TASK-15004 (pass the agreement in hand where it is the writer's own write) and TASK-15004-T (the evidence fact).
+- **R-5a-17:** TASK-15003's agent traces whether the unguarded profile read on a clear can throw for a reachable employee.
+- **R-5a-18:** the balance screen and a settled year's pending.
+  - The adjudicator reads `BalanceEndpoints.cs:370-383` as serving remaining 0 for a settled year.
+  - The Orchestrator traces every balance surface before any owner question. A `trace` agent is running.
+- **R-5a-19:**
+  - **This stack alone is not a checkpoint.** A settlement reversed before TASK-15004 keeps its pending; M-11 closes that.
+  - R24's pin goes into F12's upgrade condition.
+  - A TASK-15004-T heads-up (two hand-off facts that will move).
+  - **For TASK-15050's brief:** the engine plans an academic day from the configuration's weekly hours, the Backend from 37. Confirm they cannot diverge when the divisor is rebuilt.
+- **R-5a-20:** deviations 1, 2 and 5–8 accepted; 3 as amended by R-5a-7; 4 replaced by R-5a-8.
+
+*How the rest runs:*
+- **R-5a-21, the order:** `backend-infrastructure` (one `src` commit), then the Orchestrator's comment, then `test-qa` (one `tests` commit).
+  - The new facts: academic midpoint parity; J's pure function; the mixed save in both shapes (re-posted and not); R-5a-11's two.
+  - The five CI-M0 patches are regenerated against the new tip.
+  - The Orchestrator runs it as in TASK-15002: a fix branch `s150-15003-fix` from `fc8f0769` in TASK-15003's worktree, then the paired pass fast-forwards onto it. The history is the same single line the ruling asks for.
+- **R-5a-22:** cycle 2 verifies the fix range on both lenses, with a fixed wider read: both gate sites whole, every caller of the full-day figure, the patches, and "advisory never refuses what in-lock accepts". 5α reruns on the whole range.
+
+**Brief edits made now:**
+- `TASK-15004.md` gains R-5a-15 and R-5a-16. Its authorized files gain `QuotaUseDeriver.cs`, for the agreement parameter only.
+- `TASK-15004-T.md` gains R-5a-16's evidence fact and R-5a-19's heads-up.
+- **Dispatched:** TASK-15003's agent is resumed on the fix.
+
+**R-5a-18's trace returned (a `trace` agent; read-only, against `fc8f0769`): no owner question.**
+- **No balance surface reads `pending_used_delta`, so none can contradict the booking check.**
+- **A settled year shows "0 left":**
+  - on `/summary` (`BalanceEndpoints.cs:370-383`);
+  - on the year overview's today-tile (`:1340-1346`).
+- **The year overview's monthly `saldo`** counts the booked rows live and reads neither `used` nor pending (`:1072-1121`).
+- **The Skema month GET** serves no balance.
+- **The only figure that includes pending is the refusal text.** It is built from the 422 body (`SkemaPage.tsx:88-90`).
+- **The case the NOTE described cannot occur:** a screen saying "1.5 left" while the check refuses 1.0.
+- **"0 shown" against a check that can still admit a booking up to the cap** is the settled-year display ruled at S138. It is older than this sprint.
+
+**One related defect the trace found, fixed now (Orchestrator ruling R-5a-23).**
+- **The defect:** the quota refusal's `remaining` leaves carryover out, while the gate adds it back. Example: used 24, pending 2.5, carryover 2, a 1.0 booking. The gate refuses correctly, at 27.5 > 27, but the screen says "Du har −1,5 dage tilbage" when 0.5 is left.
+- **Where:** `SkemaEndpoints.cs` ~`:3525` against `:3377-3385`, and the same on the open-year path (~`:3428-3431`).
+- **The fix:** every refusal states the figures the gate judged. `requested` is J. `remaining` is cap + carryover − the would-be use before the save, never below 0. The body's shape is unchanged.
+- **Who:** sent to TASK-15003's agent as an addendum to R-5a-8, because it rewrites the same lines.
+
+**The grid sends only cells the employee edited** (`SkemaPage.tsx:1030-1051`, `:905-921`; `saveMonth` is unused by pages). An unchanged cell is re-sent only when retyped with the same value, which in a settled year appends one worklist trigger. That is R15 as written; no action, as the adjudicator's section 3 declined it.
+
+**TASK-15003's fix-up returned** on `s150-15003-fix`, tip `80c08655`: one `src` commit on `fc8f0769`, three files, +288 / −162.
+- **R-5a-7: the academic day.**
+  - A private `AcademicDayHours` returns `DayNorm.ForWeekday(37, fraction)` for all three fallbacks, and `RoundBasisTwoDp` rounds half to even.
+  - At 0.325 the day is 2.40, so 1.20 h counts 0.5000. At 0.335 the advisory 1.24 ÷ 2.48 equals the recorded 0.5000.
+- **R-5a-8: one judged change for both checks.** `QuotaUseDeriver.JudgeChange` is called through one builder, `SkemaEndpoints.JudgeSave`, by the advisory and in-lock checks.
+  - **Open year:** judged in the one guarded statement, by passing the cap `guardCap + (Δ − J)`.
+  - **Settled year:** judged on used + pending before + J.
+  - **Codex's case:** succeeds in both shapes, and a 3.6 h booking is refused in both.
+- **R-5a-23:** every refusal states `requested` = J and `remaining` = max(0, cap + carryover − would-be use before), through one helper. No existing test pins those figures.
+- **R-5a-13:** its three remarks are rewritten.
+- **R-5a-17, no code change.** The resolver cannot throw at the clear's in-lock read for a row booked through the product's writers:
+  - Organisation rows start at 0001-01-01 and transfers leave no gap.
+  - Agreement-code rows never move their start later.
+  - Every quota booking resolves its own day through the same resolver before the lock.
+  - Only data written outside the writers reaches it, and the house rule then fails loud with a 500.
+- **Measured:** build 0 errors and 146 warnings; Unit 1942; Regression without Docker 185; golden check empty. No test turned red.
+- **Found, not fixed:** `SkemaQuotaBreachException`'s docs; `ComputeAsync`'s `fullDayOnlyRowIndices` parameter no longer changes any figure, a candidate to retire.
+
+**The Orchestrator's comment-only commit** `40a34d02` on the same branch (Backend project build: 0 warnings, 0 errors):
+- **R-5a-13:** `AbsenceCleared.cs`'s remark now says what a clear does in an open and in a settled holiday year.
+- **The exception's docs:** `SkemaQuotaBreachException`'s docs now state the figures both throw sites pass.
+
+**TASK-15003-T** was resumed for its round. Its scope:
+- **Fast-forward** to `40a34d02`.
+- **The test rulings R-5a-9 to R-5a-13.**
+- **New facts:**
+  - academic midpoint parity;
+  - `JudgeChange`;
+  - the mixed save in both shapes and the 3.6 h refusal;
+  - R-5a-23's refusal with carryover.
+- **CI-M0:** the five patches regenerated, plus the new in-lock mutation.
+
+**TASK-15003-T's fix-up round returned** on `s150-15003-t`, tip `f7df9bc0`: one `tests` commit on `40a34d02`, 13 files, +602 / −70. The report is `.claude/plans/s150/reports/TASK-15003-T-fixup-report.md`.
+- **R-5a-9:** both cut-down schemas gain `pending_used_delta`. The census finds 2 hits, both now fixed.
+- **R-5a-10:** Q6 is re-pinned on 26 half days.
+- **R-5a-11:** two facts on an always-allow stub, so the settled year's in-lock gate can fail on its own. Their mutation `15003-T/M-6` has a unique red, the first fact, which M-9 leaves green.
+- **R-5a-12:** the facts that passed for the wrong reason are re-seeded:
+  - 2.96 h / 0.5 on the 0.8 day;
+  - 3.7 h / 0.5 outside the window;
+  - the past-cap fact on 26 half days stepping over Easter 2025, with its SQL helper removed;
+  - `PayInputsLockTimingTests` on rows that move.
+- **New Unit facts, run locally:**
+  - **`AcademicDayParityTests`:** at 0.325 every Backend entry gives 2.40, the engine's figure, and 1.20 h counts 0.5000. At 0.335 the advisory and recorded figures are both 0.5000.
+  - **`QuotaJudgeChangeTests`:** six facts covering every inclusion and exclusion of J.
+  - Each has a task-local mutation (`15003-T/M-7`, `M-8`, `M-9`), and every one turned its facts red.
+- **New Docker facts (CI-pending):**
+  - the mixed save, in both shapes, ending at used 25.0572;
+  - the 3.6 h booking refused in both shapes, with nothing written;
+  - the carryover refusal: `remaining` 1.0, and 0 rather than −0.5.
+- **CI-M0:** the five patches are regenerated against `40a34d02`, plus the task-local `15003-T/M-6`. They are stored as `.claude/plans/s150/ci-m0/plan-M-<n>.by-15003-T.at-40a34d02.patch` and `task-local-15003-T_M-6.at-40a34d02.patch`. The earlier copies were replaced; their names did not say whose id each was. M-8 turns the not-re-posted mixed twin red, as the ruling asks.
+- **Measured:** build 0 errors and 146 warnings; Unit 1950; DemoSeed 180; Regression without Docker 185; the `src` and golden diffs are empty.
+
+**Step 5a cycle 2** (R-5a-22: verification of `fc8f0769..f7df9bc0` with the fixed wider read) is running on Codex and Fable. 5α is re-running on the whole range `784d8a39..f7df9bc0`.
+
+**5α rerun** on the whole range `784d8a39..f7df9bc0`: **PASS**.
+- The Orchestrator's commit `40a34d02` changes comments only.
+- The one `shortcut(pending)` is still the expected one.
+
+**Step 5a cycle 2 on the TASK-15003 stack** (verification of `fc8f0769..f7df9bc0`):
+- **Codex: BLOCKED** (`.claude/reviews/S150-TASK-15003-5a-codex-c2.raw.md`). Both cycle-1 blockers are closed. One new BLOCKER came out of R-5a-22's wider read: the advisory check can still refuse what the in-lock check accepts.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15003-5a-reviewer-c2.md`; the agent wrote the `reviewed-by-model` line this time).
+  - Both blockers and all four cycle-1 WARNINGs are closed.
+  - Two new test WARNINGs:
+    - the open-year in-lock gate has no fact that can fail;
+    - the carryover refusal fact exercises the pre-check, not the two in-lock sites R-5a-23 fixed.
+
+**Codex's new case, checked by the Orchestrator in the code:**
+- **Two premises hold:**
+  - The save rejects only hours ≤ 0, so absence hours of 3 decimals are accepted (`SkemaEndpoints.cs:971-992`).
+  - The day bound uses unrounded worked hours, while `DayAllocation` rounds them to 2 decimals before forming the room.
+- **The case:** work 3.706 h plus vacation 3.694 h passes the bound. The allocation then gives the vacation 3.69, so the advisory J is 0.4992 and the in-lock J is 0.4986. At used 24.501 against a cap of 25, the advisory check refuses a save the lock would accept.
+- **The Orchestrator's working:** with absence hours of at most 2 decimals the gap cannot occur, because rounding never lifts worked hours above a 2-decimal ceiling they do not exceed. It needs absence hours with more than 2 decimals.
+- **The lenses disagree** (Fable argued the gap cannot occur), so the findings went to the `adjudicator` with three fix options:
+  - (a) the advisory check derives its days with the shared allocation;
+  - (b) the save refuses absence hours with more than 2 decimals;
+  - (c) the day bound uses the allocation's rounding.
+
+**The adjudicator's rulings on cycle 2** (2026-12-01; verbatim in `.claude/reviews/S150-TASK-15003-5a-adjudication-c2.md`, RULED). No owner question.
+
+*Codex's BLOCKER is upheld:*
+- **R-5a-24: the fix is option (c), in the day bound.** `FindPaidAbsenceDayBoundBreachAsync` rounds worked hours as the allocation does, with `AllocationBalance.Round`. A save the bound accepts then has every paid row allocated its stored hours, so the advisory and in-lock checks count the same days for every input.
+  - **What it gives up:** a band under one hundredth of an hour flips. Work 3.706 h + vacation 3.694 h is now refused, and 3.69 fits. Work 3.704 h + 3.70 h is now accepted.
+  - **A side benefit:** it also removes an unregistered mismatch where payroll clipped an accepted save by under 0.01 h.
+  - **The brief:** TASK-15003's "never what it computes" sentence gains the exception, `TASK-15003.md:125`.
+- **R-5a-25:** (a) is larger and leaves the bound disagreeing with pay; (b) covers only newly posted rows and adds a 400 with no screen message. Neither is taken.
+
+*Fable's cycle-2 parity argument was false at `f7df9bc0`* ("a save the lock accepts has every quota row allocated its stored hours"). R-5a-24 makes it true (R-5a-33).
+
+*The tests:*
+- **R-5a-26:** tests for R-5a-24:
+  - the 3.706 + 3.694 refusal, the 3.704 + 3.70 acceptance, and the parity case at used 24.501, all Docker;
+  - a Unit allocation table of 3-decimal cases;
+  - one task-local mutation.
+- **R-5a-27: Fable's two WARNINGs are upheld.**
+  - An open-year in-lock fact on the always-allow host: carryover 3.0, used 27.0, two days, giving `requested` 2.0 and `remaining` 1.0.
+  - A settled-year in-lock fact with carryover above 0.
+  - Two task-local mutations.
+
+*The NOTEs:*
+- **R-5a-28:** stale comments. Two in `SkemaEndpoints` go to the agent. `EntitlementMapping.cs:40-41` goes to the Orchestrator.
+- **R-5a-29:** task-local mutation ids take their own series. `15003-T/M-8` and `M-9` become `15003-T/L-1` and `L-2`; the new ones are `L-3` to `L-5`. `15003-T/M-6` and `M-7` keep their names.
+- **R-5a-30:** "a settled year with no balance row but bookings" stays a hypothesis. TASK-15004's brief gains the census question.
+
+*The run:*
+- **R-5a-31, the order:**
+  1. The Orchestrator fast-forwards `s150-15003-fix` to `f7df9bc0`.
+  2. `backend-infrastructure` makes one `src` commit.
+  3. The Orchestrator makes the `EntitlementMapping` comment.
+  4. The paired pass fast-forwards.
+  5. `test-qa` makes one `tests` commit and regenerates every CI-M0 patch.
+- **R-5a-32:** cycle 3 verifies `f7df9bc0..<new tip>` on both lenses.
+  - The fixed wider read: the bound whole at both call sites; every reader of `WorkedHoursOnDay`; the claim, attacked with kept rows, full-day-only rows and unpaid leave; the patches.
+  - 5α reruns.
+  - A third parity blocker returns to the adjudicator before any fix.
+- **R-5a-33, the records:**
+  - ADR-043 D2 gets a note at the merge: "the bound reads worked hours at 2 decimals, as the allocation does".
+  - TASK-15005's brief gains the on-screen mirror check, written now.
+  - **For TASK-15050's brief:** keep that rounding when the planned figure is rebuilt.
+
+**Declined by the adjudicator and noted here:**
+- Refusing absence hours with more than 2 decimals at the save, kept as optional hardening for the ROADMAP parking lot.
+- An unproven hypothesis for the next quality sweep: hours typed with more than 4 decimals are stored rounded in the projection (`NUMERIC(8,4)`), while the event keeps the typed value.
+
+**Done now:**
+- The fix branch is fast-forwarded to `f7df9bc0`.
+- TASK-15003's agent is resumed on R-5a-24 and its half of R-5a-28.
+- `TASK-15003.md:125`, `TASK-15004.md` (R-5a-30) and `TASK-15005.md` (R-5a-33) are edited.
+
+**R-5a-31 executed.**
+1. **The Orchestrator fast-forwarded `s150-15003-fix`** to `f7df9bc0`.
+2. **TASK-15003's agent made `91a88b33`** (two files, +40 / −24).
+   - `FindPaidAbsenceDayBoundBreachAsync` judges `AllocationBalance.Round(worked)`, and its refusal body's `workedHours` and `maxHours` carry the rounded figures.
+   - Its half of R-5a-28 is done: two remarks in `SkemaEndpoints`.
+   - The `QuotaUseDeriver` class doc now says the bound and the allocation round worked alike.
+   - The other readers of `WorkedHoursOnDay` are unchanged: the call-home rule's `> 0`, step 2c's `DeriveDay`, which rounds for itself, and the child's-sick chain.
+   - **Gate:** build 0 errors and 146 warnings; Unit 1950; Regression without Docker 185; golden check empty; no test red.
+3. **The Orchestrator committed `679c6795`,** comments only. R-5a-28's `EntitlementMapping.StandardDayHours` remark now names the academic day as `DayNorm.ForWeekday(37, fraction)`. The Backend project builds with 0 warnings and 0 errors.
+4. **`s150-15003-t` was fast-forwarded** to `679c6795`.
+5. **TASK-15003-T was resumed** on R-5a-26, R-5a-27, R-5a-29 and the regenerated CI-M0 patches.
+
+**TASK-15003-T's second fix-up round returned** on `s150-15003-t`, tip `6adadc0a`: one `tests` commit on `679c6795`, 4 files, +200 / −2. The report is `.claude/plans/s150/reports/TASK-15003-T-fixup2-report.md`.
+- **R-5a-26:**
+  - Refusal: work 3.706 + vacation 3.694 gives the bound's 422 with `workedHours` 3.71 and `maxHours` 3.69, and writes nothing.
+  - Acceptance: 3.704 + 3.70 gives 200 and records 0.5000.
+  - Parity on both hosts at used 24.501: 200, with used 24.9996.
+  - A Unit room table of 9 rows.
+  - Mutation `15003-T/L-3` (rounding removed).
+- **R-5a-27, on the always-allow host:**
+  - The open-year in-lock fact with carryover: `requested` 2.0, `remaining` 1.0. Red under `15003-T/L-4` (J dropped) and `L-5` (carryover dropped).
+  - A settled-year in-lock fact with carryover: 26.5 ≤ 28 is accepted; 28.5 > 28 is refused, with `remaining` 1.5.
+- **R-5a-29:** local `M-8` and `M-9` become `15003-T/L-1` and `L-2`. The earlier task-local `15003-T/M-1`, `M-2`, `M-3` and `M-5` are not in CI-M0 and keep their names; the Orchestrator rules them left as they are.
+- **CI-M0:** nine patches regenerated against `679c6795`. The Orchestrator copied them to `.claude/plans/s150/ci-m0/` as `plan-M-<n>.by-15003-T.at-679c6795.patch` and `task-local-15003-T_<id>.at-679c6795.patch`, and removed the `40a34d02` copies. All nine pass `git apply --check` at the tip.
+- **Measured:** build 0 errors and 146 warnings; Unit 1959; DemoSeed 180; Regression without Docker 185; the `src` and golden diffs are empty.
+
+**Step 5a cycle 3** (R-5a-32: verification of `f7df9bc0..6adadc0a` with the fixed wider read) is running on Codex and Fable. 5α is re-running on `784d8a39..6adadc0a`.
+
+**5α rerun** on `784d8a39..6adadc0a`: **PASS**. Both Orchestrator commits (`40a34d02`, `679c6795`) change comments only.
+
+**Step 5a cycle 3 on the TASK-15003 stack** (verification of `f7df9bc0..6adadc0a`). Both lenses return APPROVED-WITH-WARNINGS, and neither reports a BLOCKER.
+
+**Codex** (`.claude/reviews/S150-TASK-15003-5a-codex-c3.raw.md`):
+- **Its finding:** the rounding fix closes the cycle-2 gap. It found no further concrete parity failure "under unchanged configuration and state".
+- **WARNING:** one colour-table cell is wrong. The new settled carryover fact is red under the plan's M-9.
+- **NOTEs:** the parity comments overstate the claim for kept whole-day rows, which is harmless to J; and one test comment's L-5 description is wrong.
+
+**Fable** (`.claude/reviews/S150-TASK-15003-5a-reviewer-c3.md`; the header line was again omitted and is recorded from the agent's definition):
+- **WARNING 1: a parity case for whole-day codes.** When the dated entitlement config misses on the booked date, the whole-day rule and the senior age gate are skipped. Two half-day whole-day bookings can then share a day. The pre-check counts 0.5, while the lock records 1.0 or 0.
+  - **Checked by the Orchestrator, and the premise holds:** `isFullDayOnly = cfg?.FullDayOnly ?? false`, and a new config can only start today.
+  - Fable rates it a WARNING and leaves it to R-5a-32.
+- **WARNING 2:** the same colour cell as Codex's.
+- **NOTEs:** a midpoint row for the Unit room table; the "unique red" wording; call-home with under 0.005 h of work; the older task-local ids.
+
+**Next:** the findings went to the `adjudicator`, as R-5a-32 requires for a parity case.
+
+**The adjudicator's rulings on cycle 3** (2026-12-01; verbatim in `.claude/reviews/S150-TASK-15003-5a-adjudication-c3.md`, RULED). No owner question.
+
+*Fable's whole-day case:*
+- **R-5a-34: upheld as the third parity case under R-5a-32, and fixed before the merge.** It stays a WARNING in the record, because no seed produces that configuration.
+  - The loophole dates from S73: a half care or senior day on a date with no dated configuration.
+  - The disagreement is new: TASK-15003's "1.0 by code" creates it.
+- **R-5a-35: Fable's fix.** One predicate decides whole-day: the dated flag, or the code being in `AbsenceClassification.FullDayOnlyTypes`. It is used at three sites:
+  - the guard before the transaction;
+  - the index helper that feeds the in-lock guard;
+  - the month catalogue.
+
+  This changes nothing for an existing configuration: the database refuses a care or senior config without the flag, and the seeds carry it. The save then enforces owner ruling D-A the way pay and the count already do. Option (a) is declined again.
+- **R-5a-36:** the parity comments state the claim precisely. Every posted paid row is allocated its stored hours. A kept whole-day row may be allocated more or less, but its use stays 1.0, and kept rows are outside J.
+
+*The tests and records:*
+- **R-5a-37, tests:**
+  - a CARE_DAY config dated after the booking: 3.7 h is refused, and 7.4 h records 1.0;
+  - the catalogue serves `fullDayOnly` true;
+  - mutation `15003-T/L-6`;
+  - a census of tests that rely on "a miss means not whole-day".
+- **R-5a-38: the colour cell is corrected.** The settled carryover fact is red under the plan's M-9. The Orchestrator corrected the report's cell with a footnote; the fact's comment goes to `test-qa`.
+- **R-5a-39 and R-5a-40:**
+  - a midpoint row (worked 0.025, paid 7.38) in the Unit room table;
+  - "unique red" becomes "distinct pattern".
+- **R-5a-41:** the older `15003-T/M-*` ids stay as they are. Any id prefixed `15003-T/` is task-local.
+- **R-5a-42:** call-home with under 0.005 h of work needs no code change. TASK-15005's mirror item gains a note.
+- **R-5a-43, records:**
+  - **A new QUAL row (Medium), at the merge:** on a date no SENIOR_DAY config covers, the senior age gate is skipped, while the quota check falls back to the open config. It dates from S59 and is not fixed here.
+  - **The ADR note at the merge:** the Skema whole-day rule follows the code for care and senior days, and the config flag for any other type.
+  - **Codex's cycle-3 clearance was scoped** to "unchanged configuration and state". Fable's case sits outside that scope.
+
+*The run and the merge:*
+- **R-5a-44, the order:**
+  1. `backend-infrastructure` makes one `src` commit.
+  2. `test-qa` makes one `tests` commit, regenerates every patch, adds L-6 and redoes the colour table.
+  - The Orchestrator runs it as before, on the fix branch fast-forwarded to `6adadc0a`, so the history stays one line.
+- **R-5a-45: cycle 4 is one short verification on both lenses.** The Orchestrator may not self-verify.
+  - It reads the predicate and its three call sites.
+  - It attacks the claim with a posted whole-day row beside a kept one.
+  - It checks L-6 and the patches.
+  - 5α reruns.
+  - A parity finding returns to the adjudicator. Cycle 5 is the last.
+- **Merge condition:**
+  - R-5a-35 to R-5a-40 committed;
+  - cycle 4 APPROVED or APPROVED-WITH-WARNINGS on both lenses, with no parity finding;
+  - 5α passing.
+
+**Done now:**
+- the fix branch is fast-forwarded to `6adadc0a`;
+- TASK-15003's agent is resumed on R-5a-35 and R-5a-36;
+- the report's colour cell is corrected;
+- `TASK-15005.md` gains R-5a-42 and R-5a-35. The latter clarifies that the screen's room keeps its two-type constant, which is the code side of the server's rule.
+
+**TASK-15003's cycle-3 fix `1407c4ea`** is on `6adadc0a`: two files, +66 / −30.
+
+**What it changes:**
+- **R-5a-35:** `IsWholeDay(absenceType, datedFlag) => datedFlag || AbsenceClassification.FullDayOnlyTypes.Contains(absenceType)` is used at the guard before the transaction, at the index helper that feeds the in-lock guard, and at the month catalogue.
+- **R-5a-36:** five remarks now state the posted/kept claim.
+
+**The config check:**
+- Every seeded CARE_DAY and SENIOR_DAY config carries the flag from 0001-01-01: five agreements × OK24 and OK26, plus the default factory. The database CHECK forbids a false flag.
+- So nothing changes on seeded data.
+
+**Found along the way: the no-config state is reachable through the product.** An admin's soft-delete of a care or senior config closes it from today, and neither delete endpoint refuses these two types (`EntitlementConfigEndpoints.cs:688` → `:796`; `AgreementEntitlementEndpoints.cs:577` → `:712`).
+- **Before this fix:** a part-day care or senior day after such a delete was accepted, while pay and the count treated it as 1.0.
+- **Now:** it is refused.
+- **R-5a-43's QUAL row widens to cover it** (Orchestrator, at the merge): on a date no care or senior config covers, the senior age gate and the quota's dated reads have not been traced.
+
+**Measured:** build 0 errors and 146 warnings; Unit 1959; Regression without Docker 185; golden check empty; no test red.
+
+**Found, not fixed:** `Endpoints/Helpers/FullDayOnlyGuard.cs:17` keeps its own `["CARE_DAY", "SENIOR_DAY"]` list instead of `AbsenceClassification.FullDayOnlyTypes`. This is Low (drift risk), below the QUAL floor, so it is recorded here only.
+
+**Next:** `s150-15003-t` was fast-forwarded to `1407c4ea`, and TASK-15003-T was resumed on R-5a-37 to R-5a-41. Its census includes restoring the purpose of `FullDay_CrossOkVersion_GuardReadsAbsenceDatedOkConfig`, which the code clause now makes pass regardless.
+
+**TASK-15003-T's third fix-up round returned** on `s150-15003-t`, tip `6c1c911a`: one `tests` commit on `1407c4ea`, 3 files, +82 / −3. The report is `.claude/plans/s150/reports/TASK-15003-T-fixup3-report.md`.
+- **R-5a-37: a fixture with no dated config covering the date.** AC's CARE_DAY configs are moved to `effective_from` 2099. This is the dated-read state a soft-delete leaves; the quota path's open read still finds the config. Three facts use it, plus mutation `15003-T/L-6`:
+  - a 3.7 h CARE_DAY is refused with 422 `absence_full_day_only`, `requiredHours` 7.4;
+  - a 7.4 h CARE_DAY records 1.0;
+  - the catalogue serves `fullDayOnly` true.
+- **The census.** Only `FullDay_CrossOkVersion_GuardReadsAbsenceDatedOkConfig` closes a CARE_DAY config.
+  - It still passes, but it no longer discriminates. Its docstring now says what it proves.
+  - **Orchestrator ruling:** the lost discriminator is accepted as a residual and recorded here. Restoring it needs a type that is whole-day only by its config flag. None is seeded, and the agent could not show a safe fixture for one.
+  - The dated flag read now matters only for such a type. Cycle 4's lenses are asked to weigh this.
+- **R-5a-38:** the red conditions are corrected.
+- **R-5a-39:** two midpoint rows (worked 0.025).
+- **R-5a-40:** "distinct pattern".
+- **CI-M0:** ten patches against `1407c4ea`, stored as `.claude/plans/s150/ci-m0/*.at-1407c4ea.patch`. All pass `git apply --check` at the tip.
+- **Measured:** build 0 errors and 146 warnings; Unit 1961; DemoSeed 180; Regression without Docker 185; the `src` and golden diffs are empty.
+
+**Step 5a cycle 4** (R-5a-45: a short verification of `6adadc0a..6c1c911a`) is running on Codex and Fable. 5α is re-running on `784d8a39..6c1c911a`.
+
+**5α rerun** on `784d8a39..6c1c911a`: **PASS** (12 commits).
+
+**Step 5a cycle 4 on the TASK-15003 stack** (R-5a-45: a short verification of `6adadc0a..6c1c911a`): no parity finding on either lens.
+- **Codex: APPROVED**, three NOTEs (`.claude/reviews/S150-TASK-15003-5a-codex-c4.raw.md`).
+  - It attacked the claim with a posted and a kept whole-day row, two whole-day codes, a whole-day row with work, and ordinary rows before kept whole-day rows. "No concrete advisory-refuses/in-lock-accepts case survives."
+  - The predicate and its three sites agree. The 2099 fixture is sound. L-6 removes exactly the clause it tests. All ten patches are consistent.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15003-5a-reviewer-c4.md`).
+  - It traced seven attack cases, and the claim holds in each.
+  - One WARNING, explicitly not merge-blocking: the cross-OK fact no longer protects the dated version read. Fable gave a concrete flag-only fixture, and asked that this be owned work, not a closed residual.
+- **The merge condition of R-5a-45 is met:** both lenses at APPROVED or APPROVED-WITH-WARNINGS with no parity finding, and 5α passes.
+
+**The Orchestrator's dispositions (2026-12-01):**
+- **Comment NOTEs, fixed in an Orchestrator comment-only commit `f5c1e68a`:**
+  - Codex c4 NOTE 1: a kept whole-day row's use is 1.0 when it is allocated above 0, otherwise 0. Four remarks.
+  - Codex c4 NOTE 3: the catalogue DTO's `FullDayOnly` carries `IsWholeDay`.
+  - Fable c4: a stale line reference.
+  - The same commit registers the transactional entry's shortcut as `shortcut(F12)`.
+  - Only comment lines change. Step 7a's dual-lens review covers the commit.
+- **Test leftovers, assigned to TASK-15006 as R-5a-46** (in its brief):
+  - Fable's WARNING: restore the cross-OK discriminator with a VACATION flag-only fixture, plus its own mutation.
+  - The catalogue fact's name.
+  - The fixture docstring, and one soft-delete fact.
+
+**The stack's gate (plan item 7: the later-merging stack merges master first):**
+- **Merge:** master (`c7a2e17c`, TASK-15002 merged) went into `s150-15003-t` as `4d48fd0f`, with no conflicts.
+- **Gate on the merged tree, run by the Orchestrator one at a time:** build 0 errors and 146 warnings; Unit **1969** (1961 + TASK-15002's 8); DemoSeed 180; Regression without Docker 185; golden check empty.
+
+**REGEN `4903c6b8`.** `dotnet run --project src/Backend/StatsTid.Backend.Api -- --openapi`: the worklist row gains `storedUse` and `wouldBeUse`.
+
+**TASK-15005 (`ux`) dispatched,** stacked on `4903c6b8` in its own worktree, branch `s150-15005`.
+- It links `frontend\node_modules` to the main checkout's copy by a junction, and runs no `npm install` (disk).
+- The junction is unlinked at prune time.
+- **The stack merges after TASK-15005** (build, 5α on the union, Fable 5a; no Codex row), so master's `tsc` is never red.
+- **Records owed at that merge:**
+  - the F12 register row;
+  - the `EntitlementBalanceRevalued` catalog row;
+  - the QUAL rows: R-5a-43 (the senior age gate and the no-config state, including soft-delete), and the parser copies;
+  - the ADR-032 S150 note (R-5a-14, R-5a-35);
+  - the ADR-043 D2 note (R-5a-33);
+  - the ledger rows.
+
+**Worktrees.** TASK-15003's implementation worktree is pruned. Its branches are contained in `s150-15003-t` and are deleted at the merge.

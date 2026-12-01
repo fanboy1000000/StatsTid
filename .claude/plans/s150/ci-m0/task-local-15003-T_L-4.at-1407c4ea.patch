@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs
+index b9aa23b1..22de46eb 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs
+@@ -3459,7 +3459,7 @@ public static class SkemaEndpoints
+                             // (= annual entitlement, seeds total_quota on a first-INSERT only).
+                             (success, newUsed) = await entitlementBalanceRepo.CheckAndAdjustAsync(
+                                 conn, tx, employeeId, entitlementType, data.EntitlementYear,
+-                                deltaDays, guardCap + (deltaDays - judgement.Judged), seedQuota,
++                                deltaDays, guardCap + deltaDays, seedQuota,
+                                 seedResetMonth: data.ResetMonth, seedAbsenceTypes: seedAbsenceTypes, ct);
+                         }
+                         else
