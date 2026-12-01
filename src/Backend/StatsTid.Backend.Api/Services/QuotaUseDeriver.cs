@@ -97,7 +97,11 @@ public sealed class QuotaUseGroup
 ///   <item><description>no covering profile: the row keeps its recorded days.</description></item>
 /// </list>
 /// Planned is the day's ADR-032 D3 full-day hours at 2 decimals (<see cref="ConsumptionCalculator.RoundBasisTwoDp"/>),
-/// the figure the Skema day bound reads, so the bound and the divisor agree (REF:132 item 7).
+/// the figure the Skema day bound reads, so the bound and the divisor agree (REF:132 item 7). Worked is rounded
+/// alike on both sides too: <see cref="DayAllocation"/> rounds it to 2 decimals half to even, and the day bound
+/// judges <c>AllocationBalance.Round(worked)</c> (S150 R-5a-24). So the bound's room is the allocation's room: a
+/// day the bound accepts has every paid row allocated its stored hours, and the Skema save's quota check before
+/// the lock reads the days the lock records.
 ///
 /// <para><b>Who re-derives, and how they read (Block C; R14, R19, R24).</b> Every re-deriving transaction reads
 /// the configuration through the transactional entry on its own <c>(conn, tx)</c>

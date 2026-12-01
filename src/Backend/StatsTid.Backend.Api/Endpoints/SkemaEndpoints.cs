@@ -1524,15 +1524,17 @@ public static class SkemaEndpoints
             // balance pass then reads both from the existing row, and creates none.
             var entitlementData = new Dictionary<string, (decimal RequestedDays, int EntitlementYear, decimal? GuardCap, decimal? SeedQuota, int ResetMonth)>(StringComparer.Ordinal);
 
-            // S73 / TASK-7301 Step-7a B1 — resolve which absence rows are FULL-DAY-ONLY
-            // (CARE_DAY / SENIOR_DAY under SPRINT-73 R2), so their consumption divides by the
-            // SAME 2-dec rounded basis the full-day guard requires (an exact full day → 1.0
-            // feriedage, never 1.0004). Reads the dated entitlement config per (type, date),
-            // OK version resolved FROM the absence date (the H2 anchor) — the SAME predicate the
-            // full-day guard evaluates. The (conn, tx) overload reads under the in-lock tx so a
-            // config supersession that committed before the lock is visible to the authoritative
-            // valuation; the pre-lock provisional call passes null,null (advisory only). A null
-            // dated config (or false flag) ⇒ NOT full-day-only ⇒ raw-norm division (unchanged).
+            // S73 / TASK-7301 Step-7a B1 — resolve which absence rows are FULL-DAY-ONLY by their dated
+            // entitlement config's flag (SPRINT-73 R2), the rows the in-lock full-day guard (B3) judges
+            // and ComputeAsync divides by the 2-dec rounded basis. Reads the dated entitlement config
+            // per (type, date), OK version resolved FROM the absence date (the H2 anchor) — the SAME
+            // predicate the full-day guard evaluates. The (conn, tx) overload reads under the in-lock tx
+            // so a config supersession that committed before the lock is visible to the guard; the
+            // pre-lock provisional call passes null,null (advisory only). Every basis is at 2 decimals
+            // half to even (S150 R-5a-7), so the rounded divisor equals the basis and the flag moves no
+            // advisory figure; a booking's recorded days are step 2c's derivation, where only CARE_DAY and
+            // SENIOR_DAY count 1.0 (AbsenceClassification.FullDayOnlyTypes, never the flag). A null dated
+            // config (or false flag) ⇒ NOT full-day-only.
             async Task<IReadOnlySet<int>> ResolveFullDayOnlyIndicesAsync(
                 NpgsqlConnection? conn, NpgsqlTransaction? tx)
             {
@@ -1620,15 +1622,17 @@ public static class SkemaEndpoints
 
             if (request.Absences is { Length: > 0 } || clearedEntitlementTypes.Count > 0)
             {
-                // ── S66 / TASK-6603 — ADR-032 D2 PROVISIONAL per-row feriedage (pre-lock) ──
-                // requestedDays for the rule-engine advisory validation is now the Σ of PER-ROW
-                // feriedage (hours ÷ that day's real fullDayHours), NOT totalHours ÷ 7.4. The
-                // provisional values are computed OUTSIDE the lock (the rule-engine HTTP call must
-                // never sit inside the lock — ADR-032 D2). A stale provisional advisory result is
-                // benign: the in-lock guard re-derives the AUTHORITATIVE values and re-enforces
-                // (the :910-area TOCTOU comment, extended below for the D2 two-phase contract).
-                // The full-day-only divisor consistency (B1) applies here too so the advisory
-                // requestedDays sees the same 1.0-per-full-day total the authoritative path will.
+                // ── ADR-032 D2 PROVISIONAL per-row days (pre-lock) ──
+                // Each posted row's provisional days are hours ÷ that day's basis (ComputeAsync). They feed
+                // the judged change J (JudgeSave, S150 R-5a-8) that the rule-engine advisory validation is
+                // asked about as its requestedDays; J is not the Σ of the posted rows' days, since it counts
+                // only created or raised rows and give-backs. A posted row that fits its day (the day bound,
+                // judged on round(worked, 2) since S150 R-5a-24) records exactly these days in the lock, so
+                // the advisory J equals the in-lock J. The provisional values are computed OUTSIDE the lock
+                // (the rule-engine HTTP call must never sit inside the lock — ADR-032 D2). A stale
+                // provisional advisory result is benign: the in-lock guard re-derives the AUTHORITATIVE
+                // values and re-enforces (the :910-area TOCTOU comment, extended below for the D2 two-phase
+                // contract).
                 var postedForQuota = request.Absences ?? Array.Empty<SkemaAbsence>();
                 var provisionalFullDayOnly = await ResolveFullDayOnlyIndicesAsync(null, null);
                 var provisional = postedForQuota.Length > 0
@@ -2081,7 +2085,10 @@ public static class SkemaEndpoints
             // payroll credits paid absence as worked time; a day holding more would add flex hours
             // nobody worked. So for EVERY date this save posts a cell on (a date of any posted entry,
             // absence or work-time day) the day as it will stand after the save must hold
-            //     credit-class paid-absence hours <= max(0, planned - worked).
+            //     credit-class paid-absence hours <= max(0, planned - round(worked, 2)),
+            // the room DayAllocation hands the day's absences, so a day the bound accepts has every paid
+            // row allocated its stored hours and the quota check before the lock reads the days the
+            // lock records (S150 R-5a-24).
             // "As it will stand" = the day's stored current rows that the save neither replaces nor
             // clears, plus the posted rows. A posted absence replaces the current Skema row of its
             // (date, type), a posted entry that of its (date, task), a posted work-time day the stored
@@ -2098,9 +2105,11 @@ public static class SkemaEndpoints
             //   • Credit class: AbsenceClassification.IsCredit. Unpaid leave reduces the norm instead;
             //     it is outside the bound and stays under the all-types cap above.
             //   • Worked: the larger of the day's project hours (entries) and its interval hours, so
-            //     the check holds whichever of the two the employee fills in first. Interval hours
-            //     follow the work-time check above (positive-duration intervals, seconds to hours at
-            //     2 dp); a day's clock periods are its only work-time record (ADR-043 D10, D-2.4).
+            //     the check holds whichever of the two the employee fills in first, rounded to 2 dp half
+            //     to even (AllocationBalance.Round, the send gate's rule and DayAllocation's twin), since
+            //     entry hours arrive and are stored as typed, not at 2 dp. Interval hours follow the work-time check
+            //     above (positive-duration intervals, seconds to hours at 2 dp); a day's clock periods
+            //     are its only work-time record (ADR-043 D10, D-2.4).
             //   • Planned: the per-day amount the all-types cap uses (FullDayHoursAsync; 0 on a
             //     zero-norm day), compared through RoundBasis like both caps, so an exact rounded full
             //     day stays bookable. A null basis (no dated profile covers the day) is not bounded,
@@ -2166,7 +2175,10 @@ public static class SkemaEndpoints
                     if (paidAbsenceHours <= 0m)
                         continue; // no paid absence on the day: nothing to bound.
 
-                    var workedHours = WorkedHoursOnDay(date, storedEntries, storedWorkTime);
+                    // Worked at the send gate's 2 decimals, half to even, exactly as DayAllocation rounds it
+                    // (S150 R-5a-24; RQ-c): the bound's room is the allocation's room, so every paid row of
+                    // a day the bound accepts is allocated its stored hours.
+                    var workedHours = AllocationBalance.Round(WorkedHoursOnDay(date, storedEntries, storedWorkTime));
 
                     // shortcut(QUAL-BF-001): the paid-absence bound reads the § 7 nr. 2 per-day norm
                     // (FullDayHoursAsync), not the configured credit basis; upgrade when stage 1 serves
