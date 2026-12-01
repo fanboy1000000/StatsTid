@@ -6417,7 +6417,9 @@
           "kind",
           "recalcBlockedBy",
           "recalculatedSince",
-          "reversedSince"
+          "reversedSince",
+          "storedUse",
+          "wouldBeUse"
         ],
         "type": "object",
         "properties": {
@@ -6462,6 +6464,16 @@
           },
           "recalcBlockedBy": {
             "type": "string",
+            "nullable": true
+          },
+          "storedUse": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "wouldBeUse": {
+            "type": "number",
+            "format": "double",
             "nullable": true
           }
         },
