@@ -284,7 +284,7 @@ public sealed class PayInputsLockTimingTests : DatedConfigDockerFixture, IDispos
                     (event_id, employee_id, date, absence_type, hours, feriedage,
                      agreement_code, ok_version, occurred_at, actor_id, actor_role, outbox_id)
                 VALUES
-                    (gen_random_uuid(), @e, DATE '2026-11-11', 'VACATION', 7.4, 1.0,
+                    (gen_random_uuid(), @e, DATE '2026-11-11', 'VACATION', 3.7, 0.5,
                      'AC', 'OK26', NOW(), 'test-seed', 'Employee', -1)
                 """, ("e", person));
         }

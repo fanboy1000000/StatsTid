@@ -365,7 +365,9 @@ public static class BackdateWorklistEndpoints
                 ReversedSince: BackdateWorklistDerivation.ReversedSinceForTrigger(row, t),
                 RecalcBlockedBy: isExportedMonth && row.Year is int y && row.Month is int m
                     ? BackdateWorklistDerivation.RecalcBlockedByForTrigger(t.Kind, t.EffectiveFrom, y, m)
-                    : null))
+                    : null,
+                StoredUse: t.StoredUse,
+                WouldBeUse: t.WouldBeUse))
             .ToList();
 
         return new BackdateWorklistRow(

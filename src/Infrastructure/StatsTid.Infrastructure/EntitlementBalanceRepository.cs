@@ -237,29 +237,9 @@ public sealed class EntitlementBalanceRepository
         decimal seedQuota = 0m, int? seedResetMonth = null, IReadOnlyCollection<string>? seedAbsenceTypes = null,
         CancellationToken ct = default)
     {
-        // (1) Per-absence projection feriedage overwrite — all-or-nothing. Each UPDATE must
-        // hit exactly one row (event_id is the absences_projection PK); a mismatch ⇒ THROW ⇒
-        // caller-tx rollback (ADR-032 D4: never partial success). It runs BEFORE the balance write
-        // so the Σ seed of a created row reads the rewritten values (QUAL-196).
-        await using (var replCmd = new NpgsqlCommand(
-            @"UPDATE absences_projection SET feriedage = @feriedage WHERE event_id = @absenceEventId",
-            conn, tx))
-        {
-            var feriedageParam = replCmd.Parameters.Add("feriedage", NpgsqlTypes.NpgsqlDbType.Numeric);
-            var eventIdParam = replCmd.Parameters.Add("absenceEventId", NpgsqlTypes.NpgsqlDbType.Uuid);
-
-            foreach (var repl in replacements)
-            {
-                feriedageParam.Value = repl.NewFeriedage;
-                eventIdParam.Value = repl.AbsenceEventId;
-                var affected = await replCmd.ExecuteNonQueryAsync(ct);
-                if (affected != 1)
-                    throw new InvalidOperationException(
-                        $"ADR-032 D4 revaluation: absences_projection feriedage UPDATE for event_id={repl.AbsenceEventId} " +
-                        $"affected {affected} rows (expected 1). Replacement set is inconsistent with the projection — " +
-                        "rolling back to avoid partial revaluation.");
-            }
-        }
+        // (1) Per-absence projection feriedage overwrite, all-or-nothing. It runs BEFORE the balance
+        // write so the Σ seed of a created row reads the rewritten values (QUAL-196).
+        await ApplyFeriedageReplacementsAsync(conn, tx, replacements, ct);
 
         // (2) Ungated used adjustment: an existing row moves by the delta (no quota-WHERE); a
         // created row starts at the Σ read after (1) and at the year-start quota (see the summary).
@@ -278,6 +258,101 @@ public sealed class EntitlementBalanceRepository
         usedCmd.Parameters.AddWithValue("seedUsed", currentSum ?? usedDelta);
         usedCmd.Parameters.AddWithValue("usedDelta", usedDelta);
         await usedCmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// Overwrites each listed absence's recorded <c>absences_projection.feriedage</c> in the caller's
+    /// transaction (ADR-032 D2: the per-row value is the consumption record). All-or-nothing (ADR-032 D4):
+    /// each UPDATE must hit exactly one row (<c>event_id</c> is the projection's key); a mismatch THROWS
+    /// <see cref="InvalidOperationException"/> so the caller's transaction rolls back, never a partial rewrite.
+    /// Touches no balance: <see cref="ApplyRevaluationAsync"/> calls it before moving <c>used</c>, and a
+    /// settled holiday year's rewrite calls it alone, beside <see cref="SetPendingUsedDeltaAsync"/>
+    /// (owner Q3 = A: the rows tell the truth, the year's counted total stays frozen).
+    /// </summary>
+    public async Task ApplyFeriedageReplacementsAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        IReadOnlyList<AbsenceFeriedageReplacement> replacements, CancellationToken ct = default)
+    {
+        await using var replCmd = new NpgsqlCommand(
+            @"UPDATE absences_projection SET feriedage = @feriedage WHERE event_id = @absenceEventId",
+            conn, tx);
+        var feriedageParam = replCmd.Parameters.Add("feriedage", NpgsqlTypes.NpgsqlDbType.Numeric);
+        var eventIdParam = replCmd.Parameters.Add("absenceEventId", NpgsqlTypes.NpgsqlDbType.Uuid);
+
+        foreach (var repl in replacements)
+        {
+            feriedageParam.Value = repl.NewFeriedage;
+            eventIdParam.Value = repl.AbsenceEventId;
+            var affected = await replCmd.ExecuteNonQueryAsync(ct);
+            if (affected != 1)
+                throw new InvalidOperationException(
+                    $"ADR-032 D4 revaluation: absences_projection feriedage UPDATE for event_id={repl.AbsenceEventId} " +
+                    $"affected {affected} rows (expected 1). Replacement set is inconsistent with the projection — " +
+                    "rolling back to avoid partial revaluation.");
+        }
+    }
+
+    /// <summary>
+    /// The one writer of <c>pending_used_delta</c> (S150 R2; owner Q3 = A). In a SETTLED holiday year the
+    /// bookings' own days are kept true while the year's counted <c>used</c> and the settlement stay frozen;
+    /// this method then SETS the pending figure to Σ the year's current rows' stored days − the frozen
+    /// <c>used</c>, so <c>used</c> + pending is always the year's would-be use (Σ rows). The Σ is
+    /// <see cref="SumCurrentFeriedageAsync"/>, the balance seed's own window and filter, read on the caller's
+    /// transaction after its row writes. The caller holds the employee lock (Block C) and calls it at every
+    /// settled-year write. <c>used</c> is never written here.
+    ///
+    /// <para><b>A row this call creates</b> (the created-row rule, R2, R17): <c>used</c> = 0, never the
+    /// sum-of-rows seed of the open-year writers. No balance row means no booking existed when the year was
+    /// settled, on every settlement path (YEAR_END, SPECIAL_HOLIDAY, TERMINATION each value the year from the
+    /// rows and write a balance row for a booked year), so the frozen total is 0 and pending carries every
+    /// booking since. <c>total_quota</c> is <paramref name="seedQuota"/>, the caller's standard seed chain
+    /// (the year-start quota); <c>carryover_in</c> and <c>planned</c> start at 0.</para>
+    /// </summary>
+    /// <returns>The frozen <c>used</c>, the pending figure before this call (0 for a row it created) and
+    /// after it.</returns>
+    public async Task<(decimal Used, decimal PendingBefore, decimal PendingAfter)> SetPendingUsedDeltaAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string employeeId, string entitlementType, int entitlementYear,
+        decimal seedQuota, int seedResetMonth, IReadOnlyCollection<string> seedAbsenceTypes,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(seedAbsenceTypes);
+        var before = await GetByEmployeeAndTypeInternalAsync(
+            conn, tx, employeeId, entitlementType, entitlementYear, ct);
+
+        await using (var ensureCmd = new NpgsqlCommand(
+            @"INSERT INTO entitlement_balances (
+                  balance_id, employee_id, entitlement_type, entitlement_year,
+                  total_quota, used, planned, carryover_in, pending_used_delta, updated_at)
+              VALUES (
+                  gen_random_uuid(), @employeeId, @entitlementType, @entitlementYear,
+                  @seedQuota, 0, 0, 0, 0, NOW())
+              ON CONFLICT (employee_id, entitlement_type, entitlement_year) DO NOTHING",
+            conn, tx))
+        {
+            ensureCmd.Parameters.AddWithValue("employeeId", employeeId);
+            ensureCmd.Parameters.AddWithValue("entitlementType", entitlementType);
+            ensureCmd.Parameters.AddWithValue("entitlementYear", entitlementYear);
+            ensureCmd.Parameters.AddWithValue("seedQuota", seedQuota);
+            await ensureCmd.ExecuteNonQueryAsync(ct);
+        }
+
+        var rowsSum = (await SumCurrentFeriedageAsync(
+            conn, tx, employeeId, entitlementType, entitlementYear, seedResetMonth, seedAbsenceTypes, ct))!.Value;
+
+        await using var cmd = new NpgsqlCommand(
+            @"UPDATE entitlement_balances
+              SET pending_used_delta = @rowsSum - used, updated_at = NOW()
+              WHERE employee_id = @employeeId AND entitlement_type = @entitlementType AND entitlement_year = @entitlementYear
+              RETURNING used, pending_used_delta",
+            conn, tx);
+        cmd.Parameters.AddWithValue("employeeId", employeeId);
+        cmd.Parameters.AddWithValue("entitlementType", entitlementType);
+        cmd.Parameters.AddWithValue("entitlementYear", entitlementYear);
+        cmd.Parameters.AddWithValue("rowsSum", rowsSum);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        return (reader.GetDecimal(0), before?.PendingUsedDelta ?? 0m, reader.GetDecimal(1));
     }
 
     /// <summary>
@@ -657,6 +732,7 @@ public sealed class EntitlementBalanceRepository
         Used = reader.GetDecimal(reader.GetOrdinal("used")),
         Planned = reader.GetDecimal(reader.GetOrdinal("planned")),
         CarryoverIn = reader.GetDecimal(reader.GetOrdinal("carryover_in")),
+        PendingUsedDelta = reader.GetDecimal(reader.GetOrdinal("pending_used_delta")),
         UpdatedAt = reader.GetDateTime(reader.GetOrdinal("updated_at"))
     };
 }

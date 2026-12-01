@@ -81,19 +81,40 @@ public sealed class PositionOverrideRepository
     {
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);
-        await using var cmd = new NpgsqlCommand(
-            """
-            SELECT h.override_id, h.agreement_code, h.ok_version, h.position_code,
-                   v.state AS status, v.max_flex_balance, v.norm_period_weeks, v.weekly_norm_hours,
-                   h.created_by, h.created_at, h.updated_at, h.description, v.applies_from, h.version
-            FROM position_override_config_versions v
-            JOIN position_override_configs h ON h.override_id = v.override_id
-            WHERE h.agreement_code = @agreementCode AND h.ok_version = @okVersion
-              AND h.position_code = @positionCode
-              AND v.applies_from <= @day
-            ORDER BY v.applies_from DESC, v.recorded_at DESC, v.version_id DESC
-            LIMIT 1
-            """, conn);
+        return await ReadInForceAsync(new NpgsqlCommand(InForceSql, conn), agreementCode, okVersion, positionCode, day, ct);
+    }
+
+    /// <summary>
+    /// <see cref="GetInForceAsync(string, string, string, DateOnly, CancellationToken)"/> on the caller's
+    /// <paramref name="conn"/>/<paramref name="tx"/>: the same statement, so a transaction that wrote or waited
+    /// for an override version reads it (S150 R14; the transactional configuration lookup,
+    /// <see cref="IAgreementConfigTransactionalLookup"/>). The caller owns the transaction.
+    /// </summary>
+    public Task<PositionOverrideConfigEntity?> GetInForceAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string agreementCode, string okVersion, string positionCode, DateOnly day, CancellationToken ct = default) =>
+        ReadInForceAsync(new NpgsqlCommand(InForceSql, conn, tx), agreementCode, okVersion, positionCode, day, ct);
+
+    // The one in-force statement behind both GetInForceAsync overloads.
+    private const string InForceSql =
+        """
+        SELECT h.override_id, h.agreement_code, h.ok_version, h.position_code,
+               v.state AS status, v.max_flex_balance, v.norm_period_weeks, v.weekly_norm_hours,
+               h.created_by, h.created_at, h.updated_at, h.description, v.applies_from, h.version
+        FROM position_override_config_versions v
+        JOIN position_override_configs h ON h.override_id = v.override_id
+        WHERE h.agreement_code = @agreementCode AND h.ok_version = @okVersion
+          AND h.position_code = @positionCode
+          AND v.applies_from <= @day
+        ORDER BY v.applies_from DESC, v.recorded_at DESC, v.version_id DESC
+        LIMIT 1
+        """;
+
+    private static async Task<PositionOverrideConfigEntity?> ReadInForceAsync(
+        NpgsqlCommand command, string agreementCode, string okVersion, string positionCode, DateOnly day,
+        CancellationToken ct)
+    {
+        await using var cmd = command;
         cmd.Parameters.AddWithValue("agreementCode", agreementCode);
         cmd.Parameters.AddWithValue("okVersion", okVersion);
         cmd.Parameters.AddWithValue("positionCode", positionCode);

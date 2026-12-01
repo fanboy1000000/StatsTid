@@ -37,8 +37,10 @@ internal static class EntitlementMapping
     ///     kept for byte-stability with already-persisted history;</description></item>
     ///   <item><description>the NON-entitlement weekend cap — a non-entitlement absence row (e.g.
     ///     a sick hour) on a zero-norm day is bounded by this flat 7.4 (ADR-032 D3);</description></item>
-    ///   <item><description>the ANNUAL_ACTIVITY (academic) fallback BASE — <c>7.4 × partTimeFraction</c>
-    ///     is the <c>fullDayHours</c> used when a per-weekday norm is not meaningful (ADR-032 D3).</description></item>
+    ///   <item><description>the ANNUAL_ACTIVITY (academic) fallback BASE — the <c>fullDayHours</c> used when a
+    ///     per-weekday norm is not meaningful (ADR-032 D3) is <c>DayNorm.ForWeekday(7.4 × 5, partTimeFraction)</c>,
+    ///     2 decimals half to even: the pay engine's own academic day (S150 R-5a-7,
+    ///     <c>ConsumptionCalculator.AcademicDayHours</c>), not the unrounded <c>7.4 × partTimeFraction</c>.</description></item>
     /// </list>
     /// It is NOT the WEEKLY_HOURS-case consumption divisor anymore.
     /// </para>

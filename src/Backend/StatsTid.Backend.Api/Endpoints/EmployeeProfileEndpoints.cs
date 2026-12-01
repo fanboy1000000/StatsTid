@@ -325,17 +325,10 @@ public static class EmployeeProfileEndpoints
             IAuditProjectionMapper<EmployeeProfileCreated> createdAuditMapper,
             IAuditProjectionMapper<EmployeeProfileUpdated> updatedAuditMapper,
             IAuditProjectionMapper<EmployeeProfileSuperseded> supersededAuditMapper,
-            // S66 / TASK-6604 (ADR-032 D4) — profile-change revaluation collaborators.
-            IAuditProjectionMapper<EntitlementBalanceRevalued> revaluedAuditMapper,
-            StatsTid.Backend.Api.Services.ConsumptionCalculator consumptionCalculator,
-            IEmploymentProfileResolver profileResolver,
-            AbsenceProjectionRepository absenceProjectionRepo,
-            EntitlementBalanceRepository entitlementBalanceRepo,
-            EntitlementConfigRepository entitlementConfigRepo,
-            // QUAL-196 (owner Q4) — the year-start quota of a balance row the revaluation creates.
-            DatedEntitlementConfigResolverFactory datedConfigResolverFactory,
-            // S138 / TASK-13802 — the settled-year SKIP (OQ-2 (i)) + the HR diagnostic worklist.
-            VacationSettlementRepository settlementRepo,
+            // ADR-032 D4, S150 P-4 — the quota use re-derived under the new fraction or position, on this
+            // transaction (QuotaUseDeriver.RederiveIntervalAsync).
+            StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
+            // S138 / TASK-13802 — the HR diagnostic worklist, the withheld settled years among it.
             HrBackdateWorklistRepository worklistRepo,
             AuditProjectionRepository auditRepo,
             UserRepository userRepo,
@@ -1099,19 +1092,24 @@ public static class EmployeeProfileEndpoints
                     var categoryChanged = requestedCategory is not null
                         && (coveredNothing || !string.Equals(covering!.EmploymentCategory, requestedCategory, StringComparison.Ordinal));
 
-                    // ── S66 / TASK-6604 (ADR-032 D4), re-windowed by S138 / TASK-13802 — revaluation ──
+                    // ── ADR-032 D4, S150 P-4 — the quota use re-derived (QuotaUseDeriver.RederiveIntervalAsync) ──
                     // Trigger: ANY fullDayHours-affecting field changed — part_time_fraction OR position
                     // (position drives the ADR-017 D3 override chain → WeeklyNormHours; a fraction-only
                     // trigger would silently skip position-driven revaluations). Same tx as the profile
-                    // mutation + event + audit (ADR-018 D3): any failure here — including
-                    // ApplyRevaluationAsync's all-or-nothing row-count throw — rolls EVERYTHING back and
-                    // surfaces 500 via the outer catch. The advisory lock taken at tx-open serializes us
-                    // against a racing Skema-save consumption tx (ADR-032 D4). S138 changes the WINDOW
-                    // from [effectiveFrom, ∞) to exactly the written row's interval, and skips settled
-                    // holiday years (see the helper's doc).
-                    // S138 / TASK-13810 — the (type, year) groups the revaluation DECLINED to re-record
-                    // because the holiday year is settled. Collected here so the worklist block below
-                    // can flag each one; empty when no revaluation ran or nothing was skipped.
+                    // mutation + event + audit (ADR-018 D3): any failure here — including the
+                    // replacement write's all-or-nothing row-count throw — rolls EVERYTHING back and
+                    // surfaces 500 via the outer catch. The employee lock taken at tx-open serializes us
+                    // against a racing Skema save (ADR-032 D4).
+                    // The window is exactly the WRITTEN row's interval [writtenFrom, writtenTo) (S138): a
+                    // backdated row ends where the row it split used to end, and the absences after that
+                    // belong to the successor row's unchanged values.
+                    // The new fraction and position are passed IN HAND: the resolver reads the committed
+                    // history on its own connection and cannot see this transaction's uncommitted row, so
+                    // each day's committed record gives the unchanged agreement, organisation and OK
+                    // version and the substitution gives the rest, for every later read (R14).
+                    // A settled holiday year (owner Q3 = A, R2): its rows are rewritten to their own days,
+                    // its counted `used` is withheld and its pending figure set; the returned (type, year)
+                    // groups are those, flagged on HR's worklist below. Empty when nothing was withheld.
                     IReadOnlyList<(string EntitlementType, int EntitlementYear)> skippedSettledGroups =
                         Array.Empty<(string, int)>();
 
@@ -1120,14 +1118,17 @@ public static class EmployeeProfileEndpoints
                         // ADR-032 D4: the revaluation event rides the CONSOLIDATED employee stream
                         // (balance-event lineage, ADR-018 D6) — NOT this PUT's employee-profile-{id}
                         // stream. Caught by the Adr032RevaluationTests stream pin (TASK-6607).
-                        skippedSettledGroups = await RevalueAbsencesInIntervalAsync(
-                            conn, tx, employeeId, partTimeFraction, position,
-                            writtenFrom, writtenTo, auditUser.PrimaryOrgId, auditUser.AgreementCode,
-                            triggeringProfileEventId, actor, auditCtx,
-                            consumptionCalculator, profileResolver, absenceProjectionRepo,
-                            entitlementBalanceRepo, entitlementConfigRepo, datedConfigResolverFactory, settlementRepo,
-                            outbox, revaluedAuditMapper,
-                            auditRepo, $"employee-{employeeId}", ct);
+                        skippedSettledGroups = await quotaUseDeriver.RederiveIntervalAsync(
+                            conn, tx, employeeId, writtenFrom, writtenTo,
+                            inHand: (dated, _) => dated with
+                            {
+                                PartTimeFraction = partTimeFraction,
+                                Position = position,
+                                IsPartTime = partTimeFraction < 1.0m,
+                            },
+                            fallbackOrgId: auditUser.PrimaryOrgId, liveAgreementCode: auditUser.AgreementCode,
+                            triggerKind: WorklistTriggerKinds.ProfileChange, triggeringProfileEventId,
+                            actor, auditCtx, ct);
                     }
 
                     // ── S138 / TASK-13803 + TASK-13802 — the HR diagnostic worklist ──
@@ -1148,11 +1149,12 @@ public static class EmployeeProfileEndpoints
                     //     ordinary today-dated edit (taking windows commonly run past today),
                     //     freeze-only fires for every settlement frozen after an old correction.
                     //   • the SKIP path (WriteForSkippedSettledYearsAsync) REPORTS what actually
-                    //     happened: the revaluation refused to re-record these groups, so HR must be
-                    //     told a correction was withheld — a today-forward change CAN hit a settled year
-                    //     through absences already booked into a still-open taking window. It takes no
-                    //     date test at all; second-guessing an action that definitely happened could
-                    //     only withhold the notice as well as the correction.
+                    //     happened: the re-derivation rewrote these settled groups' rows but withheld
+                    //     their counted use (owner Q3 = A), so HR must be told — with the year's stored
+                    //     and would-be use — a today-forward change CAN hit a settled year through
+                    //     absences already booked into a still-open taking window. It takes no date test
+                    //     at all; second-guessing an action that definitely happened could only withhold
+                    //     the notice as well as the correction.
                     // They share the row kind and the partial UNIQUE, so a year hit by both yields ONE
                     // row carrying two triggers, not two rows.
                     if (fractionChanged || positionChanged)
@@ -1993,312 +1995,6 @@ public static class EmployeeProfileEndpoints
                 scheduled.PartTimeFraction,
                 scheduled.Position,
                 scheduled.EmploymentCategory);
-
-    // ── S66 / TASK-6604 (ADR-032 D4), re-windowed by S138 / TASK-13802 — the revaluation ──
-
-    /// <summary>
-    /// Recompute and re-record the feriedage of this employee's entitlement-consuming absences
-    /// dated inside <c>[from, toExclusive)</c> under the NEW profile values, all inside the
-    /// profile-PUT transaction. Called only when a fullDayHours-affecting field changed
-    /// (part_time_fraction OR position — ADR-032 D4).
-    ///
-    /// <para>
-    /// <b>S138 / TASK-13802 — the window is the WRITTEN ROW's interval, not <c>[from, ∞)</c>.</b>
-    /// The pre-S138 helper enumerated everything from the effective date to
-    /// <c>DateOnly.MaxValue</c>, which was correct only because the new row was always the OPEN
-    /// one. For a BACKDATED correction the new row ends where the row it split used to end, and
-    /// the absences after that belong to the SUCCESSOR row's (unchanged) values — revaluing them
-    /// would rewrite consumption under a profile that never applied (recon discovery 1).
-    /// </para>
-    ///
-    /// <para>
-    /// <b>S138 / TASK-13802 — SETTLED (type, year) groups are SKIPPED</b> (owner ruling OQ-2 (i)).
-    /// A holiday year with an ACTIVE <c>vacation_settlements</c> row is a frozen ADR-033
-    /// disposition; the correction is still RECORDED in dated history, but the year's
-    /// <c>used</c> / feriedage are not rewritten here. TASK-13803's
-    /// <c>WriteForSettledYearsAsync</c> raises a SETTLED_YEAR worklist row for it instead,
-    /// pointing HR at the reverse-then-re-settle path. See the skip site below.
-    /// </para>
-    ///
-    /// <para>
-    /// <b>In-hand norm (ADR-032 D4 — the resolver cannot see the uncommitted row).</b> For each
-    /// affected absence date we resolve the CURRENTLY-committed dated profile (for the UNCHANGED
-    /// agreement_code / org / ok_version — none of which this PUT touches), substitute the NEW
-    /// part-time-fraction / position from <paramref name="body"/>, and compute <c>fullDayHours</c>
-    /// via <see cref="StatsTid.Backend.Api.Services.ConsumptionCalculator.FullDayHoursForProfileAsync"/>
-    /// (the in-hand sibling of the resolver-driven path — it delegates the
-    /// <c>WeeklyNorm × fraction / 5</c> + ADR-032 D3 semantics to the SHARED
-    /// <c>DailyNormCalculator</c>, so there is NO second copy of the norm formula). The new per-row
-    /// feriedage is <see cref="StatsTid.Backend.Api.Services.ConsumptionCalculator.ToFeriedage"/>
-    /// (the exposed 4dp primitive). The OLD per-row value is the recorded
-    /// <c>absences_projection.feriedage</c> (null pre-S66 rows fall back to the
-    /// <c>hours/7.4</c> backfill convention — <c>EntitlementMapping.StandardDayHours</c>).
-    /// </para>
-    ///
-    /// <para>
-    /// <b>Grouping + write (ADR-032 D4).</b> Affected rows are grouped by (entitlementType,
-    /// entitlementYear) — the entitlement year derived the SAME way the Skema / Balance paths use,
-    /// via the shared <see cref="EntitlementPeriodResolver"/> (S80/8001: SPECIAL_HOLIDAY keys to the
-    /// taking-window accrual year, NOT the raw reset_month calendar year). For each group where any
-    /// per-row value changed: <c>usedDelta = Σ(new − old)</c>
-    /// is applied — together with the per-absence replacement set — via the UNGATED
-    /// <see cref="EntitlementBalanceRepository.ApplyRevaluationAsync"/> (revaluation may push
-    /// <c>used</c> past the cap — this is NOT the booking path; all-or-nothing on the projection
-    /// row-count). One <see cref="EntitlementBalanceRevalued"/> event per group is emitted on the
-    /// consolidated <c>employee-{id}</c> stream (ADR-018 D6) with an ADR-026 audit row, all in the
-    /// caller's tx (ADR-018 D3). Negative remaining is NOT clamped/warned/500'd here — that is a
-    /// read-side concern (ADR-032 D4).
-    /// </para>
-    ///
-    /// <para>
-    /// <b>S138 / TASK-13810 — the return value: the groups this call actually SKIPPED.</b> Owner
-    /// ruling 2026-09-03. Plain language: when the revaluation declines to re-record a settled
-    /// holiday year, the system is withholding a correction HR believes it made — so somebody has
-    /// to be told. The caller hands the returned (type, year) list to
-    /// <see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>, which raises a
-    /// SETTLED_YEAR worklist row for each. This is the half of the ruling that dates cannot
-    /// express: a TODAY-forward fraction change can still hit a settled year through absences
-    /// already booked into a taking window that is still open.
-    /// </para>
-    /// </summary>
-    /// <returns>The (entitlement type, entitlement year) groups whose revaluation was skipped
-    /// because an ACTIVE settlement exists — empty when nothing was skipped.</returns>
-    private static async Task<IReadOnlyList<(string EntitlementType, int EntitlementYear)>> RevalueAbsencesInIntervalAsync(
-        NpgsqlConnection conn,
-        NpgsqlTransaction tx,
-        string employeeId,
-        // S141 / TASK-14104 — the two written values, passed explicitly instead of the request DTO.
-        // The PUT can now perform TWO routed writes in one transaction (owner ruling OQ-6's
-        // carry-forward), and the second one writes values that are a MERGE of the request and the
-        // scheduled row rather than the request itself. Taking the DTO here would have quietly
-        // revalued the second interval under the first write's values.
-        decimal newPartTimeFraction,
-        string? newPosition,
-        DateOnly from,
-        DateOnly? toExclusive,
-        string fallbackOrgId,
-        // QUAL-196 (owner Q4) — the live agreement fallback operand of the year-start quota chain
-        // (the Skema save passes user.AgreementCode in the same place).
-        string liveAgreementCode,
-        Guid triggeringProfileEventId,
-        ActorContext actor,
-        AuditProjectionContext auditCtx,
-        StatsTid.Backend.Api.Services.ConsumptionCalculator consumptionCalculator,
-        IEmploymentProfileResolver profileResolver,
-        AbsenceProjectionRepository absenceProjectionRepo,
-        EntitlementBalanceRepository entitlementBalanceRepo,
-        EntitlementConfigRepository entitlementConfigRepo,
-        DatedEntitlementConfigResolverFactory datedConfigResolverFactory,
-        VacationSettlementRepository settlementRepo,
-        IOutboxEnqueue outbox,
-        IAuditProjectionMapper<EntitlementBalanceRevalued> revaluedAuditMapper,
-        AuditProjectionRepository auditRepo,
-        string streamId,
-        CancellationToken ct)
-    {
-        // S138 / TASK-13802 — the window is the WRITTEN ROW's interval, end-EXCLUSIVE
-        // [from, toExclusive) (null = open). The absence read is inclusive on both ends, so the
-        // exclusive upper bound becomes `toExclusive - 1 day`; an open row keeps DateOnly.MaxValue.
-        var lastDay = toExclusive is { } upper ? upper.AddDays(-1) : DateOnly.MaxValue;
-        if (lastDay < from)
-            return Array.Empty<(string, int)>(); // a zero-width interval covers no date; nothing to revalue.
-
-        // Enumerate the employee's absences dated inside the corrected interval. These are
-        // already-committed bookings (NOT in this tx), so the repo's own-connection read is correct.
-        var rows = await absenceProjectionRepo.GetByEmployeeAndDateRangeAsync(
-            employeeId, from, lastDay, ct);
-
-        // Accumulator per (entitlementType, entitlementYear): the replacement set + Σ(new − old).
-        var groups = new Dictionary<(string Type, int Year), (List<AbsenceFeriedageReplacement> Repl, decimal UsedDelta, bool AnyChanged)>();
-
-        // QUAL-196 (owner Q4; cycle-3 ruling R2) — per group, the row at its first absence date: its
-        // live row and dated key are the operands of the year-start quota chain below, as the Skema
-        // save takes them at its first absence date.
-        var groupSeedAnchors = new Dictionary<(string Type, int Year), (DateOnly Date, EntitlementConfig LiveConfig, string AgreementCode, string OkVersion)>();
-
-        // Cache the live (open) config per (entitlementType, agreementCode, okVersion) so the
-        // entitlement-year derivation doesn't re-read the config for every absence row. Its
-        // reset_month keys the year; the row itself is the quota chain's live operand.
-        var liveConfigCache = new Dictionary<string, EntitlementConfig?>(StringComparer.Ordinal);
-
-        foreach (var row in rows)
-        {
-            var entitlementType = Services.EntitlementMapping.GetEntitlementType(row.AbsenceType);
-            if (entitlementType is null)
-                continue; // non-entitlement absence — consumes nothing; never revalued.
-
-            // The dated profile committed for THIS absence date gives the UNCHANGED agreement_code /
-            // org / ok_version (this PUT touches only fraction + position). Build the in-hand NEW
-            // profile by substituting the new fraction/position. Fail-loud propagates (rolls back)
-            // if the resolver can't cover a date that carries a consuming booking — an integrity
-            // violation that should never occur post-backfill (resolver's own contract).
-            var datedProfile = await profileResolver.GetByEmployeeIdAtAsync(employeeId, row.Date, ct);
-            if (datedProfile is null)
-                // No covering profile (e.g. the row predates employment) — leave as recorded.
-                //
-                // S138 Step-5a (Reviewer WARNING) — RULED DEFERRAL, stated so it is a decision and
-                // not a silent hole. This resolver call reads COMMITTED history on its own
-                // connection (ADR-032 D4: it supplies the dimensions this PUT does not touch, while
-                // the new fraction/position are substituted in hand). For a GAP-FILL (router cases
-                // E and G) there is no pre-write row covering these dates, so every absence inside
-                // the newly-filled stretch keeps its recorded feriedage instead of being re-recorded
-                // under the corrected values — narrower than the sprint goal's "consumption in
-                // exactly that interval is re-recorded". Exposure is small (a gap exists only after
-                // a delete-then-recreate) and the recorded values are not WRONG, merely stale. The
-                // fix is to build the in-hand profile from the PRECEDING row's unchanged dimensions,
-                // the same source the category fallback now uses in the writer; registered as owed
-                // work rather than taken here, because it changes what a correction WRITES and so
-                // wants its own pins. Nothing masks it, and the distinction matters now that a
-                // skip-reporting path exists: `WriteForSkippedSettledYearsAsync` reports groups
-                // withheld because the year is SETTLED. THIS branch skips dates for want of a
-                // covering profile row, which is a different thing and raises no row at all — so
-                // the worklist must not be read as covering it (S138 Step-7a, Reviewer NOTE).
-                continue;
-
-            var newProfile = datedProfile with
-            {
-                PartTimeFraction = newPartTimeFraction,
-                Position = newPosition,
-                IsPartTime = newPartTimeFraction < 1.0m,
-            };
-            var orgId = datedProfile.OrgId ?? fallbackOrgId;
-
-            var newFullDayHours = await consumptionCalculator.FullDayHoursForProfileAsync(
-                newProfile, row.Date, orgId, ct);
-            var newFeriedage = Services.ConsumptionCalculator.ToFeriedage(row.Hours, newFullDayHours);
-            if (newFeriedage is not { } newVal)
-                continue; // no meaningful divisor (zero-norm/no-profile) — recorded value untouched.
-
-            // OLD recorded per-row feriedage (null pre-S66 rows → hours/7.4 backfill convention).
-            var oldVal = row.Feriedage
-                ?? Math.Round(row.Hours / Services.EntitlementMapping.StandardDayHours, 4, MidpointRounding.AwayFromZero);
-
-            // Entitlement year via ferieår anchoring on the live config's reset_month (same
-            // derivation as the Skema/Balance paths). reset_month is frozen per natural key
-            // (ADR-021 Q1), so the live read is safe for any historical date of this key.
-            var resetKey = $"{entitlementType}|{datedProfile.AgreementCode}|{datedProfile.OkVersion}";
-            if (!liveConfigCache.TryGetValue(resetKey, out var liveConfig))
-            {
-                liveConfig = await entitlementConfigRepo.GetCurrentOpenAsync(
-                    entitlementType, datedProfile.AgreementCode, datedProfile.OkVersion, ct);
-                liveConfigCache[resetKey] = liveConfig;
-            }
-            if (liveConfig is null)
-                continue; // no config for this type/agreement/ok — cannot anchor the year; skip.
-
-            // S80 / TASK-8001 (BLOCKER 3 fix) — route the per-row entitlement (accrual) year through
-            // the SHARED EntitlementPeriodResolver, NOT the old raw "Month >= resetMonth" helper. The
-            // booking/balance paths (SkemaEndpoints / BalanceEndpoints) key SPECIAL_HOLIDAY via the
-            // two-calendar-year taking-window mapping (May–Dec T → accrual T−1; Jan–Apr T → accrual
-            // T−2), which a raw reset_month=1 helper CANNOT express (it would key every month to its
-            // own calendar year) — so the revaluation would hit the WRONG balance row (a split-brain
-            // vs booking). The resolver reproduces the pre-S80 keying EXACTLY for VACATION + every
-            // other type, so those revaluations are byte-identical.
-            var entitlementYear = EntitlementPeriodResolver
-                .Resolve(entitlementType, liveConfig.ResetMonth, row.Date).EntitlementYear;
-
-            var key = (entitlementType, entitlementYear);
-            if (!groups.TryGetValue(key, out var acc))
-                acc = (new List<AbsenceFeriedageReplacement>(), 0m, false);
-            acc.Repl.Add(new AbsenceFeriedageReplacement(row.EventId, newVal));
-            acc.UsedDelta += newVal - oldVal;
-            acc.AnyChanged = acc.AnyChanged || newVal != oldVal;
-            groups[key] = acc;
-
-            if (!groupSeedAnchors.TryGetValue(key, out var anchor) || row.Date < anchor.Date)
-                groupSeedAnchors[key] = (row.Date, liveConfig, datedProfile.AgreementCode, datedProfile.OkVersion);
-        }
-
-        // S138 / TASK-13810 — the groups this call declines to re-record because the holiday year
-        // is SETTLED. Returned to the caller so the withheld correction lands on the HR worklist
-        // instead of vanishing (owner ruling 2026-09-03; see the method doc).
-        var skippedSettledGroups = new List<(string EntitlementType, int EntitlementYear)>();
-
-        // Apply each group that actually changed (per-row replacement + ungated used delta), emit
-        // EntitlementBalanceRevalued on the employee-{id} stream + the ADR-026 audit row, all in tx.
-        foreach (var ((entitlementType, entitlementYear), acc) in groups)
-        {
-            if (!acc.AnyChanged)
-                continue; // every per-row value identical (e.g. full-time→full-time) — no-op.
-
-            // ── S138 / TASK-13802 (owner ruling OQ-2 (i)) — the SETTLED-YEAR SKIP ──
-            // Plain language: once a holiday year has been SETTLED (ADR-033 — the year is closed
-            // out and its transfer/payout/forfeit split is a frozen, audited disposition), a
-            // backdated fraction change must NOT silently rewrite that year's consumption. Note
-            // consumption IS fraction-dependent even though the day-count quota is fraction-flat
-            // (ADR-032 D3/D4 vs ADR-031), so this is a real risk, and "settled" does NOT imply
-            // "exported" — the exported-month check would not have caught it.
-            // What we do instead: record the corrected history (the profile row IS backdated),
-            // SKIP the revaluation for this (type, year), and let TASK-13803's
-            // WriteForSettledYearsAsync raise a SETTLED_YEAR worklist row pointing HR at ADR-033's
-            // reverse-then-re-settle path. The truth is recorded, the frozen settlement is not
-            // rewritten behind anyone's back, and the consequence is VISIBLE.
-            // PENDING_REVIEW counts as active; REVERSED does not (the repository's own predicate).
-            //
-            // S138 / TASK-13810 (owner ruling 2026-09-03) — the skip is now REPORTED, not just
-            // taken. The group is recorded and handed back to the caller, which raises a
-            // SETTLED_YEAR worklist row for it. Note this happens INSIDE the `AnyChanged` guard
-            // above: a group whose per-row values did not move was not withheld from anyone (there
-            // was nothing to withhold), so it is not a skip worth telling HR about.
-            var activeSettlement = await settlementRepo.GetActiveAsync(
-                conn, tx, employeeId, entitlementType, entitlementYear, ct);
-            if (activeSettlement is not null)
-            {
-                skippedSettledGroups.Add((entitlementType, entitlementYear));
-                continue;
-            }
-
-            // ── QUAL-196 (owner Q1 and Q4, 2026-11-11; cycle-3 ruling R2) — the seed inputs of a
-            // balance row this revaluation creates (an existing row only moves by the delta) ──
-            // total_quota: the config in force at the start of the record's own entitlement year,
-            // read through the Skema save's chain (DatedEntitlementConfigResolverFactory →
-            // ResolveDatedConfigAsync at the year start, under the year-start OK version and the
-            // agreement dated there; ADR-021 D4, ADR-023 D3 graceful), with the group's first-date
-            // live row as the chain's live operand: never that live row's own quota, which may have
-            // been superseded since the year began. Pro-rated by the NEW fraction where the
-            // year-start row says so. used: the Σ the repository reads after its overwrite.
-            var seedAnchor = groupSeedAnchors[(entitlementType, entitlementYear)];
-            var seedResetMonth = seedAnchor.LiveConfig.ResetMonth;
-            var entitlementYearStart = EntitlementPeriodResolver
-                .ResolveForYear(entitlementType, seedResetMonth, entitlementYear).AccrualStart;
-            var yearStartConfig = await datedConfigResolverFactory
-                .Create(employeeId, seedAnchor.OkVersion, liveAgreementCode, seedAnchor.AgreementCode)
-                .ResolveDatedConfigAsync(
-                    entitlementType, entitlementYearStart,
-                    OkVersionResolver.ResolveVersion(entitlementYearStart), seedAnchor.LiveConfig, ct);
-            var seedQuota = yearStartConfig.ProRateByPartTime
-                ? yearStartConfig.AnnualQuota * newPartTimeFraction
-                : yearStartConfig.AnnualQuota;
-            var seedAbsenceTypes = Services.EntitlementMapping.AbsenceToEntitlementType
-                .Where(m => string.Equals(m.Value, entitlementType, StringComparison.Ordinal))
-                .Select(m => m.Key)
-                .ToArray();
-
-            await entitlementBalanceRepo.ApplyRevaluationAsync(
-                conn, tx, employeeId, entitlementType, entitlementYear, acc.UsedDelta, acc.Repl,
-                seedQuota: seedQuota, seedResetMonth: seedResetMonth, seedAbsenceTypes: seedAbsenceTypes, ct);
-
-            var revaluedEvent = new EntitlementBalanceRevalued
-            {
-                EmployeeId = employeeId,
-                EntitlementType = entitlementType,
-                EntitlementYear = entitlementYear,
-                Replacements = acc.Repl,
-                UsedDelta = acc.UsedDelta,
-                TriggeringProfileEventId = triggeringProfileEventId,
-                ActorId = actor.ActorId,
-                ActorRole = actor.ActorRole,
-                CorrelationId = actor.CorrelationId,
-            };
-            var outboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, revaluedEvent, ct);
-            var revaluedAuditCtx = auditCtx with { OccurredAt = new DateTimeOffset(revaluedEvent.OccurredAt) };
-            var auditRow = revaluedAuditMapper.Map(revaluedEvent, revaluedAuditCtx);
-            await auditRepo.InsertAsync(
-                conn, tx, revaluedEvent.EventId, outboxId, revaluedEvent.EventType, auditRow, revaluedAuditCtx, ct);
-        }
-
-        return skippedSettledGroups;
-    }
 
     // ── Request DTO ──
 

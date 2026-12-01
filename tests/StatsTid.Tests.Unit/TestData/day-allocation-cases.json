@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "about": "Worked days that the engine (DayAllocationCaseTableTests, DayAllocationRoundingTests), the Backend's vacation counter and the Skema screen (vitest) must each allocate identically. A day's room is its planned hours minus the hours worked (worked rounded to 2 decimals); the day's absences share it in a fixed order: paid codes with no quota, then quota codes, then the whole-day codes CARE_DAY and SENIOR_DAY (all the room left), then unpaid leave (at most the room left). Every figure was worked by hand from that rule (QUAL-284, ADR-043 D2), never read back from the code.",
-  "schemaNote": "Per case: planned (the day's DayNorm figure, 2 dp); workedEntries (hours of saved time entries); workedIntervals (clock periods of the same day, [] when the case does not exercise them; hours = minutes / 60); customHours (the customary-day credit, 0 until W2); closure and onFlexScheme (read from W2d, not before); rows (type, stored, fullDayOnlyFlag = the flag an administrator set on that type's entitlement config, no effect on the allocation, expected allocated). Expected: expectedCreditedTotal = the hours the day's paid absences and customary day count for (unpaid leave excluded); expectedDayDifference = workedEntries + expectedCreditedTotal + the hours unpaid leave takes off the norm - planned. The per-row 'use' column (a quota's use, 4 dp) is added by TASK-15003-T and is not read by the engine lane. A row allocated 0 emits no pay line.",
+  "schemaNote": "Per case: planned (the day's DayNorm figure, 2 dp); workedEntries (hours of saved time entries); workedIntervals (clock periods of the same day, [] when the case does not exercise them; hours = minutes / 60); customHours (the customary-day credit, 0 until W2); closure and onFlexScheme (read from W2d, not before); rows (type, stored, fullDayOnlyFlag = the flag an administrator set on that type's entitlement config, no effect on the allocation, expected allocated). Expected: expectedCreditedTotal = the hours the day's paid absences and customary day count for (unpaid leave excluded); expectedDayDifference = workedEntries + expectedCreditedTotal + the hours unpaid leave takes off the norm - planned. The per-row 'use' column (a quota code's days against its year's quota, 4 dp: round(allocated / planned, 4); 0 when allocated is 0; 1.0 for a CARE_DAY or SENIOR_DAY allocated above 0; null for a code that draws no quota) is read by the Backend lane (QuotaUseCaseTableTests), not by the engine lane. A row allocated 0 emits no pay line.",
   "cases": [
     {
       "id": "fits-day-unchanged",
@@ -13,7 +13,7 @@
       "closure": false,
       "onFlexScheme": true,
       "rows": [
-        { "type": "VACATION", "stored": 7.4, "fullDayOnlyFlag": false, "allocated": 7.4 }
+        { "type": "VACATION", "stored": 7.4, "fullDayOnlyFlag": false, "allocated": 7.4, "use": 1.0 }
       ],
       "expectedCreditedTotal": 7.4,
       "expectedDayDifference": 0
@@ -28,7 +28,7 @@
       "closure": false,
       "onFlexScheme": true,
       "rows": [
-        { "type": "VACATION", "stored": 7.4, "fullDayOnlyFlag": false, "allocated": 7.0 }
+        { "type": "VACATION", "stored": 7.4, "fullDayOnlyFlag": false, "allocated": 7.0, "use": 1.0 }
       ],
       "expectedCreditedTotal": 7.0,
       "expectedDayDifference": 0
@@ -43,8 +43,8 @@
       "closure": false,
       "onFlexScheme": true,
       "rows": [
-        { "type": "VACATION", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.7 },
-        { "type": "SPECIAL_HOLIDAY_ALLOWANCE", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 0 }
+        { "type": "VACATION", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.7, "use": 1.0 },
+        { "type": "SPECIAL_HOLIDAY_ALLOWANCE", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 0, "use": 0 }
       ],
       "expectedCreditedTotal": 3.7,
       "expectedDayDifference": 0
@@ -59,8 +59,8 @@
       "closure": false,
       "onFlexScheme": true,
       "rows": [
-        { "type": "SICK_DAY", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.7 },
-        { "type": "VACATION", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.3 }
+        { "type": "SICK_DAY", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.7, "use": null },
+        { "type": "VACATION", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.3, "use": 0.4714 }
       ],
       "expectedCreditedTotal": 7.0,
       "expectedDayDifference": 0
@@ -75,8 +75,8 @@
       "closure": false,
       "onFlexScheme": true,
       "rows": [
-        { "type": "VACATION", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.3 },
-        { "type": "SICK_DAY", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.7 }
+        { "type": "VACATION", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.3, "use": 0.4714 },
+        { "type": "SICK_DAY", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.7, "use": null }
       ],
       "expectedCreditedTotal": 7.0,
       "expectedDayDifference": 0
@@ -91,8 +91,8 @@
       "closure": false,
       "onFlexScheme": true,
       "rows": [
-        { "type": "SICK_DAY", "stored": 2.0, "fullDayOnlyFlag": false, "allocated": 2.0 },
-        { "type": "LEAVE_WITHOUT_PAY", "stored": 7.4, "fullDayOnlyFlag": false, "allocated": 1.4 }
+        { "type": "SICK_DAY", "stored": 2.0, "fullDayOnlyFlag": false, "allocated": 2.0, "use": null },
+        { "type": "LEAVE_WITHOUT_PAY", "stored": 7.4, "fullDayOnlyFlag": false, "allocated": 1.4, "use": null }
       ],
       "expectedCreditedTotal": 2.0,
       "expectedDayDifference": 0
@@ -107,7 +107,7 @@
       "closure": false,
       "onFlexScheme": true,
       "rows": [
-        { "type": "CARE_DAY", "stored": 7.4, "fullDayOnlyFlag": true, "allocated": 8.0 }
+        { "type": "CARE_DAY", "stored": 7.4, "fullDayOnlyFlag": true, "allocated": 8.0, "use": 1.0 }
       ],
       "expectedCreditedTotal": 8.0,
       "expectedDayDifference": 0
@@ -122,8 +122,8 @@
       "closure": false,
       "onFlexScheme": true,
       "rows": [
-        { "type": "SICK_DAY", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.7 },
-        { "type": "VACATION", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 0 }
+        { "type": "SICK_DAY", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.7, "use": null },
+        { "type": "VACATION", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 0, "use": 0 }
       ],
       "expectedCreditedTotal": 3.7,
       "expectedDayDifference": 0
@@ -138,7 +138,7 @@
       "closure": false,
       "onFlexScheme": true,
       "rows": [
-        { "type": "VACATION", "stored": 7.4, "fullDayOnlyFlag": false, "allocated": 4.07 }
+        { "type": "VACATION", "stored": 7.4, "fullDayOnlyFlag": false, "allocated": 4.07, "use": 0.55 }
       ],
       "expectedCreditedTotal": 4.07,
       "expectedDayDifference": 0
@@ -153,10 +153,88 @@
       "closure": false,
       "onFlexScheme": true,
       "rows": [
-        { "type": "VACATION", "stored": 7.4, "fullDayOnlyFlag": true, "allocated": 7.4 }
+        { "type": "VACATION", "stored": 7.4, "fullDayOnlyFlag": true, "allocated": 7.4, "use": 0.925 }
       ],
       "expectedCreditedTotal": 7.4,
       "expectedDayDifference": -0.6
+    },
+    {
+      "id": "senior-day-after-raise-to-40h",
+      "source": "REF:148 (D-A): a senior day is a whole-day code like the care day: stored 7.4 on a day raised to 8.0 takes all the room, 8.0, use 1.0 (full-day-only and allocated above 0)",
+      "planned": 8.0,
+      "workedEntries": 0,
+      "workedIntervals": [],
+      "customHours": 0,
+      "closure": false,
+      "onFlexScheme": true,
+      "rows": [
+        { "type": "SENIOR_DAY", "stored": 7.4, "fullDayOnlyFlag": true, "allocated": 8.0, "use": 1.0 }
+      ],
+      "expectedCreditedTotal": 8.0,
+      "expectedDayDifference": 0
+    },
+    {
+      "id": "weekend-planned-0",
+      "source": "REF:148: a day with no planned hours (a weekend; the norm is 0) has no room: a vacation row and a care-day row stored 7.4 are both allocated 0, so use is 0 (allocation 0 and a profile covers the day) for the quota row and for the whole-day row alike. Difference 0 + 0 - 0 = 0",
+      "planned": 0,
+      "workedEntries": 0,
+      "workedIntervals": [],
+      "customHours": 0,
+      "closure": false,
+      "onFlexScheme": true,
+      "rows": [
+        { "type": "VACATION", "stored": 7.4, "fullDayOnlyFlag": false, "allocated": 0, "use": 0 },
+        { "type": "CARE_DAY", "stored": 7.4, "fullDayOnlyFlag": true, "allocated": 0, "use": 0 }
+      ],
+      "expectedCreditedTotal": 0,
+      "expectedDayDifference": 0
+    },
+    {
+      "id": "care-day-shares-day-with-work",
+      "source": "REF:128-129 and :148: planned 7.4, worked 3.0, room 4.4; a care day stored 7.4 takes all the room left, 4.4, and counts a whole day, use 1.0 (full-day-only and allocated above 0). Difference 3.0 + 4.4 - 7.4 = 0",
+      "planned": 7.4,
+      "workedEntries": 3.0,
+      "workedIntervals": [],
+      "customHours": 0,
+      "closure": false,
+      "onFlexScheme": true,
+      "rows": [
+        { "type": "CARE_DAY", "stored": 7.4, "fullDayOnlyFlag": true, "allocated": 4.4, "use": 1.0 }
+      ],
+      "expectedCreditedTotal": 4.4,
+      "expectedDayDifference": 0
+    },
+    {
+      "id": "care-day-after-sick-on-7.4",
+      "source": "REF:128-129 and :148: planned 7.4; the non-quota SICK_DAY 3.7 is served first (room 3.7 left), then the care day, a whole-day code, takes all the room left, 3.7, use 1.0 (full-day-only and allocated above 0, not 3.7 / 7.4). Credited 3.7 + 3.7 = 7.4, difference 0",
+      "planned": 7.4,
+      "workedEntries": 0,
+      "workedIntervals": [],
+      "customHours": 0,
+      "closure": false,
+      "onFlexScheme": true,
+      "rows": [
+        { "type": "SICK_DAY", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.7, "use": null },
+        { "type": "CARE_DAY", "stored": 7.4, "fullDayOnlyFlag": true, "allocated": 3.7, "use": 1.0 }
+      ],
+      "expectedCreditedTotal": 7.4,
+      "expectedDayDifference": 0
+    },
+    {
+      "id": "senior-day-crowded-out-by-sick",
+      "source": "REF:128-129 and :148: planned 3.7; SICK_DAY 3.7 takes the whole day (room 0 left), so a senior day stored 7.4 is allocated 0 and its use is 0 (allocation 0 and a profile covers the day), not the whole-day 1.0. Credited 3.7, difference 0",
+      "planned": 3.7,
+      "workedEntries": 0,
+      "workedIntervals": [],
+      "customHours": 0,
+      "closure": false,
+      "onFlexScheme": true,
+      "rows": [
+        { "type": "SICK_DAY", "stored": 3.7, "fullDayOnlyFlag": false, "allocated": 3.7, "use": null },
+        { "type": "SENIOR_DAY", "stored": 7.4, "fullDayOnlyFlag": true, "allocated": 0, "use": 0 }
+      ],
+      "expectedCreditedTotal": 3.7,
+      "expectedDayDifference": 0
     }
   ]
 }

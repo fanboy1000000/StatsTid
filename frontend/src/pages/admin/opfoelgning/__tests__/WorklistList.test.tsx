@@ -200,6 +200,44 @@ describe('WorklistList — trigger kind labels', () => {
     expect(screen.queryByText(/CONFIG_PUBLISHED/)).toBeNull()
   })
 
+  // S150 / TASK-15005 — R: new behaviour on a new kind (a Skema save into a settled year).
+  it('a SKEMA_SAVE trigger renders the Danish label and the stored and would-be use of the settled year', async () => {
+    const base = settledYearRow()
+    mockFetch.mockImplementationOnce(async () =>
+      jsonResponse([settledYearRow({
+        triggers: [{ ...(base.triggers[0] as object), kind: 'SKEMA_SAVE', storedUse: 5, wouldBeUse: 5.4714 }],
+      })]),
+    )
+
+    render(<WorklistList onResolved={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByText(/Skema gemt — effektiv fra/)).toBeDefined())
+    expect(screen.getByText(/gemt forbrug 5 dage, forbrug efter ændringen ville være 5,4714 dage/)).toBeDefined()
+    expect(screen.queryByText(/SKEMA_SAVE/)).toBeNull()
+  })
+
+  it('one day of settled-year use reads "1 dag", not "1 dage"', async () => {
+    const base = settledYearRow()
+    mockFetch.mockImplementationOnce(async () =>
+      jsonResponse([settledYearRow({
+        triggers: [{ ...(base.triggers[0] as object), kind: 'SKEMA_SAVE', storedUse: 1, wouldBeUse: 2 }],
+      })]),
+    )
+
+    render(<WorklistList onResolved={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByText(/gemt forbrug 1 dag, forbrug efter ændringen ville være 2 dage/)).toBeDefined())
+  })
+
+  it('a trigger without the figures renders no use line', async () => {
+    mockFetch.mockImplementationOnce(async () => jsonResponse([settledYearRow()]))
+
+    render(<WorklistList onResolved={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByText(/Udløsere/)).toBeDefined())
+    expect(screen.queryByText(/gemt forbrug/)).toBeNull()
+  })
+
   it('a ORGANISATION_TRANSFER trigger renders the Danish label, not the raw kind', async () => {
     const base = exportedMonthRow()
     mockFetch.mockImplementationOnce(async () =>

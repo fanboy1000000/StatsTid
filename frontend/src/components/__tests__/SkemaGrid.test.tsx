@@ -181,25 +181,41 @@ describe('SkemaGrid — Diff. fra normtid (R2/R1 pins)', () => {
     expect(dayCell(rowByLabel(container, 'Diff. fra normtid'), 2).textContent).toBe('')
   })
 
-  it('computes diff = (interval hours + absence hours) − served norm, green ≥ 0 / red < 0', () => {
+  it('computes diff = worked + the absence the day has room for − served norm, green ≥ 0 / red < 0', () => {
     const { container } = renderGrid({
       workIntervals: new Map([
-        ['2026-03-03', [{ start: '08:00', end: '14:00' }]], // Mar 3: 6 + 2 = 8 → +0,6
+        ['2026-03-03', [{ start: '08:00', end: '14:00' }]], // Mar 3: 6 worked + vacation 2 bounded to the room 1,4 → 0,0 (S150 P-3: screen = payroll)
         ['2026-03-04', [{ start: '08:00', end: '12:00' }]], // Mar 4: 4 − 7,4 = −3,4
+        ['2026-03-05', [{ start: '08:00', end: '16:00' }]], // Mar 5: 8 − 7,4 = +0,6
       ]),
       cellValues: new Map([['VACATION:2026-03-03', 2]]),
       dailyNorm: new Map([
         ['2026-03-03', 7.4],
         ['2026-03-04', 7.4],
+        ['2026-03-05', 7.4],
       ]),
     })
     const diffRow = rowByLabel(container, 'Diff. fra normtid')
-    const pos = dayCell(diffRow, 3).querySelector('span') as HTMLElement
+    expect(dayCell(diffRow, 3).textContent).toBe('0,0')
+    const pos = dayCell(diffRow, 5).querySelector('span') as HTMLElement
     expect(pos.textContent).toBe('+0,6')
     expect(pos.className).toContain('diffPos')
     const neg = dayCell(diffRow, 4).querySelector('span') as HTMLElement
     expect(neg.textContent).toBe('-3,4')
     expect(neg.className).toContain('diffNeg')
+  })
+
+  // S150 / TASK-15005 (N-D; red under L-1: the served flag wired into the day total) — VACATION carries a
+  // served fullDayOnly flag, but only CARE_DAY / SENIOR_DAY are whole-day by code, so VACATION keeps its
+  // stored hours on a raised norm: 7,4 - 8,0 = -0,6, as payroll does.
+  it('a served-flagged OTHER absence type keeps its stored hours: 7,4 against a norm of 8,0 shows -0,6', () => {
+    const { container } = renderGrid({
+      rows: [{ type: 'absence', key: 'VACATION', label: 'Ferie', fullDayOnly: true }],
+      cellValues: new Map([['VACATION:2026-03-02', 7.4]]),
+      dailyNorm: new Map([['2026-03-02', 8.0]]),
+      readOnly: true,
+    })
+    expect(dayCell(rowByLabel(container, 'Diff. fra normtid'), 2).textContent).toBe('-0,6')
   })
 
   it('R2 pin: the trailing Diff total sums the RENDERED values only (blank days contribute nothing)', () => {

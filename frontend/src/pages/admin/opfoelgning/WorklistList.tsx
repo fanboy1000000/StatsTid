@@ -105,6 +105,7 @@ function triggerKindLabel(kind: string): string {
     case 'CONFIG_PUBLISHED': return 'Konfigurationsændring'
     case 'ORGANISATION_TRANSFER': return 'Organisationsskift'
     case 'EMPLOYMENT_WINDOW_CHANGE': return 'Ansættelsesperiode-ændring'
+    case 'SKEMA_SAVE': return 'Skema gemt'
     default: return kind
   }
 }
@@ -117,6 +118,11 @@ function blockReasonLabel(id: string): string | null {
     case 'QUAL-209': return 'overenskomstskift midt i en uge — ugen kan ikke afregnes efter to overenskomster'
     default: return null
   }
+}
+
+// A settled year's vacation use in days (4 dp at most, as the server derives it), Danish decimal comma.
+function useDays(days: number): string {
+  return days === 1 ? '1 dag' : `${days.toLocaleString('da-DK', { maximumFractionDigits: 4 })} dage`
 }
 
 function blockReasonText(id: string): string {
@@ -377,6 +383,11 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
                         <li key={t.eventId}>
                           {triggerKindLabel(t.kind)} — effektiv fra {formatDate(t.effectiveFrom)}, tilføjet{' '}
                           {formatDateTime(t.appendedAt)} af {t.actorId}
+                          {t.storedUse != null && t.wouldBeUse != null && (
+                            <>
+                              {' '}— gemt forbrug {useDays(t.storedUse)}, forbrug efter ændringen ville være {useDays(t.wouldBeUse)}
+                            </>
+                          )}
                         </li>
                       ))}
                     </ul>

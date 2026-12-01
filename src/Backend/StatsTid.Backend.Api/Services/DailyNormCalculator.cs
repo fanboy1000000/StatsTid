@@ -53,7 +53,9 @@ namespace StatsTid.Backend.Api.Services;
 /// change of the local layer. The stretches live for one HTTP request (<see cref="HttpContext.Items"/>),
 /// so every caller in a request shares them — the Skema month's <c>dailyNorm</c>, <c>consumptionBasis</c>,
 /// the month-end scalar and the served minimum rest, and the year overview's twelve months — and the next
-/// request reads the configuration again, so a publish is seen by the next request. Like
+/// request reads the configuration again, so a publish is seen by the next request. The one exception is
+/// the transactional entry (<see cref="ComputeNormForProfileAsync(NpgsqlConnection, NpgsqlTransaction, EmploymentProfile, DateOnly, string, CancellationToken)"/>,
+/// S150 R14), which reads on its caller's transaction, one day at a time, into stretches of its own call. Like
 /// <see cref="HttpContext"/> itself, the request's stretches are used by one thread at a time. A calculator
 /// built without the three date repositories (a test's direct construction) cuts at every day, and one built
 /// without an HTTP context accessor keeps its stretches for one call: both resolve every day correctly,
@@ -83,6 +85,7 @@ public sealed class DailyNormCalculator
 
     private readonly IEmploymentProfileResolver _profileResolver;
     private readonly IAgreementConfigLookup _configLookup;
+    private readonly IAgreementConfigTransactionalLookup? _transactionalLookup;
     private readonly AgreementConfigRepository? _agreementConfigRepo;
     private readonly PositionOverrideRepository? _positionOverrideRepo;
     private readonly LocalAgreementProfileRepository? _localAgreementProfileRepo;
@@ -90,9 +93,12 @@ public sealed class DailyNormCalculator
     private readonly ILogger<DailyNormCalculator> _logger;
 
     /// <summary>
-    /// The Backend host supplies every parameter (each is registered). The trailing five are optional so a
+    /// The Backend host supplies every parameter (each is registered). The trailing six are optional so a
     /// test can build the calculator from the resolver and the lookup alone; see the class remark for what
-    /// such a calculator does.
+    /// such a calculator does. Without <paramref name="transactionalLookup"/> the transactional entry reads
+    /// through <paramref name="configLookup"/> when that also implements
+    /// <see cref="IAgreementConfigTransactionalLookup"/> (the real <see cref="ConfigResolutionService"/> does),
+    /// and refuses otherwise: it never falls back to a pooled read (S150 R24).
     /// </summary>
     public DailyNormCalculator(
         IEmploymentProfileResolver profileResolver,
@@ -101,10 +107,12 @@ public sealed class DailyNormCalculator
         PositionOverrideRepository? positionOverrideRepo = null,
         LocalAgreementProfileRepository? localAgreementProfileRepo = null,
         IHttpContextAccessor? httpContextAccessor = null,
-        ILogger<DailyNormCalculator>? logger = null)
+        ILogger<DailyNormCalculator>? logger = null,
+        IAgreementConfigTransactionalLookup? transactionalLookup = null)
     {
         _profileResolver = profileResolver;
         _configLookup = configLookup;
+        _transactionalLookup = transactionalLookup ?? configLookup as IAgreementConfigTransactionalLookup;
         _agreementConfigRepo = agreementConfigRepo;
         _positionOverrideRepo = positionOverrideRepo;
         _localAgreementProfileRepo = localAgreementProfileRepo;
@@ -198,11 +206,12 @@ public sealed class DailyNormCalculator
         string fallbackOrgId,
         DateOnly horizonEnd,
         RequestStretchSet stretches,
-        CancellationToken ct)
+        CancellationToken ct,
+        StretchResolver? resolve = null)
     {
         var config = await ConfigInForceAsync(
             FullChainKey(profile.OrgId ?? fallbackOrgId, profile.AgreementCode, profile.Position, day),
-            day, horizonEnd, stretches, ct);
+            day, horizonEnd, stretches, ct, resolve);
 
         if (config.NormModel == NormModel.ANNUAL_ACTIVITY)
         {
@@ -232,6 +241,49 @@ public sealed class DailyNormCalculator
             return 0m;
 
         return await ComputeForProfileAsync(profile, day, fallbackOrgId, day, RequestStretches(), ct);
+    }
+
+    /// <summary>
+    /// S150 R14, R19, R24 — the TRANSACTIONAL entry: <see cref="ComputeNormForProfileAsync(EmploymentProfile, DateOnly, string, CancellationToken)"/>
+    /// with every configuration layer read on the caller's <paramref name="conn"/>/<paramref name="tx"/>
+    /// (<see cref="IAgreementConfigTransactionalLookup"/>). A transaction that re-derives quota use, or the
+    /// Skema save after its employee lock, calls this so it sees a layer it wrote or waited for, never a
+    /// figure from another connection or from before the wait. The same weekend-0 / ANNUAL_ACTIVITY-null /
+    /// <c>DayNorm.ForWeekday</c> rules, through the same <see cref="ComputeForProfileAsync"/> core.
+    ///
+    /// <para><b>No pooled read at all</b> (R24). The configuration is resolved with horizon = the day
+    /// itself, so no version-start date is read (the three date reads open their own connections, and a
+    /// version start is an input a writer may have written); each call resolves its day alone.
+    /// <b>A call-local stretch set</b> (R14): the request's set (<see cref="RequestStretches"/>) may hold a
+    /// configuration read before this transaction wrote or waited, so this entry neither reads nor fills it.
+    /// <paramref name="profile"/> is the employee's record as the caller holds it: its own change in hand,
+    /// or the dated record read after the lock (obligation 6).</para>
+    ///
+    /// <para><paramref name="conn"/> and <paramref name="tx"/> are passed through unchecked to the lookup;
+    /// a calculator built on neither a <see cref="IAgreementConfigTransactionalLookup"/> nor a lookup that
+    /// is one refuses (<see cref="InvalidOperationException"/>).</para>
+    /// </summary>
+    public async Task<decimal?> ComputeNormForProfileAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        EmploymentProfile profile,
+        DateOnly day,
+        string fallbackOrgId,
+        CancellationToken ct = default)
+    {
+        // shortcut(F12): the transactional entry resolves each weekday alone (three layer reads per day
+        // and key, no stretch reuse across days); upgrade when TASK-15004's measured publish sets F12 above Low,
+        // by a transaction-scoped stretch set handed in by the caller (or (conn, tx) overloads of the three
+        // version-date reads)
+        if (!DayNorm.IsWeekday(day))
+            return 0m;
+
+        var lookup = _transactionalLookup ?? throw new InvalidOperationException(
+            "DailyNormCalculator was built without a transactional configuration lookup " +
+            "(IAgreementConfigTransactionalLookup); the transactional entry never falls back to a pooled read.");
+        return await ComputeForProfileAsync(
+            profile, day, fallbackOrgId, horizonEnd: day, new RequestStretchSet(), ct,
+            (key, asOf) => lookup.ResolveAsync(conn, tx, key.OrgId!, key.AgreementCode, key.OkVersion, key.Position, asOf, ct));
     }
 
     /// <summary>
@@ -474,10 +526,11 @@ public sealed class DailyNormCalculator
     /// weekday follows a weekend.
     /// </summary>
     private async Task<AgreementRuleConfig> ConfigInForceAsync(
-        StretchKey key, DateOnly day, DateOnly horizonEnd, RequestStretchSet stretches, CancellationToken ct)
+        StretchKey key, DateOnly day, DateOnly horizonEnd, RequestStretchSet stretches, CancellationToken ct,
+        StretchResolver? resolve = null)
     {
         var plan = await PlanStretchAsync(key, day, horizonEnd, stretches, ct);
-        return plan.Config ?? await ResolveStretchAsync(key, day, plan.To, stretches, ct);
+        return plan.Config ?? await ResolveStretchAsync(key, day, plan.To, stretches, ct, resolve);
     }
 
     /// <summary>
@@ -535,17 +588,24 @@ public sealed class DailyNormCalculator
         return new StretchPlan(null, to, centralTo);
     }
 
-    /// <summary>Resolves <paramref name="key"/> through the lookup as of <paramref name="day"/> and keeps it for the
-    /// request as the stretch <c>[day, to]</c>.</summary>
+    /// <summary>Resolves <paramref name="key"/> as of <paramref name="day"/> and keeps it in
+    /// <paramref name="stretches"/> as the stretch <c>[day, to]</c>: through <paramref name="resolve"/> when given
+    /// (the transactional entry's read on its caller's transaction), else through the pooled lookup.</summary>
     private async Task<AgreementRuleConfig> ResolveStretchAsync(
-        StretchKey key, DateOnly day, DateOnly to, RequestStretchSet stretches, CancellationToken ct)
+        StretchKey key, DateOnly day, DateOnly to, RequestStretchSet stretches, CancellationToken ct,
+        StretchResolver? resolve = null)
     {
-        var config = key.CentralOnly
-            ? await _configLookup.ResolveCentralAsync(key.AgreementCode, key.OkVersion, day, ct)
-            : await _configLookup.ResolveAsync(key.OrgId!, key.AgreementCode, key.OkVersion, key.Position, day, ct);
+        var config = resolve is not null
+            ? await resolve(key, day)
+            : key.CentralOnly
+                ? await _configLookup.ResolveCentralAsync(key.AgreementCode, key.OkVersion, day, ct)
+                : await _configLookup.ResolveAsync(key.OrgId!, key.AgreementCode, key.OkVersion, key.Position, day, ct);
         stretches.Add(key, new ConfigStretch(day, to, config));
         return config;
     }
+
+    /// <summary>A read of one full-chain key's configuration as of a day, other than the pooled lookup's.</summary>
+    private delegate Task<AgreementRuleConfig> StretchResolver(StretchKey key, DateOnly asOf);
 
     /// <summary>
     /// The dates inside <c>(<paramref name="afterExclusive"/>, <paramref name="toInclusive"/>]</c> on which a

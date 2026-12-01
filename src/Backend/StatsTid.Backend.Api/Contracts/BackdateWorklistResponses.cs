@@ -14,6 +14,10 @@ namespace StatsTid.Backend.Api.Contracts;
 /// <paramref name="RecalcBlockedBy"/> is the register id when THIS trigger blocks the payroll
 /// re-plan today, else null. Since S145 Stage B the only id is <c>QUAL-209</c>: an
 /// AGREEMENT_CODE_CHANGE dated on a non-Monday inside a Monday–Sunday week the month settles.
+/// <paramref name="StoredUse"/> and <paramref name="WouldBeUse"/> (S150, owner Q3 = A) are a SETTLED_YEAR
+/// trigger's figures when its change was withheld from a settled holiday year (the skip path): the year's
+/// frozen counted use, and the use it would have, counted + pending (the Σ of its bookings' days), both as they
+/// stood when the trigger was appended. Null on every other trigger.
 /// </summary>
 public sealed record BackdateWorklistTriggerDto(
     string Kind,
@@ -26,7 +30,9 @@ public sealed record BackdateWorklistTriggerDto(
     string? BaselineSettlementState,
     bool? RecalculatedSince,
     bool? ReversedSince,
-    string? RecalcBlockedBy);
+    string? RecalcBlockedBy,
+    decimal? StoredUse = null,
+    decimal? WouldBeUse = null);
 
 /// <summary>
 /// The GET /api/hr/backdate-worklist list element. <paramref name="Kind"/> is
