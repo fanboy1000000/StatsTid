@@ -75,6 +75,9 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15001-T | DONE | `87f778dc` | W0 paired pass (`ab1db6d6`): G1 re-captured under ruling G1-R; the stored-event read facts |
 | TASK-15002 | DONE | `857a29e4` | W0: payroll's absence call sends each segment's configuration and entries, written with `EngineRequestOptions`; the clip list on the result, both responses and both export events (`d9e39ceb`, fix-up `e6f36987`) |
 | TASK-15002-T | DONE | `857a29e4` | W0 paired pass (`4bfb073a`, `03e0a9b8`, `059b7384`, fix-up `40b62c21`): R-D1's request pins, the register example's payroll half, the zero-use day, the split month, the Smoke hop |
+| TASK-15003 | DONE | `67e11754` | W0: quota use derived from each day's state through the shared allocation, inside the writer's transaction; the settled-year pending figure (Q3 = A); the judged change J; the academic day at the source; the bound's rounding; whole-day by code (`fdf43df4`, `5954cdae`, fix-ups `80c08655`, `91a88b33`, `1407c4ea`). Step 5a took four cycles |
+| TASK-15003-T | DONE | `67e11754` | W0 paired pass (`3cdfe672`, `fc8f0769`, fix-ups `f7df9bc0`, `6adadc0a`, `6c1c911a`): the table's use column and five rows; settled-year, judged-change, parity and whole-day facts; nine re-pins; ten CI-M0 patches |
+| TASK-15005 | DONE | `67e11754` | W0, stacked on TASK-15003 after REGEN `4903c6b8`: the Skema day total bounded like payroll's; the shared table read in vitest; the worklist's SKEMA_SAVE kind and figures (`35f1f945`, `965281a0`, fix-up `96b9a751`) |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -83,12 +86,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-01, wave 0: TASK-15002 merged |
+| **As of** | 2026-12-01, wave 0: TASK-15002 and the TASK-15003 + TASK-15005 stack merged |
 | **Phase** | **Wave 0** (QUAL-284 on the weekly core, marker `weekly-timeline-v4`). Plan FINAL `31c7ed6a`; the W0 briefs are committed as `61b6acbd`, carrying the Orchestrator's dispatch rulings R-D1, R-D2, R-D4 and R-D5. **TASK-15000** (`rule-engine`, worktree) is dispatched. |
-| **Pending gates** | TASK-15003-T's return, then 5α and Step 5a for the TASK-15003 stack, and its merge; REGEN; 15005; 15004 and its pass; 15006; the W0 gate; CI-W0, where PIN-1 must be byte-identical. |
+| **Pending gates** | 15004 and its pass; 15006; the W0 gate (including init.sql and the demo seed on a throwaway PostgreSQL 16); CI-W0, where PIN-1 must be byte-identical; then CI-M0. |
 | **CI** | S149 C-5's run `46449914141` on `5b557e1e`: **GREEN**, all seven jobs (Unit 1864 · DemoSeed 180 · Regression 3009; CA2100 114), completed 2026-11-30T17:57:41Z. Master is green at S150's base. |
-| **Worktrees** | The main checkout; TASK-15003's worktree and TASK-15003-T's. TASK-15002's two worktrees are pruned. |
-| **Next action** | When TASK-15003-T returns: 5α and Step 5a (Fable and Codex) on the TASK-15003 stack, then the merge with the horizon=day shortcut registered and tagged, then REGEN. Then TASK-15005, TASK-15004 with its pass, and TASK-15006. |
+| **Worktrees** | The main checkout. The W0 worktrees merged so far are pruned. |
+| **Next action** | Dispatch TASK-15004 (`backend-infrastructure`) from master `67e11754`+records; then TASK-15004-T; then TASK-15006; then the W0 gate and CI-W0. |
 
 ## Refinement record (Step 4)
 
@@ -1143,3 +1146,69 @@ The lenses disagree, so the findings went to the `adjudicator` for rulings.
   - the ledger rows.
 
 **Worktrees.** TASK-15003's implementation worktree is pruned. Its branches are contained in `s150-15003-t` and are deleted at the merge.
+
+**TASK-15005 returned** on `s150-15005`, tip `965281a0`: two commits on the REGEN commit `4903c6b8`, 7 frontend files, +234 / −5. The report is `.claude/plans/s150/reports/TASK-15005-report.md`.
+
+**In plain words.** The Skema screen's day total now counts absences the way payroll does: at most the day's room, and a care or senior day takes the whole room. A 7.0 h day with 7.4 h of vacation shows 0,0, not +0,4. The browser is tested against the same shared table as the engine and the vacation counter. HR's follow-up list shows "Skema gemt" and a settled year's stored and would-be use.
+
+**What it measured and checked:**
+- **Frontend tests:** 1435/1435 across 123 files. That is +26 against S149's 1409; the base was not re-run.
+- **Gate:** `tsc`, lint, `typecheck:e2e` and build all at 0. No `src`, `tests` or `docs` diff.
+- **Mutations:** M-14 turns 17 tests red. M-15 turns 2 red; it was emulated by adding VACATION to the two-type constant, because `computeDayDiffs` takes no flag.
+
+**Two brief contradictions, both resolved in the task:**
+- The stored and would-be figures are on the per-trigger DTO, not the row, so they are shown per trigger.
+- An old SkemaGrid pin of the unbounded total (+0,6) now reads 0,0, and a work-only +0,6 day replaces it.
+
+**Two ruling items with nothing to change:**
+- R-5a-42: no on-screen mirror of rule B exists.
+- R-5a-33: worked is already at 2 decimals in `periodsTotalHours`, so its case is kind R and cannot discriminate.
+
+**Now running:** 5α on the union `784d8a39..965281a0`, and Fable's Step 5a on `4903c6b8..965281a0`. The plan has no Codex row for this task.
+
+**5α on the union `784d8a39..965281a0`: PASS** (25 commits).
+- TASK-15005 touched only its seven frontend files.
+- `f5c1e68a` changes comments only.
+- The REGEN touches only `openapi.json`.
+- `api-types.ts` differs only by the two generated members.
+- `shortcut(pending)` is gone, and `shortcut(F12)` is in place; its register row is owed at the merge.
+
+**Step 5a on TASK-15005: Fable APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15005-5a-reviewer-c1.md`; the header was omitted again and is recorded from the definition). This is the only lens; the plan has no Codex row for this task.
+- **No mismatch with the engine.** Fable compared the screen's formula against the engine's allocation order on about 390,000 generated days, including every case the table lacks, and found no mismatch.
+- **Dispositions (Orchestrator, 2026-12-01):**
+  - **WARNING, fixed now** by TASK-15005, with a task-local mutation `15005/L-1`: the "served flag is never read" pin cannot fail, because the flag never reaches `computeDayDiffs`. The fix is one SkemaGrid render test: a flagged VACATION of 7.4 h on an 8.0 h day expects "-0,6".
+  - **NOTEs fixed now** by TASK-15005:
+    - "1 dage" becomes "1 dag";
+    - the R-5a-33 pin is retitled to what it asserts;
+    - the parity test compares `diff + 0`, so −0 is not a false red.
+  - **NOTE fixed by the Orchestrator:** the stale `SkemaGrid.tsx:17` header comment. The file is outside TASK-15005's set.
+  - **NOTE, carried to the W2d briefs:** the parity test hard-codes the table's 15 rows. TASK-15050-T's added rows therefore turn vitest red until TASK-15052 updates the list, and that stack must merge them together.
+
+**Carried into later briefs** (the Orchestrator pastes these when it writes them):
+- **TASK-15050:** R-5a-19 (the academic day from the configuration's weekly hours against the Backend's 37) and R-5a-33 (keep the bound's 2-decimal rounding of worked hours).
+- **TASK-15050-T and TASK-15052:** the parity test's row-count tripwire. Added table rows need the frontend list updated in the same stack merge.
+- **TASK-15010-T, TASK-15040-T, TASK-15041-T, TASK-15061-T, TASK-15072-T:** ruling G1-R (N-5).
+
+**Step 5a cycle 2 on TASK-15005: Fable APPROVED** (`.claude/reviews/S150-TASK-15005-5a-reviewer-c2.md`). The cycle-1 WARNING and NOTEs are closed.
+
+Two NOTEs remain:
+- **Carried to TASK-15052's brief:** the flag pin covers the grid's own call, not the Flex card's "Denne måned" call (`SkemaPage.tsx:1369`). TASK-15052 adds a flagged-VACATION case on a raised norm for the card's month total.
+- **No action:** `+ 0` lets a null expected value equal 0, and no table row carries one.
+
+**Merged: the TASK-15003 stack + TASK-15005 as one stack, `67e11754`** (`--no-ff` of `a98044f5` onto `ce0cfb33`).
+
+**The gates stand for the merge.**
+- The merge's `src`, `tests`, `frontend` and `docker` trees equal the tested tip's. The only difference is the records commit `ce0cfb33`.
+- **Backend:** checked by the Orchestrator on the stack after it merged master: build 0 errors, 146 warnings; Unit 1969; DemoSeed 180; Regression without Docker 185; golden check empty.
+- **Frontend:** checked by TASK-15005: `tsc`, lint, `typecheck:e2e` and build all at 0; vitest 1437/1437.
+- **Docker, Smoke and e2e** run at CI-W0.
+
+**Records written with the merge** (by the Orchestrator, from the drafts):
+- **`docs/operations/performance-finding-register.md`:** the row and section **F12**, the transactional re-derivation's per-day configuration reads. It is worded per R-5a-15, Low in W0 and at least Medium after TASK-15004, set on a measured figure. The code's `shortcut(F12)` points at it.
+- **`docs/operations/audit-projection-catalog.md`:** `EntitlementBalanceRevalued` now projects `triggerKind`, `withheldUsedDelta?` and `pendingUsedDeltaAfter?` (R21).
+- **`docs/operations/quality-finding-register.md`:**
+  - **QUAL-287** (M): on a date no care or senior config covers, the senior age gate is skipped while the quota still counts. Reachable by an admin's soft-delete. R-5a-43.
+  - **QUAL-288** (M): three private copies of the work-time parser, one of them unrounded.
+- **ADR-032:** an S150 note covering D1 (use = allocated ÷ planned), D2 (re-derived in the writer's transaction), D3 (the academic day, the bound's rounding, whole-day by code), D4 (the judged change J, the refusal figures) and the settled year (Q3 = A). This is R-5a-14.
+- **ADR-043 D2:** an S150 note that the bound reads worked at 2 decimals, as the allocation does (R-5a-33).
+- **The `PayrollExportGenerated` and `RetroactiveCorrectionRequested` catalog rows are unchanged until TASK-15004** (R-5a-1).

@@ -37,6 +37,7 @@ window away from being unrecoverable.
 | F9 | A long configuration publish holds the "pay inputs" lock while it lists the worklist rows it reaches, and every other pay-input writer waiting behind it fails after 30 seconds instead of waiting (S148, TASK-14823) | **OPEN — registered, revisit** (TASK-14823 stack Step 5a cycle 1, ruling R6). See below |
 | F10 | Every weekday resolves its own agreement configuration (no reuse across days): about 135 configuration reads for one Skema month read with a position, about 780 for a year overview (S148, TASK-14825) | **DONE** S148 (TASK-14828, the T14b stack, merged `b5f167aa`, 2026-11-23) — reuse restored per stretch of unchanged days; CI figures: year overview median 728 ms (CI-W5a) → 386 ms (CI-W5); at CI-W5 a Skema month read 113 ms, a save 47 ms. See below |
 | F11 | The Regression suite's CI step grew from about 75 minutes to about 2 h 15 min during S148, almost all of it container start-up for new Docker test classes run one at a time (S148, CI-W1 to CI-W6) | **OPEN — registered, revisit** (CI-W1 and CI-W1b; carried to the close). See below. *C-2 (run 45700916293, 2026-11-25): build-and-test 1 h 30 min, against 2 h 17 min at CI-W6; the runner varies, so the trend needs more runs.* |
+| F12 | A re-derivation inside a writer's transaction resolves each weekday's configuration alone, with no reuse across days: three layer reads per weekday on the writer's transaction plus one pooled profile read (S150, TASK-15003) | **OPEN — registered, revisit** (TASK-15003's declared shortcut, registered at its merge; ruling R-5a-15: Low in W0; at least Medium after TASK-15004, set on a measured figure). See below |
 
 ---
 
@@ -412,6 +413,30 @@ wave for over two hours) and runner minutes. `.github/workflows/ci.yml` sets no 
 container per collection shared across classes (an xUnit collection fixture); resource-isolated collections that can
 run in parallel (the S64 override's own revisit condition); or the Docker suite split across jobs. Revisit when the step
 passes 3 hours, or at S149's refinement if stage 1 adds a comparable number of Docker classes.
+
+## F12 — per-day configuration resolution in the transactional re-derivation (S150, recorded 2026-12-01)
+
+**What it is.**
+- S150's quota-use re-derivation (TASK-15003, QUAL-284) recomputes each affected day's allocation inside the writer's own transaction, after its employee lock.
+- It must see the transaction's own uncommitted change, so it reads configuration through `IAgreementConfigTransactionalLookup` on the writer's connection.
+- It must not use the request's stretch set that fixed F10 (ruling R14): a set filled before the lock could hold a figure the transaction has since changed.
+- So `DailyNormCalculator.ComputeNormForProfileAsync(conn, tx, …)` resolves each weekday alone, with the horizon set to the day. That is three layer reads per weekday on `(conn, tx)` (central, position override, local profile), plus one pooled read of the dated profile (obligation 6).
+- This is F10's shape before its fix, confined to the transactional path.
+
+**Size** (traced, not measured).
+- Only days carrying a quota absence are re-derived; work-only days exit early.
+- **The multiplier:** employees × quota days × 3 layer reads, plus one pooled profile read per day.
+- **Each call builds a fresh stretch set,** so employees with an identical organisation, agreement and position re-read the same layers (Fable's TASK-15003 review).
+
+**Severity** (ruling R-5a-15).
+- **Low in W0.** A Skema save or a profile edit touches one employee's booked quota days.
+- **At least Medium after TASK-15004.** A configuration publish re-derives every covered employee inside the exclusive pay-inputs lock, which blocks every payroll export and every other dated writer while it runs.
+- TASK-15004 reports the measured read count and transaction time, and its Step 5a sets the severity on that figure.
+
+**Disposition: registered, revisit.**
+- The `shortcut(F12)` comment in `DailyNormCalculator.ComputeNormForProfileAsync(conn, tx, …)` points here.
+- **The upgrade:** a transaction-scoped stretch set handed in by the caller. It still reads only on `(conn, tx)`, and removes most of the cost without version-date overloads. The fuller alternative is `(conn, tx)` overloads of the three version-date reads.
+- **Condition of the upgrade** (ruling R-5a-19): R24's "no pooled read" is today pinned only at the lookup. Whoever builds the upgrade adds a fact that fails if the transactional entry reaches a pooled version-date read.
 
 ## Standing convention
 
