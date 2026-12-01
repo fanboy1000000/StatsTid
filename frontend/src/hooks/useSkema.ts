@@ -1142,7 +1142,7 @@ export function deriveSkemaRowBasis(data: SkemaRowBasisInput): SkemaRowBasis {
 /** The two types that take a day's whole room, by code (owner ruling D-A) — never the served
     per-type `fullDayOnly` flag: a type flagged only in configuration keeps stored-hours behaviour,
     as in payroll. */
-const WHOLE_DAY_ABSENCE_TYPES = ['CARE_DAY', 'SENIOR_DAY'] as const
+const WHOLE_DAY_ABSENCE_TYPES: readonly string[] = ['CARE_DAY', 'SENIOR_DAY']
 
 /** Inputs for the R2 month diff arithmetic (W1 — the ONE computation). */
 export interface MonthDiffInputs {
