@@ -1,3 +1,5 @@
+using StatsTid.SharedKernel.Models;
+
 namespace StatsTid.SharedKernel.Events;
 
 public sealed class RetroactiveCorrectionRequested : DomainEventBase
@@ -87,4 +89,12 @@ public sealed class RetroactiveCorrectionRequested : DomainEventBase
     /// null on pre-S146 events.
     /// </summary>
     public string? FlexProvenance { get; init; }
+
+    /// <summary>
+    /// The absence rows of the recalculated period that counted for less than their stored hours
+    /// because their day's room ran out (<see cref="ClippedAbsence"/>; QUAL-284, NR-1). For unpaid
+    /// leave <c>Credited</c> is the hours taken off the norm, not paid credit. Optional and NOT
+    /// required: null when no row was clipped and on every earlier event.
+    /// </summary>
+    public IReadOnlyList<ClippedAbsence>? ClippedAbsences { get; init; }
 }
