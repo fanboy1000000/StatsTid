@@ -51,7 +51,11 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// stub MODELS the two rule behaviours these pins depend on — <c>NORM_CHECK_37H</c> emits one
 /// NORMAL_HOURS line per entry, and the absence rule emits one VACATION line per absence day
 /// with <c>hours = 7.4 × part_time_fraction</c> (the real <c>AbsenceRule</c> formula) — and
-/// RECORDS what PCS asked, so "zero calls for the not-employed span" is a direct assertion.
+/// RECORDS what PCS asked, so "zero calls for the not-employed span" is a direct assertion. Payroll
+/// now sends the absence call its config and entries, so the real rule bounds each absence by its day
+/// (QUAL-284); the stub ignores both and pays the stored hours, which is the real rule's answer only on a day
+/// that carries no work and whose planned hours cover the row. The fact that uses absences keeps its vacation
+/// days free of entries for that reason.
 /// The classification provider uses <see cref="TestFixtures.StraddleSafeRuleSet"/> because
 /// an interior boundary must be plannable (the AlignedWindow OVERTIME_CALC in
 /// <see cref="TestFixtures.RuleSet"/> trips ADR-016 D4 on any split — a contract pinned
@@ -230,14 +234,20 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
         // profile change alone.
 
         var engine = new RecordingRuleEngine();
-        var entries = TestFixtures.WeekdayEntriesForPeriod(employeeId, Apr01, Apr30);
         // One vacation day per span, Hours = 0 so the stub applies the AbsenceRule formula
-        // (7.4 × part_time_fraction) exactly as the real rule would.
+        // (7.4 × part_time_fraction). Payroll sends the rule each segment's entries, and the real rule
+        // pays a row only the room its day has left after the hours worked (QUAL-284); so the two
+        // vacation days carry no entries, and the stub's stored-hours answer is then the real rule's:
+        // 7.4 on the 1.0 side, 5.92 (37 × 0.8 / 5) on the 0.8 side, both covered by the planned hours.
         var absences = new List<AbsenceEntry>
         {
             VacationDay(employeeId, new DateOnly(2026, 4, 8)),
             VacationDay(employeeId, new DateOnly(2026, 4, 22)),
         };
+        var vacationDates = absences.Select(a => a.Date).ToHashSet();
+        var entries = TestFixtures.WeekdayEntriesForPeriod(employeeId, Apr01, Apr30)
+            .Where(e => !vacationDates.Contains(e.Date))
+            .ToList();
         // S145 R14: payroll reads its own hours — entries and absences reach PCS through an
         // in-memory IRecordedHoursReader instead of through the call.
         var pcs = BuildPcs(engine, new InMemoryRecordedHoursReader(entries, absences));
@@ -632,7 +642,10 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
 
             if (path.EndsWith("/api/rules/evaluate-absence", StringComparison.Ordinal))
             {
-                // Models AbsenceRule.Evaluate: hours = absence.Hours > 0 ? absence.Hours : 7.4 × fraction.
+                // Models the stored-hours AbsenceRule.Evaluate: hours = absence.Hours > 0 ? absence.Hours : 7.4 × fraction.
+                // The request also carries config and entries, which the stub ignores: the real rule would bound each
+                // row by its day's room, and a day with no entries and a row within the planned hours is bounded to
+                // nothing (class remarks), so the stub answers as the real rule would for the days its fact seeds.
                 var lineItems = root.GetProperty("absences").EnumerateArray().Select(a =>
                 {
                     var given = a.GetProperty("hours").GetDecimal();
