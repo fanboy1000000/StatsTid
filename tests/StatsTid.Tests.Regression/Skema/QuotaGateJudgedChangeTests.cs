@@ -142,6 +142,115 @@ public sealed class QuotaGateJudgedChangeTests : QuotaUseTestBase
     }
 
     /// <summary>
+    /// R-5a-27, the open-year in-lock gate alone (kind N; mutations <c>15003-T/L-4</c>, <c>15003-T/L-5</c>). The validation stub
+    /// ALWAYS allows, so only the in-lock gate can refuse. Total quota 25, carryover 3.0 (cap with carryover 28), used 27.0: two 7.4 h
+    /// days (J = 2.0) are refused 422 with <c>requested</c> 2.0 and <c>remaining</c> 28 - 27 = <b>1.0</b>, and nothing is written (no row,
+    /// used 27.0). Red conditions: L-4 (the guard's cap loses J: 27 + 2 fits 25 + 2 + 3) gives a 200; L-5 (carryover dropped from the refusal)
+    /// states <c>remaining</c> 0.
+    /// </summary>
+    [Fact]
+    public async Task InLockGate_OpenYear_TwoDaysBeyondRemainingWithCarryover_Refused_WritesNothing()
+    {
+        var emp = await SeedEmployeeAsync("HK", employmentStart: new DateOnly(2024, 1, 1));
+        await ExecAsync(
+            """
+            INSERT INTO entitlement_balances (balance_id, employee_id, entitlement_type, entitlement_year, total_quota, used, carryover_in)
+            VALUES (gen_random_uuid(), @e, 'VACATION', 2025, 25, 27.0, 3.0)
+            """, ("e", emp));
+        var (client, host) = AlwaysAllowClientFor(emp, "HK");
+        using var _ = host;
+
+        var rsp = await PostSaveAsync(client, emp, Save(
+            absences: new[] { (Thu11Jun, "VACATION", 7.4m), (Fri12Jun, "VACATION", 7.4m) }));
+
+        var raw = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.UnprocessableEntity, $"expected the quota 422, got {(int)rsp.StatusCode}: {raw}");
+        var body = JsonDocument.Parse(raw).RootElement;
+        var rows = await AbsencesAsync(emp);
+        Assert.Multiple(
+            () => Assert.Equal(2.0m, body.GetProperty("requested").GetDecimal()),
+            () => Assert.Equal(1.0m, body.GetProperty("remaining").GetDecimal()),
+            () => Assert.Empty(rows));
+        Assert.Equal(27.0m, await UsedAsync(emp, "VACATION"));
+    }
+
+    private async Task SeedBalanceAsync(string emp, decimal used) => await ExecAsync(
+        """
+        INSERT INTO entitlement_balances (balance_id, employee_id, entitlement_type, entitlement_year, total_quota, used)
+        VALUES (gen_random_uuid(), @e, 'VACATION', 2025, 25, @u)
+        """, ("e", emp), ("u", used));
+
+    private async Task<HttpResponseMessage> WorkAndVacationAsync(HttpClient client, string emp, decimal work, decimal vacation) =>
+        await PostSaveAsync(client, emp, Save(
+            entries: new[] { (Wed10, "PRJ-1", work) }, absences: new[] { (Wed10, "VACATION", vacation) }));
+
+    /// <summary>
+    /// R-5a-26, the refusal (kind F on the base; mutation <c>15003-T/L-3</c>, the rounding removed from the day bound). A 7.4 h day (full time)
+    /// with 3.706 h of work, which the allocation reads as 3.71 h, leaves 7.4 - 3.71 = 3.69 h: a vacation of 3.694 h is refused with the
+    /// paid-absence day bound's 422: <c>plannedHours</c> 7.4, <c>workedHours</c> 3.71, <c>maxHours</c> 3.69, and nothing is written. Red conditions:
+    /// the raw room 7.4 - 3.706 = 3.694 accepts it (a 200), and the allocation would then clip it to 3.69 h.
+    /// </summary>
+    [Fact]
+    public async Task DayBound_WorkThreePointSevenZeroSix_VacationThreePointSixNineFour_Refused_WritesNothing()
+    {
+        var emp = await SeedEmployeeAsync("HK", employmentStart: new DateOnly(2024, 1, 1));
+
+        var rsp = await WorkAndVacationAsync(Client(emp), emp, 3.706m, 3.694m);
+
+        var raw = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.UnprocessableEntity, $"expected the day bound 422, got {(int)rsp.StatusCode}: {raw}");
+        var body = JsonDocument.Parse(raw).RootElement;
+        var rows = await AbsencesAsync(emp);
+        var entries = await EntriesAsync(emp);
+        Assert.Multiple(
+            () => Assert.Equal("paid-absence-day-bound", body.GetProperty("kind").GetString()),
+            () => Assert.Equal(7.4m, body.GetProperty("plannedHours").GetDecimal()),
+            () => Assert.Equal(3.71m, body.GetProperty("workedHours").GetDecimal()),
+            () => Assert.Equal(3.69m, body.GetProperty("maxHours").GetDecimal()),
+            () => Assert.Empty(rows),
+            () => Assert.Empty(entries));
+    }
+
+    /// <summary>
+    /// R-5a-26, the acceptance (kind F; mutation <c>15003-T/L-3</c>). Work 3.704 h reads 3.70 h, so the room is 7.4 - 3.70 = 3.70 h and a vacation
+    /// of 3.70 h fits: 200, and it records 3.70 ÷ 7.4 = 0.5000. Red conditions: the raw room 7.4 - 3.704 = 3.696 refuses 3.70 (422).
+    /// </summary>
+    [Fact]
+    public async Task DayBound_WorkThreePointSevenZeroFour_VacationThreePointSeven_Accepted_RecordsHalfADay()
+    {
+        var emp = await SeedEmployeeAsync("HK", employmentStart: new DateOnly(2024, 1, 1));
+
+        var rsp = await WorkAndVacationAsync(Client(emp), emp, 3.704m, 3.70m);
+
+        await AssertStatusAsync(rsp, HttpStatusCode.OK, "work 3.704 + vacation 3.70");
+        Assert.Equal(0.5000m, (await AbsencesAsync(emp)).Single(r => r.Type == "VACATION" && r.SupersededBy is null).Feriedage);
+    }
+
+    /// <summary>
+    /// R-5a-26, parity (kind R: the advisory pre-check is never stricter than the in-lock gate). Used seeded at 24.501 of 25. Work 3.706 h and a
+    /// vacation of 3.69 h (room 3.69, it fits): the allocation gives it all 3.69 h, 3.69 ÷ 7.4 = 0.4986, and 24.501 + 0.4986 = 24.9996 fits 25. Both the
+    /// ordinary host (real rule behind the advisory check) and the always-allow host (only the in-lock gate) answer 200 with used 24.9996.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DayBound_VacationFittingTheRoundedRoom_NearTheCap_Accepted_OnBothHosts(bool alwaysAllowHost)
+    {
+        var emp = await SeedEmployeeAsync("HK", employmentStart: new DateOnly(2024, 1, 1));
+        await SeedBalanceAsync(emp, 24.501m);
+        HttpClient client = Client(emp);
+        IDisposable? host = null;
+        if (alwaysAllowHost)
+            (client, host) = AlwaysAllowClientFor(emp, "HK");
+        using var _ = host;
+
+        var rsp = await WorkAndVacationAsync(client, emp, 3.706m, 3.69m);
+
+        await AssertStatusAsync(rsp, HttpStatusCode.OK, "work 3.706 + vacation 3.69 near the cap");
+        Assert.Equal(24.9996m, await UsedAsync(emp, "VACATION"));
+    }
+
+    /// <summary>
     /// R-5a-23 (kind N). The refusal's <c>remaining</c> is the cap with carryover less the would-be use before the save, never
     /// below 0. An HK employee's (VACATION, 2025) has total quota 25 and carryover 3.0 (cap with carryover 28). (1) <c>used</c> 27.0:
     /// two 7.4 h days (J = 2.0) do not fit: 422, <c>requested</c> 2.0, <c>remaining</c> 28 - 27 = <b>1.0</b>. (2) <c>used</c> 28.5, over

@@ -12,8 +12,8 @@ namespace StatsTid.Tests.Unit.Rules;
 /// it books something (<c>Gated</c> above 0) and the judged change J is above 0 (<c>Fires</c>). Expected figures are worked
 /// by hand from that rule; days are 4-decimal figures like the recorded ones.</para>
 ///
-/// <para><b>Kind N</b> (the function is new). Task-local mutations: <c>15003-T/M-8</c> (a row re-posted at the same hours counts
-/// as raised: <c>&gt;=</c> for <c>&gt;</c>) turns red the same-hours exclusions and Codex's re-posted shape; <c>15003-T/M-9</c>
+/// <para><b>Kind N</b> (the function is new). Task-local mutations: <c>15003-T/L-1</c> (a row re-posted at the same hours counts
+/// as raised: <c>&gt;=</c> for <c>&gt;</c>) turns red the same-hours exclusions and Codex's re-posted shape; <c>15003-T/L-2</c>
 /// (a clear is not a give-back) turns red the clear facts.</para>
 /// </summary>
 public class QuotaJudgeChangeTests

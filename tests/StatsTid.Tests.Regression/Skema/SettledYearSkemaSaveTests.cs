@@ -368,6 +368,47 @@ public sealed class SettledYearSkemaSaveTests : QuotaUseTestBase
     }
 
     /// <summary>
+    /// R-5a-27, the settled-year in-lock gate with carryover (kind N; mutation <c>15003-T/L-5</c>, carryover dropped from the gate and its
+    /// refusal). Always-allow host. Frozen <c>used</c> 23.5, total quota 25, carryover 3.0 (cap with carryover 28). A save of three days (J =
+    /// 3.0) is within: 23.5 + 3.0 = 26.5 over 25 but under 28, so it is a 200 (pending 3.0). A save of two more days (J = 2.0) is refused 422:
+    /// would-be use before 23.5 + 3.0 = 26.5, + 2.0 = 28.5 over 28; <c>requested</c> 2.0, <c>remaining</c> 28 - 26.5 = <b>1.5</b>; nothing
+    /// written (no row on 16 or 17 March, pending 3.0). Red conditions: L-5 refuses the three days (26.5 over 25) and states 0 for the
+    /// remaining; the in-lock check removed (M-6) answers 200 to the two days.
+    /// </summary>
+    [Fact]
+    public async Task InLockGate_SettledYear_WithCarryover_CountsItInTheCap_AndInTheRefusal()
+    {
+        var emp = await SeedSettledAsync(23.5m);
+        await ExecAsync(
+            "UPDATE entitlement_balances SET carryover_in = 3.0 WHERE employee_id = @e AND entitlement_type = 'VACATION'", ("e", emp));
+        var (client, host) = AlwaysAllowClientFor(emp, "HK");
+        using var _ = host;
+        var mon16 = new DateOnly(2026, 3, 16);
+        var tue17 = new DateOnly(2026, 3, 17);
+        var thu12 = new DateOnly(2026, 3, 12);
+
+        await AssertStatusAsync(
+            await PostSaveAsync(client, emp, Save(
+                absences: new[] { (Tue10Mar, "VACATION", 7.4m), (Wed11Mar, "VACATION", 7.4m), (thu12, "VACATION", 7.4m) },
+                year: 2026, month: 3)),
+            HttpStatusCode.OK, "three days within the cap with carryover");
+        Assert.Equal(3.0m, (await BalanceAsync(emp, Vac, Year)).Pending);
+
+        var rsp = await PostSaveAsync(client, emp, Save(
+            absences: new[] { (mon16, "VACATION", 7.4m), (tue17, "VACATION", 7.4m) }, year: 2026, month: 3));
+
+        var raw = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.UnprocessableEntity, $"expected the quota 422, got {(int)rsp.StatusCode}: {raw}");
+        var body = JsonDocument.Parse(raw).RootElement;
+        var rows = await AbsencesAsync(emp);
+        Assert.Multiple(
+            () => Assert.Equal(2.0m, body.GetProperty("requested").GetDecimal()),
+            () => Assert.Equal(1.5m, body.GetProperty("remaining").GetDecimal()),
+            () => Assert.DoesNotContain(rows, r => r.Date == mon16 || r.Date == tue17));
+        Assert.Equal(3.0m, (await BalanceAsync(emp, Vac, Year)).Pending);
+    }
+
+    /// <summary>
     /// R11, the pending column's round trip (kind N: the column and <c>SetPendingUsedDeltaAsync</c> are new in S150). A fresh
     /// balance row reads pending 0 (the column's default). With <c>used</c> 1.0 and one current VACATION row of 2.5 days in
     /// the year, setting pending writes Σ rows - used = 1.5, returns (used 1.0, before 0, after 1.5), leaves <c>used</c> at
