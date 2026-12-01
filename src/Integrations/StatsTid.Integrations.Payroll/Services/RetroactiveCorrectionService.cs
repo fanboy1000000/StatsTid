@@ -6,6 +6,7 @@ using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Events;
 using StatsTid.SharedKernel.Interfaces;
 using StatsTid.SharedKernel.Models;
+using System.Text.Json.Serialization;
 
 namespace StatsTid.Integrations.Payroll.Services;
 
@@ -502,6 +503,9 @@ public sealed class RetroactiveCorrectionService
                 ClosingFlexBalanceBefore = closingBefore,
                 ClosingFlexBalanceAfter = closingAfter,
                 FlexProvenance = flexOpening?.Provenance,
+                // QUAL-284 (NR-1): the absence rows the recalculation counted below their stored hours; null when none
+                // was clipped, and then absent from the event.
+                ClippedAbsences = newResult.ClippedAbsences,
             };
 
             var streamId = $"retro-correction-{profile.EmployeeId}-{periodStart:yyyy-MM-dd}";
@@ -614,6 +618,9 @@ public sealed class RetroactiveCorrectionService
             FlexNote = flexOpening is null
                 ? NoEmployedDayFlexNote
                 : untracked ? FlexLedgerOpening.UntrackedNote(flexOpening.LedgerStart) : null,
+            // QUAL-284 (NR-1): the same clip list as the event, so the response names every absence the recalculation
+            // counted below its stored hours; null when none was clipped.
+            ClippedAbsences = newResult.ClippedAbsences,
         };
     }
 
@@ -840,6 +847,17 @@ public sealed class RetroactiveCorrectionResult
     /// <c>null</c> otherwise.
     /// </summary>
     public string? FlexNote { get; init; }
+
+    /// <summary>
+    /// The absence rows of the recalculated period that counted for less than their stored hours because their day's
+    /// room ran out (<see cref="ClippedAbsence"/>; QUAL-284, NR-1): the recalculation's
+    /// <see cref="PeriodCalculationResult.ClippedAbsences"/>, as on <see cref="RetroactiveCorrectionRequested"/>. A row
+    /// that counted for 0 has no <c>ABSENCE_CALC</c> line, so this list is where the response names it. For unpaid
+    /// leave <c>Credited</c> is the hours taken off the norm, not paid credit. Null when no row was clipped, and then
+    /// absent from the JSON.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ClippedAbsence>? ClippedAbsences { get; init; }
 }
 
 /// <summary>

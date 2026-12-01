@@ -369,6 +369,36 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
             () => replayPcs.ReplayAsync(run.Forward.ManifestId));
     }
 
+    /// <summary>
+    /// <b>RP8b (S150 TASK-15002-T; AC-0.11's replay fact; r3.1 P-5).</b> A month calculated under
+    /// <c>weekly-timeline-v3</c> (the marker before S150's day-bounded absences) is refused on replay, by name,
+    /// <c>replay-evaluation-model-changed</c>, once the engine answers <c>weekly-timeline-v4</c>: a v3 month's absence
+    /// lines were stored hours, a v4 replay would pay the allocated ones, so it must not be recomputed silently. The
+    /// replay engine here is the echo stub's default, <c>weekly-timeline-v4</c>; that the LIVE engine answers v4 is
+    /// <c>EvaluationModelMarkerTests</c>'s fact, not this one's.
+    ///
+    /// <para><b>Kind R</b> (a regression pin; the guard, <c>EnsureEvaluationModelUnchanged</c>, exists and RP8 pins it
+    /// for v1; this is the real S150 pair). It names no member the sprint creates, so it is not N. <b>Expected, derived
+    /// from the spec:</b> r3.1 P-5, "a v3 manifest is refused on replay by name"; the name is
+    /// <c>ReplayRefusedException.EvaluationModelChanged</c>'s text.</para>
+    ///
+    /// <para><b>Red conditions.</b> MD-34 (the marker comparison skipped): the replay succeeds. A guard that refused
+    /// only a marker older than v3, or refused under another name, fails the exact-name assertion. Docker-gated;
+    /// CI-pending.</para>
+    /// </summary>
+    [Fact]
+    public async Task Replay_V3ManifestUnderV4Engine_RefusesReplayEvaluationModelChanged()
+    {
+        var approval = new FakeApprovalReader(); // S145 R26
+        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v3"), approval);
+        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval); // the live marker, v4
+
+        var run = await CalculateSeptemberAsync(pcs);
+
+        await AssertRefusedAsync("replay-evaluation-model-changed",
+            () => replayPcs.ReplayAsync(run.Forward.ManifestId));
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // RP9 — a manifest without the frozen inputs is refused by name
     // ─────────────────────────────────────────────────────────────────────────

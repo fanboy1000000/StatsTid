@@ -19,7 +19,8 @@ namespace StatsTid.Tests.Regression.Hosting;
 /// <para>
 /// <b>Plain language.</b> After ADR-043 D12 the engine takes the agreement rules from the request. A
 /// request that arrives without them must be stopped with a fixed 400 sentence, on each of the five
-/// routes that read rules; the route that reads none (<c>evaluate-absence</c>) must keep answering;
+/// routes that read rules; the route whose config is optional (<c>evaluate-absence</c>) must keep answering a
+/// request that carries none;
 /// and a route that is handed rules must compute with them. The bodies are raw JSON, so this file
 /// names no member the sprint adds. The sentences S1, S3 and S6 are the ruled ones of TASK-14826's
 /// brief (item 3), quoted as written.
@@ -216,8 +217,9 @@ public sealed class EngineConfigRequiredTests
     }
 
     /// <summary>
-    /// Kind <b>R</b> (a regression pin: <c>evaluate-absence</c> reads no agreement config and is
-    /// unchanged by ADR-043 D12, BC-24). Discriminating assertion: the 200 with a successful result
+    /// Kind <b>R</b> (a regression pin: <c>evaluate-absence</c> takes its agreement config and time entries
+    /// only as an optional pair, and a request carrying neither keeps the stored-hours answer; the Orchestrator's
+    /// weekly pipeline still sends neither, R-D1). Discriminating assertion: the 200 with a successful result
     /// for a request that carries no config member; a change that made the route demand one would
     /// turn it red with a 400.
     /// </summary>
