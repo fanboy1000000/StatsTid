@@ -39,6 +39,10 @@ public sealed class PayrollExportGeneratedAuditMapper : IAuditProjectionMapper<P
             // record with no lines (the employed zero-line month) still names it. Null on events the retired raw routes
             // wrote and on every pre-fix event, and then omitted like the flex keys above. Appended LAST so every existing golden is unchanged.
             manifestId = @event.ManifestId,
+            // S150 R-5a-1 (QUAL-284, NR-1): the absences the month counted for less than their stored hours, each with
+            // its date, code, stored hours and hours credited, so the audit row names which absence was cut. Absent when
+            // the event carries none (no clip, and every event before S150), never an empty array; appended last.
+            clippedAbsences = @event.ClippedAbsences is { Count: > 0 } clipped ? clipped : null,
         };
         return new AuditProjectionRowData(
             VisibilityScope: AuditVisibilityScope.TenantTargeted,

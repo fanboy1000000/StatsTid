@@ -379,8 +379,10 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
                   <div className={styles.triggers}>
                     <div className={styles.sectionLabel}>Udløsere</div>
                     <ul className={styles.triggerList}>
-                      {row.triggers.map((t) => (
-                        <li key={t.eventId}>
+                      {/* One change can append two lines (the date prediction and the rewrite report, S138 design),
+                          so the key adds the position: an event id alone is not unique (S150 R-5a-54). */}
+                      {row.triggers.map((t, i) => (
+                        <li key={`${t.eventId}-${i}`}>
                           {triggerKindLabel(t.kind)} — effektiv fra {formatDate(t.effectiveFrom)}, tilføjet{' '}
                           {formatDateTime(t.appendedAt)} af {t.actorId}
                           {t.storedUse != null && t.wouldBeUse != null && (

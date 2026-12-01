@@ -665,9 +665,10 @@ public sealed class ScheduledProfileChangeEndpointTests : IAsyncLifetime
     /// </para>
     ///
     /// <para>
-    /// <b>Scope, per the coordinator's correction.</b> The skip path is reachable ONLY through the
-    /// profile write — an agreement-code change runs no revaluation, so it can never produce a
-    /// skipped group. This pin is profile-only for that reason, not by omission.
+    /// <b>Scope.</b> The skip path is reachable through every dated writer that re-derives quota use (the
+    /// profile write, the user edit, the agreement-code route, the configuration publish, the local profile,
+    /// the override writes; S150 TASK-15004). This pin covers the profile write only; the others are pinned
+    /// in <c>QuotaUseWriterCensusTests</c> and <c>SettledYearRederivationTests</c>.
     /// </para>
     /// </summary>
     [Fact]

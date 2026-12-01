@@ -6,8 +6,11 @@ namespace StatsTid.Backend.Api.Services;
 /// S66 / TASK-6603 — the shared per-employee serialization primitive for the vacation-consumption
 /// write paths (ADR-032 D4). Acquires a Postgres transaction-scoped advisory lock keyed on the
 /// employee so two concurrent mutations of the same employee's consumption-bearing state — a Skema
-/// absence save (TASK-6603) and a profile-PUT revaluation (TASK-6604) — cannot interleave between
-/// each other's read-derive-write window.
+/// absence save, and a dated writer that re-derives the employee's quota use (the profile PUT, the user
+/// edit, the agreement-code PUT, the agreement-config publish, the local profile and the four
+/// position-override writes; S150 P-4), or another writer of the same key (the settlement close and
+/// reversal among them, which take it with their own statement) — cannot interleave between each
+/// other's read-derive-write window.
 ///
 /// <para>
 /// <b>Why advisory and not row locks (ADR-032 D4).</b> The hazard is a TOCTOU across DIFFERENT
@@ -37,8 +40,9 @@ public static class EmployeeConsumptionLock
     /// Acquires the transaction-scoped advisory lock for <paramref name="employeeId"/> on
     /// <paramref name="conn"/>/<paramref name="tx"/>. MUST be the first statement of the
     /// consumption transaction, or, where the transaction also takes the pay-inputs lock
-    /// (<see cref="StatsTid.Infrastructure.PayInputsLock.AcquireExclusiveAsync"/>; the profile PUT
-    /// and both employment-date PUTs), the first lock after it. Either way it precedes any
+    /// (<see cref="StatsTid.Infrastructure.PayInputsLock.AcquireExclusiveAsync"/>; through this method
+    /// the profile PUT and both employment-date PUTs, through <see cref="AcquireManyAsync"/> the other
+    /// re-deriving writers), the first lock after it. Either way it precedes any
     /// <c>FOR UPDATE</c> (ADR-032 D4: acquired first, held to commit; the pay-inputs lock comes
     /// first in every transaction that takes it). Blocks until the lock is available; released
     /// automatically at commit/rollback.
@@ -57,7 +61,14 @@ public static class EmployeeConsumptionLock
     /// <paramref name="employeeIds"/>, de-duplicated and taken in order of the hashed key value. A writer
     /// that re-derives several employees' quota use (a configuration publish, a local profile, an override
     /// write: Block C's affected set) takes them all here, directly after the pay-inputs lock and before any
-    /// other lock or <c>FOR UPDATE</c>, held to commit like <see cref="AcquireAsync"/>.
+    /// other lock or <c>FOR UPDATE</c>, held to commit like <see cref="AcquireAsync"/>; the user edit and the
+    /// agreement-code PUT take their one employee here too.
+    ///
+    /// <para><b>The ceiling</b> (S150 R-5a-49). Every key is held to commit in PostgreSQL's shared lock table,
+    /// whose size is fixed at server start (<c>max_locks_per_transaction</c> × connections). On a default
+    /// PostgreSQL 16 (64 × 100) one transaction took 12,000 keys and failed at 30,000 with "out of shared
+    /// memory", which rolls the whole write back. A write covering more employees than the table holds cannot
+    /// complete; the callers' <c>shortcut(F13)</c> comments name the upgrade trigger.</para>
     ///
     /// <para><b>Why ordered by the key, not the id</b> (the <c>PayrollExportRecordRepository.AcquireFlexLedgerLocksAsync</c>
     /// precedent): <c>hashtext</c> is 32-bit, so two ids can hash to one key, which is then one lock. Two

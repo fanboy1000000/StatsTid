@@ -34,6 +34,10 @@ public sealed class RetroactiveCorrectionRequestedAuditMapper : IAuditProjection
             closingFlexBalanceBefore = @event.ClosingFlexBalanceBefore,
             closingFlexBalanceAfter = @event.ClosingFlexBalanceAfter,
             flexProvenance = @event.FlexProvenance,
+            // S150 R-5a-1 (QUAL-284, NR-1): the absences the recalculated period counted for less than their stored
+            // hours, each with its date, code, stored hours and hours credited. Absent when the event carries none (no
+            // clip, and every event before S150), never an empty array; appended last.
+            clippedAbsences = @event.ClippedAbsences is { Count: > 0 } clipped ? clipped : null,
         };
         return new AuditProjectionRowData(
             VisibilityScope: AuditVisibilityScope.TenantTargeted,

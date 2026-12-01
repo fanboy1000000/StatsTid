@@ -315,17 +315,23 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
     // ─── AC-C2i ──────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <b>F (CI).</b> AC-C2i. A person on HK in STY01 whose VACATION year 2025 is settled (an ACTIVE YEAR_END
-    /// settlement whose valuation boundary is 2026-12-31; balance total 25, used 5); STY01's (HK, OK26) local
-    /// profile written dated Monday 1 June 2026 lands ONE SETTLED_YEAR row (VACATION, 2025) with one
-    /// <c>CONFIG_PUBLISHED</c> trigger dated 2026-06-01, writes no <c>EntitlementBalanceRevalued</c> event and
-    /// leaves the balance at 25 / 5. No month was exported, so no EXPORTED_MONTH row lands.
+    /// <b>F (CI).</b> AC-C2i. // S150 REF:148 (owner Q3 = A): this fact was
+    /// <c>LocalProfileWriteIntoSettledYear_SettledYearRow_NoRevaluation</c>; a local-profile write now re-derives the
+    /// bookings it moves, so "no revaluation" is no longer the rule. A person on HK in STY01 whose VACATION year 2025 is
+    /// settled (an ACTIVE YEAR_END settlement whose valuation boundary is 2026-12-31; balance total 25, used 0.5) and holds
+    /// ONE booking, 3.7 h on Wednesday 3 June 2026 stored at 3.7 / 7.40 = 0.5000; STY01's (HK, OK26) local profile written
+    /// dated Monday 1 June 2026 with a 35 hour week (a 7.00 h day) lands ONE SETTLED_YEAR row (VACATION, 2025) holding TWO
+    /// <c>CONFIG_PUBLISHED</c> triggers of the write's one event, both dated 2026-06-01 (the fact's original purpose; R-5a-47):
+    /// the skip-path report (stored use 0.5000, would-be use 0.5286) and the date-path hand-off (no figures); the upsert appends. And the balance's counted total stays
+    /// FROZEN at 25 / 0.5: the booking row is rewritten to 3.7 / 7.00 = 0.5286, pending is set to 0.5286 - 0.5 = 0.0286, and
+    /// exactly ONE <c>EntitlementBalanceRevalued</c> is written (<c>usedDelta</c> 0, withheld 0.0286, trigger
+    /// <c>CONFIG_PUBLISHED</c>). No month was exported, so no EXPORTED_MONTH row lands.
     /// <para><b>Red conditions.</b> Before TASK-14823 the write lands no row: <c>Assert.Single</c> on the
-    /// SETTLED_YEAR rows fails with zero rows. The no-revaluation assertions are R: a hand-off that revalued would
-    /// fail them.</para>
+    /// SETTLED_YEAR rows fails with zero rows. Before TASK-15004 the write re-derives nothing: the row stays 0.5000 and no
+    /// event is written.</para>
     /// </summary>
     [Fact]
-    public async Task LocalProfileWriteIntoSettledYear_SettledYearRow_NoRevaluation()
+    public async Task LocalProfileWriteIntoSettledYear_SettledYearRow_RowsRewritten_UsedFrozen_PendingSet()
     {
         var admin = AdminAt(Clock);
         var person = await SeedPersonAsync(ConnectionString, "STY01", "HK");
@@ -341,28 +347,56 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
             """
             INSERT INTO entitlement_balances
                 (balance_id, employee_id, entitlement_type, entitlement_year, total_quota, used)
-            VALUES (gen_random_uuid(), @e, 'VACATION', 2025, 25, 5)
+            VALUES (gen_random_uuid(), @e, 'VACATION', 2025, 25, 0.5)
+            """, ("e", person));
+        await ExecAsync(
+            """
+            INSERT INTO absences_projection (event_id, employee_id, date, absence_type, hours, feriedage,
+                                             agreement_code, ok_version, occurred_at, outbox_id)
+            VALUES (gen_random_uuid(), @e, DATE '2026-06-03', 'VACATION', 3.7, 0.5000, 'HK', 'OK26', NOW(), 0)
             """, ("e", person));
 
-        using var rsp = await PutLocalProfileAsync(admin, "STY01", "HK", "OK26", "2026-06-01");
+        using var rsp = await PutLocalProfileAsync(admin, "STY01", "HK", "OK26", "2026-06-01", weeklyNormHours: 35m);
         Assert.True(rsp.StatusCode == HttpStatusCode.OK,
             $"local profile write expected 200, got {(int)rsp.StatusCode}: {await rsp.Content.ReadAsStringAsync()}");
 
         var rows = await ReadRowsAsync(person);
         var row = Assert.Single(rows, r => r.Kind == "SETTLED_YEAR");
         Assert.Equal(("VACATION", 2025), (row.EntitlementType, row.EntitlementYear));
-        var trigger = Assert.Single(row.Triggers);
-        Assert.Equal(Kind, trigger.GetProperty("kind").GetString());
-        Assert.Equal("2026-06-01", trigger.GetProperty("effectiveFrom").GetString());
-        Assert.Equal(
-            await EventIdAsync("local-agreement-profile-STY01-HK-OK26", "LocalAgreementProfileChanged"),
-            trigger.GetProperty("eventId").GetGuid());
-        Assert.Equal(AdminId, trigger.GetProperty("actorId").GetString());
+        // S150 R-5a-47: the skip path (the figures) then the date path, the same kind, event and actor.
+        Assert.Equal(2, row.Triggers.Count);
+        var writeEvent = await EventIdAsync("local-agreement-profile-STY01-HK-OK26", "LocalAgreementProfileChanged");
+        foreach (var t in row.Triggers)
+        {
+            Assert.Equal(Kind, t.GetProperty("kind").GetString());
+            Assert.Equal("2026-06-01", t.GetProperty("effectiveFrom").GetString());
+            Assert.Equal(writeEvent, t.GetProperty("eventId").GetGuid());
+            Assert.Equal(AdminId, t.GetProperty("actorId").GetString());
+        }
+        var figures = Assert.Single(row.Triggers, t => t.TryGetProperty("storedUse", out _));
+        Assert.Multiple(
+            () => Assert.Equal(0.5000m, figures.GetProperty("storedUse").GetDecimal()),
+            () => Assert.Equal(0.5286m, figures.GetProperty("wouldBeUse").GetDecimal()));
         Assert.Single(rows);
 
-        Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM outbox_events WHERE event_type = 'EntitlementBalanceRevalued'"));
-        var balance = await ReadBalanceAsync(person);
-        Assert.Equal((25m, 5m), balance);
+        // The counted total is frozen; the row is rewritten; pending holds the difference; one event reports it.
+        Assert.Equal((25m, 0.5m), await ReadBalanceAsync(person));
+        Assert.Equal(0.5286m, await ScalarAsync<decimal>(
+            "SELECT feriedage FROM absences_projection WHERE employee_id = @e AND absence_type = 'VACATION'", ("e", person)));
+        Assert.Equal(0.0286m, await ScalarAsync<decimal>(
+            "SELECT pending_used_delta FROM entitlement_balances WHERE employee_id = @e AND entitlement_type = 'VACATION' AND entitlement_year = 2025",
+            ("e", person)));
+        Assert.Equal(1L, await CountAsync(
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'",
+            ("s", $"employee-{person}")));
+        using var revalued = JsonDocument.Parse((await ScalarAsync<string>(
+            "SELECT event_payload::text FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'",
+            ("s", $"employee-{person}")))!);
+        Assert.Multiple(
+            () => Assert.Equal("CONFIG_PUBLISHED", revalued.RootElement.GetProperty("triggerKind").GetString()),
+            () => Assert.Equal(0m, revalued.RootElement.GetProperty("usedDelta").GetDecimal()),
+            () => Assert.Equal(0.0286m, revalued.RootElement.GetProperty("withheldUsedDelta").GetDecimal()),
+            () => Assert.Equal(0.0286m, revalued.RootElement.GetProperty("pendingUsedDeltaAfter").GetDecimal()));
     }
 
     // ─── AC-C2t ──────────────────────────────────────────────────────────────────
@@ -606,12 +640,15 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
 
     /// <summary>The local-profile PUT with <c>maxFlexBalance</c> only: the first create (<c>If-None-Match: *</c>), or <c>If-Match "n"</c> when <paramref name="ifMatchVersion"/> is given.</summary>
     private static async Task<HttpResponseMessage> PutLocalProfileAsync(
-        HttpClient admin, string orgId, string agreementCode, string okVersion, string effectiveFrom, long? ifMatchVersion = null)
+        HttpClient admin, string orgId, string agreementCode, string okVersion, string effectiveFrom, long? ifMatchVersion = null,
+        decimal? weeklyNormHours = null)
     {
+        // S150 REF:148: a fact that must move a booking's use also sets the weekly norm.
+        var norm = weeklyNormHours is { } w ? $",\"weeklyNormHours\":{w.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : string.Empty;
         var request = new HttpRequestMessage(HttpMethod.Put, $"/api/config/{orgId}/profile/{agreementCode}/{okVersion}")
         {
             Content = new StringContent(
-                $$"""{"effectiveFrom":"{{effectiveFrom}}","maxFlexBalance":30.0}""", Encoding.UTF8, "application/json"),
+                $$"""{"effectiveFrom":"{{effectiveFrom}}","maxFlexBalance":30.0{{norm}}}""", Encoding.UTF8, "application/json"),
         };
         if (ifMatchVersion is { } version)
             request.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");

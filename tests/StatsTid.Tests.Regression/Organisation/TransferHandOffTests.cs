@@ -85,16 +85,22 @@ public sealed class TransferHandOffTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>F.</b> The person's VACATION year 2025 is settled (an ACTIVE YEAR_END settlement whose valuation
-    /// boundary is 2026-12-31, the <c>ProfileBackdatingEndpointTests</c> shape); a move dated Monday
-    /// 1 June 2026 lands ONE SETTLED_YEAR row (VACATION, 2025) with the <c>ORGANISATION_TRANSFER</c>
-    /// trigger dated 2026-06-01. No <c>EntitlementBalanceRevalued</c> event is written and the person's
-    /// balance row keeps its exact values (total 25, used 5).
-    /// <para><b>Red conditions.</b> Before C-13 a transfer writes no worklist row: the
-    /// <c>Assert.Single</c> on the SETTLED_YEAR rows fails.</para>
+    /// <b>F.</b> // S150 REF:148 (owner Q3 = A): this fact was `TransferIntoSettledYear_SettledYearRow_NoRevaluation`; a transfer
+    /// now re-derives the bookings it moves, so "no revaluation" is no longer the rule. The person's VACATION year 2025 is
+    /// settled (an ACTIVE YEAR_END settlement whose valuation boundary is 2026-12-31, the
+    /// <c>ProfileBackdatingEndpointTests</c> shape; balance total 25, used 0.5) and holds ONE booking, 3.7 h on Wednesday
+    /// 3 June 2026 stored at 3.7 / 7.40 = 0.5000. STY02's local (AC, OK26) profile sets 35 h a week (in force since 5 January
+    /// 2026). A move dated Monday 1 June 2026 lands ONE SETTLED_YEAR row (VACATION, 2025) holding TWO <c>ORGANISATION_TRANSFER</c>
+    /// triggers of the transfer's one event, both dated 2026-06-01 (the fact's original purpose; R-5a-47): the date-path
+    /// prediction (no figures) and the skip-path report (stored use 0.5000, would-be use 0.5286); the upsert appends, as
+    /// <c>ProfileBackdatingEndpointTests</c> pins for the profile PUT. And the counted total stays FROZEN at its exact values (total 25,
+    /// used 0.5): the booking row is rewritten to 3.7 / 7.00 = 0.5286, pending is set to 0.5286 - 0.5 = 0.0286, and exactly ONE
+    /// <c>EntitlementBalanceRevalued</c> is written (<c>usedDelta</c> 0, withheld 0.0286, trigger <c>ORGANISATION_TRANSFER</c>).
+    /// <para><b>Red conditions.</b> Before C-13 a transfer writes no worklist row: the <c>Assert.Single</c> on the SETTLED_YEAR
+    /// rows fails. Before TASK-15004 the transfer re-derives nothing: the row stays 0.5000 and no event is written.</para>
     /// </summary>
     [Fact]
-    public async Task TransferIntoSettledYear_SettledYearRow_NoRevaluation()
+    public async Task TransferIntoSettledYear_SettledYearRow_RowsRewritten_UsedFrozen_PendingSet()
     {
         var cs = _harness.ConnectionString;
         var userId = await SeedPersonAsync(cs, "STY01");
@@ -110,8 +116,20 @@ public sealed class TransferHandOffTests : IAsyncLifetime
             """
             INSERT INTO entitlement_balances
                 (balance_id, employee_id, entitlement_type, entitlement_year, total_quota, used)
-            VALUES (gen_random_uuid(), @e, 'VACATION', 2025, 25, 5)
+            VALUES (gen_random_uuid(), @e, 'VACATION', 2025, 25, 0.5)
             """, ("e", userId));
+        await ExecAsync(cs,
+            """
+            INSERT INTO absences_projection (event_id, employee_id, date, absence_type, hours, feriedage,
+                                             agreement_code, ok_version, occurred_at, outbox_id)
+            VALUES (gen_random_uuid(), @e, DATE '2026-06-03', 'VACATION', 3.7, 0.5000, 'AC', 'OK26', NOW(), 0)
+            """, ("e", userId));
+        await ExecAsync(cs,
+            """
+            INSERT INTO local_agreement_profiles
+                (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to, weekly_norm_hours, created_by, version)
+            VALUES (gen_random_uuid(), 'STY02', 'AC', 'OK26', DATE '2026-01-05', NULL, 35, 'S150-TEST', 1)
+            """);
 
         var rsp = await PutUserAsync(GlobalAdminClient(_host), cs, userId,
             new { primaryOrgId = "STY02", effectiveFrom = "2026-06-01" });
@@ -119,13 +137,47 @@ public sealed class TransferHandOffTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         var row = Assert.Single(await ReadWorklistRowsAsync(cs, userId, "SETTLED_YEAR"));
         Assert.Equal(("VACATION", 2025), (row.EntitlementType, row.EntitlementYear));
-        var trigger = Assert.Single(row.Triggers);
-        Assert.Equal("ORGANISATION_TRANSFER", trigger.GetProperty("kind").GetString());
-        Assert.Equal("2026-06-01", trigger.GetProperty("effectiveFrom").GetString());
+        // S150 R-5a-47: the date path (transfer date, no figures) then the skip path (the figures), the same kind and event.
+        Assert.Equal(2, row.Triggers.Count);
+        var transferEvent = Assert.Single(await ReadEventsAsync(cs, userId, "UserOrganisationTransferred"));
+        foreach (var t in row.Triggers)
+        {
+            Assert.Equal("ORGANISATION_TRANSFER", t.GetProperty("kind").GetString());
+            Assert.Equal("2026-06-01", t.GetProperty("effectiveFrom").GetString());
+            Assert.Equal(transferEvent.EventId, t.GetProperty("eventId").GetGuid());
+        }
+        var figures = Assert.Single(row.Triggers, t => t.TryGetProperty("storedUse", out _));
+        Assert.Multiple(
+            () => Assert.Equal(0.5000m, figures.GetProperty("storedUse").GetDecimal()),
+            () => Assert.Equal(0.5286m, figures.GetProperty("wouldBeUse").GetDecimal()));
 
-        Assert.Equal(0L, await ScalarLongAsync(cs,
-            "SELECT COUNT(*) FROM outbox_events WHERE event_type = 'EntitlementBalanceRevalued'"));
-        Assert.Equal((25m, 5m), await ReadBalanceAsync(cs, userId));
+        // The counted total is frozen; the row is rewritten; pending holds the difference; one event reports it.
+        Assert.Equal((25m, 0.5m), await ReadBalanceAsync(cs, userId));
+        Assert.Equal(0.5286m, await ScalarDecimalAsync(cs,
+            "SELECT feriedage FROM absences_projection WHERE employee_id = @e AND absence_type = 'VACATION'", ("e", userId)));
+        Assert.Equal(0.0286m, await ScalarDecimalAsync(cs,
+            "SELECT pending_used_delta FROM entitlement_balances WHERE employee_id = @e AND entitlement_type = 'VACATION' AND entitlement_year = 2025",
+            ("e", userId)));
+        Assert.Equal(1L, await ScalarLongAsync(cs,
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'", ("s", $"employee-{userId}")));
+        var revalued = JsonSerializer.Deserialize<JsonElement>((await ScalarStringAsync(cs, "SELECT event_payload::text FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'", ("s", $"employee-{userId}")))!);
+        Assert.Multiple(
+            () => Assert.Equal("ORGANISATION_TRANSFER", revalued.GetProperty("triggerKind").GetString()),
+            () => Assert.Equal(0m, revalued.GetProperty("usedDelta").GetDecimal()),
+            () => Assert.Equal(0.0286m, revalued.GetProperty("withheldUsedDelta").GetDecimal()),
+            () => Assert.Equal(0.0286m, revalued.GetProperty("pendingUsedDeltaAfter").GetDecimal()));
+    }
+
+    private static async Task<decimal> ScalarDecimalAsync(string cs, string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var conn = new NpgsqlConnection(cs);
+        await conn.OpenAsync();
+#pragma warning disable CA2100
+        await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
+        foreach (var (name, value) in parameters)
+            cmd.Parameters.AddWithValue(name, value);
+        return Convert.ToDecimal(await cmd.ExecuteScalarAsync());
     }
 
     // ─── helpers ─────────────────────────────────────────────────────────
