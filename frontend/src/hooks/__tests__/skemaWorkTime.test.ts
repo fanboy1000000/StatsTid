@@ -374,7 +374,7 @@ describe('computeDayDiffs / computeMonthDiffTotal — the R2 single computation 
       expect(one([['VACATION', 7.4]])).toBe(0)
     })
 
-    it('the room reads worked at 2 decimals: work 3.706 h and vacation 3.694 h on a 7.4 h day give room 3.69, not 3.694 (R-5a-33)', () => {
+    it('R-5a-33 (R, regression pin): work of 3.7061 h (worked rounds to 3.71) with vacation 3.694 h on a 7.4 h day shows difference 0', () => {
       // 08:00-11:42:22 is 3.7061 h: worked rounds to 3.71 first (R: a regression pin, green before and after).
       const diffs = computeDayDiffs({
         ...base,

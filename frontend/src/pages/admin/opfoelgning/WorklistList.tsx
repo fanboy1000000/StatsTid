@@ -122,7 +122,7 @@ function blockReasonLabel(id: string): string | null {
 
 // A settled year's vacation use in days (4 dp at most, as the server derives it), Danish decimal comma.
 function useDays(days: number): string {
-  return `${days.toLocaleString('da-DK', { maximumFractionDigits: 4 })} dage`
+  return days === 1 ? '1 dag' : `${days.toLocaleString('da-DK', { maximumFractionDigits: 4 })} dage`
 }
 
 function blockReasonText(id: string): string {

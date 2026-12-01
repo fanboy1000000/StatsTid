@@ -216,6 +216,19 @@ describe('WorklistList — trigger kind labels', () => {
     expect(screen.queryByText(/SKEMA_SAVE/)).toBeNull()
   })
 
+  it('one day of settled-year use reads "1 dag", not "1 dage"', async () => {
+    const base = settledYearRow()
+    mockFetch.mockImplementationOnce(async () =>
+      jsonResponse([settledYearRow({
+        triggers: [{ ...(base.triggers[0] as object), kind: 'SKEMA_SAVE', storedUse: 1, wouldBeUse: 2 }],
+      })]),
+    )
+
+    render(<WorklistList onResolved={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByText(/gemt forbrug 1 dag, forbrug efter ændringen ville være 2 dage/)).toBeDefined())
+  })
+
   it('a trigger without the figures renders no use line', async () => {
     mockFetch.mockImplementationOnce(async () => jsonResponse([settledYearRow()]))
 

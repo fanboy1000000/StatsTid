@@ -205,6 +205,19 @@ describe('SkemaGrid — Diff. fra normtid (R2/R1 pins)', () => {
     expect(neg.className).toContain('diffNeg')
   })
 
+  // S150 / TASK-15005 (N-D; red under L-1: the served flag wired into the day total) — VACATION carries a
+  // served fullDayOnly flag, but only CARE_DAY / SENIOR_DAY are whole-day by code, so VACATION keeps its
+  // stored hours on a raised norm: 7,4 - 8,0 = -0,6, as payroll does.
+  it('a served-flagged OTHER absence type keeps its stored hours: 7,4 against a norm of 8,0 shows -0,6', () => {
+    const { container } = renderGrid({
+      rows: [{ type: 'absence', key: 'VACATION', label: 'Ferie', fullDayOnly: true }],
+      cellValues: new Map([['VACATION:2026-03-02', 7.4]]),
+      dailyNorm: new Map([['2026-03-02', 8.0]]),
+      readOnly: true,
+    })
+    expect(dayCell(rowByLabel(container, 'Diff. fra normtid'), 2).textContent).toBe('-0,6')
+  })
+
   it('R2 pin: the trailing Diff total sums the RENDERED values only (blank days contribute nothing)', () => {
     const { container } = renderGrid({
       workIntervals: new Map([

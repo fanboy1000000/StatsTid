@@ -112,9 +112,9 @@ describe('day-allocation table — the screen totals every row as the engine all
       const c = table?.cases.find((x) => x.id === id)
       expect(c, `case ${id} missing from the table`).toBeDefined()
       const diff = screenDiff(c!)
-      expect(diff).toBe(c!.expectedDayDifference)
+      expect(diff! + 0).toBe(c!.expectedDayDifference + 0) // + 0 turns a -0 into +0
       if (!c!.rows.some((r) => r.type === 'LEAVE_WITHOUT_PAY')) {
-        expect(round2(diff! + c!.planned - round2(workedOf(c!)))).toBe(c!.expectedCreditedTotal)
+        expect(round2(diff! + c!.planned - round2(workedOf(c!))) + 0).toBe(c!.expectedCreditedTotal + 0)
       }
     })
   }
