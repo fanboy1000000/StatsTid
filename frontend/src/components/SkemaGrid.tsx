@@ -14,7 +14,10 @@
 //         served daily norm is flagged inline (aria-invalid) as the client mirror
 //         of the backend's absence-only cap (SkemaEndpoints.cs:740 — advisory; the
 //         backend 422 stays authoritative).
-//   R2  — Diff(day) = (workTime clock periods + absence hours) − served norm.
+//   R2  — Diff(day) = (workTime clock periods + the absence hours the day has room for) − served
+//         norm. Since S150 (QUAL-284, TASK-15005) the absences count for at most the day's room,
+//         norm − round(worked, 2); a CARE_DAY or SENIOR_DAY cell takes the whole room. That is the
+//         engine's day allocation (computeDayDiffs in useSkema.ts).
 //         A full-absence day shows 0,0 GREEN (the shipped grid showed −7,4 red); a day
 //         with NO registration at all is BLANK (the shipped grid deliberately showed
 //         −norm). Trailing total sums rendered values.
