@@ -2637,3 +2637,66 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
   - two stale test docstrings go to TASK-15012-T.
 - **Its baseline:** Unit 2051, with the expected census red.
 - **Its merge checklist** includes a security consult on the void and replace routes (`.claude/reviews/S150-TASK-15012-security-consult.md`).
+
+**TASK-15012 returned** (`backend-infrastructure`, Opus 5.5): `93e09b43` on `s150-15012`, from master `19cf6280`.
+- **Scope:** four files, +693 / −157: the ledger row's files exactly.
+- **The report** is saved verbatim as `.claude/plans/s150/reports/TASK-15012-report.md`.
+- **In plain words:** HR can now record a known future change of flex-scheme membership, and cancel (void) or correct (replace) it before it starts.
+  - A save dated before a scheduled change is refused, and the refusal names that change.
+  - Every HR-facts save now takes turns with payroll's recording.
+  - A membership change dated into a month already paid is put on HR's worklist, from one day before the first changed day: leaving the scheme on 1 June settles flex on 31 May. It is no longer silent.
+- **As built:**
+  - **The pay-inputs lock** is taken exclusive first on the PUT (`:170`), the void (`:300`) and the replace (`:382`). Then come the `users` row, with the drift guard, then the person's ACTIVE facts rows. No `employee-` lock, since membership is not allocation.
+  - **Future dates are accepted** (P-10).
+  - **"Never before the open row" stays:** `BEFORE_CURRENT_ROW` for a started row, `BEFORE_SCHEDULED_ROW` naming a scheduled one (`scheduledFactsId`). The `shortcut(QUAL-BF-009)` line is narrowed.
+  - **Void and replace** act on the open row only, if not started.
+    - **The void** marks the row VOIDED and reopens its predecessor.
+    - **The replace** voids it, closes the predecessor on the new date, and inserts the substitute.
+    - **The events follow R-D21:** VOIDED names the voided row; REPLACED names the substitute, with the voided row as `PrecedingFactsId`.
+  - **The reach:** the pure `HrFactsReachStart` compares resolved membership and returns the first differing day minus one. M-16's target is `:1061`. There is no upper bound and no clock (R-5a-80). Exported months only. The kind is `HR_FACTS_CHANGE`, non-blocking.
+  - **Every Backend read of the table filters ACTIVE** (R-D26): `GetCoveringAsync`, `GetLiveAsync`, and `LockTimelineAsync` (renamed).
+  - **The GET** gains `liveFactsId`.
+- **Gate:**
+  - build 0 / 146;
+  - Unit 2051, DemoSeed 180;
+  - Regression `Category!=Docker` 185 / 186. The one red is the expected census red: "`EmployeeHrFactsEndpoints.cs` Exclusive x3 (table: 0)";
+  - GOLDEN-CHECK empty.
+- **Predicted Docker reds:** `FutureDate_400_NothingWritten` (inverted by P-10), and `S148HrFactsSpecRuntimeTests`' key set (`liveFactsId`).
+
+**The Orchestrator's rulings on the report:**
+- **Declared deviations, accepted:**
+  1. **Void and replace act on the open row only.** A chain of scheduled rows is unwound from the latest. It is the `shortcut(pending)` at `EmployeeHrFactsEndpoints.cs:522` (Low), registered as a QUAL-BF row at the merge.
+  2. **`LockReturningLiveAsync` becomes `LockTimelineAsync`,** which returns the ACTIVE timeline the reach needs.
+  3. **`ReadHighestVersionAsync` reads VOIDED rows on purpose.** That is the token's history, the ABA guard of ADR-019. It decides nothing about what is in force, so R-D26 is not breached.
+  4. **The audit JSON carries `status`,** as the customs writer's does.
+  5. **The GET gains `liveFactsId`.** This is a contract change: the REGEN, the 15012-T key-set pin, and TASK-15014's controls.
+  6. **The void answers 204 with no body.**
+  7. **A create continues from the highest version.**
+  8. **The regime check's date branch is removed.**
+- **R-5a-94 now includes this writer.** The class: a writer holding the person's `users` row `FOR UPDATE` (the drift guard), against a new worklist row's foreign-key `FOR KEY SHARE`. It now has three members: the on-behalf Skema save (R-5a-85), the users PUT and the HR-facts writer.
+  - The candidate cure is the drift guard taking `FOR NO KEY UPDATE`. That is Security's design (SEC-062), so the question goes to TASK-15012's security consult, launched now.
+  - Not fixed in TASK-15012.
+- **Found, not fixed, routed:**
+  - `HR_FACTS_CHANGE` and `SKEMA_SAVE` in `BackdateWorklistRowCreated`'s two lists, and the recheck remark's parenthetical: the Orchestrator, at the 15012 merge.
+  - **The frontend items, to TASK-15014's brief:**
+    - `WorklistList.tsx`'s labels;
+    - `HrFactsSection.tsx`'s client-side future-date block, its texts for `BEFORE_SCHEDULED_ROW` and `NOT_AFTER_PREVIOUS_ROW`, and its void and replace controls;
+    - the 409 branch that reads every non-version 409 as organisation drift;
+    - the 204 void;
+    - `liveFactsId`.
+  - **The test items, to TASK-15012-T (R-D27):** the inverted fact, the key set, and the class docstring.
+  - **The regime is validated before the lock** (pre-existing, Low). The resolver reads a disallowed value as "not recorded". A QUAL candidate at close.
+  - **The audit-projection catalog note** (new emitting routes, the new trigger kind): the Orchestrator, at the merge.
+
+**TASK-15012-T dispatched** (`test-qa`, worktree) on `s150-15012-t` from `93e09b43`. The brief is `dispatch/TASK-15012-T.md` (60 KB), with R-D10, R-D12, R-D13, R-D18, R-D21, R-D26 and **R-D27** (TASK-15012 as built).
+- **Its baseline:** Unit 2051; Regression 185 / 186 (the census red).
+- **After it:** the Orchestrator's REGEN on its branch (`dotnet run --project src/Backend/StatsTid.Backend.Api -- --openapi`). It covers both W1 contract changes: customs' `status` and HR facts' `liveFactsId`.
+
+**TASK-15012's security consult launched** (`security`, read-only, on `93e09b43`):
+- the three writes' admission and scope;
+- binding a `factsId` to the path's employee;
+- the self-write 403;
+- drift (SEC-062);
+- disclosure through `scheduledFactsId`;
+- the token;
+- **and the deadlock class's candidate cure.**
