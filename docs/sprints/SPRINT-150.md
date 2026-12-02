@@ -91,8 +91,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 12:00Z |
-| **Phase** | **Wave 1.** CI-W0 is green and CI-M0 complete. The TASK-15010 stack is merged (`38769815`). **The TASK-15011 stack is in Step 5a cycle 2**: Codex BLOCKED on a deadlock with the Skema save (R-5a-72), Fable APPROVED-WITH-WARNINGS. Two fix-ups are running in parallel: `s150-15011-c2` (backend) and `s150-15011-t` (tests). **TASK-15013-T** is running on `s150-15013-t`. |
+| **As of** | 2026-12-02, about 13:15Z |
+| **Phase** | **Wave 1.** CI-W0 is green and CI-M0 complete. The TASK-15010 stack is merged (`38769815`). **The TASK-15011 stack is in Step 5a cycle 2**, with two fix-ups running (`s150-15011-c2` backend, `s150-15011-t` tests). **The TASK-15013 stack** (`s150-15013-t`, tip `31f83eac`) is in Step 5a cycle 1, with 5α, Fable and Codex running. |
 | **Pending gates** | The 15011 stack's Step 5a (Fable, Codex), then its GATE on a trial merge with master. TASK-15013-T, then the 15013 stack's Step 5a and GATE. CI-W1 runs when wave 1 is complete. |
 | **CI** | **CI-W0's rerun is GREEN** (run `46840251866` on `c1d0b096`): Unit 1973, DemoSeed 180, Regression 3090 / 3090, PIN-1 2 / 2. **CI-M0 A, B, C: PASS** (A after one extra red traced to `15003-T/L-4`). Evidence PRs #79-82 are open; close them before master is pushed. |
 | **Worktrees** | The main checkout; `agent-a5b0de…` (`s150-15011`, held by the lost agent's lock); `agent-a6a5f9…` (`s150-15011-t`); `agent-a3db61…` (`s150-15013`); `agent-adec5e…` (`s150-15013-t`, running). The merged ones, the trial merge's and `ci-m0` are removed. |
@@ -2224,3 +2224,44 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 2. **TASK-15011-T (5a c2)** (its agent resumed with its context): R-5a-74, -75, -76, -77 and -79, on `s150-15011-t`.
    - When the backend fix-up returns, it merges `s150-15011-c2` and adds R-5a-72's ordering facts.
 3. **Then a verification cycle on both lenses.**
+
+**TASK-15013-T returned** (`test-qa`, Opus 5.5): `9905210f` and `31f83eac` on `s150-15013-t`, from `23e21ee8`.
+- **Scope:** `tests/**` only, 33 files, +1878 / −23.
+- **The report** is saved verbatim as `.claude/plans/s150/reports/TASK-15013-T-report.md`.
+- **In plain words:** the tests prove TASK-15013's four changes:
+  - the membership window and timeline;
+  - the cut at a real membership change, and no cut for a regime-only or "now explicitly on" row;
+  - the frozen values, including the day after for a stayer and a leaver, and customs per day by precedence;
+  - the recheck refusing every change made after the calculation.
+  - They found no defect in TASK-15013.
+- **Local:**
+  - Unit 2022 / 2022: 1991 + 31 new; the 73 reds are green.
+  - DemoSeed 180.
+  - Regression `Category!=Docker` 186 / 186: the 2 reds are green.
+  - GOLDEN-CHECK empty, and no `src` change.
+  - **No expected value changed.** `PayInputsRecheckTests.Inputs()` gained a timeline whose first row is 1 March (R-D25).
+- **Fixtures:**
+  - The brief's census command finds 22 files. Five more sites construct the service with target-typed `new(`.
+  - Of the 27 sites, 25 got both fakes, from the two shared kits. `OrganisationHistoryWiringTests` stays unwired on purpose, and `RuleEngineFailureLoggingTests` never plans.
+- **Mutations, run locally in a detached worktree in the scratchpad** (the harness refused one under `.claude/worktrees`; removed afterwards):
+  - **M-20:** red on its own fact, `FrozenMembershipTimeline_RunsFromLedgerStartToMonthEndPlusOne`, and four more.
+  - **M-38:** red on `FrozenTimeline_RegimeOnlyRow_OneRun` and three more.
+  - **Task-local `15013-T/L-1` to `L-14`:** each red on its named facts.
+  - **Not proved by a single mutation:** `MembershipEditedInsideTheMonthAfterTheCalculation_Refused`. Pieces, runs and the timeline each catch it. M-7 was not run because the build lock stayed busy, and the report says so.
+- **M-19's CI-M2 patch:** `scratchpad/plan-M-19.by-15013-T.at-31f83eac.patch`, on the configuration-run comparison in `EnsurePayInputsUnchanged`.
+- **Docker, CI-pending:**
+  - `CustomEdit_TripsTheRecheck` and `MembershipEdit_TripsTheRecheck`, plus a variant dated before M and after S. The edits are made by SQL, because neither writer takes the pay-inputs lock on this base.
+  - The W0 manifest replay.
+  - The two readers' read-back facts (R-D25), including R-D22's MAO case.
+  - **The re-pin:** `Edit_CreatesNoPayrollBoundary` is split into `Edit_MembershipSupersede_CutsThePayrollMonthAt16March` (F) and `Edit_RegimeOnlySupersede_CreatesNoPayrollBoundary` (R).
+- **Brief contradictions:**
+  - `MembershipChangeDates` is private, so the cut is pinned through `BuildPlanWithHistoriesAsync`.
+  - The census is 27 sites, not 22.
+  - A local twin of the replay fact was added.
+- **The build lock:** about twelve waits. No stale lock and no MSB4166.
+
+**The TASK-15013 stack's Step 5a, cycle 1, launched** on `f717007d..31f83eac`, with three lenses:
+- 5α (`constraint-validator`);
+- Fable (`reviewer`);
+- Codex, with the plan row's focus on payroll export and retroactive corrections (`scratchpad/codex-15013-5a-c1-prompt.txt`).
+- **It runs while the TASK-15011 stack's cycle-2 fix-ups run.** The merge order stays: 15011's stack, then 15013's.
