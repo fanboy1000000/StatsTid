@@ -102,7 +102,8 @@ public static class DanishCalendar
     /// <summary>
     /// The time of day from which <paramref name="date"/>'s timed supplement window runs to the end of
     /// the day: 12:00 on 5 June (Grundlovsdag), 14:00 on 24 December; null on every other date
-    /// (ADR-043 D7, D9).
+    /// (ADR-043 D7, D9). The answer reads the date alone, so when the date is also a søgnehelligdag
+    /// (5 June 2028 is 2. Pinsedag), a reader must let the holiday win.
     /// </summary>
     public static TimeOnly? SupplementWindowFrom(DateOnly date) => (date.Month, date.Day) switch
     {

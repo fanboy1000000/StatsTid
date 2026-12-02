@@ -33,9 +33,10 @@ namespace StatsTid.SharedKernel.Calendar;
 /// <para>
 /// <b>Refusals.</b> Any other basis value is refused by name (<see cref="ArgumentException"/>), never
 /// read as § 7 nr. 2. Because a weekend day or a søgnehelligdag answers 0 first, an unknown basis is
-/// refused on a working day only. A window that does not end after it starts, or does not span whole
-/// minutes, is refused by name too: the profile save refuses both and the database CHECK an inverted
-/// window, and a wrapped or fractional window would credit a wrong figure without a trace.
+/// refused on a working day only. A window whose start or end is not on a whole minute, or that does
+/// not end after it starts, is refused by name too: the profile save refuses both and the database
+/// CHECK an inverted window, and a wrapped or off-minute window would credit a wrong figure without a
+/// trace.
 /// </para>
 ///
 /// <para>
@@ -60,8 +61,8 @@ public static class PlannedHours
     /// <param name="paidAbsenceCreditBasis">Null, <c>PARAGRAPH_7_NR_2</c> or <c>OFFICE_HOURS</c>.</param>
     /// <param name="officeHours">The weekday windows; null when none are set.</param>
     /// <exception cref="ArgumentException">On a working day: <paramref name="paidAbsenceCreditBasis"/> is
-    /// another value, or under <c>OFFICE_HOURS</c> the day's window does not end after it starts on whole
-    /// minutes.</exception>
+    /// another value, or under <c>OFFICE_HOURS</c> the day's window has a start or end off a whole minute
+    /// or does not end after it starts.</exception>
     public static decimal ForDay(
         DateOnly day,
         decimal weeklyHours,
@@ -95,20 +96,24 @@ public static class PlannedHours
         }
     }
 
-    /// <summary>The window's length in whole minutes; refused unless it ends after it starts.</summary>
+    /// <summary>
+    /// The window's length in whole minutes. Refused unless its start and its end each fall on a whole
+    /// minute (no seconds, no fractions of a second) and it ends after it starts.
+    /// </summary>
     private static long WindowMinutes(OfficeHoursWindow window)
     {
-        var ticks = window.End.Ticks - window.Start.Ticks;
-        if (ticks <= 0 || ticks % TimeSpan.TicksPerMinute != 0)
+        if (window.Start.Ticks % TimeSpan.TicksPerMinute != 0
+            || window.End.Ticks % TimeSpan.TicksPerMinute != 0
+            || window.End <= window.Start)
         {
             throw new ArgumentException(
                 $"The {window.Day} office-hours window " +
-                $"{window.Start.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}-" +
-                $"{window.End.ToString("HH:mm:ss", CultureInfo.InvariantCulture)} " +
-                "must end after it starts, on whole minutes.",
+                $"{window.Start.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture)}-" +
+                $"{window.End.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture)} " +
+                "must start and end on whole minutes and end after it starts.",
                 "officeHours");
         }
 
-        return ticks / TimeSpan.TicksPerMinute;
+        return (window.End.Ticks - window.Start.Ticks) / TimeSpan.TicksPerMinute;
     }
 }

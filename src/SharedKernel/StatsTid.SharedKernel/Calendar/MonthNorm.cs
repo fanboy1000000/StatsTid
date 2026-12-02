@@ -42,13 +42,14 @@ public static class MonthNorm
     /// <summary>
     /// The sum of <see cref="ForDay"/> over every day from <paramref name="from"/> to
     /// <paramref name="to"/>, both included, at one weekly figure and one fraction. A run that ends
-    /// before it starts is empty and sums to 0.
+    /// before it starts is empty and sums to 0. The loop counts day numbers, so a run ending on
+    /// <see cref="DateOnly.MaxValue"/> never steps past it.
     /// </summary>
     public static decimal ForDays(DateOnly from, DateOnly to, decimal weeklyHours, decimal partTimeFraction)
     {
         var sum = 0m;
-        for (var day = from; day <= to; day = day.AddDays(1))
-            sum += ForDay(day, weeklyHours, partTimeFraction);
+        for (var dayNumber = from.DayNumber; dayNumber <= to.DayNumber; dayNumber++)
+            sum += ForDay(DateOnly.FromDayNumber(dayNumber), weeklyHours, partTimeFraction);
         return sum;
     }
 }
