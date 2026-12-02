@@ -201,6 +201,16 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     date: '',
   })
   held.current = { regime, flex, regimeNeedsChoice, date }
+  // The load state and the date read's status as of the latest render: hideReadFailed runs after awaits, when the
+  // closure it was created in may be older than a failure that landed meanwhile.
+  const live = useRef({ loadState, dateStatus: asOf.status })
+  live.current = { loadState, dateStatus: asOf.status }
+  // One number per save/replace/void; a change of person bumps it. A stale run clears `saving` only while it is still
+  // the latest, so a late answer for one person never unlocks another person's save.
+  const saveRun = useRef(0)
+  // The saved text of a write that answered OK whose re-read has not yet succeeded: those entries are stored, so the
+  // next successful reload shows this text and does not call them a reset.
+  const storedText = useRef<string | null>(null)
   // Bumped only by a reload and an employee change: the planned-only retry's answer is dropped when either happened
   // (a date change does not drop it: that read concerns the scheduled row, not the form's date).
   const loadGeneration = useRef(0)
@@ -247,6 +257,12 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
         if (!(facts.liveFactsId && liveFrom && liveFrom !== SEEDED_ANCHOR && liveFrom > today)) break
         const p = await readFacts(liveFrom)
         if (issuedFor !== generation.current) return 'stale'
+        if (!p.ok && p.status === 403) {
+          // The access check does not depend on the date: the planned row's 403 is the section-wide no-access state.
+          setMessage(null)
+          setLoadState('noAccess')
+          return 'forbidden'
+        }
         const same =
           p.ok && p.data.data.liveFactsId === facts.liveFactsId && p.data.data.liveVersion === facts.liveVersion
         if (same && p.ok) {
@@ -263,7 +279,9 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
       setPlannedFailed(failedPlanned)
       plannedFailedRef.current = failedPlanned
       setDateTouched(false)
-      const hadEntries = edited.current.regime || edited.current.flex || held.current.date !== today
+      const stored = storedText.current
+      storedText.current = null
+      const hadEntries = stored == null && (edited.current.regime || edited.current.flex || held.current.date !== today)
       edited.current = { regime: false, flex: false }
       setRegimeNeedsChoice(false)
       setCurrent(facts)
@@ -279,6 +297,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
       setDate(today)
       setLoadState('ready')
       if (announce === 'changed') setMessage({ text: CHANGED, error: true })
+      else if (announce === 'reset' && stored != null) setMessage({ text: stored, error: false })
       else if (announce === 'reset' && hadEntries) setMessage({ text: FORM_RESET, error: false })
       return 'ok'
     },
@@ -292,10 +311,12 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     setReplacing(false)
     setMessage(null)
     setFieldErrors({})
+    storedText.current = null
     void reload()
     return () => {
       generation.current++
       loadGeneration.current++
+      saveRun.current++
     }
   }, [reload])
 
@@ -319,7 +340,10 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     if (!result.ok) {
       setAsOf((a) => ({ ...a, status: 'failed' }))
       // The server's access check does not depend on the date: a 403 here is the section-wide no-access state.
-      if (result.status === 403) setLoadState('noAccess')
+      if (result.status === 403) {
+        setMessage(null)
+        setLoadState('noAccess')
+      }
       return result.status === 403 ? 'forbidden' : 'failed'
     }
     const facts = result.data.data
@@ -410,6 +434,8 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
 
   // The save, the replace and the void share one flow: send, then re-read on success (never parse a body).
   const run = async (kind: 'save' | 'replace' | 'void') => {
+    const myRun = ++saveRun.current
+    const stillLatest = () => myRun === saveRun.current
     setSaving(true)
     setMessage(null)
     setFieldErrors({})
@@ -450,20 +476,27 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
         ifMatch: formatVersionAsIfMatch(version),
       })
     }
-    if (issuedFor !== generation.current) return
+    if (issuedFor !== generation.current) {
+      if (stillLatest()) setSaving(false)
+      return
+    }
     if (result.ok) {
       // A stale re-read belongs to an older form generation and touches nothing; a failed one leaves the
-      // read-failed text (readFailed) and no message.
-      const reloaded = await reload()
-      if (reloaded === 'stale') return
+      // read-failed text (readFailed) and no message, and the entries stay stored (storedText).
       const text = kind === 'void' ? VOIDED_TEXT : kind === 'replace' ? REPLACED_TEXT : 'Oplysningerne om overarbejde og flex er gemt.'
+      storedText.current = text
+      const reloaded = await reload()
+      if (reloaded === 'stale') {
+        if (stillLatest()) setSaving(false)
+        return
+      }
       setMessage(reloaded === 'ok' ? { text, error: false } : null)
       // The void removes the panel that held focus: move it to the section heading.
       if (kind === 'void' && reloaded === 'ok') document.getElementById('pd-hrf-heading')?.focus()
     } else {
       await showFailure(result)
     }
-    setSaving(false)
+    if (stillLatest()) setSaving(false)
   }
 
   // Replace starts from the scheduled row's own values, so a date-only replace keeps what was planned.
@@ -508,9 +541,9 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   // Takes a shown read-failed text (today's read, or only the form date's) out of the live region while a retry's
   // read runs, so a repeated failure is announced; a failure still true when the read returns is shown again by it.
   const hideReadFailed = () => {
-    if (loadState === 'failed') {
+    if (live.current.loadState === 'failed') {
       setLoadState('loading')
-    } else if (asOf.status !== 'failed') {
+    } else if (live.current.dateStatus !== 'failed') {
       return
     }
     setTextHidden(true)
@@ -532,7 +565,10 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     if (issuedFor !== loadGeneration.current) return 'stale'
     if (!p.ok) {
       // The server's access check does not depend on the date: a 403 is the section-wide no-access state.
-      if (p.status === 403) setLoadState('noAccess')
+      if (p.status === 403) {
+        setMessage(null)
+        setLoadState('noAccess')
+      }
       return p.status === 403 ? 'forbidden' : 'failed'
     }
     // Another row or version than today's read named: today's facts on screen are out of date.
