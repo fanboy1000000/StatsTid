@@ -3268,3 +3268,22 @@ The planner's leans: the window × the fraction, and the ordinary § 7 nr. 2 fig
 - **Gate:** vitest 1492 / 1492 (+5); `tsc`, lint, `typecheck:e2e` and build each exit 0. Mutations L-14 to L-21, each red.
 - **Not yet seen in a real browser** (the report says so plainly): focus retention, what a screen reader speaks, and the look of the CSS twin.
 - **Step 5a cycle 3** (both lenses) is running.
+
+**TASK-15015, Step 5a cycle 3** (`aee616ec..412363bb`):
+- **Codex: APPROVED**, no findings (`.claude/reviews/S150-TASK-15015-5a-codex-c3.raw.md`). The ref guard is set before any await and released in `finally` on every result. No hidden failure, no stuck-disabled path, and no path sends a value HR did not choose.
+- **Fable: APPROVED**, 0 / 0 / 4 (`.claude/reviews/S150-TASK-15015-5a-reviewer-c3.md`). Every cycle-2 finding is resolved, browser behaviour still unseen. `aria-disabled` is announced as unavailable, and the button stays in the tab order, which is right for a briefly busy control. The CSS selector reaches no other button.
+  - **NOTE 1:** in the double-failure state, the status button blinks out during a planned retry.
+  - **NOTE 2:** one failure through the planned retry is silent when only the date read had failed. It self-corrects on the next press.
+  - **NOTE 3:** `reload`'s new `'forbidden'` return has no fact; a mutation survives.
+  - **NOTE 4:** the planned panel still offers a retry beside a no-access line.
+
+**The Orchestrator's ruling, R-5a-109: one small cycle 4 closes all four NOTEs, plus (r12)'s stale title.**
+- **What it fixes:**
+  - a today-path twin of (r16);
+  - no planned retry while no access shows;
+  - the status button kept mounted while a planned retry hides its text;
+  - the date-read failure text hidden too, so that failure is announced.
+- **Why not merge now:** two lenses APPROVED, so merging was allowed. But NOTE 3 is a surviving mutation (an enforcement gap), and NOTE 4 offers a button the server will refuse. Each fix is a few lines in the same files, with one cycle left under the cap. The owner prefers complete fixes over deferral.
+- **In plain words:** the editor is correct and approved. This last pass tidies four rare multi-failure corners, so both try-again buttons behave the same in every combination.
+
+**Cycle 4 sent** (4 of the cap's 5).
