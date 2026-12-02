@@ -107,12 +107,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 18:30Z |
-| **Phase** | **Wave 1: every planned task merged** (TASK-15010 `38769815`, TASK-15013 `3424d07e`, TASK-15011 `81b979eb`, the sweep `db79422b`, the TASK-15012 stack with REGEN and TASK-15014 `e94ebd9a`). **CI-W1 has not started:** GitHub Actions is in a major outage, and no run was created for PR #83. **TASK-15015** (UX follow-up, three usability WARNINGs) is running on `s150-15015`. **The W2a briefs** are being drafted by the `planner`, as wave 1's were while CI-W0 ran. No W2a task merges before CI-W1 is green. |
-| **Pending gates** | **CI-W1** on `e94ebd9a` (PR #83): PIN-1 2/2, every job green, every W1 Docker fact executed by name. TASK-15015's two-lens review and GATE. |
-| **CI** | **CI-W0's rerun is GREEN** (run `46840251866` on `c1d0b096`): Unit 1973, DemoSeed 180, Regression 3090 / 3090, PIN-1 2 / 2. **CI-M0 A, B, C: PASS** (A after one extra red traced to `15003-T/L-4`). Evidence PRs #79-82 are open; close them before master is pushed. |
-| **Worktrees** | The main checkout; TASK-15015's. The merged W1 worktrees are removed (`node_modules` junctions unlinked first). |
-| **Next action** | When Actions recovers, see whether the CI-W1 run appears (if not, close and reopen PR #83 once more), then read it by hand (about 2 h 20 min). Review and merge TASK-15015. Read the W2a briefs and rule on their questions; then W2a, merging only after CI-W1 is green. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
+| **As of** | 2026-12-02, about 20:00Z |
+| **Phase** | **Wave 1 merged:** TASK-15010 to 15015 with their passes, and the sweep. TASK-15015 merged as `6139ecd3`. **TASK-15090**, W1's fallout (`ux`, R-5a-114), is running. **Wave 2a:** the briefs are drafted and ruled (R-D30..R-D36). **TASK-15020** is approved by both lenses, 5α PASS (R-5a-113), on `s150-15020` at `76d558f2`, waiting for CI-W1 green (R-D35). |
+| **Pending gates** | **CI-W1** on `e94ebd9a` (PR #83, run `46936966176`): PIN-1 2/2, every job green, every W1 Docker fact executed by name. Then TASK-15020's merge and GATE. TASK-15090's two-lens review and GATE. |
+| **CI** | **CI-W1 is running:** run `46936966176`, created 18:13:27Z, delivered late in GitHub's Actions outage; one background watch. **CI-W0's rerun is GREEN** (run `46840251866`). **CI-M0 A, B, C: PASS.** Evidence PRs #79-83 are open; close them before master is pushed. |
+| **Worktrees** | The main checkout; TASK-15020's (merge pending); TASK-15090's. |
+| **Next action** | Read CI-W1 by hand when it completes. If green: merge TASK-15020 and run its GATE, then dispatch TASK-15021 (`dispatch/TASK-15021.md`, R-D34, R-D36), then TASK-15021-T. Review TASK-15090 when it returns. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
