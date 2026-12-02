@@ -102,6 +102,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15020 | DONE | `84ef9c74` | W2a: the draw fingerprint for worlds 47 and 45, with the generator's tail draw and the invariant culture (`16e9a68c`; Step 5a c2 `3623b177`, `76d558f2`); both lenses APPROVED at c2 (R-5a-110, R-5a-112); 5α PASS (R-5a-113); merged after CI-W1 green; GATE: build 0/146, Unit 2067, DemoSeed 182, Regression 186 |
 | TASK-15021 | DONE | `c374084b` | W2a: `DanishCalendar` (one holiday authority, keyed by date), `MonthNorm`, `PlannedHours` (R-D36); `SupplementRule` on the calendar; `DanishPublicHolidays` retired (`e08b357d`; Step 5a c2 `a022e9b6`) |
 | TASK-15021-T | DONE | `c374084b` | W2a paired pass (`00d2c0d2`; c2 `7c5a8e4c`): AC-2.1's month norms, the calendar, every R-D36/R-D38 value and refusal, 2028, the two F supplement facts; M-21, M-22, L-1..L-12; stack GATE: build 0/146, Unit 2114, DemoSeed 182, Regression 186 |
+| TASK-15023 | DONE | `b35232aa` | W2a: the send check reads `DanishCalendar`; a whole paid `GIVEN_TO_ALL` custom of the day's in-force organisation and agreement counts as covered (R-D30); the `danish_public_holidays` table dropped (DV-5); two shortcuts registered QUAL-BF-016, QUAL-BF-017 (`86109beb`) |
+| TASK-15023-T | DONE | `b35232aa` | W2a paired pass (`d4fc78ca`; c2 `d772d977`): 24 Docker facts (AC-2.21, CI-pending), the eight helpers on the calendar, `CalendarAssert`, mutations L-1..L-8 for CI-M2; stack GATE: local PostgreSQL apply, build 0/146, Unit 2114, DemoSeed 182, Regression 186 |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -4143,3 +4145,32 @@ No `ci/*` branch remains, locally or on the remote.
 - **The `:121-122` docstring** is corrected as a merge item.
 - **The closure fact's equivalent mutant** is recorded, with no action.
 - **Next:** 5α, then the merge with R-5a-122's merge items, then the GATE, including the local PostgreSQL step (`init.sql`, then `99-demo-seed.sql`).
+
+**The TASK-15023 stack, Step 5α: PASS** (`.claude/reviews/S150-TASK-15023-5alpha-c1.md`).
+- Each commit stays in its authorized files.
+- The two `init.sql` hunks (8 + 54 lines) remove only the table, its comment and its seeds.
+- No route or policy changes. The send check adds no SQL, and the test SQL is parameterized.
+- The trailers match each agent's model.
+- Exactly the two declared markers.
+- GOLDEN-CHECK and the census are empty.
+
+**The TASK-15023 stack merged:** `b35232aa`, a `--no-ff` of `s150-15023` at `d772d977`, after the TASK-15021 stack (R-D31).
+- **The merge items:**
+  - `shortcut(QUAL-BF-016)` and `shortcut(QUAL-BF-017)`, with their register rows (Low); BF-017 is worded per Fable c1 NOTE 1;
+  - the SEC-062 paragraph made true: a transfer takes the subject's `employee-` lock;
+  - `EmployeeProfileNotFoundException`'s remark made true: the resolver itself throws it for a record gap;
+  - ADR-043 D9 notes (`:467-470`, `:491`);
+  - `frontend/e2e/helpers/dates.ts` (R-D33);
+  - QUAL-222 and QUAL-227 notes;
+  - the `SendCheckCalendarTests` docstring (Fable c2 NOTE 2);
+  - `docs/generated/db-schema.md` regenerated (73 tables).
+- **GATE on the merged tree:**
+  - **local PostgreSQL 16, a throwaway cluster:** `init.sql`, then `99-demo-seed.sql`, then `init.sql` again, each exit 0; the table is absent and 18 customs are seeded;
+  - build 0 / 146;
+  - Unit 2114, DemoSeed 182, Regression `Category!=Docker` 186;
+  - `check_docs`, `check_endpoint_contracts` and `check_openapi_convention` exit 0;
+  - `typecheck:e2e` 0;
+  - the `danish_public_holidays` census over `src`, `docker`, Regression and `frontend/src` is empty.
+- **The worktree is removed.**
+
+**Wave 2a:** TASK-15020, the TASK-15021 stack and the TASK-15023 stack are merged. The TASK-15022 stack (TASK-15022-T running) merges last, then **CI-W2a**.
