@@ -1,0 +1,12 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index 6939ecd9..a795d655 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -2094,7 +2094,6 @@ public sealed class HrBackdateWorklistRepository
+                         conn, tx, subject, settlement, reach, intervals, resetMonthByType, ct))
+                     selected.Add(settlement);
+             }
+-            ids.AddRange(await UpsertAndEmitSettledYearsAsync(conn, tx, employeeId, subject, trigger, selected, ct));
+         }
+ 
+         return ids;

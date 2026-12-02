@@ -1,0 +1,13 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..ef199999 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -2101,7 +2101,7 @@ public sealed class PeriodCalculationService
+         var from = ledgerStart is { } s && FlexLedgerOpening.MonthStart(s) < monthStart
+             ? FlexLedgerOpening.MonthStart(s)
+             : monthStart;
+-        return (from, periodEnd.AddDays(1));
++        return (from, monthStart);
+     }
+ 
+     // -------------------------------------------------------------------

@@ -1,0 +1,15 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index d4bc7b43..bec6e813 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -270,8 +270,8 @@ public static class WorklistRowOrder
+     public static IComparer<(string EntitlementType, int EntitlementYear)> SettledYears { get; } =
+         Comparer<(string EntitlementType, int EntitlementYear)>.Create(static (x, y) =>
+         {
+-            var byType = string.CompareOrdinal(x.EntitlementType, y.EntitlementType);
+-            return byType != 0 ? byType : x.EntitlementYear.CompareTo(y.EntitlementYear);
++            var byType = x.EntitlementYear.CompareTo(y.EntitlementYear);
++            return byType != 0 ? byType : string.CompareOrdinal(x.EntitlementType, y.EntitlementType);
+         });
+ }
+ 

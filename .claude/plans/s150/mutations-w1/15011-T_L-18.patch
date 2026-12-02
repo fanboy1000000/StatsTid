@@ -1,0 +1,13 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs b/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs
+index 181db31b..1f450029 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs
+@@ -363,7 +363,7 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreement
+         var windows = new List<OfficeHoursWindow>(5);
+         Add(DayOfWeek.Monday, profile.OfficeHoursMonStart, profile.OfficeHoursMonEnd);
+         Add(DayOfWeek.Tuesday, profile.OfficeHoursTueStart, profile.OfficeHoursTueEnd);
+-        Add(DayOfWeek.Wednesday, profile.OfficeHoursWedStart, profile.OfficeHoursWedEnd);
++        Add(DayOfWeek.Wednesday, profile.OfficeHoursThuStart, profile.OfficeHoursThuEnd);
+         Add(DayOfWeek.Thursday, profile.OfficeHoursThuStart, profile.OfficeHoursThuEnd);
+         Add(DayOfWeek.Friday, profile.OfficeHoursFriStart, profile.OfficeHoursFriEnd);
+         return windows.Count == 0 ? null : windows;

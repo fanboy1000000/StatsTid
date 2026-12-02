@@ -1,0 +1,13 @@
+diff --git a/src/SharedKernel/StatsTid.SharedKernel/Config/CentralAgreementConfigs.cs b/src/SharedKernel/StatsTid.SharedKernel/Config/CentralAgreementConfigs.cs
+index 03e7848b..a1864c0b 100644
+--- a/src/SharedKernel/StatsTid.SharedKernel/Config/CentralAgreementConfigs.cs
++++ b/src/SharedKernel/StatsTid.SharedKernel/Config/CentralAgreementConfigs.cs
+@@ -17,7 +17,7 @@ public static class CentralAgreementConfigs
+     {
+         // AC OK24
+         [("AC", "OK24")] = new AgreementRuleConfig
+-        {
++        { FlexPlusCapHours = 40m,
+             AgreementCode = "AC",
+             OkVersion = "OK24",
+             WeeklyNormHours = 37.0m,

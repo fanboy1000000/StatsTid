@@ -1,0 +1,13 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index d4bc7b43..75b84e0b 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -2140,7 +2140,7 @@ public sealed class HrBackdateWorklistRepository
+             // The canonical row order (WorklistRowOrder, R-5a-72): a Skema save appends to these rows too and shares
+             // no lock with this writer, so both append in one order (F3).
+             var ordered = selected
+-                .OrderBy(s => (s.EntitlementType, s.EntitlementYear), WorklistRowOrder.SettledYears)
++                .OrderByDescending(s => (s.EntitlementType, s.EntitlementYear), WorklistRowOrder.SettledYears)
+                 .ToList();
+             ids.AddRange(await UpsertAndEmitSettledYearsAsync(conn, tx, employeeId, subject, trigger, ordered, ct));
+         }

@@ -1,0 +1,13 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index db95008d..bf84776e 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -2120,7 +2120,7 @@ public sealed class HrBackdateWorklistRepository
+                 // can select one is the Monday of the earliest exported month's opening week, and the last is the
+                 // latest exported month's last day.
+                 var firstExamined = WeeklyContext.WeekStart(exported.EarliestMonthStart);
+-                var examinedUntil = FirstDayOfNextMonth(exported.LatestMonthStart);
++                var examinedUntil = exported.LatestMonthStart;
+                 foreach (var (from, toExclusive) in intervals)
+                 {
+                     foreach (var day in BackdateWorklistDerivation.CustomaryDayDays(

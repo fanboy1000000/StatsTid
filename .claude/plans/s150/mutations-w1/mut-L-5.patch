@@ -1,0 +1,13 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..6dcf060d 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -1392,7 +1392,7 @@ public sealed class PeriodCalculationService
+         // for a stayer and a leaver alike: an exit sits in the month holding the last day on the scheme (O-2), so a change
+         // starting on the 1st of the next month exits in this one. It equals the timeline's value on that day.
+         if (pieces.Count > 0)
+-            pieces[^1] = pieces[^1] with { OnFlexSchemeDayAfter = IsOnFlexScheme(histories.HrFacts, membershipWindow.To) };
++            pieces[^1] = pieces[^1] with { OnFlexSchemeDayAfter = IsOnFlexScheme(histories.HrFacts, membershipWindow.To.AddDays(-1)) };
+ 
+         // ADR-043 D12 (P-13): the configuration in force over every piece, resolved here, before any rule-engine
+         // call, so a lookup refusal (ConfigLookupUnavailableException, NoConfigInForceException) propagates as

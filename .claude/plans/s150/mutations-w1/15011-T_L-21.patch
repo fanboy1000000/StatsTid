@@ -1,0 +1,12 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs b/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs
+index 181db31b..109d8fed 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs
+@@ -333,7 +333,6 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreement
+             NormModel = baseConfig.NormModel,
+             AnnualNormHours = baseConfig.AnnualNormHours,
+             MaxDailyHours = baseConfig.MaxDailyHours,
+-            MinimumRestHours = baseConfig.MinimumRestHours,
+             RestPeriodDerogationAllowed = baseConfig.RestPeriodDerogationAllowed,
+             WeeklyMaxHoursReferencePeriod = baseConfig.WeeklyMaxHoursReferencePeriod,
+             VoluntaryUnsocialHoursAllowed = baseConfig.VoluntaryUnsocialHoursAllowed,

@@ -1,0 +1,13 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..94a62018 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -2032,7 +2032,7 @@ public sealed class PeriodCalculationService
+             }
+         }
+ 
+-        return covering?.OnFlexScheme ?? true;
++        return covering?.OnFlexScheme ?? false;
+     }
+ 
+     /// <summary>

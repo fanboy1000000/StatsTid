@@ -83,6 +83,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15006 | DONE | `08172a70` | W0's closing test task (`2edb8492`, `a9ec74ce`, fix-up `ed31ea52`, Orchestrator docstrings `62c9e7c1`): AC-0.1 and AC-0.3 end to end through the real publish route and payroll; R-5a-3, -4, -5, -6, -46, -58 |
 | TASK-15010 | DONE | `38769815` | W1: the shapes. The eighteen local flex settings as nine nullable members; flex membership per piece and the day after; the membership timeline; per-day customs and their precedence; VOIDED on customs and HR facts; the audit CHECKs widened (`320962f3`, Step 5a c2 `882cc004`) |
 | TASK-15010-T | DONE | `38769815` | W1 paired pass (`cd49c930`, `4fba324a`, Step 5a c2 `f717007d`). Every new member round-trips on every writer; pre-W1 manifests read from real stored bytes; the precedence is pinned; G1 and G4 re-captured under G1-R |
+| TASK-15013 | DONE | `3424d07e` | W1: payroll's two read-only readers (HR facts, customs), the cut at a resolved membership change, the frozen membership per piece and day after, the membership timeline, customs per run, the recheck over all three (`23e21ee8`) |
+| TASK-15013-T | DONE | `3424d07e` | W1 paired pass (`9905210f`, `31f83eac`; Step 5a c2 `72204ecd`, `6a79d530`; c3 `549aabc1`, `a6fe17ef`): fixtures given both readers by census of 27 sites; 34 Unit facts; six Docker facts; `Edit_CreatesNoPayrollBoundary` split; M-20, M-38, M-7 and 17 task-local mutations |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -91,12 +93,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 14:45Z |
-| **Phase** | **Wave 1.** The TASK-15010 stack is merged (`38769815`). **The TASK-15011 stack, Step 5a cycle 2:** part 1 is in (`3b73556f`, the canonical worklist row order); part 2 (R-5a-80, the data-bound export clip) is running on `s150-15011-c3`; TASK-15011-T is merging and adding facts. **The TASK-15013 stack, Step 5a cycle 2 (tests only):** both lenses approved at cycle 1 (Codex APPROVED, Fable APPROVED-WITH-WARNINGS); TASK-15013-T was resumed for R-5a-81..84. |
+| **As of** | 2026-12-02, about 15:20Z |
+| **Phase** | **Wave 1.** The TASK-15010 stack (`38769815`) and **the TASK-15013 stack (`3424d07e`) are merged**. **The TASK-15011 stack** (`s150-15011-t`, tip `e47f4089`) is in Step 5a cycle-2 verification: Codex APPROVED-WITH-WARNINGS (L-30's evidence); Fable running. |
 | **Pending gates** | The 15011 stack's Step 5a (Fable, Codex), then its GATE on a trial merge with master. TASK-15013-T, then the 15013 stack's Step 5a and GATE. CI-W1 runs when wave 1 is complete. |
 | **CI** | **CI-W0's rerun is GREEN** (run `46840251866` on `c1d0b096`): Unit 1973, DemoSeed 180, Regression 3090 / 3090, PIN-1 2 / 2. **CI-M0 A, B, C: PASS** (A after one extra red traced to `15003-T/L-4`). Evidence PRs #79-82 are open; close them before master is pushed. |
 | **Worktrees** | The main checkout; `agent-a5b0de…` (`s150-15011`, held by the lost agent's lock); `agent-a6a5f9…` (`s150-15011-t`); `agent-a3db61…` (`s150-15013`); `agent-adec5e…` (`s150-15013-t`, running). The merged ones, the trial merge's and `ci-m0` are removed. |
-| **Next action** | When part 2 returns, TASK-15011-T merges `s150-15011-c3` and adds R-5a-80's facts. Then both stacks get two-lens verification, GATE and merge, in order (15011's, then 15013's), with the remark sweep at the 15013 merge. Then TASK-15012 is dispatched with R-D26 (R-D13's premise corrected) and the `EmployeeHrFactsEndpoints.cs:35-38` remark. Owner question, open and not blocking: should a month that has not started or ended be refusable for sending or export? |
+| **Next action** | Rule on Fable's cycle-2 verdict for the 15011 stack; cycle 3 (L-30's fixture and table); then its GATE on a trial merge with master (which now includes 15013) and the merge. Then the merge sweep of remarks (both stacks' lists, R-5a-90), reviewed. Then dispatch TASK-15012 with R-D26 and the `EmployeeHrFactsEndpoints.cs:35-38` remark. Owner question, open and not blocking: refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -2433,3 +2435,45 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
   - stale remarks about "the worklist's export clip" remain in `CustomaryDayEndpoints.cs` (`:110`, `:200`, `:297`, `:406-407`) and `EmployeeProfileEndpoints.cs:1791-1796`.
   - **All of these go into the merge sweep:** the dead parameter and reads are removed, and the void's `today`, which feeds the "not yet started" check, is kept. This goes with the 15011 and 15013 remark lists, as exact edits applied by a `sweep` agent and reviewed with the merge.
 - **The open product question stands:** whether to refuse sending a month that has not started or ended. Correctness no longer depends on its answer.
+
+**The TASK-15013 stack, Step 5a cycle 3 (verification)** (`6a79d530..a6fe17ef`, test-side only):
+- **5α, by the Orchestrator inline:** PASS. Two test files; both commits carry the trailer.
+- **Codex: APPROVED**, 0 / 0 / 0 (`.claude/reviews/S150-TASK-15013-5a-codex-c3.raw.md`). R-5a-86..88 are met, and its cycle-2 WARNING is closed.
+- **Fable: APPROVED**, 0 / 0 / 3 (`.claude/reviews/S150-TASK-15013-5a-reviewer-c3.md`). It traced L-17 and L-5 by reading and found the docstrings match.
+  - **NOTEs 1-2,** two docstring wordings, go to the merge sweep.
+  - **NOTE 3:** L-17, not L-15, is the first-day fact's proving mutation, for its timeline assertion. It is red on 3 facts: this one, `WindowEdges_…` and `ResolvedMembership_…`. L-15's earlier line is superseded.
+    - The W1 mutation patches are now kept durably in `.claude/plans/s150/mutations-w1/`, not only in the scratchpad.
+
+**R-5a-91: the merge order swapped.** The 15013 stack merged before the 15011 stack.
+- **Why:**
+  - it cleared review first;
+  - the two stacks share no file;
+  - whichever merges second runs its GATE on a master that includes the first, so nothing is run twice;
+  - the only thing the order affected is the recheck remark. It names the tasks that bring the writers under the pay-inputs lock, so it stays honest either way.
+- **In plain words:** the original order only mattered for one comment, and the comment is accurate in both orders.
+
+**The TASK-15013 stack's GATE,** run by the Orchestrator on the trial merge `f30ae589` of master `aba5b1f5` with `s150-15013-t` (`a6fe17ef`), inside the shared build lock:
+- build `--no-incremental` 0 errors / 146 warnings;
+- Unit 2025 / 2025; DemoSeed 180 / 180; Regression `Category!=Docker` 186 / 186;
+- GOLDEN-CHECK against master: empty. No `docker`, `frontend` or `docs` change. `check_docs.py`: all hard checks passed.
+
+**The TASK-15013 stack merged:** `3424d07e` on master.
+- Its code tree equals the trial merge's: `git diff f30ae589 -- src tests docker tools frontend` printed nothing.
+- The trial merge and its branch are deleted, and the stack's agent worktrees are being removed.
+- **Owed before TASK-15012 is dispatched:** the merge sweep of remarks. It covers:
+  - Fable's c1 WARNING on `EmployeeHrFactsEndpoints.cs:35-38`;
+  - NOTE 1's three `PeriodCalculationService.cs` remarks;
+  - R-D14's `EmployeeHrFactsResolver.cs:9-10` and `init.sql:983`, plus `init.sql:1031-1033`;
+  - the SharedKernel `BoundaryDetector.cs:180-181` and `PeriodPlanner.cs:634-637`;
+  - the c3 docstring NOTEs.
+
+**The TASK-15011 stack, Step 5a cycle 2 (verification)** (`2ceb514e..e47f4089`):
+- **5α, by the Orchestrator inline:**
+  - outside `tests/`, only `SkemaEndpoints.cs` and `HrBackdateWorklistRepository.cs` changed, as authorized by R-5a-72 and R-5a-80;
+  - all seven non-merge commits carry the trailer.
+- **Codex: APPROVED-WITH-WARNINGS**, 0 / 1 / 1 (`.claude/reviews/S150-TASK-15011-5a-codex-c2.raw.md`).
+  - **F3 is closed:** both writers sort their full settled-year selections identically, and the census shows no other worklist-order cycle.
+  - **R-5a-80's bounds and all three selector callers check out.** `DateOnly.MaxValue` excludes no month under either binding.
+  - **The re-pins follow the ruling.**
+  - **WARNING:** L-30 cannot redden the kind-R fact it is credited with. With November and December exported, the examined days end at 1 January 2027 exclusive, so the custom's 2 January never reaches the selector L-30 mutates.
+- **Fable:** running.

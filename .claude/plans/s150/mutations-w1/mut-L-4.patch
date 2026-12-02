@@ -1,0 +1,13 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..b6baab84 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -2079,7 +2079,7 @@ public sealed class PeriodCalculationService
+     /// </summary>
+     private static IReadOnlyList<DateOnly> MembershipChangeDates(
+         IReadOnlyList<HrFactsMembershipRow> rows, DateOnly from, DateOnly to) =>
+-        BuildMembershipTimeline(rows, from, to).Skip(1).Select(row => row.From).ToList();
++        new List<DateOnly>();
+ 
+     /// <summary>
+     /// The membership timeline's window at the freeze (R-D15, ruling 2.1), inclusive at both ends. M is the calendar
