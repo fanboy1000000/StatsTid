@@ -89,12 +89,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, wave 0: every W0 task merged (`08172a70`); the W0 gate next |
-| **Phase** | **Wave 0** (QUAL-284 on the weekly core, marker `weekly-timeline-v4`). Plan FINAL `31c7ed6a`; the W0 briefs are committed as `61b6acbd`, carrying the Orchestrator's dispatch rulings R-D1, R-D2, R-D4 and R-D5. **TASK-15000** (`rule-engine`, worktree) is dispatched. |
-| **Pending gates** | The W0 gate (including init.sql and the demo seed on a throwaway PostgreSQL 16); CI-W0, where PIN-1 must be byte-identical; then CI-M0 (24 patches in `.claude/plans/s150/ci-m0/`, all applying at `a9ec74ce`; the frozen-list updates recorded at TASK-15006's Step 5a). |
-| **CI** | S149 C-5's run `46449914141` on `5b557e1e`: **GREEN**, all seven jobs (Unit 1864 · DemoSeed 180 · Regression 3009; CA2100 114), completed 2026-11-30T17:57:41Z. Master is green at S150's base. |
+| **As of** | 2026-12-02: the W0 gate passed locally (`64578f4d`); CI-W0 ran red on one wrong test expectation (product correct); its test-only fix is in flight; the W1 briefs are committed |
+| **Phase** | **Wave 0 → wave 1.** Every W0 task is merged. The W1 briefs are committed (`69c4923e`, `0d4d7bc5`) with dispatch rulings R-D6..R-D17. **TASK-15004-T's CI-W0 fix-up is merged** (`c1d0b096`). **TASK-15010** (`data-model`, worktree, from `0d4d7bc5`) is running; it merges only after CI-W0 is green. |
+| **Pending gates** | **The CI-W0 rerun**, run `46840251866` on `c1d0b096` (PR #79). **CI-M0 A, B and C**: runs `46840325896`, `46840345445` and `46840364161` (PRs #80-82), cut from `c1d0b096` and read against `.claude/plans/s150/ci-m0/EXPECTED-runs.md`. All four were pushed 08:19-08:20Z. No W1 merge before CI-W0 is green. |
+| **CI** | **CI-W0 run `46777311955` on `64578f4d`** (draft PR #79), completed 2026-12-02T02:46:34Z. Six jobs are green. `build-and-test` is red on 1 of 3090 Regression facts, a wrong test expectation (see "CI-W0 — the result"). Unit 1973 · DemoSeed 180 · PIN-1 2 / 2 · CA2100 114. Master was last green on S149 C-5's `46449914141`. |
 | **Worktrees** | The main checkout. The W0 worktrees merged so far are pruned. |
-| **Next action** | The W0 gate on master `08172a70`+records, then CI-W0 on an evidence branch (draft PR, closed unmerged). |
+| **Next action** | Read the four runs when they finish (checked by hand; no watcher). TASK-15010 returns, then TASK-15010-T on its branch. |
 
 ## Refinement record (Step 4)
 
@@ -1647,3 +1647,103 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **R-D15 is added to TASK-15010 and TASK-15010-T now, before dispatch.** The timeline's first row starts exactly on the window's first day, so the window can be read from the manifest alone.
 - **R-D16 and R-D17 are queued** in the W1 assembler for TASK-15013's dispatch.
 - **Carried to TASK-15044's brief (W2c):** the stale-month walk at admission calls the same pure builder over the rows admission already holds.
+
+### CI-W0 — the result (run `46777311955` on `64578f4d`, completed 02:46:34Z)
+
+**Six jobs green; `build-and-test` red on exactly one Regression fact, a wrong test expectation.** The product is correct (diagnosis below). CI-W0 is therefore **not yet green**: W1 may be dispatched (the plan's rule is "no W1 **merge** before CI-W0 is green", `PLAN-s150.md:132`, `:1085`), but nothing merges until the rerun is green.
+
+**Read by name from the job logs and the trx files (O-2):**
+- **Unit 1973 / 1973; DemoSeed 180 / 180.**
+- **Regression: executed 3090, passed 3089, failed 1, Skipped 0** (S149's close: 3009, so +81).
+  - **PIN-1 2 / 2 passed**, so the demo payslips are byte-identical (`DemoPayLinesPinTests.World20260115_December2025_EqualsGolden`, `…World20260715_June2026_EqualsGolden`). **QUAL-284's PIN-1 gate holds.**
+  - `TokenPathPinTests` 14 / 14.
+  - **Every W0 Docker fact executed.** A script listed every `[Fact]`/`[Theory]` method in the Regression files W0 changed (`5b557e1e..64578f4d`, 30 files, 24 of them holding facts): **226 methods, each found in the trx by name**. The script also reported seven misses, all its own errors. Two were `DisposeAsync`, which is not a fact. Five were facts in a second class in the same file (`PayInputsLockCallSiteCensusTests`, `QuotaUseRederivationTests`); each was found in the trx by hand, and each passed.
+- **Build:** 0 errors, 146 warnings. **CA2100: 114 distinct sites, baseline 114.**
+- **Smoke 10 / 10 · e2e 7 passed · frontend build: vitest 123 files / 1437.** Docs, gitleaks and lizard are green.
+- **Timing, recorded, not judged** (`PayInputsLockTimingTests.LargePublishWhileExportsWait_Recorded`; F13's open measurement, `performance-finding-register.md` F13 "The timing"):
+  - The 300-person publish answered **2,226 ms** after the release, and the five waiting exports answered in **2,301–2,315 ms**.
+  - S148's CI-W5 measured 2,046 ms and 2,137–2,157 ms (`SPRINT-148.md:3584`). So W0's re-derivation adds about **180 ms (about 9 %)** to a 300-person publish whose people have no bookings.
+  - This is one run, so the figure is noisy. It goes into F13 at the close.
+
+**The one red:** `Skema.QuotaUseWriterCensusTests.UserEdit_OrganisationAndAgreementCode_ScheduledChange_SecondEventCarriesOnlyWhatTheFirstDidNotMove`, a new fact from TASK-15004-T's fix-up (`759c2e21`; R-5a-55) that had never run before.
+- **In plain words:** one admin edit changes both an employee's agreement code and their organisation, so the vacation bookings are recounted in two passes. Each pass records an event.
+  - The fact expected the second event to list only the booking the second pass moved.
+  - The product lists every booking of the year's group, with the one the first pass already moved at its unchanged value.
+  - Each event's `usedDelta` adds only the real moves, so nothing is counted twice: `used` ended at the correct 1.0278, and every other assertion in the fact passed.
+- **Diagnosis:** a read-only `trace` (Opus 5.5), saved verbatim as `.claude/plans/s150/reports/CI-W0-red-trace-report.md`.
+  - **The cause:** an open holiday year's event carries every row of a changed (type, year) group as absolute values (`QuotaUseDeriver.cs:521-522`, `:535`). This is deliberate: TASK-15003's report item 5 says "Open-year replacements … keep every row of a changed group. Settled-year and Skema sets carry only the changed rows."
+  - **The Orchestrator checked** both key claims in the code before acting. One was its own misreading, corrected by the trace: `:160` is the second event's assertion.
+  - **The fact's author had flagged the premise** as an "untested assumption" (`TASK-15004-T-fixup-report.md:27-37`). CI is where Docker facts are first proved, and it worked as designed here.
+- **Verdict: the test premise was wrong; the product is correct.** No invariant is touched.
+  - Auditability holds: each event carries absolute values, and its `usedDelta` reconciles with the moved rows.
+  - Domain correctness holds: no booking is counted twice.
+- **Not raised to the owner:** whether an open year's event should list only the changed rows, as settled years and Skema saves do. It is a deliberate, recorded design, both shapes reconcile, and no requirement asks for the change.
+- **The fix is test-only, through the task's agent:** `test-qa` is dispatched in its own worktree from master `0d4d7bc5`.
+  - The fact is renamed `…_SecondPassMovesOnlyWhatTheFirstDidNotMove`, because the old name made a false claim.
+  - The second event now asserts the whole group, order-insensitive. Its `usedDelta` of 0.0139 and `used` of 1.0278 prove A moved once.
+  - It must stay red under `15004-T/L-4`; CI-M0 run A's frozen list changes only by the name.
+- **Blast radius, from the trace:**
+  - three other facts use `.Single()` on `replacements`; they hold because their fixtures have one booking per group;
+  - every `RederiveIntervalAsync` caller shares the open-year shape. Nothing else is red.
+
+**What follows:**
+1. **The fix's Step 5a, dual-lens.** It is then merged to master.
+2. **The CI-W0 rerun.** The fixed master is pushed to `ci/s150-w0`, so the same draft PR #79 runs again.
+3. **CI-M0 alongside the rerun.** The three branches are cut again from the fixed sha and pushed in parallel with the rerun.
+   - **Why that is safe:** the plan cuts CI-M0 "from CI-W0's green sha" (`PLAN-s150.md:1086`). The sha is the same whether or not the rerun has finished.
+   - **What is saved:** about 2 h 30 min of waiting.
+   - **The risk:** if the rerun is red, the M0 runs are repeated. That costs CI time only, which is free on this public repository.
+4. **TASK-15010 is dispatched once the fix's local gate is done.** Two agents' builds at once would breach the one-build-at-a-time limit.
+
+**TASK-15004-T's CI-W0 fix-up returned** (`test-qa`, Opus 5.5). Its report is saved verbatim as `.claude/plans/s150/reports/TASK-15004-T-CIW0-fixup-report.md`. It is commit `e41fc9dd` on `0d4d7bc5`, +22/−8, one file.
+- **It checked the trace's cause in the code** before editing.
+- **The rename:** the fact is now `…_ScheduledChange_SecondPassMovesOnlyWhatTheFirstDidNotMove`.
+- **What it asserts:**
+  - event 1 holds the whole group, A and B both at 0.5139, compared order-insensitively;
+  - event 1's `usedDelta` is 0.0139, B's move alone;
+  - the stored rows A and B are each 0.5139;
+  - `used` is 1.0278.
+- **Under `15004-T/L-4`** it stays red, now first on the event count (1, not 2): pass 1 puts A at 0.5286, and pass 2 finds nothing to move.
+- **Gate:** build 0 errors / 146 warnings; Regression `Category!=Docker` 186.
+
+**Step 5a, cycle 1:**
+- **Codex: APPROVED**, 0 / 0 / 4 (`.claude/reviews/S150-TASK-15004-T-CIW0-5a-codex-c1.raw.md`). It confirmed:
+  - the diagnosis;
+  - the values;
+  - the in-place `UPDATE … WHERE event_id` the stored-row reads rely on (`EntitlementBalanceRepository.cs:277-293`);
+  - L-4.
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 1 / 3 (`.claude/reviews/S150-TASK-15004-T-CIW0-5a-reviewer-c1.md`).
+  - It confirmed the diagnosis independently, including auditability: the backfill applies replacements in event order and never replays `used` (`ProjectionBackfillService.cs:581-590`).
+  - It confirmed the three neighbouring `.Single()` reads are safe.
+- **5α ran inline** as five commands. The scope is one test file. No SQL or secret was added. The trailer is present. The four golden paths are unchanged. **PASS.**
+
+**The Orchestrator's rulings:**
+- **R-5a-59, Fable's WARNING:** CI-M0 run A's frozen list named the fact by its old name. **Accepted and done.**
+  - `EXPECTED-runs.md` carries the new name, with a dated note naming `e41fc9dd` and the new first-failing assertion.
+  - Run A was re-cut on a base that contains the fix.
+  - The historical mentions above stay as written.
+- **R-5a-60, Fable's NOTE 1, a quality candidate for the close's register pass.** It is not an owner question now.
+  - **The finding:** an open year's audit row reports `affectedAbsenceCount` as the number of rows listed, not the number that moved (`EntitlementBalanceRevaluedAuditMapper.cs`). In this fixture the transfer reads 2 affected with one booking moved.
+  - **Unaffected:** balances and replay.
+  - **The choice it raises:** whether open years should list only changed rows, as settled years and Skema saves do, or the count be renamed. That is a product-shape choice; the owner hears it in plain words with the register row.
+- **R-5a-61, Fable's NOTE 2, done at once in a running task.** The event's own documentation gets one sentence stating the two shapes of `Replacements`: every row of the group in an open year, only rewritten rows in a settled year or a Skema save (`EntitlementBalanceRevalued.cs:19`, `:59`).
+  - **Where it happens:** sent to TASK-15010 (`data-model`, already editing `src/SharedKernel/**`) as a remark-only addition. G1 does not move for it.
+  - **Why it matters:** the gap is how the wrong premise was written.
+- **No action:** Codex's four NOTEs and Fable's NOTE 3 (the fact now pins the whole-group shape exactly, by design).
+
+**Merged** as `c1d0b096` (`--no-ff`). Its tree equals `e41fc9dd`'s, so the fix-up's gate stands for master. The Orchestrator's own build was skipped, because TASK-15010 may be building and the machine allows one build at a time.
+
+**A review-effectiveness note** for the close's routing row:
+- Both lenses at TASK-15004's Step 5a cycle 2 were asked about this fact's premise (Codex's item 5) and approved it.
+- The fact's author had flagged it as untested.
+- CI caught it the first time it ran. Docker-only premises are proved only in CI.
+
+**Pushed 2026-12-02 08:19-08:20Z, four runs in parallel:**
+- **The CI-W0 rerun:** `c1d0b096` fast-forwarded onto `ci/s150-w0` (PR #79), run `46840251866`.
+- **CI-M0, re-cut from `c1d0b096`** with `scratchpad/cim0-branch.sh`, patches unchanged:
+  - run A: `ci/s150-m0a` `d0898069`, PR #80, run `46840325896`;
+  - run B: `ci/s150-m0b` `eb62b396`, PR #81, run `46840345445`;
+  - run C: `ci/s150-m0c` `f87b247f`, PR #82, run `46840364161`.
+- **Compiled without a build:** each branch differs from its compiled first cut only in the fixed test file (`git diff --stat`, outside `docs/` and `.claude/`).
+- **Why in parallel:** the plan cuts CI-M0 from CI-W0's green sha (`PLAN-s150.md:1086`), and both test the same sha. If the rerun is red, the M0 runs are repeated, at CI time only.
+- **Ignored:** each PR creation also fired the "Claude Code" `issue_comment` workflow, which was skipped.

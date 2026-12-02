@@ -21,13 +21,18 @@
 
 ## Branches
 
-All three are cut from CI-W0's sha `64578f4d`, with one commit per mutation, and compiled locally (Backend.Api and Payroll: 0 errors) before the push.
+All three were first cut from CI-W0's sha `64578f4d`, with one commit per mutation, and compiled locally (Backend.Api and Payroll: 0 errors).
+
+**Re-cut 2026-12-02 from `c1d0b096`** (master with TASK-15004-T's CI-W0 fix-up merged). That is the sha CI-W0's rerun tests (run `46840251866`, PR #79).
+- **The patches are unchanged**, and all applied cleanly.
+- **Against the first cut,** each branch differs outside `docs/` and `.claude/` only in the fixed test file (`git diff --stat`). So `src/` is byte-identical to the compiled first cut, and the test file built clean on master's identical tree (the fix-up's gate).
+- **The rerun and the three runs were pushed together**, because CI-M0 needs CI-W0's green sha, not a finished run. If the rerun is red, these runs are repeated.
 
 | Run | Branch | Tip | Mutations |
 |---|---|---|---|
-| A | `ci/s150-m0a` | `87ea29ab` | M-11, M-12, M-13, M-36, M-40, M-47, `15004-T/L-4`, `15003-T/L-3`, `15003-T/L-4`, `15003-T/L-6`, `15006/L-3` |
-| B | `ci/s150-m0b` | `a8ad4a58` | M-9, M-10, M-37, M-45, `15003-T/L-5` |
-| C | `ci/s150-m0c` | `83ede9fa` | `15003-T/M-6`, M-8, `15004-T/L-2`, `15006/L-1`, `15006/L-2` |
+| A | `ci/s150-m0a` | `d0898069` (PR #80, run `46840325896`; first cut `87ea29ab`) | M-11, M-12, M-13, M-36, M-40, M-47, `15004-T/L-4`, `15003-T/L-3`, `15003-T/L-4`, `15003-T/L-6`, `15006/L-3` |
+| B | `ci/s150-m0b` | `eb62b396` (PR #81, run `46840345445`; first cut `a8ad4a58`) | M-9, M-10, M-37, M-45, `15003-T/L-5` |
+| C | `ci/s150-m0c` | `f87b247f` (PR #82, run `46840364161`; first cut `83ede9fa`) | `15003-T/M-6`, M-8, `15004-T/L-2`, `15006/L-1`, `15006/L-2` |
 
 **Not in CI-M0** (proven by local runs): `15004-T/L-1`, `15004-T/L-3` and `15006/L-4`.
 
@@ -58,7 +63,7 @@ All three are cut from CI-W0's sha `64578f4d`, with one commit per mutation, and
 | `ParkedSkemaSaveTests.SkemaSave_ParkedBehindPublish_StoresUseUnderNewNorm` | **M-47 (unique)** |
 | `QuotaUseWriterCensusTests.UserEdit_OrganisationTransfer_Rederives` | **`15004-T/L-4` (unique)** |
 | `QuotaUseWriterCensusTests.UserEdit_OrganisationAndAgreementCode_EachBookingMovesOnce_DeltasSumToTheTotalMove` | `15004-T/L-4` |
-| `QuotaUseWriterCensusTests.UserEdit_OrganisationAndAgreementCode_ScheduledChange_SecondEventCarriesOnlyWhatTheFirstDidNotMove` | `15004-T/L-4` |
+| `QuotaUseWriterCensusTests.UserEdit_OrganisationAndAgreementCode_ScheduledChange_SecondPassMovesOnlyWhatTheFirstDidNotMove` (renamed 2026-12-02 by `e41fc9dd`, the CI-W0 fix-up, from `…SecondEventCarriesOnlyWhatTheFirstDidNotMove`; R-5a-59. Under L-4 its first failing assertion is the event count: 1, not 2) | `15004-T/L-4` |
 | `QuotaGateJudgedChangeTests.DayBound_WorkThreePointSevenZeroSix_VacationThreePointSixNineFour_Refused_WritesNothing` | **`15003-T/L-3` (unique)** |
 | `QuotaGateJudgedChangeTests.DayBound_WorkThreePointSevenZeroFour_VacationThreePointSeven_Accepted_RecordsHalfADay` | `15003-T/L-3` |
 | `QuotaGateJudgedChangeTests.InLockGate_OpenYear_TwoDaysBeyondRemainingWithCarryover_Refused_WritesNothing` | **`15003-T/L-4` (unique)** |
