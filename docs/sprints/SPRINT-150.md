@@ -3506,3 +3506,34 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
 - **In plain words:** the main fix works. These close two new edge cases it opened, a stuck save button and a wiped hint, and make "no access" behave one way everywhere.
 
 **Cycle 2 sent** to the same agent.
+
+### CI-W1 — the docs job red, and the fix
+
+**CI-W1, run `46936966176` on `e94ebd9a`:** the "Documentation consistency" job **failed**. The other finished jobs are green: Smoke, E2E, secret scan, lizard and frontend-build. `build-and-test`, which holds PIN-1 and the Docker facts, is still running.
+- **The cause:** the typed-contract gate, `tools/check_openapi_convention.py`. Two operations are untyped and not grandfathered, each "missing requestBody schema (body verb)":
+  - `POST /api/admin/employees/{employeeId}/hr-facts/{factsId}/void` (TASK-15012);
+  - `POST /api/config/{orgId}/customary-days/{customId}/void` (TASK-15011).
+  Both are route-parameter-only actions with a declared 204 response. That is exactly the S116 owner-ratified "declared body-less POST" case, but neither was on `tools/openapi-bodyless-declared.txt`.
+- **Also printed, advisory only:** the design-sync drift warning (`.design-sync/config.json`, `Checkbox.tsx`, `Radio.tsx`, `Select.tsx` changed since the last Claude Design sync, PAT-011). It does not fail the job.
+- **Why the GATE missed it:** the Orchestrator's merge GATEs ran `check_docs.py` only. The docs job also runs `check_endpoint_contracts.py`, `check_openapi_convention.py` and, in another job, `check_openapi_sync.py`.
+  - **From now on, every GATE that touches an endpoint runs all four** with pgAdmin's Python (the memory note is updated).
+
+**The fix:** `bc1408c1` on master adds the two routes to `tools/openapi-bodyless-declared.txt`, each with its reason. This is the Orchestrator's small-task exception, one tools manifest. Checked locally:
+- `check_openapi_convention.py`: 153 typed, 7 declared body-less, exit 0;
+- `check_openapi_sync.py`: in sync;
+- `check_endpoint_contracts.py`: all hard checks passed.
+
+**What it means for the gate:**
+- **The plan's rule:** red where green was expected is fixed and repeated.
+- **The repeat:** once `build-and-test` finishes and is read, CI-W1 runs again on current master. That run holds the fix and TASK-15015's merge, so it also proves wave 1's follow-up in CI.
+- **No W2a task merges before that run is green.**
+
+**R-D37 (the Orchestrator's dispatch ruling, appended to TASK-15021 and TASK-15021-T): TASK-15021 is dispatched before TASK-15020 merges, and merges after it.**
+  - **Why "first and alone" existed:** the draw fingerprint had to be captured on the unchanged generator. That capture is done. TASK-15020 is approved by both lenses, with 5α PASS, and its literals are frozen on `s150-15020` at `76d558f2`.
+  - **Why it is safe:** your authorized files (`src/SharedKernel/StatsTid.SharedKernel/Calendar/**`, `SupplementRule.cs`) are not the generator, and nothing in `tools/StatsTid.DemoSeed` references `DanishPublicHolidays` or the rule engine. You cannot move the fingerprint.
+  - **Why now:** TASK-15020's merge waits for CI-W1 to be re-run green. CI-W1's docs job failed on two void routes missing from the declared-body-less list; the fix is `bc1408c1`. W2a should not idle for that.
+  - **Your worktree** branches from current local master (`bc1408c1` or later), which does **not** yet hold `DrawFingerprintTests.cs`. Your gate's DemoSeed count is therefore **180**, not 182.
+  - **At merge:** the TASK-15021 stack merges after TASK-15020. It merges master first (wave rule 7) and re-runs its gate there, where DemoSeed is 182 and the fingerprint is green.
+  - **Unchanged:** no W2a task merges before CI-W1 is green.
+
+**TASK-15021 dispatched** (`rule-engine`, worktree) from master `bc1408c1`, under R-D34, R-D36 and R-D37. The brief is `dispatch/TASK-15021.md`.
