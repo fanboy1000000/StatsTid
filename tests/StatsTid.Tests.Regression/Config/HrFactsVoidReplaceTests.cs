@@ -65,7 +65,7 @@ public sealed class HrFactsVoidReplaceTests : HrFactsWriteTestBase, IClassFixtur
     /// 1 July 2026" (version 2). HR voids the scheduled row (<c>If-Match: "2"</c>, no body): 204 and ETag <c>"3"</c> (the predecessor was
     /// reopened). The scheduled row stays, <c>VOIDED</c>, with its start 2026-07-01, still open-ended and at version 3; the "on" row is
     /// open again (end cleared) at version 3. One audit row <c>VOIDED</c> (the voided row's id, versions 2 to 3, Lise; the row before
-    /// ACTIVE, the row after VOIDED); one event with action <c>VOIDED</c>, <c>factsId</c> the voided row, no <c>precedingFactsId</c>,
+    /// ACTIVE, the row after VOIDED, its <c>new_data</c> carrying <c>reopenedFactsId</c> = the reopened "on" row, S150 R-5a-95); one event with action <c>VOIDED</c>, <c>factsId</c> the voided row, <c>precedingFactsId</c> the reopened "on" row (R-5a-95),
     /// versions 2 and 3; one projection row for STY01. A read as of 1 July answers the reopened row (on, from 2 March) and names it as the
     /// live row.
     /// <para><b>Red conditions (F).</b> On <c>19cf6280</c> the route does not exist: the 204 assertion fails (404).</para>
@@ -98,6 +98,8 @@ public sealed class HrFactsVoidReplaceTests : HrFactsWriteTestBase, IClassFixtur
         {
             Assert.Equal(("ACTIVE", 2L), (previous.RootElement.GetProperty("status").GetString(), previous.RootElement.GetProperty("version").GetInt64()));
             Assert.Equal(("VOIDED", 3L), (current.RootElement.GetProperty("status").GetString(), current.RootElement.GetProperty("version").GetInt64()));
+            // S150 R-5a-95: the audit row names the reopened predecessor.
+            Assert.Equal(onRow, current.RootElement.GetProperty("reopenedFactsId").GetGuid());
         }
 
         var events = await ReadEventsAsync(person);
@@ -105,8 +107,8 @@ public sealed class HrFactsVoidReplaceTests : HrFactsWriteTestBase, IClassFixtur
         var evt = events[^1];
         Assert.Equal("VOIDED", evt.Payload.GetProperty("action").GetString());
         Assert.Equal(scheduled, evt.Payload.GetProperty("factsId").GetGuid());
-        Assert.True(!evt.Payload.TryGetProperty("precedingFactsId", out var preceding) || preceding.ValueKind == JsonValueKind.Null,
-            "a VOIDED event names no preceding row");
+        // S150 R-5a-95: the VOIDED event's precedingFactsId is the reopened predecessor (was: no preceding row).
+        Assert.Equal(onRow, evt.Payload.GetProperty("precedingFactsId").GetGuid());
         Assert.Equal((2L, 3L), (evt.Payload.GetProperty("versionBefore").GetInt64(), evt.Payload.GetProperty("versionAfter").GetInt64()));
         await AssertProjectionAsync(evt.EventId, person);
 
@@ -139,6 +141,13 @@ public sealed class HrFactsVoidReplaceTests : HrFactsWriteTestBase, IClassFixtur
             Assert.Null(voidRsp.Headers.ETag);
         var voided = Assert.Single(await ReadRowsAsync(person));
         Assert.Equal(("VOIDED", 2L), (voided.Status, voided.Version));
+        // S150 R-5a-95: nothing was reopened, so the event names no preceding row and the audit row carries no reopenedFactsId.
+        var voidEvent = (await ReadEventsAsync(person))[^1];
+        Assert.Equal("VOIDED", voidEvent.Payload.GetProperty("action").GetString());
+        Assert.True(!voidEvent.Payload.TryGetProperty("precedingFactsId", out var preceding) || preceding.ValueKind == JsonValueKind.Null,
+            "a void that reopened nothing names no preceding row");
+        using (var voidAudit = JsonDocument.Parse((await ReadAuditAsync(person))[^1].NewData!))
+            Assert.False(voidAudit.RootElement.TryGetProperty("reopenedFactsId", out _), "no predecessor was reopened, so no reopenedFactsId key");
         var noRow = await GetFactsAsync(LiseClient(), person, "2026-07-01");
         Assert.Equal(JsonValueKind.Null, noRow.GetProperty("liveVersion").ValueKind);
         Assert.Equal(JsonValueKind.Null, noRow.GetProperty("liveFactsId").ValueKind);
@@ -467,6 +476,70 @@ public sealed class HrFactsVoidReplaceTests : HrFactsWriteTestBase, IClassFixtur
     }
 
     // ═════════════════════════════════════════════════════════════════════════════════════
+    //  The date type's last day is refused (S150 R-5a-96)
+    // ═════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// <b>F (CI), a Theory over the PUT and the replace</b> (S150 R-5a-96). <c>effectiveFrom</c> 9999-12-31 is refused before the
+    /// transaction: 400, <c>fields</c> exactly <c>[{ EffectiveFrom, DATE_OUT_OF_RANGE, nearestValid null }]</c>; nothing written. (The
+    /// database stores that date as "infinity" while the event and audit row would say 9999-12-31.) The PUT creates for a person with no
+    /// row (<c>If-None-Match: *</c>); the replace acts on a scheduled row (<c>If-Match: "1"</c>).
+    /// <para><b>Red conditions (F).</b> Before R-5a-96 the save is accepted (200): the status assertion fails.</para>
+    /// </summary>
+    [Theory]
+    [InlineData("put")]
+    [InlineData("replace")]
+    public async Task LastDateOfTheDateType_Refused_DateOutOfRange_NothingWritten(string route)
+    {
+        var body = new { effectiveFrom = "9999-12-31", onFlexScheme = false };
+        string person;
+        HttpRequestMessage request;
+        if (route == "put")
+        {
+            person = await SeedHkPersonAsync();
+            request = PutRequest(person, body, ifNoneMatchStar: true);
+        }
+        else
+        {
+            var (p, row) = await SeedScheduledRowAsync();
+            person = p;
+            request = ReplaceRequest(person, row, body, ifMatch: "1");
+        }
+        var before = await TrailAsync(person);
+
+        using var rsp = await LiseClient().SendAsync(request);
+
+        await EmployeeHrFactsTests.AssertFieldRefusalAsync(rsp, "EffectiveFrom", "DATE_OUT_OF_RANGE", null);
+        Assert.Equal(before, await TrailAsync(person));
+    }
+
+    /// <summary>
+    /// <b>F (CI)</b> (S150 R-5a-96). With an unknown regime in the body as well, the PUT reports both field errors in one 400:
+    /// <c>EffectiveFrom</c> <c>DATE_OUT_OF_RANGE</c> and <c>OvertimeRegime</c> <c>UNKNOWN_VALUE</c>; nothing written. Premise: "a regime in
+    /// the body" is read as one the vocabulary check refuses; a valid regime leaves only the date error (the case above).
+    /// <para><b>Red conditions (F).</b> Before R-5a-96 the save is accepted, or answers only the regime error.</para>
+    /// </summary>
+    [Fact]
+    public async Task LastDateWithUnknownRegime_BothFieldErrorsInOne400()
+    {
+        var person = await SeedHkPersonAsync();
+        var before = await TrailAsync(person);
+
+        using var rsp = await LiseClient().SendAsync(
+            PutRequest(person, new { effectiveFrom = "9999-12-31", overtimeRegime = "BOGUS", onFlexScheme = false }, ifNoneMatchStar: true));
+
+        var raw = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.BadRequest, $"expected 400, got {(int)rsp.StatusCode}: {raw}");
+        using var doc = JsonDocument.Parse(raw);
+        Assert.Equal("HR facts validation failed", doc.RootElement.GetProperty("error").GetString());
+        var fields = doc.RootElement.GetProperty("fields").EnumerateArray()
+            .Select(f => f.GetProperty("field").GetString() + ":" + f.GetProperty("code").GetString())
+            .OrderBy(f => f, StringComparer.Ordinal).ToArray();
+        Assert.Equal(new[] { "EffectiveFrom:DATE_OUT_OF_RANGE", "OvertimeRegime:UNKNOWN_VALUE" }, fields);
+        Assert.Equal(before, await TrailAsync(person));
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════════════════
     //  A voided row is skipped by every read (R-D18, R-D26)
     // ═════════════════════════════════════════════════════════════════════════════════════
 
@@ -485,12 +558,13 @@ public sealed class HrFactsVoidReplaceTests : HrFactsWriteTestBase, IClassFixtur
     {
         var person = await SeedHkPersonAsync();
         var active = Guid.NewGuid();
-        await ExecAsync(
-            "INSERT INTO employee_hr_facts (facts_id, employee_id, on_flex_scheme, effective_from, version) VALUES (@f, @e, TRUE, DATE '2026-03-02', 1)",
-            ("f", active), ("e", person));
+        // The VOIDED row is inserted FIRST, so an unfiltered open-row read (no ordering) would return it.
         await ExecAsync(
             "INSERT INTO employee_hr_facts (employee_id, on_flex_scheme, effective_from, version, status) VALUES (@e, FALSE, DATE '2026-07-01', 2, 'VOIDED')",
             ("e", person));
+        await ExecAsync(
+            "INSERT INTO employee_hr_facts (facts_id, employee_id, on_flex_scheme, effective_from, version) VALUES (@f, @e, TRUE, DATE '2026-03-02', 1)",
+            ("f", active), ("e", person));
         var repo = new EmployeeHrFactsRepository(new DbConnectionFactory(Cs));
 
         var covering = await repo.GetCoveringAsync(person, new DateOnly(2026, 7, 1));

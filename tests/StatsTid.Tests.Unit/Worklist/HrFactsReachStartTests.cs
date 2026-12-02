@@ -163,10 +163,10 @@ public sealed class HrFactsReachStartTests
     }
 
     /// <summary>
-    /// <b>N (mutation M-16).</b> The earliest differing day, not the write's own date: "on" from 2 March, "off" from 1 April, becomes "on"
-    /// from 2 March (the later "off" removed, as a void of the second row would). They differ from 1 April: Tuesday 31 March 2026, the
-    /// first differing day less one.
-    /// <para><b>Red conditions.</b> M-16 answers 1 April.</para>
+    /// <b>N (mutation M-16).</b> One differing boundary: "on" from 2 March, "off" from 1 April, becomes "on" from 2 March (the later "off"
+    /// removed, as a void of the second row would). They differ from 1 April: Tuesday 31 March 2026, the first differing day less one.
+    /// <para><b>Red conditions.</b> M-16 answers 1 April. It does NOT pin the order the boundaries are tried in (only one boundary
+    /// differs, so a reversed walk answers the same); <c>TheEarliestOfTwoDifferingBoundariesWins</c> pins the order.</para>
     /// </summary>
     [Fact]
     public void FirstDifferingDayWins_NotTheLastBoundary()
@@ -219,5 +219,51 @@ public sealed class HrFactsReachStartTests
         var after = Rows(Row(Mar2, null, true), Row(Jun1, null, false, status: "VOIDED"));
 
         Assert.Null(BackdateWorklistDerivation.HrFactsReachStart(before, after));
+    }
+
+    /// <summary>
+    /// <b>N (mutation <c>15012-T/L-4</c>).</b> The earliest of two differing boundaries wins (5a c2, Fable WARNING 3). "On" from Monday 2
+    /// March 2026 with a scheduled "off" from Wednesday 1 July 2026, replaced by "on" from Wednesday 15 July 2026. The old timeline is off
+    /// from 1 July; the new is on throughout, so they differ on 1 July and on every day after, including 15 July (a second differing
+    /// boundary). The answer is Tuesday 30 June 2026, not Tuesday 14 July.
+    /// <para><b>Red conditions.</b> Under <c>15012-T/L-4</c> (the boundaries walked latest first) the first differing boundary met is 15 July
+    /// and the answer is 14 July: the equality fails.</para>
+    /// </summary>
+    [Fact]
+    public void TheEarliestOfTwoDifferingBoundariesWins()
+    {
+        var before = Rows(Row(Mar2, Jul1, true), Row(Jul1, null, false));
+        var after = Rows(Row(Mar2, Jul15, true), Row(Jul1, null, false, status: "VOIDED"), Row(Jul15, null, true));
+
+        Assert.Equal(new DateOnly(2026, 6, 30), BackdateWorklistDerivation.HrFactsReachStart(before, after));
+    }
+
+    /// <summary>
+    /// <b>N.</b> The guard at the first representable day (Codex): a difference that begins at <c>DateOnly.MinValue</c> returns
+    /// <c>MinValue</c> (there is no day before it): no row before, "off" from 0001-01-01 after.
+    /// <para><b>Red conditions.</b> Without the guard <c>MinValue.AddDays(-1)</c> throws <c>ArgumentOutOfRangeException</c>. M-16 answers
+    /// <c>MinValue</c> too, so this fact is not red under M-16; no mutation is claimed.</para>
+    /// </summary>
+    [Fact]
+    public void ADifferenceBeginningAtMinValue_ReturnsMinValue()
+    {
+        var after = Rows(Row(DateOnly.MinValue, null, false));
+
+        Assert.Equal(DateOnly.MinValue, BackdateWorklistDerivation.HrFactsReachStart(Rows(), after));
+    }
+
+    /// <summary>
+    /// <b>N (mutation <c>15012-T/L-3</c>).</b> A VOIDED row that is gone from the new timeline changes no day (Codex). Premise, read from
+    /// the caller: <c>WriteForHrFactsChangeAsync</c> receives <c>LockTimelineAsync</c>'s ACTIVE rows on both sides, so a VOIDED row is
+    /// normally absent from both; the function nevertheless skips a VOIDED row it is handed, and this fact pins that. The old timeline
+    /// holds only a VOIDED "off" row from 1 July; the new holds nothing: no day differs, so null.
+    /// <para><b>Red conditions.</b> Under <c>15012-T/L-3</c> (voided rows counted) the old timeline is off from 1 July, the new is on: 30 June.</para>
+    /// </summary>
+    [Fact]
+    public void AVoidedRowThatDisappears_ChangesNoDay_StartsNothing()
+    {
+        var before = Rows(Row(Jul1, null, false, status: "VOIDED"));
+
+        Assert.Null(BackdateWorklistDerivation.HrFactsReachStart(before, Rows()));
     }
 }
