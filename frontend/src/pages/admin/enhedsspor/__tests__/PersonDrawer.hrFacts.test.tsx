@@ -732,6 +732,66 @@ describe('PersonDrawer — TASK-14836 FU-1 (C1-R1): the section validates and fo
     expect(await screen.findByText('Oplysningerne om overarbejde og flex er gemt.')).toBeInTheDocument()
   })
 
+  // Mutation 15090/L-33: the stale-write exit clears `saving` unconditionally (a plain setSaving(false)).
+  it('(r46) F: A\'s slow write answering after the switch to B cannot unlock the Save of B', async () => {
+    const putsOf: string[] = []
+    let releaseAPut!: () => void
+    let releaseBPut!: () => void
+    const aPut = new Promise<void>((r) => (releaseAPut = r))
+    const bPut = new Promise<void>((r) => (releaseBPut = r))
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      const who = /employees\/([^/]+)\/hr-facts/.exec(url)![1]
+      if ((init?.method ?? 'GET') === 'PUT') {
+        putsOf.push(who)
+        await (who === 'A' ? aPut : bPut)
+        return res(200, { employeeId: who, version: 2 }, '"2"')
+      }
+      return res(200, { ...JONAS, employeeId: who }, '"1"')
+    })
+    const { rerender } = render(<HrFactsSection employeeId="A" today={TODAY} />)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-save')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('pd-hrf-save'))
+    await waitFor(() => expect(putsOf).toEqual(['A']))
+    rerender(<HrFactsSection employeeId="B" today={TODAY} />)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-save')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('pd-hrf-save'))
+    await waitFor(() => expect(putsOf).toEqual(['A', 'B']))
+    expect(screen.getByTestId('pd-hrf-save').textContent).toBe('Gemmer...')
+    releaseAPut()
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.getByTestId('pd-hrf-save')).toBeDisabled()
+    expect(screen.getByTestId('pd-hrf-save').textContent).toBe('Gemmer...')
+    releaseBPut()
+    expect(await screen.findByText('Oplysningerne om overarbejde og flex er gemt.')).toBeInTheDocument()
+  })
+
+  // Person A's recorded values must never sit under person B (the section is not remounted on a change of person).
+  // Mutation 15090/L-35: a change of person leaves the previous person's facts in state (the reset block is removed).
+  it.each([
+    ['403', () => res(403, { error: 'Forbidden' })],
+    ['500', () => res(500, { error: 'boom' })],
+    ['still loading', null],
+  ] as const)('(r47) F: after the switch to B, with B\'s read %s, none of A\'s recorded values is shown', async (_name, answer) => {
+    let release!: () => void
+    const bGate = new Promise<void>((r) => (release = r))
+    mockFetch.mockImplementation(async (url: string) => {
+      const who = /employees\/([^/]+)\/hr-facts/.exec(url)![1]
+      if (who === 'B') {
+        if (answer == null) await bGate
+        else return answer()
+      }
+      return res(200, { ...JONAS, employeeId: who }, '"1"')
+    })
+    const { rerender } = render(<HrFactsSection employeeId="A" today={TODAY} />)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-save')).toBeEnabled())
+    expect(screen.getByTestId('pd-hrf-current')).toBeInTheDocument()
+    rerender(<HrFactsSection employeeId="B" today={TODAY} />)
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByTestId('pd-hrf-current')).toBeNull()
+    expect(screen.queryByText(/Overarbejde: ret til overarbejdsbetaling/)).toBeNull()
+    release()
+  })
+
   it('(h) F: with no resolved today the inputs are rendered disabled', async () => {
     // The drawer itself cannot mount without a calendar (other sections need it), so the section is rendered alone.
     render(<HrFactsSection employeeId="EMP1" today={null} />)
@@ -1864,6 +1924,32 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     expect(screen.queryByTestId('pd-hrf-regime')).toBeNull()
     expect(screen.queryByTestId('pd-hrf-save')).toBeNull()
     expect(screen.queryByTestId('pd-hrf-scheduled-retry')).toBeNull()
+  })
+
+  // Mutation 15090/L-34: a date read that lands after the no-access state sets its status line (no no-access guard).
+  it('(r48) F: a date read that succeeds after the planned retry\'s 403 does not bring the must-choose line back; the controls stay locked', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    pickRegime('EXEMPT')
+    factsForDate['2026-06-01'] = AC_PERIOD
+    failAsOf = null
+    forbidAsOf = '2026-12-01'
+    let releasePlanned!: () => void
+    let releaseDate!: () => void
+    gates['2026-12-01'] = new Promise<void>((r) => (releasePlanned = r))
+    gates['2026-06-01'] = new Promise<void>((r) => (releaseDate = r))
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    setDate('2026-06-01')
+    releasePlanned()
+    await waitFor(() => expect(statusEl()).toHaveTextContent(noAccessText))
+    releaseDate()
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    expect(statusEl()).toHaveTextContent(noAccessText)
+    expect(statusEl()).not.toHaveTextContent(MUST_CHOOSE_TEXT)
+    expect(regimeSelect()).toBeDisabled()
+    expect(screen.getByTestId('pd-hrf-save')).toBeDisabled()
   })
 
   // Mutation 15090/L-29: a 403 from a partial read leaves the earlier status line (the must-choose line, the changed text).

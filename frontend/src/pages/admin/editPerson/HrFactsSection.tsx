@@ -312,6 +312,18 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     setMessage(null)
     setFieldErrors({})
     storedText.current = null
+    // Nothing of the previous person's facts stays on screen while this person's read loads, fails or is refused.
+    setCurrent(null)
+    setEtag(null)
+    setPlanned(null)
+    setPlannedFailed(false)
+    plannedFailedRef.current = false
+    setRegime('')
+    setFlex('')
+    setDate(today ?? '')
+    setRegimeNeedsChoice(false)
+    setDateTouched(false)
+    edited.current = { regime: false, flex: false }
     void reload()
     return () => {
       generation.current++
@@ -362,7 +374,11 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     setRegimeNeedsChoice(values.regimeNeedsChoice)
     // Announce what the date change did to the values (the status region is a live region). Where nothing is
     // choosable the select is disabled with its own text, so that case's text is the line.
-    if (values.regimeNeedsChoice) {
+    // Once the section is no-access (a 403 from another read landed first) no read result sets a status line;
+    // only a successful full reload leaves that state.
+    if (live.current.loadState === 'noAccess') {
+      // nothing to announce
+    } else if (values.regimeNeedsChoice) {
       const text =
         facts.agreementCode == null ? NO_AGREEMENT_TEXT : allowed.length === 0 ? NO_REGIMES : MUST_CHOOSE_LINE
       setMessage({ text, error: true })
