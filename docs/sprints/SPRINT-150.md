@@ -3128,3 +3128,38 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - their source lines in `tools/StatsTid.DemoSeed/Generation/SqlEmitter.cs` (`:198-203`, `:226-230`). **That file joins TASK-15022's authorized list, for those two remark blocks only.**
 - **Why they are false now:** since wave 1, payroll freezes customs and flex membership into each month's proof, and a membership change cuts the payroll month. After TASK-15022, the work builder also skips whole paid customs that apply to everyone.
 - **In plain words:** the demo data's notes say "nothing reads this yet". That stopped being true in wave 1. The task that next regenerates the demo data corrects them.
+
+### TASK-15015 — the HR-facts editor's retry and status lines (ux, the follow-up from R-5a-106)
+
+**TASK-15015 returned:** `3874a4b1` on `s150-15015`, based on `e94ebd9a`. It changes `HrFactsSection.tsx` and its test file only. The report is saved as `.claude/plans/s150/reports/TASK-15015-report.md`. The agent did not write its report file; it came back as its final message.
+- **What it fixes:**
+  - "Prøv igen" after a failed date read re-reads that date and keeps HR's entries, the date and replace mode;
+  - "Fortryd erstatning" clears the red line;
+  - the retry is guarded while it runs, and focus moves to the heading;
+  - no retry is shown for a 403;
+  - the button sits outside the live region.
+- **Gate:** vitest 1480 / 1480 (+5); `tsc`, lint, `typecheck:e2e` and build each exit 0. Mutations L-1 to L-7, each red.
+
+**Step 5a cycle 1** (`e94ebd9a..3874a4b1`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15015-5a-codex-c1.raw.md`):
+  - **WARNING 1:** a slow successful retry pulls focus to the heading after HR has moved to a flex radio.
+  - **WARNING 2:** a 403 on a *date* read still offers the retry, because only today's read is checked for no access.
+  - **NOTE (unproven):** an escaping exception would leave the read pending. Fable's review shows this cannot happen: `apiFetchWithEtag` catches network errors (`api.ts:664`).
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 3 / 5 (`.claude/reviews/S150-TASK-15015-5a-reviewer-c1.md`, saved verbatim from the transcript). All seven scoped items are in the code, and no path sends a value HR did not choose.
+  - **WARNING 1:** when the planned change's read has also failed, the new date retry is hidden. The only "Prøv igen" left resets the form, so the original defect returns through another door.
+  - **WARNING 2:** the retry button unmounts while it runs, so a second failure leaves a keyboard user with no focus. A slow success can also interrupt a half-typed date.
+  - **WARNING 3:** fact (r1) does not prove the edits are kept: its entered values equal today's recorded ones, and it runs in replace mode.
+  - **NOTEs:** the planned-panel retry has no in-flight guard; a repeated failure of today's read is not announced; the 403 case on a date read (as Codex); the ref guard is redundant; the report's claims match the code.
+
+**The Orchestrator's ruling, R-5a-107: cycle 2 fixes every WARNING, plus NOTEs 1 and 2.**
+- **The status retry** shows whenever today's read succeeded and the date read failed. It stays mounted and disabled while it runs.
+- **Focus** moves to the heading only if it is still on the button or the page. The same rule applies to the planned retry.
+- **A 403 on a date read** shows the no-access text and no retry.
+- **A normal-mode fact** pins that the entries are kept, proved by Fable's mutation (the edit flags cleared before the read).
+- **The planned retry** gets the in-flight guard.
+- **A repeated failure of today's read** is announced.
+- **No action:** NOTE 4, which is harmless, and the escaping-exception note, which is refuted.
+- **Why fix NOTEs 1 and 2 now:** each is a few lines in the same two files, on the same buttons. Leaving them would leave the two retry buttons behaving differently.
+- **In plain words:** the fixes work. What is left is making the try-again buttons behave the same way in every failure combination, and keep a keyboard user's place.
+
+**Cycle 2 sent** to the same agent, in the same worktree.
