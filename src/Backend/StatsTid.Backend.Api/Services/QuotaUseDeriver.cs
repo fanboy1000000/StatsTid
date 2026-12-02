@@ -571,7 +571,7 @@ public sealed class QuotaUseDeriver
         AuditProjectionContext auditCtx,
         CancellationToken ct)
     {
-        await _entitlementBalanceRepo.ApplyFeriedageReplacementsAsync(conn, tx, replacements, ct);
+        // M-36: a settled year's rows are left unrewritten (the helper's settled branch skips the replacements).
         var (used, pendingBefore, pendingAfter) = await _entitlementBalanceRepo.SetPendingUsedDeltaAsync(
             conn, tx, employeeId, entitlementType, entitlementYear, seedQuota, seedResetMonth, seedAbsenceTypes, ct);
         var revalued = await EmitRevaluedAsync(
