@@ -343,7 +343,7 @@ public sealed class EntitlementBalanceRepository
 
         await using var cmd = new NpgsqlCommand(
             @"UPDATE entitlement_balances
-              SET pending_used_delta = @rowsSum - used, updated_at = NOW()
+              SET pending_used_delta = GREATEST(pending_used_delta, @rowsSum - used), updated_at = NOW()
               WHERE employee_id = @employeeId AND entitlement_type = @entitlementType AND entitlement_year = @entitlementYear
               RETURNING used, pending_used_delta",
             conn, tx);
