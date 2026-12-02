@@ -3287,3 +3287,36 @@ The planner's leans: the window × the fraction, and the ordinary § 7 nr. 2 fig
 - **In plain words:** the editor is correct and approved. This last pass tidies four rare multi-failure corners, so both try-again buttons behave the same in every combination.
 
 **Cycle 4 sent** (4 of the cap's 5).
+
+### TASK-15020 — the draw fingerprint (test-qa, W2a, first and alone)
+
+**TASK-15020 returned:** `16e9a68c`, one new file, `tests/StatsTid.Tests.DemoSeed/DrawFingerprintTests.cs`. The branch is named `s150-15020` by the Orchestrator; the harness named it `worktree-agent-af7a3bb86d0024686`. The report is saved as `.claude/plans/s150/reports/TASK-15020-report.md`.
+- **The base:** `65016c97`, whose code equals `e94ebd9a` (R-D35).
+- **What it pins:** one SHA-256 per pinned world, over the manifest with absence dates, work time and allocations left out.
+  - World 47: `574ff4e4…`.
+  - World 45: `a378f0d9…`.
+- **Task-local mutation `15020/L-1`** (an extra draw inside the day picker) turned both red.
+- **Gate:** build 0 / 146; Unit 2067; DemoSeed 182 (+2); Regression `Category!=Docker` 186.
+
+**Step 5a cycle 1.** The plan's merge checklist marks no Codex lens for this task. The Orchestrator runs both lenses anyway, as for every unmarked task this sprint.
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15020-5a-codex-c1.raw.md`).
+  - **WARNING 1:** the docstring's "any reordered draw" is too strong. Names, employment category, birth and start dates are drawn but never reach the manifest.
+  - **WARNING 2:** generation inherits the current culture, so a non-Gregorian culture would change the hash (`DemoGenerator.cs:76`, `:322`, `:679`).
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15020-5a-reviewer-c1.md`).
+  - **WARNING:** after the picking loop, where TASK-15022's move pass is planned to live, the pin sees the random stream only through the vikar reason, one of four values. Simulated, a stray draw there goes unnoticed in about one world in four.
+  - **NOTEs:**
+    - M-17 turns both worlds red (simulated);
+    - which drawn values escape the manifest; all that feed pay are drawn before the first activity draw;
+    - TASK-15022's allowed changes cannot move the fingerprint;
+    - the pass is not vacuous;
+    - (unproven) the first Linux run of these facts is CI-W2a.
+
+**The Orchestrator's ruling, R-5a-110 (cycle 2):**
+- **Fable's stronger fix B.** After `Generate()`, one further full-range draw is read from the generator's own `_rng`, by reflection, and appended to the canonical text. Both literals are re-captured on `65016c97`. A second task-local mutation, `15020/L-2`, adds a draw between the activity and vikar stages; it must turn both worlds red.
+  - **Checked before ruling:** every stage after `GenerateVikars` consumes no `_rng` draw (`DemoGenerator.cs:107-128`). That covers the messy cases, the unit pass on its own derived Random, the allocated-month fill and the config stage. So the tail value moves only when a draw is added or removed, never with W2c's config change.
+- **The docstring is made exact.** An added or removed draw is caught; a reorder, or a value-only change of an unkept drawn value, is not. `CommittedDemoSeedTests` and PIN-1 hold those.
+- **Generation and serialisation run under the invariant culture.**
+- **The decision rule for CI-W2a:** these facts green locally on the merged tip but red in CI means a platform difference, investigated and never re-captured.
+- **In plain words:** the check now catches a stray random draw anywhere in the demo generator, not only inside the absence picker. It also gives the same answer on any machine.
+
+**Cycle 2 sent** to the same agent.
