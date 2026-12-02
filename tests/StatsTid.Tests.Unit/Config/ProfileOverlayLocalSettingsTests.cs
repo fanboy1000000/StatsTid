@@ -385,7 +385,7 @@ public sealed class ProfileOverlayLocalSettingsTests
             WeeklyNormHours = 7.77m,
             MaxFlexBalance = 66.6m,
             MaxOvertimeHoursPerPeriod = 5.55m,
-            OvertimeRequiresPreApproval = !(baseConfig.OvertimeRequiresPreApproval ?? false),
+            OvertimeRequiresPreApproval = !baseConfig.OvertimeRequiresPreApproval,
             CreatedBy = "test",
             CreatedAt = DateTime.UtcNow,
             Version = 1,
