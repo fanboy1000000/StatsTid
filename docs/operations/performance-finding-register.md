@@ -39,6 +39,7 @@ window away from being unrecoverable.
 | F11 | The Regression suite's CI step grew from about 75 minutes to about 2 h 15 min during S148, almost all of it container start-up for new Docker test classes run one at a time (S148, CI-W1 to CI-W6) | **OPEN — registered, revisit** (CI-W1 and CI-W1b; carried to the close). See below. *C-2 (run 45700916293, 2026-11-25): build-and-test 1 h 30 min, against 2 h 17 min at CI-W6; the runner varies, so the trend needs more runs.* *S150 (R-5a-50, 2026-12-02): TASK-15004-T adds about 32 Docker facts at one fresh container each, roughly 10 to 20 minutes more; its seven reversal facts touch one employee each and could share a container.* |
 | F12 | A re-derivation inside a writer's transaction resolves each weekday's configuration alone, with no reuse across days: three layer reads per weekday on the writer's transaction plus one pooled profile read (S150, TASK-15003) | **OPEN — registered, revisit** (TASK-15003's declared shortcut, registered at its merge; ruling R-5a-15: Low in W0; at least Medium after TASK-15004, set on a measured figure). **Medium since TASK-15004's merge (2026-12-02, R-5a-50):** no timing was measured; the derived read count puts F12's layer reads (828 on a back-dated demo publish) below the fixed per-employee cost recorded as F13. See below |
 | F13 | A configuration write that re-derives holds one `employee-` lock per covered employee for its whole transaction (the publish, the local profile, the four override writes): every covered employee's Skema save waits for it, and above PostgreSQL's lock-table size the write fails outright (S150, TASK-15004) | **OPEN — registered, revisit** (TASK-15004's declared shortcut, registered at its merge; Medium, R-5a-49). Upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait. See below |
+| F14 | A customary-day write lists HR's worklist rows with about one read per reached day per covered employee while it holds the exclusive pay-inputs lock, so payroll and every dated writer wait for the whole hand-off (S150, TASK-15011) | **OPEN — registered, revisit** (Step 5a c1: Codex WARNING, Fable NOTE; R-5a-73). Not measured; estimated at seconds to tens of seconds for a recurring custom across the full demo headcount. Upgrade carried by TASK-15051 (W2d), which rewrites this writer: set-based reads and a measurement under the lock. See below |
 
 ---
 
@@ -459,6 +460,31 @@ passes 3 hours, or at S149's refinement if stage 1 adds a comparable number of D
   - a set-based pre-read of the covered employees' users and quota rows that skips employees with no bookings in reach, so only employees with bookings are locked;
   - re-deriving in bounded batches, each under its own lock set;
   - raising `max_locks_per_transaction` as an operational stopgap.
+
+## F14 — the customs writer's worklist hand-off under the exclusive lock (S150, recorded 2026-12-02)
+
+**What it is.**
+- Since S150 W1 (TASK-15011), every customary-day write (create, withdraw, reinstate, void) takes the pay-inputs lock exclusive as its first statement. Last in its transaction, it lists HR's worklist rows for the paid months and settled holiday years the change reaches (`HrBackdateWorklistRepository.WriteForCustomaryDayChangeAsync`).
+- The hand-off makes per-employee reads for every covered employee of the organisation:
+  - the earliest exported month;
+  - one exported-month selection per reached day;
+  - the active settlements;
+  - when rows land, the subject, the reset months, the upserts and the events.
+- **The wait.** Payroll's exports and corrections, and every dated pay-input writer, wait behind it for the whole hand-off. A waiter that passes Npgsql's 30-second command timeout fails (F9's cliff).
+
+**Size.** Estimates from the two Step 5a lenses on `2ceb514e`; nothing is timed.
+- **Codex:** a recurring custom valid ten years back, across 3,370 covered employees, makes about 33,700 month-selection queries plus about 6,740 export and settlement reads. At 0.25 to 1 ms each that is about **10 to 40 seconds**, before the upserts.
+- **Fable:** three to six round trips per covered employee, which is seconds for a 1,000-person organisation.
+- **Both lenses:** it has the same shape and breadth as the local-profile hand-off that already exists.
+
+**Disposition: registered, revisit** (R-5a-73).
+- **Not fixed in W1,** because TASK-15051 (W2d) rewrites this writer. It becomes a re-deriving writer for the affected set (Block C), and rewriting the reads twice in one sprint buys nothing.
+- **TASK-15051's brief carries the upgrade:**
+  - set-based reads of the earliest export and the active settlements, one statement each for all covered employees;
+  - the exported-month selection batched across the reached days;
+  - the fixture "a recurring custom over several years, full demo headcount" measured under the lock, on the local PostgreSQL cluster or on CI.
+- **The `shortcut(F14)` comment** at the hand-off's per-employee loop points here. It is added in TASK-15011's Step 5a cycle 2.
+- **If TASK-15051 is cut,** this row stays open, with the same upgrade.
 
 ## Standing convention
 

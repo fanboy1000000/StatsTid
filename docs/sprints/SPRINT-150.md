@@ -91,12 +91,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 11:35Z |
-| **Phase** | **Wave 1.** **CI-W0 is green, and CI-M0 is complete** (A, B and C all PASS). **The TASK-15010 stack is merged** (`38769815`). **The TASK-15011 stack** (`s150-15011-t`, tip `2ceb514e`) is in Step 5a cycle 1: 5α PASS; Fable and Codex running. **TASK-15013** has returned (`23e21ee8`). **TASK-15013-T** is running on `s150-15013-t`. |
+| **As of** | 2026-12-02, about 12:00Z |
+| **Phase** | **Wave 1.** CI-W0 is green and CI-M0 complete. The TASK-15010 stack is merged (`38769815`). **The TASK-15011 stack is in Step 5a cycle 2**: Codex BLOCKED on a deadlock with the Skema save (R-5a-72), Fable APPROVED-WITH-WARNINGS. Two fix-ups are running in parallel: `s150-15011-c2` (backend) and `s150-15011-t` (tests). **TASK-15013-T** is running on `s150-15013-t`. |
 | **Pending gates** | The 15011 stack's Step 5a (Fable, Codex), then its GATE on a trial merge with master. TASK-15013-T, then the 15013 stack's Step 5a and GATE. CI-W1 runs when wave 1 is complete. |
 | **CI** | **CI-W0's rerun is GREEN** (run `46840251866` on `c1d0b096`): Unit 1973, DemoSeed 180, Regression 3090 / 3090, PIN-1 2 / 2. **CI-M0 A, B, C: PASS** (A after one extra red traced to `15003-T/L-4`). Evidence PRs #79-82 are open; close them before master is pushed. |
 | **Worktrees** | The main checkout; `agent-a5b0de…` (`s150-15011`, held by the lost agent's lock); `agent-a6a5f9…` (`s150-15011-t`); `agent-a3db61…` (`s150-15013`); `agent-adec5e…` (`s150-15013-t`, running). The merged ones, the trial merge's and `ci-m0` are removed. |
-| **Next action** | Rule on the 15011 stack's Fable and Codex findings. Then the GATE on a trial merge of `s150-15011-t` with master, and the merge, with the Orchestrator's remark fixes (`CustomaryDayChanged.cs:4-5`, `BackdateWorklistRowCreated.cs:53-83`) and the shortcut's registration (Step 5b). Then TASK-15012 is dispatched from master. When TASK-15013-T returns, the 15013 stack's Step 5a. |
+| **Next action** | When the backend fix-up returns, tell TASK-15011-T to merge `s150-15011-c2` and add the ordering facts. Then cycle-2 verification on both lenses, the GATE on a trial merge with master, and the merge, with the Orchestrator's remark fixes and the shortcut's registration (Step 5b). Carry F14's upgrade into TASK-15051's brief. When TASK-15013-T returns, the 15013 stack's Step 5a. |
 
 ## Refinement record (Step 4)
 
@@ -2163,3 +2163,64 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
   - The one `shortcut(pending)` is in the report.
   - The void route's authorization and LocalAdmin floor match its siblings (`CustomaryDayEndpoints.cs:387-458`).
 - **Fable (`reviewer`) and Codex** are running. Codex's focus is the worklist reach (`scratchpad/codex-15011-5a-c1-prompt.txt`). Both lenses have F3, F4 and the demo plus cap as named focus items.
+
+**The TASK-15011 stack, Step 5a cycle 1** (`f717007d..2ceb514e`).
+- **5α: PASS** (recorded above).
+- **Codex: BLOCKED**, 1 BLOCKER / 2 WARNINGs / 1 NOTE (`.claude/reviews/S150-TASK-15011-5a-codex-c1.raw.md`).
+  - **What it confirmed:**
+    - no under-listing found. Coverage intersects the exact organisation and the agreement histories per day, with no `is_active` filter; recurrence, transfers and agreement changes are handled; a change on 31 December 2025 reaches January 2026 through the week widening;
+    - every route takes the exclusive lock first and writes its worklist rows in its transaction;
+    - the void, the ACTIVE filters, the vocabulary and the `ON_REQUEST` refusals match the rulings;
+    - the overlay copies from the profile only;
+    - no golden pins a demo month's frozen configuration bytes;
+    - the 17 Docker facts' F reds are supported, and the six patches target their paths;
+    - `MIN01` creation, `HK` and the balance-free settled-year path all hold.
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 2 / 6 (`.claude/reviews/S150-TASK-15011-5a-reviewer-c1.md`).
+  - **What it confirmed:**
+    - no under-listing in any case tried;
+    - the lock order, with no inversion against Block C;
+    - the void's audit trail, and each trigger naming its write's own event;
+    - the overlay, run last and from the profile only;
+    - the demo plus cap: PayPin compares pay lines and balances, and no golden holds a demo manifest;
+    - the void route's access check;
+    - no expected value taken from a run.
+
+**The Orchestrator's rulings:**
+- **R-5a-72: the deadlock (F3), Codex's BLOCKER and Fable's WARNING. Fixed now, in cycle 2.**
+  - **The case:** a customs write holds the pay-inputs lock but no employee lock; a Skema save holds the employee lock but never the pay-inputs lock. So the employee's worklist rows are the only thing they share.
+    - The customs writer appends settled-year rows in SQL order (type, year).
+    - The Skema save appends them in the request's type order (`SkemaEndpoints.cs:3335`, `:3563`).
+    - Fable's case: VACATION 2024 and SPECIAL_HOLIDAY 2023, both settled; a March 2025 save; a custom on 12 March 2025. The two transactions each wait for the other, and PostgreSQL aborts one.
+  - **Ruled:** one canonical order for an employee's worklist rows inside a transaction.
+    - EXPORTED_MONTH rows first, by (year, month);
+    - then SETTLED_YEAR rows, by (type, ordinal string comparison) then year;
+    - one helper, used by both writers, sorted in C# and never by SQL collation.
+  - **Scope:** `SkemaEndpoints.cs` is cross-domain authorized for the order of its worklist writes only. The fix-up also delivers a census of every worklist-row writer and the lock that serialises it against the Skema save.
+  - **Why now and not at W2d:** TASK-15051 gives the customs writer the employee locks, which also removes the collision. But the owner prefers the complete fix, the change is small, and the canonical order stays as a second safeguard after W2d.
+  - **In plain words:** two people saving at the same moment could each grab half of what the other needed, and one would get an error. Making everyone grab things in the same order removes that.
+- **R-5a-73: F4, the hand-off's cost under the exclusive lock** (Codex's WARNING, Fable's NOTE). **Registered as F14** in `docs/operations/performance-finding-register.md`.
+  - **Not measured.** Codex estimates 10 to 40 seconds for a ten-year recurring custom across 3,370 employees; Fable estimates seconds for a 1,000-person organisation.
+  - **The upgrade is carried to TASK-15051's brief,** because that task rewrites this writer in W2d: set-based reads, a batched selection, and a measurement under the lock.
+  - **A `shortcut(F14)` marker** goes on the hand-off in cycle 2.
+- **R-5a-74: the boundary week** (Fable's WARNING). No fact pins the week widening that keeps the worklist from under-listing.
+  - TASK-15011-T adds a Docker fact: a custom on Tuesday 31 March 2026 with only April 2026 exported lists April, `EffectiveFrom` 2026-03-31.
+  - It adds two Docker mutations (`firstExamined = earliestExport`; the day's own month only) for CI-M1.
+- **R-5a-75: mutation evidence for eight Unit cases** (Codex's WARNING). Each gets a named local mutation with its red, or a stated reclassification under M-ID / R-5a-29. TASK-15011-T reports a table covering all 23.
+- **R-5a-76: L-6 and L-7** (both lenses' NOTEs). Neither has a unique red fact. They are relabelled, and they run in separate CI-M runs.
+- **R-5a-77: overlay completeness for every member** (Fable's NOTE). The completeness pin saw only three name prefixes.
+  - TASK-15011-T adds a reflective fact over every `AgreementRuleConfig` property through `ApplyProfileOverlay`, on the model of `PositionOverrideMergeCompletenessTests`.
+  - TASK-15041 and TASK-15072 edit this method next.
+- **R-5a-78: the export clip's premise** (Fable's NOTE, unproven). Every open-ended writer since S138 assumes no month after the current one can be exported.
+  - The cycle-2 backend agent traces the send, approval and export paths and answers with file:line. Report only.
+  - If a future month can be exported, it is a finding against every writer, not only this one.
+- **R-5a-79: wording.** `CustomaryDayVoidTests.cs:37`: 24 December 2027 is a Friday. `CustomaryDaysTests.cs:20`: four writes, not three.
+- **No action:**
+  - Codex notes that TASK-15011-T's "a custom starting today is unspecified" was not open: the binding rule is `valid_from > today`, and the pin follows it.
+  - The MAO NOTE stays found-not-fixed, as a QUAL candidate at close.
+  - The settled-year path's missing today clip is confirmed correct by Fable.
+
+**Cycle 2 runs in parallel, on two branches:**
+1. **TASK-15011 (5a c2)** (`backend-infrastructure`, a fresh worktree agent, because the first instance was lost to the restart): R-5a-72, R-5a-73's marker, and R-5a-78's answer, on `s150-15011-c2` from `2ceb514e`.
+2. **TASK-15011-T (5a c2)** (its agent resumed with its context): R-5a-74, -75, -76, -77 and -79, on `s150-15011-t`.
+   - When the backend fix-up returns, it merges `s150-15011-c2` and adds R-5a-72's ordering facts.
+3. **Then a verification cycle on both lenses.**
