@@ -274,7 +274,8 @@
   background: var(--color-bg-hover);
 }
 
-.cancelBtn:disabled {
+.cancelBtn:disabled,
+.cancelBtn[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
 }
