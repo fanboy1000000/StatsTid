@@ -1503,3 +1503,13 @@ Two NOTEs remain:
 - The merge's tree equals the tip's.
 - The pass's gate stands: build 0 errors and 146 warnings; Unit 1973; DemoSeed 180; Regression without Docker 186; golden check empty.
 - **Every W0 task is now merged.**
+
+**The W0 gate (local, on master `949c80da`, run by the Orchestrator one step at a time): PASS.**
+- **Backend:** build `--no-incremental -m:2` 0 errors and 146 warnings; Unit **1973**; DemoSeed **180**; Regression without Docker **186**.
+- **Frontend:** `tsc` 0; lint 0; `typecheck:e2e` 0; `vite build` 0; vitest **1437** across 123 files.
+- **Golden check** against `784d8a39`: empty.
+- **Database:** `init.sql` and then the committed `99-demo-seed.sql` applied to a throwaway PostgreSQL 16 cluster on port 55432. Both exited 0, with only "already exists, skipping" notices; 3,370 users. The cluster was stopped and removed.
+
+**Against S149's close:** Unit 1864 → 1973 (+109); DemoSeed 180 (0); Regression without Docker 185 → 186 (+1, the static census). The S149 close's frontend figure was 1409, so vitest is +28. The Docker, Smoke and e2e counts come from CI-W0.
+
+**CI-W0** runs next, on an evidence branch as a draft PR. **PIN-1 must be byte-identical** (the demo payslip goldens, seeds 47 and 45).
