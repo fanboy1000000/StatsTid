@@ -168,6 +168,8 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   const [current, setCurrent] = useState<HrFacts | null>(null)
   const [etag, setEtag] = useState<string | null>(null)
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed' | 'noAccess'>('loading')
+  // The read for the form's date answered 403 (today's read succeeded): no-access text, no retry (the server refuses again).
+  const [dateForbidden, setDateForbidden] = useState(false)
   // What the server serves for the form's date: the agreement, the allowed set and the regime recorded then.
   const [asOf, setAsOf] = useState<AsOf>({ status: 'pending', agreementCode: null, allowed: [], regime: null })
   const [regime, setRegime] = useState('')
@@ -218,6 +220,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     async (): Promise<'ok' | 'failed' | 'stale'> => {
       if (today == null) return 'failed'
       const issuedFor = ++generation.current
+      setDateForbidden(false)
       // A reload ends replace mode: after a refusal the screen may no longer have a row to replace.
       setReplacing(false)
       let facts: HrFacts | null = null
@@ -298,6 +301,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   // replace mode are kept (formValuesForDate). Shared by a date change and the retry of a failed date read.
   const readForDate = async (next: string): Promise<'ok' | 'failed' | 'stale'> => {
     const issuedFor = ++generation.current
+    setDateForbidden(false)
     // Until the answer for this date arrives, the old options are not this date's.
     setAsOf((a) => ({ ...a, status: 'pending' }))
     if (!isUsableDate(next)) return 'ok'
@@ -305,6 +309,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     if (issuedFor !== generation.current) return 'stale'
     if (!result.ok) {
       setAsOf((a) => ({ ...a, status: 'failed' }))
+      setDateForbidden(result.status === 403)
       return 'failed'
     }
     const facts = result.data.data
@@ -469,12 +474,35 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     setFlex(flexChoiceOf(planned.onFlexScheme))
     setRegimeNeedsChoice(false)
   }
-  // Stays available while any read has failed (the failed read is what it repeats); on success focus moves to the
-  // section heading, where the retry button no longer is.
-  const retryPlanned = async () => {
-    const reloaded = await reload()
-    if (reloaded === 'ok' && !plannedFailedRef.current) document.getElementById('pd-hrf-heading')?.focus()
+  // One retry read at a time across both retry buttons (a second reload would invalidate the first). While it runs
+  // the pressed button stays mounted and disabled, so a repeated failure leaves focus on it.
+  const [retrying, setRetrying] = useState(false)
+  const retryRef = useRef(false)
+  const guarded = async (run: () => Promise<void>) => {
+    if (retryRef.current) return
+    retryRef.current = true
+    setRetrying(true)
+    try {
+      await run()
+    } finally {
+      retryRef.current = false
+      setRetrying(false)
+    }
   }
+  // After a successful retry focus moves to the section heading, where the button no longer is - but only if focus
+  // is still on that button or on no control (the body, or the drawer's dialog frame): never from a field HR has
+  // moved to meanwhile.
+  const focusHeadingFrom = (buttonId: string) => {
+    const a = document.activeElement
+    if (a == null || a === document.body || a.id === buttonId || a.getAttribute('role') === 'dialog')
+      document.getElementById('pd-hrf-heading')?.focus()
+  }
+  // Stays available while any read has failed (the failed read is what it repeats).
+  const retryPlanned = () =>
+    guarded(async () => {
+      const reloaded = await reload()
+      if (reloaded === 'ok' && !plannedFailedRef.current) focusHeadingFrom('pd-hrf-scheduled-retry-btn')
+    })
   const cancelReplace = () => {
     setReplacing(false)
     setFieldErrors({})
@@ -483,22 +511,20 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     void reload()
   }
   // The status retry repeats the read that failed: today's read (reload) or, when today's read succeeded, only the
-  // form date's read, which keeps HR's entries, the date and replace mode. One press at a time (a second reload
-  // would invalidate the first); on success focus moves to the section heading, where the button no longer is.
-  const [retrying, setRetrying] = useState(false)
-  const retryRef = useRef(false)
-  const retryRead = async () => {
-    if (retryRef.current) return
-    retryRef.current = true
-    setRetrying(true)
-    try {
-      const result = loadState === 'failed' ? await reload() : await readForDate(date)
-      if (result === 'ok' && !plannedFailedRef.current) document.getElementById('pd-hrf-heading')?.focus()
-    } finally {
-      retryRef.current = false
-      setRetrying(false)
-    }
-  }
+  // form date's read, which keeps HR's entries, the date and replace mode (and never touches the planned read).
+  const retryRead = () =>
+    guarded(async () => {
+      let result: 'ok' | 'failed' | 'stale'
+      if (loadState === 'failed') {
+        // The read-failed text leaves the live region while the read runs and returns if it fails again.
+        setLoadState('loading')
+        setAsOf((a) => ({ ...a, status: 'pending' }))
+        result = await reload()
+      } else {
+        result = await readForDate(date)
+      }
+      if (result === 'ok') focusHeadingFrom('pd-hrf-retry')
+    })
 
   const locked = !!selfLockNoteId
   const inputsOff = disabled || locked || saving || loadState !== 'ready'
@@ -535,7 +561,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     flex !== flexChoiceOf(planned.onFlexScheme)
   const canSave = !inputsOff && optionsReady && flex !== '' && dateOk && (regime !== '' || offerEmpty) && replaceChanged
   // A no-access (403) read is not offered a retry (the server would refuse again) and says so instead.
-  const readFailed = loadState !== 'noAccess' && (loadState === 'failed' || asOf.status === 'failed')
+  const readFailed = loadState !== 'noAccess' && !dateForbidden && (loadState === 'failed' || asOf.status === 'failed')
 
   return (
     <section className={styles.section} aria-labelledby="pd-hrf-heading">
@@ -548,7 +574,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
 
       <div role="status" data-testid="pd-hrf-status">
         {readFailed && READ_FAILED}
-        {loadState === 'noAccess' && NO_ACCESS_READ}
+        {(loadState === 'noAccess' || dateForbidden) && NO_ACCESS_READ}
         {message && (
           <div className={message.error ? styles.sectionError : undefined} data-testid="pd-hrf-message">
             {message.text}
@@ -556,8 +582,8 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
         )}
       </div>
       {/* Outside the live region, so a screen reader does not announce the button's name as a status. */}
-      {readFailed && !plannedFailed && today != null && (
-        <button type="button" className={styles.cancelBtn} onClick={() => void retryRead()} disabled={disabled || locked || saving || retrying} data-testid="pd-hrf-retry">
+      {(readFailed || retrying) && today != null && (
+        <button type="button" id="pd-hrf-retry" className={styles.cancelBtn} onClick={() => void retryRead()} disabled={disabled || locked || saving || retrying} data-testid="pd-hrf-retry">
           {RETRY}
         </button>
       )}
@@ -601,7 +627,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
                 {plannedFailed && (
                   <div data-testid="pd-hrf-scheduled-failed">
                     {READ_FAILED}{' '}
-                    <button type="button" className={styles.cancelBtn} onClick={() => void retryPlanned()} disabled={disabled || locked || saving} data-testid="pd-hrf-scheduled-retry">
+                    <button type="button" id="pd-hrf-scheduled-retry-btn" className={styles.cancelBtn} onClick={() => void retryPlanned()} disabled={disabled || locked || saving || retrying} data-testid="pd-hrf-scheduled-retry">
                       {RETRY}
                     </button>
                   </div>

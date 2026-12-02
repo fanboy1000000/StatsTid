@@ -1324,6 +1324,130 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     expect(statusEl()).not.toHaveTextContent('Prøv igen')
   })
 
+  // TASK-15015 (S150) Step 5a cycle 2 (R-5a-107). Mutations 15015/L-8 .. L-14 are named at each fact.
+  const dateFacts = (date: string, regime: string, flexOn: boolean) => ({ ...JONAS, asOf: date, overtimeRegime: regime, onFlexScheme: flexOn })
+  const asOfOf = (c: Recorded) => new URL(c.url, 'http://x').searchParams.get('asOf')
+
+  // Mutation 15015/L-8: the status retry is hidden again while the planned read has failed (`&& !plannedFailed`).
+  it('(r6) F: with the planned read failed, a failed date read still offers the retry that keeps the edits', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    expect(screen.getByTestId('pd-hrf-scheduled-failed')).toBeInTheDocument()
+    pickRegime('EXEMPT')
+    fireEvent.click(flexNo())
+    failAsOf = '2027-02-01'
+    setDate('2027-02-01')
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    failAsOf = null
+    factsForDate['2027-02-01'] = dateFacts('2027-02-01', 'OVERTIME', true)
+    fireEvent.click(screen.getByTestId('pd-hrf-retry'))
+    await optionsLoaded()
+    expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2027-02-01')
+    expect(regimeSelect().value).toBe('EXEMPT')
+    expect(flexNo().checked).toBe(true)
+    expect(screen.getByTestId('pd-hrf-scheduled-failed')).toBeInTheDocument()
+  })
+
+  // Mutation 15015/L-9: retryRead resets the edit flags before the date read (`edited.current = { regime: false, flex: false }`).
+  it('(r7) F: in normal mode the date retry keeps the picked regime and flex over the date\'s recorded values', async () => {
+    renderEdit()
+    await waitForSection()
+    pickRegime('EXEMPT')
+    fireEvent.click(flexNo())
+    failAsOf = '2027-03-01'
+    setDate('2027-03-01')
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    failAsOf = null
+    factsForDate['2027-03-01'] = dateFacts('2027-03-01', 'OVERTIME', true)
+    fireEvent.click(screen.getByTestId('pd-hrf-retry'))
+    await optionsLoaded()
+    expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2027-03-01')
+    expect(regimeSelect().value).toBe('EXEMPT')
+    expect(flexNo().checked).toBe(true)
+  })
+
+  // Mutation 15015/L-10: the retry is rendered on `readFailed` only (unmounted while its read runs).
+  it('(r8) F: the retry stays mounted and disabled while its read runs; a second failure leaves focus on it', async () => {
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(flexNo())
+    failAsOf = '2027-03-01'
+    setDate('2027-03-01')
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    const btn = screen.getByTestId('pd-hrf-retry')
+    btn.focus()
+    let release!: () => void
+    gates['2027-03-01'] = new Promise<void>((r) => (release = r))
+    fireEvent.click(btn)
+    expect(screen.getByTestId('pd-hrf-retry')).toBe(btn)
+    expect(btn).toBeDisabled()
+    expect(document.activeElement).toBe(btn)
+    release()
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    expect(screen.getByTestId('pd-hrf-retry')).toBe(btn)
+    expect(btn).toBeEnabled()
+    expect(document.activeElement).toBe(btn)
+  })
+
+  // Mutation 15015/L-11: the today retry does not take the read-failed text out of the live region while it runs.
+  it('(r9) F: a repeated failure of today\'s read is announced: the text leaves while the read runs and returns', async () => {
+    await failTodayThenRetryable()
+    let release!: () => void
+    gates[TODAY] = new Promise<void>((r) => (release = r))
+    fireEvent.click(screen.getByTestId('pd-hrf-retry'))
+    expect(statusEl()).not.toHaveTextContent(READ_FAILED_TEXT)
+    expect(screen.getByTestId('pd-hrf-retry')).toBeDisabled()
+    release()
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    expect(screen.getByTestId('pd-hrf-retry')).toBeEnabled()
+  })
+
+  // Mutation 15015/L-12: focus moves to the heading unconditionally on success.
+  it('(r10) F: a slow successful retry does not take focus from a field HR moved to', async () => {
+    renderEdit()
+    await waitForSection()
+    failAsOf = '2027-03-01'
+    setDate('2027-03-01')
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    failAsOf = null
+    let release!: () => void
+    gates['2027-03-01'] = new Promise<void>((r) => (release = r))
+    fireEvent.click(screen.getByTestId('pd-hrf-retry'))
+    flexNo().focus()
+    release()
+    await optionsLoaded()
+    expect(document.activeElement).toBe(flexNo())
+  })
+
+  // Mutation 15015/L-13: a 403 on a date read is treated as an ordinary failed read (retry offered).
+  it('(r11) F: a 403 on the date read shows the no-access text and no retry', async () => {
+    renderEdit()
+    await waitForSection()
+    readOverride = res(403, { error: 'Forbidden' })
+    setDate('2027-03-01')
+    await waitFor(() => expect(statusEl()).toHaveTextContent('Du har ikke adgang til at se disse oplysninger.'))
+    expect(screen.queryByTestId('pd-hrf-retry')).toBeNull()
+    expect(statusEl()).not.toHaveTextContent('Prøv igen')
+  })
+
+  // Mutation 15015/L-14: the planned-panel retry has no in-flight guard (ref guard and `|| retrying` removed).
+  it('(r12) F: the planned-panel retry is disabled while its read runs and a second press starts no second request', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    failAsOf = null
+    let release!: () => void
+    gates[TODAY] = new Promise<void>((r) => (release = r))
+    const todayGets = () => hrCalls('GET').filter((c) => asOfOf(c) === TODAY).length
+    const before = todayGets()
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    expect(screen.getByTestId('pd-hrf-scheduled-retry')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    expect(todayGets() - before).toBe(1)
+    release()
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
+    expect(todayGets() - before).toBe(1)
+  })
+
   // Mutation 15014/L-25: the status retry is disabled with the form (inputsOff).
   it('(s14) F: a 412 whose reload\'s today read fails leaves a "Prøv igen" next to the read-failed text; pressing it recovers', async () => {
     renderEdit()
