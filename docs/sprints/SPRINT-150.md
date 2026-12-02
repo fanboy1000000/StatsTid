@@ -2401,3 +2401,35 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **R-5a-87** (Fable NOTE 1): the day-after fact asserts the last piece's index from `Pieces.Count - 1`, not the literal `1`, and L-5 is run against it for a single-member red.
 - **R-5a-88** (Fable NOTE 2): name L-14 in the mid-month recheck docstring.
 - **In plain words:** the tests are right. What is being fixed is the record of which deliberate break proves which test, so that later readers can trust it.
+
+**TASK-15011 (5a c2), part 2 returned** (`backend-infrastructure`, a fresh worktree agent): `c11bb41b` on `s150-15011-c3`, from `3b73556f`.
+- **Scope:** one file, `HrBackdateWorklistRepository.cs` (+59 / −36).
+- **The report** is saved as `.claude/plans/s150/reports/TASK-15011-c3-report.md`.
+- **R-5a-80 as built:**
+  - **The census** found five clip sites: the open-ended selection's `FirstDayOfNextMonth(today)`, its two `today` feeds, the customs `exportClip`, and one unused `today` argument.
+  - **The open-ended selection** (every writer without an end date: the users PUT, transfer, agreement code, carry-forward, profile PUT and close, end-date change with a null side, and the configuration hand-off) now has no upper bound (`DateOnly.MaxValue`). It lists every exported month from the change's month on. The export records themselves bound it.
+  - **The customs writer** examines days in `[WeekStart(earliest export), FirstDayOfNextMonth(latest export))`. Both bounds come from one new read, `ReadExportedMonthSpanAsync`, which replaces the earliest-export read one for one, so there is no extra read and F14 is unchanged.
+  - **The proof is in the report:**
+    - no day at or after the upper bound can select an exported month, because its own month starts after the latest one;
+    - no day before the lower bound can either, which is the existing argument;
+    - every day between is examined.
+  - **Why not the brief's candidate** (the end of the week holding the latest month's last day): it is exact but not tight. A later month reaches back into an earlier month's last week, but an earlier month never reaches forward.
+- **Gate:** build 0 / 146; Unit 2014, DemoSeed 180, Regression `Category!=Docker` 186; GOLDEN-CHECK empty.
+- **Three existing Docker facts encode the removed premise, and will go red at CI if left alone.** They seed a month exported ahead and assert that it is NOT listed:
+  - `HrBackdateWorklistRepositoryTests.cs:186` and `:1255`;
+  - `ScheduledProfileChangeEndpointTests.cs:549`.
+  - They were not edited, as the rules require.
+
+**The Orchestrator's rulings:**
+- **R-5a-89:** TASK-15011-T (resumed) merges `s150-15011-c3`.
+  - It re-pins the three facts from R-5a-80, labelled, renamed and reported old → new.
+  - It adds the report's fixtures:
+    - the customs writer lists January 2027 exported ahead;
+    - the repository-level open-ended case;
+    - a non-regression pin that nothing beyond the latest exported month is listed.
+  - It adds four Docker mutations, with a colour table.
+- **R-5a-90, accepted as declared:**
+  - the customs writer keeps an unread `today` parameter, because its four call sites are outside the part-2 agent's one file;
+  - stale remarks about "the worklist's export clip" remain in `CustomaryDayEndpoints.cs` (`:110`, `:200`, `:297`, `:406-407`) and `EmployeeProfileEndpoints.cs:1791-1796`.
+  - **All of these go into the merge sweep:** the dead parameter and reads are removed, and the void's `today`, which feeds the "not yet started" check, is kept. This goes with the 15011 and 15013 remark lists, as exact edits applied by a `sweep` agent and reviewed with the merge.
+- **The open product question stands:** whether to refuse sending a month that has not started or ended. Correctness no longer depends on its answer.
