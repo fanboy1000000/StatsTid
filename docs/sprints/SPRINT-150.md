@@ -3873,3 +3873,34 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
   - **Unchanged:** no W2a task merges before CI-W1 is green.
 
 **TASK-15023 dispatched** (`backend-infrastructure`, worktree), to fast-forward onto `s150-15021` (`7c5a8e4c`), under R-D30, R-D31, R-D33, R-D34 and R-D39. The brief is `dispatch/TASK-15023.md` (61 KB). TASK-15022 follows when an agent slot frees; it is built in parallel and merges after the 15023 stack (R-D31).
+
+**TASK-15090 (5a c5) returned:** `43f887ff`. The report is saved as `.claude/plans/s150/reports/TASK-15090-c5-report.md`.
+- **What it adds:**
+  - a `loadedFor` ref, so a person's facts are cleared only when `employeeId` changes;
+  - a retry run number, bumped by a change of person;
+  - `noAccessRef`, set beside every `setLoadState('noAccess')`;
+  - facts r49 to r53, including B's values and B's `If-Match` on Save (r51);
+  - waits wrapped in `act`.
+- **Gate:** vitest 1530 / 1530 (+5). Mutations L-36 to L-44. L-42 and L-43 survive alone and fail together (L-44): the two clears are redundant with each other, which is not a gap.
+
+**Step 5a cycle 5, the last under the cap** (`79ef0969..43f887ff`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15090-5a-codex-c5.raw.md`). "No BLOCKER."
+  - **WARNING 1:** at midnight, a successful automatic re-read for the same person replaces HR's unsaved entries without a line.
+  - **WARNING 2:** a failed midnight re-read clears the allowed options, so the chosen regime is hidden from view, though still held.
+- **Fable: APPROVED**, 0 / 0 / 4 (`.claude/reviews/S150-TASK-15090-5a-reviewer-c5.md`). Every ruled item is met.
+  - Nothing of A shows under B, and B never sends A's values or etag.
+  - A's late answers touch nothing of B.
+  - The no-access ref mirrors the state at every write.
+  - **NOTEs:**
+    - at midnight a failed read plus a retry says "reset", even with no entries (the date moved);
+    - the report overstates r50's edit-flag coverage;
+    - (unproven) the ref's advantage over the render is not pinned;
+    - carried: the silent midnight replacement predates this task, and the section-level person switch is untraced against the real drawer.
+- **No new BLOCKER at cycle 5, so the halt rule does not fire.**
+
+**The Orchestrator's ruling, R-5a-121: TASK-15090 merges after its 5α and the GATE.**
+- **The midnight behaviour is registered, not fixed.** It is older than this task, the cap is reached, and it loses only unsaved entries, never stored data. One register row, **QUAL-BF-015** (Low), covers both of Codex's WARNINGs and Fable's NOTE 1. Its `shortcut(QUAL-BF-015):` marker is added at the effect in `HrFactsSection.tsx` as a merge item, comment only.
+  - **Upgrade when:** the HR-facts editor is next changed, or a midnight edit loss is reported. The fix then is a check that keeps HR's entries across a same-person re-read, or says so.
+- **The section-level person-switch facts** are accepted as the deviation (R-5a-117). Tracing whether the real drawer can switch person without remounting is carried to the next `ux` brief that touches `PersonDrawer`.
+- **Recorded:** r50 proves that the form stays mounted and that the reset line appears through the date difference. It does not prove that the edit flags were kept.
+- **In plain words:** the planned-change retry now keeps what HR typed, and the person-switch protections are complete. One rare midnight case, older than this work, is recorded for later instead of fixed past the review limit.
