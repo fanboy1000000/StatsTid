@@ -1,0 +1,412 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using StatsTid.Infrastructure;
+using StatsTid.SharedKernel.Events;
+using StatsTid.SharedKernel.Models;
+using StatsTid.SharedKernel.Segmentation;
+using StatsTid.Tests.Unit.Payroll;
+
+namespace StatsTid.Tests.Unit.Segmentation;
+
+/// <summary>
+/// S150 TASK-15010-T (AC-1.1; ADR-043 D2, D6, D9; ADR-016 D10) - the members wave 1 adds to a month's frozen
+/// inputs survive a write and a read, and a manifest written before wave 1 still reads.
+///
+/// <para>
+/// <b>Plain language.</b> Wave 1 gives a month's stored proof room for three new things: the institution's flex
+/// settings (on the agreement configuration), the person's flex-scheme membership (on each piece of the month, and
+/// as a short dated timeline), and the customary days (on each configuration run). Nothing reads them for pay yet,
+/// but a replay must later see exactly what was frozen, and a proof stored before this change must still open, with
+/// each new member reading as "not set". These facts write each new member and read it back through the three
+/// places a manifest is written (the event serializer, payroll's own options, and the options the Rule Engine
+/// request is written with), check that a member that is not set leaves no key at all (so every old month keeps its
+/// exact stored text), and read two hand-written pre-change manifests.
+/// </para>
+///
+/// <para>
+/// <b>The timeline case</b> is the plan's R4 case: a person hired on Friday 20 February 2026, whose flex ledger
+/// starts in February, is off the flex scheme from Tuesday 10 February and on from Sunday 15 February. The frozen
+/// window runs from the ledger start's first day to the month's last day plus one (Sunday 1 March 2026), and its
+/// first row starts exactly on the window's first day (R-D15), so the rows are on from 1 February, off from 10
+/// February and on from 15 February. A row has no end date: it runs to the day before the next row, the last to the
+/// window's end, so the end (1 March) is not a stored member and cannot be asserted here.
+/// </para>
+///
+/// <para>
+/// <b>Kind N</b> (names members TASK-15010 creates). Red conditions, by named mutation at the wave gate
+/// (15010-T/L-1 to L-5): a null member that is written (the omit attribute dropped) fails the "leaves no key" fact;
+/// a new member made <c>[JsonRequired]</c> makes the pre-change literals throw; a member that is not serialized
+/// fails the round-trip; the office-hours weekday converter dropped fails the engine-options write. Expected
+/// values come from the spec's R4 case and the members' documented shapes, not from a run of the code.
+/// </para>
+/// </summary>
+public sealed class PlanInputsStageOneMembersTests
+{
+    private static readonly DateOnly WindowStart = new(2026, 2, 1);
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Fixtures
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private static readonly OfficeHoursWindow[] OfficeHours =
+    [
+        new(DayOfWeek.Monday, new TimeOnly(8, 30), new TimeOnly(16, 0)),
+        new(DayOfWeek.Friday, new TimeOnly(9, 0), new TimeOnly(14, 15)),
+    ];
+
+    private static readonly FrozenMembershipRow[] R4Timeline =
+    [
+        new(new DateOnly(2026, 2, 1), true),   // the window's first day, never the HR row's own date (R-D15)
+        new(new DateOnly(2026, 2, 10), false), // Tuesday
+        new(new DateOnly(2026, 2, 15), true),  // Sunday
+    ];
+
+    private static readonly FrozenCustomaryDay[] Customs =
+    [
+        new(new DateOnly(2026, 2, 23), "PAID_DAY_OFF", "WHOLE_DAY", null, null, "GIVEN_TO_ALL"),
+        new(new DateOnly(2026, 2, 24), "CLOSURE_DAY", "WHOLE_DAY", null, null, null),
+        new(new DateOnly(2026, 2, 26), "PAID_DAY_OFF", "FROM_TIME", new TimeOnly(12, 0), null, "ON_REQUEST"),
+        new(new DateOnly(2026, 2, 27), "PAID_DAY_OFF", "HOURS", null, 3.5m, "GIVEN_TO_ALL"),
+    ];
+
+    private static AgreementRuleConfig ConfigWith(bool setNine) => new()
+    {
+        AgreementCode = "HK",
+        OkVersion = "OK26",
+        WeeklyNormHours = 37m,
+        HasOvertime = true,
+        HasMerarbejde = false,
+        MaxFlexBalance = 100m,
+        EveningSupplementEnabled = true,
+        NightSupplementEnabled = true,
+        WeekendSupplementEnabled = true,
+        HolidaySupplementEnabled = true,
+        FlexSettlementPeriod = setNine ? "QUARTERLY" : null,
+        FlexCapTestPeriod = setNine ? "MONTHLY" : null,
+        FlexPlusCapHours = setNine ? 148.25m : null,
+        FlexMinusCapHours = setNine ? 0m : null, // zero is a set value, not "not set"
+        FlexDailyCreditCapHours = setNine ? 7.4m : null,
+        FlexAboveCapAction = setNine ? "FORFEIT" : null,
+        FlexLeavingAction = setNine ? "PAY_OUT" : null,
+        OfficeHours = setNine ? OfficeHours : null,
+        PaidAbsenceCreditBasis = setNine ? "PLANNED_HOURS" : null,
+    };
+
+    /// <summary>The R4 case as a month's frozen inputs, with every wave-1 member set (or none).</summary>
+    private static PlanInputs R4Inputs(bool setStageOne)
+    {
+        var from = new DateOnly(2026, 2, 20); // the Friday of the hire
+        var to = new DateOnly(2026, 2, 28);
+        return new PlanInputs(
+            Pieces:
+            [
+                new FrozenPiece(from, to, 1.0m, "HK", "DEPARTMENT_HEAD")
+                {
+                    OrgId = "STY01",
+                    OnFlexScheme = setStageOne ? true : null,
+                    OnFlexSchemeDayAfter = setStageOne ? true : null,
+                },
+            ],
+            SettlementCutoff: null,
+            OpeningFlexBalance: 3.5m,
+            EntryEventIds: [Guid.Parse("00000000-0000-0000-0000-000000000001")],
+            AbsenceEventIds: [],
+            AsOfOutboxId: 812,
+            EntriesDigest: new string('a', 64),
+            AbsencesDigest: new string('b', 64),
+            EvaluationModel: "weekly-timeline-v4")
+        {
+            ConfigRuns =
+            [
+                new FrozenConfigRun(from, to, "HK", "OK26", "DEPARTMENT_HEAD", "STY01", ConfigWith(setStageOne))
+                {
+                    CustomaryDays = setStageOne ? Customs : null,
+                },
+            ],
+            MembershipTimeline = setStageOne ? R4Timeline : null,
+        };
+    }
+
+    private static SegmentManifestCreated Manifest(PlanInputs inputs) => new()
+    {
+        ManifestId = Guid.Parse("00000000-0000-0000-0000-0000000000aa"),
+        EmployeeId = "EMP-S150",
+        PeriodStart = new DateOnly(2026, 2, 1),
+        PeriodEnd = new DateOnly(2026, 2, 28),
+        CalculationKind = "forward-calc",
+        CreatedAt = new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero),
+        Segments = Array.Empty<PlannedSegment>(),
+        PlanInputs = inputs,
+    };
+
+    /// <summary>The event's <c>planInputs</c> object as <see cref="EventSerializer"/> wrote it.</summary>
+    private static JsonObject EventPlanInputsNode(PlanInputs inputs) =>
+        JsonNode.Parse(EventSerializer.Serialize(Manifest(inputs)))!["planInputs"]!.AsObject();
+
+    /// <summary>The same inputs as payroll's own options write them (the projection column's writer).</summary>
+    private static JsonObject PayrollPlanInputsNode(PlanInputs inputs) =>
+        JsonNode.Parse(JsonSerializer.Serialize(inputs, PcsJsonOptions.Real))!.AsObject();
+
+    private static PlanInputs ReadPayroll(JsonNode node) =>
+        JsonSerializer.Deserialize<PlanInputs>(node.ToJsonString(), PcsJsonOptions.Real)!;
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 1. Every new member round-trips
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Every wave-1 member is written and read back equal, on the three read paths: the event written and read by
+    /// <see cref="EventSerializer"/> (the record of truth), the event's own <c>planInputs</c> object read with payroll's
+    /// options (the projection), and the inputs written and read with payroll's options.
+    /// </summary>
+    [Fact]
+    public void EveryNewMember_RoundTrips_OnEveryPath()
+    {
+        var inputs = R4Inputs(setStageOne: true);
+
+        var viaEvent = Assert.IsType<SegmentManifestCreated>(
+            EventSerializer.Deserialize("SegmentManifestCreated", EventSerializer.Serialize(Manifest(inputs)))).PlanInputs!;
+        AssertStageOneEqual(viaEvent, "event path");
+        AssertStageOneEqual(ReadPayroll(EventPlanInputsNode(inputs)), "projection path");
+        AssertStageOneEqual(ReadPayroll(PayrollPlanInputsNode(inputs)), "payroll write and read");
+    }
+
+    private static void AssertStageOneEqual(PlanInputs read, string where)
+    {
+        // The timeline: the plan's R4 rows, in order.
+        Assert.True(read.MembershipTimeline is not null, $"{where}: the timeline read back null");
+        Assert.Equal(R4Timeline, read.MembershipTimeline);
+        Assert.Equal(WindowStart, read.MembershipTimeline![0].From);
+
+        // The piece's two membership members.
+        var piece = Assert.Single(read.Pieces);
+        Assert.True(piece.OnFlexScheme.GetValueOrDefault());
+        Assert.True(piece.OnFlexSchemeDayAfter.GetValueOrDefault());
+
+        // The run's customs, in order, with their paid mode.
+        var run = Assert.Single(read.ConfigRuns!);
+        Assert.True(run.CustomaryDays is not null, $"{where}: the customs read back null");
+        Assert.Equal(Customs, run.CustomaryDays);
+
+        // The nine configuration members (the eighteen columns; the office hours a window list).
+        var config = run.Config;
+        Assert.Equal("QUARTERLY", config.FlexSettlementPeriod);
+        Assert.Equal("MONTHLY", config.FlexCapTestPeriod);
+        Assert.Equal(148.25m, config.FlexPlusCapHours);
+        Assert.Equal(0m, config.FlexMinusCapHours);
+        Assert.Equal(7.4m, config.FlexDailyCreditCapHours);
+        Assert.Equal("FORFEIT", config.FlexAboveCapAction);
+        Assert.Equal("PAY_OUT", config.FlexLeavingAction);
+        Assert.Equal(OfficeHours, config.OfficeHours);
+        Assert.Equal("PLANNED_HOURS", config.PaidAbsenceCreditBasis);
+    }
+
+    /// <summary>
+    /// The stored form of the new members, exactly: the weekday is its name, a time is <c>HH:mm:ss</c>, a date
+    /// <c>yyyy-MM-dd</c>, and a customary day writes only the members it sets.
+    /// </summary>
+    [Fact]
+    public void NewMembers_AreWrittenInTheirDocumentedForm()
+    {
+        foreach (var node in new[] { EventPlanInputsNode(R4Inputs(true)), PayrollPlanInputsNode(R4Inputs(true)) })
+        {
+            Assert.Equal(
+                """[{"from":"2026-02-01","onFlexScheme":true},{"from":"2026-02-10","onFlexScheme":false},{"from":"2026-02-15","onFlexScheme":true}]""",
+                node["membershipTimeline"]!.ToJsonString());
+
+            var run = node["configRuns"]![0]!.AsObject();
+            var customs = run["customaryDays"]!.AsArray();
+            Assert.Equal(4, customs.Count);
+            Assert.Equal(
+                ["date", "kind", "part", "paidMode"],
+                customs[0]!.AsObject().Select(p => p.Key).ToArray());
+            Assert.Equal(
+                ["date", "kind", "part"],
+                customs[1]!.AsObject().Select(p => p.Key).ToArray());
+            Assert.Equal("12:00:00", customs[2]!["partFromTime"]!.GetValue<string>());
+            Assert.Equal(3.5m, customs[3]!["partHours"]!.GetValue<decimal>());
+
+            var config = run["config"]!.AsObject();
+            Assert.Equal(
+                """[{"day":"Monday","start":"08:30:00","end":"16:00:00"},{"day":"Friday","start":"09:00:00","end":"14:15:00"}]""",
+                config["officeHours"]!.ToJsonString());
+
+            var piece = node["pieces"]![0]!.AsObject();
+            Assert.True(piece["onFlexScheme"]!.GetValue<bool>());
+            Assert.True(piece["onFlexSchemeDayAfter"]!.GetValue<bool>());
+        }
+    }
+
+    /// <summary>
+    /// A false is a value and is written; an empty list is a value, kept, and reads back empty, not null. ("Not set" and
+    /// "set to nothing" must stay different: a month with no customary day is not a month frozen before customs.)
+    /// </summary>
+    [Fact]
+    public void ExplicitFalseAndEmptyLists_AreKept_AndDifferFromNull()
+    {
+        var inputs = R4Inputs(setStageOne: false) with
+        {
+            Pieces = [new FrozenPiece(new DateOnly(2026, 2, 20), new DateOnly(2026, 2, 28), 1.0m, "HK", null)
+            {
+                OnFlexScheme = false,
+                OnFlexSchemeDayAfter = false,
+            }],
+            ConfigRuns = [new FrozenConfigRun(new DateOnly(2026, 2, 20), new DateOnly(2026, 2, 28), "HK", "OK26", null, null,
+                ConfigWith(false)) { CustomaryDays = [] }],
+            MembershipTimeline = [],
+        };
+
+        var nodes = new[] { EventPlanInputsNode(inputs), PayrollPlanInputsNode(inputs) };
+        foreach (var node in nodes)
+        {
+            Assert.False(node["pieces"]![0]!["onFlexScheme"]!.GetValue<bool>());
+            Assert.False(node["pieces"]![0]!["onFlexSchemeDayAfter"]!.GetValue<bool>());
+            Assert.Equal("[]", node["membershipTimeline"]!.ToJsonString());
+            Assert.Equal("[]", node["configRuns"]![0]!["customaryDays"]!.ToJsonString());
+
+            var read = ReadPayroll(node);
+            Assert.False(read.Pieces[0].OnFlexScheme.GetValueOrDefault(true)); // null would fail
+            Assert.False(read.Pieces[0].OnFlexSchemeDayAfter.GetValueOrDefault(true));
+            Assert.NotNull(read.MembershipTimeline);
+            Assert.Empty(read.MembershipTimeline!);
+            Assert.NotNull(read.ConfigRuns![0].CustomaryDays);
+            Assert.Empty(read.ConfigRuns[0].CustomaryDays!);
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 2. A member that is not set leaves no key
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// With no wave-1 member set, no wave-1 key is written, by each writer: the event serializer, payroll's options and
+    /// the Rule Engine request options (the last for the configuration only). This is why every month stored before
+    /// wave 1 keeps its exact text.
+    /// </summary>
+    [Fact]
+    public void NullMembers_LeaveNoKey_OnEveryWriter()
+    {
+        var inputs = R4Inputs(setStageOne: false);
+
+        foreach (var (writer, node) in new[]
+                 {
+                     ("event serializer", EventPlanInputsNode(inputs)),
+                     ("payroll options", PayrollPlanInputsNode(inputs)),
+                 })
+        {
+            Assert.False(node.ContainsKey("membershipTimeline"), $"{writer}: membershipTimeline written when null");
+            var piece = node["pieces"]![0]!.AsObject();
+            Assert.False(piece.ContainsKey("onFlexScheme"), $"{writer}: onFlexScheme written when null");
+            Assert.False(piece.ContainsKey("onFlexSchemeDayAfter"), $"{writer}: onFlexSchemeDayAfter written when null");
+            var run = node["configRuns"]![0]!.AsObject();
+            Assert.False(run.ContainsKey("customaryDays"), $"{writer}: customaryDays written when null");
+            AssertNoConfigKeys(run["config"]!.AsObject(), writer);
+        }
+
+        var engine = JsonNode.Parse(JsonSerializer.Serialize(
+            inputs.ConfigRuns![0].Config, FrozenConfigRoundTripTests.EngineRequestOptions()))!.AsObject();
+        AssertNoConfigKeys(engine, "rule engine request options");
+    }
+
+    private static void AssertNoConfigKeys(JsonObject config, string writer)
+    {
+        foreach (var key in new[]
+                 {
+                     "flexSettlementPeriod", "flexCapTestPeriod", "flexPlusCapHours", "flexMinusCapHours",
+                     "flexDailyCreditCapHours", "flexAboveCapAction", "flexLeavingAction", "officeHours",
+                     "paidAbsenceCreditBasis",
+                 })
+            Assert.False(config.ContainsKey(key), $"{writer}: {key} written when null");
+    }
+
+    /// <summary>
+    /// The configuration set, written with the Rule Engine request options (which write enums as numbers), still carries
+    /// each office-hours weekday as its name: the member's own converter, not the writer's setting, decides it.
+    /// </summary>
+    [Fact]
+    public void OfficeHoursWeekday_IsItsName_OnTheEngineRequestOptions()
+    {
+        var engine = JsonNode.Parse(JsonSerializer.Serialize(
+            ConfigWith(setNine: true), FrozenConfigRoundTripTests.EngineRequestOptions()))!.AsObject();
+
+        Assert.Equal(
+            """[{"day":"Monday","start":"08:30:00","end":"16:00:00"},{"day":"Friday","start":"09:00:00","end":"14:15:00"}]""",
+            engine["officeHours"]!.ToJsonString());
+        Assert.Equal(148.25m, engine["flexPlusCapHours"]!.GetValue<decimal>());
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 3. A manifest written before wave 1 reads each new member as "not set"
+    // ─────────────────────────────────────────────────────────────────────────
+
+    // Hand-written from the stored shape before wave 1: the key set and key form of the committed G1 and G4
+    // literals at 0d4d7bc5 (the commit before TASK-15010), with the members those goldens show for pieces,
+    // configRuns and the configuration (the ten required configuration members and a few defaults). Not the output
+    // of a serializer run.
+    private const string PreWaveOnePlanInputs = """
+        {"pieces":[{"from":"2026-02-01","to":"2026-02-28","partTimeFraction":1.0,"agreementCode":"HK","position":"DEPARTMENT_HEAD","orgId":"STY01"}],
+         "settlementCutoff":"2026-02-28","openingFlexBalance":3.5,
+         "entryEventIds":["00000000-0000-0000-0000-000000000001"],"absenceEventIds":[],
+         "asOfOutboxId":812,"entriesDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "absencesDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         "evaluationModel":"weekly-timeline-v3",
+         "configRuns":[{"from":"2026-02-01","to":"2026-02-28","agreementCode":"HK","okVersion":"OK26","position":"DEPARTMENT_HEAD","orgId":"STY01",
+           "config":{"agreementCode":"HK","okVersion":"OK26","weeklyNormHours":37.0,"hasOvertime":true,"hasMerarbejde":false,"maxFlexBalance":100.0,
+             "eveningSupplementEnabled":true,"nightSupplementEnabled":true,"weekendSupplementEnabled":true,"holidaySupplementEnabled":true,
+             "eveningStart":17,"eveningEnd":23,"nightStart":23,"nightEnd":6,"normPeriodWeeks":1,"normModel":"WEEKLY_HOURS","minimumRestHours":11.0,
+             "defaultCompensationModel":"AFSPADSERING"}}],
+         "openingFlexProvenance":"LEDGER_START"}
+        """;
+
+    private static readonly string PreWaveOneEvent =
+        """
+        {"eventType":"SegmentManifestCreated","manifestId":"00000000-0000-0000-0000-0000000000aa","employeeId":"EMP-S150",
+         "periodStart":"2026-02-01","periodEnd":"2026-02-28","calculationKind":"forward-calc","boundaryCauseSummary":[],
+         "createdAt":"2026-03-01T00:00:00+00:00","segments":[],"planInputs":
+        """ + PreWaveOnePlanInputs + "}";
+
+    /// <summary>
+    /// A <c>SegmentManifestCreated</c> stored before wave 1 deserializes through <see cref="EventSerializer"/> and every
+    /// new member reads null ("not set"); it does not throw (a wave-0 manifest replays at wave 1).
+    /// </summary>
+    [Fact]
+    public void ManifestWrittenBeforeWaveOne_Event_ReadsEveryNewMemberAsNotSet()
+    {
+        var evt = Assert.IsType<SegmentManifestCreated>(EventSerializer.Deserialize("SegmentManifestCreated", PreWaveOneEvent));
+        AssertPreWaveOne(evt.PlanInputs!);
+    }
+
+    /// <summary>The same stored inputs in payroll's form (the projection column) read the same way.</summary>
+    [Fact]
+    public void ManifestWrittenBeforeWaveOne_Projection_ReadsEveryNewMemberAsNotSet()
+    {
+        AssertPreWaveOne(JsonSerializer.Deserialize<PlanInputs>(PreWaveOnePlanInputs, PcsJsonOptions.Real)!);
+    }
+
+    private static void AssertPreWaveOne(PlanInputs read)
+    {
+        // What the old record held is read as before.
+        Assert.Equal(3.5m, read.OpeningFlexBalance);
+        Assert.Equal("LEDGER_START", read.OpeningFlexProvenance);
+        var piece = Assert.Single(read.Pieces);
+        Assert.Equal(new DateOnly(2026, 2, 1), piece.From);
+        var run = Assert.Single(read.ConfigRuns!);
+        Assert.Equal(37.0m, run.Config.WeeklyNormHours);
+
+        // Every wave-1 member is "not set".
+        Assert.Null(read.MembershipTimeline);
+        Assert.Null(piece.OnFlexScheme);
+        Assert.Null(piece.OnFlexSchemeDayAfter);
+        Assert.Null(run.CustomaryDays);
+        var config = run.Config;
+        Assert.Null(config.FlexSettlementPeriod);
+        Assert.Null(config.FlexCapTestPeriod);
+        Assert.Null(config.FlexPlusCapHours);
+        Assert.Null(config.FlexMinusCapHours);
+        Assert.Null(config.FlexDailyCreditCapHours);
+        Assert.Null(config.FlexAboveCapAction);
+        Assert.Null(config.FlexLeavingAction);
+        Assert.Null(config.OfficeHours);
+        Assert.Null(config.PaidAbsenceCreditBasis);
+    }
+}
