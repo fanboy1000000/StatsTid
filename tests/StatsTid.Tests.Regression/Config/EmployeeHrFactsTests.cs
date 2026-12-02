@@ -25,7 +25,7 @@ namespace StatsTid.Tests.Regression.Config;
 /// ADR-040, ADR-043 D4, RES-003) — HR records two dated facts about a person (the overtime regime and flex
 /// membership), supersedes them from a later date, and reads them as of any day; each write is audited; one's own
 /// facts, a departed person's and another organisation's are refused; a value outside the person's agreement is
-/// refused; and an edit is no payroll boundary.
+/// refused; and an edit changes the payroll month only where the person's resolved flex membership changes (S150 R5; a regime-only edit is no boundary).
 ///
 /// <para>
 /// <b>In plain language.</b> Lise, an HR user at STY01, records that Jonas (HK) earns overtime and is on flex from 2
@@ -515,23 +515,74 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
     }
 
     // ═════════════════════════════════════════════════════════════════════════════════════
-    //  AC-C11d — an edit is no payroll boundary
+    //  AC-C11d — an edit cuts the payroll month only where flex membership changes (S150 R5)
     // ═════════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// <b>R (CI).</b> An HK person with a profile and an approved March 2026 (the <c>TransferPayrollBoundaryTests</c> shape).
-    /// Payroll plans March (a calculate-and-export, 200), then HR records facts from Monday 2 March 2026 and supersedes
-    /// them from Monday 16 March 2026 through the route (each 200), then payroll plans March again (409: the month is
-    /// already exported, but the second plan is written, as in the transfer fact). The two plans' segments are
-    /// identical, no segment edge falls on 16 March, and no boundary cause names the HR facts.
-    /// <para><b>The set-up needs the route</b> (T-BC-3, ruling 24): the two PUTs are the product code between the
-    /// readings, together with the planner.</para>
-    /// <para><b>Red conditions (R).</b> The plan equality holds on any code where no payroll boundary source reads
-    /// <c>employee_hr_facts</c>; it goes red if a source starts reading it (the reason the table is separate). On
-    /// <c>1cc0cb1d</c> the fact fails earlier, at the set-up's first PUT (404), which is not its discriminating assertion.</para>
+    /// <b>F (CI).</b> S150 R5 (REF:168), P-7: a membership edit IS a payroll boundary. An HK person with a profile and an approved
+    /// March 2026 (the <c>TransferPayrollBoundaryTests</c> shape). Payroll plans March (a calculate-and-export, 200), then HR
+    /// records facts from Monday 2 March 2026 (on the flex scheme) and supersedes them from Monday 16 March 2026 with the person
+    /// OFF the scheme (each 200), then payroll plans March again (409: the month is already exported, but the second plan is
+    /// written, as in the transfer fact). The first plan is one segment, 1 to 31 March; the second is two, 1 to 15 March and 16 to
+    /// 31 March, and the cut on 16 March is recorded as an <c>EmployeeProfileChange</c> (the cause a transfer is recorded
+    /// under; no new cause exists), never as an HR-facts cause.
+    /// <para><b>The set-up needs the route</b> (T-BC-3, ruling 24): the two PUTs are the product code between the readings,
+    /// together with the planner.</para>
+    /// <para><b>Red conditions (F).</b> On the base (<c>f717007d</c>, no payroll boundary source reads <c>employee_hr_facts</c>) the
+    /// second plan equals the first, so <c>Assert.Equal(2, …)</c> on the second plan's segment count fails.</para>
     /// </summary>
     [Fact]
-    public async Task Edit_CreatesNoPayrollBoundary()
+    public async Task Edit_MembershipSupersede_CutsThePayrollMonthAt16March()
+    {
+        // S150 R5 (REF:168): this fact replaces the membership half of the former Edit_CreatesNoPayrollBoundary, whose
+        // supersede set onFlexScheme = false and asserted no cut; a resolved membership change now cuts the month.
+        var manifests = await PlanMarchTwiceAfterTheEditsAsync(supersedeOnFlexScheme: false);
+
+        var first = TestFixtures.DeserializeSegments(manifests[0].Segments);
+        var second = TestFixtures.DeserializeSegments(manifests[1].Segments);
+        Assert.Equal(
+            new[] { (new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31)) },
+            first.Select(s => (s.StartDate, s.EndDate)).ToArray());
+        Assert.Equal(
+            new[]
+            {
+                (new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 15)),
+                (new DateOnly(2026, 3, 16), new DateOnly(2026, 3, 31)),
+            },
+            second.Select(s => (s.StartDate, s.EndDate)).ToArray());
+        Assert.Contains("EmployeeProfileChange", manifests[1].CauseSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("EmployeeProfileChange", manifests[0].CauseSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("HrFacts", manifests[1].CauseSummary, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// <b>R (CI).</b> S150 R5 (REF:168), P-7: an edit that changes only the overtime regime is no payroll boundary. As above, but
+    /// the supersede from Monday 16 March 2026 changes the regime (OVERTIME to EXEMPT) and keeps the person ON the flex scheme.
+    /// The two plans' segments are identical, no segment edge falls on 16 March, and no boundary cause names the HR facts.
+    /// <para><b>Red conditions (R).</b> The plan equality holds while the resolved membership does not change; it goes red if a
+    /// boundary source takes every HR-facts row's start as a boundary (mutation M-38's shape). It is the original fact's
+    /// assertions, kept, with the supersede's membership answer unchanged.</para>
+    /// </summary>
+    [Fact]
+    public async Task Edit_RegimeOnlySupersede_CreatesNoPayrollBoundary()
+    {
+        // S150 R5 (REF:168): the regime half of the former Edit_CreatesNoPayrollBoundary, its supersede keeping onFlexScheme = true.
+        var manifests = await PlanMarchTwiceAfterTheEditsAsync(supersedeOnFlexScheme: true);
+
+        Assert.Equal(2, manifests.Count);
+        Assert.Equal(manifests[0].Segments, manifests[1].Segments);
+        Assert.Equal(manifests[0].CauseSummary, manifests[1].CauseSummary);
+        Assert.DoesNotContain("2026-03-16", manifests[1].Segments, StringComparison.Ordinal);
+        Assert.DoesNotContain("2026-03-15", manifests[1].Segments, StringComparison.Ordinal);
+        Assert.DoesNotContain("HrFacts", manifests[1].CauseSummary, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("HrFacts", manifests[1].Segments, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The set-up of both facts above: plan March (200), record HR facts from 2 March (OVERTIME, on the scheme), supersede from
+    /// 16 March (EXEMPT, <paramref name="supersedeOnFlexScheme"/>), plan March again (409), and return the two manifests.
+    /// </summary>
+    private async Task<IReadOnlyList<Manifest>> PlanMarchTwiceAfterTheEditsAsync(bool supersedeOnFlexScheme)
     {
         var person = "usr_s148_hrf_pay_" + Guid.NewGuid().ToString("N")[..8];
         var mar1 = new DateOnly(2026, 3, 1);
@@ -554,7 +605,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
             new { effectiveFrom = "2026-03-02", overtimeRegime = "OVERTIME", onFlexScheme = true }, ifNoneMatchStar: true);
         Assert.True(record.StatusCode == HttpStatusCode.OK, $"record: {(int)record.StatusCode}: {await record.Content.ReadAsStringAsync()}");
         var supersede = await PutAsync(lise, person,
-            new { effectiveFrom = "2026-03-16", overtimeRegime = "EXEMPT", onFlexScheme = false }, ifMatch: "1");
+            new { effectiveFrom = "2026-03-16", overtimeRegime = "EXEMPT", onFlexScheme = supersedeOnFlexScheme }, ifMatch: "1");
         Assert.True(supersede.StatusCode == HttpStatusCode.OK, $"supersede: {(int)supersede.StatusCode}: {await supersede.Content.ReadAsStringAsync()}");
 
         var secondPlan = await CalculateAndExportAsync(payroll, person, mar1, mar31);
@@ -565,12 +616,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
 
         var manifests = await ReadManifestsAsync(person);
         Assert.Equal(2, manifests.Count);
-        Assert.Equal(manifests[0].Segments, manifests[1].Segments);
-        Assert.Equal(manifests[0].CauseSummary, manifests[1].CauseSummary);
-        Assert.DoesNotContain("2026-03-16", manifests[1].Segments, StringComparison.Ordinal);
-        Assert.DoesNotContain("2026-03-15", manifests[1].Segments, StringComparison.Ordinal);
-        Assert.DoesNotContain("HrFacts", manifests[1].CauseSummary, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("HrFacts", manifests[1].Segments, StringComparison.OrdinalIgnoreCase);
+        return manifests;
     }
 
     // ═════════════════════════════════════════════════════════════════════════════════════
@@ -1054,7 +1100,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
         await cmd.ExecuteNonQueryAsync();
     }
 
-    // ── payroll set-up for Edit_CreatesNoPayrollBoundary (the TransferPayrollBoundaryTests shape) ──
+    // ── payroll set-up for the two payroll-boundary facts (the TransferPayrollBoundaryTests shape) ──
 
     private async Task SeedWeekdayHoursAsync(string person, DateOnly from, DateOnly to)
     {

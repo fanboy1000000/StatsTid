@@ -87,7 +87,7 @@ public sealed class MembershipRecheckTests
     }
 
     /// <summary>
-    /// <b>N (Unit; mutation 15013-T/L-3's neighbour, M-19's twin).</b> AC-1.2, P-7: a custom whose paid mode is edited
+    /// <b>N (Unit; M-19's twin).</b> AC-1.2, P-7: a custom whose paid mode is edited
     /// (given to all becomes on request) is a change of a frozen value, so the month is refused although the same day
     /// holds a custom before and after.
     /// <para><b>Red conditions.</b> A comparison that looked only at which days hold a custom, not at their paid mode,
@@ -278,7 +278,7 @@ public sealed class MembershipRecheckTests
     }
 
     /// <summary>
-    /// <b>N (Unit; mutation 15013-T/L-3's order check).</b> R-D25: the derivation's own refusals keep their order and win over
+    /// <b>N (Unit; mutation 15013-T/L-10).</b> R-D25: the derivation's own refusals keep their order and win over
     /// the timeline refusal. A `used` with no timeline whose fresh derivation cannot read the configuration answers the
     /// recording-time 503 (<see cref="RecordingConfigUnavailableException"/>), not <c>payroll-inputs-changed</c>: an outage
     /// is not "the inputs changed".

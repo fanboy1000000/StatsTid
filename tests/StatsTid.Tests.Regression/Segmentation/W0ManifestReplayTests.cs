@@ -1,0 +1,97 @@
+using StatsTid.Integrations.Payroll.Services;
+using static StatsTid.Tests.Regression.Segmentation.ReplayTestKit;
+
+namespace StatsTid.Tests.Regression.Segmentation;
+
+/// <summary>
+/// S150 / TASK-15013-T (CI-W1, r3.1 P-5 and W1's "a W0 manifest replays") - a month whose proof was stored before wave 1 (no
+/// membership timeline, no membership on any piece, no customary days on any run) still replays, under the same evaluation
+/// marker <c>weekly-timeline-v4</c>, to the identical result.
+///
+/// <para>
+/// <b>In plain language.</b> Wave 1 puts new facts into every month's proof. Months already recorded in the database hold the
+/// older, shorter proof. They must keep replaying: nobody may be told "cannot be proved" for a month that was proved when it
+/// was recorded, and replay must not go and read today's membership or customs to fill the gap. The fact calculates September
+/// 2026, then rewrites the stored proof in the database to what a pre-wave-1 service wrote (the new members removed from the
+/// stored JSON, by SQL), and replays it by manifest id.
+/// </para>
+///
+/// <para>
+/// <b>Kind R</b> (a regression pin: an existing behaviour kept). Docker-gated; <b>CI-pending</b>. The local twin, which
+/// needs no database and also builds the replay service with neither new reader, is
+/// <c>MembershipBoundaryFreezeTests.W0Manifest_WithoutTheWaveOneMembers_Replays_OnAServiceWithNeitherReader</c>. The precedent
+/// is <see cref="ReplayFrozenInputsTests"/> (RP1's byte-identity, RP9's stored-slot rewrite).
+/// </para>
+/// </summary>
+[Trait("Category", "Docker")]
+public sealed class W0ManifestReplayTests : IAsyncLifetime
+{
+    private const string Emp = "EMP-RPL-15013";
+
+    private static readonly DateOnly Aug31 = new(2026, 8, 31);
+    private static readonly DateOnly Sep1 = new(2026, 9, 1);
+    private static readonly DateOnly Sep30 = new(2026, 9, 30);
+
+    private TestFixtures.DockerHarness _harness = null!;
+    private HoursSeeder _seed = null!;
+
+    public async Task InitializeAsync()
+    {
+        _harness = await TestFixtures.DockerHarness.StartAsync();
+        await PrepareDatabaseAsync(_harness);
+        _seed = new HoursSeeder(_harness);
+    }
+
+    public async Task DisposeAsync() => await _harness.DisposeAsync();
+
+    /// <summary>
+    /// <b>R (CI).</b> September 2026 is calculated forward (the proof now holds the wave-1 members: asserted first, so the
+    /// fact cannot pass by the members never having been written). The stored <c>plan_inputs_jsonb</c> is then rewritten to the
+    /// pre-wave-1 shape: <c>membershipTimeline</c> removed, <c>onFlexScheme</c> and <c>onFlexSchemeDayAfter</c> removed from every
+    /// piece, <c>customaryDays</c> removed from every configuration run (asserted gone). The replay by manifest id succeeds and is
+    /// byte-identical to the forward result.
+    /// <para><b>Red conditions (kind R).</b> A replay that required the new members (an <c>IsComplete</c> that refused a null
+    /// timeline) is refused <c>replay-manifest-without-frozen-inputs</c>; a replay that read live membership or customs, or
+    /// refused a service without the readers, throws or differs; either fails the success or the equality assertion.</para>
+    /// </summary>
+    [Fact]
+    public async Task Replay_OfAManifestStoredBeforeWaveOne_Succeeds_ByteIdentical()
+    {
+        var approval = new FakeApprovalReader(); // S145 R26: M-1 is treated as APPROVED
+        var pcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), approval, RealHoursReader(_harness));
+        var replayPcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), approval, RealHoursReader(_harness));
+
+        await _seed.WeekdaysAsync(Emp, Aug31, Sep30, 7.4m);
+        var forward = await ForwardAsync(pcs, Emp, Sep1, Sep30);
+
+        var stored = await ReadPlanInputsAsync(_harness, forward.ManifestId);
+        Assert.NotNull(stored);
+        Assert.Contains("\"membershipTimeline\"", stored);
+        Assert.Contains("\"onFlexScheme\"", stored);
+        Assert.Contains("\"customaryDays\"", stored);
+
+        await ExecAsync(_harness,
+            """
+            UPDATE segment_manifests SET plan_inputs_jsonb =
+                (plan_inputs_jsonb - 'membershipTimeline')
+                || jsonb_build_object(
+                    'pieces', (SELECT jsonb_agg(p - 'onFlexScheme' - 'onFlexSchemeDayAfter')
+                               FROM jsonb_array_elements(plan_inputs_jsonb -> 'pieces') AS p),
+                    'configRuns', (SELECT jsonb_agg(r - 'customaryDays')
+                                   FROM jsonb_array_elements(plan_inputs_jsonb -> 'configRuns') AS r))
+            WHERE manifest_id = @id
+            """, ("id", forward.ManifestId));
+
+        var w0 = await ReadPlanInputsAsync(_harness, forward.ManifestId);
+        Assert.NotNull(w0);
+        Assert.DoesNotContain("membershipTimeline", w0);
+        Assert.DoesNotContain("onFlexScheme", w0);
+        Assert.DoesNotContain("customaryDays", w0);
+        Assert.Contains("\"weekly-timeline-v4\"", w0); // the same marker
+
+        var replay = await replayPcs.ReplayAsync(forward.ManifestId);
+
+        Assert.True(replay.Success);
+        Assert.Equal(Canonical(forward.Result, withManifestIds: true), Canonical(replay, withManifestIds: true));
+    }
+}

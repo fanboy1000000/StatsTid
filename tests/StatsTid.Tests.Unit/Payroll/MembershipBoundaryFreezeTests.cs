@@ -82,7 +82,7 @@ public sealed class MembershipBoundaryFreezeTests
 
     /// <summary>
     /// <b>N (Unit; mutation 15013-T/M-38 and 15013-T/L-7).</b> R5 (the unit-level inversion of
-    /// <c>EmployeeHrFactsTests.Edit_CreatesNoPayrollBoundary</c>'s regime half): a row that changes only the overtime regime
+    /// <c>EmployeeHrFactsTests.Edit_RegimeOnlySupersede_CreatesNoPayrollBoundary</c>): a row that changes only the overtime regime
     /// (same membership answer, dated Monday 16 March) adds NO boundary; nor does a null to explicit-on row on the same
     /// date. March stays one segment, 1 to 31 March.
     /// <para><b>Red conditions.</b> M-38 (one run per HR-facts row) makes the planner see a change on 16 March and cut
@@ -297,7 +297,7 @@ public sealed class MembershipBoundaryFreezeTests
     }
 
     /// <summary>
-    /// <b>N (Unit; mutation 15013-T/L-6).</b> R-D22: customs come from the employee's own organisation (here STY01), never
+    /// <b>N (Unit; mutation 15013-T/L-11).</b> R-D22: customs come from the employee's own organisation (here STY01), never
     /// from a ministry or other parent. Customs stored under another organisation key (a MAO, "MIN01") are never asked for
     /// and reach no run: only STY01 is asked, and its run holds none of MIN01's customs.
     /// <para><b>Red conditions.</b> A reader that also asked the parent organisation would put MIN01 into
@@ -444,6 +444,7 @@ public sealed class MembershipBoundaryFreezeTests
             Pieces = frozen.Pieces.Select(p => p with { OnFlexScheme = null, OnFlexSchemeDayAfter = null }).ToList(),
             ConfigRuns = frozen.ConfigRuns!.Select(r => r with { CustomaryDays = null }).ToList(),
         };
+        Assert.Contains("membershipTimeline", JsonSerializer.Serialize(frozen, PcsJsonOptions.Real)); // non-vacuity: the key exists to be stripped
         Assert.Equal("weekly-timeline-v4", w0.EvaluationModel);
         var w0Json = JsonSerializer.Serialize(w0, PcsJsonOptions.Real);
         Assert.DoesNotContain("membershipTimeline", w0Json);

@@ -159,7 +159,7 @@ public sealed class MembershipTimelineTests
     }
 
     /// <summary>
-    /// <b>N (Unit; mutation 15013-T/M-20 shares the window, 15013-T/L-5 the builder's first row).</b> R-D15: the first row
+    /// <b>N (Unit; mutation 15013-T/L-12).</b> R-D15: the first row
     /// starts exactly on the window's first day, never on the HR-facts row's own <c>effective_from</c>, so the window is
     /// readable from the proof alone. An HR row dated 0001-01-01 (the demo's shape) and answering off gives one row, off,
     /// on 1 March; a month with no HR row at all is one row, on, on 1 March. The timeline is never empty.
@@ -271,7 +271,7 @@ public sealed class MembershipTimelineTests
     }
 
     /// <summary>
-    /// <b>N (Unit; mutation 15013-T/L-7).</b> The window's two edges: a row that starts on the day after M's last day
+    /// <b>N (Unit; mutations 15013-T/L-13 and L-7).</b> The window's two edges: a row that starts on the day after M's last day
     /// (the window's inclusive end, 1 April) is held, one that starts a day later is not; and a row that ends on the
     /// window's first day (its end is exclusive) leaves the first day uncovered, so on.
     /// <para><b>Red conditions.</b> An end-exclusive window would drop (1 Apr off); an end one day too far would keep the
