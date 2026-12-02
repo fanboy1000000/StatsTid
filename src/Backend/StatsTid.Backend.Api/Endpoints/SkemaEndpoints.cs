@@ -3461,7 +3461,7 @@ public static class SkemaEndpoints
                             // (= annual entitlement, seeds total_quota on a first-INSERT only).
                             (success, newUsed) = await entitlementBalanceRepo.CheckAndAdjustAsync(
                                 conn, tx, employeeId, entitlementType, data.EntitlementYear,
-                                deltaDays, guardCap + (deltaDays - judgement.Judged), seedQuota,
+                                deltaDays, guardCap + deltaDays, seedQuota,
                                 seedResetMonth: data.ResetMonth, seedAbsenceTypes: seedAbsenceTypes, ct);
                         }
                         else
