@@ -98,7 +98,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15012-T | DONE | `e94ebd9a` | W1 paired pass (`332f2a16`, `ca0604f5`; c2 `1224610f`): the reach per write kind and its boundaries, forward dating, void and replace, the security consult's negative facts, VOIDED reads, the lock census; M-16 and L-1..L-4. REGEN `18eec06b` on this branch |
 | TASK-15014 | DONE | `e94ebd9a` | W1 UX, stacked on the TASK-15012 stack: HR's editors for both W1 writers (`3354da59`; Step 5a c2-c5 `f379bab2`, `b19db03a`, `251ae278`, `2e397adc`); five review cycles, three usability WARNINGs carried to TASK-15015 |
 | TASK-15015 | DONE | `6139ecd3` | W1 UX follow-up (R-5a-106): the HR-facts editor's retry and status lines (`3874a4b1`; Step 5a c2-c5 `aee616ec`, `412363bb`, `70c6f46f`, `00614327`); five review cycles (R-5a-107..R-5a-111); final Codex APPROVED-WITH-WARNINGS, Fable APPROVED; residuals to TASK-15090 (R-5a-114); 5α PASS; GATE: tsc, lint, typecheck:e2e, build 0, vitest 1500 / 1500 |
-| TASK-15090 | IN PROGRESS | — | Fallout (R-5a-114), `ux`: the planned panel's retry keeps HR's entries; no edit lost during a retry; no stale message beside a later failure |
+| TASK-15090 | DONE | `a7f0c2a9` | W1 fallout (R-5a-114), `ux`: the planned retry keeps HR's entries (`4182e2d7`; Step 5a c2-c5 `5e15b87b`, `f2e8fa8e`, `79ef0969`, `43f887ff`); five review cycles (R-5a-115..R-5a-119); a person switch clears everything of the previous person (Fable c3 NOTE 4, reproduced); final Codex APPROVED-WITH-WARNINGS, Fable APPROVED; the midnight behaviour registered QUAL-BF-015 (R-5a-121); 5α PASS; GATE: tsc, lint, typecheck:e2e, build 0, vitest 1530 / 1530 |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -3904,3 +3904,20 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
 - **The section-level person-switch facts** are accepted as the deviation (R-5a-117). Tracing whether the real drawer can switch person without remounting is carried to the next `ux` brief that touches `PersonDrawer`.
 - **Recorded:** r50 proves that the form stays mounted and that the reset line appears through the date difference. It does not prove that the edit flags were kept.
 - **In plain words:** the planned-change retry now keeps what HR typed, and the person-switch protections are complete. One rare midnight case, older than this work, is recorded for later instead of fixed past the review limit.
+
+**TASK-15090 Step 5α: PASS** (`.claude/reviews/S150-TASK-15090-5alpha-c1.md`).
+- Two files, both authorized.
+- No new endpoint, string, marker or suppression.
+- All five trailers are Sonnet 5.5 (R-5a-113).
+- `forbidAsOf` is reset in the test setup.
+
+**TASK-15090 merged:** `a7f0c2a9` on master, a `--no-ff` of `s150-15090` at `43f887ff`.
+- **Merge items (R-5a-121):**
+  - the `shortcut(QUAL-BF-015):` comment at the effect in `HrFactsSection.tsx`;
+  - the register row **QUAL-BF-015** (Low): the midnight behaviour.
+- **GATE on the merged tree:**
+  - `tsc`, lint, `typecheck:e2e` and build each exit 0;
+  - vitest 123 files, 1530 / 1530;
+  - `check_docs.py`: all hard checks passed, including the new BF row's marker.
+- **The worktree is removed,** its `node_modules` junction unlinked first.
+- **Wave 1's fallout is closed.** TASK-15090 is not a W2a task, so wave rule 1 does not hold its merge. CI-W2a is its first CI run.
