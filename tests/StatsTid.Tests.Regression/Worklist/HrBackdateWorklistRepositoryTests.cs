@@ -48,12 +48,11 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
     private const string Actor = "hr_s138_actor";
 
     /// <summary>
-    /// S142 / TASK-14206 — 2026-07-31 22:30 UTC: the last evening of July in UTC, and already
-    /// 2026-08-01 00:30 in Copenhagen (CEST, UTC+02:00). The ONLY shape of instant at which a
-    /// MONTH-granular clip can tell the two calendars apart, which is why it is not one of the three
-    /// mid-month <see cref="BoundaryInstants"/>. See
-    /// <see cref="WriteForExportedMonths_OpenEnded_SelectsThroughCurrentCopenhagenMonth_NotBeyond"/>
-    /// for the full reasoning, including which wrong implementations it kills and which it does not.
+    /// 2026-07-31 22:30 UTC: the last evening of July in UTC, and already 2026-08-01 00:30 in Copenhagen
+    /// (CEST, UTC+02:00). The exported-month selection reads no clock since S150 R-5a-80 (an open-ended write
+    /// reaches every exported month from the change's month on), so the facts that use this instant show that the
+    /// answer does not depend on it; see
+    /// <see cref="WriteForExportedMonths_OpenEnded_SelectsEveryExportedMonthFromTheChangesMonth_EvenOneExportedAhead"/>.
     /// </summary>
     private static readonly DateTimeOffset LastEveningOfJulyAlreadyAugustInCopenhagen =
         BoundaryInstants.SummerMonthEndAlreadyNextMonthInCopenhagen; // promoted at the wave-2 merge: two tasks had defined this independently
@@ -153,55 +152,41 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// The open-ended interval clips at the CURRENT month — and "current" means the month of the
-    /// <b>Copenhagen</b> calendar day, not the UTC one.
+    /// // S150 R-5a-80: this fact was <c>WriteForExportedMonths_OpenEnded_SelectsThroughCurrentCopenhagenMonth_NotBeyond</c>
+    /// (old: 2 rows, July and August; the 2999-1 export "pins the clip" and was NOT listed). It encoded the premise R-5a-80
+    /// removed: that no month after the current one can be exported. Nothing in the product compares a sent, approved or
+    /// exported month with the calendar, so an open-ended write reaches EVERY exported month from the change's month on,
+    /// one exported ahead of the clock included, and the worklist must list it (it never misses a paid month).
     ///
-    /// <para><b>S142 / TASK-14206 — why this was rewritten.</b> Until S142 this fact computed its own
-    /// expected months as <c>CopenhagenBusinessDate.Today(TimeProvider.System)</c> — the same helper,
-    /// reading the same wall clock, that the production code under test calls. Both sides therefore
-    /// moved together no matter what either one did, so the assertion could not fail: had the
-    /// repository been "corrected" to the UTC day, the test would have been corrected with it. A test
-    /// that cannot fail is not a pin. The fix is the ordinary one: pin an instant on the repository's
-    /// injected <see cref="TimeProvider"/> and assert LITERAL months against it.</para>
+    /// <para><b>The rule now</b> (expected from R-5a-80 and the selection rule, not from a run). An open-ended write from
+    /// Sunday 5 July 2026 over exports for June (before the change's month), July, August and January 2999 lists
+    /// <b>3</b> rows: (2026, 7), (2026, 8) and (2999, 1). June is not listed. The selection reads no clock now; the
+    /// pinned instant (2026-07-31 22:30 UTC, which is 1 August in Copenhagen) is kept to show the answer does not depend
+    /// on it.</para>
     ///
-    /// <para><b>Why this particular instant.</b> The clip is MONTH-granular, so it can only tell the
-    /// two calendars apart at an instant where the UTC day and the Copenhagen day fall in DIFFERENT
-    /// MONTHS — the last evening of a month. None of the three shared
-    /// <see cref="BoundaryInstants"/> qualifies (all three sit mid-month, where the two calendars,
-    /// however they disagree about the DAY, agree about the month), so this one is defined locally.
-    /// 2026-07-31 22:30 UTC is July's last evening; Copenhagen is CEST (UTC+02:00) in July, so local
-    /// time is already 2026-08-01 00:30 — August. It is the summer-shaped instant deliberately, by
-    /// the same reasoning as <see cref="BoundaryInstants.SummerEveningAlreadyTomorrowInCopenhagen"/>:
-    /// at 22:30 UTC a hardcoded +01:00 offset would still read 23:30 on 31 July and answer "July",
-    /// so this single pin kills BOTH the raw-UTC and the winter-offset-year-round implementations.
-    /// (It does not discriminate a hardcoded +02:00 implementation — that blind spot is stated rather
-    /// than hidden, and belongs to the shared helper's own unit tests, not to this repository fact.)
-    /// The nearest DST transition is 25 October, fifteen weeks away.</para>
-    ///
-    /// <para><b>RED if the repository's month clip goes back to the UTC day:</b> <c>hi</c> would be
-    /// 2026-08-01 instead of 2026-09-01, the August export would fall outside the half-open interval,
-    /// and one row would be written where two are asserted.</para>
+    /// <para><b>Red conditions (F against <c>3b73556f</c>).</b> There the upper bound is the first day of the month after
+    /// the Copenhagen today, so the 2999-1 export is dropped and <c>Assert.Equal(3, ids.Count)</c> fails with 2. Mutation
+    /// <c>15011-T/L-28</c> restores that bound.</para>
     /// </summary>
     [Fact]
-    public async Task WriteForExportedMonths_OpenEnded_SelectsThroughCurrentCopenhagenMonth_NotBeyond()
+    public async Task WriteForExportedMonths_OpenEnded_SelectsEveryExportedMonthFromTheChangesMonth_EvenOneExportedAhead()
     {
         const string emp = "wl_emp_exp_open";
         await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, emp, "STY_WL_A");
-        // June (before `from`), July and August (both in range), and a far-future month that pins
-        // the clip. On the Copenhagen calendar the pinned instant is already 1 August 2026.
+        // June (before `from`), July and August (in range), and January 2999 (exported far ahead of the clock).
         await SeedExportAsync(emp, 2026, 6, "h-two-back");
         await SeedExportAsync(emp, 2026, 7, "h-prev");
         await SeedExportAsync(emp, 2026, 8, "h-current");
-        await SeedExportAsync(emp, 2999, 1, "h-far-future"); // cannot legitimately exist; pins the clip
+        await SeedExportAsync(emp, 2999, 1, "h-far-future"); // S150 R-5a-80: listed (was: "pins the clip", not listed)
 
         var repo = RepositoryAt(LastEveningOfJulyAlreadyAugustInCopenhagen);
         var ids = await RunExportedAsync(emp, Trigger(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 7, 5)),
             from: new DateOnly(2026, 7, 5), toExclusive: null, repo: repo);
 
-        Assert.Equal(2, ids.Count);
+        Assert.Equal(3, ids.Count); // S150 R-5a-80: was 2
         var rows = await repo.GetOpenAsync(emp);
         Assert.Equal(
-            new[] { (2026, 7), (2026, 8) },
+            new[] { (2026, 7), (2026, 8), (2999, 1) }, // S150 R-5a-80: (2999, 1) added
             rows.Select(r => (r.Year!.Value, r.Month!.Value)).ToArray());
     }
 
@@ -1240,22 +1225,19 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>Open-ended guard.</b> R5(a) widens only a BOUNDED upper bound. The open-ended clip (the first
-    /// day of the month after the Copenhagen today) bounds what can have been exported, not where the
-    /// correction ends, so it is NOT widened. At the pinned instant (2026-07-31 22:30Z, Copenhagen
-    /// 1 Aug 2026) the clip <c>hi</c> is 1 Sep; with exports for July, August and September seeded and
-    /// the writer called open-ended from 5 Jul, exactly July and August are flagged.
+    /// // S150 R-5a-80: this fact was <c>WriteForExportedMonths_OpenEnded_ClipIsNotWidenedIntoNextMonth</c> (old: July and
+    /// August, the September export NOT listed, because the open-ended clip stopped at the end of the current month and
+    /// was "not widened"). Its subject, the open-ended clip, is gone, so it is renamed, not deleted: it pins the realistic
+    /// case beside (a)'s far-future one, a NEXT month exported ahead of the calendar. Nothing refuses an early send, so an
+    /// open-ended write from Sunday 5 July 2026 over exports for July, August and September lists all three:
+    /// (2026, 7), (2026, 8), (2026, 9), once each, with the ids the rows carry.
     ///
-    /// <para><b>Red conditions</b> (Docker-gated; CI-verified). A guard: green before and after
-    /// TASK-14509, exempt from RED evidence. It goes red only if the R5(a) widening is ever applied to
-    /// the open-ended branch: <c>hi</c> = 1 Sep, <c>hi - 1</c> = Mon 31 Aug, whose week ends Sun 6 Sep,
-    /// so <c>hi</c> would become Mon 7 Sep and select September, a third row.</para>
+    /// <para><b>Red conditions (F against <c>3b73556f</c>).</b> There the clip is 1 September 2026 and September is
+    /// dropped (two rows), so the row assertion fails. Mutation <c>15011-T/L-28</c> restores the clip.</para>
     /// </summary>
     [Fact]
-    public async Task WriteForExportedMonths_OpenEnded_ClipIsNotWidenedIntoNextMonth()
+    public async Task WriteForExportedMonths_OpenEnded_ListsTheNextMonthExportedAhead_WithTheCurrentOnes()
     {
-        Assert.Equal(DayOfWeek.Monday, new DateOnly(2026, 8, 31).DayOfWeek);
-
         const string emp = "wl_emp_exp_open_nowiden";
         await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, emp, "STY_WL_A");
         await SeedExportAsync(emp, 2026, 7, "h-2026-07");
@@ -1268,7 +1250,57 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
             from: from, toExclusive: null, repo: repo);
 
         var rows = await repo.GetOpenAsync(emp);
-        Assert.Equal(new[] { (2026, 7), (2026, 8) }, rows.Select(r => (r.Year!.Value, r.Month!.Value)).ToArray());
+        Assert.Equal(new[] { (2026, 7), (2026, 8), (2026, 9) }, rows.Select(r => (r.Year!.Value, r.Month!.Value)).ToArray()); // S150 R-5a-80: (2026, 9) added
         Assert.Equal(rows.Select(r => r.WorklistId).ToArray(), ids.ToArray());
+    }
+
+    /// <summary>
+    /// <b>F (CI), S150 R-5a-80 (b2).</b> An open-ended write from Wednesday 2 December 2026 over exports for November 2026 (before
+    /// the change's month) and January 2027 (exported ahead of the clock, Wednesday 2 December 2026) lists exactly
+    /// <c>[(2027, 1)]</c>: one row, <c>ids.Count == 1</c>. December 2026 is not exported, so it is not listed.
+    /// <para><b>Red conditions (F against <c>3b73556f</c>).</b> The open-ended clip there is 1 January 2027 and January is
+    /// dropped: zero rows, so <c>Assert.Equal(1, ids.Count)</c> fails. Mutation <c>15011-T/L-28</c> restores that clip.</para>
+    /// </summary>
+    [Fact]
+    public async Task WriteForExportedMonths_OpenEnded_From2December_ListsJanuaryExportedAhead_NotNovember()
+    {
+        const string emp = "wl_emp_exp_open_ahead";
+        await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, emp, "STY_WL_A");
+        await SeedExportAsync(emp, 2026, 11, "h-2026-11");
+        await SeedExportAsync(emp, 2027, 1, "h-2027-01");
+
+        var repo = RepositoryAt(new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero));
+        var from = new DateOnly(2026, 12, 2);
+        var ids = await RunExportedAsync(emp, Trigger(WorklistTriggerKinds.AgreementCodeChange, from),
+            from: from, toExclusive: null, repo: repo);
+
+        Assert.Equal(1, ids.Count);
+        var rows = await repo.GetOpenAsync(emp);
+        Assert.Equal(new[] { (2027, 1) }, rows.Select(r => (r.Year!.Value, r.Month!.Value)).ToArray());
+    }
+
+    /// <summary>
+    /// <b>F (CI), S150 R-5a-80 (c, optional companion).</b> From Monday 2 November 2026, open-ended, over exports for November 2026
+    /// and January 2027 (December 2026 not exported): exactly <c>[(2026, 11), (2027, 1)]</c>. Nothing for December (never exported),
+    /// nothing after January. A wrong lower bound (the week's, not the month's) or a bound that reached into a month that was not
+    /// exported would change the list.
+    /// <para><b>Red conditions (F against <c>3b73556f</c>).</b> There the clip drops January: the list is <c>[(2026, 11)]</c>.
+    /// Mutation <c>15011-T/L-28</c> restores that clip.</para>
+    /// </summary>
+    [Fact]
+    public async Task WriteForExportedMonths_OpenEnded_From2November_ListsNovemberAndJanuary_NothingForTheUnexportedDecember()
+    {
+        const string emp = "wl_emp_exp_open_gap";
+        await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, emp, "STY_WL_A");
+        await SeedExportAsync(emp, 2026, 11, "h-2026-11");
+        await SeedExportAsync(emp, 2027, 1, "h-2027-01");
+
+        var repo = RepositoryAt(new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero));
+        var from = new DateOnly(2026, 11, 2);
+        await RunExportedAsync(emp, Trigger(WorklistTriggerKinds.AgreementCodeChange, from),
+            from: from, toExclusive: null, repo: repo);
+
+        var rows = await repo.GetOpenAsync(emp);
+        Assert.Equal(new[] { (2026, 11), (2027, 1) }, rows.Select(r => (r.Year!.Value, r.Month!.Value)).ToArray());
     }
 }

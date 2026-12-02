@@ -258,3 +258,74 @@ public sealed class CustomaryDayWorklistTests : CustomaryDayWriteTestBase
             "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'BackdateWorklistRowCreated'", ("s", $"employee-{employee}")));
     }
 }
+
+/// <summary>
+/// S150 TASK-15011-T (5a c2, R-5a-80, R-5a-89) - the customs hand-off is bounded by the employee's exported months, never by today.
+///
+/// <para>
+/// <b>In plain language.</b> Nothing in the product stops a month that has not begun from being sent, approved and exported, so on
+/// Wednesday 2 December 2026 January 2027 can already be paid. A custom for Saturday 2 January 2027 changes what that January is
+/// worth, so it must be listed, even though the calendar says January has not come. The hand-off therefore looks at the days up to
+/// the end of the employee's latest exported month, not up to the end of the current month; and it lists nothing for a month that
+/// was never exported.
+/// </para>
+///
+/// <para>
+/// <b>Fixture.</b> <see cref="CustomaryDayWriteTestBase"/> with the clock at Wednesday 2 December 2026. Dates checked: Saturday 2 January
+/// 2027 lies in the Monday 28 December 2026 to Sunday 3 January 2027 week, which holds its Sunday in January, so January 2027 settles
+/// it (S145 R5(a)); Thursday 31 December 2026 is December's last day. Docker-gated: <b>CI-pending</b>.
+/// </para>
+/// </summary>
+[Trait("Category", "Docker")]
+public sealed class CustomaryDayWorklistAheadTests : CustomaryDayWriteTestBase
+{
+    protected override DateOnly HostClock => new(2026, 12, 2);
+
+    /// <summary>
+    /// <b>F (CI), R-5a-80 (a).</b> November 2026 and January 2027 are exported (December 2026 is not). A custom for Saturday 2 January
+    /// 2027, valid from Wednesday 2 December 2026, is created. The write lists exactly one row, <c>EXPORTED_MONTH</c> (2027, 1), with one
+    /// trigger of kind <c>CUSTOMARY_DAY_CHANGE</c>, the CREATED event's id, <c>EffectiveFrom</c> 2027-01-02 and the actor. Nothing for
+    /// November (the day's own month is January) and nothing settled.
+    /// <para><b>Red conditions (F against <c>3b73556f</c>).</b> There the examined days stop at the end of the current month
+    /// (1 January 2027, exclusive), so 2 January is never examined and the list is empty: <c>Assert.Single</c> fails. Mutations
+    /// <c>15011-T/L-26</c> (that clip restored), <c>L-27</c> (<c>examinedUntil</c> is the latest month's start, an exclusive end one
+    /// month early) and <c>L-29</c> (the span read returns the earliest month as the latest; the second exported month is seeded
+    /// so that it matters) each drop 2 January.</para>
+    /// </summary>
+    [Fact]
+    public async Task CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary()
+    {
+        var employee = await SeedPersonAsync("STY01", "HK");
+        await SeedExportAsync(employee, 2026, 11);
+        await SeedExportAsync(employee, 2027, 1);
+
+        var (customId, _) = await CreateAsync(LocalAdmin(), "STY01", SingleDateBody("2027-01-02", validFrom: "2026-12-02"));
+
+        var eventId = await CustomEventIdAsync("STY01", customId, "CREATED");
+        var row = Assert.Single(await WorklistAsync(employee));
+        Assert.Equal(("EXPORTED_MONTH", 2027, 1), (row.Kind, row.Year, row.Month));
+        Assert.Single(row.Triggers);
+        AssertTrigger(row, 0, eventId, "2027-01-02");
+    }
+
+    /// <summary>
+    /// <b>R (CI), R-5a-80 (c).</b> November and December 2026 are exported; January 2027 is not. The same custom (Saturday 2 January 2027)
+    /// lists no <c>EXPORTED_MONTH</c> row: the day's own month, January, was never exported, and December is never selected by a
+    /// January day although its last week (Monday 28 December to Sunday 3 January) reaches into January.
+    /// <para><b>Red conditions (R).</b> Green before and after the data-bound clip (the old clip also ended on 1 January 2027), so
+    /// no examined-day bound can turn it red: a wider bound changes no answer (a day after the latest month's end selects nothing). It
+    /// pins exactness of the shared per-day selection, and goes red only if that selection is changed to reach back from a January day
+    /// into December (mutation <c>15011-T/L-30</c>: the day's lower bound is its week's first day's month).</para>
+    /// </summary>
+    [Fact]
+    public async Task CustomOnSaturday2January_WithNoJanuaryExport_ListsNothing()
+    {
+        var employee = await SeedPersonAsync("STY01", "HK");
+        await SeedExportAsync(employee, 2026, 11);
+        await SeedExportAsync(employee, 2026, 12);
+
+        await CreateAsync(LocalAdmin(), "STY01", SingleDateBody("2027-01-02", validFrom: "2026-12-02"));
+
+        Assert.Empty(await WorklistAsync(employee));
+    }
+}

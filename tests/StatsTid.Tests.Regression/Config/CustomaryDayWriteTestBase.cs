@@ -36,6 +36,9 @@ public abstract class CustomaryDayWriteTestBase : IAsyncLifetime
     private TestFixtures.DockerHarness _harness = null!;
     private StatsTidWebApplicationFactory _factory = null!;
 
+    /// <summary>The host's fixed clock: <see cref="Clock"/> unless a class needs another (R-5a-80's facts use Wednesday 2 December 2026).</summary>
+    protected virtual DateOnly HostClock => Clock;
+
     protected WebApplicationFactory<Program> Host { get; private set; } = null!;
 
     protected string Cs => _harness.ConnectionString;
@@ -45,7 +48,7 @@ public abstract class CustomaryDayWriteTestBase : IAsyncLifetime
         _harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(Cs);
         _factory = new StatsTidWebApplicationFactory(Cs);
-        Host = _factory.WithFixedToday(Clock);
+        Host = _factory.WithFixedToday(HostClock);
         _ = Host.CreateClient(); // boots the seeders before any fact seeds
     }
 
