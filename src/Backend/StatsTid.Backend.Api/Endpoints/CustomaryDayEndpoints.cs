@@ -98,7 +98,6 @@ public static class CustomaryDayEndpoints
             IOutboxEnqueue outbox,
             IAuditProjectionMapper<CustomaryDayChanged> auditMapper,
             AuditProjectionRepository auditRepo,
-            TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -106,9 +105,6 @@ public static class CustomaryDayEndpoints
             var (allowed, reason) = await scopeValidator.ValidateOrgAccessAsync(actor, orgId, StatsTidRoles.LocalAdmin, ct);
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
-
-            // The business date, read once for the whole write (PAT-028): the worklist's export clip.
-            var today = CopenhagenBusinessDate.Today(timeProvider);
 
             // The value check, before any transaction: a bad value is a 400, never a CHECK's 500.
             // The agreement scope is the one rule that needs a read; it is made here, on its own
@@ -160,7 +156,7 @@ public static class CustomaryDayEndpoints
                     "CREATED", before: null, created, versionBefore: null, precedingCustomId: null, ct);
                 // The new custom's days from its start.
                 await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx,
-                    Reach(created, created.ValidFrom, toExclusive: null), eventId, actor.ActorId ?? "unknown", today, ct);
+                    Reach(created, created.ValidFrom, toExclusive: null), eventId, actor.ActorId ?? "unknown", ct);
                 await tx.CommitAsync(ct);
                 return Results.Json(ToResponse(created), statusCode: StatusCodes.Status201Created);
             }
@@ -185,7 +181,6 @@ public static class CustomaryDayEndpoints
             IOutboxEnqueue outbox,
             IAuditProjectionMapper<CustomaryDayChanged> auditMapper,
             AuditProjectionRepository auditRepo,
-            TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -196,9 +191,6 @@ public static class CustomaryDayEndpoints
 
             if (request.ValidTo is not { } validTo)
                 return ValidationFailed([new FieldValidationError(nameof(request.ValidTo), "REQUIRED", null)]);
-
-            // The business date, read once for the whole write (PAT-028): the worklist's export clip.
-            var today = CopenhagenBusinessDate.Today(timeProvider);
 
             await using var conn = connectionFactory.Create();
             await conn.OpenAsync(ct);
@@ -250,7 +242,7 @@ public static class CustomaryDayEndpoints
                     "WITHDRAWN", before: current, withdrawn, versionBefore: current.Version, precedingCustomId: null, ct);
                 // The days the custom no longer covers: from the new end on (the row was open before).
                 await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx,
-                    Reach(withdrawn, validTo, toExclusive: null), eventId, actor.ActorId ?? "unknown", today, ct);
+                    Reach(withdrawn, validTo, toExclusive: null), eventId, actor.ActorId ?? "unknown", ct);
                 await tx.CommitAsync(ct);
                 return Results.Ok(ToResponse(withdrawn));
             }
@@ -279,7 +271,6 @@ public static class CustomaryDayEndpoints
             IOutboxEnqueue outbox,
             IAuditProjectionMapper<CustomaryDayChanged> auditMapper,
             AuditProjectionRepository auditRepo,
-            TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -293,9 +284,6 @@ public static class CustomaryDayEndpoints
             // The create's rule (ValidateCreate): a start on the last day of the date type is unstoppable.
             if (validFrom == DateOnly.MaxValue)
                 return ValidationFailed([new FieldValidationError(nameof(request.ValidFrom), "DATE_OUT_OF_RANGE", null)]);
-
-            // The business date, read once for the whole write (PAT-028): the worklist's export clip.
-            var today = CopenhagenBusinessDate.Today(timeProvider);
 
             await using var conn = connectionFactory.Create();
             await conn.OpenAsync(ct);
@@ -367,7 +355,7 @@ public static class CustomaryDayEndpoints
                     "REINSTATED", before: withdrawn, reinstated, versionBefore: null, precedingCustomId: withdrawn.CustomId, ct);
                 // The new row's days from its start.
                 await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx,
-                    Reach(reinstated, reinstated.ValidFrom, toExclusive: null), eventId, actor.ActorId ?? "unknown", today, ct);
+                    Reach(reinstated, reinstated.ValidFrom, toExclusive: null), eventId, actor.ActorId ?? "unknown", ct);
                 await tx.CommitAsync(ct);
                 return Results.Json(ToResponse(reinstated), statusCode: StatusCodes.Status201Created);
             }
@@ -403,8 +391,8 @@ public static class CustomaryDayEndpoints
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
-            // The business date, read once for the whole write (PAT-028): "not yet started" and the
-            // worklist's export clip compare against the same day.
+            // The business date, read once for the whole write (PAT-028): the "not yet started" check
+            // compares against it.
             var today = CopenhagenBusinessDate.Today(timeProvider);
 
             await using var conn = connectionFactory.Create();
@@ -445,7 +433,7 @@ public static class CustomaryDayEndpoints
                     "VOIDED", before: current, voided, versionBefore: current.Version, precedingCustomId: null, ct);
                 // Every day the custom would have covered.
                 await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx,
-                    Reach(voided, voided.ValidFrom, voided.ValidTo), eventId, actor.ActorId ?? "unknown", today, ct);
+                    Reach(voided, voided.ValidFrom, voided.ValidTo), eventId, actor.ActorId ?? "unknown", ct);
                 await tx.CommitAsync(ct);
                 return Results.Ok(ToResponse(voided));
             }

@@ -233,9 +233,10 @@ public sealed class MembershipBoundaryFreezeTests
     /// value, 1 April being off too). The timeline's window starts on 1 March (no ledger start), so its one row, (1 Mar off),
     /// is where the change shows.
     /// <para><b>Red conditions.</b> The timeline assertion is proved by L-17 (the timeline's first row reads the day before the
-    /// window start): it gives (1 Mar on) where the change makes it off, failing <c>Assert.Equal</c> on that row; L-17 also
-    /// reddens two timeline-builder facts that have a change on the window's first day. The piece assertion is held by any freeze
-    /// that gave the context piece the new value. L-15 (<c>.Skip(1)</c> removed in <c>MembershipChangeDates</c>) does NOT redden
+    /// window start): it gives (1 Mar on) where the change makes it off, failing <c>Assert.Equal</c> on that row; among the three
+    /// membership unit classes run, L-17 also reddens two timeline-builder facts that have a change on the window's first day. A
+    /// freeze that gave the context piece the new value fails the piece assertion (a reasoned red, not a run one).
+    /// L-15 (<c>.Skip(1)</c> removed in <c>MembershipChangeDates</c>) does NOT redden
     /// the segment assertion: it adds 1 March, the period's own start, to the plan's dates, which the boundary detector's strict
     /// lower bound ignores. It reddens this fact's piece assertion only through the freeze, where the context edges take 23
     /// February and add an empty piece at index 0, the same artefact that reddens every March fact asserting pieces by index. The

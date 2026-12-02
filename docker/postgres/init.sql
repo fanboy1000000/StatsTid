@@ -980,7 +980,9 @@ CREATE INDEX IF NOT EXISTS idx_local_profile_audit_profile
 -- The day is exactly one of two forms: recurring (month + day) or a single date. A real calendar
 -- day (no 30 February) is the write's validation, not a CHECK. valid_to is end-exclusive (ADR-018
 -- D8); withdrawal and reinstatement are dated facts, never deletions. agreement_code optionally
--- narrows a custom to one agreement. Nothing reads this for pay yet.
+-- narrows a custom to one agreement. Payroll reads this read-only and freezes into a month's proof,
+-- for each day, the one custom that counts (by precedence) with its paid mode; no pay arithmetic
+-- uses it yet.
 CREATE TABLE IF NOT EXISTS customary_days (
     custom_id       UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
     org_id          TEXT         NOT NULL REFERENCES organizations(org_id),
@@ -1029,7 +1031,9 @@ CREATE TABLE IF NOT EXISTS customary_days_audit (
 CREATE INDEX IF NOT EXISTS idx_customary_days_audit_custom ON customary_days_audit (custom_id);
 
 -- S148 C-11 / ADR-043 D4: the two facts HR records about a person, dated in the employee_profiles
--- shape. A separate table on purpose: as columns of employee_profiles every edit would be an
+-- shape. A separate table on purpose: payroll cuts a month where the resolved flex membership
+-- changes (it merges those dates with the profile dates), but a regime-only edit, or a NULL to
+-- explicit-on edit, is no boundary; as columns of employee_profiles every edit would be an
 -- employee-profile change, which payroll treats as a month boundary. NULL = not recorded. Which
 -- regime values an agreement allows is the write's validation, not a CHECK. effective_from has NO
 -- DEFAULT (the one departure from employee_profiles): a writer that forgets the date fails at insert.

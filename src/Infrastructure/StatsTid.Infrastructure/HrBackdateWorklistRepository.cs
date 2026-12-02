@@ -2082,8 +2082,7 @@ public sealed class HrBackdateWorklistRepository
     /// <para>
     /// <b>One connection.</b> Every read and write runs on the caller's <paramref name="conn"/>/<paramref name="tx"/>,
     /// after the pay-inputs lock (PAT-015: the caller's transaction is READ COMMITTED). It opens no other connection
-    /// and takes no advisory lock. <paramref name="today"/> is not read: the days examined are bounded by the employee's
-    /// exported months, not by the calendar (R-5a-80).
+    /// and takes no advisory lock.
     /// </para>
     /// </summary>
     /// <param name="eventId">The write's own <c>CustomaryDayChanged</c> (the trigger's causal link).</param>
@@ -2096,7 +2095,6 @@ public sealed class HrBackdateWorklistRepository
         CustomaryDayReach reach,
         Guid eventId,
         string actorId,
-        DateOnly today,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(reach);
@@ -2359,11 +2357,10 @@ public sealed class HrBackdateWorklistRepository
 
     private sealed record ExportedMonth(Guid ExportId, int Year, int Month, string ContentHash);
 
-    /// <summary>The ACTIVE settlement of one (type, year) tuple. <c>SettlementBoundaryDate</c> is the
-    /// valuation boundary — the last day it counted — read out of its immutable snapshot; <c>null</c> when the snapshot carries
-    /// no usable value (⇒ the date predicate flags conservatively).</summary>
     /// <summary>
-    /// One active settlement as the worklist sees it. <paramref name="Sequence"/> and
+    /// The ACTIVE settlement of one (type, year) tuple, as the worklist sees it. <c>SettlementBoundaryDate</c> is the
+    /// valuation boundary — the last day it counted — read out of its immutable snapshot; <c>null</c> when the snapshot carries
+    /// no usable value (⇒ the date predicate flags conservatively). <paramref name="Sequence"/> and
     /// <paramref name="SettlementState"/> are nullable ONLY for the degraded shape S138 Step-7a
     /// introduced: the skip path is told a group was withheld but this repository's stricter
     /// selection predicate cannot see the row (an inconsistent settlement state the schema permits

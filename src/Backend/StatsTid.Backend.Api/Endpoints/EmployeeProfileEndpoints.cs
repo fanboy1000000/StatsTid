@@ -1789,10 +1789,10 @@ public static class EmployeeProfileEndpoints
                 }
 
                 // ── S148 B-4 — the close's hand-off to the HR worklist ──
-                // Every exported month the closed range reaches, from today, open-ended (the writer
-                // clips at the current Copenhagen month): in practice the current month when payroll
-                // has already recorded it. Trigger PROFILE_CHANGE, naming the soft-delete event. The
-                // retired scheduled rows lie after today and reach no exported month. No settled-year
+                // Every exported month the closed range reaches, from today, open-ended: every exported
+                // month from today's month on, including one exported ahead of the calendar (R-5a-80).
+                // Trigger PROFILE_CHANGE, naming the soft-delete event. The retired scheduled rows lie
+                // after today, so every exported month they reach is in the same listing. No settled-year
                 // call (not in B-4).
                 var closeTrigger = new WorklistTrigger(
                     WorklistTriggerKinds.ProfileChange, softDeletedEvent.EventId, today, actorId);

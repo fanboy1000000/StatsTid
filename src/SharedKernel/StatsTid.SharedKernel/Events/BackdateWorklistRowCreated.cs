@@ -57,7 +57,8 @@ public sealed class BackdateWorklistRowCreated : DomainEventBase
     /// <c>EmployeeProfileSoftDeleted</c> event for a profile close (kind <c>PROFILE_CHANGE</c>), and for
     /// <c>CONFIG_PUBLISHED</c> the configuration write's own event: <c>AgreementConfigPublished</c>,
     /// <c>PositionOverrideCreated</c> / <c>Updated</c> / <c>Deactivated</c> / <c>Activated</c>, or
-    /// <c>LocalAgreementProfileChanged</c>.</summary>
+    /// <c>LocalAgreementProfileChanged</c>, and for <c>CUSTOMARY_DAY_CHANGE</c> the write's own
+    /// <c>CustomaryDayChanged</c>.</summary>
     public required Guid TriggerEventId { get; init; }
     /// <summary>
     /// The EARLIEST DAY whose change can alter the flagged period — the date HR should start
@@ -79,6 +80,8 @@ public sealed class BackdateWorklistRowCreated : DomainEventBase
     ///   <item>The profile close (S148; kind <c>PROFILE_CHANGE</c>): the close's own date, today.</item>
     ///   <item><c>CONFIG_PUBLISHED</c> (S148): the configuration write's own date (its applies-from or effective-from),
     ///     which can be earlier than an employee's first matching day (ruling A7).</item>
+    ///   <item><c>CUSTOMARY_DAY_CHANGE</c>: the write's first reached day, one value for every row the write
+    ///     lands.</item>
     /// </list>
     /// </summary>
     public required DateOnly TriggerEffectiveFrom { get; init; }

@@ -2,7 +2,7 @@ namespace StatsTid.SharedKernel.Events;
 
 /// <summary>
 /// S148 C-10 (ADR-043 D9). One event per write to an institution's customary days (create,
-/// withdraw, reinstate), carrying the row's state AFTER the write (the
+/// withdraw, reinstate, void), carrying the row's state AFTER the write (the
 /// <see cref="LocalAgreementProfileChanged"/> precedent of one event per family). Emitted on the
 /// organisation's stream; rides ONE transaction with the <c>customary_days</c> row, its
 /// <c>customary_days_audit</c> row and the outbox append (ADR-018 D3). Emitted since S148 by the

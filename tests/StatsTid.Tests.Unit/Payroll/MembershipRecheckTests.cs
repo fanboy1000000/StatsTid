@@ -141,8 +141,8 @@ public sealed class MembershipRecheckTests
     /// and no value.
     /// <para><b>Red conditions.</b> The <c>Contains</c> pins that the last piece's day-after value catches the edit: under L-5
     /// (the day-after value read on M's last day) both sides hold true, the pieces compare equal, the timeline refuses with a
-    /// different detail, and the fact fails (observed, with <c>stayer</c> day-after fact the only other red). Any recheck that
-    /// compared nothing (M-7) lets it pass.</para>
+    /// different detail, and the fact fails (observed, with <c>stayer</c> day-after fact the only other red among the three
+    /// membership unit classes run). Any recheck that compared nothing (M-7) lets it pass.</para>
     /// </summary>
     [Fact]
     public async Task MembershipEditDatedTheDayAfterTheMonth_Refused_NamesTheLastPiece()
