@@ -3788,3 +3788,41 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
 - **In plain words:** the calendar is right. This round closes two edge cases in rare inputs and makes the test notes say exactly what was proven.
 
 **Cycle 2 sent** to TASK-15021's agent.
+
+**TASK-15090 (5a c4) returned:** `79ef0969`. The report is saved as `.claude/plans/s150/reports/TASK-15090-c4-report.md`.
+- **Fable's NOTE 4 reproduced:** fact r47 failed in all three states (403, 500, loading) before the fix. Person A's recorded values stayed under person B.
+- **The fix:** a change of person clears `current`, the etag, `planned`, the flags, the form, must-choose, date-touched and the edit flags before B's read.
+- **Also:**
+  - the no-access guard on the date read;
+  - r46 pins the stale-write exit.
+- **Gate:** vitest 1525 / 1525 (+5). Mutations L-33 to L-35.
+
+**Step 5a cycle 4** (`f2e8fa8e..79ef0969`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15090-5a-codex-c4.raw.md`):
+  - **WARNING 1:** a change of `today` alone, at midnight for the same person, also wipes HR's edits.
+  - **WARNING 2:** A's pending retry survives the switch to B, so B cannot retry or save until A's request ends.
+  - **NOTEs:**
+    - the guard reads the render, not state;
+    - r47 is section-level and checks neither B's values nor B's etag.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15090-5a-reviewer-c4.md`). All three ruled items are resolved; nothing of A shows under B, and B cannot submit A's values or etag.
+  - **WARNING 1:** the midnight reset, as Codex. The form blinks, and after a failed read the edit is lost without the reset line.
+  - **NOTEs:**
+    - the `edited.current` reset is unpinned;
+    - (unproven) the guard can miss a 403 that has not rendered;
+    - r47 is section-level, an adequate stand-in, so the deviation is accepted. `StrukturPanel.tsx` may make the path unreachable in the product;
+    - waits outside `act`.
+  - Fable recommended recording the midnight case rather than spending the last cycle.
+
+**The Orchestrator's ruling, R-5a-119: cycle 5, the last under the cap.**
+- **What it fixes:**
+  - a ref holding the last `employeeId`: A's facts are cleared only on a real change of person, never at midnight;
+  - a retry run number, bumped by a change of person, so A's pending retry releases nothing for B;
+  - a fact for the `edited.current` reset;
+  - a no-access ref set with every `setLoadState('noAccess')`;
+  - r47 extended to B's values and B's etag on Save;
+  - the waits wrapped in `act`.
+- **Why the last cycle and not a record:** both WARNINGs are side effects this task itself introduced. Each fix reuses a pattern already in the file: the run number and a last-value ref. The owner prefers the complete fix.
+- **The halt rule:** only a new BLOCKER at cycle 5's verification halts and goes to the owner.
+- **In plain words:** the fix that stopped one person's details showing under another's name was slightly too eager. It also emptied the form at midnight, and let one person's pending retry block the next person. This last round narrows it to exactly "a different person".
+
+**Cycle 5 sent** (5 of 5).
