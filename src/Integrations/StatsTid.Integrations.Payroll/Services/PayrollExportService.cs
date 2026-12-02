@@ -404,7 +404,7 @@ public sealed class PayrollExportService
                         ManifestId = context.ManifestId,
                         // QUAL-284 (NR-1): the absence rows the calculation counted below their stored hours, beside the
                         // flex mirror; null when none was clipped (the key is then absent) or with no flex-ledger write.
-                        ClippedAbsences = flex?.ClippedAbsences,
+                        ClippedAbsences = flex is { IsUntracked: false } ? flex.ClippedAbsences : null, // 15006/L-3
                     };
                     var streamId = $"employee-{key.EmployeeId}";
                     var outboxId = await _outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, @event, ct);
