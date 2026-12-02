@@ -3401,6 +3401,12 @@ public static class SkemaEndpoints
                         var judgement = JudgeSave(
                             postedForWrite, i => derivedPostedUse[i] ?? 0m, currentAbsenceCells,
                             clearedAbsenceCells, entitlementType);
+                        var risenGroup = rederivedGroups.FirstOrDefault(g =>
+                            string.Equals(g.EntitlementType, entitlementType, StringComparison.Ordinal)
+                            && g.EntitlementYear == data.EntitlementYear);
+                        if (risenGroup is not null && risenGroup.UsedDelta > 0m)
+                            judgement = new StatsTid.Backend.Api.Services.QuotaJudgement(
+                                judgement.Gated, judgement.Judged + risenGroup.UsedDelta);
 
                         if (await quotaUseDeriver.IsSettledAsync(conn, tx, employeeId, entitlementType, data.EntitlementYear, ct))
                         {
@@ -3551,6 +3557,13 @@ public static class SkemaEndpoints
                         }
                         else
                         {
+                            var gatedBalance = await entitlementBalanceRepo.GetByEmployeeAndTypeAsync(
+                                conn, tx, employeeId, group.EntitlementType, group.EntitlementYear, ct);
+                            if (gatedBalance is not null && group.UsedDelta > 0m
+                                && gatedBalance.Used + group.UsedDelta > gatedBalance.TotalQuota + gatedBalance.CarryoverIn)
+                                throw new SkemaQuotaBreachException(
+                                    group.EntitlementType, requestedDays: group.UsedDelta,
+                                    currentUsed: gatedBalance.Used, effectiveQuota: gatedBalance.TotalQuota);
                             await quotaUseDeriver.ApplyOpenYearAsync(
                                 conn, tx, employeeId, group, WorklistTriggerKinds.SkemaSave, FirstEventOn(groupDates),
                                 actor, balanceAuditCtx, ct);
