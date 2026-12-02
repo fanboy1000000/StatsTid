@@ -3921,3 +3921,41 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
   - `check_docs.py`: all hard checks passed, including the new BF row's marker.
 - **The worktree is removed,** its `node_modules` junction unlinked first.
 - **Wave 1's fallout is closed.** TASK-15090 is not a W2a task, so wave rule 1 does not hold its merge. CI-W2a is its first CI run.
+
+### CI-W1 — the repeat is GREEN (run `46969561638` on `954f4ca9`, completed about 22:25Z)
+
+**Every job is green,** read by hand. The commit holds `e94ebd9a`, plus TASK-15015's merge `6139ecd3`, plus the docs fix `bc1408c1`.
+
+| Job | Result |
+|---|---|
+| build-and-test | success |
+| Documentation consistency | success: `check_docs` and `check_endpoint_contracts` "All hard checks passed"; the convention gate 153 typed, 7 declared body-less; the design-sync drift is advisory |
+| E2E | 7 passed |
+| Smoke | 10 / 10 |
+| frontend-build | vitest 123 files, **1500 / 1500**: TASK-15015 in CI |
+| secret scan, lizard | success |
+
+**The trx counts:** Unit 2067 / 2067, DemoSeed 180 / 180, **Regression 3174 / 3174**. The name set is identical to the first run's (0 added, 0 gone). Nothing is not-executed.
+
+**PIN-1 2 / 2, byte-identical:** both `DemoPayLinesPinTests` facts passed on the unchanged goldens.
+
+**CI-W1 is GREEN.** Wave 1's gate is met (AC-1.4), so **W2a merges are open** (wave rule 1).
+
+**The evidence PRs are closed unmerged,** each with its branch deleted (the plan's mechanism):
+- **#79:** CI-W0;
+- **#80-82:** CI-M0 A, B and C;
+- **#83:** CI-W1.
+
+No `ci/*` branch remains, locally or on the remote.
+
+**TASK-15023 returned:** `86109beb` on `s150-15023`, on top of `7c5a8e4c`. The trailer is Opus 5.5, and `backend-infrastructure` runs on Opus. The report is saved as `.claude/plans/s150/reports/TASK-15023-report.md`.
+- **The send check reads `DanishCalendar`.** A day counts as covered when `CustomaryDayPrecedence.Select` picks a whole paid `GIVEN_TO_ALL` custom of the day's in-force organisation and agreement (R-D30).
+  - A day with no profile, or a record gap, stays uncovered and is refused by name, never a 500.
+  - The table and its seeds are dropped from `init.sql` (54 lines).
+- **The lock check:** no lock changes, and the census stays 21 / 3.
+- **Gate:** build 0 / 146; Unit 2114; DemoSeed 180; Regression `Category!=Docker` 186; GOLDEN-CHECK empty.
+- **Two `shortcut(pending)` markers, to register at merge:**
+  - one dated-profile resolution per uncovered day (Low);
+  - the customs read is not serialized with the customs writers (Low).
+- **Found, not fixed:** `EmployeeProfileNotFoundException.cs:3-9`'s remark is stale (Low).
+- **For the Orchestrator:** the `db-schema.md` sync; ADR-043 D9 `:467-470`, `:491`; `dates.ts:146-158` (R-D33).
