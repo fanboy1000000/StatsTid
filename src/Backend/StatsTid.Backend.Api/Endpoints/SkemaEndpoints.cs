@@ -157,7 +157,7 @@ public static class SkemaEndpoints
     /// catalogue, so the screen, the guard and the count agree on every date.
     /// </summary>
     private static bool IsWholeDay(string absenceType, bool datedFlag) =>
-        datedFlag || AbsenceClassification.FullDayOnlyTypes.Contains(absenceType);
+        datedFlag;
 
     /// <summary>
     /// S150 R-5a-8 (N-1 (a)) — what the quota gate judges for <paramref name="entitlementType"/> in this save:
