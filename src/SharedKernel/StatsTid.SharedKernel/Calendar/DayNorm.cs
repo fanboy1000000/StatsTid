@@ -25,8 +25,9 @@ namespace StatsTid.SharedKernel.Calendar;
 /// TASK-14509). One implementation means the three can never disagree. The helper is a pure
 /// function of its arguments: no I/O, no clock, no ambient state, so it is safe to call from
 /// the pure rule engine (ADR-002) and deterministic under replay. Weekend detection reads only
-/// <see cref="DateOnly.DayOfWeek"/>; public holidays do NOT reduce the norm (refinement
-/// Assumption 3).
+/// <see cref="DateOnly.DayOfWeek"/>, so a weekday's amount here is the same on a public holiday.
+/// The month's norm leaves søgnehelligdage out: <see cref="MonthNorm"/> gives a weekday holiday 0
+/// (ADR-043 D1, D9).
 /// </para>
 /// </summary>
 public static class DayNorm
