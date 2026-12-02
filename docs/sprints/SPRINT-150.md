@@ -3163,3 +3163,40 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **In plain words:** the fixes work. What is left is making the try-again buttons behave the same way in every failure combination, and keep a keyboard user's place.
 
 **Cycle 2 sent** to the same agent, in the same worktree.
+
+**TASK-15015 (5a c2) returned:** `aee616ec` on `s150-15015`, the same two files. The report is saved as `.claude/plans/s150/reports/TASK-15015-c2-report.md`.
+- **What it fixes:**
+  - the status retry shows whenever the date read failed;
+  - it stays mounted and disabled while running;
+  - focus moves only from the button, the page or the drawer frame;
+  - a date-read 403 shows the no-access text;
+  - a normal-mode fact keeps the entries;
+  - one in-flight guard covers both buttons;
+  - a repeated failure of today's read is announced.
+- **Gate:** vitest 1487 / 1487 (+7); `tsc`, lint, `typecheck:e2e` and build each exit 0. Mutations L-8 to L-14, each red. Fable's mutation (L-9) turns the new normal-mode facts red.
+
+**Step 5a cycle 2** (`3874a4b1..aee616ec`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15015-5a-codex-c2.raw.md`):
+  - **WARNING 1:** "Erstat planlagt ændring" leaves the no-access line after a date-read 403.
+  - **WARNING 2:** a repeated failure of today's read through the *planned* retry is still not announced.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15015-5a-reviewer-c2.md`). Every cycle-1 finding is resolved except half of WARNING 2. No path sends a value HR did not choose.
+  - **WARNING 1:** in browsers that follow the HTML standard, a focused button that becomes `disabled` loses focus. The "keeps the keyboard user's place" fix is proved only in jsdom, the test DOM. Fable is about 80 % sure for Chrome and Edge.
+  - **WARNING 2:** the shared "running" flag makes a phantom, greyed-out status retry flash up during the planned retry.
+  - **NOTEs:**
+    - the replace path leaves `dateForbidden`, the same as Codex's WARNING 1;
+    - a retry answering 403 drops focus;
+    - an escaping exception (unproven);
+    - no fact for the planned retry's focus rule.
+
+**The Orchestrator's ruling, R-5a-108: cycle 3 fixes every WARNING, plus NOTEs 1, 2 and 4.**
+- **`aria-disabled` plus an ignored click** for the running state, on both buttons. The native `disabled` stays for disabled, locked and saving.
+  - `frontend/src/pages/admin/EditPersonDrawer.module.css` is authorised for one addition: an `[aria-disabled="true"]` twin of the `.cancelBtn:disabled` rule.
+- **The running flag names its button.**
+- **Replace clears** the no-access line, and the clear in the date read is pinned.
+- **The planned retry** re-announces a repeated failure.
+- **A 403 retry** moves focus under the same rule.
+- **A fact** for the planned retry's focus.
+- **No action:** Fable NOTE 3 (unproven) and Codex's stale-result note (shown safe).
+- **In plain words:** a greyed-out button can lose keyboard focus in real browsers. The fix greys it out a different way, so focus stays put. The rest are smaller consistency fixes between the two try-again buttons.
+
+**Cycle 3 sent** to the same agent (3 of the cap's 5).
