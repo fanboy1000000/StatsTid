@@ -288,6 +288,9 @@ internal static class TestFixtures
             priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: new TestFixtures.NoHrFactsRows(),
+            customaryDayReader: new TestFixtures.NoCustoms(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),
             // S146 R-14: the opening is derived from the recorded ledger, never handed in. Default = an EMPTY
@@ -490,6 +493,31 @@ internal static class TestFixtures
         public Task<IReadOnlyList<DateOnly>> GetEffectiveFromDatesAsync(
             string employeeId, DateOnly afterExclusive, DateOnly toInclusive, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<DateOnly>>(Array.Empty<DateOnly>());
+    }
+
+    /// <summary>
+    /// The fake HR-facts reader for every PCS-level fact that is not ABOUT flex membership: it answers "no HR-facts
+    /// rows", which resolves to on the scheme on every day, so no month is cut and every piece freezes as on. The
+    /// service refuses a plan without a reader (<see cref="IEmployeeHrFactsReader"/>, ADR-043 D2, R-D16), so a fixture
+    /// passes this one and says so in a comment. A fact about membership passes a reader holding the rows it needs.
+    /// </summary>
+    public sealed class NoHrFactsRows : IEmployeeHrFactsReader
+    {
+        public Task<IReadOnlyList<HrFactsMembershipRow>> GetMembershipRowsAsync(
+            string employeeId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<HrFactsMembershipRow>>(Array.Empty<HrFactsMembershipRow>());
+    }
+
+    /// <summary>
+    /// The fake customary-day reader for every PCS-level fact that is not ABOUT customary days: it answers "no
+    /// customs", so every configuration run freezes an empty customs list. The service refuses a calculation without
+    /// a reader (<see cref="ICustomaryDayReader"/>, ADR-043 D9, R-D16), so a fixture passes this one and says so in a
+    /// comment.
+    /// </summary>
+    public sealed class NoCustoms : ICustomaryDayReader
+    {
+        public Task<IReadOnlyList<CustomaryDay>> GetByOrgAsync(string orgId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<CustomaryDay>>(Array.Empty<CustomaryDay>());
     }
 
     public sealed class StubHandler : HttpMessageHandler

@@ -82,6 +82,12 @@ public sealed class PayInputsRecheckTests
             EvaluationModel: "weekly-timeline-v4") // S150 r3.1 P-5: v3 -> v4
         {
             ConfigRuns = runs,
+            // S150 R-D25 (TASK-15013-T): the frozen membership timeline of March. Its first row is the window start, 1 March
+            // (M's first day: no ledger start before March), which is also the window start of the 16 March to 15 April
+            // fact (M is the month of the period's start). Every input here carries it, on both sides of a comparison, so
+            // a fact that expects a pass is not refused on a missing timeline; the timeline's own refusals are
+            // <c>MembershipRecheckTests</c>.
+            MembershipTimeline = new[] { new FrozenMembershipRow(Mar01, true) },
         };
 
     /// <summary>What the calculation froze: all of March in one piece and one run.</summary>
