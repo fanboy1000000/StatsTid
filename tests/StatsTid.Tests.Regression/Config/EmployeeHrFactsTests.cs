@@ -33,9 +33,11 @@ namespace StatsTid.Tests.Regression.Config;
 /// April the second, and as of 1 March "not recorded". Each save leaves one audit row, one event and one audit-view
 /// row for STY01. Lise cannot record her own facts (nor can a GlobalAdmin record theirs); HR of another
 /// organisation, or with only a leader's scope over the person, is refused; a departed person is refused; a regime
-/// the person's agreement does not allow, an unknown regime, a date in the future or before the current record, a
+/// the person's agreement does not allow, an unknown regime, a date before the current record, a
 /// missing or stale version, and a person moved to another organisation while HR was saving are each refused with
-/// nothing written.
+/// nothing written. A date in the future is accepted and stored as a scheduled change (S150 P-10); voiding and
+/// replacing a scheduled row, and the facts the worklist gets, are pinned in <c>HrFactsForwardDatingTests</c>,
+/// <c>HrFactsVoidReplaceTests</c> and <c>HrFactsReachTests</c>.
 /// </para>
 ///
 /// <para>
@@ -54,13 +56,13 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
 {
     private const string Lise = "HR_S148_C11";
 
-    private const string SelfReason =
+    internal const string SelfReason =
         "Own HR facts cannot be modified; a second administrator must perform this change";
 
-    private const string DriftError =
+    internal const string DriftError =
         "The user's organisation changed while this request was being processed; refresh and retry.";
 
-    private const string ScopeReason = "Actor scope does not cover target organization";
+    internal const string ScopeReason = "Actor scope does not cover target organization";
     private const string NotFoundReason = "Target employee not found";
     private const string DepartedReason = "A departed employee cannot act on their own record";
 
@@ -624,24 +626,36 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
     // ═════════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// <b>F (CI)</b> (ruling 16; consult row 16). With no row: <c>effectiveFrom</c> Tuesday 1 December 2026 (after the clock)
-    /// and <c>9999-12-31</c> are each refused: 400, <c>fields</c> exactly
-    /// <c>[{ EffectiveFrom, EFFECTIVE_FROM_NOT_TODAY_OR_PAST, nearestValid ["2026-11-10"] }]</c>; nothing written.
-    /// <para><b>Red conditions (F).</b> On <c>1cc0cb1d</c> the route answers 404.</para>
+    /// <b>F (CI)</b> (S150 P-10, REF:171; ruling 16 intentionally inverted). With no row: <c>effectiveFrom</c> Tuesday 1 December
+    /// 2026 (after the clock, Tuesday 10 November 2026) is accepted: 200, ETag <c>"1"</c>, one row open from that date (version 1),
+    /// one <c>CREATED</c> audit row and one event; a read as of the clock's day answers "not recorded" and names the scheduled row
+    /// (<c>liveEffectiveFrom</c> 2026-12-01). This fact was <c>FutureDate_400_NothingWritten</c>, which expected the refusal
+    /// <c>EFFECTIVE_FROM_NOT_TODAY_OR_PAST</c> for 1 December and <c>9999-12-31</c>. No refusal of a far date is pinned: the spec
+    /// names none (P-10 says only that HR facts can be dated forward).
+    /// <para><b>Red conditions (F).</b> On the code before TASK-15012 the save answers 400 <c>EFFECTIVE_FROM_NOT_TODAY_OR_PAST</c>
+    /// (<c>ProfileAlignmentValidator.ValidateEffectiveFromTemporality</c>), so the status assertion fails.</para>
     /// </summary>
     [Fact]
-    public async Task FutureDate_400_NothingWritten()
+    public async Task FutureDate_Accepted_StoredAsAScheduledRow()
     {
+        // S150 P-10 (REF:171): the former FutureDate_400_NothingWritten, inverted: HR facts can be dated forward.
         var jonas = await SeedPersonAsync(Cs, "STY01", "HK");
-        var before = await TrailAsync(jonas);
 
-        foreach (var date in new[] { "2026-12-01", "9999-12-31" })
-        {
-            using var rsp = await PutAsync(LiseClient(), jonas,
-                new { effectiveFrom = date, overtimeRegime = "OVERTIME", onFlexScheme = true }, ifNoneMatchStar: true);
-            await AssertFieldRefusalAsync(rsp, "EffectiveFrom", "EFFECTIVE_FROM_NOT_TODAY_OR_PAST", new[] { "2026-11-10" });
-            Assert.Equal(before, await TrailAsync(jonas));
-        }
+        using var rsp = await PutAsync(LiseClient(), jonas,
+            new { effectiveFrom = "2026-12-01", overtimeRegime = "OVERTIME", onFlexScheme = true }, ifNoneMatchStar: true);
+
+        var raw = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.OK, $"expected 200, got {(int)rsp.StatusCode}: {raw}");
+        Assert.Equal("\"1\"", rsp.Headers.ETag?.Tag);
+        var row = Assert.Single(await ReadRowsAsync(jonas));
+        Assert.Equal(("OVERTIME", (bool?)true, new DateOnly(2026, 12, 1), (DateOnly?)null, 1L),
+            (row.Regime, row.Flex, row.From, row.To, row.Version));
+        Assert.Equal("CREATED", Assert.Single(await ReadAuditAsync(jonas)).Action);
+        Assert.Single(await ReadEventsAsync(jonas));
+
+        var asOfToday = await GetFactsAsync(LiseClient(), jonas, "2026-11-10");
+        Assert.Equal(JsonValueKind.Null, asOfToday.GetProperty("overtimeRegime").ValueKind);
+        Assert.Equal("2026-12-01", asOfToday.GetProperty("liveEffectiveFrom").GetString());
     }
 
     /// <summary>
@@ -906,7 +920,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
 
     /// <summary>403 with exactly the members <c>error</c> ("Access denied") and <c>reason</c> (the house body of the scope and self refusals; a policy 403
     /// has no such body and is asserted by status only, in BelowPolicyRoles_403).</summary>
-    private static async Task AssertDeniedAsync(HttpResponseMessage rsp, string reason)
+    internal static async Task AssertDeniedAsync(HttpResponseMessage rsp, string reason)
     {
         var raw = await rsp.Content.ReadAsStringAsync();
         Assert.True(rsp.StatusCode == HttpStatusCode.Forbidden, $"expected 403, got {(int)rsp.StatusCode}: {raw}");
@@ -918,7 +932,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
     }
 
     /// <summary>400 with <c>error</c> "HR facts validation failed" and exactly one field error of this field and code.</summary>
-    private static async Task AssertFieldRefusalAsync(HttpResponseMessage rsp, string field, string code, string[]? nearestValid)
+    internal static async Task AssertFieldRefusalAsync(HttpResponseMessage rsp, string field, string code, string[]? nearestValid)
     {
         var raw = await rsp.Content.ReadAsStringAsync();
         Assert.True(rsp.StatusCode == HttpStatusCode.BadRequest, $"expected 400, got {(int)rsp.StatusCode}: {raw}");
@@ -938,7 +952,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
         }
     }
 
-    private static async Task AssertDriftAsync(HttpResponseMessage rsp)
+    internal static async Task AssertDriftAsync(HttpResponseMessage rsp)
     {
         var raw = await rsp.Content.ReadAsStringAsync();
         Assert.True(rsp.StatusCode == HttpStatusCode.Conflict, $"expected 409, got {(int)rsp.StatusCode}: {raw}");
@@ -957,9 +971,14 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
 
     /// <summary>Hold the person's users row on a second connection, send the request, wait until it waits on a lock in a
     /// <c>FROM users … FOR UPDATE</c> statement, run <paramref name="sideSql"/> on the holder, commit, await the answer.</summary>
-    private async Task<HttpResponseMessage> RaceUsersRowAsync(string person, string sideSql, Func<HttpRequestMessage> build)
+    private Task<HttpResponseMessage> RaceUsersRowAsync(string person, string sideSql, Func<HttpRequestMessage> build)
+        => RaceUsersRowAsync(Cs, LiseClient(), person, sideSql, build);
+
+    /// <summary>The same race on any database and actor (the void and replace guard facts share it).</summary>
+    internal static async Task<HttpResponseMessage> RaceUsersRowAsync(
+        string cs, HttpClient actor, string person, string sideSql, Func<HttpRequestMessage> build)
     {
-        await using var side = new NpgsqlConnection(Cs);
+        await using var side = new NpgsqlConnection(cs);
         await side.OpenAsync();
         await using var sideTx = await side.BeginTransactionAsync();
         await using (var lockCmd = new NpgsqlCommand("SELECT 1 FROM users WHERE user_id = @u FOR UPDATE", side, sideTx))
@@ -968,11 +987,11 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
             await lockCmd.ExecuteScalarAsync();
         }
 
-        var requestTask = LiseClient().SendAsync(build());
+        var requestTask = actor.SendAsync(build());
 
         var observed = await PriorMonthExportRaceTests.WaitUntilAsync(async () =>
         {
-            await using var conn = new NpgsqlConnection(Cs);
+            await using var conn = new NpgsqlConnection(cs);
             await conn.OpenAsync();
             await using var cmd = new NpgsqlCommand(
                 """

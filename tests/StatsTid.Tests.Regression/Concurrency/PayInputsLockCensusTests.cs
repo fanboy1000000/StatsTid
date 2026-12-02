@@ -788,6 +788,106 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
             HttpStatusCode.OK, "the customary-day void");
     }
 
+    // ─── S150 TASK-15012-T (AC-1.2; P-9, REF:170): the three HR-facts routes wait first and hold nothing else ───
+    //
+    // The HR-facts writer takes the pay-inputs lock exclusive as the first statement of every route's transaction. Every request is
+    // a LocalHR of STY01 and STY02 who is not the subject (the routes' policy and scope floor). The scheduled row the void and the
+    // replace act on is seeded by SQL BEFORE the test takes the lock, so the request's only wait is the lock. Dates (clock Thursday
+    // 5 March 2026): Monday 2 March 2026 is past; Wednesday 1 April 2026 is not yet started; Wednesday 15 April 2026 is after it.
+
+    private const string HrFactsActorId = "hr_s150_pil_hrfacts";
+
+    /// <summary>A person of STY01 and, when <paramref name="scheduledFrom"/> is given, one open HR-facts row (off the flex scheme) starting then, by SQL (version 1).</summary>
+    private async Task<string> SeedPersonWithScheduledRowAsync(DateOnly? scheduledFrom)
+    {
+        var person = await SeedPersonAsync(Cs, "STY01");
+        if (scheduledFrom is { } from)
+            await ExecProfileSqlAsync(
+                "INSERT INTO employee_hr_facts (employee_id, on_flex_scheme, effective_from) VALUES (@e, FALSE, @from)",
+                ("e", person), ("from", from));
+        return person;
+    }
+
+    private static HttpRequestMessage HrFactsRequest(HttpMethod method, string url, object? body, string? ifMatch, bool ifNoneMatchStar)
+    {
+        var req = new HttpRequestMessage(method, url);
+        if (body is not null)
+            req.Content = JsonContent.Create(body);
+        if (ifMatch is not null)
+            req.Headers.TryAddWithoutValidation("If-Match", $"\"{ifMatch}\"");
+        if (ifNoneMatchStar)
+            req.Headers.TryAddWithoutValidation("If-None-Match", "*");
+        return req;
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, P-9. <c>PUT /api/admin/employees/{id}/hr-facts</c> (a create, <c>If-None-Match: *</c>, off the flex scheme from
+    /// Monday 2 March 2026) waits on <c>(148, 1)</c>, holds only its virtual transaction id, and answers 200 once the lock is released.
+    /// <para><b>Red conditions (on <c>19cf6280</c>, the HR-facts routes take no pay-inputs lock).</b> The save completes 200 while the
+    /// test holds the lock, so <c>Assert.True(observed)</c> in <see cref="AssertWaitsFirstAsync"/> fails. A route that took the
+    /// person's <c>users</c> row first would fail the granted-locks assertion.</para>
+    /// </summary>
+    [Fact]
+    public async Task HrFactsPut_WaitsFirst_HoldsNothingElse()
+    {
+        var client = LocalHrClient(_host, HrFactsActorId, "STY01", "STY02");
+        var person = await SeedPersonWithScheduledRowAsync(null);
+
+        await AssertWaitsFirstAsync(
+            () => client.SendAsync(HrFactsRequest(HttpMethod.Put, $"/api/admin/employees/{person}/hr-facts",
+                new { effectiveFrom = "2026-03-02", onFlexScheme = false }, ifMatch: null, ifNoneMatchStar: true)),
+            HttpStatusCode.OK, "the HR-facts save");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, AC-1.3, P-9, P-14. <c>POST …/hr-facts/{factsId}/void</c> on the open row starting Wednesday 1 April 2026
+    /// (after the clock; <c>If-Match: "1"</c>) waits on the lock, holds only its virtual transaction id, and answers 204 after the release.
+    /// <para><b>Red conditions.</b> On <c>19cf6280</c> the route does not exist: the request answers 404 at once and
+    /// <c>Assert.True(observed)</c> fails ("The request already answered 404"). Once it exists without the lock it completes 204 before
+    /// it is observed waiting and the same assertion fails.</para>
+    /// </summary>
+    [Fact]
+    public async Task HrFactsVoid_WaitsFirst_HoldsNothingElse()
+    {
+        var client = LocalHrClient(_host, HrFactsActorId, "STY01", "STY02");
+        var person = await SeedPersonWithScheduledRowAsync(new DateOnly(2026, 4, 1));
+        var factsId = await ScalarFactsIdAsync(person);
+
+        await AssertWaitsFirstAsync(
+            () => client.SendAsync(HrFactsRequest(HttpMethod.Post, $"/api/admin/employees/{person}/hr-facts/{factsId}/void",
+                null, ifMatch: "1", ifNoneMatchStar: false)),
+            HttpStatusCode.NoContent, "the HR-facts void");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, AC-1.3, P-9, P-14. <c>POST …/hr-facts/{factsId}/replace</c> on the open row starting Wednesday 1 April 2026
+    /// (replaced by off the flex scheme from Wednesday 15 April 2026; <c>If-Match: "1"</c>) waits on the lock, holds only its virtual
+    /// transaction id, and answers 200 after the release.
+    /// <para><b>Red conditions.</b> As the void: 404 at once on <c>19cf6280</c>; 200 before it is observed waiting once the route
+    /// exists without the lock.</para>
+    /// </summary>
+    [Fact]
+    public async Task HrFactsReplace_WaitsFirst_HoldsNothingElse()
+    {
+        var client = LocalHrClient(_host, HrFactsActorId, "STY01", "STY02");
+        var person = await SeedPersonWithScheduledRowAsync(new DateOnly(2026, 4, 1));
+        var factsId = await ScalarFactsIdAsync(person);
+
+        await AssertWaitsFirstAsync(
+            () => client.SendAsync(HrFactsRequest(HttpMethod.Post, $"/api/admin/employees/{person}/hr-facts/{factsId}/replace",
+                new { effectiveFrom = "2026-04-15", onFlexScheme = false }, ifMatch: "1", ifNoneMatchStar: false)),
+            HttpStatusCode.OK, "the HR-facts replace");
+    }
+
+    private async Task<Guid> ScalarFactsIdAsync(string person)
+    {
+        await using var conn = new NpgsqlConnection(Cs);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand("SELECT facts_id FROM employee_hr_facts WHERE employee_id = @e", conn);
+        cmd.Parameters.AddWithValue("e", person);
+        return (Guid)(await cmd.ExecuteScalarAsync())!;
+    }
+
     /// <summary>One whole-day paid day off of STY01 on Thursday 24 December 2026, given to all, by SQL; its id.</summary>
     private async Task<Guid> SeedCustomAsync(DateOnly validFrom, DateOnly? validTo)
     {
@@ -1097,12 +1197,15 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
 /// start with <c>//</c>. That one rule excludes every doc-comment <c>&lt;see cref&gt;</c> hit (they sit on <c>///</c> lines:
 /// <c>EmployeeConsumptionLock.cs</c>, <c>PayrollExportRecordRepository.cs</c>, <c>PeriodCalculationService.cs</c>). The
 /// declaring file <c>PayInputsLock.cs</c> is skipped. A line naming some other <c>PayInputsLock.Acquire*</c> method is an
-/// unclassified site and fails the test. The expected result after S150 W1 is <b>18 exclusive and 3 shared</b>
-/// (S150 P-9, REF:170: the 14 of W0 plus the four customary-day routes; at the pre-W0 head it was 13 and 2:
+/// unclassified site and fails the test. The expected result after S150 W1 is <b>21 exclusive and 3 shared</b>
+/// (S150 P-9, REF:170: the 14 of W0 plus the four customary-day routes and the three HR-facts routes; at the pre-W0 head it was 13 and 2:
 /// <c>git grep -n "PayInputsLock.Acquire" -- src</c>).</para>
 ///
 /// <para><b>Kind F</b> on <c>43228bf7</c>, where the user creation and the shared reversal take are absent (13 and 2).
-/// Red conditions: a site added or removed without its row here, a changed mode, or a total other than 18 and 3.
+/// Red conditions: a site added or removed without its row here, a changed mode, or a total other than 21 and 3.
+/// S150 TASK-15012-T (P-9, REF:170) added the <c>EmployeeHrFactsEndpoints.cs</c> row (Exclusive x3: PUT, void, replace); on <c>93e09b43</c>
+/// without it the table is red with "Without a disposition: [EmployeeHrFactsEndpoints.cs Exclusive x3 (table: 0)]", and on <c>19cf6280</c>,
+/// where the HR-facts routes take no lock, with it the table is red the other way round ("In the table but not found").
 /// S150 TASK-15011-T (P-9, REF:170) added the <c>CustomaryDayEndpoints.cs</c> row. Against <c>f717007d</c>, where the customs routes
 /// take no lock, the same table is red the other way round ("In the table but not found: [CustomaryDayEndpoints.cs Exclusive x4
 /// (found 0)]"; total 14, not 18). On <c>cfa87b44</c> with the old table it was "Without a disposition: [CustomaryDayEndpoints.cs
@@ -1118,7 +1221,7 @@ public sealed class PayInputsLockCallSiteCensusTests
     /// <summary>The dispositions, from the spec (REF:151, the per-writer table of the plan, R3, R23); never from a run.</summary>
     private static readonly Site[] Expected =
     {
-        // Exclusive, 18. // S150 P-9 (REF:170): the four customary-day routes are the four new exclusive sites.
+        // Exclusive, 21. // S150 P-9 (REF:170): the four customary-day routes and the three HR-facts routes are the seven new exclusive sites.
         new("src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs", "Exclusive", 3,
             "user creation (R23): EXCLUDED, no rows to re-derive, the lock keeps coverage stable; user edit and agreement-code route: REDERIVES"),
         new("src/Backend/StatsTid.Backend.Api/Endpoints/AgreementConfigEndpoints.cs", "Exclusive", 1, Rederives + " (publish)"),
@@ -1127,6 +1230,10 @@ public sealed class PayInputsLockCallSiteCensusTests
         // lists the paid months and settled years it reaches (REF:151: it re-derives from W2d, TASK-15051, not before).
         new("src/Backend/StatsTid.Backend.Api/Endpoints/CustomaryDayEndpoints.cs", "Exclusive", 4,
             "EXCLUDED: customs re-derive quota use from W2d (TASK-15051)"),
+        // S150 P-9 (REF:170): the HR-facts writer (PUT, void, replace: one site each) takes the lock first and lists the paid months
+        // a membership change reaches; REF:151: "membership is not allocation", so it re-derives nothing.
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/EmployeeHrFactsEndpoints.cs", "Exclusive", 3,
+            "EXCLUDED: membership is not allocation"),
         new("src/Backend/StatsTid.Backend.Api/Endpoints/EmployeeProfileEndpoints.cs", "Exclusive", 2,
             "profile PUT: REDERIVES; profile close: EXCLUDED, no profile after it"),
         new("src/Backend/StatsTid.Backend.Api/Endpoints/EmploymentDateEndpoints.cs", "Exclusive", 2,
@@ -1184,8 +1291,8 @@ public sealed class PayInputsLockCallSiteCensusTests
             + "]. In the table but not found: [" + string.Join("; ", stale) + "].");
 
         Assert.Multiple(
-            // S150 P-9 (REF:170): 14 + the four customary-day routes.
-            () => Assert.Equal(18, found.Where(f => f.Key.Mode == "Exclusive").Sum(f => f.Value)),
+            // S150 P-9 (REF:170): 14 + the four customary-day routes + the three HR-facts routes.
+            () => Assert.Equal(21, found.Where(f => f.Key.Mode == "Exclusive").Sum(f => f.Value)),
             () => Assert.Equal(3, found.Where(f => f.Key.Mode == "Shared").Sum(f => f.Value)));
 
         // A REDERIVES disposition is evidence-checked: its file names a re-derivation. (The excluded files need none;

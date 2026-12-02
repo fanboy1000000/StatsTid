@@ -1237,8 +1237,8 @@ public sealed class ProfileRecreateRouteTests : DatedConfigDockerFixture, IDispo
     }
 
     /// <summary><b>F (CI).</b> QUAL-268 ruling 1, the chain (adjudication fact 1c). The retired-change person (closed at Monday 16 March 2026,
-    /// the cancelled change dated 1 April at 0.500, March exported) has April 2026 seeded as exported too. On Friday 10 April (April is then the
-    /// current month, the last an open-ended write's worklist hand-off reaches) a re-create
+    /// the cancelled change dated 1 April at 0.500, March exported) has April 2026 seeded as exported too. On Friday 10 April (April is exported, so an open-ended
+    /// write's worklist hand-off reaches it; the hand-off has no calendar bound, R-5a-80) a re-create
     /// dated 16 March, 0.500, no position, no category (the retired row's own values) answers 200: a <c>CREATED</c> write for
     /// <c>[16 Mar, 1 Apr)</c> and an <c>UPDATED</c> reopen of the retired row. March's worklist row holds <c>PROFILE_CHANGE</c> with the
     /// <c>EmployeeProfileCreated</c> event's id, April's holds <c>PROFILE_CHANGE</c> with the <c>EmployeeProfileUpdated</c> event's id, and no
