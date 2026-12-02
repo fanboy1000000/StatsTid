@@ -846,12 +846,16 @@ describe('Kutymefridage editor: void, voided rows and no on-request option (AC-1
     await screen.findByText('Hvert år den 24. december')
     await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
     await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByRole('button', { name: 'Annuller' })))
+    // The question's "Annuller" is described like the confirm button: by the question and the day.
+    expect(within(futureRow()).getByRole('button', { name: 'Annuller' })).toHaveAccessibleDescription(
+      /Gør dagen ugyldig\? Det kan ikke fortrydes.*Hvert år den 24. december/,
+    )
     await u.click(within(futureRow()).getByRole('button', { name: 'Annuller' }))
     await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' })))
   })
 
   // Red: same for "Afslut" (parity), and opening it closes the void question on the row.
-  it('moves focus to Annuller when Afslut opens and back to Afslut when it closes; opening it closes the void question', async () => {
+  it('moves focus to the date input when Afslut opens and back to Afslut when it closes; opening it closes the void question', async () => {
     rows = [future]
     const u = user()
     await openTab(u)
@@ -860,7 +864,7 @@ describe('Kutymefridage editor: void, voided rows and no on-request option (AC-1
     expect(within(futureRow()).getByText(/Gør dagen ugyldig\?/)).toBeInTheDocument()
     await u.click(within(futureRow()).getByRole('button', { name: 'Afslut' }))
     expect(within(futureRow()).queryByText(/Gør dagen ugyldig\?/)).not.toBeInTheDocument()
-    await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByRole('button', { name: 'Annuller' })))
+    await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByLabelText('Ophører fra')))
     await u.click(within(futureRow()).getByRole('button', { name: 'Annuller' }))
     await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByRole('button', { name: 'Afslut' })))
     // The void question did not come back with the closed Afslut form.

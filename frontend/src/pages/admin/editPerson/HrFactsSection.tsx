@@ -49,9 +49,10 @@ const STARTED_NOTE =
 const MISSING = 'Mangler – ikke registreret'
 const READ_FAILED = 'Oplysningerne kunne ikke hentes. Prøv igen.'
 const PICK = 'Vælg en ordning'
+const VALUES_UPDATED = 'Værdierne er opdateret til den valgte dato.'
 const NOTHING_CHOOSABLE = 'Ingen ordning kan vælges'
 const CHOSEN_NOT_CHOOSABLE_HERE =
-  'Den valgte ordning kan ikke vælges for den overenskomst, medarbejderen har på den valgte dato. Vælg en ordning.'
+  'Den valgte ordning kan ikke vælges for den overenskomst, medarbejderen har på den valgte dato. Vælg en anden ordning.'
 const REPLACE_UNCHANGED = 'Ret datoen eller en værdi for at gemme erstatningen.'
 const RETRY = 'Prøv igen'
 const NOT_CHOOSABLE_HERE =
@@ -95,7 +96,9 @@ const flexChoiceOf = (v: boolean | null | undefined): FlexChoice => (v == null ?
  *   keeps its own values (the planned row's, or HR's edits), the date only moves the change.
  * - An edited value stays put.
  * - Never a silent substitution: a regime the new date's agreement does not allow is cleared and HR must
- *   choose one (`regimeNeedsChoice`); the form never picks a regime for HR.
+ *   choose one (`regimeNeedsChoice`); the form never picks a regime for HR. The requirement is carried
+ *   (`a.regimeNeedsChoice`) through every further date change; only an explicit pick in the select or a reset
+ *   (load, reload, leaving replace) ends it, so a cleared regime is never read back as "allowed".
  */
 export function formValuesForDate(a: {
   replacing: boolean
@@ -103,6 +106,7 @@ export function formValuesForDate(a: {
   flex: FlexChoice
   regimeEdited: boolean
   flexEdited: boolean
+  regimeNeedsChoice: boolean
   facts: Pick<HrFacts, 'overtimeRegime' | 'onFlexScheme' | 'allowedOvertimeRegimes'>
 }): { regime: string; flex: FlexChoice; regimeNeedsChoice: boolean } {
   const keepRegime = a.replacing || a.regimeEdited
@@ -112,7 +116,7 @@ export function formValuesForDate(a: {
   return {
     regime: allowed ? regime : '',
     flex: keepFlex ? a.flex : flexChoiceOf(a.facts.onFlexScheme),
-    regimeNeedsChoice: !allowed && keepRegime,
+    regimeNeedsChoice: keepRegime && (!allowed || (a.regimeNeedsChoice && regime === '')),
   }
 }
 
@@ -185,8 +189,14 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   const focusAfterRefusal = useRef(false)
   // Which values HR has edited since the last load, and what the form holds now (read when a date answer lands).
   const edited = useRef({ regime: false, flex: false })
-  const held = useRef<{ regime: string; flex: FlexChoice }>({ regime: '', flex: '' })
-  held.current = { regime, flex }
+  const held = useRef<{ regime: string; flex: FlexChoice; regimeNeedsChoice: boolean }>({
+    regime: '',
+    flex: '',
+    regimeNeedsChoice: false,
+  })
+  held.current = { regime, flex, regimeNeedsChoice }
+  // Whether the last reload left the scheduled row's facts unread (read after a retry to decide on focus).
+  const plannedFailedRef = useRef(false)
 
   const readFacts = useCallback(
     (asOf: string): Promise<ApiResult<ApiResponseWithEtag<HrFacts>>> =>
@@ -239,6 +249,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
       if (facts == null) return 'failed'
       setPlanned(plannedFacts)
       setPlannedFailed(failedPlanned)
+      plannedFailedRef.current = failedPlanned
       setDateTouched(false)
       edited.current = { regime: false, flex: false }
       setRegimeNeedsChoice(false)
@@ -309,6 +320,11 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     setRegime(values.regime)
     setFlex(values.flex)
     setRegimeNeedsChoice(values.regimeNeedsChoice)
+    // Announce what the date change did to the values (the status region is a live region).
+    if (values.regimeNeedsChoice) setMessage({ text: CHOSEN_NOT_CHOOSABLE_HERE, error: true })
+    else if (values.regime !== held.current.regime || values.flex !== held.current.flex) {
+      setMessage({ text: VALUES_UPDATED, error: false })
+    }
   }
 
   type Failure = { status: number; body?: unknown }
@@ -438,6 +454,12 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     setFlex(flexChoiceOf(planned.onFlexScheme))
     setRegimeNeedsChoice(false)
   }
+  // Stays available while any read has failed (the failed read is what it repeats); on success focus moves to the
+  // section heading, where the retry button no longer is.
+  const retryPlanned = async () => {
+    const reloaded = await reload()
+    if (reloaded === 'ok' && !plannedFailedRef.current) document.getElementById('pd-hrf-heading')?.focus()
+  }
   const cancelReplace = () => {
     setReplacing(false)
     setFieldErrors({})
@@ -538,7 +560,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
                 {plannedFailed && (
                   <div data-testid="pd-hrf-scheduled-failed">
                     {READ_FAILED}{' '}
-                    <button type="button" className={styles.cancelBtn} onClick={() => void reload()} disabled={inputsOff} data-testid="pd-hrf-scheduled-retry">
+                    <button type="button" className={styles.cancelBtn} onClick={() => void retryPlanned()} disabled={disabled || locked || saving} data-testid="pd-hrf-scheduled-retry">
                       {RETRY}
                     </button>
                   </div>
@@ -688,7 +710,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
           </div>
 
           {replacing && !replaceChanged && (
-            <div className={styles.helperText} data-testid="pd-hrf-replace-unchanged">
+            <div className={styles.helperText} id="pd-hrf-replace-unchanged" data-testid="pd-hrf-replace-unchanged">
               {REPLACE_UNCHANGED}
             </div>
           )}
@@ -697,7 +719,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
             className={styles.submitBtn}
             onClick={() => void run(replacing ? 'replace' : 'save')}
             disabled={!canSave}
-            aria-describedby={selfLockNoteId}
+            aria-describedby={describedBy(selfLockNoteId, replacing && !replaceChanged && 'pd-hrf-replace-unchanged')}
             data-testid="pd-hrf-save"
           >
             {saving ? 'Gemmer...' : replacing ? 'Gem erstatning' : 'Gem overarbejde og flex'}

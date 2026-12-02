@@ -559,7 +559,7 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
                           id: r.customId, action: open ? 'withdraw' : 'reinstate', date: '', min, refusal: null,
                           session: ++sessions.current, rev: 0,
                         })
-                        setFocusId(`cd-inline-cancel-${r.customId}`)
+                        setFocusId(`cd-date-${r.customId}`)
                       }}
                     >
                       {open ? 'Afslut' : 'Genindfør'}
@@ -579,6 +579,7 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
                       </Button>
                       <Button
                         id={`cd-void-cancel-${r.customId}`}
+                        aria-describedby={`cd-void-ask-${r.customId} cd-day-${r.customId}`}
                         size="sm"
                         variant="secondary"
                         disabled={busy}
