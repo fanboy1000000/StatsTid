@@ -118,14 +118,22 @@ public sealed class QuotaUseWriterCensusTests : QuotaUseWriterTestBase
     /// changes the code to HK and the organisation to STY02, both from 1 June. STY02's local profiles set 36 h for HK and for
     /// PROSA; HK's central version is 35 h. First pass (the code, reach [1 June, 1 July), both changes in hand): A becomes
     /// HK at STY02 = 3.7 / 7.20 = <b>0.5139</b>; B is outside the reach. Second pass (the transfer, from 1 June, open-ended):
-    /// A is already 0.5139 (unchanged, not carried again); B, under PROSA at STY02 = 3.7 / 7.20 = <b>0.5139</b>, moves.
-    /// Asserted: two new events in order, the first <c>AGREEMENT_CODE_CHANGE</c> carrying A's replacement only, the second
-    /// <c>ORGANISATION_TRANSFER</c> carrying B's only, each <c>usedDelta</c> 0.5139 - 0.5000 = <b>0.0139</b>; <c>used</c> ends
-    /// 0.5 + 0.5 + 0.0139 + 0.0139 = <b>1.0278</b>. <b>Red conditions:</b> a second pass that did not run (B stays 0.5000), or
-    /// one that re-carried A (A in both events); L-4 (the organisation not in hand) lands A on 0.5286 and B on 0.5000.
+    /// A derives 0.5139 again, as recorded (no move); B, under PROSA at STY02 = 3.7 / 7.20 = <b>0.5139</b>, moves.
+    /// An open year's event lists EVERY row of a changed (type, year) group with its absolute value
+    /// (<c>QuotaUseDeriver.ApplyOpenYearAsync</c>, remark at QuotaUseDeriver.cs:521-522), so the second event lists A at its
+    /// already-moved 0.5139 as well as B; its <c>usedDelta</c> is the sum of (new - recorded), so A adds nothing.
+    /// Asserted: two new events in order; the first <c>AGREEMENT_CODE_CHANGE</c> lists A only, <c>usedDelta</c>
+    /// 0.5139 - 0.5000 = <b>0.0139</b>; the second <c>ORGANISATION_TRANSFER</c> lists A and B, both 0.5139 (sorted: the row
+    /// order is no contract), <c>usedDelta</c> <b>0.0139</b> (B's move only); the stored rows A and B are each 0.5139 and
+    /// <c>used</c> ends 0.5 + 0.5 + 0.0139 + 0.0139 = <b>1.0278</b>, so each booking moved once. <b>Red conditions:</b> a
+    /// second pass that did not run (one event; B stays 0.5000; <c>used</c> 1.0139); a second pass that moved A again, or
+    /// re-derived A against the committed old record (event 1's <c>usedDelta</c> or <c>used</c> differs); 15004-T/L-4 (the
+    /// organisation not in hand): pass 1 derives A as HK at STY01 = 3.7 / 7.00 = 0.5286 (event 0 lists 0.5286, delta 0.0286),
+    /// and pass 2 finds A (HK, 0.5286) and B (PROSA at STY01, 37 h, 0.5000) unchanged and writes no event, so the
+    /// event count (1, not 2) is the first assertion to fail.
     /// </summary>
     [Fact]
-    public async Task UserEdit_OrganisationAndAgreementCode_ScheduledChange_SecondEventCarriesOnlyWhatTheFirstDidNotMove()
+    public async Task UserEdit_OrganisationAndAgreementCode_ScheduledChange_SecondPassMovesOnlyWhatTheFirstDidNotMove()
     {
         var emp = await SeedBookedAsync();
         var jul8 = new DateOnly(2026, 7, 8);
@@ -149,16 +157,22 @@ public sealed class QuotaUseWriterCensusTests : QuotaUseWriterTestBase
         await AssertStatusAsync(rsp, HttpStatusCode.OK, "the user edit carrying both, with a scheduled change");
         var events = (await RevaluedAsync(emp, Vac, Year)).Skip(before).ToList();
         var usedAfter = await UsedAsync(emp, Vac);
+        var rowsAfter = await AbsencesAsync(emp);
         Assert.Equal(2, events.Count);
         static List<(Guid Id, decimal Use)> Replacements(OutboxRow e) => e.Payload.GetProperty("replacements").EnumerateArray()
-            .Select(r => (r.GetProperty("absenceEventId").GetGuid(), r.GetProperty("newFeriedage").GetDecimal())).ToList();
+            .Select(r => (r.GetProperty("absenceEventId").GetGuid(), r.GetProperty("newFeriedage").GetDecimal()))
+            .OrderBy(r => r.Item1).ToList();
         Assert.Multiple(
             () => Assert.Equal("AGREEMENT_CODE_CHANGE", events[0].Payload.GetProperty("triggerKind").GetString()),
             () => Assert.Equal(new[] { (idA, 0.5139m) }, Replacements(events[0]).ToArray()),
             () => Assert.Equal(0.0139m, events[0].Payload.GetProperty("usedDelta").GetDecimal()),
             () => Assert.Equal("ORGANISATION_TRANSFER", events[1].Payload.GetProperty("triggerKind").GetString()),
-            () => Assert.Equal(new[] { (idB, 0.5139m) }, Replacements(events[1]).ToArray()),
+            // The whole group, order-insensitive: A unchanged at the value event 0 set, B moved.
+            () => Assert.Equal(new[] { (idA, 0.5139m), (idB, 0.5139m) }.OrderBy(r => r.Item1).ToArray(), Replacements(events[1]).ToArray()),
+            // 0.0139 is B's move alone: had A been moved a second time the delta would be larger.
             () => Assert.Equal(0.0139m, events[1].Payload.GetProperty("usedDelta").GetDecimal()),
+            () => Assert.Equal(0.5139m, rowsAfter.Single(r => r.EventId == idA).Feriedage),
+            () => Assert.Equal(0.5139m, rowsAfter.Single(r => r.EventId == idB).Feriedage),
             () => Assert.Equal(1.0278m, usedAfter));
     }
 
