@@ -1520,3 +1520,62 @@ Two NOTEs remain:
   - every job green;
   - **PIN-1 byte-identical**;
   - the trx files read by name, with the executed Docker facts counted. W0's new Docker facts must have run, not been skipped by a filter (plan § CI item 4).
+
+**CI-W0 watch.** The background `gh run watch` was stopped by the host for low memory. It was not restarted (standing practice); the run is checked by hand.
+- At about one hour, every job but `build-and-test` was green: Smoke, E2E, frontend build, docs consistency, gitleaks and lizard.
+- `build-and-test`, which carries the Docker regression facts, was still running.
+
+**CI-M0 cannot be one run with every mutation applied** (Orchestrator, 2026-12-02, while CI-W0 runs).
+
+*In plain words:* a mutation run proves that a test can fail by breaking the code on purpose and watching the test turn red. When several breaks share one run, one break can hide another's red, or two breaks can together redden a test that neither reddens alone. Either way the run would record the wrong thing.
+
+Two such interactions are known among the 21 Docker mutations (the 24 stored patches, less `15004-T/L-1`, `15004-T/L-3` and `15006/L-4`, which were proven by local runs):
+- **Masking: M-10 hides M-11.**
+  - M-11's only unique red is `BareReversal_AfterGiveBacks_NegativePendingIsReleasedToZero`. In that fixture the clear in a settled year sets pending to −1.0, and the reversal must release it to 0.
+  - M-10 (`GREATEST(pending_used_delta, …)`) stops pending from ever falling, so it stays 0 at the clear.
+  - M-11 then leaves it at 0, and the fact goes green with both applied.
+- **Emergent red: `15003-T/L-6` with `15006/L-1`** reddens the care-day kind-R fact `FullDay_CareDayPartDay_OnAnOk24DateOfAnOk26Employee_Refused422_RequiredHours74`.
+
+**The plan provides for this.** P-7 item 6 (`PLAN-s150.md:350-354`): "a mutation with no unique red moves to a separate run rather than being recorded as proved".
+- The repository is public and CI has no concurrency group, so separate evidence PRs run side by side.
+- Splitting costs runner minutes, not wall time.
+
+**The proposed partition** (three concurrent runs at `64578f4d`):
+- **Run A:** M-11, M-12, M-13, M-36, M-40, M-47, `15004-T/L-4`, `15003-T/L-3`, `15003-T/L-4`, `15003-T/L-6`, `15006/L-3`.
+- **Run B:** `15003-T/M-6`, M-9, M-10, M-37, M-45, `15003-T/L-5`.
+- **Run C:** M-8, `15004-T/L-2`, `15006/L-1`, `15006/L-2`.
+
+**Why these groups:**
+- M-10 is away from M-11.
+- `15006/L-2`'s only red (`BackdatedPublish_SkippedReported_ReversalRederives`) is also red under M-10, M-11, M-13, M-36 and M-40, so it shares a run with none of them.
+- `15003-T/L-4` and `/L-5` share their only distinct red, the open-year carryover fact, so they are split.
+- M-8 is away from `15003-T/L-4`, since both touch the open-year cap.
+- `15006/L-1` is away from `15003-T/L-6`.
+
+A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1.md`) is checking the partition adversarially before anything is pushed: each run's red set, each mutation's surviving unique red, and the pre-S150 Docker suites the mutations could redden.
+- No Codex lens: this is an Orchestrator check, not a review gate, and the host is short of memory.
+
+**The partition check: NEEDS CHANGES, with no BLOCKER and five WARNINGs, all accepted** (`.claude/reviews/S150-CI-M0-partition-reviewer-c1.md`, Fable 5.2, saved verbatim).
+- **It confirmed** both known interactions, and that every mutation keeps a unique red in its run.
+- **The Orchestrator checked WARNINGs 1 and 2 in the code:**
+  - `AssertExportedMonths` asserts the trigger's `eventId` against the publish's own event (`ConfigPublishHandOffTests.cs:507`);
+  - the profile fact asserts the rewritten 1.0 (`ProfileBackdatingEndpointTests.cs:677`).
+- **W1:** M-36 also reddens `ProfileBackdatingEndpointTests.PUT_TodayDatedEdit_WhoseRevaluationSkipsASettledGroup_RaisesASettledYearRow`. Added to its list.
+- **W2:** `15006/L-2` also reddens two S148 facts, `ConfigPublishHandOffTests.Ok24PublishMonday5January2026_ListsJanuaryToApril_NotMay` and `…PublishBeforeExportedMonth_LinesUnchanged_RowWithEventAndAudit`. Added. TASK-15006's report said "only one".
+- **W3:** in run B, M-9 masks M-10 on `SettledYearSkemaSaveTests.AfterTheClear_ALaterBookingFits`. Recorded as expected green. M-10 keeps two unique reds.
+- **W4:** in run B, M-6 made M-9's in-lock line and `15003-T/L-5`'s settled hunk unreachable. **M-6 moved to run C.**
+- **W5:** an older report's M-37 prediction does not hold for the stored patch, which sums VACATION rows only. M-37's list is the first-save fact only.
+
+**The final partition, cut from `64578f4d` with one commit per mutation:**
+- **A, `ci/s150-m0a` at `87ea29ab`:** M-11, M-12, M-13, M-36, M-40, M-47, `15004-T/L-4`, `15003-T/L-3`, `15003-T/L-4`, `15003-T/L-6`, `15006/L-3`. 31 expected reds.
+- **B, `ci/s150-m0b` at `a8ad4a58`:** M-9, M-10, M-37, M-45, `15003-T/L-5`. 17 expected reds.
+- **C, `ci/s150-m0c` at `83ede9fa`:** `15003-T/M-6`, M-8, `15004-T/L-2`, `15006/L-1`, `15006/L-2`. 9 facts and one theory case.
+
+**Checks before the push:**
+- Each branch's changed lines were read: every mutation landed as stored, and nothing else changed.
+- Each branch was compiled locally, Backend.Api (with Infrastructure) and, for A, Payroll: 0 errors. Payroll's one warning is the known CS0618.
+- That closes the review's NOTE that eight 15003-T patches had never been compiled.
+
+**The frozen lists**, with each mutation's unique red and the expected greens, are in `.claude/plans/s150/ci-m0/EXPECTED-runs.md`.
+- **The plan's "Final + 1" row** records the split and corrects `PLAN-s150.md:652` ("so M-13 reaches it" is false for the register example).
+- **The three branches are pushed only once CI-W0 is green.** The plan cuts CI-M0 from CI-W0's green sha.
