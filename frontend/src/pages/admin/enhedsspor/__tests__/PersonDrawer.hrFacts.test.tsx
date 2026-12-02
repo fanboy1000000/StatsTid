@@ -808,6 +808,21 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     renderEdit()
     await waitForSection()
   }
+  // Today's read down while the planned read had failed earlier: the planned retry is then a full reload.
+  const todayDownBesidePlannedFailure = async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    // A date on or after the planned start, so Save is enabled.
+    setDate('2026-12-05')
+    await optionsLoaded()
+    failAsOf = TODAY
+    putResult = res(412, { error: 'Concurrency precondition failed' })
+    fireEvent.click(screen.getByTestId('pd-hrf-save'))
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    putResult = null
+    expect(screen.getByTestId('pd-hrf-regime')).toBeDisabled()
+  }
+
   const openReplace = async (base: Record<string, unknown> = SCHEDULED) => {
     facts = base
     renderEdit()
@@ -1148,12 +1163,8 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
   })
 
   // Mutation 15014/L-19: the retry button is disabled together with the form (inputsOff).
-  it('(s12b) F: a retry whose today read fails leaves "Prøv igen" enabled; the next retry succeeds and focuses the heading', async () => {
-    failAsOf = '2026-12-01'
-    await renderScheduled()
-    failAsOf = TODAY
-    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
-    await waitFor(() => expect(screen.getByText('Oplysningerne kunne ikke hentes. Prøv igen.', { selector: '[data-testid="pd-hrf-status"]' })).toBeInTheDocument())
+  it('(s12b) F: with today\'s read down beside a failed planned read, the planned retry stays enabled; the next one succeeds and focuses the heading', async () => {
+    await todayDownBesidePlannedFailure()
     expect(screen.getByTestId('pd-hrf-scheduled-retry')).toBeEnabled()
     failAsOf = null
     fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
@@ -1438,18 +1449,18 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     await renderScheduled()
     failAsOf = null
     let release!: () => void
-    gates[TODAY] = new Promise<void>((r) => (release = r))
-    const todayGets = () => hrCalls('GET').filter((c) => asOfOf(c) === TODAY).length
-    const before = todayGets()
+    gates['2026-12-01'] = new Promise<void>((r) => (release = r))
+    const plannedGets = () => hrCalls('GET').filter((c) => asOfOf(c) === '2026-12-01').length
+    const before = plannedGets()
     fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
     expect(screen.getByTestId('pd-hrf-scheduled-retry')).toHaveAttribute('aria-disabled', 'true')
     // R-5a-108: the status retry does not appear (greyed out, with no failure text) while the planned retry runs.
     expect(screen.queryByTestId('pd-hrf-retry')).toBeNull()
     fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
-    expect(todayGets() - before).toBe(1)
+    expect(plannedGets() - before).toBe(1)
     release()
     await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
-    expect(todayGets() - before).toBe(1)
+    expect(plannedGets() - before).toBe(1)
   })
 
   // TASK-15015 (S150) Step 5a cycle 3 (R-5a-108). Mutations 15015/L-15 .. L-21 are named at each fact.
@@ -1482,11 +1493,7 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
 
   // Mutation 15015/L-17: the planned retry does not take the shown read-failed text out of the live region.
   it('(r15) F: a repeated failure of today\'s read through the planned retry is announced', async () => {
-    failAsOf = '2026-12-01'
-    await renderScheduled()
-    failAsOf = TODAY
-    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
-    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    await todayDownBesidePlannedFailure()
     let release!: () => void
     gates[TODAY] = new Promise<void>((r) => (release = r))
     fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
@@ -1565,11 +1572,7 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
 
   // Mutation 15015/L-24: the status retry is not kept mounted while a planned retry has hidden the failure text.
   it('(r20) F: in the double-failure state the status retry stays mounted (busy) while the planned retry runs', async () => {
-    failAsOf = '2026-12-01'
-    await renderScheduled()
-    failAsOf = TODAY
-    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
-    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    await todayDownBesidePlannedFailure()
     const status = screen.getByTestId('pd-hrf-retry')
     let release!: () => void
     gates[TODAY] = new Promise<void>((r) => (release = r))
@@ -1584,69 +1587,200 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
   })
 
   // Mutation 15015/L-25: a planned retry does not take a date-read failure text out of the live region.
-  it('(r21) F: a failure through the planned retry is announced when only the date read had failed; the date and entries stay', async () => {
+  it('(r21) F: a planned retry while only the date read had failed recovers the planned row and leaves that failure, the date and the entries as they are', async () => {
     failAsOf = '2026-12-01'
     await renderScheduled()
     pickRegime('EXEMPT')
     failAsOf = '2027-02-01'
     setDate('2027-02-01')
     await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
-    failAsOf = TODAY
+    const todayBefore = hrCalls('GET').filter((c) => asOfOf(c) === TODAY).length
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
+    expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT)
+    expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
+    expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2027-02-01')
+    expect(regimeSelect().value).toBe('EXEMPT')
+    expect(hrCalls('GET').filter((c) => asOfOf(c) === TODAY).length).toBe(todayBefore)
+  })
+
+  // TASK-15090 (S150): the planned retry re-reads only the planned row while today's read stands. Mutations 15090/L-1 ..
+  // are named at each fact.
+  const FORM_RESET_TEXT = 'Formularen er nulstillet til dagens oplysninger.'
+  const todayGets = () => hrCalls('GET').filter((c) => asOfOf(c) === TODAY).length
+
+  // Mutation 15090/L-1: the planned retry runs the full reload (resets the form) while today's read stands.
+  it('(r22) F: the planned retry keeps the regime, flex and date HR chose, shows the planned values, reads today again not at all and says nothing of a reset', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    pickRegime('EXEMPT')
+    fireEvent.click(flexNo())
+    setDate('2027-02-01')
+    await optionsLoaded()
+    failAsOf = null
+    const before = todayGets()
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
+    expect(regimeSelect().value).toBe('EXEMPT')
+    expect(flexNo().checked).toBe(true)
+    expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2027-02-01')
+    expect(screen.getByTestId('pd-hrf-scheduled-values')).toHaveTextContent('Omfattet af flexordningen: Nej')
+    expect(screen.getByTestId('pd-hrf-scheduled-values')).toHaveTextContent('Undtaget fra reglerne om overarbejde')
+    expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
+    expect(todayGets()).toBe(before)
+  })
+
+  // Mutation 15090/L-2: the planned-only read's answer is applied without comparing the open row (id and version).
+  it('(r23) F: a planned read naming another version than today\'s read falls back to the full reload; no entries, no message', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    failAsOf = null
+    seqForDate['2026-12-01'] = [{ ...PLANNED, liveVersion: 9 }]
+    const before = todayGets()
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
+    expect(todayGets()).toBe(before + 1)
+    expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
+  })
+
+  // Mutation 15090/L-3: the planned-only retry reads the planned row with a captured form generation (a date change
+  // during the read drops the answer), or its answer is applied after a reload that replaced the screen.
+  it('(r24) F: an edit made while the planned retry\'s read runs survives it, and no reset is announced', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    failAsOf = null
+    let release!: () => void
+    gates['2026-12-01'] = new Promise<void>((r) => (release = r))
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    pickRegime('EXEMPT')
+    fireEvent.click(flexNo())
+    release()
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
+    expect(regimeSelect().value).toBe('EXEMPT')
+    expect(flexNo().checked).toBe(true)
+    expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
+  })
+
+  // The remaining full reload through the planned retry: the planned read names a row or version other than today's
+  // read did, so today's facts on screen are out of date. It resets the form and says so when HR holds entries - judged
+  // after the read, so an edit made during the read counts.
+  // Mutation 15090/L-4: the reset is judged on the edit state at the press, not after the read.
+  it('(r25) F: the full reload after a changed planned read says the form was reset when HR edited during the read', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    failAsOf = null
+    seqForDate['2026-12-01'] = [{ ...PLANNED, liveVersion: 9 }]
+    // The planned read answers at once (another version); the reload's own read of today is held, and HR edits then.
     let release!: () => void
     gates[TODAY] = new Promise<void>((r) => (release = r))
     fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
-    expect(statusEl()).not.toHaveTextContent(READ_FAILED_TEXT)
+    await waitFor(() => expect(todayGets()).toBeGreaterThan(1))
+    pickRegime('EXEMPT')
     release()
-    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
-    expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2027-02-01')
-    expect(regimeSelect().value).toBe('EXEMPT')
-  })
-
-  // TASK-15015 (S150) Step 5a cycle 5 (R-5a-111). Mutations 15015/L-26 .. L-30 are named at each fact.
-  const FORM_RESET_TEXT = 'Formularen er nulstillet til dagens oplysninger.'
-  const plannedRetryAfterEdit = async (edit: () => void) => {
-    failAsOf = '2026-12-01'
-    await renderScheduled()
-    edit()
-    failAsOf = null
-    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
     await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
-  }
-
-  // Mutation 15015/L-26: the planned retry shows no message after resetting entries.
-  it('(r22) F: the planned retry that resets entries HR had made says the form was reset', async () => {
-    await plannedRetryAfterEdit(() => pickRegime('EXEMPT'))
     expect(regimeSelect().value).toBe('OVERTIME')
     expect(statusEl()).toHaveTextContent(FORM_RESET_TEXT)
   })
 
-  // Mutation 15015/L-27: the message is shown after every successful planned retry.
-  it('(r23) F: a planned retry after no entries shows no reset message', async () => {
-    await plannedRetryAfterEdit(() => undefined)
+  // Mutation 15090/L-5: the reset message is shown after every full reload of the planned retry, edits or not.
+  it('(r26) F: the same full reload with no entries shows no reset message', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    failAsOf = null
+    seqForDate['2026-12-01'] = [{ ...PLANNED, liveVersion: 9 }]
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
     expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
   })
 
-  // Mutation 15015/L-28: picking a regime leaves the reset message.
-  it('(r24) F: the reset message ends at the next regime pick', async () => {
-    await plannedRetryAfterEdit(() => pickRegime('EXEMPT'))
-    expect(statusEl()).toHaveTextContent(FORM_RESET_TEXT)
+  // Mutation 15090/L-6: picking a regime leaves the reset message.
+  it('(r27) F: the reset message ends at the next regime pick', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    pickRegime('EXEMPT')
+    failAsOf = null
+    seqForDate['2026-12-01'] = [{ ...PLANNED, liveVersion: 9 }]
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(statusEl()).toHaveTextContent(FORM_RESET_TEXT))
     pickRegime('EXEMPT')
     expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
   })
 
-  // Mutation 15015/L-29: changing flex leaves the reset message.
-  it('(r25) F: the reset message ends at the next flex change; a changed date alone also counts as entries', async () => {
+  // Mutation 15090/L-7: changing flex leaves the reset message; L-8: a changed date alone is not counted as entries.
+  it('(r28) F: the reset message ends at the next flex change; a changed date alone also counts as entries', async () => {
     failAsOf = '2026-12-01'
     await renderScheduled()
     setDate('2027-02-01')
     await optionsLoaded()
     failAsOf = null
+    seqForDate['2026-12-01'] = [{ ...PLANNED, liveVersion: 9 }]
     fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
-    await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
-    expect(screen.getByTestId('pd-hrf-date')).toHaveValue(TODAY)
-    expect(statusEl()).toHaveTextContent(FORM_RESET_TEXT)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-date')).toHaveValue(TODAY))
+    await waitFor(() => expect(statusEl()).toHaveTextContent(FORM_RESET_TEXT))
     fireEvent.click(flexNo())
     expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
+  })
+
+  // Mutation 15090/L-9: starting a retry does not clear the previous retry's message.
+  it('(r29) F: a reset message left by an earlier retry is cleared when the next retry starts, and never sits beside a later 403', async () => {
+    factsForDate['2026-12-01'] = { ...PLANNED, liveVersion: 9 }
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    pickRegime('EXEMPT')
+    failAsOf = null
+    // The planned row keeps naming another version: the full reload resets the form and the panel stays failed.
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(statusEl()).toHaveTextContent(FORM_RESET_TEXT))
+    expect(screen.getByTestId('pd-hrf-scheduled-failed')).toBeInTheDocument()
+    readOverride = res(403, { error: 'Forbidden' })
+    let release!: () => void
+    gates['2026-12-01'] = new Promise<void>((r) => (release = r))
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
+    release()
+    await waitFor(() => expect(statusEl()).toHaveTextContent(noAccessText))
+    expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
+  })
+
+  // Mutation 15090/L-12: the planned-only answer is dropped by a date change (it is tied to the form generation).
+  it('(r32) F: a date change while the planned retry\'s read runs does not drop its answer', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    failAsOf = null
+    let release!: () => void
+    gates['2026-12-01'] = new Promise<void>((r) => (release = r))
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    setDate('2027-02-01')
+    release()
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
+    expect(screen.queryByTestId('pd-hrf-scheduled-failed')).toBeNull()
+    expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2027-02-01')
+  })
+
+  // Mutation 15090/L-10: the full reload through the planned retry also runs while today's read stands and the
+  // planned read merely failed again (not only on a changed row or version).
+  it('(r30) F: a planned retry whose read fails again keeps the entries and the panel failed; no full reload', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    pickRegime('EXEMPT')
+    const before = todayGets()
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-scheduled-retry')).not.toHaveAttribute('aria-disabled'))
+    expect(screen.getByTestId('pd-hrf-scheduled-failed')).toBeInTheDocument()
+    expect(regimeSelect().value).toBe('EXEMPT')
+    expect(todayGets()).toBe(before)
+    expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
+  })
+
+  // Mutation 15090/L-11: with today's read down the planned retry runs no full reload (it re-reads the planned row only).
+  it('(r31) F: with today\'s read down the planned retry is the full reload: it reads today again and recovers the form', async () => {
+    await todayDownBesidePlannedFailure()
+    failAsOf = null
+    const before = todayGets()
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(regimeSelect()).toBeEnabled())
+    expect(todayGets()).toBe(before + 1)
+    expect(regimeSelect().value).toBe('OVERTIME')
   })
 
   // Mutation 15014/L-25: the status retry is disabled with the form (inputsOff).
