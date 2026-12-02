@@ -758,7 +758,9 @@ describe('PersonDrawer — TASK-14836 FU-1 (C1-R1): the section validates and fo
     await waitFor(() => expect(putsOf).toEqual(['A', 'B']))
     expect(screen.getByTestId('pd-hrf-save').textContent).toBe('Gemmer...')
     releaseAPut()
-    await new Promise((r) => setTimeout(r, 30))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30))
+    })
     expect(screen.getByTestId('pd-hrf-save')).toBeDisabled()
     expect(screen.getByTestId('pd-hrf-save').textContent).toBe('Gemmer...')
     releaseBPut()
@@ -786,10 +788,135 @@ describe('PersonDrawer — TASK-14836 FU-1 (C1-R1): the section validates and fo
     await waitFor(() => expect(screen.getByTestId('pd-hrf-save')).toBeEnabled())
     expect(screen.getByTestId('pd-hrf-current')).toBeInTheDocument()
     rerender(<HrFactsSection employeeId="B" today={TODAY} />)
-    await new Promise((r) => setTimeout(r, 30))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30))
+    })
     expect(screen.queryByTestId('pd-hrf-current')).toBeNull()
     expect(screen.queryByText(/Overarbejde: ret til overarbejdsbetaling/)).toBeNull()
-    release()
+    await act(async () => {
+      release()
+      await new Promise((r) => setTimeout(r, 30))
+    })
+  })
+
+  // Mutation 15090/L-36: a retry of the previous person, when it answers, releases the retry guard unconditionally.
+  // Mutation 15090/L-37: a change of person does not release the previous person's retry.
+  it('(r49) F: A\'s pending retry survives the switch to B without holding or releasing B\'s retry', async () => {
+    const getsOf: Record<string, number> = { A: 0, B: 0 }
+    let releaseA!: () => void
+    let releaseB!: () => void
+    const aGate = new Promise<void>((r) => (releaseA = r))
+    const bGate = new Promise<void>((r) => (releaseB = r))
+    mockFetch.mockImplementation(async (url: string) => {
+      const who = /employees\/([^/]+)\/hr-facts/.exec(url)![1]
+      getsOf[who]++
+      if (getsOf[who] === 1) return res(500, { error: 'boom' })
+      if (who === 'A') await aGate
+      else await bGate
+      return res(200, { ...JONAS, employeeId: who }, '"1"')
+    })
+    const { rerender } = render(<HrFactsSection employeeId="A" today={TODAY} />)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-retry')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('pd-hrf-retry'))
+    expect(screen.getByTestId('pd-hrf-retry')).toHaveAttribute('aria-disabled', 'true')
+    rerender(<HrFactsSection employeeId="B" today={TODAY} />)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-status')).toHaveTextContent('Oplysningerne kunne ikke hentes. Prøv igen.'))
+    expect(screen.getByTestId('pd-hrf-retry')).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(screen.getByTestId('pd-hrf-retry'))
+    expect(screen.getByTestId('pd-hrf-retry')).toHaveAttribute('aria-disabled', 'true')
+    await act(async () => {
+      releaseA()
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    // A's late answer neither releases B's running retry nor changes B's screen.
+    expect(screen.getByTestId('pd-hrf-retry')).toHaveAttribute('aria-disabled', 'true')
+    await act(async () => {
+      releaseB()
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    expect(screen.getByTestId('pd-hrf-save')).toBeEnabled()
+    expect(screen.queryByTestId('pd-hrf-retry')).toBeNull()
+  })
+
+  // Mutation 15090/L-38: the reset block runs on every change of today, not only on a change of person.
+  it('(r50) F: a change of today for the same person keeps the form mounted; a failed re-read then a retry that succeeds says the form was reset', async () => {
+    let gets = 0
+    mockFetch.mockImplementation(async (url: string) => {
+      const who = /employees\/([^/]+)\/hr-facts/.exec(url)![1]
+      gets++
+      if (gets === 2) return res(500, { error: 'boom' })
+      return res(200, { ...JONAS, employeeId: who }, '"1"')
+    })
+    const { rerender } = render(<HrFactsSection employeeId="A" today={TODAY} />)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-save')).toBeEnabled())
+    fireEvent.change(screen.getByTestId('pd-hrf-regime'), { target: { value: 'EXEMPT' } })
+    rerender(<HrFactsSection employeeId="A" today="2026-11-11" />)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-status')).toHaveTextContent('Oplysningerne kunne ikke hentes. Prøv igen.'))
+    expect(screen.getByTestId('pd-hrf-current')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('pd-hrf-retry'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-regime')).toBeEnabled())
+    expect(screen.getByTestId('pd-hrf-status')).toHaveTextContent('Formularen er nulstillet til dagens oplysninger.')
+  })
+
+  // Mutation 15090/L-39: a change of person keeps A's `current` and B's read does not replace it.
+  it('(r51) F: after B\'s read succeeds the form shows B\'s own values and a Save sends B\'s version, never A\'s', async () => {
+    const puts: { url: string; ifMatch: string | undefined }[] = []
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      const who = /employees\/([^/]+)\/hr-facts/.exec(url)![1]
+      if ((init?.method ?? 'GET') === 'PUT') {
+        puts.push({ url, ifMatch: (init?.headers as Record<string, string>)['If-Match'] })
+        return res(200, { employeeId: who, version: 8 }, '"8"')
+      }
+      if (who === 'B') return res(200, { ...JONAS, employeeId: 'B', overtimeRegime: 'EXEMPT', onFlexScheme: false, liveVersion: 7 }, '"7"')
+      return res(200, { ...JONAS, employeeId: 'A' }, '"1"')
+    })
+    const { rerender } = render(<HrFactsSection employeeId="A" today={TODAY} />)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-save')).toBeEnabled())
+    rerender(<HrFactsSection employeeId="B" today={TODAY} />)
+    await waitFor(() => expect((screen.getByTestId('pd-hrf-regime') as HTMLSelectElement).value).toBe('EXEMPT'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-save')).toBeEnabled())
+    expect((screen.getByTestId('pd-hrf-flex-no') as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(screen.getByTestId('pd-hrf-save'))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0].url).toContain('/employees/B/hr-facts')
+    expect(puts[0].ifMatch).toBe('"7"')
+  })
+
+  // Mutation 15090/L-40: the previous person's edit flags are not reset on a change of person.
+  it('(r52) F: edits made for A do not make B\'s recovered first load say the form was reset', async () => {
+    let bGets = 0
+    mockFetch.mockImplementation(async (url: string) => {
+      const who = /employees\/([^/]+)\/hr-facts/.exec(url)![1]
+      if (who === 'B' && ++bGets === 1) return res(500, { error: 'boom' })
+      return res(200, { ...JONAS, employeeId: who }, '"1"')
+    })
+    const { rerender } = render(<HrFactsSection employeeId="A" today={TODAY} />)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-save')).toBeEnabled())
+    fireEvent.change(screen.getByTestId('pd-hrf-regime'), { target: { value: 'EXEMPT' } })
+    rerender(<HrFactsSection employeeId="B" today={TODAY} />)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-retry')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('pd-hrf-retry'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-regime')).toBeEnabled())
+    expect(screen.getByTestId('pd-hrf-status')).not.toHaveTextContent('Formularen er nulstillet')
+  })
+
+  // Mutation 15090/L-44: neither a successful reload nor a change of person clears the no-access ref (L-42 and L-43 together).
+  it('(r53) F: after person A\'s 403, person B\'s date reads set their status lines again', async () => {
+    mockFetch.mockImplementation(async (url: string) => {
+      const who = /employees\/([^/]+)\/hr-facts/.exec(url)![1]
+      if (who === 'A') return res(403, { error: 'Forbidden' })
+      const asOf = new URL(url, 'http://x').searchParams.get('asOf')
+      if (asOf === '2026-06-01')
+        return res(200, { ...JONAS, employeeId: 'B', agreementCode: 'AC', allowedOvertimeRegimes: ['CONTRACTUAL', 'DISCRETIONARY', 'NONE'], overtimeRegime: null }, '"1"')
+      return res(200, { ...JONAS, employeeId: 'B' }, '"1"')
+    })
+    const { rerender } = render(<HrFactsSection employeeId="A" today={TODAY} />)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-status')).toHaveTextContent('Du har ikke adgang til at se disse oplysninger.'))
+    rerender(<HrFactsSection employeeId="B" today={TODAY} />)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-regime')).toBeEnabled())
+    fireEvent.change(screen.getByTestId('pd-hrf-regime'), { target: { value: 'EXEMPT' } })
+    fireEvent.change(screen.getByTestId('pd-hrf-date'), { target: { value: '2026-06-01' } })
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-status')).toHaveTextContent('Vælg en ordning for den valgte dato.'))
   })
 
   it('(h) F: with no resolved today the inputs are rendered disabled', async () => {

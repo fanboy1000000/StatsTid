@@ -211,6 +211,14 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   // The saved text of a write that answered OK whose re-read has not yet succeeded: those entries are stored, so the
   // next successful reload shows this text and does not call them a reset.
   const storedText = useRef<string | null>(null)
+  // The section is no-access (a 403 from any read): set in the same step as the state, cleared by a successful full
+  // reload or a change of person. Read by the date read, whose answer may land after the 403 but before a render.
+  const noAccessRef = useRef(false)
+  // The person the section last loaded: a change of today for the same person keeps the form mounted.
+  const loadedFor = useRef<string | null>(null)
+  // One number per retry generation; a change of person bumps it. A retry started for the previous person releases
+  // nothing when it answers, so it cannot clobber a retry of the next person.
+  const retryRun = useRef(0)
   // Bumped only by a reload and an employee change: the planned-only retry's answer is dropped when either happened
   // (a date change does not drop it: that read concerns the scheduled row, not the form's date).
   const loadGeneration = useRef(0)
@@ -248,6 +256,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
         if (issuedFor !== generation.current) return 'stale'
         if (!result.ok) {
           setAsOf((x) => ({ ...x, status: 'failed' }))
+          noAccessRef.current = result.status === 403
           setLoadState(result.status === 403 ? 'noAccess' : 'failed')
           return result.status === 403 ? 'forbidden' : 'failed'
         }
@@ -260,6 +269,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
         if (!p.ok && p.status === 403) {
           // The access check does not depend on the date: the planned row's 403 is the section-wide no-access state.
           setMessage(null)
+          noAccessRef.current = true
           setLoadState('noAccess')
           return 'forbidden'
         }
@@ -295,6 +305,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
       setRegime(facts.overtimeRegime ?? '')
       setFlex(flexChoiceOf(facts.onFlexScheme))
       setDate(today)
+      noAccessRef.current = false
       setLoadState('ready')
       if (announce === 'changed') setMessage({ text: CHANGED, error: true })
       else if (announce === 'reset' && stored != null) setMessage({ text: stored, error: false })
@@ -312,25 +323,34 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     setMessage(null)
     setFieldErrors({})
     storedText.current = null
-    // Nothing of the previous person's facts stays on screen while this person's read loads, fails or is refused.
-    setCurrent(null)
-    setEtag(null)
-    setPlanned(null)
-    setPlannedFailed(false)
-    plannedFailedRef.current = false
-    setRegime('')
-    setFlex('')
-    setDate(today ?? '')
-    setRegimeNeedsChoice(false)
-    setDateTouched(false)
-    edited.current = { regime: false, flex: false }
+    noAccessRef.current = false
+    if (loadedFor.current !== employeeId) {
+      loadedFor.current = employeeId
+      // Nothing of the previous person's facts stays on screen while this person's read loads, fails or is refused,
+      // and the previous person's pending retry no longer holds the retry guard.
+      setCurrent(null)
+      setEtag(null)
+      setPlanned(null)
+      setPlannedFailed(false)
+      plannedFailedRef.current = false
+      setRegime('')
+      setFlex('')
+      setDate(today ?? '')
+      setRegimeNeedsChoice(false)
+      setDateTouched(false)
+      edited.current = { regime: false, flex: false }
+      retryRun.current++
+      retryRef.current = false
+      setRetrying(null)
+      setTextHidden(false)
+    }
     void reload()
     return () => {
       generation.current++
       loadGeneration.current++
       saveRun.current++
     }
-  }, [reload])
+  }, [reload, employeeId, today])
 
   // A refused save moves focus to the first invalid field, so a screen reader announces it.
   useEffect(() => {
@@ -354,6 +374,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
       // The server's access check does not depend on the date: a 403 here is the section-wide no-access state.
       if (result.status === 403) {
         setMessage(null)
+        noAccessRef.current = true
         setLoadState('noAccess')
       }
       return result.status === 403 ? 'forbidden' : 'failed'
@@ -376,7 +397,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     // choosable the select is disabled with its own text, so that case's text is the line.
     // Once the section is no-access (a 403 from another read landed first) no read result sets a status line;
     // only a successful full reload leaves that state.
-    if (live.current.loadState === 'noAccess') {
+    if (noAccessRef.current) {
       // nothing to announce
     } else if (values.regimeNeedsChoice) {
       const text =
@@ -543,15 +564,18 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   const guarded = async (kind: 'status' | 'planned', run: () => Promise<void>) => {
     if (retryRef.current) return
     retryRef.current = true
+    const myRetry = retryRun.current
     setRetrying(kind)
     try {
       // Only the reset line is stale at the start; a line that still holds is cleared where the form is replaced.
       setMessage((m) => (m?.text === FORM_RESET ? null : m))
       await run()
     } finally {
-      retryRef.current = false
-      setTextHidden(false)
-      setRetrying(null)
+      if (myRetry === retryRun.current) {
+        retryRef.current = false
+        setTextHidden(false)
+        setRetrying(null)
+      }
     }
   }
   // Takes a shown read-failed text (today's read, or only the form date's) out of the live region while a retry's
@@ -583,6 +607,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
       // The server's access check does not depend on the date: a 403 is the section-wide no-access state.
       if (p.status === 403) {
         setMessage(null)
+        noAccessRef.current = true
         setLoadState('noAccess')
       }
       return p.status === 403 ? 'forbidden' : 'failed'
