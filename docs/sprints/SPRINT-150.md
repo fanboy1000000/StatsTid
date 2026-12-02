@@ -3689,3 +3689,26 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
 - **By the plan's rule, CI-W1 repeats** on current master `4266b66d`. That holds the fix `bc1408c1` and TASK-15015's merge `6139ecd3`, so the repeat also proves TASK-15015 in CI (its vitest 1500 and the E2E).
 - **Checked locally first:** all four docs-job scripts on `4266b66d` (`check_docs`, `check_endpoint_contracts`, `check_openapi_convention`, `check_openapi_sync`) exit 0.
 - **Pushed to `ci/s150-w1`,** a fast-forward from `e94ebd9a`, which updates PR #83.
+
+**TASK-15021-T returned:** `00d2c0d2` on TASK-15021's branch. The trailer is Sonnet 5.5, the agent's own. The report is saved as `.claude/plans/s150/reports/TASK-15021-T-report.md`.
+- **New test files:**
+  - `MonthNormTests`, 9 facts: AC-2.1's June 2026 162.80, June 2025 148.00, March 2026 162.80, April 2026 140.60, December 2027 170.20, a half-timer 81.40, and a mid-month fraction change 146.00;
+  - `DanishCalendarTests`, 25 cases: the ten holidays for 2024-2027, the non-holidays, the windows, and Easter for 2023-2027;
+  - `PlannedHoursTests`, 13 cases: every R-D36 and R-D38 value and refusal.
+- **Two F facts** in `SupplementRuleTests`, both shown red on master `0bfad439`:
+  - 5 June 2026 earns no holiday supplement;
+  - Store Bededag 2023 under an OK24 config earns one.
+- **`DanishPublicHolidaysTests`** is retired. Its cases were moved or re-pointed, and one was retired. `Adr032RevaluationTests.cs:282` needed a compile fix only.
+- **Mutations:**
+  - M-21 (Grundlovsdag kept): 17 of 59 red;
+  - M-22 (a weekend holiday subtracted): `December2027`, `April2026` and `June2025` red;
+  - `15021-T/L-1` to `L-4`, each red.
+- **Gate:**
+  - build: 0 errors, 146 warnings;
+  - Unit: 2106 (2067 − 10 + 49);
+  - DemoSeed: 180;
+  - Regression `Category!=Docker`: 186;
+  - GOLDEN-CHECK and the `src tools docker frontend` diff: empty;
+  - census: no `DanishPublicHolidays` anywhere.
+
+**Step 5a cycle 1 of the TASK-15021 stack** (`0bfad439..00d2c0d2`): Codex and Fable dispatched. Per the merge checklist (`PLAN-s150.md:453`), this is legal rule logic.
