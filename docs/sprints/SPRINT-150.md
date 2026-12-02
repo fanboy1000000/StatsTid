@@ -94,6 +94,9 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15011-T | DONE | `81b979eb` | W1 paired pass (`1fda339a`, `2ceb514e`; c2 `f8077069`..`e47f4089`; c3 `86d8d7e6`): the overlay per member and completeness over every member; the lock census row; the worklist, void and on-request facts; the boundary week; the ordering facts; the early-export re-pins; 30 task-local mutations |
 | TASK-15013 | DONE | `3424d07e` | W1: payroll's two read-only readers (HR facts, customs), the cut at a resolved membership change, the frozen membership per piece and day after, the membership timeline, customs per run, the recheck over all three (`23e21ee8`) |
 | TASK-15013-T | DONE | `3424d07e` | W1 paired pass (`9905210f`, `31f83eac`; Step 5a c2 `72204ecd`, `6a79d530`; c3 `549aabc1`, `a6fe17ef`): fixtures given both readers by census of 27 sites; 34 Unit facts; six Docker facts; `Edit_CreatesNoPayrollBoundary` split; M-20, M-38, M-7 and 17 task-local mutations |
+| TASK-15012 | DONE | `e94ebd9a` | W1: the HR-facts writer under the pay-inputs lock; future dates; void and replace of a row not yet started; the scheduled-row refusal; HR_FACTS_CHANGE rows from one day before the earliest changed day; VOIDED reads skipped (`93e09b43`; Step 5a c2 `bca0b670`: VOIDED names the reopened predecessor, 9999-12-31 refused). QUAL-BF-014 registered |
+| TASK-15012-T | DONE | `e94ebd9a` | W1 paired pass (`332f2a16`, `ca0604f5`; c2 `1224610f`): the reach per write kind and its boundaries, forward dating, void and replace, the security consult's negative facts, VOIDED reads, the lock census; M-16 and L-1..L-4. REGEN `18eec06b` on this branch |
+| TASK-15014 | DONE | `e94ebd9a` | W1 UX, stacked on the TASK-15012 stack: HR's editors for both W1 writers (`3354da59`; Step 5a c2-c5 `f379bab2`, `b19db03a`, `251ae278`, `2e397adc`); five review cycles, three usability WARNINGs carried to TASK-15015 |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -102,12 +105,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 16:15Z |
-| **Phase** | **Wave 1.** Merged: TASK-15010 (`38769815`), TASK-15013 (`3424d07e`), TASK-15011 (`81b979eb`), the W1 merge sweep (`db79422b`). **TASK-15012** (HR-facts writer) is running on `s150-15012` from `da7b2399`. Then TASK-15012-T, the REGEN, TASK-15014 (UX, stacked on 15012) and its pass. |
-| **Pending gates** | The 15012 stack's Step 5a (security consult, Fable, Codex) and GATE. CI-W1 when wave 1 is complete. |
+| **As of** | 2026-12-02, about 18:00Z |
+| **Phase** | **Wave 1: every planned task merged** (TASK-15010 `38769815`, TASK-15013 `3424d07e`, TASK-15011 `81b979eb`, the sweep `db79422b`, the TASK-15012 stack with REGEN and TASK-15014 `e94ebd9a`). **CI-W1** is running (PR #83). **TASK-15015** (UX follow-up, three usability WARNINGs) is running on `s150-15015`. |
+| **Pending gates** | **CI-W1** on `e94ebd9a` (PR #83): PIN-1 2/2, every job green, every W1 Docker fact executed by name. TASK-15015's two-lens review and GATE. |
 | **CI** | **CI-W0's rerun is GREEN** (run `46840251866` on `c1d0b096`): Unit 1973, DemoSeed 180, Regression 3090 / 3090, PIN-1 2 / 2. **CI-M0 A, B, C: PASS** (A after one extra red traced to `15003-T/L-4`). Evidence PRs #79-82 are open; close them before master is pushed. |
-| **Worktrees** | The main checkout and TASK-15012's. |
-| **Next action** | When TASK-15012 returns, record it and dispatch TASK-15012-T on its branch. At its merge: `SKEMA_SAVE` and `HR_FACTS_CHANGE` in `BackdateWorklistRowCreated`'s two lists; drop the recheck remark's parenthetical. Owner question, open and not blocking: refusing a future month's send or export. |
+| **Worktrees** | The main checkout; TASK-15015's. The merged W1 worktrees (with `node_modules` junctions unlinked first) are being removed. |
+| **Next action** | Read CI-W1 by hand when it finishes (about 2 h 20 min). Review and merge TASK-15015. Then wave 2. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -3041,3 +3044,60 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
   - correct L-18's quote.
 - **NOTE 2 and NOTE 4 are recorded and accepted.**
 - **The cap:** if cycle 5's verification surfaces a new BLOCKER, the Orchestrator halts and asks the owner.
+
+**TASK-15014 (5a c5) returned** (resumed): `2e397adc` on `s150-15014`. It changes `HrFactsSection.tsx` and its test file.
+- **The report** is saved as `.claude/plans/s150/reports/TASK-15014-c5-report.md`.
+- **R-5a-105:**
+  - a date change's status line is the short "Vælg en ordning for den valgte dato.", and a pick clears it;
+  - the full sentence shows once, as the helper;
+  - the no-agreement and no-regimes cases use their own text;
+  - "Prøv igen" appears for a failed today or date read outside the planned panel;
+  - L-18's quote is corrected after a re-run.
+- **Gate:** vitest 1475 / 1475 (+2); `tsc`, `typecheck:e2e` and build exit 0. Mutations L-24 to L-26, each red.
+
+**TASK-15014, Step 5a cycle 5, the last under the cap** (`251ae278..2e397adc`):
+- **Codex: APPROVED-WITH-WARNINGS**, 0 / 1 / 2 (`.claude/reviews/S150-TASK-15014-5a-codex-c5.raw.md`).
+  - **WARNING:** the new retry stays enabled while its own read runs.
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 2 / 5 (`.claude/reviews/S150-TASK-15014-5a-reviewer-c5.md`). Its cycle-4 WARNING and NOTEs 1, 3 and 5 are closed, and no path lets the form send a value HR did not choose.
+  - **WARNING 1:** "Prøv igen" after a failed *date* read reloads to today and silently discards HR's entries.
+  - **WARNING 2:** the red must-choose line survives "Fortryd erstatning".
+  - **NOTEs:** focus after the retry; no fact for the no-regimes text; the retry shown for a 403; the button inside the live region; a second entrance to the NOTE-4 window (unproven).
+- **No new BLOCKER at cycle 5, so the halt rule does not fire.**
+
+**The Orchestrator's ruling, R-5a-106:**
+- **TASK-15014 merges with its three usability WARNINGs open.** They are fixed in a separately reviewed follow-up, **TASK-15015** (`ux`), before wave 1 is closed.
+- **Why a new task and not a sixth cycle:**
+  - the cap fixes five cycles for one task;
+  - the remaining findings concern only the retry and the status messages, and none lets a wrong value be saved;
+  - one of them, losing HR's entries on retry, should not ship unfixed;
+  - a separate task with its own review fixes them without stretching the cap.
+- **In plain words:** the screens are correct. What is left is how they recover from a failed read, which gets its own small, reviewed fix.
+
+**The stack's GATE,** on the final trial merge `524400bf` (master `86122254`, `s150-15012-t2` at `1224610f`, `s150-15014` at `2e397adc`):
+- **.NET:** build `--no-incremental` 0 errors / 146 warnings, measured. Unit 2067, DemoSeed 180, Regression `Category!=Docker` 186. Run at TASK-15014's first tip; nothing in `src` or `tests/` changed after.
+- **Frontend:** `tsc`, lint, `typecheck:e2e` and build each exit 0. Vitest 123 files, 1475 / 1475.
+- **The `node_modules` junction** in the trial worktree is unlinked at prune time.
+
+**The stack merged: `e94ebd9a` on master.**
+- **One octopus merge** of `s150-15012-t2` (TASK-15012, the REGEN, TASK-15012-T) and `s150-15014`. Master's `tsc` is never red between two merges.
+- **Its code** equals the trial merge's, plus the merge items' comments.
+- **The merge items:**
+  - `SKEMA_SAVE` and `HR_FACTS_CHANGE` added to `BackdateWorklistRowCreated`'s two remark lists;
+  - the recheck remark's task parenthetical dropped, now that both writers take the lock;
+  - `shortcut(pending)` → `shortcut(QUAL-BF-014)`, and the row registered (only the open row can be voided or replaced);
+  - the stale test sentence at `EmployeeHrFactsTests.cs:633-634`;
+  - the audit-projection catalog note: `EmployeeHrFactsChanged`'s three senders and what `factsId` / `precedingFactsId` name per action; the VOIDED audit row's `reopenedFactsId`; the worklist's two new trigger kinds.
+- **Re-run on the merged tree:** build 0 / 146 and Unit 2067. `check_docs.py`: all hard checks passed.
+
+**Wave 1's planned tasks are all merged:** TASK-15010, 15011, 15012, 15013 and 15014 with their passes, plus the W1 merge sweep. TASK-15015, the follow-up, is running.
+
+**CI-W1 pushed:** branch `ci/s150-w1` at `e94ebd9a`, draft PR #83, "S150 CI-W1 evidence (do not merge)".
+- **The read-off:**
+  - PIN-1 2 / 2 byte-identical (AC-1.4);
+  - every job green;
+  - every wave-1 Docker fact executed, read by name from the trx files. The names are in the reports of TASK-15011-T, TASK-15013-T and TASK-15012-T and their cycles. For TASK-15013-T: six new facts and two re-pins (R-5a-83).
+- **The W1 Docker task-local mutations go to CI-M2** (the plan has no CI-M1): `15011-T/L-5`..`L-12`, `L-24`..`L-30` at `86d8d7e6`; `15013-T` M-19; `15012-T` M-16.
+
+**TASK-15015 dispatched** (`ux`, worktree) on `s150-15015` from master. It covers:
+- the three WARNINGs: a date-read retry that keeps HR's entries, the message cleared on "Fortryd erstatning", and the retry guarded while in flight;
+- Fable's NOTEs 1-4: focus, the no-regimes fact, no retry on a 403, and the button outside the live region.
