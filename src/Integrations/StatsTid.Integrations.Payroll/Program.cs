@@ -147,6 +147,14 @@ builder.Services.AddSingleton<IPriorPeriodApprovalReader, ApprovalPeriodPriorPer
 // table (PostgresOrganisationHistoryReader). Optional in PCS's constructor but never silent: without this
 // registration every planning or calculating call throws, naming this line.
 builder.Services.AddSingleton<IOrganisationHistoryReader, PostgresOrganisationHistoryReader>();
+// ADR-043 D2, D4: the employee's flex-scheme membership (every ACTIVE employee_hr_facts row). PeriodCalculationService
+// reads it once per calculation beside the transfer dates, cuts the month where the resolved membership changes, and
+// freezes each piece's membership and the membership timeline into the month's proof. ADR-043 D9: the institution's
+// customary days (every ACTIVE customary_days row of an organisation), frozen per configuration run. Both are read-only
+// cross-context reads of Backend-owned tables. Optional in PCS's constructor but never silent: without either
+// registration every planning or calculating call that needs it throws, naming these lines.
+builder.Services.AddSingleton<IEmployeeHrFactsReader, PostgresEmployeeHrFactsReader>();
+builder.Services.AddSingleton<ICustomaryDayReader, PostgresCustomaryDayReader>();
 builder.Services.AddSingleton<LocalConfigurationRepository>();
 // S21 TASK-2108 (ADR-017 D9c): hydrates BoundarySources.LocalProfileActivations on
 // the legacy [Obsolete] CalculateAsync(profile, …) shim path. Optional dependency on
