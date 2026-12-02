@@ -2334,7 +2334,7 @@ public static class AdminEndpoints
                     dated with
                     {
                         AgreementCode = InAgreementReach(day) ? request.AgreementCode! : dated.AgreementCode,
-                        OrgId = isTransfer && day >= transferDate ? newPrimaryOrgId : dated.OrgId,
+                        OrgId = dated.OrgId, // L-4: the destination organisation is not substituted in hand
                     };
                 var rederiveAuditCtx = new AuditProjectionContext(
                     ActorId: actor.ActorId,
