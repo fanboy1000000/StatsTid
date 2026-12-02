@@ -18,8 +18,10 @@ public sealed class EmployeeHrFactsChanged : DomainEventBase
     /// <summary>CREATED, UPDATED, SUPERSEDED, VOIDED (a row not yet started, cancelled; its status becomes VOIDED) or REPLACED (a row not yet started, voided and replaced by a new row in one write).
     /// Which row <see cref="FactsId"/> names follows SUPERSEDED's convention, the event carrying the row state
     /// AFTER the write: SUPERSEDED and REPLACED name the NEW row in <see cref="FactsId"/> and the row it replaced
-    /// in <see cref="PrecedingFactsId"/> (for REPLACED, the voided row); VOIDED names the voided row in
-    /// <see cref="FactsId"/> and has no <see cref="PrecedingFactsId"/>.</summary>
+    /// in <see cref="PrecedingFactsId"/> (for REPLACED, the voided row; the predecessor, the ACTIVE row that ended
+    /// on the voided row's start, now ends on the new row's start). VOIDED names the voided row in
+    /// <see cref="FactsId"/> and, in <see cref="PrecedingFactsId"/>, the predecessor it reopened (its end cleared,
+    /// so it is the open row again), or null when no row was reopened and the person has no open row.</summary>
     public required string Action { get; init; }
 
     public string? OvertimeRegime { get; init; }

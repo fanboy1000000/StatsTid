@@ -216,12 +216,19 @@ public sealed class EmployeeHrFactsRepository
 
     /// <summary>One <c>employee_hr_facts_audit</c> row (CREATED, UPDATED, SUPERSEDED, VOIDED or REPLACED)
     /// on the row <paramref name="after"/>: the row before the write (null on a create; for REPLACED the
-    /// voided row) and after, as JSON with its status, and the aggregate's version pair.</summary>
+    /// voided row) and after, as JSON with its status, and the aggregate's version pair. A void that
+    /// reopened its predecessor passes it as <paramref name="reopenedFactsId"/>, written into the new data
+    /// as <c>reopenedFactsId</c>: the row is keyed to the voided row, and the reopened one (its end cleared,
+    /// the next version) gets no audit row of its own (R-5a-95).</summary>
     public async Task InsertAuditAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, string action,
         EmployeeHrFactsRow? before, EmployeeHrFactsRow after,
-        string actorId, string actorRole, CancellationToken ct = default)
+        string actorId, string actorRole, CancellationToken ct = default, Guid? reopenedFactsId = null)
     {
+        var newData = JsonSerializer.SerializeToNode(after, AuditJson)!.AsObject();
+        if (reopenedFactsId is { } reopened)
+            newData["reopenedFactsId"] = reopened;
+
         await using var cmd = new NpgsqlCommand(
             """
             INSERT INTO employee_hr_facts_audit
@@ -236,7 +243,7 @@ public sealed class EmployeeHrFactsRepository
         cmd.Parameters.AddWithValue("action", action);
         AddTyped(cmd, "previousData", NpgsqlDbType.Jsonb,
             before is null ? null : JsonSerializer.Serialize(before, AuditJson));
-        AddTyped(cmd, "newData", NpgsqlDbType.Jsonb, JsonSerializer.Serialize(after, AuditJson));
+        AddTyped(cmd, "newData", NpgsqlDbType.Jsonb, newData.ToJsonString(AuditJson));
         AddTyped(cmd, "versionBefore", NpgsqlDbType.Bigint, before?.Version);
         cmd.Parameters.AddWithValue("versionAfter", after.Version);
         cmd.Parameters.AddWithValue("actorId", actorId);

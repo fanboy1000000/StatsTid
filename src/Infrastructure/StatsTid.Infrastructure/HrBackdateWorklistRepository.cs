@@ -231,11 +231,12 @@ public static class WorklistTriggerKinds
 
     /// <summary>
     /// S150 P-9 (R2, R5) — an HR-facts write (create, in-place update, supersede, void or replace) changed a person's
-    /// resolved flex-scheme membership on some day, and a month already sent to payroll holds that day or a later one.
-    /// Payroll freezes each month's membership into its proof and cuts the month where it changes, and leaving the
-    /// scheme is to settle the flex balance as leaving the job does (owner Q1 = A), so the months already sent may be
-    /// stale. Raised for that person's exported months only, from one day before the
-    /// earliest changed day, open-ended (<see cref="HrBackdateWorklistRepository.WriteForHrFactsChangeAsync"/>),
+    /// resolved flex-scheme membership on some day, and a month already sent to payroll holds the day before the
+    /// earliest such day, or a later day. Payroll freezes each month's membership into its proof and cuts the month
+    /// where it changes, and leaving the scheme is to settle the flex balance as leaving the job does (owner Q1 = A),
+    /// on the last day on it, so the months already sent may be stale. Raised for that person's exported months only,
+    /// every one from the month holding the day before the earliest changed day on, open-ended
+    /// (<see cref="HrBackdateWorklistRepository.WriteForHrFactsChangeAsync"/>),
     /// pointing at the write's own <c>EmployeeHrFactsChanged</c>; no settled year, because membership is not quota
     /// allocation. A write that changes no day's resolved membership (a regime-only edit, or null to an explicit
     /// "on") lists nothing. Flag only. NON-BLOCKING: membership changes no wage-type key, so

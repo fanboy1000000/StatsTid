@@ -17,8 +17,9 @@ namespace StatsTid.Backend.Api.Endpoints;
 /// <summary>
 /// The two facts HR records about a person (ADR-043 D4; HRP-025, HRP-026): the overtime regime (who
 /// earns overtime, a merarbejde claim or nothing) and whether the person is on the flex scheme. Read
-/// as of a day, and written as a dated row from any day, past or future (P-10): a known future change
-/// is recorded ahead as a scheduled row, which HR can void or replace until it starts (P-14).
+/// as of a day, and written as a dated row from any day, past or future, but the date type's last
+/// (P-10; R-5a-96): a known future change is recorded ahead as a scheduled row, which HR can void or
+/// replace until it starts (P-14).
 ///
 /// <para><b>Access.</b> Every route is <c>HROrAbove</c> and checks the person through the org-scope
 /// validator's employee check at the LocalHR floor (FAIL-001: a scope below HR covering the person's
@@ -116,9 +117,10 @@ public static class EmployeeHrFactsEndpoints
         //   If-None-Match: * creates the first row; If-Match: "<version>" changes the open row.
         //   A date equal to the open row's start updates it in place (UPDATED); a later date ends it and
         //   opens a new row (SUPERSEDED); values equal to the open row's write nothing.
-        //   403 scope or self · 428 precondition · 400 value, or a date before the open row's start
-        //   (BEFORE_CURRENT_ROW; BEFORE_SCHEDULED_ROW, naming the scheduled row) · 404 person gone under the
-        //   lock · 409 organisation drift (SEC-062) or If-None-Match: * on an existing row · 412 stale If-Match.
+        //   403 scope or self · 428 precondition · 400 value, the date type's last day (DATE_OUT_OF_RANGE), or a
+        //   date before the open row's start (BEFORE_CURRENT_ROW; BEFORE_SCHEDULED_ROW, naming the scheduled row) ·
+        //   404 person gone under the lock · 409 organisation drift (SEC-062) or If-None-Match: * on an existing
+        //   row · 412 stale If-Match.
         app.MapPut("/api/admin/employees/{employeeId}/hr-facts", async (
             string employeeId,
             SaveHrFactsRequest request,
@@ -147,13 +149,11 @@ public static class EmployeeHrFactsEndpoints
             if (!EtagHeaderHelper.TryParseIfMatchOrIfNoneMatchStar(context.Request, out var expectedVersion, out var headerError))
                 return Results.Json(new { error = headerError }, statusCode: 428);
 
-            // (4) The date: omitted means today, read once (PAT-028); any day, past or future (P-10). Where
-            // it may fall against the open row is decided under the lock.
+            // (4) The date: omitted means today, read once (PAT-028); any day, past or future (P-10), but the date
+            // type's last. Where it may fall against the open row is decided under the lock. (5) The values.
             var today = CopenhagenBusinessDate.Today(timeProvider);
             var effectiveFrom = request.EffectiveFrom ?? today;
-
-            // (5) The values.
-            if (await ValidateValuesAsync(request, employeeId, effectiveFrom, agreementCodeRepo, ct) is { } invalid)
+            if (await ValidateDateAndValuesAsync(request, employeeId, effectiveFrom, agreementCodeRepo, ct) is { } invalid)
                 return invalid;
 
             var regimeToSave = request.OvertimeRegime;
@@ -257,8 +257,9 @@ public static class EmployeeHrFactsEndpoints
 
         // POST /api/admin/employees/{employeeId}/hr-facts/{factsId}/void — cancel the open row before it starts.
         //   No body; If-Match: "<version>" (the GET's ETag). The row stays, VOIDED, with its dates and values; the
-        //   row before it, if any, is open again and carries the next version (the ETag); with none, the person
-        //   has no row and the next save is a create (If-None-Match: *).
+        //   row before it, if any, is open again and carries the next version (the ETag), and the VOIDED event and
+        //   audit row name it (R-5a-95); with none, the person has no open row and the next save is a create
+        //   (If-None-Match: *).
         //   204 · 403 scope or self · 428 precondition · 404 person gone under the lock, or no ACTIVE row of the
         //   person with this id · 409 organisation drift (SEC-062), not the open row, or already started ·
         //   412 stale If-Match.
@@ -313,8 +314,10 @@ public static class EmployeeHrFactsEndpoints
                 if (predecessor is not null)
                     await factsRepo.ReopenAsync(conn, tx, predecessor.FactsId, voided.Version, ct);
 
+                // The event and the audit row name the reopened predecessor, null when none was (R-5a-95).
                 await RecordAsync(conn, tx, factsRepo, worklistRepo, outbox, auditMapper, auditRepo, actor,
-                    employeeId, employeeOrgId, "VOIDED", before: live, written: voided, precedingFactsId: null, timeline, ct);
+                    employeeId, employeeOrgId, "VOIDED", before: live, written: voided, precedingFactsId: predecessor?.FactsId,
+                    timeline, ct, reopenedFactsId: predecessor?.FactsId);
                 await tx.CommitAsync(ct);
 
                 if (predecessor is not null)
@@ -331,13 +334,14 @@ public static class EmployeeHrFactsEndpoints
         .Produces(StatusCodes.Status204NoContent);
 
         // POST /api/admin/employees/{employeeId}/hr-facts/{factsId}/replace — cancel the open row before it
-        //   starts and record its substitute, in one write (REPLACED). Body as the PUT's: the date, omitted
-        //   meaning today, past or future, must be after the start of the row before (which then ends on it).
+        //   starts and record its substitute, in one write (REPLACED). Body as the PUT's: the date, past or future,
+        //   must be after the start of the row before (which then ends on it). Omitted, it means today, as on the
+        //   PUT, so the substitute has started at once and cannot itself be voided; the editor sends the date.
         //   If-Match: "<version>". Same date and same values write nothing.
-        //   200 the substitute (ETag its version) · 403 scope or self · 428 precondition · 400 value, or a date
-        //   not after the row before's start (NOT_AFTER_PREVIOUS_ROW) · 404 person gone under the lock, or no
-        //   ACTIVE row of the person with this id · 409 organisation drift (SEC-062), not the open row, or
-        //   already started · 412 stale If-Match.
+        //   200 the substitute (ETag its version) · 403 scope or self · 428 precondition · 400 value, the date
+        //   type's last day (DATE_OUT_OF_RANGE), or a date not after the row before's start (NOT_AFTER_PREVIOUS_ROW)
+        //   · 404 person gone under the lock, or no ACTIVE row of the person with this id · 409 organisation drift
+        //   (SEC-062), not the open row, or already started · 412 stale If-Match.
         app.MapPost("/api/admin/employees/{employeeId}/hr-facts/{factsId:guid}/replace", async (
             string employeeId,
             Guid factsId,
@@ -369,7 +373,7 @@ public static class EmployeeHrFactsEndpoints
             var today = CopenhagenBusinessDate.Today(timeProvider);
             var effectiveFrom = request.EffectiveFrom ?? today;
 
-            if (await ValidateValuesAsync(request, employeeId, effectiveFrom, agreementCodeRepo, ct) is { } invalid)
+            if (await ValidateDateAndValuesAsync(request, employeeId, effectiveFrom, agreementCodeRepo, ct) is { } invalid)
                 return invalid;
 
             await using var conn = connectionFactory.Create();
@@ -460,22 +464,36 @@ public static class EmployeeHrFactsEndpoints
     }
 
     /// <summary>
-    /// The values of a PUT or a replace: the regime null, or one of the five values the agreement in force on
-    /// <paramref name="effectiveFrom"/> allows; the flex answer has no rule. The agreement is read before the
-    /// transaction on the repository's own connection, which is closed again before the pay-inputs lock is
-    /// requested, so a request waiting for that lock holds nothing (Block C). Null when the values stand.
+    /// The date and values of a PUT or a replace, the house 400 with one error per field, or null when they stand.
+    /// <para>The date may be any day but the date type's last, <c>DATE_OUT_OF_RANGE</c> as the customs routes refuse it
+    /// (R-5a-96): Npgsql stores 9999-12-31 as <c>'infinity'</c> while the event and the audit row carry the date, the
+    /// divergence <c>EmployeeProfileRepository</c>'s binding note calls an auditability defect, and no later day could
+    /// supersede it.</para>
+    /// <para>The regime is null, or one of the five values the agreement in force on <paramref name="effectiveFrom"/>
+    /// allows; the agreement is read only when the date stands, and a refused date leaves only the vocabulary check. The
+    /// flex answer has no rule. The read runs before the transaction on the repository's own connection, closed again
+    /// before the pay-inputs lock is requested, so a request waiting for that lock holds nothing (Block C).</para>
     /// </summary>
-    private static async Task<IResult?> ValidateValuesAsync(
+    private static async Task<IResult?> ValidateDateAndValuesAsync(
         SaveHrFactsRequest request, string employeeId, DateOnly effectiveFrom,
         UserAgreementCodeRepository agreementCodeRepo, CancellationToken ct)
     {
-        if (request.OvertimeRegime is not { } regime)
-            return null;
-        var code = EmployeeHrFactsRules.OvertimeRegimeRefusal(
-            regime, await agreementCodeRepo.GetByUserIdAtAsync(employeeId, effectiveFrom, ct));
-        return code is null
-            ? null
-            : ValidationFailed([new FieldValidationError(nameof(request.OvertimeRegime), code, null)]);
+        var errors = new List<FieldValidationError>();
+        var dateStands = effectiveFrom != DateOnly.MaxValue;
+        if (!dateStands)
+            errors.Add(new FieldValidationError(nameof(request.EffectiveFrom), "DATE_OUT_OF_RANGE", null));
+
+        if (request.OvertimeRegime is { } regime)
+        {
+            var code = dateStands
+                ? EmployeeHrFactsRules.OvertimeRegimeRefusal(
+                    regime, await agreementCodeRepo.GetByUserIdAtAsync(employeeId, effectiveFrom, ct))
+                : EmployeeHrFactsRules.IsOvertimeRegime(regime) ? null : "UNKNOWN_VALUE";
+            if (code is not null)
+                errors.Add(new FieldValidationError(nameof(request.OvertimeRegime), code, null));
+        }
+
+        return errors.Count > 0 ? ValidationFailed(errors) : null;
     }
 
     /// <summary>
@@ -538,7 +556,10 @@ public static class EmployeeHrFactsEndpoints
     /// <paramref name="before"/> is the row the write changed, ended or cancelled (null on a create): the audit row's
     /// previous data and the version before. <paramref name="written"/> is the row the event names in <c>FactsId</c>
     /// with its state after the write (R-5a-65): the created, updated or new row, or for VOIDED the voided row; its
-    /// version is the person's token after the write.
+    /// version is the person's token after the write. <paramref name="precedingFactsId"/> is the event's other row
+    /// (R-5a-65 as amended by R-5a-95): for SUPERSEDED the row it ended, for REPLACED the voided row, for VOIDED the
+    /// predecessor it reopened (null when none was). <paramref name="reopenedFactsId"/>, set by the void only, names that
+    /// reopened predecessor in the audit row's new data too, because the audit row is keyed to the voided row.
     /// </summary>
     private static async Task RecordAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
@@ -546,10 +567,10 @@ public static class EmployeeHrFactsEndpoints
         IAuditProjectionMapper<EmployeeHrFactsChanged> auditMapper, AuditProjectionRepository auditRepo,
         ActorContext actor, string employeeId, string employeeOrgId, string action,
         EmployeeHrFactsRow? before, EmployeeHrFactsRow written, Guid? precedingFactsId,
-        IReadOnlyList<EmployeeHrFactsRow> timelineBefore, CancellationToken ct)
+        IReadOnlyList<EmployeeHrFactsRow> timelineBefore, CancellationToken ct, Guid? reopenedFactsId = null)
     {
         await factsRepo.InsertAuditAsync(conn, tx, action, before, written,
-            actor.ActorId ?? "unknown", actor.ActorRole ?? "unknown", ct);
+            actor.ActorId ?? "unknown", actor.ActorRole ?? "unknown", ct, reopenedFactsId);
 
         var @event = new EmployeeHrFactsChanged
         {
@@ -644,8 +665,9 @@ public static class EmployeeHrFactsEndpoints
 
     /// <summary>
     /// PUT /api/admin/employees/{employeeId}/hr-facts and POST …/hr-facts/{factsId}/replace request body.
-    /// <c>EffectiveFrom</c>: the first day the values apply, past or future, omitted meaning today; on the PUT
-    /// not before the open row's start, on the replace after the start of the row before the replaced one.
+    /// <c>EffectiveFrom</c>: the first day the values apply, past or future but not 9999-12-31, omitted meaning
+    /// today; on the PUT not before the open row's start, on the replace after the start of the row before the
+    /// replaced one.
     /// <c>OvertimeRegime</c>: null (not recorded) or one of OVERTIME, EXEMPT, CONTRACTUAL, DISCRETIONARY, NONE
     /// that the person's agreement allows on that date. <c>OnFlexScheme</c>: true, false or null (not
     /// recorded). Both values are saved as sent.
