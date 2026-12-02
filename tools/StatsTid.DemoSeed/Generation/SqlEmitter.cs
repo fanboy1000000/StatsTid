@@ -174,10 +174,10 @@ public static class SqlEmitter
         sb.AppendLine("-- ── Local agreement profiles (ADR-043 D6): one per org × agreement (AC, HK, PROSA) × OK version");
         sb.AppendLine("--    (OK24, OK26), setting only the flex plus cap, 37 h (as SDU and DTU, ADR-043 D6). No payslip");
         sb.AppendLine("--    moves: the four legacy columns that reach pay (weekly norm, flex cap, overtime ceiling,");
-        sb.AppendLine("--    pre-approval) are written out as NULL, so the config lookup keeps the central values; nothing");
-        sb.AppendLine("--    in pay reads the plus cap yet (its first reader decides its effect); and every row starts at");
-        sb.AppendLine("--    the history anchor 0001-01-01, so no profile starts inside a month the demo calculates and");
-        sb.AppendLine("--    every month stays whole. ──");
+        sb.AppendLine("--    pre-approval) are written out as NULL, so the config lookup keeps the central values; payroll");
+        sb.AppendLine("--    freezes the plus cap into each month's configuration, but nothing in pay acts on it yet (its");
+        sb.AppendLine("--    first reader decides its effect); and every row starts at the history anchor 0001-01-01, so");
+        sb.AppendLine("--    no profile starts inside a month the demo calculates and every month stays whole. ──");
         sb.AppendLine("INSERT INTO local_agreement_profiles (org_id, agreement_code, ok_version, effective_from, weekly_norm_hours, max_flex_balance, max_overtime_hours_per_period, overtime_requires_pre_approval, flex_plus_cap_hours, created_by) VALUES");
         AppendRows(sb, dataset.LocalProfiles, (rb, p) =>
         {
@@ -198,9 +198,10 @@ public static class SqlEmitter
         sb.AppendLine("--    year as a paid day off given to all, and the Friday after Ascension Day as a closure day;");
         sb.AppendLine("--    whole days, every agreement, valid from 1 January of the activity month's year. custom_id is");
         sb.AppendLine("--    md5('demo-custom|<org>|<day>')::uuid, a pure function of the org and the day, so re-applying");
-        sb.AppendLine("--    this file adds no second custom (the table has no other unique key). No payslip moves:");
-        sb.AppendLine("--    nothing reads customs yet; the first reader decides how a custom shapes hours and pay (the");
-        sb.AppendLine("--    generated hours do not honour them). ──");
+        sb.AppendLine("--    this file adds no second custom (the table has no other unique key). Payroll freezes the");
+        sb.AppendLine("--    customs into each month's proof. The demo's generated activity honours the two paid days off:");
+        sb.AppendLine("--    it registers no work on them, and an absence drawn onto one moves to a free working day; a");
+        sb.AppendLine("--    closure day stays a working day. Nothing credits a custom in pay yet. ──");
         sb.AppendLine("INSERT INTO customary_days (custom_id, org_id, agreement_code, recurring_month, recurring_day, single_date, kind, part, paid_mode, valid_from, created_by) VALUES");
         AppendRows(sb, dataset.CustomaryDays, (rb, c) =>
         {
@@ -227,7 +228,9 @@ public static class SqlEmitter
         sb.AppendLine("--    (ADR-024; the demo spells Fuldmaegtig in ASCII): Fuldmaegtig CONTRACTUAL, Specialkonsulent");
         sb.AppendLine("--    DISCRETIONARY, Chefkonsulent and Kontorchef NONE; NULL (\"missing\" in the editor) for Standard.");
         sb.AppendLine("--    The values are provisional (ADR-043 provisional item 5); everyone on flex is the interim limit");
-        sb.AppendLine("--    R-17 (QUAL-BF-010). No payslip moves: nothing reads these facts yet. ──");
+        sb.AppendLine("--    R-17 (QUAL-BF-010). Payroll freezes flex membership into each month's proof, and a change of");
+        sb.AppendLine("--    membership cuts the payroll month; nothing settles flex by membership in pay yet, and nothing");
+        sb.AppendLine("--    in pay reads the overtime regime yet. ──");
         sb.AppendLine("INSERT INTO employee_hr_facts (employee_id, overtime_regime, on_flex_scheme, effective_from) VALUES");
         AppendRows(sb, dataset.HrFacts, (rb, f) =>
         {

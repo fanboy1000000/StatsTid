@@ -32,11 +32,14 @@
        claim is deleted rather than left to rot, because a comment still promising self-
        containment would be a worse defect than the coupling it used to describe.
 
-       WHAT IS REFERENCED: exactly ONE type — StatsTid.SharedKernel.Calendar.CopenhagenBusinessDate,
-       the shared "which calendar day is it in Copenhagen?" helper (DST-correct: CET in winter,
-       CEST in summer). SharedKernel has ZERO package and project references of its own, so this
-       adds no transitive footprint. Precedent for a tools/ -> src/ edge: tools/ProjectionBackfill
-       (S27 / TASK-2705) already references SharedKernel + Infrastructure.
+       WHAT IS REFERENCED: SharedKernel types the tool must not keep its own copy of:
+       StatsTid.SharedKernel.Calendar.CopenhagenBusinessDate, the shared "which calendar day is it
+       in Copenhagen?" helper (DST-correct: CET in winter, CEST in summer); DanishCalendar, the one
+       holiday calendar (ADR-043 D9); and StatsTid.SharedKernel.Models.CustomaryDay with
+       CustomaryDayPrecedence, the custom payroll and the send check pick for a day. SharedKernel has
+       ZERO package and project references of its own, so this adds no transitive footprint.
+       Precedent for a tools/ -> src/ edge: tools/ProjectionBackfill (S27 / TASK-2705) already
+       references SharedKernel + Infrastructure.
 
        WHY THE RULING: StatsTid derives BUSINESS dates from the Danish calendar day, not the UTC
        one (the S142 sprint theme; instants such as created_at stay UTC). Both of this tool's

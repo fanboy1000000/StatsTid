@@ -10,10 +10,11 @@ namespace StatsTid.Tools.DemoSeed.Generation;
 /// <para><b>The two gates it targets</b> (<c>ApprovalEndpoints.ExecuteSendAsync</c>, steps (5d)
 /// coverage and (5e) allocation):</para>
 /// <list type="number">
-///   <item><b>Coverage</b> — every expected workday (weekday minus a
-///     <c>danish_public_holidays</c> row) must carry at least one time entry OR one absence.
-///     Satisfied by registering a work day on every expected workday the generator did not already
-///     spend on an absence.</item>
+///   <item><b>Coverage</b> — every expected workday (a weekday that is not a holiday of
+///     <see cref="StatsTid.SharedKernel.Calendar.DanishCalendar"/>) must carry at least one time entry
+///     OR one absence, unless a whole paid custom given to everyone covers it. Satisfied by registering
+///     a work day on every day of the demo's day rule (<see cref="DanishHolidays.DemoWorkdayRule"/>)
+///     the generator did not already spend on an absence.</item>
 ///   <item><b>Allocation</b> — for EVERY day, <c>work_time_projection</c> hours (interval hours
 ///     alone) must equal the summed <c>NORMAL</c> non-null-<c>TaskId</c> time-entry hours,
 ///     within 0.005 after 2-decimal rounding. Satisfied by construction: the day's allocation rows
@@ -26,7 +27,7 @@ namespace StatsTid.Tools.DemoSeed.Generation;
 /// itself still satisfies coverage. Registering work on a vacation day would balance too, and would
 /// be a lie.</para>
 ///
-/// <para><b>Determinism.</b> Pure derivation from (employeeId, year, month, org project codes) —
+/// <para><b>Determinism.</b> Pure derivation from (employeeId, year, month, org project codes, day rule) —
 /// NO <c>Random</c> at all, not even a derived stream, and no wall-clock. This is deliberate and
 /// load-bearing: the generator's single seeded <see cref="Random"/> is consumed in a fixed order and
 /// every existing golden pins that order, so a new draw anywhere would shift people, edges, vikars
@@ -60,8 +61,14 @@ internal static class AllocatedMonthBuilder
     /// <param name="projectCodes">The project codes of the employee's OWN org, in display order.
     /// Must be non-empty — an empty catalogue is exactly the defect this task exists to remove, so
     /// it fails generation loudly rather than emitting an unallocatable month.</param>
-    internal static void Fill(DemoActivity activity, IReadOnlyList<string> projectCodes)
+    /// <param name="isDemoWorkday">The demo's day rule for the activity's organisation and agreement
+    /// (<see cref="DanishHolidays.DemoWorkdayRule"/>). Null means the calendar alone
+    /// (<see cref="DanishHolidays.IsExpectedWorkday"/>): a month with no customs.</param>
+    internal static void Fill(
+        DemoActivity activity, IReadOnlyList<string> projectCodes, Func<DateOnly, bool>? isDemoWorkday = null)
     {
+        isDemoWorkday ??= DanishHolidays.IsExpectedWorkday;
+
         if (projectCodes.Count == 0)
             throw new InvalidOperationException(
                 $"[S127 allocation] employee {activity.EmployeeId}: org {activity.OrgId} has NO projects, " +
@@ -81,9 +88,10 @@ internal static class AllocatedMonthBuilder
         {
             var date = new DateOnly(activity.Year, activity.Month, dayOfMonth);
 
-            // Weekends and public holidays are not expected workdays — the gate does not ask for
-            // them, and registering work there would be noise in the demo world.
-            if (!DanishHolidays.IsExpectedWorkday(date))
+            // Weekends, holidays and whole paid customs given to everyone are days the demo does not
+            // work: the send check does not ask for the first two and counts the third as covered, and
+            // work generated on a paid day off would be noise in the demo world (ADR-043 D9).
+            if (!isDemoWorkday(date))
                 continue;
 
             // Already covered by an absence: leave the day EMPTY (worked==0, allocated==0).

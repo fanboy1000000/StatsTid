@@ -1,3 +1,4 @@
+using System.Globalization;
 using StatsTid.Tools.DemoSeed.Model;
 
 namespace StatsTid.Tools.DemoSeed.Generation;
@@ -45,6 +46,7 @@ public sealed class DemoGenerator
     private readonly int _seed;
     private readonly Random _rng;
     private readonly DateOnly _referenceDate;
+    private readonly List<MovedAbsence> _movedAbsences = new();
 
     public DemoGenerator(string scale, int seed, DateOnly referenceDate)
         : this(ScaleConfig.For(scale), seed, referenceDate)
@@ -113,21 +115,27 @@ public sealed class DemoGenerator
         //     unitPlans section at all.
         DeriveUnitPlans(users, manifest);
 
-        // 3c. S127 / TASK-12701a — the project catalogue + the allocated-month POST-PASS.
-        //     EVERY org gets projects (owner ruling B), the MAO included: demo_admin homes there,
-        //     projects are strictly org-scoped, and a project-less org's employees can never
-        //     allocate. The month fill then makes every activity month coverage-complete and
-        //     per-day balanced. Like 3b this is a POST-PASS — but stricter: it consumes NO Random
-        //     at all (pure derivation), so not one pre-existing draw moves.
-        var projects = ProjectCatalog.ForOrgs(orgs.Select(o => o.OrgId));
-        FillAllocatedMonths(manifest, projects);
-
-        // 3d. ADR-043's config-stage rows: local profiles, customary days, HR facts. A POST-PASS
-        //     that, like 3c, consumes no draw at all (pure derivation from the orgs, the users and
-        //     the activity month), so not one pre-existing draw or byte moves (PIN-1).
+        // 3c. The POST-PASSES that consume NO Random at all (pure derivation from what the loops
+        //     above drew), so not one draw moves; the draw fingerprint (DrawFingerprintTests) pins
+        //     that. The customs do move generated work and absence dates, and with them the pay pin
+        //     (PIN-1), on purpose (ADR-043 D9). In the order each needs the one before:
+        //     - ADR-043's config-stage rows: local profiles, customary days, HR facts. Built first,
+        //       because the move pass and the month fill read the customs.
         var localProfiles = ConfigStageSeed.LocalProfiles(orgs);
         var customaryDays = ConfigStageSeed.CustomaryDays(orgs, ActivityMonthStart.Year);
         var hrFacts = ConfigStageSeed.HrFacts(users);
+
+        //     - The move pass over the finished picks: an absence the picker landed on a day the
+        //       demo does not work moves to a free working day (MoveOffDaysOff).
+        MoveAbsencesOffDaysOff(manifest, customaryDays);
+
+        //     - S127 / TASK-12701a — the project catalogue + the allocated-month fill.
+        //       EVERY org gets projects (owner ruling B), the MAO included: demo_admin homes there,
+        //       projects are strictly org-scoped, and a project-less org's employees can never
+        //       allocate. The month fill then makes every activity month coverage-complete and
+        //       per-day balanced, on the same day rule as the move pass.
+        var projects = ProjectCatalog.ForOrgs(orgs.Select(o => o.OrgId));
+        FillAllocatedMonths(manifest, projects, customaryDays);
 
         // 4. Disjointness assertion (NOTE-1 — ON CONFLICT silently drops collisions).
         AssertDisjointFromBaseline(orgs, users, manifest);
@@ -150,9 +158,12 @@ public sealed class DemoGenerator
     /// <summary>
     /// S127 — completes every activity month with work time + matching allocations. The activity's
     /// own <c>OrgId</c> selects the project catalogue, because projects are org-scoped: booking a
-    /// sibling org's code would produce a row the employee cannot see and cannot edit.
+    /// sibling org's code would produce a row the employee cannot see and cannot edit. The same
+    /// <c>OrgId</c> and the activity's agreement select the customs of the day rule
+    /// (<see cref="DanishHolidays.DemoWorkdayRule"/>).
     /// </summary>
-    private static void FillAllocatedMonths(DemoManifest manifest, IReadOnlyList<DemoProject> projects)
+    private static void FillAllocatedMonths(
+        DemoManifest manifest, IReadOnlyList<DemoProject> projects, IReadOnlyList<DemoCustomaryDay> customs)
     {
         var codesByOrg = projects
             .GroupBy(p => p.OrgId, StringComparer.Ordinal)
@@ -165,8 +176,95 @@ public sealed class DemoGenerator
                 throw new InvalidOperationException(
                     $"[S127 allocation] activity for {activity.EmployeeId} names org '{activity.OrgId}', " +
                     "which has no project catalogue. Generation FAILED (never the load).");
-            AllocatedMonthBuilder.Fill(activity, codes);
+            AllocatedMonthBuilder.Fill(activity, codes,
+                DanishHolidays.DemoWorkdayRule(customs, activity.OrgId, activity.AgreementCode));
         }
+    }
+
+    /// <summary>One absence the move pass moved: who, which type, from which day to which day.</summary>
+    internal sealed record MovedAbsence(string EmployeeId, string AbsenceType, DateOnly Before, DateOnly After);
+
+    /// <summary>Every absence the last <see cref="Generate"/> moved off a day the demo does not work, in
+    /// activity order and then absence order. Read only; not part of the manifest or the dataset, so no
+    /// emitted byte carries it.</summary>
+    internal IReadOnlyList<MovedAbsence> MovedAbsences => _movedAbsences;
+
+    /// <summary>
+    /// Applies <see cref="MoveOffDaysOff"/> to every activity month, after the activity loop has drawn
+    /// every pick, and logs each move in <see cref="MovedAbsences"/>. Each moved absence keeps its place
+    /// in the list, its type and its hours; only its date changes.
+    /// </summary>
+    private void MoveAbsencesOffDaysOff(DemoManifest manifest, IReadOnlyList<DemoCustomaryDay> customs)
+    {
+        _movedAbsences.Clear();
+        foreach (var activity in manifest.Activity)
+        {
+            var picks = activity.Absences
+                .Select(a => DateOnly.Parse(a.Date, CultureInfo.InvariantCulture))
+                .ToList();
+            var dates = MoveOffDaysOff(activity.EmployeeId, activity.Year, activity.Month, picks,
+                DanishHolidays.DemoWorkdayRule(customs, activity.OrgId, activity.AgreementCode));
+
+            for (var i = 0; i < picks.Count; i++)
+            {
+                if (dates[i] == picks[i])
+                    continue;
+                var absence = activity.Absences[i];
+                absence.Date = dates[i].ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                _movedAbsences.Add(new MovedAbsence(activity.EmployeeId, absence.AbsenceType, picks[i], dates[i]));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The move pass for one person's month (S150 REF:179, N-C and N-4; ADR-043 D9). Returns the dates of
+    /// <paramref name="picks"/> after the pass, in the same order: a pick on a day
+    /// <paramref name="isDemoWorkday"/> rejects (a holiday, a whole paid custom given to everyone) moves to
+    /// the next FREE NON-BOUNDARY WORKING day of the month after it, wrapping to the month's earliest such day;
+    /// every other pick stays.
+    /// <list type="bullet">
+    ///   <item><b>free</b>: neither an original pick nor an earlier move;</item>
+    ///   <item><b>working</b>: <paramref name="isDemoWorkday"/> accepts it;</item>
+    ///   <item><b>non-boundary</b>: not the month's first or last day, as the picker's own range.</item>
+    /// </list>
+    /// <para><b>No draw, by construction.</b> It reads no <see cref="Random"/> and runs over the finished pick
+    /// list: while drawing, the picker held every original pick in its used set and redrew only on those, so
+    /// moving a pick afterwards changes no draw. A move made inside the picking loop would redraw on a
+    /// collision and shift every later draw.</para>
+    /// <para>Pure: the same inputs give the same dates.</para>
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No free day is left for a pick that must move. Generation
+    /// fails by name, never the load; the type is what <c>DemoPinSeedSelectionTests</c> treats as a seed
+    /// that does not qualify.</exception>
+    internal static IReadOnlyList<DateOnly> MoveOffDaysOff(
+        string employeeId, int year, int month, IReadOnlyList<DateOnly> picks, Func<DateOnly, bool> isDemoWorkday)
+    {
+        var daysInMonth = DateTime.DaysInMonth(year, month);
+        var taken = picks.ToHashSet();
+        var dates = picks.ToList();
+
+        for (var i = 0; i < dates.Count; i++)
+        {
+            var pick = dates[i];
+            if (isDemoWorkday(pick))
+                continue;
+
+            // After the pick up to the day before the last, then wrapping: the 2nd up to the day before the pick.
+            var candidates = Enumerable.Range(pick.Day + 1, Math.Max(0, daysInMonth - 1 - pick.Day))
+                .Concat(Enumerable.Range(2, Math.Max(0, pick.Day - 2)))
+                .Select(day => new DateOnly(year, month, day));
+            var target = candidates.FirstOrDefault(d => !taken.Contains(d) && isDemoWorkday(d));
+            if (target == default) // none found: 0001-01-01 is never a candidate
+                throw new InvalidOperationException(
+                    $"[move pass] employee {employeeId}: the {pick:yyyy-MM-dd} absence in " +
+                    $"{year:D4}-{month:D2} falls on a day the demo does not work, and no free non-boundary working " +
+                    "day is left in the month to move it to. Generation FAILED (never the load).");
+
+            taken.Add(target);
+            dates[i] = target;
+        }
+
+        return dates;
     }
 
     /// <summary>
