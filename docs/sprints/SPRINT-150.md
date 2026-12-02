@@ -3826,3 +3826,33 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
 - **In plain words:** the fix that stopped one person's details showing under another's name was slightly too eager. It also emptied the form at midnight, and let one person's pending retry block the next person. This last round narrows it to exactly "a different person".
 
 **Cycle 5 sent** (5 of 5).
+
+**The TASK-15021 stack, cycle 2 returned:**
+- TASK-15021 `a022e9b6`:
+  - both window endpoints must sit on whole minutes, `PlannedHours.cs:105-107`;
+  - `ForDays` iterates day numbers, `MonthNorm.cs:51-52`;
+  - a doc sentence: the holiday wins over a supplement window.
+  - Gate: build 0 / 146, Unit 2106, DemoSeed 180, Regression 186.
+- TASK-15021-T `7c5a8e4c`:
+  - pins for both fixes;
+  - docstrings that quote the runs;
+  - L-7 for the window fact;
+  - a 2028 row, where June 2028 is 155.40 h;
+  - L-8 to L-12 for the facts that lacked mutation evidence.
+  - Gate at the tip: build 0 / 146, Unit **2114**, DemoSeed 180, Regression 186. The lock census fact passed (21 / 3, read from its table).
+- **The reports** are saved as `TASK-15021-c2-report.md` and `TASK-15021-T-c2-report.md`.
+
+**Step 5a cycle 2** (`00d2c0d2..7c5a8e4c`):
+- **Codex: APPROVED**, no findings (`.claude/reviews/S150-TASK-15021-5a-codex-c2.raw.md`).
+- **Fable: APPROVED** (`.claude/reviews/S150-TASK-15021-5a-reviewer-c2.md`). All cycle-1 findings are resolved, except the docs, which are the Orchestrator's at merge. The 2028 values, the range ends and every quoted mutation figure re-derive.
+  - **NOTEs:**
+    - L-9's row and docstring list one red where the code implies two (`PlannedHoursTests.cs:25`);
+    - the background gate run does not weaken the evidence;
+    - two new facts carry no mutation run;
+    - the lock census figure was read from the table.
+
+**The Orchestrator's ruling, R-5a-120: no cycle 3.**
+- **At the merge:** L-9's docstring line names its second red, as a merge item.
+- **The two facts without a mutation run** assert literals and are not vacuous, so they are accepted.
+- **The stack's merge order:** 5α now. The merge comes after CI-W1's repeat is green and TASK-15020 has merged (R-D37). The merge item lands with it, and so do the docs items from R-5a-118.
+- **In plain words:** the holiday calendar and the two norm functions are approved by both reviewers. They wait only for wave 1's CI proof and the fingerprint task's merge.
