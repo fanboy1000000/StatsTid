@@ -1257,9 +1257,9 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
     /// <summary>
     /// <b>F (CI), S150 R-5a-80 (b2).</b> An open-ended write from Wednesday 2 December 2026 over exports for November 2026 (before
     /// the change's month) and January 2027 (exported ahead of the clock, Wednesday 2 December 2026) lists exactly
-    /// <c>[(2027, 1)]</c>: one row, <c>ids.Count == 1</c>. December 2026 is not exported, so it is not listed.
+    /// <c>[(2027, 1)]</c>: one row, a single id. December 2026 is not exported, so it is not listed.
     /// <para><b>Red conditions (F against <c>3b73556f</c>).</b> The open-ended clip there is 1 January 2027 and January is
-    /// dropped: zero rows, so <c>Assert.Equal(1, ids.Count)</c> fails. Mutation <c>15011-T/L-28</c> restores that clip.</para>
+    /// dropped: zero rows, so <c>Assert.Single(ids)</c> fails. Mutation <c>15011-T/L-28</c> restores that clip.</para>
     /// </summary>
     [Fact]
     public async Task WriteForExportedMonths_OpenEnded_From2December_ListsJanuaryExportedAhead_NotNovember()
@@ -1274,7 +1274,7 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
         var ids = await RunExportedAsync(emp, Trigger(WorklistTriggerKinds.AgreementCodeChange, from),
             from: from, toExclusive: null, repo: repo);
 
-        Assert.Equal(1, ids.Count);
+        Assert.Single(ids);
         var rows = await repo.GetOpenAsync(emp);
         Assert.Equal(new[] { (2027, 1) }, rows.Select(r => (r.Year!.Value, r.Month!.Value)).ToArray());
     }
