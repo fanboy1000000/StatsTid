@@ -90,11 +90,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-02: the W0 gate passed locally (`64578f4d`); CI-W0 ran red on one wrong test expectation (product correct); its test-only fix is in flight; the W1 briefs are committed |
-| **Phase** | **Wave 0 → wave 1.** Every W0 task is merged. The W1 briefs are committed (`69c4923e`, `0d4d7bc5`) with dispatch rulings R-D6..R-D17. **TASK-15004-T's CI-W0 fix-up is merged** (`c1d0b096`). **The TASK-15010 stack** (`s150-15010-t`, tip `f717007d`) has **cleared Step 5a** (5α PASS; Codex and Fable APPROVED at cycle 2). It waits only for CI-W0 to be green before it merges. |
+| **Phase** | **Wave 0 → wave 1.** Every W0 task is merged. The W1 briefs are committed (`69c4923e`, `0d4d7bc5`) with dispatch rulings R-D6..R-D17. **TASK-15004-T's CI-W0 fix-up is merged** (`c1d0b096`). **The TASK-15010 stack** (`s150-15010-t`, tip `f717007d`) has **cleared Step 5a** (5α PASS; Codex and Fable APPROVED at cycle 2). Its GATE passed on a trial merge. It waits only for CI-W0 to be green before it merges. **TASK-15011** (`backend-infrastructure`) is running on `s150-15011` from `f717007d`. |
 | **Pending gates** | **The CI-W0 rerun**, run `46840251866` on `c1d0b096` (PR #79). **CI-M0 A, B and C**: runs `46840325896`, `46840345445` and `46840364161` (PRs #80-82), cut from `c1d0b096` and read against `.claude/plans/s150/ci-m0/EXPECTED-runs.md`. All four were pushed 08:19-08:20Z. No W1 merge before CI-W0 is green. |
 | **CI** | **CI-W0 run `46777311955` on `64578f4d`** (draft PR #79), completed 2026-12-02T02:46:34Z. Six jobs are green. `build-and-test` is red on 1 of 3090 Regression facts, a wrong test expectation (see "CI-W0 — the result"). Unit 1973 · DemoSeed 180 · PIN-1 2 / 2 · CA2100 114. Master was last green on S149 C-5's `46449914141`. |
 | **Worktrees** | The main checkout. The W0 worktrees merged so far are pruned. |
-| **Next action** | The stack's Step 5a findings. Then the GATE: build, tests, the four golden paths, and `init.sql` plus the seed on a throwaway PostgreSQL 16. Read the four CI runs when they finish (by hand). |
+| **Next action** | Read the four CI runs when they finish, about 10:45Z, by hand. If CI-W0 is green, merge the TASK-15010 stack, with `db-schema.md` regenerated. Dispatch TASK-15013 once TASK-15011 is past its first build. |
 
 ## Refinement record (Step 4)
 
@@ -1907,3 +1907,20 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
   - The same probe was run by TASK-15010 on its own cluster (its report).
   - Both lenses checked the index logic in the code.
   - Not repeated: the index text is unchanged since TASK-15010's run.
+
+**The TASK-15010 stack's GATE, code half,** run by the Orchestrator on a trial merge.
+- **The trial merge:** worktree `.claude/worktrees/gate-15010`, branch `gate/s150-15010`, `c86540a9`. It merges master `4e511273` with `s150-15010-t` (`f717007d`). It is throwaway and never pushed.
+- **Build:** `dotnet build StatsTid.sln -m:2`, 0 errors / 146 warnings.
+- **Tests:** Unit **1991** / 1991; DemoSeed 180 / 180; Regression `Category!=Docker` 186 / 186.
+- **GOLDEN-CHECK against `0d4d7bc5`:** only `G1-events.golden` and `G4-planinputs.golden` moved; PayPin, DemoSeed goldens, the seed and the draw fingerprint did not.
+- **The docs check:** `check_docs.py` fails as expected on the unregenerated `db-schema.md`. It passes once `tools/generate_db_schema.py` has run (74 tables; +4 / −2).
+  - At the real merge, the Orchestrator regenerates it on master.
+  - The merge's tree must then equal the trial's plus that one file, so this GATE stands for it.
+- **Not re-run:** the frontend (tsc, lint, vitest). The stack touches no frontend file.
+
+**TASK-15011 dispatched** (`backend-infrastructure`, worktree) on `s150-15011` from `f717007d`, the TASK-15010 stack's approved tip, before that stack merges.
+- **Why now:** the plan holds wave-1 *merges* until CI-W0 is green, not dispatches.
+- **The order:** its stack merges after the 15010 stack.
+- **The brief:** `scratchpad/dispatch/TASK-15011.md`, assembled with R-D6, R-D7, R-D8, R-D9, R-D12 and R-D18.
+- **Its Unit baseline is 1991,** given at dispatch.
+- **TASK-15013 follows** once TASK-15011 is past its first build. About 2 GB is free, so two concurrent builds risk being reclaimed by the host.
