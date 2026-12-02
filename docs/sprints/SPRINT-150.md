@@ -89,12 +89,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02: the W0 gate passed locally (`64578f4d`); CI-W0 ran red on one wrong test expectation (product correct); its test-only fix is in flight; the W1 briefs are committed |
-| **Phase** | **Wave 0 → wave 1.** Every W0 task is merged. The W1 briefs are committed (`69c4923e`, `0d4d7bc5`) with dispatch rulings R-D6..R-D17. **TASK-15004-T's CI-W0 fix-up is merged** (`c1d0b096`). **The TASK-15010 stack** (`s150-15010-t`, tip `f717007d`) has **cleared Step 5a** (5α PASS; Codex and Fable APPROVED at cycle 2). Its GATE passed on a trial merge. It waits only for CI-W0 to be green before it merges. **TASK-15011** (`backend-infrastructure`) is running on `s150-15011` from `f717007d`. |
-| **Pending gates** | **The CI-W0 rerun**, run `46840251866` on `c1d0b096` (PR #79). **CI-M0 A, B and C**: runs `46840325896`, `46840345445` and `46840364161` (PRs #80-82), cut from `c1d0b096` and read against `.claude/plans/s150/ci-m0/EXPECTED-runs.md`. All four were pushed 08:19-08:20Z. No W1 merge before CI-W0 is green. |
+| **As of** | 2026-12-02, about 10:15Z, after a forced restart of the machine (about 09:46Z) |
+| **Phase** | **Wave 1.** Every W0 task is merged. **The TASK-15010 stack** (`s150-15010-t`, tip `f717007d`) has cleared Step 5a and its GATE, and waits only for CI-W0's rerun. **TASK-15011** committed `cfa87b44` on `s150-15011` after its full gate; its report was lost to the restart and is being rebuilt read-only by a second instance. **TASK-15013** (`payroll-integration`) is running on `s150-15013` from `f717007d`. |
+| **Pending gates** | **The CI-W0 rerun** (run `46840251866` on `c1d0b096`, PR #79) and **CI-M0 A and C** (runs `46840325896`, `46840364161`; PRs #80, #82) were still in their Regression step at 10:05Z. **CI-M0 B: PASS** (read below). No W1 merge before CI-W0 is green. |
 | **CI** | **CI-W0 run `46777311955` on `64578f4d`** (draft PR #79), completed 2026-12-02T02:46:34Z. Six jobs are green. `build-and-test` is red on 1 of 3090 Regression facts, a wrong test expectation (see "CI-W0 — the result"). Unit 1973 · DemoSeed 180 · PIN-1 2 / 2 · CA2100 114. Master was last green on S149 C-5's `46449914141`. |
-| **Worktrees** | The main checkout. The W0 worktrees merged so far are pruned. |
-| **Next action** | Read the four CI runs when they finish, about 10:45Z, by hand. If CI-W0 is green, merge the TASK-15010 stack, with `db-schema.md` regenerated. Dispatch TASK-15013 once TASK-15011 is past its first build. |
+| **Worktrees** | The main checkout; `agent-a5b0de…` (`s150-15011`, held by the lost agent's lock); `agent-a93b24…` (`s150-15010-t`); `agent-ae0d21…` (`s150-15010-c2`); `ci-m0` (`ci/s150-m0c`); `gate-15010` (the throwaway trial merge); TASK-15013's. Prune the merged ones after the 15010 stack merges. |
+| **Next action** | Read CI-W0's rerun and CI-M0 A and C by hand when they finish. When TASK-15011's rebuilt report returns, record it and dispatch TASK-15011-T on `s150-15011`, its builds queued behind TASK-15013's. If CI-W0 is green, merge the TASK-15010 stack, with `db-schema.md` regenerated. |
 
 ## Refinement record (Step 4)
 
@@ -1924,3 +1924,36 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **The brief:** `scratchpad/dispatch/TASK-15011.md`, assembled with R-D6, R-D7, R-D8, R-D9, R-D12 and R-D18.
 - **Its Unit baseline is 1991,** given at dispatch.
 - **TASK-15013 follows** once TASK-15011 is past its first build. About 2 GB is free, so two concurrent builds risk being reclaimed by the host.
+
+**The forced restart** (2026-12-02, about 09:46Z). The machine was restarted while TASK-15011 was finishing.
+- **What survived:** TASK-15011 had committed `cfa87b44` on `s150-15011` after running its whole gate. Its worktree was clean, and its transcript was intact.
+- **What was lost:** the report. The agent was collecting line numbers for it when the machine went down.
+- **The gate, recovered from the transcript:**
+  - build 0 errors / 146 warnings, confirmed by a `--no-incremental` rebuild of the committed tree;
+  - Unit 1991 / 1991, DemoSeed 180 / 180;
+  - Regression `Category!=Docker` 185 / 186. The one red is the predicted `PayInputsLockCallSiteCensusTests.EveryPayInputsLockCallSite_HasADisposition`, with "Without a disposition: [`CustomaryDayEndpoints.cs` Exclusive x4 (table: 0)]";
+  - GOLDEN-CHECK empty;
+  - pay-inputs lock sites in `src` went from 22 to 26: four new exclusive sites, `CustomaryDayEndpoints.cs:143`, `:209`, `:306`, `:416`.
+- **The report is being rebuilt** by a second `backend-infrastructure` instance. It works read-only from the commit, the brief and the lost agent's transcript, and does not rebuild.
+  - Any choice of the first instance it cannot recover, it marks as its own reading.
+  - It also reports anything in the code that looks wrong, under "Second-instance findings".
+- **In plain words:** the work and its checks were finished and saved. Only the written account of them was lost, and it is being rewritten from the saved work and the agent's own log.
+
+**CI-M0 B — PASS** (run `46840345445` on `eb62b396`, PR #81, completed 09:44:19Z).
+- **The jobs:** six green. `build-and-test` red, as designed.
+- **Read by name from the trx files** (the `test-results` artifact):
+  - Unit 1973 / 1973 and DemoSeed 180 / 180;
+  - Regression: 3,090 executed, the same as CI-W0. 17 failed, 3,073 passed.
+- **The red set equals the frozen list** in `EXPECTED-runs.md` exactly: 17 of 17, with none missing and none extra (a script compared the two).
+- **The three expected greens passed:**
+  - `AfterTheClear_ALaterBookingFits` (M-10 masked by M-9);
+  - `BareReversal_AfterGiveBacks_NegativePendingIsReleasedToZero`;
+  - `PUT_TodayDatedEdit_WhoseRevaluationSkipsASettledGroup_RaisesASettledYearRow`.
+- **Proved,** each by its unique red: M-9 (both sites), M-10, M-37, M-45 and `15003-T/L-5`.
+- **In plain words:** five deliberate breaks of the settled-year and reversal code were each caught by the test written to catch it, and by no test that should not have noticed.
+
+**TASK-15013 dispatched** (`payroll-integration`, worktree) on `s150-15013` from `f717007d`, the TASK-15010 stack's approved tip.
+- **Why now:** TASK-15011 is past its builds, so two agents' builds do not overlap.
+- **The brief:** `scratchpad/dispatch/TASK-15013.md` (R-D14 to R-D18, R-D20).
+- **Its Unit baseline is 1991.**
+- **Its report** is kept in a file as it works, so a second restart cannot lose it.
