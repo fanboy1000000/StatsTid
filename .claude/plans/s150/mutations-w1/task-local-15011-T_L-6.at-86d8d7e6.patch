@@ -1,0 +1,12 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index db95008d..f5d217c2 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -2152,7 +2152,6 @@ public sealed class HrBackdateWorklistRepository
+             var ordered = selected
+                 .OrderBy(s => (s.EntitlementType, s.EntitlementYear), WorklistRowOrder.SettledYears)
+                 .ToList();
+-            ids.AddRange(await UpsertAndEmitSettledYearsAsync(conn, tx, employeeId, subject, trigger, ordered, ct));
+         }
+ 
+         return ids;

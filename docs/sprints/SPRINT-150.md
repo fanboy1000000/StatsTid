@@ -83,6 +83,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15006 | DONE | `08172a70` | W0's closing test task (`2edb8492`, `a9ec74ce`, fix-up `ed31ea52`, Orchestrator docstrings `62c9e7c1`): AC-0.1 and AC-0.3 end to end through the real publish route and payroll; R-5a-3, -4, -5, -6, -46, -58 |
 | TASK-15010 | DONE | `38769815` | W1: the shapes. The eighteen local flex settings as nine nullable members; flex membership per piece and the day after; the membership timeline; per-day customs and their precedence; VOIDED on customs and HR facts; the audit CHECKs widened (`320962f3`, Step 5a c2 `882cc004`) |
 | TASK-15010-T | DONE | `38769815` | W1 paired pass (`cd49c930`, `4fba324a`, Step 5a c2 `f717007d`). Every new member round-trips on every writer; pre-W1 manifests read from real stored bytes; the precedence is pinned; G1 and G4 re-captured under G1-R |
+| TASK-15011 | DONE | `81b979eb` | W1: the local profile's eighteen flex settings in the overlay; the customs writer under the pay-inputs lock, its CUSTOMARY_DAY_CHANGE worklist rows, the void, the ON_REQUEST refusal (`cfa87b44`; report rebuilt after the restart). Step 5a fixes: the canonical worklist row order (`3b73556f`, R-5a-72), the data-bound export clip (`c11bb41b`, R-5a-80); QUAL-BF-013 and F14 registered |
+| TASK-15011-T | DONE | `81b979eb` | W1 paired pass (`1fda339a`, `2ceb514e`; c2 `f8077069`..`e47f4089`; c3 `86d8d7e6`): the overlay per member and completeness over every member; the lock census row; the worklist, void and on-request facts; the boundary week; the ordering facts; the early-export re-pins; 30 task-local mutations |
 | TASK-15013 | DONE | `3424d07e` | W1: payroll's two read-only readers (HR facts, customs), the cut at a resolved membership change, the frozen membership per piece and day after, the membership timeline, customs per run, the recheck over all three (`23e21ee8`) |
 | TASK-15013-T | DONE | `3424d07e` | W1 paired pass (`9905210f`, `31f83eac`; Step 5a c2 `72204ecd`, `6a79d530`; c3 `549aabc1`, `a6fe17ef`): fixtures given both readers by census of 27 sites; 34 Unit facts; six Docker facts; `Edit_CreatesNoPayrollBoundary` split; M-20, M-38, M-7 and 17 task-local mutations |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
@@ -93,12 +95,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 15:35Z |
-| **Phase** | **Wave 1.** The TASK-15010 stack (`38769815`) and **the TASK-15013 stack (`3424d07e`) are merged**. **The TASK-15011 stack** (`s150-15011-t`, tip `e47f4089`) is in Step 5a cycle-2 verification: Codex APPROVED-WITH-WARNINGS (L-30's evidence); Fable running. |
-| **Pending gates** | The 15011 stack's Step 5a (Fable, Codex), then its GATE on a trial merge with master. TASK-15013-T, then the 15013 stack's Step 5a and GATE. CI-W1 runs when wave 1 is complete. |
+| **As of** | 2026-12-02, about 15:50Z |
+| **Phase** | **Wave 1.** Merged: TASK-15010 (`38769815`), TASK-15013 (`3424d07e`), **TASK-15011 (`81b979eb`)**. **The W1 merge sweep** (remarks made false by wave 1; R-5a-90's unused parameter) is running on `s150-w1-sweep`. Then TASK-15012 (HR-facts writer) is dispatched with R-D26, and TASK-15014 (UX) follows TASK-15012. |
+| **Pending gates** | The sweep's two-lens review and GATE. CI-W1 runs when wave 1 is complete (TASK-15012, 15014 and their passes merged), with the CI-W1 read-off names recorded under the TASK-15013 stack. |
 | **CI** | **CI-W0's rerun is GREEN** (run `46840251866` on `c1d0b096`): Unit 1973, DemoSeed 180, Regression 3090 / 3090, PIN-1 2 / 2. **CI-M0 A, B, C: PASS** (A after one extra red traced to `15003-T/L-4`). Evidence PRs #79-82 are open; close them before master is pushed. |
-| **Worktrees** | The main checkout; `agent-a5b0de…` (`s150-15011`, held by the lost agent's lock); `agent-a6a5f9…` (`s150-15011-t`); `agent-a3db61…` (`s150-15013`); `agent-adec5e…` (`s150-15013-t`, running). The merged ones, the trial merge's and `ci-m0` are removed. |
-| **Next action** | Rule on Fable's cycle-2 verdict for the 15011 stack; cycle 3 (L-30's fixture and table); then its GATE on a trial merge with master (which now includes 15013) and the merge. Then the merge sweep of remarks (both stacks' lists, R-5a-90), reviewed. Then dispatch TASK-15012 with R-D26 and the `EmployeeHrFactsEndpoints.cs:35-38` remark. Owner question, open and not blocking: refusing a future month's send or export. |
+| **Worktrees** | The main checkout and the sweep's. Every merged W1 worktree and trial merge is removed. |
+| **Next action** | Review the sweep (Fable and Codex), GATE and merge it. Then assemble and dispatch TASK-15012 (`node scratchpad/s150-w1-assemble.js 15012`, R-D26 included). Owner question, open and not blocking: refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -2499,3 +2501,61 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
   - `TASK-15011-T-c2-report.md:49-51` and `:164-165` quote code from before part 2.
   - The c3 test report corrects both.
 - **R-5a-94, the reopen/users-PUT deadlock:** recorded as found-not-fixed, pre-existing, with R-5a-85. It is a QUAL candidate at close, noted as **not** closed by TASK-15051. It goes into TASK-15051's brief as a related case, so that its implementer can judge whether the same remedy reaches it.
+
+**TASK-15011-T (5a c3) returned:** `86d8d7e6` on `s150-15011-t`. One commit, two test files, no `src` change.
+- **The report** is saved as `.claude/plans/s150/reports/TASK-15011-T-c3-report.md`.
+- **R-5a-92, the re-seeded guard fact.** It now has November, December and January exported, and is renamed `CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn`.
+  - It expects exactly EXPORTED_MONTH (2027, 1).
+  - L-30 reddens it, together with the two repository facts the reviewers traced; none of the three is unique.
+  - The false sentence at `HrBackdateWorklistRepositoryTests.cs:1284-1285` is replaced.
+- **R-5a-93, the patches.** The four stale patches are regenerated, and all 15 Docker patches pass `git apply --check` at `86d8d7e6`.
+  - They are kept in `.claude/plans/s150/mutations-w1/` as `.at-86d8d7e6`.
+  - The superseded `.at-e47f4089` and `.at-295f6bb8` copies are deleted (Fable's cycle-3 NOTE).
+- **Gate:** build 0 / 146, Unit 2017, DemoSeed 180, Regression `Category!=Docker` 186, GOLDEN-CHECK empty.
+
+**The TASK-15011 stack, Step 5a cycle 3 (verification)** (`e47f4089..86d8d7e6`):
+- **Codex: APPROVED**, 0 / 0 / 1 (`.claude/reviews/S150-TASK-15011-5a-codex-c3.raw.md`).
+  - The day now reaches the selection, with bounds `[2027-01-01, 2027-01-04)`: January only.
+  - L-30 lowers the start to 1 December.
+  - All 15 patches apply.
+- **Fable: APPROVED**, 0 / 0 / 3 (`.claude/reviews/S150-TASK-15011-5a-reviewer-c3.md`).
+  - It traced the fact, the red conditions under L-26, L-27, L-29 and L-30, and the colour table.
+  - **Its three NOTEs:**
+    - the stale patch copies in the durable folder, now deleted;
+    - L-30's full red list, which is taken from its CI-M run;
+    - a class-summary clause, given to the merge sweep as item B7.
+- **Step 5a is cleared.**
+
+**The TASK-15011 stack's GATE,** run by the Orchestrator on the trial merge `e596e10c` of master (with the TASK-15013 stack) and `s150-15011-t` (`86d8d7e6`), inside the shared build lock:
+- build `--no-incremental` 0 errors / 146 warnings;
+- Unit 2051 / 2051 (1991 + 34 from TASK-15013-T + 26 from TASK-15011-T);
+- DemoSeed 180 / 180; Regression `Category!=Docker` 186 / 186;
+- GOLDEN-CHECK empty, and no `docker`, `frontend` or `docs` change.
+- **`check_docs.py` failed one hard check:** the over-listing marker was still `shortcut(pending)`, which CI refuses on master (PAT-032).
+
+**The TASK-15011 stack merged:** `81b979eb` on master.
+- **Step 5b, in the same merge:**
+  - the marker becomes `shortcut(QUAL-BF-013)`;
+  - QUAL-BF-013 is registered in `docs/operations/quality-finding-register.md`, under "Shortcuts below the floor". It records the over-listing, upgraded by TASK-15051.
+- **`check_docs.py`:** all hard checks passed.
+- **Against the trial merge,** the merge's code differs by that one comment line: `git diff e596e10c -- src tests docker tools frontend` shows 1 line changed.
+- **Worktrees:** the trial merge's, the lost agent's locked one, the two fix-ups' and the test pass's are being removed.
+
+**The erratum** (recorded here; the agents' reports are kept as they returned):
+- `TASK-15011-c3-report.md:211-213` says L-30's unique red is the kind-R fact. That is false: L-30's reds are listed above, and none is unique.
+- `TASK-15011-T-c2-report.md:49-51` and `:164-165` quote code from before part 2. `TASK-15011-T-c3-report.md` gives the current text.
+
+**The wave-1 merge sweep dispatched** (`backend-infrastructure`, worktree) on `s150-w1-sweep` from master, with the brief `dispatch/SWEEP-W1-remarks.md` in this session's scratchpad.
+- **A1-A7, the TASK-15013 stack's false remarks:** `EmployeeHrFactsEndpoints.cs:35-38`, the resolver, `init.sql:983` and `:1029-1031`, `BoundaryDetector`, `PeriodPlanner`, three `PeriodCalculationService` remarks and two test docstrings.
+- **B1-B5 and B7, the TASK-15011 stack's:**
+  - `CustomaryDayChanged`, and the two `BackdateWorklistRowCreated` lists;
+  - R-5a-90's unused `today` parameter and its dead reads;
+  - `EmployeeProfileEndpoints.cs:1791-1796`;
+  - the duplicate summary;
+  - a class introduction.
+- **Its Unit baseline is 2051.** It is reviewed on both lenses before TASK-15012 is dispatched.
+- **TASK-15012's brief carries R-D26:**
+  - R-D13's premise is corrected;
+  - the canonical row order applies;
+  - it checks its lock order against R-5a-85 and R-5a-94;
+  - it makes the HR-facts header true.

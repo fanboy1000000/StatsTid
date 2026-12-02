@@ -1,13 +1,13 @@
 diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
-index 6939ecd9..f9f56e44 100644
+index db95008d..39df7564 100644
 --- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
 +++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
-@@ -2073,7 +2073,7 @@ public sealed class HrBackdateWorklistRepository
+@@ -2126,7 +2126,7 @@ public sealed class HrBackdateWorklistRepository
                      foreach (var day in BackdateWorklistDerivation.CustomaryDayDays(
-                                  reach, Later(from, firstExamined), Earlier(toExclusive, exportClip)))
+                                  reach, Later(from, firstExamined), Earlier(toExclusive, examinedUntil)))
                      {
--                        foreach (var export in await SelectExportedMonthsAsync(conn, tx, employeeId, day, day.AddDays(1), today, ct))
-+                        foreach (var export in (await SelectExportedMonthsAsync(conn, tx, employeeId, day, day.AddDays(1), today, ct)).Where(e => e.Year == day.Year && e.Month == day.Month))
+-                        foreach (var export in await SelectExportedMonthsAsync(conn, tx, employeeId, day, day.AddDays(1), ct))
++                        foreach (var export in (await SelectExportedMonthsAsync(conn, tx, employeeId, day, day.AddDays(1), ct)).Where(e => e.Year == day.Year && e.Month == day.Month))
                              exports.TryAdd((export.Year, export.Month), export);
                      }
                  }
