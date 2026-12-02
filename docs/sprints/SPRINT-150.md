@@ -90,7 +90,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-02: the W0 gate passed locally (`64578f4d`); CI-W0 ran red on one wrong test expectation (product correct); its test-only fix is in flight; the W1 briefs are committed |
-| **Phase** | **Wave 0 → wave 1.** Every W0 task is merged. The W1 briefs are committed (`69c4923e`, `0d4d7bc5`) with dispatch rulings R-D6..R-D17. **TASK-15004-T's CI-W0 fix-up is merged** (`c1d0b096`). **The TASK-15010 stack** (`s150-15010-t`, tip `4fba324a`) is in Step 5a: 5α, Fable and Codex (schema). It merges only after CI-W0 is green. |
+| **Phase** | **Wave 0 → wave 1.** Every W0 task is merged. The W1 briefs are committed (`69c4923e`, `0d4d7bc5`) with dispatch rulings R-D6..R-D17. **TASK-15004-T's CI-W0 fix-up is merged** (`c1d0b096`). **The TASK-15010 stack** (`s150-15010-t`, tip `f717007d`) has **cleared Step 5a** (5α PASS; Codex and Fable APPROVED at cycle 2). It waits only for CI-W0 to be green before it merges. |
 | **Pending gates** | **The CI-W0 rerun**, run `46840251866` on `c1d0b096` (PR #79). **CI-M0 A, B and C**: runs `46840325896`, `46840345445` and `46840364161` (PRs #80-82), cut from `c1d0b096` and read against `.claude/plans/s150/ci-m0/EXPECTED-runs.md`. All four were pushed 08:19-08:20Z. No W1 merge before CI-W0 is green. |
 | **CI** | **CI-W0 run `46777311955` on `64578f4d`** (draft PR #79), completed 2026-12-02T02:46:34Z. Six jobs are green. `build-and-test` is red on 1 of 3090 Regression facts, a wrong test expectation (see "CI-W0 — the result"). Unit 1973 · DemoSeed 180 · PIN-1 2 / 2 · CA2100 114. Master was last green on S149 C-5's `46449914141`. |
 | **Worktrees** | The main checkout. The W0 worktrees merged so far are pruned. |
@@ -1815,3 +1815,95 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - 5α (`constraint-validator`);
 - Fable (`reviewer`);
 - Codex, with the plan row's schema focus (`scratchpad/codex-15010-5a-c1-prompt.txt`).
+
+**The TASK-15010 stack, Step 5a cycle 1** (`0d4d7bc5..4fba324a`):
+- **5α: PASS** on all eight items (`.claude/reviews/S150-TASK-15010-5alpha-c1.md`).
+  - Each commit is within its authorization.
+  - The `init.sql` hunks touch only the two tables, their indexes and the two audit CHECKs.
+  - SharedKernel stays pure; no new event type.
+  - Only G1 and G4 moved.
+- **Codex: APPROVED-WITH-WARNINGS**, 0 / 1 / 1 (`.claude/reviews/S150-TASK-15010-5a-codex-c1.raw.md`).
+  - **What it confirmed:**
+    - members, null omission and PIN-1's files unchanged;
+    - the status column and the partial indexes: no duplicate ACTIVE row admitted, and no VOIDED row blocking;
+    - R-D6;
+    - precedence per P-12, including 29 February;
+    - the timeline serving R-D17;
+    - the nine-member exclusion.
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 1 / 6 (`.claude/reviews/S150-TASK-15010-5a-reviewer-c1.md`).
+  - **What it confirmed:**
+    - old bytes unchanged;
+    - G1 and G4: 24 keys added, none removed, order kept;
+    - no `ON CONFLICT` column target on either table;
+    - the override exclusion: both callers of `ApplyOverride` run before the local overlay or without one.
+
+**The Orchestrator's rulings:**
+- **R-5a-62, Fable's WARNING: the day-after membership has one meaning.** TASK-15010's remark said "the day after the period's last day, on the settlement piece (the last piece)". TASK-15013's brief said "the piece holding the settlement cutoff freezes the cutoff's next day". They differ: a stayer has no cutoff, and for a leaver the two days differ.
+  - **Ruled:** the resolved membership on **M's last day + 1**, on the **last piece** only.
+  - **Why:** O-2 (`:191`) already decides it. The exit sits in the month holding the last day on the scheme, and "when the change starts on the 1st of M, the exit is in M−1", so M−1 needs its own last day + 1 for a stayer too. A leaver's exit stays at the frozen cutoff (TASK-15043).
+  - **Not sent to the adjudicator:** an existing ruling decides it, and no requirement moves.
+  - **What follows:** TASK-15010 tightens the remark ("the last piece", resolved, equal to the timeline's value on that day). TASK-15013's brief is corrected at dispatch by **R-D20**, queued in the assembler.
+  - **In plain words:** if someone leaves the flex scheme from 1 March, February's payslip must settle their flex. February can only know that if its frozen record says "off on 1 March". Tying the value to the leaving date would have left every non-leaver's exit unplaced.
+- **R-5a-63, Codex's WARNING: the old-manifest facts must use real stored bytes.**
+  - The two pre-wave-1 facts read hand-written literals.
+  - The committed G1 and G4 text at `0d4d7bc5` are real pre-W1 serializations, and brief item 2 asked for "a literal from before the change".
+  - **The fix:** TASK-15010-T copies them unchanged into fixtures.
+- **R-5a-64, Fable's NOTEs 1 and 2: resolved values, and never an empty timeline.**
+  - **The remarks:** `OnFlexScheme` is the resolved value, and null appears only in a pre-W1 record, read as on. A set timeline is never empty.
+  - **TASK-15013's recheck** refuses an empty `used` timeline as it refuses a missing one (R-D20).
+- **R-5a-65, Fable's NOTE: which row each id names on `EmployeeHrFactsChanged`** for VOIDED and REPLACED, consistent with SUPERSEDED's convention.
+  - TASK-15010 writes it into the remark now.
+  - TASK-15012 emits it (**R-D21**, queued).
+- **R-5a-66, Codex's NOTE:** `PositionOverrideConfigs.cs:61`'s doc states that the merge carries the central layer's members and excludes the nine local-only settings.
+- **R-5a-67, the test-side NOTEs** (TASK-15010-T):
+  - the stale "41 settings" docstring, raised by both lenses, is fixed now and dropped from R-D19;
+  - the fixture vocabulary uses values the database CHECKs allow (`init.sql:923-942`), not "QUARTERLY", "PAY_OUT" or "PLANNED_HOURS";
+  - one fixture gives `OnFlexScheme` and `OnFlexSchemeDayAfter` different values.
+- **R-5a-68, no action:**
+  - **The overlay pin:** Fable's NOTE is already R-D19, for TASK-15011-T.
+  - **Remarks describing wave 1 as finished** (`init.sql:996-997`, `:1043-1044`; R-D7's trigger kinds): they become true when TASK-15011 and 15012 merge. If either is cut, the Orchestrator reverts them.
+  - **G4's existing values moved** with the instance factory's counter. That is within G1-R, which judges key sets.
+  - **`DELETED`** is pre-existing.
+  - **The schema doc** is regenerated at merge, as already recorded.
+
+**Cycle 2 is sequential** on one linear branch:
+1. TASK-15010's agent is resumed with its context. It works on `s150-15010-c2` from `4fba324a` (R-5a-62, -64, -65, -66: remarks only; G1 and G4 must not move).
+2. Then TASK-15010-T's agent, on top of that (R-5a-63, -67).
+3. Then a verification cycle on both lenses.
+
+**The TASK-15010 stack, Step 5a cycle 2.** The fixes ran sequentially on one linear branch.
+- **TASK-15010, `882cc004`** (resumed agent; remarks only, three files in `src/SharedKernel/**`). It covers R-5a-62, -64, -65 and -66. Report: `.claude/plans/s150/reports/TASK-15010-c2-report.md`.
+  - **R-5a-65's convention**, read from the SUPERSEDED write path (`EmployeeHrFactsEndpoints.cs:235-236`, `:252`):
+    - SUPERSEDED and REPLACED put the new row in `FactsId` and the replaced row in `PrecedingFactsId` (for REPLACED, the voided row);
+    - VOIDED puts the voided row in `FactsId`, with no `PrecedingFactsId`.
+  - Build 0 / 146; Unit 1991.
+- **TASK-15010-T, `f717007d`** (resumed agent; `tests/**`). It covers R-5a-63 and R-5a-67 (a)-(d). Report: `.claude/plans/s150/reports/TASK-15010-T-c2-report.md`.
+  - **The real bytes:** the two pre-wave-1 facts now read two fixtures, `tests/StatsTid.Tests.Unit/Segmentation/PreWaveOne/*.json`, 7,952 bytes. They hold G1's `SegmentManifestCreated` line and G4's `1.serialize` line at `0d4d7bc5`, copied unchanged.
+    - **The Orchestrator verified the copy**: equal md5 after stripping CR. Fable recomputed it.
+    - **The golden capture cannot overwrite them:** it writes only named `*.golden` files (`GoldenFile.cs:58-66`).
+  - The fixture vocabulary is now CHECK-valid.
+  - `OnFlexScheme` and `OnFlexSchemeDayAfter` differ (true / false).
+  - Build 0 / 146; Unit 1991; DemoSeed 180; Regression `Category!=Docker` 186. GOLDEN-CHECK: only G1 and G4, unchanged since cycle 1. Nothing under `src/`.
+- **Codex cycle 2: APPROVED**, 0 / 0 / 1 (`.claude/reviews/S150-TASK-15010-5a-codex-c2.raw.md`). Its WARNING is closed.
+- **Fable cycle 2: APPROVED**, 0 / 0 / 4 (`.claude/reviews/S150-TASK-15010-5a-reviewer-c2.md`). Its WARNING is closed.
+  - **R-5a-62 checked against O-2 and against W2c's own use:** TASK-15043's stretches run "to M's calendar days plus the day after" (`PLAN-s150.md:733`), the same day the piece member freezes.
+
+**The cycle-2 NOTEs, ruled:**
+- **R-5a-69, carried to the W2c briefs:** TASK-15041, 15043 and their -T passes.
+  - **Fable's NOTE 1:** for a leaver, the day-after value could be read as a second exit. **The rule for W2c:** the day-after value places a LEFT_SCHEME exit only when the last piece ends on M's last day. A leaver's exit, LEAVER at the frozen cutoff, takes precedence (`PLAN-s150.md:716`).
+  - **The pin:** TASK-15041-T pins the case "leaver on 20 February, HR facts off from 1 March": one exit, LEAVER on 20 February.
+  - **The same-day case is also pinned:** a leaver whose last day is the month's last day, with a scheme change starting on the 1st.
+- **R-5a-70, Fable's NOTE 3, carried to TASK-15011-T (R-D19 extended):** both period settings now share the fixture value `MONTH`, the only one the CHECK allows. So the overlay pin gives each of the nine a member-distinct value, even where it is not CHECK-valid.
+- **R-5a-71, no action:**
+  - **Fable's NOTE 2:** the empty-timeline refusal remark runs ahead of the code. It is added to R-5a-68's revert-if-cut list, and TASK-15013-T pins the refusal under R-D20.
+  - **Codex's NOTE and Fable's smaller point:** the null wording at `PlanInputs.cs:212` reads clearly with the sentence before it, as Fable judged.
+  - **The text check:** `AssertIsPreWaveOneText` omits `onFlexSchemeDayAfter`. That is covered by the typed assertion and the hash-verified bytes.
+  - **The line citation** in `PositionOverrideConfigs.cs:63`, and **the second `ApplyOverride` caller,** already found safe in cycle 1.
+- **Why not a cycle 3 for the two one-line NOTEs:** both lenses approved, and neither NOTE changes behaviour or misleads alone.
+
+**The GATE's database half, run by the Orchestrator** at the stack tip's files: a throwaway PostgreSQL 16 on port 55432.
+- **Result:** `init.sql` exit 0, then `99-demo-seed.sql` exit 0. 3,370 HR-facts rows and 18 customs, all ACTIVE. The cluster was stopped and deleted.
+- **Not run:** a follow-up probe of the partial indexes (second ACTIVE open row refused; void then replace on the same date accepted). A shell quoting error stopped it before it reached the database, and the cluster was already torn down.
+  - The same probe was run by TASK-15010 on its own cluster (its report).
+  - Both lenses checked the index logic in the code.
+  - Not repeated: the index text is unchanged since TASK-15010's run.
