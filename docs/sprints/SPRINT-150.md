@@ -2932,3 +2932,33 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **The trial merge:** `ef1a5820` on `gate/s150-15012`. It is master `86122254`, then `s150-15012-t2` (`1224610f`), then `s150-15014` (`3354da59`), merged in that order.
 - **Results:** build `--no-incremental` 0 / 146, measured (the test pass had only inferred 146). Unit 2067, DemoSeed 180, Regression `Category!=Docker` 186.
 - **Still to run:** the frontend half, on the final TASK-15014 tip.
+
+**TASK-15014 (5a c2) returned** (resumed): `f379bab2` on `s150-15014`. Six frontend files.
+- **The report** is saved as `.claude/plans/s150/reports/TASK-15014-c2-report.md`, with the full file copy as `-c2-report.full.md`.
+- **What it fixed:**
+  - **R-5a-98:** "Erstat" loads the planned row's values from the GET at its start, and the panel shows them.
+  - **R-5a-99:** a reload ends replace mode, and a customs "voided" 409 refreshes the list.
+  - **R-5a-100:** the customs void is "Gør ugyldig", with a two-step confirm; the cancelling actions are secondary style.
+  - **R-5a-101:** the note text. **R-5a-102:** the source remark.
+  - **From the NOTEs:** boundary pins, both headers after a void, focus, copy, voided rows muted with a "Gjort ugyldig" badge, and the `HR_FACTS_CHANGE` label "Ændring af flexordning".
+- **Its choice:** the date field is not defaulted to the planned start, because a save would then update the scheduled row in place with today's values. The refusal shows only after an edit.
+- **Gate:** vitest 1459 / 1459 (+8). `tsc`, `typecheck:e2e` and build exit 0. Six mutations, L-5 to L-10, each red. Nothing in `src`, `tests` or `docs`.
+
+**TASK-15014, Step 5a cycle 2 (verification)** (`3354da59..f379bab2`):
+- **Codex: BLOCKED**, 1 / 0 / 3 (`.claude/reviews/S150-TASK-15014-5a-codex-c2.raw.md`). Its cycle-1 findings are closed.
+  - **The new BLOCKER:** in replace mode, moving the date into a period under a different agreement silently substitutes the predecessor's allowed regime (`HrFactsSection.tsx:240`).
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 1 / 8 (`.claude/reviews/S150-TASK-15014-5a-reviewer-c2.md`). All five of its cycle-1 WARNINGs, and Codex's, are closed. The `If-Match` source is right, and the confirm cannot be bypassed.
+  - **The new WARNING:** an ordinary save dated on or after the planned change starts from today's values. So changing one thing can silently undo a planned flex change.
+  - **NOTEs:** a silent failed read; a no-op replace that reports success; the two reads unchecked against each other; the confirm-step focus; a stale void question; copy; the badge column; the facts hold.
+
+**The Orchestrator's ruling (cycle 3; the agent resumed):**
+- **R-5a-103, one rule for what the form shows when the date moves:**
+  - untouched values follow the chosen date, including the scheduled row's values within its period;
+  - replace mode keeps the replacement's values;
+  - edited values stay put;
+  - **never a silent substitution.** A regime the chosen date's agreement does not allow is cleared, and HR must choose.
+  - **Facts for each case**, including Codex's agreement change and Fable's ordinary save, each proved by a mutation.
+- **All eight of Fable's NOTEs** are in the same cycle.
+- **In plain words:** whatever the form sends must be either what HR typed or what was really in force on the date HR picked, never a leftover from another date.
+
+**The stack's GATE, frontend half, on the trial merge** (`8d1647c9`, with TASK-15014 at `f379bab2`): `tsc` 0, lint 0, `typecheck:e2e` 0, build 0; vitest 123 files, 1459 / 1459. It is re-run on the final tip.
