@@ -327,7 +327,7 @@ public sealed class EntitlementBalanceRepository
                   total_quota, used, planned, carryover_in, pending_used_delta, updated_at)
               VALUES (
                   gen_random_uuid(), @employeeId, @entitlementType, @entitlementYear,
-                  @seedQuota, 0, 0, 0, 0, NOW())
+                  @seedQuota, (SELECT COALESCE(SUM(feriedage), 0) FROM absences_projection WHERE employee_id = @employeeId AND absence_type = 'VACATION' AND superseded_by_outbox_id IS NULL), 0, 0, 0, NOW())
               ON CONFLICT (employee_id, entitlement_type, entitlement_year) DO NOTHING",
             conn, tx))
         {
