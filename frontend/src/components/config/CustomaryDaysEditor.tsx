@@ -1,12 +1,14 @@
-// The institution's customary days (kutymefridage): a list, a form to record one, and the two
-// dated actions on a row, "Afslut" (withdraw from a date) and "Genindfør" (reinstate from a date).
-// Calls GET and POST /api/config/{orgId}/customary-days and POST .../{customId}/withdraw and
-// .../reinstate through the typed client. The server is the authority on every rule; this editor only
+// The institution's customary days (kutymefridage): a list, a form to record one, and the actions on
+// a row: "Afslut" (withdraw from a date), "Genindfør" (reinstate from a date) and "Annullér" (void a
+// row that has not started: valid_from after today). A voided row stays listed as history, with no action.
+// Calls GET and POST /api/config/{orgId}/customary-days and POST .../{customId}/withdraw, .../reinstate
+// and .../void through the typed client. The server is the authority on every rule; this editor only
 // declines to offer what it knows the server refuses, and shows each refusal that still arrives
 // (a race, an old tab) in Danish on its field. Customs reach no pay calculation yet, and the card
 // says so with the one sentence the profile editor uses (profileSettingsCopy.D6_NOTE).
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { apiClient, apiFetchWithEtag } from '../../lib/api'
+import { useCalendarToday } from '../../contexts/CalendarContext'
 import type { components } from '../../lib/api-types'
 import { Alert, Button, Card, FormField, Input, Radio, Select, Spinner, Table } from '../ui'
 import { CODE_MESSAGES, D6_NOTE, UNPLACEABLE_REFUSAL, formatHours } from './profileSettingsCopy'
@@ -42,7 +44,6 @@ const PART_OPTIONS: Option[] = [
 ]
 const MODE_OPTIONS: Option[] = [
   { value: 'GIVEN_TO_ALL', label: 'Gives til alle' },
-  { value: 'ON_REQUEST', label: 'Efter anmodning' },
 ]
 const DAY_FORM_OPTIONS: Option[] = [
   { value: 'yearly', label: 'Hvert år på samme dato' },
@@ -61,12 +62,15 @@ const CODE_TEXT: Record<string, string> = {
   TOO_MANY_DECIMALS: CODE_MESSAGES.TOO_MANY_DECIMALS,
   EXCEEDS_STORAGE_LIMIT: CODE_MESSAGES.EXCEEDS_STORAGE_LIMIT,
   VALID_TO_NOT_AFTER_VALID_FROM: 'Datoen skal ligge efter den dato, dagen gælder fra.',
+  NOT_SUPPORTED: 'Tildelingen "efter anmodning" understøttes ikke endnu, så dagen kan ikke genindføres. Book i stedet orlov med løn.',
 }
 
 const OVERLAP_TEXT = 'Institutionen har allerede denne dag registreret for samme overenskomst i den valgte periode.'
 const ALREADY_STOPPED_TEXT = 'Dagen er allerede afsluttet. Genindlæs siden.'
 const NOT_STOPPED_TEXT = 'Dagen er ikke afsluttet. Genindlæs siden.'
 const FORBIDDEN_TEXT = 'Du har ikke adgang til at ændre denne institutions kutymefridage.'
+const VOIDED_TEXT = 'Dagen er allerede annulleret. Genindlæs siden.'
+const STARTED_TEXT = 'Dagen er allerede trådt i kraft og kan ikke annulleres. Brug Afslut i stedet.'
 const NOT_FOUND_TEXT = 'Dagen findes ikke længere. Genindlæs siden.'
 const GENERIC_FAILURE = 'Ændringen kunne ikke gemmes. Prøv igen.'
 
@@ -124,10 +128,12 @@ function partText(r: CustomaryDay): string {
   return 'Hele dagen'
 }
 
+const isVoided = (r: CustomaryDay) => r.status === 'VOIDED'
+
 const labelOf = (opts: Option[], v: string | null) => opts.find(o => o.value === v)?.label ?? '—'
 
 function sameDayAndScope(a: CustomaryDay, b: CustomaryDay): boolean {
-  return a.singleDate === b.singleDate && a.recurringMonth === b.recurringMonth
+  return !isVoided(a) && !isVoided(b) && a.singleDate === b.singleDate && a.recurringMonth === b.recurringMonth
     && a.recurringDay === b.recurringDay && a.agreementCode === b.agreementCode
 }
 
@@ -144,11 +150,12 @@ function reinstateMin(row: CustomaryDay, all: CustomaryDay[]): string | null {
 // ── Refusals ──
 
 interface FieldRefusal { field?: string; code?: string; nearestValid?: string[] | null }
-interface RefusalBody { fields?: FieldRefusal[]; conflictingCustomId?: string }
+interface RefusalBody { fields?: FieldRefusal[]; conflictingCustomId?: string; error?: string }
 
 function readRefusal(body: unknown): RefusalBody {
   if (!body || typeof body !== 'object') return {}
   const out: RefusalBody = {}
+  if ('error' in body && typeof body.error === 'string') out.error = body.error
   if ('conflictingCustomId' in body && typeof body.conflictingCustomId === 'string') {
     out.conflictingCustomId = body.conflictingCustomId
   }
@@ -158,7 +165,7 @@ function readRefusal(body: unknown): RefusalBody {
   return out
 }
 
-type Action = 'create' | 'withdraw' | 'reinstate'
+type Action = 'create' | 'withdraw' | 'reinstate' | 'void'
 type Refusal = { fields: Record<string, string>; text: string | null }
 
 /** One refusal to Danish text: per-field messages keyed by the camel-cased field name, and one
@@ -175,7 +182,9 @@ function toRefusal(action: Action, status: number, body: unknown): Refusal {
     return { fields, text: null }
   }
   let text = GENERIC_FAILURE
-  if (status === 409) {
+  if (status === 409 && b.error === 'Customary day is voided') text = VOIDED_TEXT
+  else if (status === 409 && b.error === 'Customary day has already started') text = STARTED_TEXT
+  else if (status === 409) {
     text = action === 'withdraw' ? ALREADY_STOPPED_TEXT
       : action === 'reinstate' && !b.conflictingCustomId ? NOT_STOPPED_TEXT
       : OVERLAP_TEXT
@@ -220,7 +229,7 @@ function duplicateListed(f: FormState, all: CustomaryDay[]): boolean {
   const single = f.dayForm === 'single' && !!f.date
   if (!yearly && !single) return false
   const scope = f.agreement === ALL_AGREEMENTS ? null : f.agreement
-  return all.some(r => r.agreementCode === scope
+  return all.some(r => !isVoided(r) && r.agreementCode === scope
     && (yearly
       ? r.recurringMonth === Number(f.month) && r.recurringDay === Number(f.day) && !r.singleDate
       : r.singleDate === f.date)
@@ -295,7 +304,7 @@ interface Inline {
 
 /** The earliest date the row's action may use now, or null when the row no longer offers it. */
 function actionMin(row: CustomaryDay | undefined, action: Inline['action'], all: CustomaryDay[]): string | null {
-  if (!row) return null
+  if (!row || isVoided(row)) return null
   if (action === 'withdraw') return row.validTo ? null : addDays(row.validFrom, 1)
   return reinstateMin(row, all)
 }
@@ -318,6 +327,9 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
   const [status, setStatus] = useState('')
   const [inline, setInline] = useState<Inline | null>(null)
   const [busy, setBusy] = useState(false)
+  const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null)
+  // The server-confirmed Copenhagen day: a row is voidable only while its valid_from lies after it.
+  const today = useCalendarToday()
   const latest = useRef(0)
   // What a completion is checked against: the organisation shown now (null once unmounted) and the
   // row action being edited now. A result for anything else is not this screen's to show.
@@ -416,6 +428,27 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
       ? { ...cur, refusal: refusal.text ?? first ?? GENERIC_FAILURE } : cur))
   }
 
+  async function voidRow(id: string) {
+    if (inFlight.current) return
+    inFlight.current = true
+    setBusy(true)
+    setRowError(null)
+    setStatus('')
+    const result = await apiFetchWithEtag('/api/config/{orgId}/customary-days/{customId}/void', {
+      method: 'POST', params: { path: { orgId, customId: id } },
+    })
+    inFlight.current = false
+    if (liveOrg.current !== orgId) return
+    setBusy(false)
+    if (result.ok) {
+      setInline(cur => (cur?.id === id ? null : cur))
+      setStatus('Dagen er annulleret.')
+    } else {
+      setRowError({ id, text: toRefusal('void', result.status, result.body).text ?? GENERIC_FAILURE })
+    }
+    await refresh()
+  }
+
   // Controls shown now; a refusal naming a hidden control is shown in the form's error area instead.
   const shown = new Set(['agreementCode', 'validFrom', 'kind', 'part'])
   if (form.dayForm === 'yearly') { shown.add('recurringMonth'); shown.add('recurringDay') }
@@ -449,8 +482,9 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
       {load === 'ok' && rows.length > 0 && (
         <Table headers={HEADERS}>
           {rows.map(r => {
+            const voided = isVoided(r)
             const open = !r.validTo
-            const min = open ? addDays(r.validFrom, 1) : reinstateMin(r, rows)
+            const min = voided ? null : open ? addDays(r.validFrom, 1) : reinstateMin(r, rows)
             const here = inline?.id === r.customId ? inline : null
             return (
               <tr key={r.customId}>
@@ -462,6 +496,7 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
                 <td>{longDate(r.validFrom)}</td>
                 <td>{r.validTo ? longDate(r.validTo) : '—'}</td>
                 <td>
+                  {voided && <span>Annulleret</span>}
                   {here ? (
                     <div style={rowStyle}>
                       <label id={`cd-lbl-${r.customId}`} htmlFor={`cd-date-${r.customId}`}>
@@ -502,6 +537,18 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
                       {open ? 'Afslut' : 'Genindfør'}
                     </Button>
                   ) : null}
+                  {!voided && !here && r.validFrom > today && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      aria-describedby={`cd-day-${r.customId}`}
+                      onClick={() => void voidRow(r.customId)}
+                    >
+                      Annullér
+                    </Button>
+                  )}
+                  <FieldError id={`cd-row-err-${r.customId}`} text={rowError?.id === r.customId ? rowError.text : undefined} />
                 </td>
               </tr>
             )

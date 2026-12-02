@@ -4,15 +4,18 @@
 // never reach the drawer's error area. The server is the authority on the values (the allowed set
 // per agreement, read for the form's date) and on the dates; this screen only offers what the server
 // serves and shows each refusal in Danish. No calculation reads either fact yet, and the section
-// says so (D6_NOTE). The seeded "since always" row (0001-01-01) is never shown and sets no earliest date.
-// The section checks its own date (a real day, not after today, not before the live row's start) and
-// sends nothing for a date it knows the server would refuse. Every read and save answer belongs to the
+// says so (HR_FACTS_NOTE, its own text: a flex-membership change now cuts the payroll month, no amount
+// changes yet). The seeded "since always" row (0001-01-01) is never shown and sets no earliest date.
+// A change may be dated in the future; the open row may then be scheduled (starts after today) and is
+// voided or replaced here (only it, only before it starts). The section checks its own date (a real day,
+// not before the open row's start) and sends nothing for a date it knows the server would refuse. A
+// replace always sends its date: the server's default (today) would start the row and end its voidability. Every read and save answer belongs to the
 // form generation (employee, date, reload) it was issued for; a late answer for an older one is dropped.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiFetchWithEtag, type ApiResult, type ApiResponseWithEtag } from '../../../lib/api'
 import type { components } from '../../../lib/api-types'
 import { formatVersionAsIfMatch, parseVersionFromETag } from '../../../lib/etag'
-import { CODE_MESSAGES, D6_NOTE, UNPLACEABLE_REFUSAL } from '../../../components/config/profileSettingsCopy'
+import { CODE_MESSAGES, UNPLACEABLE_REFUSAL } from '../../../components/config/profileSettingsCopy'
 import { Badge } from '../../../components/ui'
 import styles from '../EditPersonDrawer.module.css'
 
@@ -28,6 +31,19 @@ interface HrFactsSectionProps {
 }
 
 const SEEDED_ANCHOR = '0001-01-01'
+const HR_FACTS_NOTE =
+  'Gemmes nu. Et skift i omfattet af flexordningen deler lønmåneden og gemmes i hver måneds opgørelse, men ændrer endnu ikke noget beløb.'
+const DRIFT_ERROR = "The user's organisation changed while this request was being processed; refresh and retry."
+const ONLY_OPEN_ERROR = 'Only the open HR facts row can be voided or replaced'
+const STARTED_ERROR = 'HR facts row has already started'
+const ROW_NOT_FOUND_ERROR = 'HR facts row not found'
+const ONLY_OPEN_TEXT = 'Kun den åbne registrering kan annulleres eller erstattes. Oplysningerne er indlæst igen.'
+const STARTED_TEXT = 'Registreringen er allerede trådt i kraft og kan ikke annulleres eller erstattes. Oplysningerne er indlæst igen.'
+const ROW_GONE_TEXT = 'Registreringen findes ikke længere. Oplysningerne er indlæst igen.'
+const VOIDED_TEXT = 'Den planlagte ændring er annulleret.'
+const REPLACED_TEXT = 'Den planlagte ændring er erstattet.'
+const STARTED_NOTE =
+  'Den nuværende registrering er trådt i kraft og kan ikke annulleres eller erstattes. Gem en ny registrering fra en senere dato.'
 const MISSING = 'Mangler – ikke registreret'
 const READ_FAILED = 'Oplysningerne kunne ikke hentes. Prøv igen.'
 const PICK = 'Vælg en ordning'
@@ -70,10 +86,18 @@ export function hrFactsCodeText(code: string, nearestValid?: string[] | null): s
       return CODE_MESSAGES.UNKNOWN_VALUE
     case 'NOT_ALLOWED_FOR_AGREEMENT':
       return 'Værdien kan ikke vælges for den overenskomst, medarbejderen har på den valgte dato.'
-    case 'EFFECTIVE_FROM_NOT_TODAY_OR_PAST':
-      return 'Datoen kan ikke ligge efter i dag.'
     case 'BEFORE_CURRENT_ROW':
       return nearestValid?.[0] ? `Datoen kan tidligst være ${longDate(nearestValid[0])}.` : UNPLACEABLE_REFUSAL
+    case 'BEFORE_SCHEDULED_ROW':
+      return nearestValid?.[0]
+        ? `Der er en planlagt ændring fra ${longDate(nearestValid[0])}. Annullér eller erstat den først, eller vælg en dato fra ${longDate(nearestValid[0])}.`
+        : UNPLACEABLE_REFUSAL
+    case 'NOT_AFTER_PREVIOUS_ROW':
+      return nearestValid?.[0]
+        ? `Datoen skal ligge efter den foregående registrering og kan tidligst være ${longDate(nearestValid[0])}.`
+        : UNPLACEABLE_REFUSAL
+    case 'DATE_OUT_OF_RANGE':
+      return 'Datoen ligger uden for det tilladte interval.'
     default:
       return UNPLACEABLE_REFUSAL
   }
@@ -106,6 +130,8 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   const [flex, setFlex] = useState<'' | 'true' | 'false'>('')
   const [date, setDate] = useState(today ?? '')
   const [saving, setSaving] = useState(false)
+  // Replacing the scheduled row: the form's save then posts to the replace route.
+  const [replacing, setReplacing] = useState(false)
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   // The form generation: bumped by every date change, reload and employee change. An answer is applied
@@ -157,6 +183,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     setLoadState('loading')
     setAsOf({ status: 'pending', agreementCode: null, allowed: [], regime: null })
     setSaving(false)
+    setReplacing(false)
     setMessage(null)
     setFieldErrors({})
     void reload()
@@ -195,35 +222,11 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     setRegime((r) => (allowed.includes(r) ? r : recordedThen != null && allowed.includes(recordedThen) ? recordedThen : ''))
   }
 
-  const save = async () => {
-    setSaving(true)
-    setMessage(null)
-    setFieldErrors({})
-    const issuedFor = generation.current
-    const version = current?.liveVersion ?? parseVersionFromETag(etag)
-    const body = { effectiveFrom: date, overtimeRegime: regime || null, onFlexScheme: flex === 'true' }
-    const result =
-      version == null
-        ? await apiFetchWithEtag('/api/admin/employees/{employeeId}/hr-facts', {
-            method: 'PUT',
-            params: { path: { employeeId } },
-            ifNoneMatch: '*',
-            body,
-          })
-        : await apiFetchWithEtag('/api/admin/employees/{employeeId}/hr-facts', {
-            method: 'PUT',
-            params: { path: { employeeId } },
-            ifMatch: formatVersionAsIfMatch(version),
-            body,
-          })
-    if (issuedFor !== generation.current) return
-    if (result.ok) {
-      // A stale re-read belongs to an older form generation and touches nothing; a failed one leaves the
-      // read-failed text (readFailed) and no message.
-      const reloaded = await reload()
-      if (reloaded === 'stale') return
-      setMessage(reloaded === 'ok' ? { text: 'Oplysningerne om overarbejde og flex er gemt.', error: false } : null)
-    } else if (result.status === 400) {
+  type Failure = { status: number; body?: unknown }
+
+  // A refusal as Danish text on the field or in the message area; never a body's English.
+  const showFailure = async (result: Failure) => {
+    if (result.status === 400) {
       const fields = (result.body as { fields?: { field: string; code: string; nearestValid?: string[] | null }[] } | undefined)
         ?.fields
       const errors: FieldErrors = {}
@@ -233,26 +236,111 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
         if (key == null) unplaced = true
         else errors[key] ??= hrFactsCodeText(f.code, f.nearestValid)
       }
+      // A refusal naming a scheduled row means this screen did not know of it: read it so its controls show.
+      if (fields?.some((f) => f.code === 'BEFORE_SCHEDULED_ROW')) {
+        if ((await reload()) === 'stale') return
+      }
       focusAfterRefusal.current = Object.keys(errors).length > 0
       setFieldErrors(errors)
       if (unplaced) setMessage({ text: UNPLACEABLE_REFUSAL, error: true })
-    } else if (result.status === 412 || (result.status === 409 && (result.body as { currentVersion?: number } | undefined)?.currentVersion != null)) {
+      return
+    }
+    const error = (result.body as { error?: string } | undefined)?.error
+    const reloadWith = async (text: string) => {
       const reloaded = await reload()
       if (reloaded === 'stale') return
-      setMessage(reloaded === 'ok' ? { text: CHANGED, error: true } : null)
-    } else if (result.status === 409) {
+      setMessage(reloaded === 'ok' ? { text, error: true } : null)
+    }
+    if (result.status === 412 || (result.status === 409 && (result.body as { currentVersion?: number } | undefined)?.currentVersion != null)) {
+      await reloadWith(CHANGED)
+    } else if (result.status === 409 && error === DRIFT_ERROR) {
       setMessage({
         text: 'Medarbejderen er flyttet til en anden institution i mellemtiden. Genindlæs siden.',
         error: true,
       })
+    } else if (result.status === 409 && error === ONLY_OPEN_ERROR) {
+      await reloadWith(ONLY_OPEN_TEXT)
+    } else if (result.status === 409 && error === STARTED_ERROR) {
+      await reloadWith(STARTED_TEXT)
     } else if (result.status === 403) {
       setMessage({ text: NO_ACCESS_SAVE, error: true })
+    } else if (result.status === 404 && error === ROW_NOT_FOUND_ERROR) {
+      await reloadWith(ROW_GONE_TEXT)
     } else if (result.status === 404) {
       setMessage({ text: 'Medarbejderen findes ikke længere.', error: true })
     } else {
       setMessage({ text: UNPLACEABLE_REFUSAL, error: true })
     }
+  }
+
+  // The save, the replace and the void share one flow: send, then re-read on success (never parse a body).
+  const run = async (kind: 'save' | 'replace' | 'void') => {
+    setSaving(true)
+    setMessage(null)
+    setFieldErrors({})
+    const issuedFor = generation.current
+    const version = current?.liveVersion ?? parseVersionFromETag(etag)
+    const factsId = current?.liveFactsId
+    const body = { effectiveFrom: date, overtimeRegime: regime || null, onFlexScheme: flex === 'true' }
+    let result: ApiResult<unknown>
+    if (kind === 'save') {
+      result =
+        version == null
+          ? await apiFetchWithEtag('/api/admin/employees/{employeeId}/hr-facts', {
+              method: 'PUT',
+              params: { path: { employeeId } },
+              ifNoneMatch: '*',
+              body,
+            })
+          : await apiFetchWithEtag('/api/admin/employees/{employeeId}/hr-facts', {
+              method: 'PUT',
+              params: { path: { employeeId } },
+              ifMatch: formatVersionAsIfMatch(version),
+              body,
+            })
+    } else if (version == null || factsId == null) {
+      // No open row to act on: the screen is out of date.
+      result = { ok: false, error: '', status: 412 }
+    } else if (kind === 'replace') {
+      result = await apiFetchWithEtag('/api/admin/employees/{employeeId}/hr-facts/{factsId}/replace', {
+        method: 'POST',
+        params: { path: { employeeId, factsId } },
+        ifMatch: formatVersionAsIfMatch(version),
+        body,
+      })
+    } else {
+      result = await apiFetchWithEtag('/api/admin/employees/{employeeId}/hr-facts/{factsId}/void', {
+        method: 'POST',
+        params: { path: { employeeId, factsId } },
+        ifMatch: formatVersionAsIfMatch(version),
+      })
+    }
+    if (issuedFor !== generation.current) return
+    if (result.ok) {
+      // A stale re-read belongs to an older form generation and touches nothing; a failed one leaves the
+      // read-failed text (readFailed) and no message.
+      if (kind !== 'save') setReplacing(false)
+      const reloaded = await reload()
+      if (reloaded === 'stale') return
+      const text = kind === 'void' ? VOIDED_TEXT : kind === 'replace' ? REPLACED_TEXT : 'Oplysningerne om overarbejde og flex er gemt.'
+      setMessage(reloaded === 'ok' ? { text, error: false } : null)
+    } else {
+      await showFailure(result)
+    }
     setSaving(false)
+  }
+
+  const startReplace = () => {
+    if (current?.liveEffectiveFrom == null) return
+    setReplacing(true)
+    setMessage(null)
+    setFieldErrors({})
+    void onDateChange(current.liveEffectiveFrom)
+  }
+  const cancelReplace = () => {
+    setReplacing(false)
+    setFieldErrors({})
+    void reload()
   }
 
   const locked = !!selfLockNoteId
@@ -260,6 +348,9 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   const recorded = current?.overtimeRegime ?? null
   const seeded = current?.liveEffectiveFrom == null || current.liveEffectiveFrom === SEEDED_ANCHOR
   const min = seeded ? undefined : (current?.liveEffectiveFrom ?? undefined)
+  // The open row is scheduled when it starts after today; only then can it be voided or replaced.
+  const scheduledId = !seeded && today != null && current?.liveFactsId && min != null && min > today ? current.liveFactsId : null
+  const startedRow = !seeded && min != null && today != null && scheduledId == null
   const optionsReady = asOf.status === 'ready'
   const noAgreement = optionsReady && asOf.agreementCode == null
   const noRegimes = optionsReady && asOf.agreementCode != null && asOf.allowed.length === 0
@@ -270,13 +361,11 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   const needsPlaceholder = !offerEmpty && regime === ''
   const canPick = optionsReady && !noAgreement && !noRegimes
   const localDateError: string | null =
-    date === '' || !isUsableDate(date) || today == null
+    date === '' || !isUsableDate(date) || today == null || replacing
       ? null
-      : date > today
-        ? hrFactsCodeText('EFFECTIVE_FROM_NOT_TODAY_OR_PAST')
-        : min != null && date < min
-          ? hrFactsCodeText('BEFORE_CURRENT_ROW', [min])
-          : null
+      : min != null && date < min
+        ? hrFactsCodeText(scheduledId ? 'BEFORE_SCHEDULED_ROW' : 'BEFORE_CURRENT_ROW', [min])
+        : null
   const dateOk = isUsableDate(date) && localDateError == null
   const dateErrorText = fieldErrors.date ?? localDateError
   const canSave = !inputsOff && optionsReady && flex !== '' && dateOk && (regime !== '' || offerEmpty)
@@ -288,7 +377,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
         Overarbejde, merarbejde og flex
       </h3>
       <div className={styles.helperText} id="pd-hrf-note">
-        {D6_NOTE}
+        {HR_FACTS_NOTE}
       </div>
 
       <div role="status" data-testid="pd-hrf-status">
@@ -324,6 +413,31 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
               {current.onFlexScheme == null ? 'Ikke registreret' : current.onFlexScheme ? 'Ja' : 'Nej'}
             </div>
           </div>
+          )}
+
+          {scheduledId && min && (
+            <div className={styles.formField} data-testid="pd-hrf-scheduled">
+              <div className={styles.staticValue}>Planlagt ændring fra {longDate(min)}</div>
+              {replacing ? (
+                <button type="button" className={styles.submitBtn} onClick={cancelReplace} disabled={inputsOff} data-testid="pd-hrf-replace-cancel">
+                  Fortryd erstatning
+                </button>
+              ) : (
+                <>
+                  <button type="button" className={styles.submitBtn} onClick={startReplace} disabled={inputsOff} data-testid="pd-hrf-replace">
+                    Erstat planlagt ændring
+                  </button>{' '}
+                  <button type="button" className={styles.submitBtn} onClick={() => void run('void')} disabled={inputsOff} data-testid="pd-hrf-void">
+                    Annullér planlagt ændring
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          {startedRow && (
+            <div className={styles.helperText} data-testid="pd-hrf-started-note">
+              {STARTED_NOTE}
+            </div>
           )}
 
           <div className={styles.formField}>
@@ -431,9 +545,11 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
               data-testid="pd-hrf-date"
             />
             <div className={styles.helperText} id="pd-hrf-date-help">
-              {min
-                ? `Dagens dato er forvalgt. Datoen kan ikke ligge efter i dag og ikke før ${longDate(min)}, hvor den nuværende registrering begynder.`
-                : 'Dagens dato er forvalgt. Datoen kan ikke ligge efter i dag.'}
+              {replacing
+                ? 'Angiv den dato, den nye registrering gælder fra.'
+                : min
+                  ? `Dagens dato er forvalgt. Datoen kan ligge frem i tiden, men ikke før ${longDate(min)}, hvor ${scheduledId ? 'den planlagte' : 'den nuværende'} registrering begynder.`
+                  : 'Dagens dato er forvalgt. Datoen kan ligge frem i tiden.'}
             </div>
             {dateErrorText && (
               <div id="pd-hrf-date-error" className={styles.sectionError}>
@@ -445,12 +561,12 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
           <button
             type="button"
             className={styles.submitBtn}
-            onClick={() => void save()}
+            onClick={() => void run(replacing ? 'replace' : 'save')}
             disabled={!canSave}
             aria-describedby={selfLockNoteId}
             data-testid="pd-hrf-save"
           >
-            {saving ? 'Gemmer...' : 'Gem overarbejde og flex'}
+            {saving ? 'Gemmer...' : replacing ? 'Gem erstatning' : 'Gem overarbejde og flex'}
           </button>
         </>
       )}

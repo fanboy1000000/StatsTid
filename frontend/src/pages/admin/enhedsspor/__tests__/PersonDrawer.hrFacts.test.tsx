@@ -100,7 +100,8 @@ function res(status: number, json: unknown, etag?: string) {
 
 const TODAY = '2026-11-10'
 const MISSING = 'Mangler – ikke registreret'
-const PAY_NOTE = 'Gemmes nu, men bruges endnu ikke i nogen beregning og påvirker endnu ikke lønberegningen.'
+const PAY_NOTE =
+  'Gemmes nu. Et skift i omfattet af flexordningen deler lønmåneden og gemmes i hver måneds opgørelse, men ændrer endnu ikke noget beløb.'
 const HEADING = 'Overarbejde, merarbejde og flex'
 const NO_AGREEMENT = 'Medarbejderen har ingen overenskomst på den valgte dato, så en ordning kan ikke vælges.'
 
@@ -114,7 +115,10 @@ const JONAS = {
   effectiveFrom: '2026-03-02',
   liveVersion: 1,
   liveEffectiveFrom: '2026-03-02',
+  liveFactsId: '11111111-1111-1111-1111-111111111111',
 }
+// The open row is scheduled: it starts after TODAY (TASK-15012's GET serves its id and start).
+const SCHEDULED = { ...JONAS, liveVersion: 4, liveEffectiveFrom: '2026-12-01', liveFactsId: '22222222-2222-2222-2222-222222222222' }
 const SEEDED = {
   ...JONAS,
   agreementCode: 'AC',
@@ -123,17 +127,19 @@ const SEEDED = {
   effectiveFrom: '0001-01-01',
   liveEffectiveFrom: '0001-01-01',
 }
-const NO_ROW = { ...SEEDED, overtimeRegime: null, onFlexScheme: null, effectiveFrom: null, liveVersion: null, liveEffectiveFrom: null }
+const NO_ROW = { ...SEEDED, overtimeRegime: null, onFlexScheme: null, effectiveFrom: null, liveVersion: null, liveEffectiveFrom: null, liveFactsId: null }
 
 let facts: Record<string, unknown>
 let factsForDate: Record<string, Record<string, unknown>>
 let putResult: Response | null
+let postResult: Response | null
 let readOverride: Response | null
 let gates: Record<string, Promise<void> | undefined>
 
 function setupRouter() {
   calls = []
   putResult = null
+  postResult = null
   readOverride = null
   gates = {}
   factsForDate = {}
@@ -149,6 +155,7 @@ function setupRouter() {
 
     if (url.includes('/hr-facts')) {
       if (method === 'PUT') return putResult ?? res(200, { employeeId: 'EMP1', version: 2 }, '"2"')
+      if (method === 'POST') return postResult ?? (url.endsWith('/void') ? res(204, null) : res(200, { employeeId: 'EMP1', version: 5 }, '"5"'))
       const asOf = new URL(url, 'http://x').searchParams.get('asOf') ?? ''
       if (gates[asOf]) await gates[asOf]
       if (readOverride) return readOverride
@@ -335,6 +342,7 @@ describe('PersonDrawer — TASK-14837 the HR-facts section (AC-C11g)', () => {
     expect(date.hasAttribute('max')).toBe(false)
     expect(date.hasAttribute('min')).toBe(false)
     expect(screen.getByText(/ikke før 2\. marts 2026, hvor den nuværende registrering begynder\./)).toBeInTheDocument()
+    expect(screen.getByTestId('pd-hrf-started-note')).toHaveTextContent('kan ikke annulleres eller erstattes')
   })
 
   it('(5b) F: a seeded row shows the helper without a lower limit', async () => {
@@ -343,7 +351,7 @@ describe('PersonDrawer — TASK-14837 the HR-facts section (AC-C11g)', () => {
     await waitForSection()
     const date = screen.getByTestId('pd-hrf-date')
     expect(date.hasAttribute('min')).toBe(false)
-    expect(screen.getByText('Dagens dato er forvalgt. Datoen kan ikke ligge efter i dag.')).toBeInTheDocument()
+    expect(screen.getByText('Dagens dato er forvalgt. Datoen kan ligge frem i tiden.')).toBeInTheDocument()
   })
 
   it("(6) F: on one's own record the inputs and the save button are disabled and point at the note", async () => {
@@ -418,17 +426,19 @@ describe('PersonDrawer — TASK-14836 FU-1 (C1-R1): the section validates and fo
   const READ_FAILED = 'Oplysningerne kunne ikke hentes. Prøv igen.'
   const CHANGED = 'Oplysningerne er ændret i mellemtiden. De er indlæst igen; kontrollér dem, og gem igen.'
 
-  it('(a1) F: a date after today shows the ruled text, marks the field, disables Save and sends no PUT', async () => {
+  // Intentional change (S150, P-10): a date after today is no longer refused by the form.
+  it('(a1) F: a date after today is accepted: no error, Save enabled, and the PUT carries the date', async () => {
     renderEdit()
     await waitForSection()
     fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
     setDate('2026-11-11')
-    expect(await screen.findByText('Datoen kan ikke ligge efter i dag.')).toBeInTheDocument()
-    expect(screen.getByTestId('pd-hrf-date').getAttribute('aria-invalid')).toBe('true')
-    expect(screen.getByTestId('pd-hrf-date').getAttribute('aria-describedby')).toContain('pd-hrf-date-error')
-    expect(screen.getByTestId('pd-hrf-save')).toBeDisabled()
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-regime')).toBeEnabled())
+    expect(screen.queryByText('Datoen kan ikke ligge efter i dag.')).toBeNull()
+    expect(screen.getByTestId('pd-hrf-date').getAttribute('aria-invalid')).toBeNull()
+    expect(screen.getByTestId('pd-hrf-save')).toBeEnabled()
     fireEvent.click(screen.getByTestId('pd-hrf-save'))
-    expect(hrCalls('PUT')).toHaveLength(0)
+    await waitFor(() => expect(hrCalls('PUT')).toHaveLength(1))
+    expect(hrCalls('PUT')[0].body).toMatchObject({ effectiveFrom: '2026-11-11' })
   })
 
   it("(a2) F: a date before the live row's start shows the ruled text, disables Save and sends no PUT", async () => {
@@ -753,5 +763,146 @@ describe('PersonDrawer — TASK-14836 FU-1 (C1-R1): the section validates and fo
     fireEvent.click(screen.getByTestId('pd-hrf-save'))
     expect(await screen.findByText(CHANGED)).toBeInTheDocument()
     await waitFor(() => expect(regimeSelect().value).toBe('OVERTIME'))
+  })
+})
+
+// TASK-15014 (S150). Kind F: before the change the form has no void or replace, refuses future dates,
+// and reads every 409 without currentVersion as organisation drift.
+describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the refusals', () => {
+  const setDate = (v: string) => fireEvent.change(screen.getByTestId('pd-hrf-date'), { target: { value: v } })
+  const VOID_URL = '/api/admin/employees/EMP1/hr-facts/22222222-2222-2222-2222-222222222222/void'
+  const REPLACE_URL = '/api/admin/employees/EMP1/hr-facts/22222222-2222-2222-2222-222222222222/replace'
+  const posts = () => hrCalls('POST')
+
+  it('(s1) F: a scheduled open row is named, and a date before it is refused locally with the void-or-replace text', async () => {
+    facts = SCHEDULED
+    renderEdit()
+    await waitForSection()
+    expect(screen.getByTestId('pd-hrf-scheduled')).toHaveTextContent('Planlagt ændring fra 1. december 2026')
+    expect(screen.queryByTestId('pd-hrf-started-note')).toBeNull()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    expect(
+      screen.getByText(
+        'Der er en planlagt ændring fra 1. december 2026. Annullér eller erstat den først, eller vælg en dato fra 1. december 2026.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('pd-hrf-save')).toBeDisabled()
+  })
+
+  it('(s2) F: Annullér posts the void with the version and no body, re-reads, and says so', async () => {
+    facts = SCHEDULED
+    renderEdit()
+    await waitForSection()
+    facts = JONAS
+    fireEvent.click(screen.getByTestId('pd-hrf-void'))
+    expect(await screen.findByText('Den planlagte ændring er annulleret.')).toBeInTheDocument()
+    expect(posts()).toHaveLength(1)
+    expect(posts()[0].url).toBe(VOID_URL)
+    expect(posts()[0].headers['If-Match']).toBe('"4"')
+    expect(posts()[0].body).toBeNull()
+    expect(screen.queryByTestId('pd-hrf-scheduled')).toBeNull()
+    expect(hrCalls('GET').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('(s3) F: a replace always sends effectiveFrom, even when the date was not touched', async () => {
+    facts = SCHEDULED
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-replace'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2026-12-01'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-regime')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    expect(screen.getByTestId('pd-hrf-save')).toHaveTextContent('Gem erstatning')
+    facts = JONAS
+    fireEvent.click(screen.getByTestId('pd-hrf-save'))
+    expect(await screen.findByText('Den planlagte ændring er erstattet.')).toBeInTheDocument()
+    expect(posts()).toHaveLength(1)
+    expect(posts()[0].url).toBe(REPLACE_URL)
+    expect(posts()[0].headers['If-Match']).toBe('"4"')
+    expect(posts()[0].body).toEqual({ effectiveFrom: '2026-12-01', overtimeRegime: 'OVERTIME', onFlexScheme: false })
+    expect(hrCalls('PUT')).toHaveLength(0)
+  })
+
+  it('(s3b) F: a replace needs a date: with the date cleared Save is disabled and nothing is sent', async () => {
+    facts = SCHEDULED
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-replace'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2026-12-01'))
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    setDate('')
+    expect(screen.getByTestId('pd-hrf-save')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('pd-hrf-save'))
+    expect(posts()).toHaveLength(0)
+  })
+
+  it('(s4) F: a BEFORE_SCHEDULED_ROW refusal from the server reads the row in and names it', async () => {
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    putResult = res(400, {
+      fields: [{ field: 'EffectiveFrom', code: 'BEFORE_SCHEDULED_ROW', nearestValid: ['2026-12-01'] }],
+      scheduledFactsId: '22222222-2222-2222-2222-222222222222',
+    })
+    facts = SCHEDULED
+    fireEvent.click(screen.getByTestId('pd-hrf-save'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-scheduled')).toBeInTheDocument())
+    expect(document.getElementById('pd-hrf-date-error')?.textContent).toContain('Der er en planlagt ændring fra 1. december 2026.')
+  })
+
+  it('(s5) F: the 409s of void and replace show their own Danish text; a drift 409 keeps the institution text; no other 409 reads as drift', async () => {
+    facts = SCHEDULED
+    renderEdit()
+    await waitForSection()
+    postResult = res(409, { error: 'HR facts row has already started' })
+    fireEvent.click(screen.getByTestId('pd-hrf-void'))
+    expect(
+      await screen.findByText('Registreringen er allerede trådt i kraft og kan ikke annulleres eller erstattes. Oplysningerne er indlæst igen.'),
+    ).toBeInTheDocument()
+    postResult = res(409, { error: 'Only the open HR facts row can be voided or replaced' })
+    fireEvent.click(screen.getByTestId('pd-hrf-void'))
+    expect(
+      await screen.findByText('Kun den åbne registrering kan annulleres eller erstattes. Oplysningerne er indlæst igen.'),
+    ).toBeInTheDocument()
+    postResult = res(404, { error: 'HR facts row not found' })
+    fireEvent.click(screen.getByTestId('pd-hrf-void'))
+    expect(await screen.findByText('Registreringen findes ikke længere. Oplysningerne er indlæst igen.')).toBeInTheDocument()
+    postResult = res(409, { error: 'Something else' })
+    fireEvent.click(screen.getByTestId('pd-hrf-void'))
+    expect(await screen.findByText('Værdien kunne ikke gemmes.')).toBeInTheDocument()
+    expect(screen.queryByText(/flyttet til en anden institution/)).toBeNull()
+    postResult = res(409, { error: "The user's organisation changed while this request was being processed; refresh and retry." })
+    fireEvent.click(screen.getByTestId('pd-hrf-void'))
+    expect(await screen.findByText(/flyttet til en anden institution/)).toBeInTheDocument()
+  })
+
+  it('(s6) F: NOT_AFTER_PREVIOUS_ROW and DATE_OUT_OF_RANGE show Danish text on the date', async () => {
+    facts = SCHEDULED
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-replace'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2026-12-01'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-regime')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    postResult = res(400, { fields: [{ field: 'EffectiveFrom', code: 'NOT_AFTER_PREVIOUS_ROW', nearestValid: ['2026-03-03'] }] })
+    fireEvent.click(screen.getByTestId('pd-hrf-save'))
+    await waitFor(() =>
+      expect(document.getElementById('pd-hrf-date-error')?.textContent).toBe(
+        'Datoen skal ligge efter den foregående registrering og kan tidligst være 3. marts 2026.',
+      ),
+    )
+    postResult = res(400, { fields: [{ field: 'EffectiveFrom', code: 'DATE_OUT_OF_RANGE', nearestValid: null }] })
+    fireEvent.click(screen.getByTestId('pd-hrf-save'))
+    await waitFor(() =>
+      expect(document.getElementById('pd-hrf-date-error')?.textContent).toBe('Datoen ligger uden for det tilladte interval.'),
+    )
+  })
+
+  it('(s7) F: a started open row offers neither void nor replace, and says why', async () => {
+    renderEdit()
+    await waitForSection()
+    expect(screen.queryByTestId('pd-hrf-void')).toBeNull()
+    expect(screen.queryByTestId('pd-hrf-replace')).toBeNull()
+    expect(screen.getByTestId('pd-hrf-started-note')).toBeInTheDocument()
   })
 })

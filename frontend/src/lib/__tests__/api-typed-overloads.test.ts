@@ -485,6 +485,9 @@ describe('S112 typed derivation — real committed spec', () => {
       | '/api/config/{orgId}/customary-days'
       | '/api/config/{orgId}/customary-days/{customId}/withdraw'
       | '/api/config/{orgId}/customary-days/{customId}/reinstate'
+      | '/api/config/{orgId}/customary-days/{customId}/void'
+      | '/api/admin/employees/{employeeId}/hr-facts/{factsId}/void'
+      | '/api/admin/employees/{employeeId}/hr-facts/{factsId}/replace'
       | '/api/skema/{employeeId}/save'
       | '/api/overtime/{employeeId}/compensate'
     >()
