@@ -3348,3 +3348,27 @@ The planner's leans: the window × the fraction, and the ordinary § 7 nr. 2 fig
 - **In plain words:** the panel's retry starts the form over, which is reasonable after a failed read. The screen will now say so, instead of leaving HR to notice.
 
 **Cycle 5 sent** (5 of 5).
+
+**TASK-15020 (5a c2) returned:** `3623b177` and `76d558f2`. The second commit adds only a `#pragma warning disable CA5394` around the tail draw, which brings warnings back to 146. The report is saved as `.claude/plans/s150/reports/TASK-15020-c2-report.md`.
+- **The tail draw:** after generation, one full-range `Next()` is read from the generator's own `_rng` and appended as `#rng-tail:<value>`. A missing field fails by name.
+- **The docstring is exact,** generation and serialisation run under the invariant culture, and the literals are re-captured on `65016c97`.
+  - World 47: `f4047f2e…`, tail 55997089.
+  - World 45: `d7b0ae85…`, tail 446331938.
+- **`15020/L-1` and the new `15020/L-2`** (a draw between the activity and vikar stages) each turn both worlds red.
+- **Gate:** build 0 / 146; Unit 2067; DemoSeed 182; Regression `Category!=Docker` 186. GOLDEN-CHECK lists only the new file.
+
+**Step 5a cycle 2** (`16e9a68c..76d558f2`):
+- **Codex: APPROVED**, no findings (`.claude/reviews/S150-TASK-15020-5a-codex-c2.raw.md`). The last `_rng` draw is in the vikar stage, and nothing later consumes `_rng`. The culture is restored in `finally`, and the pragma encloses only the tail draw.
+- **Fable: APPROVED** (`.claude/reviews/S150-TASK-15020-5a-reviewer-c2.md`). All three cycle-1 WARNINGs are resolved; a hidden extra draw now needs a one-in-two-billion collision.
+  - **NOTEs:**
+    - the "not caught" sentence is slightly conservative: a reorder that changes a kept field is caught. Its list omits the agreement and OK version of people with no activity row;
+    - one sentence calls the vikar stage "after the picking stages";
+    - what could force an edit to the frozen file later: a rename of `_rng`, a second generator `Random`, or a change to a pinned world;
+    - (unproven) the Linux hash.
+
+**The Orchestrator's ruling, R-5a-112: no cycle 3.**
+- **The docstring NOTEs err on the safe side.** They promise less than the test delivers. Fable judges them not worth a cycle, and the Orchestrator agrees.
+- **What could force a later edit is the accepted cost of fix B.** A failure there is by name, never silent.
+- **The Linux hash** rides R-5a-110's decision rule.
+- **TASK-15020 merges after 5α and CI-W1 green** (R-D35).
+- **In plain words:** the fingerprint is done and approved. It waits only for wave 1's CI proof before it can merge.
