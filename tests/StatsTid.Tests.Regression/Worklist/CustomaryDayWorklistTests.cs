@@ -184,6 +184,34 @@ public sealed class CustomaryDayWorklistTests : CustomaryDayWriteTestBase
     }
 
     /// <summary>
+    /// <b>N (CI; mutation <c>15011-T/L-25</c>), R-5a-72.</b> The canonical row order. One employee has March 2026 exported and two
+    /// settled years of different types: (<c>SPECIAL_HOLIDAY</c>, 2024) (taking window 1 May 2025 to 30 April 2026, boundary
+    /// 2026-04-30) and (<c>VACATION</c>, 2025) (1 September 2025 to 31 December 2026, boundary 2026-12-31). A custom for Wednesday 11 March
+    /// 2026 reaches all three. The write appends its three rows in the canonical order: the exported month first, then the settled
+    /// years by entitlement type (ordinal) then year, so <c>SPECIAL_HOLIDAY</c> 2024 before <c>VACATION</c> 2025. A Skema save appends to
+    /// the same employee's settled-year rows in the same order under a different lock, so the two cannot wait on each other's rows. The
+    /// order is read from the <c>BackdateWorklistRowCreated</c> events by <c>outbox_id</c> (one event per row landed).
+    /// <para><b>Red conditions (N).</b> The real type names sort the same by collation and by ordinal, so only a reversal shows a
+    /// difference: under <c>15011-T/L-25</c> (the writer sorts its settled years descending) the events come out
+    /// <c>VACATION 2025</c> before <c>SPECIAL_HOLIDAY 2024</c> and the sequence assertion fails. It cannot fail on the code before the
+    /// canonical order was added (that also appended in type order), so it is a pin, not F.</para>
+    /// </summary>
+    [Fact]
+    public async Task TwoSettledYearsOfDifferentTypes_AreAppendedInCanonicalOrder_AfterTheExportedMonth()
+    {
+        var employee = await SeedPersonAsync("STY01", "HK");
+        await SeedExportAsync(employee, 2026, 3);
+        await SeedSettledYearAsync(employee, 2025, "2026-12-31", "VACATION");
+        await SeedSettledYearAsync(employee, 2024, "2026-04-30", "SPECIAL_HOLIDAY");
+
+        await CreateAsync(LocalAdmin(), "STY01", SingleDateBody("2026-03-11", validFrom: "2026-01-01"));
+
+        Assert.Equal(
+            new[] { "EXPORTED_MONTH 2026-3", "SETTLED_YEAR SPECIAL_HOLIDAY-2024", "SETTLED_YEAR VACATION-2025" },
+            await WorklistEventOrderAsync(employee));
+    }
+
+    /// <summary>
     /// <b>R (CI).</b> R-D22. A custom recorded on the ministry that holds both institutions (MIN01, created by a GlobalAdmin) reaches
     /// no employee: an employee of STY01 (under MIN01), with the paid month and settled year, gets no row. Coverage is the employee's
     /// own organisation, exactly, and not a parent's; the payroll reader reads one organisation's customs the same way, so the worklist

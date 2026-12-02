@@ -125,13 +125,13 @@ public abstract class CustomaryDayWriteTestBase : IAsyncLifetime
                     '[{"wageType":"SLS_0110","hours":7.4}]'::jsonb, '[{"wageType":"SLS_0110","hours":7.4}]'::jsonb, @hash)
             """, ("e", employeeId), ("y", year), ("m", month), ("hash", $"hash-{year}-{month}"));
 
-    /// <summary>The person's VACATION year <paramref name="entitlementYear"/> settled <c>YEAR_END</c>, its valuation boundary the last day it counted.</summary>
-    protected Task SeedSettledYearAsync(string employeeId, int entitlementYear, string boundaryDate) =>
+    /// <summary>The person's <paramref name="entitlementType"/> (VACATION unless given) year <paramref name="entitlementYear"/> settled <c>YEAR_END</c>, its valuation boundary the last day it counted.</summary>
+    protected Task SeedSettledYearAsync(string employeeId, int entitlementYear, string boundaryDate, string entitlementType = "VACATION") =>
         ExecAsync(
             """
             INSERT INTO vacation_settlements (employee_id, entitlement_type, entitlement_year, sequence, settlement_state, trigger, snapshot)
-            VALUES (@e, 'VACATION', @y, 1, 'SETTLED', 'YEAR_END', jsonb_build_object('settlementBoundaryDate', @b::text))
-            """, ("e", employeeId), ("y", entitlementYear), ("b", boundaryDate));
+            VALUES (@e, @t, @y, 1, 'SETTLED', 'YEAR_END', jsonb_build_object('settlementBoundaryDate', @b::text))
+            """, ("e", employeeId), ("t", entitlementType), ("y", entitlementYear), ("b", boundaryDate));
 
     /// <summary>The world's employee: STY01, HK, March 2026 exported, holiday year 2025 settled with boundary 31 December 2026.</summary>
     protected async Task<string> SeedPaidEmployeeAsync(string orgId = "STY01", string agreementCode = "HK")
@@ -170,6 +170,31 @@ public abstract class CustomaryDayWriteTestBase : IAsyncLifetime
                 JsonSerializer.Deserialize<JsonElement>(reader.GetString(5)).EnumerateArray().ToList()));
         }
         return rows;
+    }
+
+    /// <summary>
+    /// The employee's <c>BackdateWorklistRowCreated</c> events in the order they were written (<c>outbox_id</c>), each as text:
+    /// <c>EXPORTED_MONTH 2026-3</c> or <c>SETTLED_YEAR SPECIAL_HOLIDAY-2024</c>. One event per row a write lands, so this is the
+    /// order the write appended to the employee's rows, which is the order the row locks were taken in (R-5a-72).
+    /// </summary>
+    protected async Task<IReadOnlyList<string>> WorklistEventOrderAsync(string employeeId)
+    {
+        await using var conn = new NpgsqlConnection(Cs);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT event_payload->>'kind', event_payload->>'year', event_payload->>'month',
+                   event_payload->>'entitlementType', event_payload->>'entitlementYear'
+            FROM outbox_events WHERE stream_id = @s AND event_type = 'BackdateWorklistRowCreated' ORDER BY outbox_id
+            """, conn);
+        cmd.Parameters.AddWithValue("s", $"employee-{employeeId}");
+        var order = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            order.Add(reader.GetString(0) == "EXPORTED_MONTH"
+                ? $"EXPORTED_MONTH {reader.GetString(1)}-{reader.GetString(2)}"
+                : $"{reader.GetString(0)} {reader.GetString(3)}-{reader.GetString(4)}");
+        return order;
     }
 
     /// <summary>The <c>CustomaryDayChanged</c> event of <paramref name="customId"/> whose action is <paramref name="action"/> (exactly one): its event id, read from <c>outbox_events</c>.</summary>
