@@ -2962,3 +2962,44 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **In plain words:** whatever the form sends must be either what HR typed or what was really in force on the date HR picked, never a leftover from another date.
 
 **The stack's GATE, frontend half, on the trial merge** (`8d1647c9`, with TASK-15014 at `f379bab2`): `tsc` 0, lint 0, `typecheck:e2e` 0, build 0; vitest 123 files, 1459 / 1459. It is re-run on the final tip.
+
+**TASK-15014 (5a c3) returned** (resumed): `b19db03a` on `s150-15014`, four frontend files.
+- **The report** is saved as `.claude/plans/s150/reports/TASK-15014-c3-report.md`.
+- **R-5a-103 as built:** one named function, `formValuesForDate`, decides the form's values on every date change.
+  - Untouched values follow the date, including within the scheduled period.
+  - Replace keeps the replacement's values.
+  - Edits stay put.
+  - A disallowed regime is cleared, and HR must choose.
+- **Fable's eight NOTEs:**
+  - a failed planned read is shown, with retry, and both actions are disabled;
+  - an untouched replace is disabled;
+  - the two reads are cross-checked by id and version, with one re-read;
+  - the confirm-step focus;
+  - the stale void question is cleared;
+  - the copy;
+  - the badge column is kept.
+- **Gate:** vitest 1469 / 1469 (+10); `tsc`, `typecheck:e2e` and build exit 0. Eight mutations, L-11 to L-17 plus L-14b, each red.
+- **The stack's frontend GATE was re-run on the refreshed trial merge** (`d715b7f4`): `tsc`, lint, `typecheck:e2e` and build 0; vitest 1469 / 1469.
+
+**TASK-15014, Step 5a cycle 3 (verification)** (`f379bab2..b19db03a`). Both cycle-2 cases are closed, and both lenses confirm it.
+- **Codex: BLOCKED**, 1 / 1 / 2 (`.claude/reviews/S150-TASK-15014-5a-codex-c3.raw.md`).
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 1 / 5 (`.claude/reviews/S150-TASK-15014-5a-reviewer-c3.md`).
+- **Both found the same gap.**
+  - After a regime is cleared for HR to choose, a **second** date change drops the requirement, because the empty regime then counts as "allowed".
+  - With nothing recorded today, Save reopens, and the replacement sends `overtimeRegime: null` without HR choosing it.
+- **Codex's WARNING:** a retry whose today read fails disables "Prøv igen" for good.
+- **Fable's NOTEs:**
+  - announce value changes;
+  - give "Annuller" in the void question the question's `aria-describedby`;
+  - "Afslut" focuses the date field;
+  - focus after a retry, and the hint tied to Save;
+  - copy;
+  - test soft spots: a no-op "edit" in (s9) and (s9b), and the titles of (s13) and (s13b).
+
+**The Orchestrator's ruling (cycle 4 of 5; the agent resumed):**
+- **R-5a-104:**
+  - **The must-choose requirement** survives every date change until HR explicitly picks a value, or the form is reset.
+  - **The retry** stays usable after a failed retry.
+  - **Facts** for the second date change, in replace and normal modes, and for the explicit pick, each with a mutation.
+  - **Fable's NOTEs** in the same cycle.
+- **The cap:** 5 cycles. A cycle-5 verification that surfaced a new BLOCKER would halt for the owner.
