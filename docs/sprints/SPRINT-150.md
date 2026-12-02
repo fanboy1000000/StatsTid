@@ -2700,3 +2700,27 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - disclosure through `scheduledFactsId`;
 - the token;
 - **and the deadlock class's candidate cure.**
+
+**TASK-15012's security consult: APPROVED-WITH-WARNINGS** (`security`, read-only, on `93e09b43`; saved as `.claude/reviews/S150-TASK-15012-security-consult.md`).
+- **Verified by reading the code:**
+  - **Admission:** the three writes are admitted identically (`AdmitAsync`: LocalHR floor scope, then the self guard, before any read or transaction; `HROrAbove` on each).
+  - **No scope bypass:** no FAIL-001-class path.
+  - **A row is reachable only through the person in the path.** A foreign `factsId` is a 404, and the writes use ids from the locked timeline, never the path value.
+  - **The self 403 holds** at every role.
+  - **Drift (SEC-062) is correct** on void and replace, and the lock order has no inversion against any `users`-locking writer.
+  - **`BEFORE_SCHEDULED_ROW` leaks nothing new,** because the GET already returns both values to the same audience.
+  - **No stale client can overwrite a newer row:** the token and the ABA guard hold.
+- **Required before the merge:** negative access-control tests (out of scope, self at every role, a foreign `factsId`, a VOIDED id, a mixed role). Sent to TASK-15012-T mid-task.
+- **NOTE, auditability:** a void that reopens the predecessor emits no event and no audit row naming it. The VOIDED event's `PrecedingFactsId` is null (the R-5a-65 convention). The predecessor can be derived, as the row ending where the voided one starts, but the event is not self-describing. It is weighed with the 15012 stack's Step 5a findings.
+- **WARNING: the one-row deadlock class** (R-5a-85, R-5a-94, now with the HR-facts writer).
+  - **The cure it recommends:** the drift guard's two `UserRepository` overloads (`GetByIdWithVersionAsync` `:113` and `GetByIdWithVersionIncludingTerminatedAsync` `:434`) take `FOR NO KEY UPDATE` instead of `FOR UPDATE`.
+  - **Why it holds:** that mode still blocks the organisation-changing UPDATE, other row-lockers and DELETE. It stops blocking only the foreign-key `FOR KEY SHARE` of child inserts, which is what closes the cycle.
+  - **The precedent:** `CustomaryDayRepository` already locks `organizations` this way.
+  - **Its cost:** about 20 transactions use these overloads. No one has checked that none relies on the old mode to hold off child-row inserts. The consult marks this "unproven".
+  - **So the cure is not two lines alone.** It also needs:
+    - a census of those transactions;
+    - Docker race facts showing that a child insert no longer waits, an organisation UPDATE still waits, and the writers still serialise;
+    - a remark rewrite in SEC-062's design file.
+- **The Orchestrator's ruling:** not built inside TASK-15012. It is outside the ledger row's files and Security's design.
+  - **The scheduling is put to the owner** (open, not blocking): add it as a W1 task beside TASK-15014, so that CI-W1 proves it, or register it and schedule it later.
+  - **Until then the class is recorded:** a rare 500 on one of two valid requests, nothing corrupted. It is a SEC or QUAL row candidate at close, if not scheduled.
