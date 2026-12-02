@@ -4023,3 +4023,37 @@ No `ci/*` branch remains, locally or on the remote.
   - GOLDEN-CHECK and the `src tools docker frontend` diff: empty.
 
 **Step 5a cycle 1 of the TASK-15023 stack** (`7c5a8e4c..d4fc78ca`): Codex and Fable dispatched. This is legal rule logic.
+
+**The TASK-15023 stack, Step 5a cycle 1** (`7c5a8e4c..d4fc78ca`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15023-5a-codex-c1.raw.md`). Production coverage, the payroll tie order, the exception redaction and the lock order check out. The dropped table has no reader left. All five patches apply.
+  - **WARNING 1:** the closure fact's stated red condition is false. `paidMode` null already refuses.
+  - **WARNING 2:** no fact discriminates the dated agreement, so a month-start agreement would pass all 20.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15023-5a-reviewer-c1.md`). No day where the send check and payroll disagree: the same resolver, the same exact organisation, the same ORDER BY, and VOIDED equal to payroll's ACTIVE filter. The new reads are plain pooled SELECTs, with no wait and no deadlock. Both shortcuts are acceptable Lows.
+  - **WARNING 1:** `SendCheckCalendarTests.cs:48` still names the dropped table, against the report's claim. W2a's grep gate would print it.
+  - **WARNING 2:** recurring and withdrawn customs are unpinned. A `ValidTo: null` or `RecurringDay: null` mutation leaves all 20 facts green.
+  - **NOTEs:**
+    - shortcut 2's real question is a sent month whose custom changes later; serializing alone closes nothing;
+    - a stale sibling comment ("a transfer takes no `employee-` lock");
+    - `EXPECTED.md`: L-1 also masks L-4, and its full red list is not frozen;
+    - the demo load between the merges is to be read at CI-W2a;
+    - docs going false: `db-schema.md`, ADR-043 D9 `:467-470` and `:491`, `dates.ts`, QUAL-222 and QUAL-227's text, and `EmployeeProfileNotFoundException.cs`'s remark.
+
+**The Orchestrator's ruling, R-5a-122: cycle 2 goes to TASK-15023-T, the tests only.**
+- **What it adds:**
+  - the table name removed from the test;
+  - the closure docstring corrected, with every "never covered" fact's stated red checked;
+  - a mid-month HK→AC agreement-change fact, its negative, and a month-start mutation;
+  - a recurring-custom fact and a withdrawn-custom fact, each with a mutation patch;
+  - `EXPECTED.md` with L-4 masked by L-1, L-1's full red list frozen by census, and the new mutations.
+- **The Orchestrator's merge items:**
+  - **register the two shortcuts:**
+    - QUAL-BF-016, one dated-profile resolution per uncovered day (Low);
+    - QUAL-BF-017, the customs read not serialized, worded per Fable NOTE 1: the open question is a sent month whose custom changes later (Low);
+  - reword the stale "a transfer takes no `employee-` lock" sentence;
+  - correct `EmployeeProfileNotFoundException.cs:3-9`'s remark;
+  - regenerate `db-schema.md`;
+  - ADR-043 D9 (`:467-470`, `:491`);
+  - `frontend/e2e/helpers/dates.ts:150-153` (R-D33);
+  - QUAL-222 and QUAL-227 status notes.
+- **The demo load** is read by name at CI-W2a (Fable NOTE 4).
+- **In plain words:** the send check is right, and it agrees with payroll day for day. The tests get three more cases institutions really use: a recurring day off, a withdrawn one, and a mid-month agreement change.
