@@ -91,12 +91,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 13:15Z |
-| **Phase** | **Wave 1.** CI-W0 is green and CI-M0 complete. The TASK-15010 stack is merged (`38769815`). **The TASK-15011 stack is in Step 5a cycle 2**, with two fix-ups running (`s150-15011-c2` backend, `s150-15011-t` tests). **The TASK-15013 stack** (`s150-15013-t`, tip `31f83eac`) is in Step 5a cycle 1, with 5α, Fable and Codex running. |
+| **As of** | 2026-12-02, about 14:00Z |
+| **Phase** | **Wave 1.** The TASK-15010 stack is merged (`38769815`). **The TASK-15011 stack, Step 5a cycle 2:** part 1 is in (`3b73556f`, the canonical worklist row order); part 2 (R-5a-80, the data-bound export clip) is running on `s150-15011-c3`; TASK-15011-T is merging and adding facts. **The TASK-15013 stack, Step 5a cycle 2 (tests only):** both lenses approved at cycle 1 (Codex APPROVED, Fable APPROVED-WITH-WARNINGS); TASK-15013-T was resumed for R-5a-81..84. |
 | **Pending gates** | The 15011 stack's Step 5a (Fable, Codex), then its GATE on a trial merge with master. TASK-15013-T, then the 15013 stack's Step 5a and GATE. CI-W1 runs when wave 1 is complete. |
 | **CI** | **CI-W0's rerun is GREEN** (run `46840251866` on `c1d0b096`): Unit 1973, DemoSeed 180, Regression 3090 / 3090, PIN-1 2 / 2. **CI-M0 A, B, C: PASS** (A after one extra red traced to `15003-T/L-4`). Evidence PRs #79-82 are open; close them before master is pushed. |
 | **Worktrees** | The main checkout; `agent-a5b0de…` (`s150-15011`, held by the lost agent's lock); `agent-a6a5f9…` (`s150-15011-t`); `agent-a3db61…` (`s150-15013`); `agent-adec5e…` (`s150-15013-t`, running). The merged ones, the trial merge's and `ci-m0` are removed. |
-| **Next action** | When the backend fix-up returns, tell TASK-15011-T to merge `s150-15011-c2` and add the ordering facts. Then cycle-2 verification on both lenses, the GATE on a trial merge with master, and the merge, with the Orchestrator's remark fixes and the shortcut's registration (Step 5b). Carry F14's upgrade into TASK-15051's brief. When TASK-15013-T returns, the 15013 stack's Step 5a. |
+| **Next action** | When part 2 returns, TASK-15011-T merges `s150-15011-c3` and adds R-5a-80's facts. Then both stacks get two-lens verification, GATE and merge, in order (15011's, then 15013's), with the remark sweep at the 15013 merge. Then TASK-15012 is dispatched with R-D26 (R-D13's premise corrected) and the `EmployeeHrFactsEndpoints.cs:35-38` remark. Owner question, open and not blocking: should a month that has not started or ended be refusable for sending or export? |
 
 ## Refinement record (Step 4)
 
@@ -2265,3 +2265,81 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - Fable (`reviewer`);
 - Codex, with the plan row's focus on payroll export and retroactive corrections (`scratchpad/codex-15013-5a-c1-prompt.txt`).
 - **It runs while the TASK-15011 stack's cycle-2 fix-ups run.** The merge order stays: 15011's stack, then 15013's.
+
+**TASK-15011 (5a c2), part 1 returned** (`backend-infrastructure`, a fresh worktree agent): `3b73556f` on `s150-15011-c2`, from `2ceb514e`.
+- **Scope:** two files, +60 / −6.
+- **The report** is saved verbatim as `.claude/plans/s150/reports/TASK-15011-c2-report.md`.
+- **R-5a-72 as built:**
+  - **The helper:** `WorklistRowOrder.SettledYears` (`HrBackdateWorklistRepository.cs:245-276`), an ordinal comparer on (type, year).
+  - **The customs writer** sorts `selected` with it (`:2140-2145`). Its exported months stay in a `SortedDictionary` by (year, month), written before the years.
+  - **The Skema save** sorts `settledReports` (`SkemaEndpoints.cs:3568-3569`). That loop holds its only worklist upsert, and the save writes no EXPORTED_MONTH row.
+  - **Why `settledReports` and not `balanceTypes`:** sorting the report list changes only the relative order of the worklist events.
+  - **The IN-TX ORDER RULE remark** names the row order (`:2664-2673`).
+  - **The `shortcut(F14)` marker** is at `:2106`.
+- **The census of worklist-row writers** (14 rows, in the report): every writer except the customs writer either holds the employee lock or writes rows the Skema save never writes. No other ordering finding.
+- **Gate:**
+  - build 0 / 146, twice (the second `--no-incremental`, on the committed tree);
+  - Unit 2014, DemoSeed 180, Regression `Category!=Docker` 186;
+  - GOLDEN-CHECK empty.
+  - **The build lock:** the PowerShell recipe tries once and lost the race three times, so the agent wrote a waiting wrapper, `scratchpad/c2-locked.sh`, on the same lock directory.
+- **Declared deviation, accepted:** only the SETTLED_YEAR order is coded. Months are integers, ordered the same by SQL and by the `SortedDictionary`.
+
+**Two new findings from part 1, ruled:**
+- **R-5a-85: a one-row deadlock that ordering cannot prevent.**
+  - **The case:** an on-behalf Skema save holds the employee's `users` row `FOR UPDATE` (`SkemaEndpoints.cs:2617` → `UserRepository.cs:434`). A customs write inserting a NEW worklist row for that employee waits on the foreign key's `FOR KEY SHARE`. The save then upserts that same new row, and the two deadlock.
+  - **Ruled: closed by TASK-15051 (W2d).** The customs writer then takes the employee lock, as Block C requires, so the two serialise.
+  - **Carried to TASK-15051's brief and its -T pass** as a Docker race fact. Two alternatives are noted for the record:
+    - the hand-off taking `FOR KEY SHARE` on its covered `users` rows first;
+    - the on-behalf read using `FOR NO KEY UPDATE`, which is Security's file and SEC-062's design.
+  - **If TASK-15051 is cut,** this is registered as a QUAL row.
+  - **In plain words:** in a rare case, HR saving someone's timesheet while an administrator changes a custom can still make one of them fail. The planned W2d change makes them take turns.
+- **R-5a-80: a month after the current one CAN be sent, approved and exported** (the answer to R-5a-78).
+  - **What the Orchestrator checked:** the send admission accepts any month from 2020 to 2100 (`ApprovalEndpoints.cs:307-310`), and payroll's `RefusePeriodNotAMonth` checks shape only (`Program.cs:1098-1106`).
+  - **The consequence:** every open-ended worklist writer since S138, and the customs writer, clips its search at the next month's first day on the premise that later months are never exported. A change reaching an early-exported month is therefore not listed for HR. That breaks P-9's never-under-list, and it is pre-existing code.
+  - **Ruled: remove the premise; do not guard the product.**
+    - The writers bound their search by the employee's latest exported month, never by today. That is correct whether or not the product ever allows early sending.
+    - **In this cycle:** the same file is next edited by TASK-15012, whose reach shares the premise.
+    - **The resume failed.** Part 1's agent could not be resumed twice ("its worktree could not be verified"), so a fresh agent does part 2 on `s150-15011-c3`, from `3b73556f`.
+  - **TASK-15012's brief is corrected at dispatch:** R-D13's "an exported month is past by definition, so a change wholly in the future lists nothing" rests on the same premise. It becomes ruling R-D26.
+  - **An open question for the owner (not blocking; recorded neutrally):** should the product refuse sending, approving or exporting a month that has not started, or not ended? Nothing in the code decides it today. Correctness no longer depends on the answer.
+  - **In plain words:** the worklist assumed nobody can pay out next month early. Nothing actually stops that, so the worklist now looks at what has really been paid instead of at the calendar.
+
+**TASK-15011-T (5a c2) progress:**
+- R-5a-74..79 are under way (`e52c11c6` seen).
+- It was told to merge `s150-15011-c2` and add R-5a-72's ordering facts:
+  - the comparer, ordinal and type before year;
+  - the Skema save's event order;
+  - the customs writer's order, proved by a reversal mutation.
+- The part 2 merge (`s150-15011-c3`) and its facts follow when part 2 returns.
+
+**The TASK-15013 stack, Step 5a cycle 1** (`f717007d..31f83eac`):
+- **5α: PASS** on all eight items:
+  - only the authorized Payroll files and tests changed;
+  - literal parameterised SQL;
+  - Payroll's own connections, with no new project reference;
+  - the registrations at `Program.cs:156-157`, with the new parameters last and optional;
+  - no golden moved and no shortcut added.
+- **Codex: APPROVED**, 0 / 0 / 4 (`.claude/reviews/S150-TASK-15013-5a-codex-c1.raw.md`). It confirmed:
+  - both routes recheck freshly calculated inputs, never stored manifests, so the refusal of a `used` plan without a timeline cannot block a legitimate W0 replay;
+  - reusing the frozen start is sound;
+  - the readers, the boundary, replay and the wiring of all 27 sites.
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 1 / 10 (`.claude/reviews/S150-TASK-15013-5a-reviewer-c1.md`).
+  - **It confirmed:** domain correctness, all four window cases checked against every `FlexOpening` construction, replay, the recheck, isolation, and the census of 26 files.
+  - **No production defect.**
+
+**The Orchestrator's rulings (the 15013 stack):**
+- **Fable's WARNING:** `EmployeeHrFactsEndpoints.cs:35-38` says HR-facts writes are "not frozen into a month's proof and are not a payroll boundary", which is false after this stack.
+  - Fixed by the Orchestrator at the 15013 merge.
+  - It keeps "take no pay-inputs lock" and "no worklist row" until TASK-15012 merges, and the remark is named in TASK-15012's brief.
+- **The merge's remark list** (remarks only): `EmployeeHrFactsResolver.cs:9-10`, `init.sql:983` and `:1031-1033`, `BoundaryDetector.cs:180-181`, `PeriodPlanner.cs:634-637`, and Fable's NOTE 1, `PeriodCalculationService.cs:3054-3055`, `:3112-3117` and `:3178-3180`.
+  - It spans several domains, so a `sweep` agent applies it from the Orchestrator's exact text, and it is reviewed with the merge.
+- **NOTE 2:** the recheck remark's parenthetical naming TASK-15011 and TASK-15012 is dropped when TASK-15012 merges. It is already on the revert-if-cut list.
+- **Cycle 2, test-side only:**
+  - **R-5a-81, three docstrings:** the leaver fact names L-9; the Docker replay fact claims only "not refused, byte-identical"; the mid-month recheck fact names its observed mutation (M-7 if the lock allows, else L-7, with the reason).
+  - **R-5a-82, three edge facts** (Fable NOTE 8): a change on M's first day; an edit dated M's last day plus one arriving before the recording; a custom on a context day.
+  - **R-5a-83:** the CI-W1 read-off names the six new Docker facts and the two re-pinned ones.
+  - **R-5a-84:** L-3's Docker copy stays out of CI-M2, and L-3 is recorded as proved locally.
+- **Carried:**
+  - Fable's NOTE 3 (unproven), a month cut by membership totalling the same as the uncut month on the real engine, goes to TASK-15043-T.
+  - NOTE 9's screen note in `HrFactsSection.tsx` goes to TASK-15014.
+- **TASK-15013-T was resumed with its context** for cycle 2. A two-lens verification cycle follows.
