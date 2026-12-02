@@ -4195,3 +4195,33 @@ No `ci/*` branch remains, locally or on the remote.
   - the source diff is empty.
 
 **Step 5a cycle 1 of the TASK-15022 stack** (`44b587e4..0c48eec1`): Codex and Fable dispatched. The merge checklist marks no Codex lens for this stack (`PLAN-s150.md:466`); both run, as for every task this sprint.
+
+**The TASK-15022 stack, Step 5a cycle 1** (`44b587e4..0c48eec1`):
+- **Codex: APPROVED**, no findings (`.claude/reviews/S150-TASK-15022-5a-codex-c1.raw.md`).
+  - No RNG draw is added, removed or reordered.
+  - The move candidates and the wrap are right.
+  - The day rule matches the merged send check.
+  - The production caller supplies `Fill`'s rule.
+  - The six moves equal trace N-B.
+  - The seed and golden change only in the three blocks.
+  - `DrawFingerprintTests.cs` is byte-identical.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15022-5a-reviewer-c1.md`).
+  - **No random draw moved:** the move pass is pure, and the config stage holds no RNG.
+  - **The day rule:** every demo organisation carries the same three agreement-unscoped customs, so no demo person can get a different answer.
+  - **PIN-1 moves exactly as BC-1 plans:**
+    - world 47: `0001` and `0003` lose 24 December's work; `0016` loses it too, and its vacation moves to 29 December;
+    - world 45: only `0023`'s vacation moves to 8 June.
+  - **The 69 full-scale moves are acceptable,** including onto the closure day.
+  - **WARNING:** `SqlEmitter.cs:32`'s class remark says every section head explains "why it changes no pay". The customs section now says the opposite.
+  - **NOTEs:**
+    - the branch lacks the merged send check until master is merged in; a trial merge is clean;
+    - `Fill`'s optional rule;
+    - one redundant assertion in `MovePassTests`;
+    - the demo load is CI-pending.
+
+**The Orchestrator's ruling, R-5a-124: no cycle 2.**
+- **The WARNING is one comment line.** The Orchestrator authorises and makes it at merge, in the same words as `ConfigStageSeed.cs:13-16`, which was rewritten under R-D32 for the same reason.
+- **Carried to TASK-15045's brief (W2c):** make `Fill`'s rule required, alongside `Program.cs:95` and the culture formatting.
+- **The redundant assertion** is recorded, with no action.
+- **The merge** merges master in (wave rule 7) and runs the whole GATE on the merged tree, with the local PostgreSQL step, because the seed changed.
+- **CI-W2a** reads the demo load and PIN-1's text by name.
