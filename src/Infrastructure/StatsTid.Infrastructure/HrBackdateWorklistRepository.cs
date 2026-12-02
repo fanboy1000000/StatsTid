@@ -1016,13 +1016,13 @@ public static class BackdateWorklistDerivation
 ///
 /// <para>
 /// <b>Selection semantics.</b> Exported months = every export record of the employee whose
-/// (year, month) intersects <c>[from, toExclusive)</c>; a null upper bound is open-ended and is
-/// clipped at the CURRENT Copenhagen month (an export for a later month cannot exist yet).
+/// (year, month) intersects <c>[from, toExclusive)</c>; a null upper bound is open-ended and
+/// selects every exported month from <c>from</c>'s month on, however far ahead of the calendar.
+/// Nothing refuses sending, approving or exporting a month before it has begun, so no clock
+/// bounds a selection here; the employee's export records do (ruling R-5a-80).
 /// S145 (R5(a)): a BOUNDED upper bound is extended to the Monday after the week holding the
 /// interval's last day (<see cref="BackdateWorklistDerivation.SettlingMondayAfter"/>), so the
 /// month that SETTLED that week — the next month, when the week runs into it — is selected too.
-/// The open-ended clip is not widened: it marks what can have been exported, not where the
-/// correction ends.
 /// </para>
 ///
 /// <para>
@@ -1112,6 +1112,16 @@ public sealed class HrBackdateWorklistRepository
     private const string SelectEarliestExportedMonthSql =
         """
         SELECT MIN(make_date(year, month, 1))
+        FROM payroll_export_records
+        WHERE employee_id = @employeeId
+        """;
+
+    // Cross-context READ, as above: the first days of the employee's EARLIEST and LATEST exported
+    // months in one statement, both NULL when nothing is exported (the customary-day hand-off's
+    // examined days, R-5a-80).
+    private const string SelectExportedMonthSpanSql =
+        """
+        SELECT MIN(make_date(year, month, 1)), MAX(make_date(year, month, 1))
         FROM payroll_export_records
         WHERE employee_id = @employeeId
         """;
@@ -1315,8 +1325,8 @@ public sealed class HrBackdateWorklistRepository
 
     /// <summary>
     /// Lands / appends an EXPORTED_MONTH row for every <c>payroll_export_records</c> row of the
-    /// employee whose month intersects <c>[from, toExclusive)</c> (null = open-ended, clipped at
-    /// the current Copenhagen month), with a bounded <paramref name="toExclusive"/> extended to the
+    /// employee whose month intersects <c>[from, toExclusive)</c> (null = open-ended: every exported
+    /// month from <c>from</c>'s month on, R-5a-80), with a bounded <paramref name="toExclusive"/> extended to the
     /// Monday after the week holding the interval's last day (S145 R5(a), <see cref="BackdateWorklistDerivation.SettlingMondayAfter"/>):
     /// a backdate effective Tuesday 29 September 2026 bounded at 1 October flags September AND
     /// October, because October settled the week Mon 28 Sep – Sun 4 Oct. Every row's trigger
@@ -1334,18 +1344,17 @@ public sealed class HrBackdateWorklistRepository
         CancellationToken ct)
     {
         ValidateTrigger(trigger);
-        var exports = await SelectExportedMonthsAsync(
-            conn, tx, employeeId, from, toExclusive, CopenhagenBusinessDate.Today(_timeProvider), ct);
+        var exports = await SelectExportedMonthsAsync(conn, tx, employeeId, from, toExclusive, ct);
         return await UpsertAndEmitExportedMonthsAsync(conn, tx, employeeId, trigger, exports, ct);
     }
 
     /// <summary>
     /// The exported-month SELECTION of <see cref="WriteForExportedMonthsAsync"/>, read in the caller's
     /// tx: the employee's export records whose month intersects <c>[from, toExclusive)</c>, a bounded
-    /// interval widened to the Monday after its last week (R5(a)), an open-ended one clipped at
-    /// <paramref name="today"/>'s month (the current Copenhagen month, read once by the caller,
-    /// PAT-028). Empty for an empty interval. Shared with the configuration hand-off, which takes the
-    /// union of several intervals' selections (S148 T19, ruling A8).
+    /// interval widened to the Monday after its last week (R5(a)), an open-ended one through the
+    /// employee's latest exported month, whatever the calendar says (R-5a-80). Empty for an empty
+    /// interval. Shared with the configuration hand-off, which takes the union of several intervals'
+    /// selections (S148 T19, ruling A8), and the customary-day hand-off, which selects one day at a time.
     /// </summary>
     private static async Task<IReadOnlyList<ExportedMonth>> SelectExportedMonthsAsync(
         NpgsqlConnection conn,
@@ -1353,7 +1362,6 @@ public sealed class HrBackdateWorklistRepository
         string employeeId,
         DateOnly from,
         DateOnly? toExclusive,
-        DateOnly today,
         CancellationToken ct)
     {
         if (toExclusive is { } upper && upper <= from)
@@ -1365,15 +1373,14 @@ public sealed class HrBackdateWorklistRepository
         // would never flag the next month, which paid that week (week-by-week settlement, Q3 = F1).
         // Only ever widens; an interval whose last day is a Sunday is left as it is.
         //
-        // The OPEN-ENDED clip is deliberately not widened. It is not the interval's end — an
-        // open-ended correction already reaches every later month — but the limit of what can
-        // have been exported (no month after the current Copenhagen month has an export yet).
-        // Widening it could only add a month that cannot be exported, and it would blunt the guard
-        // on that clip: a regression to the UTC day (hi = 1 Aug 2026, a Saturday) would widen to
-        // Monday 3 August and hide itself (WriteForExportedMonths_OpenEnded_SelectsThroughCurrentCopenhagenMonth_NotBeyond).
+        // An OPEN-ENDED interval has no upper bound: the correction reaches every later month, and a
+        // later month can already be exported, because nothing compares a sent, approved or exported
+        // month with the calendar. So the employee's export records are the only bound (R-5a-80).
+        // DateOnly.MaxValue lies above every month start, whether Npgsql binds it as 'infinity' (its
+        // default) or as 9999-12-31.
         var hi = toExclusive is { } bound
             ? BackdateWorklistDerivation.SettlingMondayAfter(bound)
-            : FirstDayOfNextMonth(today);
+            : DateOnly.MaxValue;
         if (hi <= lo)
             return Array.Empty<ExportedMonth>();
 
@@ -1843,10 +1850,10 @@ public sealed class HrBackdateWorklistRepository
     /// (<c>user_agreement_codes</c>); and the position (<c>employee_profiles</c>) for an override, or the
     /// organisation (<c>user_organisations</c>) for a local profile. Each matching interval selects
     /// exported months by <see cref="WriteForExportedMonthsAsync"/>'s rule (a bounded interval widened
-    /// to the month that settled its last week, an open-ended one clipped at the current Copenhagen
-    /// month) and threatened settled years by <see cref="WriteForSettledYearsAsync"/>'s date rule. Every
-    /// dated write, not only a past-dated one: a write dated today reaches an exported month only when
-    /// the current month is already exported.
+    /// to the month that settled its last week, an open-ended one through the employee's latest exported
+    /// month, R-5a-80) and threatened settled years by <see cref="WriteForSettledYearsAsync"/>'s date rule.
+    /// Every dated write, not only a past-dated one: a write dated today reaches an exported month only when
+    /// the current month, or a later one exported ahead of the calendar, is already exported.
     /// </para>
     ///
     /// <para>
@@ -1891,8 +1898,6 @@ public sealed class HrBackdateWorklistRepository
         var trigger = new WorklistTrigger(WorklistTriggerKinds.ConfigPublished, eventId, change.AppliesFrom, actorId);
         ValidateTrigger(trigger);
 
-        // The open-ended clip's "today", read once for the whole write (PAT-028).
-        var today = CopenhagenBusinessDate.Today(_timeProvider);
         var ids = new List<Guid>();
         foreach (var (employeeId, intervals) in await GetCoveredEmployeesAsync(conn, tx, change, ct))
         {
@@ -1900,7 +1905,7 @@ public sealed class HrBackdateWorklistRepository
             var exports = new SortedDictionary<(int Year, int Month), ExportedMonth>();
             foreach (var (from, toExclusive) in intervals)
             {
-                foreach (var export in await SelectExportedMonthsAsync(conn, tx, employeeId, from, toExclusive, today, ct))
+                foreach (var export in await SelectExportedMonthsAsync(conn, tx, employeeId, from, toExclusive, ct))
                     exports.TryAdd((export.Year, export.Month), export);
             }
             ids.AddRange(await UpsertAndEmitExportedMonthsAsync(
@@ -2053,9 +2058,10 @@ public sealed class HrBackdateWorklistRepository
     /// week, S145 R5(a)) and threatened settled years by <see cref="WriteForSettledYearsAsync"/>'s date rule for
     /// that one day. The days examined are bounded without changing the answer: for exported months, from the
     /// Monday of the employee's earliest exported month's opening week (an earlier day's week ends before any
-    /// exported month starts) to the end of the current Copenhagen month (no later month is exported yet, the
-    /// open-ended clip of <see cref="WriteForExportedMonthsAsync"/>); for a settled year, inside
-    /// <see cref="BackdateWorklistDerivation.SettledYearSpan"/>.
+    /// exported month starts) to the last day of the employee's latest exported month (a later day's own month
+    /// starts after every exported month, and a day never selects a month before its own), both read in one
+    /// statement. No clock bounds them: a month can be exported before it begins (R-5a-80). For a settled year,
+    /// inside <see cref="BackdateWorklistDerivation.SettledYearSpan"/>.
     /// </para>
     ///
     /// <para>
@@ -2076,7 +2082,8 @@ public sealed class HrBackdateWorklistRepository
     /// <para>
     /// <b>One connection.</b> Every read and write runs on the caller's <paramref name="conn"/>/<paramref name="tx"/>,
     /// after the pay-inputs lock (PAT-015: the caller's transaction is READ COMMITTED). It opens no other connection
-    /// and takes no advisory lock. <paramref name="today"/> is the handler's one read of the business date (PAT-028).
+    /// and takes no advisory lock. <paramref name="today"/> is not read: the days examined are bounded by the employee's
+    /// exported months, not by the calendar (R-5a-80).
     /// </para>
     /// </summary>
     /// <param name="eventId">The write's own <c>CustomaryDayChanged</c> (the trigger's causal link).</param>
@@ -2100,7 +2107,6 @@ public sealed class HrBackdateWorklistRepository
         var trigger = new WorklistTrigger(WorklistTriggerKinds.CustomaryDayChange, eventId, firstDay[0], actorId);
         ValidateTrigger(trigger);
 
-        var exportClip = FirstDayOfNextMonth(today);
         var ids = new List<Guid>();
         // shortcut(pending): a reached day counts for every covered employee without the customs precedence (P-12) or the employment window, so a change on a day another custom outranks it, or on a day the employee was not employed, still lists that day's paid month or settled year (an over-list HR dismisses, never a missed one); upgrade when the stage-1 customs reader (TASK-15013) can say which custom wins a day and a re-deriving customs writer (TASK-15051) needs only the employees whose day actually changes
         // shortcut(F14): about one query per reached day per covered employee, all while the exclusive pay-inputs lock is held, so payroll and every dated writer wait for the whole hand-off; upgrade in TASK-15051 (set-based reads of the earliest export and the active settlements per employee, the month selection batched, measured under the lock)
@@ -2108,15 +2114,19 @@ public sealed class HrBackdateWorklistRepository
         {
             // Exported months: each reached day's own selection, united so each month gets one trigger (A8).
             var exports = new SortedDictionary<(int Year, int Month), ExportedMonth>();
-            if (await ReadEarliestExportedMonthStartAsync(conn, tx, employeeId, ct) is { } earliestExport)
+            if (await ReadExportedMonthSpanAsync(conn, tx, employeeId, ct) is { } exported)
             {
-                var firstExamined = WeeklyContext.WeekStart(earliestExport);
+                // A day selects its own month and the month that settled its week (R5(a)), so the first day that
+                // can select one is the Monday of the earliest exported month's opening week, and the last is the
+                // latest exported month's last day.
+                var firstExamined = WeeklyContext.WeekStart(exported.EarliestMonthStart);
+                var examinedUntil = FirstDayOfNextMonth(exported.LatestMonthStart);
                 foreach (var (from, toExclusive) in intervals)
                 {
                     foreach (var day in BackdateWorklistDerivation.CustomaryDayDays(
-                                 reach, Later(from, firstExamined), Earlier(toExclusive, exportClip)))
+                                 reach, Later(from, firstExamined), Earlier(toExclusive, examinedUntil)))
                     {
-                        foreach (var export in await SelectExportedMonthsAsync(conn, tx, employeeId, day, day.AddDays(1), today, ct))
+                        foreach (var export in await SelectExportedMonthsAsync(conn, tx, employeeId, day, day.AddDays(1), ct))
                             exports.TryAdd((export.Year, export.Month), export);
                     }
                 }
@@ -2400,6 +2410,19 @@ public sealed class HrBackdateWorklistRepository
                 ContentHash: reader.GetString(3)));
         }
         return result;
+    }
+
+    /// <summary>The first days of the employee's earliest and latest exported months, read in the caller's tx in one
+    /// statement, or <c>null</c> when no month is exported.</summary>
+    private static async Task<(DateOnly EarliestMonthStart, DateOnly LatestMonthStart)?> ReadExportedMonthSpanAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string employeeId, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(SelectExportedMonthSpanSql, conn, tx);
+        cmd.Parameters.AddWithValue("employeeId", employeeId);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct) || reader.IsDBNull(0))
+            return null;
+        return (reader.GetFieldValue<DateOnly>(0), reader.GetFieldValue<DateOnly>(1));
     }
 
     private static async Task<IReadOnlyList<ActiveSettlement>> ReadActiveSettlementsAsync(
