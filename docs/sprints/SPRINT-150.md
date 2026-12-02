@@ -1579,3 +1579,50 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 **The frozen lists**, with each mutation's unique red and the expected greens, are in `.claude/plans/s150/ci-m0/EXPECTED-runs.md`.
 - **The plan's "Final + 1" row** records the split and corrects `PLAN-s150.md:652` ("so M-13 reaches it" is false for the register example).
 - **The three branches are pushed only once CI-W0 is green.** The plan cuts CI-M0 from CI-W0's green sha.
+
+### Wave 1 — the briefs (drafted while CI-W0 runs)
+
+**The W1 briefs are drafted** by the `planner` (Opus 5.5), by wave 0's method.
+- **The method:** templates with macros that a script expands into verbatim pastes of the plan, r3.1 and AGENTS.md, with anchor checks. The assembler exited 0.
+- **The nine briefs** are `.claude/plans/s150/TASK-15010.md` … `TASK-15014.md`, 298 to 449 lines each.
+- **The planner's report** is saved verbatim as `.claude/plans/s150/reports/W1-briefs-planner-report.md`. The harness refused the report file in the scratchpad, so it came back as the planner's final message.
+- **One new macro** quotes the sprint log by text: rulings G1-R, M-ID and R-5a-29, the CI-M0 lesson, R-5a-47, R-5a-54 and QUAL-289.
+- **The Orchestrator read** TASK-15010's template in full and checked that G1-R is in TASK-15010-T verbatim.
+
+**The planner found 13 contradictions; the code shows each.**
+- **Five are line numbers moved by wave 0** (for example `ApplyProfileOverlay`, now `ConfigResolutionService.cs:236-331`; the recheck, now `PeriodCalculationService.cs:1884-1960`). The briefs cite master's lines.
+- **Existing code:**
+  - there is no customs update route;
+  - the organisation-history precedent throws without its reader;
+  - only the event serializer omits nulls.
+- **Three existing pins invert:** `EmployeeHrFactsTests.Edit_CreatesNoPayrollBoundary`, `…FutureDate_400_NothingWritten`, and the static lock census at the writers' own gates. Each is drafted into a `-T` brief.
+- **Two places where the plan disagrees with itself:** never-extras `:846` against ledger `:685`, and the wave table `:207` against ledger `:689`.
+
+**Verified by the planner:**
+- the lock census at master is 14 exclusive and 3 shared;
+- the demo holds one HR-facts row per user from 0001-01-01, so no demo month gains a boundary and PIN-1 holds;
+- the planner reports that neither W1 writer adds a second trigger per change (QUAL-289).
+
+**Two items carried to later briefs:**
+- **TASK-15051's brief:** the QUAL-289 pattern returns with its re-derivation and skip-path report.
+- **CI-M2:** the M-19 patch may need re-making, because TASK-15043 and TASK-15061 edit `PeriodCalculationService.cs` near the recheck (the plan's `:413` says that code is "unchanged since W1").
+
+**The Orchestrator's dispatch rulings** (2026-12-02), appended to each brief at its dispatch by `s150-w1-assemble.js`:
+- **R-D6** (Q1): TASK-15010 also widens the two audit tables' action CHECKs, `customary_days_audit` (`init.sql:1016`) and `employee_hr_facts_audit` (`:1052`), to exactly the void and the replace it adds. Without them a void's audit row fails. Checked in `init.sql`.
+- **R-D7** (Q2): TASK-15010 adds the two new kinds to the `TriggerKind` remark at `BackdateWorklistRowCreated.cs:51`, remark only, as TASK-15001 did for `SKEMA_SAVE`.
+- **R-D8** (Q3): TASK-15011 and TASK-15012 are labelled `Backend + Infrastructure (cross-domain authorized: the ledger row's files)`.
+- **R-D9** (Q5): "update" means reinstate. No update route exists, and reinstate copies the paid mode. No seed holds an `ON_REQUEST` row (checked).
+- **R-D10** (Q6): TASK-15014 is stacked on TASK-15012's tip after the REGEN and merges with it.
+- **R-D11** (Q7): TASK-15010-T pins the customs precedence function directly.
+- **R-D12** (Q11): each writer's reach follows its own ledger row. Customs reach exported months and settled years; HR facts reach exported months only.
+- **R-D13** (Q9): the HR-facts reach has no further upper bound. A change wholly in the future lists nothing.
+- **R-D14** (Q10): remarks that W1 makes false outside its files.
+  - `EmployeeHrFactsResolver.cs:9-10` and `init.sql:983`: the Orchestrator, at TASK-15013's merge.
+  - The seed and emitter comments: TASK-15022.
+  - `golden-legacy-smoke.sql`: TASK-15045.
+
+**Sent to the `adjudicator`, to be ruled before TASK-15013's dispatch:**
+- **Q4:** must TASK-15013's two new readers be mandatory? If so, the 22 fixtures that construct the service directly need them.
+- **Q8:** the membership timeline's window, for an untracked month, and in the pay-inputs recheck, which reads no ledger records.
+
+**TASK-15010 is assembled for dispatch** (R-D6, R-D7, R-D11, R-D14) and waits only for CI-W0 to turn green.
