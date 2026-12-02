@@ -185,6 +185,14 @@ public sealed class SettlementReversalService
             // below reads the configuration: it waits for a dated configuration writer and runs beside
             // payroll's recordings. Lock order: pay inputs → employee- → the users row → the settlement
             // rows → the re-derivation → the re-settlement.
+            if (command.Mode == SettlementReversalMode.Bare)
+            {
+                // M-12: the bare reversal takes the employee- lock BEFORE the pay-inputs lock.
+                await using var earlyLock = new NpgsqlCommand(
+                    "SELECT pg_advisory_xact_lock(hashtext('employee-' || @employeeId))", conn, tx);
+                earlyLock.Parameters.AddWithValue("employeeId", command.EmployeeId);
+                await earlyLock.ExecuteScalarAsync(ct);
+            }
             if (command.HasEndDateCorrection)
                 await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
             else
