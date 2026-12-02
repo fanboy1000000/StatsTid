@@ -3200,3 +3200,71 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **In plain words:** a greyed-out button can lose keyboard focus in real browsers. The fix greys it out a different way, so focus stays put. The rest are smaller consistency fixes between the two try-again buttons.
 
 **Cycle 3 sent** to the same agent (3 of the cap's 5).
+
+**The W2a briefs returned** from the `planner` (Opus 5.5). There are seven, 336 to 478 lines each: `.claude/plans/s150/TASK-15020.md` … `TASK-15023-T.md`.
+- **The report** is saved verbatim as `.claude/plans/s150/reports/W2a-briefs-planner-report.md`.
+- **The 21 W0 and W1 briefs** were checked byte-identical against hashes taken before the run.
+- **The assembler checks** both ends of every quoted range: 86 ranges in the plan, 21 in r3.1 and 8 in AGENTS.md. It refuses a folder that does not hold exactly the seven templates, and builds all seven briefs before writing any.
+- **13 contradictions were found.** The main ones:
+  - no W2a line moved since `5b557e1e`;
+  - deleting `DanishPublicHolidays` breaks the test projects until TASK-15021-T lands;
+  - `golden-legacy-smoke.sql` moves in W2a, not W2c;
+  - the committed seed holds no activity, so the demo goldens move only in the note blocks;
+  - the generator must build customs before it fills in work;
+  - the send command takes the employee lock, so Block C applies to TASK-15023.
+- **The worked figures:** June 2026 162.80 h, June 2025 148.00 h, March 2026 162.80 h, April 2026 140.60 h, and December 2027 170.20 h (the M-22 case).
+
+**The Orchestrator's dispatch rulings,** appended to each brief at its dispatch by `s150-w2a-assemble.js`:
+- **R-D30, which organisation and agreement decide whether a customary day covers a day** (W2a planner Q3; TASK-15023 and TASK-15023-T). They are the ones **in force on that day**, read from the dated profile (`IEmploymentProfileResolver`). Payroll credits customary days under exactly those keys (`PeriodCalculationService.cs:1388`, `:1439-1449`), so the send check and pay can never disagree about a day.
+  - **The match** is the one function payroll already uses, `CustomaryDayPrecedence.Select`, on the exact organisation (R-D22), skipping VOIDED rows.
+  - **A day with no profile, or a gap in the records,** counts as not covered. It is refused by name, never a server error.
+  - **The alternative, rejected:** the send row's own keys (today's organisation, the agreement at the start of the month). It is simpler, but in a month with a transfer or an agreement change it can accept a day that pay does not credit, or refuse one that pay does.
+- **R-D31, merge order inside W2a** (W2a planner Q4). **The TASK-15023 stack (15023 + 15023-T) merges before the TASK-15022 stack (15022 + 15022-T).**
+  - **Why:** once TASK-15022 skips the generated work on whole paid `GIVEN_TO_ALL` customs, a demo December holds an empty 24 December. Only TASK-15023's send check counts that day as covered. In the other order, master could not load a demo December between the two merges.
+  - **Only Docker would show it,** so no local gate would catch it.
+  - The two may still be **built in parallel** (their files are disjoint). The TASK-15022 stack **merges master before its gate** (wave rule 7), so its gate runs on TASK-15023's send check.
+- **R-D32, R-D29 widened and its lines corrected** (W2a planner Q5, Q6, Q7 and contradiction 2; TASK-15022, and TASK-15022-T's re-capture).
+  - **Corrected lines:** `SqlEmitter.cs`'s two note blocks are `:197-203` (customs) and `:224-230` (HR facts). In the generated seed they are `:7293-7299` and `:7321-7327`.
+  - **Added to TASK-15022's authorized list, comment lines only**, each made true at TASK-15022's merge:
+    - `tools/StatsTid.DemoSeed/StatsTid.DemoSeed.csproj:35-39` ("references exactly ONE type");
+    - `tools/StatsTid.DemoSeed/Generation/ConfigStageSeed.cs:11-15` ("Why the rows change no pay is stated at each section head");
+    - the local-profile note at `SqlEmitter.cs:174-180`, which wave 1 made false. It is the same file and the same regeneration, so the golden moves once, not twice. TASK-15045 still rewrites that block for the retired column in W2c.
+  - **No code line** in the two newly added files changes.
+- **R-D33, the frontend end-to-end comment that names the dropped table** (W2a planner Q8): `frontend/e2e/helpers/dates.ts:146-158`. **The Orchestrator fixes it at TASK-15023's merge**, as a merge item, as with wave 1's. TASK-15023 and TASK-15023-T do not edit it; they report it if their census finds it.
+- **R-D34, the planner's contradictions, accepted as drafted** (`.claude/plans/s150/reports/W2a-briefs-planner-report.md`, § 2):
+  - **Contradiction 5.** Deleting `DanishPublicHolidays` breaks compilation of the Unit and Regression test projects until TASK-15021-T lands (`Adr032RevaluationTests.cs:282` and the old test file). That is the expected state of TASK-15021's local gate, as in wave 1. TASK-15021 and TASK-15021-T merge as one, so master is never red.
+  - **Contradiction 7.** `golden-legacy-smoke.sql`'s two note blocks (`:157`, `:174`) are emitted by the code R-D29 and R-D32 change, so that golden moves in **W2a**: TASK-15022-T re-captures it by running the generator. The diff must be exactly the note blocks R-D29 and R-D32 name. This supersedes R-D14's assignment of those lines to TASK-15045.
+  - **Contradiction 8.** The committed seed holds no activity, so the demo's stored goldens move only in the R-D29 and R-D32 note blocks. **Any other changed line in the seed or a DemoSeed golden is a STOP, reported, not re-captured.**
+  - **Contradiction 10.** The generator builds its customary days before it fills in work (`DemoGenerator.cs:125-130` moved ahead of `:116-123`). This is TASK-15022's. It draws no random number, leaves the emitted SQL unchanged, and the draw fingerprint proves both.
+  - **Contradiction 11.** Block C is pasted into both TASK-15023 briefs, with the one-line negative that their edits change no lock.
+  - **Contradiction 3:** the wave rule is cited at `PLAN-s150.md:132-134` and CI-W1's row at `:1087`, not `:1088`.
+- **R-D35, TASK-15020 is dispatched before CI-W1 is green, and its merge waits for green** (the ledger's "CI-W1 green; alone", `PLAN-s150.md:699`).
+  - **Why:** CI-W1 has not started, because GitHub Actions is in a major outage (2026-12-02, from 17:45Z). The dependency protects what the fingerprint is captured on: the generator as wave 1 left it.
+  - **Why the capture is still sound:** master's code equals `e94ebd9a`, CI-W1's sha (only records commits since). `git diff e94ebd9a HEAD -- tools tests src` prints nothing at dispatch.
+  - **The merge rule is unchanged:** no W2a task merges before CI-W1 is green (`:132-134`, `:1087`).
+  - **If CI-W1 is red and its fix touches `tools/StatsTid.DemoSeed/**`,** the literals are re-captured on the fixed base before TASK-15020 merges, and the report says so.
+  - **"Alone"** still holds: no other W2a task is dispatched until TASK-15020 merges.
+
+**Sent to the `adjudicator`, to be ruled before TASK-15021's dispatch:** the planner's Q1 and Q2. They are ADR-043's provisional item 14, an expert question:
+- what a day of paid absence is worth for a part-timer at an office-hours institution;
+- what a weekday with no office window is worth.
+
+The planner's leans: the window × the fraction, and the ordinary § 7 nr. 2 figure.
+
+**TASK-15020 dispatched** (`test-qa`, worktree) from master `b6792886`, under R-D35. The brief is `dispatch/TASK-15020.md` in this session's scratchpad (39 KB). It runs alone in W2a.
+
+**CI-W1 is running:** run `46936966176` on `e94ebd9a` (PR #83), created 18:13:27Z. GitHub delivered the trigger late, during the outage. The Orchestrator saw it at 18:49Z, while the status page still showed Actions in a major outage. One background watch is on it; it is read by hand when it completes.
+
+**TASK-15015 (5a c3) returned:** `412363bb`, three files.
+- **The authorised CSS selector:** `.cancelBtn[aria-disabled='true']` beside `.cancelBtn:disabled`.
+- **The report** is saved as `.claude/plans/s150/reports/TASK-15015-c3-report.md`.
+- **What it fixes:**
+  - the running state uses `aria-disabled`, and the ref guard is the only block;
+  - the running flag names its button;
+  - replace clears the no-access line;
+  - the planned retry re-announces a failure;
+  - a 403 retry moves focus;
+  - a new fact covers the planned retry's focus.
+- **Gate:** vitest 1492 / 1492 (+5); `tsc`, lint, `typecheck:e2e` and build each exit 0. Mutations L-14 to L-21, each red.
+- **Not yet seen in a real browser** (the report says so plainly): focus retention, what a screen reader speaks, and the look of the CSS twin.
+- **Step 5a cycle 3** (both lenses) is running.
