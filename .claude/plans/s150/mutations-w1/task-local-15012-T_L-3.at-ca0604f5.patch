@@ -1,0 +1,14 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index bc5b20d8..e88df11c 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -1070,8 +1070,7 @@ public static class BackdateWorklistDerivation
+         EmployeeHrFactsRow? covering = null;
+         foreach (var row in rows)
+         {
+-            if (string.Equals(row.Status, "ACTIVE", StringComparison.Ordinal)
+-                && row.EffectiveFrom <= day
++            if (row.EffectiveFrom <= day
+                 && (row.EffectiveTo is null || row.EffectiveTo.Value > day)
+                 && (covering is null || row.EffectiveFrom > covering.EffectiveFrom))
+                 covering = row;

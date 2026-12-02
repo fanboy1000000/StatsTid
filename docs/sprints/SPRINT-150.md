@@ -2724,3 +2724,62 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **The Orchestrator's ruling:** not built inside TASK-15012. It is outside the ledger row's files and Security's design.
   - **The scheduling is put to the owner** (open, not blocking): add it as a W1 task beside TASK-15014, so that CI-W1 proves it, or register it and schedule it later.
   - **Until then the class is recorded:** a rare 500 on one of two valid requests, nothing corrupted. It is a SEC or QUAL row candidate at close, if not scheduled.
+
+**TASK-15012-T returned** (`test-qa`, Opus 5.5): `332f2a16` and `ca0604f5` on `s150-15012-t`, from `93e09b43`. Tests only.
+- **The report** is saved as `.claude/plans/s150/reports/TASK-15012-T-report.md` (compact) and `TASK-15012-T-report.full.md` (the file copy, with the per-fact derivations and the colour table).
+- **What it covers:**
+  - **Unit:** `HrFactsReachStartTests`, 13 facts pinning the reach function.
+  - **Docker, CI-pending:**
+    - `HrFactsReachTests`, 8 facts: one per write kind, each month derived by hand (off from 1 June lists May; void or replace of a 1 July change lists June). It also pins R-D26's two facts (a month exported ahead is listed; a change wholly in the future lists July) and the no-change case.
+    - `HrFactsForwardDatingTests` and `HrFactsVoidReplaceTests`, 34 cases. They include the security consult's five required negative access-control facts.
+    - Three lock-wait facts.
+  - **The census row:** 21 exclusive, 3 shared.
+- **Re-pinned:**
+  - `FutureDate_400_NothingWritten` becomes `FutureDate_Accepted_StoredAsAScheduledRow` (P-10).
+  - The spec-runtime key set gains `liveFactsId`.
+  - The docstrings are corrected.
+- **Mutations:**
+  - M-16 makes 8 of the 13 Unit facts red, observed. The other 5 are no-change cases that never reach the line.
+  - By reasoning, all five Docker kind facts go red too, not only the two on the frozen list.
+  - L-1 to L-3 were observed.
+  - The patches are kept in `.claude/plans/s150/mutations-w1/`.
+- **Gate:** build 0 / 146; Unit 2064 (2051 + 13); DemoSeed 180; Regression `Category!=Docker` 186 / 186, so the census is green; GOLDEN-CHECK empty; no `src` change.
+
+**The TASK-15012 stack, Step 5a cycle 1** (`19cf6280..ca0604f5`):
+- **5α: PASS** on all nine items:
+  - authorizations respected;
+  - no string-built SQL and no secrets;
+  - trailers present;
+  - goldens unchanged;
+  - the census at 21 and 3;
+  - void and replace carry `HROrAbove` and `AdmitAsync` first;
+  - both shortcut markers are reported;
+  - negative facts for every consult category.
+- **Codex: APPROVED-WITH-WARNINGS**, 0 / 1 / 3 (`.claude/reviews/S150-TASK-15012-5a-codex-c1.raw.md`).
+  - **What it confirmed:** the reach holds for all five write kinds, from resolved membership, end-only boundaries, multiple changed rows, VOIDED filtering and the `MinValue` clamp. Both timelines and every worklist write share the locked transaction, and exported months are unbounded and ordered.
+  - **WARNING:** the known deadlock class, now including this writer. The cure is with the owner.
+  - **NOTE:** the reopened predecessor can be reconstructed from history, so no contract change is required.
+  - **NOTE (unproven):** two boundary pins are missing: a difference at `DateOnly.MinValue`, and an old-only VOIDED row.
+- **Fable:** running.
+
+**The REGEN:** `18eec06b`, on the new branch `s150-15012-regen` from `ca0604f5`.
+- **How it was run:** in its own worktree, with `dotnet run --project src/Backend/StatsTid.Backend.Api -- --openapi`, inside the build lock.
+- **What changed:** `docs/api/openapi.json` gained 131 lines and lost none:
+  - the customs void route and the customs response's `status` (TASK-15011);
+  - the HR-facts void and replace routes and `liveFactsId` (TASK-15012).
+- **Why its own branch:** it was run on a separate branch so that the reviewers' worktree stayed untouched.
+- **If Step 5a changes a contract,** the REGEN is re-run and TASK-15014 merges it.
+
+**TASK-15014 dispatched** (`ux`, worktree) on `s150-15014`, from the REGEN commit `18eec06b`.
+- **The brief:** `dispatch/TASK-15014.md` (46 KB), with R-D9, R-D10 and **R-D28**.
+- **What R-D28 covers:**
+  - both writers' routes, refusals and messages as built;
+  - the 204 void;
+  - the 409 branch that must stop reading every 409 as organisation drift;
+  - `liveFactsId`;
+  - the customs void's "not yet started" rule, which points the administrator to withdraw;
+  - voided customs shown as history;
+  - the reinstate `PaidMode` message;
+  - a new HR-facts on-screen note, defined in `HrFactsSection.tsx`.
+- **Why a new note.** The shared `D6_NOTE` ("bruges endnu ikke i nogen beregning") stays true for the flex settings and the customs, which are frozen but used in no calculation. It is no longer true for flex membership, which cuts the payroll month.
+- **`node_modules`** is linked by a PowerShell junction to the main checkout's copy, with no `npm install`.
