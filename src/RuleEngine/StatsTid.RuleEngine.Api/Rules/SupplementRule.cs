@@ -51,9 +51,10 @@ public static class SupplementRule
         var end = entry.EndTime!.Value;
         var date = entry.Date;
 
-        // Holiday check (highest precedence)
-        if (config.HolidaySupplementEnabled &&
-            DanishPublicHolidays.IsPublicHoliday(date, config.OkVersion))
+        // Holiday check (highest precedence). A holiday is a søgnehelligdag of the one calendar, keyed
+        // by date (ADR-043 D9): 5 June is not one, and Store Bededag is one only before 2024, whatever
+        // the config's OK version.
+        if (config.HolidaySupplementEnabled && DanishCalendar.IsHoliday(date))
         {
             items.Add(new CalculationLineItem
             {
@@ -66,7 +67,7 @@ public static class SupplementRule
         }
 
         // Weekend check (second precedence)
-        if (config.WeekendSupplementEnabled && DanishPublicHolidays.IsWeekend(date))
+        if (config.WeekendSupplementEnabled && !DayNorm.IsWeekday(date))
         {
             var rate = date.DayOfWeek == DayOfWeek.Saturday
                 ? config.WeekendSaturdayRate

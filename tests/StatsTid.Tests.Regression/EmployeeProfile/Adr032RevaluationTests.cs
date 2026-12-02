@@ -279,7 +279,8 @@ public sealed class Adr032RevaluationTests : IAsyncLifetime
             // S150 REF:148: 0.5 each at full-time (a 7.4 h booking counts 1.0 on the half-time day too, so the halving would move nothing)
             await BookVacationAsync(employeeId, day, 3.7m);
             booked++;
-            do { day = day.AddDays(1); } while (!DanishPublicHolidays.IsWorkingDay(day, "OK24"));
+            // S150 ADR-043 D9: re-pointed at the one calendar (compile fix; the span holds no Grundlovsdag or Store Bededag, so the same days are skipped).
+            do { day = day.AddDays(1); } while (!DanishCalendar.IsWorkingDay(day));
         }
         // Pinned to the EXACT count, not merely >= 1: under F the loop books 26 working days
         // (2025-03-13 through 2025-04-22, past Easter), stopping on the count cap long before the

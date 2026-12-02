@@ -57,7 +57,7 @@ Cross-cutting types shared by all services. No business logic, no I/O.
 - **Events/** -- Domain events extending `DomainEventBase` with actor tracking ([PAT-004](knowledge-base/patterns/PAT-004-domain-events-extend-base-with-actor-tracking.md))
 - **Interfaces/** -- Repository and service contracts
 - **Security/** -- `StatsTidRoles`, `RoleScope`, role hierarchy constants
-- **Calendar/** -- Danish holiday calendar, work-day calculations ([DEP-001](knowledge-base/dependencies/DEP-001-rule-engine-depends-on-sharedkernel-calendar.md))
+- **Calendar/** -- `DanishCalendar`, the one Danish holiday authority (keyed by date; ADR-043 D9), `MonthNorm`, `PlannedHours`, work-day calculations ([DEP-001](knowledge-base/dependencies/DEP-001-rule-engine-depends-on-sharedkernel-calendar.md))
 - **Config/** -- `CentralAgreementConfigs`, `PositionOverrideConfigs`: the static configs that seed the database. Today the Rule Engine also reads them directly for every calculation (QUAL-233). Decided (ADR-043 D12, 2026-10-29): payroll passes the database configs in the engine's request, and the static configs stay a seed and a defence-in-depth fallback at most; built in S148's config stage
 - **Audit/** -- Audit-projection contracts: `AuditProjectionRowData`, `IAuditProjectionMapper<T>`, visibility-scope types (ADR-026)
 - **Segmentation/** -- Temporal period segmentation planner + manifest value types (ADR-016)

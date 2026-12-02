@@ -153,7 +153,7 @@ Each item says what the model does, the verdict it rests on and the register row
   a child's sick day, a holiday day, særlige feriedage, time off in lieu, paid leave, a care day, a paid customary day)
   is credited by one local parameter, the *paid-absence credit basis*. Its default is § 7 nr. 2: the hours the person
   should have worked that day, else 7.4 h × fraction (R1; `sick-day-credit-and-agreement-texts-research.md:104-106`).
-  Where an institution sets office hours, it is the weekday's office hours (D3). A local agreement may depart from it
+  Where an institution sets office hours, it is the weekday's office hours (D3; for a part-timer, the window × the fraction: provisional item 14, S150 R-D36). A local agreement may depart from it
   (022-26 § 3; PAV 19.5.13's *kan*). Narrowing the credit to sick days has no source, and would make a Friday holiday and
   a Friday sick day worth different flex.
 - **AC (F-5 = D-8b (a)).** For AC-agreement staff no central text says how a paid sick day counts (PAV 19.3.4). StatsTid
@@ -729,7 +729,7 @@ ADR's one list of such items.
 11. *Default.* A breach of a minus cap is recorded and shown to the leader, never deducted automatically. — D6; R-2.
 12. *Default.* At an office-hours institution, ordered weekend and søgnehelligdag work stays § 14's whatever the office hours. — D3; D-7.P2.
 13. *Expert question.* Home on-call's rest flag: rest unless it defeats rest's purpose, decided case by case; no default is hard-coded. — D11; D-3.5.
-14. *Expert question.* Part-timers under office hours: whether a window scales, and whether the third condition uses their own per-day amount. — D3; D-7.P5.
+14. *Default for the credit (S150 wave-2a adjudication, R-D36); expert question for the rest.* Part-timers under office hours. **Default:** a day of paid absence on a weekday with an office window is credited the window's length × the person's fraction, `round(minutes × fraction ÷ 60, 2)` half to even, so a part-timer is a full-timer with a smaller day (as item 1). **Still open:** whether the expert confirms that scaling, and whether the third condition uses their own per-day amount (stage 2). — D3; D-7.P5.
 15. *Expert question.* How a part-day customary credit scales by fraction, and what working on a paid customary day earns. — D9; D-12.P3, D-12.P5.
 16. *Expert question.* What a deficit means for someone off the flex scheme (the proposal: nothing carried, nothing deducted). — D2; D-8a.
 17. *Expert question.* Whether PROSA groups 3–4 who do not literally meet § 8 stk. 3 fall back to overtime; under D4 a value HR sets. — D4; C3.

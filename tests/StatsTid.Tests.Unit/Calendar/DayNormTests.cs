@@ -114,7 +114,7 @@ public sealed class DayNormTests
     {
         // Assumption 3 (refinement :533): public holidays do not reduce the norm, in payroll or on
         // the screen. 2 and 3 April 2026 (Maundy Thursday, Good Friday) are the holidays the
-        // refinement cites (DanishPublicHolidays.cs:42-43); both are weekdays and carry 7.40.
+        // refinement cites (Skaertorsdag and Langfredag in DanishCalendar.HolidaysIn); both are weekdays and carry 7.40.
         Assert.Equal(DayOfWeek.Thursday, new DateOnly(2026, 4, 2).DayOfWeek);
         Assert.Equal(7.40m, DayNorm.ForDay(new DateOnly(2026, 4, 2), 37.0m, 1.0m));
         Assert.Equal(7.40m, DayNorm.ForDay(new DateOnly(2026, 4, 3), 37.0m, 1.0m));
