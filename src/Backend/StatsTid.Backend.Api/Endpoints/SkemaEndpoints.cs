@@ -2795,7 +2795,7 @@ public static class SkemaEndpoints
                         : (IReadOnlySet<int>)new HashSet<int>();
                     var authoritativeConsumption = request.Absences is { Length: > 0 }
                         ? await consumptionCalculator.ComputeAsync(
-                            conn, tx, employeeId,
+                            employeeId, // M-47: the authoritative derivation goes back on the request path (no conn, tx)
                             request.Absences.Select(a => (a.Date, a.Hours)).ToList(),
                             user.PrimaryOrgId, ct, authoritativeFullDayOnly)
                         : (IReadOnlyList<StatsTid.Backend.Api.Services.ConsumptionCalculator.Consumption>)
