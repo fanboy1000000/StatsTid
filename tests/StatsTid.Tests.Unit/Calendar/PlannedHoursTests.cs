@@ -8,10 +8,23 @@ namespace StatsTid.Tests.Unit.Calendar;
 /// (r3.1 S1-5; ruling R-D36, ADR-043 D2 and provisional item 14). Weekly hours 37 throughout; Monday
 /// 8 June 2026 and Friday 12 June 2026 are ordinary weekdays. Each value is derived by hand.
 ///
-/// <para><b>Kind N</b> (names <c>PlannedHours</c>, created by TASK-15021). <b>Red conditions</b>, task-local
-/// mutations 15021-T/L-1 (the window is not scaled: 3.75 becomes 7.50), L-2 (a missing window gives 0: 7.40
-/// becomes 0), L-3 (the window is read whenever set: the switch facts become 8.00), L-4 (a holiday gives
-/// § 7 nr. 2: the order fact becomes 7.40).</para>
+/// <para><b>Kind N</b> (names <c>PlannedHours</c>, created by TASK-15021). <b>Red conditions</b>, as each
+/// task-local mutation was run:</para>
+/// <list type="bullet">
+///   <item>15021-T/L-1 (window not scaled): <c>OfficeHours_WindowScalesByFraction</c> (Expected 3,75, Actual
+///   7,5), <c>RoundsOnce</c> (Expected 3,83, Actual 7,67), <c>RoundsHalfToEven</c>, <c>Window0800to1524</c>.</item>
+///   <item>L-2 (a missing window gives 0): <c>OfficeHours_NullWindows…</c> and <c>…WeekdayWithNoWindow…</c>
+///   (Expected 7,40, Actual 0).</item>
+///   <item>L-3 (window read whenever set): both <c>Basis_IsTheSwitch…</c> rows (Expected 7,40, Actual 8,0).</item>
+///   <item>L-4 (a holiday gives § 7 nr. 2, here: only weekends give 0): <c>HolidayAndWeekend_AreZero…</c>
+///   (Expected 0, Actual 8,0).</item>
+///   <item>L-5 (the old duration-only window check): <c>MalformedWindow_OffMinuteEndpoints…</c>
+///   (08:00:30-16:00:30 not refused: Expected typeof(ArgumentException), no exception). Equal and inverted
+///   windows stay refused by the old check, so those two cases are regression pins.</item>
+///   <item>L-8 (unknown basis falls back to § 7 nr. 2): <c>UnknownBasis_OnWorkingDay…</c> (no exception).</item>
+///   <item>L-9 (no window refusal at all): <c>MalformedWindow_Refuses_NamingTheWeekday</c> (no exception).</item>
+///   <item>M-21 also turns <c>Friday5June2026_IsOrdinary_NotZero</c> red (Expected 7,40, Actual 0).</item>
+/// </list>
 /// </summary>
 public class PlannedHoursTests
 {
@@ -118,6 +131,28 @@ public class PlannedHoursTests
         Assert.Contains("BOGUS", ex.Message);
         // Saturday 6 June 2026: 0 before the basis is read (R-D38).
         Assert.Equal(0m, Hours(new DateOnly(2026, 6, 6), 1.0m, "BOGUS"));
+    }
+
+    private static void AssertRefused(OfficeHoursWindow window)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => Hours(Mon, 1.0m, Oh, window));
+        Assert.Equal("officeHours", ex.ParamName);
+        Assert.Contains("Monday", ex.Message);
+    }
+
+    [Fact]
+    public void MalformedWindow_OffMinuteEndpoints_EqualEnds_Refuse_NamingTheWeekday()
+    {
+        // S150 R-5a-118. 08:00:30-16:00:30 spans whole minutes (480) but neither endpoint is on one.
+        AssertRefused(new OfficeHoursWindow(DayOfWeek.Monday, new TimeOnly(8, 0, 30), new TimeOnly(16, 0, 30)));
+        // An endpoint off by half a second, with a whole-minute duration: 08:00:00.5-16:00:00.5.
+        AssertRefused(new OfficeHoursWindow(DayOfWeek.Monday, new TimeOnly(8, 0, 0, 500), new TimeOnly(16, 0, 0, 500)));
+        // Only the end off by half a second.
+        AssertRefused(new OfficeHoursWindow(DayOfWeek.Monday, new TimeOnly(8, 0), new TimeOnly(16, 0, 0, 500)));
+        // Equal start and end: it does not end after it starts.
+        AssertRefused(new OfficeHoursWindow(DayOfWeek.Monday, new TimeOnly(8, 0), new TimeOnly(8, 0)));
+        // Inverted.
+        AssertRefused(new OfficeHoursWindow(DayOfWeek.Monday, new TimeOnly(16, 0), new TimeOnly(8, 0)));
     }
 
     [Fact]

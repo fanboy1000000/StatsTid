@@ -6,10 +6,21 @@ namespace StatsTid.Tests.Unit.Calendar;
 /// S150 TASK-15021-T: pins for <c>DanishCalendar</c>, the one holiday calendar, keyed by date (ADR-043 D9).
 /// Replaces the retired old-list test class; each moved case says how it changed.
 ///
-/// <para><b>Kind N</b> (names members TASK-15021 created). <b>Red conditions</b>: M-21 (the calendar keeps
-/// Grundlovsdag) turns the "ten" facts, the "not holidays" fact and the supplement-window fact red; a
-/// calendar that keeps Store Bededag after 2023 or drops it before 2024 turns the Store Bededag facts red.
-/// The ten dates are transcribed from ADR-043 D9's list and the Easter offsets, never from a run.</para>
+/// <para><b>Kind N</b> (names members TASK-15021 created). The ten dates are transcribed from ADR-043 D9's
+/// list and the Easter offsets, never from a run. <b>Red conditions</b>, as each mutation was run:</para>
+/// <list type="bullet">
+///   <item>M-21 (<c>HolidaysIn</c> adds 5 June): the five <c>HolidaysIn_AreExactlyTheTenLiteralDates</c> rows
+///   (2024: Actual [..., 20-05-2024, 05-06-2024, 25-12-2024, ...]), the three 5 June rows of
+///   <c>GrundlovsdagChristmasEve…</c> (Expected False, Actual True), <c>Friday5June2026_IsAWorkingDay</c>
+///   (Expected True, Actual False), <c>Holidays2024_AreTen</c> (Expected 10, Actual 11) and
+///   <c>Holidays2023_AreEleven</c> (Expected 11, Actual 12). It does NOT turn the supplement-window facts
+///   red: <c>SupplementWindowFrom</c> never reads <c>HolidaysIn</c>.</item>
+///   <item>15021-T/L-7 (5 June's window returns null): <c>SupplementWindowFrom_5June12…</c> and
+///   <c>Monday5June2028_IsPinsedag…</c> (Expected 12:00, Actual null).</item>
+///   <item>15021-T/L-10 (Store Bededag also in 2024): <c>StoreBededagDate2024_IsNotAHoliday</c> (Expected
+///   False, Actual True), <c>Holidays2024_AreTen</c> (Expected 10, Actual 11) and the 2024 row.</item>
+///   <item>15021-T/L-11 (Store Bededag never added): <c>Holidays2023_AreEleven…</c> (Expected 11, Actual 10).</item>
+/// </list>
 /// </summary>
 public class DanishCalendarTests
 {
@@ -89,6 +100,8 @@ public class DanishCalendarTests
         new object[] { 2024, new[] { D(2024,1,1), D(2024,3,28), D(2024,3,29), D(2024,3,31), D(2024,4,1), D(2024,5,9),  D(2024,5,19), D(2024,5,20), D(2024,12,25), D(2024,12,26) } },
         new object[] { 2025, new[] { D(2025,1,1), D(2025,4,17), D(2025,4,18), D(2025,4,20), D(2025,4,21), D(2025,5,29), D(2025,6,8),  D(2025,6,9),  D(2025,12,25), D(2025,12,26) } },
         new object[] { 2026, new[] { D(2026,1,1), D(2026,4,2),  D(2026,4,3),  D(2026,4,5),  D(2026,4,6),  D(2026,5,14), D(2026,5,24), D(2026,5,25), D(2026,12,25), D(2026,12,26) } },
+        // 2028: Easter Sunday 16 April; Kristi Himmelfart 25 May; Pinsedag Sunday 4 June, 2. Pinsedag Monday 5 June (S150 R-5a-118).
+        new object[] { 2028, new[] { D(2028,1,1), D(2028,4,13), D(2028,4,14), D(2028,4,16), D(2028,4,17), D(2028,5,25), D(2028,6,4),  D(2028,6,5),  D(2028,12,25), D(2028,12,26) } },
         new object[] { 2027, new[] { D(2027,1,1), D(2027,3,25), D(2027,3,26), D(2027,3,28), D(2027,3,29), D(2027,5,6),  D(2027,5,16), D(2027,5,17), D(2027,12,25), D(2027,12,26) } },
     };
 
@@ -123,6 +136,16 @@ public class DanishCalendarTests
     {
         Assert.True(DanishCalendar.IsHoliday(D(2026, 4, 2)));
         Assert.False(DanishCalendar.IsWorkingDay(D(2026, 4, 2)));
+    }
+
+    [Fact]
+    public void Monday5June2028_IsPinsedag_AHoliday_AndStillHasTheNoonWindow()
+    {
+        // S150 R-5a-118: Easter 2028 is 16 April, so Easter + 50 = Monday 5 June 2028 is a holiday and not a working day.
+        Assert.True(DanishCalendar.IsHoliday(D(2028, 6, 5)));
+        Assert.False(DanishCalendar.IsWorkingDay(D(2028, 6, 5)));
+        // SupplementWindowFrom reads the date alone (its doc: "a reader must let the holiday win"), so 12:00 stays.
+        Assert.Equal(new TimeOnly(12, 0), DanishCalendar.SupplementWindowFrom(D(2028, 6, 5)));
     }
 
     [Fact]

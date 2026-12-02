@@ -7,9 +7,19 @@ namespace StatsTid.Tests.Unit.Calendar;
 /// weekly hours 37 and fraction 1.0, holidays on a weekday left out, holidays on a weekend subtracting
 /// nothing (ADR-043 D1, D9). Every expected value is derived by hand in its comment.
 ///
-/// <para><b>Kind N</b> (names <c>MonthNorm.ForDays</c>, created by TASK-15021). <b>Red conditions</b>:
-/// M-21 (the calendar keeps Grundlovsdag) turns <see cref="June2026"/> red (155.40, not 162.80); M-22 (the
-/// norm also subtracts a weekend holiday) turns <see cref="December2027"/> red (155.40, not 170.20).</para>
+/// <para><b>Kind N</b> (names <c>MonthNorm.ForDays</c>, created by TASK-15021). <b>Red conditions</b>, as each
+/// mutation was run:</para>
+/// <list type="bullet">
+///   <item>M-21 (the calendar keeps Grundlovsdag): <see cref="June2026"/> (Expected 162,80, Actual 155,4),
+///   <c>June2025</c> (Expected 148,00, Actual 140,6), <c>June2026_PartTimeHalf</c>,
+///   <c>June2026_MidMonthFractionChange</c>, <c>ForDay_HolidayAndWeekend…</c>.</item>
+///   <item>M-22 (the norm also subtracts a weekend holiday): <see cref="December2027"/> (Expected 170,20,
+///   Actual 155,4), plus <c>April2026</c> (Easter Sunday) and <c>June2025</c> (Pinsedag Sunday).</item>
+///   <item>15021-T/L-6 (the old <c>AddDays</c> loop): <c>ForDays_SingleDayOnLastDate</c> and
+///   <c>ForDays_LastWeekOf9999</c> (ArgumentOutOfRangeException: "Value to add was out of range").</item>
+///   <item>L-12 (a run that ends before it starts is walked backwards): <c>ForDays_EndBeforeStart_IsZero</c>
+///   (Expected 0, Actual 59,2) and <c>ForDays_EmptyRunAtTheLastDate_IsZero</c> (Expected 0, Actual 14,8).</item>
+/// </list>
 /// </summary>
 public class MonthNormTests
 {
@@ -79,4 +89,41 @@ public class MonthNormTests
     [Fact]
     public void ForDays_EndBeforeStart_IsZero() =>
         Assert.Equal(0m, MonthNorm.ForDays(new DateOnly(2026, 6, 10), new DateOnly(2026, 6, 1), 37m, 1.0m));
+
+    [Fact]
+    public void June2028_5JuneIsPinsedag_21WorkingDays()
+    {
+        // S150 R-5a-118: Easter 2028 is Sunday 16 April, so 2. Pinsedag (Easter + 50) is Monday 5 June 2028.
+        // 1 June 2028 is a Thursday: weekdays 1-2, 5-9, 12-16, 19-23, 26-30 = 22; minus 5 June = 21 x 7.40 = 155.40.
+        Assert.Equal(155.40m, Month(2028, 6));
+    }
+
+    // ---- The top and bottom of the date range (S150 R-5a-118) ----
+
+    private static readonly DateOnly Last = DateOnly.MaxValue; // Friday 31 December 9999
+
+    [Fact]
+    public void ForDays_SingleDayOnLastDate_Is7_40() =>
+        // 31 December 9999 is a Friday and not a holiday (24, 31 December are not): 7.40.
+        Assert.Equal(7.40m, MonthNorm.ForDays(Last, Last, 37m, 1.0m));
+
+    [Fact]
+    public void ForDays_LastWeekOf9999_Is37_00() =>
+        // Sat 25 and Sun 26 December 9999 are weekend days (Juledag falls on them: nothing subtracted); Mon 27 - Fri 31 = 5 x 7.40 = 37.00.
+        Assert.Equal(37.00m, MonthNorm.ForDays(new DateOnly(9999, 12, 25), Last, 37m, 1.0m));
+
+    [Fact]
+    public void ForDays_EmptyRunAtTheLastDate_IsZero()
+    {
+        // From the last date back to the day before it: the run ends before it starts, so it is empty.
+        Assert.Equal(0m, MonthNorm.ForDays(Last, Last.AddDays(-1), 37m, 1.0m));
+        Assert.Equal(0m, MonthNorm.ForDays(Last, DateOnly.MinValue, 37m, 1.0m));
+    }
+
+    [Fact]
+    public void ForDays_FirstValidDate_Is0_Nytaarsdag()
+    {
+        // 1 January 0001 is Nytaarsdag, a holiday on any weekday it falls: 0.
+        Assert.Equal(0m, MonthNorm.ForDays(DateOnly.MinValue, DateOnly.MinValue, 37m, 1.0m));
+    }
 }
