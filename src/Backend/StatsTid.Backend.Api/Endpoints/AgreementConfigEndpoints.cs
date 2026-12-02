@@ -654,7 +654,7 @@ public static class AgreementConfigEndpoints
                     await worklistRepo.WriteForConfigurationChangeAsync(
                         conn, tx,
                         new ConfigurationChange(saveResult.Config.AgreementCode, saveResult.Config.OkVersion, appliesFrom),
-                        @event.EventId, actor.ActorId ?? "unknown", ct);
+                        Guid.NewGuid() /* 15006/L-2: not the publish's own event */, actor.ActorId ?? "unknown", ct);
 
                     await tx.CommitAsync(ct);
                 }
