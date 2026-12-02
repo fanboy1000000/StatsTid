@@ -90,11 +90,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-02: the W0 gate passed locally (`64578f4d`); CI-W0 ran red on one wrong test expectation (product correct); its test-only fix is in flight; the W1 briefs are committed |
-| **Phase** | **Wave 0 → wave 1.** Every W0 task is merged. The W1 briefs are committed (`69c4923e`, `0d4d7bc5`) with dispatch rulings R-D6..R-D17. **TASK-15004-T's CI-W0 fix-up is merged** (`c1d0b096`). **TASK-15010** returned (`320962f3`, branch `s150-15010`); **TASK-15010-T** (`test-qa`) is running on `s150-15010-t`. The stack merges only after CI-W0 is green. |
+| **Phase** | **Wave 0 → wave 1.** Every W0 task is merged. The W1 briefs are committed (`69c4923e`, `0d4d7bc5`) with dispatch rulings R-D6..R-D17. **TASK-15004-T's CI-W0 fix-up is merged** (`c1d0b096`). **The TASK-15010 stack** (`s150-15010-t`, tip `4fba324a`) is in Step 5a: 5α, Fable and Codex (schema). It merges only after CI-W0 is green. |
 | **Pending gates** | **The CI-W0 rerun**, run `46840251866` on `c1d0b096` (PR #79). **CI-M0 A, B and C**: runs `46840325896`, `46840345445` and `46840364161` (PRs #80-82), cut from `c1d0b096` and read against `.claude/plans/s150/ci-m0/EXPECTED-runs.md`. All four were pushed 08:19-08:20Z. No W1 merge before CI-W0 is green. |
 | **CI** | **CI-W0 run `46777311955` on `64578f4d`** (draft PR #79), completed 2026-12-02T02:46:34Z. Six jobs are green. `build-and-test` is red on 1 of 3090 Regression facts, a wrong test expectation (see "CI-W0 — the result"). Unit 1973 · DemoSeed 180 · PIN-1 2 / 2 · CA2100 114. Master was last green on S149 C-5's `46449914141`. |
 | **Worktrees** | The main checkout. The W0 worktrees merged so far are pruned. |
-| **Next action** | Read the four runs when they finish (checked by hand; no watcher). TASK-15010-T returns, then the stack's Step 5a (Fable and Codex, schema). |
+| **Next action** | The stack's Step 5a findings. Then the GATE: build, tests, the four golden paths, and `init.sql` plus the seed on a throwaway PostgreSQL 16. Read the four CI runs when they finish (by hand). |
 
 ## Refinement record (Step 4)
 
@@ -1785,3 +1785,33 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 **TASK-15010-T dispatched** (`test-qa`, worktree) on `s150-15010-t` from `320962f3`, with the brief `scratchpad/dispatch/TASK-15010-T.md` (R-D6, R-D7, R-D11, R-D15; G1-R). It also has the three reflection pins.
 - **The override completeness pin:** the nine members are excluded by an explicit, commented list, and only after the code is shown not to carry them through the position-override layer.
 - **The round-trip pins:** they are taught the new types, so the round-trip covers every new member.
+
+**TASK-15010-T returned** (`test-qa`, Opus 5.5): `cd49c930` and `4fba324a` on `s150-15010-t`, from `320962f3`, `tests/**` only. Its report is saved verbatim as `.claude/plans/s150/reports/TASK-15010-T-report.md`.
+- **In plain words:**
+  - every new member survives being written and read back, on all three paths that store or send a month's frozen inputs;
+  - a manifest written before wave 1 still opens, with every new member "not set";
+  - an unset member leaves no key, so stored months keep their exact text;
+  - the customs precedence rule is pinned directly (R-D11).
+- **Facts, all Unit:**
+  - `PlanInputsStageOneMembersTests`, 7 facts. They cover: the R4 round-trip on every path, whose timeline's first row is the window start (R-D15); the documented JSON forms; explicit false and empty lists kept; no key for null on every writer; the weekday as a name; two pre-W1 manifest literals.
+  - `CustomaryDayPrecedenceTests`, 11 cases: every pairing and subset in every order, each skip reason, and the edges.
+- **The three reflection pins:**
+  - the override completeness pin skips an explicit, commented list of the nine local-profile members, and asserts each name is real. The exclusion is backed by `PositionOverrideConfigs.ApplyOverride` (`:69-117`) and the layer order (`ConfigResolutionService.cs:172-192`);
+  - the round-trip pins are taught the new types.
+  - **Manifest size:** unchanged for the seeded config (1,608 and 10,673 bytes); every-member-set grows by about 458 bytes per config run.
+- **G1 and G4 re-captured under G1-R** (delete, run, copy unedited).
+  - G1: one line moved, `SegmentManifestCreated`, with 24 keys added and none removed. That is exactly P-5's W1 cell; no `#nulls` flip.
+  - G4: the same 24 keys.
+- **Task-local mutations `15010-T/L-1` to `L-6`**, run locally, each red on its named facts.
+  - Patches: `scratchpad/15010-T_L-1.patch` … `L-6.patch`.
+  - L-6 proves the taught round-trip pin.
+- **Gate:** build 0 errors / 146 warnings; Unit **1991 / 1991** (1973 + 18); DemoSeed 180; Regression `Category!=Docker` 186. GOLDEN-CHECK: only G1 and G4. Nothing under `src/`.
+- **Found, not fixed:**
+  - `ApplyProfileOverlay` copies none of the nine yet. That is already TASK-15011's contract item 1.
+  - A stale "41 settings" docstring in `FrozenConfigRoundTripTests.cs`. Carried to TASK-15011-T, the next pass to touch that file.
+- **Brief contradiction, accepted:** the timeline has no end member, so contract item 1's "ends Sunday 1 March" is not a stored value. The rows are pinned instead. R-D17's recheck derives the end from M.
+
+**Step 5a, cycle 1, launched** on `0d4d7bc5..4fba324a`:
+- 5α (`constraint-validator`);
+- Fable (`reviewer`);
+- Codex, with the plan row's schema focus (`scratchpad/codex-15010-5a-c1-prompt.txt`).
