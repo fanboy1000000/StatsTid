@@ -3101,3 +3101,13 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 **TASK-15015 dispatched** (`ux`, worktree) on `s150-15015` from master. It covers:
 - the three WARNINGs: a date-read retry that keeps HR's entries, the message cleared on "Fortryd erstatning", and the retry guarded while in flight;
 - Fable's NOTEs 1-4: focus, the no-regimes fact, no retry on a 403, and the button outside the live region.
+
+**CI-W1: not started, because of a GitHub Actions outage** (2026-12-02, 17:45-17:50Z).
+- **What happened:**
+  - PR #83 was opened at 17:45:21Z, mergeable and clean.
+  - No Actions check suite or workflow run was created for `e94ebd9a`, not even a failed one. Only Vercel's checks ran.
+  - A close and reopen at 17:49Z (the `reopened` event) also created none.
+- **Actions is enabled** and the CI workflow is `active`.
+- **GitHub's status page at 17:50Z:** "Partial System Outage". Actions: **major outage**. Webhooks and Pull Requests: degraded. Incident: "Incident with Webhooks and Actions — investigating".
+- **Next:** when Actions recovers, check whether the run appears. If not, re-trigger by closing and reopening once more.
+- **TASK-15015 continues locally;** it does not need CI.
