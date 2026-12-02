@@ -90,11 +90,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-02: the W0 gate passed locally (`64578f4d`); CI-W0 ran red on one wrong test expectation (product correct); its test-only fix is in flight; the W1 briefs are committed |
-| **Phase** | **Wave 0 → wave 1.** Every W0 task is merged. The W1 briefs are committed (`69c4923e`, `0d4d7bc5`) with dispatch rulings R-D6..R-D17. **TASK-15004-T's CI-W0 fix-up is merged** (`c1d0b096`). **TASK-15010** (`data-model`, worktree, from `0d4d7bc5`) is running; it merges only after CI-W0 is green. |
+| **Phase** | **Wave 0 → wave 1.** Every W0 task is merged. The W1 briefs are committed (`69c4923e`, `0d4d7bc5`) with dispatch rulings R-D6..R-D17. **TASK-15004-T's CI-W0 fix-up is merged** (`c1d0b096`). **TASK-15010** returned (`320962f3`, branch `s150-15010`); **TASK-15010-T** (`test-qa`) is running on `s150-15010-t`. The stack merges only after CI-W0 is green. |
 | **Pending gates** | **The CI-W0 rerun**, run `46840251866` on `c1d0b096` (PR #79). **CI-M0 A, B and C**: runs `46840325896`, `46840345445` and `46840364161` (PRs #80-82), cut from `c1d0b096` and read against `.claude/plans/s150/ci-m0/EXPECTED-runs.md`. All four were pushed 08:19-08:20Z. No W1 merge before CI-W0 is green. |
 | **CI** | **CI-W0 run `46777311955` on `64578f4d`** (draft PR #79), completed 2026-12-02T02:46:34Z. Six jobs are green. `build-and-test` is red on 1 of 3090 Regression facts, a wrong test expectation (see "CI-W0 — the result"). Unit 1973 · DemoSeed 180 · PIN-1 2 / 2 · CA2100 114. Master was last green on S149 C-5's `46449914141`. |
 | **Worktrees** | The main checkout. The W0 worktrees merged so far are pruned. |
-| **Next action** | Read the four runs when they finish (checked by hand; no watcher). TASK-15010 returns, then TASK-15010-T on its branch. |
+| **Next action** | Read the four runs when they finish (checked by hand; no watcher). TASK-15010-T returns, then the stack's Step 5a (Fable and Codex, schema). |
 
 ## Refinement record (Step 4)
 
@@ -1747,3 +1747,41 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **Compiled without a build:** each branch differs from its compiled first cut only in the fixed test file (`git diff --stat`, outside `docs/` and `.claude/`).
 - **Why in parallel:** the plan cuts CI-M0 from CI-W0's green sha (`PLAN-s150.md:1086`), and both test the same sha. If the rerun is red, the M0 runs are repeated, at CI time only.
 - **Ignored:** each PR creation also fired the "Claude Code" `issue_comment` workflow, which was skipped.
+
+### Wave 1 — TASK-15010 (the shapes)
+
+**Dispatched** 2026-12-02 (`data-model`, Opus 5.5, worktree) from local master `0d4d7bc5`, with the brief `scratchpad/dispatch/TASK-15010.md` (R-D6, R-D7, R-D11, R-D14, R-D15).
+- **Before CI-W0 was green.** The brief said "after CI-W0 is green", but the plan's rule is "no W1 *merge* before" (`PLAN-s150.md:132`). The Orchestrator dispatched it once the one red had been diagnosed as test-only. The stack merges only after the rerun is green.
+- **It was started after the fix-up's local gate,** so the two agents' builds never overlapped.
+- **R-5a-61 was sent to it mid-task** (a remark on `EntitlementBalanceRevalued.Replacements`).
+
+**TASK-15010 (`data-model`) returned** at `320962f3`, branch `s150-15010`. Its report is saved verbatim as `.claude/plans/s150/reports/TASK-15010-report.md`.
+- **In plain words:**
+  - the three inputs S148 stored now have shapes a month's frozen proof can carry: an institution's flex settings, its customary days, and who is on the flex scheme;
+  - a custom or HR-facts change scheduled for the future can be cancelled by marking it VOIDED, not deleted;
+  - nothing reads or writes any of it yet, so every member is optional, and an old proof reads each as "not set".
+- **The shapes:**
+  - **`AgreementRuleConfig`:** nine nullable, null-omitted members carry the eighteen settings. `OfficeHours` is a list of `OfficeHoursWindow(Day, Start, End)`, so the ten start and end times live in one member.
+  - **`FrozenPiece`:** `OnFlexScheme` and `OnFlexSchemeDayAfter`.
+  - **`PlanInputs.MembershipTimeline`:** a list of `FrozenMembershipRow(From, OnFlexScheme)`. Its remark states R-D15's window and first row.
+  - **`FrozenConfigRun.CustomaryDays`:** a list of `FrozenCustomaryDay`.
+  - **`CustomaryDayPrecedence.Select`:** pure.
+  - **The void status:** a `status` column (ACTIVE or VOIDED) with a CHECK on both tables. The two HR-facts unique indexes are partial on ACTIVE, so a voided row never blocks a replacement. The audit CHECKs are widened (R-D6).
+  - **R-5a-61:** done.
+- **Scope:** 8 files, all in `src/SharedKernel/**` and `docker/postgres/init.sql` (checked by `git diff --stat`). No test changed.
+- **Gate:**
+  - build 0 errors / 146 warnings; DemoSeed 180; Regression `Category!=Docker` 186; GOLDEN-CHECK empty;
+  - `init.sql` and then the demo seed applied on a throwaway PostgreSQL 16 (exit 0, exit 0); 3,370 active HR-facts rows and 18 customs;
+  - **Unit: 5 red.** G1 and G4 were expected. Three reflection pins the brief did not predict stop on the new nullable members: `PositionOverrideMergeCompletenessTests.ApplyOverride_CarriesEveryConfigMember`, and `FrozenConfigRoundTripTests.FrozenConfig_RoundTripsEveryMember` and `…FrozenInputs_ManifestSize_Recorded`. They are assigned to TASK-15010-T.
+- **Obligations it names for later W1 tasks:**
+  - TASK-15011 and 15012: the overlap guard and the HR-facts open-row and current-row lookups filter `status = 'ACTIVE'`.
+  - TASK-15013: its readers skip voided rows.
+  - **Carried into those briefs at their dispatch as ruling R-D18**, added to `s150-w1-assemble.js` for TASK-15011, 15012 and 15013 and their -T passes. It also covers the two stale audit-action remarks below.
+- **Found, not fixed (R-D14):**
+  - the stale audit-action remarks `CustomaryDayRepository.cs:183` and `EmployeeHrFactsRepository.cs:146` become false at TASK-15011 and 15012's writers. **Carried to those briefs.**
+  - The rest are as R-D14 already assigns.
+- **The Orchestrator's obligation at the stack's merge:** `init.sql` changed, so `docs/generated/db-schema.md` is regenerated with `tools/generate_db_schema.py` (pgAdmin's python). Otherwise `check_docs.py` fails CI's docs job.
+
+**TASK-15010-T dispatched** (`test-qa`, worktree) on `s150-15010-t` from `320962f3`, with the brief `scratchpad/dispatch/TASK-15010-T.md` (R-D6, R-D7, R-D11, R-D15; G1-R). It also has the three reflection pins.
+- **The override completeness pin:** the nine members are excluded by an explicit, commented list, and only after the code is shown not to carry them through the position-override layer.
+- **The round-trip pins:** they are taught the new types, so the round-trip covers every new member.
