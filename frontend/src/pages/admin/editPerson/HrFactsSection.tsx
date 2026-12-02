@@ -3,14 +3,16 @@
 // date and button; the drawer's "Gem ændringer" neither sends nor waits for it, and its failures
 // never reach the drawer's error area. The server is the authority on the values (the allowed set
 // per agreement, read for the form's date) and on the dates; this screen only offers what the server
-// serves and shows each refusal in Danish. No calculation reads either fact yet, and the section
-// says so (HR_FACTS_NOTE, its own text: a flex-membership change now cuts the payroll month, no amount
-// changes yet). The seeded "since always" row (0001-01-01) is never shown and sets no earliest date.
+// serves and shows each refusal in Danish. Payroll reads flex membership (it cuts the month and is frozen
+// into each month's record; no amount changes yet); no calculation reads the overtime regime; the
+// section's own note says so (HR_FACTS_NOTE). The seeded "since always" row (0001-01-01) is never shown
+// and sets no earliest date.
 // A change may be dated in the future; the open row may then be scheduled (starts after today) and is
 // voided or replaced here (only it, only before it starts). The section checks its own date (a real day,
 // not before the open row's start) and sends nothing for a date it knows the server would refuse. A
-// replace always sends its date: the server's default (today) would start the row and end its voidability. Every read and save answer belongs to the
-// form generation (employee, date, reload) it was issued for; a late answer for an older one is dropped.
+// replace always sends its date (the server's default, today, would start the row and end its voidability)
+// and starts from the scheduled row's own values, read as of its start. Every read and save answer
+// belongs to the form generation (employee, date, reload) it was issued for; a late answer for an older one is dropped.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiFetchWithEtag, type ApiResult, type ApiResponseWithEtag } from '../../../lib/api'
 import type { components } from '../../../lib/api-types'
@@ -32,7 +34,7 @@ interface HrFactsSectionProps {
 
 const SEEDED_ANCHOR = '0001-01-01'
 const HR_FACTS_NOTE =
-  'Gemmes nu. Et skift i omfattet af flexordningen deler lønmåneden og gemmes i hver måneds opgørelse, men ændrer endnu ikke noget beløb.'
+  'Gemmes nu. Ordningen for over- og merarbejde bruges endnu ikke i nogen beregning. Om medarbejderen er omfattet af flexordningen, gemmes i hver måneds lønopgørelse, og et skift midt i en måned deler måneden i to perioder. Ingen beløb ændres endnu.'
 const DRIFT_ERROR = "The user's organisation changed while this request was being processed; refresh and retry."
 const ONLY_OPEN_ERROR = 'Only the open HR facts row can be voided or replaced'
 const STARTED_ERROR = 'HR facts row has already started'
@@ -43,7 +45,7 @@ const ROW_GONE_TEXT = 'Registreringen findes ikke længere. Oplysningerne er ind
 const VOIDED_TEXT = 'Den planlagte ændring er annulleret.'
 const REPLACED_TEXT = 'Den planlagte ændring er erstattet.'
 const STARTED_NOTE =
-  'Den nuværende registrering er trådt i kraft og kan ikke annulleres eller erstattes. Gem en ny registrering fra en senere dato.'
+  'Den nuværende registrering er trådt i kraft og kan ikke annulleres eller erstattes. Ændringer gemmes som en ny registrering fra den dato, du vælger.'
 const MISSING = 'Mangler – ikke registreret'
 const READ_FAILED = 'Oplysningerne kunne ikke hentes. Prøv igen.'
 const PICK = 'Vælg en ordning'
@@ -90,14 +92,14 @@ export function hrFactsCodeText(code: string, nearestValid?: string[] | null): s
       return nearestValid?.[0] ? `Datoen kan tidligst være ${longDate(nearestValid[0])}.` : UNPLACEABLE_REFUSAL
     case 'BEFORE_SCHEDULED_ROW':
       return nearestValid?.[0]
-        ? `Der er en planlagt ændring fra ${longDate(nearestValid[0])}. Annullér eller erstat den først, eller vælg en dato fra ${longDate(nearestValid[0])}.`
+        ? `Der er en planlagt ændring fra ${longDate(nearestValid[0])}. Annullér eller erstat den først, eller vælg ${longDate(nearestValid[0])} eller en senere dato.`
         : UNPLACEABLE_REFUSAL
     case 'NOT_AFTER_PREVIOUS_ROW':
       return nearestValid?.[0]
         ? `Datoen skal ligge efter den foregående registrering og kan tidligst være ${longDate(nearestValid[0])}.`
         : UNPLACEABLE_REFUSAL
     case 'DATE_OUT_OF_RANGE':
-      return 'Datoen ligger uden for det tilladte interval.'
+      return 'Datoen ligger uden for det tilladte interval. Vælg en tidligere dato.'
     default:
       return UNPLACEABLE_REFUSAL
   }
@@ -132,6 +134,10 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   const [saving, setSaving] = useState(false)
   // Replacing the scheduled row: the form's save then posts to the replace route.
   const [replacing, setReplacing] = useState(false)
+  // The scheduled row's own facts (the GET as of its start); null when there is none or the read failed.
+  const [planned, setPlanned] = useState<HrFacts | null>(null)
+  // Whether the date was edited since the last read: a scheduled row's refusal is shown only after an edit.
+  const [dateTouched, setDateTouched] = useState(false)
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   // The form generation: bumped by every date change, reload and employee change. An answer is applied
@@ -154,6 +160,8 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     async (): Promise<'ok' | 'failed' | 'stale'> => {
       if (today == null) return 'failed'
       const issuedFor = ++generation.current
+      // A reload ends replace mode: after a refusal the screen may no longer have a row to replace.
+      setReplacing(false)
       const result = await readFacts(today)
       if (issuedFor !== generation.current) return 'stale'
       if (!result.ok) {
@@ -162,6 +170,15 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
         return 'failed'
       }
       const facts = result.data.data
+      let plannedFacts: HrFacts | null = null
+      const liveFrom = facts.liveEffectiveFrom
+      if (facts.liveFactsId && liveFrom && liveFrom !== SEEDED_ANCHOR && liveFrom > today) {
+        const p = await readFacts(liveFrom)
+        if (issuedFor !== generation.current) return 'stale'
+        if (p.ok) plannedFacts = p.data.data
+      }
+      setPlanned(plannedFacts)
+      setDateTouched(false)
       setCurrent(facts)
       setEtag(result.data.etag)
       setAsOf({
@@ -202,6 +219,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
 
   const onDateChange = async (next: string) => {
     setDate(next)
+    setDateTouched(true)
     setFieldErrors((e) => ({ ...e, date: undefined }))
     setMessage(null)
     const issuedFor = ++generation.current
@@ -319,23 +337,34 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     if (result.ok) {
       // A stale re-read belongs to an older form generation and touches nothing; a failed one leaves the
       // read-failed text (readFailed) and no message.
-      if (kind !== 'save') setReplacing(false)
       const reloaded = await reload()
       if (reloaded === 'stale') return
       const text = kind === 'void' ? VOIDED_TEXT : kind === 'replace' ? REPLACED_TEXT : 'Oplysningerne om overarbejde og flex er gemt.'
       setMessage(reloaded === 'ok' ? { text, error: false } : null)
+      // The void removes the panel that held focus: move it to the section heading.
+      if (kind === 'void' && reloaded === 'ok') document.getElementById('pd-hrf-heading')?.focus()
     } else {
       await showFailure(result)
     }
     setSaving(false)
   }
 
+  // Replace starts from the scheduled row's own values, so a date-only replace keeps what was planned.
   const startReplace = () => {
-    if (current?.liveEffectiveFrom == null) return
+    if (current?.liveEffectiveFrom == null || planned == null) return
+    generation.current++
     setReplacing(true)
     setMessage(null)
     setFieldErrors({})
-    void onDateChange(current.liveEffectiveFrom)
+    setDate(current.liveEffectiveFrom)
+    setAsOf({
+      status: 'ready',
+      agreementCode: planned.agreementCode ?? null,
+      allowed: planned.allowedOvertimeRegimes,
+      regime: planned.overtimeRegime ?? null,
+    })
+    setRegime(planned.overtimeRegime ?? '')
+    setFlex(planned.onFlexScheme == null ? '' : planned.onFlexScheme ? 'true' : 'false')
   }
   const cancelReplace = () => {
     setReplacing(false)
@@ -360,20 +389,21 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   const offerEmpty = asOf.regime == null && recorded == null
   const needsPlaceholder = !offerEmpty && regime === ''
   const canPick = optionsReady && !noAgreement && !noRegimes
-  const localDateError: string | null =
+  const rawDateError: string | null =
     date === '' || !isUsableDate(date) || today == null || replacing
       ? null
       : min != null && date < min
         ? hrFactsCodeText(scheduledId ? 'BEFORE_SCHEDULED_ROW' : 'BEFORE_CURRENT_ROW', [min])
         : null
-  const dateOk = isUsableDate(date) && localDateError == null
-  const dateErrorText = fieldErrors.date ?? localDateError
+  const dateOk = isUsableDate(date) && rawDateError == null
+  // A scheduled row's refusal is not shown (red on load) until the date is edited; Save stays disabled.
+  const dateErrorText = fieldErrors.date ?? (scheduledId && !dateTouched ? null : rawDateError)
   const canSave = !inputsOff && optionsReady && flex !== '' && dateOk && (regime !== '' || offerEmpty)
   const readFailed = loadState === 'failed' || asOf.status === 'failed'
 
   return (
     <section className={styles.section} aria-labelledby="pd-hrf-heading">
-      <h3 id="pd-hrf-heading" className={styles.sectionLabel}>
+      <h3 id="pd-hrf-heading" className={styles.sectionLabel} tabIndex={-1}>
         Overarbejde, merarbejde og flex
       </h3>
       <div className={styles.helperText} id="pd-hrf-note">
@@ -417,17 +447,26 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
 
           {scheduledId && min && (
             <div className={styles.formField} data-testid="pd-hrf-scheduled">
-              <div className={styles.staticValue}>Planlagt ændring fra {longDate(min)}</div>
+              <div className={styles.staticValue} data-testid="pd-hrf-scheduled-values">
+                Planlagt ændring fra {longDate(min)}
+                {planned && (
+                  <>
+                    : Omfattet af flexordningen: {planned.onFlexScheme == null ? 'Ikke registreret' : planned.onFlexScheme ? 'Ja' : 'Nej'}
+                    {' · '}
+                    {planned.overtimeRegime ? (REGIME_LABELS[planned.overtimeRegime] ?? planned.overtimeRegime) : MISSING}
+                  </>
+                )}
+              </div>
               {replacing ? (
-                <button type="button" className={styles.submitBtn} onClick={cancelReplace} disabled={inputsOff} data-testid="pd-hrf-replace-cancel">
+                <button type="button" className={styles.cancelBtn} onClick={cancelReplace} disabled={inputsOff} data-testid="pd-hrf-replace-cancel">
                   Fortryd erstatning
                 </button>
               ) : (
                 <>
-                  <button type="button" className={styles.submitBtn} onClick={startReplace} disabled={inputsOff} data-testid="pd-hrf-replace">
+                  <button type="button" className={styles.cancelBtn} onClick={startReplace} disabled={inputsOff || planned == null} data-testid="pd-hrf-replace">
                     Erstat planlagt ændring
                   </button>{' '}
-                  <button type="button" className={styles.submitBtn} onClick={() => void run('void')} disabled={inputsOff} data-testid="pd-hrf-void">
+                  <button type="button" className={styles.cancelBtn} onClick={() => void run('void')} disabled={inputsOff} data-testid="pd-hrf-void">
                     Annullér planlagt ændring
                   </button>
                 </>

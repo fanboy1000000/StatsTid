@@ -216,7 +216,7 @@ describe('WorklistList — trigger kind labels', () => {
     render(<WorklistList onResolved={vi.fn()} />)
 
     await waitFor(() => expect(screen.getByText(/Kutymefridag-ændring — effektiv fra/)).toBeDefined())
-    expect(screen.getByText(/Ændring af HR-oplysninger — effektiv fra/)).toBeDefined()
+    expect(screen.getByText(/Ændring af flexordning — effektiv fra/)).toBeDefined()
     expect(screen.queryByText(/CUSTOMARY_DAY_CHANGE|HR_FACTS_CHANGE/)).toBeNull()
   })
 

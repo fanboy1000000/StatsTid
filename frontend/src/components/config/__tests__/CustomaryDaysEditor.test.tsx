@@ -780,7 +780,7 @@ describe('Kutymefridage editor: edits made while a save is pending', { timeout: 
 })
 
 // TASK-15014 (S150). Kind F for every fact unless marked R. Red conditions: before the change the editor
-// offers "Efter anmodning", has no "Annullér" button and shows every row as in force.
+// offers "Efter anmodning", has no void and shows every row as in force.
 describe('Kutymefridage editor: void, voided rows and no on-request option (AC-1.3, AC-1.5)', { timeout: 30000 }, () => {
   const future: Row = {
     ...june5, customId: '55555555-5555-5555-5555-555555555555', recurringMonth: 12, recurringDay: 24,
@@ -788,6 +788,7 @@ describe('Kutymefridage editor: void, voided rows and no on-request option (AC-1
   }
   const futureRow = () => screen.getByText('Hvert år den 24. december').closest('tr') as HTMLElement
   const OVERLAP = 'Institutionen har allerede denne dag registreret for samme overenskomst i den valgte periode.'
+  const voidedFuture = () => ({ ...future, status: 'VOIDED' })
 
   // Red: the Tildeling group also offers "Efter anmodning".
   it('offers only "Gives til alle" as the allocation', async () => {
@@ -800,31 +801,67 @@ describe('Kutymefridage editor: void, voided rows and no on-request option (AC-1
     expect(screen.queryByLabelText('Efter anmodning')).not.toBeInTheDocument()
   })
 
-  // Red: no "Annullér" button exists. A started row (valid_from not after today) never offers it.
-  it('offers Annullér only for a row whose valid_from is after today, and posts the void without a body', async () => {
+  // Red: no void button exists. Boundary: a row whose valid_from equals today has started and is not offered it
+  // (mutation 15014/L-6: valid_from > today -> >=).
+  it('offers "Gør ugyldig" only for a row whose valid_from is after today', async () => {
+    const startsToday: Row = { ...future, customId: '66666666-6666-6666-6666-666666666666', recurringDay: 25, validFrom: TODAY }
+    rows = [june5, startsToday, future]
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Hvert år den 24. december')
+    expect(within(rowOf('Hvert år den 5. juni')).queryByRole('button', { name: 'Gør ugyldig' })).not.toBeInTheDocument()
+    expect(within(rowOf('Hvert år den 25. december')).queryByRole('button', { name: 'Gør ugyldig' })).not.toBeInTheDocument()
+    expect(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' })).toBeInTheDocument()
+  })
+
+  // Red: the void is a one-click action named "Annullér" (the product's word for "close without doing anything").
+  it('asks first: the first click posts nothing, "Annuller" closes the question, the confirmation posts the void without a body', async () => {
     rows = [june5, future]
     const u = user()
     await openTab(u)
     await screen.findByText('Hvert år den 24. december')
-    expect(within(rowOf('Hvert år den 5. juni')).queryByRole('button', { name: 'Annullér' })).not.toBeInTheDocument()
-    postReply = { status: 200, body: { ...future, status: 'VOIDED' } }
-    rows = [june5, { ...future, status: 'VOIDED' }]
-    await u.click(within(futureRow()).getByRole('button', { name: 'Annullér' }))
+    expect(screen.queryByRole('button', { name: /Annullér/ })).not.toBeInTheDocument()
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    expect(posts()).toHaveLength(0)
+    expect(within(futureRow()).getByText('Gør dagen ugyldig? Rækken bliver stående som historik.')).toBeInTheDocument()
+    await u.click(within(futureRow()).getByRole('button', { name: 'Annuller' }))
+    expect(posts()).toHaveLength(0)
+    expect(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' })).toBeInTheDocument()
+
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    postReply = { status: 200, body: voidedFuture() }
+    rows = [june5, voidedFuture()]
+    await u.click(within(futureRow()).getByRole('button', { name: 'Ja, gør ugyldig' }))
     await waitFor(() => expect(posts()).toHaveLength(1))
     expect(posts()[0].url).toBe('/api/config/STY01/customary-days/55555555-5555-5555-5555-555555555555/void')
     expect(posts()[0].body).toBeUndefined()
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Dagen er annulleret.'))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Dagen er gjort ugyldig.'))
   })
 
-  // Red: a voided row shows no "Annulleret" mark and keeps its buttons.
+  // Red: focus is lost to <body> when the button disappears.
+  it('moves focus to the row\'s day cell after the void', async () => {
+    rows = [future]
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Hvert år den 24. december')
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    postReply = { status: 200, body: voidedFuture() }
+    rows = [voidedFuture()]
+    await u.click(within(futureRow()).getByRole('button', { name: 'Ja, gør ugyldig' }))
+    await waitFor(() => expect(document.activeElement?.id).toBe('cd-day-55555555-5555-5555-5555-555555555555'))
+  })
+
+  // Red: a voided row shows no mark and keeps its buttons; "Ophører fra" would read as open-ended.
   it('shows a voided row as history with no action, and it no longer blocks the same day', async () => {
-    rows = [{ ...future, status: 'VOIDED' }]
+    rows = [voidedFuture()]
     const u = user()
     await openTab(u)
     await screen.findByText('Hvert år den 24. december')
     const row = futureRow()
-    expect(within(row).getByText('Annulleret')).toBeInTheDocument()
+    expect(within(row).getByText('Gjort ugyldig')).toBeInTheDocument()
     expect(within(row).queryAllByRole('button')).toHaveLength(0)
+    // The "Ophører fra" cell (7th) holds the mark, not "—" (an open end).
+    expect(within(row).getAllByRole('cell')[6]).toHaveTextContent('Gjort ugyldig')
     await u.click(screen.getByLabelText('Hvert år på samme dato'))
     await choose(u, 'Måned', 'december')
     await choose(u, 'Dag', '24')
@@ -833,17 +870,35 @@ describe('Kutymefridage editor: void, voided rows and no on-request option (AC-1
   })
 
   // Red: the 409 is shown as the withdraw/overlap sentence, not as a started day pointing to Afslut.
-  it('names Afslut when the server says the day has already started, and shows a voided race', async () => {
+  it('names "Afslut" when the server says the day has already started, and shows a voided race', async () => {
     rows = [future]
     const u = user()
     await openTab(u)
     await screen.findByText('Hvert år den 24. december')
     postReply = { status: 409, body: { error: 'Customary day has already started' } }
-    await u.click(within(futureRow()).getByRole('button', { name: 'Annullér' }))
-    expect(await screen.findByText('Dagen er allerede trådt i kraft og kan ikke annulleres. Brug Afslut i stedet.')).toBeInTheDocument()
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    await u.click(within(futureRow()).getByRole('button', { name: 'Ja, gør ugyldig' }))
+    expect(await screen.findByText('Dagen er allerede trådt i kraft og kan ikke gøres ugyldig. Brug "Afslut" i stedet.')).toBeInTheDocument()
     postReply = { status: 409, body: { error: 'Customary day is voided' } }
-    await u.click(within(futureRow()).getByRole('button', { name: 'Annullér' }))
-    expect(await screen.findByText('Dagen er allerede annulleret. Genindlæs siden.')).toBeInTheDocument()
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    await u.click(within(futureRow()).getByRole('button', { name: 'Ja, gør ugyldig' }))
+    expect(await screen.findByText('Dagen er allerede gjort ugyldig.')).toBeInTheDocument()
+  })
+
+  // Red: a withdraw answered 409 "voided" leaves the dialog open and the list unrefreshed.
+  it('refreshes the list when withdraw or reinstate is answered "Customary day is voided"', async () => {
+    rows = [june5]
+    const u = user()
+    await openTab(u)
+    const open = (await screen.findByText('Hvert år den 5. juni')).closest('tr') as HTMLElement
+    await u.click(within(open).getByRole('button', { name: 'Afslut' }))
+    await u.type(within(open).getByLabelText('Ophører fra'), '2026-11-02')
+    rows = [{ ...june5, status: 'VOIDED' }]
+    postReply = { status: 409, body: { error: 'Customary day is voided' } }
+    await u.click(within(open).getByRole('button', { name: 'Afslut' }))
+    await waitFor(() => expect(within(rowOf('Hvert år den 5. juni')).getByText('Gjort ugyldig')).toBeInTheDocument())
+    expect(within(rowOf('Hvert år den 5. juni')).queryAllByRole('button')).toHaveLength(0)
+    expect(screen.getByRole('status')).toHaveTextContent('Dagen er allerede gjort ugyldig.')
   })
 
   // Red: NOT_SUPPORTED has no Danish text, so the dialog shows the generic sentence.
@@ -856,6 +911,8 @@ describe('Kutymefridage editor: void, voided rows and no on-request option (AC-1
     await u.type(within(closed).getByLabelText('Genindføres fra'), '2026-11-10')
     postReply = { status: 400, body: { fields: [{ field: 'PaidMode', code: 'NOT_SUPPORTED', nearestValid: null }] } }
     await u.click(within(closed).getByRole('button', { name: 'Genindfør' }))
-    expect(await within(closed).findByText(/understøttes ikke endnu.*orlov med løn/)).toBeInTheDocument()
+    expect(
+      await within(closed).findByText('Dagen har tildelingen "efter anmodning", som ikke understøttes endnu, og kan derfor ikke genindføres. Medarbejderne kan i stedet registrere orlov med løn.'),
+    ).toBeInTheDocument()
   })
 })

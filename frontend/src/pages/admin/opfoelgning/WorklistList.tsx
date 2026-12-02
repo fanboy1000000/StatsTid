@@ -107,7 +107,7 @@ function triggerKindLabel(kind: string): string {
     case 'EMPLOYMENT_WINDOW_CHANGE': return 'Ansættelsesperiode-ændring'
     case 'SKEMA_SAVE': return 'Skema gemt'
     case 'CUSTOMARY_DAY_CHANGE': return 'Kutymefridag-ændring'
-    case 'HR_FACTS_CHANGE': return 'Ændring af HR-oplysninger'
+    case 'HR_FACTS_CHANGE': return 'Ændring af flexordning'
     default: return kind
   }
 }

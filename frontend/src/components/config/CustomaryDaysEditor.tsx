@@ -1,6 +1,8 @@
 // The institution's customary days (kutymefridage): a list, a form to record one, and the actions on
-// a row: "Afslut" (withdraw from a date), "Genindfør" (reinstate from a date) and "Annullér" (void a
-// row that has not started: valid_from after today). A voided row stays listed as history, with no action.
+// a row: "Afslut" (withdraw from a date), "Genindfør" (reinstate from a date) and "Gør ugyldig" (void a
+// row that has not started: valid_from after today; permanent, so it asks first). "Annuller" in this
+// product means "close without doing anything", which is why the void does not use that word. A voided
+// row stays listed as history ("Gjort ugyldig"), with no action.
 // Calls GET and POST /api/config/{orgId}/customary-days and POST .../{customId}/withdraw, .../reinstate
 // and .../void through the typed client. The server is the authority on every rule; this editor only
 // declines to offer what it knows the server refuses, and shows each refusal that still arrives
@@ -10,7 +12,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { apiClient, apiFetchWithEtag } from '../../lib/api'
 import { useCalendarToday } from '../../contexts/CalendarContext'
 import type { components } from '../../lib/api-types'
-import { Alert, Button, Card, FormField, Input, Radio, Select, Spinner, Table } from '../ui'
+import { Alert, Badge, Button, Card, FormField, Input, Radio, Select, Spinner, Table } from '../ui'
 import { CODE_MESSAGES, D6_NOTE, UNPLACEABLE_REFUSAL, formatHours } from './profileSettingsCopy'
 
 type CustomaryDay = components['schemas']['StatsTid.Backend.Api.Contracts.CustomaryDayResponse']
@@ -62,15 +64,15 @@ const CODE_TEXT: Record<string, string> = {
   TOO_MANY_DECIMALS: CODE_MESSAGES.TOO_MANY_DECIMALS,
   EXCEEDS_STORAGE_LIMIT: CODE_MESSAGES.EXCEEDS_STORAGE_LIMIT,
   VALID_TO_NOT_AFTER_VALID_FROM: 'Datoen skal ligge efter den dato, dagen gælder fra.',
-  NOT_SUPPORTED: 'Tildelingen "efter anmodning" understøttes ikke endnu, så dagen kan ikke genindføres. Book i stedet orlov med løn.',
+  NOT_SUPPORTED: 'Dagen har tildelingen "efter anmodning", som ikke understøttes endnu, og kan derfor ikke genindføres. Medarbejderne kan i stedet registrere orlov med løn.',
 }
 
 const OVERLAP_TEXT = 'Institutionen har allerede denne dag registreret for samme overenskomst i den valgte periode.'
 const ALREADY_STOPPED_TEXT = 'Dagen er allerede afsluttet. Genindlæs siden.'
 const NOT_STOPPED_TEXT = 'Dagen er ikke afsluttet. Genindlæs siden.'
 const FORBIDDEN_TEXT = 'Du har ikke adgang til at ændre denne institutions kutymefridage.'
-const VOIDED_TEXT = 'Dagen er allerede annulleret. Genindlæs siden.'
-const STARTED_TEXT = 'Dagen er allerede trådt i kraft og kan ikke annulleres. Brug Afslut i stedet.'
+const VOIDED_TEXT = 'Dagen er allerede gjort ugyldig.'
+const STARTED_TEXT = 'Dagen er allerede trådt i kraft og kan ikke gøres ugyldig. Brug "Afslut" i stedet.'
 const NOT_FOUND_TEXT = 'Dagen findes ikke længere. Genindlæs siden.'
 const GENERIC_FAILURE = 'Ændringen kunne ikke gemmes. Prøv igen.'
 
@@ -328,6 +330,9 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
   const [inline, setInline] = useState<Inline | null>(null)
   const [busy, setBusy] = useState(false)
   const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null)
+  // The row whose "Gør ugyldig" is awaiting its confirmation, and the row to focus once the list is re-read.
+  const [voidAsk, setVoidAsk] = useState<string | null>(null)
+  const [focusId, setFocusId] = useState<string | null>(null)
   // The server-confirmed Copenhagen day: a row is voidable only while its valid_from lies after it.
   const today = useCalendarToday()
   const latest = useRef(0)
@@ -359,6 +364,10 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
     setInline(null)
     void refresh()
   }, [refresh])
+
+  useEffect(() => {
+    if (focusId) { document.getElementById(`cd-day-${focusId}`)?.focus(); setFocusId(null) }
+  }, [focusId, rows])
 
   const set = (patch: Partial<FormState>) => setForm(f => ({ ...f, ...patch }))
 
@@ -419,6 +428,12 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
       await refresh()
       return
     }
+    if (result.status === 409 && readRefusal(result.body).error === 'Customary day is voided') {
+      // Another administrator made the day invalid: show it as history, with no action left.
+      setStatus(VOIDED_TEXT)
+      await refresh()
+      return
+    }
     if (!same) return
     const refusal = toRefusal(action, result.status, result.body)
     const first = Object.values(refusal.fields)[0]
@@ -440,13 +455,15 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
     inFlight.current = false
     if (liveOrg.current !== orgId) return
     setBusy(false)
+    setVoidAsk(null)
     if (result.ok) {
       setInline(cur => (cur?.id === id ? null : cur))
-      setStatus('Dagen er annulleret.')
+      setStatus('Dagen er gjort ugyldig.')
     } else {
       setRowError({ id, text: toRefusal('void', result.status, result.body).text ?? GENERIC_FAILURE })
     }
     await refresh()
+    if (result.ok) setFocusId(id)
   }
 
   // Controls shown now; a refusal naming a hidden control is shown in the form's error area instead.
@@ -487,16 +504,15 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
             const min = voided ? null : open ? addDays(r.validFrom, 1) : reinstateMin(r, rows)
             const here = inline?.id === r.customId ? inline : null
             return (
-              <tr key={r.customId}>
-                <td id={`cd-day-${r.customId}`}>{dayText(r)}</td>
+              <tr key={r.customId} style={voided ? { color: 'var(--color-text-muted)' } : undefined}>
+                <td id={`cd-day-${r.customId}`} tabIndex={-1}>{dayText(r)}</td>
                 <td>{labelOf(KIND_OPTIONS, r.kind)}</td>
                 <td>{partText(r)}</td>
                 <td>{labelOf(MODE_OPTIONS, r.paidMode)}</td>
                 <td>{r.agreementCode ?? 'Alle overenskomster'}</td>
                 <td>{longDate(r.validFrom)}</td>
-                <td>{r.validTo ? longDate(r.validTo) : '—'}</td>
+                <td>{voided ? <Badge>Gjort ugyldig</Badge> : r.validTo ? longDate(r.validTo) : '—'}</td>
                 <td>
-                  {voided && <span>Annulleret</span>}
                   {here ? (
                     <div style={rowStyle}>
                       <label id={`cd-lbl-${r.customId}`} htmlFor={`cd-date-${r.customId}`}>
@@ -537,17 +553,31 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
                       {open ? 'Afslut' : 'Genindfør'}
                     </Button>
                   ) : null}
-                  {!voided && !here && r.validFrom > today && (
+                  {!voided && !here && r.validFrom > today && (voidAsk === r.customId ? (
+                    <div style={rowStyle}>
+                      <span id={`cd-void-ask-${r.customId}`}>Gør dagen ugyldig? Rækken bliver stående som historik.</span>
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        aria-busy={busy}
+                        aria-describedby={`cd-void-ask-${r.customId} cd-day-${r.customId}`}
+                        onClick={() => void voidRow(r.customId)}
+                      >
+                        Ja, gør ugyldig
+                      </Button>
+                      <Button size="sm" variant="secondary" disabled={busy} onClick={() => setVoidAsk(null)}>Annuller</Button>
+                    </div>
+                  ) : (
                     <Button
                       size="sm"
                       variant="secondary"
                       disabled={busy}
                       aria-describedby={`cd-day-${r.customId}`}
-                      onClick={() => void voidRow(r.customId)}
+                      onClick={() => { setRowError(null); setVoidAsk(r.customId) }}
                     >
-                      Annullér
+                      Gør ugyldig
                     </Button>
-                  )}
+                  ))}
                   <FieldError id={`cd-row-err-${r.customId}`} text={rowError?.id === r.customId ? rowError.text : undefined} />
                 </td>
               </tr>
