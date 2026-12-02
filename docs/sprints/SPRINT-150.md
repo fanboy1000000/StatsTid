@@ -104,6 +104,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15021-T | DONE | `c374084b` | W2a paired pass (`00d2c0d2`; c2 `7c5a8e4c`): AC-2.1's month norms, the calendar, every R-D36/R-D38 value and refusal, 2028, the two F supplement facts; M-21, M-22, L-1..L-12; stack GATE: build 0/146, Unit 2114, DemoSeed 182, Regression 186 |
 | TASK-15023 | DONE | `b35232aa` | W2a: the send check reads `DanishCalendar`; a whole paid `GIVEN_TO_ALL` custom of the day's in-force organisation and agreement counts as covered (R-D30); the `danish_public_holidays` table dropped (DV-5); two shortcuts registered QUAL-BF-016, QUAL-BF-017 (`86109beb`) |
 | TASK-15023-T | DONE | `b35232aa` | W2a paired pass (`d4fc78ca`; c2 `d772d977`): 24 Docker facts (AC-2.21, CI-pending), the eight helpers on the calendar, `CalendarAssert`, mutations L-1..L-8 for CI-M2; stack GATE: local PostgreSQL apply, build 0/146, Unit 2114, DemoSeed 182, Regression 186 |
+| TASK-15022 | DONE | `c7d64063` | W2a, the DemoSeed task: the demo list on `DanishCalendar`; no work on a whole paid given-to-all custom; a pure draw-free move pass (the six moves equal trace N-B, BC-1); the seed regenerated (three note blocks); R-D29/R-D32 remarks true (`3bf50b7d`) |
+| TASK-15022-T | DONE | `c7d64063` | W2a paired pass (`0c48eec1`): AC-2.19's move log and move-pass facts, the demo holiday tests re-pointed at the send check, the legacy golden re-captured (three note blocks); M-17, M-18, L-1..L-4; stack GATE: local PostgreSQL apply, build 0/146, Unit 2114, DemoSeed 202, Regression 186 |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -4225,3 +4227,22 @@ No `ci/*` branch remains, locally or on the remote.
 - **The redundant assertion** is recorded, with no action.
 - **The merge** merges master in (wave rule 7) and runs the whole GATE on the merged tree, with the local PostgreSQL step, because the seed changed.
 - **CI-W2a** reads the demo load and PIN-1's text by name.
+
+**The TASK-15022 stack, Step 5α: PASS** (`.claude/reviews/S150-TASK-15022-5alpha-c1.md`).
+- Each commit stays in its authorized files.
+- `ConfigStageSeed.cs`, the csproj and `SqlEmitter.cs` change only comment and note lines.
+- The seed and the legacy golden change only `--` lines in the three blocks.
+- No code line references a random source; three comment lines mention it.
+- The trailers match each agent's model.
+
+**The TASK-15022 stack merged:** `c7d64063`, a `--no-ff` of `s150-15022` at `0c48eec1`, last in W2a (R-D31). Master was merged in by the merge itself.
+- **The merge item (R-5a-124):** `SqlEmitter.cs`'s class remark made true.
+- **GATE on the merged tree:**
+  - **local PostgreSQL 16:** `init.sql` and `99-demo-seed.sql` each exit 0;
+  - **build:** 0 / 146;
+  - **tests:** Unit 2114, DemoSeed **202**, Regression `Category!=Docker` 186;
+  - **docs:** `check_docs`, `check_endpoint_contracts` and `check_openapi_convention` exit 0;
+  - **W2a's census** (`danish_public_holidays` over `src`, `docker`, `tools`, `tests` and `frontend/src`) is **empty**.
+- **The worktree is removed.** Only the main checkout remains: the wave-end prune is done.
+
+**Wave 2a is merged:** TASK-15020, the TASK-15021 stack, the TASK-15023 stack and the TASK-15022 stack. Next is **CI-W2a**.
