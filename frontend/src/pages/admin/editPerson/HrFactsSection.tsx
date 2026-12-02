@@ -55,6 +55,9 @@ const CHOSEN_NOT_CHOOSABLE_HERE =
   'Den valgte ordning kan ikke vælges for den overenskomst, medarbejderen har på den valgte dato. Vælg en anden ordning.'
 const REPLACE_UNCHANGED = 'Ret datoen eller en værdi for at gemme erstatningen.'
 const RETRY = 'Prøv igen'
+// The status line while a regime must be chosen; the full explanation is the helper text under the select.
+const MUST_CHOOSE_LINE = 'Vælg en ordning for den valgte dato.'
+const NO_AGREEMENT_TEXT = 'Medarbejderen har ingen overenskomst på den valgte dato, så en ordning kan ikke vælges.'
 const NOT_CHOOSABLE_HERE =
   'Den registrerede ordning kan ikke vælges for den overenskomst, medarbejderen har på den valgte dato. Vælg en anden ordning.'
 const NO_REGIMES =
@@ -320,8 +323,13 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     setRegime(values.regime)
     setFlex(values.flex)
     setRegimeNeedsChoice(values.regimeNeedsChoice)
-    // Announce what the date change did to the values (the status region is a live region).
-    if (values.regimeNeedsChoice) setMessage({ text: CHOSEN_NOT_CHOOSABLE_HERE, error: true })
+    // Announce what the date change did to the values (the status region is a live region). Where nothing is
+    // choosable the select is disabled with its own text, so that case's text is the line.
+    if (values.regimeNeedsChoice) {
+      const text =
+        facts.agreementCode == null ? NO_AGREEMENT_TEXT : allowed.length === 0 ? NO_REGIMES : MUST_CHOOSE_LINE
+      setMessage({ text, error: true })
+    }
     else if (values.regime !== held.current.regime || values.flex !== held.current.flex) {
       setMessage({ text: VALUES_UPDATED, error: false })
     }
@@ -513,6 +521,14 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
 
       <div role="status" data-testid="pd-hrf-status">
         {readFailed && READ_FAILED}
+        {readFailed && !plannedFailed && today != null && (
+          <>
+            {' '}
+            <button type="button" className={styles.cancelBtn} onClick={() => void reload()} disabled={disabled || locked || saving} data-testid="pd-hrf-retry">
+              {RETRY}
+            </button>
+          </>
+        )}
         {loadState === 'noAccess' && NO_ACCESS_READ}
         {message && (
           <div className={message.error ? styles.sectionError : undefined} data-testid="pd-hrf-message">
@@ -599,6 +615,8 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
               onChange={(e) => {
                 edited.current.regime = true
                 setRegimeNeedsChoice(false)
+                // A valid pick ends the must-choose line (it would stay red next to an enabled Save).
+                setMessage((m) => (m?.text === MUST_CHOOSE_LINE ? null : m))
                 setRegime(e.target.value)
                 setFieldErrors((f) => ({ ...f, regime: undefined }))
               }}
@@ -638,7 +656,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
             )}
             {noAgreement && (
               <div className={styles.helperText} id="pd-hrf-no-agreement" data-testid="pd-hrf-no-agreement">
-                Medarbejderen har ingen overenskomst på den valgte dato, så en ordning kan ikke vælges.
+                {NO_AGREEMENT_TEXT}
               </div>
             )}
             {noRegimes && (

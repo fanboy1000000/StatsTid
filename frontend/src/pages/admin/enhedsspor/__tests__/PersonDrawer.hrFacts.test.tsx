@@ -1051,8 +1051,12 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     expect(regimeSelect().value).toBe('')
     expect(screen.getByTestId('pd-hrf-save')).toBeDisabled()
     expect(screen.getByTestId('pd-hrf-regime-help')).toHaveTextContent('Den valgte ordning kan ikke vælges')
+    expect(screen.getByTestId('pd-hrf-status')).toHaveTextContent('Vælg en ordning for den valgte dato.')
     pickRegime('CONTRACTUAL')
     expect(screen.getByTestId('pd-hrf-save')).toBeEnabled()
+    // Mutation 15014/L-24: the pick does not clear the line.
+    expect(screen.getByTestId('pd-hrf-status')).not.toHaveTextContent('Vælg en ordning for den valgte dato.')
+    expect(screen.getByTestId('pd-hrf-status')).not.toHaveTextContent('Den valgte ordning kan ikke vælges')
     fireEvent.click(screen.getByTestId('pd-hrf-save'))
     await waitFor(() => expect(posts()).toHaveLength(1))
     expect(posts()[0].body).toEqual({ effectiveFrom: '2026-06-02', overtimeRegime: 'CONTRACTUAL', onFlexScheme: false })
@@ -1174,7 +1178,9 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     expect(screen.getByTestId('pd-hrf-save')).toBeDisabled()
     expect(screen.getByTestId('pd-hrf-regime-help')).toHaveTextContent('Den valgte ordning kan ikke vælges')
     expect(within(regimeSelect()).queryByText('Mangler – ikke registreret')).toBeNull()
-    expect(screen.getByTestId('pd-hrf-status')).toHaveTextContent('Den valgte ordning kan ikke vælges')
+    // The status carries the short line only; the full sentence is the helper under the select (shown once).
+    expect(screen.getByTestId('pd-hrf-status')).toHaveTextContent('Vælg en ordning for den valgte dato.')
+    expect(screen.getByTestId('pd-hrf-status')).not.toHaveTextContent('Den valgte ordning kan ikke vælges')
   })
 
   it('(s8c) F: in normal mode a cleared edited regime stays required over further date changes until an explicit pick, which then stays', async () => {
@@ -1196,10 +1202,42 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     pickRegime('CONTRACTUAL')
     expect(screen.getByTestId('pd-hrf-save')).toBeEnabled()
     expect(screen.queryByTestId('pd-hrf-regime-help')).toBeNull()
+    expect(screen.getByTestId('pd-hrf-status')).not.toHaveTextContent('Vælg en ordning for den valgte dato.')
     factsForDate['2027-02-03'] = AC_NOTHING
     setDate('2027-02-03')
     await optionsLoaded()
     expect(regimeSelect().value).toBe('CONTRACTUAL')
     expect(screen.getByTestId('pd-hrf-save')).toBeEnabled()
+  })
+
+  // R-5a-105: where the chosen date has no agreement the select is disabled with its own text; the status says that,
+  // not "choose another regime".
+  it('(s8d) F: a cleared regime on a date with no agreement says so, not "choose another"', async () => {
+    await openReplace(NOTHING_TODAY)
+    factsForDate['2026-06-01'] = { ...AC_NOTHING, agreementCode: null, allowedOvertimeRegimes: [] }
+    setDate('2026-06-01')
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-no-agreement')).toBeInTheDocument())
+    expect(screen.getByTestId('pd-hrf-status')).toHaveTextContent(
+      'Medarbejderen har ingen overenskomst på den valgte dato, så en ordning kan ikke vælges.',
+    )
+    expect(screen.getByTestId('pd-hrf-status')).not.toHaveTextContent('Vælg en')
+    expect(screen.queryByTestId('pd-hrf-regime-help')).toBeNull()
+  })
+
+  // Mutation 15014/L-25: the status retry is disabled with the form (inputsOff).
+  it('(s14) F: a 412 whose reload\'s today read fails leaves a "Prøv igen" next to the read-failed text; pressing it recovers', async () => {
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    failAsOf = TODAY
+    putResult = res(412, { error: 'Concurrency precondition failed' })
+    fireEvent.click(screen.getByTestId('pd-hrf-save'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-status')).toHaveTextContent('Oplysningerne kunne ikke hentes. Prøv igen.'))
+    expect(screen.getByTestId('pd-hrf-regime')).toBeDisabled()
+    expect(screen.getByTestId('pd-hrf-retry')).toBeEnabled()
+    failAsOf = null
+    fireEvent.click(screen.getByTestId('pd-hrf-retry'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-regime')).toBeEnabled())
+    expect(screen.queryByTestId('pd-hrf-retry')).toBeNull()
   })
 })
