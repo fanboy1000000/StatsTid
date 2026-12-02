@@ -137,9 +137,12 @@ public sealed class MembershipRecheckTests
     /// <b>N (Unit; the "compare nothing" mutation M-7's shape).</b> R-D20, O-2: a membership edit dated M's last day plus one
     /// (Wednesday 1 April 2026, the day after March), arriving after the calculation, changes the day-after value (true to
     /// false) that sits on March's last piece, and adds a timeline row. The recheck refuses it: <c>payroll-inputs-changed</c>
-    /// for March, and the detail names piece 1 (the last piece; piece 0 is the context week) and no value.
-    /// <para><b>Red conditions.</b> Any recheck that compared nothing lets it pass. The piece's day-after value and the timeline
-    /// each catch it, so no single-member mutation reddens it.</para>
+    /// for March, and the detail names the last piece (index <c>Pieces.Count - 1</c>, which R-D20 fixes; the context week is piece 0)
+    /// and no value.
+    /// <para><b>Red conditions.</b> The <c>Contains</c> pins that the last piece's day-after value catches the edit: under L-5
+    /// (the day-after value read on M's last day) both sides hold true, the pieces compare equal, the timeline refuses with a
+    /// different detail, and the fact fails (observed, with <c>stayer</c> day-after fact the only other red). Any recheck that
+    /// compared nothing (M-7) lets it pass.</para>
     /// </summary>
     [Fact]
     public async Task MembershipEditDatedTheDayAfterTheMonth_Refused_NamesTheLastPiece()

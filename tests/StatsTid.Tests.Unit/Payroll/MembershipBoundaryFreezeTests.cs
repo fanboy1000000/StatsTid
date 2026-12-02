@@ -227,14 +227,20 @@ public sealed class MembershipBoundaryFreezeTests
     }
 
     /// <summary>
-    /// <b>N (Unit; mutation 15013-T/L-15).</b> P-7, R-D15: a membership change dated exactly on M's first day (on until 28
+    /// <b>N (Unit; mutation 15013-T/L-17).</b> P-7, R-D15: a membership change dated exactly on M's first day (on until 28
     /// February, off from Sunday 1 March 2026) is no cut inside M: March stays one segment, 1 to 31 March, and the pieces are
     /// the context piece 23 to 28 February (on, the old value) and March (off, the new value, which is also the day-after
     /// value, 1 April being off too). The timeline's window starts on 1 March (no ledger start), so its one row, (1 Mar off),
     /// is where the change shows.
-    /// <para><b>Red conditions.</b> L-15 (the boundary dates keep the timeline's first row) cuts March at its own first day
-    /// or adds an empty segment, so the segment assertion fails; a freeze that gave the context piece the new value fails the
-    /// piece assertion.</para>
+    /// <para><b>Red conditions.</b> The timeline assertion is proved by L-17 (the timeline's first row reads the day before the
+    /// window start): it gives (1 Mar on) where the change makes it off, failing <c>Assert.Equal</c> on that row; L-17 also
+    /// reddens two timeline-builder facts that have a change on the window's first day. The piece assertion is held by any freeze
+    /// that gave the context piece the new value. L-15 (<c>.Skip(1)</c> removed in <c>MembershipChangeDates</c>) does NOT redden
+    /// the segment assertion: it adds 1 March, the period's own start, to the plan's dates, which the boundary detector's strict
+    /// lower bound ignores. It reddens this fact's piece assertion only through the freeze, where the context edges take 23
+    /// February and add an empty piece at index 0, the same artefact that reddens every March fact asserting pieces by index. The
+    /// "no cut inside M" half (<c>Assert.Single</c> on the segments) is therefore held by the planner's strict lower bound and
+    /// has no mutation in this stack.</para>
     /// </summary>
     [Fact]
     public async Task MembershipChangeOnTheFirstDayOfM_IsNoCutInsideM_ContextKeepsTheOldValue()
