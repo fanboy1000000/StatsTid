@@ -3576,3 +3576,45 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
   - ARCHITECTURE: `DanishCalendar` as the one holiday authority.
 
 **TASK-15021-T dispatched** (`test-qa`) on TASK-15021's branch and worktree, with R-D34, R-D36, R-D37 and R-D38.
+
+**TASK-15090 (5a c2) returned:** `5e15b87b` (Sonnet 5.5 trailer). The report is saved as `.claude/plans/s150/reports/TASK-15090-c2-report.md`.
+- **What it changes:**
+  - Save is blocked during a retry;
+  - a retry clears only the reset line;
+  - any 403 sets the section-wide no-access state, and `dateForbidden` is gone;
+  - the planned failure is announced in its own live region;
+  - the status retry announces the reset with today's read down;
+  - the date branch of `hideReadFailed` is pinned;
+  - the changed-row reload shows "Oplysningerne er ændret i mellemtiden…".
+- **Gate:** vitest 1513 / 1513 (+6). Mutations L-14 to L-23, and the cycle-1 ones re-run.
+- **Declared deviation:** the stale-return `setSaving(false)` was not built. It broke fact (a-gen), because a late answer for person A would unlock person B's Save.
+
+**Step 5a cycle 2** (`4182e2d7..5e15b87b`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15090-5a-codex-c2.raw.md`):
+  - **WARNING 1:** the full reload's planned-row 403 still becomes "planned failed", not no-access.
+  - **WARNING 2:** an older failure-path generation hole. A's save answers 412, the user switches to B and B saves, and A's stale re-read unlocks B's Save.
+  - Codex agrees that leaving out the unconditional clear is justified.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15090-5a-reviewer-c2.md`). Every cycle-1 finding from both lenses is resolved.
+  - **On the deviation:** "the agent's resolution is right, and the mutual exclusion is complete", checked path by path. Fable proposes a run-number design that honours both the ruling and (a-gen).
+  - **WARNING 1:** after a save that was stored but whose re-read failed, "Prøv igen" says the form was reset.
+  - **WARNING 2:** the "only when HR had entries" condition is unpinned. The report's "cannot be built" premise is false: an initial read of 500, then a retry, reaches it.
+  - **NOTEs:**
+    - a form line can sit beside the no-access line;
+    - a stale closure in `hideReadFailed`;
+    - stale mutation labels in the tests;
+    - (unproven) a 403 is a dead end.
+
+**The Orchestrator's ruling, R-5a-116 (cycle 3):**
+- **R-5a-115's "the stale return also clears `saving`" is withdrawn.** The agent was right that it unlocks another person's Save.
+- **In its place, Fable's run-number design:** each save has a run number, a change of person bumps it, and a stale return clears `saving` only when its run is the latest. That also closes Codex's failure-path hole.
+- **Also fixed:**
+  - the reload's planned 403 becomes no-access;
+  - a stored save is not called a reset;
+  - the "had entries" condition is pinned;
+  - the message clears where no-access is set;
+  - `hideReadFailed` reads current state;
+  - the test labels are corrected.
+- **No action:** the 403 dead end, which is by ruling.
+- **In plain words:** each round finds smaller corners. This one closes a rare case where switching between two people could unlock the wrong person's Save button, and one where a stored save was described as reset.
+
+**Cycle 3 sent** (3 of 5).
