@@ -2861,3 +2861,67 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **5α, by the Orchestrator inline:**
   - `src` changed only in the three ledger files and R-5a-95's one SharedKernel remark; the tests in two folders;
   - both commits carry the trailer.
+
+**The TASK-15012 stack, Step 5a cycle 2 (verification)** (`18eec06b..1224610f`):
+- **Codex: APPROVED-WITH-WARNINGS**, 0 / 1 / 2 (`.claude/reviews/S150-TASK-15012-5a-codex-c2.raw.md`).
+  - R-5a-95..97 are met. VOIDED names exactly the predecessor `ReopenAsync` reopens, or null. The audit JSON change is additive. `MaxValue` is refused before both transactions. The earliest-wins fact distinguishes 30 June from 14 July. Codex's two NOTEs are closed.
+  - **Its WARNING** is the carried deadlock class, with the owner.
+- **Fable: APPROVED**, 0 / 0 / 6 (`.claude/reviews/S150-TASK-15012-5a-reviewer-c2.md`).
+  - Its three cycle-1 WARNINGs are closed: the reopen can be reconstructed from the event alone and from the audit row alone; the refusal covers every date-bearing write; earliest-wins bites.
+  - The convention is coherent across SUPERSEDED, REPLACED and VOIDED. `reopenedFactsId` is safe, because nothing in `src` reads the audit JSON.
+  - **NOTEs:**
+    - a stale test sentence, `EmployeeHrFactsTests.cs:633-634`, to fix at the next touch;
+    - the `GetLiveAsync` fact's bite rests on heap order;
+    - the catalog note, which is the Orchestrator's at the merge;
+    - the warning count, now measured by the GATE.
+- **The backend half of the stack's Step 5a is cleared.**
+
+**TASK-15014 returned** (`ux`, Opus 5.5): `3354da59` on `s150-15014`, from the REGEN `18eec06b`.
+- **The report** is saved as `.claude/plans/s150/reports/TASK-15014-report.md`, and the full file copy, with the Danish copy and mutations, as `TASK-15014-report.full.md`.
+- **What it built:**
+  - **HR facts:** future dates; the scheduled row shown, with "Erstat" and "Annullér planlagt ændring"; the scheduled-row refusal in Danish; only the exact drift message read as drift; the replace always sends its date; its own on-screen note.
+  - **Customs:** void offered only when `valid_from` is after today; voided rows shown as history; "Efter anmodning" gone; the reinstate `NOT_SUPPORTED` shown on the dialog.
+  - **The worklist:** two labels.
+  - **`api-types.ts`:** regenerated, +120 lines.
+- **Gate:** `tsc`, lint, `typecheck:e2e` and build all exit 0. Vitest 1451 / 1451 in 123 files (1437 + 14). Four mutations, `15014/L-1` to `L-4`, each red. Nothing in `src`, `tests` or `docs`.
+- **Declared deviation, ratified:** three lines in `frontend/src/lib/__tests__/api-typed-overloads.test.ts`, outside the authorized list. The test pins the typed POST union exactly, so the regenerated types broke `tsc` without them.
+- **Noted:** `npm run lint` lints a fixed file list that includes none of these files, so its exit 0 is not evidence here.
+
+**TASK-15014, Step 5a cycle 1** (`18eec06b..3354da59`). The plan's checklist names Fable only. Codex was run too, because dual-lens is the project's standing rule at every Step 5a.
+- **Codex: BLOCKED**, 1 / 2 / 2 (`.claude/reviews/S150-TASK-15014-5a-codex-c1.raw.md`).
+  - **The BLOCKER:** "Erstat" pre-fills today's values, not the scheduled change's.
+    - The case: today on flex, scheduled off flex. A date-only replace sends `onFlexScheme: true` and silently drops the off-flex change.
+  - **WARNINGs:**
+    - replace mode survives a refusal reload;
+    - a customs 409 "Customary day is voided" never refreshes.
+  - **NOTE:** the version header after a void is unpinned.
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 5 / 9 (`.claude/reviews/S150-TASK-15014-5a-reviewer-c1.md`).
+  - **WARNINGs:**
+    - the same replace defect, and the planned change is never shown;
+    - the customs "Annullér" is a one-click permanent void under the word the product uses for "close without doing anything";
+    - replace mode can get stuck;
+    - the HR-facts note is not correct Danish and drops the still-true "the overtime scheme is used in no calculation";
+    - the source remark is still false.
+  - **NOTEs:** boundary pins, a docstring, the header after a void, a date field red on load, focus after a void, copy points, the voided-row presentation, button styles.
+
+**The Orchestrator's rulings (TASK-15014 cycle 2; the agent resumed):**
+- **R-5a-98:** replace loads the scheduled row's values, from the GET at its start date. The panel shows the planned values. A fact proves that a date-only replace sends them.
+- **R-5a-99:** `reload()` clears replace mode; a customs "voided" 409 refreshes the list.
+- **R-5a-100:** the customs void gets a label that cannot be read as "cancel", and the two-step confirm "Afslut" has. Cancelling actions are styled secondary.
+- **R-5a-101:** Fable's proposed note is adopted (recorded under "Told, not asked"; the owner may change it):
+  "Gemmes nu. Ordningen for over- og merarbejde bruges endnu ikke i nogen beregning. Om medarbejderen er omfattet af flexordningen, gemmes i hver måneds lønopgørelse, og et skift midt i en måned deler måneden i to perioder. Ingen beløb ændres endnu."
+- **R-5a-102:** the source remark is made true.
+- **Also, from the NOTEs:**
+  - boundary pins (a start equal to today shows no control), each proved by `>` → `>=`;
+  - both header cases after a void, and the 204 body never parsed;
+  - the docstring;
+  - the date field not red on load;
+  - focus after a void;
+  - the copy points;
+  - the `HR_FACTS_CHANGE` label "Ændring af flexordning";
+  - voided customs rows that look like history.
+
+**The stack's GATE, the .NET half, run early on a trial merge.**
+- **The trial merge:** `ef1a5820` on `gate/s150-15012`. It is master `86122254`, then `s150-15012-t2` (`1224610f`), then `s150-15014` (`3354da59`), merged in that order.
+- **Results:** build `--no-incremental` 0 / 146, measured (the test pass had only inferred 146). Unit 2067, DemoSeed 180, Regression `Category!=Docker` 186.
+- **Still to run:** the frontend half, on the final TASK-15014 tip.
