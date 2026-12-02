@@ -3743,3 +3743,48 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
 - **In plain words:** this round seals the last odd overlaps, and checks whether one person's details could briefly show under another's name.
 
 **Cycle 4 sent** (4 of 5).
+
+**The TASK-15021 stack, Step 5a cycle 1** (`0bfad439..00d2c0d2`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15021-5a-codex-c1.raw.md`). It confirmed the Easter results for 1900, 1954, 2038 and 2285, distinct holidays, the cut-off, the rounding and the precedence.
+  - **WARNING 1:** the whole-minute check reads only the window's duration, so 08:00:30–16:00:30 credits 8.00.
+  - **WARNING 2:** `MonthNorm.ForDays` throws when a range ends on 9999-12-31.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15021-5a-reviewer-c1.md`). The calendar, the month norm and planned hours are correct against D9, R-D36 and R-D38, and every hand-worked value re-derives.
+  - **Version correctness holds:** `OkVersionResolver.cs:35-36` clamps every date before April 2024 to OK24. The old list was therefore wrong for Store Bededag 2023, and the new one corrects it.
+  - **WARNING 1:** test docstrings claim reds the mutations cannot produce. M-21 never reaches `SupplementWindowFrom`, and L-4's quoted value is wrong. The window fact has no mutation evidence.
+  - **WARNING 2:** three docs go false at merge beyond the report's list:
+    - DEP-001 (`:14`, `:25`: holidays vary by OK version);
+    - `danish-agreements.md:57` (Grundlovsdag paid at 2.0 today);
+    - QUAL-227 (`quality-finding-register.md:487`).
+  - **NOTEs:**
+    - 5 June 2028 is 2. Pinsedag, unpinned, and its supplement window still answers 12:00;
+    - the supplement output for 5 June changes under the same marker, as planned;
+    - the fraction is unbounded and an empty basis is not normalised (W2b's loader);
+    - the -T pass's final amends were not re-run on Regression and DemoSeed;
+    - some facts carry no mutation evidence;
+    - `IsHoliday` rebuilds the year's list on each call.
+
+**The Orchestrator's ruling, R-5a-118 (cycle 2):**
+- **TASK-15021, src:**
+  - both window endpoints must be on whole minutes;
+  - `ForDays` must not step past `DateOnly.MaxValue`;
+  - one doc sentence: the holiday wins over a supplement window.
+- **TASK-15021-T, after it:**
+  - pin both src fixes (endpoint seconds; a range ending 9999-12-31);
+  - correct the docstrings to what the runs showed;
+  - give the window fact a task-local mutation;
+  - add a 2028 row (5 June is a holiday that year, June 2028 = 155.40 h);
+  - re-run the whole gate at the final tip, reading the lock census.
+- **The Orchestrator, at the stack's merge:**
+  - ADR-043 provisional item 14 and D2 (R-D36);
+  - DEP-001 (`:14`, `:25`);
+  - a dated note at `danish-agreements.md:57`;
+  - a partial-status note on QUAL-227;
+  - ARCHITECTURE: `DanishCalendar` as the one holiday authority.
+- **Carried to TASK-15030's brief (W2b):**
+  - bound the fraction and normalise an empty basis in the loader;
+  - `IsHoliday`'s per-call rebuild, recorded in the performance register if the per-day loops make it measurable;
+  - `DayAllocation.cs:88`'s remark;
+  - the manifest-freezing obligation (R-D36).
+- **In plain words:** the calendar is right. This round closes two edge cases in rare inputs and makes the test notes say exactly what was proven.
+
+**Cycle 2 sent** to TASK-15021's agent.
