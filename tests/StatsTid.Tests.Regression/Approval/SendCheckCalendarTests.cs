@@ -45,7 +45,7 @@ public sealed class SendCheckCalendarTests : SendCommandMatrixTestBase
     /// <summary>
     /// <b>Kind F.</b> June 2026 with Friday 5 June empty and no custom: 422 coverage, <c>missingDays</c> exactly
     /// <c>["2026-06-05"]</c>, 21 of 22 expected days covered (Grundlovsdag is not a holiday: ADR-043 D9).
-    /// <para><b>Red conditions.</b> Today the check reads the table <c>danish_public_holidays</c>
+    /// <para><b>Red conditions.</b> Today the check reads the dropped holiday table
     /// (<c>ApprovalEndpoints.cs:2507</c>), which lists 5 June (<c>init.sql:403</c>), so 5 June is not expected and the
     /// month is sent (200); the 422 assertion fails.</para>
     /// </summary>
@@ -135,7 +135,7 @@ public sealed class SendCheckCalendarTests : SendCommandMatrixTestBase
 
     /// <summary><b>Kind R.</b> A closure day (<c>CLOSURE_DAY</c>) on 24 December covers nothing: 422 naming the day.
     /// A closure day's norm is debited by RQ-h in a later task, not covered here.
-    /// <para><b>Red conditions.</b> Dropping the <c>Kind</c> test of the match sends the month.</para></summary>
+    /// <para><b>Red conditions.</b> The closure row fails two of the match's three tests: <c>Kind</c> and <c>PaidMode</c> (a closure has no paid mode). Dropping one of them alone still refuses; dropping both sends the month.</para></summary>
     [Fact]
     public async Task December24_ClosureDay_NotCovered()
     {
@@ -202,7 +202,7 @@ public sealed class SendCheckCalendarTests : SendCommandMatrixTestBase
     }
 
     /// <summary><b>Kind R.</b> A custom scoped to another agreement (<c>AC</c>) does not cover an HK employee's day.
-    /// <para><b>Red conditions.</b> Ignoring the agreement in the match sends the month.</para></summary>
+    /// <para><b>Red conditions.</b> A match that ignores the custom's agreement (the agreement test of <c>CustomaryDayPrecedence.Select</c>) sends the month.</para></summary>
     [Fact]
     public async Task December24_CustomOfAnotherAgreement_NotCovered()
     {
@@ -284,6 +284,82 @@ public sealed class SendCheckCalendarTests : SendCommandMatrixTestBase
         await SeedCustomAsync(orgA, Jun15);
 
         await AssertCoverage422CountsAsync(emp, orgB, 2026, 6, total: 22, missing: ["2026-06-12", "2026-06-15"]);
+    }
+
+    // ── A mid-month agreement change (R-D30: the agreement in force on the day) ───────────────────────────────
+
+    /// <summary>
+    /// <b>Kind F.</b> June 2026, the employee's agreement changes from HK to AC on Monday 15 June (the HK record ends
+    /// at 15 June, end-exclusive; the AC record starts there). Friday 12 June is empty with an HK-scoped custom;
+    /// Monday 15 June is empty with an AC-scoped custom: sent. Each day uses the agreement in force on it.
+    /// <para><b>Red conditions.</b> Today the check reads no customs, so both days refuse (422). After the change, the
+    /// agreement taken at the month's start (<c>15023-T/L-6</c>) is HK for both days, so the AC custom does not cover
+    /// 15 June.</para>
+    /// </summary>
+    [Fact]
+    public async Task AgreementChange_EachDayUsesTheAgreementInForceOnIt_Sent()
+    {
+        const string emp = "t15023_agrchange_ok";
+        var org = await SeedAgreementChangeAsync(emp);
+        await CoverMonthExceptAsync(emp, 2026, 6, Jun12, Jun15);
+        await SeedCustomAsync(org, Jun12, agreementCode: "HK");
+        await SeedCustomAsync(org, Jun15, agreementCode: "AC");
+
+        await AssertSentAsync(emp, org, 2026, 6);
+    }
+
+    /// <summary>
+    /// <b>Kind R.</b> The same change with the customs on the wrong sides: an AC custom on 12 June (HK still applies)
+    /// and an HK custom on 15 June (AC applies). Neither covers: 422 naming both days, 20 of 22 covered.
+    /// <para><b>Red conditions.</b> The agreement taken at the month's start (<c>15023-T/L-6</c>) lets the HK custom
+    /// cover 15 June, so 15 June drops out of <c>missingDays</c>.</para>
+    /// </summary>
+    [Fact]
+    public async Task AgreementChange_CustomsOnTheWrongSideOfTheChange_Refused()
+    {
+        const string emp = "t15023_agrchange_bad";
+        var org = await SeedAgreementChangeAsync(emp);
+        await CoverMonthExceptAsync(emp, 2026, 6, Jun12, Jun15);
+        await SeedCustomAsync(org, Jun12, agreementCode: "AC");
+        await SeedCustomAsync(org, Jun15, agreementCode: "HK");
+
+        await AssertCoverage422CountsAsync(emp, org, 2026, 6, total: 22, missing: ["2026-06-12", "2026-06-15"]);
+    }
+
+    // ── The recurring form and a withdrawn custom ──────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <b>Kind R</b> (today the month sends from the table). A recurring custom (month 6, day 5, "5 June every year"),
+    /// whole paid <c>GIVEN_TO_ALL</c>, covers an empty Friday 5 June 2026: sent.
+    /// <para><b>Red conditions.</b> <c>RecurringDay: null</c> in the mapping (<c>15023-T/L-8</c>) means a recurring
+    /// custom never matches, and the month is refused.</para>
+    /// </summary>
+    [Fact]
+    public async Task June5_RecurringWholePaidGivenToAllCustom_Sent()
+    {
+        const string emp = "t15023_j5_recurring";
+        var org = await SeedOrgAndEmployeeAsync(emp);
+        await CoverMonthExceptAsync(emp, 2026, 6, Jun5);
+        await SeedCustomAsync(org, date: null, recurring: (6, 5));
+
+        await AssertSentAsync(emp, org, 2026, 6);
+    }
+
+    /// <summary>
+    /// <b>Kind R.</b> A withdrawn custom covers nothing: a whole paid custom on 24 December 2026 valid from 1 January
+    /// 2026 to 24 December 2026, the end being exclusive (so it no longer holds on the day): 422 naming the day.
+    /// <para><b>Red conditions.</b> <c>ValidTo: null</c> in the mapping (<c>15023-T/L-7</c>) makes the custom open-ended,
+    /// so it covers the day and the month is sent.</para>
+    /// </summary>
+    [Fact]
+    public async Task December24_WithdrawnCustom_NotCovered()
+    {
+        const string emp = "t15023_d24_withdrawn";
+        var org = await SeedOrgAndEmployeeAsync(emp);
+        await CoverMonthExceptAsync(emp, 2026, 12, Dec24, Dec25);
+        await SeedCustomAsync(org, Dec24, validTo: Dec24);
+
+        await AssertCoverage422CountsAsync(emp, org, 2026, 12, total: 22, missing: ["2026-12-24"]);
     }
 
     // ── Fact 5: no record, no cover; never a server error ─────────────────────────────────────────────────────
@@ -422,18 +498,38 @@ public sealed class SendCheckCalendarTests : SendCommandMatrixTestBase
         return (orgA, orgB);
     }
 
+    /// <summary>An HK employee whose agreement becomes AC on Monday 15 June 2026 (the HK record ends at 15 June,
+    /// end-exclusive; an AC record starts there; the live cache is AC). One organisation throughout. Returns it.</summary>
+    private async Task<string> SeedAgreementChangeAsync(string emp)
+    {
+        var org = await SeedOrgAndEmployeeAsync(emp);
+        await ExecAsync("UPDATE user_agreement_codes SET effective_to = @t WHERE user_id = @e AND effective_to IS NULL",
+            ("t", Jun15), ("e", emp));
+        await ExecAsync(
+            """
+            INSERT INTO user_agreement_codes (assignment_id, user_id, agreement_code, effective_from, effective_to, version)
+            VALUES (gen_random_uuid(), @e, 'AC', @t, NULL, 1)
+            """, ("e", emp), ("t", Jun15));
+        await ExecAsync("UPDATE users SET agreement_code = 'AC' WHERE user_id = @e", ("e", emp));
+        return org;
+    }
+
     /// <summary>A customary day on one date (default: whole day, paid, given to everyone, every agreement, active),
     /// valid from 1 January 2026, written by SQL as <c>CustomaryDayWriteTestBase.SeedCustomAsync</c> does.</summary>
     private Task SeedCustomAsync(
-        string orgId, DateOnly date, string kind = "PAID_DAY_OFF", string part = "WHOLE_DAY",
+        string orgId, DateOnly? date, string kind = "PAID_DAY_OFF", string part = "WHOLE_DAY",
         string? paidMode = "GIVEN_TO_ALL", string status = "ACTIVE", string? agreementCode = null,
-        TimeOnly? fromTime = null, decimal? hours = null) => ExecAsync(
+        TimeOnly? fromTime = null, decimal? hours = null, (int Month, int Day)? recurring = null,
+        DateOnly? validTo = null) => ExecAsync(
         """
-        INSERT INTO customary_days (custom_id, org_id, agreement_code, single_date, kind, part, part_from_time, part_hours,
-                                    paid_mode, status, valid_from, valid_to, created_by)
-        VALUES (gen_random_uuid(), @org, @agr, @sd, @kind, @part, @pft, @ph, @pm, @st, DATE '2026-01-01', NULL, 'S150-TEST')
+        INSERT INTO customary_days (custom_id, org_id, agreement_code, single_date, recurring_month, recurring_day,
+                                    kind, part, part_from_time, part_hours, paid_mode, status, valid_from, valid_to, created_by)
+        VALUES (gen_random_uuid(), @org, @agr, @sd, @rm, @rd, @kind, @part, @pft, @ph, @pm, @st, DATE '2026-01-01', @vt, 'S150-TEST')
         """,
-        ("org", orgId), ("agr", (object?)agreementCode ?? DBNull.Value), ("sd", date), ("kind", kind), ("part", part),
+        ("org", orgId), ("agr", (object?)agreementCode ?? DBNull.Value), ("sd", (object?)date ?? DBNull.Value),
+        ("rm", recurring is { } r ? (object)(short)r.Month : DBNull.Value),
+        ("rd", recurring is { } r2 ? (object)(short)r2.Day : DBNull.Value),
+        ("vt", (object?)validTo ?? DBNull.Value), ("kind", kind), ("part", part),
         ("pft", (object?)fromTime ?? DBNull.Value), ("ph", (object?)hours ?? DBNull.Value),
         ("pm", (object?)paidMode ?? DBNull.Value), ("st", status));
 
