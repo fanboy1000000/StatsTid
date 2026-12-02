@@ -3863,3 +3863,13 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
 - The trailers match each agent's model: Opus for `rule-engine`, Sonnet for `test-qa` (R-5a-113).
 - GOLDEN-CHECK and the `DanishPublicHolidays` census are empty, and no marker or suppression was added.
 - **The stack is ready to merge.** It waits for CI-W1's repeat to be green and for TASK-15020 to merge (R-D37).
+
+**R-D39 (the Orchestrator's dispatch ruling, appended to TASK-15023 and TASK-15023-T):**
+  - **Why the dependency exists:** you need `DanishCalendar`. The TASK-15021 stack is approved by both lenses, with 5α PASS, at `s150-15021` tip `7c5a8e4c`. It waits only for CI-W1's repeat to be green and for TASK-15020 to merge.
+  - **Your base:** fast-forward your worktree branch to `s150-15021` (`git merge --ff-only s150-15021`; your worktree starts behind it). Report HEAD before and after. Your diff is judged against `7c5a8e4c`.
+  - **The calendar's members as built** are exact in `.claude/plans/s150/reports/TASK-15021-report.md`: `DanishCalendar.IsHoliday(date)`, `IsWorkingDay(date)`, `HolidaysIn(year)`, `ComputeEasterSunday(year)`. `DayNorm.IsWeekday` is the weekend test.
+  - **Your gate's baselines on this base:** Unit **2114**, DemoSeed **180**, Regression `Category!=Docker` **186**, build 0 / 146.
+  - **At merge:** the TASK-15021 stack merges first, then the TASK-15023 stack (R-D31 puts 15023's stack before 15022's). Yours merges master first and re-runs its gate there.
+  - **Unchanged:** no W2a task merges before CI-W1 is green.
+
+**TASK-15023 dispatched** (`backend-infrastructure`, worktree), to fast-forward onto `s150-15021` (`7c5a8e4c`), under R-D30, R-D31, R-D33, R-D34 and R-D39. The brief is `dispatch/TASK-15023.md` (61 KB). TASK-15022 follows when an agent slot frees; it is built in parallel and merges after the 15023 stack (R-D31).
