@@ -3712,3 +3712,34 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
   - census: no `DanishPublicHolidays` anywhere.
 
 **Step 5a cycle 1 of the TASK-15021 stack** (`0bfad439..00d2c0d2`): Codex and Fable dispatched. Per the merge checklist (`PLAN-s150.md:453`), this is legal rule logic.
+
+**TASK-15090 (5a c3) returned:** `f2e8fa8e`. The report is saved as `.claude/plans/s150/reports/TASK-15090-c3-report.md`.
+- **What it builds:**
+  - the run number for `saving`, on every exit;
+  - the reload's planned 403 becomes no-access;
+  - `storedText`: a stored write is reported with the existing saved text, never as a reset;
+  - `hadEntries` pinned (r45);
+  - the message cleared where no-access is set;
+  - `hideReadFailed` reads a `live` ref;
+  - the labels relabelled.
+- **Gate:** vitest 1520 / 1520 (+7). Mutations L-24 to L-32.
+
+**Step 5a cycle 3** (`5e15b87b..f2e8fa8e`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15090-5a-codex-c3.raw.md`). The run number, `storedText` and `live` all hold.
+  - **WARNING:** a date read still pending when a planned retry answers 403 can restore the must-choose line beside no-access.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15090-5a-reviewer-c3.md`). Every cycle-2 finding is resolved, and no behaviour defect was found.
+  - **WARNING 1:** the stale-write exit's guard (`:480`) has no fact.
+  - **NOTEs:**
+    - two of the three message-clear sites are unpinned, and harmless;
+    - after a stored save, a planned 403 on the re-read shows no saved line (by ruling);
+    - (unproven) `live` can lag one render;
+    - (unproven, older than the task) person A's recorded values may sit under person B, because the section is not keyed and `current` is not cleared on a change of person.
+
+**The Orchestrator's ruling, R-5a-117 (cycle 4, small):**
+- once the section is no-access, no read result may set a status message;
+- a fact for the stale-write exit;
+- Fable's NOTE 4 is proven first with a drawer-level fact. If it reproduces, `current`, `planned` and the form are cleared on a change of person, so nothing of A's ever shows under B. If not, the fact stays as a pin.
+- **No action:** NOTEs 1-3.
+- **In plain words:** this round seals the last odd overlaps, and checks whether one person's details could briefly show under another's name.
+
+**Cycle 4 sent** (4 of 5).
