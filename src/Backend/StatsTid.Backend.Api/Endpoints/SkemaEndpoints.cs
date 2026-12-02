@@ -3434,7 +3434,7 @@ public static class SkemaEndpoints
                                 var wouldBeBefore = WouldBeUsed(frozenUsed, pendingBefore);
                                 var settledBalance = await entitlementBalanceRepo.GetByEmployeeAndTypeAsync(
                                     conn, tx, employeeId, entitlementType, data.EntitlementYear, ct);
-                                var capWithCarryover = guardCap + (settledBalance?.CarryoverIn ?? 0m);
+                                var capWithCarryover = guardCap;
                                 if (wouldBeBefore + judgement.Judged > capWithCarryover)
                                     throw new SkemaQuotaBreachException(
                                         entitlementType,
@@ -3509,7 +3509,7 @@ public static class SkemaEndpoints
                                 entitlementType,
                                 requestedDays: judgement.Judged,
                                 currentUsed: newUsed,
-                                effectiveQuota: guardCap + (breachBalance?.CarryoverIn ?? 0m));
+                                effectiveQuota: guardCap);
                         }
 
                         // Read the carryover via the (conn, tx) overload so it observes the same
