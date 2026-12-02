@@ -2219,7 +2219,7 @@ public static class SkemaEndpoints
                     if (!basisByDate.TryGetValue(date, out var fullDayHours))
                         fullDayHours = conn is not null
                             ? await consumptionCalculator.FullDayHoursAsync(
-                                conn, tx!, employeeId, date, user.PrimaryOrgId, ct)
+                                employeeId, date, user.PrimaryOrgId, ct) // L-2: the bound's in-lock read on the request path
                             : await consumptionCalculator.FullDayHoursAsync(
                                 employeeId, date, user.PrimaryOrgId, ct);
                     if (fullDayHours is null)
