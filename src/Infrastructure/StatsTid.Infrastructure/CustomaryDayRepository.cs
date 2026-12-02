@@ -9,8 +9,10 @@ namespace StatsTid.Infrastructure;
 /// <c>customary_days_audit</c>. The two reads open their own connection; every write and lock runs
 /// on the caller's connection and transaction, so the endpoint commits the row, its audit row, the
 /// <c>CustomaryDayChanged</c> outbox event and the audit-projection row together (ADR-018 D3,
-/// ADR-026 D2). Withdrawal and reinstatement are dated facts, never deletions: nothing here deletes
-/// a row or edits a row's values other than its end. Every SQL statement is a literal constant.
+/// ADR-026 D2). Withdrawal, reinstatement and voiding are dated facts, never deletions: nothing here
+/// deletes a row or edits a row's values other than its end and its status. A voided row
+/// (<c>status = 'VOIDED'</c>, a custom cancelled before it started) keeps its dates; the overlap guard
+/// skips it. Every SQL statement is a literal constant.
 /// </summary>
 public sealed class CustomaryDayRepository
 {
@@ -24,7 +26,8 @@ public sealed class CustomaryDayRepository
         _connectionFactory = connectionFactory;
     }
 
-    /// <summary>Every row of the organisation, withdrawn ones included, ordered by
+    /// <summary>Every row of the organisation, withdrawn and voided ones included (each row carries its
+    /// <see cref="CustomaryDayRow.Status"/>; the editor shows the history), ordered by
     /// <c>valid_from</c>, then the day (recurring days by month and day, then single dates).</summary>
     public async Task<IReadOnlyList<CustomaryDayRow>> GetByOrgAsync(string orgId, CancellationToken ct = default)
     {
@@ -63,12 +66,13 @@ public sealed class CustomaryDayRepository
     }
 
     /// <summary>
-    /// Locks the organisation's own row <c>FOR NO KEY UPDATE</c> while it is active, the first
-    /// statement of every customs write; false when there is no active row to lock, and the caller
-    /// then refuses the write. Two writers of one organisation's customs queue here, so the overlap
-    /// check that follows (READ COMMITTED) sees what the earlier writer committed. <c>NO KEY UPDATE</c>
-    /// does not conflict with the <c>FOR KEY SHARE</c> a foreign-key check takes, so inserts elsewhere
-    /// that reference the organisation do not wait on it.
+    /// Locks the organisation's own row <c>FOR NO KEY UPDATE</c> while it is active, the first row
+    /// lock of every customs write, taken right after the exclusive pay-inputs lock the route takes
+    /// first (S150 P-9); false when there is no active row to lock, and the caller then refuses the
+    /// write. Two customs writers already take turns at the pay-inputs lock, and both locks come before
+    /// the overlap check, so that check (READ COMMITTED) sees what the earlier writer committed.
+    /// <c>NO KEY UPDATE</c> does not conflict with the <c>FOR KEY SHARE</c> a foreign-key check takes,
+    /// so inserts elsewhere that reference the organisation do not wait on it.
     /// <para>The scope check found the organisation active, but outside this transaction. The
     /// soft-delete locks the same row <c>FOR UPDATE</c> (<c>OrganizationRepository.LockActiveByIdAsync</c>),
     /// which conflicts with this lock: a delete that commits first is seen here, because READ
@@ -86,7 +90,8 @@ public sealed class CustomaryDayRepository
     }
 
     /// <summary>Locks one custom <c>FOR UPDATE</c>, only when it belongs to <paramref name="orgId"/>;
-    /// null otherwise, so a row is reachable only through its own organisation's address.</summary>
+    /// null otherwise, so a row is reachable only through its own organisation's address. A voided row is
+    /// returned too, so a write can refuse it by name.</summary>
     public async Task<CustomaryDayRow?> LockByIdAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, string orgId, Guid customId, CancellationToken ct = default)
     {
@@ -99,11 +104,12 @@ public sealed class CustomaryDayRepository
     }
 
     /// <summary>
-    /// The overlap guard: the id of a row of the same organisation, the same day (the same single
+    /// The overlap guard: the id of an ACTIVE row of the same organisation, the same day (the same single
     /// date, or the same month and day) and the same agreement scope (both null, or equal) that is
     /// still in force on or after <see cref="NewCustomaryDay.ValidFrom"/> (<c>valid_to</c> null or
     /// later; end-exclusive, ADR-018 D8); null when there is none. The candidate is open-ended, so any
-    /// such row overlaps it. Called under the organisation's row lock.
+    /// such row overlaps it. A voided row is never in force, so a corrected custom can take its day.
+    /// Called under the organisation's row lock.
     /// </summary>
     public async Task<Guid?> FindOverlapAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, NewCustomaryDay candidate, CancellationToken ct = default)
@@ -112,6 +118,7 @@ public sealed class CustomaryDayRepository
             """
             SELECT custom_id FROM customary_days
             WHERE org_id = @orgId
+              AND status = 'ACTIVE'
               AND agreement_code IS NOT DISTINCT FROM @agreementCode
               AND single_date IS NOT DISTINCT FROM @singleDate
               AND recurring_month IS NOT DISTINCT FROM @recurringMonth
@@ -160,8 +167,8 @@ public sealed class CustomaryDayRepository
         return Read(reader);
     }
 
-    /// <summary>Sets the end of an open row of the organisation (<c>version</c> + 1) and returns it as
-    /// stored; null when no open row of that organisation has the id.</summary>
+    /// <summary>Sets the end of an open, active row of the organisation (<c>version</c> + 1) and returns it
+    /// as stored; null when no open, active row of that organisation has the id.</summary>
     public async Task<CustomaryDayRow?> WithdrawAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, string orgId, Guid customId, DateOnly validTo,
         CancellationToken ct = default)
@@ -170,7 +177,7 @@ public sealed class CustomaryDayRepository
             """
             UPDATE customary_days
             SET valid_to = @validTo, version = version + 1, updated_at = now()
-            WHERE custom_id = @customId AND org_id = @orgId AND valid_to IS NULL
+            WHERE custom_id = @customId AND org_id = @orgId AND valid_to IS NULL AND status = 'ACTIVE'
             RETURNING *
             """, conn, tx);
         AddTyped(cmd, "validTo", NpgsqlDbType.Date, validTo);
@@ -180,7 +187,27 @@ public sealed class CustomaryDayRepository
         return await reader.ReadAsync(ct) ? Read(reader) : null;
     }
 
-    /// <summary>One <c>customary_days_audit</c> row (CREATED, WITHDRAWN or REINSTATED) on the row
+    /// <summary>Voids an active row of the organisation (<c>status</c> VOIDED, <c>version</c> + 1) and returns it
+    /// as stored; null when no active row of that organisation has the id. Its dates are kept, so its audit row
+    /// and event still show the days it would have covered. "Not yet started" is the caller's check against
+    /// today, read once per handler (PAT-028), not this statement's.</summary>
+    public async Task<CustomaryDayRow?> VoidAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string orgId, Guid customId, CancellationToken ct = default)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """
+            UPDATE customary_days
+            SET status = 'VOIDED', version = version + 1, updated_at = now()
+            WHERE custom_id = @customId AND org_id = @orgId AND status = 'ACTIVE'
+            RETURNING *
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("customId", customId);
+        cmd.Parameters.AddWithValue("orgId", orgId);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? Read(reader) : null;
+    }
+
+    /// <summary>One <c>customary_days_audit</c> row (CREATED, WITHDRAWN, REINSTATED or VOIDED) on the row
     /// <paramref name="after"/>: the state before (null on a create) and after, as JSON, with the
     /// version pair.</summary>
     public async Task InsertAuditAsync(
@@ -246,6 +273,7 @@ public sealed class CustomaryDayRepository
             PaidMode: NullableString("paid_mode"),
             ValidFrom: reader.GetFieldValue<DateOnly>(reader.GetOrdinal("valid_from")),
             ValidTo: NullableValue<DateOnly>("valid_to"),
+            Status: reader.GetString(reader.GetOrdinal("status")),
             Version: reader.GetInt64(reader.GetOrdinal("version")),
             CreatedBy: reader.GetString(reader.GetOrdinal("created_by")),
             CreatedAt: reader.GetDateTime(reader.GetOrdinal("created_at")),
@@ -255,7 +283,8 @@ public sealed class CustomaryDayRepository
 
 /// <summary>A stored <c>customary_days</c> row. The day is either recurring
 /// (<see cref="RecurringMonth"/> + <see cref="RecurringDay"/>) or a <see cref="SingleDate"/>;
-/// <see cref="ValidTo"/> is end-exclusive (ADR-018 D8), null while the custom is in force.</summary>
+/// <see cref="ValidTo"/> is end-exclusive (ADR-018 D8), null while the custom runs open-ended.
+/// <see cref="Status"/> is ACTIVE or VOIDED; a voided row is never in force and keeps its dates.</summary>
 public sealed record CustomaryDayRow(
     Guid CustomId,
     string OrgId,
@@ -270,6 +299,7 @@ public sealed record CustomaryDayRow(
     string? PaidMode,
     DateOnly ValidFrom,
     DateOnly? ValidTo,
+    string Status,
     long Version,
     string CreatedBy,
     DateTime CreatedAt,

@@ -7,6 +7,7 @@ using StatsTid.Infrastructure;
 using StatsTid.Infrastructure.Outbox;
 using StatsTid.Infrastructure.Security;
 using StatsTid.SharedKernel.Audit;
+using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Events;
 using StatsTid.SharedKernel.Security;
 
@@ -15,7 +16,8 @@ namespace StatsTid.Backend.Api.Endpoints;
 /// <summary>
 /// An institution's customary days (ADR-043 D9): a paid day off no agreement requires (5 June from
 /// noon, 24 December) or a closure day, recorded by the institution's own administrators. The
-/// routes: list, create, withdraw (set the end) and reinstate (a new row from a later date).
+/// routes: list, create, withdraw (set the end), reinstate (a new row from a later date) and void
+/// (cancel a custom that has not started; its row stays, <c>status</c> VOIDED).
 ///
 /// <para><b>Access.</b> Every route is <c>LocalAdminOrAbove</c> and checks the organisation in the
 /// address through the LocalAdmin floor first (FAIL-001: a non-admin scope covering the organisation
@@ -23,19 +25,26 @@ namespace StatsTid.Backend.Api.Endpoints;
 /// any other answers 404. A write whose organisation is soft-deleted after that check is refused at
 /// its organisation lock with the check's own 403 "Organization not found".</para>
 ///
-/// <para><b>Each write is one transaction</b> (ADR-018 D3, ADR-026 D2), READ COMMITTED: the
-/// organisation's active row locked <c>FOR NO KEY UPDATE</c> first, then (withdraw, reinstate) the custom's
-/// row <c>FOR UPDATE</c>; the checks decided under those locks; the <c>customary_days</c> row, its
-/// <c>customary_days_audit</c> row, the <c>CustomaryDayChanged</c> outbox event on the stream
-/// <c>customary-days-{orgId}</c> and the audit-projection row; commit. Any failure keeps none of
-/// them. The organisation lock serialises the organisation's customs writers, so the overlap guard
-/// (one row per day and agreement scope in force at a time) holds when two administrators save at
-/// once.</para>
+/// <para><b>Each write is one transaction</b> (ADR-018 D3, ADR-026 D2), READ COMMITTED (PAT-015), in
+/// this lock order (the plan's Block C): the pay-inputs lock EXCLUSIVE as the first statement
+/// (<see cref="PayInputsLock"/>), then the organisation's active row <c>FOR NO KEY UPDATE</c>, then
+/// (withdraw, reinstate, void) the custom's row <c>FOR UPDATE</c>; the checks decided under those
+/// locks; the <c>customary_days</c> row, its <c>customary_days_audit</c> row, the
+/// <c>CustomaryDayChanged</c> outbox event on the stream <c>customary-days-{orgId}</c>, the
+/// audit-projection row and HR's worklist rows; commit. Any failure keeps none of them. The locks
+/// serialise the customs writers, so the overlap guard (one active row per day and agreement scope in
+/// force at a time) holds when two administrators save at once.</para>
 ///
-/// <para><b>No pay machinery.</b> No calculation reads customary days until the stage-1 reader, so
-/// these writes take no pay-inputs lock and no other advisory lock, land no row on HR's worklist
-/// and are not frozen into a month's proof: no recorded month can be stale on a value nothing
-/// reads. The reader, its hand-off and its lock arrive together.</para>
+/// <para><b>Why the pay-inputs lock and the worklist.</b> A custom changes what a day is worth once the
+/// stage-1 reader prices it (W2), so a write is a change to a dated pay input: it takes the lock that
+/// makes it and payroll's recording of a month take turns, and it lists on HR's worklist every month
+/// already sent to payroll and every settled holiday year holding a day it changes, trigger
+/// <c>CUSTOMARY_DAY_CHANGE</c> (<see cref="HrBackdateWorklistRepository.WriteForCustomaryDayChangeAsync"/>).
+/// No <c>employee-</c> lock: the customs writer re-derives no quota use yet.</para>
+///
+/// <para><b>ON_REQUEST is refused</b> on create and on reinstate, the two routes that write a paid mode
+/// (cut 3; S150 R7, DV-11): its crediting is not built, so no month may freeze one. The interim is to
+/// book the day as leave with pay. The column's CHECK still allows the value.</para>
 /// </summary>
 public static class CustomaryDayEndpoints
 {
@@ -44,14 +53,23 @@ public static class CustomaryDayEndpoints
     private static readonly string[] Parts = ["WHOLE_DAY", "FROM_TIME", "HOURS"];
     private static readonly string[] PaidModes = ["GIVEN_TO_ALL", "ON_REQUEST"];
 
+    // Cut 3 (S150 R7, DV-11): ON_REQUEST is in the vocabulary above (the column's CHECK) but its crediting is
+    // not built, so the writer refuses it with its own code, distinct from UNKNOWN_VALUE, on every route that
+    // writes a paid mode (create, reinstate). The one predicate and the one code serve both routes.
+    private const string PaidModeNotSupported = "NOT_SUPPORTED";
+
+    private static bool IsRefusedPaidMode(string? paidMode) =>
+        string.Equals(paidMode, "ON_REQUEST", StringComparison.Ordinal);
+
     // part_hours is NUMERIC(4,2): the column's own limit, not a domain ceiling (SEC-033, owner
     // ruling OQ-2: no invented ceiling).
     private const decimal PartHoursColumnMax = 99.99m;
 
     public static WebApplication MapCustomaryDayEndpoints(this WebApplication app)
     {
-        // GET /api/config/{orgId}/customary-days — every row of the organisation, withdrawn ones
-        // included (the editor lists a stopped custom so it can be reinstated).
+        // GET /api/config/{orgId}/customary-days — every row of the organisation, withdrawn and voided
+        // ones included, each with its status (the editor lists a stopped custom so it can be reinstated,
+        // and shows a voided one as history).
         app.MapGet("/api/config/{orgId}/customary-days", async (
             string orgId,
             CustomaryDayRepository customsRepo,
@@ -74,11 +92,13 @@ public static class CustomaryDayEndpoints
             string orgId,
             CreateCustomaryDayRequest request,
             CustomaryDayRepository customsRepo,
+            HrBackdateWorklistRepository worklistRepo,
             DbConnectionFactory connectionFactory,
             OrgScopeValidator scopeValidator,
             IOutboxEnqueue outbox,
             IAuditProjectionMapper<CustomaryDayChanged> auditMapper,
             AuditProjectionRepository auditRepo,
+            TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -86,6 +106,9 @@ public static class CustomaryDayEndpoints
             var (allowed, reason) = await scopeValidator.ValidateOrgAccessAsync(actor, orgId, StatsTidRoles.LocalAdmin, ct);
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
+
+            // The business date, read once for the whole write (PAT-028): the worklist's export clip.
+            var today = CopenhagenBusinessDate.Today(timeProvider);
 
             // The value check, before any transaction: a bad value is a 400, never a CHECK's 500.
             // The agreement scope is the one rule that needs a read; it is made here, on its own
@@ -115,6 +138,10 @@ public static class CustomaryDayEndpoints
             await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             try
             {
+                // The pay-inputs lock exclusive, the first statement (Block C); nothing is held before it on
+                // any connection (the scope check and the agreement-code read have finished on their own).
+                await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
                 if (!await customsRepo.LockOrganisationAsync(conn, tx, orgId, ct))
                 {
                     await tx.RollbackAsync(ct);
@@ -129,8 +156,11 @@ public static class CustomaryDayEndpoints
                 }
 
                 var created = await customsRepo.InsertAsync(conn, tx, candidate, ct);
-                await RecordAsync(conn, tx, customsRepo, outbox, auditMapper, auditRepo, actor, orgId,
+                var eventId = await RecordAsync(conn, tx, customsRepo, outbox, auditMapper, auditRepo, actor, orgId,
                     "CREATED", before: null, created, versionBefore: null, precedingCustomId: null, ct);
+                // The new custom's days from its start.
+                await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx,
+                    Reach(created, created.ValidFrom, toExclusive: null), eventId, actor.ActorId ?? "unknown", today, ct);
                 await tx.CommitAsync(ct);
                 return Results.Json(ToResponse(created), statusCode: StatusCodes.Status201Created);
             }
@@ -149,11 +179,13 @@ public static class CustomaryDayEndpoints
             Guid customId,
             WithdrawCustomaryDayRequest request,
             CustomaryDayRepository customsRepo,
+            HrBackdateWorklistRepository worklistRepo,
             DbConnectionFactory connectionFactory,
             OrgScopeValidator scopeValidator,
             IOutboxEnqueue outbox,
             IAuditProjectionMapper<CustomaryDayChanged> auditMapper,
             AuditProjectionRepository auditRepo,
+            TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -165,11 +197,17 @@ public static class CustomaryDayEndpoints
             if (request.ValidTo is not { } validTo)
                 return ValidationFailed([new FieldValidationError(nameof(request.ValidTo), "REQUIRED", null)]);
 
+            // The business date, read once for the whole write (PAT-028): the worklist's export clip.
+            var today = CopenhagenBusinessDate.Today(timeProvider);
+
             await using var conn = connectionFactory.Create();
             await conn.OpenAsync(ct);
             await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             try
             {
+                // The pay-inputs lock exclusive, the first statement (Block C).
+                await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
                 if (!await customsRepo.LockOrganisationAsync(conn, tx, orgId, ct))
                 {
                     await tx.RollbackAsync(ct);
@@ -181,6 +219,11 @@ public static class CustomaryDayEndpoints
                 {
                     await tx.RollbackAsync(ct);
                     return NotFound();
+                }
+                if (IsVoided(current))
+                {
+                    await tx.RollbackAsync(ct);
+                    return Voided();
                 }
                 if (current.ValidTo is not null)
                 {
@@ -200,11 +243,14 @@ public static class CustomaryDayEndpoints
                         nameof(request.ValidTo), "VALID_TO_NOT_AFTER_VALID_FROM", nearestValid)]);
                 }
 
-                // The row is locked, open and the organisation's, so the update finds it.
+                // The row is locked, open, active and the organisation's, so the update finds it.
                 var withdrawn = await customsRepo.WithdrawAsync(conn, tx, orgId, customId, validTo, ct)
                     ?? throw new InvalidOperationException($"Customary day {customId} was not open under its row lock.");
-                await RecordAsync(conn, tx, customsRepo, outbox, auditMapper, auditRepo, actor, orgId,
+                var eventId = await RecordAsync(conn, tx, customsRepo, outbox, auditMapper, auditRepo, actor, orgId,
                     "WITHDRAWN", before: current, withdrawn, versionBefore: current.Version, precedingCustomId: null, ct);
+                // The days the custom no longer covers: from the new end on (the row was open before).
+                await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx,
+                    Reach(withdrawn, validTo, toExclusive: null), eventId, actor.ActorId ?? "unknown", today, ct);
                 await tx.CommitAsync(ct);
                 return Results.Ok(ToResponse(withdrawn));
             }
@@ -220,17 +266,20 @@ public static class CustomaryDayEndpoints
         // POST /api/config/{orgId}/customary-days/{customId}/reinstate — a NEW row from a date on or
         // after the withdrawn row's end, with its day, kind, part, part values, mode and agreement
         // scope. The withdrawn row is not changed, so the gap between stays a dated "no custom". 201
-        // with the new row.
+        // with the new row. A voided row is not reinstated (409); a row whose mode is ON_REQUEST is
+        // refused like the create (400, cut 3), since the copy would write that mode again.
         app.MapPost("/api/config/{orgId}/customary-days/{customId:guid}/reinstate", async (
             string orgId,
             Guid customId,
             ReinstateCustomaryDayRequest request,
             CustomaryDayRepository customsRepo,
+            HrBackdateWorklistRepository worklistRepo,
             DbConnectionFactory connectionFactory,
             OrgScopeValidator scopeValidator,
             IOutboxEnqueue outbox,
             IAuditProjectionMapper<CustomaryDayChanged> auditMapper,
             AuditProjectionRepository auditRepo,
+            TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -245,11 +294,17 @@ public static class CustomaryDayEndpoints
             if (validFrom == DateOnly.MaxValue)
                 return ValidationFailed([new FieldValidationError(nameof(request.ValidFrom), "DATE_OUT_OF_RANGE", null)]);
 
+            // The business date, read once for the whole write (PAT-028): the worklist's export clip.
+            var today = CopenhagenBusinessDate.Today(timeProvider);
+
             await using var conn = connectionFactory.Create();
             await conn.OpenAsync(ct);
             await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             try
             {
+                // The pay-inputs lock exclusive, the first statement (Block C).
+                await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
                 if (!await customsRepo.LockOrganisationAsync(conn, tx, orgId, ct))
                 {
                     await tx.RollbackAsync(ct);
@@ -262,10 +317,21 @@ public static class CustomaryDayEndpoints
                     await tx.RollbackAsync(ct);
                     return NotFound();
                 }
+                if (IsVoided(withdrawn))
+                {
+                    await tx.RollbackAsync(ct);
+                    return Voided();
+                }
                 if (withdrawn.ValidTo is not { } withdrawnTo)
                 {
                     await tx.RollbackAsync(ct);
                     return Results.Json(new { error = "Customary day is not withdrawn" }, statusCode: 409);
+                }
+                if (IsRefusedPaidMode(withdrawn.PaidMode))
+                {
+                    await tx.RollbackAsync(ct);
+                    return ValidationFailed([new FieldValidationError(
+                        nameof(CreateCustomaryDayRequest.PaidMode), PaidModeNotSupported, null)]);
                 }
                 if (validFrom < withdrawnTo)
                 {
@@ -297,8 +363,11 @@ public static class CustomaryDayEndpoints
                 }
 
                 var reinstated = await customsRepo.InsertAsync(conn, tx, candidate, ct);
-                await RecordAsync(conn, tx, customsRepo, outbox, auditMapper, auditRepo, actor, orgId,
+                var eventId = await RecordAsync(conn, tx, customsRepo, outbox, auditMapper, auditRepo, actor, orgId,
                     "REINSTATED", before: withdrawn, reinstated, versionBefore: null, precedingCustomId: withdrawn.CustomId, ct);
+                // The new row's days from its start.
+                await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx,
+                    Reach(reinstated, reinstated.ValidFrom, toExclusive: null), eventId, actor.ActorId ?? "unknown", today, ct);
                 await tx.CommitAsync(ct);
                 return Results.Json(ToResponse(reinstated), statusCode: StatusCodes.Status201Created);
             }
@@ -311,17 +380,109 @@ public static class CustomaryDayEndpoints
         }).RequireAuthorization("LocalAdminOrAbove")
         .Produces<CustomaryDayResponse>(StatusCodes.Status201Created);
 
+        // POST /api/config/{orgId}/customary-days/{customId}/void — cancel a custom that has not started
+        // (its valid_from after today), withdrawn or not: the row stays with status VOIDED and its dates,
+        // and is never in force. No body. 200 with the row. A started custom is refused (409 "Customary day
+        // has already started"; withdraw it instead), a voided one too (409 "Customary day is voided").
+        app.MapPost("/api/config/{orgId}/customary-days/{customId:guid}/void", async (
+            string orgId,
+            Guid customId,
+            CustomaryDayRepository customsRepo,
+            HrBackdateWorklistRepository worklistRepo,
+            DbConnectionFactory connectionFactory,
+            OrgScopeValidator scopeValidator,
+            IOutboxEnqueue outbox,
+            IAuditProjectionMapper<CustomaryDayChanged> auditMapper,
+            AuditProjectionRepository auditRepo,
+            TimeProvider timeProvider,
+            HttpContext context,
+            CancellationToken ct) =>
+        {
+            var actor = context.GetActorContext();
+            var (allowed, reason) = await scopeValidator.ValidateOrgAccessAsync(actor, orgId, StatsTidRoles.LocalAdmin, ct);
+            if (!allowed)
+                return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
+
+            // The business date, read once for the whole write (PAT-028): "not yet started" and the
+            // worklist's export clip compare against the same day.
+            var today = CopenhagenBusinessDate.Today(timeProvider);
+
+            await using var conn = connectionFactory.Create();
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+            try
+            {
+                // The pay-inputs lock exclusive, the first statement (Block C).
+                await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
+                if (!await customsRepo.LockOrganisationAsync(conn, tx, orgId, ct))
+                {
+                    await tx.RollbackAsync(ct);
+                    return OrganisationNotFound();
+                }
+
+                var current = await customsRepo.LockByIdAsync(conn, tx, orgId, customId, ct);
+                if (current is null)
+                {
+                    await tx.RollbackAsync(ct);
+                    return NotFound();
+                }
+                if (IsVoided(current))
+                {
+                    await tx.RollbackAsync(ct);
+                    return Voided();
+                }
+                if (current.ValidFrom <= today)
+                {
+                    await tx.RollbackAsync(ct);
+                    return Results.Json(new { error = "Customary day has already started" }, statusCode: 409);
+                }
+
+                // The row is locked, active and the organisation's, so the update finds it.
+                var voided = await customsRepo.VoidAsync(conn, tx, orgId, customId, ct)
+                    ?? throw new InvalidOperationException($"Customary day {customId} was not active under its row lock.");
+                var eventId = await RecordAsync(conn, tx, customsRepo, outbox, auditMapper, auditRepo, actor, orgId,
+                    "VOIDED", before: current, voided, versionBefore: current.Version, precedingCustomId: null, ct);
+                // Every day the custom would have covered.
+                await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx,
+                    Reach(voided, voided.ValidFrom, voided.ValidTo), eventId, actor.ActorId ?? "unknown", today, ct);
+                await tx.CommitAsync(ct);
+                return Results.Ok(ToResponse(voided));
+            }
+            catch
+            {
+                if (tx.Connection is not null)
+                    await tx.RollbackAsync(ct);
+                throw;
+            }
+        }).RequireAuthorization("LocalAdminOrAbove")
+        .Produces<CustomaryDayResponse>(StatusCodes.Status200OK);
+
         return app;
     }
+
+    /// <summary>The worklist hand-off's view of a write (<see cref="CustomaryDayReach"/>): the row's
+    /// organisation, agreement scope and day, and the stretch in which the write changes that day.</summary>
+    private static CustomaryDayReach Reach(CustomaryDayRow row, DateOnly from, DateOnly? toExclusive) => new(
+        OrgId: row.OrgId,
+        AgreementCode: row.AgreementCode,
+        SingleDate: row.SingleDate,
+        RecurringMonth: row.RecurringMonth,
+        RecurringDay: row.RecurringDay,
+        From: from,
+        ToExclusive: toExclusive);
+
+    private static bool IsVoided(CustomaryDayRow row) =>
+        string.Equals(row.Status, "VOIDED", StringComparison.Ordinal);
 
     /// <summary>
     /// The write's record, on the caller's connection and transaction, after the row is written: the
     /// <c>customary_days_audit</c> row, the <c>CustomaryDayChanged</c> outbox event carrying the row's
     /// state after the write, on the organisation's stream (ADR-018 D3), and the audit-projection row
     /// (ADR-026 D2). The mapper reads the organisation from the payload; the context names the same
-    /// organisation, the route's.
+    /// organisation, the route's. Returns the event's id, the worklist trigger's causal link.
     /// </summary>
-    private static async Task RecordAsync(
+    private static async Task<Guid> RecordAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction tx,
         CustomaryDayRepository customsRepo,
@@ -373,12 +534,15 @@ public static class CustomaryDayEndpoints
             ResolvedTargetOrgId: orgId);
         var auditRow = auditMapper.Map(@event, auditCtx);
         await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
+        return @event.EventId;
     }
 
     /// <summary>
     /// The create's value check, pure: every field with a violation, at most one error per field
     /// (its first failure), named by the request member. The rules that depend on <c>Part</c> or
-    /// <c>Kind</c> are skipped when that field is itself refused. Not refused: a past or future date
+    /// <c>Kind</c> are skipped when that field is itself refused. <c>PaidMode</c> ON_REQUEST, a value of
+    /// the vocabulary, is refused with <c>NOT_SUPPORTED</c> (cut 3), after the presence rule, so a closure
+    /// day that names a mode still answers <c>NOT_ALLOWED</c>. Not refused: a past or future date
     /// (except a start on 9999-12-31, below), 29 February in a recurring custom (a real day in leap
     /// years), and <c>FROM_TIME</c> where no office hours are set (office hours live on the profile
     /// per agreement and OK version; the stage-1 reader combines the two).
@@ -449,6 +613,8 @@ public static class CustomaryDayEndpoints
         }
         if (kindValid)
             Presence(nameof(r.PaidMode), r.PaidMode is not null, string.Equals(r.Kind, "PAID_DAY_OFF", StringComparison.Ordinal));
+        if (IsRefusedPaidMode(r.PaidMode))
+            Refuse(nameof(r.PaidMode), PaidModeNotSupported);
 
         if (r.PartFromTime is { } fromTime && fromTime.Ticks % TimeSpan.TicksPerMinute != 0)
             Refuse(nameof(r.PartFromTime), "NOT_WHOLE_MINUTE");
@@ -487,6 +653,10 @@ public static class CustomaryDayEndpoints
 
     private static IResult NotFound() => Results.NotFound(new { error = "Customary day not found" });
 
+    // A voided custom is history: it is not withdrawn, reinstated or voided again.
+    private static IResult Voided() =>
+        Results.Json(new { error = "Customary day is voided" }, statusCode: 409);
+
     // The scope validator's own refusal for an unknown or soft-deleted organisation
     // (OrgScopeValidator.ValidateOrgAccessAsync), given when the soft-delete commits between that
     // check and the write's organisation lock.
@@ -507,6 +677,7 @@ public static class CustomaryDayEndpoints
         PaidMode: row.PaidMode,
         ValidFrom: row.ValidFrom,
         ValidTo: row.ValidTo,
+        Status: row.Status,
         Version: row.Version,
         CreatedBy: row.CreatedBy,
         CreatedAt: row.CreatedAt,
@@ -520,7 +691,8 @@ public static class CustomaryDayEndpoints
     /// POST /api/config/{orgId}/customary-days request body. The day is a <c>SingleDate</c>, or a
     /// <c>RecurringMonth</c> with a <c>RecurringDay</c>. <c>Kind</c>: PAID_DAY_OFF or CLOSURE_DAY;
     /// <c>Part</c>: WHOLE_DAY, FROM_TIME (with <c>PartFromTime</c>, whole minutes) or HOURS (with
-    /// <c>PartHours</c>); <c>PaidMode</c> (GIVEN_TO_ALL or ON_REQUEST) exactly for a paid day off.
+    /// <c>PartHours</c>); <c>PaidMode</c> exactly for a paid day off: GIVEN_TO_ALL (ON_REQUEST is in the
+    /// vocabulary but refused, <c>NOT_SUPPORTED</c>, cut 3).
     /// <c>AgreementCode</c> optionally narrows the custom to one agreement. A clock time is
     /// <c>"HH:mm:ss"</c> on the wire.
     /// </summary>
