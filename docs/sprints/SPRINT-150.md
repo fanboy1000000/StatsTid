@@ -1626,3 +1626,24 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **Q8:** the membership timeline's window, for an untracked month, and in the pay-inputs recheck, which reads no ledger records.
 
 **TASK-15010 is assembled for dispatch** (R-D6, R-D7, R-D11, R-D14) and waits only for CI-W0 to turn green.
+
+**The adjudicator ruled Q4 and Q8** (`.claude/reviews/S150-W1-adjudication-15013-readers-window.md`, Fable 5.2, saved verbatim). **There is no owner question:** neither ruling changes a requirement.
+
+- **Ruling 1, the readers must never be silently missing** (R-D16, for TASK-15013 and TASK-15013-T).
+  - *In plain words:* payroll will read flex membership and customary days through two new readers. If one were left unwired and payroll assumed "everyone on flex, no customary days", pay would be wrong from W2c with no error.
+  - **The mechanism:** a service built without them refuses by name at the point of use, as the organisation-history reader does (`PeriodCalculationService.cs:503-514`).
+  - **TASK-15013-T:**
+    - gives the fixtures stand-in readers, found by census: 22 files construct the service, about 21 need them;
+    - places the fakes once in each shared test kit;
+    - adds two wiring pins.
+  - **Size M → L.** This is a brief-level widening of the ledger row; no requirement moves.
+  - **The cost:** TASK-15013's branch is red locally until its test pass lands. The two merge as one stack, so master is never red.
+- **Ruling 2, the membership window** (R-D17, with R-D15).
+  - **The window:** it runs from the ledger start S's first day when S exists and is before M, otherwise from M's first day. It ends on M's last day plus one. An untracked month and a month with no EMPLOYED day start at M.
+  - **The recheck:** the pay-inputs recheck does not read the ledger again. It reuses the frozen timeline's first row as the window's start.
+  - **Why that is enough:** a change of S is caught first by the flex recheck, and S never moves once set (`FlexLedgerOpening.cs:60`).
+  - **The planner's lean is rejected:** a ledger re-read would fail on the correction route for a month with no EMPLOYED day, where no flex recheck runs.
+  - **What is given up:** the recheck's remark "nothing the calculation resolved is reused" names this one exception (PAT-032).
+- **R-D15 is added to TASK-15010 and TASK-15010-T now, before dispatch.** The timeline's first row starts exactly on the window's first day, so the window can be read from the manifest alone.
+- **R-D16 and R-D17 are queued** in the W1 assembler for TASK-15013's dispatch.
+- **Carried to TASK-15044's brief (W2c):** the stale-month walk at admission calls the same pure builder over the rows admission already holds.
