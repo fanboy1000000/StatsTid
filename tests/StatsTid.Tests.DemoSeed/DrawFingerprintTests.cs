@@ -72,7 +72,9 @@ public class DrawFingerprintTests
         var rngField = typeof(DemoGenerator).GetField("_rng", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.True(rngField?.GetValue(generator) is Random,
             "the generator's _rng field was not found; the draw fingerprint needs it");
+#pragma warning disable CA5394 // the demo generator's seeded Random is the thing under test, not a security source
         var tail = ((Random)rngField!.GetValue(generator)!).Next();
+#pragma warning restore CA5394
 
         var activityCount = manifest.Activity.Count;
         var absenceCount = manifest.Activity.Sum(a => a.Absences.Count);
