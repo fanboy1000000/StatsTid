@@ -3003,3 +3003,41 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
   - **Facts** for the second date change, in replace and normal modes, and for the explicit pick, each with a mutation.
   - **Fable's NOTEs** in the same cycle.
 - **The cap:** 5 cycles. A cycle-5 verification that surfaced a new BLOCKER would halt for the owner.
+
+**TASK-15014 (5a c4) returned** (resumed): `251ae278` on `s150-15014`, four frontend files.
+- **The report** is saved as `.claude/plans/s150/reports/TASK-15014-c4-report.md`.
+- **R-5a-104 as built:**
+  - **`formValuesForDate` carries the must-choose flag.** It survives every date change in both modes, until an explicit pick or a reset.
+  - **"Mangler" is not offered** while a choice is required.
+  - **The retry is no longer disabled by `loadState`.**
+  - **Fable's NOTEs:**
+    - value changes are announced in the status region;
+    - the void "Annuller" has `aria-describedby`;
+    - "Afslut" focuses the date field;
+    - focus moves after a retry;
+    - the hint is tied to Save;
+    - the must-choose text ends "Vælg en anden ordning";
+    - (s9) and (s9b) use a real edit, and (s13), (s13b) and (s13c) are named for what they assert.
+  - **The agent's choice:** it carried the requirement in normal mode too. Fable judged that sound.
+- **Gate:** vitest 1473 / 1473 (+4); `tsc`, `typecheck:e2e` and build exit 0. Mutations L-18 to L-23, each red.
+- **The stack's frontend GATE was re-run** on the refreshed trial merge (`c6de35ce`): every check 0; vitest 1473 / 1473.
+
+**TASK-15014, Step 5a cycle 4 (verification)** (`b19db03a..251ae278`):
+- **Codex: APPROVED**, 0 / 0 / 4 (`.claude/reviews/S150-TASK-15014-5a-codex-c4.raw.md`). Its BLOCKER and WARNING are closed. It traced every path and found no unintended regime or flex submission.
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 1 / 5 (`.claude/reviews/S150-TASK-15014-5a-reviewer-c4.md`). Its cycle-3 WARNING and NOTEs are closed, and the no-silent-value walk holds on every path.
+  - **The new WARNING, introduced by the announcements:** the red must-choose line in the status region is not cleared when HR picks a valid regime, so it sits beside an enabled Save.
+  - **NOTEs:**
+    - the text is shown twice, and also where nothing can be chosen;
+    - two known limits of carrying the requirement in normal mode, both accepted;
+    - a failed today read outside the planned panel has no retry (pre-existing);
+    - a short window when leaving replace mode (unproven, pre-existing);
+    - L-18's quoted message for (s8) looks inexact.
+
+**The Orchestrator's ruling (cycle 5, the last under the cap):**
+- **R-5a-105:**
+  - clear the must-choose status line on a valid pick, asserted and mutated;
+  - show the text once, and use the no-agreement case's own text where nothing can be chosen;
+  - add a retry for a failed today read outside the planned panel;
+  - correct L-18's quote.
+- **NOTE 2 and NOTE 4 are recorded and accepted.**
+- **The cap:** if cycle 5's verification surfaces a new BLOCKER, the Orchestrator halts and asks the owner.
