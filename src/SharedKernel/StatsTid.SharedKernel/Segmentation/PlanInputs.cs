@@ -121,7 +121,40 @@ public sealed record PlanInputs(
     /// outside the completeness check of a stored record.
     /// </summary>
     public string? OpeningFlexProvenance { get; init; }
+
+    /// <summary>
+    /// The person's flex-scheme membership as dated rows, frozen with the month's proof (ADR-043 D2). It runs
+    /// from the window's first day to the month's last day plus one: the window starts on the ledger start's first
+    /// day (the first month whose flex balance was recorded) when it exists and is before the month, otherwise on
+    /// the month's first day. It holds membership facts only and is independent of employment: it covers days outside
+    /// employment, which <see cref="Pieces"/> cannot (a piece is an employed stretch).
+    ///
+    /// <para>
+    /// The rows are maximal runs of equal resolved membership (a null "on the flex scheme" resolves to on), and
+    /// a row exists only where the resolved value changes, so a regime-only HR-facts row and a null to explicit-on
+    /// row add no row. The first row starts exactly on the window's first day, never on the HR-facts row's own
+    /// <c>effective_from</c>, so the window can be read from the manifest alone; each row runs to the day before
+    /// the next row's <see cref="FrozenMembershipRow.From"/>, the last to the window's end. A month with no
+    /// HR-facts row at all is one row, on. When set it is never empty: it always has at least the first row, on
+    /// the window's start (R-D15). A writer never produces an empty list, and the pay-inputs recheck refuses an
+    /// empty one as it refuses a missing one. Optional and NOT <c>[JsonRequired]</c>, non-positional and omitted
+    /// when null: a record written before it existed reads it as null ("not set").
+    /// </para>
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<FrozenMembershipRow>? MembershipTimeline { get; init; }
 }
+
+/// <summary>
+/// One row of <see cref="PlanInputs.MembershipTimeline"/>: from <paramref name="From"/> (inclusive) the person's
+/// resolved flex-scheme membership is <paramref name="OnFlexScheme"/>, until the day before the next row's
+/// <paramref name="From"/> or the timeline's end. The value is resolved (never null): a null HR fact is on.
+/// </summary>
+/// <param name="From">First day the membership holds.</param>
+/// <param name="OnFlexScheme">The resolved membership from that day.</param>
+public sealed record FrozenMembershipRow(
+    [property: JsonRequired] DateOnly From,
+    [property: JsonRequired] bool OnFlexScheme);
 
 /// <summary>
 /// The per-piece profile inputs of one stretch of employed days, frozen into
@@ -159,6 +192,27 @@ public sealed record FrozenPiece(
     /// piece without one as a manifest without frozen inputs.
     /// </summary>
     public string? OrgId { get; init; }
+
+    /// <summary>
+    /// Whether the person was on the flex scheme over the piece, resolved from the dated HR facts (ADR-043 D2).
+    /// The frozen value is the RESOLVED one (a person with no recorded membership is on, so it is true, never
+    /// null). Null appears only in a record written before it existed, and is read as on. A change of membership
+    /// is a planner boundary, so one value holds over a whole piece. Optional, NOT <c>[JsonRequired]</c>,
+    /// non-positional and omitted when null. Nothing reads it for pay yet.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? OnFlexScheme { get; init; }
+
+    /// <summary>
+    /// The RESOLVED membership on the month's last day plus one, set on the LAST piece only and null on every
+    /// other piece, for a stayer as much as for a leaver (it is not tied to a settlement cutoff). It equals the
+    /// <see cref="PlanInputs.MembershipTimeline"/>'s value on that day. An exit sits in the month holding the last
+    /// day on the scheme (O-2), so a change starting on the 1st of M exits in M-1, and M-1 needs the day after its
+    /// own last day; the exit arithmetic reads this and nothing else does. Same optionality as
+    /// <see cref="OnFlexScheme"/>. Null means a record written before it existed, read as not set (not as on).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? OnFlexSchemeDayAfter { get; init; }
 }
 
 /// <summary>
@@ -178,10 +232,17 @@ public sealed record FrozenPiece(
 /// </para>
 ///
 /// <para>
-/// <b>What "by value" covers.</b> The event serializer omits a null member, and an omitted member decodes to
-/// its initializer. No resolved configuration holds a null member: the one reference-typed member with an
-/// initializer, <see cref="AgreementRuleConfig.DefaultCompensationModel"/>, is <c>NOT NULL</c> in
-/// <c>agreement_configs</c> and every layer copies it from the central version.
+/// <b>What "by value" covers.</b> A null member is omitted from the JSON (the event serializer by policy, the
+/// nine flex members by their own attribute) and an omitted member decodes to its initializer. The members
+/// with an initializer are never null: the one reference-typed one,
+/// <see cref="AgreementRuleConfig.DefaultCompensationModel"/>, is <c>NOT NULL</c> in <c>agreement_configs</c>
+/// and every layer copies it from the central version. The nine local flex, office-hours and credit-basis
+/// members have no initializer and are null when the local profile sets none; they read back null.
+/// </para>
+///
+/// <para>
+/// <see cref="CustomaryDays"/> is optional like <see cref="PlanInputs.ConfigRuns"/>: null in a record written
+/// before the customary days were frozen.
 /// </para>
 /// </summary>
 /// <param name="From">First day of the piece (inclusive).</param>
@@ -199,4 +260,35 @@ public sealed record FrozenConfigRun(
     [property: JsonRequired] string OkVersion,
     string? Position,
     string? OrgId,
-    [property: JsonRequired] AgreementRuleConfig Config);
+    [property: JsonRequired] AgreementRuleConfig Config)
+{
+    /// <summary>
+    /// The run's days that hold a customary day, one <see cref="FrozenCustomaryDay"/> per such day, ordered by
+    /// date, each the one custom that counts that day (<see cref="CustomaryDayPrecedence.Select"/>). Non-positional,
+    /// NOT <c>[JsonRequired]</c> and omitted when null: null = not set (a record written before it existed); an
+    /// empty list = the run holds no customary day. Nothing reads it for pay yet.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<FrozenCustomaryDay>? CustomaryDays { get; init; }
+}
+
+/// <summary>
+/// One customary day frozen into <see cref="FrozenConfigRun.CustomaryDays"/>: the date and the form of the custom
+/// that counts on it (ADR-043 D9). <paramref name="PaidMode"/> is carried so the core can credit
+/// <c>GIVEN_TO_ALL</c> days only; it is null for a closure day (<c>PAID_DAY_OFF</c> has one, a closure day none).
+/// <paramref name="PartFromTime"/> is set for part <c>FROM_TIME</c> and <paramref name="PartHours"/> for part
+/// <c>HOURS</c>; both are null for <c>WHOLE_DAY</c>. Nullable members are omitted when null.
+/// </summary>
+/// <param name="Date">The day.</param>
+/// <param name="Kind"><c>PAID_DAY_OFF</c> or <c>CLOSURE_DAY</c>.</param>
+/// <param name="Part"><c>WHOLE_DAY</c>, <c>FROM_TIME</c> or <c>HOURS</c>.</param>
+/// <param name="PartFromTime">The clock time from which the day is off, for <c>FROM_TIME</c>.</param>
+/// <param name="PartHours">The full-time hours credited, for <c>HOURS</c>.</param>
+/// <param name="PaidMode"><c>GIVEN_TO_ALL</c> or <c>ON_REQUEST</c> for a paid day off, null for a closure day.</param>
+public sealed record FrozenCustomaryDay(
+    [property: JsonRequired] DateOnly Date,
+    [property: JsonRequired] string Kind,
+    [property: JsonRequired] string Part,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TimeOnly? PartFromTime,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? PartHours,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PaidMode);

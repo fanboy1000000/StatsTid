@@ -23,8 +23,28 @@ public class PositionOverrideMergeCompletenessTests
         nameof(AgreementRuleConfig.NormPeriodWeeks),
     ];
 
+    // S150 TASK-15010-T: the nine flex-settlement, office-hours and credit-basis members are set by the
+    // organisation's local profile only (ADR-043 D6). The resolution order is central, then the position
+    // override, then the local profile (ConfigResolutionService.ResolveLayersAsync), so the base this merge
+    // receives never holds them, and ApplyOverride deliberately does not copy them. The list is explicit, not
+    // a type skip, so a member added later (or any other nullable) is still walked and still caught.
+    private static readonly string[] LocalProfileOnlyMembers =
+    [
+        nameof(AgreementRuleConfig.FlexSettlementPeriod),
+        nameof(AgreementRuleConfig.FlexCapTestPeriod),
+        nameof(AgreementRuleConfig.FlexPlusCapHours),
+        nameof(AgreementRuleConfig.FlexMinusCapHours),
+        nameof(AgreementRuleConfig.FlexDailyCreditCapHours),
+        nameof(AgreementRuleConfig.FlexAboveCapAction),
+        nameof(AgreementRuleConfig.FlexLeavingAction),
+        nameof(AgreementRuleConfig.OfficeHours),
+        nameof(AgreementRuleConfig.PaidAbsenceCreditBasis),
+    ];
+
     private static PropertyInfo[] Members() =>
-        typeof(AgreementRuleConfig).GetProperties(BindingFlags.Public | BindingFlags.Instance);
+        typeof(AgreementRuleConfig).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => !LocalProfileOnlyMembers.Contains(p.Name))
+            .ToArray();
 
     /// <summary>A value that is not the member's default (and not the other value for the same type).</summary>
     private static object NonDefault(PropertyInfo property, object? current)
@@ -55,6 +75,10 @@ public class PositionOverrideMergeCompletenessTests
     [Fact]
     public void ApplyOverride_CarriesEveryConfigMember()
     {
+        // S150 TASK-15010-T: every excluded name is a real member (a rename must not silently widen the exclusion).
+        foreach (var name in LocalProfileOnlyMembers)
+            Assert.NotNull(typeof(AgreementRuleConfig).GetProperty(name));
+
         var defaults = new AgreementRuleConfig
         {
             AgreementCode = "X",

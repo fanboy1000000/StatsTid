@@ -58,7 +58,9 @@ public static class PositionOverrideConfigs
 
     /// <summary>
     /// Applies a position override to a base AgreementRuleConfig: a new config that carries every
-    /// member of the base, except that each of the override's three members
+    /// member of the central layer, except the nine local-profile-only flex, office-hours and credit-basis
+    /// settings, which this merge deliberately leaves out and the local overlay applies after it
+    /// (<c>ConfigResolutionService.cs:186</c>, then <c>:191</c>); and except that each of the override's three members
     /// (<see cref="PositionConfigOverride.WeeklyNormHours"/>, <see cref="PositionConfigOverride.MaxFlexBalance"/>,
     /// <see cref="PositionConfigOverride.NormPeriodWeeks"/>) replaces the base value when it is set; a
     /// null override member keeps the base value. Every override the database holds reaches pay and the

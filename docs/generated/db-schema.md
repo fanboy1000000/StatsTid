@@ -570,6 +570,7 @@
 | part_from_time | TIME | Yes |  |  |
 | part_hours | NUMERIC(4,2) | Yes |  |  |
 | paid_mode | TEXT | Yes |  |  |
+| status | TEXT | No |  | 'ACTIVE' CONSTRAINT customary_days_status_check |
 | valid_from | DATE | No |  |  |
 | valid_to | DATE | Yes |  |  |
 | version | BIGINT | No |  | 1 |
@@ -616,13 +617,14 @@
 | on_flex_scheme | BOOLEAN | Yes |  |  |
 | effective_from | DATE | No |  |  |
 | effective_to | DATE | Yes |  |  |
+| status | TEXT | No |  | 'ACTIVE' CONSTRAINT employee_hr_facts_status_check |
 | version | BIGINT | No |  | 1 |
 | created_at | TIMESTAMPTZ | No |  | NOW() |
 | updated_at | TIMESTAMPTZ | No |  | NOW() |
 
 **Indexes:**
-- `idx_employee_hr_facts_live` (UNIQUE) on (employee_id) WHERE effective_to IS NULL
-- `idx_employee_hr_facts_history` (UNIQUE) on (employee_id, effective_from)
+- `idx_employee_hr_facts_live` (UNIQUE) on (employee_id) WHERE effective_to IS NULL AND status = 'ACTIVE'
+- `idx_employee_hr_facts_history` (UNIQUE) on (employee_id, effective_from) WHERE status = 'ACTIVE'
 
 ## employee_hr_facts_audit
 

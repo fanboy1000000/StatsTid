@@ -16,7 +16,10 @@ public sealed class EntitlementBalanceRevalued : DomainEventBase
     public required string EntitlementType { get; init; }
     public required int EntitlementYear { get; init; }
 
-    /// <summary>The per-absence replacement set: each booking's recomputed feriedage.</summary>
+    /// <summary>The per-absence replacement set: each booking's recomputed feriedage, as an absolute value.
+    /// Two shapes: an OPEN year's event lists every row of the changed (type, year) group, including rows whose
+    /// value did not change; a settled-year event and a Skema save's event list only the rows whose days were
+    /// rewritten. <see cref="UsedDelta"/> is always the sum of (new − recorded), so an unchanged row adds 0.</summary>
     public required IReadOnlyList<AbsenceFeriedageReplacement> Replacements { get; init; }
 
     /// <summary>

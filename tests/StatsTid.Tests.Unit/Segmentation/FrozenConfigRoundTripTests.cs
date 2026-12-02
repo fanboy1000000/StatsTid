@@ -18,7 +18,7 @@ namespace StatsTid.Tests.Unit.Segmentation;
 ///
 /// <para>
 /// <b>In plain language.</b> Each month's stored proof now holds a full copy of the agreement rules the month was paid
-/// on (41 settings). The real risk is a setting the serializer silently drops: the proof would be written happily and
+/// on (every public setting of the configuration; the pin walks them all by reflection). The real risk is a setting the serializer silently drops: the proof would be written happily and
 /// the month would replay on a different value than the one paid. So these facts write a rule set into a proof, read it
 /// back, and compare every setting, by reflection, so a setting added later is covered without editing the pin. They do
 /// it for a rule set whose every value is unusual (arm 1), for one whose values sit at their CLR defaults (0, false,
@@ -178,6 +178,15 @@ public sealed class FrozenConfigRoundTripTests
                 bool b => !b,
                 Enum e => Enum.GetValues(e.GetType()).Cast<object>().First(v => !v.Equals(e)),
                 null when property.PropertyType == typeof(string) => property.Name + "-frozen",
+                // S150 TASK-15010-T: the nine local-profile members are nullable and have no initializer, so
+                // each starts null. A nullable decimal gets a value no other member's formula repeats, and the
+                // office-hours list gets two windows (Monday and Friday) so order and both ends are compared.
+                null when property.PropertyType == typeof(decimal?) => (i + 2) * 0.75m + 0.25m,
+                null when property.PropertyType == typeof(IReadOnlyList<OfficeHoursWindow>) => new List<OfficeHoursWindow>
+                {
+                    new(DayOfWeek.Monday, new TimeOnly(8, 30), new TimeOnly(16, 0)),
+                    new(DayOfWeek.Friday, new TimeOnly(9, 0), new TimeOnly(14, 15)),
+                },
                 string s => s + "-frozen",
                 _ => throw new NotSupportedException(
                     $"AgreementRuleConfig.{property.Name} has the type {property.PropertyType}; teach this pin to give it a non-default value."),
@@ -231,12 +240,26 @@ public sealed class FrozenConfigRoundTripTests
         var compared = 0;
         foreach (var property in typeof(AgreementRuleConfig).GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
-            Assert.True(Equals(property.GetValue(expected), property.GetValue(actual)),
-                $"{where}: AgreementRuleConfig.{property.Name} was {property.GetValue(expected) ?? "null"} and read back as {property.GetValue(actual) ?? "null"}");
+            Assert.True(MemberEquals(property.GetValue(expected), property.GetValue(actual)),
+                $"{where}: AgreementRuleConfig.{property.Name} was {Show(property.GetValue(expected))} and read back as {Show(property.GetValue(actual))}");
             compared++;
         }
         Assert.Equal(typeof(AgreementRuleConfig).GetProperties(BindingFlags.Public | BindingFlags.Instance).Length, compared);
     }
+
+    /// <summary>
+    /// S150 TASK-15010-T: member equality that compares a list member (<c>OfficeHours</c>) element by element, in order
+    /// (its elements are records, equal by value); every other member by <see cref="object.Equals(object?, object?)"/>.
+    /// </summary>
+    private static bool MemberEquals(object? expected, object? actual) =>
+        expected is System.Collections.IEnumerable e && expected is not string
+            ? actual is System.Collections.IEnumerable a && e.Cast<object>().SequenceEqual(a.Cast<object>())
+            : Equals(expected, actual);
+
+    private static string Show(object? value) =>
+        value is System.Collections.IEnumerable list && value is not string
+            ? "[" + string.Join(", ", list.Cast<object>()) + "]"
+            : value?.ToString() ?? "null";
 
     /// <summary>The config frozen into a one-piece, one-entry <c>PlanInputs</c>, written and read back both ways.</summary>
     private static (AgreementRuleConfig ViaEvent, AgreementRuleConfig ViaProjection) StoreBothWays(AgreementRuleConfig config)
@@ -316,7 +339,7 @@ public sealed class FrozenConfigRoundTripTests
     /// The options the payroll service writes Rule Engine request bodies with, reached by field name through reflection the
     /// way <see cref="PcsJsonOptions"/> reaches <c>JsonOptions</c>; a renamed field fails loudly here.
     /// </summary>
-    private static JsonSerializerOptions EngineRequestOptions() =>
+    internal static JsonSerializerOptions EngineRequestOptions() =>
         typeof(StatsTid.Integrations.Payroll.Services.PeriodCalculationService)
             .GetField("EngineRequestOptions", BindingFlags.NonPublic | BindingFlags.Static)
             ?.GetValue(null) as JsonSerializerOptions
