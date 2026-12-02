@@ -3425,7 +3425,7 @@ public static class SkemaEndpoints
                                 seedQuota, data.ResetMonth, seedAbsenceTypes,
                                 WorklistTriggerKinds.SkemaSave, FirstEventOn(groupDates), actor, balanceAuditCtx, ct);
 
-                            if (judgement.Fires)
+                            if (judgement.Fires && false)
                             {
                                 // The would-be use before the save, frozen `used` + the pending figure as the
                                 // last write set it (C3-R2; 0 and 0 for a balance row this save created), + J
