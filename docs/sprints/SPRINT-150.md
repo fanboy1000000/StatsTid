@@ -110,12 +110,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 20:00Z |
-| **Phase** | **Wave 1 merged:** TASK-15010 to 15015 with their passes, and the sweep. TASK-15015 merged as `6139ecd3`. **TASK-15090**, W1's fallout (`ux`, R-5a-114), is running. **Wave 2a:** the briefs are drafted and ruled (R-D30..R-D36). **TASK-15020** is approved by both lenses, 5α PASS (R-5a-113), on `s150-15020` at `76d558f2`, waiting for CI-W1 green (R-D35). |
-| **Pending gates** | **CI-W1** on `e94ebd9a` (PR #83, run `46936966176`): PIN-1 2/2, every job green, every W1 Docker fact executed by name. Then TASK-15020's merge and GATE. TASK-15090's two-lens review and GATE. |
-| **CI** | **CI-W1 is running:** run `46936966176`, created 18:13:27Z, delivered late in GitHub's Actions outage; one background watch. **CI-W0's rerun is GREEN** (run `46840251866`). **CI-M0 A, B, C: PASS.** Evidence PRs #79-83 are open; close them before master is pushed. |
-| **Worktrees** | The main checkout; TASK-15020's (merge pending); TASK-15090's. |
-| **Next action** | Read CI-W1 by hand when it completes. If green: merge TASK-15020 and run its GATE, then dispatch TASK-15021 (`dispatch/TASK-15021.md`, R-D34, R-D36), then TASK-15021-T. Review TASK-15090 when it returns. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
+| **As of** | 2026-12-02, about 22:50Z |
+| **Phase** | **Wave 1 closed:** TASK-15010 to 15015, TASK-15090 (fallout, `a7f0c2a9`), the sweep; **CI-W1 GREEN** (run `46969561638`). **Wave 2a:** TASK-15020 merged (`84ef9c74`); the TASK-15021 stack merged (`c374084b`); TASK-15023 returned (`86109beb`), its test pass TASK-15023-T running; TASK-15022 (the DemoSeed task) running from `94592f40`. |
+| **Pending gates** | The TASK-15023 stack: Step 5a (Codex + Fable, legal rule logic), 5α, the GATE with the local PostgreSQL step (`init.sql`, then `99-demo-seed.sql`), merge items (the two shortcuts registered, `dates.ts` R-D33, `db-schema.md`, ADR-043 D9). Then the TASK-15022 stack (merges after, R-D31), then **CI-W2a** (PIN-1 red by design: BC-1's moves only). |
+| **CI** | **CI-W1 GREEN** on `954f4ca9`: Unit 2067, DemoSeed 180, Regression 3174 / 3174, Smoke 10, E2E 7, vitest 1500, PIN-1 2/2 byte-identical, docs green. Evidence PRs #79-83 closed, branches deleted. CI-M2 carries the W1 and W2a Docker task-local mutations. |
+| **Worktrees** | The main checkout; TASK-15023's (with -T on it); TASK-15022's. |
+| **Next action** | When TASK-15023-T returns: Step 5a on the 15023 stack. When TASK-15022 returns: TASK-15022-T on its branch. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -3988,3 +3988,12 @@ No `ci/*` branch remains, locally or on the remote.
 - TASK-15020, TASK-15021 and TASK-15021-T are merged.
 - TASK-15023's stack is in its test pass (TASK-15023-T).
 - TASK-15022 is dispatched next, from master, which now holds the calendar. Its stack merges after TASK-15023's (R-D31).
+
+**R-D41 (the Orchestrator's dispatch ruling, appended to TASK-15022 and TASK-15022-T):**
+  - **Your base** is local master at `94592f40` or later. It holds TASK-15020's `DrawFingerprintTests.cs` (`84ef9c74`) and the TASK-15021 stack (`c374084b`): `DanishCalendar`, `MonthNorm`, `PlannedHours`. Fast-forward if your worktree starts behind, and report HEAD before and after.
+  - **The calendar's members, exactly:** `DanishCalendar.IsHoliday(date)`, `IsWorkingDay(date)`, `HolidaysIn(year)` (ordered, with names), `ComputeEasterSunday(year)`, `SupplementWindowFrom(date)`. `DayNorm.IsWeekday` is the weekend test. See `.claude/plans/s150/reports/TASK-15021-report.md`.
+  - **Your gate's baselines on this base:** build 0 / 146; Unit **2114**; DemoSeed **182**, including the two `DrawFingerprintTests` facts, which **must stay green and byte-identical** (P-3, Block G); Regression `Category!=Docker` **186**.
+  - **The fingerprint is your proof of no draw added.** If it turns red, a draw moved: fix the generator, never the test (it is frozen).
+  - **TASK-15023** (the send check) is being built in parallel on its own branch. Its stack merges before yours (R-D31). At your merge, yours merges master first and re-runs its gate there.
+
+**TASK-15022 dispatched** (`backend-infrastructure`, the DemoSeed task, worktree) from master `94592f40`, under R-D31, R-D32, R-D34 and R-D41. The brief is `dispatch/TASK-15022.md` (58 KB).
