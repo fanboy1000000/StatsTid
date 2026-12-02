@@ -1513,3 +1513,10 @@ Two NOTEs remain:
 **Against S149's close:** Unit 1864 → 1973 (+109); DemoSeed 180 (0); Regression without Docker 185 → 186 (+1, the static census). The S149 close's frontend figure was 1409, so vitest is +28. The Docker, Smoke and e2e counts come from CI-W0.
 
 **CI-W0** runs next, on an evidence branch as a draft PR. **PIN-1 must be byte-identical** (the demo payslip goldens, seeds 47 and 45).
+
+**CI-W0 pushed:**
+- **The run:** `ci/s150-w0` at `64578f4d`, draft PR **#79**, run `46777311955`, started 2026-12-02T00:15:42Z.
+- **What it is checked for:**
+  - every job green;
+  - **PIN-1 byte-identical**;
+  - the trx files read by name, with the executed Docker facts counted. W0's new Docker facts must have run, not been skipped by a filter (plan § CI item 4).
