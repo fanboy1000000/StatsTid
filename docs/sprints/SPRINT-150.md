@@ -63,6 +63,13 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 - **(12)** Creating a user takes the pay-inputs lock, so it waits behind a running export or publish.
 - **(13)** A Skema save reads configuration on its own transaction after it takes its lock.
 
+- **(W1, 2026-12-02) R-5a-101, the HR-facts screen note.** HR's flex-scheme and overtime section gets its own note, because the shared one ("bruges endnu ikke i nogen beregning") stopped being true for flex membership, which now cuts the payroll month.
+  - **Adopted text, as proposed by Fable:** "Gemmes nu. Ordningen for over- og merarbejde bruges endnu ikke i nogen beregning. Om medarbejderen er omfattet af flexordningen, gemmes i hver måneds lønopgørelse, og et skift midt i en måned deler måneden i to perioder. Ingen beløb ændres endnu."
+  - **Change it any time.** It is one string in `HrFactsSection.tsx`.
+- **(W1, 2026-12-02) Two questions put to the owner, open and not blocking:**
+  1. **The rare deadlock class** (R-5a-85, R-5a-94; the security consult's cure is `FOR NO KEY UPDATE` in the drift guard). Add it now as a W1 task, or register it and schedule it later?
+  2. **Future months.** Should sending, approving or exporting a month that has not started or ended be refusable? HR's worklist is correct either way since R-5a-80.
+
 ## Task ledger
 
 *Filled as tasks are dispatched. The close guard requires every `TASK-<n>` this log names to appear here with DONE, CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).*
