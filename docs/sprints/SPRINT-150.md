@@ -2760,7 +2760,44 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
   - **WARNING:** the known deadlock class, now including this writer. The cure is with the owner.
   - **NOTE:** the reopened predecessor can be reconstructed from history, so no contract change is required.
   - **NOTE (unproven):** two boundary pins are missing: a difference at `DateOnly.MinValue`, and an old-only VOIDED row.
-- **Fable:** running.
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 3 / 6 (`.claude/reviews/S150-TASK-15012-5a-reviewer-c1.md`).
+  - **What it confirmed:**
+    - **The reach is right for every write kind.** Both timelines resolve to "on" before the first boundary. "One day before" matches O-2. The hand-off is open-ended, the old timeline is locked at the head and the new one is re-read on the same transaction.
+    - **Writes:** the indexes are admitted, and the token is monotone.
+    - **Seeds:** neither seed can produce a gap-separated predecessor.
+    - **Locks:** no new deadlock member beyond R-5a-94.
+    - **Tests:** the mutations bite, and the consult's negative facts are present.
+    - **Header:** R-D26's header is true.
+  - **WARNING 1:** a cancel or replace changes the predecessor row, but no audit row or event names it. VOIDED's `PrecedingFactsId` is null under R-5a-65, a convention set before the reopen existed. An audit query by the predecessor's id shows no change.
+  - **WARNING 2:** 9999-12-31 is now accepted. Npgsql stores it as `infinity` while the event and audit hold "9999-12-31". The customs routes refuse it.
+  - **WARNING 3:** `FirstDifferingDayWins_NotTheLastBoundary` would pass if the loop took the latest boundary.
+    - **The real case:** a replace of off-from-1-July by on-from-15-July differs on both days. The right answer is 30 June; the wrong one is 14 July, which misses June.
+  - **NOTEs:**
+    - the `GetLiveAsync` skip fact holds by insertion order;
+    - a replace with no date starts today, so the substitute cannot itself be voided;
+    - R-5a-94 is no worse here;
+    - a loose remark at `HrBackdateWorklistRepository.cs:233-234`;
+    - a wrong patch path in the report: they are in `mutations-w1/`;
+    - pre-existing: a route create dated 0001-01-01 stores `-infinity` while the seeds store the finite date. A QUAL candidate.
+
+**The Orchestrator's rulings (cycle 2):**
+- **R-5a-95, auditability.** The VOIDED event's `PrecedingFactsId` names the reopened predecessor, or is null when none was reopened. This amends R-5a-65 for VOIDED.
+  - REPLACED keeps `FactsId` as the substitute and `PrecedingFactsId` as the voided row. Its remarks state that the predecessor now ends on the substitute's start.
+  - The SharedKernel event remark is cross-domain authorized for this.
+  - The audit-projection catalog note is the Orchestrator's, at the merge.
+  - **In plain words:** each event should say what happened, so that no one has to know an unwritten rule to read the history.
+- **R-5a-96:** refuse `DateOnly.MaxValue` on the PUT and the replace with `DATE_OUT_OF_RANGE`, as the customs routes do.
+- **R-5a-97:**
+  - **The source half:** the loose remark is made exact.
+  - **The tests:**
+    - a two-boundary reach case expecting 30 June;
+    - Codex's two pins: a difference at `DateOnly.MinValue`, and an old-only VOIDED row;
+    - the `GetLiveAsync` fact strengthened, with the VOIDED row inserted first;
+    - the 9999-12-31 refusal pinned on both routes;
+    - VOIDED's `PrecedingFactsId` flipped to the predecessor.
+- **TASK-15014** always sends the replace date. Carried by R-D28's spirit, and told to it if needed.
+- **The 0001-01-01 `-infinity` parity** is a pre-existing QUAL candidate at close.
+- **The order:** TASK-15012 (5a c2) runs first, resumed with its context, on `s150-15012-c2` from the REGEN `18eec06b`. It re-runs the REGEN to check for a contract change. TASK-15012-T then adds the test half on top. TASK-15014 merges the new stack tip.
 
 **The REGEN:** `18eec06b`, on the new branch `s150-15012-regen` from `ca0604f5`.
 - **How it was run:** in its own worktree, with `dotnet run --project src/Backend/StatsTid.Backend.Api -- --openapi`, inside the build lock.
