@@ -3856,3 +3856,10 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
 - **The two facts without a mutation run** assert literals and are not vacuous, so they are accepted.
 - **The stack's merge order:** 5α now. The merge comes after CI-W1's repeat is green and TASK-15020 has merged (R-D37). The merge item lands with it, and so do the docs items from R-5a-118.
 - **In plain words:** the holiday calendar and the two norm functions are approved by both reviewers. They wait only for wave 1's CI proof and the fingerprint task's merge.
+
+**The TASK-15021 stack, Step 5α: PASS** (`.claude/reviews/S150-TASK-15021-5alpha-c1.md`).
+- Each commit stays within its task's authorized files.
+- SharedKernel stays pure: no csproj change, and the only static fields are two immutable `TimeOnly` constants. The rule engine stays pure.
+- The trailers match each agent's model: Opus for `rule-engine`, Sonnet for `test-qa` (R-5a-113).
+- GOLDEN-CHECK and the `DanishPublicHolidays` census are empty, and no marker or suppression was added.
+- **The stack is ready to merge.** It waits for CI-W1's repeat to be green and for TASK-15020 to merge (R-D37).
