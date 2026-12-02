@@ -470,7 +470,7 @@ public sealed class SettlementReversalService
 
                 // (7d) S150 O-1 (R3) — the reversed year's quota use re-derived, after the end-date write
                 // and directly before the re-settlement, which then values the would-be figure.
-                await RederiveReversedYearAsync(conn, tx, command, reversed, lockedSubject.Value.User, reversalEventId, ct);
+                // M-40: the re-derivation runs in bare mode only.
 
                 SettlementOutcome outcome;
                 try
