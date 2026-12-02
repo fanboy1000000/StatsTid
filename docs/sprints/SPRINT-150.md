@@ -3618,3 +3618,74 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
 - **In plain words:** each round finds smaller corners. This one closes a rare case where switching between two people could unlock the wrong person's Save button, and one where a stored save was described as reset.
 
 **Cycle 3 sent** (3 of 5).
+
+### CI-W1 — the read-off (run `46936966176` on `e94ebd9a`, completed 20:49:01Z)
+
+**Every expected-green job is green; the docs job is red.** Read by hand from the trx files and the job logs, not from the job colours.
+
+| Job | Result |
+|---|---|
+| build-and-test | success, 18:13-20:49Z |
+| E2E | 7 passed |
+| Smoke | 10 / 10 |
+| frontend-build | vitest 123 files, 1475 / 1475 |
+| secret scan, lizard | success |
+| Documentation consistency | **failure**: the typed-contract gate, fixed in `bc1408c1` (above) |
+
+**The trx counts:** every suite executed everything and passed everything; nothing is not-executed.
+
+| Suite | Passed |
+|---|---|
+| Unit | 2067 / 2067 |
+| DemoSeed | 180 / 180 |
+| Regression | **3174 / 3174** (CI-W0 3090) |
+| Smoke | 10 / 10 |
+
+**PIN-1 2 / 2, byte-identical (the gate, AC-1.4):** `DemoPayLinesPinTests.World20260115_December2025_EqualsGolden` and `…World20260715_June2026_EqualsGolden` both passed, on the unchanged golden files.
+
+**The facts R-5a-83 requires by name, all Passed:**
+- TASK-15013-T's six new Docker facts:
+  - `MembershipCustomsRecheckTests.CustomEdit_TripsTheRecheck`;
+  - `.MembershipEdit_TripsTheRecheck`;
+  - `.MembershipEdit_DatedBeforeMAndAfterTheLedgerStart_TripsTheRecheck`;
+  - `W0ManifestReplayTests.Replay_OfAManifestStoredBeforeWaveOne_Succeeds_ByteIdentical`;
+  - `PayrollReadersReadBackTests.PostgresEmployeeHrFactsReader_ReadsEveryForm_AndSkipsAVoidedRow`;
+  - `.PostgresCustomaryDayReader_ReadsEveryForm_SkipsAVoidedRow_AndNeverInheritsFromTheMao`.
+- The two re-pins: `EmployeeHrFactsTests.Edit_MembershipSupersede_CutsThePayrollMonthAt16March` and `.Edit_RegimeOnlySupersede_CreatesNoPayrollBoundary`.
+
+**Every wave-1 Regression fact executed.** A name diff against CI-W0's Regression trx gives 90 added, every one Passed.
+
+| Class | Added |
+|---|---|
+| HrFactsVoidReplaceTests | 37 |
+| HrFactsReachTests | 8 |
+| CustomaryDayWorklistTests | 7 |
+| PayInputsLockCensusTests | 7 |
+| CustomaryDayVoidTests | 6 |
+| HrFactsForwardDatingTests | 5 |
+| HrBackdateWorklistRepositoryTests | 4 |
+| MembershipCustomsRecheckTests | 3 |
+| EmployeeHrFactsTests | 3 |
+| CustomaryDayOnRequestTests | 2 |
+| PayrollReadersReadBackTests | 2 |
+| CustomaryDayWorklistAheadTests | 2 |
+| W0ManifestReplayTests | 1 |
+| QuotaUseWriterCensusTests | 1 |
+| SkemaSaveWorklistOrderTests | 1 |
+| ScheduledProfileChangeEndpointTests | 1 |
+
+**Six CI-W0 names are gone, each accounted for:**
+- `QuotaUseWriterCensusTests…SecondEventCarriesOnlyWhatTheFirstDidNotMove`: renamed `…SecondPassMovesOnlyWhatTheFirstDidNotMove` by CI-W0's own fix-up `e41fc9dd`. The CI-W0 trx kept here predates it.
+- `EmployeeHrFactsTests.FutureDate_400_NothingWritten`: inverted by P-10, now `FutureDate_Accepted_StoredAsAScheduledRow`.
+- `EmployeeHrFactsTests.Edit_CreatesNoPayrollBoundary`: re-pinned as the two facts above.
+- `HrBackdateWorklistRepositoryTests.WriteForExportedMonths_OpenEnded_SelectsThroughCurrentCopenhagenMonth_NotBeyond` and `…_ClipIsNotWidenedIntoNextMonth`: replaced by R-5a-80's data-bound facts (`…_SelectsEveryExportedMonthFromTheChangesMonth_EvenOneExportedAhead` and three others).
+- `ScheduledProfileChangeEndpointTests.PUT_FutureDated_InALaterMonth_RaisesNoWorklistRows`: inverted by R-5a-80, now `…_ListsTheMonthExportedAhead_NotTheEarlierOne`.
+
+**Wave 1's Docker facts flip from CI-pending to CI-verified,** with run `46936966176`.
+
+**The verdict:**
+- **The wave's code is green.**
+- **The gate is not yet met,** because the docs job is red.
+- **By the plan's rule, CI-W1 repeats** on current master `4266b66d`. That holds the fix `bc1408c1` and TASK-15015's merge `6139ecd3`, so the repeat also proves TASK-15015 in CI (its vitest 1500 and the E2E).
+- **Checked locally first:** all four docs-job scripts on `4266b66d` (`check_docs`, `check_endpoint_contracts`, `check_openapi_convention`, `check_openapi_sync`) exit 0.
+- **Pushed to `ci/s150-w1`,** a fast-forward from `e94ebd9a`, which updates PR #83.
