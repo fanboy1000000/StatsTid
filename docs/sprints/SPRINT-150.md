@@ -3397,3 +3397,25 @@ The planner's leans: the window × the fraction, and the ordinary § 7 nr. 2 fig
   - the 5α checklist checks that the trailer matches the agent definition's model;
   - the model-routing register's S150 row is built from the agent definitions, not from trailers.
 - **In plain words:** each commit records which AI model wrote it. The Orchestrator told the cheaper-model agents to sign as the stronger model, so several commit credit lines this sprint name the wrong model. Nothing in the code is affected. The credit lines are corrected going forward and noted here, so the record is honest.
+
+**The adjudication of the planned-hours questions** (the `adjudicator`, Fable 5.2, `.claude/reviews/S150-W2a-adjudication-15021-planned-hours.md`): RULED, with no owner questions.
+- **Q1, a part-timer under office hours:** the weekday's window × the person's fraction, rounded once from whole minutes to 2 decimals, half to even.
+  - **Why:** an unscaled window would credit a half-timer 37 h for a week of absence against an 18.5 h norm. It also matches provisional item 1 ("a full-timer with a smaller norm"), § 7 nr. 2's proportional figure, and D9's scaled part-day customs.
+  - **What is given up:** the reading in which a part-timer keeps the plain 7.4 h × fraction every weekday.
+  - **A labelled default,** under the existing provisional item 14.
+- **Q2, a weekday with no window:** § 7 nr. 2. This was already in force from S148's wave-6 adjudication and ADR-043 D2.
+- **Confirmed:** the basis value is the switch. Null or `PARAGRAPH_7_NR_2` gives § 7 nr. 2 even when windows are set.
+
+**The Orchestrator's dispatch ruling,** appended to TASK-15021 and TASK-15021-T:
+- **R-D36, the planned-hours function under office hours** (W2a planner Q1 and Q2). Ruled by the `adjudicator` (Fable 5.2), `.claude/reviews/S150-W2a-adjudication-15021-planned-hours.md`. **Its "What it binds" section is pasted verbatim below and is contract.** It replaces this brief's "Two points the plan does not settle" (TASK-15021) and the "the two points … pin the ruling" line (TASK-15021-T). `<ruling id>` in the pasted text means R-D36.
+  - **Q1:** a window scales by the fraction. This is a labelled default, ADR-043 provisional item 14. It needs no owner decision: the owner is told, not asked.
+  - **Q2:** a weekday with no window falls back to § 7 nr. 2, as already ruled in S148.
+  - **The Orchestrator's discretion on the adjudication's § 3:** an unknown non-null basis string makes the function **refuse (throw, naming the value)**. It never falls back silently to § 7 nr. 2. TASK-15021-T pins the refusal.
+  - **Carried, not yours:**
+    - ADR-043's provisional item 14 and D2 are amended by the Orchestrator at TASK-15021's merge;
+    - `DayAllocation.cs:88`'s remark and the manifest-freezing obligation go to TASK-15030's brief (W2b).
+
+**Told, not asked** (the owner is told this in the session; it is a labelled default inside F-4 = (b), the same way items 2, 4, 6 and 12 were set):
+> At an institution with office hours, a part-timer's day of paid absence is credited the weekday's office hours times their fraction: a half-timer's sick day on a 7.5 h day is 3.75 h. No source decides this; it is a labelled default (provisional item 14) until an expert confirms it. The alternative was to give part-timers the plain 7.4 h × fraction every weekday.
+
+**The TASK-15021 and TASK-15021-T briefs are assembled** (`dispatch/TASK-15021.md`, 49 KB; `dispatch/TASK-15021-T.md`, 39 KB). TASK-15021 is dispatched when TASK-15020 has merged, after CI-W1 is green (the ledger: "15020 merged").
