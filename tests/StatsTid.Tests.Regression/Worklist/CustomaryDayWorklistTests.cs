@@ -309,23 +309,30 @@ public sealed class CustomaryDayWorklistAheadTests : CustomaryDayWriteTestBase
     }
 
     /// <summary>
-    /// <b>R (CI), R-5a-80 (c).</b> November and December 2026 are exported; January 2027 is not. The same custom (Saturday 2 January 2027)
-    /// lists no <c>EXPORTED_MONTH</c> row: the day's own month, January, was never exported, and December is never selected by a
-    /// January day although its last week (Monday 28 December to Sunday 3 January) reaches into January.
-    /// <para><b>Red conditions (R).</b> Green before and after the data-bound clip (the old clip also ended on 1 January 2027), so
-    /// no examined-day bound can turn it red: a wider bound changes no answer (a day after the latest month's end selects nothing). It
-    /// pins exactness of the shared per-day selection, and goes red only if that selection is changed to reach back from a January day
-    /// into December (mutation <c>15011-T/L-30</c>: the day's lower bound is its week's first day's month).</para>
+    /// <b>F (CI), R-5a-80 (c); R-5a-92.</b> A January day selects January, never the December its week starts in. November, December 2026
+    /// and January 2027 are all exported. The custom for Saturday 2 January 2027 (valid from Wednesday 2 December 2026) lists exactly one
+    /// row, <c>EXPORTED_MONTH</c> (2027, 1): the day's own month. Its week (Monday 28 December to Sunday 3 January) starts in December,
+    /// which is exported, but a month is selected by the day's own month (and the later month that settled its week), never by the
+    /// week's first day. This fact was <c>CustomOnSaturday2January_WithNoJanuaryExport_ListsNothing</c> (November and December exported,
+    /// no January): there the latest exported month ended on 31 December, so the day was never examined and the per-day selection was
+    /// never reached, and no mutation of it could turn the fact red. It is re-seeded here, not kept beside, because its old premise
+    /// ("nothing is listed for a month that was never exported") is true by construction and pins nothing.
+    /// <para><b>Red conditions.</b> F against <c>3b73556f</c>: January is exported ahead, the old clip (1 January 2027) dropped the day, and
+    /// the list is empty, so <c>Assert.Single</c> fails. And N under mutation <c>15011-T/L-30</c> (the selection's lower bound is the month of
+    /// the day's week start): the selection for 2 January reaches back to 1 December, December is exported, and the list is
+    /// <c>[(2026, 12), (2027, 1)]</c>, so <c>Assert.Single</c> fails.</para>
     /// </summary>
     [Fact]
-    public async Task CustomOnSaturday2January_WithNoJanuaryExport_ListsNothing()
+    public async Task CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn()
     {
         var employee = await SeedPersonAsync("STY01", "HK");
         await SeedExportAsync(employee, 2026, 11);
         await SeedExportAsync(employee, 2026, 12);
+        await SeedExportAsync(employee, 2027, 1);
 
         await CreateAsync(LocalAdmin(), "STY01", SingleDateBody("2027-01-02", validFrom: "2026-12-02"));
 
-        Assert.Empty(await WorklistAsync(employee));
+        var row = Assert.Single(await WorklistAsync(employee));
+        Assert.Equal(("EXPORTED_MONTH", 2027, 1), (row.Kind, row.Year, row.Month));
     }
 }

@@ -1282,8 +1282,8 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
     /// <summary>
     /// <b>F (CI), S150 R-5a-80 (c, optional companion).</b> From Monday 2 November 2026, open-ended, over exports for November 2026
     /// and January 2027 (December 2026 not exported): exactly <c>[(2026, 11), (2027, 1)]</c>. Nothing for December (never exported),
-    /// nothing after January. A wrong lower bound (the week's, not the month's) or a bound that reached into a month that was not
-    /// exported would change the list.
+    /// nothing after January. (2 November 2026 is a Monday, its own week start, so this fact does not distinguish a month-based lower
+    /// bound from a week-based one; <c>..._From2December_...</c> does.)
     /// <para><b>Red conditions (F against <c>3b73556f</c>).</b> There the clip drops January: the list is <c>[(2026, 11)]</c>.
     /// Mutation <c>15011-T/L-28</c> restores that clip.</para>
     /// </summary>
