@@ -142,6 +142,51 @@ public class SupplementRuleTests
         Assert.Equal(2.0m, result.LineItems[0].Rate);
     }
 
+    /// <summary>
+    /// S150 TASK-15021-T, kind F. HK timed work on Friday 5 June 2026 (Grundlovsdag, not a holiday under
+    /// ADR-043 D9) earns no HOLIDAY line. Red conditions: the retired holiday list held 5 June, so the
+    /// rule emits a HOLIDAY_SUPPLEMENT line and the empty-list assertion fails.
+    /// </summary>
+    [Fact]
+    public void HK_Friday5June2026_Grundlovsdag_EarnsNoHolidaySupplement()
+    {
+        var profile = CreateProfile("HK");
+        var config = EngineConfigRequests.Config("HK", "OK24");
+        var day = new DateOnly(2026, 6, 5);
+        var entries = new List<TimeEntry>
+        {
+            CreateEntry(day, 7.4m, new TimeOnly(8, 0), new TimeOnly(15, 24))
+        };
+
+        var result = SupplementRule.Evaluate(profile, entries, day, day, config);
+
+        Assert.True(result.Success);
+        Assert.Empty(result.LineItems);
+    }
+
+    /// <summary>
+    /// S150 TASK-15021-T, kind F. Store Bededag Friday 5 May 2023 (Easter 9 April + 26) earns the HOLIDAY
+    /// line even under an OK24 config: the calendar is keyed by date, not OK version (ADR-043 D9). Red
+    /// conditions: the old list drops Store Bededag under OK24, so no line is emitted today.
+    /// </summary>
+    [Fact]
+    public void HK_StoreBededag2023_UnderOK24Config_EarnsHolidaySupplement()
+    {
+        var profile = CreateProfile("HK");
+        var config = EngineConfigRequests.Config("HK", "OK24");
+        var day = new DateOnly(2023, 5, 5);
+        var entries = new List<TimeEntry>
+        {
+            CreateEntry(day, 7.4m, new TimeOnly(8, 0), new TimeOnly(15, 24))
+        };
+
+        var result = SupplementRule.Evaluate(profile, entries, day, day, config);
+
+        Assert.True(result.Success);
+        Assert.Single(result.LineItems);
+        Assert.Equal(SupplementTypes.Holiday, result.LineItems[0].TimeType);
+    }
+
     [Fact]
     public void Holiday_TakesPrecedence_OverWeekend()
     {
