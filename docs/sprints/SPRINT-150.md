@@ -95,12 +95,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 15:50Z |
-| **Phase** | **Wave 1.** Merged: TASK-15010 (`38769815`), TASK-15013 (`3424d07e`), **TASK-15011 (`81b979eb`)**. **The W1 merge sweep** (remarks made false by wave 1; R-5a-90's unused parameter) is running on `s150-w1-sweep`. Then TASK-15012 (HR-facts writer) is dispatched with R-D26, and TASK-15014 (UX) follows TASK-15012. |
-| **Pending gates** | The sweep's two-lens review and GATE. CI-W1 runs when wave 1 is complete (TASK-15012, 15014 and their passes merged), with the CI-W1 read-off names recorded under the TASK-15013 stack. |
+| **As of** | 2026-12-02, about 16:15Z |
+| **Phase** | **Wave 1.** Merged: TASK-15010 (`38769815`), TASK-15013 (`3424d07e`), TASK-15011 (`81b979eb`), the W1 merge sweep (`db79422b`). **TASK-15012** (HR-facts writer) is running on `s150-15012` from `da7b2399`. Then TASK-15012-T, the REGEN, TASK-15014 (UX, stacked on 15012) and its pass. |
+| **Pending gates** | The 15012 stack's Step 5a (security consult, Fable, Codex) and GATE. CI-W1 when wave 1 is complete. |
 | **CI** | **CI-W0's rerun is GREEN** (run `46840251866` on `c1d0b096`): Unit 1973, DemoSeed 180, Regression 3090 / 3090, PIN-1 2 / 2. **CI-M0 A, B, C: PASS** (A after one extra red traced to `15003-T/L-4`). Evidence PRs #79-82 are open; close them before master is pushed. |
-| **Worktrees** | The main checkout and the sweep's. Every merged W1 worktree and trial merge is removed. |
-| **Next action** | Review the sweep (Fable and Codex), GATE and merge it. Then assemble and dispatch TASK-15012 (`node scratchpad/s150-w1-assemble.js 15012`, R-D26 included). Owner question, open and not blocking: refusing a future month's send or export. |
+| **Worktrees** | The main checkout and TASK-15012's. |
+| **Next action** | When TASK-15012 returns, record it and dispatch TASK-15012-T on its branch. At its merge: `SKEMA_SAVE` and `HR_FACTS_CHANGE` in `BackdateWorklistRowCreated`'s two lists; drop the recheck remark's parenthetical. Owner question, open and not blocking: refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -2624,3 +2624,16 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
   - build `--no-incremental` 0 / 146;
   - Unit 2051, DemoSeed 180, Regression `Category!=Docker` 186;
   - `check_docs.py`: all hard checks passed.
+
+**TASK-15012 dispatched** (`backend-infrastructure`, worktree) on `s150-15012`, from master `da7b2399`.
+- **What is on master:** all three merged W1 stacks and the sweep.
+- **The brief:** `dispatch/TASK-15012.md` in this session's scratchpad (84 KB), assembled with R-D6, R-D7, R-D8, R-D10, R-D12, R-D13, R-D18, R-D21 and **R-D26**.
+- **What R-D26 carries:**
+  - R-D13's premise is corrected (R-5a-80): no upper bound and no today clip;
+  - the canonical row order (R-5a-72);
+  - its lock order is checked against R-5a-85 and R-5a-94;
+  - every Backend read of `employee_hr_facts` filters ACTIVE (the sweep's found item 1);
+  - the HR-facts header is rewritten, including the exported-month consequence;
+  - two stale test docstrings go to TASK-15012-T.
+- **Its baseline:** Unit 2051, with the expected census red.
+- **Its merge checklist** includes a security consult on the void and replace routes (`.claude/reviews/S150-TASK-15012-security-consult.md`).
