@@ -3471,3 +3471,38 @@ The planner's leans: the window × the fraction, and the ordinary § 7 nr. 2 fig
 - the W1 sweep.
 
 TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e94ebd9a`, is still the gate for every W2a merge.
+
+### TASK-15090 — the planned retry keeps HR's entries (ux, W1 fallout, R-5a-114)
+
+**TASK-15090 returned:** `4182e2d7`, named `s150-15090` by the Orchestrator. It changes two files. Its trailer is `Claude Sonnet 5.5`, the agent's own attribution (R-5a-113). The report is saved as `.claude/plans/s150/reports/TASK-15090-report.md`.
+- **The design:**
+  - with today's read standing, the planned panel's retry re-reads only the planned row and compares its id and version with today's `current`. Values, date, edit flags, replace mode and the must-choose state are untouched;
+  - a full reload happens only when today's read has failed, or the planned read names another row or version. It is judged after the read;
+  - every retry clears the previous message.
+- **Gate:** vitest 1507 / 1507 (+7); `tsc`, lint, `typecheck:e2e` and build each exit 0. Mutations L-1 to L-13.
+
+**Step 5a cycle 1** (`6139ecd3..4182e2d7`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15090-5a-codex-c1.raw.md`):
+  - **WARNING 1:** a date change overlapping a planned retry that answers 403 leaves a stale no-access line after access returns.
+  - **WARNING 2:** a repeated failure of the planned read is not announced; its text sits outside the live region.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15090-5a-reviewer-c1.md`). The contract holds on the main path, and the id and version check is correct.
+  - **WARNING 1:** "Gem" pressed during a planned retry that falls to a full reload can lock the editor on "Gemmer...". The stale-generation return skips `setSaving(false)`. This is new: it is the first generation bump in the middle of a running action.
+  - **WARNING 2:** the retry clears every message, including a still-true must-choose line.
+  - **NOTEs:**
+    - with today's read down, only the planned retry announces the reset;
+    - one earlier pin may be lost (the date-failure branch of `hideReadFailed`);
+    - reusing `dateForbidden` is odd;
+    - the two found-not-fixed items are rightly left;
+    - the changed-row reload could say why.
+
+**The Orchestrator's ruling, R-5a-115 (cycle 2):**
+- "Gem" is blocked while any retry runs, and the stale return also clears `saving`.
+- A retry clears only the reset message. Every message is cleared only on the full-reload branch.
+- **One model for a 403:** the server's access check does not depend on the date (`EmployeeHrFactsEndpoints.cs:89`, checked), so any 403 puts the whole section into the no-access state. Only a successful full reload clears it.
+- The planned panel's failure is announced each time.
+- The status retry's full reload with today's read down also announces the reset.
+- The `hideReadFailed` date branch is pinned, or removed if unreachable.
+- The changed-row reload uses the existing "Oplysningerne er ændret i mellemtiden…" text.
+- **In plain words:** the main fix works. These close two new edge cases it opened, a stuck save button and a wiped hint, and make "no access" behave one way everywhere.
+
+**Cycle 2 sent** to the same agent.
