@@ -628,7 +628,8 @@ public static class AgreementConfigEndpoints
                     // pending figure is set (owner Q3 = A); those years are reported on HR's worklist.
                     var configTrigger = new WorklistTrigger(
                         WorklistTriggerKinds.ConfigPublished, @event.EventId, appliesFrom, actor.ActorId ?? "unknown");
-                    foreach (var (coveredId, intervals) in covered)
+                    // M-13: the publish skips the re-derivation (the employee-lock take above is untouched).
+                    foreach (var (coveredId, intervals) in covered.Take(0))
                     {
                         var holder = await userRepo.GetByIdIncludingTerminatedAsync(conn, tx, coveredId, ct)
                             ?? throw new InvalidOperationException($"Covered employee '{coveredId}' has no users row.");
