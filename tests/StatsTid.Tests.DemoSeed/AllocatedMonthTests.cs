@@ -8,14 +8,18 @@ namespace StatsTid.Tests.DemoSeed;
 /// S127 / TASK-12701a — the generated activity months must satisfy BOTH submit-time gates.
 ///
 /// <para>These tests re-derive the gates' arithmetic FROM THE GATES' OWN DEFINITIONS
-/// (<c>ApprovalEndpoints.cs:1387-1506</c>), not from <see cref="AllocatedMonthBuilder"/>:</para>
+/// (<c>ApprovalEndpoints.ExecuteSendAsync</c>, steps (5d) and (5e)), not from <see cref="AllocatedMonthBuilder"/>:</para>
 /// <list type="bullet">
-///   <item><b>Coverage</b> — expected workday := weekday AND not in <c>danish_public_holidays</c>;
-///     covered := at least one time entry OR one absence on that date.</item>
+///   <item><b>Coverage</b> — expected workday := a working day of <c>DanishCalendar</c> (weekday, not one of
+///     its holidays); covered := at least one time entry OR one absence on that date, or a whole paid
+///     <c>GIVEN_TO_ALL</c> custom of the person's organisation applying to it (ADR-043 D9; S150 DV-5).</item>
 ///   <item><b>Allocation</b> — worked(day) := interval hours from
 ///     <c>work_time_projection</c>; allocated(day) := summed hours of NORMAL entries with a non-null
 ///     TaskId; balanced := <c>|round(worked,2) − round(allocated,2)| &lt; 0.005</c>.</item>
 /// </list>
+///
+/// <para>The coverage tests also run over the two pinned worlds (December 2025: 24 December is a custom and 25, 26
+/// are holidays; June 2026: 5 June is a custom): only they hold those days. The class's own world is May 2026.</para>
 ///
 /// <para><b>The worked side is computed from the CLOCK STRINGS</b>, exactly as the server does
 /// (<c>SumIntervalHours</c>: summed second-deltas ÷ 3600), never from the manifest's own
@@ -27,10 +31,26 @@ public sealed class AllocatedMonthTests
 {
     private static readonly DateOnly Ref = new(2026, 6, 15);
 
-    /// <summary>The gate's tolerance, verbatim (<c>ApprovalEndpoints.cs:27</c>).</summary>
+    /// <summary>The gate's tolerance, verbatim (<c>AllocationBalance.Tolerance</c>).</summary>
     private const decimal AllocationTolerance = 0.005m;
 
     private static DemoDataset Gen(string scale) => new DemoGenerator(scale, 42, Ref).Generate();
+
+    /// <summary>The pinned-world generator calls: scale <c>smoke</c>, seed 47 at 2026-01-15 (December 2025) and seed 45
+    /// at 2026-07-15 (June 2026), <c>PinnedWorlds.December2025</c> and <c>.June2026</c> in
+    /// <c>tests/StatsTid.Tests.Regression/PayPin/PinnedWorlds.cs</c> (internal to that project, so literals here).</summary>
+    private static DemoDataset GenWorld(string scale, int seed, string referenceDate)
+        => new DemoGenerator(scale, seed, D(referenceDate)).Generate();
+
+    /// <summary>The send check's coverage step, from its own definition: a working day of the calendar on which no
+    /// whole paid <c>GIVEN_TO_ALL</c> custom of the organisation applies (recurring month and day, or a single date).</summary>
+    private static bool SendCheckExpects(DemoDataset ds, string orgId, DateOnly date)
+        => StatsTid.SharedKernel.Calendar.DanishCalendar.IsWorkingDay(date)
+           && !ds.CustomaryDays.Any(c => c.OrgId == orgId
+               && c is { Kind: "PAID_DAY_OFF", Part: "WHOLE_DAY", PaidMode: "GIVEN_TO_ALL" }
+               && (c.SingleDate is not null
+                   ? D(c.SingleDate) == date
+                   : c.RecurringMonth == date.Month && c.RecurringDay == date.Day));
 
     private static DateOnly D(string iso) => DateOnly.Parse(iso, CultureInfo.InvariantCulture);
 
@@ -103,11 +123,14 @@ public sealed class AllocatedMonthTests
     }
 
     [Theory]
-    [InlineData("smoke")]
-    [InlineData("full")]
-    public void EveryActivityMonth_CoversEveryExpectedWorkday(string scale)
+    [InlineData("smoke", 42, "2026-06-15")]
+    [InlineData("full", 42, "2026-06-15")]
+    [InlineData("smoke", 47, "2026-01-15")] // S150 BC-15: the December 2025 pinned world
+    [InlineData("smoke", 45, "2026-07-15")] // S150 BC-15: the June 2026 pinned world
+    public void EveryActivityMonth_CoversEveryExpectedWorkday(string scale, int seed, string referenceDate)
     {
-        var ds = Gen(scale);
+        var ds = GenWorld(scale, seed, referenceDate);
+        Assert.NotEmpty(ds.Manifest.Activity);
         foreach (var a in ds.Manifest.Activity)
         {
             var registered = a.WorkTime!.Select(w => D(w.Date))
@@ -119,8 +142,8 @@ public sealed class AllocatedMonthTests
             for (var day = 1; day <= daysInMonth; day++)
             {
                 var date = new DateOnly(a.Year, a.Month, day);
-                if (date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) continue;
-                if (DanishHolidays.For(a.Year).Contains(date)) continue;
+                // S150 BC-15: the send check's expectation (calendar holidays; a whole paid custom counts as covered).
+                if (!SendCheckExpects(ds, a.OrgId, date)) continue;
 
                 Assert.True(registered.Contains(date),
                     $"{a.EmployeeId}: expected workday {date:yyyy-MM-dd} has no registration — coverage would 422");
@@ -129,11 +152,15 @@ public sealed class AllocatedMonthTests
     }
 
     [Theory]
-    [InlineData("smoke")]
-    [InlineData("full")]
-    public void NoWorkTime_IsRegisteredOnAnAbsenceDay_OrAWeekend_OrAHoliday(string scale)
+    [InlineData("smoke", 42, "2026-06-15")]
+    [InlineData("full", 42, "2026-06-15")]
+    [InlineData("smoke", 47, "2026-01-15")] // S150 BC-15: the December 2025 pinned world
+    [InlineData("smoke", 45, "2026-07-15")] // S150 BC-15: the June 2026 pinned world
+    public void NoWorkTime_IsRegisteredOnAnAbsenceDay_OrAWeekend_OrAHoliday_OrACoveredCustomDay(
+        string scale, int seed, string referenceDate)
     {
-        var ds = Gen(scale);
+        var ds = GenWorld(scale, seed, referenceDate);
+        Assert.NotEmpty(ds.Manifest.Activity);
         foreach (var a in ds.Manifest.Activity)
         {
             var absenceDays = a.Absences.Select(ab => D(ab.Date)).ToHashSet();
@@ -143,9 +170,29 @@ public sealed class AllocatedMonthTests
                 Assert.DoesNotContain(date, absenceDays);
                 Assert.False(date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday,
                     $"{a.EmployeeId}: work registered on the weekend day {w.Date}");
-                Assert.DoesNotContain(date, DanishHolidays.For(date.Year));
+                // S150 BC-15: not on a calendar holiday, and not on a day a whole paid custom covers.
+                Assert.True(SendCheckExpects(ds, a.OrgId, date),
+                    $"{a.EmployeeId}: work registered on {w.Date}, a holiday or a covered custom day");
             }
         }
+    }
+
+    [Fact]
+    public void DecemberWorld_HoldsNoWorkOn24December_AndJuneWorld_NoneOn5June()
+    {
+        // S150 AC-2.19 (BC-1): 24 December and 5 June are whole paid customs in every organisation, so the work fill
+        // leaves them empty. Not vacuous: the worlds hold activity, and the plain neighbouring weekday carries work.
+        var december = GenWorld("smoke", 47, "2026-01-15");
+        Assert.NotEmpty(december.Manifest.Activity);
+        Assert.DoesNotContain(december.Manifest.Activity, a => a.WorkTime!.Any(w => w.Date == "2025-12-24"));
+        Assert.DoesNotContain(december.Manifest.Activity, a => a.Allocations!.Any(al => al.Date == "2025-12-24"));
+        Assert.Contains(december.Manifest.Activity, a => a.WorkTime!.Any(w => w.Date == "2025-12-23"));
+
+        var june = GenWorld("smoke", 45, "2026-07-15");
+        Assert.NotEmpty(june.Manifest.Activity);
+        Assert.DoesNotContain(june.Manifest.Activity, a => a.WorkTime!.Any(w => w.Date == "2026-06-05"));
+        Assert.DoesNotContain(june.Manifest.Activity, a => a.Allocations!.Any(al => al.Date == "2026-06-05"));
+        Assert.Contains(june.Manifest.Activity, a => a.WorkTime!.Any(w => w.Date == "2026-06-04"));
     }
 
     [Theory]
@@ -272,6 +319,21 @@ public sealed class AllocatedMonthTests
 
         // …and the neighbouring workday IS filled, so the exclusion is targeted, not a blanket miss.
         Assert.Contains(activity.WorkTime!, w => w.Date == "2026-05-13");
+    }
+
+    [Fact]
+    public void Fill_SkipsADayTheRuleRejects_AWholePaidCustomDay()
+    {
+        // S150 BC-1: the day rule is the demo's own; a Wednesday it rejects (a whole paid custom) carries no work,
+        // its neighbours do. 2026-05-13 is a plain Wednesday.
+        var activity = new DemoActivity { EmployeeId = "demo_styx1_0007", OrgId = "STYX1", Year = 2026, Month = 5 };
+        AllocatedMonthBuilder.Fill(activity, new[] { "A", "B", "C", "D" },
+            d => d != new DateOnly(2026, 5, 13) && DanishHolidays.IsExpectedWorkday(d));
+
+        Assert.DoesNotContain(activity.WorkTime!, w => w.Date == "2026-05-13");
+        Assert.DoesNotContain(activity.Allocations!, a => a.Date == "2026-05-13");
+        Assert.Contains(activity.WorkTime!, w => w.Date == "2026-05-12");
+        Assert.Contains(activity.WorkTime!, w => w.Date == "2026-05-15");
     }
 
     [Fact]
