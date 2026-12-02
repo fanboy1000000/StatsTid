@@ -114,7 +114,7 @@ public sealed class MembershipRecheckTests
     /// <para><b>Red conditions.</b> Observed red under M-7 ("compare nothing": <c>EnsurePayInputsUnchanged</c> returns before it
     /// compares), on both route cases, "No exception was thrown". No single-comparison break can redden it: the pieces, the
     /// configuration runs (a cut month has two runs, not one) and the timeline each catch the edit, so removing one or two of
-    /// them leaves it green (observed under the break that removed all three comparisons but the run one).</para>
+    /// them leaves it green (observed green under L-14, which removed the piece and timeline comparisons).</para>
     /// </summary>
     [Theory]
     [InlineData(PeriodCalculationService.PayInputsRoute.Export)]
@@ -154,7 +154,8 @@ public sealed class MembershipRecheckTests
                 Profile(Emp), D(2026, 3, 1), D(2026, 3, 31), used, PeriodCalculationService.PayInputsRoute.Export));
 
         AssertRefusedForMarch(ex);
-        Assert.Contains("piece 1 differs", ex.Message);
+        // The last piece (R-D20 puts the day-after value there), not a literal index: it does not depend on how many context pieces March has.
+        Assert.Contains($"piece {used.Pieces.Count - 1} differs", ex.Message);
     }
 
     /// <summary>
