@@ -2559,3 +2559,68 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
   - the canonical row order applies;
   - it checks its lock order against R-5a-85 and R-5a-94;
   - it makes the HR-facts header true.
+
+**The W1 merge sweep returned** (`backend-infrastructure`): `a8c5b5e7` on `s150-w1-sweep`, from `81b979eb`.
+- **Scope:** 14 files, +61 / −56, all on the brief's list.
+- **The report** is saved as `.claude/plans/s150/reports/SWEEP-W1-report.md`. It lists every old and new sentence.
+- **In plain words:** wave 1 changed what payroll reads, and several comments still described the system as it was before. They now say what is true. The one code change removes an input the customs writer stopped reading, so behaviour is unchanged.
+- **Done:**
+  - **A1-A7** (from the TASK-15013 stack):
+    - the HR-facts route header now states the current limit: no pay-inputs lock and no worklist row yet;
+    - the resolver;
+    - `init.sql`'s customs remark and HR-facts rationale;
+    - `BoundaryDetector` and `PeriodPlanner`;
+    - three payroll override-run remarks;
+    - two test docstrings.
+  - **B1-B5 and B7** (from the TASK-15011 stack):
+    - `CustomaryDayChanged` (void);
+    - `BackdateWorklistRowCreated`'s two lists (`CUSTOMARY_DAY_CHANGE`);
+    - the profile close's remark;
+    - the duplicate summary;
+    - a class introduction;
+    - R-5a-90: the unread `today` parameter, its four call sites and three dead reads removed. The void keeps its read, which feeds "not yet started".
+- **Declared deviations, accepted:**
+  - the three `TimeProvider` handler parameters left unused were removed too. They are DI-resolved, so no binding or contract changes;
+  - task ids and a no-longer-true "(R-21)" were dropped.
+- **Gate (agent's):** build 0 / 146, Unit 2051, DemoSeed 180, Regression `Category!=Docker` 186, GOLDEN-CHECK empty, `check_docs.py` passes.
+- **Found, not fixed:**
+  1. The Backend's HR-facts reads (`EmployeeHrFactsRepository.GetCoveringAsync`, `GetLiveAsync`, `LockReturningLiveAsync`) do not skip VOIDED rows, while payroll's reader does and `init.sql` says every reader does.
+  2. `SKEMA_SAVE` is missing from `BackdateWorklistRowCreated`'s two lists.
+  3. A stale test docstring.
+  4. QUAL-BF-013's trigger is half met.
+
+**The sweep's Step 5a:**
+- **5α, by the Orchestrator inline:** 14 files, all listed; the trailer is present.
+- **Codex: APPROVED**, 0 / 0 / 1 (`.claude/reviews/S150-W1-SWEEP-5a-codex-c1.raw.md`). Every claim and the parameter removal check out. Found item 1 is valid and must be fixed before void writes exist.
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 2 / 5 (`.claude/reviews/S150-W1-SWEEP-5a-reviewer-c1.md`). Every rewritten comment matches the code, and the code change is behaviour-free.
+  - **WARNING 1:** the same stale "nothing reads these facts yet" survives outside the sweep's list:
+    - `HrFactsSection.tsx:6-7`, with its on-screen note `profileSettingsCopy.ts:9-10`;
+    - `99-demo-seed.sql:7297-7298` and `:7327`;
+    - and, false since R-5a-80, `ProfileRecreateRouteTests.cs:1240-1241`.
+  - **WARNING 2:** found item 1, confirmed. Once a void exists, `LockReturningLiveAsync` could pick a voided open row, and the next PUT would fail on the live index.
+  - **NOTEs:**
+    - the HR-facts header's limit clause leaves implicit that a membership change dated into an exported month is never flagged;
+    - `SKEMA_SAVE`;
+    - the test docstring;
+    - QUAL-BF-013;
+    - the deviations, which are fine.
+
+**The Orchestrator's rulings:**
+- **No cycle 2.** Both WARNINGs concern places outside the sweep's scope, and each is carried:
+  - **TASK-15012** (R-D26, extended before dispatch):
+    - filter every Backend read of `employee_hr_facts` on ACTIVE, with a census and TASK-15012-T pins;
+    - rewrite the HR-facts header, including the exported-month consequence.
+  - **TASK-15012-T:** correct the two stale test docstrings, `HrBackdateWorklistRepositoryTests.cs:21` and `ProfileRecreateRouteTests.cs:1240-1241`.
+  - **TASK-15014** (UX, edits `HrFactsSection.tsx`):
+    - the source remark;
+    - the on-screen note "Gemmes nu, men bruges endnu ikke i nogen beregning og påvirker endnu ikke lønberegningen". Its second half is still true: no amount changes in W1. Its first half is arguable, because flex membership now cuts the payroll month and can refuse a recording.
+    - TASK-15014 words it accurately, and the wording is reviewed. It is UX copy within an existing decision, not an owner ruling.
+  - **TASK-15022:** the seed comments, as R-D14 already assigns.
+  - **The Orchestrator, at TASK-15012's merge:** `SKEMA_SAVE`, with `HR_FACTS_CHANGE`, in `BackdateWorklistRowCreated`'s two lists.
+- **QUAL-BF-013's register row** gets a dated note that the precedence half of its trigger is met (`CustomaryDayPrecedence.Select`). The operative half, TASK-15051's re-deriving writer, has not landed.
+
+**The sweep merged:** `db79422b` on master.
+- **The GATE was run by the Orchestrator on master itself after the merge,** inside the build lock (master differs from the sweep's base only by records):
+  - build `--no-incremental` 0 / 146;
+  - Unit 2051, DemoSeed 180, Regression `Category!=Docker` 186;
+  - `check_docs.py`: all hard checks passed.
