@@ -3372,3 +3372,28 @@ The planner's leans: the window × the fraction, and the ordinary § 7 nr. 2 fig
 - **The Linux hash** rides R-5a-110's decision rule.
 - **TASK-15020 merges after 5α and CI-W1 green** (R-D35).
 - **In plain words:** the fingerprint is done and approved. It waits only for wave 1's CI proof before it can merge.
+
+**TASK-15020 Step 5α:** the `constraint-validator` on `65016c97...s150-15020` (`.claude/reviews/S150-TASK-15020-5alpha-c1.md`). Items 1-3 and 5-7 PASS:
+- one file, inside the authorized list;
+- no protected path;
+- GOLDEN-CHECK lists only the new file;
+- one suppression (`CA5394`, `:75-77`, a single line);
+- reflection only reads `_rng`.
+
+**Item 4 FAILED** on the commit trailer: `16e9a68c` ends with `Co-Authored-By: Claude Sonnet 5.5`, not Opus 5.5.
+
+**The Orchestrator's ruling, R-5a-113: the Sonnet trailer is the truthful one, and the defect is the Orchestrator's.**
+- **The facts:**
+  - `test-qa` and `ux` run on Sonnet (`.claude/agents/test-qa.md`, `ux.md`: `model: sonnet`). `rule-engine` and `backend-infrastructure` run on Opus.
+  - The trailer `16e9a68c` carries is the agent's own harness attribution, which names the model that wrote it.
+  - The "Opus 5.5" trailers on the Sonnet agents' later commits were dictated by the Orchestrator's cycle messages, which copied the Orchestrator's own attribution line:
+    - TASK-15020: `3623b177`, `76d558f2`;
+    - TASK-15015: `3874a4b1`, `aee616ec`, `412363bb`, `70c6f46f`.
+  - No plan, AGENTS.md or WORKFLOW.md rule names the trailer's model. On master, no S150 commit carries a Sonnet trailer (`git log 853012af..master -- tests frontend`), so earlier Sonnet-agent commits in this sprint very likely carry the same misattribution.
+- **5α item 4 is ruled PASS on its evidence:** every commit carries a Claude attribution trailer, and `16e9a68c`'s names the model that wrote it. **TASK-15020's 5α cell is PASS (R-5a-113).**
+- **No history is rewritten.** The reviews name these exact shas (`reviewed-against-commit`), and master's history is shared.
+- **From now on:**
+  - every dispatch and cycle message tells the agent to end each commit with **its own harness attribution line**, the model it is running on, and never dictates a model;
+  - the 5α checklist checks that the trailer matches the agent definition's model;
+  - the model-routing register's S150 row is built from the agent definitions, not from trailers.
+- **In plain words:** each commit records which AI model wrote it. The Orchestrator told the cheaper-model agents to sign as the stronger model, so several commit credit lines this sprint name the wrong model. Nothing in the code is affected. The credit lines are corrected going forward and noted here, so the record is honest.
