@@ -4174,3 +4174,24 @@ No `ci/*` branch remains, locally or on the remote.
 - **The worktree is removed.**
 
 **Wave 2a:** TASK-15020, the TASK-15021 stack and the TASK-15023 stack are merged. The TASK-15022 stack (TASK-15022-T running) merges last, then **CI-W2a**.
+
+**TASK-15022-T returned:** `0c48eec1` on TASK-15022's branch (Sonnet 5.5 trailer). The report is saved as `.claude/plans/s150/reports/TASK-15022-T-report.md`.
+- **AC-2.19:**
+  - `MovedAbsenceLogTests.Worlds47And45_EqualTraceNB`: the six moves, exactly, with the manifest carrying the after dates;
+  - `MovePassTests`: never onto an original pick (M-18), an earlier move blocks a later one, the wrap, fail by name, a closure day stays a working day, the day rule's exact organisation;
+  - the 24 December / 5 June no-work fact.
+- **`DanishHolidaysTests` re-pointed** at "the generator's expected workdays equal the send check's", with a 2023 Store Bededag row; `AllocatedMonthTests` extended to the pinned worlds.
+- **The legacy golden** was re-captured through the generator. Its diff is exactly the three note blocks.
+- **Mutations:**
+  - M-17 (the redraw inside the picking loop): both fingerprints red;
+  - M-18: red;
+  - `15022-T/L-1` to `L-4`: each red.
+- **Gate:**
+  - build 0 / 146;
+  - Unit 2114;
+  - **DemoSeed 202** (182 + 20), including both fingerprints, unedited;
+  - Regression 186;
+  - GOLDEN-CHECK: the seed and the legacy golden only;
+  - the source diff is empty.
+
+**Step 5a cycle 1 of the TASK-15022 stack** (`44b587e4..0c48eec1`): Codex and Fable dispatched. The merge checklist marks no Codex lens for this stack (`PLAN-s150.md:466`); both run, as for every task this sprint.
