@@ -191,3 +191,18 @@ Test #1 will assert these invariants programmatically:
 4. **Catalog ↔ target_org rule**: every `TENANT_TARGETED` row has a non-`NULL` `target_org_resolution`; every `GLOBAL_*` row has `target_org_resolution = NULL`.
 
 Sub-Sprint 3 ships the parser + the four assertions. Sub-Sprint 1 ships the locked structure.
+
+## S150 W1 note (2026-12-02)
+
+No new event type and no projection-shape change; two events gain senders or meanings.
+- **`EmployeeHrFactsChanged`** is now emitted by three routes: the PUT, the void (`POST …/hr-facts/{factsId}/void`) and the replace (`POST …/hr-facts/{factsId}/replace`). Its `action` is CREATED, UPDATED, SUPERSEDED, VOIDED or REPLACED.
+  - **What `factsId` and `precedingFactsId` name, per action** (R-5a-65, amended by R-5a-95):
+    - SUPERSEDED: the new row, and the row it ended;
+    - REPLACED: the substitute, and the voided row; the predecessor now ends on the substitute's start;
+    - VOIDED: the voided row, and the predecessor the void reopened, or null when none was reopened.
+  - **The VOIDED audit row** (`employee_hr_facts_audit`, not the projection) also carries `reopenedFactsId` in `new_data` when a predecessor was reopened.
+  - The mapper copies `precedingFactsId` verbatim and needs no change.
+- **`BackdateWorklistRowCreated`** gains two trigger kinds, emitted on `employee-{id}`:
+  - `CUSTOMARY_DAY_CHANGE` (TASK-15011): event = the write's own `CustomaryDayChanged`; effective-from = the write's first reached day;
+  - `HR_FACTS_CHANGE` (TASK-15012): event = the write's own `EmployeeHrFactsChanged`; effective-from = the day before the earliest day whose resolved flex-scheme membership changed.
+  - Both are non-blocking. The projection's scope, organisation resolution, subject and payload keys are unchanged.

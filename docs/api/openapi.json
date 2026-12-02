@@ -1791,6 +1791,44 @@
         }
       }
     },
+    "/api/config/{orgId}/customary-days/{customId}/void": {
+      "post": {
+        "tags": [
+          "StatsTid.Backend.Api"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.CustomaryDayResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/skema/{employeeId}/month": {
       "get": {
         "tags": [
@@ -3339,6 +3377,85 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatsTid.Backend.Api.Endpoints.EmployeeHrFactsEndpoints.SaveHrFactsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.EmployeeHrFactsUpdatedResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/employees/{employeeId}/hr-facts/{factsId}/void": {
+      "post": {
+        "tags": [
+          "StatsTid.Backend.Api"
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "factsId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/employees/{employeeId}/hr-facts/{factsId}/replace": {
+      "post": {
+        "tags": [
+          "StatsTid.Backend.Api"
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "factsId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -6987,6 +7104,7 @@
           "recurringDay",
           "recurringMonth",
           "singleDate",
+          "status",
           "updatedAt",
           "validFrom",
           "validTo",
@@ -7061,6 +7179,13 @@
             "type": "string",
             "format": "date",
             "nullable": true
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "VOIDED"
+            ],
+            "type": "string"
           },
           "version": {
             "type": "integer",
@@ -7297,6 +7422,7 @@
           "effectiveFrom",
           "employeeId",
           "liveEffectiveFrom",
+          "liveFactsId",
           "liveVersion",
           "onFlexScheme",
           "overtimeRegime"
@@ -7348,6 +7474,11 @@
           "liveEffectiveFrom": {
             "type": "string",
             "format": "date",
+            "nullable": true
+          },
+          "liveFactsId": {
+            "type": "string",
+            "format": "uuid",
             "nullable": true
           }
         },

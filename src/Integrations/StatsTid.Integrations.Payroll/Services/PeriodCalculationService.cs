@@ -2132,8 +2132,7 @@ public sealed class PeriodCalculationService
     /// between the two would otherwise be recorded as if it had not happened, and nobody would be told. Every such writer
     /// takes the pay-inputs lock exclusive before it changes anything, and the recording holds it shared while this runs,
     /// so what this derives cannot change until the recording commits or rolls back. A change that committed first is
-    /// found here; a recording that commits first is found by the change, which lists the month on HR's worklist. (The
-    /// customary-day and HR-facts writers join that lock and that worklist in TASK-15011 and TASK-15012.)
+    /// found here; a recording that commits first is found by the change, which lists the month on HR's worklist.
     /// </para>
     ///
     /// <para>

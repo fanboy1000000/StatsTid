@@ -18,7 +18,7 @@ namespace StatsTid.Tests.Regression.Worklist;
 /// <para>Pinned:</para>
 /// <list type="bullet">
 ///   <item>exported-month selection = every <c>payroll_export_records</c> row whose month intersects
-///     <c>[from, toExclusive)</c>; the open-ended case clips at the CURRENT month; approved-but-not-
+///     <c>[from, toExclusive)</c>; the open-ended case has no upper bound and no clock (R-5a-80), the employee's export records bound it; approved-but-not-
 ///     exported months (no export row) yield NOTHING;</item>
 ///   <item>settled-year selection, S138 / TASK-13810 (owner ruling 2026-09-03) = the ACTIVE
 ///     settlement (highest sequence, state ≠ REVERSED — a REVERSED-only tuple is NOT selected)

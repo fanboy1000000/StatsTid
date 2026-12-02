@@ -44,8 +44,9 @@ namespace StatsTid.Infrastructure;
 /// <c>AgreementConfigPublished</c>, <c>PositionOverrideCreated</c>, <c>PositionOverrideUpdated</c>,
 /// <c>PositionOverrideDeactivated</c>, <c>PositionOverrideActivated</c> or
 /// <c>LocalAgreementProfileChanged</c>; for <see cref="WorklistTriggerKinds.SkemaSave"/> the save's
-/// <c>EntitlementBalanceRevalued</c> for that year, which carries the withheld use and the pending figure; and
-/// for <see cref="WorklistTriggerKinds.CustomaryDayChange"/> the customs write's own <c>CustomaryDayChanged</c>.</param>
+/// <c>EntitlementBalanceRevalued</c> for that year, which carries the withheld use and the pending figure;
+/// for <see cref="WorklistTriggerKinds.CustomaryDayChange"/> the customs write's own <c>CustomaryDayChanged</c>; and
+/// for <see cref="WorklistTriggerKinds.HrFactsChange"/> the HR-facts write's own <c>EmployeeHrFactsChanged</c>.</param>
 /// <param name="EffectiveFrom">
 /// The EARLIEST DAY whose change can alter the flagged period — the date HR should start looking
 /// from. Its meaning is the same for every kind; only where the date comes from differs (S145,
@@ -87,6 +88,11 @@ namespace StatsTid.Infrastructure;
 ///     write reaches, the custom's first day in <see cref="CustomaryDayReach"/>. One value per write, on every
 ///     row it lands, as for a configuration write (ruling A7): a row for a later year's day carries the
 ///     write's first day, not that year's.</item>
+///   <item><b><see cref="WorklistTriggerKinds.HrFactsChange"/></b> (S150 P-9, R2): one day before the earliest day
+///     whose resolved flex-scheme membership the write changed (<see cref="BackdateWorklistDerivation.HrFactsReachStart"/>),
+///     the first day of the write's reach. One value per write, on every row it lands. It is the day before because
+///     leaving the scheme settles the flex balance on the last day on it, which a change from the 1st puts in the
+///     previous month (O-2).</item>
 /// </list>
 /// </param>
 /// <param name="ActorId">Who made the correction or the reopen (becomes <c>created_by</c> on a new row; recorded per trigger).</param>
@@ -142,8 +148,8 @@ public sealed record CoveredEmployee(
 /// (refinement rev 4, TASK-13803), the reopen of the month before an exported month (S145,
 /// refinement A6, R5(c)), a transfer to another organisation (S148 C-13, P-24), a change of an
 /// employment date (S148 P-27), a dated configuration write (S148 T19), a Skema save into a settled
-/// year (S150) and a customary-day write (S150 P-9). A profile close lands its rows as a
-/// <see cref="ProfileChange"/> (S148 B-4).
+/// year (S150), a customary-day write (S150 P-9) and an HR-facts write that changes a person's flex-scheme
+/// membership (S150 P-9). A profile close lands its rows as a <see cref="ProfileChange"/> (S148 B-4).
 /// </summary>
 public static class WorklistTriggerKinds
 {
@@ -223,6 +229,21 @@ public static class WorklistTriggerKinds
     /// </summary>
     public const string CustomaryDayChange = "CUSTOMARY_DAY_CHANGE";
 
+    /// <summary>
+    /// S150 P-9 (R2, R5) — an HR-facts write (create, in-place update, supersede, void or replace) changed a person's
+    /// resolved flex-scheme membership on some day, and a month already sent to payroll holds the day before the
+    /// earliest such day, or a later day. Payroll freezes each month's membership into its proof and cuts the month
+    /// where it changes, and leaving the scheme is to settle the flex balance as leaving the job does (owner Q1 = A),
+    /// on the last day on it, so the months already sent may be stale. Raised for that person's exported months only,
+    /// every one from the month holding the day before the earliest changed day on, open-ended
+    /// (<see cref="HrBackdateWorklistRepository.WriteForHrFactsChangeAsync"/>),
+    /// pointing at the write's own <c>EmployeeHrFactsChanged</c>; no settled year, because membership is not quota
+    /// allocation. A write that changes no day's resolved membership (a regime-only edit, or null to an explicit
+    /// "on") lists nothing. Flag only. NON-BLOCKING: membership changes no wage-type key, so
+    /// <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/> derives no block.
+    /// </summary>
+    public const string HrFactsChange = "HR_FACTS_CHANGE";
+
     public static bool IsKnown(string? kind) =>
         string.Equals(kind, ProfileChange, StringComparison.Ordinal)
         || string.Equals(kind, AgreementCodeChange, StringComparison.Ordinal)
@@ -232,7 +253,8 @@ public static class WorklistTriggerKinds
         || string.Equals(kind, EmploymentWindowChange, StringComparison.Ordinal)
         || string.Equals(kind, ConfigPublished, StringComparison.Ordinal)
         || string.Equals(kind, SkemaSave, StringComparison.Ordinal)
-        || string.Equals(kind, CustomaryDayChange, StringComparison.Ordinal);
+        || string.Equals(kind, CustomaryDayChange, StringComparison.Ordinal)
+        || string.Equals(kind, HrFactsChange, StringComparison.Ordinal);
 }
 
 /// <summary>The two row kinds of <c>hr_backdate_worklist</c> (the <c>kind</c> CHECK).</summary>
@@ -517,6 +539,8 @@ public static class BackdateWorklistDerivation
             WorklistTriggerKinds.ConfigPublished => null,
             // S150 P-9: a customary day changes no wage-type key, so it never blocks the re-plan.
             WorklistTriggerKinds.CustomaryDayChange => null,
+            // S150 P-9: flex-scheme membership changes no wage-type key, so it never blocks the re-plan.
+            WorklistTriggerKinds.HrFactsChange => null,
             _ => null,
         };
 
@@ -997,6 +1021,63 @@ public static class BackdateWorklistDerivation
             if (period.Boundary > last) last = period.Boundary;
         }
         return (first, last.AddDays(1));
+    }
+
+    /// <summary>
+    /// S150 P-9 (R2, R5) — the first day of an HR-facts write's REACH: one day before the earliest day whose RESOLVED
+    /// flex-scheme membership differs between the person's ACTIVE timeline before the write (<paramref name="before"/>)
+    /// and after it (<paramref name="after"/>), or null when no day differs, so the write lists nothing.
+    ///
+    /// <para>
+    /// <b>Plain language.</b> Only a change of what a day resolves to matters: a regime-only edit, or "not recorded"
+    /// turned into an explicit "on", changes no day. The reach starts one day earlier than the first changed day
+    /// because leaving the scheme settles the flex balance on the last day on it: a change from 1 June exits on
+    /// 31 May, in May's record (O-2), and undoing it later changes May's record back. Off from Monday 1 June 2026
+    /// over an "on" history gives Sunday 31 May 2026; a void of that change gives the same.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>Resolved</b> as payroll reads it: the covering row whose start is latest, its answer with null read as on;
+    /// a day no row covers is on (<c>IsOnFlexScheme</c>, R5). A resolved timeline changes only on a row's first day or
+    /// on the day its end excludes, so the earliest differing day is one of those days and they are tested in date
+    /// order. A VOIDED row is skipped, as every reader skips it.
+    /// </para>
+    /// </summary>
+    public static DateOnly? HrFactsReachStart(IReadOnlyList<EmployeeHrFactsRow> before, IReadOnlyList<EmployeeHrFactsRow> after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+
+        var boundaries = new SortedSet<DateOnly>();
+        foreach (var row in before.Concat(after))
+        {
+            boundaries.Add(row.EffectiveFrom);
+            if (row.EffectiveTo is { } end)
+                boundaries.Add(end);
+        }
+
+        foreach (var day in boundaries)
+        {
+            if (ResolvedOnFlexScheme(before, day) != ResolvedOnFlexScheme(after, day))
+                return day == DateOnly.MinValue ? day : day.AddDays(-1); // one day before: the exit day (O-2)
+        }
+        return null;
+    }
+
+    /// <summary>The membership <paramref name="rows"/> resolve to on <paramref name="day"/>: the ACTIVE covering row
+    /// with the latest start, null read as on; no covering row is on.</summary>
+    private static bool ResolvedOnFlexScheme(IReadOnlyList<EmployeeHrFactsRow> rows, DateOnly day)
+    {
+        EmployeeHrFactsRow? covering = null;
+        foreach (var row in rows)
+        {
+            if (string.Equals(row.Status, "ACTIVE", StringComparison.Ordinal)
+                && row.EffectiveFrom <= day
+                && (row.EffectiveTo is null || row.EffectiveTo.Value > day)
+                && (covering is null || row.EffectiveFrom > covering.EffectiveFrom))
+                covering = row;
+        }
+        return covering?.OnFlexScheme ?? true;
     }
 }
 
@@ -2239,6 +2320,58 @@ public sealed class HrBackdateWorklistRepository
 
     /// <summary>The earlier of an end that may be open (null) and a finite one.</summary>
     private static DateOnly Earlier(DateOnly? a, DateOnly b) => a is { } end && end < b ? end : b;
+
+    // ── The HR-facts hand-off (S150 P-9, R2) ────────────────────────────────────────────────
+
+    /// <summary>
+    /// S150 P-9 (R2) — the hand-off of an HR-facts write (create, in-place update, supersede, void, replace). Called
+    /// once per write, last in the write's transaction, after the route has taken the pay-inputs lock
+    /// (<see cref="PayInputsLock"/>) at its head and the person's facts rows after it.
+    ///
+    /// <para>
+    /// <b>Plain language.</b> Whether a person is on the flex scheme is a dated pay input, and nothing recalculates by
+    /// itself (ADR-013). So every month of the person's already sent to payroll, from one day before the earliest day
+    /// the write changed the person's resolved membership on, is listed on HR's worklist under
+    /// <see cref="WorklistTriggerKinds.HrFactsChange"/>, pointing at the write's own <c>EmployeeHrFactsChanged</c>.
+    /// The reach's first day is <see cref="BackdateWorklistDerivation.HrFactsReachStart"/>, comparing
+    /// <paramref name="before"/> (the ACTIVE rows the write locked) with <paramref name="after"/> (the ACTIVE rows read
+    /// again after the write, on the same transaction); it is also the trigger's
+    /// <see cref="WorklistTrigger.EffectiveFrom"/>. No changed day, nothing listed.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>Which months.</b> Open-ended, by <see cref="WriteForExportedMonthsAsync"/>'s rule: every exported month from
+    /// the reach's month on, with no upper bound and no clock, because every later flex-ledger month chains the changed
+    /// one and a month can be exported before it begins (R-5a-80). Exported months only: membership is not quota
+    /// allocation, so no settled year is listed (R-D12). One trigger per month per write (ruling A8): the person has
+    /// one export record per month. The rows are upserted in (year, month) order, the selection's <c>ORDER BY</c>,
+    /// the canonical order's EXPORTED_MONTH arm (<see cref="WorklistRowOrder"/>, R-5a-72).
+    /// </para>
+    ///
+    /// <para>
+    /// <b>One connection.</b> Every read and write runs on the caller's <paramref name="conn"/>/<paramref name="tx"/>
+    /// (PAT-015: the caller's transaction is READ COMMITTED). It opens no other connection and takes no lock of its own.
+    /// </para>
+    /// </summary>
+    /// <param name="eventId">The write's own <c>EmployeeHrFactsChanged</c> (the trigger's causal link).</param>
+    /// <param name="actorId">Who made the write.</param>
+    /// <returns>The affected row ids (new or appended), in month order.</returns>
+    public async Task<IReadOnlyList<Guid>> WriteForHrFactsChangeAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        string employeeId,
+        IReadOnlyList<EmployeeHrFactsRow> before,
+        IReadOnlyList<EmployeeHrFactsRow> after,
+        Guid eventId,
+        string actorId,
+        CancellationToken ct)
+    {
+        if (BackdateWorklistDerivation.HrFactsReachStart(before, after) is not { } from)
+            return Array.Empty<Guid>();
+
+        var trigger = new WorklistTrigger(WorklistTriggerKinds.HrFactsChange, eventId, from, actorId);
+        return await WriteForExportedMonthsAsync(conn, tx, employeeId, trigger, from, toExclusive: null, ct);
+    }
 
     // ── Reads (self-managed connection) ─────────────────────────────────────────────────────
 

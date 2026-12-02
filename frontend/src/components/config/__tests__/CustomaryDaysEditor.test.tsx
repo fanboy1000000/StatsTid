@@ -5,9 +5,10 @@
 // and opening that tab) fails. RED is also taken with the tab entry removed from the page's tabs
 // array; the per-fact conditions below name the assertion that then fails.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react'
+import { screen, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfigManagement } from '../../../pages/config/ConfigManagement'
+import { renderWithCalendar } from '../../../test/renderWithCalendar'
 import { dateAllowed } from '../CustomaryDaysEditor'
 
 // jsdom lacks what Radix Select and Tabs touch.
@@ -24,6 +25,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => { delete mockStorage[k] },
 })
 
+const TODAY = '2026-06-01'
 type Row = Record<string, unknown>
 const june5: Row = {
   customId: '11111111-1111-1111-1111-111111111111', orgId: 'STY01', agreementCode: null,
@@ -99,7 +101,7 @@ async function choose(u: ReturnType<typeof user>, name: string, option: string) 
 }
 
 async function openTab(u: ReturnType<typeof user>, withOrg = true) {
-  render(<ConfigManagement />)
+  renderWithCalendar(TODAY, <ConfigManagement />)
   await u.click(await screen.findByRole('tab', { name: 'Kutymefridage' }))
   if (withOrg) await choose(u, 'Organisation', 'Styrelsen (STY01)')
 }
@@ -774,5 +776,176 @@ describe('Kutymefridage editor: edits made while a save is pending', { timeout: 
     const announced = screen.getAllByRole('status').find(el => el.textContent === OVERLAP)
     expect(announced).toBeDefined()
     expect(screen.getByRole('button', { name: 'Tilføj' }).getAttribute('aria-describedby')).toBe(announced?.id)
+  })
+})
+
+// TASK-15014 (S150). Kind F for every fact unless marked R. Red conditions: before the change the editor
+// offers "Efter anmodning", has no void and shows every row as in force.
+describe('Kutymefridage editor: void, voided rows and no on-request option (AC-1.3, AC-1.5)', { timeout: 30000 }, () => {
+  const future: Row = {
+    ...june5, customId: '55555555-5555-5555-5555-555555555555', recurringMonth: 12, recurringDay: 24,
+    kind: 'CLOSURE_DAY', part: 'WHOLE_DAY', partFromTime: null, paidMode: null, validFrom: '2026-09-01',
+  }
+  const futureRow = () => screen.getByText('Hvert år den 24. december').closest('tr') as HTMLElement
+  const OVERLAP = 'Institutionen har allerede denne dag registreret for samme overenskomst i den valgte periode.'
+  const voidedFuture = () => ({ ...future, status: 'VOIDED' })
+
+  // Red: the Tildeling group also offers "Efter anmodning".
+  it('offers only "Gives til alle" as the allocation', async () => {
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Der er ikke registreret kutymefridage eller lukkedage for institutionen.')
+    await u.click(screen.getByLabelText('Betalt fridag'))
+    const group = screen.getByRole('group', { name: 'Tildeling' })
+    expect(within(group).getAllByRole('radio').map(r => r.getAttribute('value'))).toEqual(['GIVEN_TO_ALL'])
+    expect(screen.queryByLabelText('Efter anmodning')).not.toBeInTheDocument()
+  })
+
+  // Red: no void button exists. Boundary: a row whose valid_from equals today has started and is not offered it
+  // (mutation 15014/L-6: valid_from > today -> >=).
+  it('offers "Gør ugyldig" only for a row whose valid_from is after today', async () => {
+    const startsToday: Row = { ...future, customId: '66666666-6666-6666-6666-666666666666', recurringDay: 25, validFrom: TODAY }
+    rows = [june5, startsToday, future]
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Hvert år den 24. december')
+    expect(within(rowOf('Hvert år den 5. juni')).queryByRole('button', { name: 'Gør ugyldig' })).not.toBeInTheDocument()
+    expect(within(rowOf('Hvert år den 25. december')).queryByRole('button', { name: 'Gør ugyldig' })).not.toBeInTheDocument()
+    expect(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' })).toBeInTheDocument()
+  })
+
+  // Red: the void is a one-click action named "Annullér" (the product's word for "close without doing anything").
+  it('asks first: the first click posts nothing, "Annuller" closes the question, the confirmation posts the void without a body', async () => {
+    rows = [june5, future]
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Hvert år den 24. december')
+    expect(screen.queryByRole('button', { name: /Annullér/ })).not.toBeInTheDocument()
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    expect(posts()).toHaveLength(0)
+    expect(within(futureRow()).getByText('Gør dagen ugyldig? Det kan ikke fortrydes. Rækken bliver stående som historik.')).toBeInTheDocument()
+    await u.click(within(futureRow()).getByRole('button', { name: 'Annuller' }))
+    expect(posts()).toHaveLength(0)
+    expect(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' })).toBeInTheDocument()
+
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    postReply = { status: 200, body: voidedFuture() }
+    rows = [june5, voidedFuture()]
+    await u.click(within(futureRow()).getByRole('button', { name: 'Ja, gør ugyldig' }))
+    await waitFor(() => expect(posts()).toHaveLength(1))
+    expect(posts()[0].url).toBe('/api/config/STY01/customary-days/55555555-5555-5555-5555-555555555555/void')
+    expect(posts()[0].body).toBeUndefined()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Dagen er gjort ugyldig.'))
+  })
+
+  // Red: focus stays on the button that has just been replaced by the question (lost to <body>).
+  it('moves focus to Annuller when the void question opens and back to "Gør ugyldig" when it closes', async () => {
+    rows = [future]
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Hvert år den 24. december')
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByRole('button', { name: 'Annuller' })))
+    // The question's "Annuller" is described like the confirm button: by the question and the day.
+    expect(within(futureRow()).getByRole('button', { name: 'Annuller' })).toHaveAccessibleDescription(
+      /Gør dagen ugyldig\? Det kan ikke fortrydes.*Hvert år den 24. december/,
+    )
+    await u.click(within(futureRow()).getByRole('button', { name: 'Annuller' }))
+    await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' })))
+  })
+
+  // Red: same for "Afslut" (parity), and opening it closes the void question on the row.
+  it('moves focus to the date input when Afslut opens and back to Afslut when it closes; opening it closes the void question', async () => {
+    rows = [future]
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Hvert år den 24. december')
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    expect(within(futureRow()).getByText(/Gør dagen ugyldig\?/)).toBeInTheDocument()
+    await u.click(within(futureRow()).getByRole('button', { name: 'Afslut' }))
+    expect(within(futureRow()).queryByText(/Gør dagen ugyldig\?/)).not.toBeInTheDocument()
+    await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByLabelText('Ophører fra')))
+    await u.click(within(futureRow()).getByRole('button', { name: 'Annuller' }))
+    await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByRole('button', { name: 'Afslut' })))
+    // The void question did not come back with the closed Afslut form.
+    expect(within(futureRow()).queryByText(/Gør dagen ugyldig\?/)).not.toBeInTheDocument()
+  })
+
+  // Red: focus is lost to <body> when the button disappears.
+  it('moves focus to the row\'s day cell after the void', async () => {
+    rows = [future]
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Hvert år den 24. december')
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    postReply = { status: 200, body: voidedFuture() }
+    rows = [voidedFuture()]
+    await u.click(within(futureRow()).getByRole('button', { name: 'Ja, gør ugyldig' }))
+    await waitFor(() => expect(document.activeElement?.id).toBe('cd-day-55555555-5555-5555-5555-555555555555'))
+  })
+
+  // Red: a voided row shows no mark and keeps its buttons; "Ophører fra" would read as open-ended.
+  it('shows a voided row as history with no action, and it no longer blocks the same day', async () => {
+    rows = [voidedFuture()]
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Hvert år den 24. december')
+    const row = futureRow()
+    expect(within(row).getByText('Gjort ugyldig')).toBeInTheDocument()
+    expect(within(row).queryAllByRole('button')).toHaveLength(0)
+    // The "Ophører fra" cell (7th) holds the mark, not "—" (an open end).
+    expect(within(row).getAllByRole('cell')[6]).toHaveTextContent('Gjort ugyldig')
+    await u.click(screen.getByLabelText('Hvert år på samme dato'))
+    await choose(u, 'Måned', 'december')
+    await choose(u, 'Dag', '24')
+    await u.type(screen.getByLabelText('Gælder fra'), '2026-09-01')
+    expect(screen.queryByText(OVERLAP)).not.toBeInTheDocument()
+  })
+
+  // Red: the 409 is shown as the withdraw/overlap sentence, not as a started day pointing to Afslut.
+  it('names "Afslut" when the server says the day has already started, and shows a voided race', async () => {
+    rows = [future]
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Hvert år den 24. december')
+    postReply = { status: 409, body: { error: 'Customary day has already started' } }
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    await u.click(within(futureRow()).getByRole('button', { name: 'Ja, gør ugyldig' }))
+    expect(await screen.findByText('Dagen er allerede trådt i kraft og kan ikke gøres ugyldig. Brug "Afslut" i stedet.')).toBeInTheDocument()
+    postReply = { status: 409, body: { error: 'Customary day is voided' } }
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    await u.click(within(futureRow()).getByRole('button', { name: 'Ja, gør ugyldig' }))
+    expect(await screen.findByText('Dagen er allerede gjort ugyldig.')).toBeInTheDocument()
+  })
+
+  // Red: a withdraw answered 409 "voided" leaves the dialog open and the list unrefreshed.
+  it('refreshes the list when withdraw or reinstate is answered "Customary day is voided"', async () => {
+    rows = [june5]
+    const u = user()
+    await openTab(u)
+    const open = (await screen.findByText('Hvert år den 5. juni')).closest('tr') as HTMLElement
+    await u.click(within(open).getByRole('button', { name: 'Afslut' }))
+    await u.type(within(open).getByLabelText('Ophører fra'), '2026-11-02')
+    rows = [{ ...june5, status: 'VOIDED' }]
+    postReply = { status: 409, body: { error: 'Customary day is voided' } }
+    await u.click(within(open).getByRole('button', { name: 'Afslut' }))
+    await waitFor(() => expect(within(rowOf('Hvert år den 5. juni')).getByText('Gjort ugyldig')).toBeInTheDocument())
+    expect(within(rowOf('Hvert år den 5. juni')).queryAllByRole('button')).toHaveLength(0)
+    expect(screen.getByRole('status')).toHaveTextContent('Dagen er allerede gjort ugyldig.')
+  })
+
+  // Red: NOT_SUPPORTED has no Danish text, so the dialog shows the generic sentence.
+  it('shows the reinstate NOT_SUPPORTED refusal as a message on the dialog', async () => {
+    rows = [may15]
+    const u = user()
+    await openTab(u)
+    const closed = rowOf('15. maj 2026')
+    await u.click(within(closed).getByRole('button', { name: 'Genindfør' }))
+    await u.type(within(closed).getByLabelText('Genindføres fra'), '2026-11-10')
+    postReply = { status: 400, body: { fields: [{ field: 'PaidMode', code: 'NOT_SUPPORTED', nearestValid: null }] } }
+    await u.click(within(closed).getByRole('button', { name: 'Genindfør' }))
+    expect(
+      await within(closed).findByText('Dagen har tildelingen "efter anmodning", som ikke understøttes endnu, og kan derfor ikke genindføres. Medarbejderne kan i stedet registrere orlov med løn.'),
+    ).toBeInTheDocument()
   })
 })

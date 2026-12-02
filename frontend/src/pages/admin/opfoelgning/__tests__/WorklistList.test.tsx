@@ -200,6 +200,26 @@ describe('WorklistList — trigger kind labels', () => {
     expect(screen.queryByText(/CONFIG_PUBLISHED/)).toBeNull()
   })
 
+  // S150 / TASK-15014 — F: before the change both kinds render as their raw ids.
+  it('CUSTOMARY_DAY_CHANGE and HR_FACTS_CHANGE render Danish labels, not the raw kinds', async () => {
+    const base = exportedMonthRow()
+    const t = base.triggers[0] as object
+    mockFetch.mockImplementationOnce(async () =>
+      jsonResponse([exportedMonthRow({
+        triggers: [
+          { ...t, eventId: 'e-1', kind: 'CUSTOMARY_DAY_CHANGE' },
+          { ...t, eventId: 'e-1', kind: 'HR_FACTS_CHANGE' },
+        ],
+      })]),
+    )
+
+    render(<WorklistList onResolved={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByText(/Kutymefridag-ændring — effektiv fra/)).toBeDefined())
+    expect(screen.getByText(/Ændring af flexordning — effektiv fra/)).toBeDefined()
+    expect(screen.queryByText(/CUSTOMARY_DAY_CHANGE|HR_FACTS_CHANGE/)).toBeNull()
+  })
+
   // S150 / TASK-15005 — R: new behaviour on a new kind (a Skema save into a settled year).
   it('a SKEMA_SAVE trigger renders the Danish label and the stored and would-be use of the settled year', async () => {
     const base = settledYearRow()
