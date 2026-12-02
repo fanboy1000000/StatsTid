@@ -91,7 +91,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 14:00Z |
+| **As of** | 2026-12-02, about 14:45Z |
 | **Phase** | **Wave 1.** The TASK-15010 stack is merged (`38769815`). **The TASK-15011 stack, Step 5a cycle 2:** part 1 is in (`3b73556f`, the canonical worklist row order); part 2 (R-5a-80, the data-bound export clip) is running on `s150-15011-c3`; TASK-15011-T is merging and adding facts. **The TASK-15013 stack, Step 5a cycle 2 (tests only):** both lenses approved at cycle 1 (Codex APPROVED, Fable APPROVED-WITH-WARNINGS); TASK-15013-T was resumed for R-5a-81..84. |
 | **Pending gates** | The 15011 stack's Step 5a (Fable, Codex), then its GATE on a trial merge with master. TASK-15013-T, then the 15013 stack's Step 5a and GATE. CI-W1 runs when wave 1 is complete. |
 | **CI** | **CI-W0's rerun is GREEN** (run `46840251866` on `c1d0b096`): Unit 1973, DemoSeed 180, Regression 3090 / 3090, PIN-1 2 / 2. **CI-M0 A, B, C: PASS** (A after one extra red traced to `15003-T/L-4`). Evidence PRs #79-82 are open; close them before master is pushed. |
@@ -2343,3 +2343,40 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
   - Fable's NOTE 3 (unproven), a month cut by membership totalling the same as the uncut month on the real engine, goes to TASK-15043-T.
   - NOTE 9's screen note in `HrFactsSection.tsx` goes to TASK-15014.
 - **TASK-15013-T was resumed with its context** for cycle 2. A two-lens verification cycle follows.
+
+**TASK-15011-T (5a c2) returned:** `f8077069`, `e52c11c6`, the merge `cdc1e393` (of `s150-15011-c2` at `3b73556f`, no conflict) and the tip `3c7e3a68`, on `s150-15011-t`.
+- **The report** is saved verbatim as `.claude/plans/s150/reports/TASK-15011-T-c2-report.md`.
+- **R-5a-74, the boundary week.** It adds `BoundaryWeek_31March_IsPaidByApril_ListsAprilWithTheDayAsEffectiveFrom` (Docker, F). Two Docker mutations, L-11 and L-12, share that one red, so they run in separate CI-M runs.
+- **R-5a-75, mutation evidence.** All 24 overlay cases now have a named, locally run mutation; L-13 to L-21 are new. None needed reclassifying.
+- **R-5a-76:** L-6 and L-7 are relabelled: neither has a unique red, and they run separately.
+- **R-5a-77, completeness over every member.** `TheOverlay_CarriesEveryMember_ExceptTheNineLocalOnlyOnes` covers every member except the nine, and the four profile-replaced members are listed and justified. L-21 proves it.
+- **R-5a-79:** the two wording fixes.
+- **R-5a-72, the ordering facts:**
+  - `WorklistRowOrderTests` (Unit, two facts; L-22 and L-23);
+  - `SkemaSaveWorklistOrderTests.SettledYearsOfTwoTypes_ListedInCanonicalOrder_NotInRequestOrder` (Docker, F; L-24);
+  - `CustomaryDayWorklistTests.TwoSettledYearsOfDifferentTypes_AreAppendedInCanonicalOrder_AfterTheExportedMonth` (Docker, N; L-25).
+  - **The optional two-transaction deadlock fact was not built.** The held-lock pattern observes advisory locks at a route's first statement, and nothing can pause a route between its two upserts, so any version would depend on timing.
+- **Gate at `3c7e3a68`:**
+  - build 0 / 146; Unit 2017; DemoSeed 180; Regression `Category!=Docker` 186;
+  - GOLDEN-CHECK empty;
+  - in `src`, only the two merged files.
+- **Still to come:** part 2's merge (`s150-15011-c3`, R-5a-80) and its facts.
+
+**TASK-15013-T (5a c2) returned:** `72204ecd` and the tip `6a79d530`, on `s150-15013-t`. Tests only, three files.
+- **The report** is saved verbatim as `.claude/plans/s150/reports/TASK-15013-T-c2-report.md`.
+- **R-5a-81, the docstrings:**
+  - the leaver day-after fact names L-9;
+  - the Docker replay fact claims "not refused, byte-identical" and points to the unit twin and M-39;
+  - **M-7 was run.** `MembershipEditedInsideTheMonthAfterTheCalculation_Refused` goes red on both routes, and its docstring names M-7.
+- **R-5a-82, three edge facts:**
+  - `MembershipChangeOnTheFirstDayOfM_IsNoCutInsideM_ContextKeepsTheOldValue` (L-15);
+  - `MembershipEditDatedTheDayAfterTheMonth_Refused_NamesTheLastPiece` (red under M-7);
+  - `CustomOnAContextDay_IsFrozenInTheContextRun` (L-16).
+- **R-5a-83:** the CI-W1 read-off is six new Docker facts and the two re-pinned ones, by name.
+- **R-5a-84:** L-3 is proved locally and stays out of CI-M2. Only M-19 goes to CI-M2 from this task.
+- **Gate:**
+  - build 0 / 146; Unit 2025; DemoSeed 180; Regression `Category!=Docker` 186;
+  - GOLDEN-CHECK empty, and no `src` change.
+- **5α, by the Orchestrator inline** (three test files): every file is under `tests/`, both commits carry the trailer, and no golden, `src` or `docker` file changed. PASS.
+
+**The TASK-15013 stack, Step 5a cycle 2 (verification), launched** on `31f83eac..6a79d530`, with Fable and Codex.
