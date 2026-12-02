@@ -93,7 +93,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 15:20Z |
+| **As of** | 2026-12-02, about 15:35Z |
 | **Phase** | **Wave 1.** The TASK-15010 stack (`38769815`) and **the TASK-15013 stack (`3424d07e`) are merged**. **The TASK-15011 stack** (`s150-15011-t`, tip `e47f4089`) is in Step 5a cycle-2 verification: Codex APPROVED-WITH-WARNINGS (L-30's evidence); Fable running. |
 | **Pending gates** | The 15011 stack's Step 5a (Fable, Codex), then its GATE on a trial merge with master. TASK-15013-T, then the 15013 stack's Step 5a and GATE. CI-W1 runs when wave 1 is complete. |
 | **CI** | **CI-W0's rerun is GREEN** (run `46840251866` on `c1d0b096`): Unit 1973, DemoSeed 180, Regression 3090 / 3090, PIN-1 2 / 2. **CI-M0 A, B, C: PASS** (A after one extra red traced to `15003-T/L-4`). Evidence PRs #79-82 are open; close them before master is pushed. |
@@ -2476,4 +2476,26 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
   - **R-5a-80's bounds and all three selector callers check out.** `DateOnly.MaxValue` excludes no month under either binding.
   - **The re-pins follow the ruling.**
   - **WARNING:** L-30 cannot redden the kind-R fact it is credited with. With November and December exported, the examined days end at 1 January 2027 exclusive, so the custom's 2 January never reaches the selector L-30 mutates.
-- **Fable:** running.
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 2 / 2 (`.claude/reviews/S150-TASK-15011-5a-reviewer-c2.md`).
+  - **Both source fixes hold:**
+    - F3 is closed for the multi-row case, and the census rows match the code;
+    - R-5a-80 is exact and complete: three selector callers, none passes a clock, and the upper bound is right given that a straddling week is paid by the later month;
+    - `DateOnly.MaxValue` binds as `infinity`;
+    - the re-pins take their values from R-5a-80.
+  - **WARNING 1, the same as Codex's:** the kind-R "nothing beyond the latest exported month" fact cannot fail, because its day is never examined. L-30's real reds are two repository facts whose start day begins a week in the previous month.
+  - **WARNING 2:** four saved Docker patches (L-6, L-7, L-11, L-12) fail `git apply --check` at `e47f4089`. They were written before part 2 changed those lines.
+  - **NOTE (unproven), a pre-existing one-row deadlock:**
+    - **The case:** a period reopen (`ApprovalEndpoints.cs:2168`, which takes no lock) inserting a new worklist row while the users PUT holds the `users` row `FOR UPDATE` (`AdminEndpoints.cs:1936`) and then upserts the same row.
+    - It is the same class as R-5a-85, but TASK-15051's employee locks do not close it, because the reopen takes none.
+  - **NOTE:** report passages quote pre-part-2 code. The L-30 claim at `TASK-15011-c3-report.md:211-213` and the c2 report's `:49-51` and `:164-165` are stale.
+
+**The Orchestrator's rulings (cycle 3, test-side; TASK-15011-T resumed):**
+- **R-5a-92, the guard fact made reachable.** Seed November 2026, December 2026 and January 2027, with a custom on Saturday 2 January 2027.
+  - **Expected:** exactly EXPORTED_MONTH (2027, 1). Under L-30, December is listed too.
+  - The red-conditions remark is corrected, L-30's colour table is corrected, and the false sentence at `HrBackdateWorklistRepositoryTests.cs:1284-1285` is dropped.
+- **R-5a-93:** the four stale patches are regenerated against the tip, and every saved Docker patch is checked with `git apply --check`.
+- **Erratum, recorded here:**
+  - `TASK-15011-c3-report.md:211-213`'s "L-30's unique red is the kind-R fact" is false.
+  - `TASK-15011-T-c2-report.md:49-51` and `:164-165` quote code from before part 2.
+  - The c3 test report corrects both.
+- **R-5a-94, the reopen/users-PUT deadlock:** recorded as found-not-fixed, pre-existing, with R-5a-85. It is a QUAL candidate at close, noted as **not** closed by TASK-15051. It goes into TASK-15051's brief as a related case, so that its implementer can judge whether the same remedy reaches it.
