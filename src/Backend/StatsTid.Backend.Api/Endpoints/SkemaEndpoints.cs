@@ -2209,7 +2209,7 @@ public static class SkemaEndpoints
                     // row of a day it accepts is allocated its stored hours (a posted whole-day row because
                     // the full-day guard makes it the planned day; a kept whole-day row may differ, its use
                     // being 1.0 when allocated above 0, otherwise 0).
-                    var workedHours = AllocationBalance.Round(WorkedHoursOnDay(date, storedEntries, storedWorkTime));
+                    var workedHours = WorkedHoursOnDay(date, storedEntries, storedWorkTime);
 
                     // shortcut(QUAL-BF-001): the paid-absence bound reads the § 7 nr. 2 per-day norm
                     // (FullDayHoursAsync), not the configured credit basis; upgrade when stage 1 serves
