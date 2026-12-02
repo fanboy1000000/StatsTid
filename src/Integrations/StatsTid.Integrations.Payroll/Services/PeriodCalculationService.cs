@@ -3052,7 +3052,8 @@ public sealed class PeriodCalculationService
     /// record is read on the interval's first day when the employee is EMPLOYED on it, otherwise on the first
     /// employment start inside the interval. Either day is an EMPLOYED candidate segment start
     /// (<see cref="CandidateSegmentStarts"/> holds the period start, every interior OK transition, agreement
-    /// date, organisation date (joined to the profile dates) and employment start), so the read is one the
+    /// date, organisation date (joined to the profile dates, as are the membership change dates) and employment
+    /// start), so the read is one the
     /// segment-start resolution makes anyway and the shared cache serves it once. Within an interval the key
     /// cannot change (its edges are the only dates the organisation, agreement or OK version changes on; the
     /// organisation is the dated <c>user_organisations</c> row, ADR-040 D4), so any employed day gives it.
@@ -3112,9 +3113,10 @@ public sealed class PeriodCalculationService
     /// <b>The runs</b>, the shape of <see cref="ReadLocalProfileActivationsAsync"/>. The period is cut at its
     /// interior OK transitions and agreement-code dates (a config's key is (agreement, OK version)), and for
     /// overrides also at its interior profile dates, where the position can change (an override's key is
-    /// (agreement, OK version, position)), and at its interior transfer dates (the <c>user_organisations</c>
-    /// start dates, merged into the same list by <see cref="BuildPlanWithHistoriesAsync"/>; a transfer changes no
-    /// override key, so its cut only re-reads an unchanged one). Each interval's key comes from the employee's
+    /// (agreement, OK version, position)), and at its interior transfer dates and membership change dates (the
+    /// <c>user_organisations</c> start dates and the days the resolved flex-scheme membership changes, merged into
+    /// the same list by <see cref="BuildPlanWithHistoriesAsync"/>; neither changes an override key, so such a cut
+    /// only re-reads an unchanged one). Each interval's key comes from the employee's
     /// dated record, read on the interval's first day, or on its first employment start when the employee is not
     /// employed that day,
     /// through the plan's per-date cache (both days are EMPLOYED candidate segment starts, so no extra resolver
@@ -3176,8 +3178,9 @@ public sealed class PeriodCalculationService
             AddInterior(configCuts, date);
 
         // An override's key can also change where the position can: the employee_profiles dates. The list also
-        // holds the transfer dates (user_organisations), merged in by BuildPlanWithHistoriesAsync; a transfer
-        // changes no override key, so its cut only re-reads an unchanged one.
+        // holds the transfer dates (user_organisations) and the days the resolved flex-scheme membership changes,
+        // both merged in by BuildPlanWithHistoriesAsync; neither changes an override key, so such a cut only
+        // re-reads an unchanged one.
         var overrideCuts = new SortedSet<DateOnly>(configCuts);
         foreach (var date in employeeProfileEffectiveDates ?? Array.Empty<DateOnly>())
             AddInterior(overrideCuts, date);

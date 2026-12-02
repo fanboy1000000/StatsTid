@@ -266,8 +266,8 @@ public sealed class CustomaryDayWorklistTests : CustomaryDayWriteTestBase
 /// <b>In plain language.</b> Nothing in the product stops a month that has not begun from being sent, approved and exported, so on
 /// Wednesday 2 December 2026 January 2027 can already be paid. A custom for Saturday 2 January 2027 changes what that January is
 /// worth, so it must be listed, even though the calendar says January has not come. The hand-off therefore looks at the days up to
-/// the end of the employee's latest exported month, not up to the end of the current month; and it lists nothing for a month that
-/// was never exported.
+/// the end of the employee's latest exported month, not up to the end of the current month. A month that was never exported is
+/// never listed, by construction: rows come only from the employee's export records, so no fact here pins it.
 /// </para>
 ///
 /// <para>

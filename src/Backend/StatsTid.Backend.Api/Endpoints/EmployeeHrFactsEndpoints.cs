@@ -32,10 +32,13 @@ namespace StatsTid.Backend.Api.Endpoints;
 /// <c>employee-hr-facts-{employeeId}</c> and the audit-projection row; commit. Any failure keeps none of
 /// them. Lock order: the users row, then the facts rows, nothing else.</para>
 ///
-/// <para><b>No pay machinery.</b> No calculation reads either fact yet, so these writes take no
-/// pay-inputs lock and no other advisory lock, land no row on HR's worklist, are not frozen into a
-/// month's proof and are not a payroll boundary (the facts live in their own table so that an edit is
-/// not an employee-profile change). The first reader brings all of that with it (R-21).</para>
+/// <para><b>What pay reads.</b> Payroll reads each person's flex-scheme membership, read-only: a change
+/// of the resolved membership cuts the payroll month, is frozen into the month's proof and is compared
+/// by the pay-inputs recheck. The overtime regime is not read by pay yet. The facts live in their own
+/// table so that a regime edit is not a month boundary; only a change of the resolved membership is.
+/// The current limit: these writes take no pay-inputs lock and no other advisory lock and land no row
+/// on HR's worklist, so an edit committed while a month is being recorded is not serialised with the
+/// recording.</para>
 /// </summary>
 public static class EmployeeHrFactsEndpoints
 {
