@@ -17,7 +17,8 @@ namespace StatsTid.Tests.Unit.Segmentation;
 /// <para>
 /// <b>Kind N</b> (names <see cref="CustomaryDayPrecedence"/>, which TASK-15010 creates). Red conditions, by named
 /// mutation at the wave gate (15010-T/L-4: the two rank weights swapped, so a single date beats the agreement scope):
-/// every pairing fact in which the two differ in both scope and date form fails on the wrong winner. Expected values are
+/// the pairing "agreement and yearly" against "all and single date" and the every-subset fact fail on the wrong winner
+/// (the other pairings still pass, since one weight alone decides them). Expected values are
 /// P-12's order, not a run of the code.
 /// </para>
 /// </summary>
