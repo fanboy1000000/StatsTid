@@ -140,7 +140,7 @@ public sealed class ProfileResolutionTests
     /// Neither the constructor nor the overlay method opens a DB connection, so the
     /// unreachable connection never matters at runtime.
     /// </summary>
-    private static AgreementRuleConfig InvokeApplyProfileOverlay(
+    internal static AgreementRuleConfig InvokeApplyProfileOverlay(
         AgreementRuleConfig central, LocalAgreementProfile profile)
     {
         const string fakeConnString = "Host=localhost;Port=1;Database=na;Username=na;Password=na";
