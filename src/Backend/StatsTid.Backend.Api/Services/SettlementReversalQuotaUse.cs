@@ -166,8 +166,9 @@ public sealed class SettlementReversalQuotaUse : ISettlementReversalQuotaUse
                 conn, tx, employeeId, entitlementType, entitlementYear, rowsLessUsed,
                 Array.Empty<AbsenceFeriedageReplacement>(), seedQuota, resetMonth, absenceTypes, ct);
         }
-        var (usedAfter, _, pendingAfter) = await _entitlementBalanceRepo.SetPendingUsedDeltaAsync(
-            conn, tx, employeeId, entitlementType, entitlementYear, seedQuota, resetMonth, absenceTypes, ct);
+        // M-11: the reversal re-derives (rows, used) but leaves pending where the first pending call set it.
+        var usedAfter = usedBefore + rowsLessUsed;
+        var pendingAfter = rowsLessUsed;
 
         if (balance is not null && replacements.Count == 0 && usedAfter == usedBefore && pendingBefore == pendingAfter)
             return; // the rows, `used` and pending all stand: nothing to report.
