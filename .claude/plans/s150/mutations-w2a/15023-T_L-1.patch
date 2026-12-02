@@ -1,0 +1,15 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+index 57dec5bf..19d6e7e3 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+@@ -2680,8 +2680,8 @@ public static class ApprovalEndpoints
+         //     inside the employment window (ADR-040 D10: "employed?" before "what profile?"). See
+         //     WithoutGivenToAllDaysOffAsync for the keys. A covered day still counts in totalWorkdays
+         //     and coveredDays below; only missingDays loses it.
+-        if (uncoveredDays.Count > 0)
+-            uncoveredDays = await WithoutGivenToAllDaysOffAsync(employeeId, uncoveredDays, svc, ct);
++//        if (uncoveredDays.Count > 0)
++//            uncoveredDays = await WithoutGivenToAllDaysOffAsync(employeeId, uncoveredDays, svc, ct);
+ 
+         // 5. Reject if any workday is uncovered.
+         if (uncoveredDays.Count > 0)

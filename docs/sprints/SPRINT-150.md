@@ -3997,3 +3997,29 @@ No `ci/*` branch remains, locally or on the remote.
   - **TASK-15023** (the send check) is being built in parallel on its own branch. Its stack merges before yours (R-D31). At your merge, yours merges master first and re-runs its gate there.
 
 **TASK-15022 dispatched** (`backend-infrastructure`, the DemoSeed task, worktree) from master `94592f40`, under R-D31, R-D32, R-D34 and R-D41. The brief is `dispatch/TASK-15022.md` (58 KB).
+
+**TASK-15023-T returned:** `d4fc78ca` on TASK-15023's branch (Sonnet 5.5 trailer). The report is saved as `.claude/plans/s150/reports/TASK-15023-T-report.md`.
+- **AC-2.21:** 20 Docker facts in `SendCheckCalendarTests`, all CI-pending. Each fact owns its organisation and employee, and every date was derived by hand.
+  - **The baseline cases:**
+    - 5 June 2026 empty: 422, naming the day;
+    - a whole paid `GIVEN_TO_ALL` custom: 200;
+    - the counts.
+  - **24 December:**
+    - with the custom: 200;
+    - without it: 422;
+    - each "never covered" case: closure, `FROM_TIME`, `HOURS`, `ON_REQUEST`, VOIDED, another agreement, another organisation, MAO-only.
+  - **Transfers:** a mid-month transfer, both ways.
+  - **Missing records:** no profile and a record gap each give 422, never 500.
+  - **Holidays outside 2024-2026:** Juledag 2028 and Easter 2027.
+  - **A by-id fact** on the `employee-approve` adapter.
+- **The eight table helpers** are re-pointed at `DanishCalendar` through a shared `CalendarAssert`. No value moved.
+- **The census of the 20 sending files:** none leans on the old table.
+- **Mutations:** `15023-T_L-1` to `L-5`, as patches with `EXPECTED.md` in `.claude/plans/s150/mutations-w2a/`, for CI-M2. L-1 runs alone.
+- **Gate:**
+  - build 0 / 146;
+  - Unit 2114;
+  - DemoSeed 180;
+  - Regression `Category!=Docker` 186;
+  - GOLDEN-CHECK and the `src tools docker frontend` diff: empty.
+
+**Step 5a cycle 1 of the TASK-15023 stack** (`7c5a8e4c..d4fc78ca`): Codex and Fable dispatched. This is legal rule logic.

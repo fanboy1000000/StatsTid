@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+index 57dec5bf..5418dbd3 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+@@ -2296,7 +2296,7 @@ public static class ApprovalEndpoints
+         PaidMode: row.PaidMode,
+         ValidFrom: row.ValidFrom,
+         ValidTo: row.ValidTo,
+-        IsVoided: string.Equals(row.Status, "VOIDED", StringComparison.Ordinal));
++        IsVoided: false);
+ 
+     /// <summary>
+     /// The services <see cref="ExecuteSendAsync"/> needs, bundled so the two adapters can hand the
