@@ -1224,6 +1224,106 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     expect(screen.queryByTestId('pd-hrf-regime-help')).toBeNull()
   })
 
+  // TASK-15015 (S150): the retry and the status lines. Mutations 15015/L-1 .. L-7 are named at each fact.
+  const READ_FAILED_TEXT = 'Oplysningerne kunne ikke hentes. Prøv igen.'
+  const statusEl = () => screen.getByTestId('pd-hrf-status')
+  const failTodayThenRetryable = async () => {
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    failAsOf = TODAY
+    putResult = res(412, { error: 'Concurrency precondition failed' })
+    fireEvent.click(screen.getByTestId('pd-hrf-save'))
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+  }
+
+  // Mutation 15015/L-1: the status retry always calls reload() (date back to today, entries and replace mode lost).
+  // Mutation 15015/L-4: no focus move to the heading after a successful retry.
+  it('(r1) F: "Prøv igen" after a failed date read re-reads only that date and keeps the edits, the date and replace mode; focus goes to the heading', async () => {
+    await openReplace()
+    fireEvent.click(flexYes())
+    pickRegime('OVERTIME')
+    failAsOf = '2026-12-15'
+    setDate('2026-12-15')
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    const getsBefore = hrCalls('GET').length
+    failAsOf = null
+    factsForDate['2026-12-15'] = { ...PLANNED, asOf: '2026-12-15' }
+    fireEvent.click(screen.getByTestId('pd-hrf-retry'))
+    await optionsLoaded()
+    expect(screen.queryByTestId('pd-hrf-retry')).toBeNull()
+    expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2026-12-15')
+    expect(flexYes().checked).toBe(true)
+    expect(regimeSelect().value).toBe('OVERTIME')
+    expect(screen.getByTestId('pd-hrf-replace-cancel')).toBeInTheDocument()
+    const newGets = hrCalls('GET').slice(getsBefore).map((c) => new URL(c.url, 'http://x').searchParams.get('asOf'))
+    expect(newGets).toEqual(['2026-12-15'])
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: HEADING }))
+  })
+
+  // Mutation 15015/L-2: cancelReplace leaves the status message.
+  it('(r2) F: "Fortryd erstatning" ends a must-choose or no-agreement line for the replacement\'s date', async () => {
+    await openReplace(NOTHING_TODAY)
+    factsForDate['2026-06-01'] = AC_NOTHING
+    setDate('2026-06-01')
+    await waitFor(() => expect(statusEl()).toHaveTextContent('Vælg en ordning for den valgte dato.'))
+    fireEvent.click(screen.getByTestId('pd-hrf-replace-cancel'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-date')).toHaveValue(TODAY))
+    expect(statusEl()).not.toHaveTextContent('Vælg en')
+    factsForDate['2026-06-02'] = { ...AC_NOTHING, agreementCode: null, allowedOvertimeRegimes: [] }
+    fireEvent.click(screen.getByTestId('pd-hrf-replace'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2026-12-01'))
+    setDate('2026-06-02')
+    await waitFor(() => expect(statusEl()).toHaveTextContent('ingen overenskomst'))
+    fireEvent.click(screen.getByTestId('pd-hrf-replace-cancel'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-date')).toHaveValue(TODAY))
+    expect(statusEl()).not.toHaveTextContent('ingen overenskomst')
+  })
+
+  // Mutation 15015/L-3: the retry has no in-flight guard (neither the disabled state nor the ref).
+  // Mutation 15015/L-7: the retry button sits inside the role="status" element again.
+  it('(r3) F: the retry is disabled while its read runs, so a second press starts no second request; it stands outside the live region', async () => {
+    await failTodayThenRetryable()
+    expect(within(statusEl()).queryByTestId('pd-hrf-retry')).toBeNull()
+    expect(screen.getByTestId('pd-hrf-retry')).toBeEnabled()
+    failAsOf = null
+    let release!: () => void
+    gates[TODAY] = new Promise<void>((r) => (release = r))
+    const todayGets = () => hrCalls('GET').filter((c) => new URL(c.url, 'http://x').searchParams.get('asOf') === TODAY).length
+    const before = todayGets()
+    fireEvent.click(screen.getByTestId('pd-hrf-retry'))
+    expect(screen.getByTestId('pd-hrf-retry')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('pd-hrf-retry'))
+    expect(todayGets() - before).toBe(1)
+    release()
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-regime')).toBeEnabled())
+    expect(todayGets() - before).toBe(1)
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: HEADING }))
+  })
+
+  // Mutation 15015/L-5: the no-regimes branch of the status line is replaced by the short must-choose line.
+  it('(r4) F: a cleared regime on a date whose agreement has no regimes says so in the status', async () => {
+    factsForDate['2026-02-02'] = { ...JONAS, asOf: '2026-02-02', agreementCode: 'ZZ', allowedOvertimeRegimes: [], overtimeRegime: null }
+    renderEdit()
+    await waitForSection()
+    pickRegime('EXEMPT')
+    setDate('2026-02-02')
+    await screen.findByTestId('pd-hrf-no-regimes')
+    expect(statusEl()).toHaveTextContent(
+      'Der findes ingen ordninger for den overenskomst, medarbejderen har på den valgte dato, så en ordning kan ikke vælges.',
+    )
+    expect(statusEl()).not.toHaveTextContent('Vælg en ordning for den valgte dato.')
+  })
+
+  // Mutation 15015/L-6: a 403 read is offered "Prøv igen" again (readFailed ignores noAccess).
+  it('(r5) F: a no-access (403) read shows the no-access text and no retry', async () => {
+    readOverride = res(403, { error: 'Forbidden' })
+    renderEdit()
+    await waitFor(() => expect(statusEl()).toHaveTextContent('Du har ikke adgang til at se disse oplysninger.'))
+    expect(screen.queryByTestId('pd-hrf-retry')).toBeNull()
+    expect(statusEl()).not.toHaveTextContent('Prøv igen')
+  })
+
   // Mutation 15014/L-25: the status retry is disabled with the form (inputsOff).
   it('(s14) F: a 412 whose reload\'s today read fails leaves a "Prøv igen" next to the read-failed text; pressing it recovers', async () => {
     renderEdit()
