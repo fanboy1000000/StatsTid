@@ -43,8 +43,9 @@ namespace StatsTid.Infrastructure;
 /// configuration write's own event for <see cref="WorklistTriggerKinds.ConfigPublished"/>:
 /// <c>AgreementConfigPublished</c>, <c>PositionOverrideCreated</c>, <c>PositionOverrideUpdated</c>,
 /// <c>PositionOverrideDeactivated</c>, <c>PositionOverrideActivated</c> or
-/// <c>LocalAgreementProfileChanged</c>; and for <see cref="WorklistTriggerKinds.SkemaSave"/> the save's
-/// <c>EntitlementBalanceRevalued</c> for that year, which carries the withheld use and the pending figure.</param>
+/// <c>LocalAgreementProfileChanged</c>; for <see cref="WorklistTriggerKinds.SkemaSave"/> the save's
+/// <c>EntitlementBalanceRevalued</c> for that year, which carries the withheld use and the pending figure; and
+/// for <see cref="WorklistTriggerKinds.CustomaryDayChange"/> the customs write's own <c>CustomaryDayChanged</c>.</param>
 /// <param name="EffectiveFrom">
 /// The EARLIEST DAY whose change can alter the flagged period — the date HR should start looking
 /// from. Its meaning is the same for every kind; only where the date comes from differs (S145,
@@ -82,6 +83,10 @@ namespace StatsTid.Infrastructure;
 ///     per-employee exactness is given up for the date HR can recognise).</item>
 ///   <item><b><see cref="WorklistTriggerKinds.SkemaSave"/></b> (S150): the first day of the settled year whose
 ///     bookings the save changed (a posted, cleared or re-derived row).</item>
+///   <item><b><see cref="WorklistTriggerKinds.CustomaryDayChange"/></b> (S150 P-9): the first day the customs
+///     write reaches, the custom's first day in <see cref="CustomaryDayReach"/>. One value per write, on every
+///     row it lands, as for a configuration write (ruling A7): a row for a later year's day carries the
+///     write's first day, not that year's.</item>
 /// </list>
 /// </param>
 /// <param name="ActorId">Who made the correction or the reopen (becomes <c>created_by</c> on a new row; recorded per trigger).</param>
@@ -104,9 +109,29 @@ public sealed record ConfigurationChange(
     string? OrgId = null);
 
 /// <summary>
-/// S150 R22 — one employee a <see cref="ConfigurationChange"/> covers
-/// (<see cref="HrBackdateWorklistRepository.GetCoveredEmployeesAsync"/>), with the stretches of the change's
-/// reach on which their dated rows match it, each half-open <c>[From, ToExclusive)</c> (null = open).
+/// S150 P-9 — a customary-day write as its worklist hand-off
+/// (<see cref="HrBackdateWorklistRepository.WriteForCustomaryDayChangeAsync"/>) sees it: the organisation, the
+/// optional agreement scope, the custom's day (a <paramref name="SingleDate"/>, or a
+/// <paramref name="RecurringMonth"/> with a <paramref name="RecurringDay"/>), and the stretch
+/// <c>[From, ToExclusive)</c> (null = open; ADR-018 D8) in which the write changes that day. The REACH is the
+/// custom's days inside the stretch (<see cref="BackdateWorklistDerivation.CustomaryDayDays"/>). Per write:
+/// a create from its start, open; a withdrawal from its new end, open (the row was open before); a
+/// reinstatement from the new row's start, open; a void over the row's own <c>[valid_from, valid_to)</c>.
+/// </summary>
+public sealed record CustomaryDayReach(
+    string OrgId,
+    string? AgreementCode,
+    DateOnly? SingleDate,
+    int? RecurringMonth,
+    int? RecurringDay,
+    DateOnly From,
+    DateOnly? ToExclusive);
+
+/// <summary>
+/// S150 R22 — one employee a <see cref="ConfigurationChange"/> or a <see cref="CustomaryDayReach"/> covers
+/// (<see cref="HrBackdateWorklistRepository.GetCoveredEmployeesAsync(NpgsqlConnection, NpgsqlTransaction, ConfigurationChange, CancellationToken)"/>
+/// and its customs overload), with the stretches of the change's reach on which their dated rows match it,
+/// each half-open <c>[From, ToExclusive)</c> (null = open).
 /// </summary>
 public sealed record CoveredEmployee(
     string EmployeeId,
@@ -116,8 +141,9 @@ public sealed record CoveredEmployee(
 /// The kinds of change that can land a worklist row: the three corrections of dated history
 /// (refinement rev 4, TASK-13803), the reopen of the month before an exported month (S145,
 /// refinement A6, R5(c)), a transfer to another organisation (S148 C-13, P-24), a change of an
-/// employment date (S148 P-27), and a dated configuration write (S148 T19). A profile close lands
-/// its rows as a <see cref="ProfileChange"/> (S148 B-4).
+/// employment date (S148 P-27), a dated configuration write (S148 T19), a Skema save into a settled
+/// year (S150) and a customary-day write (S150 P-9). A profile close lands its rows as a
+/// <see cref="ProfileChange"/> (S148 B-4).
 /// </summary>
 public static class WorklistTriggerKinds
 {
@@ -185,6 +211,18 @@ public static class WorklistTriggerKinds
     /// </summary>
     public const string SkemaSave = "SKEMA_SAVE";
 
+    /// <summary>
+    /// S150 P-9 — an institution's customary day was created, withdrawn, reinstated or voided, and a day it
+    /// changes lies in a month already sent to payroll or in a settled holiday year. A custom changes what a
+    /// day is worth once the stage-1 reader prices it (W2), so the figures already sent or settled may be
+    /// stale. Raised for every employee of the organisation (narrowed to the custom's agreement when it has
+    /// one) on such a day (<see cref="HrBackdateWorklistRepository.WriteForCustomaryDayChangeAsync"/>), pointing
+    /// at the write's own <c>CustomaryDayChanged</c>. Flag only; the customs writer re-derives nothing yet, so it
+    /// uses the date path alone and no skip-path report. NON-BLOCKING: a custom changes no wage-type key, so
+    /// <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/> derives no block.
+    /// </summary>
+    public const string CustomaryDayChange = "CUSTOMARY_DAY_CHANGE";
+
     public static bool IsKnown(string? kind) =>
         string.Equals(kind, ProfileChange, StringComparison.Ordinal)
         || string.Equals(kind, AgreementCodeChange, StringComparison.Ordinal)
@@ -193,7 +231,8 @@ public static class WorklistTriggerKinds
         || string.Equals(kind, OrganisationTransfer, StringComparison.Ordinal)
         || string.Equals(kind, EmploymentWindowChange, StringComparison.Ordinal)
         || string.Equals(kind, ConfigPublished, StringComparison.Ordinal)
-        || string.Equals(kind, SkemaSave, StringComparison.Ordinal);
+        || string.Equals(kind, SkemaSave, StringComparison.Ordinal)
+        || string.Equals(kind, CustomaryDayChange, StringComparison.Ordinal);
 }
 
 /// <summary>The two row kinds of <c>hr_backdate_worklist</c> (the <c>kind</c> CHECK).</summary>
@@ -201,6 +240,39 @@ public static class WorklistKinds
 {
     public const string ExportedMonth = "EXPORTED_MONTH";
     public const string SettledYear = "SETTLED_YEAR";
+}
+
+/// <summary>
+/// The canonical order in which one transaction appends to ONE employee's open worklist rows (ruling R-5a-72):
+/// the EXPORTED_MONTH rows first, by (year, month) ascending; then the SETTLED_YEAR rows, by entitlement type
+/// (ordinal comparison) then entitlement year, ascending.
+///
+/// <para>
+/// <b>Why.</b> An upsert locks the open row it appends to until its transaction commits. A Skema save holds the
+/// employee's <c>employee-</c> lock and never the pay-inputs lock; a customary-day write holds the pay-inputs lock and
+/// no <c>employee-</c> lock (until TASK-15051 gives it the employee locks). Nothing serialises the two, and both append
+/// to the same employee's settled-year rows. In different orders, each could wait for a row the other holds and
+/// PostgreSQL would abort one, failing a valid request (review finding F3; PAT-015's checklist: two paths take their
+/// locks in the same order). Both writers append in this order, and it stays a second safeguard once the employee
+/// locks serialise them.
+/// </para>
+///
+/// <para>
+/// <b>Ordinal, in C#.</b> <c>ORDER BY</c> on a TEXT column follows the database collation, so two databases, or a
+/// database and C#, can order entitlement types differently; ordinal comparison has one answer everywhere. The
+/// EXPORTED_MONTH arm needs no comparer of its own: (year, month) are integers, ordered the same in SQL and in C#
+/// (<c>SortedDictionary&lt;(int Year, int Month), …&gt;</c>, <c>ORDER BY year, month</c>).
+/// </para>
+/// </summary>
+public static class WorklistRowOrder
+{
+    /// <summary>The SETTLED_YEAR arm: entitlement type by ordinal comparison, then entitlement year, ascending.</summary>
+    public static IComparer<(string EntitlementType, int EntitlementYear)> SettledYears { get; } =
+        Comparer<(string EntitlementType, int EntitlementYear)>.Create(static (x, y) =>
+        {
+            var byType = string.CompareOrdinal(x.EntitlementType, y.EntitlementType);
+            return byType != 0 ? byType : x.EntitlementYear.CompareTo(y.EntitlementYear);
+        });
 }
 
 /// <summary>
@@ -443,6 +515,8 @@ public static class BackdateWorklistDerivation
             WorklistTriggerKinds.EmploymentWindowChange => null,
             // S148 T19: a configuration write changes no wage-type key, so it never blocks the re-plan.
             WorklistTriggerKinds.ConfigPublished => null,
+            // S150 P-9: a customary day changes no wage-type key, so it never blocks the re-plan.
+            WorklistTriggerKinds.CustomaryDayChange => null,
             _ => null,
         };
 
@@ -865,6 +939,65 @@ public static class BackdateWorklistDerivation
         DateOnly? settlementBoundaryDate) =>
         CorrectionReachesSettlementBoundary(from, settlementBoundaryDate)
         && SettledYearIntersects(entitlementType, resetMonth, entitlementYear, from, toExclusive);
+
+    /// <summary>
+    /// S150 P-9 — the days of a customary-day write's reach inside <c>[from, toExclusive)</c> (null = open), in date
+    /// order: the custom's single date, or its month and day in every year, on or after the later of
+    /// <paramref name="from"/> and <see cref="CustomaryDayReach.From"/> and before the earlier of the two ends
+    /// (end-exclusive, ADR-018 D8). A recurring 29 February falls in leap years only. Lazy: the open reach of a
+    /// recurring custom runs to the last year the date type holds, so a caller bounds it or takes what it needs.
+    /// </summary>
+    public static IEnumerable<DateOnly> CustomaryDayDays(CustomaryDayReach reach, DateOnly from, DateOnly? toExclusive)
+    {
+        ArgumentNullException.ThrowIfNull(reach);
+        var lo = reach.From > from ? reach.From : from;
+        DateOnly? hi = reach.ToExclusive is not { } reachEnd ? toExclusive
+            : toExclusive is not { } end ? reachEnd
+            : (reachEnd < end ? reachEnd : end);
+
+        if (reach.SingleDate is { } single)
+        {
+            if (single >= lo && (hi is null || single < hi.Value))
+                yield return single;
+            yield break;
+        }
+        if (reach.RecurringMonth is not { } month || reach.RecurringDay is not { } day)
+            yield break;
+
+        for (var year = lo.Year; year <= DateOnly.MaxValue.Year; year++)
+        {
+            if (day > DateTime.DaysInMonth(year, month))
+                continue; // 29 February in a common year.
+            var date = new DateOnly(year, month, day);
+            if (hi is { } stop && date >= stop)
+                yield break;
+            if (date >= lo)
+                yield return date;
+        }
+    }
+
+    /// <summary>
+    /// S150 P-9 — every day the settled-year date rule can find in a settlement of <paramref name="entitlementType"/>'s
+    /// <paramref name="entitlementYear"/>, whatever its reset month: the hull of its accrual and taking windows
+    /// (<see cref="EntitlementPeriodResolver.ResolveForYear"/>) over the twelve reset months, as
+    /// <c>[From, ToExclusive)</c>. For a single day outside it, half (b) of <see cref="SettledYearThreatened"/> is
+    /// false under every reset month, so a caller testing a custom's days one by one stops there; inside it the
+    /// date rule decides as usual, conservatively when the reset month cannot be read.
+    /// </summary>
+    public static (DateOnly From, DateOnly ToExclusive) SettledYearSpan(string entitlementType, int entitlementYear)
+    {
+        var first = DateOnly.MaxValue;
+        var last = DateOnly.MinValue;
+        for (var resetMonth = 1; resetMonth <= 12; resetMonth++)
+        {
+            var period = EntitlementPeriodResolver.ResolveForYear(entitlementType, resetMonth, entitlementYear);
+            if (period.AccrualStart < first) first = period.AccrualStart;
+            if (period.TakingStart < first) first = period.TakingStart;
+            if (period.AccrualEnd > last) last = period.AccrualEnd;
+            if (period.Boundary > last) last = period.Boundary;
+        }
+        return (first, last.AddDays(1));
+    }
 }
 
 /// <summary>
@@ -883,13 +1016,13 @@ public static class BackdateWorklistDerivation
 ///
 /// <para>
 /// <b>Selection semantics.</b> Exported months = every export record of the employee whose
-/// (year, month) intersects <c>[from, toExclusive)</c>; a null upper bound is open-ended and is
-/// clipped at the CURRENT Copenhagen month (an export for a later month cannot exist yet).
+/// (year, month) intersects <c>[from, toExclusive)</c>; a null upper bound is open-ended and
+/// selects every exported month from <c>from</c>'s month on, however far ahead of the calendar.
+/// Nothing refuses sending, approving or exporting a month before it has begun, so no clock
+/// bounds a selection here; the employee's export records do (ruling R-5a-80).
 /// S145 (R5(a)): a BOUNDED upper bound is extended to the Monday after the week holding the
 /// interval's last day (<see cref="BackdateWorklistDerivation.SettlingMondayAfter"/>), so the
 /// month that SETTLED that week — the next month, when the week runs into it — is selected too.
-/// The open-ended clip is not widened: it marks what can have been exported, not where the
-/// correction ends.
 /// </para>
 ///
 /// <para>
@@ -979,6 +1112,16 @@ public sealed class HrBackdateWorklistRepository
     private const string SelectEarliestExportedMonthSql =
         """
         SELECT MIN(make_date(year, month, 1))
+        FROM payroll_export_records
+        WHERE employee_id = @employeeId
+        """;
+
+    // Cross-context READ, as above: the first days of the employee's EARLIEST and LATEST exported
+    // months in one statement, both NULL when nothing is exported (the customary-day hand-off's
+    // examined days, R-5a-80).
+    private const string SelectExportedMonthSpanSql =
+        """
+        SELECT MIN(make_date(year, month, 1)), MAX(make_date(year, month, 1))
         FROM payroll_export_records
         WHERE employee_id = @employeeId
         """;
@@ -1182,8 +1325,8 @@ public sealed class HrBackdateWorklistRepository
 
     /// <summary>
     /// Lands / appends an EXPORTED_MONTH row for every <c>payroll_export_records</c> row of the
-    /// employee whose month intersects <c>[from, toExclusive)</c> (null = open-ended, clipped at
-    /// the current Copenhagen month), with a bounded <paramref name="toExclusive"/> extended to the
+    /// employee whose month intersects <c>[from, toExclusive)</c> (null = open-ended: every exported
+    /// month from <c>from</c>'s month on, R-5a-80), with a bounded <paramref name="toExclusive"/> extended to the
     /// Monday after the week holding the interval's last day (S145 R5(a), <see cref="BackdateWorklistDerivation.SettlingMondayAfter"/>):
     /// a backdate effective Tuesday 29 September 2026 bounded at 1 October flags September AND
     /// October, because October settled the week Mon 28 Sep – Sun 4 Oct. Every row's trigger
@@ -1201,18 +1344,17 @@ public sealed class HrBackdateWorklistRepository
         CancellationToken ct)
     {
         ValidateTrigger(trigger);
-        var exports = await SelectExportedMonthsAsync(
-            conn, tx, employeeId, from, toExclusive, CopenhagenBusinessDate.Today(_timeProvider), ct);
+        var exports = await SelectExportedMonthsAsync(conn, tx, employeeId, from, toExclusive, ct);
         return await UpsertAndEmitExportedMonthsAsync(conn, tx, employeeId, trigger, exports, ct);
     }
 
     /// <summary>
     /// The exported-month SELECTION of <see cref="WriteForExportedMonthsAsync"/>, read in the caller's
     /// tx: the employee's export records whose month intersects <c>[from, toExclusive)</c>, a bounded
-    /// interval widened to the Monday after its last week (R5(a)), an open-ended one clipped at
-    /// <paramref name="today"/>'s month (the current Copenhagen month, read once by the caller,
-    /// PAT-028). Empty for an empty interval. Shared with the configuration hand-off, which takes the
-    /// union of several intervals' selections (S148 T19, ruling A8).
+    /// interval widened to the Monday after its last week (R5(a)), an open-ended one through the
+    /// employee's latest exported month, whatever the calendar says (R-5a-80). Empty for an empty
+    /// interval. Shared with the configuration hand-off, which takes the union of several intervals'
+    /// selections (S148 T19, ruling A8), and the customary-day hand-off, which selects one day at a time.
     /// </summary>
     private static async Task<IReadOnlyList<ExportedMonth>> SelectExportedMonthsAsync(
         NpgsqlConnection conn,
@@ -1220,7 +1362,6 @@ public sealed class HrBackdateWorklistRepository
         string employeeId,
         DateOnly from,
         DateOnly? toExclusive,
-        DateOnly today,
         CancellationToken ct)
     {
         if (toExclusive is { } upper && upper <= from)
@@ -1232,15 +1373,14 @@ public sealed class HrBackdateWorklistRepository
         // would never flag the next month, which paid that week (week-by-week settlement, Q3 = F1).
         // Only ever widens; an interval whose last day is a Sunday is left as it is.
         //
-        // The OPEN-ENDED clip is deliberately not widened. It is not the interval's end — an
-        // open-ended correction already reaches every later month — but the limit of what can
-        // have been exported (no month after the current Copenhagen month has an export yet).
-        // Widening it could only add a month that cannot be exported, and it would blunt the guard
-        // on that clip: a regression to the UTC day (hi = 1 Aug 2026, a Saturday) would widen to
-        // Monday 3 August and hide itself (WriteForExportedMonths_OpenEnded_SelectsThroughCurrentCopenhagenMonth_NotBeyond).
+        // An OPEN-ENDED interval has no upper bound: the correction reaches every later month, and a
+        // later month can already be exported, because nothing compares a sent, approved or exported
+        // month with the calendar. So the employee's export records are the only bound (R-5a-80).
+        // DateOnly.MaxValue lies above every month start, whether Npgsql binds it as 'infinity' (its
+        // default) or as 9999-12-31.
         var hi = toExclusive is { } bound
             ? BackdateWorklistDerivation.SettlingMondayAfter(bound)
-            : FirstDayOfNextMonth(today);
+            : DateOnly.MaxValue;
         if (hi <= lo)
             return Array.Empty<ExportedMonth>();
 
@@ -1710,10 +1850,10 @@ public sealed class HrBackdateWorklistRepository
     /// (<c>user_agreement_codes</c>); and the position (<c>employee_profiles</c>) for an override, or the
     /// organisation (<c>user_organisations</c>) for a local profile. Each matching interval selects
     /// exported months by <see cref="WriteForExportedMonthsAsync"/>'s rule (a bounded interval widened
-    /// to the month that settled its last week, an open-ended one clipped at the current Copenhagen
-    /// month) and threatened settled years by <see cref="WriteForSettledYearsAsync"/>'s date rule. Every
-    /// dated write, not only a past-dated one: a write dated today reaches an exported month only when
-    /// the current month is already exported.
+    /// to the month that settled its last week, an open-ended one through the employee's latest exported
+    /// month, R-5a-80) and threatened settled years by <see cref="WriteForSettledYearsAsync"/>'s date rule.
+    /// Every dated write, not only a past-dated one: a write dated today reaches an exported month only when
+    /// the current month, or a later one exported ahead of the calendar, is already exported.
     /// </para>
     ///
     /// <para>
@@ -1758,8 +1898,6 @@ public sealed class HrBackdateWorklistRepository
         var trigger = new WorklistTrigger(WorklistTriggerKinds.ConfigPublished, eventId, change.AppliesFrom, actorId);
         ValidateTrigger(trigger);
 
-        // The open-ended clip's "today", read once for the whole write (PAT-028).
-        var today = CopenhagenBusinessDate.Today(_timeProvider);
         var ids = new List<Guid>();
         foreach (var (employeeId, intervals) in await GetCoveredEmployeesAsync(conn, tx, change, ct))
         {
@@ -1767,7 +1905,7 @@ public sealed class HrBackdateWorklistRepository
             var exports = new SortedDictionary<(int Year, int Month), ExportedMonth>();
             foreach (var (from, toExclusive) in intervals)
             {
-                foreach (var export in await SelectExportedMonthsAsync(conn, tx, employeeId, from, toExclusive, today, ct))
+                foreach (var export in await SelectExportedMonthsAsync(conn, tx, employeeId, from, toExclusive, ct))
                     exports.TryAdd((export.Year, export.Month), export);
             }
             ids.AddRange(await UpsertAndEmitExportedMonthsAsync(
@@ -1894,6 +2032,215 @@ public sealed class HrBackdateWorklistRepository
         }
         return byEmployee;
     }
+
+    // ── The customary-day hand-off (S150 P-9) ───────────────────────────────────────────────
+
+    /// <summary>
+    /// S150 P-9 — the hand-off of a customary-day write (create, withdraw, reinstate, void). Called once per
+    /// write, last in the write's transaction, after the route has taken the pay-inputs lock
+    /// (<see cref="PayInputsLock"/>) at its head.
+    ///
+    /// <para>
+    /// <b>Plain language.</b> A customary day (24 December off, say) changes what that day is worth once the
+    /// stage-1 reader prices it, and nothing recalculates by itself (ADR-013). So every month already sent to
+    /// payroll, and every settled holiday year, that holds a day the write changes, for an employee the custom
+    /// applies to on that day, is listed on HR's worklist under <see cref="WorklistTriggerKinds.CustomaryDayChange"/>,
+    /// pointing at the write's own event. Flag only: the customs writer re-derives no quota use yet, so there is
+    /// no skip-path report, and each month and year gets one trigger from this write.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>Which days, who, which periods.</b> The REACH is the custom's own days inside the write's stretch
+    /// (<see cref="BackdateWorklistDerivation.CustomaryDayDays"/>), never the whole stretch: a recurring 24 December
+    /// reaches one day a year. The employees are <see cref="GetCoveredEmployeesAsync(NpgsqlConnection, NpgsqlTransaction, CustomaryDayReach, CancellationToken)"/>'s.
+    /// Each reached day of an employee's matching stretches selects exported months by
+    /// <see cref="WriteForExportedMonthsAsync"/>'s rule for that one day (widened to the month that settled its
+    /// week, S145 R5(a)) and threatened settled years by <see cref="WriteForSettledYearsAsync"/>'s date rule for
+    /// that one day. The days examined are bounded without changing the answer: for exported months, from the
+    /// Monday of the employee's earliest exported month's opening week (an earlier day's week ends before any
+    /// exported month starts) to the last day of the employee's latest exported month (a later day's own month
+    /// starts after every exported month, and a day never selects a month before its own), both read in one
+    /// statement. No clock bounds them: a month can be exported before it begins (R-5a-80). For a settled year,
+    /// inside <see cref="BackdateWorklistDerivation.SettledYearSpan"/>.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>Once per (employee, month) and per (employee, year) per write</b> (ruling A8), however many days reach
+    /// it. <see cref="WorklistTrigger.EffectiveFrom"/> is the write's first reached day on every row (as ruling A7
+    /// for a configuration write). A reach that holds no day (a single date before the stretch) lists nothing.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>Row order.</b> Per employee, in the canonical order of <see cref="WorklistRowOrder"/> (ruling R-5a-72): the
+    /// exported months by (year, month), then the settled years by entitlement type (ordinal comparison) then year.
+    /// A Skema save appends to the same employee's settled-year rows under its <c>employee-</c> lock, which this writer
+    /// does not take, so nothing serialises the two; appending in one order is what keeps them from waiting on each
+    /// other's rows (review finding F3; PAT-015). The settlement read's <c>ORDER BY</c> follows the database collation,
+    /// so the settled years are sorted here, in C#.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>One connection.</b> Every read and write runs on the caller's <paramref name="conn"/>/<paramref name="tx"/>,
+    /// after the pay-inputs lock (PAT-015: the caller's transaction is READ COMMITTED). It opens no other connection
+    /// and takes no advisory lock. <paramref name="today"/> is not read: the days examined are bounded by the employee's
+    /// exported months, not by the calendar (R-5a-80).
+    /// </para>
+    /// </summary>
+    /// <param name="eventId">The write's own <c>CustomaryDayChanged</c> (the trigger's causal link).</param>
+    /// <param name="actorId">Who made the write.</param>
+    /// <returns>The affected row ids (new or appended): per employee in id order, the exported months in month
+    /// order, then the settled years in <see cref="WorklistRowOrder.SettledYears"/> order.</returns>
+    public async Task<IReadOnlyList<Guid>> WriteForCustomaryDayChangeAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        CustomaryDayReach reach,
+        Guid eventId,
+        string actorId,
+        DateOnly today,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(reach);
+
+        var firstDay = BackdateWorklistDerivation.CustomaryDayDays(reach, reach.From, reach.ToExclusive).Take(1).ToList();
+        if (firstDay.Count == 0)
+            return Array.Empty<Guid>();
+        var trigger = new WorklistTrigger(WorklistTriggerKinds.CustomaryDayChange, eventId, firstDay[0], actorId);
+        ValidateTrigger(trigger);
+
+        var ids = new List<Guid>();
+        // shortcut(QUAL-BF-013): a reached day counts for every covered employee without the customs precedence (P-12) or the employment window, so a change on a day another custom outranks it, or on a day the employee was not employed, still lists that day's paid month or settled year (an over-list HR dismisses, never a missed one); upgrade when the stage-1 customs reader (TASK-15013) can say which custom wins a day and a re-deriving customs writer (TASK-15051) needs only the employees whose day actually changes
+        // shortcut(F14): about one query per reached day per covered employee, all while the exclusive pay-inputs lock is held, so payroll and every dated writer wait for the whole hand-off; upgrade in TASK-15051 (set-based reads of the earliest export and the active settlements per employee, the month selection batched, measured under the lock)
+        foreach (var (employeeId, intervals) in await GetCoveredEmployeesAsync(conn, tx, reach, ct))
+        {
+            // Exported months: each reached day's own selection, united so each month gets one trigger (A8).
+            var exports = new SortedDictionary<(int Year, int Month), ExportedMonth>();
+            if (await ReadExportedMonthSpanAsync(conn, tx, employeeId, ct) is { } exported)
+            {
+                // A day selects its own month and the month that settled its week (R5(a)), so the first day that
+                // can select one is the Monday of the earliest exported month's opening week, and the last is the
+                // latest exported month's last day.
+                var firstExamined = WeeklyContext.WeekStart(exported.EarliestMonthStart);
+                var examinedUntil = FirstDayOfNextMonth(exported.LatestMonthStart);
+                foreach (var (from, toExclusive) in intervals)
+                {
+                    foreach (var day in BackdateWorklistDerivation.CustomaryDayDays(
+                                 reach, Later(from, firstExamined), Earlier(toExclusive, examinedUntil)))
+                    {
+                        foreach (var export in await SelectExportedMonthsAsync(conn, tx, employeeId, day, day.AddDays(1), ct))
+                            exports.TryAdd((export.Year, export.Month), export);
+                    }
+                }
+            }
+            ids.AddRange(await UpsertAndEmitExportedMonthsAsync(
+                conn, tx, employeeId, trigger, exports.Values.ToList(), ct));
+
+            // Settled years: each ACTIVE settlement a reached day threatens, once (A8). Date path only.
+            var active = await ReadActiveSettlementsAsync(conn, tx, employeeId, ct);
+            if (active.Count == 0)
+                continue;
+            var subject = await ReadSubjectAsync(conn, tx, employeeId, ct);
+            var resetMonthByType = new Dictionary<string, int?>(StringComparer.Ordinal);
+            var selected = new List<ActiveSettlement>(active.Count);
+            foreach (var settlement in active)
+            {
+                if (await CustomaryDayThreatensSettledYearAsync(
+                        conn, tx, subject, settlement, reach, intervals, resetMonthByType, ct))
+                    selected.Add(settlement);
+            }
+            // The canonical row order (WorklistRowOrder, R-5a-72): a Skema save appends to these rows too and shares
+            // no lock with this writer, so both append in one order (F3).
+            var ordered = selected
+                .OrderBy(s => (s.EntitlementType, s.EntitlementYear), WorklistRowOrder.SettledYears)
+                .ToList();
+            ids.AddRange(await UpsertAndEmitSettledYearsAsync(conn, tx, employeeId, subject, trigger, ordered, ct));
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// S150 P-9, R22 — the employees a customary-day write COVERS, beside the configuration overload: the one
+    /// answer <see cref="WriteForCustomaryDayChangeAsync"/> lists by (it calls this), and the set a re-deriving
+    /// customs writer locks (Block C's affected set, R17). An employee is covered when they belonged to the
+    /// custom's organisation (<c>user_organisations</c>) and, for a custom narrowed to one agreement, carried that
+    /// agreement code (<c>user_agreement_codes</c>), on the same day, on at least one day of the reach
+    /// (<see cref="BackdateWorklistDerivation.CustomaryDayDays"/>), with or without registrations. Membership is
+    /// the exact organisation, as for a local profile. No <c>is_active</c> filter: a leaver's paid months can be
+    /// stale too.
+    ///
+    /// <para>Each employee comes back with the stretches of the write's <c>[From, ToExclusive)</c> on which their rows
+    /// match (<see cref="BackdateWorklistDerivation.MatchingIntervals"/>, the organisation rows in the second
+    /// dimension's place when there is an agreement scope and in the first when there is none); at least one
+    /// holds a custom day. Read on the caller's <paramref name="conn"/>/<paramref name="tx"/> and nothing else: it
+    /// takes no lock and opens no connection. Employees come back in ordinal id order.</para>
+    /// </summary>
+    public async Task<IReadOnlyList<CoveredEmployee>> GetCoveredEmployeesAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        CustomaryDayReach reach,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(reach);
+        var stretch = (reach.From, reach.ToExclusive);
+
+        Dictionary<string, List<(DateOnly From, DateOnly? ToExclusive)>> organisationRows;
+        await using (var cmd = new NpgsqlCommand(SelectOrganisationRowsInReachSql, conn, tx))
+            organisationRows = await ReadRowsInReachAsync(cmd, reach.OrgId, stretch, ct);
+        if (organisationRows.Count == 0)
+            return Array.Empty<CoveredEmployee>();
+
+        Dictionary<string, List<(DateOnly From, DateOnly? ToExclusive)>>? agreementRows = null;
+        if (reach.AgreementCode is { } agreementCode)
+        {
+            await using var cmd = new NpgsqlCommand(SelectAgreementCodeRowsInReachSql, conn, tx);
+            agreementRows = await ReadRowsInReachAsync(cmd, agreementCode, stretch, ct);
+        }
+
+        var covered = new List<CoveredEmployee>();
+        foreach (var (employeeId, rows) in organisationRows.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            IReadOnlyList<(DateOnly From, DateOnly? ToExclusive)> intervals;
+            if (agreementRows is null)
+                intervals = BackdateWorklistDerivation.MatchingIntervals(stretch, rows, secondDimensionRows: null);
+            else if (agreementRows.TryGetValue(employeeId, out var codeRows))
+                intervals = BackdateWorklistDerivation.MatchingIntervals(stretch, codeRows, rows);
+            else
+                continue;
+
+            if (intervals.Any(i => BackdateWorklistDerivation.CustomaryDayDays(reach, i.From, i.ToExclusive).Any()))
+                covered.Add(new CoveredEmployee(employeeId, intervals));
+        }
+
+        return covered;
+    }
+
+    /// <summary>
+    /// The settled-year date rule for a customary-day write: true when one of the custom's days in the employee's
+    /// matching stretches, inside the year's <see cref="BackdateWorklistDerivation.SettledYearSpan"/>, threatens the
+    /// settlement as a one-day correction (<see cref="ThreatensSettledYearAsync"/>).
+    /// </summary>
+    private static async Task<bool> CustomaryDayThreatensSettledYearAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Subject subject, ActiveSettlement settlement, CustomaryDayReach reach,
+        IReadOnlyList<(DateOnly From, DateOnly? ToExclusive)> intervals, Dictionary<string, int?> resetMonthByType,
+        CancellationToken ct)
+    {
+        var span = BackdateWorklistDerivation.SettledYearSpan(settlement.EntitlementType, settlement.EntitlementYear);
+        foreach (var (from, toExclusive) in intervals)
+        {
+            foreach (var day in BackdateWorklistDerivation.CustomaryDayDays(
+                         reach, Later(from, span.From), Earlier(toExclusive, span.ToExclusive)))
+            {
+                if (await ThreatensSettledYearAsync(conn, tx, subject, settlement, day, day.AddDays(1), resetMonthByType, ct))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static DateOnly Later(DateOnly a, DateOnly b) => a > b ? a : b;
+
+    /// <summary>The earlier of an end that may be open (null) and a finite one.</summary>
+    private static DateOnly Earlier(DateOnly? a, DateOnly b) => a is { } end && end < b ? end : b;
 
     // ── Reads (self-managed connection) ─────────────────────────────────────────────────────
 
@@ -2063,6 +2410,19 @@ public sealed class HrBackdateWorklistRepository
                 ContentHash: reader.GetString(3)));
         }
         return result;
+    }
+
+    /// <summary>The first days of the employee's earliest and latest exported months, read in the caller's tx in one
+    /// statement, or <c>null</c> when no month is exported.</summary>
+    private static async Task<(DateOnly EarliestMonthStart, DateOnly LatestMonthStart)?> ReadExportedMonthSpanAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string employeeId, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(SelectExportedMonthSpanSql, conn, tx);
+        cmd.Parameters.AddWithValue("employeeId", employeeId);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct) || reader.IsDBNull(0))
+            return null;
+        return (reader.GetFieldValue<DateOnly>(0), reader.GetFieldValue<DateOnly>(1));
     }
 
     private static async Task<IReadOnlyList<ActiveSettlement>> ReadActiveSettlementsAsync(

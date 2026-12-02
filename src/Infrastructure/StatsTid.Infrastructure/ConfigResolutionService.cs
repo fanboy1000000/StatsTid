@@ -235,9 +235,13 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreement
 
     /// <summary>
     /// Applies the per-column overlay from <paramref name="profile"/> on top of
-    /// <paramref name="baseConfig"/>. Each non-NULL column on the profile overrides
-    /// the corresponding <see cref="AgreementRuleConfig"/> field; NULL columns are
-    /// inherited from <paramref name="baseConfig"/>.
+    /// <paramref name="baseConfig"/>. Each non-NULL column of the four overrides replaces
+    /// the corresponding <see cref="AgreementRuleConfig"/> field; a NULL one is
+    /// inherited from <paramref name="baseConfig"/>. The eighteen flex, office-hours and
+    /// credit-basis settings (ADR-043 D6) are the profile's alone: the central and position-override
+    /// layers carry none of them (<see cref="PositionOverrideConfigs.ApplyOverride"/>), so each member is
+    /// the profile's value and a NULL column leaves it null ("not set"). No calculation reads them yet;
+    /// from here they reach every resolved configuration, and so every month's frozen proof.
     ///
     /// <para>Mapping (single source of truth — schema column → AgreementRuleConfig field):</para>
     /// <list type="bullet">
@@ -245,6 +249,16 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreement
     ///   <item><description><c>max_flex_balance</c> → <see cref="AgreementRuleConfig.MaxFlexBalance"/></description></item>
     ///   <item><description><c>max_overtime_hours_per_period</c> → <see cref="AgreementRuleConfig.MaxOvertimeHoursPerPeriod"/></description></item>
     ///   <item><description><c>overtime_requires_pre_approval</c> → <see cref="AgreementRuleConfig.OvertimeRequiresPreApproval"/></description></item>
+    ///   <item><description><c>flex_settlement_period</c> → <see cref="AgreementRuleConfig.FlexSettlementPeriod"/></description></item>
+    ///   <item><description><c>flex_cap_test_period</c> → <see cref="AgreementRuleConfig.FlexCapTestPeriod"/></description></item>
+    ///   <item><description><c>flex_plus_cap_hours</c> → <see cref="AgreementRuleConfig.FlexPlusCapHours"/></description></item>
+    ///   <item><description><c>flex_minus_cap_hours</c> → <see cref="AgreementRuleConfig.FlexMinusCapHours"/></description></item>
+    ///   <item><description><c>flex_daily_credit_cap_hours</c> → <see cref="AgreementRuleConfig.FlexDailyCreditCapHours"/></description></item>
+    ///   <item><description><c>flex_above_cap_action</c> → <see cref="AgreementRuleConfig.FlexAboveCapAction"/></description></item>
+    ///   <item><description><c>flex_leaving_action</c> → <see cref="AgreementRuleConfig.FlexLeavingAction"/></description></item>
+    ///   <item><description>the ten <c>office_hours_{mon..fri}_{start,end}</c> → <see cref="AgreementRuleConfig.OfficeHours"/>
+    ///     (<see cref="OfficeHoursWindows"/>)</description></item>
+    ///   <item><description><c>paid_absence_credit_basis</c> → <see cref="AgreementRuleConfig.PaidAbsenceCreditBasis"/></description></item>
     /// </list>
     /// </summary>
     private AgreementRuleConfig ApplyProfileOverlay(
@@ -327,7 +341,38 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreement
             EmployeeCompensationChoice = baseConfig.EmployeeCompensationChoice,
             MaxOvertimeHoursPerPeriod = maxOvertimeHoursPerPeriod,
             OvertimeRequiresPreApproval = overtimeRequiresPreApproval,
+            FlexSettlementPeriod = profile.FlexSettlementPeriod,
+            FlexCapTestPeriod = profile.FlexCapTestPeriod,
+            FlexPlusCapHours = profile.FlexPlusCapHours,
+            FlexMinusCapHours = profile.FlexMinusCapHours,
+            FlexDailyCreditCapHours = profile.FlexDailyCreditCapHours,
+            FlexAboveCapAction = profile.FlexAboveCapAction,
+            FlexLeavingAction = profile.FlexLeavingAction,
+            OfficeHours = OfficeHoursWindows(profile),
+            PaidAbsenceCreditBasis = profile.PaidAbsenceCreditBasis,
         };
+    }
+
+    /// <summary>
+    /// The profile's office hours as weekday windows: one per weekday, Monday to Friday in that order, whose
+    /// start and end are both set (the table's CHECKs allow both or neither, start before end); null when no
+    /// weekday has one, which <see cref="AgreementRuleConfig.OfficeHours"/> reads as "no office hours set".
+    /// </summary>
+    private static IReadOnlyList<OfficeHoursWindow>? OfficeHoursWindows(LocalAgreementProfile profile)
+    {
+        var windows = new List<OfficeHoursWindow>(5);
+        Add(DayOfWeek.Monday, profile.OfficeHoursMonStart, profile.OfficeHoursMonEnd);
+        Add(DayOfWeek.Tuesday, profile.OfficeHoursTueStart, profile.OfficeHoursTueEnd);
+        Add(DayOfWeek.Wednesday, profile.OfficeHoursWedStart, profile.OfficeHoursWedEnd);
+        Add(DayOfWeek.Thursday, profile.OfficeHoursThuStart, profile.OfficeHoursThuEnd);
+        Add(DayOfWeek.Friday, profile.OfficeHoursFriStart, profile.OfficeHoursFriEnd);
+        return windows.Count == 0 ? null : windows;
+
+        void Add(DayOfWeek day, TimeOnly? start, TimeOnly? end)
+        {
+            if (start is { } s && end is { } e)
+                windows.Add(new OfficeHoursWindow(day, s, e));
+        }
     }
 }
 

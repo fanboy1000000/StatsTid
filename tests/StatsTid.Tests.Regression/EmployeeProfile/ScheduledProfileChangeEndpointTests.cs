@@ -540,20 +540,28 @@ public sealed class ScheduledProfileChangeEndpointTests : IAsyncLifetime
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Pin 9a. A future date in a LATER month produces no worklist rows, even when that later month
-    /// itself already has an export record — the exported-month scan's own upper bound (the first
-    /// day of the month AFTER today) structurally excludes a later month regardless of its export
-    /// state, so this is not a coincidence of "nothing to find".
+    /// Pin 9a. // S150 R-5a-80: this fact was <c>PUT_FutureDated_InALaterMonth_RaisesNoWorklistRows</c>. It encoded
+    /// the premise R-5a-80 removed, that no month after today's can be exported, so an open-ended scan stopped at the
+    /// end of the current month. Nothing in the product compares a sent, approved or exported month with the calendar,
+    /// so a month exported ahead IS reached by an open-ended write and must be listed (the worklist never misses a paid
+    /// month). The rule now: a write dated Monday 12 May 2025 and open-ended lists every exported month from May 2025
+    /// on, here May 2025 (exported ahead of the clock, Wednesday 12 March 2025), once, with the write's own kind and
+    /// date; March 2025, which the write does not reach (it is before the write's month), is not listed; nothing is
+    /// settled, so no SETTLED_YEAR row. Pin 9b below stays the same-month counter-test.
+    /// <para><b>Red conditions (F against <c>3b73556f</c>).</b> There the scan stops at 1 April 2025 and the
+    /// EXPORTED_MONTH list is empty, so <c>Assert.Single</c> fails. Mutation <c>15011-T/L-28</c> (a today-derived upper
+    /// bound restored in the open-ended selection) reproduces that.</para>
     /// </summary>
     [Fact]
-    public async Task PUT_FutureDated_InALaterMonth_RaisesNoWorklistRows()
+    public async Task PUT_FutureDated_InALaterMonth_ListsTheMonthExportedAhead_NotTheEarlierOne()
     {
         var employeeId = await SeedEmployeeAsync();
         await ReplaceProfileTimelineAsync(employeeId, (F.AddDays(-400), null, 1.000m, "Today", "Standard"));
         var laterMonthDate = F.AddMonths(2); // safely in a later month than F (March 2025)
         Assert.True(laterMonthDate.Month != F.Month || laterMonthDate.Year != F.Year);
         await SeedExportRecordAsync(employeeId, laterMonthDate.Year, laterMonthDate.Month);
-        await SeedExportRecordAsync(employeeId, F.Year, F.Month); // this month's export must ALSO not fire
+        await SeedExportRecordAsync(employeeId, F.Year, F.Month); // this month's export is before the write's month: not listed
+        Assert.Equal(new DateOnly(2025, 5, 12), laterMonthDate); // Monday 12 May 2025 (F is Wednesday 12 March 2025)
 
         var client = AdminClient();
         var before = await GetProfileAsync(client, employeeId);
@@ -565,7 +573,20 @@ public sealed class ScheduledProfileChangeEndpointTests : IAsyncLifetime
         // RED (wave-2 dependent): fails with 422 until the endpoint accepts a future EffectiveFrom.
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
 
-        Assert.Empty(await ReadWorklistRowsAsync(employeeId, "EXPORTED_MONTH"));
+        // S150 R-5a-80: May 2025, exported ahead of the clock, is listed (it was Assert.Empty): one row, a PROFILE_CHANGE
+        // trigger dated the write's own date; March 2025 is not.
+        var row = Assert.Single(await ReadWorklistRowsAsync(employeeId, "EXPORTED_MONTH"));
+        Assert.Equal((2025, 5), (row.Year, row.Month));
+        await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT triggers::text FROM hr_backdate_worklist WHERE employee_id = @e AND kind = 'EXPORTED_MONTH'", conn);
+            cmd.Parameters.AddWithValue("e", employeeId);
+            var trigger = Assert.Single(JsonSerializer.Deserialize<JsonElement>((string)(await cmd.ExecuteScalarAsync())!).EnumerateArray().ToList());
+            Assert.Equal("PROFILE_CHANGE", trigger.GetProperty("kind").GetString());
+            Assert.Equal("2025-05-12", trigger.GetProperty("effectiveFrom").GetString());
+        }
         Assert.Empty(await ReadWorklistRowsAsync(employeeId, "SETTLED_YEAR"));
     }
 

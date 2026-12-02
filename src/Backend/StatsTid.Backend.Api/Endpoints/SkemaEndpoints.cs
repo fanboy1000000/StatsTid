@@ -2663,9 +2663,14 @@ public static class SkemaEndpoints
                     //
                     // IN-TX ORDER RULE (fixed total order): EmployeeConsumptionLock acquisition FIRST,
                     // then the D3 subject-state re-check above, then this window gate, then the
-                    // approval-period status check. WITHIN THIS TRANSACTION the window outranks the
-                    // approval status deliberately — non-employment is the strongest fact about a
-                    // date (the ADR-040 D5 tie-break spirit).
+                    // approval-period status check; the worklist rows come last, appended in
+                    // WorklistRowOrder's canonical order (the settled years by entitlement type,
+                    // ordinal, then year; this save writes no EXPORTED_MONTH row), because a
+                    // customary-day write appends to the same rows without this lock and two
+                    // transactions taking those row locks in different orders deadlock (R-5a-72; F3,
+                    // PAT-015). WITHIN THIS TRANSACTION the window outranks the approval status
+                    // deliberately — non-employment is the strongest fact about a date (the ADR-040
+                    // D5 tie-break spirit).
                     //
                     // S136 Step-5a truth-up (Codex WARNING): that precedence holds only INSIDE the
                     // tx. This endpoint also runs a PRE-TX month-lock
@@ -3560,7 +3565,8 @@ public static class SkemaEndpoints
                     // Each settled year this save wrote into is reported on HR's worklist (SKEMA_SAVE),
                     // with the year's stored and would-be use; the trigger points at the year's
                     // EntitlementBalanceRevalued and dates from the group's first changed day.
-                    foreach (var (reportType, reportYear, revaluedEventId, from) in settledReports)
+                    foreach (var (reportType, reportYear, revaluedEventId, from) in settledReports
+                                 .OrderBy(r => (r.EntitlementType, r.EntitlementYear), WorklistRowOrder.SettledYears))
                     {
                         await worklistRepo.WriteForSkippedSettledYearsAsync(
                             conn, tx, employeeId,

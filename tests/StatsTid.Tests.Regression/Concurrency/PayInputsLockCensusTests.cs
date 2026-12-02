@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using StatsTid.Infrastructure;
+using StatsTid.Tests.Regression.Config;
 using StatsTid.Tests.Regression.Hosting;
 using StatsTid.Tests.Regression.Payroll;
 using StatsTid.Tests.Regression.Segmentation;
@@ -704,6 +705,102 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         Assert.Equal("advisory/ShareLock/148/1/2", only);
     }
 
+    // ─── S150 TASK-15011-T (AC-1.2; P-9, REF:170): the four customary-day routes wait first and hold nothing else ───
+    //
+    // "Both writers in the lock census": the customs writer takes the pay-inputs lock exclusive as the first statement of every
+    // route's transaction. Every request here is a LocalAdmin of STY01 (the routes' policy); the custom each route acts on is
+    // seeded by SQL BEFORE the test takes the lock, so the request's only wait is the lock. The class clock is Thursday 5 March 2026.
+
+    private const string CustomsActorId = "ladm_s150_pil_customs";
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, P-9. <c>POST /api/config/STY01/customary-days</c> (24 December, a whole-day paid day off given to
+    /// all, valid from Monday 2 March 2026) waits on <c>(148, 1)</c>, holds only its virtual transaction id, and answers 201
+    /// once the lock is released.
+    /// <para><b>Red conditions (on <c>f717007d</c>, the customs routes take no pay-inputs lock).</b> The create completes 201
+    /// while the test holds the lock, so <c>Assert.True(observed)</c> in <see cref="AssertWaitsFirstAsync"/> fails. A route that
+    /// took the organisation row lock first would fail the granted-locks assertion.</para>
+    /// </summary>
+    [Fact]
+    public async Task CustomaryDayCreate_WaitsFirst_HoldsNothingElse()
+    {
+        var client = CustomaryDaysTests.LocalAdminClient(_host, CustomsActorId, "STY01");
+
+        await AssertWaitsFirstAsync(
+            () => client.PostAsJsonAsync("/api/config/STY01/customary-days", new
+            {
+                recurringMonth = 12, recurringDay = 24, kind = "PAID_DAY_OFF", part = "WHOLE_DAY",
+                paidMode = "GIVEN_TO_ALL", validFrom = "2026-03-02",
+            }),
+            HttpStatusCode.Created, "the customary-day create");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, P-9. <c>POST …/customary-days/{id}/withdraw</c> on an open custom (valid from Monday 5 January 2026;
+    /// <c>validTo</c> Monday 2 March 2026) waits on the lock, holds only its virtual transaction id, and answers 200 after the release.
+    /// <para><b>Red conditions.</b> As the create: no customs route takes the lock on <c>f717007d</c>, so the withdraw completes
+    /// before it is observed waiting.</para>
+    /// </summary>
+    [Fact]
+    public async Task CustomaryDayWithdraw_WaitsFirst_HoldsNothingElse()
+    {
+        var client = CustomaryDaysTests.LocalAdminClient(_host, CustomsActorId, "STY01");
+        var customId = await SeedCustomAsync(validFrom: new DateOnly(2026, 1, 5), validTo: null);
+
+        await AssertWaitsFirstAsync(
+            () => client.PostAsJsonAsync($"/api/config/STY01/customary-days/{customId}/withdraw", new { validTo = "2026-03-02" }),
+            HttpStatusCode.OK, "the customary-day withdraw");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, P-9. <c>POST …/customary-days/{id}/reinstate</c> on a withdrawn custom (valid from Monday 5 January
+    /// 2026 to Monday 2 March 2026; reinstated from Monday 2 March 2026) waits on the lock, holds only its virtual transaction id,
+    /// and answers 201 after the release.
+    /// <para><b>Red conditions.</b> As the create: the reinstate completes before it is observed waiting.</para>
+    /// </summary>
+    [Fact]
+    public async Task CustomaryDayReinstate_WaitsFirst_HoldsNothingElse()
+    {
+        var client = CustomaryDaysTests.LocalAdminClient(_host, CustomsActorId, "STY01");
+        var customId = await SeedCustomAsync(validFrom: new DateOnly(2026, 1, 5), validTo: new DateOnly(2026, 3, 2));
+
+        await AssertWaitsFirstAsync(
+            () => client.PostAsJsonAsync($"/api/config/STY01/customary-days/{customId}/reinstate", new { validFrom = "2026-03-02" }),
+            HttpStatusCode.Created, "the customary-day reinstate");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, AC-1.3, P-9, P-11. <c>POST …/customary-days/{id}/void</c> on a custom not yet started (valid from
+    /// Wednesday 1 April 2026, after the class clock) waits on the lock, holds only its virtual transaction id, and answers 200
+    /// after the release.
+    /// <para><b>Red conditions.</b> On <c>f717007d</c> the route does not exist, so the request answers 404 at once and
+    /// <c>Assert.True(observed)</c> fails ("The request already answered 404"). Once the route exists without the lock (mutation
+    /// <c>15011-T/L-5</c>), it completes 200 before it is observed waiting and the same assertion fails.</para>
+    /// </summary>
+    [Fact]
+    public async Task CustomaryDayVoid_WaitsFirst_HoldsNothingElse()
+    {
+        var client = CustomaryDaysTests.LocalAdminClient(_host, CustomsActorId, "STY01");
+        var customId = await SeedCustomAsync(validFrom: new DateOnly(2026, 4, 1), validTo: null);
+
+        await AssertWaitsFirstAsync(
+            () => client.PostAsync($"/api/config/STY01/customary-days/{customId}/void", content: null),
+            HttpStatusCode.OK, "the customary-day void");
+    }
+
+    /// <summary>One whole-day paid day off of STY01 on Thursday 24 December 2026, given to all, by SQL; its id.</summary>
+    private async Task<Guid> SeedCustomAsync(DateOnly validFrom, DateOnly? validTo)
+    {
+        var customId = Guid.NewGuid();
+        await ExecProfileSqlAsync(
+            """
+            INSERT INTO customary_days (custom_id, org_id, single_date, kind, part, paid_mode, valid_from, valid_to, created_by)
+            VALUES (@id, 'STY01', DATE '2026-12-24', 'PAID_DAY_OFF', 'WHOLE_DAY', 'GIVEN_TO_ALL', @from, @to, 'S150-TEST')
+            """,
+            ("id", customId), ("from", validFrom), ("to", (object?)validTo ?? DBNull.Value));
+        return customId;
+    }
+
     // ─── machinery (private; rows (2) and (3) of AC-PIL-e add their facts to this class) ───
 
     /// <summary>The held lock: a connection and open transaction that ran <c>pg_advisory_xact_lock(148, 1)</c>,
@@ -1000,11 +1097,17 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
 /// start with <c>//</c>. That one rule excludes every doc-comment <c>&lt;see cref&gt;</c> hit (they sit on <c>///</c> lines:
 /// <c>EmployeeConsumptionLock.cs</c>, <c>PayrollExportRecordRepository.cs</c>, <c>PeriodCalculationService.cs</c>). The
 /// declaring file <c>PayInputsLock.cs</c> is skipped. A line naming some other <c>PayInputsLock.Acquire*</c> method is an
-/// unclassified site and fails the test. The expected result after W0 is <b>14 exclusive and 3 shared</b> (at the
-/// pre-W0 head it was 13 and 2: <c>git grep -n "PayInputsLock.Acquire" -- src</c>).</para>
+/// unclassified site and fails the test. The expected result after S150 W1 is <b>18 exclusive and 3 shared</b>
+/// (S150 P-9, REF:170: the 14 of W0 plus the four customary-day routes; at the pre-W0 head it was 13 and 2:
+/// <c>git grep -n "PayInputsLock.Acquire" -- src</c>).</para>
 ///
 /// <para><b>Kind F</b> on <c>43228bf7</c>, where the user creation and the shared reversal take are absent (13 and 2).
-/// Red conditions: a site added or removed without its row here, a changed mode, or a total other than 14 and 3.</para>
+/// Red conditions: a site added or removed without its row here, a changed mode, or a total other than 18 and 3.
+/// S150 TASK-15011-T (P-9, REF:170) added the <c>CustomaryDayEndpoints.cs</c> row. Against <c>f717007d</c>, where the customs routes
+/// take no lock, the same table is red the other way round ("In the table but not found: [CustomaryDayEndpoints.cs Exclusive x4
+/// (found 0)]"; total 14, not 18). On <c>cfa87b44</c> with the old table it was "Without a disposition: [CustomaryDayEndpoints.cs
+/// Exclusive x4 (table: 0)]". The row's disposition avoids the word REDERIVES on purpose: that word makes the test require the
+/// literal <c>Rederive</c> in the endpoint file, which says "re-derives".</para>
 /// </summary>
 public sealed class PayInputsLockCallSiteCensusTests
 {
@@ -1015,11 +1118,15 @@ public sealed class PayInputsLockCallSiteCensusTests
     /// <summary>The dispositions, from the spec (REF:151, the per-writer table of the plan, R3, R23); never from a run.</summary>
     private static readonly Site[] Expected =
     {
-        // Exclusive, 14.
+        // Exclusive, 18. // S150 P-9 (REF:170): the four customary-day routes are the four new exclusive sites.
         new("src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs", "Exclusive", 3,
             "user creation (R23): EXCLUDED, no rows to re-derive, the lock keeps coverage stable; user edit and agreement-code route: REDERIVES"),
         new("src/Backend/StatsTid.Backend.Api/Endpoints/AgreementConfigEndpoints.cs", "Exclusive", 1, Rederives + " (publish)"),
         new("src/Backend/StatsTid.Backend.Api/Endpoints/ConfigEndpoints.cs", "Exclusive", 1, Rederives + " (local profile)"),
+        // S150 P-9 (REF:170): the customs writer (create, withdraw, reinstate, void: one site each) takes the lock first and
+        // lists the paid months and settled years it reaches (REF:151: it re-derives from W2d, TASK-15051, not before).
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/CustomaryDayEndpoints.cs", "Exclusive", 4,
+            "EXCLUDED: customs re-derive quota use from W2d (TASK-15051)"),
         new("src/Backend/StatsTid.Backend.Api/Endpoints/EmployeeProfileEndpoints.cs", "Exclusive", 2,
             "profile PUT: REDERIVES; profile close: EXCLUDED, no profile after it"),
         new("src/Backend/StatsTid.Backend.Api/Endpoints/EmploymentDateEndpoints.cs", "Exclusive", 2,
@@ -1077,7 +1184,8 @@ public sealed class PayInputsLockCallSiteCensusTests
             + "]. In the table but not found: [" + string.Join("; ", stale) + "].");
 
         Assert.Multiple(
-            () => Assert.Equal(14, found.Where(f => f.Key.Mode == "Exclusive").Sum(f => f.Value)),
+            // S150 P-9 (REF:170): 14 + the four customary-day routes.
+            () => Assert.Equal(18, found.Where(f => f.Key.Mode == "Exclusive").Sum(f => f.Value)),
             () => Assert.Equal(3, found.Where(f => f.Key.Mode == "Shared").Sum(f => f.Value)));
 
         // A REDERIVES disposition is evidence-checked: its file names a re-derivation. (The excluded files need none;

@@ -17,7 +17,7 @@ namespace StatsTid.Tests.Regression.Config;
 /// <para>
 /// <b>What this suite is about, in plain language.</b> A local administrator can record the institution's
 /// own days off (5 June from noon, a closure day after Ascension), stop one from a date ("withdraw"), and
-/// bring it back from a later date ("reinstate"). Every one of those three writes leaves its row, one audit
+/// bring it back from a later date ("reinstate"), or void one that has not started (S150; its facts are in <c>CustomaryDayVoidTests</c>). Every one of those four writes leaves its row, one audit
 /// row, one <c>CustomaryDayChanged</c> event and one audit-projection row the institution's administrators
 /// can read. A reinstatement is a NEW row: the stopped period stays visible as a gap. An administrator of
 /// another institution, or one whose only covering scope is not an administrator's, is refused with 403 and
