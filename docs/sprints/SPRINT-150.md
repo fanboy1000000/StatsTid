@@ -3320,3 +3320,31 @@ The planner's leans: the window × the fraction, and the ordinary § 7 nr. 2 fig
 - **In plain words:** the check now catches a stray random draw anywhere in the demo generator, not only inside the absence picker. It also gives the same answer on any machine.
 
 **Cycle 2 sent** to the same agent.
+
+**TASK-15015 (5a c4) returned:** `70c6f46f`, two files. The CSS file was not needed. The report is saved as `.claude/plans/s150/reports/TASK-15015-c4-report.md`.
+- **What it fixes:**
+  - (r18), the today-path twin of the 403 focus fact;
+  - no planned retry beside a no-access line;
+  - a `textHidden` flag keeps the status retry mounted, and busy, while a planned retry hides its text;
+  - the date-read failure text is hidden too, so a failure is announced;
+  - (r12) retitled.
+- **Gate:** vitest 1496 / 1496 (+4); `tsc`, lint, `typecheck:e2e` and build each exit 0. Mutations L-22 to L-25, each red.
+
+**Step 5a cycle 4** (`412363bb..70c6f46f`): both lenses APPROVED-WITH-WARNINGS, with the same WARNING.
+- **Codex** (`.claude/reviews/S150-TASK-15015-5a-codex-c4.raw.md`).
+- **Fable** (`.claude/reviews/S150-TASK-15015-5a-reviewer-c4.md`). All four cycle-3 NOTEs are resolved, and `textHidden` is safe on all four counts.
+- **The WARNING (both lenses):** the planned panel's "Prøv igen" resets the form to today through `reload`. Nothing on screen tells HR that it differs from the status line's "Prøv igen", which keeps their entries.
+  - It predates this cycle; it is the residual of Fable's cycle-1 WARNING 1.
+  - Nothing wrong is saved.
+- **Fable's NOTEs:**
+  - a planned retry that answers 403 now drops keyboard focus, because the button unmounts;
+  - a stale comment at `:517`.
+
+**The Orchestrator's ruling, R-5a-111: cycle 5, the last under the cap, is a message only.**
+- **When the planned retry succeeds** after HR had changed a value or the date, the status line says "Formularen er nulstillet til dagens oplysninger." It clears on the next edit. Facts pin it both ways.
+- **Plus:** focus moves on a 403 planned retry, and the comment is amended.
+- **The value path is not touched.** No entries are preserved, and `reload`, `formValuesForDate`, the must-choose flag and the replace pre-fill are unchanged, as Fable advises: there is no cycle left to verify a value change.
+- **The halt rule:** only a new BLOCKER at cycle 5's verification would halt and go to the owner.
+- **In plain words:** the panel's retry starts the form over, which is reasonable after a failed read. The screen will now say so, instead of leaving HR to notice.
+
+**Cycle 5 sent** (5 of 5).
