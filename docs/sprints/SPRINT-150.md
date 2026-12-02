@@ -2380,3 +2380,24 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **5α, by the Orchestrator inline** (three test files): every file is under `tests/`, both commits carry the trailer, and no golden, `src` or `docker` file changed. PASS.
 
 **The TASK-15013 stack, Step 5a cycle 2 (verification), launched** on `31f83eac..6a79d530`, with Fable and Codex.
+
+**The TASK-15013 stack, Step 5a cycle 2 (verification)** (`31f83eac..6a79d530`).
+- **Codex: APPROVED-WITH-WARNINGS**, 0 / 1 / 0 (`.claude/reviews/S150-TASK-15013-5a-codex-c2.raw.md`).
+- **Fable: APPROVED-WITH-WARNINGS**, 0 / 1 / 2 (`.claude/reviews/S150-TASK-15013-5a-reviewer-c2.md`).
+- **Both found R-5a-81..84 met:**
+  - the expectations come from the spec;
+  - L-16 and M-7 redden their facts;
+  - the CI-W1 read-off list is right;
+  - L-3 stays out of CI-M2;
+  - only three test files changed;
+  - cycle-1 NOTEs 4-8 and 10 are closed or correctly carried.
+- **The WARNING both lenses raised: the first-day fact's evidence.**
+  - L-15 (removing `.Skip(1)` in `MembershipChangeDates`) does not redden the segment assertion its docstring names. The planner ignores a date on the period's own start.
+  - It reddens the piece assertion instead, through an empty context piece (23-22 February), the same artefact behind its seven reds.
+  - So the "no cut inside M" half has no observed red.
+
+**The Orchestrator's rulings, for cycle 3 (test-side; TASK-15013-T resumed):**
+- **R-5a-86:** rewrite the red condition honestly. State that the "no cut" half is held by the planner's strict lower bound, and add a fact-specific mutation if one exists (Fable's candidate: the timeline's first row read a day early).
+- **R-5a-87** (Fable NOTE 1): the day-after fact asserts the last piece's index from `Pieces.Count - 1`, not the literal `1`, and L-5 is run against it for a single-member red.
+- **R-5a-88** (Fable NOTE 2): name L-14 in the mid-month recheck docstring.
+- **In plain words:** the tests are right. What is being fixed is the record of which deliberate break proves which test, so that later readers can trust it.
