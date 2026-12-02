@@ -243,6 +243,39 @@ public static class WorklistKinds
 }
 
 /// <summary>
+/// The canonical order in which one transaction appends to ONE employee's open worklist rows (ruling R-5a-72):
+/// the EXPORTED_MONTH rows first, by (year, month) ascending; then the SETTLED_YEAR rows, by entitlement type
+/// (ordinal comparison) then entitlement year, ascending.
+///
+/// <para>
+/// <b>Why.</b> An upsert locks the open row it appends to until its transaction commits. A Skema save holds the
+/// employee's <c>employee-</c> lock and never the pay-inputs lock; a customary-day write holds the pay-inputs lock and
+/// no <c>employee-</c> lock (until TASK-15051 gives it the employee locks). Nothing serialises the two, and both append
+/// to the same employee's settled-year rows. In different orders, each could wait for a row the other holds and
+/// PostgreSQL would abort one, failing a valid request (review finding F3; PAT-015's checklist: two paths take their
+/// locks in the same order). Both writers append in this order, and it stays a second safeguard once the employee
+/// locks serialise them.
+/// </para>
+///
+/// <para>
+/// <b>Ordinal, in C#.</b> <c>ORDER BY</c> on a TEXT column follows the database collation, so two databases, or a
+/// database and C#, can order entitlement types differently; ordinal comparison has one answer everywhere. The
+/// EXPORTED_MONTH arm needs no comparer of its own: (year, month) are integers, ordered the same in SQL and in C#
+/// (<c>SortedDictionary&lt;(int Year, int Month), …&gt;</c>, <c>ORDER BY year, month</c>).
+/// </para>
+/// </summary>
+public static class WorklistRowOrder
+{
+    /// <summary>The SETTLED_YEAR arm: entitlement type by ordinal comparison, then entitlement year, ascending.</summary>
+    public static IComparer<(string EntitlementType, int EntitlementYear)> SettledYears { get; } =
+        Comparer<(string EntitlementType, int EntitlementYear)>.Create(static (x, y) =>
+        {
+            var byType = string.CompareOrdinal(x.EntitlementType, y.EntitlementType);
+            return byType != 0 ? byType : x.EntitlementYear.CompareTo(y.EntitlementYear);
+        });
+}
+
+/// <summary>
 /// The operator's resolution verbs (the <c>resolution</c> CHECK). S144: <see cref="HandledManually"/>
 /// records "HR fixed this month outside the system" — the honest verb for a row whose payroll
 /// re-plan is BLOCKED (since S145 Stage B: QUAL-209, an agreement change inside a settled week),
@@ -2032,6 +2065,15 @@ public sealed class HrBackdateWorklistRepository
     /// </para>
     ///
     /// <para>
+    /// <b>Row order.</b> Per employee, in the canonical order of <see cref="WorklistRowOrder"/> (ruling R-5a-72): the
+    /// exported months by (year, month), then the settled years by entitlement type (ordinal comparison) then year.
+    /// A Skema save appends to the same employee's settled-year rows under its <c>employee-</c> lock, which this writer
+    /// does not take, so nothing serialises the two; appending in one order is what keeps them from waiting on each
+    /// other's rows (review finding F3; PAT-015). The settlement read's <c>ORDER BY</c> follows the database collation,
+    /// so the settled years are sorted here, in C#.
+    /// </para>
+    ///
+    /// <para>
     /// <b>One connection.</b> Every read and write runs on the caller's <paramref name="conn"/>/<paramref name="tx"/>,
     /// after the pay-inputs lock (PAT-015: the caller's transaction is READ COMMITTED). It opens no other connection
     /// and takes no advisory lock. <paramref name="today"/> is the handler's one read of the business date (PAT-028).
@@ -2040,7 +2082,7 @@ public sealed class HrBackdateWorklistRepository
     /// <param name="eventId">The write's own <c>CustomaryDayChanged</c> (the trigger's causal link).</param>
     /// <param name="actorId">Who made the write.</param>
     /// <returns>The affected row ids (new or appended): per employee in id order, the exported months in month
-    /// order, then the settled years.</returns>
+    /// order, then the settled years in <see cref="WorklistRowOrder.SettledYears"/> order.</returns>
     public async Task<IReadOnlyList<Guid>> WriteForCustomaryDayChangeAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction tx,
@@ -2061,6 +2103,7 @@ public sealed class HrBackdateWorklistRepository
         var exportClip = FirstDayOfNextMonth(today);
         var ids = new List<Guid>();
         // shortcut(pending): a reached day counts for every covered employee without the customs precedence (P-12) or the employment window, so a change on a day another custom outranks it, or on a day the employee was not employed, still lists that day's paid month or settled year (an over-list HR dismisses, never a missed one); upgrade when the stage-1 customs reader (TASK-15013) can say which custom wins a day and a re-deriving customs writer (TASK-15051) needs only the employees whose day actually changes
+        // shortcut(F14): about one query per reached day per covered employee, all while the exclusive pay-inputs lock is held, so payroll and every dated writer wait for the whole hand-off; upgrade in TASK-15051 (set-based reads of the earliest export and the active settlements per employee, the month selection batched, measured under the lock)
         foreach (var (employeeId, intervals) in await GetCoveredEmployeesAsync(conn, tx, reach, ct))
         {
             // Exported months: each reached day's own selection, united so each month gets one trigger (A8).
@@ -2094,7 +2137,12 @@ public sealed class HrBackdateWorklistRepository
                         conn, tx, subject, settlement, reach, intervals, resetMonthByType, ct))
                     selected.Add(settlement);
             }
-            ids.AddRange(await UpsertAndEmitSettledYearsAsync(conn, tx, employeeId, subject, trigger, selected, ct));
+            // The canonical row order (WorklistRowOrder, R-5a-72): a Skema save appends to these rows too and shares
+            // no lock with this writer, so both append in one order (F3).
+            var ordered = selected
+                .OrderBy(s => (s.EntitlementType, s.EntitlementYear), WorklistRowOrder.SettledYears)
+                .ToList();
+            ids.AddRange(await UpsertAndEmitSettledYearsAsync(conn, tx, employeeId, subject, trigger, ordered, ct));
         }
 
         return ids;
