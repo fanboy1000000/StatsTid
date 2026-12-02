@@ -1391,7 +1391,7 @@ public static class SkemaEndpoints
                             // the emission site). The asOf date stays absence.Date.
                             var fdConfig = await entitlementConfigRepo.GetByTypeAtAsync(
                                 fdEntitlementType, agreementCode,
-                                OkVersionResolver.ResolveVersion(absence.Date), absence.Date, ct);
+                                user.OkVersion, absence.Date, ct); // 15006/L-1: the live OK version
                             isFullDayOnly = fdConfig?.FullDayOnly ?? false;
                             fullDayFlagCache[(fdEntitlementType, absence.Date)] = isFullDayOnly;
                         }
@@ -1567,7 +1567,7 @@ public static class SkemaEndpoints
                         continue; // non-entitlement rows are never full-day gated.
                     if (!flagCache.TryGetValue((entitlementType, absence.Date), out var isFullDayOnly))
                     {
-                        var version = OkVersionResolver.ResolveVersion(absence.Date);
+                        var version = user.OkVersion; // 15006/L-1: the live OK version
                         var cfg = conn is not null
                             ? await entitlementConfigRepo.GetByTypeAtAsync(
                                 conn, tx!, entitlementType, agreementCode, version, absence.Date, ct)
