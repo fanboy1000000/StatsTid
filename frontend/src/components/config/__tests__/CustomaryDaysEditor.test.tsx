@@ -823,7 +823,7 @@ describe('Kutymefridage editor: void, voided rows and no on-request option (AC-1
     expect(screen.queryByRole('button', { name: /Annullér/ })).not.toBeInTheDocument()
     await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
     expect(posts()).toHaveLength(0)
-    expect(within(futureRow()).getByText('Gør dagen ugyldig? Rækken bliver stående som historik.')).toBeInTheDocument()
+    expect(within(futureRow()).getByText('Gør dagen ugyldig? Det kan ikke fortrydes. Rækken bliver stående som historik.')).toBeInTheDocument()
     await u.click(within(futureRow()).getByRole('button', { name: 'Annuller' }))
     expect(posts()).toHaveLength(0)
     expect(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' })).toBeInTheDocument()
@@ -836,6 +836,35 @@ describe('Kutymefridage editor: void, voided rows and no on-request option (AC-1
     expect(posts()[0].url).toBe('/api/config/STY01/customary-days/55555555-5555-5555-5555-555555555555/void')
     expect(posts()[0].body).toBeUndefined()
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Dagen er gjort ugyldig.'))
+  })
+
+  // Red: focus stays on the button that has just been replaced by the question (lost to <body>).
+  it('moves focus to Annuller when the void question opens and back to "Gør ugyldig" when it closes', async () => {
+    rows = [future]
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Hvert år den 24. december')
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByRole('button', { name: 'Annuller' })))
+    await u.click(within(futureRow()).getByRole('button', { name: 'Annuller' }))
+    await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' })))
+  })
+
+  // Red: same for "Afslut" (parity), and opening it closes the void question on the row.
+  it('moves focus to Annuller when Afslut opens and back to Afslut when it closes; opening it closes the void question', async () => {
+    rows = [future]
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Hvert år den 24. december')
+    await u.click(within(futureRow()).getByRole('button', { name: 'Gør ugyldig' }))
+    expect(within(futureRow()).getByText(/Gør dagen ugyldig\?/)).toBeInTheDocument()
+    await u.click(within(futureRow()).getByRole('button', { name: 'Afslut' }))
+    expect(within(futureRow()).queryByText(/Gør dagen ugyldig\?/)).not.toBeInTheDocument()
+    await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByRole('button', { name: 'Annuller' })))
+    await u.click(within(futureRow()).getByRole('button', { name: 'Annuller' }))
+    await waitFor(() => expect(document.activeElement).toBe(within(futureRow()).getByRole('button', { name: 'Afslut' })))
+    // The void question did not come back with the closed Afslut form.
+    expect(within(futureRow()).queryByText(/Gør dagen ugyldig\?/)).not.toBeInTheDocument()
   })
 
   // Red: focus is lost to <body> when the button disappears.

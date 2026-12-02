@@ -330,7 +330,7 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
   const [inline, setInline] = useState<Inline | null>(null)
   const [busy, setBusy] = useState(false)
   const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null)
-  // The row whose "Gør ugyldig" is awaiting its confirmation, and the row to focus once the list is re-read.
+  // The row whose "Gør ugyldig" is awaiting its confirmation, and the element to focus next (an element id).
   const [voidAsk, setVoidAsk] = useState<string | null>(null)
   const [focusId, setFocusId] = useState<string | null>(null)
   // The server-confirmed Copenhagen day: a row is voidable only while its valid_from lies after it.
@@ -366,7 +366,7 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
   }, [refresh])
 
   useEffect(() => {
-    if (focusId) { document.getElementById(`cd-day-${focusId}`)?.focus(); setFocusId(null) }
+    if (focusId) { document.getElementById(focusId)?.focus(); setFocusId(null) }
   }, [focusId, rows])
 
   const set = (patch: Partial<FormState>) => setForm(f => ({ ...f, ...patch }))
@@ -463,7 +463,7 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
       setRowError({ id, text: toRefusal('void', result.status, result.body).text ?? GENERIC_FAILURE })
     }
     await refresh()
-    if (result.ok) setFocusId(id)
+    if (result.ok) setFocusId(`cd-day-${id}`)
   }
 
   // Controls shown now; a refusal naming a hidden control is shown in the form's error area instead.
@@ -537,25 +537,37 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
                       >
                         {here.action === 'withdraw' ? 'Afslut' : 'Genindfør'}
                       </Button>
-                      <Button size="sm" variant="secondary" onClick={() => setInline(null)}>Annuller</Button>
+                      <Button
+                        id={`cd-inline-cancel-${r.customId}`}
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => { setInline(null); setFocusId(`cd-inline-open-${r.customId}`) }}
+                      >
+                        Annuller
+                      </Button>
                       <FieldError id={`cd-inline-err-${r.customId}`} text={here.refusal ?? undefined} />
                     </div>
                   ) : min ? (
                     <Button
+                      id={`cd-inline-open-${r.customId}`}
                       size="sm"
                       variant="secondary"
                       aria-describedby={`cd-day-${r.customId}`}
-                      onClick={() => setInline({
-                        id: r.customId, action: open ? 'withdraw' : 'reinstate', date: '', min, refusal: null,
-                        session: ++sessions.current, rev: 0,
-                      })}
+                      onClick={() => {
+                        setVoidAsk(null)
+                        setInline({
+                          id: r.customId, action: open ? 'withdraw' : 'reinstate', date: '', min, refusal: null,
+                          session: ++sessions.current, rev: 0,
+                        })
+                        setFocusId(`cd-inline-cancel-${r.customId}`)
+                      }}
                     >
                       {open ? 'Afslut' : 'Genindfør'}
                     </Button>
                   ) : null}
                   {!voided && !here && r.validFrom > today && (voidAsk === r.customId ? (
                     <div style={rowStyle}>
-                      <span id={`cd-void-ask-${r.customId}`}>Gør dagen ugyldig? Rækken bliver stående som historik.</span>
+                      <span id={`cd-void-ask-${r.customId}`}>Gør dagen ugyldig? Det kan ikke fortrydes. Rækken bliver stående som historik.</span>
                       <Button
                         size="sm"
                         disabled={busy}
@@ -565,15 +577,24 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
                       >
                         Ja, gør ugyldig
                       </Button>
-                      <Button size="sm" variant="secondary" disabled={busy} onClick={() => setVoidAsk(null)}>Annuller</Button>
+                      <Button
+                        id={`cd-void-cancel-${r.customId}`}
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => { setVoidAsk(null); setFocusId(`cd-void-open-${r.customId}`) }}
+                      >
+                        Annuller
+                      </Button>
                     </div>
                   ) : (
                     <Button
+                      id={`cd-void-open-${r.customId}`}
                       size="sm"
                       variant="secondary"
                       disabled={busy}
                       aria-describedby={`cd-day-${r.customId}`}
-                      onClick={() => { setRowError(null); setVoidAsk(r.customId) }}
+                      onClick={() => { setRowError(null); setVoidAsk(r.customId); setFocusId(`cd-void-cancel-${r.customId}`) }}
                     >
                       Gør ugyldig
                     </Button>

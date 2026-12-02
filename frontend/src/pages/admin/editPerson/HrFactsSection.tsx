@@ -50,6 +50,10 @@ const MISSING = 'Mangler – ikke registreret'
 const READ_FAILED = 'Oplysningerne kunne ikke hentes. Prøv igen.'
 const PICK = 'Vælg en ordning'
 const NOTHING_CHOOSABLE = 'Ingen ordning kan vælges'
+const CHOSEN_NOT_CHOOSABLE_HERE =
+  'Den valgte ordning kan ikke vælges for den overenskomst, medarbejderen har på den valgte dato. Vælg en ordning.'
+const REPLACE_UNCHANGED = 'Ret datoen eller en værdi for at gemme erstatningen.'
+const RETRY = 'Prøv igen'
 const NOT_CHOOSABLE_HERE =
   'Den registrerede ordning kan ikke vælges for den overenskomst, medarbejderen har på den valgte dato. Vælg en anden ordning.'
 const NO_REGIMES =
@@ -79,6 +83,37 @@ function longDate(iso: string): string {
     year: 'numeric',
     timeZone: 'UTC',
   })
+}
+
+type FlexChoice = '' | 'true' | 'false'
+const flexChoiceOf = (v: boolean | null | undefined): FlexChoice => (v == null ? '' : v ? 'true' : 'false')
+
+/**
+ * The one rule for what the form holds when its date moves (R-5a-103). `facts` is the read for the new date.
+ * - A value HR has not edited since the last load follows the date: it becomes the value in force then
+ *   (for a date in a scheduled period, the scheduled row's). In replace mode no value follows: the replacement
+ *   keeps its own values (the planned row's, or HR's edits), the date only moves the change.
+ * - An edited value stays put.
+ * - Never a silent substitution: a regime the new date's agreement does not allow is cleared and HR must
+ *   choose one (`regimeNeedsChoice`); the form never picks a regime for HR.
+ */
+export function formValuesForDate(a: {
+  replacing: boolean
+  regime: string
+  flex: FlexChoice
+  regimeEdited: boolean
+  flexEdited: boolean
+  facts: Pick<HrFacts, 'overtimeRegime' | 'onFlexScheme' | 'allowedOvertimeRegimes'>
+}): { regime: string; flex: FlexChoice; regimeNeedsChoice: boolean } {
+  const keepRegime = a.replacing || a.regimeEdited
+  const keepFlex = a.replacing || a.flexEdited
+  const regime = keepRegime ? a.regime : (a.facts.overtimeRegime ?? '')
+  const allowed = regime === '' || a.facts.allowedOvertimeRegimes.includes(regime)
+  return {
+    regime: allowed ? regime : '',
+    flex: keepFlex ? a.flex : flexChoiceOf(a.facts.onFlexScheme),
+    regimeNeedsChoice: !allowed && keepRegime,
+  }
 }
 
 /** A server refusal code as Danish text; never the raw code or a body's English. */
@@ -129,13 +164,17 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   // What the server serves for the form's date: the agreement, the allowed set and the regime recorded then.
   const [asOf, setAsOf] = useState<AsOf>({ status: 'pending', agreementCode: null, allowed: [], regime: null })
   const [regime, setRegime] = useState('')
-  const [flex, setFlex] = useState<'' | 'true' | 'false'>('')
+  const [flex, setFlex] = useState<FlexChoice>('')
   const [date, setDate] = useState(today ?? '')
   const [saving, setSaving] = useState(false)
   // Replacing the scheduled row: the form's save then posts to the replace route.
   const [replacing, setReplacing] = useState(false)
   // The scheduled row's own facts (the GET as of its start); null when there is none or the read failed.
   const [planned, setPlanned] = useState<HrFacts | null>(null)
+  // The scheduled row exists but its facts could not be read: the panel says so and offers neither action.
+  const [plannedFailed, setPlannedFailed] = useState(false)
+  // HR's regime was dropped because the chosen date's agreement does not allow it: a choice is required.
+  const [regimeNeedsChoice, setRegimeNeedsChoice] = useState(false)
   // Whether the date was edited since the last read: a scheduled row's refusal is shown only after an edit.
   const [dateTouched, setDateTouched] = useState(false)
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
@@ -144,6 +183,10 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   // only while the generation it was issued under is still the current one.
   const generation = useRef(0)
   const focusAfterRefusal = useRef(false)
+  // Which values HR has edited since the last load, and what the form holds now (read when a date answer lands).
+  const edited = useRef({ regime: false, flex: false })
+  const held = useRef<{ regime: string; flex: FlexChoice }>({ regime: '', flex: '' })
+  held.current = { regime, flex }
 
   const readFacts = useCallback(
     (asOf: string): Promise<ApiResult<ApiResponseWithEtag<HrFacts>>> =>
@@ -156,31 +199,51 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   )
 
   // Reads today's facts, which also carry the version the next save must name, and resets the form to them.
+  // When the open row is scheduled it also reads the facts as of its start (the planned values); that read is
+  // accepted only if it names the same open row and version as the first, else both are read again once.
   const reload = useCallback(
     async (): Promise<'ok' | 'failed' | 'stale'> => {
       if (today == null) return 'failed'
       const issuedFor = ++generation.current
       // A reload ends replace mode: after a refusal the screen may no longer have a row to replace.
       setReplacing(false)
-      const result = await readFacts(today)
-      if (issuedFor !== generation.current) return 'stale'
-      if (!result.ok) {
-        setAsOf((a) => ({ ...a, status: 'failed' }))
-        setLoadState(result.status === 403 ? 'noAccess' : 'failed')
-        return 'failed'
-      }
-      const facts = result.data.data
+      let facts: HrFacts | null = null
+      let etagValue: string | null = null
       let plannedFacts: HrFacts | null = null
-      const liveFrom = facts.liveEffectiveFrom
-      if (facts.liveFactsId && liveFrom && liveFrom !== SEEDED_ANCHOR && liveFrom > today) {
+      let failedPlanned = false
+      for (let attempt = 0; ; attempt++) {
+        const result = await readFacts(today)
+        if (issuedFor !== generation.current) return 'stale'
+        if (!result.ok) {
+          setAsOf((x) => ({ ...x, status: 'failed' }))
+          setLoadState(result.status === 403 ? 'noAccess' : 'failed')
+          return 'failed'
+        }
+        facts = result.data.data
+        etagValue = result.data.etag
+        const liveFrom = facts.liveEffectiveFrom
+        if (!(facts.liveFactsId && liveFrom && liveFrom !== SEEDED_ANCHOR && liveFrom > today)) break
         const p = await readFacts(liveFrom)
         if (issuedFor !== generation.current) return 'stale'
-        if (p.ok) plannedFacts = p.data.data
+        const same =
+          p.ok && p.data.data.liveFactsId === facts.liveFactsId && p.data.data.liveVersion === facts.liveVersion
+        if (same && p.ok) {
+          plannedFacts = p.data.data
+          break
+        }
+        if (!p.ok || attempt >= 1) {
+          failedPlanned = true
+          break
+        }
       }
+      if (facts == null) return 'failed'
       setPlanned(plannedFacts)
+      setPlannedFailed(failedPlanned)
       setDateTouched(false)
+      edited.current = { regime: false, flex: false }
+      setRegimeNeedsChoice(false)
       setCurrent(facts)
-      setEtag(result.data.etag)
+      setEtag(etagValue)
       setAsOf({
         status: 'ready',
         agreementCode: facts.agreementCode ?? null,
@@ -188,7 +251,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
         regime: facts.overtimeRegime ?? null,
       })
       setRegime(facts.overtimeRegime ?? '')
-      setFlex(facts.onFlexScheme == null ? '' : facts.onFlexScheme ? 'true' : 'false')
+      setFlex(flexChoiceOf(facts.onFlexScheme))
       setDate(today)
       setLoadState('ready')
       return 'ok'
@@ -236,8 +299,16 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     const allowed = facts.allowedOvertimeRegimes
     const recordedThen = facts.overtimeRegime ?? null
     setAsOf({ status: 'ready', agreementCode: facts.agreementCode ?? null, allowed, regime: recordedThen })
-    // Keep a choice the new set still allows; otherwise the regime recorded for that date; otherwise none.
-    setRegime((r) => (allowed.includes(r) ? r : recordedThen != null && allowed.includes(recordedThen) ? recordedThen : ''))
+    const values = formValuesForDate({
+      replacing,
+      ...held.current,
+      regimeEdited: edited.current.regime,
+      flexEdited: edited.current.flex,
+      facts,
+    })
+    setRegime(values.regime)
+    setFlex(values.flex)
+    setRegimeNeedsChoice(values.regimeNeedsChoice)
   }
 
   type Failure = { status: number; body?: unknown }
@@ -364,7 +435,8 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
       regime: planned.overtimeRegime ?? null,
     })
     setRegime(planned.overtimeRegime ?? '')
-    setFlex(planned.onFlexScheme == null ? '' : planned.onFlexScheme ? 'true' : 'false')
+    setFlex(flexChoiceOf(planned.onFlexScheme))
+    setRegimeNeedsChoice(false)
   }
   const cancelReplace = () => {
     setReplacing(false)
@@ -386,7 +458,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   // "Mangler" is offered only where nothing is recorded at the form's date AND none today: the server
   // reads a value its agreement does not allow on a date as null, and clearing today's valid record from
   // such a date must stay refused.
-  const offerEmpty = asOf.regime == null && recorded == null
+  const offerEmpty = asOf.regime == null && recorded == null && !regimeNeedsChoice
   const needsPlaceholder = !offerEmpty && regime === ''
   const canPick = optionsReady && !noAgreement && !noRegimes
   const rawDateError: string | null =
@@ -398,7 +470,14 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   const dateOk = isUsableDate(date) && rawDateError == null
   // A scheduled row's refusal is not shown (red on load) until the date is edited; Save stays disabled.
   const dateErrorText = fieldErrors.date ?? (scheduledId && !dateTouched ? null : rawDateError)
-  const canSave = !inputsOff && optionsReady && flex !== '' && dateOk && (regime !== '' || offerEmpty)
+  // An untouched replace is a server no-op that would report success: it needs a changed date or value.
+  const replaceChanged =
+    !replacing ||
+    planned == null ||
+    date !== current?.liveEffectiveFrom ||
+    regime !== (planned.overtimeRegime ?? '') ||
+    flex !== flexChoiceOf(planned.onFlexScheme)
+  const canSave = !inputsOff && optionsReady && flex !== '' && dateOk && (regime !== '' || offerEmpty) && replaceChanged
   const readFailed = loadState === 'failed' || asOf.status === 'failed'
 
   return (
@@ -448,13 +527,21 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
           {scheduledId && min && (
             <div className={styles.formField} data-testid="pd-hrf-scheduled">
               <div className={styles.staticValue} data-testid="pd-hrf-scheduled-values">
-                Planlagt ændring fra {longDate(min)}
+                <div>Planlagt ændring fra {longDate(min)}</div>
                 {planned && (
-                  <>
-                    : Omfattet af flexordningen: {planned.onFlexScheme == null ? 'Ikke registreret' : planned.onFlexScheme ? 'Ja' : 'Nej'}
+                  <div>
+                    Omfattet af flexordningen: {planned.onFlexScheme == null ? 'Ikke registreret' : planned.onFlexScheme ? 'Ja' : 'Nej'}
                     {' · '}
                     {planned.overtimeRegime ? (REGIME_LABELS[planned.overtimeRegime] ?? planned.overtimeRegime) : MISSING}
-                  </>
+                  </div>
+                )}
+                {plannedFailed && (
+                  <div data-testid="pd-hrf-scheduled-failed">
+                    {READ_FAILED}{' '}
+                    <button type="button" className={styles.cancelBtn} onClick={() => void reload()} disabled={inputsOff} data-testid="pd-hrf-scheduled-retry">
+                      {RETRY}
+                    </button>
+                  </div>
                 )}
               </div>
               {replacing ? (
@@ -466,7 +553,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
                   <button type="button" className={styles.cancelBtn} onClick={startReplace} disabled={inputsOff || planned == null} data-testid="pd-hrf-replace">
                     Erstat planlagt ændring
                   </button>{' '}
-                  <button type="button" className={styles.cancelBtn} onClick={() => void run('void')} disabled={inputsOff} data-testid="pd-hrf-void">
+                  <button type="button" className={styles.cancelBtn} onClick={() => void run('void')} disabled={inputsOff || planned == null} data-testid="pd-hrf-void">
                     Annullér planlagt ændring
                   </button>
                 </>
@@ -488,6 +575,8 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
               id="pd-hrf-regime"
               value={regime}
               onChange={(e) => {
+                edited.current.regime = true
+                setRegimeNeedsChoice(false)
                 setRegime(e.target.value)
                 setFieldErrors((f) => ({ ...f, regime: undefined }))
               }}
@@ -522,7 +611,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
             )}
             {needsPlaceholder && canPick && (
               <div className={styles.helperText} id="pd-hrf-regime-help" data-testid="pd-hrf-regime-help">
-                {NOT_CHOOSABLE_HERE}
+                {regimeNeedsChoice ? CHOSEN_NOT_CHOOSABLE_HERE : NOT_CHOOSABLE_HERE}
               </div>
             )}
             {noAgreement && (
@@ -547,6 +636,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
                   name="pd-hrf-flex"
                   checked={flex === v}
                   onChange={() => {
+                    edited.current.flex = true
                     setFlex(v)
                     setFieldErrors((f) => ({ ...f, flex: undefined }))
                   }}
@@ -597,6 +687,11 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
             )}
           </div>
 
+          {replacing && !replaceChanged && (
+            <div className={styles.helperText} data-testid="pd-hrf-replace-unchanged">
+              {REPLACE_UNCHANGED}
+            </div>
+          )}
           <button
             type="button"
             className={styles.submitBtn}
