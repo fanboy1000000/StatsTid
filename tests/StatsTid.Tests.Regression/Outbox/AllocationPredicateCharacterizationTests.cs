@@ -7,6 +7,7 @@ using Npgsql;
 using StatsTid.Auth;
 using StatsTid.Infrastructure;
 using StatsTid.SharedKernel.Security;
+using StatsTid.Tests.Regression.TestSupport;
 using StatsTid.Tests.Regression.Hosting;
 using StatsTid.Tests.Regression.Segmentation;
 using ReportingLineModel = StatsTid.SharedKernel.Models.ReportingLine;
@@ -454,14 +455,10 @@ public sealed class AllocationPredicateCharacterizationTests
 
         // The two facts the fixture depends on, ASSERTED rather than assumed: the case day must be a
         // weekday (so it is an expected workday the gate insists on covering) and must not be a
-        // Danish public holiday (which would remove it from expected workdays entirely).
+        // holiday in DanishCalendar (which would remove it from expected workdays entirely). S150 DV-5:
+        // read from the calendar, the send check's source.
         Assert.False(CaseDay.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday);
-        await using (var cmd = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM danish_public_holidays WHERE holiday_date = @d", conn))
-        {
-            cmd.Parameters.AddWithValue("d", CaseDay);
-            Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
-        }
+        CalendarAssert.NoHoliday(CaseDay, CaseDay);
 
         await using (var cmd = new NpgsqlCommand(
             """

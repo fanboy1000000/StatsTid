@@ -5,7 +5,7 @@
 > Update the schema in `init.sql`, then run `python tools/generate_db_schema.py`.
 > CI fails (`tools/check_docs.py`) if this file drifts from init.sql.
 
-**Total: 74 tables** (54 primary, 20 audit).
+**Total: 73 tables** (53 primary, 20 audit).
 
 ---
 
@@ -153,17 +153,6 @@
 - `idx_wtm_natural_key_history` (UNIQUE) on (time_type, ok_version, agreement_code, position, effective_from)
 - `idx_wtm_natural_key_open` (UNIQUE) on (time_type, ok_version, agreement_code, position) WHERE effective_to IS NULL
 - `idx_wtm_natural_key_history` (UNIQUE) on (time_type, ok_version, agreement_code, position, effective_from)
-
-## danish_public_holidays
-
-| Column | Type | Null | Key | Default |
-|--------|------|------|-----|---------|
-| holiday_date | DATE | No |  |  |
-| holiday_name | TEXT | No |  |  |
-| ok_version | TEXT | No |  |  |
-
-**Table constraints:**
-- PRIMARY KEY (holiday_date, ok_version)
 
 ## audit_log
 
@@ -1612,70 +1601,69 @@
 | 6 | orchestrator_tasks | -- |
 | 7 | rule_versions | -- |
 | 8 | wage_type_mappings | -- |
-| 9 | danish_public_holidays | -- |
-| 10 | audit_log | -- |
-| 11 | organizations | -- |
-| 12 | units | -- |
-| 13 | users | -- |
-| 14 | employee_profiles | -- |
-| 15 | employee_profile_audit | audit |
-| 16 | unit_leaders | -- |
-| 17 | user_agreement_codes | -- |
-| 18 | user_agreement_codes_audit | audit |
-| 19 | user_organisations | -- |
-| 20 | user_organisations_audit | audit |
-| 21 | users_audit | audit |
-| 22 | roles | -- |
-| 23 | role_assignments | -- |
-| 24 | role_assignment_audit | audit |
-| 25 | local_configurations | -- |
-| 26 | local_configuration_audit | audit |
-| 27 | local_agreement_profiles | -- |
-| 28 | local_agreement_profile_audit | audit |
-| 29 | customary_days | -- |
-| 30 | customary_days_audit | audit |
-| 31 | employee_hr_facts | -- |
-| 32 | employee_hr_facts_audit | audit |
-| 33 | approval_periods | -- |
-| 34 | approval_audit | audit |
-| 35 | projects | -- |
-| 36 | user_project_selections | -- |
-| 37 | absence_type_visibility | -- |
-| 38 | positions | -- |
-| 39 | agreement_configs | -- |
-| 40 | agreement_config_audit | audit |
-| 41 | compensatory_rest | -- |
-| 42 | position_override_configs | -- |
-| 43 | position_override_config_audit | audit |
-| 44 | position_override_config_versions | -- |
-| 45 | wage_type_mapping_audit | audit |
-| 46 | entitlement_configs | -- |
-| 47 | entitlement_config_audit | audit |
-| 48 | entitlement_balances | -- |
-| 49 | time_entries_projection | -- |
-| 50 | absences_projection | -- |
-| 51 | work_time_projection | -- |
-| 52 | overtime_balances | -- |
-| 53 | overtime_pre_approvals | -- |
-| 54 | segment_manifests | -- |
-| 55 | role_config_overrides | -- |
-| 56 | role_config_override_audit | audit |
-| 57 | overtime_authorization_audit | audit |
-| 58 | audit_projection | -- |
-| 59 | reporting_lines | -- |
-| 60 | reporting_line_audit | audit |
-| 61 | employee_entitlement_eligibility | -- |
-| 62 | employee_entitlement_eligibility_audit | audit |
-| 63 | vacation_settlements | -- |
-| 64 | vacation_transfer_agreements | -- |
-| 65 | vacation_settlement_audit | audit |
-| 66 | vacation_transfer_agreement_audit | audit |
-| 67 | settlement_payroll_inbox | -- |
-| 68 | settlement_export_lines | -- |
-| 69 | termination_payout_requests | -- |
-| 70 | user_skema_preferences | -- |
-| 71 | user_absence_selections | -- |
-| 72 | manager_vikar | -- |
-| 73 | payroll_export_records | -- |
-| 74 | hr_backdate_worklist | -- |
+| 9 | audit_log | -- |
+| 10 | organizations | -- |
+| 11 | units | -- |
+| 12 | users | -- |
+| 13 | employee_profiles | -- |
+| 14 | employee_profile_audit | audit |
+| 15 | unit_leaders | -- |
+| 16 | user_agreement_codes | -- |
+| 17 | user_agreement_codes_audit | audit |
+| 18 | user_organisations | -- |
+| 19 | user_organisations_audit | audit |
+| 20 | users_audit | audit |
+| 21 | roles | -- |
+| 22 | role_assignments | -- |
+| 23 | role_assignment_audit | audit |
+| 24 | local_configurations | -- |
+| 25 | local_configuration_audit | audit |
+| 26 | local_agreement_profiles | -- |
+| 27 | local_agreement_profile_audit | audit |
+| 28 | customary_days | -- |
+| 29 | customary_days_audit | audit |
+| 30 | employee_hr_facts | -- |
+| 31 | employee_hr_facts_audit | audit |
+| 32 | approval_periods | -- |
+| 33 | approval_audit | audit |
+| 34 | projects | -- |
+| 35 | user_project_selections | -- |
+| 36 | absence_type_visibility | -- |
+| 37 | positions | -- |
+| 38 | agreement_configs | -- |
+| 39 | agreement_config_audit | audit |
+| 40 | compensatory_rest | -- |
+| 41 | position_override_configs | -- |
+| 42 | position_override_config_audit | audit |
+| 43 | position_override_config_versions | -- |
+| 44 | wage_type_mapping_audit | audit |
+| 45 | entitlement_configs | -- |
+| 46 | entitlement_config_audit | audit |
+| 47 | entitlement_balances | -- |
+| 48 | time_entries_projection | -- |
+| 49 | absences_projection | -- |
+| 50 | work_time_projection | -- |
+| 51 | overtime_balances | -- |
+| 52 | overtime_pre_approvals | -- |
+| 53 | segment_manifests | -- |
+| 54 | role_config_overrides | -- |
+| 55 | role_config_override_audit | audit |
+| 56 | overtime_authorization_audit | audit |
+| 57 | audit_projection | -- |
+| 58 | reporting_lines | -- |
+| 59 | reporting_line_audit | audit |
+| 60 | employee_entitlement_eligibility | -- |
+| 61 | employee_entitlement_eligibility_audit | audit |
+| 62 | vacation_settlements | -- |
+| 63 | vacation_transfer_agreements | -- |
+| 64 | vacation_settlement_audit | audit |
+| 65 | vacation_transfer_agreement_audit | audit |
+| 66 | settlement_payroll_inbox | -- |
+| 67 | settlement_export_lines | -- |
+| 68 | termination_payout_requests | -- |
+| 69 | user_skema_preferences | -- |
+| 70 | user_absence_selections | -- |
+| 71 | manager_vikar | -- |
+| 72 | payroll_export_records | -- |
+| 73 | hr_backdate_worklist | -- |
 

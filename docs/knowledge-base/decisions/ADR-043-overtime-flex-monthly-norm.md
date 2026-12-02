@@ -467,7 +467,10 @@ Each item says what the model does, the verdict it rests on and the register row
 - One authority. Today three lists have separate readers: the C# list (`DanishPublicHolidays.cs:36-62`) read by the
   supplement rule (`SupplementRule.cs:56`); the `danish_public_holidays` table (`init.sql:165-170`, rows `:358-400`)
   read only by the send-month check (`ApprovalEndpoints.cs:2119`); and the demo generator's own list
-  (`tools/StatsTid.DemoSeed/Generation/DanishHolidays.cs:68`). All three carry Grundlovsdag.
+  (`tools/StatsTid.DemoSeed/Generation/DanishHolidays.cs:68`). All three carry Grundlovsdag. *S150 note (2026-12-03):
+  built. `DanishCalendar` (TASK-15021) is the one authority and the C# list is retired; the send-month check reads
+  the calendar and the table is dropped (TASK-15023, which also counts a whole paid given-to-all custom as covered);
+  the demo list delegates to it in TASK-15022.*
 - **Order (C1's trap; fixed, not a question):** the split lands *before* the norm subtracts holidays. Otherwise every
   June with a weekday 5 June loses 7.4 h: June 2026 (5 June a Friday) would fall from 162.80 to 155.40.
 - A vacation day booked on a søgnehelligdag consumes nothing, ending ADR-032 D7's accepted limitation (`ADR-032:47`); so
@@ -488,7 +491,8 @@ Each item says what the model does, the verdict it rests on and the register row
     consumes nothing for it; a sick day earns no second credit; ordered hours on the day follow D3. The expert confirms
     the worked-day case.
   - *A closure day earns nothing (D-12.P6).* Skema shows it, and the employee covers it with leave, time off in lieu or
-    flex; nothing is booked automatically, and the send-month check (`ApprovalEndpoints.cs:2116-2127`) keeps it a working day.
+    flex; nothing is booked automatically, and the send-month check (`ApprovalEndpoints.cs:2116-2127`) keeps it a working day
+    *(S150: the check's coverage block counts a whole paid given-to-all custom as covered since TASK-15023, never a closure day)*.
   - Recording a custom is configuration, not an HR hand-off, so it has no HRP row (D-12.P8). The demo seed sets example
     customs (D-12.P9).
 - **Closes** QUAL-222 (with D1) and QUAL-227's calendar half.
