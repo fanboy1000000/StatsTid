@@ -136,9 +136,10 @@ public sealed class HrFactsReachStartTests
     }
 
     /// <summary>
-    /// <b>N (mutation <c>15012-T/L-1</c>).</b> A regime-only edit changes no day's membership: an open row "on" with <c>OVERTIME</c>,
-    /// superseded from 1 June by "on" with <c>EXEMPT</c>, starts nothing (REF:269 item 8).
-    /// <para><b>Red conditions.</b> A comparison that treated any differing row value as a difference would answer 31 May.</para>
+    /// <b>R.</b> A regime-only edit changes no day's membership: an open row "on" with <c>OVERTIME</c>, superseded from 1 June by "on"
+    /// with <c>EXEMPT</c>, starts nothing (REF:269 item 8).
+    /// <para><b>Red conditions (R, not F).</b> A pin: no mutation is claimed (L-1 compares flags only, so it leaves this fact green). A
+    /// comparison that treated any differing row value as a difference would answer 31 May.</para>
     /// </summary>
     [Fact]
     public void RegimeOnlyEdit_ChangesNoDay_StartsNothing()

@@ -199,8 +199,8 @@ public sealed class HrFactsReachTests : HrFactsWriteTestBase, IClassFixture<Depa
     /// still on). A second person's row from 1 June holds a regime and "not recorded" membership (null); it is saved again at the same
     /// date with an explicit "on" (an update in place). Both writes answer 200 and no worklist row exists for either person.
     /// <para><b>Red conditions (R, not F).</b> It holds on <c>19cf6280</c> too (no write lists anything there); it pins the ruling. It
-    /// goes red if the reach compared raw values (a regime change, or null against true, would be a "difference"); that is the
-    /// <c>HrFactsReachStartTests</c> mutation <c>15012-T/L-1</c>. No Docker mutation is claimed.</para>
+    /// goes red if the reach compared raw values (a regime change, or null against true, would be a "difference"); the Unit mutation
+    /// <c>15012-T/L-1</c> (flags compared raw) reddens the null-to-on half in <c>HrFactsReachStartTests</c>. No Docker mutation is claimed.</para>
     /// </summary>
     [Fact]
     public async Task RegimeOnlyEdit_AndNullToExplicitOn_ListNothing()
