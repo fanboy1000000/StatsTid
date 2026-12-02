@@ -18,7 +18,7 @@ namespace StatsTid.Tests.Unit.Segmentation;
 ///
 /// <para>
 /// <b>In plain language.</b> Each month's stored proof now holds a full copy of the agreement rules the month was paid
-/// on (41 settings). The real risk is a setting the serializer silently drops: the proof would be written happily and
+/// on (every public setting of the configuration; the pin walks them all by reflection). The real risk is a setting the serializer silently drops: the proof would be written happily and
 /// the month would replay on a different value than the one paid. So these facts write a rule set into a proof, read it
 /// back, and compare every setting, by reflection, so a setting added later is covered without editing the pin. They do
 /// it for a rule set whose every value is unusual (arm 1), for one whose values sit at their CLR defaults (0, false,

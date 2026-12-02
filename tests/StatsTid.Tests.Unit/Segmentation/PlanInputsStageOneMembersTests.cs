@@ -20,7 +20,7 @@ namespace StatsTid.Tests.Unit.Segmentation;
 /// each new member reading as "not set". These facts write each new member and read it back through the three
 /// places a manifest is written (the event serializer, payroll's own options, and the options the Rule Engine
 /// request is written with), check that a member that is not set leaves no key at all (so every old month keeps its
-/// exact stored text), and read two hand-written pre-change manifests.
+/// exact stored text), and read two real pre-change manifests (stored text from before wave 1).
 /// </para>
 ///
 /// <para>
@@ -81,15 +81,18 @@ public sealed class PlanInputsStageOneMembersTests
         NightSupplementEnabled = true,
         WeekendSupplementEnabled = true,
         HolidaySupplementEnabled = true,
-        FlexSettlementPeriod = setNine ? "QUARTERLY" : null,
-        FlexCapTestPeriod = setNine ? "MONTHLY" : null,
+        // Values the database CHECKs allow (init.sql, local_agreement_profiles: the period columns allow only MONTH,
+        // the above-cap action only FORFEIT, the leaving action only FORFEIT_POSITIVE_RECORD_NEGATIVE, the credit
+        // basis PARAGRAPH_7_NR_2 or OFFICE_HOURS).
+        FlexSettlementPeriod = setNine ? "MONTH" : null,
+        FlexCapTestPeriod = setNine ? "MONTH" : null,
         FlexPlusCapHours = setNine ? 148.25m : null,
         FlexMinusCapHours = setNine ? 0m : null, // zero is a set value, not "not set"
         FlexDailyCreditCapHours = setNine ? 7.4m : null,
         FlexAboveCapAction = setNine ? "FORFEIT" : null,
-        FlexLeavingAction = setNine ? "PAY_OUT" : null,
+        FlexLeavingAction = setNine ? "FORFEIT_POSITIVE_RECORD_NEGATIVE" : null,
         OfficeHours = setNine ? OfficeHours : null,
-        PaidAbsenceCreditBasis = setNine ? "PLANNED_HOURS" : null,
+        PaidAbsenceCreditBasis = setNine ? "OFFICE_HOURS" : null,
     };
 
     /// <summary>The R4 case as a month's frozen inputs, with every wave-1 member set (or none).</summary>
@@ -104,7 +107,9 @@ public sealed class PlanInputsStageOneMembersTests
                 {
                     OrgId = "STY01",
                     OnFlexScheme = setStageOne ? true : null,
-                    OnFlexSchemeDayAfter = setStageOne ? true : null,
+                    // Deliberately different from OnFlexScheme, so a swap of the two members is caught. This is a
+                    // shape fixture: it does not claim the day after M differs from the R4 timeline's last row.
+                    OnFlexSchemeDayAfter = setStageOne ? false : null,
                 },
             ],
             SettlementCutoff: null,
@@ -181,7 +186,7 @@ public sealed class PlanInputsStageOneMembersTests
         // The piece's two membership members.
         var piece = Assert.Single(read.Pieces);
         Assert.True(piece.OnFlexScheme.GetValueOrDefault());
-        Assert.True(piece.OnFlexSchemeDayAfter.GetValueOrDefault());
+        Assert.False(piece.OnFlexSchemeDayAfter.GetValueOrDefault(true)); // false, and not null
 
         // The run's customs, in order, with their paid mode.
         var run = Assert.Single(read.ConfigRuns!);
@@ -190,15 +195,15 @@ public sealed class PlanInputsStageOneMembersTests
 
         // The nine configuration members (the eighteen columns; the office hours a window list).
         var config = run.Config;
-        Assert.Equal("QUARTERLY", config.FlexSettlementPeriod);
-        Assert.Equal("MONTHLY", config.FlexCapTestPeriod);
+        Assert.Equal("MONTH", config.FlexSettlementPeriod);
+        Assert.Equal("MONTH", config.FlexCapTestPeriod);
         Assert.Equal(148.25m, config.FlexPlusCapHours);
         Assert.Equal(0m, config.FlexMinusCapHours);
         Assert.Equal(7.4m, config.FlexDailyCreditCapHours);
         Assert.Equal("FORFEIT", config.FlexAboveCapAction);
-        Assert.Equal("PAY_OUT", config.FlexLeavingAction);
+        Assert.Equal("FORFEIT_POSITIVE_RECORD_NEGATIVE", config.FlexLeavingAction);
         Assert.Equal(OfficeHours, config.OfficeHours);
-        Assert.Equal("PLANNED_HOURS", config.PaidAbsenceCreditBasis);
+        Assert.Equal("OFFICE_HOURS", config.PaidAbsenceCreditBasis);
     }
 
     /// <summary>
@@ -233,13 +238,17 @@ public sealed class PlanInputsStageOneMembersTests
 
             var piece = node["pieces"]![0]!.AsObject();
             Assert.True(piece["onFlexScheme"]!.GetValue<bool>());
-            Assert.True(piece["onFlexSchemeDayAfter"]!.GetValue<bool>());
+            Assert.False(piece["onFlexSchemeDayAfter"]!.GetValue<bool>());
         }
     }
 
     /// <summary>
     /// A false is a value and is written; an empty list is a value, kept, and reads back empty, not null. ("Not set" and
     /// "set to nothing" must stay different: a month with no customary day is not a month frozen before customs.)
+    /// For <c>CustomaryDays</c> an empty list is a valid value (a run with no customary day). For
+    /// <c>MembershipTimeline</c> it is not (R-5a-64: a set timeline always has its first row, so a writer never produces
+    /// <c>[]</c>); that part proves only that the serializer keeps <c>[]</c> and reads it back as empty, not that
+    /// <c>[]</c> is a valid timeline.
     /// </summary>
     [Fact]
     public void ExplicitFalseAndEmptyLists_AreKept_AndDifferFromNull()
@@ -339,74 +348,82 @@ public sealed class PlanInputsStageOneMembersTests
     // 3. A manifest written before wave 1 reads each new member as "not set"
     // ─────────────────────────────────────────────────────────────────────────
 
-    // Hand-written from the stored shape before wave 1: the key set and key form of the committed G1 and G4
-    // literals at 0d4d7bc5 (the commit before TASK-15010), with the members those goldens show for pieces,
-    // configRuns and the configuration (the ten required configuration members and a few defaults). Not the output
-    // of a serializer run.
-    private const string PreWaveOnePlanInputs = """
-        {"pieces":[{"from":"2026-02-01","to":"2026-02-28","partTimeFraction":1.0,"agreementCode":"HK","position":"DEPARTMENT_HEAD","orgId":"STY01"}],
-         "settlementCutoff":"2026-02-28","openingFlexBalance":3.5,
-         "entryEventIds":["00000000-0000-0000-0000-000000000001"],"absenceEventIds":[],
-         "asOfOutboxId":812,"entriesDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-         "absencesDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-         "evaluationModel":"weekly-timeline-v3",
-         "configRuns":[{"from":"2026-02-01","to":"2026-02-28","agreementCode":"HK","okVersion":"OK26","position":"DEPARTMENT_HEAD","orgId":"STY01",
-           "config":{"agreementCode":"HK","okVersion":"OK26","weeklyNormHours":37.0,"hasOvertime":true,"hasMerarbejde":false,"maxFlexBalance":100.0,
-             "eveningSupplementEnabled":true,"nightSupplementEnabled":true,"weekendSupplementEnabled":true,"holidaySupplementEnabled":true,
-             "eveningStart":17,"eveningEnd":23,"nightStart":23,"nightEnd":6,"normPeriodWeeks":1,"normModel":"WEEKLY_HOURS","minimumRestHours":11.0,
-             "defaultCompensationModel":"AFSPADSERING"}}],
-         "openingFlexProvenance":"LEDGER_START"}
-        """;
-
-    private static readonly string PreWaveOneEvent =
-        """
-        {"eventType":"SegmentManifestCreated","manifestId":"00000000-0000-0000-0000-0000000000aa","employeeId":"EMP-S150",
-         "periodStart":"2026-02-01","periodEnd":"2026-02-28","calculationKind":"forward-calc","boundaryCauseSummary":[],
-         "createdAt":"2026-03-01T00:00:00+00:00","segments":[],"planInputs":
-        """ + PreWaveOnePlanInputs + "}";
+    // REAL stored bytes from before wave 1 (R-5a-63). The two fixture files hold, unchanged, text the serializers
+    // wrote at 0d4d7bc5 (the commit before TASK-15010) and the persisted-bytes goldens then pinned:
+    //   PreWaveOne-SegmentManifestCreated-event.json = the text after the tab on the `SegmentManifestCreated` line of
+    //     G1-events.golden (the whole event, EventSerializer's form);
+    //   PreWaveOne-PlanInputs-payroll.json = the text after the tab on the `1.serialize` line of G4-planinputs.golden
+    //     (a bare PlanInputs, payroll's JsonOptions form).
+    // Extracted with `git show 0d4d7bc5:<golden> | grep -aP '^<name>\t' | cut -f2-` (CR removed). They live outside
+    // Serialization/Goldens and are not named *.golden, so G1 and G4's capture facts never read or regenerate them.
+    private static string PreWaveOneBytes(string file) =>
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Segmentation", "PreWaveOne", file)).Trim();
 
     /// <summary>
-    /// A <c>SegmentManifestCreated</c> stored before wave 1 deserializes through <see cref="EventSerializer"/> and every
-    /// new member reads null ("not set"); it does not throw (a wave-0 manifest replays at wave 1).
+    /// The pre-wave-1 <c>SegmentManifestCreated</c> deserializes through <see cref="EventSerializer"/> and every new member
+    /// reads null ("not set"); it does not throw (a wave-0 manifest replays at wave 1).
     /// </summary>
     [Fact]
     public void ManifestWrittenBeforeWaveOne_Event_ReadsEveryNewMemberAsNotSet()
     {
-        var evt = Assert.IsType<SegmentManifestCreated>(EventSerializer.Deserialize("SegmentManifestCreated", PreWaveOneEvent));
-        AssertPreWaveOne(evt.PlanInputs!);
+        var text = PreWaveOneBytes("PreWaveOne-SegmentManifestCreated-event.json");
+        AssertIsPreWaveOneText(text);
+        var evt = Assert.IsType<SegmentManifestCreated>(EventSerializer.Deserialize("SegmentManifestCreated", text));
+        AssertPreWaveOne(evt.PlanInputs!, JsonNode.Parse(text)!["planInputs"]!.AsObject());
     }
 
-    /// <summary>The same stored inputs in payroll's form (the projection column) read the same way.</summary>
+    /// <summary>The pre-wave-1 bare <c>PlanInputs</c> in payroll's form (the projection column) reads the same way.</summary>
     [Fact]
     public void ManifestWrittenBeforeWaveOne_Projection_ReadsEveryNewMemberAsNotSet()
     {
-        AssertPreWaveOne(JsonSerializer.Deserialize<PlanInputs>(PreWaveOnePlanInputs, PcsJsonOptions.Real)!);
+        var text = PreWaveOneBytes("PreWaveOne-PlanInputs-payroll.json");
+        AssertIsPreWaveOneText(text);
+        AssertPreWaveOne(JsonSerializer.Deserialize<PlanInputs>(text, PcsJsonOptions.Real)!, JsonNode.Parse(text)!.AsObject());
     }
 
-    private static void AssertPreWaveOne(PlanInputs read)
+    /// <summary>The fixture really is pre-wave-1 (it holds no wave-1 key) and really carries pieces and config runs.</summary>
+    private static void AssertIsPreWaveOneText(string text)
     {
-        // What the old record held is read as before.
-        Assert.Equal(3.5m, read.OpeningFlexBalance);
-        Assert.Equal("LEDGER_START", read.OpeningFlexProvenance);
-        var piece = Assert.Single(read.Pieces);
-        Assert.Equal(new DateOnly(2026, 2, 1), piece.From);
-        var run = Assert.Single(read.ConfigRuns!);
-        Assert.Equal(37.0m, run.Config.WeeklyNormHours);
+        foreach (var key in new[]
+                 {
+                     "membershipTimeline", "customaryDays", "onFlexScheme", "flexSettlementPeriod", "flexCapTestPeriod",
+                     "flexPlusCapHours", "flexMinusCapHours", "flexDailyCreditCapHours", "flexAboveCapAction",
+                     "flexLeavingAction", "officeHours", "paidAbsenceCreditBasis",
+                 })
+            Assert.DoesNotContain($"\"{key}\"", text);
+        Assert.Contains("\"configRuns\"", text);
+    }
 
-        // Every wave-1 member is "not set".
+    private static void AssertPreWaveOne(PlanInputs read, JsonObject stored)
+    {
+        // What the old record held is read as before (compared with the stored text itself).
+        Assert.Equal(stored["openingFlexBalance"]!.GetValue<decimal>(), read.OpeningFlexBalance);
+        Assert.Equal(stored["pieces"]!.AsArray().Count, read.Pieces.Count);
+        Assert.Equal(DateOnly.Parse(stored["pieces"]![0]!["from"]!.GetValue<string>()), read.Pieces[0].From);
+        Assert.Equal(stored["configRuns"]!.AsArray().Count, read.ConfigRuns!.Count);
+        Assert.Equal(stored["configRuns"]![0]!["config"]!["weeklyNormHours"]!.GetValue<decimal>(),
+            read.ConfigRuns[0].Config.WeeklyNormHours);
+
+        // Every wave-1 member is "not set", on every piece and every run.
         Assert.Null(read.MembershipTimeline);
-        Assert.Null(piece.OnFlexScheme);
-        Assert.Null(piece.OnFlexSchemeDayAfter);
-        Assert.Null(run.CustomaryDays);
-        var config = run.Config;
-        Assert.Null(config.FlexSettlementPeriod);
-        Assert.Null(config.FlexCapTestPeriod);
-        Assert.Null(config.FlexPlusCapHours);
-        Assert.Null(config.FlexMinusCapHours);
-        Assert.Null(config.FlexDailyCreditCapHours);
-        Assert.Null(config.FlexAboveCapAction);
-        Assert.Null(config.FlexLeavingAction);
-        Assert.Null(config.OfficeHours);
-        Assert.Null(config.PaidAbsenceCreditBasis);
+        Assert.All(read.Pieces, p =>
+        {
+            Assert.Null(p.OnFlexScheme);
+            Assert.Null(p.OnFlexSchemeDayAfter);
+        });
+        Assert.All(read.ConfigRuns, run =>
+        {
+            Assert.Null(run.CustomaryDays);
+            var config = run.Config;
+            Assert.Null(config.FlexSettlementPeriod);
+            Assert.Null(config.FlexCapTestPeriod);
+            Assert.Null(config.FlexPlusCapHours);
+            Assert.Null(config.FlexMinusCapHours);
+            Assert.Null(config.FlexDailyCreditCapHours);
+            Assert.Null(config.FlexAboveCapAction);
+            Assert.Null(config.FlexLeavingAction);
+            Assert.Null(config.OfficeHours);
+            Assert.Null(config.PaidAbsenceCreditBasis);
+        });
     }
 }

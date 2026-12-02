@@ -4,6 +4,8 @@
        where the facts read them. This file is imported by the Unit project with one line. -->
   <ItemGroup>
     <None Update="Serialization\Goldens\*.golden" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Real pre-wave-1 stored bytes (S150 R-5a-63), read by PlanInputsStageOneMembersTests; never re-captured. -->
+    <None Update="Segmentation\PreWaveOne\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
