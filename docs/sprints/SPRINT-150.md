@@ -3419,3 +3419,28 @@ The planner's leans: the window × the fraction, and the ordinary § 7 nr. 2 fig
 > At an institution with office hours, a part-timer's day of paid absence is credited the weekday's office hours times their fraction: a half-timer's sick day on a 7.5 h day is 3.75 h. No source decides this; it is a labelled default (provisional item 14) until an expert confirms it. The alternative was to give part-timers the plain 7.4 h × fraction every weekday.
 
 **The TASK-15021 and TASK-15021-T briefs are assembled** (`dispatch/TASK-15021.md`, 49 KB; `dispatch/TASK-15021-T.md`, 39 KB). TASK-15021 is dispatched when TASK-15020 has merged, after CI-W1 is green (the ledger: "15020 merged").
+
+**TASK-15015 (5a c5) returned:** `00614327`, two files. The report is saved as `.claude/plans/s150/reports/TASK-15015-c5-report.md`.
+- **What it adds:**
+  - the `FORM_RESET` message, "Formularen er nulstillet til dagens oplysninger.", set when the planned retry's reload succeeds and HR had changed a value or the date at the press;
+  - the message clears on the next regime pick, flex change or date change;
+  - focus moves on a 403 planned retry;
+  - the comment is amended.
+- **The value path is untouched.**
+- **Gate:** vitest 1500 / 1500 (+4); `tsc`, lint, `typecheck:e2e` and build each exit 0. Mutations L-26 to L-30, each red.
+
+**Step 5a cycle 5, the last under the cap** (`70c6f46f..00614327`):
+- **Codex: APPROVED-WITH-WARNINGS**, 0 / 2 / 0 (`.claude/reviews/S150-TASK-15015-5a-codex-c5.raw.md`):
+  - **WARNING 1:** an edit made *while* the planned retry's read runs is reset without the message. The edit state is captured at the press.
+  - **WARNING 2:** a reset message left from an earlier retry stays beside a later 403 or failure, because nothing clears it when a new retry starts.
+- **Fable: APPROVED**, 0 / 0 / 2 (`.claude/reviews/S150-TASK-15015-5a-reviewer-c5.md`). Each ruled item is met, the value path is unchanged, and no path sends a value HR did not choose.
+  - **NOTE 1:** the same case as Codex's WARNING 1, at the size of one network round trip.
+  - **NOTE 2:** the two "Prøv igen" buttons still differ in effect, by R-5a-111's choice.
+- **No new BLOCKER at cycle 5, so the halt rule does not fire.**
+
+**The Orchestrator's ruling, R-5a-114: TASK-15015 merges, after its 5α and the GATE.** Its three residuals go to one small fallout task, **TASK-15090** (`ux`, frontend only), with its own reviewed cycles. They are not registered, since a QUAL-BF row needs a code marker and the fix is scheduled now.
+1. **Edits during the planned retry's read:** the edit flags are read after the read, from the object `reload` replaces (Fable's two-line fix).
+2. **A new retry clears a stale reset message.**
+3. **The planned retry keeps HR's entries when today's read succeeded,** so both "Prøv igen" buttons behave the same. This is the value-path change R-5a-111 declined in a last cycle; TASK-15090 has its own five.
+- **Why a fallout task and not deferral:** the owner prefers the complete fix. The work is frontend only, disjoint from W2a's backend and tools work, so it runs beside W2a without slowing it. It uses a reserved fallout id (15090-15095).
+- **In plain words:** the editor is approved and merges now. A small follow-up makes both retry buttons keep what HR typed, and tidies the two message edge cases.
