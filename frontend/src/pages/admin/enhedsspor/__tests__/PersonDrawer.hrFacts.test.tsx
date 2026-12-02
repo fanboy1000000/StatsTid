@@ -1433,7 +1433,7 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
 
   // Mutation 15015/L-14: the planned-panel retry has no in-flight guard (the ref guard removed). R-5a-108: aria-disabled while it runs.
   // Mutation 15015/L-20: the status retry is rendered on any running retry (`|| retrying`, not `=== 'status'`).
-  it('(r12) F: the planned-panel retry is disabled while its read runs and a second press starts no second request', async () => {
+  it('(r12) F: while the planned-panel retry runs it is marked busy and a second press starts no second request', async () => {
     failAsOf = '2026-12-01'
     await renderScheduled()
     failAsOf = null
@@ -1522,6 +1522,80 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     fireEvent.click(btn)
     await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: HEADING }))
+  })
+
+  // TASK-15015 (S150) Step 5a cycle 4 (R-5a-109). Mutations 15015/L-22 .. L-25 are named at each fact.
+
+  // Mutation 15015/L-22: reload answers 'failed' instead of 'forbidden' for a 403 (a status retry then drops focus).
+  it('(r18) F: a status retry of today\'s read that answers 403 moves focus to the heading', async () => {
+    await failTodayThenRetryable()
+    failAsOf = null
+    readOverride = res(403, { error: 'Forbidden' })
+    const btn = screen.getByTestId('pd-hrf-retry')
+    btn.focus()
+    fireEvent.click(btn)
+    await waitFor(() => expect(statusEl()).toHaveTextContent('Du har ikke adgang til at se disse oplysninger.'))
+    expect(screen.queryByTestId('pd-hrf-retry')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: HEADING }))
+  })
+
+  // Mutation 15015/L-23: the planned panel offers its retry beside a no-access line.
+  it('(r19) F: with a no-access line showing (a date read or today\'s read answered 403) the planned panel offers no retry', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    expect(screen.getByTestId('pd-hrf-scheduled-retry')).toBeInTheDocument()
+    failAsOf = null
+    readOverride = res(403, { error: 'Forbidden' })
+    setDate('2027-03-01')
+    await waitFor(() => expect(statusEl()).toHaveTextContent('Du har ikke adgang til at se disse oplysninger.'))
+    expect(screen.queryByTestId('pd-hrf-scheduled-retry')).toBeNull()
+    readOverride = null
+    setDate('2027-03-02')
+    await optionsLoaded()
+    expect(screen.getByTestId('pd-hrf-scheduled-retry')).toBeInTheDocument()
+    readOverride = res(403, { error: 'Forbidden' })
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(statusEl()).toHaveTextContent('Du har ikke adgang til at se disse oplysninger.'))
+    expect(screen.queryByTestId('pd-hrf-scheduled-retry')).toBeNull()
+  })
+
+  // Mutation 15015/L-24: the status retry is not kept mounted while a planned retry has hidden the failure text.
+  it('(r20) F: in the double-failure state the status retry stays mounted (busy) while the planned retry runs', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    failAsOf = TODAY
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    const status = screen.getByTestId('pd-hrf-retry')
+    let release!: () => void
+    gates[TODAY] = new Promise<void>((r) => (release = r))
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    expect(statusEl()).not.toHaveTextContent(READ_FAILED_TEXT)
+    expect(screen.getByTestId('pd-hrf-retry')).toBe(status)
+    expect(status).toHaveAttribute('aria-disabled', 'true')
+    release()
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    expect(screen.getByTestId('pd-hrf-retry')).toBe(status)
+    expect(status).not.toHaveAttribute('aria-disabled')
+  })
+
+  // Mutation 15015/L-25: a planned retry does not take a date-read failure text out of the live region.
+  it('(r21) F: a failure through the planned retry is announced when only the date read had failed; the date and entries stay', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    pickRegime('EXEMPT')
+    failAsOf = '2027-02-01'
+    setDate('2027-02-01')
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    failAsOf = TODAY
+    let release!: () => void
+    gates[TODAY] = new Promise<void>((r) => (release = r))
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    expect(statusEl()).not.toHaveTextContent(READ_FAILED_TEXT)
+    release()
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2027-02-01')
+    expect(regimeSelect().value).toBe('EXEMPT')
   })
 
   // Mutation 15014/L-25: the status retry is disabled with the form (inputsOff).

@@ -481,6 +481,8 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   // focus in browsers, and a repeated failure must leave focus on the button.
   const [retrying, setRetrying] = useState<'status' | 'planned' | null>(null)
   const retryRef = useRef(false)
+  // A retry has taken the failure text out of the live region: the status retry stays mounted until the read ends.
+  const [textHidden, setTextHidden] = useState(false)
   const guarded = async (kind: 'status' | 'planned', run: () => Promise<void>) => {
     if (retryRef.current) return
     retryRef.current = true
@@ -489,13 +491,19 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
       await run()
     } finally {
       retryRef.current = false
+      setTextHidden(false)
       setRetrying(null)
     }
   }
-  // Takes a shown read-failed text out of the live region while its read runs, so a repeated failure is announced.
+  // Takes a shown read-failed text (today's read, or only the form date's) out of the live region while a retry's
+  // read runs, so a repeated failure is announced; a failure still true when the read returns is shown again by it.
   const hideReadFailed = () => {
-    if (loadState !== 'failed') return
-    setLoadState('loading')
+    if (loadState === 'failed') {
+      setLoadState('loading')
+    } else if (!(asOf.status === 'failed' && !dateForbidden)) {
+      return
+    }
+    setTextHidden(true)
     setAsOf((a) => ({ ...a, status: 'pending' }))
   }
   // After a successful retry focus moves to the section heading, where the button no longer is - but only if focus
@@ -591,7 +599,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
         )}
       </div>
       {/* Outside the live region, so a screen reader does not announce the button's name as a status. */}
-      {(readFailed || retrying === 'status') && today != null && (
+      {(readFailed || retrying === 'status' || textHidden) && today != null && (
         <button type="button" id="pd-hrf-retry" className={styles.cancelBtn} onClick={() => void retryRead()} disabled={disabled || locked || saving} aria-disabled={retrying ? true : undefined} data-testid="pd-hrf-retry">
           {RETRY}
         </button>
@@ -633,7 +641,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
                     {planned.overtimeRegime ? (REGIME_LABELS[planned.overtimeRegime] ?? planned.overtimeRegime) : MISSING}
                   </div>
                 )}
-                {plannedFailed && (
+                {plannedFailed && loadState !== 'noAccess' && !dateForbidden && (
                   <div data-testid="pd-hrf-scheduled-failed">
                     {READ_FAILED}{' '}
                     <button type="button" id="pd-hrf-scheduled-retry-btn" className={styles.cancelBtn} onClick={() => void retryPlanned()} disabled={disabled || locked || saving} aria-disabled={retrying ? true : undefined} data-testid="pd-hrf-scheduled-retry">
