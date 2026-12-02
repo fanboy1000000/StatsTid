@@ -97,6 +97,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15012 | DONE | `e94ebd9a` | W1: the HR-facts writer under the pay-inputs lock; future dates; void and replace of a row not yet started; the scheduled-row refusal; HR_FACTS_CHANGE rows from one day before the earliest changed day; VOIDED reads skipped (`93e09b43`; Step 5a c2 `bca0b670`: VOIDED names the reopened predecessor, 9999-12-31 refused). QUAL-BF-014 registered |
 | TASK-15012-T | DONE | `e94ebd9a` | W1 paired pass (`332f2a16`, `ca0604f5`; c2 `1224610f`): the reach per write kind and its boundaries, forward dating, void and replace, the security consult's negative facts, VOIDED reads, the lock census; M-16 and L-1..L-4. REGEN `18eec06b` on this branch |
 | TASK-15014 | DONE | `e94ebd9a` | W1 UX, stacked on the TASK-15012 stack: HR's editors for both W1 writers (`3354da59`; Step 5a c2-c5 `f379bab2`, `b19db03a`, `251ae278`, `2e397adc`); five review cycles, three usability WARNINGs carried to TASK-15015 |
+| TASK-15015 | DONE | `6139ecd3` | W1 UX follow-up (R-5a-106): the HR-facts editor's retry and status lines (`3874a4b1`; Step 5a c2-c5 `aee616ec`, `412363bb`, `70c6f46f`, `00614327`); five review cycles (R-5a-107..R-5a-111); final Codex APPROVED-WITH-WARNINGS, Fable APPROVED; residuals to TASK-15090 (R-5a-114); 5α PASS; GATE: tsc, lint, typecheck:e2e, build 0, vitest 1500 / 1500 |
+| TASK-15090 | IN PROGRESS | — | Fallout (R-5a-114), `ux`: the planned panel's retry keeps HR's entries; no edit lost during a retry; no stale message beside a later failure |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -3444,3 +3446,28 @@ The planner's leans: the window × the fraction, and the ordinary § 7 nr. 2 fig
 3. **The planned retry keeps HR's entries when today's read succeeded,** so both "Prøv igen" buttons behave the same. This is the value-path change R-5a-111 declined in a last cycle; TASK-15090 has its own five.
 - **Why a fallout task and not deferral:** the owner prefers the complete fix. The work is frontend only, disjoint from W2a's backend and tools work, so it runs beside W2a without slowing it. It uses a reserved fallout id (15090-15095).
 - **In plain words:** the editor is approved and merges now. A small follow-up makes both retry buttons keep what HR typed, and tidies the two message edge cases.
+
+**TASK-15015 Step 5α: PASS** (`.claude/reviews/S150-TASK-15015-5alpha-c1.md`).
+- Three files, all authorized.
+- The CSS hunk is exactly the one selector twin.
+- No new network call, suppression or marker.
+- The one new user-visible string is a constant.
+- The trailers name a Claude model; their "Opus 5.5" is the known misattribution, R-5a-113.
+
+**TASK-15015 merged:** `6139ecd3` on master, a `--no-ff` of `s150-15015` at `00614327`.
+- **GATE on merged master:** `tsc`, lint, `typecheck:e2e` and build each exit 0. Vitest 123 files, 1500 / 1500.
+- **.NET is unchanged:** `git diff e94ebd9a HEAD -- src tests tools docker` is empty.
+- **`check_docs.py`:** all hard checks passed.
+- **The worktree is removed;** its `node_modules` junction was unlinked first.
+- **The merge commit's trailer** was added by amend before anything else touched it.
+
+**TASK-15090 dispatched** (`ux`, worktree) from master `6139ecd3`, under R-5a-114.
+- **What it does:** the planned panel's retry re-reads only the planned change when today's read has succeeded, so HR's entries are never discarded.
+- **What follows from that:** the two message edge cases disappear with it, or are fixed on whatever full-reload path remains.
+- **The agent signs commits with its own harness attribution** (R-5a-113).
+
+**Wave 1's tasks are all merged:**
+- TASK-15010 to TASK-15015 and their passes;
+- the W1 sweep.
+
+TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e94ebd9a`, is still the gate for every W2a merge.
