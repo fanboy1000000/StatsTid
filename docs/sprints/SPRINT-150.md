@@ -99,6 +99,9 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15014 | DONE | `e94ebd9a` | W1 UX, stacked on the TASK-15012 stack: HR's editors for both W1 writers (`3354da59`; Step 5a c2-c5 `f379bab2`, `b19db03a`, `251ae278`, `2e397adc`); five review cycles, three usability WARNINGs carried to TASK-15015 |
 | TASK-15015 | DONE | `6139ecd3` | W1 UX follow-up (R-5a-106): the HR-facts editor's retry and status lines (`3874a4b1`; Step 5a c2-c5 `aee616ec`, `412363bb`, `70c6f46f`, `00614327`); five review cycles (R-5a-107..R-5a-111); final Codex APPROVED-WITH-WARNINGS, Fable APPROVED; residuals to TASK-15090 (R-5a-114); 5α PASS; GATE: tsc, lint, typecheck:e2e, build 0, vitest 1500 / 1500 |
 | TASK-15090 | DONE | `a7f0c2a9` | W1 fallout (R-5a-114), `ux`: the planned retry keeps HR's entries (`4182e2d7`; Step 5a c2-c5 `5e15b87b`, `f2e8fa8e`, `79ef0969`, `43f887ff`); five review cycles (R-5a-115..R-5a-119); a person switch clears everything of the previous person (Fable c3 NOTE 4, reproduced); final Codex APPROVED-WITH-WARNINGS, Fable APPROVED; the midnight behaviour registered QUAL-BF-015 (R-5a-121); 5α PASS; GATE: tsc, lint, typecheck:e2e, build 0, vitest 1530 / 1530 |
+| TASK-15020 | DONE | `84ef9c74` | W2a: the draw fingerprint for worlds 47 and 45, with the generator's tail draw and the invariant culture (`16e9a68c`; Step 5a c2 `3623b177`, `76d558f2`); both lenses APPROVED at c2 (R-5a-110, R-5a-112); 5α PASS (R-5a-113); merged after CI-W1 green; GATE: build 0/146, Unit 2067, DemoSeed 182, Regression 186 |
+| TASK-15021 | DONE | `c374084b` | W2a: `DanishCalendar` (one holiday authority, keyed by date), `MonthNorm`, `PlannedHours` (R-D36); `SupplementRule` on the calendar; `DanishPublicHolidays` retired (`e08b357d`; Step 5a c2 `a022e9b6`) |
+| TASK-15021-T | DONE | `c374084b` | W2a paired pass (`00d2c0d2`; c2 `7c5a8e4c`): AC-2.1's month norms, the calendar, every R-D36/R-D38 value and refusal, 2028, the two F supplement facts; M-21, M-22, L-1..L-12; stack GATE: build 0/146, Unit 2114, DemoSeed 182, Regression 186 |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -3959,3 +3962,29 @@ No `ci/*` branch remains, locally or on the remote.
   - the customs read is not serialized with the customs writers (Low).
 - **Found, not fixed:** `EmployeeProfileNotFoundException.cs:3-9`'s remark is stale (Low).
 - **For the Orchestrator:** the `db-schema.md` sync; ADR-043 D9 `:467-470`, `:491`; `dates.ts:146-158` (R-D33).
+
+**TASK-15020 merged:** `84ef9c74`, a `--no-ff` of `s150-15020` at `76d558f2`. The merge waited for CI-W1 green (R-D35).
+- **R-D35's re-capture condition did not fire:** `git diff 65016c97 HEAD -- tools/StatsTid.DemoSeed src tests/StatsTid.Tests.DemoSeed` is empty. The literals stand and are frozen (Block G).
+- **GATE on master:** build `--no-incremental` 0 errors / 146 warnings (the MSBuild summary); Unit 2067; **DemoSeed 182**, with the fingerprint green; Regression `Category!=Docker` 186.
+
+**The TASK-15021 stack merged:** `c374084b`, a `--no-ff` of `s150-15021` at `7c5a8e4c`, after TASK-15020 (R-D37).
+- **The merge items (R-5a-118, R-5a-120):**
+  - ADR-043's provisional item 14, now the R-D36 default, and its D2 note;
+  - DEP-001 (`:14`, `:25`): the calendar is keyed by date, never by OK version;
+  - `danish-agreements.md:57`: a dated note, Grundlovsdag no longer paid as a holiday;
+  - QUAL-227: partly met;
+  - ARCHITECTURE: `DanishCalendar` is the one holiday authority;
+  - `PlannedHoursTests.cs`: L-9's docstring names its second red.
+- **GATE on the merged tree:**
+  - build 0 / 146;
+  - Unit **2114**;
+  - DemoSeed **182**, with the fingerprint green beside the calendar;
+  - Regression `Category!=Docker` 186;
+  - `check_docs`, `check_endpoint_contracts` and `check_openapi_convention` exit 0;
+  - the `DanishPublicHolidays` census is empty.
+- **Both merged worktrees are removed.** None had a `node_modules` junction.
+
+**Wave 2a so far:**
+- TASK-15020, TASK-15021 and TASK-15021-T are merged.
+- TASK-15023's stack is in its test pass (TASK-15023-T).
+- TASK-15022 is dispatched next, from master, which now holds the calendar. Its stack merges after TASK-15023's (R-D31).
