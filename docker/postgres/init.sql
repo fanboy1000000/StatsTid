@@ -161,14 +161,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_wtm_natural_key_open
 CREATE UNIQUE INDEX IF NOT EXISTS idx_wtm_natural_key_history
     ON wage_type_mappings (time_type, ok_version, agreement_code, position, effective_from);
 
--- Danish public holidays (cache / reference)
-CREATE TABLE IF NOT EXISTS danish_public_holidays (
-    holiday_date    DATE        NOT NULL,
-    holiday_name    TEXT        NOT NULL,
-    ok_version      TEXT        NOT NULL,
-    PRIMARY KEY (holiday_date, ok_version)
-);
-
 -- ============================================================
 -- SEED DATA
 -- ============================================================
@@ -358,52 +350,6 @@ INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code
     ('TRAVEL_NON_WORK', 'SLS_0830', 'OK26', 'HK', 'Non-working travel time', '2020-01-01'),
     ('TRAVEL_NON_WORK', 'SLS_0830', 'OK26', 'PROSA', 'Non-working travel time', '2020-01-01')
 ON CONFLICT (time_type, ok_version, agreement_code, position, effective_from) DO NOTHING;
-
--- Seed Danish public holidays 2024-2026 (computed via Computus algorithm)
--- 2024: Easter = March 31
-INSERT INTO danish_public_holidays (holiday_date, holiday_name, ok_version) VALUES
-    ('2024-01-01', 'Nytaarsdag', 'OK24'),
-    ('2024-03-28', 'Skaertorsdag', 'OK24'),
-    ('2024-03-29', 'Langfredag', 'OK24'),
-    ('2024-03-31', 'Paaskedag', 'OK24'),
-    ('2024-04-01', '2. Paaskedag', 'OK24'),
-    ('2024-05-09', 'Kristi Himmelfartsdag', 'OK24'),
-    ('2024-05-19', 'Pinsedag', 'OK24'),
-    ('2024-05-20', '2. Pinsedag', 'OK24'),
-    ('2024-06-05', 'Grundlovsdag', 'OK24'),
-    ('2024-12-25', 'Juledag', 'OK24'),
-    ('2024-12-26', '2. Juledag', 'OK24')
-ON CONFLICT DO NOTHING;
-
--- 2025: Easter = April 20
-INSERT INTO danish_public_holidays (holiday_date, holiday_name, ok_version) VALUES
-    ('2025-01-01', 'Nytaarsdag', 'OK24'),
-    ('2025-04-17', 'Skaertorsdag', 'OK24'),
-    ('2025-04-18', 'Langfredag', 'OK24'),
-    ('2025-04-20', 'Paaskedag', 'OK24'),
-    ('2025-04-21', '2. Paaskedag', 'OK24'),
-    ('2025-05-29', 'Kristi Himmelfartsdag', 'OK24'),
-    ('2025-06-05', 'Grundlovsdag', 'OK24'),
-    ('2025-06-08', 'Pinsedag', 'OK24'),
-    ('2025-06-09', '2. Pinsedag', 'OK24'),
-    ('2025-12-25', 'Juledag', 'OK24'),
-    ('2025-12-26', '2. Juledag', 'OK24')
-ON CONFLICT DO NOTHING;
-
--- 2026: Easter = April 5
-INSERT INTO danish_public_holidays (holiday_date, holiday_name, ok_version) VALUES
-    ('2026-01-01', 'Nytaarsdag', 'OK26'),
-    ('2026-04-02', 'Skaertorsdag', 'OK26'),
-    ('2026-04-03', 'Langfredag', 'OK26'),
-    ('2026-04-05', 'Paaskedag', 'OK26'),
-    ('2026-04-06', '2. Paaskedag', 'OK26'),
-    ('2026-05-14', 'Kristi Himmelfartsdag', 'OK26'),
-    ('2026-05-24', 'Pinsedag', 'OK26'),
-    ('2026-05-25', '2. Pinsedag', 'OK26'),
-    ('2026-06-05', 'Grundlovsdag', 'OK26'),
-    ('2026-12-25', 'Juledag', 'OK26'),
-    ('2026-12-26', '2. Juledag', 'OK26')
-ON CONFLICT DO NOTHING;
 
 -- ============================================================
 -- SPRINT 3: Actor tracking and audit log
