@@ -22,3 +22,9 @@ POST /api/agreement-configs/{configId}/clone
 # S118 / TASK-11800 — archive is a route-param-only lifecycle action (If-Match header only);
 # response typed (AgreementConfigArchiveResponse).
 POST /api/agreement-configs/{configId}/archive
+# S150 / TASK-15012 — the HR-facts void is a route-param-only action on a row not yet started
+# (no request DTO; the row's state decides). Response: declared 204, no content.
+POST /api/admin/employees/{employeeId}/hr-facts/{factsId}/void
+# S150 / TASK-15011 — the customary-day void is a route-param-only action on a custom not yet
+# started (no request DTO). Response: declared 204, no content.
+POST /api/config/{orgId}/customary-days/{customId}/void
