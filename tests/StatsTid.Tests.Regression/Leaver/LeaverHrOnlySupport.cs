@@ -232,13 +232,8 @@ internal static class LeaverHrOnly
     {
         await using var conn = new NpgsqlConnection(cs);
         await conn.OpenAsync();
-        await using (var holidays = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM danish_public_holidays WHERE holiday_date >= @s AND holiday_date <= @e", conn))
-        {
-            holidays.Parameters.AddWithValue("s", from);
-            holidays.Parameters.AddWithValue("e", to);
-            Assert.Equal(0L, (long)(await holidays.ExecuteScalarAsync())!);
-        }
+        // S150 DV-5: the premise is read from DanishCalendar, the send check's source.
+        CalendarAssert.NoHoliday(from, to);
         for (var d = from; d <= to; d = d.AddDays(1))
         {
             if (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
