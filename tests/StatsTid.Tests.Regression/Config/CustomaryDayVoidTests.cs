@@ -34,7 +34,7 @@ public sealed class CustomaryDayVoidTests : CustomaryDayWriteTestBase
     private static readonly DateOnly July1 = new(2026, 7, 1);
 
     /// <summary>
-    /// <b>F (CI).</b> Voiding a custom not yet started (Thursday 24 December 2027, valid from Wednesday 1 July 2026), a day beyond every
+    /// <b>F (CI).</b> Voiding a custom not yet started (Friday 24 December 2027, valid from Wednesday 1 July 2026), a day beyond every
     /// paid month and every settled year (the employee's only export is March 2026; year 2025 ends 31 December 2026), answers 200 with
     /// status <c>VOIDED</c>, its dates kept and version 2, and writes exactly: one audit row (<c>VOIDED</c>, version 1 to 2, the actor),
     /// one <c>CustomaryDayChanged</c> event (action <c>VOIDED</c>, the dates) on the institution's stream, one audit-projection row for

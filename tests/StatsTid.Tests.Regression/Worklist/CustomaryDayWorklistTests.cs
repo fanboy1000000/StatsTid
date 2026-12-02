@@ -157,6 +157,33 @@ public sealed class CustomaryDayWorklistTests : CustomaryDayWriteTestBase
     }
 
     /// <summary>
+    /// <b>F (CI), R-5a-74.</b> The boundary week. A week that straddles two months is paid by the later month (S145 R5(a)). A custom for
+    /// Tuesday 31 March 2026 (valid from Thursday 1 January 2026) is created for an employee whose only exported month is April 2026:
+    /// April's opening week, Monday 30 March to Sunday 5 April, holds 31 March, so April is the month that paid that day. The write
+    /// lists exactly one row, <c>EXPORTED_MONTH</c> 2026-4, with one trigger of the write's own event and <c>EffectiveFrom</c>
+    /// 2026-03-31 (the first day reached). No March row (March is not exported) and no settled-year row (none is settled).
+    /// <para><b>Red conditions (F).</b> On <c>f717007d</c> no customs write lists anything, so the row assertion fails with an empty list.
+    /// Under mutation <c>15011-T/L-11</c> (the writer starts examining at the first day of the earliest exported month instead of the
+    /// Monday of its opening week) 31 March is never examined and the list is empty; under <c>L-12</c> (each reached day selects only its
+    /// own month) 31 March selects March, which is not exported, and the list is empty. Both redden only this fact: no other fact has a
+    /// day whose week crosses a month boundary, so L-11 and L-12 share their one red fact and run in separate CI-M runs.</para>
+    /// </summary>
+    [Fact]
+    public async Task BoundaryWeek_31March_IsPaidByApril_ListsAprilWithTheDayAsEffectiveFrom()
+    {
+        var employee = await SeedPersonAsync("STY01", "HK");
+        await SeedExportAsync(employee, 2026, 4);
+
+        var (customId, _) = await CreateAsync(LocalAdmin(), "STY01", SingleDateBody("2026-03-31", validFrom: "2026-01-01"));
+
+        var eventId = await CustomEventIdAsync("STY01", customId, "CREATED");
+        var row = Assert.Single(await WorklistAsync(employee));
+        Assert.Equal(("EXPORTED_MONTH", 2026, 4), (row.Kind, row.Year, row.Month));
+        Assert.Single(row.Triggers);
+        AssertTrigger(row, 0, eventId, "2026-03-31");
+    }
+
+    /// <summary>
     /// <b>R (CI).</b> R-D22. A custom recorded on the ministry that holds both institutions (MIN01, created by a GlobalAdmin) reaches
     /// no employee: an employee of STY01 (under MIN01), with the paid month and settled year, gets no row. Coverage is the employee's
     /// own organisation, exactly, and not a parent's; the payroll reader reads one organisation's customs the same way, so the worklist

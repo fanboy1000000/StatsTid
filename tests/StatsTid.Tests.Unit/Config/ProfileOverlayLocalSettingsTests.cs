@@ -321,6 +321,86 @@ public sealed class ProfileOverlayLocalSettingsTests
     }
 
     /// <summary>
+    /// The four members the overlay legitimately replaces from a profile column (<c>ConfigResolutionService.ApplyProfileOverlay</c>
+    /// sets each to the profile's value when the column is set, else keeps the base's: the profile's weekly norm, flex cap, overtime
+    /// cap and pre-approval flag). Every other member is carried from the base, except the nine local-only ones, which come from the
+    /// profile alone.
+    /// </summary>
+    private static readonly string[] ReplacedFromAProfileColumn =
+    [
+        nameof(AgreementRuleConfig.WeeklyNormHours),
+        nameof(AgreementRuleConfig.MaxFlexBalance),
+        nameof(AgreementRuleConfig.MaxOvertimeHoursPerPeriod),
+        nameof(AgreementRuleConfig.OvertimeRequiresPreApproval),
+    ];
+
+    /// <summary>
+    /// <b>N (Unit), R-5a-77.</b> The overlay carries EVERY member of the configuration (the model of
+    /// <c>PositionOverrideMergeCompletenessTests</c>). A base configuration has every public member set to its own non-default value
+    /// (pairwise different where the type allows: a number or text per member, so a member copied from another is caught); the nine
+    /// local-only members are set on it too, so inheriting one would show. (1) Over a profile that sets nothing, the result equals the
+    /// base on every member except the nine, which are null. (2) Over a profile that sets the four columns the overlay replaces
+    /// (<see cref="ReplacedFromAProfileColumn"/>), exactly those four take the profile's values and every other member still equals
+    /// the base. <c>ApplyProfileOverlay</c> rebuilds the configuration member by member, so a member added later and forgotten there
+    /// comes out as its default and turns this red.
+    /// <para><b>Red conditions (mutation).</b> <c>15011-T/L-21</c>: the rebuild drops <c>MinimumRestHours = baseConfig.MinimumRestHours</c>
+    /// (a member that is none of the nine): part (1) fails with "The overlay changed: MinimumRestHours".</para>
+    /// </summary>
+    [Fact]
+    public void TheOverlay_CarriesEveryMember_ExceptTheNineLocalOnlyOnes()
+    {
+        var all = typeof(AgreementRuleConfig).GetProperties();
+        var defaults = (AgreementRuleConfig)Activator.CreateInstance(typeof(AgreementRuleConfig), nonPublic: true)!;
+        var baseConfig = (AgreementRuleConfig)Activator.CreateInstance(typeof(AgreementRuleConfig), nonPublic: true)!;
+        for (var i = 0; i < all.Length; i++)
+        {
+            var property = all[i];
+            var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            object value;
+            if (property.Name == nameof(AgreementRuleConfig.OfficeHours))
+                value = new[] { new OfficeHoursWindow(DayOfWeek.Monday, new TimeOnly(1, 0), new TimeOnly(2, 0)) };
+            else if (type == typeof(string)) value = $"V{i}_{property.Name}";
+            else if (type == typeof(bool)) value = !(property.GetValue(defaults) is true);
+            else if (type == typeof(int)) value = 1000 + i;
+            else if (type == typeof(decimal)) value = 100.5m + i;
+            else if (type == typeof(NormModel)) value = Enum.GetValues<NormModel>().First(v => !v.Equals(property.GetValue(defaults)));
+            else throw new InvalidOperationException($"No non-default value for {property.Name} ({property.PropertyType.Name}).");
+            property.SetMethod!.Invoke(baseConfig, [value]);
+            Assert.False(Equals(property.GetValue(defaults), property.GetValue(baseConfig)), $"The base must be non-default on {property.Name}.");
+        }
+
+        var nothing = Overlay(Profile(), baseConfig);
+        var differs = all.Where(p => !Members.Contains(p.Name) && !Equals(p.GetValue(baseConfig), p.GetValue(nothing))).Select(p => p.Name).ToList();
+        Assert.True(differs.Count == 0, "The overlay changed: " + string.Join(", ", differs));
+        foreach (var member in Members)
+            Assert.True(Read(nothing, member) == "null", $"The local-only member {member} was inherited: {Read(nothing, member)}");
+
+        var withFour = new LocalAgreementProfile
+        {
+            ProfileId = Guid.NewGuid(),
+            OrgId = "STY01",
+            AgreementCode = "HK",
+            OkVersion = "OK26",
+            EffectiveFrom = new DateOnly(2026, 1, 5),
+            WeeklyNormHours = 7.77m,
+            MaxFlexBalance = 66.6m,
+            MaxOvertimeHoursPerPeriod = 5.55m,
+            OvertimeRequiresPreApproval = !(baseConfig.OvertimeRequiresPreApproval ?? false),
+            CreatedBy = "test",
+            CreatedAt = DateTime.UtcNow,
+            Version = 1,
+        };
+        var replaced = Overlay(withFour, baseConfig);
+        Assert.Equal(7.77m, replaced.WeeklyNormHours);
+        Assert.Equal(66.6m, replaced.MaxFlexBalance);
+        Assert.Equal(5.55m, replaced.MaxOvertimeHoursPerPeriod);
+        Assert.Equal(withFour.OvertimeRequiresPreApproval, replaced.OvertimeRequiresPreApproval);
+        var moved = all.Where(p => !Members.Contains(p.Name) && !ReplacedFromAProfileColumn.Contains(p.Name)
+                && !Equals(p.GetValue(baseConfig), p.GetValue(replaced))).Select(p => p.Name).ToList();
+        Assert.True(moved.Count == 0, "A profile that sets the four replaceable columns also changed: " + string.Join(", ", moved));
+    }
+
+    /// <summary>
     /// <b>N (Unit).</b> The completeness pin (R-D19). The nine member names and the eighteen profile columns this class covers
     /// are exactly the profile's flex, office-hours and credit-basis columns, and exactly the nine members of the
     /// configuration with those names. A column or member added later is not in this class's lists, so this fact turns red and
