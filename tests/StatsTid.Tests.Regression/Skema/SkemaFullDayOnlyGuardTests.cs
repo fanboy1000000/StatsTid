@@ -360,13 +360,14 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
     /// read is judged by <see cref="FullDay_CrossOkVersion_VacationFlagOnOk24Only_GuardReadsTheAbsenceDatedConfig"/>, whose
     /// type is whole-day by the dated flag alone.
     ///
-    /// <para><b>Kind: R</b> (a regression pin: the typed 422 and <c>requiredHours</c> 7.4 for a part-day CARE_DAY were refused
-    /// before S150 and still are; it names nothing this sprint creates). <b>Red conditions:</b> the full-day guard no longer
+    /// <para><b>Kind: R</b> (a regression pin: a part-day CARE_DAY was refused with the typed 422 and <c>requiredHours</c> 7.4
+    /// before S150 and still is; it names nothing this sprint creates). <b>Red conditions:</b> the full-day guard no longer
     /// refuses a part-day CARE_DAY on this date: the save answers 200, or another error replaces <c>absence_full_day_only</c>,
     /// or <c>requiredHours</c> is not 7.4 (37 / 5). Neither <c>15003-T/L-6</c> (the code clause removed, the dated flag kept)
     /// nor <c>15006/L-1</c> (the live OK version read) turns it red: AC's OK24 CARE_DAY row, which stays open, carries
     /// <c>full_day_only</c> TRUE by the CHECK <c>entitlement_configs_full_day_only_types</c>, so the day is whole by the flag
-    /// as well as by the code. Only a mutation removing BOTH the code clause and the flag read would redden it.</para></summary>
+    /// as well as by the code. Of the refusal itself, only a mutation removing BOTH the code clause and the flag read would
+    /// redden it; a mutation of the day basis reddens the 7.4 assertion.</para></summary>
     [Fact]
     public async Task FullDay_CareDayPartDay_OnAnOk24DateOfAnOk26Employee_Refused422_RequiredHours74()
     {

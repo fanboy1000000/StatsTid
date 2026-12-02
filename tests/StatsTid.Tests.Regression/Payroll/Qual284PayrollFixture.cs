@@ -17,7 +17,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// 7.4 h rows (what a 37-hour norm saved before the norm was lowered) can only exist by SQL; the configuration row
 /// is what a publish with an applies-from date of 1 June 2026 leaves behind (the old row ARCHIVED, the new one
 /// ACTIVE), written directly so the payroll-half facts depend on no administrator route. The end-to-end facts
-/// (TASK-15006) instead publish the configuration through the real route and write only the stored absences by SQL.
+/// (TASK-15006) instead publish the configuration through the real route and, of the two, write only the stored
+/// absences by SQL (their own docstrings list the rest of their seed).
 /// </para>
 ///
 /// <para>
