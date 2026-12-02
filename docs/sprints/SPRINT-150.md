@@ -80,6 +80,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15005 | DONE | `67e11754` | W0, stacked on TASK-15003 after REGEN `4903c6b8`: the Skema day total bounded like payroll's; the shared table read in vitest; the worklist's SKEMA_SAVE kind and figures (`35f1f945`, `965281a0`, fix-up `96b9a751`) |
 | TASK-15004 | DONE | `fcdcdebb` | W0: every dated writer re-derives quota use inside its transaction under one lock order (user edit, agreement-code route, publish, local profile, four overrides, the reversal in three modes); user creation takes the pay-inputs lock; `clippedAbsences` on both export events' audit rows (`f753ad5b`, fix-up `1c6c245e`) |
 | TASK-15004-T | DONE | `fcdcdebb` | W0 paired pass (`e0015ee8`, fix-ups `759c2e21`, `f5bf66ed`): the lock and writer censuses, settled-year and reversal facts, parked saves, the mapper facts, CI-M0 patches |
+| TASK-15006 | DONE | `08172a70` | W0's closing test task (`2edb8492`, `a9ec74ce`, fix-up `ed31ea52`, Orchestrator docstrings `62c9e7c1`): AC-0.1 and AC-0.3 end to end through the real publish route and payroll; R-5a-3, -4, -5, -6, -46, -58 |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -88,12 +89,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, wave 0: TASK-15000 to TASK-15005 merged; TASK-15006 next |
+| **As of** | 2026-12-02, wave 0: every W0 task merged (`08172a70`); the W0 gate next |
 | **Phase** | **Wave 0** (QUAL-284 on the weekly core, marker `weekly-timeline-v4`). Plan FINAL `31c7ed6a`; the W0 briefs are committed as `61b6acbd`, carrying the Orchestrator's dispatch rulings R-D1, R-D2, R-D4 and R-D5. **TASK-15000** (`rule-engine`, worktree) is dispatched. |
-| **Pending gates** | 15006; the W0 gate (including init.sql and the demo seed on a throwaway PostgreSQL 16); CI-W0, where PIN-1 must be byte-identical; then CI-M0 (20 patches in `.claude/plans/s150/ci-m0/`, all applying at `13e3829d`). |
+| **Pending gates** | The W0 gate (including init.sql and the demo seed on a throwaway PostgreSQL 16); CI-W0, where PIN-1 must be byte-identical; then CI-M0 (24 patches in `.claude/plans/s150/ci-m0/`, all applying at `a9ec74ce`; the frozen-list updates recorded at TASK-15006's Step 5a). |
 | **CI** | S149 C-5's run `46449914141` on `5b557e1e`: **GREEN**, all seven jobs (Unit 1864 · DemoSeed 180 · Regression 3009; CA2100 114), completed 2026-11-30T17:57:41Z. Master is green at S150's base. |
 | **Worktrees** | The main checkout. The W0 worktrees merged so far are pruned. |
-| **Next action** | Dispatch TASK-15006 (`test-qa`) from master `fcdcdebb`+records, carrying R-5a-3 to R-5a-6, R-5a-46 and R-5a-58; then the W0 gate and CI-W0. |
+| **Next action** | The W0 gate on master `08172a70`+records, then CI-W0 on an evidence branch (draft PR, closed unmerged). |
 
 ## Refinement record (Step 4)
 
@@ -1430,3 +1431,75 @@ Two NOTEs remain:
   - `clippedAbsences?` on `PayrollExportGenerated` and `RetroactiveCorrectionRequested` (R-5a-1);
   - `EntitlementBalanceRevalued`'s new emitters and kinds.
 - **TASK-15006's brief** gains R-5a-58.
+
+**Worktrees pruned after the TASK-15004 merge.** Both are removed, and the four merged branches are deleted. Disk: 17 GB free.
+
+**TASK-15006 (`test-qa`) dispatched** in its own worktree, from local master `c8972005`. It is wave 0's last test task. Its brief was reassembled and carries R-5a-3 to R-5a-6, R-5a-46 and R-5a-58.
+
+**TASK-15006 returned** on `worktree-agent-a347ac185a15eaf6e`: two commits on `c8972005`, `2edb8492` and `a9ec74ce`, 11 test files, +416 / −64. The report is `.claude/plans/s150/reports/TASK-15006-report.md`.
+
+**What it adds.** Both worked examples now run end to end through the real publish route and then payroll (Docker, CI-pending):
+- **The register example (AC-0.1),** run for vacation, sick leave and unpaid leave:
+  - 22 lines × 7.00 h = 154.00 h, and flex closes equal to its opening;
+  - 22 clip rows;
+  - vacation use stays 1.0000 per day and 22.0 for the year (not 1.0571).
+- **The zero-use day (AC-0.3):**
+  - the publish re-derives the vacation from 0.5 to 0, as one `EntitlementBalanceRevalued` with `CONFIG_PUBLISHED`;
+  - there is no vacation line, and the day is named in the clip list.
+
+**The assigned leftovers are done:** R-5a-3 (an UNTRACKED month), R-5a-4, R-5a-5, R-5a-6, R-5a-46 and R-5a-58.
+
+**Brief contradictions, ruled by the Orchestrator (2026-12-02), accepted as reported:**
+- **M-13 cannot reach the register example.** A full day counts 1.0 under both 7.4 h and 7.0 h, and the re-derivation skips groups that did not move. The zero-use fact is therefore M-13's end-to-end red, and it joins M-13's frozen list. The register theory stays as a guard against raw division (1.0571).
+- **R-5a-46's red condition needs both read sites.** `15006/L-1` replaces the dated read before the transaction (`:1394`) and the one inside the lock (`:1570`/`:2931`).
+
+**Mutations:**
+- `15006/L-4` was run locally and is red on both request facts.
+- L-1 to L-3 compile but are unrun (Docker).
+- The patches are stored as `.claude/plans/s150/ci-m0/task-local-15006_L-{1..4}.at-a9ec74ce.patch`. All 24 stored patches pass `git apply --check` at `a9ec74ce`.
+
+**Measured:** build 0 errors and 146 warnings; Unit 1973; DemoSeed 180; Regression without Docker 186; golden check empty; `src` and `frontend` diff empty.
+
+**Step 5a is running:** 5α, and Fable as the only lens (no Codex row).
+
+**5α on TASK-15006: FAIL, one item.** The renamed `FullDay_CareDayPartDay_OnAnOk24DateOfAnOk26Employee_Refused422_RequiredHours74`'s docstring states no kind or red conditions ("RED evidence"). The six other checks pass.
+
+**Step 5a on TASK-15006: Fable APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15006-5a-reviewer-c1.md`).
+- **Verified by hand:**
+  - every derived figure, traced through the product code;
+  - both brief contradictions are true;
+  - every assigned ruling is met;
+  - all 24 stored patches apply, and every plan mutation keeps its unique red;
+  - seven new containers;
+  - no CI-W0 hazard.
+- **WARNING:** two comments still call the care-day fixture "the discriminator".
+- **NOTEs:**
+  - the frozen mutation lists need name-level updates before CI-M0;
+  - L-1 to L-3 are unrun;
+  - small record inaccuracies.
+
+**The Orchestrator's dispositions (2026-12-02):**
+- **Fixed now by TASK-15006,** in one commit of docstrings and comments, no assertion changed:
+  - the 5α docstring;
+  - the two comments;
+  - the VACATION flag-only fact relabelled kind R with `15006/L-1`;
+  - `Qual284PayrollFixture`'s "Why SQL" remark made true.
+- **Applied at the CI-M0 freeze, recorded here** (Fable's NOTE):
+  - M-13's frozen list gains `Qual284ZeroUseTests.Sick37Vacation37_Planned37_VacationZeroUseNoLineNamed`;
+  - `PLAN-s150.md:652`'s "so M-13 reaches it" is corrected: the zero-use fact, not the register example, is M-13's end-to-end red;
+  - `15003-T/L-6`'s list renames `MonthGet_…ForCareAndSenior` to `…ForCareDay` and gains `FullDay_CareDayConfigSoftDeleted_PartDayCareDay_Rejected422_NothingWritten`;
+  - the task-local L-1 to L-3 ride the CI-M0 run.
+- **Report corrections, by the Orchestrator:**
+  - The draft body differs from the seeded HK row in more ways than the three listed. On-call, call-in and travel are off, rest derogation is off, and employee compensation choice is off.
+  - "Three new Skema full-day facts" is two new facts and two renames.
+
+**TASK-15006's fix-up `ed31ea52`** (docstrings and comments only) closed the 5α item and Fable's WARNING and NOTEs. The care-day fact is a kind-R pin whose red conditions are stated as behaviours: the CHECK keeps the OK24 CARE_DAY flag TRUE, so no single stored mutation reddens it.
+
+**5α rerun: PASS. Step 5a cycle 2: Fable APPROVED** (`.claude/reviews/S150-TASK-15006-5a-reviewer-c2.md`).
+- Fable confirmed that none of the 24 stored mutations reddens the care-day fact, and that kind R is acceptable (`PLAN-s150.md:512`).
+- Its three wording NOTEs were fixed by the Orchestrator in `62c9e7c1`, docstrings only; the Regression project builds.
+
+**Merged as `08172a70`** (`--no-ff` of `62c9e7c1` onto `c8972005`).
+- The merge's tree equals the tip's.
+- The pass's gate stands: build 0 errors and 146 warnings; Unit 1973; DemoSeed 180; Regression without Docker 186; golden check empty.
+- **Every W0 task is now merged.**
