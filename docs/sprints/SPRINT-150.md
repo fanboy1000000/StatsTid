@@ -105,12 +105,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 18:00Z |
-| **Phase** | **Wave 1: every planned task merged** (TASK-15010 `38769815`, TASK-15013 `3424d07e`, TASK-15011 `81b979eb`, the sweep `db79422b`, the TASK-15012 stack with REGEN and TASK-15014 `e94ebd9a`). **CI-W1** is running (PR #83). **TASK-15015** (UX follow-up, three usability WARNINGs) is running on `s150-15015`. |
+| **As of** | 2026-12-02, about 18:30Z |
+| **Phase** | **Wave 1: every planned task merged** (TASK-15010 `38769815`, TASK-15013 `3424d07e`, TASK-15011 `81b979eb`, the sweep `db79422b`, the TASK-15012 stack with REGEN and TASK-15014 `e94ebd9a`). **CI-W1 has not started:** GitHub Actions is in a major outage, and no run was created for PR #83. **TASK-15015** (UX follow-up, three usability WARNINGs) is running on `s150-15015`. **The W2a briefs** are being drafted by the `planner`, as wave 1's were while CI-W0 ran. No W2a task merges before CI-W1 is green. |
 | **Pending gates** | **CI-W1** on `e94ebd9a` (PR #83): PIN-1 2/2, every job green, every W1 Docker fact executed by name. TASK-15015's two-lens review and GATE. |
 | **CI** | **CI-W0's rerun is GREEN** (run `46840251866` on `c1d0b096`): Unit 1973, DemoSeed 180, Regression 3090 / 3090, PIN-1 2 / 2. **CI-M0 A, B, C: PASS** (A after one extra red traced to `15003-T/L-4`). Evidence PRs #79-82 are open; close them before master is pushed. |
-| **Worktrees** | The main checkout; TASK-15015's. The merged W1 worktrees (with `node_modules` junctions unlinked first) are being removed. |
-| **Next action** | Read CI-W1 by hand when it finishes (about 2 h 20 min). Review and merge TASK-15015. Then wave 2. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
+| **Worktrees** | The main checkout; TASK-15015's. The merged W1 worktrees are removed (`node_modules` junctions unlinked first). |
+| **Next action** | When Actions recovers, see whether the CI-W1 run appears (if not, close and reopen PR #83 once more), then read it by hand (about 2 h 20 min). Review and merge TASK-15015. Read the W2a briefs and rule on their questions; then W2a, merging only after CI-W1 is green. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -3111,3 +3111,20 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **GitHub's status page at 17:50Z:** "Partial System Outage". Actions: **major outage**. Webhooks and Pull Requests: degraded. Incident: "Incident with Webhooks and Actions — investigating".
 - **Next:** when Actions recovers, check whether the run appears. If not, re-trigger by closing and reopening once more.
 - **TASK-15015 continues locally;** it does not need CI.
+
+### Wave 2a — the briefs (drafted while CI-W1 waits on GitHub)
+
+**The worktree cleanup finished.** The merged W1 worktrees are removed, each `node_modules` junction unlinked first. Left: the main checkout and TASK-15015's. Disk free on C: is 18 GB.
+
+**Still no CI-W1 run at about 18:20Z.** GitHub's status page still shows Actions in a major outage.
+
+**The W2a briefs are being drafted** by the `planner` (Opus 5.5), by wave 1's method. Wave 1's briefs were drafted while CI-W0 ran.
+- **The method:** templates, plus an assembler that pastes the plan, refinement r3.1 and AGENTS.md verbatim, with anchor checks. The templates are in this session's scratchpad, `w2abriefs/`. The seven assembled briefs go to `.claude/plans/s150/TASK-15020.md` … `TASK-15023-T.md`.
+- **The plan's wave rule 1 holds:** no W2a task merges before CI-W1 is green (`PLAN-s150.md:1088`). TASK-15020's ledger dependency, "CI-W1 green; alone", is copied into its brief. When it is dispatched is the Orchestrator's decision, ruled when the briefs return.
+
+**R-D29 (the Orchestrator's ruling, carrying R-D14 into TASK-15022's brief).** Wave 1 made two of the demo seed's comments false. TASK-15022 makes them true-now:
+- the customs header in the generated `99-demo-seed.sql`, "No payslip moves: nothing reads customs yet; … the generated hours do not honour them";
+- the HR-facts header there, "No payslip moves: nothing reads these facts yet";
+- their source lines in `tools/StatsTid.DemoSeed/Generation/SqlEmitter.cs` (`:198-203`, `:226-230`). **That file joins TASK-15022's authorized list, for those two remark blocks only.**
+- **Why they are false now:** since wave 1, payroll freezes customs and flex membership into each month's proof, and a membership change cuts the payroll month. After TASK-15022, the work builder also skips whole paid customs that apply to everyone.
+- **In plain words:** the demo data's notes say "nothing reads this yet". That stopped being true in wave 1. The task that next regenerates the demo data corrects them.
