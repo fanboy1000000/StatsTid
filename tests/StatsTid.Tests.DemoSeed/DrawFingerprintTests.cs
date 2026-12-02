@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -8,14 +10,20 @@ namespace StatsTid.Tests.DemoSeed;
 
 /// <summary>
 /// The draw fingerprint (S150 P-3; AC-2.19). Proves the generator's random draws stay put: for each pinned world,
-/// the manifest serialised with the tool's own serializer (LF endings) MINUS every activity's WorkTime and
-/// Allocations and MINUS every absence's Date (type, hours and list order kept) hashes to a frozen SHA-256.
+/// the manifest serialised with the tool's own serializer (LF endings, invariant culture) MINUS every activity's
+/// WorkTime and Allocations and MINUS every absence's Date (type, hours and list order kept), followed by one
+/// labelled further draw read from the generator's own <c>_rng</c> after <c>Generate()</c>, hashes to a frozen
+/// SHA-256. Everything after the picking stages (unit pass, work fill, config stage) draws nothing from <c>_rng</c>,
+/// so the tail value moves only if a draw is added or removed.
 /// The config stage (local profiles, customs, HR facts) lives on <c>DemoDataset</c>, not on the manifest, so it is
 /// outside the fingerprint by construction: an emitter change cannot move it.
 ///
 /// Kind: R (regression pin on the generator as wave 1 left it).
-/// Red conditions: a draw added, removed or reordered at or before the generator's last draw, or a change to any
-/// kept manifest field (trees, edges, grants, profile edits, activity rows, vikars, messy cases, unit plans).
+/// Red conditions: a draw added or removed anywhere in the <c>_rng</c> stream (through the kept fields or the tail
+/// value), or a change to any kept manifest field (trees, edges, grants, profile edits, activity rows, vikars,
+/// messy cases, unit plans).
+/// NOT caught here: a reorder of draws, or a value-only change of a drawn value the manifest does not keep (names,
+/// employment category, birth and start dates, a leaver's end date). CommittedDemoSeedTests and PIN-1 hold those.
 /// Frozen from this task's merge (Block G); never re-captured. A red here is a change in the draws, fixed in the
 /// generator, never in this file.
 ///
@@ -30,8 +38,8 @@ public class DrawFingerprintTests
     private const int June2026Seed = 45;
     private static readonly DateOnly June2026Ref = new(2026, 7, 15);
 
-    private const string December2025Sha256 = "574ff4e4d07eb5596d668e68053a7d0ffd05597dcc67d901fa849501393b1259";
-    private const string June2026Sha256 = "a378f0d9609d01f1c2cc03bdf2b1f36741c4c77d36aa7920c411373c222f1df0";
+    private const string December2025Sha256 = "f4047f2e6ad70c699660f4de5dccb474b801bfbbc382d05c986503132c2fe4ea";
+    private const string June2026Sha256 = "d7b0ae859c269e18959b3762de9fc44d72ba0dd5c9db2a3c92041929abdeca54";
 
     [Fact]
     public void December2025World_DrawFingerprint_IsFrozen()
@@ -43,7 +51,28 @@ public class DrawFingerprintTests
 
     private static void AssertFingerprint(string world, int seed, DateOnly referenceDate, string expectedSha)
     {
-        var manifest = new DemoGenerator("smoke", seed, referenceDate).Generate().Manifest;
+        // Culture-proof: the generator formats dates with the current culture (the literals must not depend on the machine).
+        var culture = CultureInfo.CurrentCulture;
+        var uiCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+        try { AssertFingerprintCore(world, seed, referenceDate, expectedSha); }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+            CultureInfo.CurrentUICulture = uiCulture;
+        }
+    }
+
+    private static void AssertFingerprintCore(string world, int seed, DateOnly referenceDate, string expectedSha)
+    {
+        var generator = new DemoGenerator("smoke", seed, referenceDate);
+        var manifest = generator.Generate().Manifest;
+
+        var rngField = typeof(DemoGenerator).GetField("_rng", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.True(rngField?.GetValue(generator) is Random,
+            "the generator's _rng field was not found; the draw fingerprint needs it");
+        var tail = ((Random)rngField!.GetValue(generator)!).Next();
 
         var activityCount = manifest.Activity.Count;
         var absenceCount = manifest.Activity.Sum(a => a.Absences.Count);
@@ -57,11 +86,12 @@ public class DrawFingerprintTests
             foreach (var absence in activity.Absences) absence.Date = "";
         }
 
-        var text = GoldenLegacyPinTests.Normalize(
+        var json = GoldenLegacyPinTests.Normalize(
             JsonSerializer.Serialize(manifest, DemoManifestJsonContext.Default.DemoManifest));
+        var text = json + "\n#rng-tail:" + tail.ToString(CultureInfo.InvariantCulture) + "\n";
 
         // Not vacuous: every activity row is in the text, no absence carries a date, none was dropped.
-        using (var doc = JsonDocument.Parse(text))
+        using (var doc = JsonDocument.Parse(json))
         {
             var rows = doc.RootElement.GetProperty("activity");
             Assert.Equal(activityCount, rows.GetArrayLength());
@@ -90,7 +120,7 @@ public class DrawFingerprintTests
         }
 
         Assert.True(sha == expectedSha,
-            $"{world}: draw fingerprint moved (a draw was added, removed or reordered, or a kept field changed). "
+            $"{world}: draw fingerprint moved (a draw was added or removed, or a kept field changed). "
             + $"Expected {expectedSha}, got {sha}; canonical text ({text.Length} chars) written to {AppContext.BaseDirectory}draw-fingerprint-capture/.");
     }
 }
