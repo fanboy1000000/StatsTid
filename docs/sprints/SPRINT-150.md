@@ -3537,3 +3537,42 @@ TASK-15090 is wave 1's fallout and runs beside W2a, frontend only. CI-W1, on `e9
   - **Unchanged:** no W2a task merges before CI-W1 is green.
 
 **TASK-15021 dispatched** (`rule-engine`, worktree) from master `bc1408c1`, under R-D34, R-D36 and R-D37. The brief is `dispatch/TASK-15021.md`.
+
+### TASK-15021 — the calendar, the month norm and planned hours (rule-engine, W2a)
+
+**TASK-15021 returned:** `e08b357d` on `s150-15021` (the harness named it `worktree-agent-aaf94b7389f98691d`), from `0bfad439`. The trailer is Opus 5.5; `rule-engine` runs on Opus. The report is saved as `.claude/plans/s150/reports/TASK-15021-report.md`.
+- **`DanishCalendar`** (SharedKernel `Calendar/`), keyed by date:
+  - the ten søgnehelligdage, and Store Bededag (Easter + 26) only before 2024;
+  - Grundlovsdag, 24 and 31 December and 1 May are not holidays;
+  - two supplement windows (5 June from 12:00, 24 December from 14:00) that no rule reads yet;
+  - members `ComputeEasterSunday`, `HolidaysIn`, `IsHoliday`, `IsWorkingDay` and `SupplementWindowFrom`.
+- **`MonthNorm.ForDay` and `ForDays`:** the per-day norm on working days, inputs resolved per day by the caller.
+- **`PlannedHours.ForDay`:** R-D36 as ruled.
+  - The order: a weekend or holiday gives 0; the basis is the switch; a window × fraction is rounded once, half to even; no window gives § 7 nr. 2.
+  - An unknown basis refuses by name on a working day.
+- **`SupplementRule`** reads the calendar by date; it no longer reads the OK version. `DanishPublicHolidays` is deleted.
+- **Checked by the agent with a scratch program:**
+  - June 2026: 162.80 h;
+  - June 2025: 148.00 h;
+  - March 2026: 162.80 h;
+  - April 2026: 140.60 h;
+  - December 2027: 170.20 h;
+  - every R-D36 value;
+  - the supplement on 5 June 2026 (none), 5 May 2023 (holiday) and 26 April 2024 (none).
+- **Gate:**
+  - build: 0 errors in `src` and `tools`, the expected 14 `CS0103` in the two test projects, and 146 warnings;
+  - DemoSeed: 180;
+  - GOLDEN-CHECK: empty;
+  - census: `src tools docker frontend/src` holds no `DanishPublicHolidays`.
+
+**R-D38 (the Orchestrator's ruling on its report, appended to TASK-15021-T):**
+- **Deviation 1, a malformed-window refusal, is accepted and pinned.** It refuses an inverted or non-whole-minute window by name, instead of wrapping around midnight into a wrong credit.
+- **The order (d) before (c) is accepted and pinned both ways:** an unknown basis refuses on a working day and gives 0 on a weekend.
+- **Deviation 2** (a background build, with the lock held) is noted.
+- **The three brief contradictions** are factual, and accepted.
+- **Orchestrator docs items, at the stack's merge:**
+  - ADR-043's provisional item 14 and D2 (R-D36);
+  - `docs/references/danish-agreements.md:67`;
+  - ARCHITECTURE: `DanishCalendar` as the one holiday authority.
+
+**TASK-15021-T dispatched** (`test-qa`) on TASK-15021's branch and worktree, with R-D34, R-D36, R-D37 and R-D38.
