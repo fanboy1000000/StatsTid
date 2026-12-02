@@ -111,7 +111,10 @@ public sealed class MembershipRecheckTests
     /// <b>N (Unit).</b> AC-1.2, P-7: a membership edit dated inside the month after the calculation (off from Monday 16
     /// March) cuts the month and changes the pieces, so the recheck refuses it; the correction route carries the
     /// correction's sentence.
-    /// <para><b>Red conditions.</b> A recheck that read membership from the calculation's own (stale) rows lets it pass.</para>
+    /// <para><b>Red conditions.</b> Observed red under M-7 ("compare nothing": <c>EnsurePayInputsUnchanged</c> returns before it
+    /// compares), on both route cases, "No exception was thrown". No single-comparison break can redden it: the pieces, the
+    /// configuration runs (a cut month has two runs, not one) and the timeline each catch the edit, so removing one or two of
+    /// them leaves it green (observed under the break that removed all three comparisons but the run one).</para>
     /// </summary>
     [Theory]
     [InlineData(PeriodCalculationService.PayInputsRoute.Export)]
