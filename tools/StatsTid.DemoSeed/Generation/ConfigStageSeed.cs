@@ -10,9 +10,10 @@ namespace StatsTid.Tools.DemoSeed.Generation;
 ///
 /// <para><b>No random draw.</b> A pure derivation from facts the generator has already drawn (each
 /// org's id; each user's id, agreement and employment category; the activity month). It holds no
-/// RNG and runs after the last draw, so no existing demo byte or draw moves and the pay pin (PIN-1)
-/// measures the same activity. Why the rows change no pay is stated at each section
-/// head in <see cref="SqlEmitter"/>.</para>
+/// RNG and runs after the last draw, so no draw moves. The customs do shape the generated activity:
+/// the generator registers no work on a whole paid custom given to everyone and moves an absence off
+/// one (<see cref="DanishHolidays.DemoWorkdayRule"/>), which moves the pay pin (PIN-1) on purpose.
+/// What payroll does with each section is stated at its head in <see cref="SqlEmitter"/>.</para>
 /// </summary>
 internal static class ConfigStageSeed
 {
