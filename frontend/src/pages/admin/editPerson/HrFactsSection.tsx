@@ -55,6 +55,8 @@ const CHOSEN_NOT_CHOOSABLE_HERE =
   'Den valgte ordning kan ikke vælges for den overenskomst, medarbejderen har på den valgte dato. Vælg en anden ordning.'
 const REPLACE_UNCHANGED = 'Ret datoen eller en værdi for at gemme erstatningen.'
 const RETRY = 'Prøv igen'
+// After the planned panel's retry has re-read today's facts over entries HR had made (the status retry keeps them).
+const FORM_RESET = 'Formularen er nulstillet til dagens oplysninger.'
 // The status line while a regime must be chosen; the full explanation is the helper text under the select.
 const MUST_CHOOSE_LINE = 'Vælg en ordning for den valgte dato.'
 const NO_AGREEMENT_TEXT = 'Medarbejderen har ingen overenskomst på den valgte dato, så en ordning kan ikke vælges.'
@@ -514,12 +516,17 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     if (a == null || a === document.body || a.id === buttonId || a.getAttribute('role') === 'dialog')
       document.getElementById('pd-hrf-heading')?.focus()
   }
-  // Stays available while any read has failed (the failed read is what it repeats).
+  // Available while the planned read has failed, except beside a no-access line (the server would refuse again). It
+  // re-reads today's facts, which resets the form: when HR had made entries or changed the date, the status says so.
   const retryPlanned = () =>
     guarded('planned', async () => {
+      const hadEntries = edited.current.regime || edited.current.flex || date !== today
       hideReadFailed()
       const reloaded = await reload()
+      if (reloaded === 'ok' && hadEntries) setMessage({ text: FORM_RESET, error: false })
       if (reloaded === 'ok' && !plannedFailedRef.current) focusHeadingFrom('pd-hrf-scheduled-retry-btn')
+      // A 403 removes the button (no retry for it): focus goes to the heading, as for the status retry.
+      if (reloaded === 'forbidden') focusHeadingFrom('pd-hrf-scheduled-retry-btn')
     })
   const cancelReplace = () => {
     setReplacing(false)
@@ -684,7 +691,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
                 edited.current.regime = true
                 setRegimeNeedsChoice(false)
                 // A valid pick ends the must-choose line (it would stay red next to an enabled Save).
-                setMessage((m) => (m?.text === MUST_CHOOSE_LINE ? null : m))
+                setMessage((m) => (m?.text === MUST_CHOOSE_LINE || m?.text === FORM_RESET ? null : m))
                 setRegime(e.target.value)
                 setFieldErrors((f) => ({ ...f, regime: undefined }))
               }}
@@ -745,6 +752,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
                   checked={flex === v}
                   onChange={() => {
                     edited.current.flex = true
+                    setMessage((m) => (m?.text === FORM_RESET ? null : m))
                     setFlex(v)
                     setFieldErrors((f) => ({ ...f, flex: undefined }))
                   }}

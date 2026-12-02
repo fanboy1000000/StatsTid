@@ -1554,9 +1554,13 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     await optionsLoaded()
     expect(screen.getByTestId('pd-hrf-scheduled-retry')).toBeInTheDocument()
     readOverride = res(403, { error: 'Forbidden' })
-    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    const planned = screen.getByTestId('pd-hrf-scheduled-retry')
+    planned.focus()
+    fireEvent.click(planned)
     await waitFor(() => expect(statusEl()).toHaveTextContent('Du har ikke adgang til at se disse oplysninger.'))
     expect(screen.queryByTestId('pd-hrf-scheduled-retry')).toBeNull()
+    // Mutation 15015/L-30: no focus move when the planned retry answers 403 (its button went away).
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: HEADING }))
   })
 
   // Mutation 15015/L-24: the status retry is not kept mounted while a planned retry has hidden the failure text.
@@ -1596,6 +1600,53 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
     expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2027-02-01')
     expect(regimeSelect().value).toBe('EXEMPT')
+  })
+
+  // TASK-15015 (S150) Step 5a cycle 5 (R-5a-111). Mutations 15015/L-26 .. L-30 are named at each fact.
+  const FORM_RESET_TEXT = 'Formularen er nulstillet til dagens oplysninger.'
+  const plannedRetryAfterEdit = async (edit: () => void) => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    edit()
+    failAsOf = null
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
+  }
+
+  // Mutation 15015/L-26: the planned retry shows no message after resetting entries.
+  it('(r22) F: the planned retry that resets entries HR had made says the form was reset', async () => {
+    await plannedRetryAfterEdit(() => pickRegime('EXEMPT'))
+    expect(regimeSelect().value).toBe('OVERTIME')
+    expect(statusEl()).toHaveTextContent(FORM_RESET_TEXT)
+  })
+
+  // Mutation 15015/L-27: the message is shown after every successful planned retry.
+  it('(r23) F: a planned retry after no entries shows no reset message', async () => {
+    await plannedRetryAfterEdit(() => undefined)
+    expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
+  })
+
+  // Mutation 15015/L-28: picking a regime leaves the reset message.
+  it('(r24) F: the reset message ends at the next regime pick', async () => {
+    await plannedRetryAfterEdit(() => pickRegime('EXEMPT'))
+    expect(statusEl()).toHaveTextContent(FORM_RESET_TEXT)
+    pickRegime('EXEMPT')
+    expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
+  })
+
+  // Mutation 15015/L-29: changing flex leaves the reset message.
+  it('(r25) F: the reset message ends at the next flex change; a changed date alone also counts as entries', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    setDate('2027-02-01')
+    await optionsLoaded()
+    failAsOf = null
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
+    expect(screen.getByTestId('pd-hrf-date')).toHaveValue(TODAY)
+    expect(statusEl()).toHaveTextContent(FORM_RESET_TEXT)
+    fireEvent.click(flexNo())
+    expect(statusEl()).not.toHaveTextContent(FORM_RESET_TEXT)
   })
 
   // Mutation 15014/L-25: the status retry is disabled with the form (inputsOff).
