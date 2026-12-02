@@ -131,6 +131,30 @@ public sealed class MembershipRecheckTests
     }
 
     /// <summary>
+    /// <b>N (Unit; the "compare nothing" mutation M-7's shape).</b> R-D20, O-2: a membership edit dated M's last day plus one
+    /// (Wednesday 1 April 2026, the day after March), arriving after the calculation, changes the day-after value (true to
+    /// false) that sits on March's last piece, and adds a timeline row. The recheck refuses it: <c>payroll-inputs-changed</c>
+    /// for March, and the detail names piece 1 (the last piece; piece 0 is the context week) and no value.
+    /// <para><b>Red conditions.</b> Any recheck that compared nothing lets it pass. The piece's day-after value and the timeline
+    /// each catch it, so no single-member mutation reddens it.</para>
+    /// </summary>
+    [Fact]
+    public async Task MembershipEditDatedTheDayAfterTheMonth_Refused_NamesTheLastPiece()
+    {
+        var (pcs, _, hr, _, used) = await CalculateMarchAsync(Array.Empty<HrFactsMembershipRow>());
+        Assert.True(used.Pieces[^1].OnFlexSchemeDayAfter); // non-vacuity: on the day after, as calculated
+
+        hr.Rows = new[] { Row(D(2026, 4, 1), null, false) };
+
+        var ex = await Assert.ThrowsAsync<PayInputsChangedException>(() =>
+            pcs.RecheckPayInputsUnderLockAsync(
+                Profile(Emp), D(2026, 3, 1), D(2026, 3, 31), used, PeriodCalculationService.PayInputsRoute.Export));
+
+        AssertRefusedForMarch(ex);
+        Assert.Contains("piece 1 differs", ex.Message);
+    }
+
+    /// <summary>
     /// <b>N (Unit; mutation 15013-T/L-3).</b> R-D17: a membership change dated BEFORE the month, inside the window, is the
     /// case no piece comparison can catch, and the timeline alone must name it. February 2026 is calculated with the ledger
     /// started in January (so the window starts on 1 January); the person was off from Monday 12 January to Monday 20

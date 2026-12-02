@@ -51,8 +51,11 @@ public sealed class W0ManifestReplayTests : IAsyncLifetime
     /// piece, <c>customaryDays</c> removed from every configuration run (asserted gone). The replay by manifest id succeeds and is
     /// byte-identical to the forward result.
     /// <para><b>Red conditions (kind R).</b> A replay that required the new members (an <c>IsComplete</c> that refused a null
-    /// timeline) is refused <c>replay-manifest-without-frozen-inputs</c>; a replay that read live membership or customs, or
-    /// refused a service without the readers, throws or differs; either fails the success or the equality assertion.</para>
+    /// timeline) (mutation 15013-T/L-8) is refused <c>replay-manifest-without-frozen-inputs</c> and fails the
+    /// success assertion. This fixture's service is built by <c>ReplayTestKit.BuildPcs</c>, which passes the two fakes, so it cannot
+    /// prove that a replay never reads live membership or customs: the fact asserts only "not refused, byte-identical". The local
+    /// twin <c>MembershipBoundaryFreezeTests.W0Manifest_WithoutTheWaveOneMembers_Replays_OnAServiceWithNeitherReader</c> builds the
+    /// replay service with neither reader, and M-39 (CI-M2) guards the live-customs read.</para>
     /// </summary>
     [Fact]
     public async Task Replay_OfAManifestStoredBeforeWaveOne_Succeeds_ByteIdentical()

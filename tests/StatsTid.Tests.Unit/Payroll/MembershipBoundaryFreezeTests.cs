@@ -199,14 +199,14 @@ public sealed class MembershipBoundaryFreezeTests
     }
 
     /// <summary>
-    /// <b>N (Unit; mutation 15013-T/L-5).</b> R-D20 for a leaver: last day Tuesday 10 March 2026 (so the settlement cutoff is
+    /// <b>N (Unit; mutation 15013-T/L-9).</b> R-D20 for a leaver: last day Tuesday 10 March 2026 (so the settlement cutoff is
     /// set), membership off from Friday 20 March. The only EMPLOYED piece after the context is 1 to 10 March and it is on
     /// (the change lies after the last day); the day after the month, 1 April, resolves to off (the change on 20 March
     /// still holds), so the last piece carries <c>OnFlexSchemeDayAfter</c> = false. The leaver's exit is the frozen cutoff's
     /// job, not this value's.
-    /// <para><b>Red conditions.</b> L-5 reads 31 March, which is also off here, so this fact alone is not what L-5 turns
-    /// red; it fails a freeze that gave a leaver no day-after value (null) or that read the leaver's last day (10 March,
-    /// on).</para>
+    /// <para><b>Red conditions.</b> L-9 (the day-after value left null when a settlement cutoff exists) writes null and
+    /// fails the <c>Assert.Equal</c>. L-5 (read on 31 March) does not turn this fact red, because 31 March is also off here; a
+    /// freeze that read the leaver's last day (10 March, on) would.</para>
     /// </summary>
     [Fact]
     public async Task DayAfter_ForALeaver_IsTheResolvedValueOnTheDayAfterTheMonth_NotOnTheLastDayWorked()
@@ -226,9 +226,64 @@ public sealed class MembershipBoundaryFreezeTests
             frozen.Pieces.Select(p => (p.From, p.To, p.OnFlexScheme, p.OnFlexSchemeDayAfter)).ToArray());
     }
 
+    /// <summary>
+    /// <b>N (Unit; mutation 15013-T/L-15).</b> P-7, R-D15: a membership change dated exactly on M's first day (on until 28
+    /// February, off from Sunday 1 March 2026) is no cut inside M: March stays one segment, 1 to 31 March, and the pieces are
+    /// the context piece 23 to 28 February (on, the old value) and March (off, the new value, which is also the day-after
+    /// value, 1 April being off too). The timeline's window starts on 1 March (no ledger start), so its one row, (1 Mar off),
+    /// is where the change shows.
+    /// <para><b>Red conditions.</b> L-15 (the boundary dates keep the timeline's first row) cuts March at its own first day
+    /// or adds an empty segment, so the segment assertion fails; a freeze that gave the context piece the new value fails the
+    /// piece assertion.</para>
+    /// </summary>
+    [Fact]
+    public async Task MembershipChangeOnTheFirstDayOfM_IsNoCutInsideM_ContextKeepsTheOldValue()
+    {
+        var rows = new[] { Row(D(2026, 1, 5), D(2026, 3, 1), true), Row(D(2026, 3, 1), null, false) };
+
+        var plan = await PlanAsync(D(2026, 3, 1), D(2026, 3, 31), rows);
+        var only = Assert.Single(plan.Segments);
+        Assert.Equal((D(2026, 3, 1), D(2026, 3, 31)), (only.StartDate, only.EndDate));
+
+        var frozen = await FrozenAsync(D(2026, 3, 1), D(2026, 3, 31), rows);
+        Assert.Equal(
+            new (DateOnly, DateOnly, bool?, bool?)[]
+            {
+                (D(2026, 2, 23), D(2026, 2, 28), true, null),
+                (D(2026, 3, 1), D(2026, 3, 31), false, false),
+            },
+            frozen.Pieces.Select(p => (p.From, p.To, p.OnFlexScheme, p.OnFlexSchemeDayAfter)).ToArray());
+        Assert.Equal(new[] { (D(2026, 3, 1), false) }, frozen.MembershipTimeline!.Select(r => (r.From, r.OnFlexScheme)).ToArray());
+    }
+
     // ═════════════════════════════════════════════════════════════════════
     // The freeze of customs (P-8, P-12, R-D22)
     // ═════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// <b>N (Unit; mutation 15013-T/L-16).</b> P-8, P-12: a custom on a context day (Wednesday 25 February 2026, in the opening
+    /// week 23 to 28 February before March) is frozen in the CONTEXT run by precedence, as on any day: an "all" single date
+    /// (paid day off, whole day, given to all). Expected: the context run holds (25 Feb, PAID_DAY_OFF, WHOLE_DAY, no time, no
+    /// hours, GIVEN_TO_ALL); the March run holds none.
+    /// <para><b>Red conditions.</b> L-16 (customs frozen only for days inside the month) leaves the context run empty and
+    /// fails the <c>Assert.Equal</c>.</para>
+    /// </summary>
+    [Fact]
+    public async Task CustomOnAContextDay_IsFrozenInTheContextRun()
+    {
+        var customs = new CustomsByOrg();
+        customs.ByOrg["STY01"] = new[]
+        {
+            Custom(null, D(2026, 2, 25), null, "PAID_DAY_OFF", "WHOLE_DAY", null, null, "GIVEN_TO_ALL"),
+        };
+
+        var frozen = await FrozenAsync(D(2026, 3, 1), D(2026, 3, 31), Array.Empty<HrFactsMembershipRow>(), customs: customs);
+
+        Assert.Equal(
+            new[] { new FrozenCustomaryDay(D(2026, 2, 25), "PAID_DAY_OFF", "WHOLE_DAY", null, null, "GIVEN_TO_ALL") },
+            frozen.ConfigRuns![0].CustomaryDays!);
+        Assert.Empty(frozen.ConfigRuns[1].CustomaryDays!);
+    }
 
     private static CustomaryDay Custom(
         string? agreement, DateOnly? single, (int Month, int Day)? recurring, string kind, string part,
