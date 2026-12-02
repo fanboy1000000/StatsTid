@@ -1292,7 +1292,7 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     const todayGets = () => hrCalls('GET').filter((c) => new URL(c.url, 'http://x').searchParams.get('asOf') === TODAY).length
     const before = todayGets()
     fireEvent.click(screen.getByTestId('pd-hrf-retry'))
-    expect(screen.getByTestId('pd-hrf-retry')).toBeDisabled()
+    expect(screen.getByTestId('pd-hrf-retry')).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(screen.getByTestId('pd-hrf-retry'))
     expect(todayGets() - before).toBe(1)
     release()
@@ -1380,12 +1380,13 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     gates['2027-03-01'] = new Promise<void>((r) => (release = r))
     fireEvent.click(btn)
     expect(screen.getByTestId('pd-hrf-retry')).toBe(btn)
-    expect(btn).toBeDisabled()
+    expect(btn).toHaveAttribute('aria-disabled', 'true')
+    expect(btn).not.toBeDisabled()
     expect(document.activeElement).toBe(btn)
     release()
     await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
     expect(screen.getByTestId('pd-hrf-retry')).toBe(btn)
-    expect(btn).toBeEnabled()
+    expect(btn).not.toHaveAttribute('aria-disabled')
     expect(document.activeElement).toBe(btn)
   })
 
@@ -1396,10 +1397,10 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     gates[TODAY] = new Promise<void>((r) => (release = r))
     fireEvent.click(screen.getByTestId('pd-hrf-retry'))
     expect(statusEl()).not.toHaveTextContent(READ_FAILED_TEXT)
-    expect(screen.getByTestId('pd-hrf-retry')).toBeDisabled()
+    expect(screen.getByTestId('pd-hrf-retry')).toHaveAttribute('aria-disabled', 'true')
     release()
     await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
-    expect(screen.getByTestId('pd-hrf-retry')).toBeEnabled()
+    expect(screen.getByTestId('pd-hrf-retry')).not.toHaveAttribute('aria-disabled')
   })
 
   // Mutation 15015/L-12: focus moves to the heading unconditionally on success.
@@ -1430,7 +1431,8 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     expect(statusEl()).not.toHaveTextContent('Prøv igen')
   })
 
-  // Mutation 15015/L-14: the planned-panel retry has no in-flight guard (ref guard and `|| retrying` removed).
+  // Mutation 15015/L-14: the planned-panel retry has no in-flight guard (the ref guard removed). R-5a-108: aria-disabled while it runs.
+  // Mutation 15015/L-20: the status retry is rendered on any running retry (`|| retrying`, not `=== 'status'`).
   it('(r12) F: the planned-panel retry is disabled while its read runs and a second press starts no second request', async () => {
     failAsOf = '2026-12-01'
     await renderScheduled()
@@ -1440,12 +1442,86 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     const todayGets = () => hrCalls('GET').filter((c) => asOfOf(c) === TODAY).length
     const before = todayGets()
     fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
-    expect(screen.getByTestId('pd-hrf-scheduled-retry')).toBeDisabled()
+    expect(screen.getByTestId('pd-hrf-scheduled-retry')).toHaveAttribute('aria-disabled', 'true')
+    // R-5a-108: the status retry does not appear (greyed out, with no failure text) while the planned retry runs.
+    expect(screen.queryByTestId('pd-hrf-retry')).toBeNull()
     fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
     expect(todayGets() - before).toBe(1)
     release()
     await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
     expect(todayGets() - before).toBe(1)
+  })
+
+  // TASK-15015 (S150) Step 5a cycle 3 (R-5a-108). Mutations 15015/L-15 .. L-21 are named at each fact.
+  const noAccessText = 'Du har ikke adgang til at se disse oplysninger.'
+
+  // Mutation 15015/L-15: startReplace does not clear dateForbidden.
+  it('(r13) F: "Erstat planlagt ændring" ends the no-access line left by a date read', async () => {
+    await renderScheduled()
+    readOverride = res(403, { error: 'Forbidden' })
+    setDate('2027-03-01')
+    await waitFor(() => expect(statusEl()).toHaveTextContent(noAccessText))
+    readOverride = null
+    fireEvent.click(screen.getByTestId('pd-hrf-replace'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-date')).toHaveValue('2026-12-01'))
+    expect(statusEl()).not.toHaveTextContent(noAccessText)
+  })
+
+  // Mutation 15015/L-16: readForDate does not clear dateForbidden when it starts.
+  it('(r14) F: a later date read that succeeds ends the no-access line', async () => {
+    renderEdit()
+    await waitForSection()
+    readOverride = res(403, { error: 'Forbidden' })
+    setDate('2027-03-01')
+    await waitFor(() => expect(statusEl()).toHaveTextContent(noAccessText))
+    readOverride = null
+    setDate('2027-03-02')
+    await optionsLoaded()
+    expect(statusEl()).not.toHaveTextContent(noAccessText)
+  })
+
+  // Mutation 15015/L-17: the planned retry does not take the shown read-failed text out of the live region.
+  it('(r15) F: a repeated failure of today\'s read through the planned retry is announced', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    failAsOf = TODAY
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    let release!: () => void
+    gates[TODAY] = new Promise<void>((r) => (release = r))
+    fireEvent.click(screen.getByTestId('pd-hrf-scheduled-retry'))
+    expect(statusEl()).not.toHaveTextContent(READ_FAILED_TEXT)
+    release()
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+  })
+
+  // Mutation 15015/L-18: a retry that answers 403 does not move focus (its button goes away).
+  it('(r16) F: a retry that answers 403 moves focus to the heading', async () => {
+    renderEdit()
+    await waitForSection()
+    failAsOf = '2027-03-01'
+    setDate('2027-03-01')
+    await waitFor(() => expect(statusEl()).toHaveTextContent(READ_FAILED_TEXT))
+    failAsOf = null
+    readOverride = res(403, { error: 'Forbidden' })
+    const btn = screen.getByTestId('pd-hrf-retry')
+    btn.focus()
+    fireEvent.click(btn)
+    await waitFor(() => expect(statusEl()).toHaveTextContent(noAccessText))
+    expect(screen.queryByTestId('pd-hrf-retry')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: HEADING }))
+  })
+
+  // Mutation 15015/L-19: the planned retry's focus rule names another button id.
+  it('(r17) F: a successful planned retry moves focus from its button to the heading', async () => {
+    failAsOf = '2026-12-01'
+    await renderScheduled()
+    failAsOf = null
+    const btn = screen.getByTestId('pd-hrf-scheduled-retry')
+    btn.focus()
+    fireEvent.click(btn)
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-void')).toBeEnabled())
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: HEADING }))
   })
 
   // Mutation 15014/L-25: the status retry is disabled with the form (inputsOff).
