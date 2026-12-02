@@ -135,9 +135,10 @@ public sealed record PlanInputs(
     /// row add no row. The first row starts exactly on the window's first day, never on the HR-facts row's own
     /// <c>effective_from</c>, so the window can be read from the manifest alone; each row runs to the day before
     /// the next row's <see cref="FrozenMembershipRow.From"/>, the last to the window's end. A month with no
-    /// HR-facts row at all is one row, on. Optional and NOT <c>[JsonRequired]</c>, non-positional and omitted
-    /// when null: a record written before it existed reads it as null ("not set"), which is not the same as an
-    /// empty list.
+    /// HR-facts row at all is one row, on. When set it is never empty: it always has at least the first row, on
+    /// the window's start (R-D15). A writer never produces an empty list, and the pay-inputs recheck refuses an
+    /// empty one as it refuses a missing one. Optional and NOT <c>[JsonRequired]</c>, non-positional and omitted
+    /// when null: a record written before it existed reads it as null ("not set").
     /// </para>
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -193,19 +194,22 @@ public sealed record FrozenPiece(
     public string? OrgId { get; init; }
 
     /// <summary>
-    /// Whether the person was on the flex scheme over the piece, resolved from the dated HR facts (ADR-043 D2);
-    /// null = on (a person with no recorded membership is on). A change of membership is a planner boundary, so
-    /// one value holds over a whole piece. Optional, NOT <c>[JsonRequired]</c>, non-positional and omitted when
-    /// null: a record written before it existed reads it as null. Nothing reads it for pay yet.
+    /// Whether the person was on the flex scheme over the piece, resolved from the dated HR facts (ADR-043 D2).
+    /// The frozen value is the RESOLVED one (a person with no recorded membership is on, so it is true, never
+    /// null). Null appears only in a record written before it existed, and is read as on. A change of membership
+    /// is a planner boundary, so one value holds over a whole piece. Optional, NOT <c>[JsonRequired]</c>,
+    /// non-positional and omitted when null. Nothing reads it for pay yet.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? OnFlexScheme { get; init; }
 
     /// <summary>
-    /// The membership on the day after the period's last day, set on the settlement piece only (the last piece)
-    /// and null on every other piece. An exit sits in the month holding the last day on the scheme (O-2), and
-    /// the exit arithmetic needs the day after; it reads this and nothing else does. Same optionality as
-    /// <see cref="OnFlexScheme"/>. null = not set, which is not "on".
+    /// The RESOLVED membership on the month's last day plus one, set on the LAST piece only and null on every
+    /// other piece, for a stayer as much as for a leaver (it is not tied to a settlement cutoff). It equals the
+    /// <see cref="PlanInputs.MembershipTimeline"/>'s value on that day. An exit sits in the month holding the last
+    /// day on the scheme (O-2), so a change starting on the 1st of M exits in M-1, and M-1 needs the day after its
+    /// own last day; the exit arithmetic reads this and nothing else does. Same optionality as
+    /// <see cref="OnFlexScheme"/>. Null means a record written before it existed, read as not set (not as on).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? OnFlexSchemeDayAfter { get; init; }
