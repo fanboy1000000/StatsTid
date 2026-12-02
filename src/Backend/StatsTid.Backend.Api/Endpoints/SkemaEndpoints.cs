@@ -199,7 +199,7 @@ public static class SkemaEndpoints
     /// one holds every change since the settlement. The ONE expression of the advisory pre-check and the
     /// in-lock settled-year gate.
     /// </summary>
-    private static decimal WouldBeUsed(decimal used, decimal pendingUsedDelta) => used + pendingUsedDelta;
+    private static decimal WouldBeUsed(decimal used, decimal pendingUsedDelta) => used;
 
     /// <summary>
     /// S150 R-5a-23 — the <c>remaining</c> every quota refusal states, advisory and in-lock, open and settled
