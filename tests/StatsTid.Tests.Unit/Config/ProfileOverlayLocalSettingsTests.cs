@@ -194,11 +194,10 @@ public sealed class ProfileOverlayLocalSettingsTests
     /// <summary>
     /// <b>N (Unit).</b> A profile whose column for this member is null leaves the member null (REF:167: NULL is "not set"),
     /// while the other eight members, all set on the profile, hold their own values.
-    /// <para><b>Red conditions (mutations).</b> <c>15011-T/L-4</c>: the overlay falls back to the base configuration's value
-    /// when the column is null (<c>profile.FlexPlusCapHours ?? baseConfig.FlexPlusCapHours</c>, so a value present on the
-    /// base survives); this fact carries no base value, so it stays green under L-4 and the central fact below turns red.
-    /// Under <c>L-1</c> the <c>FlexMinusCapHours</c> case's "other eight hold their values" fails on the dropped member of
-    /// every other case, and this case's own null assertion holds.</para>
+    /// <para><b>Red conditions (mutations).</b> Under <c>15011-T/L-1</c> (<c>FlexMinusCapHours</c> dropped) every case but the
+    /// <c>FlexMinusCapHours</c> one fails on "the other eight hold their values" (that member comes out null); that case's own null
+    /// assertion holds. Under <c>L-2</c> and <c>L-3</c> the cases whose "other eight" include the broken member fail. This fact
+    /// carries no base value, so it stays green under <c>L-4</c> (the local-only fact below turns red).</para>
     /// </summary>
     [Theory]
     [MemberData(nameof(NineMembers))]
@@ -230,8 +229,9 @@ public sealed class ProfileOverlayLocalSettingsTests
     /// <summary>
     /// <b>N (Unit).</b> One weekday's pair (Wednesday) yields exactly one window, for Wednesday, with its start and end; the
     /// other four weekdays add nothing. The ten office-hours columns are five independent pairs.
-    /// <para><b>Red conditions (mutation).</b> <c>15011-T/L-3</c>-style: a builder that reads Wednesday's pair from Thursday's
-    /// columns yields no window (Thursday's are null) and fails the single-window assertion.</para>
+    /// <para><b>Red conditions.</b> A builder that reads Wednesday's pair from another weekday's columns yields no window (those are
+    /// null) and fails <c>Assert.Single</c>; one that labels the window with another weekday fails the equality. No mutation of its
+    /// own was run (L-3 is covered by the five-window facts).</para>
     /// </summary>
     [Fact]
     public void OneWeekdayPair_YieldsOneWindowForThatWeekday()
