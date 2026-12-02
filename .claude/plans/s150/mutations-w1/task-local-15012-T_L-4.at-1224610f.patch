@@ -1,0 +1,13 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index d5dbcaf3..e9dab46a 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -1056,7 +1056,7 @@ public static class BackdateWorklistDerivation
+                 boundaries.Add(end);
+         }
+ 
+-        foreach (var day in boundaries)
++        foreach (var day in boundaries.Reverse())
+         {
+             if (ResolvedOnFlexScheme(before, day) != ResolvedOnFlexScheme(after, day))
+                 return day == DateOnly.MinValue ? day : day.AddDays(-1); // one day before: the exit day (O-2)

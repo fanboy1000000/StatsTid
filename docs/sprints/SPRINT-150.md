@@ -2844,3 +2844,20 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - Codex's `MinValue` and old-only-VOIDED pins;
 - the `GetLiveAsync` fact made to bite;
 - the report path.
+
+**TASK-15012-T (5a c2) returned** (resumed with its context): `1224610f` on `s150-15012-t2`, from `bca0b670`. Tests only.
+- **The report** is saved as `.claude/plans/s150/reports/TASK-15012-T-c2-report.md`.
+- **R-5a-95:** the void pins are flipped. VOIDED names the reopened row in the event and in the audit's `reopenedFactsId`; the only-row void pins null and the key's absence.
+- **R-5a-96:** `LastDateOfTheDateType_Refused_DateOutOfRange_NothingWritten` (PUT and replace), and both field errors in one 400 with an unknown regime.
+- **R-5a-97:**
+  - `TheEarliestOfTwoDifferingBoundariesWins` expects 30 June, not 14 July. Under `15012-T/L-4` (the boundaries walked latest first) it is the only red of 16.
+  - Codex's pins: a difference at `MinValue`, and a voided row that disappears. The second's premise is read from the caller: the function only ever receives ACTIVE rows.
+  - The `GetLiveAsync` fact inserts the VOIDED row first.
+- **Gate:** Unit 2067 (2064 + 3), DemoSeed 180, Regression `Category!=Docker` 186; GOLDEN-CHECK empty.
+  - **Build:** 0 errors. One warning, CS8620 in a new fact, was fixed afterwards. The final count of 146 is **inferred, not measured**; the Orchestrator's GATE measures it.
+- **L-4's patch** is kept in `mutations-w1/`.
+
+**The TASK-15012 stack, Step 5a cycle 2 (verification), launched** on `18eec06b..1224610f`, with Codex and Fable.
+- **5α, by the Orchestrator inline:**
+  - `src` changed only in the three ledger files and R-5a-95's one SharedKernel remark; the tests in two folders;
+  - both commits carry the trailer.
