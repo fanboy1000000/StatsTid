@@ -129,3 +129,12 @@ All three were first cut from CI-W0's sha `64578f4d`, with one commit per mutati
 - **M-8** against `SkemaQuotaResaveTests`, `SkemaCellClearTests` and `SkemaCellSupersessionTests`.
 - **M-10** (B) and **M-40** (A) against `SettlementReversalEndpointTests` and `S117SettlementSpecRuntimeTests`.
 - **`15003-T/L-3`** against `PaidAbsenceDayBoundTests`.
+
+## Read-off additions (2026-12-02, after the runs; the frozen lists above are unchanged)
+
+- **Run A, one extra red, traced:** `SkemaCellClearRaceTests.ClearThenInLockQuotaRefusal_RollsBackTheClear`, red under `15003-T/L-4` and not unique.
+  - Its fixture puts `used` at the cap by SQL while the request waits for the lock. The mutated open-year in-lock gate (`guardCap + Δ`) then passes where the real one refuses.
+  - The partition check did not count this class among the facts that reach the gate.
+  - The trace is in `docs/sprints/SPRINT-150.md`, under "CI-M0 A".
+  - `InLockGate_OpenYear_TwoDaysBeyondRemainingWithCarryover_Refused_WritesNothing` stays `15003-T/L-4`'s unique red.
+- **Runs B and C:** exactly their lists.

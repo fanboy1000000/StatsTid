@@ -81,6 +81,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15004 | DONE | `fcdcdebb` | W0: every dated writer re-derives quota use inside its transaction under one lock order (user edit, agreement-code route, publish, local profile, four overrides, the reversal in three modes); user creation takes the pay-inputs lock; `clippedAbsences` on both export events' audit rows (`f753ad5b`, fix-up `1c6c245e`) |
 | TASK-15004-T | DONE | `fcdcdebb` | W0 paired pass (`e0015ee8`, fix-ups `759c2e21`, `f5bf66ed`): the lock and writer censuses, settled-year and reversal facts, parked saves, the mapper facts, CI-M0 patches |
 | TASK-15006 | DONE | `08172a70` | W0's closing test task (`2edb8492`, `a9ec74ce`, fix-up `ed31ea52`, Orchestrator docstrings `62c9e7c1`): AC-0.1 and AC-0.3 end to end through the real publish route and payroll; R-5a-3, -4, -5, -6, -46, -58 |
+| TASK-15010 | DONE | `38769815` | W1: the shapes. The eighteen local flex settings as nine nullable members; flex membership per piece and the day after; the membership timeline; per-day customs and their precedence; VOIDED on customs and HR facts; the audit CHECKs widened (`320962f3`, Step 5a c2 `882cc004`) |
+| TASK-15010-T | DONE | `38769815` | W1 paired pass (`cd49c930`, `4fba324a`, Step 5a c2 `f717007d`). Every new member round-trips on every writer; pre-W1 manifests read from real stored bytes; the precedence is pinned; G1 and G4 re-captured under G1-R |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -89,12 +91,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 11:00Z |
-| **Phase** | **Wave 1.** Every W0 task is merged. **The TASK-15010 stack** (`s150-15010-t`, tip `f717007d`) has cleared Step 5a and its GATE, and waits only for CI-W0's rerun. **TASK-15011** (`cfa87b44`) and **TASK-15013** (`23e21ee8`) have returned. Their test passes are running: **TASK-15011-T** on `s150-15011-t` from `cfa87b44`, and **TASK-15013-T** on `s150-15013-t` from `23e21ee8`. Both share one build lock. CI-M0 B and C have passed. |
-| **Pending gates** | **The CI-W0 rerun** (run `46840251866` on `c1d0b096`, PR #79) and **CI-M0 A** (run `46840325896`, PR #80) were still running at 11:00Z. **CI-M0 B and C: PASS** (read below). No W1 merge before CI-W0 is green. |
-| **CI** | **CI-W0 run `46777311955` on `64578f4d`** (draft PR #79), completed 2026-12-02T02:46:34Z. Six jobs are green. `build-and-test` is red on 1 of 3090 Regression facts, a wrong test expectation (see "CI-W0 — the result"). Unit 1973 · DemoSeed 180 · PIN-1 2 / 2 · CA2100 114. Master was last green on S149 C-5's `46449914141`. |
-| **Worktrees** | The main checkout; `agent-a5b0de…` (`s150-15011`, held by the lost agent's lock); `agent-a93b24…` (`s150-15010-t`); `agent-ae0d21…` (`s150-15010-c2`); `ci-m0` (`ci/s150-m0c`); `gate-15010` (the throwaway trial merge); TASK-15013's. Prune the merged ones after the 15010 stack merges. |
-| **Next action** | Read CI-W0's rerun and CI-M0 A by hand when they finish. If CI-W0 is green, merge the TASK-15010 stack, with `db-schema.md` regenerated. When each test pass returns, run its stack's Step 5a. The 15011 stack's lenses get F3, F4 and the demo plus cap as named focus items. Merge order: the 15010 stack, then 15011's, then 15013's. |
+| **As of** | 2026-12-02, about 11:35Z |
+| **Phase** | **Wave 1.** **CI-W0 is green, and CI-M0 is complete** (A, B and C all PASS). **The TASK-15010 stack is merged** (`38769815`). **The TASK-15011 stack** (`s150-15011-t`, tip `2ceb514e`) is in Step 5a cycle 1: 5α PASS; Fable and Codex running. **TASK-15013** has returned (`23e21ee8`). **TASK-15013-T** is running on `s150-15013-t`. |
+| **Pending gates** | The 15011 stack's Step 5a (Fable, Codex), then its GATE on a trial merge with master. TASK-15013-T, then the 15013 stack's Step 5a and GATE. CI-W1 runs when wave 1 is complete. |
+| **CI** | **CI-W0's rerun is GREEN** (run `46840251866` on `c1d0b096`): Unit 1973, DemoSeed 180, Regression 3090 / 3090, PIN-1 2 / 2. **CI-M0 A, B, C: PASS** (A after one extra red traced to `15003-T/L-4`). Evidence PRs #79-82 are open; close them before master is pushed. |
+| **Worktrees** | The main checkout; `agent-a5b0de…` (`s150-15011`, held by the lost agent's lock); `agent-a6a5f9…` (`s150-15011-t`); `agent-a3db61…` (`s150-15013`); `agent-adec5e…` (`s150-15013-t`, running). The merged ones, the trial merge's and `ci-m0` are removed. |
+| **Next action** | Rule on the 15011 stack's Fable and Codex findings. Then the GATE on a trial merge of `s150-15011-t` with master, and the merge, with the Orchestrator's remark fixes (`CustomaryDayChanged.cs:4-5`, `BackdateWorklistRowCreated.cs:53-83`) and the shortcut's registration (Step 5b). Then TASK-15012 is dispatched from master. When TASK-15013-T returns, the 15013 stack's Step 5a. |
 
 ## Refinement record (Step 4)
 
@@ -2092,3 +2094,72 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **The brief:** `dispatch/TASK-15013-T.md` in this session's scratchpad, assembled with the adjudication (R-D15, R-D16, R-D17), R-D18, R-D20, R-D22 and R-D25.
 - **Its baseline:** Unit 1918 / 1991 and Regression `Category!=Docker` 184 / 186. Every red must turn green.
 - **The build lock:** it shares the lock with TASK-15011-T.
+
+**The CI-W0 rerun — GREEN** (run `46840251866` on `c1d0b096`, PR #79, completed 10:51:13Z).
+- **All seven jobs green:** build-and-test, Smoke, E2E, frontend-build, docs, gitleaks and lizard.
+- **Read by name from the trx files:** Unit 1973 / 1973, DemoSeed 180 / 180, Regression 3,090 / 3,090. The executed count is the same as the first CI-W0 run.
+- **PIN-1 2 / 2:** `World20260115_December2025_EqualsGolden` and `World20260715_June2026_EqualsGolden` passed on the unchanged goldens.
+- **The renamed fact passed:** `…ScheduledChange_SecondPassMovesOnlyWhatTheFirstDidNotMove` (R-5a-59).
+- **In plain words:** W0 (QUAL-284 on the weekly core) is proved on CI. That opens the gate for wave-1 merges.
+
+**CI-M0 A — PASS, after one extra red was traced** (run `46840325896` on `d0898069`, PR #80, completed 10:58:49Z).
+- **The jobs:** six green; `build-and-test` red, as designed.
+- **The counts:** Unit 1973 / 1973, DemoSeed 180 / 180; Regression 3,090 executed, 32 failed.
+- **The 31 frozen reds** are all red.
+- **The expected greens passed:**
+  - `FullDay_CareDayPartDay_OnAnOk24DateOfAnOk26Employee_Refused422_RequiredHours74`;
+  - the day-bound parity theory, `DayBound_VacationFittingTheRoundedRoom_NearTheCap_Accepted_OnBothHosts`, both cases.
+- **One extra red, a STOP under the read-off rule:** `SkemaCellClearRaceTests.ClearThenInLockQuotaRefusal_RollsBackTheClear`, "expected the in-lock quota 422, got 200: {"saved":2}". It passed in the CI-W0 rerun.
+- **Traced** by a read-only `trace` agent:
+  - **The cause:** `15003-T/L-4` alone. It changes the open-year in-lock gate's cap from `guardCap + (Δ − J)` to `guardCap + Δ` (`SkemaEndpoints.cs:3464`).
+  - **The fact's values:** cap 25, `used` raised to 25 by SQL while the request waits in the queue, Δ = +1. So the mutated gate passes 26 ≤ 26 where the real one refuses 26 > 25.
+  - **Every other mutation in run A is ruled out by its path:** L-3 is the day bound, L-6 the care-day guard, M-36 and L-4 the settled-year path, and the rest live in other files.
+- **The verdict:**
+  - It is a legitimate catch: the fact asserts the in-lock refusal the mutation breaks.
+  - It is not flaky: the race is ordered by watching the lock queue.
+  - It is not a fixture fault.
+  - The partition check did not count this class among the facts that reach the gate.
+- **Recorded:** the row is added to run A's list as a read-off addition, red under `15003-T/L-4` and not unique. `InLockGate_OpenYear_TwoDaysBeyondRemainingWithCarryover_Refused_WritesNothing` stays that mutation's unique red.
+- **Proved,** each by its unique red: M-11, M-12, M-13, M-36, M-40, M-47, `15004-T/L-4`, `15003-T/L-3`, `15003-T/L-4`, `15003-T/L-6` and `15006/L-3`.
+- **CI-M0 is complete:**
+  - A, B and C all PASS. Every W0 mutation in the plan is proved on CI, apart from the three already proved by local runs.
+  - The evidence PRs #79-82 stay open until master is pushed. They are closed before that push (the S149 #78 lesson).
+- **In plain words:** every deliberate break of W0's code was caught by a test. One test caught a break nobody had predicted it would. It was doing its job, and the record now names it.
+
+**The TASK-15010 stack merged:** `38769815` on master. It is a `--no-ff` merge of `s150-15010-t` (`f717007d`), with `docs/generated/db-schema.md` regenerated in the same commit (74 tables; +4 / −2).
+- **The merge's code tree equals the GATE's trial merge** `c86540a9`. `git diff c86540a9 -- src tests docker tools frontend` printed nothing, so the GATE stands for it.
+- **`check_docs.py`:** all hard checks passed.
+- **Worktrees:** the merged ones (`s150-15010-t`, `s150-15010-c2`), the trial merge's (its branch `gate/s150-15010` deleted) and `ci-m0` are being removed.
+
+**TASK-15011-T returned** (`test-qa`, Opus 5.5): `1fda339a` and `2ceb514e` on `s150-15011-t`, from `cfa87b44`.
+- **Scope:** `tests/**` only, seven files, +1249 / −6.
+- **The report** is saved verbatim as `.claude/plans/s150/reports/TASK-15011-T-report.md`, recovered from its transcript, because its file copy was condensed.
+- **In plain words:** the tests prove the overlay copies each of the nine settings on its own, from the local profile only. They also prove the four customs routes wait on the lock, the worklist rows land exactly once per month and year with the write's own event, the void, and the on-request refusal.
+- **Local:**
+  - Unit 2014 / 2014 (+23), DemoSeed 180;
+  - Regression `Category!=Docker` 186 / 186. The census red is now green.
+  - **The census proof:** the new table reds "found 0" on `f717007d`, and with one lock removed it reds "x3, table 4".
+  - Four local mutations, `15011-T/L-1` to `L-4`, bite the overlay facts.
+- **Docker, CI-pending:** 17 facts.
+  - **Lock census:** 4 facts.
+  - **`CustomaryDayWorklistTests`:** 5, including R-D22's MAO fact.
+  - **`CustomaryDayVoidTests`:** 6. These include R-D24's two void cases: beyond every paid month and settled year, nothing else is written; inside the settled year 2025, one `SETTLED_YEAR` row.
+  - **`CustomaryDayOnRequestTests`:** 2.
+  - Six Docker mutations, `L-5` to `L-10`, are saved for CI-M1. L-6 and L-7 mask each other, so they run separately.
+- **Its brief contradictions:**
+  - `EffectiveFrom` on a withdrawal is the first reached day, not the stretch's start. That matches R-D24.
+  - A custom valid from today counts as started. That matches R-D18's "not yet started", read against today.
+- **Docker-world assumptions it could not run:**
+  - a GlobalAdmin can create a custom on `MIN01`;
+  - the settled-year write needs only `vacation_settlements`;
+  - `HK` exists in `agreement_configs`.
+
+**The TASK-15011 stack's Step 5a, cycle 1, launched** on `f717007d..2ceb514e`.
+- **5α (`constraint-validator`): PASS** on all eight items.
+  - Each commit stays within its authorization.
+  - No string-built SQL and no secrets; every commit has the trailer.
+  - No golden moved.
+  - The census row is present, with 18 exclusive and 3 shared.
+  - The one `shortcut(pending)` is in the report.
+  - The void route's authorization and LocalAdmin floor match its siblings (`CustomaryDayEndpoints.cs:387-458`).
+- **Fable (`reviewer`) and Codex** are running. Codex's focus is the worklist reach (`scratchpad/codex-15011-5a-c1-prompt.txt`). Both lenses have F3, F4 and the demo plus cap as named focus items.
