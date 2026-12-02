@@ -4121,3 +4121,25 @@ No `ci/*` branch remains, locally or on the remote.
   - **Your gate's baselines on this base:** build 0 / 146; Unit 2114; DemoSeed 182 plus your facts, all green after the re-points and the re-capture; Regression `Category!=Docker` 186.
 
 **TASK-15022-T dispatched** (`test-qa`) on TASK-15022's branch and worktree.
+
+**The TASK-15023 stack, Step 5a cycle 2** (`d4fc78ca..d772d977`):
+- **Codex: APPROVED-WITH-WARNINGS.**
+  - **WARNING:** `EXPECTED.md`'s census missed PIN-1, which goes red by name under L-1 and L-8.
+- **Fable: APPROVED** (`.claude/reviews/S150-TASK-15023-5a-reviewer-c2.md`). Every cycle-1 finding is resolved. The four new facts are correct by reading:
+  - the agreement records are end-exclusive with no gap, and they discriminate both wrong alternatives (month start, live cache);
+  - the withdrawn custom pins the end-exclusive boundary;
+  - the recurring form passes every CHECK.
+  - All eight patches apply singly at `d772d977`.
+  - **NOTEs:**
+    - the patches do not all stack (L-5 with L-6, L-2 with L-7, L-3 with L-6, L-3 with L-4);
+    - an older docstring at `:121-122` names the wrong failure mode;
+    - the closure fact's `Kind` mutation is equivalent while `customary_days_paid_mode_check` holds (unproven, no action).
+
+**The Orchestrator's ruling, R-5a-123: no cycle 3.** Both lenses passed. Codex's WARNING concerns a record, not code.
+- **`EXPECTED.md` corrected by the Orchestrator** (`63eaa138`):
+  - the two PIN-1 facts are named reds of L-1 and L-8, read at CI-M2 by the "demo load failed" assertion text, because PIN-1 is already red by design there;
+  - the stacking conflicts are listed;
+  - **every patch is re-made on CI-W2's green sha** before CI-M2, because TASK-15051 and TASK-15054 edit `ApprovalEndpoints.cs` again.
+- **The `:121-122` docstring** is corrected as a merge item.
+- **The closure fact's equivalent mutant** is recorded, with no action.
+- **Next:** 5α, then the merge with R-5a-122's merge items, then the GATE, including the local PostgreSQL step (`init.sql`, then `99-demo-seed.sql`).
