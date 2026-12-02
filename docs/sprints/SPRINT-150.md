@@ -114,12 +114,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 22:50Z |
-| **Phase** | **Wave 1 closed:** TASK-15010 to 15015, TASK-15090 (fallout, `a7f0c2a9`), the sweep; **CI-W1 GREEN** (run `46969561638`). **Wave 2a:** TASK-15020 merged (`84ef9c74`); the TASK-15021 stack merged (`c374084b`); TASK-15023 returned (`86109beb`), its test pass TASK-15023-T running; TASK-15022 (the DemoSeed task) running from `94592f40`. |
-| **Pending gates** | The TASK-15023 stack: Step 5a (Codex + Fable, legal rule logic), 5α, the GATE with the local PostgreSQL step (`init.sql`, then `99-demo-seed.sql`), merge items (the two shortcuts registered, `dates.ts` R-D33, `db-schema.md`, ADR-043 D9). Then the TASK-15022 stack (merges after, R-D31), then **CI-W2a** (PIN-1 red by design: BC-1's moves only). |
-| **CI** | **CI-W1 GREEN** on `954f4ca9`: Unit 2067, DemoSeed 180, Regression 3174 / 3174, Smoke 10, E2E 7, vitest 1500, PIN-1 2/2 byte-identical, docs green. Evidence PRs #79-83 closed, branches deleted. CI-M2 carries the W1 and W2a Docker task-local mutations. |
-| **Worktrees** | The main checkout; TASK-15023's (with -T on it); TASK-15022's. |
-| **Next action** | When TASK-15023-T returns: Step 5a on the 15023 stack. When TASK-15022 returns: TASK-15022-T on its branch. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
+| **As of** | 2026-12-03, about 00:00Z |
+| **Phase** | **Wave 2a merged:** TASK-15020 (`84ef9c74`), the TASK-15021 stack (`c374084b`), the TASK-15023 stack (`b35232aa`), the TASK-15022 stack (`c7d64063`). **CI-W2a running** (PR #84). **Wave 2b's briefs and TASK-15080's** are being drafted by the `planner`. |
+| **Pending gates** | **CI-W2a** on `e69e4012`: PIN-1 red by exactly BC-1's moves, each line's cause named (O-10); every other suite green, the demo load included; AC-2.21's 24 facts by name. No W2b merge before it is green. |
+| **CI** | **CI-W1 GREEN** (run `46969561638`); evidence PRs #79-83 closed. **CI-W2a** pushed as PR #84, one watch. |
+| **Worktrees** | The main checkout only. |
+| **Next action** | Read CI-W2a by hand when it completes. Rule the W2b briefs' questions, then dispatch TASK-15030 and TASK-15080. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -4246,3 +4246,20 @@ No `ci/*` branch remains, locally or on the remote.
 - **The worktree is removed.** Only the main checkout remains: the wave-end prune is done.
 
 **Wave 2a is merged:** TASK-15020, the TASK-15021 stack, the TASK-15023 stack and the TASK-15022 stack. Next is **CI-W2a**.
+
+### CI-W2a — pushed; the W2b briefs drafted while it runs
+
+**CI-W2a pushed:** `ci/s150-w2a` at `e69e4012`, a draft PR, **#84**. The body's first line is "EVIDENCE ONLY — S150 checkpoint CI-W2a; never merge". One background watch is on it, and it is read by hand.
+- **PIN-1 is red by design.** Its printed actual text must differ from the golden by exactly BC-1's moves:
+  - world 47: `0016`'s vacation 26 → 29 December, and the 24 December work gone for `0001`, `0003` and `0016`;
+  - world 45: `0023`'s vacation 5 → 8 June.
+  - **Each changed line's cause is named (O-10).**
+- **Every other suite green,** the demo load included (DV-1, Fable 15022 c1 NOTE).
+- **AC-2.21:** `SendCheckCalendarTests`, 24 Docker facts, executed and green by name.
+
+**The W2b briefs (TASK-15030, -T, 15031, -T) and TASK-15080's are being drafted** by the `planner`, by W2a's method.
+- **The carried items are pasted in:**
+  - R-D36 and R-5a-118's TASK-15030 items: the manifest freezes the window list, basis and fraction; the loader bounds the fraction and normalises an empty basis; `DayAllocation.cs:88`; `IsHoliday`'s per-call rebuild measured;
+  - the marker move to `monthly-norm-v1`.
+- **TASK-15080 is the independent oracle (P-4).** Its brief names the paths it may not read: CI output, the recorded PIN-1 texts, and the PIN-1 goldens.
+- **No W2b task merges before CI-W2a is green.**
