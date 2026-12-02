@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+index 57dec5bf..c5b2b748 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+@@ -2295,7 +2295,7 @@ public static class ApprovalEndpoints
+         PartHours: row.PartHours,
+         PaidMode: row.PaidMode,
+         ValidFrom: row.ValidFrom,
+-        ValidTo: row.ValidTo,
++        ValidTo: null,
+         IsVoided: string.Equals(row.Status, "VOIDED", StringComparison.Ordinal));
+ 
+     /// <summary>
