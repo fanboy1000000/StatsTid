@@ -3444,6 +3444,19 @@ public static class SkemaEndpoints
                             }
 
                             settledReports.Add((entitlementType, data.EntitlementYear, settledRevalued.EventId, groupDates.Min()));
+                            await outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, new EntitlementBalanceAdjusted
+                            {
+                                EmployeeId = employeeId,
+                                EntitlementType = entitlementType,
+                                EntitlementYear = data.EntitlementYear,
+                                DeltaDays = deltaDays,
+                                NewUsed = frozenUsed,
+                                NewRemaining = 0m,
+                                Reason = "Absence registered via Skema save",
+                                ActorId = actor.ActorId,
+                                ActorRole = actor.ActorRole,
+                                CorrelationId = actor.CorrelationId
+                            }, ct);
                             continue;
                         }
 
