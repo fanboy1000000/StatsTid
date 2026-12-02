@@ -89,12 +89,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 10:15Z, after a forced restart of the machine (about 09:46Z) |
-| **Phase** | **Wave 1.** Every W0 task is merged. **The TASK-15010 stack** (`s150-15010-t`, tip `f717007d`) has cleared Step 5a and its GATE, and waits only for CI-W0's rerun. **TASK-15011** committed `cfa87b44` on `s150-15011` after its full gate; its report was lost to the restart and is being rebuilt read-only by a second instance. **TASK-15013** (`payroll-integration`) is running on `s150-15013` from `f717007d`. |
+| **As of** | 2026-12-02, about 10:45Z |
+| **Phase** | **Wave 1.** Every W0 task is merged. **The TASK-15010 stack** (`s150-15010-t`, tip `f717007d`) has cleared Step 5a and its GATE, and waits only for CI-W0's rerun. **TASK-15011** has returned (`cfa87b44`; its report was rebuilt after the restart). **TASK-15011-T** (`test-qa`) is running on `s150-15011-t` from `cfa87b44`. **TASK-15013** (`payroll-integration`) is running on `s150-15013` from `f717007d`. Both agents share one build lock. |
 | **Pending gates** | **The CI-W0 rerun** (run `46840251866` on `c1d0b096`, PR #79) and **CI-M0 A and C** (runs `46840325896`, `46840364161`; PRs #80, #82) were still in their Regression step at 10:05Z. **CI-M0 B: PASS** (read below). No W1 merge before CI-W0 is green. |
 | **CI** | **CI-W0 run `46777311955` on `64578f4d`** (draft PR #79), completed 2026-12-02T02:46:34Z. Six jobs are green. `build-and-test` is red on 1 of 3090 Regression facts, a wrong test expectation (see "CI-W0 — the result"). Unit 1973 · DemoSeed 180 · PIN-1 2 / 2 · CA2100 114. Master was last green on S149 C-5's `46449914141`. |
 | **Worktrees** | The main checkout; `agent-a5b0de…` (`s150-15011`, held by the lost agent's lock); `agent-a93b24…` (`s150-15010-t`); `agent-ae0d21…` (`s150-15010-c2`); `ci-m0` (`ci/s150-m0c`); `gate-15010` (the throwaway trial merge); TASK-15013's. Prune the merged ones after the 15010 stack merges. |
-| **Next action** | Read CI-W0's rerun and CI-M0 A and C by hand when they finish. When TASK-15011's rebuilt report returns, record it and dispatch TASK-15011-T on `s150-15011`, its builds queued behind TASK-15013's. If CI-W0 is green, merge the TASK-15010 stack, with `db-schema.md` regenerated. |
+| **Next action** | Read CI-W0's rerun and CI-M0 A and C by hand when they finish. If CI-W0 is green, merge the TASK-15010 stack, with `db-schema.md` regenerated. When TASK-15011-T returns, run the 15011 stack's Step 5a; its lenses get F3, F4 and the demo plus cap as named focus items. When TASK-15013 returns, dispatch TASK-15013-T. |
 
 ## Refinement record (Step 4)
 
@@ -1957,3 +1957,67 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **The brief:** `scratchpad/dispatch/TASK-15013.md` (R-D14 to R-D18, R-D20).
 - **Its Unit baseline is 1991.**
 - **Its report** is kept in a file as it works, so a second restart cannot lose it.
+
+**TASK-15011 returned** (`backend-infrastructure`, Opus 5.5): `cfa87b44` on `s150-15011`, from `f717007d`.
+- **Scope:** five files, +596 / −55, all within the ledger row's files.
+- **The report was rebuilt** by a second instance of the same agent. It worked read-only from the commit, the brief and the first instance's transcript, and did not rebuild. It is saved verbatim as `.claude/plans/s150/reports/TASK-15011-report.md`.
+  - It is marked as reconstructed.
+  - Where the transcript does not record the first instance's reasoning, the report marks the reading as the second instance's.
+- **In plain words:**
+  - an institution's eighteen local flex settings now travel with every resolved configuration, so each month's frozen proof records them. Nothing computes with them yet, so no payslip moves;
+  - every customary-day change now waits its turn behind payroll, like every other change to a dated pay input;
+  - it lists on HR's worklist each already-paid month and settled holiday year holding a day it touches;
+  - a custom that has not started can be voided, and "on request" customs are refused.
+- **Built:**
+  - **The overlay:** `ApplyProfileOverlay` copies the nine members, from the local profile only.
+  - **The lock:** create, withdraw, reinstate and void each take the pay-inputs lock exclusive as their first statement (`CustomaryDayEndpoints.cs:143`, `:209`, `:306`, `:416`).
+  - **The worklist:** `CUSTOMARY_DAY_CHANGE` for exported months and settled years; one trigger per month and per year per write; `EffectiveFrom` is the write's first reached day; the trigger's event is the write's own `CustomaryDayChanged`.
+  - **The void:** `POST …/customary-days/{id}/void`. It refuses a started custom and a voided one with 409, by name.
+  - **`ON_REQUEST`:** refused with 400 `NOT_SUPPORTED` on create and on reinstate (R-D9).
+  - **The response** gains `status`.
+- **The lock order:** the report finds no inversion against any order in Block C.
+- **Gate:** the first instance's, recorded above under "The forced restart".
+
+**The Orchestrator's rulings on the report:**
+- **R-D22, customs reach the employee's own organisation only** (the second instance's F2).
+  - **The finding:** coverage matches the custom's exact organisation, so a custom stored on a MAO covers no one. If TASK-15013's reader applied a MAO's customs to the organisations under it, the worklist would under-list.
+  - **Ruled:** both sides use the exact organisation, which TASK-15013's brief already says ("one organisation's rows"). It was sent to TASK-15013 mid-task. TASK-15011-T and TASK-15013-T pin it.
+  - **Found, not fixed:** the create route accepts a MAO address, where a custom then reaches no one. It is a candidate for the QUAL register at close.
+  - **In plain words:** HR's list and payroll must read the same customs. Otherwise a day payroll pays differently could be missing from HR's list.
+- **R-D23, the two customs reads that keep voided rows, accepted** (the report's declared deviation from R-D18).
+  - The list shows history, including voided rows.
+  - The row lock refuses a voided row by name (409) rather than with a 404.
+  - Neither read decides what is in force. TASK-15011-T pins both.
+- **R-D24, TASK-15011 as built, for TASK-15011-T.**
+  - **The census row text:** `EXCLUDED: customs re-derive quota use from W2d (TASK-15051)`, without the uppercase word `REDERIVES`. For such a row the test looks for the literal `Rederive` in the endpoint file.
+  - **`EffectiveFrom`** is one value per write.
+  - **The reach:** only the custom's own days in the write's span.
+  - **Over-listing is by design.**
+  - **The Orchestrator checked the settled-year path in the code** (`CustomaryDayThreatensSettledYearAsync`). It clips to the year's span but not to today. So voiding a future custom whose day lies inside a settled year can land a `SETTLED_YEAR` row, and brief item 5's "and nothing else" holds only outside every paid month and settled year. TASK-15011-T pins both cases from the spec.
+  - **A correction made before dispatch:** the Orchestrator's first draft said every reach is clipped at the next month's first day. That is true only for exported months.
+- **The report's brief contradiction:** the restart prompt said "one docstring mention". The census test skips five doc-comment hits, and the Orchestrator's prompt was wrong. No action.
+- **F1** (a started single-date custom whose day is still ahead cannot be voided): this matches the spec ("not yet started" is `valid_from` after today). Withdraw is the route for such a custom. It is carried to TASK-15014 for the editor's wording.
+- **F3** (a possible deadlock between this writer and a Skema save on one employee's worklist rows; not verified) and **F4** (one query per reached day per covered employee, under the exclusive lock; not measured):
+  - both go to the 15011 stack's Step 5a as named focus items for both lenses;
+  - F4 is entered in the performance register at the stack's merge, with the lenses' reading.
+- **F5** (the audit row's JSON carries `status`), **F6** (`NOT_SUPPORTED` names `PaidMode` on reinstate, whose body has no such field) and **F7** (one `EffectiveFrom` per write, as ruling A7 does for a configuration write):
+  - F5 and F7 are accepted;
+  - F6 is carried to TASK-15014, which maps the field in the reinstate dialog.
+- **Found, not fixed, outside TASK-15011's files:**
+  - **SharedKernel remarks:** `BackdateWorklistRowCreated.cs:53-60` and `:62-83` lack the new kind, and `CustomaryDayChanged.cs:4-5` still says "create, withdraw, reinstate".
+    - The Orchestrator fixes these at the 15011 stack's merge (remarks only; G1 does not move).
+    - The HR-facts kind's entries follow at TASK-15012's merge.
+  - **`WorklistList.tsx`'s label and `CustomaryDaysEditor.tsx`'s `ON_REQUEST` option** are already TASK-15014's.
+- **The shortcut** at `HrBackdateWorklistRepository.cs:2063` (Low; over-listing) is registered at the merge (Step 5b).
+- **The demo's plus cap.**
+  - Every seeded local profile sets `flex_plus_cap_hours = 37` (`99-demo-seed.sql:7247-7275`). With the overlay, every demo month's frozen configuration therefore carries `FlexPlusCapHours: 37`.
+  - PIN-1 compares pay lines only, so it does not move: `PayLineCanonicaliser` excludes the manifest.
+  - The 15011 stack's Step 5a checks that no Docker fact pins a demo month's frozen-configuration bytes. CI-W1 is the proof.
+
+**TASK-15011-T dispatched** (`test-qa`, worktree) on `s150-15011-t`, from `cfa87b44`.
+- **Its own worktree:** TASK-15011's worktree is still locked by the lost agent. That follows TASK-15010-T's precedent.
+- **The brief:** `dispatch/TASK-15011-T.md` in this session's scratchpad (`c5c4630d…`), assembled with R-D9, R-D12, R-D18, R-D19, R-D22, R-D23 and R-D24.
+- **Its baseline:** Unit 1991; Regression `Category!=Docker` 185 / 186. The census red is the one its row must turn green.
+- **The build lock.** About 1.5 GB of RAM was free, and TASK-15013 was building.
+  - Both agents now take one shared lock directory around every `dotnet build` and `dotnet test`. It was sent to TASK-15013 mid-task, with R-D22.
+  - Each agent keeps its report in a file as it works.
