@@ -85,8 +85,8 @@ public sealed class PayrollCalcAuditSmokeTests
         // S150 TASK-15002-T (QUAL-284, the composed hop): March reaches one absence row, so the per-segment
         // /evaluate-absence call payroll makes has something to bound. Replaced on every run and removed at the end
         // of the probe, so no other probe sees it.
-        await SeedStoredVacationAsync(db, EmployeeId, AbsenceDay, AbsenceStoredHours);
-        await using var absenceCleanup = new SeededAbsenceCleanup(db); // declared after `db`, so it disposes first
+        var seededEventId = await SeedStoredVacationAsync(db, EmployeeId, AbsenceDay, AbsenceStoredHours);
+        await using var absenceCleanup = new SeededAbsenceCleanup(db, seededEventId); // declared after `db`, so it disposes first
 
         // High-water mark BEFORE the call, DB-side, so THIS run's manifest is identifiable on a
         // lived-in database where earlier runs left their own segment_manifests rows.
@@ -194,15 +194,28 @@ public sealed class PayrollCalcAuditSmokeTests
         Assert.Equal(1L, joinedRows);
     }
 
-    /// <summary>Deletes the probe's seeded absence row on disposal, so a red run leaves none behind.</summary>
+    /// <summary>
+    /// Deletes the probe's seeded absence row, by its own <c>event_id</c>, on disposal, so a red run leaves none behind
+    /// and never removes another row of the employee and date. A failing delete is logged, not thrown: a dead
+    /// connection must not replace the assertion that failed first.
+    /// </summary>
     private sealed class SeededAbsenceCleanup : IAsyncDisposable
     {
         private readonly NpgsqlConnection _conn;
-        public SeededAbsenceCleanup(NpgsqlConnection conn) => _conn = conn;
+        private readonly Guid _eventId;
+        public SeededAbsenceCleanup(NpgsqlConnection conn, Guid eventId) { _conn = conn; _eventId = eventId; }
 
-        public async ValueTask DisposeAsync() =>
-            await ExecAsync(_conn, "DELETE FROM absences_projection WHERE employee_id = @emp AND date = @d",
-                ("emp", EmployeeId), ("d", AbsenceDay));
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                await ExecAsync(_conn, "DELETE FROM absences_projection WHERE event_id = @id", ("id", _eventId));
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Smoke cleanup: deleting the seeded absence row {_eventId} failed: {ex.Message}");
+            }
+        }
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -252,21 +265,23 @@ public sealed class PayrollCalcAuditSmokeTests
 
     /// <summary>
     /// One stored VACATION row on <paramref name="day"/> at <paramref name="hours"/> (raw SQL, so no day bound
-    /// applies), replacing any left by an earlier run.
+    /// applies), replacing any left by an earlier run. Returns the new row's <c>event_id</c>, the key the cleanup deletes by.
     /// </summary>
-    private static async Task SeedStoredVacationAsync(NpgsqlConnection conn, string employeeId, DateOnly day, decimal hours)
+    private static async Task<Guid> SeedStoredVacationAsync(NpgsqlConnection conn, string employeeId, DateOnly day, decimal hours)
     {
         await ExecAsync(conn, "DELETE FROM absences_projection WHERE employee_id = @emp AND date = @d",
             ("emp", employeeId), ("d", day));
+        var eventId = Guid.NewGuid();
         await ExecAsync(conn,
             """
             INSERT INTO absences_projection
                 (event_id, employee_id, date, absence_type, hours, agreement_code, ok_version, occurred_at, outbox_id)
             VALUES
-                (gen_random_uuid(), @emp, @d, 'VACATION', @hours, 'AC', 'OK24', NOW(),
+                (@id, @emp, @d, 'VACATION', @hours, 'AC', 'OK24', NOW(),
                  (SELECT COALESCE(MAX(outbox_id), 0) + 1 FROM absences_projection))
             """,
-            ("emp", employeeId), ("d", day), ("hours", hours));
+            ("id", eventId), ("emp", employeeId), ("d", day), ("hours", hours));
+        return eventId;
     }
 
     /// <summary>

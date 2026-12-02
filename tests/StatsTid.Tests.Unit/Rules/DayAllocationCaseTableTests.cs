@@ -40,7 +40,7 @@ namespace StatsTid.Tests.Unit.Rules;
 /// <c>entries-3.33-against-intervals-3.3333</c> (in <see cref="DayAllocationRoundingTests"/>); M-5 (the
 /// absence rule emits a line for a row allocated 0) turns red the "no line" half for
 /// <c>vacation-and-special-holiday-on-3.7</c> and <c>zero-use-day</c>; M-6 (unpaid leave reduces the norm
-/// by its stored hours) turns red <c>unpaid-leave-bounded-after-credits</c>; M-7 (a whole-day code takes
+/// by its stored hours) turns red <c>unpaid-leave-bounded-after-credits</c>; 15000-T/M-7 (a whole-day code takes
 /// <c>min(stored, room)</c>, not all the room) turns red <c>care-day-after-raise-to-40h</c>. The
 /// non-vacuity fact is not mutation-proved (it fails only if the table is edited); <c>fits-day-unchanged</c>
 /// is kind R (an existing behaviour kept: it passes before and after the sprint's change).
@@ -101,7 +101,7 @@ public class DayAllocationCaseTableTests
     /// <summary>
     /// Kind N (<see cref="DayAllocation.Allocate"/>). Red conditions: M-1 (row granted its stored
     /// hours), M-2 (quota before other credit codes), M-3 (whole-day set includes VACATION), M-6 (unpaid
-    /// leave takes its stored hours) and M-7 (a whole-day code takes min(stored, room), not the room) each
+    /// leave takes its stored hours) and 15000-T/M-7 (a whole-day code takes min(stored, room), not the room) each
     /// turn named rows red; M-4 does not (this theory passes the entries figure, 3.33; the rounding facts
     /// carry M-4). One assertion compares the row's allocated list, index for index, with the table's.
     /// </summary>

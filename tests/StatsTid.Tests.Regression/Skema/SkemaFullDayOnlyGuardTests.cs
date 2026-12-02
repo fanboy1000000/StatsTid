@@ -353,29 +353,26 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
         Assert.Equal(2.0m, await ReadUsedAsync(employeeId, "CARE_DAY", 2025));
     }
 
-    /// <summary>H2 — the full-day guard resolves the OK version FROM THE ABSENCE DATE, not the
-    /// live user.OkVersion. An OK26-current employee (live ok_version OK26) edits a March-2026
-    /// (OK24-dated) CARE_DAY absence on AC. AC's seeded CARE_DAY config exists under OK24
-    /// (full_day_only TRUE); this fixture CLOSES the OK26 CARE_DAY config row so it is absent at
-    /// the live OK version. Pre-fix the guard read user.OkVersion (OK26) → no OK26 config → the
-    /// full-day rule was SKIPPED and a partial CARE_DAY slipped through (200). The fix resolves
-    /// OkVersionResolver.ResolveVersion(2026-03-09) = OK24 → finds the OK24 config → enforces the
-    /// full-day rule → the partial 422s. (AC's agreement_configs resolve the norm under both OK
-    /// versions, so the basis is 7.4 either way — the discriminator is purely the CARE_DAY
-    /// entitlement config's OK version.)
+    /// <summary>An OK26-current employee (live ok_version OK26) books a part-day CARE_DAY on a March-2026 (OK24-dated)
+    /// Monday on AC, whose OK26 CARE_DAY config row this fixture closes. CARE_DAY is whole-day by the owner's ruling D-A
+    /// on every date (R-5a-35, R-5a-37), so the partial day is refused whichever OK version's config the guard reads: it
+    /// proves the typed 422 and <c>requiredHours</c> 7.4 across the OK24/OK26 gap, not the guard's OK-version read. That
+    /// read is judged by <see cref="FullDay_CrossOkVersion_VacationFlagOnOk24Only_GuardReadsTheAbsenceDatedConfig"/>, whose
+    /// type is whole-day by the dated flag alone.
     ///
-    /// <para><b>What it proves since S150 (R-5a-35, R-5a-37).</b> CARE_DAY and SENIOR_DAY are whole-day by the
-    /// owner's ruling D-A on every date, so the partial CARE_DAY is refused whichever OK version's config the
-    /// guard reads, and this fact no longer discriminates the guard's OK-version read: it proves the typed 422 and
-    /// <c>requiredHours</c> 7.4 across the OK24/OK26 gap. The OK-version read of the DATED FLAG is observable only
-    /// for a type that is whole-day by its config flag alone (not CARE_DAY, SENIOR_DAY); whether a flag can be
-    /// set on such a type in this fixture (the DB CHECK allows it) is not verified here, so the discriminator
-    /// is not restored (reported to the Orchestrator).</para></summary>
+    /// <para><b>Kind: R</b> (a regression pin: a part-day CARE_DAY was refused with the typed 422 and <c>requiredHours</c> 7.4
+    /// before S150 and still is; it names nothing this sprint creates). <b>Red conditions:</b> the full-day guard no longer
+    /// refuses a part-day CARE_DAY on this date: the save answers 200, or another error replaces <c>absence_full_day_only</c>,
+    /// or <c>requiredHours</c> is not 7.4 (37 / 5). Neither <c>15003-T/L-6</c> (the code clause removed, the dated flag kept)
+    /// nor <c>15006/L-1</c> (the live OK version read) turns it red: AC's OK24 CARE_DAY row, which stays open, carries
+    /// <c>full_day_only</c> TRUE by the CHECK <c>entitlement_configs_full_day_only_types</c>, so the day is whole by the flag
+    /// as well as by the code. Of the refusal itself, only a mutation removing BOTH the code clause and the flag read would
+    /// redden it; a mutation of the day basis reddens the 7.4 assertion.</para></summary>
     [Fact]
-    public async Task FullDay_CrossOkVersion_GuardReadsAbsenceDatedOkConfig()
+    public async Task FullDay_CareDayPartDay_OnAnOk24DateOfAnOk26Employee_Refused422_RequiredHours74()
     {
-        // Close AC's OK26 CARE_DAY entitlement config so the live (OK26) read finds nothing;
-        // the OK24 row (full_day_only TRUE) remains — the absence-dated read must find it.
+        // AC's OK26 CARE_DAY entitlement config is closed, so a read at the live (OK26) version finds nothing;
+        // the OK24 row (full_day_only TRUE) remains. The day is refused by the code either way.
         await CloseCareDayConfigAsync(agreementCode: "AC", okVersion: "OK26");
 
         // OK26-live, full-time employee on AC, covering March 2026.
@@ -393,11 +390,47 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
         Assert.Equal(0, await CountAbsenceRowsAsync(employeeId, march));
     }
 
+    /// <summary>
+    /// R-5a-46, the guard's OK-version discriminator (kind R, an existing guard behaviour kept; it names nothing this sprint creates; mutation <c>15006/L-1</c>). VACATION is whole-day by its config
+    /// flag alone, never by code (the CHECK <c>entitlement_configs_full_day_only_types</c> allows the flag on it). The fixture
+    /// sets <c>full_day_only</c> TRUE on AC's OK24 VACATION row ONLY; the OK26 row keeps FALSE. An OK26-live employee posts a
+    /// part-day VACATION of 3.7 h on Monday 9 March 2026, a date <c>OkVersionResolver</c> puts in OK24 (the OK26 era starts
+    /// 1 April 2026); the full-time day is 37 / 5 = 7.4 h. Read at the absence's OK version (OK24) the flag is TRUE, so the
+    /// save is refused 422 <c>absence_full_day_only</c> for VACATION with <c>requiredHours</c> 7.4, and nothing is written.
+    /// <b>Red conditions (15006/L-1):</b> a guard that reads the live <c>user.OkVersion</c> (OK26) instead sees FALSE, the part
+    /// day is no whole day and the save answers 200. The mutation must replace the read at BOTH sites, the pre-transaction
+    /// guard (<c>SkemaEndpoints.cs</c> ~:1394) and the in-lock indices (~:1568): the in-lock re-check (B3) judges the same
+    /// predicate and would otherwise still refuse with the same body.
+    /// </summary>
+    [Fact]
+    public async Task FullDay_CrossOkVersion_VacationFlagOnOk24Only_GuardReadsTheAbsenceDatedConfig()
+    {
+        await ExecAsync(
+            """
+            UPDATE entitlement_configs SET full_day_only = TRUE
+            WHERE entitlement_type = 'VACATION' AND agreement_code = 'AC' AND ok_version = 'OK24' AND effective_to IS NULL
+            """);
+        var employeeId = await SeedCrossOkEmployeeAsync("AC"); // live OK26
+        var client = CreateEmployeeClient(employeeId, CreateRuleStubbedClient());
+
+        var march = new DateOnly(2026, 3, 9); // a Monday, dated OK24
+        Assert.Equal(DayOfWeek.Monday, march.DayOfWeek);
+        var rsp = await PostAbsencesAsync(client, employeeId, 2026, 3, new[] { (march, "VACATION", 3.7m) });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rsp.StatusCode);
+        var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("absence_full_day_only", body.GetProperty("error").GetString());
+        Assert.Equal("VACATION", body.GetProperty("absenceType").GetString());
+        Assert.Equal(7.4m, body.GetProperty("requiredHours").GetDecimal());
+        Assert.Equal(0, await CountAbsenceRowsAsync(employeeId, march));
+    }
+
     // ── S150 R-5a-35, R-5a-37: a care or senior day is whole-day on every date, config or no config ──
 
-    /// <summary>Fixture: AC's open CARE_DAY configs (both OK versions) start in 2099, so no dated config
-    /// covers any date the facts book on (the live open read still finds them), the state an admin's
-    /// soft-delete of the config also leaves for a later booking.</summary>
+    /// <summary>Fixture: AC's open CARE_DAY configs (both OK versions) start in 2099, so no DATED config covers any date the
+    /// facts book on. It equals an admin's soft-delete of the config only on the dated read the full-day guard makes: after a
+    /// soft-delete no open row exists at all, while here the live open read still finds the 2099 rows, so the quota check is not
+    /// skipped (see <see cref="FullDay_CareDayConfigSoftDeleted_PartDayCareDay_Rejected422_NothingWritten"/>).</summary>
     private Task NoDatedCareDayConfigCoversTheDateAsync() => ExecAsync(
         """
         UPDATE entitlement_configs SET effective_from = DATE '2099-01-01'
@@ -415,6 +448,31 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
     {
         var employeeId = await SeedEmployeeAsync(fraction: 1.000m);
         await NoDatedCareDayConfigCoversTheDateAsync();
+        var client = CreateEmployeeClient(employeeId, CreateRuleStubbedClient());
+
+        var rsp = await PostAbsencesAsync(client, employeeId, Monday.Year, Monday.Month,
+            new[] { (Monday, "CARE_DAY", 3.7m) });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rsp.StatusCode);
+        var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("absence_full_day_only", body.GetProperty("error").GetString());
+        Assert.Equal(7.4m, body.GetProperty("requiredHours").GetDecimal());
+        Assert.Equal(0, await CountAbsenceRowsAsync(employeeId, Monday));
+    }
+
+    /// <summary>
+    /// R-5a-46 (kind R; mutation <c>15003-T/L-6</c>, <c>IsWholeDay</c> returns the dated flag only). The soft-delete state itself: AC's CARE_DAY
+    /// configs are closed (no open row at all, so the quota check is skipped), and a part-day CARE_DAY of 3.7 h on the full-time day of
+    /// 7.4 h (Monday 6 January 2025) is still refused 422 <c>absence_full_day_only</c> with <c>requiredHours</c> 7.4: the day is whole by
+    /// the code. Nothing is written. Red conditions: with the code clause removed the missing config reads as "not whole-day" and the part
+    /// day is saved.
+    /// </summary>
+    [Fact]
+    public async Task FullDay_CareDayConfigSoftDeleted_PartDayCareDay_Rejected422_NothingWritten()
+    {
+        var employeeId = await SeedEmployeeAsync(fraction: 1.000m);
+        await CloseCareDayConfigAsync(agreementCode: "AC", okVersion: "OK24");
+        await CloseCareDayConfigAsync(agreementCode: "AC", okVersion: "OK26");
         var client = CreateEmployeeClient(employeeId, CreateRuleStubbedClient());
 
         var rsp = await PostAbsencesAsync(client, employeeId, Monday.Year, Monday.Month,
@@ -446,14 +504,15 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// R-5a-37 (kind F; mutation <c>15003-T/L-6</c>). On the same fixture the month GET serves <c>fullDayOnly</c> true for CARE_DAY and SENIOR_DAY
-    /// on the catalogue (the legacy <c>absenceTypes</c> and <c>catalogs.absenceTypes</c>), as the guard judges them. Red conditions: the code clause removed
+    /// R-5a-37 (kind F; mutation <c>15003-T/L-6</c>). On the same fixture the month GET serves <c>fullDayOnly</c> true for CARE_DAY
+    /// on the catalogue (the legacy <c>absenceTypes</c> and <c>catalogs.absenceTypes</c>), as the guard judges it. SENIOR_DAY is not
+    /// asserted: it is listed only for an eligible employee, and this fact does not seed one. Red conditions: the code clause removed
     /// serves false for CARE_DAY here.
     /// </summary>
     [Fact]
-    public async Task MonthGet_NoDatedConfigCoversTheDate_ServesFullDayOnlyForCareAndSenior()
+    public async Task MonthGet_NoDatedConfigCoversTheDate_ServesFullDayOnlyForCareDay()
     {
-        var employeeId = await SeedEmployeeAsync(fraction: 1.000m, birthDate: new DateOnly(1960, 1, 1));
+        var employeeId = await SeedEmployeeAsync(fraction: 1.000m);
         await NoDatedCareDayConfigCoversTheDateAsync();
 
         var body = await GetMonthAsync(employeeId, Monday.Year, Monday.Month);
@@ -682,7 +741,7 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
     /// <summary>H2 fixture: closes the seeded CARE_DAY entitlement config for the given
     /// agreement + OK version (stamps effective_to to a sentinel before any real date) so both
     /// the live (GetCurrentOpenAsync) and dated (GetByTypeAtAsync) reads at that OK version
-    /// return null. The OTHER OK version's CARE_DAY row is untouched and stays the discriminator.</summary>
+    /// return null. The OTHER OK version's CARE_DAY row is left untouched (a caller closes both to leave none).</summary>
     private async Task CloseCareDayConfigAsync(string agreementCode, string okVersion)
     {
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);

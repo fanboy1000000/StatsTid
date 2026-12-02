@@ -138,9 +138,9 @@ public sealed class PayrollAbsenceRequestTests
     /// <summary>
     /// A month split in two (a profile change on 16 March) with a 37-hour week before the 16th and a 32-hour week
     /// from it: each segment's absence call carries ITS OWN piece's config and entries, so the first call has 37 h and
-    /// only entries before the 16th, the second 32 h and only entries from the 16th. Kind N (the new members on the
-    /// call). Red conditions: a mutation sending the first segment's config to every absence call (the second call
-    /// then says 37).
+    /// exactly the entries before the 16th, the second 32 h and exactly the entries from the 16th. Kind N (the new members
+    /// on the call). Red conditions: a mutation sending the first segment's config to every absence call (the second call
+    /// then says 37); <c>15006/L-4</c> (<c>PeriodCalculationService.CallAbsenceRuleAsync</c> sends only the first entry of its segment).
     /// </summary>
     [Fact]
     public async Task SplitMonth_EachAbsenceCallCarriesItsOwnSegmentsConfigAndEntries()
@@ -158,21 +158,32 @@ public sealed class PayrollAbsenceRequestTests
         var calls = engine.Calls.Where(c => c.Path.EndsWith("/evaluate-absence", StringComparison.Ordinal))
             .OrderBy(c => c.PeriodStart).ToList();
         Assert.Equal(2, calls.Count);
-        (decimal Norm, List<DateOnly> Dates) Read(RecordingRuleEngine.Call c)
+        (decimal Norm, List<(DateOnly Date, decimal Hours)> Entries) Read(RecordingRuleEngine.Call c)
         {
             var root = JsonDocument.Parse(c.Body!).RootElement;
             return (root.GetProperty("config").GetProperty("weeklyNormHours").GetDecimal(),
-                root.GetProperty("entries").EnumerateArray().Select(e => DateOnly.Parse(e.GetProperty("date").GetString()!)).ToList());
+                root.GetProperty("entries").EnumerateArray()
+                    .Select(e => (DateOnly.Parse(e.GetProperty("date").GetString()!), e.GetProperty("hours").GetDecimal())).ToList());
         }
         var first = Read(calls[0]);
         var second = Read(calls[1]);
         Assert.Equal(37m, first.Norm);
         Assert.Equal(32m, second.Norm);
-        Assert.NotEmpty(first.Dates);
-        Assert.NotEmpty(second.Dates);
-        Assert.All(first.Dates, d => Assert.True(d < change));
-        Assert.All(second.Dates, d => Assert.True(d >= change));
+
+        // Each call carries exactly its own segment's entries, as the fixture seeds them (7.4 h on every weekday):
+        // 2-6 and 9-13 March before the split (10 days), 16-20, 23-27 and 30-31 March from it (12 days).
+        // A call that sends only the first entry of its segment, or any entry of the other segment, fails here.
+        var expectedFirst = Weekdays(Mar01, change.AddDays(-1)).Select(d => (d, 7.4m)).ToList();
+        var expectedSecond = Weekdays(change, Mar31).Select(d => (d, 7.4m)).ToList();
+        Assert.Equal(10, expectedFirst.Count);
+        Assert.Equal(12, expectedSecond.Count);
+        Assert.Equal(expectedFirst, first.Entries);
+        Assert.Equal(expectedSecond, second.Entries);
     }
+
+    private static List<DateOnly> Weekdays(DateOnly from, DateOnly to) =>
+        Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(i => from.AddDays(i))
+            .Where(d => d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)).ToList();
 
     private sealed class NormByDateLookup : StatsTid.Infrastructure.IAgreementConfigLookup
     {
