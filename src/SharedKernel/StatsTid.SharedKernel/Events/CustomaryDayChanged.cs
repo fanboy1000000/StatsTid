@@ -19,7 +19,7 @@ public sealed class CustomaryDayChanged : DomainEventBase
     public required Guid CustomId { get; init; }
     public required string OrgId { get; init; }
 
-    /// <summary>CREATED, WITHDRAWN or REINSTATED.</summary>
+    /// <summary>CREATED, WITHDRAWN, REINSTATED or VOIDED (a custom cancelled before it started; its row's status becomes VOIDED).</summary>
     public required string Action { get; init; }
 
     public string? AgreementCode { get; init; }

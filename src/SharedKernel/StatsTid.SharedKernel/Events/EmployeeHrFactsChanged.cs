@@ -15,7 +15,7 @@ public sealed class EmployeeHrFactsChanged : DomainEventBase
     public required string EmployeeId { get; init; }
     public required Guid FactsId { get; init; }
 
-    /// <summary>CREATED, UPDATED or SUPERSEDED.</summary>
+    /// <summary>CREATED, UPDATED, SUPERSEDED, VOIDED (a row not yet started, cancelled; its status becomes VOIDED) or REPLACED (a row not yet started, voided and replaced by a new row in one write).</summary>
     public required string Action { get; init; }
 
     public string? OvertimeRegime { get; init; }

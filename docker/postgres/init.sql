@@ -993,6 +993,10 @@ CREATE TABLE IF NOT EXISTS customary_days (
     part_from_time  TIME         NULL,
     part_hours      NUMERIC(4,2) NULL CONSTRAINT customary_days_part_hours_positive_check CHECK (part_hours > 0),
     paid_mode       TEXT         NULL CONSTRAINT customary_days_paid_mode_vocabulary_check CHECK (paid_mode IN ('GIVEN_TO_ALL', 'ON_REQUEST')),
+    -- ACTIVE or VOIDED. A custom cancelled before it started is VOIDED: the row stays (history is never
+    -- deleted) and every reader and the overlap guard skip it. "Not yet started" is the writer's check
+    -- against today, not a CHECK (a CHECK cannot read the date).
+    status          TEXT         NOT NULL DEFAULT 'ACTIVE' CONSTRAINT customary_days_status_check CHECK (status IN ('ACTIVE', 'VOIDED')),
     valid_from      DATE         NOT NULL,
     valid_to        DATE         NULL,
     version         BIGINT       NOT NULL DEFAULT 1,
@@ -1013,7 +1017,7 @@ CREATE TABLE IF NOT EXISTS customary_days_audit (
     audit_id        BIGSERIAL    PRIMARY KEY,
     custom_id       UUID         NOT NULL,
     org_id          TEXT         NOT NULL,
-    action          TEXT         NOT NULL CHECK (action IN ('CREATED', 'WITHDRAWN', 'REINSTATED')),
+    action          TEXT         NOT NULL CHECK (action IN ('CREATED', 'WITHDRAWN', 'REINSTATED', 'VOIDED')),
     previous_data   JSONB        NULL,
     new_data        JSONB        NULL,
     version_before  BIGINT       NULL,
@@ -1036,20 +1040,24 @@ CREATE TABLE IF NOT EXISTS employee_hr_facts (
     on_flex_scheme  BOOLEAN      NULL,
     effective_from  DATE         NOT NULL,
     effective_to    DATE         NULL,
+    -- ACTIVE or VOIDED. A row not yet started that is cancelled is VOIDED: the row stays and every
+    -- reader skips it. A voided row leaves both unique indexes below, so it never blocks the person's
+    -- open row or a replacement on its own date. "Not yet started" is the writer's check against today.
+    status          TEXT         NOT NULL DEFAULT 'ACTIVE' CONSTRAINT employee_hr_facts_status_check CHECK (status IN ('ACTIVE', 'VOIDED')),
     version         BIGINT       NOT NULL DEFAULT 1,
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_hr_facts_live
-    ON employee_hr_facts (employee_id) WHERE effective_to IS NULL;
+    ON employee_hr_facts (employee_id) WHERE effective_to IS NULL AND status = 'ACTIVE';
 CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_hr_facts_history
-    ON employee_hr_facts (employee_id, effective_from);
+    ON employee_hr_facts (employee_id, effective_from) WHERE status = 'ACTIVE';
 
 CREATE TABLE IF NOT EXISTS employee_hr_facts_audit (
     audit_id        BIGSERIAL    PRIMARY KEY,
     facts_id        UUID         NOT NULL,
     employee_id     TEXT         NOT NULL,
-    action          TEXT         NOT NULL CHECK (action IN ('CREATED','UPDATED','DELETED','SUPERSEDED')),
+    action          TEXT         NOT NULL CHECK (action IN ('CREATED','UPDATED','DELETED','SUPERSEDED','VOIDED','REPLACED')),
     previous_data   JSONB        NULL,
     new_data        JSONB        NULL,
     version_before  BIGINT       NULL,

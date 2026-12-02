@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace StatsTid.SharedKernel.Models;
 
 public sealed class AgreementRuleConfig
@@ -77,4 +79,48 @@ public sealed class AgreementRuleConfig
     public bool EmployeeCompensationChoice { get; init; }
     public decimal MaxOvertimeHoursPerPeriod { get; init; }
     public bool OvertimeRequiresPreApproval { get; init; }
+
+    // Flex-settlement, office-hours and credit-basis settings (ADR-043 D6; the local profile's eighteen
+    // columns as nine members). Set by the organisation's local profile only: the central and position-override
+    // layers carry none of them, so every member is nullable, NULL = not set, and has no initializer (an
+    // omitted member decodes to its initializer, and a frozen configuration must read back as it was written).
+    // Each is omitted from the JSON when null, by its own attribute, because the Payroll writers
+    // (PeriodCalculationService.JsonOptions and EngineRequestOptions) set no ignore condition: with the
+    // attribute all three writers leave a null out, so a configuration without them keeps its bytes.
+    // Nothing reads them for pay yet.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FlexSettlementPeriod { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FlexCapTestPeriod { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? FlexPlusCapHours { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? FlexMinusCapHours { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? FlexDailyCreditCapHours { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FlexAboveCapAction { get; init; }
+    /// <summary>The leaving default is provisional (ADR-043 provisional item 8).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FlexLeavingAction { get; init; }
+
+    /// <summary>
+    /// The office hours as weekday windows: one <see cref="OfficeHoursWindow"/> per weekday whose profile
+    /// start and end are both set (the profile's ten <c>office_hours_*</c> columns), ordered Monday to Friday.
+    /// Null = no office hours set.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<OfficeHoursWindow>? OfficeHours { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PaidAbsenceCreditBasis { get; init; }
 }
+
+/// <summary>
+/// One weekday's office-hours window in <see cref="AgreementRuleConfig.OfficeHours"/>. The weekday is written
+/// as its name by its own converter, so the three Payroll and event writers (which differ on enums) agree.
+/// </summary>
+public sealed record OfficeHoursWindow(
+    [property: JsonRequired, JsonConverter(typeof(JsonStringEnumConverter<DayOfWeek>))] DayOfWeek Day,
+    [property: JsonRequired] TimeOnly Start,
+    [property: JsonRequired] TimeOnly End);
