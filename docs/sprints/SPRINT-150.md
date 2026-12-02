@@ -89,12 +89,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-02, about 10:45Z |
-| **Phase** | **Wave 1.** Every W0 task is merged. **The TASK-15010 stack** (`s150-15010-t`, tip `f717007d`) has cleared Step 5a and its GATE, and waits only for CI-W0's rerun. **TASK-15011** has returned (`cfa87b44`; its report was rebuilt after the restart). **TASK-15011-T** (`test-qa`) is running on `s150-15011-t` from `cfa87b44`. **TASK-15013** (`payroll-integration`) is running on `s150-15013` from `f717007d`. Both agents share one build lock. |
-| **Pending gates** | **The CI-W0 rerun** (run `46840251866` on `c1d0b096`, PR #79) and **CI-M0 A and C** (runs `46840325896`, `46840364161`; PRs #80, #82) were still in their Regression step at 10:05Z. **CI-M0 B: PASS** (read below). No W1 merge before CI-W0 is green. |
+| **As of** | 2026-12-02, about 11:00Z |
+| **Phase** | **Wave 1.** Every W0 task is merged. **The TASK-15010 stack** (`s150-15010-t`, tip `f717007d`) has cleared Step 5a and its GATE, and waits only for CI-W0's rerun. **TASK-15011** (`cfa87b44`) and **TASK-15013** (`23e21ee8`) have returned. Their test passes are running: **TASK-15011-T** on `s150-15011-t` from `cfa87b44`, and **TASK-15013-T** on `s150-15013-t` from `23e21ee8`. Both share one build lock. CI-M0 B and C have passed. |
+| **Pending gates** | **The CI-W0 rerun** (run `46840251866` on `c1d0b096`, PR #79) and **CI-M0 A** (run `46840325896`, PR #80) were still running at 11:00Z. **CI-M0 B and C: PASS** (read below). No W1 merge before CI-W0 is green. |
 | **CI** | **CI-W0 run `46777311955` on `64578f4d`** (draft PR #79), completed 2026-12-02T02:46:34Z. Six jobs are green. `build-and-test` is red on 1 of 3090 Regression facts, a wrong test expectation (see "CI-W0 — the result"). Unit 1973 · DemoSeed 180 · PIN-1 2 / 2 · CA2100 114. Master was last green on S149 C-5's `46449914141`. |
 | **Worktrees** | The main checkout; `agent-a5b0de…` (`s150-15011`, held by the lost agent's lock); `agent-a93b24…` (`s150-15010-t`); `agent-ae0d21…` (`s150-15010-c2`); `ci-m0` (`ci/s150-m0c`); `gate-15010` (the throwaway trial merge); TASK-15013's. Prune the merged ones after the 15010 stack merges. |
-| **Next action** | Read CI-W0's rerun and CI-M0 A and C by hand when they finish. If CI-W0 is green, merge the TASK-15010 stack, with `db-schema.md` regenerated. When TASK-15011-T returns, run the 15011 stack's Step 5a; its lenses get F3, F4 and the demo plus cap as named focus items. When TASK-15013 returns, dispatch TASK-15013-T. |
+| **Next action** | Read CI-W0's rerun and CI-M0 A by hand when they finish. If CI-W0 is green, merge the TASK-15010 stack, with `db-schema.md` regenerated. When each test pass returns, run its stack's Step 5a. The 15011 stack's lenses get F3, F4 and the demo plus cap as named focus items. Merge order: the 15010 stack, then 15011's, then 15013's. |
 
 ## Refinement record (Step 4)
 
@@ -2021,3 +2021,74 @@ A fresh Fable read (read-only, `.claude/reviews/S150-CI-M0-partition-reviewer-c1
 - **The build lock.** About 1.5 GB of RAM was free, and TASK-15013 was building.
   - Both agents now take one shared lock directory around every `dotnet build` and `dotnet test`. It was sent to TASK-15013 mid-task, with R-D22.
   - Each agent keeps its report in a file as it works.
+
+**CI-M0 C — PASS** (run `46840364161` on `f87b247f`, PR #82, completed 10:50:33Z).
+- **The jobs:** six green, and `build-and-test` red as designed.
+- **Read by name from the trx files:**
+  - Unit 1973 / 1973 and DemoSeed 180 / 180;
+  - Regression: 3,090 executed, 10 failed, 3,080 passed.
+- **The red set equals the frozen list:** 9 facts plus one theory case. `MixedSave_ClearWorkAndBookWithinRemaining_Succeeds_UsedEnds250572` failed only for `repostUnchanged: False`; its `True` case passed.
+- **The expected green passed:** `FullDay_CareDayPartDay_OnAnOk24DateOfAnOk26Employee_Refused422_RequiredHours74`.
+- **Proved,** each by its unique red: `15003-T/M-6`, M-8, `15004-T/L-2`, `15006/L-1` and `15006/L-2`.
+
+**TASK-15013 returned** (`payroll-integration`, Opus 5.5): `23e21ee8` on `s150-15013`, from `f717007d`.
+- **Scope:** six files, +621 / −60, exactly the ledger row's: `PeriodCalculationService.cs`, two reader pairs, and Payroll `Program.cs`.
+- **The report** is saved verbatim as `.claude/plans/s150/reports/TASK-15013-report.md`.
+- **In plain words:**
+  - payroll now reads whether each person is on the flex scheme, and each institution's customary days;
+  - a month is cut where membership really changes, as a mid-month transfer already cuts it;
+  - each month's proof freezes both, plus the person's membership history from the flex ledger's first month to the day after the month;
+  - the safety recheck before a recording refuses when either changed in between;
+  - nothing calculates with them yet, so no payslip moves.
+- **Built:**
+  - **Two readers:** literal SQL, `status = 'ACTIVE'` in the SQL, pooled connections, no lock. They are registered at Payroll `Program.cs:156-157`.
+    - The HR-facts reader reads all of a person's rows, unclipped (R-D17).
+    - The customs reader reads the piece's own organisation (R-D22).
+  - **Both refuse by name at call time** (R-D16). The HR-facts check comes second at the top of `ReadPlanHistoriesAsync`, after the organisation check. The customs check comes first in `ResolvePieceCustomsAsync`.
+  - **The boundary:** membership change dates are merged into `EmployeeProfileEffectiveDates`, as transfers are.
+  - **The pure functions:** `BuildMembershipTimeline`, `IsOnFlexScheme`, `MembershipChangeDates` and `MembershipWindow`.
+  - **The frozen values:** the per-piece value is resolved; the day-after value is on the last piece (R-D20); customs are frozen per configuration run with P-12's precedence and the paid mode.
+  - **The recheck** compares the timeline, building its fresh one from the frozen first row (R-D17).
+  - **Replay** reads only the frozen copy. A W0 manifest has nulls in all the new members and is not refused for that.
+- **Gate:**
+  - build 0 / 146, no test edit, because the new parameters go last;
+  - Unit 1918 / 1991 and Regression `Category!=Docker` 184 / 186. Every red is the HR-facts reader's refusal by name, in fixtures that build the service without the readers (R-D16's accepted cost);
+  - DemoSeed 180; GOLDEN-CHECK empty;
+  - the readers' SQL was run through `psql` on a throwaway PostgreSQL 16;
+  - the build lock was never waited on.
+- **The predicted Docker red:** `EmployeeHrFactsTests.Edit_CreatesNoPayrollBoundary`. Its 16 March supersede turns membership off, so it is now a cut, by design (R5, P-7). TASK-15013-T re-pins it.
+
+**The Orchestrator's rulings on the report:**
+- **Declared deviation 1, accepted: a `used` with no timeline, or an empty one, is refused in the comparison, after the fresh derivation.**
+  - **Why:** the derivation's own refusals keep their order, and both refusals are by name and write nothing.
+  - **The mutation pins:** TASK-15013's first draft refused it before any read. Three recheck facts then passed for the wrong reason, which would have masked M-52. The late refusal keeps those facts honest.
+  - TASK-15013-T pins both refusals (R-D25).
+- **Declared deviation 2, accepted:** the HR-facts check comes second, after the organisation check. Both run before any read, and `OrganisationHistoryWiringTests` keeps failing only on its own refusal.
+- **Declared deviation 3, accepted:** the window ends on the period's last day plus one. Every writing route plans exactly one calendar month (R-47).
+- **The brief contradiction on the recheck's writer list.**
+  - The remark names the customs and HR-facts writers as takers of the pay-inputs lock. TASK-15011 makes that true for customs; TASK-15012 makes it true for HR facts.
+  - **The merge order:** the TASK-15011 stack merges before the TASK-15013 stack. If TASK-15012 is cut, the Orchestrator reverts that parenthetical, which joins R-5a-68's revert-if-cut list.
+  - **In plain words:** the recheck only catches an edit that waits its turn. Until the HR-facts writer waits, an HR-facts edit can slip in between the check and the recording. Nothing pays from membership in W1, so that changes no payslip.
+- **The adjudication's "21 of 22" constructions, corrected to 20.** `OrganisationHistoryWiringTests` omits every reader on purpose, and `RuleEngineFailureLoggingTests` never plans. TASK-15013-T classifies all 22 itself.
+- **The Size widening M → L for TASK-15013-T** is the adjudication's Ruling 1, a brief-level ruling. No requirement moves.
+- **A new ruling, R-D25, for TASK-15013-T:** TASK-15013 as built. It covers:
+  - the pure functions to pin;
+  - S's four window cases;
+  - the two timeline refusals, after a derivation that succeeds;
+  - `PayInputsRecheckTests.Frozen()`, which needs a timeline;
+  - the census of 20;
+  - the cut's cause, `EmployeeProfileChange`, as for a transfer;
+  - `Edit_CreatesNoPayrollBoundary`'s first red at `:568`.
+  - **It adds Docker facts that read every column form back through each Postgres reader.** TASK-15013 ran the SQL only through `psql`, so the .NET type mapping has never executed.
+- **The cross-domain need,** a `BoundaryCause` of its own for a membership change, in SharedKernel.
+  - **Not built in W1:** the ledger row asks for the transfer precedent, which records the cut as `EmployeeProfileChange`.
+  - It is recorded as a candidate for the close's backlog review. A dedicated cause would let `boundary_cause_summary` say why a month was cut.
+- **Found, not fixed:** remarks the Orchestrator fixes at the 15013 stack's merge.
+  - `EmployeeHrFactsResolver.cs:9-10` and `init.sql:983`, as R-D14 already assigns;
+  - `BoundaryDetector.cs:180-181` and `PeriodPlanner.cs:634-637` (SharedKernel). These name the transfer dates but not the membership change dates. Remarks only; G1 does not move.
+- **Performance:** each calculation adds one HR-facts read and one customs read per organisation. That is cheap, so no F-row.
+
+**TASK-15013-T dispatched** (`test-qa`, worktree) on `s150-15013-t`, from `23e21ee8`.
+- **The brief:** `dispatch/TASK-15013-T.md` in this session's scratchpad, assembled with the adjudication (R-D15, R-D16, R-D17), R-D18, R-D20, R-D22 and R-D25.
+- **Its baseline:** Unit 1918 / 1991 and Regression `Category!=Docker` 184 / 186. Every red must turn green.
+- **The build lock:** it shares the lock with TASK-15011-T.
