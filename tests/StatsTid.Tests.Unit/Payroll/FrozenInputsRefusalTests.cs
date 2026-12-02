@@ -285,6 +285,9 @@ public sealed class FrozenInputsRefusalTests
             priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             flexLedgerReader: new InMemoryFlexLedgerReader(),
             organisationHistoryReader: new NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: new NoHrFactsRows(),
+            customaryDayReader: new NoCustoms(),
             configLookup: configLookup);
 
     private static IReadOnlyList<decimal> PieceWeeklyNorms(BodyCapture engine) =>

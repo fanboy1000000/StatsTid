@@ -148,6 +148,9 @@ public sealed class PayrollSegmentRequestWithoutConfigTests : IDisposable
         priorPeriodApprovalReader: new AlwaysApproved(),
         // Not about transfers: no transfer dates (the service refuses a plan without an organisation reader).
         organisationHistoryReader: new NoTransferDates(),
+        // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+        employeeHrFactsReader: new Segmentation.TestFixtures.NoHrFactsRows(),
+        customaryDayReader: new Segmentation.TestFixtures.NoCustoms(),
         flexLedgerReader: new InMemoryFlexLedgerReader(),
         // Not about configurations: the fake answers the compiled configuration of the key it is asked (the helper's).
         configLookup: new EngineConfigRequests.CompiledLookup());

@@ -211,7 +211,10 @@ public sealed class DatedConfigBoundaryTests : IAsyncLifetime
             agreementConfigRepo: _configRepo,
             positionOverrideRepo: _overrideRepo,
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
-            organisationHistoryReader: new TestFixtures.NoTransferDates());
+            organisationHistoryReader: new TestFixtures.NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: new TestFixtures.NoHrFactsRows(),
+            customaryDayReader: new TestFixtures.NoCustoms());
     }
 
     private async Task<PlannedCalculation> PlanAsync(EmploymentProfile profile, DateOnly periodStart, DateOnly periodEnd)
