@@ -5728,3 +5728,53 @@ The cap's assertions were deleted and nothing replaced them. A retroactive recal
 - **The two windows close at its merge:** the R-D53 window, and the customs card's sentence.
 - **Baselines** (the retirement stack's merge GATE): 0 / 145, Unit 2226, DemoSeed 203, Regression 219, lock census 21 / 3.
 - **Removed:** the retirement stack's worktree, after its `node_modules` junction was unlinked by PowerShell. The main checkout's copy is intact (188 entries).
+
+**TASK-15043 returned:** `a32d81a4` on `s150-15043`, from `b9d94383`. It touches payroll's services, the two audit mappers, and `PlanInputs.cs` (comments only), plus one new file, `FlexMembershipStretches.cs`. The trailer is Opus 5.5. The report is saved verbatim as `.claude/plans/s150/reports/TASK-15043-report.md`.
+
+**In plain words:** payroll now sends the engine three things it had frozen but never sent:
+- the institution's customary days;
+- whether the person was on the flex scheme over each stretch of days;
+- whether they are on it the day after the month.
+
+Before, payroll credited no customary day and treated everyone as on the scheme. **It now records the engine's flex answer** on the month's record and both export events:
+- the cap outcome and the hours removed;
+- every exit, with the hours forfeited and the deficit;
+- the minus-cap breach and the daily excess;
+- the membership as readable text.
+
+**One new pure helper writes that text,** from the frozen membership history only and never from employment dates.
+
+**How it is built:**
+- **Requests:** `pieces[i].onFlexScheme` and `onFlexSchemeDayAfter` both come from the frozen pieces, so they always travel together. `customaryDays` is one flat list in piece order. A manifest from before wave 1 sends null and null, read as on the scheme and no exit, and `[]`.
+- **Up-front vocabulary check of the frozen customs** (R-5a-127): fixed sentences naming indexes only, on forward calculations and replays alike.
+- **The record writers:** the export INSERT and the corrected-record UPDATE write all nine columns in the same statement as the balances, through one binding. **Proven against the real CHECK on a local PostgreSQL 16:** 14 of 14 cases (the accepted shapes, plus four refusals with 23514).
+- **The 422 keeps R-6's fixed message** (R-D53 Ruling 6). The identity holds by construction; no payroll guard re-checks it.
+- **R-D57:** only `/api/payroll/calculate-and-export` (LocalAdmin or above) serializes the result. The exit date also reaches the HR audit view, and no employee-facing route carries it.
+
+**Its gate:**
+- build: 0 / 145;
+- **Unit: 2225 / 2226.** The one red is `MembershipBoundaryFreezeTests.W0Manifest_…`: a replay of a pre-wave-1 manifest has no frozen timeline, so its stretches are null while the forward result's are set (contradiction 1);
+- DemoSeed 203, Regression 219;
+- lock census: 21 / 3;
+- GOLDEN-CHECK and the `tests` diff print nothing.
+
+**The window does not close at this commit alone.** The stub engines most Docker payroll facts use return no cap state, so a tracked export is now refused by TASK-15043's guard instead of the CHECK. It closes when TASK-15043-T updates the stubs and the stack merges.
+
+**Found, not fixed:**
+- **remarks outside its files:**
+  - `ICustomaryDayReader.cs`, `IEmployeeHrFactsReader.cs` ("nothing computes with … yet");
+  - `init.sql:928-930`;
+  - `CustomaryDayHours.cs:31-41`;
+- `RetroactiveCorrectionService.cs:33-34`, `:103-105`;
+- the "week by week" remarks, for W3;
+- **the same-hash re-export no-op** compares only the balance triple (`PayrollExportService.cs:815`), so the nine columns could go stale after a cap-configuration change (Low).
+
+**R-D60, the Orchestrator's ruling at TASK-15043-T's dispatch.** It is appended to `TASK-15043-T.md`.
+- **The stub engines answer like the real one,** and every window-red Docker fact is green again, by name.
+- **The inherited red and its Docker twin** are re-pinned, comparing without the stretches and asserting null on replay.
+- **The deviations are pinned.**
+- **M-29 and M-41 are placed.**
+- **The same-hash no-op** is put to this stack's reviewers.
+- **The comment items are the Orchestrator's at the merge;** the "week by week" remarks go to W3.
+
+**TASK-15043-T dispatched** (`test-qa`) on `s150-15043` at `a32d81a4`. It may run the Docker facts that matter on a local cluster.
