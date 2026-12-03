@@ -54,7 +54,9 @@ app.MapPost("/api/rules/evaluate", (EvaluateRequest request, RuleRegistry regist
 app.MapPost("/api/rules/evaluate-absence", (EvaluateAbsenceRequest request, RuleRegistry registry) =>
 {
     // With the segment's config and entries, each line carries the hours its day allocates the
-    // absence (QUAL-284); with neither, stored hours; with one of the two, a fixed 400.
+    // absence after the day's customary day (QUAL-284; ADR-043 D9); with neither, stored hours; with
+    // one of the two, a fraction outside (0, 1], or a day's configured value that cannot be read, a
+    // fixed 400.
     CalculationResult result;
     try
     {
@@ -64,7 +66,8 @@ app.MapPost("/api/rules/evaluate-absence", (EvaluateAbsenceRequest request, Rule
             request.PeriodStart,
             request.PeriodEnd,
             request.Config,
-            request.Entries);
+            request.Entries,
+            request.CustomaryDays);
     }
     catch (AgreementConfigRefusedException ex)
     {
@@ -76,8 +79,8 @@ app.MapPost("/api/rules/evaluate-absence", (EvaluateAbsenceRequest request, Rule
 
 app.MapPost("/api/rules/evaluate-flex", (EvaluateFlexRequest request, RuleRegistry registry) =>
 {
-    // S145 R8: a one-piece timeline on the weekly core; the payout line is the core's, dated on
-    // the settlement day (for a legacy call, the period's last day — as before).
+    // S145 R8: a one-piece timeline on the core; the payout line is the core's, dated on the
+    // settlement day (for a legacy call, the period's last day).
     FlexBalanceResult result;
     CalculationLineItem? payoutItem;
     IReadOnlyList<ClippedAbsence> clipped;
@@ -105,13 +108,13 @@ app.MapPost("/api/rules/evaluate-flex", (EvaluateFlexRequest request, RuleRegist
     return Results.Ok(ToFlexResponse(result, payoutItem, clipped, null));
 }).RequireAuthorization("Authenticated");
 
-// S145 / TASK-14505 — the week-by-week evaluation payroll calls once per plan: overtime /
-// merarbejde per settled Monday–Sunday week (dated on its settlement day), the norm check over the
-// period's own covered days, and flex settled once on the period's last covered day. Each piece
-// carries its own config, which must name the piece's agreement code and the OK version of its
-// days (ADR-043 D12, A-10); payroll freezes the configs it sent, and the response carries the
-// evaluation-model marker, which payroll records for replay (ADR-016 D10). Pure apart from
-// HTTP: the registry and the core do no I/O (ADR-002).
+// The evaluation payroll calls once per plan, on the monthly core (ADR-043 stage 1): the overtime row
+// with no lines, the norm check over the period's own covered days, and flex over the calendar month's
+// norm for the days on the flex scheme, settled once on the period's last covered day. Each piece
+// carries its own config, which must name the piece's agreement code and the OK version of its days
+// (ADR-043 D12, A-10), and its flex membership; the request carries the period's customary days.
+// Payroll freezes what it sent, and the response carries the evaluation-model marker, which payroll
+// records for replay (ADR-016 D10). Pure apart from HTTP: the registry and the core do no I/O (ADR-002).
 app.MapPost("/api/rules/evaluate-timeline", (EvaluateTimelineRequest request, RuleRegistry registry) =>
 {
     TimelineEvaluation evaluation;
@@ -122,6 +125,12 @@ app.MapPost("/api/rules/evaluate-timeline", (EvaluateTimelineRequest request, Ru
     catch (TimelineInputException ex)
     {
         // Fixed, value-free sentences only (no employee id, dates or hours echoed — SEC-039).
+        return Results.BadRequest(new { success = false, error = ex.Message });
+    }
+    catch (AgreementConfigRefusedException ex)
+    {
+        // A day's credit basis, office-hours window or customary day the core cannot read; also fixed
+        // and value-free (AbsenceRule.DayInputsFor, AbsenceRule.CustomsByDate).
         return Results.BadRequest(new { success = false, error = ex.Message });
     }
 

@@ -1,17 +1,18 @@
 using StatsTid.SharedKernel.Models;
+using StatsTid.SharedKernel.Segmentation;
 
 namespace StatsTid.RuleEngine.Api.Contracts;
 
 /// <summary>
-/// S145 / TASK-14505 — body of <c>POST /api/rules/evaluate-timeline</c>: one call evaluates
-/// overtime / merarbejde, the norm check and flex for a pay period, week by week.
+/// Body of <c>POST /api/rules/evaluate-timeline</c>: one call evaluates a pay period's overtime row
+/// (no lines since <c>monthly-norm-v1</c>), the norm check and flex over the calendar month's norm
+/// (ADR-043 D1, D2).
 ///
 /// <para>
-/// <c>PeriodStart..PeriodEnd</c> is the pay period. <c>SettlementCutoff</c> is the last day
-/// evaluated when it falls inside the period's last week (a leaver's last employed day), else
-/// null. <c>Pieces</c> cover every employed day to evaluate — the period's days and the context
-/// days of its opening week (the previous month's days of a week this period settles); days no
-/// piece covers are not evaluated. Each piece carries its own agreement configuration, resolved by
+/// <c>PeriodStart..PeriodEnd</c> is the pay period. <c>SettlementCutoff</c>, when set, is the last
+/// day evaluated (a leaver's last employed day), else null. <c>Pieces</c> cover every employed day
+/// to evaluate; a piece may also cover context days before the period, which no result reads; days
+/// no piece covers are not evaluated. Each piece carries its own agreement configuration, resolved by
 /// the caller; the engine reads none of its own (ADR-043 D12, R-8). A config names one OK version,
 /// so a piece lies inside one OK version: the caller cuts at 1 April, and a piece across it is
 /// refused. Server-to-server only (payroll); the pieces carry no employment dates beyond what the
@@ -30,12 +31,23 @@ public sealed class EvaluateTimelineRequest
 
     /// <summary>The opening flex balance. Required: a missing balance must never read as 0.</summary>
     public required decimal PreviousFlexBalance { get; init; }
+
+    /// <summary>
+    /// The customary days the caller froze for the period (ADR-043 D9; the runs'
+    /// <see cref="FrozenConfigRun.CustomaryDays"/> lists, one list for the whole request): at most one
+    /// entry per date, the one custom that counts that day. Only a <c>PAID_DAY_OFF</c> given to
+    /// everyone (<c>GIVEN_TO_ALL</c>) is credited, as the day's first claim on its planned hours; an
+    /// <c>ON_REQUEST</c> entry and a <c>CLOSURE_DAY</c> credit nothing. Optional: null or absent reads
+    /// as no customary day. A null entry or two entries for one date are refused with the route's
+    /// fixed sentence.
+    /// </summary>
+    public List<FrozenCustomaryDay>? CustomaryDays { get; init; }
 }
 
 /// <summary>
 /// One stretch of the timeline: the days <c>[From, To]</c> (inclusive) under one part-time
-/// fraction, agreement, position and agreement configuration. The OK version is not sent; the
-/// engine derives it from the dates, and the piece's days must all fall under one (A-10).
+/// fraction, agreement, position, agreement configuration and flex membership. The OK version is
+/// not sent; the engine derives it from the dates, and the piece's days must all fall under one (A-10).
 /// </summary>
 public sealed class TimelinePieceRequest
 {
@@ -52,4 +64,11 @@ public sealed class TimelinePieceRequest
     /// one is refused with the route's fixed sentence, not by the JSON binder.
     /// </summary>
     public AgreementRuleConfig? Config { get; init; }
+
+    /// <summary>
+    /// Whether the person is on the flex scheme over the piece, as the caller resolved and froze it
+    /// (<see cref="FrozenPiece.OnFlexScheme"/>; ADR-043 D2). A day off the scheme keeps its pay lines,
+    /// and its norm, worked hours and credits stay out of flex. Optional: null or absent reads as on.
+    /// </summary>
+    public bool? OnFlexScheme { get; init; }
 }

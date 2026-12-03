@@ -87,7 +87,8 @@ public sealed class AgreementRuleConfig
     // Each is omitted from the JSON when null, by its own attribute, because the Payroll writers
     // (PeriodCalculationService.JsonOptions and EngineRequestOptions) set no ignore condition: with the
     // attribute all three writers leave a null out, so a configuration without them keeps its bytes.
-    // Nothing reads them for pay yet.
+    // The Rule Engine reads OfficeHours and PaidAbsenceCreditBasis for pay: a day's planned hours and a
+    // customary day's hours (ADR-043 D2, D9). Nothing reads the seven flex settings for pay yet.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FlexSettlementPeriod { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
