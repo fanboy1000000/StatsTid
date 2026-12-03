@@ -5536,3 +5536,43 @@ That is 144 files from `b6cfd675`.
 - **Fable:** the `reviewer`.
 
 The R-D53 window is named to both lenses as known (condition 4). The migrator's assertion-4 defect is put to them.
+
+**The retirement stack, Step 5a cycle 1** (`57cb75d2`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15041-5a-codex-c1.raw.md`);
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15041-5a-reviewer-c1.md`).
+
+**In plain words:** the removal is clean in the product.
+- No code, SQL, seed, contract or screen still touches a removed cap.
+- Old stored events and frozen month records still load, and are never written back with a retired field.
+- `PAY_1_1` and the 7.40 h floor are consistent from the database to the screen.
+- The demo seed changed only by the column.
+- The REGEN holds exactly the 17 removals and `PAY_1_1`.
+
+**Both lenses found the second failure mode the brief warned of:** tests that lost what they tested and still pass. Three position-override test files used the retired cap as the value that told two versions apart:
+- the same-day tie-break;
+- the dated version reads;
+- a concurrency update.
+
+The cap's assertions were deleted and nothing replaced them. A retroactive recalculation that read today's override instead of the one in force then would pass every test.
+
+**The other findings:**
+- **Codex: the migrator's assertion 4 fails on a real case.** Our own demo database makes the one-time migrator throw "All-NULL profile rows detected" with nothing to migrate, because the demo profiles set only the plus cap. Codex says fix it here; Fable, by NOTE, says W3 or a register row.
+- **Docs that will contradict the code at merge:** `danish-agreements.md:41`, `:53`, `:357`; `ADR-017:91`; `ADR-010:30`.
+- **Fable's NOTEs:**
+  - about 20 stale comments across the domains;
+  - the customs card's new sentence runs one merge ahead of TASK-15043;
+  - the 7.40 floor does not follow a locally raised weekly norm (unproven);
+  - the vitest arithmetic;
+  - two pins not proven by mutation.
+
+**R-5a-135, the Orchestrator's ruling: cycle 2, on the stack's branch, in three steps** (`rulings/r5a135.md`):
+1. **TASK-15041 fixes assertion 4 in this stack.** The owner prefers the complete fix, the file is this stack's, the cure is small, and it fails today on the demo database. It also makes two remarks true.
+2. **TASK-15041-T:**
+   - writes the migrator fact red-first, proven red on `049f7a9e`;
+   - re-pins the hollow position-override facts on `WeeklyNormHours`, with distinct values and each proven red under its own red condition;
+   - fixes the test comments.
+3. **TASK-15042:** fixes the frontend comments, runs a mutation for the floor sentence, and re-runs vitest in full.
+
+**At the merge:** the docs, `FlexBalanceRule`'s remark, the PreWaveOne allow-list, a provisional-item line, and the customs-card window recorded beside R-D53's.
+
+**Cycle 2, step 1 dispatched:** TASK-15041 resumed.
