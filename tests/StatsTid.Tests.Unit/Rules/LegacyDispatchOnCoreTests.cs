@@ -87,9 +87,17 @@ public sealed class LegacyDispatchOnCoreTests
     /// excess 2.40, all inside the 50% band → OVERTIME_50 2.40, dated Sunday 6 September (the week's
     /// settlement day), and nothing else — every other week is exactly at its norm. Judged against 37 h
     /// (MU-20) nothing would be paid; dated on the period's first day (MU-21) it would be 1 September.
+    ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3). Kind F (master returns OVERTIME_50 2.40 dated 6 September).
+    /// By hand: the weekly arithmetic is gone, so no line; the same call's flex is September's month norm, 22 weekdays
+    /// x 7.40 = 162.80 against 22 x 7.40 + 4 x 0.60 = 165.20 worked: +2.40 (the opening week's excess is flex). The
+    /// flex route is not driven by this fact; the line assertion is the re-pin. Renamed from
+    /// ..._OpeningPartialWeekNorm2960.
+    /// </para>
     /// </summary>
     [Fact]
-    public void Legacy_Evaluate_OvertimeCalc_NonAlignedSeptember_OpeningPartialWeekNorm2960()
+    public void Legacy_Evaluate_OvertimeCalc_NonAlignedSeptember_OpeningPartialWeek_PaysNoOvertime()
     {
         var entries = WeekdayHours("HK", Sep1, Sep30, 7.40m, (Sep1, Sep4, 8.00m));
 
@@ -97,11 +105,7 @@ public sealed class LegacyDispatchOnCoreTests
 
         Assert.True(result.Success);
         Assert.Equal("OVERTIME_CALC", result.RuleId);
-        var line = Assert.Single(result.LineItems);
-        Assert.Equal("OVERTIME_50", line.TimeType);
-        Assert.Equal(2.40m, line.Hours);
-        Assert.Equal(1.5m, line.Rate);
-        Assert.Equal(Sep6, line.Date);
+        Assert.Empty(result.LineItems); // S150 TASK-15030-T: re-pinned (was one OVERTIME_50 line of 2.40 h dated 6 September)
     }
 
     /// <summary>
@@ -111,20 +115,23 @@ public sealed class LegacyDispatchOnCoreTests
     /// 1.80 → OVERTIME_50 1.80, dated 30 September. (Together with the opening week: two lines, 6 and 30
     /// September.) RED by MU-21 (dated on the period's first day) and by any change that drops the
     /// closing partial week.
+    ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3). Kind F (master returns OVERTIME_50 2.40 dated 6 September and
+    /// 1.80 dated 30 September). By hand: there is no weekly settlement, so neither a line on Sunday 6 September nor
+    /// one on the period's last day; the 4.20 h above the norm (4 x 0.60 + 3 x 0.60) are flex. Renamed from
+    /// ..._ClosingPartialWeekSettledOnPeriodEnd_Dated30Sep.
+    /// </para>
     /// </summary>
     [Fact]
-    public void Legacy_Evaluate_OvertimeCalc_NonAlignedSeptember_ClosingPartialWeekSettledOnPeriodEnd_Dated30Sep()
+    public void Legacy_Evaluate_OvertimeCalc_NonAlignedSeptember_ClosingPartialWeek_PaysNoOvertime()
     {
         var entries = WeekdayHours("HK", Sep1, Sep30, 7.40m, (Sep1, Sep4, 8.00m), (Sep28, Sep30, 8.00m));
 
         var result = new RuleRegistry().Evaluate("OVERTIME_CALC", Profile("HK"), entries, Sep1, Sep30, EngineConfigRequests.ConfigFor(Profile("HK")));
 
         Assert.True(result.Success);
-        var lines = result.LineItems.OrderBy(l => l.Date).ToList();
-        Assert.Equal(2, lines.Count);
-
-        Assert.Equal(("OVERTIME_50", 2.40m, 1.5m, Sep6), (lines[0].TimeType, lines[0].Hours, lines[0].Rate, lines[0].Date));
-        Assert.Equal(("OVERTIME_50", 1.80m, 1.5m, Sep30), (lines[1].TimeType, lines[1].Hours, lines[1].Rate, lines[1].Date));
+        Assert.Empty(result.LineItems); // S150 TASK-15030-T: re-pinned (was OVERTIME_50 2.40 dated 6 September and 1.80 dated 30 September)
     }
 
     /// <summary>

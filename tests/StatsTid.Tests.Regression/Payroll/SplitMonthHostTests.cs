@@ -104,6 +104,14 @@ public sealed class SplitMonthHostTests : IAsyncLifetime
     /// </list>
     /// (The flex figure +7.20 is WS1's, read through the recorder: the host result exposes no flex balance.)
     ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: no weekly overtime line, so no overtime export). Docker-gated,
+    /// CI-pending. The rest is unchanged and already monthly: one export record (the NORMAL_HOURS lines), the 22 September
+    /// NORMAL_HOURS dates, norm 147.40 (11 x 7.40 + 11 x 6.00), the manifest. The month's flex is +7.20 (worked 154.60 - norm
+    /// 147.40; WS1 reads it through the recorder). Renamed from
+    /// CalculateAndExport_September_FractionChangeWed16Sep_PaysSplitWeek267And453_Dated20Sep_RealEngine.
+    /// </para>
+    ///
     /// Red conditions (Docker-gated, CI-verified): MB-7 (the evaluated-set filter disabled) lets the
     /// AlignedWindow rules reach the planner, which refuses the split month: the route answers 422 instead of 200.
     /// MB-3 and MB-8 at Unit level: MB-3 (the timeline covers only the first part) changes the lines and the norm
@@ -111,7 +119,7 @@ public sealed class SplitMonthHostTests : IAsyncLifetime
     /// (<c>SplitMonthPcsTests.TwoEmployedSegments_TimelineAwareRules_MergedRowIsTheTimelineRow</c>).
     /// </summary>
     [Fact]
-    public async Task CalculateAndExport_September_FractionChangeWed16Sep_PaysSplitWeek267And453_Dated20Sep_RealEngine()
+    public async Task CalculateAndExport_September_FractionChangeWed16Sep_PaysNoOvertime_RealEngine()
     {
         const string employeeId = "EMP-S145-SP1";
         await SeedEmployeeAsync(employeeId, "HK", "OK26");
@@ -153,11 +161,9 @@ public sealed class SplitMonthHostTests : IAsyncLifetime
         var manifest = await ReadManifestAsync(employeeId);
 
         Assert.Multiple(
-            () => Assert.Equal(
-                new[] { ("OVERTIME_100", 4.53m, Sep20), ("OVERTIME_50", 2.67m, Sep20) },
-                overtime),
+            () => Assert.Empty(overtime), // S150 TASK-15030-T: re-pinned (was OVERTIME_50 2.67 + OVERTIME_100 4.53 dated 20 September)
             () => Assert.Equal(1, exportRecords),
-            () => Assert.Equal(new[] { ("SLS_0210", 2.67m), ("SLS_0220", 4.53m) }, exportedOvertime),
+            () => Assert.Empty(exportedOvertime), // S150 TASK-15030-T: re-pinned (was SLS_0210 2.67 + SLS_0220 4.53)
             () => Assert.Equal(Weekdays(Sep01, Sep30).ToList(), normalDates),
             () => Assert.Equal(147.40m, norm.NormHoursTotal),
             () => Assert.True(norm.Success, norm.ErrorMessage),

@@ -119,7 +119,7 @@ public sealed class PlanInputsStageOneMembersTests
             AsOfOutboxId: 812,
             EntriesDigest: new string('a', 64),
             AbsencesDigest: new string('b', 64),
-            EvaluationModel: "weekly-timeline-v4")
+            EvaluationModel: "monthly-norm-v1") // S150 r3.1 S1-2: v4 -> v1
         {
             ConfigRuns =
             [

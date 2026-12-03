@@ -477,7 +477,7 @@ public sealed class MembershipBoundaryFreezeTests
     /// <summary>
     /// <b>R (Unit; the local twin of the Docker replay fact).</b> CI-W1: a manifest stored without the wave-1 members
     /// (no membership timeline, no piece membership, no day-after value, no customs on any run), under the same marker
-    /// <c>weekly-timeline-v4</c>, replays. June 2026 is calculated forward; the stored inputs are then stripped of exactly
+    /// <c>monthly-norm-v1</c>, replays. June 2026 is calculated forward; the stored inputs are then stripped of exactly
     /// the new members, and the replay runs on a service built with NEITHER new reader (a replay never plans, so it must
     /// not reach them; it reads only what is frozen). It succeeds, its result equals the forward result as JSON text, and
     /// the replay engine received the timeline request.
@@ -507,7 +507,7 @@ public sealed class MembershipBoundaryFreezeTests
             ConfigRuns = frozen.ConfigRuns!.Select(r => r with { CustomaryDays = null }).ToList(),
         };
         Assert.Contains("membershipTimeline", JsonSerializer.Serialize(frozen, PcsJsonOptions.Real)); // non-vacuity: the key exists to be stripped
-        Assert.Equal("weekly-timeline-v4", w0.EvaluationModel);
+        Assert.Equal("monthly-norm-v1", w0.EvaluationModel); // S150 r3.1 S1-2: v4 -> v1: the live marker the forward calculation recorded
         var w0Json = JsonSerializer.Serialize(w0, PcsJsonOptions.Real);
         Assert.DoesNotContain("membershipTimeline", w0Json);
         Assert.DoesNotContain("onFlexScheme", w0Json);

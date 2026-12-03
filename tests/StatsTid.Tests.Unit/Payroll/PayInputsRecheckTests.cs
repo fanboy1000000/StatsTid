@@ -79,7 +79,7 @@ public sealed class PayInputsRecheckTests
             AsOfOutboxId: 1,
             EntriesDigest: new string('a', 64),
             AbsencesDigest: new string('b', 64),
-            EvaluationModel: "weekly-timeline-v4") // S150 r3.1 P-5: v3 -> v4
+            EvaluationModel: "monthly-norm-v1") // S150 r3.1 S1-2: v4 -> v1
         {
             ConfigRuns = runs,
             // S150 R-D25 (TASK-15013-T): the frozen membership timeline of March. Its first row is the window start, 1 March

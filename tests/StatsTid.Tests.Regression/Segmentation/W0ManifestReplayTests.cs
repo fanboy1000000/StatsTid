@@ -6,7 +6,7 @@ namespace StatsTid.Tests.Regression.Segmentation;
 /// <summary>
 /// S150 / TASK-15013-T (CI-W1, r3.1 P-5 and W1's "a W0 manifest replays") - a month whose proof was stored before wave 1 (no
 /// membership timeline, no membership on any piece, no customary days on any run) still replays, under the same evaluation
-/// marker <c>weekly-timeline-v4</c>, to the identical result.
+/// marker <c>monthly-norm-v1</c>, to the identical result.
 ///
 /// <para>
 /// <b>In plain language.</b> Wave 1 puts new facts into every month's proof. Months already recorded in the database hold the
@@ -90,7 +90,7 @@ public sealed class W0ManifestReplayTests : IAsyncLifetime
         Assert.DoesNotContain("membershipTimeline", w0);
         Assert.DoesNotContain("onFlexScheme", w0);
         Assert.DoesNotContain("customaryDays", w0);
-        Assert.Contains("\"weekly-timeline-v4\"", w0); // the same marker
+        Assert.Contains("\"monthly-norm-v1\"", w0); // the same marker (the live engine's; S150 r3.1 S1-2: v4 -> v1: the stored proof's purpose is unchanged)
 
         var replay = await replayPcs.ReplayAsync(forward.ManifestId);
 

@@ -1,10 +1,11 @@
 using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Models;
+using StatsTid.SharedKernel.Segmentation;
 
 namespace StatsTid.RuleEngine.Api.Rules;
 
 /// <summary>
-/// S145 / R34 — the norm mode a legacy caller forces on the core. <c>null</c> (no force)
+/// S145 / R34 — the norm mode a legacy caller forces on the core's norm row. <c>null</c> (no force)
 /// dispatches on each covered week's <see cref="NormModel"/>, as <c>NORM_CHECK_37H</c> always has.
 /// </summary>
 public enum TimelineNormMode
@@ -30,13 +31,21 @@ public sealed record ResolvedPiece(
     DateOnly From,
     DateOnly To,
     decimal PartTimeFraction,
-    AgreementRuleConfig Config);
+    AgreementRuleConfig Config)
+{
+    /// <summary>
+    /// Whether the person is on the flex scheme over the piece (ADR-043 D2, "who is on flex"). A
+    /// change of membership is a planner boundary, so one value holds over a whole piece. A day off
+    /// the scheme keeps its pay lines but adds nothing to flex. Defaults to on.
+    /// </summary>
+    public bool OnFlexScheme { get; init; } = true;
+}
 
 /// <summary>
-/// Everything the weekly core evaluates. <c>PeriodStart..PeriodEnd</c> is the pay period whose
-/// weeks are settled; <c>SettlementCutoff</c> is the last day evaluated when it falls inside
-/// the period's last week (a leaver's last day, or a legacy call's period end), else null.
-/// <c>Pieces</c> cover the days to evaluate, including context days before the period.
+/// Everything the core evaluates. <c>PeriodStart..PeriodEnd</c> is the pay period whose flex is
+/// settled; <c>SettlementCutoff</c>, when set, is the last day evaluated (a leaver's last employed
+/// day, or a legacy call's period end), else null. <c>Pieces</c> cover the days to evaluate; a piece
+/// may also cover context days before the period, which no result reads.
 /// </summary>
 public sealed record TimelineCoreInput(
     string EmployeeId,
@@ -48,20 +57,44 @@ public sealed record TimelineCoreInput(
     IReadOnlyList<AbsenceEntry> Absences,
     decimal PreviousFlexBalance,
     TimelineNormMode? ForcedNormMode = null,
-    string NormRuleId = NormCheckRule.RuleId);
+    string NormRuleId = NormCheckRule.RuleId)
+{
+    /// <summary>
+    /// The customary days the caller froze for the period (ADR-043 D9): at most one per date, each the one
+    /// custom that counts that day. Null reads as no customary day. A custom on a day that is not
+    /// evaluated is not read, as an entry or an absence on such a day is not.
+    /// </summary>
+    public IReadOnlyList<FrozenCustomaryDay>? CustomaryDays { get; init; }
+}
 
 /// <summary>
-/// The core's three results: overtime/merarbejde (<c>OVERTIME_CALC</c>), the norm check
-/// (tagged with the input's <c>NormRuleId</c>), and flex, plus the flex payout line (null when
-/// nothing exceeds the cap) and every absence row flex counted below its stored hours (empty when
-/// none; QUAL-284).
+/// One evaluated day's contribution to flex, before the period is settled: its norm
+/// (<see cref="MonthNorm.ForDay"/>), its worked hours (the sum of its entries), its credits (the
+/// customary day's credited hours plus its paid absences' allocated hours) and its reduction (unpaid
+/// leave's allocated hours). A day off the flex scheme carries its figures for the record, and flex
+/// adds none of them.
+/// </summary>
+public sealed record FlexDay(
+    DateOnly Day,
+    bool OnFlexScheme,
+    decimal Norm,
+    decimal Worked,
+    decimal Credits,
+    decimal Reduction);
+
+/// <summary>
+/// The core's three results: overtime (<c>OVERTIME_CALC</c>, no lines), the norm check (tagged with
+/// the input's <c>NormRuleId</c>), and flex, plus the flex payout line (null when nothing exceeds the
+/// cap), every absence row of the period's evaluated days allocated below its stored hours (empty when
+/// none; QUAL-284), and each evaluated day's flex figures in date order (<see cref="FlexDay"/>).
 /// </summary>
 public sealed record TimelineCoreResult(
     CalculationResult Overtime,
     CalculationResult Norm,
     FlexBalanceResult Flex,
     CalculationLineItem? FlexPayout,
-    IReadOnlyList<ClippedAbsence> ClippedAbsences);
+    IReadOnlyList<ClippedAbsence> ClippedAbsences,
+    IReadOnlyList<FlexDay> FlexDays);
 
 /// <summary>A structurally invalid core input (inverted period, overlapping pieces, …).</summary>
 public sealed class TimelineInputException : ArgumentException
@@ -80,46 +113,51 @@ public sealed class TimelineInputException : ArgumentException
 }
 
 /// <summary>
-/// S145 / TASK-14505 — the week-by-week Rule Engine: one pure function that evaluates
-/// overtime / merarbejde, the norm check and flex over a timeline of days (QUAL-186).
+/// The Rule Engine's monthly core (ADR-043 stage 1, D1 and D2): one pure function that evaluates a pay
+/// period's flex, its overtime row and its norm check over a timeline of days. Every rule route that
+/// evaluates them runs it: the timeline payroll calls, and the legacy single-period routes (one
+/// arithmetic path, S145 R8). The class keeps its S145 name; its norm row is still the week-based report
+/// described below.
 ///
 /// <para>
-/// <b>Why.</b> Before S145 the three rules compared a whole period's hours with ONE week's
-/// norm, so payroll judged a calendar month as a single giant week: a full-time HK employee
-/// working exactly 37 h every week of September 2026 was exported with 125.8 h of overtime and
-/// a 25.8 h flex payout. The rules now work day by day and week by week.
+/// <b>Why.</b> The state agreements measure the norm over the calendar month: 7.4 h for each working
+/// day, part-timers pro rata, minus the søgnehelligdage that fall on a weekday (ADR-043 D1, V1: § 4
+/// stk. 2). Every hour above it is a flex hour, hour for hour; overtime is due only for hours a leader
+/// ordered or accepted, which StatsTid does not record until stage 2 (D2, D3). Example (ADR-043's
+/// worked example): an HK full-timer in June 2025 works 7.40 h on each of the 20 working days (Monday
+/// 9 June, 2. Pinsedag, is a holiday) and 6 h more one evening: worked 154.00 h, norm 20 × 7.40 =
+/// 148.00 h, flex +6.00 h, and no overtime line.
 /// </para>
 ///
-/// <para><b>The rules encoded (refinement rev 3.4 A2, owner rulings 2026-10-01):</b></para>
+/// <para><b>The rules encoded:</b></para>
 /// <list type="bullet">
-///   <item><description><b>Per working day (Q2 = A).</b> Every weekday carries its own norm and
-///   thresholds from that day's contract: <c>DayNorm.ForWeekday(weekly, fraction)</c> =
-///   <c>round(weekly × fraction ÷ 5, 2)</c>; weekends carry 0. Week and month figures are sums
-///   of per-day amounts.</description></item>
-///   <item><description><b>Settle when the week closes (Q3 = F1).</b> Overtime and merarbejde
-///   are judged per Monday–Sunday week, and a week is settled by the period containing its
-///   settlement day (<see cref="WeeklyContext.SettlementDay"/>: the Sunday, or the cutoff inside
-///   the week). All its lines are dated on that day; the week's context days before the period
-///   count toward its total.</description></item>
-///   <item><description><b>Window contract (R6).</b> The norm totals and the <c>NORMAL_HOURS</c>
-///   lines cover only the covered days inside <c>[PeriodStart, PeriodEnd]</c>, never a context
-///   day. Weekly and multi-week modes take the per-day sum; annual mode takes days ÷ 365 per
-///   piece. A week's mode, regime and reported <c>NormPeriodWeeks</c> come from its governing day
-///   (the Sunday, or the latest evaluated day of the week when the Sunday is not evaluated);
-///   <c>NormPeriodWeeks</c> is reported for the last covered day of the period.</description></item>
-///   <item><description><b>Flex settles once</b>, on the last covered day of the period, at the
-///   cap in force that day: <c>delta = worked + credits − (per-day norm − reductions)</c> over
-///   the period's own covered days; one <c>FLEX_PAYOUT</c> dated that day. Credits and reductions
-///   are each day's <c>DayAllocation</c>: a day's absences count at most its per-day norm minus
-///   the hours worked that day, and every row counted below its stored hours is reported
-///   (QUAL-284; ADR-043 D2).</description></item>
-///   <item><description><b>Days no piece covers are not evaluated</b>, nor days after the
-///   cutoff or after <c>PeriodEnd</c>. That is how a starter's opening week counts norm only from
-///   the first day, and how a legacy call's opening partial week counts only in-period days. A day
-///   past the period never decides the closing week's mode or reported <c>NormPeriodWeeks</c>:
-///   the closing week's in-period days still count toward this period's norm, so only an
-///   in-period day may decide how; the week's overtime settles in the period holding its
-///   settlement day (F1).</description></item>
+///   <item><description><b>Flex over the period's evaluated days on the scheme</b> (D1, D2): the norm
+///   is the sum of <see cref="MonthNorm.ForDay"/> (<c>DayNorm.ForWeekday</c> on a working day, 0 on a
+///   weekend day or a søgnehelligdag) for every norm model, annual activity included (ADR-043
+///   provisional item 4); worked is the sum of the entries; credits and the reduction are each day's
+///   <see cref="DayAllocation"/>; <c>delta = worked + credits − (norm − reduction)</c>. It settles once,
+///   on the period's last evaluated day, at that day's cap (<see cref="FlexBalanceRule.Settle"/>), with
+///   one <c>FLEX_PAYOUT</c> line dated that day when the balance passes the cap.</description></item>
+///   <item><description><b>A day's credits</b> come from its allocation (<see cref="AbsenceRule.DayInputsFor"/>,
+///   <see cref="AbsenceRule.AllocateDay"/>), the same one <c>ABSENCE_CALC</c> pays from: planned hours
+///   from <see cref="PlannedHours.ForDay"/>, so an absence on a holiday is credited 0; the day's paid
+///   customary day given to everyone first, then the absences. Every row allocated below its stored
+///   hours is named in <c>ClippedAbsences</c>, on or off the scheme.</description></item>
+///   <item><description><b>Flex membership, per day</b> (D2): a day off the scheme adds its norm, worked
+///   hours, credits and reduction to nothing; its <c>NORMAL_HOURS</c> lines and its <c>ABSENCE_CALC</c>
+///   line are unchanged. Each day's figures are returned in <c>FlexDays</c>.</description></item>
+///   <item><description><b><c>OVERTIME_CALC</c> answers with no lines</b>, for every agreement (D2): no
+///   hour is decided before stage 2 (D3, D4).</description></item>
+///   <item><description><b>The norm row</b> (<c>NORM_CHECK_37H</c> and its aliases) is still S145's
+///   report: the per-day <c>DayNorm</c> sum, which does not subtract holidays, or annual activity (days
+///   ÷ 365 per piece), chosen per week by its governing day (the Sunday, or the latest evaluated day of
+///   the week), over the covered days inside <c>[PeriodStart, PeriodEnd]</c>, with one
+///   <c>NORMAL_HOURS</c> line per in-period entry; <c>NormPeriodWeeks</c> is reported for the last
+///   covered day. Its norm is not flex's.</description></item>
+///   <item><description><b>Days no piece covers are not evaluated</b>, nor days after the cutoff or
+///   after <c>PeriodEnd</c>. Context days before the period are read by no result: they add nothing to
+///   flex, and a week's governing day is always its latest evaluated day, which lies in the
+///   period.</description></item>
 /// </list>
 ///
 /// <para>
@@ -133,9 +171,9 @@ public static class WeeklyTimelineCore
     /// The evaluation-model marker recorded with every payroll calculation (replay contract,
     /// refinement A7): a replay whose marker differs from the stored one is refused by name.
     /// It names the arithmetic of EVERY rule endpoint payroll calls (S145 R-21; ADR-016 D10):
-    /// this week-by-week core and the per-segment lane's supplement, on-call and absence rules,
-    /// although only the timeline call returns it. Bump it whenever any of those rules' arithmetic
-    /// changes, or a rule starts reading another field of an hours row.
+    /// this core and the per-segment lane's supplement, on-call and absence rules, although only
+    /// the timeline call returns it. Bump it whenever any of those rules' arithmetic changes, or a
+    /// rule starts reading another field of an hours row.
     ///
     /// <para>
     /// <b>v2 (S147 / TASK-14708, QUAL-231)</b>, replacing S145's v1 (TASK-14505, the
@@ -165,66 +203,43 @@ public static class WeeklyTimelineCore
     /// differently than v3 would close it, so a manifest recorded under v3 is refused on replay
     /// (<c>replay-evaluation-model-changed</c>, ADR-016 D10).
     /// </para>
+    ///
+    /// <para>
+    /// <b><c>monthly-norm-v1</c> (ADR-043 stage 1)</b>, replacing <c>weekly-timeline-v4</c>: the month
+    /// is no longer judged as a row of weeks. Flex takes the calendar month's norm, which a weekday
+    /// søgnehelligdag lowers, and every hour above it, hour for hour; <c>OVERTIME_CALC</c> and
+    /// <c>SUPPLEMENT_CALC</c> answer with no lines; a day of paid absence is credited its planned hours
+    /// (0 on a holiday; under office hours the weekday's window × the fraction); a paid customary day
+    /// given to everyone is credited as the day's first claim; a day off the flex scheme stays out of
+    /// flex. Nearly every month closes differently than v4 would close it, so a manifest recorded under
+    /// v4 is refused on replay (<c>replay-evaluation-model-changed</c>, ADR-016 D10). The core is no
+    /// longer weekly, so the marker takes a new name rather than a fifth weekly version (ADR-043's
+    /// stage map).
+    /// </para>
     /// </summary>
-    public const string EvaluationModel = "weekly-timeline-v4";
+    public const string EvaluationModel = "monthly-norm-v1";
 
     public static TimelineCoreResult Evaluate(TimelineCoreInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
         var timeline = Timeline.Create(input);
 
-        var overtime = EvaluateOvertime(input, timeline);
         var inPeriodDays = timeline.InPeriodDays();
         var norm = EvaluateNorm(input, timeline, inPeriodDays);
-        var (flex, payout, clipped) = EvaluateFlex(input, timeline, inPeriodDays);
+        var (flex, payout, clipped, flexDays) = EvaluateFlex(input, timeline, inPeriodDays);
 
-        return new TimelineCoreResult(overtime, norm, flex, payout, clipped);
-    }
-
-    // -------------------------------------------------------------------------------------
-    // Overtime / merarbejde — per settled Monday–Sunday week, dated on its settlement day.
-    // -------------------------------------------------------------------------------------
-    private static CalculationResult EvaluateOvertime(TimelineCoreInput input, Timeline timeline)
-    {
-        var lineItems = new List<CalculationLineItem>();
-
-        foreach (var (monday, sunday) in WeeklyContext.SettledWeeks(
-                     input.PeriodStart, input.PeriodEnd, input.SettlementCutoff))
-        {
-            var totalHours = 0m;
-            var normHours = 0m;
-            var threshold50 = 0m;
-            var threshold100 = 0m;
-            ResolvedPiece? governing = null;
-
-            for (var day = monday; day <= sunday; day = day.AddDays(1))
-            {
-                var piece = timeline.PieceOn(day);
-                if (piece is null)
-                    continue;
-
-                governing = piece; // the latest evaluated day of the week governs its regime
-                totalHours += timeline.HoursOn(day);
-                normHours += DayNorm.ForDay(day, piece.Config.WeeklyNormHours, piece.PartTimeFraction);
-                threshold50 += DayNorm.ForDay(day, piece.Config.OvertimeThreshold50, piece.PartTimeFraction);
-                threshold100 += DayNorm.ForDay(day, piece.Config.OvertimeThreshold100, piece.PartTimeFraction);
-            }
-
-            if (governing is null)
-                continue; // no evaluated day in this week: nothing to settle
-
-            lineItems.AddRange(OvertimeRule.SettleWeek(
-                totalHours, normHours, threshold50, threshold100, governing.Config,
-                WeeklyContext.SettlementDay(monday, input.SettlementCutoff)));
-        }
-
-        return new CalculationResult
+        // OVERTIME_CALC stays a row of the timeline answer, with no lines (ADR-043 D2, stage 1).
+        // shortcut(pending): an hour a leader ordered or accepted counts as flex like any other, with no
+        // +50 % and no overtime account; upgrade when stage 2 records decided hours (ADR-043 D3, D4, D8).
+        var overtime = new CalculationResult
         {
             RuleId = OvertimeRule.RuleId,
             EmployeeId = input.EmployeeId,
             Success = true,
-            LineItems = lineItems
+            LineItems = []
         };
+
+        return new TimelineCoreResult(overtime, norm, flex, payout, clipped, flexDays);
     }
 
     // -------------------------------------------------------------------------------------
@@ -305,9 +320,10 @@ public static class WeeklyTimelineCore
     }
 
     // -------------------------------------------------------------------------------------
-    // Flex — settled once, on the last covered day of the period, at that day's cap.
+    // Flex — each evaluated day's figures, summed over the days on the scheme and settled once,
+    // on the last covered day of the period, at that day's cap.
     // -------------------------------------------------------------------------------------
-    private static (FlexBalanceResult Flex, CalculationLineItem? Payout, IReadOnlyList<ClippedAbsence> Clipped) EvaluateFlex(
+    private static (FlexBalanceResult Flex, CalculationLineItem? Payout, IReadOnlyList<ClippedAbsence> Clipped, IReadOnlyList<FlexDay> Days) EvaluateFlex(
         TimelineCoreInput input, Timeline timeline, IReadOnlyList<CoveredDay> inPeriodDays)
     {
         if (inPeriodDays.Count == 0)
@@ -324,58 +340,67 @@ public static class WeeklyTimelineCore
                 NormHours = 0m,
                 ExcessForPayout = 0m,
                 Success = true
-            }, null, []);
+            }, null, [], []);
         }
 
-        // Flex uses the weekday per-day norm for every NormModel, as both flex and overtime used
-        // the weekly norm for every mode before S145 (refinement A2 "Flex").
+        var absencesByDay = input.Absences
+            .Where(absence => timeline.IsInPeriodAndEvaluated(absence.Date))
+            .GroupBy(absence => absence.Date)
+            .ToDictionary(day => day.Key, day => (IReadOnlyList<AbsenceEntry>)day.ToList());
+
+        var days = new List<FlexDay>(inPeriodDays.Count);
+        var clipped = new List<ClippedAbsence>();
         var normHours = 0m;
-        foreach (var covered in inPeriodDays)
-        {
-            normHours += DayNorm.ForDay(
-                covered.Day, covered.Piece.Config.WeeklyNormHours, covered.Piece.PartTimeFraction);
-        }
-
         var workedHours = 0m;
-        foreach (var entry in input.Entries)
-        {
-            if (timeline.IsInPeriodAndEvaluated(entry.Date))
-                workedHours += entry.Hours;
-        }
-
-        // Each day's absences share its per-day norm minus the hours worked that day (QUAL-284;
-        // ADR-043 D2): the same per-day figure as the norm above, at the day's own piece.
-        var allocated = AbsenceRule.AllocateByDay(
-            input.Absences.Where(absence => timeline.IsInPeriodAndEvaluated(absence.Date)).ToList(),
-            day =>
-            {
-                var piece = timeline.PieceOn(day)!;
-                return new AbsenceRule.DayInputs(
-                    DayNorm.ForDay(day, piece.Config.WeeklyNormHours, piece.PartTimeFraction),
-                    timeline.HoursOn(day),
-                    piece.PartTimeFraction);
-            });
-
         var credits = 0m;
         var reduction = 0m;
-        var clipped = new List<ClippedAbsence>();
-        foreach (var row in allocated)
-        {
-            if (AbsenceRule.GrantsNormCredit(row.Absence.AbsenceType))
-                credits += row.Allocated;
-            else if (AbsenceRule.ReducesNorm(row.Absence.AbsenceType))
-                reduction += row.Allocated;
 
-            if (row.Allocated < row.Stored)
+        foreach (var (day, piece, _) in inPeriodDays)
+        {
+            var dayNorm = MonthNorm.ForDay(day, piece.Config.WeeklyNormHours, piece.PartTimeFraction);
+            var dayWorked = timeline.HoursOn(day);
+            var dayCredits = 0m;
+            var dayReduction = 0m;
+
+            var dayAbsences = absencesByDay.GetValueOrDefault(day) ?? [];
+            var custom = timeline.CustomOn(day);
+            if (dayAbsences.Count > 0 || custom is not null)
             {
-                clipped.Add(new ClippedAbsence
+                // The day's planned hours, custom and fraction come from its own piece alone, which
+                // payroll freezes with the month (ADR-016 D10, ADR-043 D12).
+                var allocated = AbsenceRule.AllocateDay(
+                    dayAbsences,
+                    AbsenceRule.DayInputsFor(day, piece.Config, piece.PartTimeFraction, dayWorked, custom));
+
+                dayCredits = allocated.CustomCredited;
+                foreach (var row in allocated.Rows)
                 {
-                    Date = row.Absence.Date,
-                    AbsenceType = row.Absence.AbsenceType,
-                    Stored = row.Stored,
-                    Credited = row.Allocated,
-                });
+                    if (AbsenceRule.GrantsNormCredit(row.Absence.AbsenceType))
+                        dayCredits += row.Allocated;
+                    else if (AbsenceRule.ReducesNorm(row.Absence.AbsenceType))
+                        dayReduction += row.Allocated;
+
+                    if (row.Allocated < row.Stored)
+                    {
+                        clipped.Add(new ClippedAbsence
+                        {
+                            Date = row.Absence.Date,
+                            AbsenceType = row.Absence.AbsenceType,
+                            Stored = row.Stored,
+                            Credited = row.Allocated,
+                        });
+                    }
+                }
             }
+
+            days.Add(new FlexDay(day, piece.OnFlexScheme, dayNorm, dayWorked, dayCredits, dayReduction));
+            if (!piece.OnFlexScheme)
+                continue;
+
+            normHours += dayNorm;
+            workedHours += dayWorked;
+            credits += dayCredits;
+            reduction += dayReduction;
         }
 
         var settlement = inPeriodDays[^1];
@@ -396,11 +421,12 @@ public static class WeeklyTimelineCore
             .ThenByDescending(c => c.Credited)
             .ToList();
 
-        return (flex, FlexBalanceRule.GetPayoutLineItem(flex, settlement.Day), clippedInOrder);
+        return (flex, FlexBalanceRule.GetPayoutLineItem(flex, settlement.Day), clippedInOrder, days);
     }
 
     // -------------------------------------------------------------------------------------
-    // The timeline: which piece covers a day, the hours on it, and each week's governing day.
+    // The timeline: which piece covers a day, the hours and the custom on it, and each week's
+    // governing day.
     // -------------------------------------------------------------------------------------
     private readonly record struct CoveredDay(DateOnly Day, ResolvedPiece Piece, int PieceIndex);
 
@@ -411,6 +437,7 @@ public static class WeeklyTimelineCore
         private readonly DateOnly _periodEnd;
         private readonly DateOnly? _cutoff;
         private readonly Dictionary<DateOnly, decimal> _hoursByDay;
+        private readonly IReadOnlyDictionary<DateOnly, FrozenCustomaryDay> _customsByDay;
         private readonly Dictionary<DateOnly, ResolvedPiece> _governingByMonday = new();
 
         private Timeline(
@@ -418,13 +445,15 @@ public static class WeeklyTimelineCore
             DateOnly periodStart,
             DateOnly periodEnd,
             DateOnly? cutoff,
-            Dictionary<DateOnly, decimal> hoursByDay)
+            Dictionary<DateOnly, decimal> hoursByDay,
+            IReadOnlyDictionary<DateOnly, FrozenCustomaryDay> customsByDay)
         {
             _pieces = pieces;
             _periodStart = periodStart;
             _periodEnd = periodEnd;
             _cutoff = cutoff;
             _hoursByDay = hoursByDay;
+            _customsByDay = customsByDay;
         }
 
         public int PieceCount => _pieces.Length;
@@ -448,6 +477,12 @@ public static class WeeklyTimelineCore
                     throw new TimelineInputException("Every piece needs a resolved config.");
                 if (piece.From > piece.To)
                     throw new TimelineInputException("A piece's From is after its To.");
+
+                // The month norm and the planned hours read the fraction as a share of full time, so
+                // every route that reaches the core is held to (0, 1] (the timeline route checks it
+                // first, in RuleRegistry.EvaluateTimeline, with the same sentence).
+                if (piece.PartTimeFraction <= 0m || piece.PartTimeFraction > 1m)
+                    throw new TimelineInputException("A piece's PartTimeFraction must be greater than 0 and at most 1.");
             }
 
             // Stable order by start date; adjacent pieces may touch but never share a day.
@@ -474,7 +509,9 @@ public static class WeeklyTimelineCore
                     throw new TimelineInputException("Absences may not contain null.");
             }
 
-            return new Timeline(sorted, input.PeriodStart, input.PeriodEnd, input.SettlementCutoff, hoursByDay);
+            return new Timeline(
+                sorted, input.PeriodStart, input.PeriodEnd, input.SettlementCutoff, hoursByDay,
+                AbsenceRule.CustomsByDate(input.CustomaryDays));
         }
 
         /// <summary>The piece covering <paramref name="day"/>, or null when no piece covers it or it is after the cutoff or after <c>PeriodEnd</c>.</summary>
@@ -489,6 +526,9 @@ public static class WeeklyTimelineCore
 
         public decimal HoursOn(DateOnly day) =>
             _hoursByDay.TryGetValue(day, out var hours) ? hours : 0m;
+
+        /// <summary>The customary day on <paramref name="day"/>, or null when none.</summary>
+        public FrozenCustomaryDay? CustomOn(DateOnly day) => _customsByDay.GetValueOrDefault(day);
 
         /// <summary>The evaluated days inside <c>[PeriodStart, PeriodEnd]</c>, in calendar order.</summary>
         public IReadOnlyList<CoveredDay> InPeriodDays()

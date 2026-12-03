@@ -114,6 +114,11 @@ public class RegressionTests
             Assert.Equal(overtimeOk24.LineItems[i].Hours, overtimeOk26.LineItems[i].Hours);
             Assert.Equal(overtimeOk24.LineItems[i].Rate, overtimeOk26.LineItems[i].Rate);
         }
+
+        // S150 TASK-15030-T: the line lists are empty now (r3.1 REF:20), so the loop above compares nothing; the
+        // arithmetic that carries the comparison is flex: 5 x 8 = 40.00 h against 37.00 h is +3.00 under either version.
+        Assert.Equal(3.00m, EvaluateFlex(profileOk24, entriesOk24, [], Monday, Sunday, configOk24, 0m).Delta);
+        Assert.Equal(3.00m, EvaluateFlex(profileOk26, entriesOk26, [], Monday, Sunday, configOk26, 0m).Delta);
     }
 
     /// <summary>
@@ -138,11 +143,24 @@ public class RegressionTests
             Assert.Equal(result1.LineItems[i].Hours, result2.LineItems[i].Hours);
             Assert.Equal(result1.LineItems[i].Rate, result2.LineItems[i].Rate);
         }
+
+        // S150 TASK-15030-T: the line lists are empty now (r3.1 REF:20); the replayed arithmetic is flex:
+        // 5 x 7.8 = 39.00 h against 37.00 h is +2.00, the same both times.
+        var flex1 = EvaluateFlex(profile, entries, [], Monday, Sunday, config, 0m);
+        var flex2 = EvaluateFlex(profile, entries, [], Monday, Sunday, config, 0m);
+        Assert.Equal(2.00m, flex1.Delta);
+        Assert.Equal(flex1.NewBalance, flex2.NewBalance);
     }
 
     /// <summary>
     /// Regression 3: After a retroactive correction (additional entry), new calculation
     /// produces a different (updated) result.
+    ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20: the correction no longer produces an overtime line, it moves flex).
+    /// Kind F (master returns OVERTIME_50 after the correction). By hand: 5 x 7.4 = 37.00 h against the week's norm
+    /// 37.00 h is flex delta 0; the added 2 h on Monday make 39.00 h, delta +2.00; no overtime line either time.
+    /// </para>
     /// </summary>
     [Fact]
     public void RetroactiveCorrection_UpdatesCalculation()
@@ -156,16 +174,20 @@ public class RegressionTests
 
         var resultBefore = EvaluateOvertime(profile, entries, Monday, Sunday, config);
         Assert.Empty(resultBefore.LineItems); // Exactly at norm
+        Assert.Equal(0m, EvaluateFlex(profile, entries, [], Monday, Sunday, config, 0m).Delta);
 
         // Retroactive correction: add 2 extra hours on Monday
         entries.Add(CreateEntry(Monday, 2m));
 
         var resultAfter = EvaluateOvertime(profile, entries, Monday, Sunday, config);
-        Assert.NotEmpty(resultAfter.LineItems); // Now has overtime
+        Assert.Empty(resultAfter.LineItems); // S150 TASK-15030-T: re-pinned (was NotEmpty: the hours are flex, not overtime)
+        Assert.Equal(2.00m, EvaluateFlex(profile, entries, [], Monday, Sunday, config, 0m).Delta);
     }
 
     /// <summary>
     /// Regression 4: AC employees must NEVER produce OVERTIME_50 or OVERTIME_100.
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20: no MERARBEJDE line either). Kind F (master returns MERARBEJDE 23.00 h).
+    /// By hand: 5 x 12 = 60.00 h against 37.00 h: no line of any overtime kind, flex delta +23.00.
     /// </summary>
     [Fact]
     public void AC_NeverProducesOvertime()
@@ -180,14 +202,18 @@ public class RegressionTests
 
         Assert.DoesNotContain(result.LineItems, li => li.TimeType == OvertimeTypes.Overtime50);
         Assert.DoesNotContain(result.LineItems, li => li.TimeType == OvertimeTypes.Overtime100);
-        Assert.Contains(result.LineItems, li => li.TimeType == OvertimeTypes.Merarbejde);
+        Assert.Empty(result.LineItems); // S150 TASK-15030-T: re-pinned (was Contains MERARBEJDE)
+        Assert.Equal(23.00m, EvaluateFlex(profile, entries, [], Monday, Sunday, config, 0m).Delta);
     }
 
     /// <summary>
     /// Regression 5: HK employees produce overtime, not merarbejde.
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20: HK produces no overtime line either; the excess is flex). Kind F
+    /// (master returns OVERTIME_50). By hand: 5 x 9 = 45.00 h against 37.00 h: no line, flex delta +8.00. Renamed from
+    /// HK_ProducesOvertime_NotMerarbejde.
     /// </summary>
     [Fact]
-    public void HK_ProducesOvertime_NotMerarbejde()
+    public void HK_ProducesNoOvertimeAndNoMerarbejde_TheExcessIsFlex()
     {
         var profile = CreateProfile("HK");
         var config = EngineConfigRequests.Config("HK", "OK24");
@@ -198,7 +224,8 @@ public class RegressionTests
         var result = EvaluateOvertime(profile, entries, Monday, Sunday, config);
 
         Assert.DoesNotContain(result.LineItems, li => li.TimeType == OvertimeTypes.Merarbejde);
-        Assert.Contains(result.LineItems, li => li.TimeType == OvertimeTypes.Overtime50);
+        Assert.Empty(result.LineItems); // S150 TASK-15030-T: re-pinned (was Contains OVERTIME_50)
+        Assert.Equal(8.00m, EvaluateFlex(profile, entries, [], Monday, Sunday, config, 0m).Delta);
     }
 
     /// <summary>
@@ -226,6 +253,10 @@ public class RegressionTests
                 Assert.Equal(referenceResult.LineItems[i].Hours, result.LineItems[i].Hours);
                 Assert.Equal(referenceResult.LineItems[i].Rate, result.LineItems[i].Rate);
             }
+
+            // S150 TASK-15030-T: the line lists are empty now (r3.1 REF:20); flex carries the determinism proof:
+            // 5 x 8.5 = 42.50 h against 37.00 h is +5.50 on every run.
+            Assert.Equal(5.50m, EvaluateFlex(profile, entries, [], Monday, Sunday, config, 0m).Delta);
         }
     }
 
@@ -244,9 +275,12 @@ public class RegressionTests
     /// <summary>
     /// Regression 7: AC employee full payroll chain — produces MERARBEJDE (not OVERTIME),
     /// no supplements, and each line item traces to a rule.
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20: no MERARBEJDE line; the 8 h are flex, which the fact already asserted).
+    /// Kind F (master returns MERARBEJDE 8.00 at 1.0). By hand: 45.00 - 37.00 = 8.00 h of flex. Renamed from
+    /// PayrollChain_ACEmployee_ProducesMerarbejde_NoOvertime.
     /// </summary>
     [Fact]
-    public void PayrollChain_ACEmployee_ProducesMerarbejde_NoOvertime()
+    public void PayrollChain_ACEmployee_ProducesNoMerarbejde_NoOvertime()
     {
         var profile = CreateProfile("AC");
         var config = EngineConfigRequests.Config("AC", "OK24");
@@ -264,8 +298,9 @@ public class RegressionTests
         var absenceResult = AbsenceRule.Evaluate(profile, absences, Monday, Sunday);
         var flexResult = EvaluateFlex(profile, entries, absences, Monday, Sunday, config, 0m);
 
-        // AC must produce MERARBEJDE, not OVERTIME
-        Assert.Contains(overtimeResult.LineItems, li => li.TimeType == OvertimeTypes.Merarbejde);
+        // S150 TASK-15030-T: re-pinned (was: AC must produce MERARBEJDE, not OVERTIME): the overtime result has no line at all
+        Assert.Empty(overtimeResult.LineItems);
+        Assert.DoesNotContain(overtimeResult.LineItems, li => li.TimeType == OvertimeTypes.Merarbejde);
         Assert.DoesNotContain(overtimeResult.LineItems, li => li.TimeType == OvertimeTypes.Overtime50);
         Assert.DoesNotContain(overtimeResult.LineItems, li => li.TimeType == OvertimeTypes.Overtime100);
 
@@ -278,11 +313,6 @@ public class RegressionTests
         Assert.Equal(OvertimeRule.RuleId, overtimeResult.RuleId);
         Assert.Equal(AbsenceRule.RuleId, absenceResult.RuleId);
 
-        // Merarbejde hours = 45 - 37 = 8 hours
-        var merarbejde = overtimeResult.LineItems.Single(li => li.TimeType == OvertimeTypes.Merarbejde);
-        Assert.Equal(8m, merarbejde.Hours);
-        Assert.Equal(1.0m, merarbejde.Rate);
-
         // Flex should reflect the excess
         Assert.Equal(8m, flexResult.Delta);
     }
@@ -290,9 +320,13 @@ public class RegressionTests
     /// <summary>
     /// Regression 8: HK employee full payroll chain — produces OVERTIME_50, OVERTIME_100,
     /// and EVENING_SUPPLEMENT. No MERARBEJDE.
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-10: no overtime and no timed supplement line in stage 1; the
+    /// hours are flex). Kind F (master returns OVERTIME_50 3 h, OVERTIME_100 2 h and an EVENING_SUPPLEMENT line). By
+    /// hand: 4 x 8 + 10 = 42.00 h against 37.00 h: flex delta +5.00. Renamed from
+    /// PayrollChain_HKEmployee_ProducesOvertime_WithSupplements.
     /// </summary>
     [Fact]
-    public void PayrollChain_HKEmployee_ProducesOvertime_WithSupplements()
+    public void PayrollChain_HKEmployee_ProducesNoOvertimeAndNoSupplementLines()
     {
         var profile = CreateProfile("HK");
         var config = EngineConfigRequests.Config("HK", "OK24");
@@ -316,23 +350,11 @@ public class RegressionTests
         var absenceResult = AbsenceRule.Evaluate(profile, absences, Monday, Sunday);
         var flexResult = EvaluateFlex(profile, entries, absences, Monday, Sunday, config, 0m);
 
-        // HK must produce overtime, not merarbejde
-        Assert.DoesNotContain(overtimeResult.LineItems, li => li.TimeType == OvertimeTypes.Merarbejde);
-        // Total = 42h, norm = 37h, threshold100 = 40h
-        // OVERTIME_50: hours from 37 to 40 = 3h
-        // OVERTIME_100: hours above 40 = 2h
-        Assert.Contains(overtimeResult.LineItems, li => li.TimeType == OvertimeTypes.Overtime50);
-        Assert.Contains(overtimeResult.LineItems, li => li.TimeType == OvertimeTypes.Overtime100);
-
-        var ot50 = overtimeResult.LineItems.Single(li => li.TimeType == OvertimeTypes.Overtime50);
-        var ot100 = overtimeResult.LineItems.Single(li => li.TimeType == OvertimeTypes.Overtime100);
-        Assert.Equal(3m, ot50.Hours);
-        Assert.Equal(1.5m, ot50.Rate);
-        Assert.Equal(2m, ot100.Hours);
-        Assert.Equal(2.0m, ot100.Rate);
-
-        // Friday 17:00-18:00 = 1 hour of evening supplement (HK evening: 17-23)
-        Assert.Contains(supplementResult.LineItems, li => li.TimeType == SupplementTypes.Evening);
+        // S150 TASK-15030-T: re-pinned (was: 3 h OVERTIME_50 + 2 h OVERTIME_100 and an evening supplement for Friday
+        // 17:00-18:00). Total = 42h, norm = 37h: no overtime line, no merarbejde line, no supplement line; 5 h flex.
+        Assert.Empty(overtimeResult.LineItems);
+        Assert.Empty(supplementResult.LineItems);
+        Assert.Equal(5m, flexResult.Delta);
 
         // Verify rule IDs
         Assert.Equal(OvertimeRule.RuleId, overtimeResult.RuleId);
@@ -424,6 +446,10 @@ public class RegressionTests
         var profile = CreateProfile("HK");
         var config = EngineConfigRequests.Config("HK", "OK24");
 
+        // S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-10: overtime and supplement carry no line). Kind F (master has
+        // lines from NORM_CHECK_37H, OVERTIME_CALC, SUPPLEMENT_CALC and ABSENCE_CALC). Now the lines trace to exactly
+        // two rules: NORM_CHECK_37H (one NORMAL_HOURS per entry) and ABSENCE_CALC (the vacation, 7.4 h), and the
+        // overtime and supplement results are line-free.
         // HK employee works 42h with evening hours, plus one vacation day absence
         // Mon-Wed: 10h each (8-18), Thu: 12h (10-22, includes evening), Fri: vacation
         // Total worked = 42h, above 37h norm → overtime triggered
@@ -480,11 +506,9 @@ public class RegressionTests
             allLineItemsWithRules.Add((FlexBalanceRule.RuleId, payoutItem));
         }
 
-        // Must have line items from at least 3 different rules
-        // (norm, overtime, absence — supplements may or may not produce items)
-        var distinctRules = allLineItemsWithRules.Select(x => x.RuleId).Distinct().ToList();
-        Assert.True(distinctRules.Count >= 3,
-            $"Expected at least 3 distinct rules, got {distinctRules.Count}: {string.Join(", ", distinctRules)}");
+        // Line items come from the norm and absence rules only
+        var distinctRules = allLineItemsWithRules.Select(x => x.RuleId).Distinct().OrderBy(r => r, StringComparer.Ordinal).ToList();
+        Assert.Equal(new[] { AbsenceRule.RuleId, NormCheckRule.RuleId }, distinctRules);
 
         // Every single line item must trace to a valid rule
         foreach (var (ruleId, item) in allLineItemsWithRules)
@@ -497,7 +521,8 @@ public class RegressionTests
 
         // Verify we have the expected known rules
         Assert.Contains(NormCheckRule.RuleId, distinctRules);
-        Assert.Contains(OvertimeRule.RuleId, distinctRules);
+        Assert.DoesNotContain(OvertimeRule.RuleId, distinctRules);
+        Assert.DoesNotContain(SupplementRule.RuleId, distinctRules);
         Assert.Contains(AbsenceRule.RuleId, distinctRules);
     }
 

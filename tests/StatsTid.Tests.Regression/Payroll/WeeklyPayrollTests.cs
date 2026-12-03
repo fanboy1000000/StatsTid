@@ -129,17 +129,38 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// Non-vacuity (not a <c>NORMAL_HOURS</c> assertion, C-W1): the September engine request carries the 28-30
     /// September entries at 9.00, so "pays nothing" is not the trivial result of an empty read.
     ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: the engine settles no week and writes no overtime line; every
+    /// hour above the month's norm is flex). Docker-gated, CI-pending. By hand: September has 22 weekdays and no holiday,
+    /// norm 22 x 7.40 = 162.80; the entries are at norm except 28-30 September at 9.00, so the month's flex is
+    /// 3 x (9.00 - 7.40) = <b>+4.80</b> (31 August is a context day and counts in no figure); no overtime line and no
+    /// SLS_0210 / SLS_0220 export in either month. October holds 1-2 October at 7.40 and every other weekday at norm: flex
+    /// <b>0.00</b>, the closing days are September's. Opening 0 for both (no ledger record). The non-vacuity assertion
+    /// (the 28 September entry read at 9.00) is kept. Renamed from
+    /// TwoMonths_ClosingWeek_SeptemberPaysNothing_OctoberPays300And180_Dated4Oct.
+    /// </para>
+    ///
     /// Red conditions (Docker-gated, CI-verified):
     /// (0) on master the host-less PCS signature and the readers do not exist: compile-RED, not evidence.
+    /// <para>
+    /// <b>Which S145 mutations still reach this fact (S150 TASK-15030; the MD-n are S145's and are not in S150's CI-M runs).</b>
+    /// None of the two below does. The engine reads no context day and settles no week, so the facts that made them red
+    /// are gone; what the fact observes now is each month's own flex, from its own days.
+    /// </para>
+    /// <para>
     /// (1) mutation MD-20 (<c>ProjectionHoursReader.ReadCurrentAsync</c> starts at the first day of
     /// <c>toInclusive</c>'s month): October never reads 28-30 September, the week holds 14.80 h and the exact
-    /// October-lines assertion trips (expected 3.00 + 1.80 dated 4 October, got none).
+    /// October-lines assertion trips (expected 3.00 + 1.80 dated 4 October, got none). (S145; no longer reached since S150 TASK-15030): 28-30 September are
+    /// September days, read for September, and are a context day of no October figure, so October's lines (none) and
+    /// flex (0.00) are the same with or without them.
     /// (2) mutation MD-43 (the cutoff derivation returns the last piece day, <c>periodEnd</c> for a stayer):
     /// September then settles the closing week on Wednesday 30 September with a cutoff of 30 September and pays
-    /// 1.80 + 3.00 dated 30 September, so the "September pays nothing" assertion trips.
+    /// 1.80 + 3.00 dated 30 September, so the "September pays nothing" assertion trips. (S145; no longer reached since S150 TASK-15030): a stayer's cutoff
+    /// of 30 September is the period's last day, which bounds nothing, and no line is paid either way.
+    /// </para>
     /// </summary>
     [Fact]
-    public async Task TwoMonths_ClosingWeek_SeptemberPaysNothing_OctoberPays300And180_Dated4Oct()
+    public async Task TwoMonths_ClosingWeek_PaysNoOvertime_SeptemberFlexPlus480_OctoberZero()
     {
         const string emp = "EMP-S145-WP1";
         await SeedEmployeeAsync(emp, "HK");
@@ -156,12 +177,11 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
             () => Assert.Contains(
                 september.Recorder.Timeline.Single().EntryHours(),
                 e => e.Date == Sep28 && e.Hours == 9.0m),
-            () => Assert.Equal(
-                new[] { ("OVERTIME_100", 1.80m, Oct04), ("OVERTIME_50", 3.00m, Oct04) },
-                OvertimeLines(october.Result)),
-            () => Assert.Equal(
-                new[] { ("SLS_0210", 3.00m), ("SLS_0220", 1.80m) },
-                ExportedOvertime(october.Result)));
+            () => Assert.Empty(OvertimeLines(october.Result)), // S150 TASK-15030-T: re-pinned (was OVERTIME_50 3.00 + OVERTIME_100 1.80 dated 4 October)
+            () => Assert.Empty(ExportedOvertime(september.Result)),
+            () => Assert.Empty(ExportedOvertime(october.Result)), // S150 TASK-15030-T: re-pinned (was SLS_0210 3.00 + SLS_0220 1.80)
+            () => Assert.Equal(4.80m, september.Recorder.Timeline.Single().FlexNewBalance()),
+            () => Assert.Equal(0.00m, october.Recorder.Timeline.Single().FlexNewBalance()));
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -174,13 +194,24 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// <c>OVERTIME_50</c> 3.00 dated 4 October (40.00 - 37.00 = 3.00; 40.00 is not above the 100% threshold, so no
     /// <c>OVERTIME_100</c>).
     ///
-    /// Red conditions (Docker-gated, CI-verified): mutation MD-20 (28-30 September never read, the week holds
-    /// 16.00 h, October pays nothing); mutation MD-43 (September settles the week on 30 September with a cutoff:
-    /// 3 x 8.00 = 24.00 h against 22.20 and a 100% threshold of 24.00 pays 1.80 dated 30 September, so the
-    /// "September pays nothing" assertion trips).
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3). Docker-gated, CI-pending. By hand: no overtime line in either
+    /// month. September's flex is 3 x (8.00 - 7.40) = <b>+1.80</b> (28-30 September); October's is 2 x 0.60 =
+    /// <b>+1.20</b> (1-2 October); the other weekdays are at norm and neither month has a weekday holiday. Opening 0.
+    /// Renamed from TwoMonths_TailCrossing_OctoberPays300_Dated4Oct.
+    /// </para>
+    ///
+    /// Red conditions (Docker-gated, CI-verified): neither S145 mutation below still reaches this fact (S150 TASK-15030:
+    /// the engine reads no context day and settles no week; the MD-n are S145's and not in S150's CI-M runs).
+    /// Mutation MD-20 (28-30 September never read, the week holds 16.00 h, October pays nothing) (S145; no longer reached since S150 TASK-15030): those are
+    /// September days, read for September, and a context day of no October figure. Mutation MD-43 (September settles
+    /// the week on 30 September with a cutoff: 3 x 8.00 = 24.00 h against 22.20 and a 100% threshold of 24.00 pays 1.80
+    /// dated 30 September, so the "September pays nothing" assertion trips) (S145; no longer reached since S150 TASK-15030): a stayer's cutoff is the period's last
+    /// day and changes no figure. What the fact does catch: a month that drops or double-counts its own days, through
+    /// the exact +1.80 and +1.20.
     /// </summary>
     [Fact]
-    public async Task TwoMonths_TailCrossing_OctoberPays300_Dated4Oct()
+    public async Task TwoMonths_TailCrossing_PaysNoOvertime_SeptemberPlus180_OctoberPlus120()
     {
         const string emp = "EMP-S145-WP2";
         await SeedEmployeeAsync(emp, "HK");
@@ -194,9 +225,9 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
 
         Assert.Multiple(
             () => Assert.Empty(OvertimeLines(september.Result)),
-            () => Assert.Equal(
-                new[] { ("OVERTIME_50", 3.00m, Oct04) },
-                OvertimeLines(october.Result)));
+            () => Assert.Empty(OvertimeLines(october.Result)), // S150 TASK-15030-T: re-pinned (was OVERTIME_50 3.00 dated 4 October)
+            () => Assert.Equal(1.80m, september.Recorder.Timeline.Single().FlexNewBalance()),
+            () => Assert.Equal(1.20m, october.Recorder.Timeline.Single().FlexNewBalance()));
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -222,13 +253,31 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// month are exactly those of the weeks whose Sunday lies in it, dated that Sunday; together they equal the
     /// sum of the weekly excesses (OT50 20.00, OT100 9.80), computed independently below from the seeded hours.
     ///
-    /// Red conditions (Docker-gated, CI-verified): mutation MD-20 (August never reads 27-31 July, so the first
-    /// week holds 0 h and its 3.00 vanishes, and October never reads 28-30 September); mutation MD-43 (the
-    /// cutoff is the last piece day, so each month settles the week crossing its end early and the next month
-    /// settles nothing for it: the September and August lists change).
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3; no overtime line, no weekly settlement). Docker-gated,
+    /// CI-pending. The table above is the weekly premise and is kept as the seed's description. What still holds is the
+    /// guarantee its title names: every surplus hour lands in exactly one month's flex, none twice and none lost.
+    /// By hand, a day's surplus is its hours minus 7.40 and a month's flex is the sum over its weekdays (no weekday
+    /// holiday falls in July-October 2026; opening 0 for each month, no ledger record):
+    /// <b>August +6.60</b> (10-14 August 5 x 0.80 = 4.00, 24-28 August 5 x 0.40 = 2.00, Monday 31 August 0.60);
+    /// <b>September +15.20</b> (1-4 September 4 x 0.60 = 2.40, 14-18 September 5 x 1.60 = 8.00, 28-30 September
+    /// 3 x 1.60 = 4.80); <b>October +13.00</b> (12-16 October 5 x 1.00 = 5.00, 26-30 October 5 x 1.60 = 8.00; 1-2
+    /// October are at norm). The sum is <b>34.80</b>, and the 27-31 July week (+3.00) is July's, so August opens
+    /// without it. No month carries an overtime line. Renamed from
+    /// AugustToOctober_NoDuplicateNoGap_OvertimeEqualsWeeklyExcessOfSettledWeeks.
+    /// </para>
+    ///
+    /// Red conditions (Docker-gated, CI-verified): neither S145 mutation below still reaches this fact (S150 TASK-15030:
+    /// the engine reads no context day and settles no week; the MD-n are S145's and not in S150's CI-M runs).
+    /// Mutation MD-20 (August never reads 27-31 July, so the first week holds 0 h and its 3.00 vanishes, and October
+    /// never reads 28-30 September) (S145; no longer reached since S150 TASK-15030): 27-31 July is July's, 28-30 September is September's, and no month reads a day
+    /// outside itself. Mutation MD-43 (the cutoff is the last piece day, so each month settles the week crossing its end
+    /// early and the next month settles nothing for it: the September and August lists change) (S145; no longer reached since S150 TASK-15030): no month settles
+    /// a week. What the fact does catch: any month that reads another month's day or skips its own, through the three
+    /// monthly figures and their sum 34.80.
     /// </summary>
     [Fact]
-    public async Task AugustToOctober_NoDuplicateNoGap_OvertimeEqualsWeeklyExcessOfSettledWeeks()
+    public async Task AugustToOctober_NoDuplicateNoGap_EachSurplusHourLandsInOneMonthsFlex()
     {
         const string emp = "EMP-S145-WP3";
         await SeedEmployeeAsync(emp, "HK");
@@ -255,45 +304,37 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         var september = await CalculateAsync(emp, ProfileOf(emp, "HK", 1.0m), Sep01, Sep30);
         var october = await CalculateAsync(emp, ProfileOf(emp, "HK", 1.0m), Oct01, Oct31);
 
-        // Independent derivation: the weeks whose Sunday lies in August..October (13 weeks, Mon 27 Jul .. Mon 19 Oct).
-        decimal expectedOt50 = 0m, expectedOt100 = 0m;
-        for (var monday = Jul27; monday.AddDays(6) <= Oct25; monday = monday.AddDays(7))
+        // S150 TASK-15030-T: re-pinned. Independent derivation: a month's flex is the sum, over its seeded weekdays, of hours - 7.40.
+        decimal SurplusOf(DateOnly from, DateOnly to)
         {
-            var total = Enumerable.Range(0, 5).Sum(i => HoursFor(monday.AddDays(i)));
-            expectedOt50 += Math.Min(Math.Max(total - 37.00m, 0m), 3.00m);
-            expectedOt100 += Math.Max(total - 40.00m, 0m);
+            var sum = 0m;
+            for (var d = from; d <= to && d <= Oct30; d = d.AddDays(1))
+            {
+                if (d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
+                    sum += HoursFor(d) - DayNorm;
+            }
+            return sum;
         }
-        var all = OvertimeLines(august.Result)
-            .Concat(OvertimeLines(september.Result))
-            .Concat(OvertimeLines(october.Result))
-            .ToList();
+        var expectedAugust = SurplusOf(Aug01, Aug31);
+        var expectedSeptember = SurplusOf(Sep01, Sep30);
+        var expectedOctober = SurplusOf(Oct01, Oct31);
+        var flexAugust = august.Recorder.Timeline.Single().FlexNewBalance();
+        var flexSeptember = september.Recorder.Timeline.Single().FlexNewBalance();
+        var flexOctober = october.Recorder.Timeline.Single().FlexNewBalance();
 
         Assert.Multiple(
-            () => Assert.Equal(
-                new[]
-                {
-                    ("OVERTIME_100", 1.00m, Aug16),
-                    ("OVERTIME_50", 3.00m, Aug02), ("OVERTIME_50", 3.00m, Aug16), ("OVERTIME_50", 2.00m, Aug30),
-                }.OrderBy(l => l.Item1, StringComparer.Ordinal).ThenBy(l => l.Item3).ToList(),
-                OvertimeLines(august.Result)),
-            () => Assert.Equal(
-                new[]
-                {
-                    ("OVERTIME_100", 5.00m, Sep20),
-                    ("OVERTIME_50", 3.00m, Sep06), ("OVERTIME_50", 3.00m, Sep20),
-                }.OrderBy(l => l.Item1, StringComparer.Ordinal).ThenBy(l => l.Item3).ToList(),
-                OvertimeLines(september.Result)),
-            () => Assert.Equal(
-                new[]
-                {
-                    ("OVERTIME_100", 1.80m, Oct04), ("OVERTIME_100", 2.00m, Oct18),
-                    ("OVERTIME_50", 3.00m, Oct04), ("OVERTIME_50", 3.00m, Oct18),
-                }.OrderBy(l => l.Item1, StringComparer.Ordinal).ThenBy(l => l.Item3).ToList(),
-                OvertimeLines(october.Result)),
-            () => Assert.Equal(20.00m, expectedOt50),
-            () => Assert.Equal(9.80m, expectedOt100),
-            () => Assert.Equal(expectedOt50, all.Where(l => l.TimeType == "OVERTIME_50").Sum(l => l.Hours)),
-            () => Assert.Equal(expectedOt100, all.Where(l => l.TimeType == "OVERTIME_100").Sum(l => l.Hours)));
+            // S150 TASK-15030-T: re-pinned (was the weekly OVERTIME_50 / OVERTIME_100 lists of each month): no month carries a line.
+            () => Assert.Empty(OvertimeLines(august.Result)),
+            () => Assert.Empty(OvertimeLines(september.Result)),
+            () => Assert.Empty(OvertimeLines(october.Result)),
+            () => Assert.Equal(6.60m, expectedAugust),
+            () => Assert.Equal(15.20m, expectedSeptember),
+            () => Assert.Equal(13.00m, expectedOctober),
+            () => Assert.Equal(expectedAugust, flexAugust),
+            () => Assert.Equal(expectedSeptember, flexSeptember),
+            () => Assert.Equal(expectedOctober, flexOctober),
+            // No duplicate, no gap: the three months together hold exactly the surplus of 3 August - 30 October.
+            () => Assert.Equal(34.80m, flexAugust + flexSeptember + flexOctober));
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -311,13 +352,29 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// the calculation succeeds. This is the case where the frozen cutoff is the ONLY thing that tells a leaver
     /// from a stayer: WP1's stayer pays nothing in September for the same week.
     ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: no weekly settlement, so no leaver's-week line). Docker-gated,
+    /// CI-pending. By hand: no overtime line in either month. September's flex is 3 x (9.00 - 7.40) = <b>+4.80</b>
+    /// (norm 22 x 7.40, every day through 30 September is employed); October evaluates nothing for an employee whose
+    /// window ended on 30 September. The frozen cutoff still tells a leaver from a stayer, but no longer through a
+    /// line: both give +4.80 here. Renamed from Leaver_LastDayWed30Sep_SeptemberPaysClosingWeek_Dated30Sep.
+    /// </para>
+    ///
     /// Red conditions (Docker-gated, CI-verified): mutation MD-52 (the cutoff derivation is always null, even for a
     /// leaver): September settles nothing for the closing week (its Sunday is 4 October) and the exact
-    /// September-lines assertion trips (expected 1.80 + 3.00 dated 30 September, got none). MD-43 does not reach
-    /// this fact (for a leaver the last piece day equals the window end).
+    /// September-lines assertion trips (expected 1.80 + 3.00 dated 30 September, got none). (S145; no longer reached since S150 TASK-15030): this leaver's
+    /// window ends on the period's last day, so the cutoff equals the period end and a stayer gets the same +4.80, with
+    /// or without it. MD-43 does not reach this fact (for a leaver the last piece day equals the window end).
+    /// <b>Where the leaver's cutoff is observed now:</b> payroll's derivation (the window's inclusive last day, null when it
+    /// is after the period) is pinned end to end at the request, by <c>EmploymentEdgesTimelineTests.
+    /// EmploymentEdges_LeaverTue29Sep_SeptemberSettlesWeek_OctoberEvaluatesNothing</c> (EE2: the September request carries
+    /// 2026-09-29, and so does every October request; MD-52 trips its cutoff assertions). No fact observes the cutoff
+    /// changing a figure, because none can: payroll's pieces already end on the last employed day, the core evaluates
+    /// only days a piece covers, and the cutoff is a second bound on the same days (TASK-15031 carries the
+    /// observation into its exit work).
     /// </summary>
     [Fact]
-    public async Task Leaver_LastDayWed30Sep_SeptemberPaysClosingWeek_Dated30Sep()
+    public async Task Leaver_LastDayWed30Sep_PaysNoOvertime_SeptemberFlexPlus480()
     {
         const string emp = "EMP-S145-WP4";
         await SeedEmployeeAsync(emp, "HK");
@@ -331,9 +388,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         var october = await CalculateAsync(emp, ProfileOf(emp, "HK", 1.0m), Oct01, Oct31);
 
         Assert.Multiple(
-            () => Assert.Equal(
-                new[] { ("OVERTIME_100", 3.00m, Sep30), ("OVERTIME_50", 1.80m, Sep30) },
-                OvertimeLines(september.Result)),
+            () => Assert.Empty(OvertimeLines(september.Result)), // S150 TASK-15030-T: re-pinned (was OVERTIME_50 1.80 + OVERTIME_100 3.00 dated 30 September)
+            () => Assert.Equal(4.80m, september.Recorder.Timeline.Single().FlexNewBalance()),
             () => Assert.Empty(OvertimeLines(october.Result)));
     }
 
@@ -358,20 +414,38 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// observation the engine's config fingerprint gave until the fingerprint retired (MD-39's point, refinement :369).</item>
     /// </list>
     ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3, S1-5). Docker-gated, CI-pending. April has no overtime line, so
+    /// no line is dated 5 April and none carries the OK26 key; the half that survives is pinned on the lines that still
+    /// exist: the OK24 NORMAL_HOURS mapping is given a distinct code (SLS_0110_OK24) and every April NORMAL_HOURS export
+    /// line carries the OK26 code SLS_0110, so the month's lines map under the OK version of April's days. The
+    /// context-piece and per-piece OK-version assertions are unchanged. By hand: April has 22 weekdays, of which 2
+    /// April (Skaerthorsdag), 3 April (Langfredag) and 6 April (2. Paaskedag) are holidays, so the norm is 19 x 7.40 =
+    /// <b>140.60</b>; worked 1-3 April at 8.00 = 24.00 plus the 19 weekdays 6-30 April at 7.40 = 140.60, so
+    /// <b>164.60</b>; flex <b>+24.00</b> (the seeded work on the three holidays counts as worked and lowers no norm;
+    /// 30-31 March are context days and count in no figure). Renamed from
+    /// OkBoundary_April2026_OvertimeDated5April_OK26Key_ContextCarries30And31March.
+    /// </para>
+    ///
     /// Red conditions (Docker-gated, CI-verified): a payroll that resolved one config for the whole timeline, from
     /// the first piece (the MD-39 shape): the piece holding 1 April carries OK24 and the config assertion trips.
-    /// Mutation MD-20 (30-31 March never read): the week holds 24.00 h and the overtime assertion trips.
+    /// Mutation MD-20 (30-31 March never read) still reaches this fact, now through the context-day assertions: the
+    /// request's entries then lack 30 and 31 March, so the <c>Assert.Contains(Mar30, entryDates)</c> and
+    /// <c>Assert.Contains(Mar31, entryDates)</c> assertions trip. S145's other claim, that the week holds 24.00 h and the
+    /// overtime assertion trips, is no longer reached (S150 TASK-15030: no week, no overtime line, and the context days
+    /// count in no April figure; the MD-n are S145's and not in S150's CI-M runs).
     /// </summary>
     [Fact]
-    public async Task OkBoundary_April2026_OvertimeDated5April_OK26Key_ContextCarries30And31March()
+    public async Task OkBoundary_April2026_NoOvertime_Plus2400_OK26Key_ContextCarries30And31March()
     {
         const string emp = "EMP-S145-WP5";
         await SeedEmployeeAsync(emp, "HK");
         await SeedApprovedAsync(emp, "HK", Mar01, Mar31);
         await SeedWeekdaysAsync(emp, "HK", Mar30, Apr30, d => d <= Apr03 ? 8.0m : DayNorm);
-        await ExecuteAsync(
-            "UPDATE wage_type_mappings SET wage_type = 'SLS_0210_OK24' " +
-            "WHERE time_type = 'OVERTIME_50' AND ok_version = 'OK24' AND agreement_code = 'HK' AND position = ''");
+        // S150 TASK-15030-T: the premise of the OK26-key assertion below is that the OK24 row exists and was renamed.
+        Assert.Equal(1, await ExecuteAsync(
+            "UPDATE wage_type_mappings SET wage_type = 'SLS_0110_OK24' " +
+            "WHERE time_type = 'NORMAL_HOURS' AND ok_version = 'OK24' AND agreement_code = 'HK' AND position = ''"));
 
         var april = await CalculateAsync(emp, ProfileOf(emp, "HK", 1.0m), Apr01, Apr30);
 
@@ -380,8 +454,14 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         var entryDates = call.EntryHours().Select(e => e.Date).ToList();
 
         Assert.Multiple(
-            () => Assert.Equal(new[] { ("OVERTIME_50", 3.00m, Apr05) }, OvertimeLines(april.Result)),
-            () => Assert.Equal(new[] { ("SLS_0210", 3.00m) }, ExportedOvertime(april.Result)),
+            () => Assert.Empty(OvertimeLines(april.Result)), // S150 TASK-15030-T: re-pinned (was OVERTIME_50 3.00 dated 5 April)
+            () => Assert.Empty(ExportedOvertime(april.Result)), // S150 TASK-15030-T: re-pinned (was SLS_0210 3.00 under the OK26 key)
+            // S150 TASK-15030-T: re-pinned, the OK26-key half, on the NORMAL_HOURS lines that remain (every one is dated in April).
+            () => Assert.Contains(april.Result.ExportLines, l => l.SourceTimeType == "NORMAL_HOURS"),
+            () => Assert.All(
+                april.Result.ExportLines.Where(l => l.SourceTimeType == "NORMAL_HOURS"),
+                l => Assert.Equal("SLS_0110", l.WageType)),
+            () => Assert.Equal(24.00m, april.Recorder.Timeline.Single().FlexNewBalance()),
             () => Assert.Contains(Mar30, entryDates),
             () => Assert.Contains(Mar31, entryDates),
             () => Assert.Equal(Mar30, call.Pieces().Min(p => p.From)),
@@ -406,12 +486,21 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// 31.40) = <b>2.56</b>, <c>OVERTIME_100</c> 40.00 - 33.96 = <b>6.04</b>, both dated Sunday 6 September. Every
     /// other September day is worked at its day norm 6.00 (C-W5: the closing week included).
     ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3). Docker-gated, CI-pending. By hand: no overtime line. Monday 31
+    /// August is a context day, so September's norm is 22 x 6.00 = 132.00 (each day 7.40 x 0.811 = 6.0014, 6.00);
+    /// worked 1-4 September 4 x 8.00 + 18 x 6.00 = 140.00; flex <b>+8.00</b>. Renamed from
+    /// OpeningWeekFractionChange_Tue1Sep_OneSegmentMonth_Pays256And604_Dated6Sep.
+    /// </para>
+    ///
     /// Red conditions (Docker-gated, CI-verified): mutation MD-41 (the timeline endpoint takes the first piece's
-    /// fraction for every piece): one fraction for the week changes the norm and the lines; mutation MD-20
-    /// (31 August never read): the week holds 32.00 h against 24.00 and the lines change.
+    /// fraction for every piece) still reaches this fact, through the flex assertion: the 31 August context piece is at
+    /// fraction 1.0, so every September day would be normed at 7.40, the norm 162.80 and the flex -22.80, not +8.00.
+    /// Mutation MD-20 (31 August never read): the week holds 32.00 h against 24.00 and the lines change (S145; no longer reached since S150 TASK-15030): 31 August is
+    /// a context day, evaluated in no September figure, so neither the flex nor the (absent) lines change.
     /// </summary>
     [Fact]
-    public async Task OpeningWeekFractionChange_Tue1Sep_OneSegmentMonth_Pays256And604_Dated6Sep()
+    public async Task OpeningWeekFractionChange_Tue1Sep_OneSegmentMonth_NoOvertime_FlexPlus800()
     {
         const string emp = "EMP-S145-WP6";
         await SeedEmployeeAsync(emp, "HK");
@@ -422,9 +511,9 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
 
         var september = await CalculateAsync(emp, ProfileOf(emp, "HK", 0.811m), Sep01, Sep30);
 
-        Assert.Equal(
-            new[] { ("OVERTIME_100", 6.04m, Sep06), ("OVERTIME_50", 2.56m, Sep06) },
-            OvertimeLines(september.Result));
+        Assert.Multiple(
+            () => Assert.Empty(OvertimeLines(september.Result)), // S150 TASK-15030-T: re-pinned (was OVERTIME_50 2.56 + OVERTIME_100 6.04 dated 6 September)
+            () => Assert.Equal(8.00m, september.Recorder.Timeline.Single().FlexNewBalance()));
     }
 
     /// <summary>
@@ -432,10 +521,17 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// pays the whole excess over the norm as <c>MERARBEJDE</c>: 40.00 - 31.40 = <b>8.60</b>, dated 6 September, and
     /// nothing else.
     ///
-    /// Red conditions (Docker-gated, CI-verified): mutations MD-41 and MD-20, as WP6.
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20). Docker-gated, CI-pending. By hand: no merarbejde line; the same month
+    /// as WP6 for AC, so flex <b>+8.00</b> (norm 132.00, worked 140.00). Renamed from
+    /// OpeningWeekFractionChange_Tue1Sep_AC_Merarbejde860.
+    /// </para>
+    ///
+    /// Red conditions (Docker-gated, CI-verified): as WP6. MD-41 still reaches this fact through the +8.00 flex
+    /// assertion; MD-20 (S145; no longer reached since S150 TASK-15030).
     /// </summary>
     [Fact]
-    public async Task OpeningWeekFractionChange_Tue1Sep_AC_Merarbejde860()
+    public async Task OpeningWeekFractionChange_Tue1Sep_AC_NoMerarbejde_FlexPlus800()
     {
         const string emp = "EMP-S145-WP7";
         await SeedEmployeeAsync(emp, "AC");
@@ -446,9 +542,9 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
 
         var september = await CalculateAsync(emp, ProfileOf(emp, "AC", 0.811m), Sep01, Sep30);
 
-        Assert.Equal(
-            new[] { ("MERARBEJDE", 8.60m, Sep06) },
-            OvertimeLines(september.Result));
+        Assert.Multiple(
+            () => Assert.Empty(OvertimeLines(september.Result)), // S150 TASK-15030-T: re-pinned (was MERARBEJDE 8.60 dated 6 September)
+            () => Assert.Equal(8.00m, september.Recorder.Timeline.Single().FlexNewBalance()));
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -912,7 +1008,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         }
     }
 
-    private async Task ExecuteAsync(string sql)
+    private async Task<int> ExecuteAsync(string sql)
     {
         await using var conn = _db.Create();
         await conn.OpenAsync();
@@ -921,7 +1017,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
 #pragma warning disable CA2100
         await using var cmd = new NpgsqlCommand(sql, conn);
 #pragma warning restore CA2100
-        await cmd.ExecuteNonQueryAsync();
+        return await cmd.ExecuteNonQueryAsync();
     }
 
     // ═════════════════════════════════════════════════════════════════════

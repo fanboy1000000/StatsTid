@@ -344,10 +344,10 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
 
     /// <summary>
     /// <b>RP8.</b> The evaluation-model marker (RP7, the config fingerprint, retired with it in S148 TASK-14830): the replay PCS's engine answers
-    /// <c>weekly-timeline-v4</c> (today's marker) against the recorded <c>weekly-timeline-v1</c> (a manifest
+    /// <c>monthly-norm-v1</c> (today's marker) against the recorded <c>weekly-timeline-v1</c> (a manifest
     /// recorded before S147 / TASK-14708 moved the marker). Replay must be
     /// refused with <c>replay-evaluation-model-changed</c>. S147 T3 (QUAL-231), kind R (a regression pin, re-pinned):
-    /// before S147 the "changed" marker was a made-up v2; it is now the REAL pair, the v1 recording refused under the live marker (v4 since S150 r3.1 P-5).
+    /// before S147 the "changed" marker was a made-up v2; it is now the REAL pair, the v1 recording refused under the live marker (v1 since S150 r3.1 S1-2).
     ///
     /// <para><b>Expected, derived from the spec.</b> A7 table, "Evaluation-model marker … Must match:
     /// <c>replay-evaluation-model-changed</c>". Nothing else differs, so only the marker
@@ -372,9 +372,9 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     /// <summary>
     /// <b>RP8b (S150 TASK-15002-T; AC-0.11's replay fact; r3.1 P-5).</b> A month calculated under
     /// <c>weekly-timeline-v3</c> (the marker before S150's day-bounded absences) is refused on replay, by name,
-    /// <c>replay-evaluation-model-changed</c>, once the engine answers <c>weekly-timeline-v4</c>: a v3 month's absence
+    /// <c>replay-evaluation-model-changed</c>, once the engine answers <c>monthly-norm-v1</c>: a v3 month's absence
     /// lines were stored hours, a v4 replay would pay the allocated ones, so it must not be recomputed silently. The
-    /// replay engine here is the echo stub's default, <c>weekly-timeline-v4</c>; that the LIVE engine answers v4 is
+    /// replay engine here is the echo stub's default, <c>monthly-norm-v1</c> (S150 r3.1 S1-2: v4 -> v1, renamed from ...UnderV4Engine); that the LIVE engine answers v1 is
     /// <c>EvaluationModelMarkerTests</c>'s fact, not this one's.
     ///
     /// <para><b>Kind R</b> (a regression pin; the guard, <c>EnsureEvaluationModelUnchanged</c>, exists and RP8 pins it
@@ -387,11 +387,41 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     /// CI-pending.</para>
     /// </summary>
     [Fact]
-    public async Task Replay_V3ManifestUnderV4Engine_RefusesReplayEvaluationModelChanged()
+    public async Task Replay_V3ManifestUnderV1Engine_RefusesReplayEvaluationModelChanged()
     {
         var approval = new FakeApprovalReader(); // S145 R26
         var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v3"), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval); // the live marker, v4
+        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval); // the live marker, v1
+
+        var run = await CalculateSeptemberAsync(pcs);
+
+        await AssertRefusedAsync("replay-evaluation-model-changed",
+            () => replayPcs.ReplayAsync(run.Forward.ManifestId));
+    }
+
+    /// <summary>
+    /// <b>RP8c (S150 TASK-15030-T; AC-2.20's replay fact; r3.1 S1-2).</b> A month calculated under
+    /// <c>weekly-timeline-v4</c> (the weekly arithmetic, with its overtime lines and its per-week norm) is refused on
+    /// replay, by name, <c>replay-evaluation-model-changed</c>, once the engine answers <c>monthly-norm-v1</c>: a v4
+    /// month was judged by Monday-to-Sunday weeks, a v1 replay judges the calendar month, so it must not be
+    /// recomputed silently. The replay engine is the echo stub's default, <c>monthly-norm-v1</c>; that the LIVE engine
+    /// answers v1 is <c>EvaluationModelMarkerTests</c>'s fact, not this one's.
+    ///
+    /// <para><b>Kind R</b> (a regression pin: the guard, <c>EnsureEvaluationModelUnchanged</c>, exists and RP8b pins
+    /// it for v3; this is the S150 stage-1 pair). It names no member the sprint creates, so it is not N.
+    /// <b>Expected, derived from the spec:</b> r3.1 REF:317 and AC-2.20, "a v4 manifest is refused on replay by name";
+    /// the name is <c>ReplayRefusedException.EvaluationModelChanged</c>'s text.</para>
+    ///
+    /// <para><b>Red conditions.</b> MD-34 (the marker comparison skipped): the replay succeeds. A guard that refused
+    /// only a marker older than v4, or refused under another name, fails the exact-name assertion. Docker-gated;
+    /// CI-pending.</para>
+    /// </summary>
+    [Fact]
+    public async Task Replay_V4ManifestUnderV1Engine_RefusesReplayEvaluationModelChanged()
+    {
+        var approval = new FakeApprovalReader(); // S145 R26
+        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v4"), approval);
+        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval); // the live marker, v1
 
         var run = await CalculateSeptemberAsync(pcs);
 

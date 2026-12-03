@@ -1,4 +1,5 @@
 using StatsTid.SharedKernel.Models;
+using StatsTid.SharedKernel.Segmentation;
 
 namespace StatsTid.RuleEngine.Api.Contracts;
 
@@ -25,4 +26,13 @@ public sealed class EvaluateAbsenceRequest
     /// <see cref="Config"/>, or not at all; an empty list means no hours were worked.
     /// </summary>
     public List<TimeEntry>? Entries { get; init; }
+
+    /// <summary>
+    /// The segment's customary days, as the timeline request carries them
+    /// (<see cref="EvaluateTimelineRequest.CustomaryDays"/>): a paid day off given to everyone takes the
+    /// day's room first, so an absence on it is paid only what is left, the same hours flex credits.
+    /// Read only with <see cref="Config"/> and <see cref="Entries"/>; optional, null or absent reads as
+    /// no customary day.
+    /// </summary>
+    public List<FrozenCustomaryDay>? CustomaryDays { get; init; }
 }

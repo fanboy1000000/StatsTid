@@ -288,7 +288,7 @@ public sealed class MembershipRecheckTests
             AsOfOutboxId: 1,
             EntriesDigest: new string('a', 64),
             AbsencesDigest: new string('b', 64),
-            EvaluationModel: "weekly-timeline-v4")
+            EvaluationModel: "monthly-norm-v1") // S150 r3.1 S1-2: v4 -> v1
         {
             ConfigRuns = new[] { run },
             MembershipTimeline = new[] { new FrozenMembershipRow(D(2026, 3, 1), on) },
@@ -330,7 +330,7 @@ public sealed class MembershipRecheckTests
             AsOfOutboxId: 1,
             EntriesDigest: new string('a', 64),
             AbsencesDigest: new string('b', 64),
-            EvaluationModel: "weekly-timeline-v4");
+            EvaluationModel: "monthly-norm-v1"); // S150 r3.1 S1-2: v4 -> v1
 
         await Assert.ThrowsAsync<RecordingConfigUnavailableException>(() =>
             pcs.RecheckPayInputsUnderLockAsync(

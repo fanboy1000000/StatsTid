@@ -33,7 +33,7 @@ public sealed record DayAllocationResult(IReadOnlyList<decimal> Allocated, decim
 /// <para><b>The rule, in order:</b></para>
 /// <list type="number">
 ///   <item><description><b>The budget.</b> room = max(0, planned − round(worked, 2)). Planned is the
-///   day's <see cref="DayNorm"/> figure (already at 2 decimals). Worked is rounded to 2 decimals, half
+///   day's planned hours (<see cref="PlannedHours"/>, already at 2 decimals). Worked is rounded to 2 decimals, half
 ///   to even, the send gate's rule, so the engine and the Backend agree on every month payroll sees.
 ///   Its twin is <c>AllocationBalance.Round</c> in the Backend (<c>Math.Round(x, 2)</c>), restated here
 ///   because SharedKernel cannot reference the Backend.</description></item>
@@ -85,7 +85,7 @@ public static class DayAllocation
     /// Allocates a day's room to its customary-day credit and its absence rows, in the order of the
     /// class summary.
     /// </summary>
-    /// <param name="planned">The day's planned hours (<see cref="DayNorm"/>, 2 decimals).</param>
+    /// <param name="planned">The day's planned hours (<see cref="PlannedHours"/>, 2 decimals).</param>
     /// <param name="worked">The hours worked that day, unrounded; rounded here to 2 decimals.</param>
     /// <param name="customCredit">The day's customary-day hours; 0 where none applies.</param>
     /// <param name="rows">The day's absence rows, the Backend's in event-id order.</param>
