@@ -5717,3 +5717,14 @@ The cap's assertions were deleted and nothing replaced them. A retroactive recal
 - M-30 runs at CI-M2.
 
 **Carried to W3:** `.claude/plans/s150/rulings/w3-carry.md`, including the facts that vary `normPeriodWeeks`, which TASK-15072-T must re-pin.
+
+### Wave 2c — TASK-15043, payroll records the flex (payroll-integration)
+
+**TASK-15043 dispatched** (`payroll-integration`, worktree) from master `f992b2be`.
+- **The brief:** `dispatch/TASK-15043.md`, under R-D43, R-D46, R-D52, R-D53 (Rulings 2, 3, 5 and 6), R-D55 and R-D57.
+- **Its prompt names the final contracts it writes to:**
+  - TASK-15031's members and null rules;
+  - TASK-15040's tightened CHECK and the stretches format.
+- **The two windows close at its merge:** the R-D53 window, and the customs card's sentence.
+- **Baselines** (the retirement stack's merge GATE): 0 / 145, Unit 2226, DemoSeed 203, Regression 219, lock census 21 / 3.
+- **Removed:** the retirement stack's worktree, after its `node_modules` junction was unlinked by PowerShell. The main checkout's copy is intact (188 entries).
