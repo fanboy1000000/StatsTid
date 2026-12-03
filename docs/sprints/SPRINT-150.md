@@ -5122,3 +5122,16 @@ Each is re-pinned with its premise made explicit. The leaver fact now also asser
 - R-D54 (the daily-cap floor) to TASK-15041;
 - R-D55 (two cutoff remarks) to TASK-15043;
 - `FlexLedgerOpening.cs:131-135` to TASK-15044.
+
+### Wave 2c — TASK-15040, the flex record's columns and CHECKs (data-model)
+
+**TASK-15040 dispatched** (`data-model`, worktree) from master `1eb86988`, with waves 2a and 2b merged.
+- **The brief:** `dispatch/TASK-15040.md`, under:
+  - R-D52: the six "auto-payout" description strings granted;
+  - R-D53, the W2c adjudication: five cap states, after-values only on the correction event, and the accepted window.
+- **Its prompt names TASK-15031's final member names and null rules,** for the CHECKs to match.
+- **Baselines** (the TASK-15031 merge GATE): 0 / **145**, Unit 2223, DemoSeed 202, Regression 213, lock census 21 / 3.
+- **The local PostgreSQL step** is asked of the agent too, on a throwaway cluster that does not use port 5432.
+- **Other ruled items:**
+  - the expected local red is G1 (the event golden), which TASK-15040-T re-captures by its brief;
+  - the Docker exports through the product stay red until TASK-15043 merges (R-D53 Ruling 3; the window is recorded at TASK-15040's merge).
