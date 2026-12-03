@@ -85,9 +85,12 @@ public sealed class PeriodCalculationResult
 
     /// <summary>
     /// The month's flex membership as readable text, the format documented on
-    /// <c>payroll_export_records.flex_membership_stretches</c>: runs <c>&lt;first&gt;..&lt;last&gt; ON</c> or
-    /// <c>OFF</c>, ISO dates, inclusive, in date order, joined by <c>"; "</c>, covering the month's days plus
-    /// the day after, from resolved membership only. Null when the month is not tracked.
+    /// <c>payroll_export_records.flex_membership_stretches</c>: MAXIMAL runs (adjacent days with the same state are
+    /// one run) <c>&lt;first&gt;..&lt;last&gt; ON</c> or <c>OFF</c>, in date order; a single day is <c>d..d</c>; dates
+    /// <c>yyyy-MM-dd</c>, Gregorian, culture-invariant, inclusive; exactly one space before <c>ON</c>/<c>OFF</c>; runs
+    /// joined by <c>"; "</c> with no leading or trailing separator or whitespace; covering the month's days plus the
+    /// day after, from resolved membership only (unset counts as ON). One spelling per history, because a later
+    /// stale-month check compares the text. Null when the month is not tracked.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FlexMembershipStretches { get; init; }

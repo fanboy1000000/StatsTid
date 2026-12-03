@@ -113,19 +113,19 @@ public sealed class RetroactiveCorrectionRequested : DomainEventBase
     /// <summary>The month's exits in date order (date, kind, signed balance after the stretch's cap test), after this correction. Null when the month has none.</summary>
     public IReadOnlyList<FlexExit>? Exits { get; init; }
 
-    /// <summary>The last exit's kind, <c>LEAVER</c> or <c>LEFT_SCHEME</c>. Null when the month has no exit.</summary>
+    /// <summary>The last exit's kind, <c>LEAVER</c> or <c>LEFT_SCHEME</c>. Null when the month has no exit. The record's value after this correction; the value before is on the previous event for this employee and month (the export, or the earlier correction).</summary>
     public string? LastExitKind { get; init; }
 
-    /// <summary>The last exit's date. Null when the month has no exit.</summary>
+    /// <summary>The last exit's date. Null when the month has no exit. The record's value after this correction; the value before is on the previous event for this employee and month (the export, or the earlier correction).</summary>
     public DateOnly? LastExitDate { get; init; }
 
-    /// <summary>The positive balances the month's exits closed, summed (&gt;= 0). Null when the month has no exit.</summary>
+    /// <summary>The positive balances the month's exits closed, summed (&gt;= 0). Null when the month has no exit. The record's value after this correction; the value before is on the previous event for this employee and month (the export, or the earlier correction).</summary>
     public decimal? ExitForfeitedHours { get; init; }
 
-    /// <summary>The negative balances the month's exits closed, as hours owed (&gt;= 0), recorded and never deducted. Null when the month has no exit.</summary>
+    /// <summary>The negative balances the month's exits closed, as hours owed (&gt;= 0), recorded and never deducted. Null when the month has no exit. The record's value after this correction; the value before is on the previous event for this employee and month (the export, or the earlier correction).</summary>
     public decimal? ExitDeficitHours { get; init; }
 
-    /// <summary>How far the balance at the month-end cap test lay below the minus cap (&gt;= 0). Null when not measured; 0 when within the cap.</summary>
+    /// <summary>How far the balance at the month-end cap test lay below the minus cap (&gt;= 0). Null when not measured; 0 when within the cap. The record's value after this correction; the value before is on the previous event for this employee and month (the export, or the earlier correction).</summary>
     public decimal? MinusCapBreachHours { get; init; }
 
     /// <summary>The worked hours a daily credit cap left out of flex, summed, after this correction. 0, not null, whenever <see cref="CapState"/> is set.</summary>
