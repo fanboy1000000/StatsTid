@@ -5294,3 +5294,24 @@ All are refused by the CHECK until TASK-15043 merges. None is re-pinned.
 - the `FORFEITED`-with-null-removed rows.
 
 **TASK-15040-T resumed** for the test half (R-5a-132 item 5).
+
+**TASK-15040-T (5a c2) returned:** `8c2bb4cd` on top of `71aa7244`, tests only. The report is saved as `.claude/plans/s150/reports/TASK-15040-T-c2-report.md`.
+- **The harness copy** re-copies `init.sql`'s CREATE unedited. On a local cluster its columns, indexes and constraints equal `init.sql`'s (33 lines each).
+- **`FlexLedgerSeed` and `FlexLedgerFill`'s update** write removed hours 0 and daily excess 0, as does `PayrollExportBalancesSchemaTests`' insert. These are the only SQL ledger seeds.
+- **Five refusing facts, one per new clause,** each with its bordering accepted rows:
+  - the null hours;
+  - the exit date outside the month;
+  - `OFF_SCHEME` with an exit or hours;
+  - a breach on a `LEAVER` or last-day exit;
+  - the stretches format, null included.
+- **Six mutations,** proven as SQL on a throwaway cluster (92 of 92 at baseline). Each turns its rows red, the regex's NULL guard included.
+- **The stale comments** are fixed.
+- **The gate:**
+  - build: 0 / 145;
+  - Unit 2225, DemoSeed 202, Regression 219;
+  - GOLDEN-CHECK: G1 only since `bd8c4a0c`;
+  - the `src` diff prints nothing.
+
+**Step 5a cycle 2 dispatched** on `8c2bb4cd`:
+- **Codex:** `.claude/reviews/S150-TASK-15040-5a-codex-c2.raw.md`;
+- **Fable:** resumed.
