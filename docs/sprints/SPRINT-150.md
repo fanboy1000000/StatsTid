@@ -115,12 +115,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-03, about 00:00Z |
-| **Phase** | **Wave 2a merged:** TASK-15020 (`84ef9c74`), the TASK-15021 stack (`c374084b`), the TASK-15023 stack (`b35232aa`), the TASK-15022 stack (`c7d64063`). **CI-W2a running** (PR #84). **Wave 2b's briefs and TASK-15080's** are being drafted by the `planner`. |
-| **Pending gates** | **CI-W2a** on `e69e4012`: PIN-1 red by exactly BC-1's moves, each line's cause named (O-10); every other suite green, the demo load included; AC-2.21's 24 facts by name. No W2b merge before it is green. |
-| **CI** | **CI-W1 GREEN** (run `46969561638`); evidence PRs #79-83 closed. **CI-W2a** pushed as PR #84, one watch. |
-| **Worktrees** | The main checkout only. |
-| **Next action** | Read CI-W2a by hand when it completes. Rule the W2b briefs' questions, then dispatch TASK-15030 and TASK-15080. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
+| **As of** | 2026-12-03, after the forced restart |
+| **Phase** | **Wave 2a merged** (TASK-15020, the TASK-15021, -15023 and -15022 stacks). **CI-W2a running** (PR #84). **Wave 2b:** TASK-15080 DONE (the oracle's figures, report only). TASK-15030 returned (`eb7cfb7a`, the monthly core; 34 expected failures). **TASK-15030-T dispatched** on its branch under R-D47. |
+| **Pending gates** | **CI-W2a** on `e69e4012`: PIN-1 red by exactly BC-1's moves, each line's cause named (O-10); every other suite green, the demo load included; AC-2.21's 24 facts by name. No W2b merge before it is green. **The TASK-15030 stack:** Step 5a (Codex + Fable), 5α, then the merge with its items (two shortcuts registered; ADR-043 item 15 replaced and item 11 appended; `IsHoliday` into the performance register). |
+| **CI** | **CI-W1 GREEN** (run `46969561638`); evidence PRs #79-83 closed. **CI-W2a** is PR #84, run `46997992576`, one watch. |
+| **Worktrees** | The main checkout, plus TASK-15030's (`agent-a0bace71e2038bdc9`, branch `s150-15030`; TASK-15030-T works in it). Keep it until the stack's final verdict. |
+| **Next action** | Read CI-W2a by hand when it completes. On TASK-15030-T's return, run the stack's Step 5a, 5α and the merge, then dispatch TASK-15031 (+ -T), then the W2c briefs. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -4431,3 +4431,83 @@ No `ci/*` branch remains, locally or on the remote.
   - **no** `OVERTIME_*`, `MERARBEJDE`, supplement or `FLEX_PAYOUT` line, especially for `0018`'s 8-12 June and `0023`'s 22-26 June.
   - **Every line is dated with the segment's range.** The moved dates are checked indirectly: `0016` shows three vacation lines only because 29 December is credited, and no worked line exists for 24 December or 5 June.
 - **TASK-15080 is DONE:** report only, nothing committed.
+
+### TASK-15030 — the monthly core (rule-engine, W2b)
+
+**TASK-15030 returned:** two commits on `s150-15030`, from master `10964ad6`:
+- `ae6127fd`, the change;
+- `eb7cfb7a`, three remarks made exact (comments only).
+
+The harness named the branch `worktree-agent-a0bace71e2038bdc9`. The trailer is Opus 5.5, and `rule-engine` runs on Opus. The report is saved verbatim as `.claude/plans/s150/reports/TASK-15030-report.md`.
+
+**In plain language: the engine now judges a month as a month.** Before, it cut the month into Monday-to-Sunday weeks, paid overtime above 37 h and 40 h each week, and kept the same hours in flex too.
+- **The norm** is 7.4 h for each working day of the calendar month, times the person's fraction. A public holiday on a weekday (a *søgnehelligdag*) lowers it.
+- **Every hour above the norm is flex,** hour for hour, for every agreement.
+- **No overtime, merarbejde or supplement line is made any more.** Ordered hours earn nothing extra until stage 2 records who ordered what. That is a named interim limit, not an oversight.
+- **A paid absence day is credited what the day was worth, never more.** The pay line and the flex credit read the same figure, so payroll pays what flex credits.
+- **A paid customary day given to everyone** is credited automatically, as the day's first claim on its hours. A part day is scaled by the fraction (R-D46).
+- **A day off the flex scheme** keeps its pay lines and adds nothing to flex.
+- **ADR-043's worked example now comes out right.** An HK full-timer in June 2025 worked 154.00 h against a norm of 148.00 h and closes at **+6.00 h**, with no overtime line. The weekly core said norm 155.40 h, flex −1.40 h, plus 6 h of weekly overtime.
+- **The marker is `monthly-norm-v1`.** A month recorded under the weekly arithmetic is refused on replay by name, instead of being recomputed silently.
+
+**Declared deviations,** all accepted under R-D47 below:
+- customs are one flat list per request, looked up by date;
+- `OvertimeRule.SettleWeek` and `SupplementRule.CalculateSupplements` are deleted, because ADR-043 retires both in stage 1;
+- the day functions refuse with `AgreementConfigRefusedException`, and the timeline route answers 400;
+- the customs list is validated at the request boundary;
+- the fraction is bounded in the core.
+
+**Its gate,** on `ae6127fd`; `eb7cfb7a` changes comments only:
+- **build:** 0 errors, 146 warnings, the same as the baseline;
+- **DemoSeed:** 202/202;
+- **Unit:** 2087/2114;
+- **Regression `Category!=Docker`:** 179/186;
+- **lock census:** 21 / 3;
+- **GOLDEN-CHECK:** prints nothing;
+- **no test file and nothing under `docs/` changed.**
+
+**The 34 failing tests are expected.** Each one pinned the weekly world: a weekly overtime, merarbejde or supplement line, or the old marker. The report lists every one by name:
+- **Unit (27):**
+  - 2 marker facts;
+  - 8 `SupplementRuleTests`;
+  - 17 overtime or merarbejde facts, in `OvertimeRuleTests`, `WeeklyTimelineCoreTests`, `LegacyDispatchOnCoreTests` and `WeeklyPipelineOnCoreTests`.
+- **Regression (7):** in `RegressionTests` and `OkVersionRuntimeRegressionTests`.
+
+Nine `WeeklyTimelineCoreTests` facts fail at their first overtime assertion, so their later assertions have not run. TASK-15030-T must judge those as well.
+
+**The spec values:** a scratch program checked 81 hand-worked values through the public entry points, and all 81 pass. That is evidence, not a test. TASK-15030-T pins the values from the spec, not from these outputs.
+
+**`IsHoliday`, measured:**
+- it is about 45 % of the core's time, about 5 to 6.5 µs per employee-month;
+- one call costs 242 ns and allocates 640 B, against 4.2 ns for a precomputed lookup;
+- **the verdict:** measurable, but small against one HTTP round trip per month.
+
+It goes to the performance register at the stack's merge.
+
+**Two shortcuts,** commented `shortcut(pending)`, registered by the Orchestrator at the merge:
+- **`WeeklyTimelineCore.cs:232-233` (Medium):** an hour a leader ordered or accepted counts as flex like any other, with no +50 % and no overtime account. **Trigger:** stage 2 records decided hours (ADR-043 D3, D4, D8).
+- **`AbsenceRule.cs:273-275` (Low):** working on a paid custom earns no more than an ordinary day. **Trigger:** the expert answers provisional item 15.
+
+**Found, not fixed** (each is routed; none is TASK-15030's own file):
+1. **The Skema screen and the payslip now disagree on a weekday søgnehelligdag.** The screen's norm still subtracts no holiday. The remarks at `DailyNormCalculator.cs:35` and `:197` say the two "agree to the cent", which is now false. **To TASK-15050 (W2c).**
+2. **Payroll still runs the weekly-settlement machinery (F1)** that the engine no longer needs. That covers:
+   - the context-day reads;
+   - the wait for the prior month's approval;
+   - the mid-week refusal (QUAL-209);
+   - the `PRIOR_MONTH_REOPENED` worklist rows.
+
+   ADR-043 retires these in stage 1. Until then, such a row flags a dependency that no longer exists; it does not block. **15 remarks are now false,** across `PeriodCalculationService`, `HrBackdateWorklistRepository`, `WeeklyContext`, `PlanInputs`, `SplitBehavior` and others. **To W3** (TASK-15070, 15071 and 15076).
+3. **`AgreementConfigRepository.cs:734`:** the reason it gives for `HasOvertime` and `HasMerarbejde` is now false, because the engine reads neither. **To TASK-15071 / 15072.**
+4. **A clock-time custom on a weekday with no office-hours window will refuse the month** once TASK-15043 sends customs. The customs editor does not check windows, and a later profile edit can remove one. **To TASK-15051's RQ-g, both directions.**
+5. **`IsHoliday`'s per-call rebuild:** to the performance register (above).
+
+**R-D47, the Orchestrator's ruling at TASK-15030-T's dispatch.** It is appended to `TASK-15030-T.md` and to the dispatch copy.
+- **The base:** TASK-15030-T builds on TASK-15030's branch, in its worktree.
+- **The deviations are pinned:** every refusal sentence by name, and every route's answer (400, never 500).
+- **Each of the 34 failing tests is re-pinned or retired, with its reason.**
+  - **Re-pinned** to stage 1's truth: no such line, and flex carries the hours.
+  - **Retired** only where its premise, weekly settlement, is gone.
+  - **Each carries a label,** `// S150 TASK-15030-T: re-pinned (…)` or `retired (…)`, and every new expected value is hand-derived in its docstring.
+- **Not TASK-15030-T's:** the shortcuts, the 15 remarks, `DailyNormCalculator`, `AgreementConfigRepository.cs:734` and the `IsHoliday` measurement. The Orchestrator routes each of them.
+
+**TASK-15030-T dispatched** (`test-qa`) on `s150-15030` at `eb7cfb7a`, in TASK-15030's worktree, under R-D43, R-D46 and R-D47. The brief is `dispatch/TASK-15030-T.md`. The stack's Step 5a (Codex and Fable) follows its return.
