@@ -5617,3 +5617,38 @@ The cap's assertions were deleted and nothing replaced them. A retroactive recal
 - **For W3:** `TxContractTests`, `PayInputsLockCensusTests` and `ConfigDateValidationTests` arm 4 vary `normPeriodWeeks`, which TASK-15072 retires.
 
 **Cycle 2, step 3 dispatched:** TASK-15042 resumed for the frontend comments, a mutation for the floor sentence, and the full vitest run.
+
+**TASK-15042 (5a c2, step 3) returned:** `edf06d24`, frontend only. The report is saved as `.claude/plans/s150/reports/TASK-15042-c2-report.md`.
+- **The frontend comments are made true:**
+  - the three overridable fields and 22 keys;
+  - "pay reads them";
+  - the customs card's sentence running one merge ahead until TASK-15043.
+- **The mutation for fact (g)** (the `BELOW_FULL_DAY_NORM` entry removed) turns it red: "Unable to find an element with the text: Må ikke være lavere end en fuld arbejdsdag (7,40 timer).".
+- **Vitest 1532 / 1532** with `--maxWorkers=2`; `tsc`, `lint`, `typecheck:e2e` and `build` all exit 0.
+
+**The retirement stack, Step 5a cycle 2** (`edf06d24`):
+- **Fable: APPROVED** (`.claude/reviews/S150-TASK-15041-5a-reviewer-c2.md`);
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15041-5a-codex-c2.raw.md`).
+
+**What both lenses confirm:**
+- **The migrator fix:** it no longer refuses a database whose profiles set only the plus cap, and it still catches its own all-NULL rows.
+- **"Cannot be produced through input" is right,** so not writing the second fact is correct.
+- **The five position-override facts discriminate again,** with distinct values on Mondays, each red under its mutation.
+- **The comments are true, and each step stayed in its domain.**
+
+**Codex's WARNING:** the audit-transition fact does not assert that the updated norm persisted.
+
+**R-5a-136, the Orchestrator's ruling: Step 5a closes after cycle 2. No cycle 3.**
+- **The guarantee is already pinned:** `PositionOverrideConcurrencyTests.EtagCycle_CreateThenUpdate_…` asserts 35, then 36, and is red when an update drops the norm (TASK-15041-T's T-3; Fable confirms). The audit-transition fact's subject is the version and audit trail, which it asserts.
+- **Codex's NOTEs are recorded, no action:**
+  - `TuplesSkipped` is not asserted in the new migrator fact;
+  - a test-schema trigger could reach the defensive assertion.
+- **Fable's NOTEs:**
+  - **the migrator is single-run:** registered as **QUAL-290** at the merge;
+  - **the facts that vary `normPeriodWeeks`** go hollow in W3 unless TASK-15072-T re-pins them on `WeeklyNormHours`;
+  - **a stale line reference** at `WeeklyPayrollTests.cs:611`;
+  - all collected for W3's briefs in `rulings/w3-carry.md`.
+
+**The stack's final verdicts:** Fable APPROVED; Codex APPROVED-WITH-WARNINGS, the warning ruled. Two cycles in all.
+
+**Step 5α dispatched** (`constraint-validator`) on `edf06d24`.
