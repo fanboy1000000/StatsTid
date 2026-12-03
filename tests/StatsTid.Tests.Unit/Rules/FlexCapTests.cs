@@ -288,7 +288,7 @@ public sealed class FlexCapTests
     /// sentence (the routes answer it 400; <c>MonthlyCoreRouteTests</c> pins the routes). The settings: a settlement period or a cap-test
     /// period other than <c>MONTH</c>; an above-cap action other than <c>FORFEIT</c> or <c>PAY_1_1</c> (so <c>PAYOUT</c>,
     /// which is not in the vocabulary, is refused); a leaving action other than <c>FORFEIT_POSITIVE_RECORD_NEGATIVE</c>.
-    /// The sentences are the spec's fixed texts as TASK-15031 declared them. Red conditions: a core without the check
+    /// The sentences are the spec's fixed texts as TASK-15031 declared them. Red conditions: 15031-T/L-13 (the check removed from the cap test): a core without the check
     /// runs and answers.
     /// </summary>
     [Theory]

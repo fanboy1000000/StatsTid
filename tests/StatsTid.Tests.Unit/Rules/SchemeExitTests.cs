@@ -116,7 +116,7 @@ public sealed class SchemeExitTests
     /// By hand: opening +12.00 gives one exit, <c>LEAVER</c> dated 17 June, forfeited 12.00, closing 0; opening -6.00 gives
     /// a deficit of 6.00 and closing 0; the exit's signed balance is +12.00 and -6.00. With the day after the cutoff also
     /// off the scheme the kind is still <c>LEAVER</c>. Identities: 12 + 0 - 0 - 12 + 0 = 0; -6 + 0 - 0 - 0 + 6 = 0.
-    /// Red conditions: a core that ignores the cutoff for the exit gives no exit and closes +12.00 / -6.00 (the stretch
+    /// Red conditions: 15031-T/L-14 (a core that ignores the cutoff for the exit) gives no exit and closes +12.00 / -6.00 (the stretch
     /// ends on the 17th with no later day, and the day after is not off).
     /// </summary>
     [Theory]
