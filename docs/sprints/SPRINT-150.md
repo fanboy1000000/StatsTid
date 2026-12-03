@@ -5180,3 +5180,51 @@ An institution can store "pay 1:1 above the cap". Both export events carry the s
 - **The R-D53 window:** facts that export through the product stay red, listed and not re-pinned.
 
 **TASK-15040-T dispatched** (`test-qa`) on `s150-15040` at `bd8c4a0c`, in TASK-15040's worktree. It may prove its Docker CHECK facts against a throwaway local cluster.
+
+**TASK-15040-T returned:** `9a01175e` on `s150-15040`, tests only. The trailer is Sonnet 5.5. The report is saved verbatim as `.claude/plans/s150/reports/TASK-15040-T-report.md`.
+
+**In plain words:** every rule of the new record CHECK is pinned by a Docker fact derived from the spec, in `PayrollExportRecordCheckTests`:
+- every valid shape is accepted;
+- each inconsistent shape is refused by its constraint name;
+- the month's last day is pinned on 30 June, 29 February 2028 and 31 December;
+- `EXCEPTION` is refused, in a fact named for TASK-15061-T to reverse.
+
+**`PAY_1_1` is pinned** on the profile CHECK: accepted, with `PAYOUT` refused.
+
+**Proven locally:** every row of both CHECK classes was run by hand as SQL on a throwaway PostgreSQL 16 cluster (port 55433), and all 56 of 56 matched. The harness copy matches `init.sql` on columns, indexes and constraints.
+
+**The repairs:**
+- `FlexLedgerSeed` and `FlexLedgerFill` write `NO_CAP_CONFIGURED` and a default stretches text, formatted culture-independently; its 12 caller files inherit it unchanged;
+- `PayrollExportBalancesSchemaTests` is re-pinned;
+- the harness DDL is copied from `init.sql`;
+- **G1 is re-captured.** Only the two export events and their `#nulls` lines moved (4 lines). The renumbered values and `#nulls` flips come from the golden factory's name-ordered counter.
+
+**New local facts:**
+- the CHECK text is identical in the CREATE and the segment;
+- an old export or correction payload reads with all ten new members null;
+- the default stretches text, including the turn of the year and a Thai-culture row.
+
+**The mutations:**
+- **M-25:** the `LEAVER` clause removed, proven on the cluster (55 of 56, the one failure its fact). It runs for real at CI-M2.
+- **L-1 … L-4:** each red with its assertion quoted.
+
+**The gate:**
+- build: 0 / 145;
+- Unit: 2225;
+- DemoSeed: 202;
+- Regression `Category!=Docker`: 219;
+- GOLDEN-CHECK: G1 only;
+- the `src` diff prints nothing.
+
+**The R-D53 window is listed:**
+- WP4, WP11, `FlexCapCrossingTests`;
+- the R-D48 facts that export through the host;
+- candidate classes by grep.
+
+All are refused by the CHECK until TASK-15043 merges. None is re-pinned.
+
+**A declared deviation:** an empty stretches text is refused. TASK-15040 built `<> ''`, which REF:187's wording does not say. It is put to the reviewers.
+
+**Step 5a cycle 1 dispatched** on `9a01175e`:
+- **Codex** (schema category): `.claude/reviews/S150-TASK-15040-5a-codex-c1.raw.md`;
+- **Fable:** the `reviewer`.
