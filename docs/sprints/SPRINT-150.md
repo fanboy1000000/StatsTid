@@ -5506,3 +5506,33 @@ Since W2b nothing read them, so an admin could change them and nothing would hap
 - R-D59: the Danish text for `BELOW_FULL_DAY_NORM`.
 
 Its `node_modules` is a PowerShell junction to the main checkout's copy, unlinked at prune time.
+
+**TASK-15042 returned:** `57cb75d2` on the stack's branch, after the REGEN; 26 frontend files, +61 / −123. The trailer is Sonnet 5.5. The report is saved verbatim as `.claude/plans/s150/reports/TASK-15042-report.md`.
+
+**In plain words:** the retired cap is gone from every screen, test and fixture.
+- **The agreement editor loses its "Flex" group,** whose only field was the cap. The position-override screen and the configuration history lose their columns.
+- **The profile editor offers the 1:1 choice,** labelled "Udbetales 1:1 efter aftale". The history shows that label, never the raw value.
+- **A daily cap below a full day is refused** with "Må ikke være lavere end en fuld arbejdsdag (7,40 timer)." (R-D59).
+- **The note under the profile's flex settings** now reads "Bruges i månedens lønberegning fra den dato, indstillingen gælder fra." It used to say the settings were not yet used in any calculation (R-D52 Q9).
+
+**Its gate:**
+- `gen:api`, `tsc`, `lint`, `typecheck:e2e` and `build` all exit 0;
+- **mutation `15042/L-1`** (the `PAY_1_1` option removed) turns red both `PAY_1_1` facts.
+- **The agent's last full vitest run was killed for low memory.** The Orchestrator re-ran it with two workers: **1532 / 1532, 123 files.** That is the baseline 1530, minus one row of the labels table (the Flex field), plus three new facts.
+
+**Declared deviation:** one literal in `CustomaryDaysEditor.test.tsx:134`, which asserted the old note text.
+
+**The retirement stack is complete:**
+- TASK-15041 `7fe6e3cd`;
+- TASK-15041-T `2a7f19f9`, `b5cd3e18`;
+- TASK-15045 `049f7a9e`;
+- REGEN `d9ffc34e`;
+- TASK-15042 `57cb75d2`.
+
+That is 144 files from `b6cfd675`.
+
+**Step 5a cycle 1 dispatched** on `57cb75d2`, the whole stack as one merge:
+- **Codex:** `.claude/reviews/S150-TASK-15041-5a-codex-c1.raw.md`;
+- **Fable:** the `reviewer`.
+
+The R-D53 window is named to both lenses as known (condition 4). The migrator's assertion-4 defect is put to them.
