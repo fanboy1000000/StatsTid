@@ -53,7 +53,7 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// </list>
 ///
 /// <para>
-/// The agreement configuration's central flex cap is not read (ADR-043 D6, RQ-j), and a
+/// There is no central flex cap: it was retired in S150 (ADR-043 D6, RQ-j; TASK-15041), and a
 /// <c>FLEX_PAYOUT</c> line exists only as the configured 1:1 cash action. Pure (ADR-002): no I/O, no
 /// clock, no ambient state.
 /// </para>
@@ -318,7 +318,7 @@ public sealed class FlexBalanceResult
     /// <summary>
     /// The hours paid 1:1 by the configured cash action (<c>PAY_1_1</c>), summed over the period's paying
     /// cap tests: the hours of the <c>FLEX_PAYOUT</c> lines. 0 when none. Never a payout of hours above a
-    /// central cap, which is not read.
+    /// central cap, which no longer exists (retired in S150, TASK-15041).
     /// </summary>
     public required decimal ExcessForPayout { get; init; }
 

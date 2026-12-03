@@ -113,6 +113,10 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15031-T | DONE | `5796fb1b` | W2b paired pass (`e3af85f7`, `2ae38201`; c2 `58368568`; c3 `20753f07`): the identity over 24 hand-worked fixtures; `SchemeExitTests` and `FlexCapTests` from the spec; the 22 compile errors and 9 failures re-pinned or retired; the cutoff-helper audit; 7 Docker facts re-pinned (CI-pending, for CI-W2) incl. AC-C1k on its own 35 h override (A 168.80, B 160.00); M-23, M-24, L-1..L-16 red. Step 5a: c1 both APPROVED-WITH-WARNINGS (R-5a-130), c2 both BLOCKED on AC-C1k's Friday create (R-5a-131), c3 both APPROVED; 5α PASS. Merge GATE: build 0 / 145, Unit 2223, DemoSeed 202, Regression non-Docker 213, the four docs gates, GOLDEN-CHECK |
 | TASK-15040 | DONE | `9179a48c` | W2c, the flex record (`bd8c4a0c`; c2 `71aa7244`): `payroll_export_records` gains nine nullable flex columns (cap state, removed hours, exit kind/date/forfeited/deficit, minus-cap breach, daily-cap excess, membership stretches); the paired CHECK refuses every shape the engine cannot produce (REF:187 tightened by R-5a-132: both hours required, the exit date in the month, `OFF_SCHEME` zeros, no breach on a `LEAVER` or last-day exit, the stretches text's format by regex); five `>= 0` column CHECKs; `flex_above_cap_action IN ('FORFEIT', 'PAY_1_1')`; the export and correction events and `PeriodCalculationResult` gain ten optional members (after-values only on the correction, R-D53); opens the R-D53 window |
 | TASK-15040-T | DONE | `9179a48c` | W2c paired pass (`9a01175e`; c2 `8c2bb4cd`): `PayrollExportRecordCheckTests` and `ProfileFlexAboveCapActionCheckTests` from the spec (Docker, CI-pending; 92 SQL rows proven on a throwaway cluster); the harness copy, `FlexLedgerSeed`/`FlexLedgerFill` and the balances schema facts repaired; G1 re-captured (the two export events only); old payloads read; M-25 and the c2 clause mutations red. Step 5a: c1 both APPROVED-WITH-WARNINGS (R-5a-132), c2 Fable APPROVED, Codex APPROVED-WITH-WARNINGS (R-5a-133); 5α PASS by R-5a-134. Merge GATE: build 0 / 145, Unit 2225, DemoSeed 202, Regression non-Docker 219, `init.sql` twice and the demo seed on local PostgreSQL, the four docs gates, GOLDEN-CHECK (G1 only) |
+| TASK-15041 | DONE | `a396391d` | W2c retirement stack (`7fe6e3cd`; c2 `d57338fd`): the three flex caps nobody agreed (central, position-override, legacy profile) leave the model, compiled configs, `init.sql` and seeds, repositories, API and validators; the role override loses its two retired members; the legacy migrator drops `MaxFlexBalance` by its own constant as `DROPPED_INFORMATIONAL` (R-D53 Ruling 4) and its assertion 4 now checks only its own rows (R-5a-135); the writer and validator accept `PAY_1_1`; a daily credit cap below 7.40 h is refused (`BELOW_FULL_DAY_NORM`, R-D54/R-D59) |
+| TASK-15041-T | DONE | `a396391d` | W2c paired pass (`2a7f19f9`, `b5cd3e18`; c2 `70df8d1e`): the migrator, `PAY_1_1` and the floor pinned; old payloads read and are never re-written; G1 and G4 re-captured; the hollow tests TASK-15041's deletions left repaired (incl. five position-override facts re-pinned on `WeeklyNormHours`, each proven red; R-5a-135); a red-first migrator fact; M-30 and L/T mutations red, the Docker ones on a local PostgreSQL 16 |
+| TASK-15045 | DONE | `a396391d` | W2c, the DemoSeed task (`049f7a9e`): the demo seed stops writing the retired column and is regenerated (loads again); the legacy golden re-captured; the draw fingerprint unchanged; generator dates culture-invariant (`GeneratorCultureTests`, red on the base under th-TH); the move-pass label; `Fill`'s rule required |
+| TASK-15042 | DONE | `a396391d` | W2c, the editors (`57cb75d2`; c2 `edf06d24`; on REGEN `d9ffc34e`): the cap fields leave the three editors and the history; the profile editor's `PAY_1_1` option ("Udbetales 1:1 efter aftale"); the `BELOW_FULL_DAY_NORM` sentence; the profile-settings note now says pay reads them; vitest 1532. Stack: Step 5a c1 both APPROVED-WITH-WARNINGS (R-5a-135), c2 Fable APPROVED, Codex APPROVED-WITH-WARNINGS (R-5a-136); 5α PASS by R-5a-137. Merge GATE: build 0 / 145, Unit 2226, DemoSeed 203, Regression non-Docker 219, vitest 1532, `init.sql` twice and the demo seed on local PostgreSQL, the four docs gates, GOLDEN-CHECK (G1, G4, the legacy golden, the seed) |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -122,11 +126,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-03, after the forced restart |
-| **Phase** | **Waves 2a and 2b merged.** **Wave 2c:** the TASK-15040 stack MERGED (`9179a48c`, the flex record's columns and CHECK). **The R-D53 window is OPEN:** tracked Docker exports are refused until TASK-15043 merges. Next: the retirement stack (15041, 15041-T, 15045, REGEN, 15042; one merge). |
-| **Pending gates** | **W2c:** the retirement stack, then 15043 + -T (which closes the window), then 15044 + -T, with a GATE after each. **No CI run is based inside the window** (R-D53 condition 2). **CI-W2** after W2c-W2d: read against CI-W2a's saved text, TASK-15080's figures, and every re-pinned or added Docker fact by name. |
+| **Phase** | **Waves 2a and 2b merged.** **Wave 2c:** the TASK-15040 stack (`9179a48c`) and the retirement stack (`a396391d`: TASK-15041, -T, 15045, REGEN, 15042) MERGED. **The R-D53 window is OPEN** (tracked Docker exports refused until TASK-15043 merges), and the customs card's sentence runs one merge ahead until then. Next: TASK-15043 + -T, which close both. |
+| **Pending gates** | **W2c:** 15043 + -T (closes the window), then 15044 + -T, with a GATE after each. **No CI run is based inside the window** (R-D53 condition 2). **CI-W2** after W2c-W2d: read against CI-W2a's saved text, TASK-15080's figures, and every re-pinned or added Docker fact by name. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout only; TASK-15040's is pruned after its merge. |
-| **Next action** | Dispatch TASK-15041 (`backend-infrastructure`) from master with `dispatch/TASK-15041.md` (R-D52, R-D53, R-D54). Tell its reviewers about the window. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
+| **Worktrees** | The main checkout only; the retirement stack's is pruned after its merge (its `node_modules` junction unlinked first). |
+| **Next action** | Dispatch TASK-15043 (`payroll-integration`) from master with `dispatch/TASK-15043.md` (R-D43, R-D52, R-D53, R-D55, R-D57 and the TASK-15031 carries). Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -5652,3 +5656,64 @@ The cap's assertions were deleted and nothing replaced them. A retroactive recal
 **The stack's final verdicts:** Fable APPROVED; Codex APPROVED-WITH-WARNINGS, the warning ruled. Two cycles in all.
 
 **Step 5α dispatched** (`constraint-validator`) on `edf06d24`.
+
+**The retirement stack, Step 5α: FAIL on item 6, ruled PASS** (`.claude/reviews/S150-TASK-15041-5alpha-c1.md`).
+- **Nine items pass:**
+  - every commit within authorization, including each `init.sql` and seed hunk;
+  - all nine trailers match their roles' models;
+  - the retirement census prints only the migrator's constant in `src`, `docker`, `tools` and `frontend/src`, and only allow-listed files in `tests`;
+  - the events stay backward compatible;
+  - no dependency change;
+  - no shortcut;
+  - the labels;
+  - no secrets;
+  - `api-types.ts` is exactly `gen:api`'s.
+- **Item 6 failed on its letter:** `DrawFingerprintTests.cs` changed.
+
+**R-5a-137, the Orchestrator's ruling: item 6 passes on its intent.**
+- **The change is one comment** at `:54`, which the Orchestrator's own R-5a-135 ordered: "the generator formats dates with the current culture" became true after TASK-15045.
+- **The check exists to protect the fingerprint SHAs and assertions.** Neither moved, and no `_rng` line changed.
+- **The brief said "unchanged" where it meant "SHA literals and assertions unchanged";** the error was the Orchestrator's.
+- **Also accepted:**
+  - the `TASK-15041 (RQ-j)` labels on re-pinned facts;
+  - TASK-15041's fixture signature edits, beyond pure deletions, on the S148 precedent;
+  - `role_config_overrides` losing `norm_period_weeks` with the cap (the brief's "two retired members").
+
+**MERGED: the retirement stack** as `a396391d` (`--no-ff`, from `edf06d24`), on master `9ae0503c`.
+
+**In plain words:** StatsTid no longer carries flex caps that no agreement sets. An admin could change them before and nothing happened. They are gone from the code, the database, the API, the validators, the editors and the demo world.
+- An institution can now choose "pay 1:1 above the cap" from the database to the screen.
+- A daily credit cap below a full working day is refused, with a Danish message.
+- The old one-time migrator drops the retired key by name, and no longer refuses a database holding today's profiles.
+
+**The Orchestrator's merge items:**
+- **`danish-agreements.md`:** an S150 note. The central and position-override cap rows and columns are history, and the S148 note's "keeps its central values" no longer holds.
+- **`ADR-017:91`:** three overrides, not four.
+- **`ADR-010:30`:** the "local ≤ central `MaxFlexBalance`" validation example is marked superseded.
+- **`ADR-043`:** a note under the provisional items on the 7.40 h floor and a locally raised weekly norm (Fable c1 NOTE, unproven).
+- **The plan's W3 allow-list:** entries 6 (the two frozen PreWaveOne fixtures, R-D52 Q7) and 7 (`Sprint6SecurityTests` and `Sprint7ApprovalTests`, a free-text key).
+- **QUAL-290 registered (Low):** the legacy migrator is single-run.
+- **`FlexBalanceRule.cs:56`, `:321`:** comment only; "the central cap is not read" now says it no longer exists.
+- **`docs/generated/db-schema.md`:** regenerated (73 tables).
+
+**The merge GATE,** on the merged tree with the merge items:
+- build: 0 / 145;
+- Unit 2226, DemoSeed 203, Regression `Category!=Docker` 219;
+- **vitest 1532 / 1532** (123 files, two workers); `tsc` exits 0;
+- **local PostgreSQL 16:** `init.sql`, `init.sql` again, then the demo seed, each exit 0;
+- the four docs gates pass;
+- **GOLDEN-CHECK** against `b6cfd675`: `G1-events.golden`, `G4-planinputs.golden`, `golden-legacy-smoke.sql`, `99-demo-seed.sql` (P-5's W2c cells) and the one comment in `DrawFingerprintTests.cs` (R-5a-137);
+- **the retirement census:** only the migrator's constant.
+
+**The customs card's sentence runs one merge ahead** (Fable c1 NOTE; R-5a-135). From this merge until TASK-15043's, `CustomaryDaysEditor.tsx:490` says customs are used in pay. It is recorded beside the R-D53 window and closes with it.
+
+**The R-D53 window is still open:** a tracked Docker export is refused until TASK-15043 merges.
+
+**Read at CI-W2 by name:**
+- the migrator facts (two new, one red-first);
+- the `PAY_1_1` and floor facts;
+- the five re-pinned position-override facts;
+- the re-pinned spec-runtime facts. These are red only until the REGEN, which is in this merge.
+- M-30 runs at CI-M2.
+
+**Carried to W3:** `.claude/plans/s150/rulings/w3-carry.md`, including the facts that vary `normPeriodWeeks`, which TASK-15072-T must re-pin.

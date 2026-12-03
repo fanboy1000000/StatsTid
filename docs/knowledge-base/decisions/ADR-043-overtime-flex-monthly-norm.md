@@ -741,6 +741,8 @@ ADR's one list of such items.
 19. *Expert question.* Settlement-period values other than `month`, and the mechanics of suspending flex in peak periods. — D6; R-2.
 20. *Expert question.* Fixed days off for part-timers (V1's exception) while the fraction is spread over five weekdays. — "What this ADR does not decide".
 
+*S150 note on the daily credit cap (R-D54, TASK-15041):* the profile validator refuses a daily credit cap below 7.40 h, the full-time day norm, so the cap never undercuts a standard day. A profile that raises the weekly norm above 37 h could still meet a cap below its own day norm (a 40 h norm with a 7.40 h cap counts 7.40 of an 8 h day). That case is unproven and left as a known limit, to revisit if a local norm above 37 h is configured.
+
 ## Owed research
 
 *None blocks this ADR's acceptance.* Each names what it blocks.

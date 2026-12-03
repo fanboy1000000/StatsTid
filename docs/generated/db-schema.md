@@ -492,7 +492,6 @@
 | effective_from | DATE | No |  |  |
 | effective_to | DATE | Yes |  |  |
 | weekly_norm_hours | NUMERIC(5,2) | Yes |  |  |
-| max_flex_balance | NUMERIC(6,2) | Yes |  |  |
 | max_overtime_hours_per_period | NUMERIC(6,2) | Yes |  |  |
 | overtime_requires_pre_approval | BOOLEAN | Yes |  |  |
 | flex_settlement_period | TEXT | Yes |  |  |
@@ -759,7 +758,6 @@
 | norm_period_weeks | INT | No |  | 1 |
 | norm_model | TEXT | No |  | 'WEEKLY_HOURS' |
 | annual_norm_hours | DECIMAL | No |  | 1924 |
-| max_flex_balance | DECIMAL | No |  |  |
 | has_overtime | BOOLEAN | No |  |  |
 | has_merarbejde | BOOLEAN | No |  |  |
 | overtime_threshold_50 | DECIMAL | No |  | 37.0 |
@@ -855,7 +853,6 @@
 | ok_version | TEXT | No |  |  |
 | position_code | TEXT | No | FK→positions |  |
 | status | TEXT | No |  | 'ACTIVE' |
-| max_flex_balance | DECIMAL | Yes |  |  |
 | norm_period_weeks | INT | Yes |  |  |
 | weekly_norm_hours | DECIMAL | Yes |  |  |
 | applies_from | DATE | No |  |  |
@@ -891,7 +888,6 @@
 | override_id | UUID | No | FK→position_override_configs |  |
 | applies_from | DATE | No |  |  |
 | state | TEXT | No |  |  |
-| max_flex_balance | DECIMAL | Yes |  |  |
 | norm_period_weeks | INT | Yes |  |  |
 | weekly_norm_hours | DECIMAL | Yes |  |  |
 | recorded_at | TIMESTAMPTZ | No |  | clock_timestamp() |
@@ -1142,8 +1138,6 @@
 | has_night_supplement | BOOLEAN | Yes |  |  |
 | has_weekend_supplement | BOOLEAN | Yes |  |  |
 | has_holiday_supplement | BOOLEAN | Yes |  |  |
-| max_flex_balance | NUMERIC(7,2) | Yes |  |  |
-| norm_period_weeks | INT | Yes |  |  |
 | weekly_norm_hours | NUMERIC(5,2) | Yes |  |  |
 | created_at | TIMESTAMPTZ | No |  | NOW() |
 | created_by | TEXT | No |  |  |

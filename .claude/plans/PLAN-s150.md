@@ -928,6 +928,12 @@ DemoSeed files → 15045.
    to drop it (the Orchestrator's ruling of 2026-12-01; no QUAL row).
 5. `docker/postgres/init.sql` — only a remark recording a retirement; reseed needs no drop statement (TASK-14816 left
    none), so any other hit is a STOP.
+6. *(Added at the retirement stack's merge, S150 R-D52 Q7.)* The two frozen W0 fixtures
+   `PreWaveOne-PlanInputs-payroll.json` and `PreWaveOne-SegmentManifestCreated-event.json`: stored payloads from
+   before wave 1, which must still deserialise as written; they are never edited (R-5a-63).
+7. *(Added at the retirement stack's merge, from TASK-15041-T's census.)* `Sprint6SecurityTests` and
+   `Sprint7ApprovalTests`: they use the string as an arbitrary free-text configuration key in event round trips, not
+   the retired member. Re-check at W3 whether renaming the key there is cleaner than allow-listing it.
 *(Draft 1's sixth entry, cut 5's names, is gone: cut 5 is struck, NR-2 ruled as its lean by R12.)*
 
 ---
