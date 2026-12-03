@@ -5384,3 +5384,14 @@ All are refused by the CHECK until TASK-15043 merges. None is re-pinned.
 - GOLDEN-CHECK against `d2f86b1f`: `G1-events.golden` only, 4 lines (P-5's W2c cell).
 
 **Read at CI-W2 by name:** `PayrollExportRecordCheckTests`, `ProfileFlexAboveCapActionCheckTests`, the re-pinned `PayrollExportBalancesSchemaTests`, and the harness drift guard. M-25 and the cycle-2 clause mutations run at CI-M2.
+
+### Wave 2c — the retirement stack (TASK-15041 → 15041-T → 15045 → REGEN → 15042; one merge)
+
+**TASK-15041 dispatched** (`backend-infrastructure`, worktree) from master `42b88626`.
+- **The brief:** `dispatch/TASK-15041.md`, under:
+  - R-D46: `PAY_1_1`;
+  - R-D52: scope, and `init.sql:1275`'s legacy row deleted;
+  - R-D53: Ruling 4, the migrator's `DROPPED_INFORMATIONAL`; Ruling 5, R-5a-69's pin is no longer this task's; and the window;
+  - R-D54: the 7.40 h daily-cap floor.
+- **Baselines** (the TASK-15040 merge GATE): 0 / 145, Unit 2225, DemoSeed 202, Regression 219, lock census 21 / 3.
+- **The agent is told the R-D53 window is open.** A Docker export refused by the new CHECK is not a finding (condition 4).
