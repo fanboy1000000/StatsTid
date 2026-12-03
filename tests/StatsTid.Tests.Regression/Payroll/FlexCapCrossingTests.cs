@@ -51,6 +51,7 @@ public sealed class FlexCapCrossingTests : IClassFixture<FlexLedgerHostFixture>,
     public async Task DisposeAsync() => await _s.DisposeAsync();
 
     /// <summary>
+    /// [Retired by S150 TASK-15031-T: the cap and the 3.00 h payout below are gone; the re-pinned value is in the S150 paragraph.]
     /// AC-231-7, on EXPORT (kind F, Docker). May closed at 98.00 (a recorded ledger month), so June opens at 98.00
     /// (<c>CHAINED</c>). The plan above, with <c>SICK_DAY</c> stored through Skema: the export answers 200 and the month
     /// closes at exactly <b>100.00</b> (the cap) with exactly one <c>FLEX_PAYOUT</c> line of exactly <b>3.00</b> h, the

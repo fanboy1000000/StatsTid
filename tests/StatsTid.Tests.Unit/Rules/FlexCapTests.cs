@@ -249,6 +249,28 @@ public sealed class FlexCapTests
             () => Assert.Equal(-15.00m, flex.NewBalance));
     }
 
+    /// <summary>
+    /// <b>Kind N</b> (R-5a-130 item 2; ADR-043 D12: the minus cap of the month-end test is the one in force that day, the last
+    /// stretch's last day). The minus-cap fixture (opening -5.00; 5.40 h on 1-5 June; closing -15.00) with two pieces on the
+    /// scheme. By hand: minus cap 20 on 1-14 and 10 on 15-30: the test at 30 June reads 10, breach 15 - 10 = <b>5.00</b>;
+    /// reversed (10 on 1-14, 20 on 15-30): reads 20, breach max(0, 15 - 20) = <b>0</b>. Closing -15.00 in both. Identity: -5 -
+    /// 10 - 0 - 0 + 0 = -15. Red conditions: 15031-T/L-15 (the breach reads the first day's <c>FlexMinusCapHours</c>) gives
+    /// 0 and 5.00, the legs inverted.
+    /// </summary>
+    [Fact]
+    public void TheMinusCapReadsItsOwnDaysConfiguration()
+    {
+        var hours = Hours((5.40m, Jun1To5));
+        var later10 = Evaluate(-5m, [new P(1, 14, Config: Cfg(minus: 20m)), new P(15, 30, Config: Cfg(minus: 10m))], true, null, hours).Flex;
+        var later20 = Evaluate(-5m, [new P(1, 14, Config: Cfg(minus: 10m)), new P(15, 30, Config: Cfg(minus: 20m))], true, null, hours).Flex;
+
+        Assert.Multiple(
+            () => Assert.Equal(5.00m, later10.MinusCapBreachHours),
+            () => Assert.Equal(-15.00m, later10.NewBalance),
+            () => Assert.Equal(0m, later20.MinusCapBreachHours),
+            () => Assert.Equal(-15.00m, later20.NewBalance));
+    }
+
     // ===========================================================================================
     // The daily credit cap (fact 10)
     // ===========================================================================================
@@ -276,6 +298,29 @@ public sealed class FlexCapTests
             () => Assert.Equal(111.00m, off.WorkedHours),
             () => Assert.Equal(0m, off.Delta),
             () => Assert.Equal(0m, off.NewBalance));
+    }
+
+    /// <summary>
+    /// <b>Kind N</b> (R-5a-130 item 2; each day reads its own configuration's daily cap). Daily cap 10.00 on 1-14 June and none
+    /// on 15-30 June, on the scheme all month. 12.40 h on Monday 8 June (first piece): counts 10.00, excess <b>2.40</b>, delta
+    /// +2.60. The same 12.40 h on Monday 22 June (second piece, no cap): counts in full, excess <b>0</b> (not null), delta
+    /// +5.00, worked 22 x 7.40 + 5.00 = 167.80. Closing equals delta (opening 0). Red conditions: 15031-T/L-16 (the daily cap
+    /// read from the first day's configuration) gives 2.40 on 22 June.
+    /// </summary>
+    [Fact]
+    public void TheDailyCapReadsItsOwnDaysConfiguration()
+    {
+        var pieces = new[] { new P(1, 14, Config: Cfg(daily: 10m)), new P(15, 30) };
+        var early = Evaluate(0m, pieces, true, null, Hours((12.40m, [8]))).Flex;
+        var late = Evaluate(0m, pieces, true, null, Hours((12.40m, [22]))).Flex;
+
+        Assert.Multiple(
+            () => Assert.Equal(2.40m, early.DailyCapExcessHours),
+            () => Assert.Equal(2.60m, early.Delta),
+            () => Assert.Equal(0m, late.DailyCapExcessHours),
+            () => Assert.Equal(167.80m, late.WorkedHours),
+            () => Assert.Equal(5.00m, late.Delta),
+            () => Assert.Equal(5.00m, late.NewBalance));
     }
 
     // ===========================================================================================

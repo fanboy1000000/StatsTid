@@ -65,7 +65,7 @@ public sealed class FlexStretchIdentityTests
     }
 
     /// <summary>
-    /// <b>Kind N, premise check.</b> Every fixture's hand-worked figures satisfy the identity themselves, so a failure
+    /// <b>Fixture self-check, not kind N</b> (no product mutation can turn it red; R-5a-130 item 3). Every fixture's hand-worked figures satisfy the identity themselves, so a failure
     /// of the theory above is the product's, never a slip in a fixture. The arithmetic of the spec's sum on the
     /// fixture table, with no engine call.
     /// </summary>

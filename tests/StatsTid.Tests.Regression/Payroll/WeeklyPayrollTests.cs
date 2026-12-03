@@ -356,7 +356,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: no weekly settlement, so no leaver's-week line). Docker-gated,
     /// CI-pending. By hand: no overtime line in either month. September's flex is 3 x (9.00 - 7.40) = <b>+4.80</b>
     /// (norm 22 x 7.40, every day through 30 September is employed); October evaluates nothing for an employee whose
-    /// window ended on 30 September. The frozen cutoff still tells a leaver from a stayer, but no longer through a
+    /// window ended on 30 September. [Retired by S150 TASK-15031-T, see the paragraph below: the cutoff now changes the
+    /// closing, a stayer +4.80 and a leaver 0.] The frozen cutoff still tells a leaver from a stayer, but no longer through a
     /// line: both give +4.80 here. Renamed from Leaver_LastDayWed30Sep_SeptemberPaysClosingWeek_Dated30Sep.
     /// </para>
     ///

@@ -327,7 +327,7 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     /// <b>190.00</b> and no <c>FLEX_PAYOUT</c> line, now because no cap exists, not because 200 applied. The cap sentences
     /// in this paragraph describe the retired mechanism. Opening balance 170; 21-25 Sep worked 11.40 h (+4.00 a day = +20.00), every
     /// other weekday at the norm. The month's flex 170 + 20 = 190 is settled on the LAST day at the cap in
-    /// force that day, 200: NewBalance <b>190.00</b>, no FLEX_PAYOUT. (A cap taken from the first part, AC's
+    /// force that day, 200 [retired by S150 TASK-15031-T: no cap is read]: NewBalance <b>190.00</b>, no FLEX_PAYOUT. (A cap taken from the first part, AC's
     /// 150, would close at 150 and pay 40.) <b>C-B5: flex figures only, never a wage type.</b>
     ///
     /// Red conditions (Docker-gated, CI-verified): MB-7 (the filter disabled) makes the shim throw. MB-3 (Unit;

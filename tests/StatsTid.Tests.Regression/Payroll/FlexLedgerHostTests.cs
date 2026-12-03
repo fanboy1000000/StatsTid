@@ -144,8 +144,8 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// AC-C1, month WITH a payout (kind F, Docker). June opens at the ledger start (0) and the stub engine closes it at the
-    /// cap, 100 h, paying 6.5 h out as <c>FLEX_PAYOUT</c>: the record, the response, the <c>PayrollExportGenerated</c> event and
+    /// AC-C1, month WITH a payout (kind F, Docker). June opens at the ledger start (0) and the stub engine closes it at a
+    /// configured 100 h (a stub figure, not the engine's retired central cap), paying 6.5 h out as <c>FLEX_PAYOUT</c>: the record, the response, the <c>PayrollExportGenerated</c> event and
     /// its audit row all say opening 0, closing 100, <c>LEDGER_START</c>; the record's lines hold the FLEX_PAYOUT line; the
     /// calculation ran on opening 0 (the stub saw <c>previousFlexBalance 0</c>).
     ///
@@ -765,7 +765,7 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
 
     /// <summary>
     /// AC-C3 (f), a raw month BEFORE the ledger start runs UNTRACKED (kind F, Docker; R-14 case 3b, reviewer c3 W4). The ledger
-    /// starts in June. May holds a RAW record whose baseline carries a 4 h <c>FLEX_PAYOUT</c> line, and the engine now closes
+    /// starts in June. May holds a RAW record whose baseline carries a 4 h <c>FLEX_PAYOUT</c> line, and the stub engine now closes
     /// May at 50 with a 6 h payout. Under UNTRACKED the payout is excluded from BOTH sides of the correction diff: no
     /// correction line is emitted (the baseline payout is not clawed back, the new one is not paid), the balances stay null,
     /// the baseline payout line stays in the record, the response and the event say UNTRACKED (the response also carries the
