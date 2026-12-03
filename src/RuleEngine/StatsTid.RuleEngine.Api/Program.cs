@@ -79,14 +79,14 @@ app.MapPost("/api/rules/evaluate-absence", (EvaluateAbsenceRequest request, Rule
 
 app.MapPost("/api/rules/evaluate-flex", (EvaluateFlexRequest request, RuleRegistry registry) =>
 {
-    // S145 R8: a one-piece timeline on the core; the payout line is the core's, dated on the
-    // settlement day (for a legacy call, the period's last day).
+    // S145 R8: a one-piece timeline on the core, cap-tested on the period's last day; a FLEX_PAYOUT
+    // line comes only from the configured 1:1 cash action, dated on that day (ADR-043 D6).
     FlexBalanceResult result;
-    CalculationLineItem? payoutItem;
+    IReadOnlyList<CalculationLineItem> payouts;
     IReadOnlyList<ClippedAbsence> clipped;
     try
     {
-        (result, payoutItem, clipped) = registry.EvaluateFlexBalanceWithPayout(
+        (result, payouts, clipped) = registry.EvaluateFlexBalanceWithPayout(
             request.Profile,
             request.Entries,
             request.Absences,
@@ -102,17 +102,19 @@ app.MapPost("/api/rules/evaluate-flex", (EvaluateFlexRequest request, RuleRegist
 
     if (!result.Success)
     {
-        return Results.BadRequest(ToFlexResponse(result, null, [], "Flex balance evaluation failed"));
+        return Results.BadRequest(ToFlexResponse(result, [], [], "Flex balance evaluation failed"));
     }
 
-    return Results.Ok(ToFlexResponse(result, payoutItem, clipped, null));
+    return Results.Ok(ToFlexResponse(result, payouts, clipped, null));
 }).RequireAuthorization("Authenticated");
 
 // The evaluation payroll calls once per plan, on the monthly core (ADR-043 stage 1): the overtime row
 // with no lines, the norm check over the period's own covered days, and flex over the calendar month's
-// norm for the days on the flex scheme, settled once on the period's last covered day. Each piece
-// carries its own config, which must name the piece's agreement code and the OK version of its days
-// (ADR-043 D12, A-10), and its flex membership; the request carries the period's customary days.
+// norm for the days on the flex scheme, settled one stretch on the scheme at a time at the
+// institution's own caps, with an exit closing a leaver's or scheme-leaver's balance to 0 (ADR-043 D6).
+// Each piece carries its own config, which must name the piece's agreement code and the OK version of
+// its days (ADR-043 D12, A-10), and its flex membership; the request carries the period's customary
+// days, the leaver's settlement cutoff and the membership on the day after the period.
 // Payroll freezes what it sent, and the response carries the evaluation-model marker, which payroll
 // records for replay (ADR-016 D10). Pure apart from HTTP: the registry and the core do no I/O (ADR-002).
 app.MapPost("/api/rules/evaluate-timeline", (EvaluateTimelineRequest request, RuleRegistry registry) =>
@@ -129,15 +131,13 @@ app.MapPost("/api/rules/evaluate-timeline", (EvaluateTimelineRequest request, Ru
     }
     catch (AgreementConfigRefusedException ex)
     {
-        // A day's credit basis, office-hours window or customary day the core cannot read; also fixed
-        // and value-free (AbsenceRule.DayInputsFor, AbsenceRule.CustomsByDate).
+        // A day's credit basis, office-hours window or customary day, or a cap test's flex setting, the
+        // core cannot read; also fixed and value-free (AbsenceRule.DayInputsFor, AbsenceRule.CustomsByDate,
+        // FlexBalanceRule.Settle).
         return Results.BadRequest(new { success = false, error = ex.Message });
     }
 
     var core = evaluation.Core;
-    var flexLineItems = core.FlexPayout is not null
-        ? new List<CalculationLineItem> { core.FlexPayout }
-        : new List<CalculationLineItem>();
 
     return Results.Ok(new TimelineEvaluationResponse
     {
@@ -150,10 +150,10 @@ app.MapPost("/api/rules/evaluate-timeline", (EvaluateTimelineRequest request, Ru
                 RuleId = FlexBalanceRule.RuleId,
                 EmployeeId = core.Flex.EmployeeId,
                 Success = core.Flex.Success,
-                LineItems = flexLineItems
+                LineItems = core.FlexPayouts.ToList()
             },
         ],
-        Flex = ToFlexResponse(core.Flex, core.FlexPayout, core.ClippedAbsences, null),
+        Flex = ToFlexResponse(core.Flex, core.FlexPayouts, core.ClippedAbsences, null),
         EvaluationModel = evaluation.EvaluationModel
     });
 }).RequireAuthorization("Authenticated");
@@ -221,7 +221,7 @@ app.Run();
 
 static FlexEvaluationResponse ToFlexResponse(
     FlexBalanceResult result,
-    CalculationLineItem? payoutItem,
+    IReadOnlyList<CalculationLineItem> payouts,
     IReadOnlyList<ClippedAbsence> clipped,
     string? errorMessage) =>
     new()
@@ -229,9 +229,7 @@ static FlexEvaluationResponse ToFlexResponse(
         RuleId = FlexBalanceRule.RuleId,
         EmployeeId = result.EmployeeId,
         Success = result.Success,
-        LineItems = payoutItem is not null
-            ? new List<CalculationLineItem> { payoutItem }
-            : new List<CalculationLineItem>(),
+        LineItems = payouts.ToList(),
         ErrorMessage = errorMessage,
         PreviousBalance = result.PreviousBalance,
         NewBalance = result.NewBalance,
@@ -241,7 +239,18 @@ static FlexEvaluationResponse ToFlexResponse(
         EffectiveNorm = result.NormHours,
         ExcessForPayout = result.ExcessForPayout,
         // Null when nothing was clipped, so the member is left out of the JSON (QUAL-284).
-        ClippedAbsences = clipped.Count > 0 ? clipped.ToList() : null
+        ClippedAbsences = clipped.Count > 0 ? clipped.ToList() : null,
+        // The stretch settlement (ADR-043 D6), each member null, and so left out of the JSON, when it
+        // does not apply (FlexEvaluationResponse says when).
+        CapState = result.CapState,
+        CapRemovedHours = result.CapRemovedHours,
+        Exits = result.Exits.Count > 0 ? result.Exits.ToList() : null,
+        ExitForfeitedHours = result.ExitForfeitedHours,
+        ExitDeficitHours = result.ExitDeficitHours,
+        LastExitKind = result.LastExitKind,
+        LastExitDate = result.LastExitDate,
+        MinusCapBreachHours = result.MinusCapBreachHours,
+        DailyCapExcessHours = result.DailyCapExcessHours,
     };
 
 // Program is internal by design: in the test projects, `Program` means Backend.Api's public Program
