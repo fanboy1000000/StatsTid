@@ -5011,3 +5011,30 @@ Each is re-pinned with its premise made explicit. The leaver fact now also asser
 **Step 5a cycle 1 dispatched** on `2ae38201`:
 - **Codex:** `.claude/reviews/S150-TASK-15031-5a-codex-c1.raw.md`;
 - **Fable:** the `reviewer`.
+
+**The TASK-15031 stack, Step 5a cycle 1** (`2ae38201`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15031-5a-codex-c1.raw.md`). Codex's first run stopped at its usage limit; it was rerun after the reset, and the stopped run's log is kept as `…-c1.limit1.log`.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15031-5a-reviewer-c1.md`).
+
+**In plain words:** both lenses re-derived the settlement by hand and found no wrong figure. The identity holds on every path; the order is settle → cap test → exit, with `LEAVER` first; and an absent day-after value closes nothing by accident. Under today's single-spell storage, no payroll request marks a stayer as a leaver. Their warnings are about tests that cannot fail.
+- **Both lenses: AC-C1k no longer discriminates.** The test that proves a deactivated position override stops applying now expects 160.00 for both employees, because the retired cap was the override's only pay-relevant member. Both lenses name the cure independently: `WeeklyNormHours`, the one override member the monthly core still reads. An override of 35 h gives 168.80 against 160.00.
+- **Fable: the minus cap and the daily cap** must each read the configuration in force on their own day. The code does, but no fact would fail if it read the month's first configuration (the plus cap is pinned by L-2).
+- **Fable's NOTEs:**
+  - **the multi-spell trap:** unreachable with single-spell storage; ROADMAP already notes per-spell cutoffs;
+  - **Deviation 8:** accepted;
+  - **a daily cap below the day norm** makes a full day negative;
+  - two payroll remarks about the cutoff's purpose;
+  - test docstrings keeping retired text, and a fixture self-check labelled kind N.
+
+**R-5a-130, the Orchestrator's ruling: cycle 2 to TASK-15031-T,** tests only (`rulings/r5a130.md`).
+1. **AC-C1k** is re-pinned on its own 35 h override: A 168.80, B 160.00, CI-pending.
+2. **Two own-day-configuration facts:** the minus-cap breach is 5.00, and 0 reversed; the daily-cap excess is 2.40 on 8 June and 0 on 22 June. Mutations L-15 and L-16.
+3. **Record hygiene.**
+4. **The gate again.**
+
+**Routed by the Orchestrator:**
+- **R-D54, to TASK-15041 and -T:** the profile validator refuses a daily credit cap below 7.40 h, the full-time day norm. The fixed sentence is pinned, and null stays allowed.
+- **R-D55, to TASK-15043:** the two cutoff remarks at `PeriodCalculationService.cs:1650-1655` and `:4698-4706`.
+- **At the merge:** the ROADMAP note on re-hire spells, and `danish-agreements.md:294`.
+
+**Cycle 2 dispatched:** TASK-15031-T resumed.
