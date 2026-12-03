@@ -106,6 +106,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15023-T | DONE | `b35232aa` | W2a paired pass (`d4fc78ca`; c2 `d772d977`): 24 Docker facts (AC-2.21, CI-pending), the eight helpers on the calendar, `CalendarAssert`, mutations L-1..L-8 for CI-M2; stack GATE: local PostgreSQL apply, build 0/146, Unit 2114, DemoSeed 182, Regression 186 |
 | TASK-15022 | DONE | `c7d64063` | W2a, the DemoSeed task: the demo list on `DanishCalendar`; no work on a whole paid given-to-all custom; a pure draw-free move pass (the six moves equal trace N-B, BC-1); the seed regenerated (three note blocks); R-D29/R-D32 remarks true (`3bf50b7d`) |
 | TASK-15022-T | DONE | `c7d64063` | W2a paired pass (`0c48eec1`): AC-2.19's move log and move-pass facts, the demo holiday tests re-pointed at the send check, the legacy golden re-captured (three note blocks); M-17, M-18, L-1..L-4; stack GATE: local PostgreSQL apply, build 0/146, Unit 2114, DemoSeed 202, Regression 186 |
+| TASK-15080 | DONE | — (report only) | P-4's independent oracle: the six APPROVED demo months' figures by hand, independent of any system output (`.claude/plans/s150/reports/TASK-15080-c2-report.md`); Step 5a c1 Fable BLOCKED (OK version of two June months), c2 Codex APPROVED, Fable APPROVED-WITH-WARNINGS (wording, corrected in the O-13 copy, R-5a-126) |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -4343,9 +4344,9 @@ No `ci/*` branch remains, locally or on the remote.
 | `0001` | Dec 2025, HK / OK24 | 155.40 | 140.00 (25) | CARE_DAY 29 Dec, 7.40 | 7.40 (24 Dec) | **−0.60** | `WITHIN_CAP`, 0.00 removed |
 | `0003` | Dec 2025, AC / OK24 | 155.40 | 137.60 (25) | VACATION 10 Dec, 7.40 | 7.40 | **−3.00** | `WITHIN_CAP` |
 | `0016` | Dec 2025, AC / OK24 | 155.40 | 124.00 (23) | VACATION 10, 22, 29 Dec, 22.20 | 7.40 | **−1.80** | `WITHIN_CAP` |
-| `0018` | Jun 2026, PROSA / OK24 | 162.80 | 146.50 (27) | CARE_DAY 18 Jun, 7.40 | 7.40 (5 Jun) | **−1.50** | `WITHIN_CAP` |
+| `0018` | Jun 2026, PROSA / **OK26** *(corrected at c2, R-5a-125)* | 162.80 | 146.50 (27) | CARE_DAY 18 Jun, 7.40 | 7.40 (5 Jun) | **−1.50** | `WITHIN_CAP` |
 | `0023` | Jun 2026, AC / OK26 | 162.80 | 147.10 (27) | VACATION 8 Jun, 7.40 | 7.40 | **−0.90** | `WITHIN_CAP` |
-| `0028` | Jun 2026, AC / OK24 | 162.80 | 146.50 (26) | CARE_DAY 2 Jun, 7.40 | 7.40 | **−1.50** | `WITHIN_CAP` |
+| `0028` | Jun 2026, AC / **OK26** *(corrected at c2, R-5a-125)* | 162.80 | 146.50 (26) | CARE_DAY 2 Jun, 7.40 | 7.40 | **−1.50** | `WITHIN_CAP` |
 
 - **The month norms:** December 2025 has 23 weekdays, less 25 and 26 December, so 21 × 7.40. June 2026 has 22 weekdays and no holiday.
 - **The stretches:** `2025-12-01..2026-01-01 ON` and `2026-06-01..2026-07-01 ON`.
@@ -4380,3 +4381,53 @@ No `ci/*` branch remains, locally or on the remote.
 - **The agent's worktree had been removed** after it returned, so the resume failed. A fresh `test-qa` agent makes the cycle-2 corrections. It has the same independence list and no worktree: it reads the repo read-only and writes only `oracle15080`.
 - **Lesson** (memory `agent-worktrees-fill-the-disk`): never remove an agent's worktree before its review cycles finish, even when it commits nothing.
 - **In plain words:** the oracle's arithmetic is right. It named the agreement period wrongly for two June months. A checker relying on it would have flagged correct payslips as wrong. The corrected figures replace the table above once cycle 2 is verified.
+
+**TASK-15080 (5a c2) returned,** from a fresh `test-qa` agent under the same independence list. The report is saved as `.claude/plans/s150/reports/TASK-15080-c2-report.md`.
+- **The OK versions:** all three June 2026 months are OK26; all three December 2025 months are OK24.
+- **Each entry's own hours** are listed, including every two-entry split.
+- **Each line's OK version and each person's line count** are added.
+- **No hour figure changed.**
+
+**Step 5a cycle 2:**
+- **Codex: APPROVED**, no findings (`.claude/reviews/S150-TASK-15080-5a-codex-c2.raw.md`).
+  - Every entry, split, count and total matches the manifests.
+  - The December lines carry OK24 and the June lines OK26.
+  - The line counts 26/26/26/28/28/27 are right.
+  - OK24 and OK26 settings are identical for these people.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15080-5a-reviewer-c2.md`). Both cycle-1 findings are resolved, and the central configs differ only in the `OkVersion` label.
+  - **WARNING:** the report says CI-W2 can check each line's date. The v1 text prints the segment's range on every line (`PayLineCanonicaliser.cs:76-86`), not the day.
+  - **NOTEs:**
+    - the `:1371` citation is imprecise; the version reaches the line via `:4630-4631` and `:5232`;
+    - the label formats;
+    - the header `lines:` figures, 78 and 83;
+    - the record's provenance, `LEDGER_START`;
+    - (unproven) two June weeks hold 37.30 h of work under the weekly core still on master: `0018` 8-12 June and `0023` 22-26 June. They would print about 0.3 h overtime or `MERARBEJDE` today; CI-W2 shows whether wave 2 removed them.
+
+**The Orchestrator's ruling, R-5a-126: no cycle 3.** The WARNING is wording, so the Orchestrator corrects the O-13 copy here.
+- **The two OK cells** in the table above are corrected in place, marked R-5a-125.
+- **The CI-W2 read-off,** per Fable c2, supersedes "What CI-W2's v1 text can check" above:
+  - **per person:** the count of `NORMAL_HOURS` lines and their hour values, including the two-entry splits (60/40: 7.4 → 4.44 + 2.96, 6.5 → 3.9 + 2.6, 8 → 4.8 + 3.2), and their total:
+
+    | Person | Lines | Total |
+    |---|---|---|
+    | `0001` | 25 | 140.00 |
+    | `0003` | 25 | 137.60 |
+    | `0016` | 23 | 124.00 |
+    | `0018` | 27 | 146.50 |
+    | `0023` | 27 | 147.10 |
+    | `0028` | 26 | 146.50 |
+
+  - **the `ABSENCE_CALC` lines,** by code and hours, 7.4 each:
+    - `0001` one `CARE_DAY`;
+    - `0003` one `VACATION`;
+    - `0016` three `VACATION`;
+    - `0018` one `CARE_DAY`;
+    - `0023` one `VACATION`;
+    - `0028` one `CARE_DAY`;
+  - **each line's OK version:** OK24 for the December people, OK26 for the June people;
+  - **each person's line count:** 26 / 26 / 26 / 28 / 28 / 27;
+  - **the header `lines:` figures:** 78 (world 47) and 83 (world 45);
+  - **each record:** opening 0 with provenance `LEDGER_START`, and closing −0.6 / −3 / −1.8 / −1.5 / −0.9 / −1.5 (printed without trailing zeros);
+  - **no** `OVERTIME_*`, `MERARBEJDE`, supplement or `FLEX_PAYOUT` line, especially for `0018`'s 8-12 June and `0023`'s 22-26 June.
+  - **Every line is dated with the segment's range.** The moved dates are checked indirectly: `0016` shows three vacation lines only because 29 December is credited, and no worked line exists for 24 December or 5 June.
+- **TASK-15080 is DONE:** report only, nothing committed.
