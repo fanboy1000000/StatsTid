@@ -27,7 +27,7 @@ namespace StatsTid.Tests.Regression.Migrations;
 ///
 /// <para><b>Spec.</b> REF:186-187 (the columns and the CHECK), AC-2.4, the brief's contract list, ruling R-D53 Ruling 1
 /// (<c>EXCEPTION</c> is not in the vocabulary until TASK-15060), TASK-15040's declared deviations accepted at R-D56
-/// (the five non-negative hour columns, the <c>IS NOT NULL</c> guard and <c>COALESCE</c> inside the paired CHECK, the
+/// (the five non-negative hour columns, the <c>IS NOT NULL</c> guards inside the paired CHECK, the
 /// month's last day computed as the first of the next month minus one day).</para>
 ///
 /// <para><b>Kind F, CI-pending (Docker, cannot run locally).</b> Red conditions, common to every fact: on master
@@ -324,10 +324,10 @@ public sealed class PayrollExportRecordCheckTests : IClassFixture<PayrollExportR
 
     /// <summary>
     /// <b>Kind F, CI-pending.</b> A <c>FORFEITED</c> or <c>PAID_1_1</c> record with removed hours 0 or NULL is refused
-    /// (REF:187: those states imply removed hours &gt; 0). TASK-15040 declared the <c>COALESCE</c>: without it a NULL
-    /// removed-hours value makes the clause NULL and the row passes.
+    /// (REF:187: those states imply removed hours &gt; 0). The NULL rows are refused by the ledger branch's not-null
+    /// requirement on removed hours (R-5a-132 item 1), which replaced TASK-15040's <c>COALESCE</c>.
     /// <para><b>Red conditions.</b> Master: <c>42703</c>. After: the clause dropped, written as <c>&gt;= 0</c> (the 0 row is
-    /// accepted), or without the <c>COALESCE</c> (the NULL row is accepted).</para>
+    /// accepted), or, for the NULL rows, with the not-null requirement dropped (the row is accepted: <c>NULL &gt; 0</c> passes).</para>
     /// </summary>
     [Theory]
     [InlineData("FORFEITED", "0")]
@@ -441,6 +441,128 @@ public sealed class PayrollExportRecordCheckTests : IClassFixture<PayrollExportR
 
         await AssertAcceptedAsync(With(0m));
         await AssertRefusedAsync(With(-0.01m), "payroll_export_records_" + column + "_check");
+    }
+
+    // ------------------------------------------------------------------ S150 5a cycle 2 (R-5a-132): the clauses the engine's guarantees became
+
+    /// <summary>
+    /// <b>Kind F, CI-pending. R-5a-132 item 1.</b> A ledger record refuses a NULL removed-hours figure and a NULL
+    /// daily-excess figure: a tracked month always has both, 0 when nothing was removed or excluded. The bordering accepted
+    /// rows are 0 and 0 (<see cref="LedgerRecord_NoCapConfigured_OneRunStretches_Accepted"/>) and a positive pair.
+    /// <para><b>Red conditions.</b> Master: <c>42703</c>. After: the <c>IS NOT NULL</c> line dropped (the NULL row is
+    /// accepted: with <c>NO_CAP_CONFIGURED</c> nothing else looks at the figure).</para>
+    /// </summary>
+    [Theory]
+    [InlineData("removed")]
+    [InlineData("dailyExcess")]
+    public async Task LedgerRecord_WithNullRemovedOrDailyExcess_RefusedByCheck(string which)
+    {
+        await AssertRefusedAsync(which == "removed" ? new Row(Removed: null) : new Row(DailyExcess: null));
+        await AssertAcceptedAsync(new Row(Removed: 1.50m, DailyExcess: 2.25m)); // borders the clause: both set and positive
+    }
+
+    /// <summary>
+    /// <b>Kind F, CI-pending. R-5a-132 item 2a.</b> An exit dated outside the record's own month is refused: the day
+    /// before the month, the day after it, and the same day the year before (for a <c>LEFT_SCHEME</c> with closing 5, and
+    /// for a <c>LEAVER</c> with closing 0, so the refusal is the date's and not the closing's). The month's first day and its
+    /// last day (with closing 0) are accepted.
+    /// <para><b>Red conditions.</b> Master: <c>42703</c>. After: the <c>BETWEEN</c> clause dropped (every refused row is
+    /// accepted), or bounded on one side only (the day-before or day-after row is accepted).</para>
+    /// </summary>
+    [Theory]
+    [InlineData("2026-05-31")]
+    [InlineData("2026-07-01")]
+    [InlineData("2025-06-09")]
+    public async Task ExitDate_OutsideTheRecordsMonth_RefusedByCheck(string date)
+    {
+        var d = DateOnly.Parse(date);
+        await AssertRefusedAsync(new Row(Closing: 5m).Exit("LEFT_SCHEME", d));
+        await AssertRefusedAsync(new Row(Closing: 0m).Exit("LEAVER", d));
+        await AssertAcceptedAsync(new Row(Closing: 5m).Exit("LEFT_SCHEME", new DateOnly(2026, 6, 1)));   // the first day
+        await AssertAcceptedAsync(new Row(Opening: 2.5m, Closing: 0m).Exit("LEFT_SCHEME", new DateOnly(2026, 6, 30), forfeited: 2.5m)); // the last day
+    }
+
+    /// <summary>
+    /// <b>Kind F, CI-pending. R-5a-132 item 2b.</b> An <c>OFF_SCHEME</c> month has no exit, removes no hours and excludes no
+    /// daily hours: a complete exit quartet, removed hours 1.00 and daily excess 1.00 are each refused (opening and closing
+    /// 0 throughout, so the refusal is the new part of the clause, not the balances). <c>OFF_SCHEME</c> with 0, 0 and no exit
+    /// is accepted (<see cref="LedgerRecord_OffScheme_ZeroZero_Accepted"/>).
+    /// <para><b>Red conditions.</b> Master: <c>42703</c>. After: the clause cut back to opening = closing = 0 (all three rows
+    /// are accepted).</para>
+    /// </summary>
+    [Theory]
+    [InlineData("exit")]
+    [InlineData("removed")]
+    [InlineData("dailyExcess")]
+    public async Task OffScheme_WithAnExitOrRemovedOrExcludedHours_RefusedByCheck(string what)
+    {
+        var off = new Row(State: "OFF_SCHEME", Opening: 0m, Closing: 0m);
+        var row = what switch
+        {
+            "exit" => off.Exit("LEFT_SCHEME", new DateOnly(2026, 6, 9)),
+            "removed" => off with { Removed = 1.00m },
+            _ => off with { DailyExcess = 1.00m },
+        };
+        await AssertRefusedAsync(row);
+    }
+
+    /// <summary>
+    /// <b>Kind F, CI-pending. R-5a-132 item 2c.</b> No minus-cap breach is recorded when the month ends in an exit: a
+    /// <c>LEAVER</c> with a breach (0 and 1.50) and a <c>LEFT_SCHEME</c> dated the month's last day with a breach (0) are
+    /// refused. Bordering rows accepted: a mid-month <c>LEFT_SCHEME</c> with breach 3.00 (a later stretch is tested at month
+    /// end), a month with no exit and breach 0 or 2.00, and a <c>LEAVER</c> with the breach NULL.
+    /// <para><b>Red conditions.</b> Master: <c>42703</c>. After: the clause dropped (every refused row is accepted), written
+    /// for <c>LEAVER</c> only (the last-day row is accepted) or for every exit (the mid-month row is refused).</para>
+    /// </summary>
+    [Fact]
+    public async Task Breach_WhenTheMonthEndsInAnExit_RefusedByCheck_ElseAccepted()
+    {
+        var leaver = new Row(Closing: 0m).Exit("LEAVER", new DateOnly(2026, 6, 12));
+        await AssertRefusedAsync(leaver with { Breach = 0m });
+        await AssertRefusedAsync(leaver with { Breach = 1.50m });
+        await AssertRefusedAsync(new Row(Opening: 2.5m, Closing: 0m).Exit("LEFT_SCHEME", new DateOnly(2026, 6, 30), forfeited: 2.5m) with { Breach = 0m });
+
+        await AssertAcceptedAsync(leaver);                                                                           // breach NULL
+        await AssertAcceptedAsync(new Row(Closing: 5m).Exit("LEFT_SCHEME", new DateOnly(2026, 6, 9)) with { Breach = 3.00m });
+        await AssertAcceptedAsync(new Row(Breach: 0m));
+        await AssertAcceptedAsync(new Row(Breach: 2.00m));
+    }
+
+    /// <summary>
+    /// <b>Kind F, CI-pending. R-5a-132 item 2d.</b> The stretches text must be one or more
+    /// <c>yyyy-MM-dd..yyyy-MM-dd ON|OFF</c> runs joined by a semicolon and one space, nothing before or after. Refused: NULL
+    /// (the case the probe caught: <c>NULL ~ pattern</c> is NULL and a NULL clause passes a CHECK), a trailing separator, a
+    /// leading space, a trailing space, a trailing newline, two spaces before the state, a lower-case state, a join without
+    /// the space, slash dates, free text, a single date with no range, a lone space. Accepted: two runs, a run of one day
+    /// written <c>d..d</c> between two others, and an <c>OFF</c> run.
+    /// <para><b>Red conditions.</b> Master: <c>42703</c>. After: the regular expression dropped or unanchored (the shape
+    /// rows are accepted), or the <c>IS NOT NULL</c> guard before it dropped (the NULL row is accepted).</para>
+    /// </summary>
+    [Fact]
+    public async Task Stretches_MustMatchTheFormat_NullAndMalformedRefused_WellFormedAccepted()
+    {
+        foreach (var bad in new string?[]
+        {
+            null,
+            "2026-06-01..2026-07-01 ON; ",
+            " 2026-06-01..2026-07-01 ON",
+            "2026-06-01..2026-07-01 ON ",
+            "2026-06-01..2026-07-01 ON\n",
+            "2026-06-01..2026-07-01  ON",
+            "2026-06-01..2026-07-01 on",
+            "2026-06-01..2026-06-09 ON;2026-06-10..2026-07-01 OFF",
+            "2026/06/01..2026/07/01 ON",
+            "on the scheme all month",
+            "2026-06-01 ON",
+            " ",
+        })
+        {
+            await AssertRefusedAsync(new Row(Stretches: bad));
+        }
+
+        await AssertAcceptedAsync(new Row(Stretches: "2026-06-01..2026-06-09 ON; 2026-06-10..2026-07-01 OFF"));
+        await AssertAcceptedAsync(new Row(Stretches: "2026-06-01..2026-06-08 ON; 2026-06-09..2026-06-09 OFF; 2026-06-10..2026-07-01 ON"));
+        await AssertAcceptedAsync(new Row(Stretches: "2026-06-01..2026-07-01 OFF"));
     }
 }
 

@@ -22,7 +22,8 @@ namespace StatsTid.Tests.Regression.TestSupport;
 /// </summary>
 internal static class FlexLedgerSeed
 {
-    // S150 TASK-15040 (REF:187): a ledger record carries a cap state and the month's membership stretches
+    // S150 TASK-15040 (REF:187): a ledger record carries a cap state, the two hour figures (0 when nothing was removed or
+    // excluded) and the month's membership stretches
     // (init.sql, payroll_export_records_balances_paired). The default is a person with no HR-facts change.
     public const string NoCapConfigured = "NO_CAP_CONFIGURED";
 
@@ -63,12 +64,12 @@ internal static class FlexLedgerSeed
                 export_id, period_id, employee_id, year, month, exported_at,
                 original_lines, current_effective_lines, content_hash, source,
                 opening_balance, closing_balance, balance_provenance,
-                flex_cap_state, flex_membership_stretches
+                flex_cap_state, flex_cap_removed_hours, flex_daily_cap_excess_hours, flex_membership_stretches
             ) VALUES (
                 @id, NULL, @emp, @year, @month, NOW(),
                 '[]'::jsonb, '[]'::jsonb, @hash, 'CALCULATE_AND_EXPORT',
                 @opening, @closing, @prov,
-                @capState, @stretches
+                @capState, 0, 0, @stretches
             )
             ON CONFLICT (employee_id, year, month) DO NOTHING
             """, conn);
@@ -113,7 +114,8 @@ internal static class FlexLedgerFill
             """
             UPDATE payroll_export_records
                SET opening_balance = @opening, closing_balance = @closing, balance_provenance = @prov,
-                   flex_cap_state = @capState, flex_membership_stretches = @stretches
+                   flex_cap_state = @capState, flex_cap_removed_hours = 0, flex_daily_cap_excess_hours = 0,
+                   flex_membership_stretches = @stretches
              WHERE employee_id = @emp AND year = @year AND month = @month
             """, conn);
         cmd.Parameters.AddWithValue("emp", employeeId);

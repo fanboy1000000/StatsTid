@@ -82,7 +82,7 @@ public sealed class PlanInputsStageOneMembersTests
         WeekendSupplementEnabled = true,
         HolidaySupplementEnabled = true,
         // Values the database CHECKs allow (init.sql, local_agreement_profiles: the period columns allow only MONTH,
-        // the above-cap action only FORFEIT, the leaving action only FORFEIT_POSITIVE_RECORD_NEGATIVE, the credit
+        // the above-cap action FORFEIT or PAY_1_1, the leaving action only FORFEIT_POSITIVE_RECORD_NEGATIVE, the credit
         // basis PARAGRAPH_7_NR_2 or OFFICE_HOURS).
         FlexSettlementPeriod = setNine ? "MONTH" : null,
         FlexCapTestPeriod = setNine ? "MONTH" : null,
