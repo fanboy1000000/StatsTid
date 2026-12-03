@@ -36,7 +36,6 @@ public static class ConfigEndpoints
                 AgreementCode: entity.AgreementCode,
                 OkVersion: entity.OkVersion,
                 WeeklyNormHours: entity.WeeklyNormHours,
-                MaxFlexBalance: entity.MaxFlexBalance,
                 HasOvertime: entity.HasOvertime,
                 HasMerarbejde: entity.HasMerarbejde,
                 EveningSupplementEnabled: entity.EveningSupplementEnabled,
@@ -91,7 +90,6 @@ public static class ConfigEndpoints
                 AgreementCode: mergedConfig.AgreementCode,
                 OkVersion: mergedConfig.OkVersion,
                 WeeklyNormHours: mergedConfig.WeeklyNormHours,
-                MaxFlexBalance: mergedConfig.MaxFlexBalance,
                 HasOvertime: mergedConfig.HasOvertime,
                 HasMerarbejde: mergedConfig.HasMerarbejde,
                 EveningSupplementEnabled: mergedConfig.EveningSupplementEnabled,
@@ -182,7 +180,6 @@ public static class ConfigEndpoints
                 EffectiveFrom = request.EffectiveFrom,
                 EffectiveTo = null,
                 WeeklyNormHours = request.WeeklyNormHours,
-                MaxFlexBalance = request.MaxFlexBalance,
                 MaxOvertimeHoursPerPeriod = request.MaxOvertimeHoursPerPeriod,
                 OvertimeRequiresPreApproval = request.OvertimeRequiresPreApproval,
                 FlexSettlementPeriod = request.FlexSettlementPeriod,
@@ -541,7 +538,6 @@ public static class ConfigEndpoints
                 EffectiveFrom = candidate.EffectiveFrom,
                 EffectiveTo = candidate.EffectiveTo,
                 WeeklyNormHours = candidate.WeeklyNormHours,
-                MaxFlexBalance = candidate.MaxFlexBalance,
                 MaxOvertimeHoursPerPeriod = candidate.MaxOvertimeHoursPerPeriod,
                 OvertimeRequiresPreApproval = candidate.OvertimeRequiresPreApproval,
                 FlexSettlementPeriod = candidate.FlexSettlementPeriod,
@@ -693,7 +689,7 @@ public static class ConfigEndpoints
     /// <summary>
     /// Computes the per-field old/new pair dictionary between the predecessor profile (or null
     /// for first creation) and the candidate profile. Every settable column is inspected: the
-    /// four legacy overridable columns and the flex, office-hours and credit-basis settings
+    /// three legacy overridable columns and the flex, office-hours and credit-basis settings
     /// (ADR-043 D6), the same members, in the same order, as
     /// <c>LocalAgreementProfileRepository.AllOverridableFieldsMatch</c> compares, so the audit
     /// delta and the same-day no-op decision cannot disagree. Fields with identical values are
@@ -708,7 +704,6 @@ public static class ConfigEndpoints
         var changed = new Dictionary<string, FieldChange>(StringComparer.Ordinal);
 
         AddIfChanged(changed, "WeeklyNormHours", predecessor?.WeeklyNormHours, candidate.WeeklyNormHours);
-        AddIfChanged(changed, "MaxFlexBalance", predecessor?.MaxFlexBalance, candidate.MaxFlexBalance);
         AddIfChanged(changed, "MaxOvertimeHoursPerPeriod", predecessor?.MaxOvertimeHoursPerPeriod, candidate.MaxOvertimeHoursPerPeriod);
         AddIfChanged(changed, "OvertimeRequiresPreApproval", predecessor?.OvertimeRequiresPreApproval, candidate.OvertimeRequiresPreApproval);
         AddIfChanged(changed, "FlexSettlementPeriod", predecessor?.FlexSettlementPeriod, candidate.FlexSettlementPeriod);
@@ -771,7 +766,6 @@ public static class ConfigEndpoints
             EffectiveFrom: profile.EffectiveFrom,
             EffectiveTo: profile.EffectiveTo,
             WeeklyNormHours: profile.WeeklyNormHours,
-            MaxFlexBalance: profile.MaxFlexBalance,
             MaxOvertimeHoursPerPeriod: profile.MaxOvertimeHoursPerPeriod,
             OvertimeRequiresPreApproval: profile.OvertimeRequiresPreApproval,
             FlexSettlementPeriod: profile.FlexSettlementPeriod,
@@ -817,7 +811,7 @@ public static class ConfigEndpoints
     /// <summary>
     /// PUT /api/config/{orgId}/profile/{agreementCode}/{okVersion} request body. Each nullable
     /// member maps directly to the settable column of LocalAgreementProfile with the same name:
-    /// NULL means "inherit central" for the four legacy overridable members and "not set" for the
+    /// NULL means "inherit central" for the three legacy overridable members and "not set" for the
     /// flex, office-hours and credit-basis settings (ADR-043 D6). The save replaces the whole
     /// profile, so an omitted member is stored as NULL. A clock time is <c>"HH:mm:ss"</c> on the
     /// wire. EffectiveFrom is required and must align per LocalAgreementProfileAlignmentPolicies
@@ -827,7 +821,6 @@ public static class ConfigEndpoints
     {
         public required DateOnly EffectiveFrom { get; init; }
         public decimal? WeeklyNormHours { get; init; }
-        public decimal? MaxFlexBalance { get; init; }
         public decimal? MaxOvertimeHoursPerPeriod { get; init; }
         public bool? OvertimeRequiresPreApproval { get; init; }
         public string? FlexSettlementPeriod { get; init; }

@@ -408,7 +408,7 @@ public class RegressionTests
     /// Regression 10: Flex payout produces FLEX_PAYOUT line item when balance exceeds the local plus cap
     /// and the institution agreed to pay it 1:1.
     /// S150 TASK-15031-T: re-pinned (r3.1 S1-7, ADR-043 D6, RQ-j: the automatic payout above the central
-    /// MaxFlexBalance is retired; a FLEX_PAYOUT line exists only as the configured 1:1 action). Kind F (the
+    /// flex cap is retired; a FLEX_PAYOUT line exists only as the configured 1:1 action). Kind F (the
     /// old rule paid with no configuration). AC OK24 with FlexPlusCapHours 150 and FlexAboveCapAction PAY_1_1,
     /// previous = 145, works 45h (5 x 9) → delta 45 - 37 = 8 → raw 153; the cap test removes 3.00, state PAID_1_1,
     /// one FLEX_PAYOUT line of 3.00 h, rate 1.0, dated the period's last day; closing 150.
@@ -545,7 +545,6 @@ public class RegressionTests
             WeeklyNormHours = baseConfig.WeeklyNormHours,
             HasOvertime = baseConfig.HasOvertime,
             HasMerarbejde = baseConfig.HasMerarbejde,
-            MaxFlexBalance = baseConfig.MaxFlexBalance,
             EveningSupplementEnabled = baseConfig.EveningSupplementEnabled,
             NightSupplementEnabled = baseConfig.NightSupplementEnabled,
             WeekendSupplementEnabled = baseConfig.WeekendSupplementEnabled,

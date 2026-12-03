@@ -660,7 +660,7 @@ public sealed class WeeklyTimelineCoreTests
 
     /// <summary>
     /// The plus cap in force ON THE SETTLEMENT DAY (the cap test's own day, the last covered day of the period,
-    /// 30 September) applies. S150 TASK-15031-T: re-pinned from <c>MaxFlexBalance</c> to <c>FlexPlusCapHours</c> (r3.1
+    /// 30 September) applies. S150 TASK-15031-T: re-pinned from the retired central cap to <c>FlexPlusCapHours</c> (r3.1
     /// S1-7, ADR-043 D6, RQ-j: the central cap is not read; above the plus cap the hours are forfeited, paid only
     /// under <c>PAY_1_1</c>). Kind F (master returned 110.00 where it expected 100.00). Opening 110, worked exactly
     /// at norm (delta 0). Leg 1: plus cap 120 for 31 Aug - 15 Sep and 100 from 16 Sep, action null: the cap test

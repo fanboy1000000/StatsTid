@@ -51,7 +51,7 @@ public class DrawFingerprintTests
 
     private static void AssertFingerprint(string world, int seed, DateOnly referenceDate, string expectedSha)
     {
-        // Culture-proof: the generator formats dates with the current culture (the literals must not depend on the machine).
+        // Culture-proof: the generator formats its dates in the invariant culture (S150 TASK-15045, GeneratorCultureTests); the run is pinned to it too, so no formatting elsewhere can make the literals depend on the machine.
         var culture = CultureInfo.CurrentCulture;
         var uiCulture = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;

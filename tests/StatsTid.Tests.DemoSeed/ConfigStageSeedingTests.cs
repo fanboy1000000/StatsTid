@@ -24,8 +24,9 @@ public sealed class ConfigStageSeedingTests
 {
     private static readonly DateOnly Ref = new(2026, 6, 15);
 
+    // S150 TASK-15045 (RQ-j): the retired flex cap column is not written.
     private const string ProfilesInsert =
-        "INSERT INTO local_agreement_profiles (org_id, agreement_code, ok_version, effective_from, weekly_norm_hours, max_flex_balance, max_overtime_hours_per_period, overtime_requires_pre_approval, flex_plus_cap_hours, created_by) VALUES";
+        "INSERT INTO local_agreement_profiles (org_id, agreement_code, ok_version, effective_from, weekly_norm_hours, max_overtime_hours_per_period, overtime_requires_pre_approval, flex_plus_cap_hours, created_by) VALUES";
 
     private static DemoDataset Gen(string scale, int seed = 42, DateOnly? reference = null)
         => new DemoGenerator(scale, seed, reference ?? Ref).Generate();
@@ -93,14 +94,15 @@ public sealed class ConfigStageSeedingTests
         var ds = Gen(scale);
         var sql = SqlEmitter.Emit(ds);
 
-        // The INSERT line names exactly the ten columns, the four legacy ones among them (written out as NULL).
+        // The INSERT line names exactly the nine columns, the three legacy ones among them (written out as NULL).
         Assert.Contains(ProfilesInsert + "\n", GoldenLegacyPinTests.Normalize(sql));
 
         var expected = new List<string>();
         foreach (var org in ds.Orgs)
             foreach (var agreement in new[] { "AC", "HK", "PROSA" })
                 foreach (var ok in new[] { "OK24", "OK26" })
-                    expected.Add($"('{org.OrgId}', '{agreement}', '{ok}', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED')");
+                    // S150 TASK-15045 (RQ-j): three legacy NULLs, the retired flex cap column gone.
+                    expected.Add($"('{org.OrgId}', '{agreement}', '{ok}', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED')");
 
         var rows = RowsOf(sql, "INSERT INTO local_agreement_profiles ");
         Assert.Equal(expectedRows, expected.Count);

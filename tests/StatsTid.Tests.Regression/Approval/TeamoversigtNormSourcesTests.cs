@@ -37,7 +37,7 @@ public sealed class TeamoversigtNormSourcesTests : ScreenNormFixture
         using var admin = AdminAt(Clock);
         var host = ScreenHost();
         var position = await SeedPositionAsync("T828P");
-        await CreateOverrideAsync(admin, OverrideBody("HK", Ok26, position, maxFlexBalance: null, weeklyNormHours: 30m, appliesFrom: "2026-05-04"));
+        await CreateOverrideAsync(admin, OverrideBody("HK", Ok26, position, weeklyNormHours: 30m, appliesFrom: "2026-05-04"));
         var leaderA = await SeedLeaderAsync(host, "t828ns_leadA", OrgA);
         var leaderB = await SeedLeaderAsync(host, "t828ns_leadB", OrgB);
         await SeedRosterMemberAsync("t828ns_a", OrgA, "t828ns_leadA", "HK", Ok26, position);
@@ -46,8 +46,8 @@ public sealed class TeamoversigtNormSourcesTests : ScreenNormFixture
             """
             INSERT INTO local_agreement_profiles (
                 profile_id, org_id, agreement_code, ok_version, effective_from, effective_to,
-                weekly_norm_hours, max_flex_balance, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by)
-            VALUES (gen_random_uuid(), @org, 'HK', 'OK26', DATE '2026-05-04', NULL, 32, NULL, NULL, NULL, 'admin1')
+                weekly_norm_hours, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by)
+            VALUES (gen_random_uuid(), @org, 'HK', 'OK26', DATE '2026-05-04', NULL, 32, NULL, NULL, 'admin1')
             """, ("org", OrgB));
 
         var rowsA = await TeamRowsAsync(leaderA, 2026, 6);

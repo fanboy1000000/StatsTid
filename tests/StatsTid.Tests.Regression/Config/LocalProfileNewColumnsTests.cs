@@ -84,11 +84,10 @@ public sealed class LocalProfileNewColumnsTests : IClassFixture<LocalProfileHost
 
     public LocalProfileNewColumnsTests(LocalProfileHostFixture fx) => _fx = fx;
 
-    /// <summary>The 22 settable members in the product's order: (model member, column).</summary>
+    /// <summary>The 21 settable members in the product's order: (model member, column).</summary>
     private static readonly (string Member, string Column)[] Settable =
     {
         ("WeeklyNormHours", "weekly_norm_hours"),
-        ("MaxFlexBalance", "max_flex_balance"),
         ("MaxOvertimeHoursPerPeriod", "max_overtime_hours_per_period"),
         ("OvertimeRequiresPreApproval", "overtime_requires_pre_approval"),
         ("FlexSettlementPeriod", "flex_settlement_period"),
@@ -204,7 +203,7 @@ public sealed class LocalProfileNewColumnsTests : IClassFixture<LocalProfileHost
     /// because a lone start or end is refused). Expected: 200 at version 2 (the body, the ETag and the row), the
     /// same <c>profile_id</c>, exactly one new <c>MODIFIED</c> audit row whose delta names that column and only that
     /// column with <c>Old</c> the baseline and <c>New</c> the value sent, exactly one outbox event whose changed
-    /// fields hold that one key, the column holding the value sent and the other twenty-one unchanged.
+    /// fields hold that one key, the column holding the value sent and the other twenty unchanged.
     /// <para><b>What each assertion catches:</b> a column left out of the no-op comparator leaves the version at 1;
     /// out of <c>ComputeChangedFields</c>, the delta lacks the key; out of the UPDATE, the stored value stays the
     /// baseline; out of <c>MapReader</c>, <c>Old</c> is null where the baseline is set (cases 8-17).</para>
@@ -233,6 +232,7 @@ public sealed class LocalProfileNewColumnsTests : IClassFixture<LocalProfileHost
     [InlineData(16, "OfficeHoursFriStart", "08:00:00", "08:30:00")]
     [InlineData(17, "OfficeHoursFriEnd", "13:00:00", "12:30:00")]
     [InlineData(18, "PaidAbsenceCreditBasis", null, "PARAGRAPH_7_NR_2")]
+    [InlineData(19, "FlexAboveCapAction", null, "PAY_1_1")] // S150 TASK-15041 (DV-12): the 1:1 cash action is a saveable value
     public async Task SameDaySave_ChangingOnlyOneNewColumn_IsNotANoOp(int n, string member, string? baseline, object sent)
     {
         var code = $"C4E{n:00}";
@@ -277,12 +277,12 @@ public sealed class LocalProfileNewColumnsTests : IClassFixture<LocalProfileHost
     }
 
     /// <summary>
-    /// <b>R.</b> AC-C4e's further fact. A profile with all eighteen new settings and <c>maxFlexBalance</c> 30 set
-    /// (key <c>C4R</c>, version 1, seeded by SQL) saved again the same day with the same twenty-two values and
+    /// <b>R.</b> AC-C4e's further fact. A profile with all eighteen new settings set
+    /// (key <c>C4R</c>, version 1, seeded by SQL) saved again the same day with the same twenty-one values and
     /// <c>If-Match: "1"</c> is still a no-op: 200 at version 1 (body, ETag, row), no audit row, no outbox event,
     /// every column unchanged.
     /// <para><b>Product code between the readings:</b> the PUT (pre-read through <c>MapReader</c>, the
-    /// twenty-two-member comparator, the no-op).</para>
+    /// twenty-one-member comparator, the no-op).</para>
     /// <para><b>Red conditions (R).</b> It passes on the code before TASK-14832 (neither side carries the eighteen)
     /// and must keep passing; it goes red if the comparator, <c>MapReader</c> or the binding treats an unchanged
     /// setting as changed (a clock time read back at a different precision, a string compared by reference).</para>
@@ -294,20 +294,20 @@ public sealed class LocalProfileNewColumnsTests : IClassFixture<LocalProfileHost
         await ExecSqlAsync(
             """
             INSERT INTO local_agreement_profiles
-                (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to, max_flex_balance, created_by, version,
+                (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to, created_by, version,
                  flex_settlement_period, flex_cap_test_period, flex_plus_cap_hours, flex_minus_cap_hours, flex_daily_credit_cap_hours,
                  flex_above_cap_action, flex_leaving_action,
                  office_hours_mon_start, office_hours_mon_end, office_hours_tue_start, office_hours_tue_end,
                  office_hours_wed_start, office_hours_wed_end, office_hours_thu_start, office_hours_thu_end,
                  office_hours_fri_start, office_hours_fri_end, paid_absence_credit_basis)
-            VALUES (gen_random_uuid(), 'STY01', 'C4R', 'OK24', '2026-03-02', NULL, 30, 'seed_c4e', 1,
+            VALUES (gen_random_uuid(), 'STY01', 'C4R', 'OK24', '2026-03-02', NULL, 'seed_c4e', 1,
                     'MONTH', 'MONTH', 37, 10, 13, 'FORFEIT', 'FORFEIT_POSITIVE_RECORD_NEGATIVE',
                     '08:00', '15:30', '08:00', '15:30', '08:00', '15:30', '08:00', '15:30', '08:00', '14:00', 'OFFICE_HOURS')
             """);
         var profileId = await ProfileIdAsync(code);
         var before = await ReadSettableAsync(code);
 
-        var body = new Dictionary<string, object?> { ["effectiveFrom"] = EffectiveFrom, ["maxFlexBalance"] = 30m };
+        var body = new Dictionary<string, object?> { ["effectiveFrom"] = EffectiveFrom };
         foreach (var (member, value) in Eighteen)
             body[CamelCase(member)] = value;
         using var put = await PutAsync(_fx.Client(), code, body, ifMatch: 1);
@@ -372,6 +372,71 @@ public sealed class LocalProfileNewColumnsTests : IClassFixture<LocalProfileHost
         using var evtJson = JsonDocument.Parse(evt);
         AssertExactKeys(new[] { "FlexPlusCapHours" }, Prop(evtJson.RootElement, "ChangedFields"), "the event's changed fields");
         Assert.Null((await ReadSettableAsync(code))["FlexPlusCapHours"]);
+    }
+
+    // ─── S150 TASK-15041 (DV-12): the above-cap action's vocabulary is FORFEIT and PAY_1_1 ───
+
+    /// <summary>
+    /// <b>F (CI).</b> S150 TASK-15041 (DV-12, R-D59; ADR-043 D6, the 1:1 cash action). A first create on key
+    /// <c>C4PAY</c> with <c>flexAboveCapAction</c> <c>"PAY_1_1"</c> and nothing else is accepted: 200, the PUT's body
+    /// and a following GET read <c>"PAY_1_1"</c>, and the column holds <c>PAY_1_1</c>.
+    /// <para><b>Product code between the readings:</b> the PUT (binder's allowed values, validator vocabulary,
+    /// repository INSERT; the column's CHECK, TASK-15040) and the GET (<c>MapReader</c>).</para>
+    /// <para><b>Red conditions (F).</b> Before TASK-15041 the writer's <c>AllowedValues</c> and the validator's
+    /// vocabulary list only <c>FORFEIT</c>, so the PUT answers 400 <c>FlexAboveCapAction / UNKNOWN_VALUE</c> and
+    /// the 200 assertion fails first.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexAboveCapAction_Pay11_IsAccepted_StoredAndReadBack()
+    {
+        const string code = "C4PAY";
+        var client = _fx.Client();
+        var body = new Dictionary<string, object?> { ["effectiveFrom"] = EffectiveFrom, ["flexAboveCapAction"] = "PAY_1_1" };
+
+        using var put = await PutAsync(client, code, body, ifMatch: null);
+        var putText = await put.Content.ReadAsStringAsync();
+        Assert.True(put.StatusCode == HttpStatusCode.OK, $"first create: {(int)put.StatusCode} {putText}");
+        using var putJson = JsonDocument.Parse(putText);
+        AssertJsonValue("PAY_1_1", Prop(putJson.RootElement, "FlexAboveCapAction"), "PUT 200 FlexAboveCapAction");
+
+        using var get = await client.GetAsync($"/api/config/{Org}/profile/{code}/{Ok}");
+        var getText = await get.Content.ReadAsStringAsync();
+        Assert.True(get.StatusCode == HttpStatusCode.OK, $"GET: {(int)get.StatusCode} {getText}");
+        using var getJson = JsonDocument.Parse(getText);
+        AssertJsonValue("PAY_1_1", Prop(getJson.RootElement, "FlexAboveCapAction"), "GET 200 FlexAboveCapAction");
+
+        AssertStored("FlexAboveCapAction", "PAY_1_1", await ReadSettableAsync(code));
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> S150 TASK-15041 (DV-12; ADR-043 D6). A first create on key <c>C4PAYO</c> with
+    /// <c>flexAboveCapAction</c> <c>"PAYOUT"</c> (the old wage-type name, never a profile value) is refused: 400,
+    /// <c>error</c> "Profile validation failed", exactly the one field error <c>FlexAboveCapAction /
+    /// UNKNOWN_VALUE</c> with a null <c>nearestValid</c>, and no profile row stored.
+    /// <para><b>Red conditions (F).</b> A validator that stopped checking the vocabulary, or a binder that
+    /// accepted any string, lets the value reach the column's CHECK (a 500) or the table (a 200): the 400
+    /// assertion fails first. It passes today on the code before TASK-15041 too (the vocabulary was
+    /// <c>FORFEIT</c> only), so it is the discriminating half beside the <c>PAY_1_1</c> acceptance.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexAboveCapAction_Payout_IsRefused_UnknownValue()
+    {
+        const string code = "C4PAYO";
+        var body = new Dictionary<string, object?> { ["effectiveFrom"] = EffectiveFrom, ["flexAboveCapAction"] = "PAYOUT" };
+
+        using var put = await PutAsync(_fx.Client(), code, body, ifMatch: null);
+        var text = await put.Content.ReadAsStringAsync();
+
+        Assert.True(put.StatusCode == HttpStatusCode.BadRequest, $"expected 400, got {(int)put.StatusCode}: {text}");
+        using var doc = JsonDocument.Parse(text);
+        Assert.Equal("Profile validation failed", doc.RootElement.GetProperty("error").GetString());
+        var entries = doc.RootElement.GetProperty("fields").EnumerateArray().ToList();
+        Assert.Equal(
+            new[] { ((string?)"FlexAboveCapAction", (string?)"UNKNOWN_VALUE") },
+            entries.Select(f => (Field: f.GetProperty("field").GetString(), Code: f.GetProperty("code").GetString())).ToArray());
+        Assert.All(entries, f => Assert.Equal(JsonValueKind.Null, f.GetProperty("nearestValid").ValueKind));
+        Assert.Equal(0L, await ScalarLongAsync(_fx.Cs,
+            "SELECT COUNT(*) FROM local_agreement_profiles WHERE org_id = 'STY01' AND agreement_code = @c AND ok_version = 'OK24'", ("c", code)));
     }
 
     // ─── helpers ───
@@ -467,7 +532,7 @@ public sealed class LocalProfileNewColumnsTests : IClassFixture<LocalProfileHost
         }
     }
 
-    /// <summary>The 22 settable columns of the key's open row, each as text (NULL stays null), by model member name.</summary>
+    /// <summary>The 21 settable columns of the key's open row, each as text (NULL stays null), by model member name.</summary>
     private async Task<Dictionary<string, string?>> ReadSettableAsync(string code)
     {
         var select = string.Join(", ", Settable.Select(s => $"{s.Column}::text"));

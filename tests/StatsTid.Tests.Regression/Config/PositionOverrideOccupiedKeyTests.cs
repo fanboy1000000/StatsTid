@@ -32,7 +32,7 @@ public sealed class PositionOverrideOccupiedKeyTests : DatedConfigDockerFixture
         using var admin = AdminAt(new DateOnly(2026, 11, 9));
         var code = UniqueCode("K_OCC_");
         var position = await SeedPositionAsync();
-        var body = OverrideBody(code, Ok26, position, maxFlexBalance: 100m, weeklyNormHours: null, appliesFrom: "2026-11-02");
+        var body = OverrideBody(code, Ok26, position, weeklyNormHours: null, appliesFrom: "2026-11-02");
 
         await CreateOverrideAsync(admin, body);
 

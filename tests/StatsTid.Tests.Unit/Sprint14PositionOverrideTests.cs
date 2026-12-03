@@ -16,7 +16,6 @@ public class Sprint14PositionOverrideTests
         var result = PositionOverrideConfigs.TryGetOverride("AC", "OK24", "DEPARTMENT_HEAD");
 
         Assert.NotNull(result);
-        Assert.Equal(200.0m, result!.MaxFlexBalance);
         Assert.Equal(4, result.NormPeriodWeeks);
         Assert.Null(result.WeeklyNormHours);
     }
@@ -28,7 +27,6 @@ public class Sprint14PositionOverrideTests
 
         Assert.NotNull(result);
         Assert.Equal(4, result!.NormPeriodWeeks);
-        Assert.Null(result.MaxFlexBalance);
         Assert.Null(result.WeeklyNormHours);
     }
 
@@ -44,39 +42,21 @@ public class Sprint14PositionOverrideTests
     // ========================================================================
 
     [Fact]
-    public void ApplyOverride_WithMaxFlexBalance_ChangesConfigMaxFlexBalance()
+    public void ApplyOverride_EmptyOverride_LeavesEveryFieldUnchanged() // S150 TASK-15041 (RQ-j): renamed; with the cap member gone the fact pins the empty override
     {
         var baseConfig = CentralAgreementConfigs.GetConfig("AC", "OK24");
         var posOverride = new PositionOverrideConfigs.PositionConfigOverride
         {
-            MaxFlexBalance = 200.0m,
         };
 
         var result = PositionOverrideConfigs.ApplyOverride(baseConfig, posOverride);
 
-        Assert.Equal(200.0m, result.MaxFlexBalance);
         // Other fields remain unchanged
         Assert.Equal(baseConfig.AgreementCode, result.AgreementCode);
         Assert.Equal(baseConfig.OkVersion, result.OkVersion);
         Assert.Equal(baseConfig.WeeklyNormHours, result.WeeklyNormHours);
         Assert.Equal(baseConfig.HasOvertime, result.HasOvertime);
         Assert.Equal(baseConfig.HasMerarbejde, result.HasMerarbejde);
-    }
-
-    [Fact]
-    public void ApplyOverride_WithNullMaxFlexBalance_LeavesConfigMaxFlexBalanceUnchanged()
-    {
-        var baseConfig = CentralAgreementConfigs.GetConfig("AC", "OK24");
-        var posOverride = new PositionOverrideConfigs.PositionConfigOverride
-        {
-            MaxFlexBalance = null,
-            NormPeriodWeeks = 4,
-        };
-
-        var result = PositionOverrideConfigs.ApplyOverride(baseConfig, posOverride);
-
-        Assert.Equal(baseConfig.MaxFlexBalance, result.MaxFlexBalance);
-        Assert.Equal(4, result.NormPeriodWeeks);
     }
 
     [Fact]
@@ -93,7 +73,6 @@ public class Sprint14PositionOverrideTests
         var result = PositionOverrideConfigs.ApplyOverride(baseConfig, posOverride);
 
         Assert.Equal(4, result.NormPeriodWeeks);
-        Assert.Equal(baseConfig.MaxFlexBalance, result.MaxFlexBalance);
     }
 
     // ========================================================================
@@ -105,7 +84,6 @@ public class Sprint14PositionOverrideTests
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
 
-        Assert.Equal(200.0m, config.MaxFlexBalance);
         Assert.Equal(4, config.NormPeriodWeeks);
         Assert.Equal("AC", config.AgreementCode);
     }
@@ -116,7 +94,6 @@ public class Sprint14PositionOverrideTests
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", null);
         var baseConfig = CentralAgreementConfigs.GetConfig("AC", "OK24");
 
-        Assert.Equal(baseConfig.MaxFlexBalance, config.MaxFlexBalance);
         Assert.Equal(baseConfig.NormPeriodWeeks, config.NormPeriodWeeks);
     }
 

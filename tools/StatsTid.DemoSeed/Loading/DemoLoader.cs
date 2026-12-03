@@ -517,7 +517,7 @@ public sealed class DemoLoader
         // stamped the change as effective YESTERDAY. Instants stay UTC; only business dates move.
         // Future-dated `effectiveFrom` is legal since S141 / TASK-14104, so no server-side rule is
         // tripped when the Danish day is already ahead of the host's UTC day.
-        var today = CopenhagenBusinessDate.Today(TimeProvider.System).ToString("yyyy-MM-dd");
+        var today = CopenhagenBusinessDate.Today(TimeProvider.System).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         _log($"Setting {_manifest.ProfileEdits.Count} part-time/position profiles ...");
         foreach (var p in _manifest.ProfileEdits)
         {

@@ -5564,8 +5564,6 @@ export interface components {
             normModel: "WEEKLY_HOURS" | "ANNUAL_ACTIVITY";
             /** Format: double */
             annualNormHours: number;
-            /** Format: double */
-            maxFlexBalance: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
             /** Format: double */
@@ -5647,8 +5645,6 @@ export interface components {
             normModel: "WEEKLY_HOURS" | "ANNUAL_ACTIVITY";
             /** Format: double */
             annualNormHours: number;
-            /** Format: double */
-            maxFlexBalance: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
             /** Format: double */
@@ -5977,8 +5973,6 @@ export interface components {
             okVersion: string;
             /** Format: double */
             weeklyNormHours: number;
-            /** Format: double */
-            maxFlexBalance: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
             eveningSupplementEnabled: boolean;
@@ -6079,8 +6073,6 @@ export interface components {
             okVersion: string;
             /** Format: double */
             weeklyNormHours: number;
-            /** Format: double */
-            maxFlexBalance: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
             eveningSupplementEnabled: boolean;
@@ -6433,8 +6425,6 @@ export interface components {
             /** Format: double */
             weeklyNormHours: number | null;
             /** Format: double */
-            maxFlexBalance: number | null;
-            /** Format: double */
             maxOvertimeHoursPerPeriod: number | null;
             overtimeRequiresPreApproval: boolean | null;
             /** @enum {string|null} */
@@ -6448,7 +6438,7 @@ export interface components {
             /** Format: double */
             flexDailyCreditCapHours: number | null;
             /** @enum {string|null} */
-            flexAboveCapAction: "FORFEIT" | null;
+            flexAboveCapAction: "FORFEIT" | "PAY_1_1" | null;
             /** @enum {string|null} */
             flexLeavingAction: "FORFEIT_POSITIVE_RECORD_NEGATIVE" | null;
             /** Format: time */
@@ -6747,8 +6737,6 @@ export interface components {
             status: "ACTIVE" | "INACTIVE";
             /** Format: int64 */
             version: number;
-            /** Format: double */
-            maxFlexBalance: number | null;
             /** Format: int32 */
             normPeriodWeeks: number | null;
             /** Format: double */
@@ -7511,8 +7499,6 @@ export interface components {
             normPeriodWeeks: number;
             /** Format: double */
             annualNormHours: number;
-            /** Format: double */
-            maxFlexBalance: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
             /** Format: double */
@@ -7625,8 +7611,6 @@ export interface components {
             effectiveFrom: string;
             /** Format: double */
             weeklyNormHours?: number | null;
-            /** Format: double */
-            maxFlexBalance?: number | null;
             /** Format: double */
             maxOvertimeHoursPerPeriod?: number | null;
             overtimeRequiresPreApproval?: boolean | null;
@@ -7794,8 +7778,6 @@ export interface components {
             agreementCode: string;
             okVersion: string;
             positionCode: string;
-            /** Format: double */
-            maxFlexBalance?: number | null;
             /** Format: int32 */
             normPeriodWeeks?: number | null;
             /** Format: double */
@@ -7812,8 +7794,6 @@ export interface components {
             agreementCode: string;
             okVersion: string;
             positionCode: string;
-            /** Format: double */
-            maxFlexBalance?: number | null;
             /** Format: int32 */
             normPeriodWeeks?: number | null;
             /** Format: double */

@@ -24,8 +24,10 @@ namespace StatsTid.Infrastructure;
 ///         pick the most-recently-effective row, buffer its parsed value into the
 ///         future profile row, and emit <c>DROPPED_DUPLICATE_AT_MIGRATION</c> audit
 ///         rows for losers.</description></item>
-///       <item><description><b>Informational keys</b> (in <see cref="LocalAgreementProfileMetadata.LegacyInformationalKeys"/>):
-///         emit <c>DROPPED_INFORMATIONAL</c> for every row.</description></item>
+///       <item><description><b>Keys with no place in the profile model</b>: the notes-only keys in
+///         <see cref="LocalAgreementProfileMetadata.LegacyInformationalKeys"/>, and the retired key this
+///         migrator recognises by name (<see cref="RetiredFlexCapKey"/>): emit <c>DROPPED_INFORMATIONAL</c>
+///         for every row.</description></item>
 ///       <item><description><b>Unknown keys</b>: emit <c>DROPPED_UNKNOWN_KEY</c> for every row.</description></item>
 ///     </list>
 ///   </description></item>
@@ -103,6 +105,17 @@ public sealed class LocalAgreementProfileMigrator
 {
     private const string SystemActorId = "system";
     private const string SystemActorRole = "GlobalAdmin";
+
+    /// <summary>
+    /// The legacy flex-cap key, whose profile column is retired: there is no central or legacy flex cap,
+    /// and an institution's own plus cap is <c>flex_plus_cap_hours</c> (ADR-043 D6). Its name lives here,
+    /// not in <see cref="LocalAgreementProfileMetadata"/>, because the profile model has no place for it.
+    /// A row of it is recognised by this name, audited <c>DROPPED_INFORMATIONAL</c> and counted in
+    /// <see cref="MigrationResult.RowsDroppedInformational"/>, never an error; its value is not carried
+    /// into the plus cap (reseed, don't migrate). A group whose only key it is buffers no column, so it
+    /// creates no profile row.
+    /// </summary>
+    private const string RetiredFlexCapKey = "MaxFlexBalance";
 
     private readonly DbConnectionFactory _connectionFactory;
     private readonly ILogger<LocalAgreementProfileMigrator> _logger;
@@ -314,8 +327,11 @@ public sealed class LocalAgreementProfileMigrator
                         else rowsDroppedDuplicates++;
                     }
                 }
-                else if (LocalAgreementProfileMetadata.LegacyInformationalKeys.Contains(configKey))
+                else if (LocalAgreementProfileMetadata.LegacyInformationalKeys.Contains(configKey)
+                    || string.Equals(configKey, RetiredFlexCapKey, StringComparison.Ordinal))
                 {
+                    // Every row of the key, the newest included, is dropped as informational: the key
+                    // has no column to win, so no row of it is a duplicate.
                     foreach (var row in ordered)
                     {
                         await InsertLegacyAuditAsync(
@@ -388,17 +404,25 @@ public sealed class LocalAgreementProfileMigrator
             }
         }
 
-        // Assertion 4: No all-NULL profile rows. Every profile row created by this
-        // migration MUST have at least one non-NULL overridable column.
+        // Assertion 4: No all-NULL migrated rows. Every profile row this migration created MUST have at
+        // least one non-NULL legacy overridable column. Only the migration's own rows are checked, found
+        // through its MIGRATED_FROM_LEGACY audit rows as assertion 1 does: a profile saved in the editor
+        // or seeded may set only the flex, office-hours and credit-basis settings and leave all three
+        // legacy columns NULL, which is legitimate (ADR-043 D6).
         await using (var cmd = new NpgsqlCommand(
             """
-            SELECT COUNT(*) FROM local_agreement_profiles
-            WHERE weekly_norm_hours IS NULL
-              AND max_flex_balance IS NULL
-              AND max_overtime_hours_per_period IS NULL
-              AND overtime_requires_pre_approval IS NULL
+            SELECT COUNT(*) FROM local_agreement_profiles p
+            WHERE p.weekly_norm_hours IS NULL
+              AND p.max_overtime_hours_per_period IS NULL
+              AND p.overtime_requires_pre_approval IS NULL
+              AND EXISTS (
+                  SELECT 1 FROM local_agreement_profile_audit a
+                  WHERE a.profile_id = p.profile_id
+                    AND a.action = 'MIGRATED_FROM_LEGACY'
+                    AND a.actor_id = @actor)
             """, conn, tx))
         {
+            cmd.Parameters.AddWithValue("actor", SystemActorId);
             var allNullCount = Convert.ToInt64(await cmd.ExecuteScalarAsync(ct) ?? 0L);
             if (allNullCount > 0)
             {
@@ -564,13 +588,13 @@ public sealed class LocalAgreementProfileMigrator
             INSERT INTO local_agreement_profiles (
                 profile_id, org_id, agreement_code, ok_version,
                 effective_from, effective_to,
-                weekly_norm_hours, max_flex_balance,
+                weekly_norm_hours,
                 max_overtime_hours_per_period, overtime_requires_pre_approval,
                 created_by, created_at)
             VALUES (
                 @profileId, @orgId, @agreementCode, @okVersion,
                 @effectiveFrom, NULL,
-                @weeklyNormHours, @maxFlexBalance,
+                @weeklyNormHours,
                 @maxOvertimeHoursPerPeriod, @overtimeRequiresPreApproval,
                 @createdBy, @createdAt)
             """, conn, tx);
@@ -580,7 +604,6 @@ public sealed class LocalAgreementProfileMigrator
         cmd.Parameters.AddWithValue("okVersion", tuple.OkVersion);
         cmd.Parameters.AddWithValue("effectiveFrom", effectiveFrom);
         cmd.Parameters.AddWithValue("weeklyNormHours", ColumnOrNull(profileColumns, "weekly_norm_hours"));
-        cmd.Parameters.AddWithValue("maxFlexBalance", ColumnOrNull(profileColumns, "max_flex_balance"));
         cmd.Parameters.AddWithValue("maxOvertimeHoursPerPeriod", ColumnOrNull(profileColumns, "max_overtime_hours_per_period"));
         cmd.Parameters.AddWithValue("overtimeRequiresPreApproval", ColumnOrNull(profileColumns, "overtime_requires_pre_approval"));
         cmd.Parameters.AddWithValue("createdBy", SystemActorId);
@@ -747,11 +770,12 @@ public sealed class LocalAgreementProfileMigrator
 ///   were absorbed into a profile column (winners only).</description></item>
 ///   <item><description><see cref="RowsDroppedDuplicates"/> — losers in a multi-row
 ///   overridable-key collision.</description></item>
-///   <item><description><see cref="RowsDroppedInformational"/> — rows for keys in
-///   <see cref="LocalAgreementProfileMetadata.LegacyInformationalKeys"/>.</description></item>
-///   <item><description><see cref="RowsDroppedUnknown"/> — rows for keys outside both the
-///   overridable map and the informational set (typos, deprecated keys, future
-///   fields).</description></item>
+///   <item><description><see cref="RowsDroppedInformational"/> — rows whose key has no place in the
+///   profile model: the notes-only keys in <see cref="LocalAgreementProfileMetadata.LegacyInformationalKeys"/>,
+///   or a key retired since (<c>LocalAgreementProfileMigrator.RetiredFlexCapKey</c>).</description></item>
+///   <item><description><see cref="RowsDroppedUnknown"/> — rows for keys the migrator does not
+///   recognise: outside the overridable map, the informational set and the retired key (typos,
+///   deprecated keys, future fields).</description></item>
 ///   <item><description><see cref="TuplesSkipped"/> — tuples for which a
 ///   <c>local_agreement_profiles</c> row already existed before the migration ran
 ///   (idempotency guard fired).</description></item>

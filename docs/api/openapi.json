@@ -5647,7 +5647,6 @@
           "holidayRate",
           "holidaySupplementEnabled",
           "maxDailyHours",
-          "maxFlexBalance",
           "minimumRestHours",
           "nightEnd",
           "nightRate",
@@ -5715,10 +5714,6 @@
             "type": "string"
           },
           "annualNormHours": {
-            "type": "number",
-            "format": "double"
-          },
-          "maxFlexBalance": {
             "type": "number",
             "format": "double"
           },
@@ -5894,7 +5889,6 @@
           "holidayRate",
           "holidaySupplementEnabled",
           "maxDailyHours",
-          "maxFlexBalance",
           "minimumRestHours",
           "nightEnd",
           "nightRate",
@@ -5962,10 +5956,6 @@
             "type": "string"
           },
           "annualNormHours": {
-            "type": "number",
-            "format": "double"
-          },
-          "maxFlexBalance": {
             "type": "number",
             "format": "double"
           },
@@ -7017,7 +7007,6 @@
           "hasMerarbejde",
           "hasOvertime",
           "holidaySupplementEnabled",
-          "maxFlexBalance",
           "nightSupplementEnabled",
           "okVersion",
           "onCallDutyEnabled",
@@ -7034,10 +7023,6 @@
             "type": "string"
           },
           "weeklyNormHours": {
-            "type": "number",
-            "format": "double"
-          },
-          "maxFlexBalance": {
             "type": "number",
             "format": "double"
           },
@@ -7358,7 +7343,6 @@
           "hasMerarbejde",
           "hasOvertime",
           "holidaySupplementEnabled",
-          "maxFlexBalance",
           "nightSupplementEnabled",
           "okVersion",
           "onCallDutyEnabled",
@@ -7379,10 +7363,6 @@
             "type": "string"
           },
           "weeklyNormHours": {
-            "type": "number",
-            "format": "double"
-          },
-          "maxFlexBalance": {
             "type": "number",
             "format": "double"
           },
@@ -8610,7 +8590,6 @@
           "flexMinusCapHours",
           "flexPlusCapHours",
           "flexSettlementPeriod",
-          "maxFlexBalance",
           "maxOvertimeHoursPerPeriod",
           "officeHoursFriEnd",
           "officeHoursFriStart",
@@ -8659,11 +8638,6 @@
             "format": "double",
             "nullable": true
           },
-          "maxFlexBalance": {
-            "type": "number",
-            "format": "double",
-            "nullable": true
-          },
           "maxOvertimeHoursPerPeriod": {
             "type": "number",
             "format": "double",
@@ -8704,7 +8678,8 @@
           },
           "flexAboveCapAction": {
             "enum": [
-              "FORFEIT"
+              "FORFEIT",
+              "PAY_1_1"
             ],
             "type": "string",
             "nullable": true
@@ -9724,7 +9699,6 @@
           "createdAt",
           "createdBy",
           "description",
-          "maxFlexBalance",
           "normPeriodWeeks",
           "okVersion",
           "overrideId",
@@ -9759,11 +9733,6 @@
           "version": {
             "type": "integer",
             "format": "int64"
-          },
-          "maxFlexBalance": {
-            "type": "number",
-            "format": "double",
-            "nullable": true
           },
           "normPeriodWeeks": {
             "type": "integer",
@@ -12467,7 +12436,6 @@
           "hasOvertime",
           "holidayRate",
           "holidaySupplementEnabled",
-          "maxFlexBalance",
           "nightEnd",
           "nightRate",
           "nightStart",
@@ -12511,10 +12479,6 @@
             "format": "int32"
           },
           "annualNormHours": {
-            "type": "number",
-            "format": "double"
-          },
-          "maxFlexBalance": {
             "type": "number",
             "format": "double"
           },
@@ -12825,11 +12789,6 @@
             "format": "date"
           },
           "weeklyNormHours": {
-            "type": "number",
-            "format": "double",
-            "nullable": true
-          },
-          "maxFlexBalance": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -13324,11 +13283,6 @@
           "positionCode": {
             "type": "string"
           },
-          "maxFlexBalance": {
-            "type": "number",
-            "format": "double",
-            "nullable": true
-          },
           "normPeriodWeeks": {
             "type": "integer",
             "format": "int32",
@@ -13378,11 +13332,6 @@
           },
           "positionCode": {
             "type": "string"
-          },
-          "maxFlexBalance": {
-            "type": "number",
-            "format": "double",
-            "nullable": true
           },
           "normPeriodWeeks": {
             "type": "integer",

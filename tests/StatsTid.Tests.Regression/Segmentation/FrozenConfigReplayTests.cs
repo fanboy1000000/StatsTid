@@ -350,7 +350,6 @@ public sealed class FrozenConfigReplayTests : IAsyncLifetime
             NormPeriodWeeks = seed.NormPeriodWeeks,
             NormModel = seed.NormModel,
             AnnualNormHours = seed.AnnualNormHours,
-            MaxFlexBalance = seed.MaxFlexBalance,
             HasOvertime = seed.HasOvertime,
             HasMerarbejde = seed.HasMerarbejde,
             OvertimeThreshold50 = seed.OvertimeThreshold50,

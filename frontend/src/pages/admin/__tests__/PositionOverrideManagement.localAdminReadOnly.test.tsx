@@ -26,7 +26,6 @@ const row = (overrideId: string, positionCode: string, status: 'ACTIVE' | 'INACT
   positionCode,
   status,
   version: 1,
-  maxFlexBalance: 200,
   normPeriodWeeks: 4,
   weeklyNormHours: null,
   createdBy: 'SYSTEM_SEED',

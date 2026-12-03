@@ -12,7 +12,6 @@ public class AgreementConfigTests
 
         Assert.True(config.HasMerarbejde);
         Assert.False(config.HasOvertime);
-        Assert.Equal(150m, config.MaxFlexBalance);
     }
 
     [Fact]
@@ -22,7 +21,6 @@ public class AgreementConfigTests
 
         Assert.True(config.HasOvertime);
         Assert.False(config.HasMerarbejde);
-        Assert.Equal(100m, config.MaxFlexBalance);
     }
 
     [Fact]
@@ -33,7 +31,6 @@ public class AgreementConfigTests
         Assert.True(config.HasOvertime);
         Assert.True(config.EveningSupplementEnabled);
         Assert.True(config.NightSupplementEnabled);
-        Assert.Equal(120m, config.MaxFlexBalance);
     }
 
     [Fact]

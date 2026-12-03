@@ -264,8 +264,8 @@ internal static class FlexCases
         [new P(1, 9, false), new P(10, 30)], true, Hours((12.40m, [8])), Cfg(daily: 10m),
         delta: 0m, removed: 0m, forfeited: 0m, deficit: 0m, closing: 0m);
 
-    // ---- fact 11: MaxFlexBalance is not read ----------------------------------------------------
-    /// <summary>The central HK OK26 config (MaxFlexBalance 100), no local cap; opening +95.00, delta +10.00: closing 105.00, no line.</summary>
+    // ---- fact 11: there is no central cap ----------------------------------------------------
+    /// <summary>The central HK OK26 config (it once carried a cap of 100; none exists since S150 TASK-15041), no local cap; opening +95.00, delta +10.00: closing 105.00, no line.</summary>
     public static FlexCase CentralMaxNotRead() => Case(
         "central-max-not-read", 95m,
         AllOn, true, Hours((9.40m, Jun1To5)), Central,

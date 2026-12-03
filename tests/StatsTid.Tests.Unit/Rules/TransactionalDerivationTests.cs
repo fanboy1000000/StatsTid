@@ -142,7 +142,6 @@ public sealed class TransactionalDerivationTests
             WeeklyNormHours = weeklyNorm,
             HasOvertime = false,
             HasMerarbejde = false,
-            MaxFlexBalance = 0m,
             EveningSupplementEnabled = false,
             NightSupplementEnabled = false,
             WeekendSupplementEnabled = false,

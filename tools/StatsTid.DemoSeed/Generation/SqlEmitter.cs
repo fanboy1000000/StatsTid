@@ -173,13 +173,14 @@ public static class SqlEmitter
 
         // ── 8. Local agreement profiles (ADR-043 D6) ──
         sb.AppendLine("-- ── Local agreement profiles (ADR-043 D6): one per org × agreement (AC, HK, PROSA) × OK version");
-        sb.AppendLine("--    (OK24, OK26), setting only the flex plus cap, 37 h (as SDU and DTU, ADR-043 D6). No payslip");
-        sb.AppendLine("--    moves: the four legacy columns that reach pay (weekly norm, flex cap, overtime ceiling,");
-        sb.AppendLine("--    pre-approval) are written out as NULL, so the config lookup keeps the central values; payroll");
-        sb.AppendLine("--    freezes the plus cap into each month's configuration, but nothing in pay acts on it yet (its");
-        sb.AppendLine("--    first reader decides its effect); and every row starts at the history anchor 0001-01-01, so");
-        sb.AppendLine("--    no profile starts inside a month the demo calculates and every month stays whole. ──");
-        sb.AppendLine("INSERT INTO local_agreement_profiles (org_id, agreement_code, ok_version, effective_from, weekly_norm_hours, max_flex_balance, max_overtime_hours_per_period, overtime_requires_pre_approval, flex_plus_cap_hours, created_by) VALUES");
+        sb.AppendLine("--    (OK24, OK26), setting only the flex plus cap, 37 h (as SDU and DTU, ADR-043 D6). The three");
+        sb.AppendLine("--    legacy columns that reach pay (weekly norm, overtime ceiling, pre-approval) are written out as");
+        sb.AppendLine("--    NULL, so the config lookup keeps the central values. Payroll freezes the plus cap into each");
+        sb.AppendLine("--    month's configuration, and pay acts on it: a month whose flex balance ends above 37 h forfeits");
+        sb.AppendLine("--    the excess (ADR-043 D6; the demo sets no above-cap action, so nothing is paid out 1:1). Every");
+        sb.AppendLine("--    row starts at the history anchor 0001-01-01, so no profile starts inside a month the demo");
+        sb.AppendLine("--    calculates and every month stays whole. ──");
+        sb.AppendLine("INSERT INTO local_agreement_profiles (org_id, agreement_code, ok_version, effective_from, weekly_norm_hours, max_overtime_hours_per_period, overtime_requires_pre_approval, flex_plus_cap_hours, created_by) VALUES");
         AppendRows(sb, dataset.LocalProfiles, (rb, p) =>
         {
             rb.Append('(')
@@ -187,7 +188,7 @@ public static class SqlEmitter
               .Append(Lit(p.AgreementCode)).Append(", ")
               .Append(Lit(p.OkVersion)).Append(", ")
               .Append("DATE ").Append(Lit(p.EffectiveFrom)).Append(", ")
-              .Append("NULL, NULL, NULL, NULL, ")
+              .Append("NULL, NULL, NULL, ")
               .Append(Num(p.FlexPlusCapHours)).Append(", ")
               .Append(Lit("DEMO_SEED")).Append(')');
         });

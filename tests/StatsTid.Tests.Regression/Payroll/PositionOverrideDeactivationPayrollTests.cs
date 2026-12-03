@@ -16,7 +16,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// </para>
 ///
 /// <para>
-/// S150 TASK-15031-T: the fact used to discriminate on the position override's flex cap (<c>MaxFlexBalance</c> 200 against
+/// S150 TASK-15031-T: the fact used to discriminate on the position override's flex cap (200 against
 /// 150) and its <c>FLEX_PAYOUT</c> line. Those are retired (r3.1 S1-7, ADR-043 D6, RQ-j: no central or position-override
 /// cap is read and no payout is automatic). <c>WeeklyNormHours</c> is the one override member the monthly core still reads for pay
 /// (<c>PositionOverrideConfigs.cs</c> to <c>WeeklyTimelineCore.cs</c>'s day norm), so the fact creates its own override with it
@@ -67,7 +67,7 @@ public sealed class PositionOverrideDeactivationPayrollTests : DatedPayrollFixtu
         }
 
         var (overrideId, version) = await CreateOverrideAsync(
-            admin, OverrideBody("AC", Ok26, Position, maxFlexBalance: null, weeklyNormHours: 35.0m, appliesFrom: "2026-05-04"));
+            admin, OverrideBody("AC", Ok26, Position, weeklyNormHours: 35.0m, appliesFrom: "2026-05-04"));
 
         // Control: the override applies (day norm 7.00), so June closes 160 + 8.80.
         var before = await CalculateAndExportAsync(inForce, "AC", Ok26, OrgId, Jun01, Jun30, Position);

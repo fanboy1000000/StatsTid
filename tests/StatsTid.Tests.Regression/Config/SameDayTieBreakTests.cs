@@ -43,18 +43,18 @@ public sealed class SameDayTieBreakTests : DatedConfigDockerFixture
 
     /// <summary>
     /// AC-C2p (2), the reversed-start shape. Repository level, dates explicit. An override for (K, OK26, P)
-    /// created dated Monday 2 November 2026 (cap 100). Transaction B is opened and its first statement, a plain
+    /// created dated Monday 2 November 2026 (weekly norm 34 h). Transaction B is opened and its first statement, a plain
     /// <c>SELECT 1</c>, run (Npgsql sends the BEGIN with the first command, so the fixture names that command);
-    /// transaction A edits cap 110 dated Monday 9 November and commits; B then edits cap 130 dated Monday 9
-    /// November, at the version A left, and commits. The read for Monday 9 November returns 130: B, the later
+    /// transaction A edits the weekly norm to 35 h dated Monday 9 November and commits; B then edits it to 36 h dated Monday 9
+    /// November, at the version A left, and commits. The read for Monday 9 November returns 36 h and the read for Monday 2 November 34 h: B, the later
     /// write, though its transaction started first.
     ///
     /// <para>
     /// <b>Kind: N (CI; M-15)</b>: it names the re-signed override writers and
     /// <see cref="StatsTid.Infrastructure.PositionOverrideRepository.GetInForceAsync"/>. <b>Red conditions</b> (M-15,
-    /// the override's <c>recorded_at</c> ordering inverted): the read returns A's 110, so the 130 assertion trips.
-    /// M-14 (the head returned) leaves it green, since the head holds the later write: that is NR-P15's reason
-    /// the two mutations run apart.
+    /// the override's <c>recorded_at</c> ordering inverted): the read returns A's 35 h, so the 36 assertion trips.
+    /// M-14 (the head returned) leaves the 36 h assertion green, since the head holds the later write (NR-P15's reason
+    /// the two mutations run apart), but trips the earlier-date assertion (34 h on Monday 2 November).
     /// </para>
     /// </summary>
     [Fact]
@@ -69,7 +69,7 @@ public sealed class SameDayTieBreakTests : DatedConfigDockerFixture
         {
             await conn.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            overrideId = await OverrideRepo.CreateAsync(conn, tx, NewOverride(code, position, 100m), monday2Nov);
+            overrideId = await OverrideRepo.CreateAsync(conn, tx, NewOverride(code, position, 34m), monday2Nov);
             await tx.CommitAsync();
         }
 
@@ -86,19 +86,22 @@ public sealed class SameDayTieBreakTests : DatedConfigDockerFixture
             await connA.OpenAsync();
             await using var txA = await connA.BeginTransactionAsync();
             var resultA = await OverrideRepo.UpdateAsync(
-                connA, txA, overrideId, expectedVersion: 1, NewOverride(code, position, 110m), Monday9Nov2026, "tester-a");
+                connA, txA, overrideId, expectedVersion: 1, NewOverride(code, position, 35m), Monday9Nov2026, "tester-a");
             await txA.CommitAsync();
             Assert.Equal(2L, resultA.Version);
         }
 
         // B edits at the version A left and commits second.
         await OverrideRepo.UpdateAsync(
-            connB, txB, overrideId, expectedVersion: 2, NewOverride(code, position, 130m), Monday9Nov2026, "tester-b");
+            connB, txB, overrideId, expectedVersion: 2, NewOverride(code, position, 36m), Monday9Nov2026, "tester-b");
         await txB.CommitAsync();
 
         var inForce = await OverrideRepo.GetInForceAsync(code, Ok26, position, Monday9Nov2026);
         Assert.NotNull(inForce);
-        Assert.Equal(130m, inForce!.MaxFlexBalance);
+        Assert.Equal(36m, inForce!.WeeklyNormHours); // the later write wins on the shared date
+        var before = await OverrideRepo.GetInForceAsync(code, Ok26, position, monday2Nov);
+        Assert.NotNull(before);
+        Assert.Equal(34m, before!.WeeklyNormHours); // the old value still holds on the earlier date
     }
 
     /// <summary>
@@ -156,16 +159,15 @@ public sealed class SameDayTieBreakTests : DatedConfigDockerFixture
         Assert.Equal(x, inForce!.ConfigId);
     }
 
-    private static PositionOverrideConfigEntity NewOverride(string agreementCode, string positionCode, decimal maxFlex) => new()
+    private static PositionOverrideConfigEntity NewOverride(string agreementCode, string positionCode, decimal weeklyNorm) => new() // S150 TASK-15041-T (5a c2): the edited value is the weekly norm (Mondays only here)
     {
         OverrideId = Guid.Empty,
         AgreementCode = agreementCode,
         OkVersion = Ok26,
         PositionCode = positionCode,
         Status = "ACTIVE",
-        MaxFlexBalance = maxFlex,
         NormPeriodWeeks = 4,
-        WeeklyNormHours = null,
+        WeeklyNormHours = weeklyNorm,
         CreatedBy = "tester",
         Description = "S148 same-day tie-break",
     };

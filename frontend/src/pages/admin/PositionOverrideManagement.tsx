@@ -27,7 +27,6 @@ interface CreateForm {
   agreementCode: string
   okVersion: string
   positionCode: string
-  maxFlexBalance: string
   normPeriodWeeks: string
   weeklyNormHours: string
   description: string
@@ -38,7 +37,6 @@ const emptyForm: CreateForm = {
   agreementCode: '',
   okVersion: '',
   positionCode: '',
-  maxFlexBalance: '',
   normPeriodWeeks: '',
   weeklyNormHours: '',
   description: '',
@@ -225,7 +223,6 @@ export function PositionOverrideManagement() {
         agreementCode: form.agreementCode,
         okVersion: form.okVersion,
         positionCode: form.positionCode,
-        maxFlexBalance: parseOptionalNumber(form.maxFlexBalance),
         normPeriodWeeks: parseOptionalNumber(form.normPeriodWeeks),
         weeklyNormHours: parseOptionalNumber(form.weeklyNormHours),
         description: form.description || null,
@@ -266,7 +263,6 @@ export function PositionOverrideManagement() {
     setRowDate(null)
     setEditingId(item.overrideId)
     setEditForm({
-      maxFlexBalance: item.maxFlexBalance?.toString() ?? '',
       normPeriodWeeks: item.normPeriodWeeks?.toString() ?? '',
       weeklyNormHours: item.weeklyNormHours?.toString() ?? '',
       description: item.description ?? '',
@@ -304,7 +300,6 @@ export function PositionOverrideManagement() {
         agreementCode: item.agreementCode,
         okVersion: item.okVersion,
         positionCode: item.positionCode,
-        maxFlexBalance: parseOptionalNumber(editForm.maxFlexBalance ?? ''),
         normPeriodWeeks: parseOptionalNumber(editForm.normPeriodWeeks ?? ''),
         weeklyNormHours: parseOptionalNumber(editForm.weeklyNormHours ?? ''),
         description: editForm.description || null,
@@ -423,20 +418,6 @@ export function PositionOverrideManagement() {
                 />
               </div>
               <div className={styles.formField}>
-                <label className={styles.formLabel} htmlFor="po-maxflex">
-                  Maks flexsaldo
-                </label>
-                <input
-                  className={styles.input}
-                  id="po-maxflex"
-                  type="number"
-                  step="any"
-                  value={form.maxFlexBalance}
-                  onChange={handleChange('maxFlexBalance')}
-                  placeholder="Timer"
-                />
-              </div>
-              <div className={styles.formField}>
                 <label className={styles.formLabel} htmlFor="po-normweeks">
                   Normperiode (uger)
                 </label>
@@ -535,7 +516,6 @@ export function PositionOverrideManagement() {
               <th>OK Version</th>
               <th>Stillingskode</th>
               <th>Status</th>
-              <th>Maks flexsaldo</th>
               <th>Normperiode (uger)</th>
               <th>Ugentlig normtid</th>
               <th>Beskrivelse</th>
@@ -555,19 +535,6 @@ export function PositionOverrideManagement() {
                     <span className={item.status === 'ACTIVE' ? styles.badgeActive : styles.badgeInactive}>
                       {item.status === 'ACTIVE' ? 'Aktiv' : 'Inaktiv'}
                     </span>
-                  </td>
-                  <td>
-                    {isEditing ? (
-                      <input
-                        className={styles.inlineInput}
-                        type="number"
-                        step="any"
-                        value={editForm.maxFlexBalance ?? ''}
-                        onChange={handleEditChange('maxFlexBalance')}
-                      />
-                    ) : (
-                      item.maxFlexBalance ?? '—'
-                    )}
                   </td>
                   <td>
                     {isEditing ? (

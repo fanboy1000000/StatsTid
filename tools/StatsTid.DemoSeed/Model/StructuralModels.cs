@@ -111,8 +111,8 @@ public sealed class DemoProject
 
 /// <summary>
 /// A generated <c>local_agreement_profiles</c> row (ADR-043 D6). It carries only the flex plus cap;
-/// the emitter writes the four legacy columns that reach pay (weekly norm, flex cap, overtime ceiling,
-/// pre-approval) as NULL, so the config lookup keeps the central values. <c>profile_id</c> and
+/// the emitter writes the three legacy columns (weekly norm, overtime ceiling, pre-approval) as NULL,
+/// so the config lookup keeps the central values. <c>profile_id</c> and
 /// <c>version</c> take their column defaults.
 /// </summary>
 public sealed class DemoLocalProfile

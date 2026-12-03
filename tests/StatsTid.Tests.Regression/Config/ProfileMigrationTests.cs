@@ -17,7 +17,7 @@ namespace StatsTid.Tests.Regression.Config;
 /// </para>
 /// <list type="bullet">
 ///   <item>Multi-row collision on overridable key (#1)</item>
-///   <item>Informational key drop (#2)</item>
+///   <item>Informational key drop (#2), including the retired flex-cap key (S150 TASK-15041)</item>
 ///   <item>Unknown / typo key drop (#3)</item>
 ///   <item>Expired-but-active filter (#4)</item>
 ///   <item>Happy-path one-row-per-overridable-key (#5)</item>
@@ -73,14 +73,15 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
     [Fact]
     public async Task MultiRowPerKeyCollision_KeepsMostRecentEffectiveFrom()
     {
-        // Seed: two rows for (STY02, HK, OK24, MaxFlexBalance), both is_active=TRUE,
+        // S150 TASK-15041 (RQ-j): the example key is WeeklyNormHours, an overridable key that remains.
+        // Seed: two rows for (STY02, HK, OK24, WeeklyNormHours), both is_active=TRUE,
         // effective_to NULL, distinct effective_from. Newer row should win; older row
         // should produce a DROPPED_DUPLICATE_AT_MIGRATION audit entry.
         var olderId = await InsertLegacyConfigAsync(
-            "STY02", "HK", "OK24", "MaxFlexBalance", "80",
+            "STY02", "HK", "OK24", "WeeklyNormHours", "35",
             new DateOnly(2024, 1, 1), effectiveTo: null);
         var newerId = await InsertLegacyConfigAsync(
-            "STY02", "HK", "OK24", "MaxFlexBalance", "100",
+            "STY02", "HK", "OK24", "WeeklyNormHours", "37",
             new DateOnly(2025, 6, 1), effectiveTo: null);
 
         var migrator = NewMigrator();
@@ -92,7 +93,7 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
 
         var profile = await GetSingleProfileAsync("STY02", "HK", "OK24");
         Assert.NotNull(profile);
-        Assert.Equal(100m, profile!.Value.MaxFlexBalance);
+        Assert.Equal(37m, profile!.Value.WeeklyNormHours);
         // effective_from = MIN of source effective_froms (winner here is newer; the loser
         // contributes its own effective_from to the MIN consideration only if it is older).
         // Since only the winner was absorbed (loser was dropped), effective_from comes from
@@ -101,7 +102,7 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
         // contributes one winner, "earliest among winners" reduces to "winner's".
         Assert.Equal(new DateOnly(2025, 6, 1), profile.Value.EffectiveFrom);
 
-        // The 80-value loser must surface as DROPPED_DUPLICATE_AT_MIGRATION.
+        // The 35-value loser must surface as DROPPED_DUPLICATE_AT_MIGRATION.
         var dropAction = await GetAuditActionForConfigAsync(olderId);
         Assert.Equal("DROPPED_DUPLICATE_AT_MIGRATION", dropAction);
         // The winner produces no DROPPED_* audit entry (it was absorbed).
@@ -157,7 +158,7 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
         // discovery query (effective_to >= CURRENT_DATE). Row stays in local_configurations
         // but contributes nothing to the migration; no profile, no audit.
         var configId = await InsertLegacyConfigAsync(
-            "STY02", "HK", "OK24", "MaxFlexBalance", "60",
+            "STY02", "HK", "OK24", "WeeklyNormHours", "36", // S150 TASK-15041 (RQ-j): was MaxFlexBalance
             new DateOnly(2024, 1, 1), effectiveTo: new DateOnly(2024, 12, 31));
 
         var migrator = NewMigrator();
@@ -186,10 +187,10 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
 
     /// <summary>
     /// One legacy row per overridable key, plus one for the retired flex carryover key, on one
-    /// (org, agreement, OK). The four live keys migrate into one profile; the retired key is dropped
+    /// (org, agreement, OK). The three live keys migrate into one profile; the retired key is dropped
     /// as an unknown key and audited.
     ///
-    /// <para><b>Kind F (CI, Docker; not run locally).</b> Red conditions: <c>RowsMigrated == 4</c>,
+    /// <para><b>Kind F (CI, Docker; not run locally).</b> Red conditions: <c>RowsMigrated == 3</c> (S150 TASK-15041: the cap key is retired and no longer migrates, so 3, not 4),
     /// <c>RowsDroppedUnknown == 1</c> and the <c>DROPPED_UNKNOWN_KEY</c> audit row fail on the code before
     /// S148 C-7, where <c>LegacyKeyToColumn</c> still mapped the key, so that row migrated (5 migrated,
     /// 0 dropped, no audit row for it).</para>
@@ -197,17 +198,15 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
     [Fact]
     public async Task OneRowPerOverridableKey_HappyPath()
     {
-        // S148 C-7: the retired key is now an unknown key. Seed: one row per live overridable key (4)
+        // S148 C-7: the retired key is now an unknown key. Seed: one row per live overridable key (3)
         // plus the retired one on (STY02, HK, OK24), distinct effective_from dates → one profile row
-        // with all 4 columns populated; one drop (unknown key).
+        // with all 3 columns populated; one drop (unknown key).
         var d1 = new DateOnly(2024, 1, 1);
-        var d2 = new DateOnly(2024, 4, 1);
         var d3 = new DateOnly(2024, 7, 1);
         var d4 = new DateOnly(2024, 10, 1);
         var d5 = new DateOnly(2025, 1, 1);
 
         await InsertLegacyConfigAsync("STY02", "HK", "OK24", "WeeklyNormHours", "36", d1);
-        await InsertLegacyConfigAsync("STY02", "HK", "OK24", "MaxFlexBalance", "100", d2);
         var retiredKeyRowId = await InsertLegacyConfigAsync("STY02", "HK", "OK24", "FlexCarryoverMax", "10", d3);
         await InsertLegacyConfigAsync("STY02", "HK", "OK24", "MaxOvertimeHoursPerPeriod", "50", d4);
         await InsertLegacyConfigAsync("STY02", "HK", "OK24", "OvertimeRequiresPreApproval", "true", d5);
@@ -216,7 +215,7 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
         var result = await migrator.RebuildAsync();
 
         Assert.Equal(1, result.ProfilesCreated);
-        Assert.Equal(4, result.RowsMigrated);
+        Assert.Equal(3, result.RowsMigrated); // S150 TASK-15041 (RQ-j): was 4, the cap key no longer migrates
         Assert.Equal(0, result.RowsDroppedDuplicates);
         Assert.Equal(0, result.RowsDroppedInformational);
         Assert.Equal(1, result.RowsDroppedUnknown);
@@ -225,12 +224,146 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
         var profile = await GetSingleProfileAsync("STY02", "HK", "OK24");
         Assert.NotNull(profile);
         Assert.Equal(36m, profile!.Value.WeeklyNormHours);
-        Assert.Equal(100m, profile.Value.MaxFlexBalance);
         Assert.Equal(50m, profile.Value.MaxOvertimeHoursPerPeriod);
         Assert.True(profile.Value.OvertimeRequiresPreApproval);
 
-        // effective_from = MIN(picked rows' effective_from) — all 4 migrated rows are winners, so MIN = d1.
+        // effective_from = MIN(picked rows' effective_from) — all 3 migrated rows are winners, so MIN = d1.
         Assert.Equal(d1, profile.Value.EffectiveFrom);
+    }
+
+    /// <summary>
+    /// S150 TASK-15041 (AC-3.3, ADR-043 D6; R-D53 ruling 4) — <b>the retired flex-cap key is dropped by
+    /// name and counted, never an error, and its value is not carried anywhere.</b>
+    ///
+    /// <para><b>In plain words.</b> The old per-institution flex cap (legacy key <c>MaxFlexBalance</c>) no
+    /// longer has a place in the profile model. A legacy group holding it next to a live key must still
+    /// migrate: the live key becomes the profile row, the cap row is audited as dropped and counted as
+    /// informational. Source: r3.1 REF:232 ("recognised, dropped by name and counted, not an error") and
+    /// R-D53 ruling 4.</para>
+    ///
+    /// <para><b>Spec values.</b> One group {<c>MaxFlexBalance</c> 100, <c>WeeklyNormHours</c> 37} gives
+    /// one profile row (norm 37), one audit row <c>DROPPED_INFORMATIONAL</c> whose <c>previous_value</c> is
+    /// 100, <c>RowsMigrated</c> 1, <c>RowsDroppedInformational</c> 1, <c>RowsDroppedUnknown</c> 0,
+    /// <c>RowsDroppedDuplicates</c> 0, and no exception.</para>
+    ///
+    /// <para><b>Kind N / F (CI, Docker; not run locally).</b> Red conditions: M-30 (the migrator's named
+    /// recognition of the key deleted, so the row falls to the unknown-key branch): the audit action reads
+    /// <c>DROPPED_UNKNOWN_KEY</c> and <c>RowsDroppedUnknown</c> reads 1 against 0. On the code before
+    /// TASK-15041 the migrator copied the value into a column that no longer exists.</para>
+    /// </summary>
+    [Fact]
+    public async Task RetiredFlexCapKey_IsDroppedByNameAndCounted_AlongsideALiveKey()
+    {
+        var capRowId = await InsertLegacyConfigAsync(
+            "STY02", "HK", "OK24", "MaxFlexBalance", "100", new DateOnly(2024, 1, 1));
+        await InsertLegacyConfigAsync(
+            "STY02", "HK", "OK24", "WeeklyNormHours", "37", new DateOnly(2024, 6, 1));
+
+        var result = await NewMigrator().RebuildAsync();
+
+        Assert.Equal(1, result.ProfilesCreated);
+        Assert.Equal(1, result.RowsMigrated);
+        Assert.Equal(1, result.RowsDroppedInformational);
+        Assert.Equal(0, result.RowsDroppedUnknown);
+        Assert.Equal(0, result.RowsDroppedDuplicates);
+
+        var profile = await GetSingleProfileAsync("STY02", "HK", "OK24");
+        Assert.NotNull(profile);
+        Assert.Equal(37m, profile!.Value.WeeklyNormHours);
+
+        Assert.Equal("DROPPED_INFORMATIONAL", await GetAuditActionForConfigAsync(capRowId));
+        Assert.Equal("100", await GetAuditPreviousValueAsync(capRowId));
+    }
+
+    /// <summary>
+    /// S150 TASK-15041 (AC-3.3; R-D53 ruling 4) — <b>a legacy group whose only key is the retired cap
+    /// creates no profile row</b>, so the migrator's own "no all-NULL profile rows" assertion holds; each
+    /// of its rows, the newest included, is dropped as informational and none as a duplicate.
+    ///
+    /// <para><b>Spec values.</b> Group {<c>MaxFlexBalance</c> 80 from 2024-01-01, <c>MaxFlexBalance</c> 100
+    /// from 2025-06-01}: <c>ProfilesCreated</c> 0, <c>RowsMigrated</c> 0, <c>RowsDroppedInformational</c> 2,
+    /// <c>RowsDroppedDuplicates</c> 0, <c>RowsDroppedUnknown</c> 0, two <c>DROPPED_INFORMATIONAL</c> audit
+    /// rows (previous values 80 and 100), no profile row.</para>
+    ///
+    /// <para><b>Kind N / F (CI, Docker; not run locally).</b> Red conditions: M-30 gives
+    /// <c>RowsDroppedUnknown</c> 2 and <c>DROPPED_UNKNOWN_KEY</c> audit rows. A migrator that treated the
+    /// older row as a duplicate of the newer would give <c>RowsDroppedDuplicates</c> 1 and
+    /// <c>RowsDroppedInformational</c> 1.</para>
+    /// </summary>
+    [Fact]
+    public async Task RetiredFlexCapKey_AsTheOnlyKey_CreatesNoProfileRow()
+    {
+        var olderId = await InsertLegacyConfigAsync(
+            "STY02", "HK", "OK24", "MaxFlexBalance", "80", new DateOnly(2024, 1, 1));
+        var newerId = await InsertLegacyConfigAsync(
+            "STY02", "HK", "OK24", "MaxFlexBalance", "100", new DateOnly(2025, 6, 1));
+
+        var result = await NewMigrator().RebuildAsync();
+
+        Assert.Equal(0, result.ProfilesCreated);
+        Assert.Equal(0, result.RowsMigrated);
+        Assert.Equal(2, result.RowsDroppedInformational);
+        Assert.Equal(0, result.RowsDroppedDuplicates);
+        Assert.Equal(0, result.RowsDroppedUnknown);
+
+        Assert.Null(await GetSingleProfileAsync("STY02", "HK", "OK24"));
+        Assert.Equal("DROPPED_INFORMATIONAL", await GetAuditActionForConfigAsync(olderId));
+        Assert.Equal("DROPPED_INFORMATIONAL", await GetAuditActionForConfigAsync(newerId));
+        Assert.Equal("80", await GetAuditPreviousValueAsync(olderId));
+        Assert.Equal("100", await GetAuditPreviousValueAsync(newerId));
+    }
+
+    /// <summary>
+    /// S150 TASK-15041-T (5a c2, R-5a-135 item 1; ADR-043 D6) - <b>a profile that sets only the plus cap is
+    /// legitimate, and the migrator must not abort on it.</b>
+    ///
+    /// <para><b>In plain words.</b> Since S148 an institution can save a profile that sets only the new flex
+    /// settings and leaves the three old columns empty (the 36 demo profiles are exactly that). The migrator's
+    /// last safety check once refused any profile with no old value, so on such a database it threw "All-NULL
+    /// profile rows detected" even with nothing to migrate. It now checks only the rows its own run created.</para>
+    ///
+    /// <para><b>Spec values.</b> One profile row (<c>flex_plus_cap_hours</c> 37, the three legacy columns NULL),
+    /// no legacy rows at all: <c>RebuildAsync</c> completes, every counter is 0, and the profile row is still
+    /// there untouched.</para>
+    ///
+    /// <para><b>Kind F (CI, Docker; also run on a local PostgreSQL 16 cluster).</b> Red conditions: on
+    /// <c>049f7a9e</c> (assertion 4 counting every profile row) <c>RebuildAsync</c> throws
+    /// <c>MigrationValidationException</c> "All-NULL profile rows detected: 1".</para>
+    ///
+    /// <para><b>The second fact R-5a-135 asks for, that the assertion still fires on an all-NULL row the run
+    /// itself created, is not written:</b> the migrator inserts a profile row only when a value parsed, and every
+    /// buffered value fills one of the three checked columns, so no input can make the run create an all-NULL row.
+    /// A fact would need a production seam that does not exist.</para>
+    /// </summary>
+    [Fact]
+    public async Task ProfileSettingOnlyThePlusCap_NoLegacyRows_MigratorCompletesWithNothingToDo()
+    {
+        await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                """
+                INSERT INTO local_agreement_profiles
+                    (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to,
+                     flex_plus_cap_hours, created_by, version)
+                VALUES (gen_random_uuid(), 'STY02', 'HK', 'OK24', DATE '2026-03-02', NULL, 37, 'seed', 1)
+                """, conn);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        var result = await NewMigrator().RebuildAsync();
+
+        Assert.Equal(0, result.ProfilesCreated);
+        Assert.Equal(0, result.RowsMigrated);
+        Assert.Equal(0, result.RowsDroppedDuplicates);
+        Assert.Equal(0, result.RowsDroppedInformational);
+        Assert.Equal(0, result.RowsDroppedUnknown);
+
+        await using var check = new NpgsqlConnection(_harness.ConnectionString);
+        await check.OpenAsync();
+        await using var count = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM local_agreement_profiles WHERE org_id = 'STY02' AND flex_plus_cap_hours = 37 AND effective_to IS NULL", check);
+        Assert.Equal(1L, Convert.ToInt64(await count.ExecuteScalarAsync()));
     }
 
     /// <summary>
@@ -255,7 +388,7 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
     /// <list type="bullet">
     ///   <item><c>WeeklyNormHours</c> starts ON 2100-01-01 — in force under the Copenhagen day,
     ///     not yet in force under the UTC day.</item>
-    ///   <item><c>MaxFlexBalance</c> ends ON 2099-12-31 — still in force under the UTC day,
+    ///   <item><c>MaxOvertimeHoursPerPeriod</c> ends ON 2099-12-31 — still in force under the UTC day,
     ///     expired under the Copenhagen day.</item>
     /// </list>
     /// Exactly one of the two survives, and WHICH one is the entire assertion.
@@ -292,7 +425,7 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
         // Expired as of the Copenhagen "today" — but still open on the UTC day (2099-12-31),
         // and still open to CURRENT_DATE for the same reason.
         var utcOnlyRowId = await InsertLegacyConfigAsync(
-            "STY02", "HK", "OK24", "MaxFlexBalance", "100",
+            "STY02", "HK", "OK24", "MaxOvertimeHoursPerPeriod", "50", // S150 TASK-15041 (RQ-j): was MaxFlexBalance
             new DateOnly(2024, 1, 1), effectiveTo: new DateOnly(2099, 12, 31));
 
         // 23:30 UTC on 31 Dec = 00:30 on 1 Jan in Copenhagen — under +01:00 AND under +02:00,
@@ -310,7 +443,7 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
         Assert.Equal(36m, profile!.Value.WeeklyNormHours);
         Assert.Equal(new DateOnly(2100, 1, 1), profile.Value.EffectiveFrom);
         // … and the row that only a UTC reading would still call live was NOT.
-        Assert.Null(profile.Value.MaxFlexBalance);
+        Assert.Null(profile.Value.MaxOvertimeHoursPerPeriod);
 
         // Expired rows are filtered out before classification, so they emit no audit at all
         // (the fixture-#4 contract). A UTC reading would have absorbed this row instead.
@@ -359,8 +492,8 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
         await ProfileTestSchema.SeedOrganizationAsync(_harness.ConnectionString, SecondOrg);
 
         var effectiveFrom = new DateOnly(2024, 1, 1);
-        await InsertLegacyConfigAsync("STY02", "HK", "OK24", "MaxFlexBalance", "100", effectiveFrom);
-        await InsertLegacyConfigAsync(SecondOrg, "HK", "OK24", "MaxFlexBalance", "120", effectiveFrom);
+        await InsertLegacyConfigAsync("STY02", "HK", "OK24", "WeeklyNormHours", "37", effectiveFrom); // S150 TASK-15041 (RQ-j): was MaxFlexBalance
+        await InsertLegacyConfigAsync(SecondOrg, "HK", "OK24", "WeeklyNormHours", "35", effectiveFrom);
 
         var clock = new SteppingTimeProvider(
             new DateTimeOffset(PinnedToday.Year, PinnedToday.Month, PinnedToday.Day, 0, 0, 0, TimeSpan.Zero),
@@ -479,7 +612,7 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
             """
-            SELECT effective_from, weekly_norm_hours, max_flex_balance,
+            SELECT effective_from, weekly_norm_hours,
                    max_overtime_hours_per_period, overtime_requires_pre_approval
             FROM local_agreement_profiles
             WHERE org_id = @org AND agreement_code = @ac AND ok_version = @ok
@@ -493,9 +626,8 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
         return new ProfileSnapshot(
             EffectiveFrom: DateOnly.FromDateTime(reader.GetDateTime(0)),
             WeeklyNormHours: reader.IsDBNull(1) ? null : reader.GetDecimal(1),
-            MaxFlexBalance: reader.IsDBNull(2) ? null : reader.GetDecimal(2),
-            MaxOvertimeHoursPerPeriod: reader.IsDBNull(3) ? null : reader.GetDecimal(3),
-            OvertimeRequiresPreApproval: reader.IsDBNull(4) ? null : reader.GetBoolean(4));
+            MaxOvertimeHoursPerPeriod: reader.IsDBNull(2) ? null : reader.GetDecimal(2),
+            OvertimeRequiresPreApproval: reader.IsDBNull(3) ? null : reader.GetBoolean(3));
     }
 
     private async Task<string?> GetAuditActionForConfigAsync(Guid configId)
@@ -509,10 +641,20 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
         return result as string;
     }
 
+    /// <summary>The audit row's <c>previous_value</c> (JSONB) as text, for the row of a legacy config.</summary>
+    private async Task<string?> GetAuditPreviousValueAsync(Guid configId)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT previous_value::text FROM local_configuration_audit WHERE config_id = @id LIMIT 1", conn);
+        cmd.Parameters.AddWithValue("id", configId);
+        return await cmd.ExecuteScalarAsync() as string;
+    }
+
     private readonly record struct ProfileSnapshot(
         DateOnly EffectiveFrom,
         decimal? WeeklyNormHours,
-        decimal? MaxFlexBalance,
         decimal? MaxOvertimeHoursPerPeriod,
         bool? OvertimeRequiresPreApproval);
 }

@@ -8,8 +8,8 @@ namespace StatsTid.Tests.Unit.Config;
 /// S148 TASK-14826-T, AC-C1p (QUAL-190) - the position-override merge carries every config member.
 ///
 /// <para>
-/// <b>Plain language.</b> A department head's override changes three rules (weekly norm, flex cap,
-/// norm period). The merge that applies it used to rebuild the config by hand and silently dropped
+/// <b>Plain language.</b> A department head's override changes two rules (weekly norm and
+/// norm period; the flex cap it once also changed is retired). The merge that applies it used to rebuild the config by hand and silently dropped
 /// seven other rules back to their defaults, including the minimum rest. This fact walks every
 /// member of the config by reflection, so a member added later and forgotten in the merge fails it.
 /// </para>
@@ -19,7 +19,6 @@ public class PositionOverrideMergeCompletenessTests
     private static readonly string[] OverriddenMembers =
     [
         nameof(AgreementRuleConfig.WeeklyNormHours),
-        nameof(AgreementRuleConfig.MaxFlexBalance),
         nameof(AgreementRuleConfig.NormPeriodWeeks),
     ];
 
@@ -65,10 +64,10 @@ public class PositionOverrideMergeCompletenessTests
     /// MinimumRestHours, RestPeriodDerogationAllowed, WeeklyMaxHoursReferencePeriod,
     /// VoluntaryUnsocialHoursAllowed) come back as their defaults, so the "empty override returns the
     /// base on every property" assertion fails once per dropped member and the "full override changes
-    /// exactly its three members" assertion fails on the same seven.
+    /// exactly its two members" assertion fails on the same seven.
     ///
     /// Expected values from the spec (ADR-043 D12, QUAL-190): an empty override changes nothing; a full
-    /// override replaces exactly WeeklyNormHours, MaxFlexBalance and NormPeriodWeeks. The base is
+    /// override replaces exactly WeeklyNormHours and NormPeriodWeeks. The base is
     /// asserted to differ from a defaults-only config on every member the merge could drop, so the
     /// fact cannot pass vacuously.
     /// </summary>
@@ -86,7 +85,6 @@ public class PositionOverrideMergeCompletenessTests
             WeeklyNormHours = 0m,
             HasOvertime = false,
             HasMerarbejde = false,
-            MaxFlexBalance = 0m,
             EveningSupplementEnabled = false,
             NightSupplementEnabled = false,
             WeekendSupplementEnabled = false,
@@ -121,7 +119,6 @@ public class PositionOverrideMergeCompletenessTests
         var full = PositionOverrideConfigs.ApplyOverride(baseConfig, new PositionOverrideConfigs.PositionConfigOverride
         {
             WeeklyNormHours = baseConfig.WeeklyNormHours + 1m,
-            MaxFlexBalance = baseConfig.MaxFlexBalance + 1m,
             NormPeriodWeeks = baseConfig.NormPeriodWeeks + 1,
         });
         var changed = Members()

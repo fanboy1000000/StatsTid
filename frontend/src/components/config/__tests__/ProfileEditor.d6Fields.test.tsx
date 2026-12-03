@@ -19,7 +19,6 @@ const emptyProfile: LocalAgreementProfile = {
   effectiveFrom: '2026-04-27',
   effectiveTo: null,
   weeklyNormHours: 35,
-  maxFlexBalance: null,
   maxOvertimeHoursPerPeriod: null,
   overtimeRequiresPreApproval: null,
   createdBy: 'admin@example.dk',
@@ -98,7 +97,7 @@ const ids = (el: HTMLElement) => (el.getAttribute('aria-describedby') ?? '').spl
 describe('ProfileEditor — new settings', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('(a) setting the plus cap alone enables Save and PUTs exactly 23 keys', async () => {
+  it('(a) setting the plus cap alone enables Save and PUTs exactly 22 keys', async () => {
     const fetchMock = mockResponse(200, {})
     vi.stubGlobal('fetch', fetchMock)
     renderEditor(emptyProfile)
@@ -109,14 +108,13 @@ describe('ProfileEditor — new settings', () => {
     fireEvent.click(saveButton())
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string)
-    expect(Object.keys(body)).toHaveLength(23)
+    expect(Object.keys(body)).toHaveLength(22)
     expect(body.flexPlusCapHours).toBe(37)
     const others = Object.entries(body).filter(([k]) =>
       /^(flex|officeHours|paidAbsence)/.test(k) && k !== 'flexPlusCapHours')
     expect(others).toHaveLength(17)
     for (const [, v] of others) expect(v).toBeNull()
     expect(body.weeklyNormHours).toBe(35)
-    expect(body.maxFlexBalance).toBeNull()
     expect(body.effectiveFrom).toBe('2026-04-27')
   })
 
@@ -149,6 +147,36 @@ describe('ProfileEditor — new settings', () => {
     expect(cap.getAttribute('aria-invalid')).toBe('true')
     expect(ids(cap)).toContain(msg.id)
     expect(ids(cap)).toContain('profile-setting-flexPlusCapHours-note')
+  })
+
+  // TASK-15042 (S150, DV-12). Kind F. Red conditions: before the change the action offers FORFEIT only,
+  // so the 1:1 radio lookup throws; and a refusal code BELOW_FULL_DAY_NORM has no Danish sentence.
+  it('(f) the action offers both options and saving with 1:1 chosen sends PAY_1_1', async () => {
+    const fetchMock = mockResponse(200, {})
+    vi.stubGlobal('fetch', fetchMock)
+    renderEditor(emptyProfile)
+    const group = screen.getByRole('group', { name: 'Timer over loftet for plussaldo' })
+    within(group).getByLabelText('Bortfalder')
+    fireEvent.click(within(group).getByLabelText('Udbetales 1:1 efter aftale'))
+    expect(saveButton().disabled).toBe(false)
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string)
+    expect(body.flexAboveCapAction).toBe('PAY_1_1')
+  })
+
+  it('(g) a daily cap below a full working day shows its Danish sentence', async () => {
+    vi.stubGlobal('fetch', mockResponse(400, {
+      error: 'Profile validation failed',
+      fields: [{ field: 'FlexDailyCreditCapHours', code: 'BELOW_FULL_DAY_NORM' }],
+    }))
+    renderEditor(emptyProfile)
+    const cap = screen.getByLabelText('Loft for daglig optjening af flex (timer)')
+    fireEvent.change(cap, { target: { value: '7' } })
+    fireEvent.click(saveButton())
+    const msg = await screen.findByText('Må ikke være lavere end en fuld arbejdsdag (7,40 timer).')
+    expect(cap.getAttribute('aria-invalid')).toBe('true')
+    expect(ids(cap)).toContain(msg.id)
   })
 
   it('(d) a loaded profile shows times, radios and caps', () => {

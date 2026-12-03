@@ -131,7 +131,7 @@ describe('Kutymefridage tab', { timeout: 30000 }, () => {
     await choose(u, 'Organisation', 'Styrelsen (STY01)')
     expect(await screen.findByRole('heading', { name: 'Kutymefridage og lukkedage' })).toBeInTheDocument()
     expect(calls.some(c => c.method === 'GET' && c.url === '/api/config/STY01/customary-days')).toBe(true)
-    expect(screen.getByText('Gemmes nu, men bruges endnu ikke i nogen beregning og påvirker endnu ikke lønberegningen.')).toBeInTheDocument()
+    expect(screen.getByText('Bruges i månedens lønberegning fra den dato, indstillingen gælder fra.')).toBeInTheDocument()
 
     const yearly = (await screen.findByText('Hvert år den 5. juni')).closest('tr') as HTMLElement
     for (const t of ['Betalt fridag', 'Fra kl. 12:00', 'Gives til alle', 'Alle overenskomster', '5. januar 2026'])

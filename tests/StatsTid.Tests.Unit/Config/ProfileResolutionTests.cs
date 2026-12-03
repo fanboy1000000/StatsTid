@@ -34,7 +34,6 @@ public sealed class ProfileResolutionTests
         WeeklyNormHours = 37.0m,
         HasOvertime = true,
         HasMerarbejde = false,
-        MaxFlexBalance = 80m,
         EveningSupplementEnabled = true,
         NightSupplementEnabled = true,
         WeekendSupplementEnabled = true,
@@ -50,14 +49,12 @@ public sealed class ProfileResolutionTests
         // (output equals central for every overridable AgreementRuleConfig field).
         var profile = NewProfile(
             weeklyNormHours: null,
-            maxFlexBalance: null,
             maxOvertimeHoursPerPeriod: null,
             overtimeRequiresPreApproval: null);
 
         var resolved = InvokeApplyProfileOverlay(CentralConfig, profile);
 
         Assert.Equal(CentralConfig.WeeklyNormHours, resolved.WeeklyNormHours);
-        Assert.Equal(CentralConfig.MaxFlexBalance, resolved.MaxFlexBalance);
         Assert.Equal(CentralConfig.MaxOvertimeHoursPerPeriod, resolved.MaxOvertimeHoursPerPeriod);
         Assert.Equal(CentralConfig.OvertimeRequiresPreApproval, resolved.OvertimeRequiresPreApproval);
 
@@ -70,52 +67,48 @@ public sealed class ProfileResolutionTests
     [Fact]
     public void OneNonNullColumn_OverridesOnlyThatField()
     {
-        // Single overridable field set; the other three columns NULL → only MaxFlexBalance
+        // Single overridable field set; the other two columns NULL → only MaxOvertimeHoursPerPeriod (S150 TASK-15041, RQ-j: was the flex cap)
         // should differ from central in the resolved config.
         var profile = NewProfile(
             weeklyNormHours: null,
-            maxFlexBalance: 100m,
-            maxOvertimeHoursPerPeriod: null,
+            maxOvertimeHoursPerPeriod: 100m,
             overtimeRequiresPreApproval: null);
 
         var resolved = InvokeApplyProfileOverlay(CentralConfig, profile);
 
-        Assert.Equal(100m, resolved.MaxFlexBalance);
-        // The other three overridable fields must come from central.
+        Assert.Equal(100m, resolved.MaxOvertimeHoursPerPeriod);
+        // The other two overridable fields must come from central (the overtime cap is the one that moved).
         Assert.Equal(CentralConfig.WeeklyNormHours, resolved.WeeklyNormHours);
-        Assert.Equal(CentralConfig.MaxOvertimeHoursPerPeriod, resolved.MaxOvertimeHoursPerPeriod);
         Assert.Equal(CentralConfig.OvertimeRequiresPreApproval, resolved.OvertimeRequiresPreApproval);
     }
 
     [Fact]
     public void NullAfterNonNull_RevertsToCentral()
     {
-        // Sanity: a first profile with MaxFlexBalance=100 produces a resolution at 100;
+        // Sanity: a first profile with MaxOvertimeHoursPerPeriod=100 produces a resolution at 100;
         // a successor profile that nulls the column reverts the resolution to central
         // (the schema-level "NULL means inherit" contract). Per ADR-017, each profile
         // is resolved independently — no carry-over from predecessors.
         var firstProfile = NewProfile(
             weeklyNormHours: null,
-            maxFlexBalance: 100m,
-            maxOvertimeHoursPerPeriod: null,
+            maxOvertimeHoursPerPeriod: 100m,
             overtimeRequiresPreApproval: null);
         var firstResolved = InvokeApplyProfileOverlay(CentralConfig, firstProfile);
-        Assert.Equal(100m, firstResolved.MaxFlexBalance);
+        Assert.Equal(100m, firstResolved.MaxOvertimeHoursPerPeriod);
 
-        // Successor profile (a new row after supersession) with MaxFlexBalance=NULL.
+        // Successor profile (a new row after supersession) with MaxOvertimeHoursPerPeriod=NULL.
         var secondProfile = NewProfile(
             weeklyNormHours: null,
-            maxFlexBalance: null,
             maxOvertimeHoursPerPeriod: null,
             overtimeRequiresPreApproval: null);
         var secondResolved = InvokeApplyProfileOverlay(CentralConfig, secondProfile);
 
-        Assert.Equal(CentralConfig.MaxFlexBalance, secondResolved.MaxFlexBalance);
+        Assert.Equal(CentralConfig.MaxOvertimeHoursPerPeriod, secondResolved.MaxOvertimeHoursPerPeriod);
+
     }
 
     private static LocalAgreementProfile NewProfile(
         decimal? weeklyNormHours,
-        decimal? maxFlexBalance,
         decimal? maxOvertimeHoursPerPeriod,
         bool? overtimeRequiresPreApproval) => new()
     {
@@ -125,7 +118,6 @@ public sealed class ProfileResolutionTests
         OkVersion = "OK24",
         EffectiveFrom = new DateOnly(2026, 5, 4), // Monday — ignore alignment policy here
         WeeklyNormHours = weeklyNormHours,
-        MaxFlexBalance = maxFlexBalance,
         MaxOvertimeHoursPerPeriod = maxOvertimeHoursPerPeriod,
         OvertimeRequiresPreApproval = overtimeRequiresPreApproval,
         CreatedBy = "test",

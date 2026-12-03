@@ -62,7 +62,6 @@ public class Sprint11Tests
             WeeklyNormHours = 37.0m,
             HasOvertime = false,
             HasMerarbejde = true,
-            MaxFlexBalance = 150.0m,
             EveningSupplementEnabled = false,
             NightSupplementEnabled = false,
             WeekendSupplementEnabled = false,
@@ -155,32 +154,36 @@ public class Sprint11Tests
 
         var merged = PositionOverrideConfigs.ApplyOverride(baseConfig, overrideConfig!);
 
-        // The merged config should have the override's MaxFlexBalance (200)
-        Assert.Equal(200.0m, merged.MaxFlexBalance);
+        // The merged config carries the override's 4-week norm period (S150 TASK-15041, RQ-j: was the flex cap 200)
+        Assert.Equal(4, merged.NormPeriodWeeks);
         // But should retain base values for fields not overridden
+        Assert.Equal(baseConfig.WeeklyNormHours, merged.WeeklyNormHours);
         Assert.Equal("AC", merged.AgreementCode);
         Assert.Equal("OK24", merged.OkVersion);
     }
 
     [Fact]
-    public void CentralAgreementConfigs_GetConfig_WithPosition_DepartmentHead_MaxFlex200()
+    public void CentralAgreementConfigs_GetConfig_WithPosition_DepartmentHead_NormPeriodWeeks4()
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
-        Assert.Equal(200.0m, config.MaxFlexBalance);
+        Assert.Equal(4, config.NormPeriodWeeks); // S150 TASK-15041 (RQ-j): was the flex cap 200
+        Assert.Equal(37.0m, config.WeeklyNormHours);
     }
 
     [Fact]
     public void CentralAgreementConfigs_GetConfig_WithNullPosition_ReturnsBaseConfig()
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", null);
-        Assert.Equal(150.0m, config.MaxFlexBalance);
+        Assert.Equal(1, config.NormPeriodWeeks); // S150 TASK-15041 (RQ-j): was the flex cap 150
+        Assert.Equal(37.0m, config.WeeklyNormHours);
     }
 
     [Fact]
     public void CentralAgreementConfigs_GetConfig_WithUnknownPosition_ReturnsBaseConfig()
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", "UNKNOWN_POSITION");
-        Assert.Equal(150.0m, config.MaxFlexBalance);
+        Assert.Equal(1, config.NormPeriodWeeks); // S150 TASK-15041 (RQ-j): was the flex cap 150
+        Assert.Equal(37.0m, config.WeeklyNormHours);
     }
 
     [Fact]
@@ -707,7 +710,6 @@ public class Sprint11Tests
         var config1 = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
         var config2 = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
 
-        Assert.Equal(config1.MaxFlexBalance, config2.MaxFlexBalance);
         Assert.Equal(config1.AgreementCode, config2.AgreementCode);
         Assert.Equal(config1.OkVersion, config2.OkVersion);
         Assert.Equal(config1.WeeklyNormHours, config2.WeeklyNormHours);

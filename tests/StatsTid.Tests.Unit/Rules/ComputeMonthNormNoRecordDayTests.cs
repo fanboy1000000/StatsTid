@@ -107,7 +107,6 @@ public sealed class ComputeMonthNormNoRecordDayTests
         WeeklyNormHours = weeklyNormHours,
         HasOvertime = false,
         HasMerarbejde = false,
-        MaxFlexBalance = 0m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,

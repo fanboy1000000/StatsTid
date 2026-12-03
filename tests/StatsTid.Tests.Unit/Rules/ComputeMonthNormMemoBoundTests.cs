@@ -109,7 +109,6 @@ public sealed class ComputeMonthNormMemoBoundTests
                 WeeklyNormHours = 37m,
                 HasOvertime = false,
                 HasMerarbejde = false,
-                MaxFlexBalance = 0m,
                 EveningSupplementEnabled = false,
                 NightSupplementEnabled = false,
                 WeekendSupplementEnabled = false,

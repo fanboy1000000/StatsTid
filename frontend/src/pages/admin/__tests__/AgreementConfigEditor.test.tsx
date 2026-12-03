@@ -37,7 +37,6 @@ const draftConfig = {
   normPeriodWeeks: 1,
   normModel: 'WEEKLY_HOURS',
   annualNormHours: 1924,
-  maxFlexBalance: 150,
   hasOvertime: false,
   hasMerarbejde: false,
   overtimeThreshold50: 0,

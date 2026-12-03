@@ -50,9 +50,11 @@ try
         _ => Unknown(command),
     };
 }
-catch (DisjointnessException ex)
+catch (GenerationFailedException ex)
 {
-    Console.Error.WriteLine($"GENERATION FAILED (disjointness): {ex.Message}");
+    // Neutral label: generation fails at several stages, and most messages name theirs ([move pass],
+    // [S127 allocation], [S114 unit-spine]); disjointness is one of them.
+    Console.Error.WriteLine($"GENERATION FAILED: {ex.Message}");
     return 3;
 }
 catch (Exception ex)
@@ -92,7 +94,7 @@ static async Task<int> RunGenerateAsync(Dictionary<string, string> opts)
     }
     catch (InvalidOperationException ex)
     {
-        throw new DisjointnessException(ex.Message);
+        throw new GenerationFailedException(ex.Message);
     }
 
     var sql = SqlEmitter.Emit(dataset);
@@ -285,9 +287,11 @@ static string FindRepoRoot()
     return Directory.GetCurrentDirectory();
 }
 
-internal sealed class DisjointnessException : Exception
+/// <summary>A generation failure: an <see cref="InvalidOperationException"/> from <c>DemoGenerator.Generate()</c>,
+/// rethrown so the tool exits 3.</summary>
+internal sealed class GenerationFailedException : Exception
 {
-    public DisjointnessException(string message) : base(message) { }
+    public GenerationFailedException(string message) : base(message) { }
 }
 
 // Program is internal by design: no ASP.NET Core reference reaches this tool today, so the

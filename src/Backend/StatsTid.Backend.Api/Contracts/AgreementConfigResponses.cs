@@ -20,7 +20,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // data, open sets.
 
 /// <summary>
-/// The 48-member agreement-config row — ONE record for the five non-by-id success sites
+/// The 47-member agreement-config row — ONE record for the five non-by-id success sites
 /// (list, by-code list, create 201, clone 201, PUT 200; the S112 sibling-record rule).
 /// <c>version</c> is the row-version optimistic-concurrency token surfaced in-body so list
 /// consumers can compose <c>If-Match: "&lt;version&gt;"</c> without a by-id GET.
@@ -40,8 +40,6 @@ public sealed record AgreementConfigResponse(
     int NormPeriodWeeks,
     [property: AllowedValues("WEEKLY_HOURS", "ANNUAL_ACTIVITY")] string NormModel,
     decimal AnnualNormHours,
-    // Flex settings
-    decimal MaxFlexBalance,
     // Overtime settings
     bool HasOvertime,
     bool HasMerarbejde,
@@ -113,8 +111,6 @@ public sealed record AgreementConfigWithEntitlementsResponse(
     int NormPeriodWeeks,
     [property: AllowedValues("WEEKLY_HOURS", "ANNUAL_ACTIVITY")] string NormModel,
     decimal AnnualNormHours,
-    // Flex settings
-    decimal MaxFlexBalance,
     // Overtime settings
     bool HasOvertime,
     bool HasMerarbejde,

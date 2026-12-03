@@ -61,7 +61,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
     {
         // Seed an ACTIVE position override; bump it once via v3 to take version 1 → 2;
         // attempt a SECOND v3 update with the STALE expectedVersion=1.
-        var initial = NewOverride(maxFlex: 200m);
+        var initial = NewOverride(weeklyNorm: 35m);
         var overrideId = await PositionOverrideTestWriter.CreateAsync(_repo, _harness.Factory, initial);
 
         await using (var conn = _harness.Factory.Create())
@@ -69,7 +69,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             await conn.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             var result = await PositionOverrideTestWriter.UpdateAsync(_repo, 
-                conn, tx, overrideId, expectedVersion: 1, NewOverride(maxFlex: 250m));
+                conn, tx, overrideId, expectedVersion: 1, NewOverride(weeklyNorm: 36m));
             await tx.CommitAsync();
             Assert.Equal(2L, result.Version);
         }
@@ -80,11 +80,13 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             await conn.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             await PositionOverrideTestWriter.UpdateAsync(_repo, 
-                conn, tx, overrideId, expectedVersion: 1, NewOverride(maxFlex: 300m));
+                conn, tx, overrideId, expectedVersion: 1, NewOverride(weeklyNorm: 37m));
             await tx.CommitAsync();
         });
         Assert.Equal(1L, ex.ExpectedVersion);
         Assert.Equal(2L, ex.ActualVersion);
+        // the refused stale write changed nothing: the head still holds the first update's 36 h
+        Assert.Equal(36m, (await _repo.GetByIdAsync(overrideId))!.WeeklyNormHours);
     }
 
     [Fact]
@@ -99,7 +101,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
         {
             await conn.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            await PositionOverrideTestWriter.UpdateAsync(_repo, conn, tx, overrideId, expectedVersion: 1, NewOverride(maxFlex: 250m));
+            await PositionOverrideTestWriter.UpdateAsync(_repo, conn, tx, overrideId, expectedVersion: 1, NewOverride(weeklyNorm: 36m));
             await tx.CommitAsync();
         }
 
@@ -155,11 +157,11 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
                 """
                 INSERT INTO position_override_configs (
                     override_id, agreement_code, ok_version, position_code, status,
-                    max_flex_balance, created_by, description, created_at, updated_at,
+                    norm_period_weeks, created_by, description, created_at, updated_at,
                     applies_from -- mandatory since S148 C-2 (no DEFAULT)
                 ) VALUES (
                     @id, @ac, @ok, @pos, 'INACTIVE',
-                    @mfb, 'tester', @desc, NOW(), NOW(),
+                    @npw, 'tester', @desc, NOW(), NOW(),
                     '0001-01-01'
                 )
                 """, conn);
@@ -167,7 +169,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             insertCmd.Parameters.AddWithValue("ac", AgreementCode);
             insertCmd.Parameters.AddWithValue("ok", OkVersion);
             insertCmd.Parameters.AddWithValue("pos", sharedPosition);
-            insertCmd.Parameters.AddWithValue("mfb", 100m);
+            insertCmd.Parameters.AddWithValue("npw", 4); // S150 TASK-15041 (RQ-j): was the retired flex-cap column 100
             insertCmd.Parameters.AddWithValue("desc", "second-inactive-override");
             await insertCmd.ExecuteNonQueryAsync();
 
@@ -176,13 +178,13 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             await using var versionCmd = new NpgsqlCommand(
                 """
                 INSERT INTO position_override_config_versions (
-                    override_id, applies_from, state, max_flex_balance, norm_period_weeks,
+                    override_id, applies_from, state, norm_period_weeks,
                     weekly_norm_hours, recorded_by
-                ) VALUES (@id, @from, 'INACTIVE', @mfb, NULL, NULL, 'tester')
+                ) VALUES (@id, @from, 'INACTIVE', @npw, NULL, 'tester')
                 """, conn);
             versionCmd.Parameters.AddWithValue("id", secondId);
             versionCmd.Parameters.AddWithValue("from", PositionOverrideTestWriter.Anchor);
-            versionCmd.Parameters.AddWithValue("mfb", 100m);
+            versionCmd.Parameters.AddWithValue("npw", 4); // S150 TASK-15041 (RQ-j): was the retired flex-cap column 100
             await versionCmd.ExecuteNonQueryAsync();
         }
 
@@ -214,12 +216,13 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
         // Wire shape: CREATE (version=1) → GET (version=1) → UPDATE with If-Match: "1"
         // (version=2) → GET (version=2). This is the contract the frontend banner-with-retry
         // hook depends on.
-        var initial = NewOverride(maxFlex: 200m);
+        var initial = NewOverride(weeklyNorm: 35m);
         var overrideId = await PositionOverrideTestWriter.CreateAsync(_repo, _harness.Factory, initial);
 
         var afterCreate = await _repo.GetByIdAsync(overrideId);
         Assert.NotNull(afterCreate);
         Assert.Equal(1L, afterCreate!.Version);
+        Assert.Equal(35m, afterCreate.WeeklyNormHours);
 
         SavePositionOverrideResult updateResult;
         await using (var conn = _harness.Factory.Create())
@@ -227,7 +230,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             await conn.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             updateResult = await PositionOverrideTestWriter.UpdateAsync(_repo, 
-                conn, tx, overrideId, expectedVersion: 1, NewOverride(maxFlex: 300m));
+                conn, tx, overrideId, expectedVersion: 1, NewOverride(weeklyNorm: 36m));
             await tx.CommitAsync();
         }
         Assert.Equal(2L, updateResult.Version);
@@ -237,7 +240,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
         var afterUpdate = await _repo.GetByIdAsync(overrideId);
         Assert.NotNull(afterUpdate);
         Assert.Equal(2L, afterUpdate!.Version);
-        Assert.Equal(300m, afterUpdate.MaxFlexBalance);
+        Assert.Equal(36m, afterUpdate.WeeklyNormHours);
     }
 
     // ─── AC-C2r: the empty key, three writers (S148 5a c1 ruling 1.1) ──────────
@@ -272,7 +275,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
         var aEntity = new PositionOverrideConfigEntity
         {
             OverrideId = Guid.Empty, AgreementCode = AgreementCode, OkVersion = OkVersion,
-            PositionCode = position, Status = "ACTIVE", MaxFlexBalance = 200m, NormPeriodWeeks = 4,
+            PositionCode = position, Status = "ACTIVE", NormPeriodWeeks = 4,
             WeeklyNormHours = 37m, CreatedBy = "tester", CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow, Description = "C2R_A",
         };
@@ -289,7 +292,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             var bEntity = new PositionOverrideConfigEntity
             {
                 OverrideId = Guid.Empty, AgreementCode = AgreementCode, OkVersion = OkVersion,
-                PositionCode = position, Status = "ACTIVE", MaxFlexBalance = 100m, NormPeriodWeeks = 4,
+                PositionCode = position, Status = "ACTIVE", NormPeriodWeeks = 4,
                 WeeklyNormHours = null, CreatedBy = "tester", CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow, Description = "C2R_B",
             };
@@ -357,16 +360,15 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
     // ── Test data builders ────────────────────────────────────────────────────
 
     private static PositionOverrideConfigEntity NewOverride(
-        decimal? maxFlex = 200m, string positionCode = PositionCode) => new()
+        decimal? weeklyNorm = 35m, string positionCode = PositionCode) => new() // S150 TASK-15041-T (5a c2): the edited value is the weekly norm
     {
         OverrideId = Guid.Empty,
         AgreementCode = AgreementCode,
         OkVersion = OkVersion,
         PositionCode = positionCode,
         Status = "ACTIVE",
-        MaxFlexBalance = maxFlex,
         NormPeriodWeeks = 4,
-        WeeklyNormHours = null,
+        WeeklyNormHours = weeklyNorm,
         CreatedBy = "tester",
         CreatedAt = DateTime.UtcNow,
         UpdatedAt = DateTime.UtcNow,

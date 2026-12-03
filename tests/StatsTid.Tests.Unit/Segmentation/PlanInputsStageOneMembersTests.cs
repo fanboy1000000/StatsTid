@@ -76,7 +76,6 @@ public sealed class PlanInputsStageOneMembersTests
         WeeklyNormHours = 37m,
         HasOvertime = true,
         HasMerarbejde = false,
-        MaxFlexBalance = 100m,
         EveningSupplementEnabled = true,
         NightSupplementEnabled = true,
         WeekendSupplementEnabled = true,

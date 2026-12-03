@@ -7245,49 +7245,50 @@ INSERT INTO projects (org_id, project_code, project_name, sort_order, created_by
 ON CONFLICT DO NOTHING;
 
 -- ── Local agreement profiles (ADR-043 D6): one per org × agreement (AC, HK, PROSA) × OK version
---    (OK24, OK26), setting only the flex plus cap, 37 h (as SDU and DTU, ADR-043 D6). No payslip
---    moves: the four legacy columns that reach pay (weekly norm, flex cap, overtime ceiling,
---    pre-approval) are written out as NULL, so the config lookup keeps the central values; payroll
---    freezes the plus cap into each month's configuration, but nothing in pay acts on it yet (its
---    first reader decides its effect); and every row starts at the history anchor 0001-01-01, so
---    no profile starts inside a month the demo calculates and every month stays whole. ──
-INSERT INTO local_agreement_profiles (org_id, agreement_code, ok_version, effective_from, weekly_norm_hours, max_flex_balance, max_overtime_hours_per_period, overtime_requires_pre_approval, flex_plus_cap_hours, created_by) VALUES
-    ('MINX', 'AC', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('MINX', 'AC', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('MINX', 'HK', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('MINX', 'HK', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('MINX', 'PROSA', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('MINX', 'PROSA', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX1', 'AC', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX1', 'AC', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX1', 'HK', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX1', 'HK', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX1', 'PROSA', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX1', 'PROSA', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX2', 'AC', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX2', 'AC', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX2', 'HK', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX2', 'HK', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX2', 'PROSA', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX2', 'PROSA', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX3', 'AC', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX3', 'AC', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX3', 'HK', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX3', 'HK', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX3', 'PROSA', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX3', 'PROSA', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX4', 'AC', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX4', 'AC', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX4', 'HK', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX4', 'HK', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX4', 'PROSA', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX4', 'PROSA', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX5', 'AC', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX5', 'AC', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX5', 'HK', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX5', 'HK', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX5', 'PROSA', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED'),
-    ('STYX5', 'PROSA', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, NULL, 37, 'DEMO_SEED')
+--    (OK24, OK26), setting only the flex plus cap, 37 h (as SDU and DTU, ADR-043 D6). The three
+--    legacy columns that reach pay (weekly norm, overtime ceiling, pre-approval) are written out as
+--    NULL, so the config lookup keeps the central values. Payroll freezes the plus cap into each
+--    month's configuration, and pay acts on it: a month whose flex balance ends above 37 h forfeits
+--    the excess (ADR-043 D6; the demo sets no above-cap action, so nothing is paid out 1:1). Every
+--    row starts at the history anchor 0001-01-01, so no profile starts inside a month the demo
+--    calculates and every month stays whole. ──
+INSERT INTO local_agreement_profiles (org_id, agreement_code, ok_version, effective_from, weekly_norm_hours, max_overtime_hours_per_period, overtime_requires_pre_approval, flex_plus_cap_hours, created_by) VALUES
+    ('MINX', 'AC', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('MINX', 'AC', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('MINX', 'HK', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('MINX', 'HK', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('MINX', 'PROSA', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('MINX', 'PROSA', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX1', 'AC', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX1', 'AC', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX1', 'HK', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX1', 'HK', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX1', 'PROSA', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX1', 'PROSA', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX2', 'AC', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX2', 'AC', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX2', 'HK', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX2', 'HK', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX2', 'PROSA', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX2', 'PROSA', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX3', 'AC', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX3', 'AC', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX3', 'HK', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX3', 'HK', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX3', 'PROSA', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX3', 'PROSA', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX4', 'AC', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX4', 'AC', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX4', 'HK', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX4', 'HK', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX4', 'PROSA', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX4', 'PROSA', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX5', 'AC', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX5', 'AC', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX5', 'HK', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX5', 'HK', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX5', 'PROSA', 'OK24', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED'),
+    ('STYX5', 'PROSA', 'OK26', DATE '0001-01-01', NULL, NULL, NULL, 37, 'DEMO_SEED')
 ON CONFLICT DO NOTHING;
 
 -- ── Customary days (ADR-043 D9): three per org, each on its own day: 5 June and 24 December every

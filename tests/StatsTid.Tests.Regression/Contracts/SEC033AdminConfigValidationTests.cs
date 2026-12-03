@@ -150,8 +150,8 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
         => await AssertPositionOverride400(PositionOverrideJson(normPeriodWeeks: "7"), "NormPeriodWeeks");
 
     [Fact]
-    public async Task PositionOverride_NegativeMaxFlexBalance_Returns400()
-        => await AssertPositionOverride400(PositionOverrideJson(maxFlexBalance: "-1"), "MaxFlexBalance");
+    public async Task PositionOverride_NegativeWeeklyNormHours_Returns400() // S150 TASK-15041 (RQ-j): was NegativeFlexCap; the cap is retired, the SEC-033 range guarantee moves to the one member with a range check left
+        => await AssertPositionOverride400(PositionOverrideJson(weeklyNormHours: "-1"), "WeeklyNormHours");
 
     [Fact] // all-null numeric fields ("don't override") is legitimate and must NOT be rejected
     public async Task PositionOverride_AllNullNumericFields_Succeeds()
@@ -159,21 +159,21 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
         using var admin = Admin();
         using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
             HttpMethod.Post, "/api/admin/position-overrides",
-            PositionOverrideJson(maxFlexBalance: "null",
+            PositionOverrideJson(
                 normPeriodWeeks: "null", weeklyNormHours: "null")));
         var body = await response.Content.ReadAsStringAsync();
         Assert.True((int)response.StatusCode == 201, $"expected 201, got {(int)response.StatusCode}: {body}");
     }
 
-    [Fact] // positive control incl. flex = 200 (a real seeded value → NO upper ceiling)
-    public async Task PositionOverride_FullyValid_NoUpperCeiling_Succeeds()
+    [Fact] // positive control: the largest valid norm period (12 weeks), a weekly norm and a Monday date (S150 TASK-15041, RQ-j: was flex = 200)
+    public async Task PositionOverride_FullyValid_Succeeds()
     {
         using var admin = Admin();
         using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
             HttpMethod.Post, "/api/admin/position-overrides",
             // S148 C-5 (NR-P14): a weekly norm written from no value is a change; the Monday rule needs a Monday,
             // so the date is explicit (a past Monday) and the fact does not depend on the real clock's weekday.
-            PositionOverrideJson(maxFlexBalance: "200.0", normPeriodWeeks: "4", weeklyNormHours: "37.0",
+            PositionOverrideJson(normPeriodWeeks: "12", weeklyNormHours: "37.0",
                 appliesFrom: "2026-01-05")));
         var body = await response.Content.ReadAsStringAsync();
         Assert.True((int)response.StatusCode == 201, $"expected 201, got {(int)response.StatusCode}: {body}");
@@ -218,7 +218,6 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
              "description": "SEC-033 validation", "normModel": "WEEKLY_HOURS",
              "weeklyNormHours": {{weeklyNormHours}}, "normPeriodWeeks": {{normPeriodWeeks}},
              "annualNormHours": {{annualNormHours}},
-             "maxFlexBalance": 74.0,
              "hasOvertime": true, "hasMerarbejde": false,
              "overtimeThreshold50": 37.0, "overtimeThreshold100": 44.0,
              "eveningSupplementEnabled": true, "nightSupplementEnabled": true,
@@ -244,14 +243,12 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
              "minAge": {{minAge}}, "description": "SEC-033 validation", "fullDayOnly": false }
            """;
 
-    /// <summary>Position-override body; all three numeric fields are raw JSON tokens so "null"
+    /// <summary>Position-override body; both numeric fields are raw JSON tokens so "null"
     /// (don't-override) and literals both go on the wire verbatim.</summary>
     private static string PositionOverrideJson(
-        string maxFlexBalance = "120.5",
         string normPeriodWeeks = "4", string weeklyNormHours = "37.0", string? appliesFrom = null)
         => $$"""
            { "agreementCode": "SEC033P", "okVersion": "{{OkVersion}}", "positionCode": "{{PositionCode}}",
-             "maxFlexBalance": {{maxFlexBalance}},
              "normPeriodWeeks": {{normPeriodWeeks}}, "weeklyNormHours": {{weeklyNormHours}},
              "appliesFrom": {{(appliesFrom is null ? "null" : "\"" + appliesFrom + "\"")}},
              "description": "SEC-033 validation" }

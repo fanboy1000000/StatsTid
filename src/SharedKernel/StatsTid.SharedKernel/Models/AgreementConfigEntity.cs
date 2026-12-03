@@ -13,9 +13,6 @@ public sealed class AgreementConfigEntity
     public required NormModel NormModel { get; init; }
     public required decimal AnnualNormHours { get; init; }
 
-    // Flex settings
-    public required decimal MaxFlexBalance { get; init; }
-
     // Overtime settings
     public required bool HasOvertime { get; init; }
     public required bool HasMerarbejde { get; init; }
@@ -104,7 +101,6 @@ public sealed class AgreementConfigEntity
         OkVersion = OkVersion,
         WeeklyNormHours = WeeklyNormHours,
         NormPeriodWeeks = NormPeriodWeeks,
-        MaxFlexBalance = MaxFlexBalance,
         HasOvertime = HasOvertime,
         HasMerarbejde = HasMerarbejde,
         OvertimeThreshold50 = OvertimeThreshold50,

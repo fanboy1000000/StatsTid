@@ -29,7 +29,6 @@ public class NormPeriodWeeksConstantTests
         WeeklyNormHours = 37.0m,
         HasOvertime = false,
         HasMerarbejde = true,
-        MaxFlexBalance = 150m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,

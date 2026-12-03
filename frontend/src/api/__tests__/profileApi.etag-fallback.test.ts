@@ -40,7 +40,6 @@ const profile = {
   effectiveFrom: '2026-05-04',
   effectiveTo: null,
   weeklyNormHours: 37,
-  maxFlexBalance: null,
   maxOvertimeHoursPerPeriod: null,
   overtimeRequiresPreApproval: null,
   createdBy: 'admin1',
@@ -143,7 +142,6 @@ describe('getCurrentProfile ETag fallback', () => {
 const saveBody = {
   effectiveFrom: '2026-05-04',
   weeklyNormHours: 37,
-  maxFlexBalance: null,
   maxOvertimeHoursPerPeriod: null,
   overtimeRequiresPreApproval: null,
 }

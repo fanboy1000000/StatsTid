@@ -54,12 +54,12 @@ public sealed class ProfileNoOpShortCircuitTests : IAsyncLifetime
         var monday = new DateOnly(2026, 5, 4);
         var seedResult = await _repo.SupersedeAndCreateAsync(
             expectedCurrentVersion: null,
-            NewProfile(monday, weeklyNormHours: 37m, maxFlexBalance: 50m));
+            NewProfile(monday, weeklyNormHours: 37m, maxOvertimeHoursPerPeriod: 50m));
         Assert.False(seedResult.IsNoOp);
         Assert.Equal(1L, seedResult.Version);
 
         // Re-save with all fields identical — must be detected as a no-op.
-        var candidate = NewProfile(monday, weeklyNormHours: 37m, maxFlexBalance: 50m);
+        var candidate = NewProfile(monday, weeklyNormHours: 37m, maxOvertimeHoursPerPeriod: 50m);
         var noOpResult = await _repo.SupersedeAndCreateAsync(
             expectedCurrentVersion: seedResult.Version, candidate);
 
@@ -117,10 +117,10 @@ public sealed class ProfileNoOpShortCircuitTests : IAsyncLifetime
         var monday = new DateOnly(2026, 5, 4);
         var seedResult = await _repo.SupersedeAndCreateAsync(
             expectedCurrentVersion: null,
-            NewProfile(monday, weeklyNormHours: 37m, maxFlexBalance: 50m));
+            NewProfile(monday, weeklyNormHours: 37m, maxOvertimeHoursPerPeriod: 50m));
 
-        // Setting MaxFlexBalance from 50 to null is a real change, not a no-op.
-        var candidate = NewProfile(monday, weeklyNormHours: 37m, maxFlexBalance: null);
+        // Setting MaxOvertimeHoursPerPeriod from 50 to null is a real change, not a no-op. (S150 TASK-15041, RQ-j: was the flex cap.)
+        var candidate = NewProfile(monday, weeklyNormHours: 37m, maxOvertimeHoursPerPeriod: null);
         var updateResult = await _repo.SupersedeAndCreateAsync(
             expectedCurrentVersion: seedResult.Version, candidate);
 
@@ -198,7 +198,6 @@ public sealed class ProfileNoOpShortCircuitTests : IAsyncLifetime
     private static LocalAgreementProfile NewProfile(
         DateOnly effectiveFrom,
         decimal? weeklyNormHours = null,
-        decimal? maxFlexBalance = null,
         decimal? maxOvertimeHoursPerPeriod = null,
         bool? overtimeRequiresPreApproval = null) => new()
         {
@@ -208,7 +207,6 @@ public sealed class ProfileNoOpShortCircuitTests : IAsyncLifetime
             OkVersion = OkVersion,
             EffectiveFrom = effectiveFrom,
             WeeklyNormHours = weeklyNormHours,
-            MaxFlexBalance = maxFlexBalance,
             MaxOvertimeHoursPerPeriod = maxOvertimeHoursPerPeriod,
             OvertimeRequiresPreApproval = overtimeRequiresPreApproval,
             CreatedBy = "admin",

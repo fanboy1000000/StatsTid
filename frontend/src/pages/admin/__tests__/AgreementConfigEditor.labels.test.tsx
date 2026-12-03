@@ -1,5 +1,5 @@
 // AC-C2v (N-7). Kind F.
-// Red conditions: before the change 24 of the editor's 33 labels carry no htmlFor, so
+// Red conditions: before the change 24 of the editor's labels carry no htmlFor, so
 // getByLabelText cannot find the 24 fields below whose label is untied (the eight checkboxes were
 // already tied); the assertion that each lookup returns a form control fails with "Unable to find a
 // form control associated with that label". Where a label text repeats (Start, Slut, Sats), each
@@ -25,7 +25,6 @@ const FIELDS: [string, string, string, string][] = [
   ['Normtid', 'Ugentlige normtimer', 'INPUT', 'ac-weeklyNormHours'],
   ['Normtid', 'Normperiode (uger)', 'INPUT', 'ac-normPeriodWeeks'],
   ['Normtid', 'Arlige normtimer', 'INPUT', 'ac-annualNormHours'],
-  ['Flex', 'Maks. flexsaldo (timer)', 'INPUT', 'ac-maxFlexBalance'],
   ['Overarbejde', 'Overarbejde aktiveret', 'INPUT', 'hasOvertime'],
   ['Overarbejde', 'Merarbejde aktiveret', 'INPUT', 'hasMerarbejde'],
   ['Overarbejde', 'Overarbejdsgraense 50% (timer)', 'INPUT', 'ac-overtimeThreshold50'],
@@ -64,7 +63,7 @@ beforeEach(() => {
 })
 
 describe('AgreementConfigEditor — every label is tied to its field (N-7)', () => {
-  it('reads each of the 33 fields by its label, scoped by fieldset', async () => {
+  it('reads each of the 32 fields by its label, scoped by fieldset', async () => {
     renderWithCalendar(
       '2026-11-12',
       <MemoryRouter initialEntries={[`/global/overenskomster/${CONFIG_ID}`]}>
@@ -75,7 +74,7 @@ describe('AgreementConfigEditor — every label is tied to its field (N-7)', () 
     )
     await screen.findByText('AC / OK24')
 
-    expect(FIELDS).toHaveLength(33)
+    expect(FIELDS).toHaveLength(32)
     const ids = new Set<string>()
     for (const [legend, label, tag, id] of FIELDS) {
       const group = within(screen.getByRole('group', { name: legend }))
@@ -85,7 +84,7 @@ describe('AgreementConfigEditor — every label is tied to its field (N-7)', () 
       ids.add(control.id)
     }
     // No two fields share an id (a repeated label text must not collapse onto one field).
-    expect(ids.size).toBe(33)
+    expect(ids.size).toBe(32)
   })
 
   it("reads the publish dialog's date input by its label too", async () => {

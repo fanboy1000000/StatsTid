@@ -32,7 +32,6 @@ public class NormCheckRuleTests
             WeeklyNormHours = 37.0m,
             HasOvertime = true,
             HasMerarbejde = false,
-            MaxFlexBalance = 100.0m,
             EveningSupplementEnabled = true,
             NightSupplementEnabled = true,
             WeekendSupplementEnabled = true,

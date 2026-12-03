@@ -99,7 +99,7 @@ public sealed class PositionOverrideRepository
     private const string InForceSql =
         """
         SELECT h.override_id, h.agreement_code, h.ok_version, h.position_code,
-               v.state AS status, v.max_flex_balance, v.norm_period_weeks, v.weekly_norm_hours,
+               v.state AS status, v.norm_period_weeks, v.weekly_norm_hours,
                h.created_by, h.created_at, h.updated_at, h.description, v.applies_from, h.version
         FROM position_override_config_versions v
         JOIN position_override_configs h ON h.override_id = v.override_id
@@ -180,11 +180,11 @@ public sealed class PositionOverrideRepository
         """
         INSERT INTO position_override_configs (
             override_id, agreement_code, ok_version, position_code, status,
-            max_flex_balance, norm_period_weeks, weekly_norm_hours,
+            norm_period_weeks, weekly_norm_hours,
             applies_from, created_by, description, created_at, updated_at
         ) VALUES (
             @overrideId, @agreementCode, @okVersion, @positionCode, 'ACTIVE',
-            @maxFlexBalance, @normPeriodWeeks, @weeklyNormHours,
+            @normPeriodWeeks, @weeklyNormHours,
             @appliesFrom, @createdBy, @description, NOW(), NOW()
         )
         RETURNING *
@@ -249,7 +249,6 @@ public sealed class PositionOverrideRepository
         cmd.Parameters.AddWithValue("agreementCode", entity.AgreementCode);
         cmd.Parameters.AddWithValue("okVersion", entity.OkVersion);
         cmd.Parameters.AddWithValue("positionCode", entity.PositionCode);
-        cmd.Parameters.AddWithValue("maxFlexBalance", (object?)entity.MaxFlexBalance ?? DBNull.Value);
         cmd.Parameters.AddWithValue("normPeriodWeeks", (object?)entity.NormPeriodWeeks ?? DBNull.Value);
         cmd.Parameters.AddWithValue("weeklyNormHours", (object?)entity.WeeklyNormHours ?? DBNull.Value);
         cmd.Parameters.AddWithValue("appliesFrom", appliesFrom);
@@ -340,7 +339,6 @@ public sealed class PositionOverrideRepository
         var updateSql =
             """
             UPDATE position_override_configs SET
-                max_flex_balance = @maxFlexBalance,
                 norm_period_weeks = @normPeriodWeeks,
                 weekly_norm_hours = @weeklyNormHours,
                 description = @description,
@@ -354,7 +352,6 @@ public sealed class PositionOverrideRepository
         await using (var updateCmd = new NpgsqlCommand(updateSql, conn, tx))
         {
             updateCmd.Parameters.AddWithValue("overrideId", overrideId);
-            updateCmd.Parameters.AddWithValue("maxFlexBalance", (object?)updated.MaxFlexBalance ?? DBNull.Value);
             updateCmd.Parameters.AddWithValue("normPeriodWeeks", (object?)updated.NormPeriodWeeks ?? DBNull.Value);
             updateCmd.Parameters.AddWithValue("weeklyNormHours", (object?)updated.WeeklyNormHours ?? DBNull.Value);
             updateCmd.Parameters.AddWithValue("description", (object?)updated.Description ?? DBNull.Value);
@@ -679,7 +676,7 @@ public sealed class PositionOverrideRepository
     /// norm changes the date must be a Monday. The base is that newest version's state: ACTIVE gives its
     /// weekly norm; INACTIVE, or no version at all, counts as "no value" (B3), so creating, switching off or
     /// switching on an override that sets the weekly norm is a change. <c>WeeklyNormHours</c> is the closed
-    /// list's only override field; <c>MaxFlexBalance</c> and <c>NormPeriodWeeks</c> change on any weekday.
+    /// list's only override field; <c>NormPeriodWeeks</c> changes on any weekday.
     /// </summary>
     /// <param name="newWeeklyNormHours">The weekly norm the write leaves in force: the override's value when
     /// it leaves it ACTIVE, <c>null</c> when it leaves no override.</param>
@@ -736,14 +733,13 @@ public sealed class PositionOverrideRepository
         await using var cmd = new NpgsqlCommand(
             """
             INSERT INTO position_override_config_versions
-                (override_id, applies_from, state, max_flex_balance, norm_period_weeks, weekly_norm_hours, recorded_by)
+                (override_id, applies_from, state, norm_period_weeks, weekly_norm_hours, recorded_by)
             VALUES
-                (@overrideId, @appliesFrom, @state, @maxFlexBalance, @normPeriodWeeks, @weeklyNormHours, @recordedBy)
+                (@overrideId, @appliesFrom, @state, @normPeriodWeeks, @weeklyNormHours, @recordedBy)
             """, conn, tx);
         cmd.Parameters.AddWithValue("overrideId", head.OverrideId);
         cmd.Parameters.AddWithValue("appliesFrom", head.AppliesFrom);
         cmd.Parameters.AddWithValue("state", head.Status);
-        cmd.Parameters.AddWithValue("maxFlexBalance", (object?)head.MaxFlexBalance ?? DBNull.Value);
         cmd.Parameters.AddWithValue("normPeriodWeeks", (object?)head.NormPeriodWeeks ?? DBNull.Value);
         cmd.Parameters.AddWithValue("weeklyNormHours", (object?)head.WeeklyNormHours ?? DBNull.Value);
         cmd.Parameters.AddWithValue("recordedBy", recordedBy);
@@ -835,7 +831,6 @@ public sealed class PositionOverrideRepository
         OkVersion = reader.GetString(reader.GetOrdinal("ok_version")),
         PositionCode = reader.GetString(reader.GetOrdinal("position_code")),
         Status = reader.GetString(reader.GetOrdinal("status")),
-        MaxFlexBalance = reader.IsDBNull(reader.GetOrdinal("max_flex_balance")) ? null : reader.GetDecimal(reader.GetOrdinal("max_flex_balance")),
         NormPeriodWeeks = reader.IsDBNull(reader.GetOrdinal("norm_period_weeks")) ? null : reader.GetInt32(reader.GetOrdinal("norm_period_weeks")),
         WeeklyNormHours = reader.IsDBNull(reader.GetOrdinal("weekly_norm_hours")) ? null : reader.GetDecimal(reader.GetOrdinal("weekly_norm_hours")),
         CreatedBy = reader.GetString(reader.GetOrdinal("created_by")),

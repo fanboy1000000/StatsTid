@@ -608,7 +608,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
 
     /// <summary>
     /// WP9 (R6 table; refinement :610, :612; N7). The fixture is <b>AC</b>, the only agreement with a
-    /// DEPARTMENT_HEAD override (<c>PositionOverrideConfigs.cs:27-36</c>: <c>NormPeriodWeeks</c> 4, flex cap 200,
+    /// DEPARTMENT_HEAD override (<c>PositionOverrideConfigs.cs:27-36</c>: <c>NormPeriodWeeks</c> 4,
     /// weekly norm unchanged). The employee's position becomes DEPARTMENT_HEAD effective Tuesday 1 September (the
     /// period start, so one segment); the result reports <c>NormPeriodWeeks</c> from the configuration in force
     /// on the period's last covered day (30 September, DEPARTMENT_HEAD; the week's Sunday 6 September gives the

@@ -75,7 +75,7 @@ public sealed class DemoGenerator
         {
             Scale = _config.Name,
             Seed = _seed,
-            ReferenceDate = _referenceDate.ToString("yyyy-MM-dd"),
+            ReferenceDate = _referenceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             AdminUserId = "demo_admin",
             Password = Password,
         };
@@ -417,7 +417,7 @@ public sealed class DemoGenerator
     private void BuildReportingTree(TreeProfile profile, List<DemoUser> treeUsers, DemoManifest manifest)
     {
         var span = _config.TargetSpan;
-        var effFrom = _referenceDate.AddMonths(-6).ToString("yyyy-MM-dd");
+        var effFrom = _referenceDate.AddMonths(-6).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var n = treeUsers.Count;
 
         // 1. Manager count ≈ 14% of headcount (at least the root + a couple for small trees).
@@ -561,7 +561,7 @@ public sealed class DemoGenerator
             // in the recent past as designed. Post-draw clamp: no extra _rng draw, stream unmoved.
             if (startDate > end)
                 startDate = end;
-            endDate = end.ToString("yyyy-MM-dd");
+            endDate = end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             isActive = false;
         }
         else if (startDate > ActivityMonthStart)
@@ -584,8 +584,8 @@ public sealed class DemoGenerator
             AgreementCode = agreement,
             OkVersion = okVersion,
             EmploymentCategory = category,
-            BirthDate = birth.ToString("yyyy-MM-dd"),
-            EmploymentStartDate = startDate.ToString("yyyy-MM-dd"),
+            BirthDate = birth.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            EmploymentStartDate = startDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             EmploymentEndDate = endDate,
             IsActive = isActive,
             OrganisationId = treeRoot,
@@ -687,7 +687,7 @@ public sealed class DemoGenerator
                 usedDays.Add(day);
                 absences.Add(new DemoAbsence
                 {
-                    Date = new DateOnly(year, month, day).ToString("yyyy-MM-dd"),
+                    Date = new DateOnly(year, month, day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     AbsenceType = type,
                     Hours = 7.4m, // a full standard day (37h / 5)
                 });
@@ -774,7 +774,7 @@ public sealed class DemoGenerator
     //    the Organisation covers the whole tree. ──
     private void GenerateVikars(List<DemoUser> users, DemoManifest manifest)
     {
-        var effectiveTo = _referenceDate.AddMonths(2).ToString("yyyy-MM-dd");
+        var effectiveTo = _referenceDate.AddMonths(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         string[] reasons = { "FERIE", "SYGDOM", "ORLOV", "TJENESTEREJSE" };
         foreach (var tree in manifest.Trees)
         {

@@ -75,13 +75,13 @@ public sealed class PositionOverridePreconditionHttpTests : IAsyncLifetime
     {
         var client = AdminClient();
         var uniqueAc = "PRE_PO_U_" + Rand();
-        var overrideId = await CreateOverrideAsync(client, uniqueAc, maxFlex: 200m);
+        var overrideId = await CreateOverrideAsync(client, uniqueAc, normPeriodWeeks: 4);
 
         // Value-only edit (same identity triple per SEC-034), range-valid — the only thing missing
         // is the If-Match header.
         var req = new HttpRequestMessage(HttpMethod.Put, $"/api/admin/position-overrides/{overrideId}")
         {
-            Content = JsonContent.Create(OverrideBody(uniqueAc, maxFlex: 250m)),
+            Content = JsonContent.Create(OverrideBody(uniqueAc, normPeriodWeeks: 8)),
         };
         var rsp = await client.SendAsync(req);
 
@@ -100,7 +100,7 @@ public sealed class PositionOverridePreconditionHttpTests : IAsyncLifetime
     {
         var client = AdminClient();
         var uniqueAc = "PRE_PO_DA_" + Rand();
-        var overrideId = await CreateOverrideAsync(client, uniqueAc, maxFlex: 200m);
+        var overrideId = await CreateOverrideAsync(client, uniqueAc, normPeriodWeeks: 4);
 
         var req = new HttpRequestMessage(
             HttpMethod.Post, $"/api/admin/position-overrides/{overrideId}/deactivate");
@@ -122,7 +122,7 @@ public sealed class PositionOverridePreconditionHttpTests : IAsyncLifetime
     {
         var client = AdminClient();
         var uniqueAc = "PRE_PO_AC_" + Rand();
-        var overrideId = await CreateOverrideAsync(client, uniqueAc, maxFlex: 200m);
+        var overrideId = await CreateOverrideAsync(client, uniqueAc, normPeriodWeeks: 4);
 
         var req = new HttpRequestMessage(
             HttpMethod.Post, $"/api/admin/position-overrides/{overrideId}/activate");
@@ -145,22 +145,21 @@ public sealed class PositionOverridePreconditionHttpTests : IAsyncLifetime
 
     /// <summary>Creates an ACTIVE override via the REAL create endpoint; returns its server id.</summary>
     private static async Task<Guid> CreateOverrideAsync(
-        HttpClient client, string agreementCode, decimal maxFlex)
+        HttpClient client, string agreementCode, int normPeriodWeeks)
     {
         var rsp = await client.PostAsJsonAsync("/api/admin/position-overrides",
-            OverrideBody(agreementCode, maxFlex));
+            OverrideBody(agreementCode, normPeriodWeeks));
         Assert.Equal(HttpStatusCode.Created, rsp.StatusCode);
         var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
         return body.GetProperty("overrideId").GetGuid();
     }
 
-    private static object OverrideBody(string agreementCode, decimal maxFlex) => new
+    private static object OverrideBody(string agreementCode, int normPeriodWeeks) => new
     {
         agreementCode,
         okVersion = OkVersion,
         positionCode = PositionCode,
-        maxFlexBalance = maxFlex,
-        normPeriodWeeks = 4,
+        normPeriodWeeks, // S150 TASK-15041 (RQ-j): the edited value, was the retired flex cap (200 to 250)
         weeklyNormHours = (decimal?)null,
         description = "QUAL-111 precondition 428",
     };

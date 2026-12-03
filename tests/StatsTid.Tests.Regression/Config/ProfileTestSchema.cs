@@ -79,7 +79,6 @@ internal static class ProfileTestSchema
             effective_from                      DATE            NOT NULL,
             effective_to                        DATE,
             weekly_norm_hours                   NUMERIC(5,2),
-            max_flex_balance                    NUMERIC(6,2),
             max_overtime_hours_per_period       NUMERIC(6,2),
             overtime_requires_pre_approval      BOOLEAN,
             -- S148 C-4, C-8, C-9: the eighteen flex-settlement and office-hours columns, all nullable
@@ -89,7 +88,7 @@ internal static class ProfileTestSchema
             flex_plus_cap_hours                 NUMERIC(6,2)    CHECK (flex_plus_cap_hours >= 0),
             flex_minus_cap_hours                NUMERIC(6,2)    CHECK (flex_minus_cap_hours >= 0),
             flex_daily_credit_cap_hours         NUMERIC(5,2)    CHECK (flex_daily_credit_cap_hours >= 0),
-            flex_above_cap_action               TEXT            CHECK (flex_above_cap_action IN ('FORFEIT')),
+            flex_above_cap_action               TEXT            CHECK (flex_above_cap_action IN ('FORFEIT', 'PAY_1_1')),
             flex_leaving_action                 TEXT            CHECK (flex_leaving_action IN ('FORFEIT_POSITIVE_RECORD_NEGATIVE')),
             office_hours_mon_start              TIME,
             office_hours_mon_end                TIME,
