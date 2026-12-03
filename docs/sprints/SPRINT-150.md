@@ -4848,3 +4848,48 @@ The guarantees are carried, and each can still fail:
   - the M-19 patch note for CI-M2;
   - R-D48's re-pins.
 - **No W2c task is dispatched before W2b has merged.**
+
+**TASK-15031 returned:** `8151e7a6` on `s150-15031`, from `a2c5b9a3`; source only. The harness named the branch `worktree-agent-ab4022b6771b4291a`. The trailer is Opus 5.5. The report is saved verbatim as `.claude/plans/s150/reports/TASK-15031-report.md`.
+
+**In plain words:** the engine no longer cuts every month down to a central cap that no agreement sets (HK 100 h, PROSA 120 h, AC 150 h), and no longer pays the rest out automatically. Flex is now settled one stretch at a time. A stretch is a run of days on the flex scheme.
+- **An exit closes the balance to 0.** An exit is leaving the job (`LEAVER`, at payroll's cutoff) or leaving the scheme (`LEFT_SCHEME`). A positive balance is forfeited and shown. A negative one is recorded as a deficit and never deducted.
+- **Each institution's own plus cap removes the hours above it.** They are forfeited, or paid 1:1 as a `FLEX_PAYOUT` line under `PAY_1_1`. With no cap set, the month says "no flex cap configured".
+- **The minus cap only records a breach,** read once at month end (R-D46).
+- **The daily credit cap** limits the worked hours that count toward flex on one day.
+- **One identity holds by construction:** closing = opening + delta − removed − exit-forfeited + exit-deficit.
+- **The brief's example closes at +5.** The opening is +10, the person is off the scheme on 10-19 June, and works +5 after; the exit on the 9th forfeits 10.
+
+**R-D50, decided: the cutoff is kept.** It now decides the `LEAVER` exit, so it is no longer redundant: Docker WP4's leaver closes at 0, with 4.80 forfeited. The report gives a fact that can fail on the core's bound: a cutoff on 17 June closes at 0, and without the bound at 21.00.
+
+**Ten declared deviations.** Among them:
+- the legacy timeline sends no cutoff;
+- `FlexPayout` became the list `FlexPayouts`, one line per paying cap test;
+- `GetPayoutLineItem` is removed;
+- an empty month's cap state is null;
+- the settings are refused at each cap test, so a bad flex setting is now also refused on the legacy norm and overtime routes.
+
+**Its gate:**
+- **build:** 0 errors and 146 warnings in `src` and `tools`. The test projects do not compile, with 22 errors, on the two reshaped members.
+- **DemoSeed:** 202/202.
+- **On a reverted mechanical adaptation:** Unit 2156/2163 and Regression 203/205, every failure named.
+- **lock census:** 21 / 3.
+- **GOLDEN-CHECK and the `tests` diff** print nothing.
+- **A scratch program** checked 140 hand-worked values, and all pass. It is evidence, not a test.
+
+**Found, not fixed:**
+- **eight payroll remarks now false** ("the engine's clamped closing", and `FlexLedgerOpening.cs:132`): to TASK-15043;
+- **`init.sql`'s wage-type descriptions** call `FLEX_PAYOUT` an "auto-payout": to TASK-15040;
+- **`danish-agreements.md:294`:** the Orchestrator, at the merge;
+- **the day-after value must ship together with membership:** to TASK-15043. Otherwise a month ending on the scheme with the next day off does not exit, and the next month opens non-zero.
+
+These carries are kept in `rulings/w2c-carry-from-15031.md` for the W2c dispatch.
+
+**R-D51, the Orchestrator's ruling at TASK-15031-T's dispatch.** It is appended to `TASK-15031-T.md` and its dispatch copy.
+- **Every deviation is pinned with a fact,** including the refusal sentences and the 400s.
+- **The kept cutoff is pinned** by a fact that can fail, with its mutation.
+- **The 22 compile errors and 9 failures** are re-pinned or retired, each labelled.
+- **The cutoff helpers.** Ten test helpers send the period end as the cutoff, which now means "this person left on this day". Each fact's premise is made explicit, and **a fact passing only because of an unintended `LEAVER` exit is a finding to fix.**
+- **R-D49's Docker census is made concrete:** WP11, `FlexCapCrossingTests` and WP4, plus every fact with a cut-down closing, a payout, or employment ending at the period's end. R-D48's 14 are re-read.
+- **Mutations:** M-23, M-24, and task-local L-n covering the identity, the cap's own-day configuration, `PAY_1_1`, the breach's null-versus-0 rule, the daily cap and the exit order.
+
+**TASK-15031-T dispatched** (`test-qa`) on `s150-15031` at `8151e7a6`, in TASK-15031's worktree.
