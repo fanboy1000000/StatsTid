@@ -4821,3 +4821,30 @@ The guarantees are carried, and each can still fail:
 - the 15 false remarks outside the engine, and the marker example values at `PeriodCalculationService.cs:729` and `PlanInputs.cs:82`, to W3's remark sweep;
 - `DailyNormCalculator.cs:35` and `:197`, to TASK-15050;
 - `AgreementConfigRepository.cs:734`, to TASK-15071 and TASK-15072.
+
+### TASK-15031 — the engine half of the flex caps (rule-engine, W2b)
+
+**TASK-15031 dispatched** (`rule-engine`, worktree) from master `a2c5b9a3`, which holds the merged TASK-15030 stack.
+- **The brief:** `dispatch/TASK-15031.md`, under:
+  - R-D43;
+  - R-D44: TASK-15030's wording at `AgreementRuleConfig.cs:90-91` is kept;
+  - R-D46: the minus-cap breach is read once at month end, and `PAY_1_1`;
+  - R-D50: TASK-15031 decides whether the settlement cutoff stays, and pins whichever it chooses with a fact that can fail.
+- **Its baselines** are the TASK-15030 merge GATE's: 0 / 146, Unit 2163, DemoSeed 202, Regression 205, lock census 21 / 3.
+- **It writes no test file.** TASK-15031-T re-pins the expected reds, R-D49's Docker facts among them.
+
+**The W2c briefs are being drafted** by the `planner`, in parallel, by the W2b method. There are ten: TASK-15040, -T, 15041, -T, 15042, 15043, -T, 15044, -T and 15045.
+- They are drafted against TASK-15031's brief. The Orchestrator reconciles member names with TASK-15031's report at W2c dispatch.
+- **Every carried item is listed for the planner:**
+  - G1-R;
+  - R-5a-69 and R-5a-77;
+  - the TASK-15044 builder carry;
+  - Fable's NOTE 3 for TASK-15043-T;
+  - TASK-15045's three DemoSeed items;
+  - R-D43;
+  - R-D46 Ruling 4 and DV-12, with the adjudication's W2c section;
+  - the `FROM_TIME`-custom refusal that TASK-15043 must surface;
+  - R-5a-127's up-front vocabulary check;
+  - the M-19 patch note for CI-M2;
+  - R-D48's re-pins.
+- **No W2c task is dispatched before W2b has merged.**
