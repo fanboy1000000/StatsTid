@@ -4288,3 +4288,42 @@ No `ci/*` branch remains, locally or on the remote.
 **Sent to the `adjudicator`:** Q2 (how a part-day custom is credited), Q3 (when a minus-cap breach is measured) and Q4 (the 1:1 action: its spelling, the writer, validator and editor gap, or taking cut 2 now). TASK-15030 and TASK-15031 are dispatched after the ruling.
 
 **TASK-15080 dispatched** (`test-qa`, worktree), the independent oracle. It works only in `scratchpad/oracle15080/`, with its brief copied there, under R-D45, and commits nothing.
+
+**The W2b adjudication** (the `adjudicator`, Fable 5.2, `.claude/reviews/S150-W2b-adjudication-15030-15031.md`): RULED, with no owner questions. Every cited line was checked at `e0670d77`, and the planner's contradiction 8 is right in every part.
+
+**The Orchestrator's dispatch ruling,** appended to TASK-15030, -T, 15031 and -T:
+- **R-D46, the W2b adjudication: part-day customs, the minus-cap breach, and the 1:1 action** (W2b planner Q2, Q3, Q4 and contradiction 8). Ruled by the `adjudicator` (Fable 5.2) in `.claude/reviews/S150-W2b-adjudication-15030-15031.md`. **Its "What it binds" section, pasted verbatim below, is contract.** `<ruling id>` in it means R-D46. No owner questions.
+  - **Ruling 1, part-day customs scale by the fraction:**
+    - an `HOURS` custom is worth hours × fraction;
+    - a `FROM_TIME` custom is worth the window minutes after the time × fraction ÷ 60;
+    - both are rounded once, half to even;
+    - a weekend or holiday gives 0 first; the window is read whatever the basis; the time is clamped to the window;
+    - `FROM_TIME` on a working weekday with no window is refused by name;
+    - one pure function beside `PlannedHours`, labelled provisional item 15.
+  - **Ruling 2:** the minus-cap breach is read once, at the month-end cap test of the last stretch. An exit records its deficit, never a breach. Null means not measured.
+  - **Ruling 3:** the spelling is `PAY_1_1`; the cap state stays `PAID_1_1`.
+  - **Ruling 4:** the feature is completed in W2c (TASK-15040, 15041, 15042 and their passes). **Cut 2 is not taken.** This is recorded as **DV-12**.
+  - **The Orchestrator's authorisation for TASK-15030:**
+    - one new file under `src/SharedKernel/StatsTid.SharedKernel/Calendar/` for Ruling 1's function;
+    - `DayAllocation.cs`'s remark at `:88`, comment lines only (R-5a-118's carry).
+  - **The Orchestrator does at merge:**
+    - ADR-043 provisional item 15 (replaced) and item 11 (appended);
+    - the W2c ledger notes, carried into the W2c briefs when they are drafted.
+
+
+**DV-12, a declared deviation from the plan (R-D46 Ruling 4):** the 1:1 cash action is completed in W2c, not cut.
+- **The CHECK:** TASK-15040 (`IN ('FORFEIT', 'PAY_1_1')`).
+- **The writer and validator:** TASK-15041.
+- **The editor option:** TASK-15042 (`profileSettingsCopy.ts`).
+- **The test passes:** each task's own.
+- **The W2c brief notes** (`PLAN-s150.md:727-734`, the cut table `:1274`, TASK-15050 `:745`) are carried into the W2c briefs.
+- **Why:** the plan built the pay branch, but no task let an institution choose it.
+
+**Told, not asked** (the owner is told this in the session; the first two are labelled defaults, the third completes a planned feature):
+> A part-day customary day is credited in proportion to a part-timer's fraction: on a 'from 12:00' day with a 4-hour afternoon, a half-timer gets 2 hours. No source decides this; it is a labelled default (provisional item 15) until an expert confirms it. The alternative gave a half-timer a whole day off from a half-day custom.
+
+> A minus-cap breach is read once, at month end; a negative balance when someone leaves the flex scheme is recorded as the exit deficit, not also as a breach (provisional item 11).
+
+> An institution can now choose 'pay 1:1' for flex above its cap in the profile editor. The plan had built the calculation but no way to switch it on; two existing W2c tasks gain the missing pieces. The alternative was to drop the option for now (cut 2).
+
+**TASK-15030 dispatched** (`rule-engine`, worktree) from master `d4f4a50b`, under R-D43, R-D44 and R-D46. The brief is `dispatch/TASK-15030.md` (84 KB). Its merge waits for CI-W2a green.
