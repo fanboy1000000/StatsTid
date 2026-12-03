@@ -10,7 +10,7 @@ namespace StatsTid.Tests.Unit.Rules;
 public sealed class EvaluationModelMarkerTests
 {
     [Fact]
-    public void Timeline_EvaluationModel_IsWeeklyTimelineV4()
+    public void Timeline_EvaluationModel_IsMonthlyNormV1()
     {
         // The marker a replay must match (`replay-evaluation-model-changed`, refinement A7). Changing
         // the arithmetic means bumping this string on purpose; changing the string by accident would
@@ -32,6 +32,15 @@ public sealed class EvaluationModelMarkerTests
         // worked (DayAllocation, QUAL-284), so a month holding an absence stored above its day closes
         // differently than v3 would close it; a manifest recorded under v3 is refused on replay by name
         // (ADR-016 D10). Red conditions: any other value of the constant fails the exact-string assertion.
-        Assert.Equal("weekly-timeline-v4", WeeklyTimelineCore.EvaluationModel); // S150 r3.1 P-5: v3 -> v4
+        //
+        // S150 r3.1 S1-2: v4 -> v1 (renamed from ..._IsWeeklyTimelineV4; the marker's name changes with the
+        // arithmetic: weekly-timeline-vN became monthly-norm-v1). Kind F ("monthly-norm-v1" fails on the base,
+        // which returns weekly-timeline-v4; AC-2.20). Why v1: the engine judges the calendar month, not
+        // Monday-Sunday weeks: the norm is 7.40 h per working day minus the weekday holidays, every hour above it
+        // is flex, and no overtime, merarbejde or supplement line is produced, so a month recorded under
+        // weekly-timeline-v4 closes differently and is refused on replay by name (ADR-016 D10; the v4 manifest
+        // fact is Replay_V4ManifestUnderV1Engine_RefusesReplayEvaluationModelChanged). Red conditions: any other
+        // value of the constant fails the exact-string assertion.
+        Assert.Equal("monthly-norm-v1", WeeklyTimelineCore.EvaluationModel); // S150 r3.1 S1-2: v4 -> v1
     }
 }

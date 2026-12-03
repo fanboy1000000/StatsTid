@@ -50,8 +50,20 @@ public class OvertimeRuleTests
             [],
             0m)).Overtime;
 
+    // S150 TASK-15030-T: the same week on the monthly core, whole result, so a re-pinned fact also pins where the hours went.
+    private static TimelineCoreResult EvaluateCore(
+        EmploymentProfile profile, IReadOnlyList<TimeEntry> entries, DateOnly periodStart, DateOnly periodEnd, AgreementRuleConfig config) =>
+        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+            profile.EmployeeId, periodStart, periodEnd, periodEnd,
+            [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)], entries, [], 0m));
+
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: the weekly overtime and merarbejde rules stop; every hour above
+    /// the norm is flex). Kind F (the no-line assertion fails on master, which returns a MERARBEJDE line of 3.0 h). By
+    /// hand: 5 x 8 = 40.00 h against the week's norm 5 x 7.40 = 37.00 h: no line, and flex delta +3.00.
+    /// </summary>
     [Fact]
-    public void AC_ExcessHours_ProducesMerarbejde_NotOvertime()
+    public void AC_ExcessHours_ProducesNoMerarbejde_TheyAreFlex()
     {
         var profile = CreateProfile("AC");
         var config = EngineConfigRequests.Config("AC", "OK24");
@@ -65,13 +77,11 @@ public class OvertimeRuleTests
             CreateEntry(Friday, 8m),
         };
 
-        var result = EvaluateOvertime(profile, entries, Monday, Sunday, config);
+        var core = EvaluateCore(profile, entries, Monday, Sunday, config);
 
-        Assert.True(result.Success);
-        Assert.Single(result.LineItems);
-        Assert.Equal(OvertimeTypes.Merarbejde, result.LineItems[0].TimeType);
-        Assert.Equal(3.0m, result.LineItems[0].Hours);
-        Assert.Equal(1.0m, result.LineItems[0].Rate);
+        Assert.True(core.Overtime.Success);
+        Assert.Empty(core.Overtime.LineItems); // S150 TASK-15030-T: re-pinned (no merarbejde line; the 3.00 h are flex)
+        Assert.Equal(3.00m, core.Flex.Delta);
     }
 
     [Fact]
@@ -94,8 +104,12 @@ public class OvertimeRuleTests
         Assert.DoesNotContain(result.LineItems, li => li.TimeType == OvertimeTypes.Overtime100);
     }
 
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20: no weekly overtime tier). Kind F (master returns OVERTIME_50 1.0 h).
+    /// By hand: 5 x 7.6 = 38.00 h against 37.00 h: no line, flex delta +1.00.
+    /// </summary>
     [Fact]
-    public void HK_38Hours_ProducesOvertime50Only()
+    public void HK_38Hours_ProducesNoOvertime_TheHourIsFlex()
     {
         var profile = CreateProfile("HK");
         var config = EngineConfigRequests.Config("HK", "OK24");
@@ -108,17 +122,19 @@ public class OvertimeRuleTests
             CreateEntry(Friday, 7.6m),
         };
 
-        var result = EvaluateOvertime(profile, entries, Monday, Sunday, config);
+        var core = EvaluateCore(profile, entries, Monday, Sunday, config);
 
-        Assert.True(result.Success);
-        Assert.Single(result.LineItems);
-        Assert.Equal(OvertimeTypes.Overtime50, result.LineItems[0].TimeType);
-        Assert.Equal(1.0m, result.LineItems[0].Hours);
-        Assert.Equal(1.5m, result.LineItems[0].Rate);
+        Assert.True(core.Overtime.Success);
+        Assert.Empty(core.Overtime.LineItems); // S150 TASK-15030-T: re-pinned (no OVERTIME_50 line; the hour is flex)
+        Assert.Equal(1.00m, core.Flex.Delta);
     }
 
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20). Kind F (master returns OVERTIME_50 3.0 h and OVERTIME_100 2.0 h).
+    /// By hand: 5 x 8.4 = 42.00 h against 37.00 h: no line at either tier, flex delta +5.00.
+    /// </summary>
     [Fact]
-    public void HK_42Hours_ProducesOvertime50_And_Overtime100()
+    public void HK_42Hours_ProducesNoOvertimeAtEitherTier_TheyAreFlex()
     {
         var profile = CreateProfile("HK");
         var config = EngineConfigRequests.Config("HK", "OK24");
@@ -131,18 +147,11 @@ public class OvertimeRuleTests
             CreateEntry(Friday, 8.4m),
         };
 
-        var result = EvaluateOvertime(profile, entries, Monday, Sunday, config);
+        var core = EvaluateCore(profile, entries, Monday, Sunday, config);
 
-        Assert.True(result.Success);
-        Assert.Equal(2, result.LineItems.Count);
-
-        var ot50 = result.LineItems.First(li => li.TimeType == OvertimeTypes.Overtime50);
-        var ot100 = result.LineItems.First(li => li.TimeType == OvertimeTypes.Overtime100);
-
-        Assert.Equal(3.0m, ot50.Hours); // 37-40
-        Assert.Equal(1.5m, ot50.Rate);
-        Assert.Equal(2.0m, ot100.Hours); // >40
-        Assert.Equal(2.0m, ot100.Rate);
+        Assert.True(core.Overtime.Success);
+        Assert.Empty(core.Overtime.LineItems); // S150 TASK-15030-T: re-pinned (no OVERTIME_50 or OVERTIME_100 line)
+        Assert.Equal(5.00m, core.Flex.Delta);
     }
 
     [Fact]
@@ -163,6 +172,10 @@ public class OvertimeRuleTests
         Assert.Empty(result.LineItems);
     }
 
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20: the same flex rule for every agreement). Kind F (master returns
+    /// OVERTIME_50). By hand: 5 x 7.8 = 39.00 h against 37.00 h: no line, flex delta +2.00, the same as HK gets.
+    /// </summary>
     [Fact]
     public void PROSA_Overtime_SameAsHK()
     {
@@ -177,12 +190,17 @@ public class OvertimeRuleTests
             CreateEntry(Friday, 7.8m),
         };
 
-        var result = EvaluateOvertime(profile, entries, Monday, Sunday, config);
+        var core = EvaluateCore(profile, entries, Monday, Sunday, config);
 
-        Assert.True(result.Success);
-        Assert.Contains(result.LineItems, li => li.TimeType == OvertimeTypes.Overtime50);
+        Assert.True(core.Overtime.Success);
+        Assert.Empty(core.Overtime.LineItems); // S150 TASK-15030-T: re-pinned (no overtime line for PROSA either)
+        Assert.Equal(2.00m, core.Flex.Delta);
     }
 
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20). Kind F (master returns OVERTIME_50 1.5 h). By hand: a half-timer's
+    /// norm is 5 x 3.70 = 18.50 h; 5 x 4 = 20.00 h worked: no line, flex delta +1.50.
+    /// </summary>
     [Fact]
     public void PartTime50_ProRatedThresholds()
     {
@@ -199,10 +217,11 @@ public class OvertimeRuleTests
             CreateEntry(Friday, 4m),
         };
 
-        var result = EvaluateOvertime(profile, entries, Monday, Sunday, config);
+        var core = EvaluateCore(profile, entries, Monday, Sunday, config);
 
-        Assert.True(result.Success);
-        Assert.Contains(result.LineItems, li => li.TimeType == OvertimeTypes.Overtime50);
+        Assert.True(core.Overtime.Success);
+        Assert.Empty(core.Overtime.LineItems); // S150 TASK-15030-T: re-pinned (no overtime line; the 1.50 h are flex)
+        Assert.Equal(1.50m, core.Flex.Delta);
     }
 
     [Fact]

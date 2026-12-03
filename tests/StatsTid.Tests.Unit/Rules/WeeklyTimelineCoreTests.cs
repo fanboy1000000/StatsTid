@@ -224,16 +224,23 @@ public sealed class WeeklyTimelineCoreTests
     /// against norm 37.00 (5 × 7.40) and 100% threshold 40.00 (5 × 8.00): excess 3.00, all of it
     /// inside the 50% band. September pays exactly OVERTIME_50 3.00, dated SUNDAY 20 September, and
     /// nothing else. RED by MU-02 (dated Monday) and MU-01.
+    ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: no weekly overtime line; every hour above the norm is flex).
+    /// Kind F (master returns OVERTIME_50 3.00 dated 20 September). By hand: the same 3.00 h are September's flex
+    /// surplus, 165.80 worked - 162.80 norm, and nothing is paid out. Renamed from
+    /// ..._PaysOvertime50_300_DatedSunday20Sep_Only.
+    /// </para>
     /// </summary>
     [Fact]
-    public void Core_StatedTail_Week14To20At8h_PaysOvertime50_300_DatedSunday20Sep_Only()
+    public void Core_StatedTail_Week14To20At8h_PaysNoOvertime_TheThreeHoursAreFlex()
     {
         var entries = WeekdayHours(Aug31, Sep30, 7.40m, (Sep14, Sep18, 8.00m));
 
         var result = Run(Sep1, Sep30, null, [Piece(Aug31, Sep30, 1.0m, Hk26)], entries);
 
-        AssertLines(result.Overtime, ("OVERTIME_50", 3.00m, 1.5m, Sep20));
-        // The same 3.00 h is also this month's flex surplus (worked 165.80 vs norm 162.80), and 3.00 is
+        AssertNoOvertimeLinesAndNoFlexPayout(result); // S150 TASK-15030-T: re-pinned (was OVERTIME_50 3.00 dated 20 September)
+        // The same 3.00 h is this month's flex surplus (worked 165.80 vs norm 162.80), and 3.00 is
         // far below the HK cap of 100, so nothing is paid out.
         Assert.Equal(3.00m, result.Flex.Delta);
         Assert.Equal(3.00m, result.Flex.NewBalance);
@@ -246,9 +253,17 @@ public sealed class WeeklyTimelineCoreTests
     /// OVERTIME_100 1.80. That week's SUNDAY is 4 October, so OCTOBER settles it, dated 4 October;
     /// September pays nothing for it (its 3 × 1.60 = 4.80 h of extra hours are flex, not overtime).
     /// RED by MU-03 (week settled by the month of its Monday).
+    ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: no weekly settlement and no overtime line). Kind F (master
+    /// returns OVERTIME_50 3.00 and OVERTIME_100 1.80 dated 4 October for October). By hand: September's flex is
+    /// 3 x (9.00 - 7.40) = +4.80 (the closing days stay September's); October holds no overtime line, its own days
+    /// only (22 weekdays x 7.40 = 162.80 norm, the same worked, delta 0), and the three September context days
+    /// are in no October figure. Renamed from ..._SettledByOctober_Dated4Oct_SeptemberPaysNothing.
+    /// </para>
     /// </summary>
     [Fact]
-    public void Core_ClosingWeek_SettledByOctober_Dated4Oct_SeptemberPaysNothing()
+    public void Core_ClosingWeek_PaysNoOvertime_SeptemberFlexPlus480_OctoberCountsOnlyItsOwnDays()
     {
         var entries = WeekdayHours(Aug31, Oct31, 7.40m, (Sep28, Sep30, 9.00m));
 
@@ -259,10 +274,7 @@ public sealed class WeeklyTimelineCoreTests
 
         // October: opening week starts Monday 28 September (three context days), pieces start there.
         var october = Run(Oct1, Oct31, null, [Piece(Sep28, Oct31, 1.0m, Hk26)], entries.Where(e => e.Date >= Sep28).ToList());
-        AssertLines(
-            october.Overtime,
-            ("OVERTIME_50", 3.00m, 1.5m, Oct4),
-            ("OVERTIME_100", 1.80m, 2.0m, Oct4));
+        AssertNoOvertimeLinesAndNoFlexPayout(october); // S150 TASK-15030-T: re-pinned (was OVERTIME_50 3.00 + OVERTIME_100 1.80 dated 4 October)
 
         // October's own figures never include the three context days: 22 weekdays × 7.40, flex delta 0
         // (the context days' 27.00 h are NOT October's flex), and no NORMAL_HOURS line dated in September.
@@ -272,21 +284,11 @@ public sealed class WeeklyTimelineCoreTests
         Assert.DoesNotContain(october.Norm.LineItems, l => l.Date < Oct1);
     }
 
-    /// <summary>
-    /// F1 tail crossing: 28 September – 2 October worked 8 h each = 40.00 h → OVERTIME_50 3.00, dated
-    /// 4 October, paid by OCTOBER. September pays nothing. RED by MU-03.
-    /// </summary>
-    [Fact]
-    public void Core_TailCrossing_OctoberPays300_Dated4Oct()
-    {
-        var entries = WeekdayHours(Aug31, Oct31, 7.40m, (Sep28, Oct2, 8.00m));
-
-        var september = Run(Sep1, Sep30, null, [Piece(Aug31, Sep30, 1.0m, Hk26)], entries.Where(e => e.Date <= Sep30).ToList());
-        AssertNoOvertimeLinesAndNoFlexPayout(september);
-
-        var october = Run(Oct1, Oct31, null, [Piece(Sep28, Oct31, 1.0m, Hk26)], entries.Where(e => e.Date >= Sep28).ToList());
-        AssertLines(october.Overtime, ("OVERTIME_50", 3.00m, 1.5m, Oct4));
-    }
+    // S150 TASK-15030-T: retired (Core_TailCrossing_OctoberPays300_Dated4Oct). Its whole premise, a week that crosses
+    // a month end is settled by the month holding its Sunday and its overtime is dated that Sunday, is gone: the
+    // engine settles no week and writes no overtime line (r3.1 REF:20, S1-3). Its one surviving half, October counts
+    // only its own days and September pays nothing for the tail, is pinned by
+    // Core_ClosingWeek_PaysNoOvertime_SeptemberFlexPlus480_OctoberCountsOnlyItsOwnDays.
 
     // =============================================================================================
     // Employment edges (refinement :597-601)
@@ -299,21 +301,27 @@ public sealed class WeeklyTimelineCoreTests
     /// 14.80, 100% threshold 16.00 (2 × 8.00); 18.00 h worked → OVERTIME_50 1.20 (14.80→16.00) +
     /// OVERTIME_100 2.00 (16.00→18.00). RED by MU-04 (cutoff ignored: the week then belongs to October
     /// and September pays nothing).
+    ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3). Kind F (master returns OVERTIME_50 1.20 and OVERTIME_100 2.00
+    /// dated 29 September). By hand: the leaver's days after the cutoff carry no norm, so the month's norm is the
+    /// 21 employed weekdays x 7.40 = 155.40; worked 21 x 7.40 + 2 x (9.00 - 7.40) = 158.60; delta +3.20; no line.
+    /// Renamed from ..._Pays120And200_Dated29Sep.
+    /// </para>
     /// </summary>
     [Fact]
-    public void Core_Leaver_LastDayTue29Sep_Pays120And200_Dated29Sep()
+    public void Core_Leaver_LastDayTue29Sep_PaysNoOvertime_NormCoversEmployedDaysOnly()
     {
         var entries = WeekdayHours(Aug31, Sep29, 7.40m, (Sep28, Sep29, 9.00m));
 
         var result = Run(Sep1, Sep30, Sep29, [Piece(Aug31, Sep29, 1.0m, Hk26)], entries);
 
-        AssertLines(
-            result.Overtime,
-            ("OVERTIME_50", 1.20m, 1.5m, Sep29),
-            ("OVERTIME_100", 2.00m, 2.0m, Sep29));
+        AssertNoOvertimeLinesAndNoFlexPayout(result); // S150 TASK-15030-T: re-pinned (was OVERTIME_50 1.20 + OVERTIME_100 2.00 dated 29 September)
 
         // Wednesday 30 September is not employed, so it carries no norm: 21 weekdays × 7.40.
         Assert.Equal(155.40m, Val(result.Norm.NormHoursTotal));
+        Assert.Equal(155.40m, result.Flex.NormHours); // S150 TASK-15030-T: judged, the later assertions never ran on the first run
+        Assert.Equal(3.20m, result.Flex.Delta);
     }
 
     /// <summary>
@@ -322,45 +330,36 @@ public sealed class WeeklyTimelineCoreTests
     /// not for the uncovered Monday–Wednesday. Worked 8 h on both = 16.00 h → OVERTIME_50 1.20, dated
     /// Sunday 6 September (had the week been judged against 37, nothing would be paid). The month's own
     /// norm is the 20 employed weekdays: 148.00. RED by MU-05.
+    ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3). Kind F (master returns OVERTIME_50 1.20 dated 6 September).
+    /// By hand: the norm is the 20 employed weekdays x 7.40 = 148.00 (3, 4, 7-11, 14-18, 21-25, 28-30 September);
+    /// worked 20 x 7.40 + 2 x 0.60 = 149.20; delta +1.20; no line. Renamed from
+    /// ..._OpeningWeekNormOnlyEmployedDays_1480.
+    /// </para>
     /// </summary>
     [Fact]
-    public void Core_Starter_Thu3Sep_OpeningWeekNormOnlyEmployedDays_1480()
+    public void Core_Starter_Thu3Sep_NoOvertime_NormOnlyEmployedDays_1480()
     {
         var entries = WeekdayHours(Sep3, Sep30, 7.40m, (Sep3, Sep4, 8.00m));
 
         var result = Run(Sep1, Sep30, null, [Piece(Sep3, Sep30, 1.0m, Hk26)], entries);
 
-        AssertLines(result.Overtime, ("OVERTIME_50", 1.20m, 1.5m, Sep6));
+        AssertNoOvertimeLinesAndNoFlexPayout(result); // S150 TASK-15030-T: re-pinned (was OVERTIME_50 1.20 dated 6 September)
         Assert.Equal(148.00m, Val(result.Norm.NormHoursTotal));
+        Assert.Equal(148.00m, result.Flex.NormHours); // S150 TASK-15030-T: judged, the later assertions never ran on the first run
+        Assert.Equal(1.20m, result.Flex.Delta);
     }
 
     // =============================================================================================
     // OK-boundary week and opening-week fraction change (refinement :602-607)
     // =============================================================================================
 
-    /// <summary>
-    /// The week 30 March – 5 April 2026 crosses the OK24→OK26 boundary (1 April). With SYNTHETIC OK26
-    /// settings (<c>WeeklyNormHours</c> and <c>OvertimeThreshold50</c> both 36; the live OK26 values are
-    /// identical placeholders) each weekday uses its own date's config: Mon–Tue 7.40 (OK24), Wed–Fri 7.20
-    /// (OK26) → norm 36.40, 50% threshold 36.40, 100% threshold 40.00. At 8 h per weekday (40.00 h) it
-    /// pays OVERTIME_50 3.60, dated Sunday 5 April, and nothing above. The pieces' 30–31 March are
-    /// context days: April's own norm is 22 weekdays × 7.20 = 158.40. RED by MU-06 (one config per
-    /// week, the Sunday's: norm 36.00 and a different excess).
-    /// </summary>
-    [Fact]
-    public void Core_OkBoundaryWeek_SyntheticOk26_PerDayConfig_Norm3640_Overtime50_360()
-    {
-        var syntheticOk26 = With(Hk26, ("WeeklyNormHours", 36.0m), ("OvertimeThreshold50", 36.0m));
-        var entries = WeekdayHours(Mar30, Apr30, 7.20m, (Mar30, Apr3, 8.00m));
-
-        var result = Run(
-            Apr1, Apr30, null,
-            [Piece(Mar30, Mar31, 1.0m, Hk24), Piece(Apr1, Apr30, 1.0m, syntheticOk26)],
-            entries);
-
-        AssertLines(result.Overtime, ("OVERTIME_50", 3.60m, 1.5m, Apr5));
-        Assert.Equal(158.40m, Val(result.Norm.NormHoursTotal));
-    }
+    // S150 TASK-15030-T: retired (Core_OkBoundaryWeek_SyntheticOk26_PerDayConfig_Norm3640_Overtime50_360). Its premise,
+    // a Monday-Sunday week that crosses the OK24 -> OK26 boundary is judged day by day under two configs and pays
+    // OVERTIME_50 on the excess, is gone: the engine judges the calendar month, a month lies inside one OK version,
+    // and the boundary is two chained months (r3.1 S1-3: March and April 2026), and no overtime line exists. Not
+    // re-pinned here: the 158.40 norm-row figure it also asserted is the norm row's, which TASK-15073 owns.
 
     /// <summary>
     /// Opening-week fraction change (Q2 = A): 37 → 30 h effective Tuesday 1 September (stored fraction
@@ -370,9 +369,16 @@ public sealed class WeeklyTimelineCoreTests
     /// 33.96; worked 40.00 → excess 8.60 → OVERTIME_50 2.56 (31.40→33.96) + OVERTIME_100 6.04
     /// (33.96→40.00), dated Sunday 6 September. September's own norm: 22 × 6.00 = 132.00. RED by MU-07
     /// (one fraction per week: the Sunday's 0.811 gives 30.00 / 32.45 and 2.45 / 7.55).
+    ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3). Kind F (master returns OVERTIME_50 2.56 and OVERTIME_100 6.04
+    /// dated 6 September). By hand: Monday 31 August is a context day, so September's norm is 22 weekdays x 6.00 =
+    /// 132.00 (each day at fraction 0.811: 7.40 x 0.811 = 6.0014, 6.00); worked 4 x 8.00 (1-4 September) + 18 x 6.00
+    /// = 140.00; delta +8.00; no line. Renamed from ..._Norm3140_Thr3396_HK256And604.
+    /// </para>
     /// </summary>
     [Fact]
-    public void Core_OpeningWeekFractionChange_Tue1Sep_Norm3140_Thr3396_HK256And604()
+    public void Core_OpeningFractionChange_Tue1Sep_HK_NoOvertime_Norm13200_FlexPlus800()
     {
         var entries = WeekdayHours(Aug31, Sep30, 6.00m, (Aug31, Sep4, 8.00m));
 
@@ -381,16 +387,21 @@ public sealed class WeeklyTimelineCoreTests
             [Piece(Aug31, Aug31, 1.0m, Hk26), Piece(Sep1, Sep30, 0.811m, Hk26)],
             entries);
 
-        AssertLines(
-            result.Overtime,
-            ("OVERTIME_50", 2.56m, 1.5m, Sep6),
-            ("OVERTIME_100", 6.04m, 2.0m, Sep6));
+        AssertNoOvertimeLinesAndNoFlexPayout(result); // S150 TASK-15030-T: re-pinned (was OVERTIME_50 2.56 + OVERTIME_100 6.04 dated 6 September)
         Assert.Equal(132.00m, Val(result.Norm.NormHoursTotal));
+        Assert.Equal(132.00m, result.Flex.NormHours);
+        Assert.Equal(140.00m, result.Flex.WorkedHours);
+        Assert.Equal(8.00m, result.Flex.Delta);
     }
 
-    /// <summary>The AC twin of the fraction change: same week, same norm 31.40, excess 8.60, all MERARBEJDE at 1.0. RED by MU-07.</summary>
+    /// <summary>
+    /// The AC twin of the fraction change: same week, same norm 31.40, excess 8.60, all MERARBEJDE at 1.0. RED by MU-07.
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20: no merarbejde line). Kind F (master returns MERARBEJDE 8.60 dated 6
+    /// September). By hand: the same month as the HK fact, so no line and flex delta +8.00 for AC too. Renamed from
+    /// ..._AC_Merarbejde860.
+    /// </summary>
     [Fact]
-    public void Core_OpeningWeekFractionChange_Tue1Sep_AC_Merarbejde860()
+    public void Core_OpeningFractionChange_Tue1Sep_AC_NoMerarbejde_FlexPlus800()
     {
         var entries = WeekdayHours(Aug31, Sep30, 6.00m, (Aug31, Sep4, 8.00m));
 
@@ -399,7 +410,8 @@ public sealed class WeeklyTimelineCoreTests
             [Piece(Aug31, Aug31, 1.0m, Ac26), Piece(Sep1, Sep30, 0.811m, Ac26)],
             entries);
 
-        AssertLines(result.Overtime, ("MERARBEJDE", 8.60m, 1.0m, Sep6));
+        AssertNoOvertimeLinesAndNoFlexPayout(result); // S150 TASK-15030-T: re-pinned (was MERARBEJDE 8.60 dated 6 September)
+        Assert.Equal(8.00m, result.Flex.Delta);
     }
 
     /// <summary>
@@ -410,9 +422,17 @@ public sealed class WeeklyTimelineCoreTests
     /// 35.47, worked 40.00 → excess 7.20 → HK OVERTIME_50 2.67 (32.80→35.47) + OVERTIME_100 4.53
     /// (35.47→40.00); AC MERARBEJDE 7.20. All dated Sunday 20 September. The naive split — a full
     /// week's norm for each part — would pay nothing. RED by MU-07 (one fraction per week) and MU-01.
+    ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3). Kind F (master returns HK OVERTIME_50 2.67 + OVERTIME_100 4.53
+    /// and AC MERARBEJDE 7.20 dated 20 September). By hand: the norm is 11 weekdays at 7.40 (1-15 September) + 11 at
+    /// 6.00 (16-30 September) = 81.40 + 66.00 = 147.40; worked 82.60 (1-15 September: 9 days at 7.40, 14 and 15 at
+    /// 8.00) + 72.00 (16-18 at 8.00, 21-30 at 6.00) = 154.60; delta +7.20 for HK and AC alike (the 7.20 h of the
+    /// week 14-20 September); no line. Renamed from ..._Norm3280_Thr3547_HK267And453_AC720.
+    /// </para>
     /// </summary>
     [Fact]
-    public void Core_MidWeekFractionChange_Wed16Sep_Norm3280_Thr3547_HK267And453_AC720()
+    public void Core_MidWeekFractionChange_Wed16Sep_NoOvertime_FlexPlus720_HKAndAC()
     {
         // Every other week sits exactly at its own norm (7.40 per day before the change, 6.00 after).
         var entries = WeekdayHours(Aug31, Sep30, 7.40m, (Sep14, Sep18, 8.00m), (Sep21, Sep30, 6.00m));
@@ -421,16 +441,17 @@ public sealed class WeeklyTimelineCoreTests
             Sep1, Sep30, null,
             [Piece(Aug31, Sep15, 1.0m, Hk26), Piece(Sep16, Sep30, 0.811m, Hk26)],
             entries);
-        AssertLines(
-            hk.Overtime,
-            ("OVERTIME_50", 2.67m, 1.5m, Sep20),
-            ("OVERTIME_100", 4.53m, 2.0m, Sep20));
+        AssertNoOvertimeLinesAndNoFlexPayout(hk); // S150 TASK-15030-T: re-pinned (was OVERTIME_50 2.67 + OVERTIME_100 4.53 dated 20 September)
+        Assert.Equal(147.40m, hk.Flex.NormHours);
+        Assert.Equal(154.60m, hk.Flex.WorkedHours);
+        Assert.Equal(7.20m, hk.Flex.Delta);
 
         var ac = Run(
             Sep1, Sep30, null,
             [Piece(Aug31, Sep15, 1.0m, Ac26), Piece(Sep16, Sep30, 0.811m, Ac26)],
             entries);
-        AssertLines(ac.Overtime, ("MERARBEJDE", 7.20m, 1.0m, Sep20));
+        AssertNoOvertimeLinesAndNoFlexPayout(ac); // S150 TASK-15030-T: re-pinned (was MERARBEJDE 7.20 dated 20 September)
+        Assert.Equal(7.20m, ac.Flex.Delta);
     }
 
     // =============================================================================================

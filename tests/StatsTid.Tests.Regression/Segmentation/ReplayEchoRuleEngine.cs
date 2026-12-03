@@ -44,7 +44,7 @@ namespace StatsTid.Tests.Regression.Segmentation;
 ///
 /// <para>
 /// <b>The variant.</b> The engine returns the evaluation-model marker it was constructed with (default
-/// <c>weekly-timeline-v4</c>, the live engine's marker since S150 r3.1 P-5). A RECORDING engine built with
+/// <c>monthly-norm-v1</c>, the live engine's marker since S150 r3.1 S1-2). A RECORDING engine built with
 /// <c>new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v1")</c> (a manifest recorded under the
 /// pre-S147 marker, replayed under today's engine) is the refinement's
 /// "synthetic config" (rev 3.4 :662): the stored record is never edited, the engine just answers
@@ -63,7 +63,7 @@ internal sealed class ReplayEchoRuleEngine
     private readonly string _evaluationModel;
 
     public ReplayEchoRuleEngine(
-        string evaluationModel = "weekly-timeline-v4") // S150 r3.1 P-5: v3 -> v4, today's marker
+        string evaluationModel = "monthly-norm-v1") // S150 r3.1 S1-2: v4 -> v1, today's marker
     {
         _evaluationModel = evaluationModel;
     }

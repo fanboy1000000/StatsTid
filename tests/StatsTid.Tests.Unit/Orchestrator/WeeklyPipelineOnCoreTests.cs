@@ -50,8 +50,15 @@ public sealed class WeeklyPipelineOnCoreTests
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: the engine pays no weekly overtime line; every hour above the
+    /// norm is flex). Kind F (master returns one OVERTIME_50 line of 3.00 h at 1.5 dated Sunday 20 September). By hand:
+    /// 5 x 8.00 = 40.00 h against the week's 37.00 h is 3.00 h of flex; the overtime result is a success with no
+    /// line, and the norm result for the same call is unchanged (norm 37.00, actual 40.00, one NORMAL_HOURS line per
+    /// entry: the norm row is TASK-15073's). Renamed from ..._SameHours_DatedSunday.
+    /// </summary>
     [Fact]
-    public async Task Orchestrator_WeeklyPipeline_MondayToSundayCall_SameHours_DatedSunday()
+    public async Task Orchestrator_WeeklyPipeline_MondayToSundayCall_PaysNoOvertimeLine()
     {
         // Monday 14 – Sunday 20 September 2026; 8 h on each weekday; full-time HK (norm 37.00,
         // thresholds 37.00 / 40.00): 40.00 h → excess 3.00, all in the 50% band.
@@ -102,11 +109,8 @@ public sealed class WeeklyPipelineOnCoreTests
         Assert.Contains(handler.EvaluatedRuleIds, id => id == "OVERTIME_CALC");
 
         var overtime = RuleResult(result, "OVERTIME_CALC");
-        var overtimeLine = Assert.Single(overtime.GetProperty("lineItems").EnumerateArray().ToList());
-        Assert.Equal("OVERTIME_50", overtimeLine.GetProperty("timeType").GetString());
-        Assert.Equal(3.00m, overtimeLine.GetProperty("hours").GetDecimal());   // the SAME hours as before
-        Assert.Equal(1.5m, overtimeLine.GetProperty("rate").GetDecimal());
-        Assert.Equal(sunday.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), overtimeLine.GetProperty("date").GetString());   // …now dated Sunday
+        Assert.True(overtime.GetProperty("success").GetBoolean());
+        Assert.Equal(0, overtime.GetProperty("lineItems").GetArrayLength()); // S150 TASK-15030-T: re-pinned (was one OVERTIME_50 line of 3.00 h dated Sunday)
 
         // The norm result for the same call is unchanged: norm 37.00, actual 40.00, one NORMAL_HOURS line per entry.
         var norm = RuleResult(result, "NORM_CHECK_37H");

@@ -43,8 +43,12 @@ public class SupplementRuleTests
         Assert.Empty(result.LineItems);
     }
 
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 S1-10, REF:190: <c>SupplementRule.Evaluate</c> returns no lines in stage 1; the
+    /// timed supplements wait for stage 2's decided hours). Kind F: master returns one EVENING_SUPPLEMENT line of 4 h at 1.25. HK, OK24, Tuesday 9 April 2024, 4 h worked 18:00-22:00 (evening window 17-23): no line.
+    /// </summary>
     [Fact]
-    public void HK_EveningWork_ReturnsEveningSupplement()
+    public void HK_EveningWork_ReturnsNoSupplementLine()
     {
         var profile = CreateProfile("HK");
         var config = EngineConfigRequests.Config("HK", "OK24");
@@ -57,14 +61,15 @@ public class SupplementRuleTests
         var result = SupplementRule.Evaluate(profile, entries, tuesday, tuesday, config);
 
         Assert.True(result.Success);
-        Assert.Single(result.LineItems);
-        Assert.Equal(SupplementTypes.Evening, result.LineItems[0].TimeType);
-        Assert.Equal(4m, result.LineItems[0].Hours);
-        Assert.Equal(1.25m, result.LineItems[0].Rate);
+        Assert.Empty(result.LineItems); // S150 TASK-15030-T: re-pinned (no evening line)
     }
 
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 S1-10, REF:190: <c>SupplementRule.Evaluate</c> returns no lines in stage 1; the
+    /// timed supplements wait for stage 2's decided hours). Kind F: master returns one NIGHT_SUPPLEMENT line of 3 h at 1.50. HK, OK24, Wednesday 10 April 2024, 3 h worked 23:00-02:00: no line.
+    /// </summary>
     [Fact]
-    public void HK_NightWork_ReturnsNightSupplement()
+    public void HK_NightWork_ReturnsNoSupplementLine()
     {
         var profile = CreateProfile("HK");
         var config = EngineConfigRequests.Config("HK", "OK24");
@@ -78,14 +83,15 @@ public class SupplementRuleTests
         var result = SupplementRule.Evaluate(profile, entries, wednesday, wednesday, config);
 
         Assert.True(result.Success);
-        Assert.Single(result.LineItems);
-        Assert.Equal(SupplementTypes.Night, result.LineItems[0].TimeType);
-        Assert.Equal(3m, result.LineItems[0].Hours);
-        Assert.Equal(1.50m, result.LineItems[0].Rate);
+        Assert.Empty(result.LineItems); // S150 TASK-15030-T: re-pinned (no night line)
     }
 
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 S1-10, REF:190: <c>SupplementRule.Evaluate</c> returns no lines in stage 1; the
+    /// timed supplements wait for stage 2's decided hours). Kind F: master returns one WEEKEND_SUPPLEMENT line at 1.50. HK, OK24, Saturday 6 April 2024, 8 h worked 09:00-17:00: no line.
+    /// </summary>
     [Fact]
-    public void HK_SaturdayWork_ReturnsWeekendSupplement_AtSaturdayRate()
+    public void HK_SaturdayWork_ReturnsNoSupplementLine()
     {
         var profile = CreateProfile("HK");
         var config = EngineConfigRequests.Config("HK", "OK24");
@@ -98,13 +104,15 @@ public class SupplementRuleTests
         var result = SupplementRule.Evaluate(profile, entries, saturday, saturday, config);
 
         Assert.True(result.Success);
-        Assert.Single(result.LineItems);
-        Assert.Equal(SupplementTypes.Weekend, result.LineItems[0].TimeType);
-        Assert.Equal(1.50m, result.LineItems[0].Rate);
+        Assert.Empty(result.LineItems); // S150 TASK-15030-T: re-pinned (no weekend line)
     }
 
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 S1-10, REF:190: <c>SupplementRule.Evaluate</c> returns no lines in stage 1; the
+    /// timed supplements wait for stage 2's decided hours). Kind F: master returns one WEEKEND_SUPPLEMENT line at 2.0. HK, OK24, Sunday 7 April 2024, 6 h worked 10:00-16:00: no line.
+    /// </summary>
     [Fact]
-    public void HK_SundayWork_ReturnsWeekendSupplement_AtSundayRate()
+    public void HK_SundayWork_ReturnsNoSupplementLine()
     {
         var profile = CreateProfile("HK");
         var config = EngineConfigRequests.Config("HK", "OK24");
@@ -117,13 +125,15 @@ public class SupplementRuleTests
         var result = SupplementRule.Evaluate(profile, entries, sunday, sunday, config);
 
         Assert.True(result.Success);
-        Assert.Single(result.LineItems);
-        Assert.Equal(SupplementTypes.Weekend, result.LineItems[0].TimeType);
-        Assert.Equal(2.0m, result.LineItems[0].Rate);
+        Assert.Empty(result.LineItems); // S150 TASK-15030-T: re-pinned (no weekend line)
     }
 
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 S1-10, REF:190: <c>SupplementRule.Evaluate</c> returns no lines in stage 1; the
+    /// timed supplements wait for stage 2's decided hours). Kind F: master returns one HOLIDAY_SUPPLEMENT line at 2.0. HK, OK24, Juledag 2024 (Wednesday 25 December), 7.4 h worked 08:00-15:24: no line.
+    /// </summary>
     [Fact]
-    public void HK_HolidayWork_ReturnsHolidaySupplement()
+    public void HK_HolidayWork_ReturnsNoSupplementLine()
     {
         var profile = CreateProfile("HK");
         var config = EngineConfigRequests.Config("HK", "OK24");
@@ -137,9 +147,7 @@ public class SupplementRuleTests
         var result = SupplementRule.Evaluate(profile, entries, holiday, holiday, config);
 
         Assert.True(result.Success);
-        Assert.Single(result.LineItems);
-        Assert.Equal(SupplementTypes.Holiday, result.LineItems[0].TimeType);
-        Assert.Equal(2.0m, result.LineItems[0].Rate);
+        Assert.Empty(result.LineItems); // S150 TASK-15030-T: re-pinned (no holiday line)
     }
 
     /// <summary>
@@ -164,31 +172,17 @@ public class SupplementRuleTests
         Assert.Empty(result.LineItems);
     }
 
+    // S150 TASK-15030-T: retired (HK_StoreBededag2023_UnderOK24Config_EarnsHolidaySupplement, TASK-15021-T). Its premise,
+    // that a holiday supplement line exists, is gone (r3.1 S1-10: SupplementRule returns no lines in stage 1). Its calendar
+    // half, Store Bededag 2023 is a holiday whatever the OK version, is pinned where the calendar lives:
+    // DanishCalendarTests (Store Bededag 5 May 2023, IsHoliday true; ADR-043 D9).
+
     /// <summary>
-    /// S150 TASK-15021-T, kind F. Store Bededag Friday 5 May 2023 (Easter 9 April + 26) earns the HOLIDAY
-    /// line even under an OK24 config: the calendar is keyed by date, not OK version (ADR-043 D9). Red
-    /// conditions: the old list drops Store Bededag under OK24, so no line is emitted today.
+    /// S150 TASK-15030-T: re-pinned (r3.1 S1-10, REF:190: <c>SupplementRule.Evaluate</c> returns no lines in stage 1; the
+    /// timed supplements wait for stage 2's decided hours). Kind F: master returns one HOLIDAY_SUPPLEMENT line, not a WEEKEND one. HK, OK24, Saturday 1 January 2028 (Nytaarsdag), 5 h worked 09:00-14:00: no line (there is no holiday-over-weekend precedence to pin when no supplement is paid).
     /// </summary>
     [Fact]
-    public void HK_StoreBededag2023_UnderOK24Config_EarnsHolidaySupplement()
-    {
-        var profile = CreateProfile("HK");
-        var config = EngineConfigRequests.Config("HK", "OK24");
-        var day = new DateOnly(2023, 5, 5);
-        var entries = new List<TimeEntry>
-        {
-            CreateEntry(day, 7.4m, new TimeOnly(8, 0), new TimeOnly(15, 24))
-        };
-
-        var result = SupplementRule.Evaluate(profile, entries, day, day, config);
-
-        Assert.True(result.Success);
-        Assert.Single(result.LineItems);
-        Assert.Equal(SupplementTypes.Holiday, result.LineItems[0].TimeType);
-    }
-
-    [Fact]
-    public void Holiday_TakesPrecedence_OverWeekend()
+    public void Holiday_OnASaturday_ReturnsNoSupplementLine()
     {
         var profile = CreateProfile("HK");
         var config = EngineConfigRequests.Config("HK", "OK24");
@@ -202,8 +196,7 @@ public class SupplementRuleTests
         var result = SupplementRule.Evaluate(profile, entries, nytaarsdag, nytaarsdag, config);
 
         Assert.True(result.Success);
-        Assert.Single(result.LineItems);
-        Assert.Equal(SupplementTypes.Holiday, result.LineItems[0].TimeType);
+        Assert.Empty(result.LineItems); // S150 TASK-15030-T: re-pinned (no holiday or weekend line)
     }
 
     [Fact]
@@ -238,6 +231,10 @@ public class SupplementRuleTests
         Assert.Equal(2m, nightHours);
     }
 
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 S1-10, REF:190: <c>SupplementRule.Evaluate</c> returns no lines in stage 1; the
+    /// timed supplements wait for stage 2's decided hours). Kind F: master returns one EVENING_SUPPLEMENT line. PROSA, OK24, Tuesday 9 April 2024, 2 h worked 19:00-21:00: no line, the same as HK.
+    /// </summary>
     [Fact]
     public void PROSA_EveningWork_SameAsHK()
     {
@@ -252,7 +249,6 @@ public class SupplementRuleTests
         var result = SupplementRule.Evaluate(profile, entries, tuesday, tuesday, config);
 
         Assert.True(result.Success);
-        Assert.Single(result.LineItems);
-        Assert.Equal(SupplementTypes.Evening, result.LineItems[0].TimeType);
+        Assert.Empty(result.LineItems); // S150 TASK-15030-T: re-pinned (no evening line)
     }
 }
