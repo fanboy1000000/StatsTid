@@ -1,0 +1,20 @@
+Carries to the W3 briefs (TASK-15070 … 15076 and their passes), collected from S150 W2b and W2c. Each line names its source in the sprint log.
+
+- **TASK-15070 / 15071 / 15076, F1's retirement** (TASK-15030's report, R-D47):
+  - The 15 remarks made false outside the engine: `PeriodCalculationService.cs:40-43`, `:701`, `:879-882`, `:1648-1653`, `:5102`, `:5419`; `HrBackdateWorklistRepository.cs:64`, `:162`, `:693`, `:717`, `:1454`; `IPriorPeriodApprovalReader.cs:11`; `RetroactiveCorrectionService.cs:645`, `:677`; `ApprovalEndpoints.cs:2158`; `WeeklyContext.cs:4-20`; `PlanInputs.cs:45`; `SplitBehavior.cs:32`.
+  - The marker example values at `PeriodCalculationService.cs:729` and `PlanInputs.cs:82` (R-5a-127).
+  - EE2's name (`EmploymentEdgesTimelineTests.cs:136`, `…_SeptemberSettlesWeek_…`) and `:122-124` carry the weekly premise. If it is renamed, move the citation at `WeeklyPayrollTests.cs:368-369` (R-D50).
+- **TASK-15071 / 15072:** `AgreementConfigRepository.cs:734`'s reason for `HasOvertime` / `HasMerarbejde` is false (TASK-15030's report).
+- **TASK-15072-T, `normPeriodWeeks` retires** (R-5a-136; Fable c2 NOTE on the retirement stack). These facts use the norm period as "the value that changed":
+  - `TxContractTests.cs:652`;
+  - `PayInputsLockCensusTests.cs:1082-1091`;
+  - `ConfigDateValidationTests.cs:448` and the arm near `:548`;
+  - `PositionOverrideAtomicHttpTests.cs:240`;
+  - `PositionOverridePreconditionHttpTests.cs:162`;
+  - `S118PositionOverrideSpecRuntimeTests.cs:114`, `:155`.
+
+  Deletion-only edits would hollow each one, as TASK-15041's did. **Re-pin each on `WeeklyNormHours`,** with distinct values on Mondays, each proven red by a mutation.
+- **The W3 RETIRE-CHECK census:**
+  - `WeeklyPayrollTests.cs:611` cites `PositionOverrideConfigs.cs:27-36`, which moved (Fable c2 NOTE);
+  - whether to rename the free-text key in `Sprint6SecurityTests` and `Sprint7ApprovalTests` rather than allow-list it (allow-list entry 7).
+- **QUAL-290** (the legacy migrator is single-run) is registered; no W3 action unless the migrator is reused.
