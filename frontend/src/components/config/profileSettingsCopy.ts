@@ -151,7 +151,7 @@ export function isChoiceMember(m: SettingMember): m is ChoiceMember {
 
 // ── The history row. ──
 
-/** The nine new lines under a closed profile's four legacy values, in screen order. */
+/** The nine new lines under a closed profile's three legacy values, in screen order. */
 export function historySettingLines(row: LocalAgreementProfile): { label: string; value: string }[] {
   const line = (m: ChoiceMember | CapMember) => {
     if (isChoiceMember(m)) {

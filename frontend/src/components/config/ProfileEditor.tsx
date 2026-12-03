@@ -3,12 +3,12 @@
 // One editor instance per (org, agreement, OkVersion). Renders:
 //   - A header with profile metadata + a disabled "deactivate" button
 //     (no DELETE endpoint yet — see deferred-items note below).
-//   - Four overridable fields with an "Override central" toggle. When the
+//   - Three overridable fields with an "Override central" toggle. When the
 //     toggle is OFF the central value is shown read-only and the saved
 //     value is NULL ("inherit central"). When ON the user types a value
 //     and that value is what gets PUT.
 //   - A second card with the institution's own flex, office-hours and paid-absence-credit
-//     settings (ADR-043 D6): nine fields, each with a note that nothing reads them yet, an
+//     settings (ADR-043 D6): nine fields, each with the note that pay reads them, an
 //     office-hours warning that never blocks the save, and AC's "default by analogy" label.
 //     Their Danish copy lives in profileSettingsCopy.ts.
 //   - The remaining ~21 central agreement-config fields rendered read-only
@@ -19,7 +19,7 @@
 //     always true.
 //   - A Save button that's disabled until at least one field has changed
 //     vs the loaded profile (or vs central if no profile exists). On click,
-//     the editor PUTs its full state (23 keys); the server clears anything it omits.
+//     the editor PUTs its full state (22 keys); the server clears anything it omits.
 //   - 412 stale-state banner + 400 per-field error rendering.
 //
 // SCOPE: basic functional only. No visual polish — Phase 5 owns that. The
@@ -76,7 +76,7 @@ const OVERRIDABLE_BOOL_FIELDS: { key: OverridableBoolField; label: string; backe
 ]
 
 // Read-only central fields — every AgreementConfig field that is NOT one of the
-// 4 overridable ones, minus the bookkeeping fields (configId, status, dates,
+// 3 overridable ones, minus the bookkeeping fields (configId, status, dates,
 // etc.). The labels are Danish and intentionally minimal.
 interface ReadOnlyFieldSpec {
   key: keyof AgreementConfig

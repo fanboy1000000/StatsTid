@@ -1,7 +1,7 @@
 // AC-S0-8b (2) (TASK-14829, NR-P13; ruling 23). Kind F.
 // Red conditions: before the change no per-field note exists, so the overtime ceiling's and the
 // pre-approval's controls carry no aria-describedby and the note's id does not resolve. The note
-// is the ruled text, identical on both; weekly norm and flex cap (which reach pay) get none; the
+// is the ruled text, identical on both; weekly norm (which reaches pay) gets none; the
 // note shows with the "Overskriv central" toggle off and on, and is not a live region.
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'

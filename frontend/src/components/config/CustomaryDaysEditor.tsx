@@ -6,8 +6,8 @@
 // Calls GET and POST /api/config/{orgId}/customary-days and POST .../{customId}/withdraw, .../reinstate
 // and .../void through the typed client. The server is the authority on every rule; this editor only
 // declines to offer what it knows the server refuses, and shows each refusal that still arrives
-// (a race, an old tab) in Danish on its field. Customs reach no pay calculation yet, and the card
-// says so with the one sentence the profile editor uses (profileSettingsCopy.D6_NOTE).
+// (a race, an old tab) in Danish on its field. The card shows the one sentence the profile editor uses
+// (profileSettingsCopy.D6_NOTE); it runs one merge ahead for customs until TASK-15043 sends them to pay.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { apiClient, apiFetchWithEtag } from '../../lib/api'
 import { useCalendarToday } from '../../contexts/CalendarContext'

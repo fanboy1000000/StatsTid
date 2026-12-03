@@ -1,7 +1,7 @@
 // AC-C4i (TASK-14833). Kind F.
-// Red conditions: before the change the expanded history row lists four lines only, so the first
+// Red conditions: before the change the expanded history row lists three lines only, so the first
 // new line's assertion (the plus cap's "37 timer") fails. A row holding none of the new settings
-// shows "(ikke angivet)" on each of the nine, and its four existing lines are unchanged.
+// shows "(ikke angivet)" on each of the nine, and its three existing lines are unchanged.
 import { describe, it, expect } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { RowWithDelta } from '../ConfigManagement'
