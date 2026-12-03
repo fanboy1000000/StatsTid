@@ -257,9 +257,9 @@ INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code
     ('LEAVE_WITH_PAY', 'SLS_0565', 'OK24', 'HK', 'Leave with pay', '2020-01-01'),
     ('LEAVE_WITH_PAY', 'SLS_0565', 'OK24', 'PROSA', 'Leave with pay', '2020-01-01'),
     -- Flex payout
-    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'AC', 'Flex balance auto-payout', '2020-01-01'),
-    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'HK', 'Flex balance auto-payout', '2020-01-01'),
-    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'PROSA', 'Flex balance auto-payout', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'AC', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'HK', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'PROSA', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
     -- On-call duty (rådighedsvagt)
     ('ON_CALL_DUTY', 'SLS_0710', 'OK24', 'AC', 'On-call duty compensation', '2020-01-01'),
     ('ON_CALL_DUTY', 'SLS_0710', 'OK24', 'HK', 'On-call duty compensation', '2020-01-01'),
@@ -331,9 +331,9 @@ INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code
     ('LEAVE_WITH_PAY', 'SLS_0565', 'OK26', 'AC', 'Leave with pay', '2020-01-01'),
     ('LEAVE_WITH_PAY', 'SLS_0565', 'OK26', 'HK', 'Leave with pay', '2020-01-01'),
     ('LEAVE_WITH_PAY', 'SLS_0565', 'OK26', 'PROSA', 'Leave with pay', '2020-01-01'),
-    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'AC', 'Flex balance auto-payout', '2020-01-01'),
-    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'HK', 'Flex balance auto-payout', '2020-01-01'),
-    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'PROSA', 'Flex balance auto-payout', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'AC', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'HK', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'PROSA', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
     -- On-call duty (rådighedsvagt)
     ('ON_CALL_DUTY', 'SLS_0710', 'OK26', 'AC', 'On-call duty compensation', '2020-01-01'),
     ('ON_CALL_DUTY', 'SLS_0710', 'OK26', 'HK', 'On-call duty compensation', '2020-01-01'),
@@ -871,7 +871,7 @@ CREATE TABLE IF NOT EXISTS local_agreement_profiles (
     flex_plus_cap_hours                 NUMERIC(6,2)    CHECK (flex_plus_cap_hours >= 0),
     flex_minus_cap_hours                NUMERIC(6,2)    CHECK (flex_minus_cap_hours >= 0),
     flex_daily_credit_cap_hours         NUMERIC(5,2)    CHECK (flex_daily_credit_cap_hours >= 0),
-    flex_above_cap_action               TEXT            CHECK (flex_above_cap_action IN ('FORFEIT')),
+    flex_above_cap_action               TEXT            CHECK (flex_above_cap_action IN ('FORFEIT', 'PAY_1_1')),
     -- The leaving default (a positive balance forfeited and recorded, a negative one recorded, not
     -- deducted) is PROVISIONAL (ADR-043 provisional item 8).
     flex_leaving_action                 TEXT            CHECK (flex_leaving_action IN ('FORFEIT_POSITIVE_RECORD_NEGATIVE')),
@@ -4820,14 +4820,54 @@ $$;
 -- (balance_provenance: LEDGER_START = the employee's first ledger month,
 -- CHAINED = the previous month's closing, REHIRE = a new employment spell).
 -- This replaces the unused flex_balance_snapshots table, which is dropped.
---   - ALL OR NOTHING: the three columns are all NULL (a raw export, or a record
---     written before the ledger) or all set, enforced by the named CHECK
---     payroll_export_records_balances_paired. A partial row would be a balance
---     with no stated origin, or an origin with no balance.
+--   - ALL OR NOTHING: a raw export (or a record written before the ledger) has
+--     the three balance columns AND every flex_* column below NULL; a ledger
+--     record has the three balance columns set, plus a cap state and the
+--     membership stretches. Both are enforced by the named CHECK
+--     payroll_export_records_balances_paired, which also holds these rules:
+--       * flex_cap_state is one of NO_CAP_CONFIGURED, WITHIN_CAP, FORFEITED,
+--         PAID_1_1, OFF_SCHEME (the engine's five). EXCEPTION is not listed: it
+--         arrives with the local-exception work, which adds it to this CHECK.
+--       * FORFEITED and PAID_1_1 mean flex_cap_removed_hours > 0.
+--       * flex_cap_removed_hours and flex_daily_cap_excess_hours are set (0 when
+--         nothing was removed or left out) on every ledger record.
+--       * the four exit columns (kind, date, forfeited hours, deficit hours) are
+--         all NULL (the month had no exit) or all set; kind is LEAVER or
+--         LEFT_SCHEME and names the month's LAST exit, the two sums add up every
+--         exit of the month. The exit date lies in the record's month.
+--       * a LEAVER month closes at 0, and so does a LEFT_SCHEME month whose exit
+--         is dated the month's last day.
+--       * a month that ends in an exit (LEAVER, or an exit on the month's last
+--         day) has no month-end cap test, so flex_minus_cap_breach_hours is NULL.
+--       * OFF_SCHEME (no day of the month on the scheme) opens and closes at 0,
+--         removes and excludes 0 hours, and has no exit.
+--       * flex_membership_stretches matches the format below.
+--     A partial row would be a balance with no stated origin, or an outcome the
+--     engine never produced.
 --   - NO UNTRACKED: UNTRACKED is a calculation-result state, never stored; the
 --     CHECK refuses it.
 --   - NO SCALE: NUMERIC without precision/scale, so a stored balance compares
 --     exactly with the rule engine's decimal (no silent rounding).
+--   - THE HOUR COLUMNS are never negative. flex_cap_removed_hours (summed over
+--     every cap test of the month, forfeited or paid 1:1) and
+--     flex_daily_cap_excess_hours (worked hours a daily cap left out) are 0, not
+--     NULL, on a ledger record. flex_minus_cap_breach_hours is
+--     NULL when no month-end cap test ran or no minus cap is set, and 0 when the
+--     test ran within the cap. The two exit sums are NULL when there was no exit.
+--   - flex_membership_stretches is readable text, ONE spelling per history: the
+--     month's flex membership as MAXIMAL runs (adjacent days with the same state
+--     are always one run), each `<first day>..<last day> ON` or `OFF`, in date
+--     order. A single-day run is written `d..d`. Dates are yyyy-MM-dd (Gregorian,
+--     culture-invariant), both ends inclusive; exactly one space before ON or
+--     OFF; runs are joined by "; " with no leading or trailing separator or
+--     whitespace. The runs cover the month's calendar days plus the day after,
+--     from resolved membership only (an unset membership counts as ON), never
+--     from employment dates. The CHECK enforces the shape (an anchored regular
+--     expression), not maximality or the covered dates.
+--     Example: `2026-02-01..2026-02-09 ON; 2026-02-10..2026-02-19 OFF;
+--     2026-02-20..2026-03-01 ON`; a month wholly on the scheme is one run, e.g.
+--     `2026-06-01..2026-07-01 ON`. A later stale-month check compares this text
+--     with today's membership history.
 -- Pre-S146 databases are reseeded, not upgraded; the S146-FLEX-LEDGER-SEGMENT
 -- at the end of this file carries the same DDL for a re-run of init.sql.
 CREATE TABLE IF NOT EXISTS payroll_export_records (
@@ -4841,15 +4881,50 @@ CREATE TABLE IF NOT EXISTS payroll_export_records (
     current_effective_lines  JSONB         NOT NULL,     -- updated when a correction export commits (B3)
     content_hash             TEXT          NOT NULL,     -- idempotency content semantics
     source                   TEXT          NOT NULL DEFAULT 'CALCULATE_AND_EXPORT',
-    -- S146 flex ledger (see the comment block above this CREATE): all three NULL or all three set.
+    -- S146 flex ledger (see the comment block above this CREATE): the nine flex_* columns stay NULL on a raw record.
     opening_balance          NUMERIC       NULL,         -- flex balance the month opened at (no scale: exact decimal)
     closing_balance          NUMERIC       NULL,         -- flex balance the month closed at (no scale: exact decimal)
     balance_provenance       TEXT          NULL,         -- where the opening came from: LEDGER_START | CHAINED | REHIRE
+    -- The flex outcome the engine decided for the month (see the comment block above this CREATE).
+    flex_cap_state              TEXT          NULL,
+    flex_cap_removed_hours      NUMERIC       NULL CHECK (flex_cap_removed_hours >= 0),
+    flex_exit_kind              TEXT          NULL,
+    flex_exit_date              DATE          NULL,
+    flex_exit_forfeited_hours   NUMERIC       NULL CHECK (flex_exit_forfeited_hours >= 0),
+    flex_exit_deficit_hours     NUMERIC       NULL CHECK (flex_exit_deficit_hours >= 0),
+    flex_minus_cap_breach_hours NUMERIC       NULL CHECK (flex_minus_cap_breach_hours >= 0),
+    flex_daily_cap_excess_hours NUMERIC       NULL CHECK (flex_daily_cap_excess_hours >= 0),
+    flex_membership_stretches   TEXT          NULL,
     CONSTRAINT uq_payroll_export_employee_month UNIQUE (employee_id, year, month),
     CONSTRAINT payroll_export_records_balances_paired CHECK (
-        (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL)
+        (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL
+            AND flex_cap_state IS NULL AND flex_cap_removed_hours IS NULL
+            AND flex_exit_kind IS NULL AND flex_exit_date IS NULL
+            AND flex_exit_forfeited_hours IS NULL AND flex_exit_deficit_hours IS NULL
+            AND flex_minus_cap_breach_hours IS NULL AND flex_daily_cap_excess_hours IS NULL
+            AND flex_membership_stretches IS NULL)
         OR (opening_balance IS NOT NULL AND closing_balance IS NOT NULL AND balance_provenance IS NOT NULL
-            AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE'))
+            AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE')
+            AND flex_cap_state IS NOT NULL AND flex_cap_state IN ('NO_CAP_CONFIGURED', 'WITHIN_CAP', 'FORFEITED', 'PAID_1_1', 'OFF_SCHEME')
+            AND flex_cap_removed_hours IS NOT NULL AND flex_daily_cap_excess_hours IS NOT NULL
+            AND (flex_cap_state NOT IN ('FORFEITED', 'PAID_1_1') OR flex_cap_removed_hours > 0)
+            AND flex_membership_stretches IS NOT NULL
+            AND flex_membership_stretches ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON|OFF)(; [0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON|OFF))*$'
+            AND num_nonnulls(flex_exit_kind, flex_exit_date, flex_exit_forfeited_hours, flex_exit_deficit_hours) IN (0, 4)
+            AND (flex_exit_kind IS NULL OR flex_exit_kind IN ('LEAVER', 'LEFT_SCHEME'))
+            AND (flex_exit_date IS NULL
+                 OR flex_exit_date BETWEEN make_date(year, month, 1) AND ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))
+            AND (flex_exit_kind IS DISTINCT FROM 'LEAVER' OR closing_balance = 0)
+            AND (flex_exit_kind IS DISTINCT FROM 'LEFT_SCHEME'
+                 OR flex_exit_date <> ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)
+                 OR closing_balance = 0)
+            AND (flex_cap_state <> 'OFF_SCHEME'
+                 OR (opening_balance = 0 AND closing_balance = 0
+                     AND flex_cap_removed_hours = 0 AND flex_daily_cap_excess_hours = 0
+                     AND flex_exit_kind IS NULL))
+            AND (flex_minus_cap_breach_hours IS NULL
+                 OR (flex_exit_kind IS DISTINCT FROM 'LEAVER'
+                     AND flex_exit_date IS DISTINCT FROM ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))))
     )
 );
 
@@ -5346,8 +5421,10 @@ $$;
 -- =========================================================================
 -- S146 / TASK-14601 - flex ledger on payroll_export_records.
 -- In plain language: each paid month records the flex balance it opened and
--- closed at, and where the opening came from, on its export record. The three
--- columns are all NULL or all set (a named CHECK). The unused
+-- closed at, and where the opening came from, on its export record, with the
+-- month's flex outcome (the flex_* columns, documented at the CREATE). A raw
+-- record has all of them NULL; a ledger record has the balances, a cap state
+-- and the membership stretches set (the named CHECK). The unused
 -- flex_balance_snapshots table is dropped. The base CREATE of
 -- payroll_export_records already carries the columns and the CHECK; this
 -- segment is the idempotent re-run form (ADD COLUMN IF NOT EXISTS, then the
@@ -5365,15 +5442,58 @@ ALTER TABLE payroll_export_records
     ADD COLUMN IF NOT EXISTS closing_balance NUMERIC NULL;
 ALTER TABLE payroll_export_records
     ADD COLUMN IF NOT EXISTS balance_provenance TEXT NULL;
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_cap_state TEXT NULL;
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_cap_removed_hours NUMERIC NULL CHECK (flex_cap_removed_hours >= 0);
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_exit_kind TEXT NULL;
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_exit_date DATE NULL;
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_exit_forfeited_hours NUMERIC NULL CHECK (flex_exit_forfeited_hours >= 0);
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_exit_deficit_hours NUMERIC NULL CHECK (flex_exit_deficit_hours >= 0);
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_minus_cap_breach_hours NUMERIC NULL CHECK (flex_minus_cap_breach_hours >= 0);
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_daily_cap_excess_hours NUMERIC NULL CHECK (flex_daily_cap_excess_hours >= 0);
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_membership_stretches TEXT NULL;
 
 ALTER TABLE payroll_export_records
     DROP CONSTRAINT IF EXISTS payroll_export_records_balances_paired;
 ALTER TABLE payroll_export_records
     ADD CONSTRAINT payroll_export_records_balances_paired
     CHECK (
-        (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL)
+        (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL
+            AND flex_cap_state IS NULL AND flex_cap_removed_hours IS NULL
+            AND flex_exit_kind IS NULL AND flex_exit_date IS NULL
+            AND flex_exit_forfeited_hours IS NULL AND flex_exit_deficit_hours IS NULL
+            AND flex_minus_cap_breach_hours IS NULL AND flex_daily_cap_excess_hours IS NULL
+            AND flex_membership_stretches IS NULL)
         OR (opening_balance IS NOT NULL AND closing_balance IS NOT NULL AND balance_provenance IS NOT NULL
-            AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE'))
+            AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE')
+            AND flex_cap_state IS NOT NULL AND flex_cap_state IN ('NO_CAP_CONFIGURED', 'WITHIN_CAP', 'FORFEITED', 'PAID_1_1', 'OFF_SCHEME')
+            AND flex_cap_removed_hours IS NOT NULL AND flex_daily_cap_excess_hours IS NOT NULL
+            AND (flex_cap_state NOT IN ('FORFEITED', 'PAID_1_1') OR flex_cap_removed_hours > 0)
+            AND flex_membership_stretches IS NOT NULL
+            AND flex_membership_stretches ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON|OFF)(; [0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON|OFF))*$'
+            AND num_nonnulls(flex_exit_kind, flex_exit_date, flex_exit_forfeited_hours, flex_exit_deficit_hours) IN (0, 4)
+            AND (flex_exit_kind IS NULL OR flex_exit_kind IN ('LEAVER', 'LEFT_SCHEME'))
+            AND (flex_exit_date IS NULL
+                 OR flex_exit_date BETWEEN make_date(year, month, 1) AND ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))
+            AND (flex_exit_kind IS DISTINCT FROM 'LEAVER' OR closing_balance = 0)
+            AND (flex_exit_kind IS DISTINCT FROM 'LEFT_SCHEME'
+                 OR flex_exit_date <> ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)
+                 OR closing_balance = 0)
+            AND (flex_cap_state <> 'OFF_SCHEME'
+                 OR (opening_balance = 0 AND closing_balance = 0
+                     AND flex_cap_removed_hours = 0 AND flex_daily_cap_excess_hours = 0
+                     AND flex_exit_kind IS NULL))
+            AND (flex_minus_cap_breach_hours IS NULL
+                 OR (flex_exit_kind IS DISTINCT FROM 'LEAVER'
+                     AND flex_exit_date IS DISTINCT FROM ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))))
     );
 
 DROP TABLE IF EXISTS flex_balance_snapshots;
