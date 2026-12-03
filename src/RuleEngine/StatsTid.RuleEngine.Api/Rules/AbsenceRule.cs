@@ -270,7 +270,7 @@ public static class AbsenceRule
             .ToList();
 
         // The custom is the day's first claim on the room left after the work (DayAllocation's step 2).
-        // shortcut(pending): working on a paid customary day earns no more than an ordinary day, because
+        // shortcut(QUAL-BF-019): working on a paid customary day earns no more than an ordinary day, because
         // the custom only takes the room the work leaves; upgrade when the expert answers ADR-043
         // provisional item 15.
         var allocation = DayAllocation.Allocate(inputs.Planned, inputs.Worked, inputs.CustomHours, rows);

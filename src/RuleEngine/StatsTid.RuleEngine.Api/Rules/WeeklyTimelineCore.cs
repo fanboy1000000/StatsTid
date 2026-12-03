@@ -229,7 +229,7 @@ public static class WeeklyTimelineCore
         var (flex, payout, clipped, flexDays) = EvaluateFlex(input, timeline, inPeriodDays);
 
         // OVERTIME_CALC stays a row of the timeline answer, with no lines (ADR-043 D2, stage 1).
-        // shortcut(pending): an hour a leader ordered or accepted counts as flex like any other, with no
+        // shortcut(QUAL-BF-018): an hour a leader ordered or accepted counts as flex like any other, with no
         // +50 % and no overtime account; upgrade when stage 2 records decided hours (ADR-043 D3, D4, D8).
         var overtime = new CalculationResult
         {

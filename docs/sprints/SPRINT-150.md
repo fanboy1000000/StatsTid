@@ -107,6 +107,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15022 | DONE | `c7d64063` | W2a, the DemoSeed task: the demo list on `DanishCalendar`; no work on a whole paid given-to-all custom; a pure draw-free move pass (the six moves equal trace N-B, BC-1); the seed regenerated (three note blocks); R-D29/R-D32 remarks true (`3bf50b7d`) |
 | TASK-15022-T | DONE | `c7d64063` | W2a paired pass (`0c48eec1`): AC-2.19's move log and move-pass facts, the demo holiday tests re-pointed at the send check, the legacy golden re-captured (three note blocks); M-17, M-18, L-1..L-4; stack GATE: local PostgreSQL apply, build 0/146, Unit 2114, DemoSeed 202, Regression 186 |
 | TASK-15080 | DONE | — (report only) | P-4's independent oracle: the six APPROVED demo months' figures by hand, independent of any system output (`.claude/plans/s150/reports/TASK-15080-c2-report.md`); Step 5a c1 Fable BLOCKED (OK version of two June months), c2 Codex APPROVED, Fable APPROVED-WITH-WARNINGS (wording, corrected in the O-13 copy, R-5a-126) |
+| TASK-15030 | DONE | `be158184` | W2b, the monthly core (`ae6127fd`, `eb7cfb7a`): the month norm (7.4 h × working days × fraction, weekday søgnehelligdage out); every hour above it flex, for all agreements; no overtime, merarbejde or supplement line (`SettleWeek` and `CalculateSupplements` deleted); paid absence credited at `PlannedHours`; paid `GIVEN_TO_ALL` customs credited first via the new `CustomaryDayHours` (part days × fraction, R-D46); off-scheme days out of flex; marker `monthly-norm-v1`; refusals 400. Shortcuts QUAL-BF-018, -019 and -020 (the last added at merge, R-5a-127); `IsHoliday` measured, F15 |
+| TASK-15030-T | DONE | `be158184` | W2b paired pass (`eccbcd5f`; c2 `2c7db3d8`, `11014bb6`; c3 `01c6c086`): `MonthlyCoreTests` and `MonthlyCoreRouteTests` from the spec; the 34 weekly facts re-pinned or retired (R-D47) and the 14 Docker facts re-pinned (R-D48, CI-pending, listed for CI-W2); RP8c (v4 refused by name); M-43 and L-1..L-8 red. Step 5a: c1 both APPROVED-WITH-WARNINGS (R-5a-127), c2 both APPROVED-WITH-WARNINGS (R-5a-128), c3 Fable APPROVED and Codex APPROVED-WITH-WARNINGS on the report (R-5a-129); 5α PASS. Merge GATE: build 0 / 146, Unit 2163, DemoSeed 202, Regression non-Docker 205, the four docs gates, GOLDEN-CHECK |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -116,11 +118,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-03, after the forced restart |
-| **Phase** | **Wave 2a merged and CI-W2a GREEN as planned.** **Wave 2b:** TASK-15080 DONE (report only); the TASK-15030 stack (`eccbcd5f`: the monthly core and its test pass) **in Step 5a cycle 1** (Codex + Fable). R-D48: the Docker facts that pin weekly arithmetic are TASK-15030-T's, for cycle 2. |
-| **Pending gates** | **The TASK-15030 stack:** Step 5a, with cycle 2 carrying R-D48's Docker re-pins; then 5α and the merge with its items (two shortcuts registered; ADR-043 item 15 replaced and item 11 appended; `IsHoliday` into the performance register). **CI-W2** after W2b-W2d: read against CI-W2a's saved text (`.claude/plans/s150/ci-w2a/`), TASK-15080's figures and R-D48's re-pinned Docker facts by name. |
+| **Phase** | **Wave 2a merged; CI-W2a GREEN as planned.** **Wave 2b:** TASK-15080 DONE (report only); **the TASK-15030 stack MERGED** (`be158184`, the monthly core, marker `monthly-norm-v1`). Next: TASK-15031 (+ -T), the engine half of the flex caps. |
+| **Pending gates** | **TASK-15031 + -T:** dispatch, Step 5a, 5α, merge. **CI-W2** after W2b-W2d: read against CI-W2a's saved text (`.claude/plans/s150/ci-w2a/`), TASK-15080's figures, and the Docker facts re-pinned by name (R-D48's 14, RP8c, and R-D49's). |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout, plus TASK-15030's (`agent-a0bace71e2038bdc9`, branch `s150-15030`; TASK-15030-T works in it). Keep it until the stack's final verdict. |
-| **Next action** | Read the two cycle-1 reviews; rule; resume TASK-15030-T for cycle 2 (R-D48's Docker census and re-pins plus the findings). Then 5α and the merge, TASK-15031 (+ -T), the W2c briefs. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
+| **Worktrees** | The main checkout only; TASK-15030's is pruned after its merge. |
+| **Next action** | Dispatch TASK-15031 (`rule-engine`) from master, under R-D43, R-D44, R-D46, R-D49 and R-D50. Then TASK-15031-T, its Step 5a and the merge, then the W2c briefs (planner). Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -4773,3 +4775,49 @@ The guarantees are carried, and each can still fail:
 - **EE2's docstring sentence** (`:27-29`) is corrected by the Orchestrator at the merge, comment only. Fable agrees.
 
 **The stack's final verdicts:** Fable APPROVED; Codex APPROVED-WITH-WARNINGS, the warning resolved by the record correction. Three cycles in all.
+
+**The TASK-15030 stack, Step 5α: PASS** (`.claude/reviews/S150-TASK-15030-5alpha-c1.md`). All 10 items pass:
+- every commit stays within its authorized files;
+- the three SharedKernel files are comment-only where required;
+- the engine stays pure;
+- no dependency changed;
+- no caller of a deleted member remains;
+- exactly two `shortcut(pending)` comments were added;
+- the marker census is classified;
+- the trailers are Opus for TASK-15030's two commits and Sonnet for TASK-15030-T's four;
+- 97 re-pin and retirement labels;
+- no secrets.
+
+**MERGED: the TASK-15030 stack** as `be158184` (`--no-ff`, from `01c6c086`), on master `4a3219aa`.
+
+**In plain words:** from this commit, StatsTid's engine judges a calendar month instead of Monday-to-Sunday weeks, and every hour above the month's norm goes to flex. Overtime and supplements are not paid until stage 2 records which hours a leader ordered. That limit is now registered three times, once per rule it affects.
+
+**The Orchestrator's merge items** (comments and docs only):
+- **The three shortcut comments carry register ids,** because `check_docs` refuses an unregistered `shortcut(pending)` on master:
+  - `WeeklyTimelineCore.cs:232`: `shortcut(QUAL-BF-018)`;
+  - `AbsenceRule.cs:273`: `shortcut(QUAL-BF-019)`;
+  - `SupplementRule.cs:40-41`: `shortcut(QUAL-BF-020)`, a new two-line comment (R-5a-127, Fable c1 NOTE 2).
+- **The quality register:**
+  - QUAL-BF-018 (ordered hours earn no +50 %; Medium), QUAL-BF-019 (work on a paid custom earns nothing extra; Low) and QUAL-BF-020 (no § 13 supplement for ordered unsocial hours; Medium);
+  - status notes on QUAL-189, QUAL-216 and QUAL-217 (the engine half built; the status is set at the close);
+  - QUAL-284 marked fixed in wave 0. CI-W0's rerun (run `46840251866`) proved it, but its status line was never updated; corrected now.
+- **The performance register:** F15, the holiday calendar's per-call rebuild, about 45 % of the core's time. Registered, revisit.
+- **ADR-043:** provisional item 15 replaced, and item 11 appended (R-D46).
+- **`danish-agreements.md`:** three S150 notes. The supplement table, the overtime thresholds and the weekly settlement rules are no longer what the engine pays; they are kept as history. The `NormPeriodWeeks` bullet now says stage 1 was built in S150.
+- **ADR-016 D10:** the 2026-12-03 marker footnote: v3 → v4 (wave 0) → `monthly-norm-v1` (wave 2b).
+- **`EmploymentEdgesTimelineTests.cs:27-29`:** EE2's docstring no longer says the engine settles a week (R-5a-129).
+
+**The merge GATE,** on the merged tree with the merge items:
+- build `--no-incremental -m:2`: 0 errors, 146 warnings;
+- Unit 2163/2163, DemoSeed 202/202, Regression `Category!=Docker` 205/205;
+- `check_docs`: hard checks pass, once the shortcut tags were in;
+- `check_endpoint_contracts`, `check_openapi_convention` and `check_openapi_sync` (119 paths, 227 schemas) pass;
+- GOLDEN-CHECK against `10964ad6` prints nothing.
+
+**Still open from the stack, routed:**
+- the 14 re-pinned Docker facts and RP8c, CI-pending, read by name at CI-W2;
+- R-D49 and R-D50, in TASK-15031's and TASK-15031-T's briefs;
+- Fable c1 NOTE 3, to TASK-15043's brief (W2c);
+- the 15 false remarks outside the engine, and the marker example values at `PeriodCalculationService.cs:729` and `PlanInputs.cs:82`, to W3's remark sweep;
+- `DailyNormCalculator.cs:35` and `:197`, to TASK-15050;
+- `AgreementConfigRepository.cs:734`, to TASK-15071 and TASK-15072.

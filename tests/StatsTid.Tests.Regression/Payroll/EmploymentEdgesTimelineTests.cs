@@ -24,9 +24,10 @@ namespace StatsTid.Tests.Regression.Payroll;
 ///
 /// <para>
 /// <b>Plain language.</b> A starter hired on Thursday 3 September has no norm for 31 August - 2 September: the
-/// timeline must cover 3 September onward only. A leaver whose last day is Tuesday 29 September has a last week
-/// that September itself settles, on 29 September (R41): the request must carry that last day as its
-/// <b>settlement cutoff</b>, so the engine settles the week there and October evaluates nothing for it.
+/// timeline must cover 3 September onward only. A leaver whose last day is Tuesday 29 September: the request must
+/// carry that last day as its <b>settlement cutoff</b> (R41), and October evaluates nothing for them. (S150: since
+/// the monthly core (TASK-15030) no week is settled; the cutoff is a second bound on the days the pieces already
+/// end on, and R-D50 gives TASK-15031 the choice to keep or remove it.)
 /// </para>
 ///
 /// <para>

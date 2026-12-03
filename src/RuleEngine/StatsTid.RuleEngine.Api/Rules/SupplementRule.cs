@@ -37,6 +37,9 @@ public static class SupplementRule
     {
         ArgumentNullException.ThrowIfNull(profile);
 
+        // shortcut(QUAL-BF-020): ordered evening, night, weekend and holiday work earns no § 13 supplement (+25 %)
+        // until stage 2 records which hours were ordered or placed by an approved roster (ADR-043 D3, D7).
+
         return new CalculationResult
         {
             RuleId = RuleId,

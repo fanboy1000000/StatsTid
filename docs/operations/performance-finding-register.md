@@ -40,6 +40,7 @@ window away from being unrecoverable.
 | F12 | A re-derivation inside a writer's transaction resolves each weekday's configuration alone, with no reuse across days: three layer reads per weekday on the writer's transaction plus one pooled profile read (S150, TASK-15003) | **OPEN — registered, revisit** (TASK-15003's declared shortcut, registered at its merge; ruling R-5a-15: Low in W0; at least Medium after TASK-15004, set on a measured figure). **Medium since TASK-15004's merge (2026-12-02, R-5a-50):** no timing was measured; the derived read count puts F12's layer reads (828 on a back-dated demo publish) below the fixed per-employee cost recorded as F13. See below |
 | F13 | A configuration write that re-derives holds one `employee-` lock per covered employee for its whole transaction (the publish, the local profile, the four override writes): every covered employee's Skema save waits for it, and above PostgreSQL's lock-table size the write fails outright (S150, TASK-15004) | **OPEN — registered, revisit** (TASK-15004's declared shortcut, registered at its merge; Medium, R-5a-49). Upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait. See below |
 | F14 | A customary-day write lists HR's worklist rows with about one read per reached day per covered employee while it holds the exclusive pay-inputs lock, so payroll and every dated writer wait for the whole hand-off (S150, TASK-15011) | **OPEN — registered, revisit** (Step 5a c1: Codex WARNING, Fable NOTE; R-5a-73). Not measured; estimated at seconds to tens of seconds for a recurring custom across the full demo headcount. Upgrade carried by TASK-15051 (W2d), which rewrites this writer: set-based reads and a measurement under the lock. See below |
+| F15 | The holiday calendar rebuilds a year's holidays on every `IsHoliday` call: about 45 % of the monthly core's time and most of its allocations (S150, TASK-15030) | **OPEN — registered, revisit** (measured, not fixed: small against one HTTP round trip per month). Upgrade: a per-year cache or a precomputed lookup, when a bulk recalculation is timed. See below |
 
 ---
 
@@ -485,6 +486,16 @@ passes 3 hours, or at S149's refinement if stage 1 adds a comparable number of D
   - the fixture "a recurring custom over several years, full demo headcount" measured under the lock, on the local PostgreSQL cluster or on CI.
 - **The `shortcut(F14)` comment** at the hand-off's per-employee loop points here. It is added in TASK-15011's Step 5a cycle 2.
 - **If TASK-15051 is cut,** this row stays open, with the same upgrade.
+
+## F15 — the holiday calendar's per-call rebuild in the monthly core (S150, recorded 2026-12-03)
+
+**What it is.** `DanishCalendar.IsHoliday` rebuilds the year's holiday set (Easter and its offsets) on every call. The monthly core calls it once per evaluated weekday, plus once per day that holds an absence or a customary day, plus one or two per credited custom: about 22 calls for a plain month and 27 for a month with two absence days and one custom (TASK-15030's report).
+
+**Size.** Measured by TASK-15030 with a Release scratch program (5,000,000 `IsHoliday` calls; the best of 5 runs of 10,000 core evaluations):
+- one call costs about **242 ns** and allocates **640 B**; a precomputed lookup costs about 4.2 ns;
+- the core costs about **11.2 µs** per employee-month for a plain month and **14.9 µs** for a typical one, and `IsHoliday` is about **45 %** of that, with about 140 to 170 MB of garbage per 10,000 evaluations.
+
+**Disposition: registered, revisit.** It is about half the core's time but small against the one HTTP round trip payroll makes per employee-month, so it is not fixed in S150. Upgrade: cache each year's holiday set (or precompute a lookup) inside the calendar, keeping `DanishCalendar` the one holiday authority; take it when a bulk recalculation (a whole organisation's months) is timed and the core shows in the profile.
 
 ## Standing convention
 
