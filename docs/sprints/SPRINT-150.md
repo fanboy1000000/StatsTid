@@ -5395,3 +5395,48 @@ All are refused by the CHECK until TASK-15043 merges. None is re-pinned.
   - R-D54: the 7.40 h daily-cap floor.
 - **Baselines** (the TASK-15040 merge GATE): 0 / 145, Unit 2225, DemoSeed 202, Regression 219, lock census 21 / 3.
 - **The agent is told the R-D53 window is open.** A Docker export refused by the new CHECK is not a finding (condition 4).
+
+**TASK-15041 returned:** `7fe6e3cd` on `s150-15041`, from `b6cfd675`. It changes the 24 authorized `src` files and `init.sql`, and makes compile-only deletions in 41 test files. The trailer is Opus 5.5; `backend-infrastructure` runs on Opus. The report is saved verbatim as `.claude/plans/s150/reports/TASK-15041-report.md`.
+
+**In plain words:** three flex caps that no agreement sets are gone from the model, the compiled configs, the database and its seeds, the repositories, the API and both validators:
+- the central cap per agreement (HK 100 h, PROSA 120 h, AC 150 h);
+- the cap per position override;
+- the old one on the institution's profile.
+
+Since W2b nothing read them, so an admin could change them and nothing would happen. **What else changed:**
+- the role override loses its two retired members;
+- the old migrator recognises the legacy cap key by its own constant, drops each row as `DROPPED_INFORMATIONAL` and never errors (R-D53 Ruling 4);
+- the profile writer and validator accept `PAY_1_1`;
+- a daily credit cap below 7.40 h is refused (R-D54).
+
+**Its gate:**
+- build: 0 / 145;
+- Unit: 2222, with 10 red for TASK-15041-T: G1 ×2, G4 ×2 and `LocalProfileValidationTests` ×6;
+- DemoSeed 202, Regression 219;
+- lock census: 21 / 3;
+- GOLDEN-CHECK: clean;
+- `max_flex_balance` left in `src` and `init.sql`: only the migrator's constant;
+- local `init.sql`: exit 0.
+- **The committed demo seed fails at `:7291` on the dropped column,** as expected until TASK-15045.
+
+**Its found-not-fixed items:**
+- the migrator's assertion 4 checks every profile row, so it would abort on a database with an S148-only profile. It predates this task and is Low;
+- `FlexBalanceRule.cs:56` and `:320-321` say the central cap "is not read";
+- a stale test remark.
+
+**R-D59, the Orchestrator's ruling at TASK-15041-T's dispatch.** It is appended to `TASK-15041-T.md` and `TASK-15042.md`.
+- **Contradiction 1, accepted:** the validator speaks in codes the editor translates (ADR-017 D9a). The floor is therefore the code `BELOW_FULL_DAY_NORM`, and **TASK-15042 adds its Danish sentence** to `CODE_MESSAGES`.
+- **TASK-15041-T pins:**
+  - the floor, with 7.39 refused and 7.40 and null accepted;
+  - the migrator, by R-D53's two facts and M-30;
+  - `PAY_1_1`.
+- **TASK-15041-T repairs:**
+  - re-captures G1 and G4;
+  - re-pins or retires the six validation rows;
+  - re-pins `SEC033AdminConfigValidationTests` on a member that still has a range check;
+  - repairs or lists the 24 Regression files' raw SQL.
+- **Routed:**
+  - the migrator's assertion 4: put to this stack's Step 5a, or registered at the merge;
+  - `FlexBalanceRule.cs:56` and `:320-321`: a comment fix at the merge.
+
+**TASK-15041-T dispatched** (`test-qa`) on `s150-15041` at `7fe6e3cd`, in TASK-15041's worktree.
