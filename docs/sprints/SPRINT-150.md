@@ -4706,3 +4706,38 @@ What they found is in the tests, not the engine.
 **Step 5a cycle 2 dispatched** on `11014bb6`:
 - **Codex:** `.claude/reviews/S150-TASK-15030-5a-codex-c2.raw.md`;
 - **Fable:** the cycle-1 reviewer, resumed.
+
+**The TASK-15030 stack, Step 5a cycle 2** (`11014bb6`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15030-5a-codex-c2.raw.md`);
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15030-5a-reviewer-c2.md`).
+
+**Both lenses re-derived every new figure and confirm every R-5a-127 item:**
+- the 14 Docker facts;
+- Store Bededag 2023;
+- the per-day configuration fact, which fails under L-8 (162.80 / 7.40);
+- the stage-1 sentence;
+- tests-only scope.
+
+The guarantees are carried, and each can still fail:
+- **QA1 and QP1:** a mutation keying the whole month on the first segment trips the exact list.
+- **WP5:** the new `SLS_0110` pin catches a key taken from the OK24 context piece.
+
+**The one WARNING, from both lenses: "red conditions" paragraphs that are no longer true.**
+- **In plain words:** each Docker test's comment lists the deliberate bugs (mutations) it catches. The test bodies no longer assert overtime lines, but seven of these comments still promise to catch bugs that only showed up in overtime lines:
+  - six `WeeklyPayrollTests` facts;
+  - the October `PayrollHostRealEngineTests` fact.
+- **The case that matters, MD-52:** a leaver's cutoff always null. WP4 now asserts no line and +4.80, which a stayer also gets, so nothing end to end checks payroll's derived cutoff any more, while the comment says it does.
+
+**The NOTEs:**
+- **Fable NOTE 1:** WP5 renames the OK24 wage code by an `UPDATE` without asserting that a row changed.
+- **Fable NOTE 2:** Fable's own cycle-1 census missed `TransferPayrollNormTests`.
+
+**R-5a-128, the Orchestrator's ruling: cycle 3 to TASK-15030-T,** tests only and narrow (`rulings/r5a128.md`).
+1. **Make each paragraph true.** For every cited mutation, say whether it still reaches the fact and through which assertion. The history stays, marked as no longer reached.
+2. **The leaver's cutoff, end to end.** Find whether any fact still observes payroll's derived cutoff under the monthly core.
+   - **If none does,** try a mid-month-leaver fact: the case where the cutoff can still change a figure, because only employed days count toward the norm.
+   - **First check** whether the core bounds the norm by the employment window independently of the cutoff, and say what follows.
+3. **WP5** asserts that its `UPDATE` changed exactly one row.
+4. **The gate again.**
+
+**Cycle 3 dispatched:** TASK-15030-T resumed.
