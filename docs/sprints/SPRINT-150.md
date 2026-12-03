@@ -4893,3 +4893,46 @@ These carries are kept in `rulings/w2c-carry-from-15031.md` for the W2c dispatch
 - **Mutations:** M-23, M-24, and task-local L-n covering the identity, the cap's own-day configuration, `PAY_1_1`, the breach's null-versus-0 rule, the daily cap and the exit order.
 
 **TASK-15031-T dispatched** (`test-qa`) on `s150-15031` at `8151e7a6`, in TASK-15031's worktree.
+
+### Wave 2c — the briefs (drafted while TASK-15031 ran)
+
+**The W2c briefs returned** from the `planner` (Opus 5.5).
+- **Ten briefs:** TASK-15040, -T, 15041, -T, 15042, 15043, -T, 15044, -T and 15045, 357 to 574 lines each, in `.claude/plans/s150/`.
+- **The report** is saved verbatim as `.claude/plans/s150/reports/W2c-briefs-planner-report.md`. The harness refused the agent's own report file.
+- **Integrity:** the 32 earlier briefs are byte-identical. The 33rd, `TASK-15031-T.md`, changed only by the Orchestrator's own R-D51 commit.
+- **The anchors:** 131 plan anchors and 23 sprint-log quotes, each checked at both ends.
+- **Two new assembler guards:**
+  - one pastes the gitignored W2b adjudication into the six briefs it binds;
+  - one refuses any brief that dictates a commit trailer (R-5a-113).
+
+**In plain words:** W2c teaches payroll to record what the new engine says, removes the old central cap everywhere, gives the editors their 1:1 option, and refuses a month whose history changed after it was paid.
+
+**The planner found 15 contradictions between the plan and the code.** The ones that change work:
+- **The new database CHECK would break test data.** 37 test files insert export records, and the test harness keeps its own copy of the table's definition. TASK-15040-T repairs both.
+- **One exact text format for membership** is needed by three tasks. It becomes TASK-15040's documented column format.
+- **A legacy settings row at `init.sql:1275`** still names `MaxFlexBalance`. TASK-15041 deletes it.
+- **The stale-month refusal's sentence** must name a changed membership history as a cause.
+
+**It verified at master that a month the engine refuses becomes a visible 422,** with no manifest, lines or record (S145 R-6). That is the behaviour TASK-15043 must keep once customs reach the engine.
+
+**R-D52, the Orchestrator's rulings on the eight scope and file-access questions** (`rulings/d52.md`, appended at W2c dispatch):
+- TASK-15043 extends the two audit mappers;
+- TASK-15040 rewrites the six "auto-payout" description strings;
+- the frozen PreWaveOne fixtures go on W3's allow-list;
+- TASK-15042 rewrites the false on-screen sentence, "not yet used in any calculation";
+- TASK-15043 may change two `PlanInputs.cs` remarks;
+- TASK-15044 may edit two `PeriodCalculationService.cs` methods;
+- TASK-15045 gets its extra DemoSeed files;
+- `FlexLedgerOpening.cs:131-135` is TASK-15044's.
+
+The contradictions are accepted as drafted, and TASK-15031's carries are made binding.
+
+**Sent to the `adjudicator` (Fable),** as R-D53, the six design questions:
+1. whether `EXCEPTION` is allowed in the cap-state CHECK now;
+2. what the correction event carries for the nine new members;
+3. **the gap between the TASK-15040 and TASK-15043 merges,** when master's Docker exports would fail the new CHECK: accept it, or merge the two as one stack (R-D31's precedent);
+4. how the migrator records a dropped `MaxFlexBalance` key;
+5. where R-5a-69's leaver pin goes;
+6. whether payroll's 422 says why a clock-time-custom month was refused.
+
+**No W2c task is dispatched before W2b has merged.**
