@@ -261,12 +261,16 @@ public class SickCodeCreditThroughEngineTests
         AgreementCode = agreement, OkVersion = "OK26",
     };
 
+    // S150 TASK-15031-T: re-pinned (the helper sent Sunday as the settlement cutoff, which now reads "this person
+    // left on this day" and closes the balance in a LEAVER exit; these are stayers' facts, so it sends none, as
+    // RuleRegistry.LegacyTimeline does). The optional config is for the fact about a local plus cap.
     private static TimelineCoreResult Run(
-        string agreement, decimal opening, IReadOnlyList<TimeEntry> entries, IReadOnlyList<AbsenceEntry> absences)
+        string agreement, decimal opening, IReadOnlyList<TimeEntry> entries, IReadOnlyList<AbsenceEntry> absences,
+        AgreementRuleConfig? config = null)
     {
-        var config = EngineConfigRequests.Config(agreement, "OK26");
+        config ??= EngineConfigRequests.Config(agreement, "OK26");
         return WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
-            "EMP-S147", Monday, Sunday, Sunday,
+            "EMP-S147", Monday, Sunday, null,
             [new ResolvedPiece(Monday, Sunday, 1.0m, config)],
             entries, absences, opening));
     }
@@ -333,18 +337,21 @@ public class SickCodeCreditThroughEngineTests
     }
 
     /// <summary>
-    /// AC-231-7 at the engine (kind F). The credit can carry the balance over the cap. HK opens at 98.00 h (cap 100 h); the
-    /// week has 12.40 h worked on Monday, 7.40 h on each of Tuesday, Wednesday and Thursday, and a stored sick day of
-    /// 7.40 h on Friday. Flex moves 12.40 + 7.40 + 7.40 + 7.40 + 7.40 - 37.00 = <b>+5.00</b>; raw balance 103.00; the cap
-    /// holds the balance at <b>100.00</b> and <b>3.00</b> is paid out as one <c>FLEX_PAYOUT</c> line. (The week's worked
-    /// hours are 34.60, under the 37 h weekly norm, so no overtime is involved.)
+    /// AC-231-7 at the engine (kind F). The credit can carry the balance over the plus cap. HK with a local plus cap of
+    /// 100 h (no action) opens at 98.00 h; the week has 12.40 h worked on Monday, 7.40 h on each of Tuesday, Wednesday and
+    /// Thursday, and a stored sick day of 7.40 h on Friday. Flex moves 12.40 + 7.40 + 7.40 + 7.40 + 7.40 - 37.00 =
+    /// <b>+5.00</b>; raw balance 103.00; the cap test forfeits <b>3.00</b> (state <c>FORFEITED</c>) and the month closes
+    /// <b>100.00</b>, with no <c>FLEX_PAYOUT</c> line. Identity: 98 + 5 - 3 - 0 + 0 = 100.
     ///
     /// <para><b>Red conditions (F; pre-S147 code).</b> Without the credit the movement is 5.00 - 7.40 = -2.40: balance
-    /// <b>95.60</b>, excess 0.00 and no payout line, failing <c>NewBalance == 100.00</c>, <c>ExcessForPayout == 3.00</c>
-    /// and the payout line.</para>
+    /// <b>95.60</b>, nothing removed, failing <c>Delta == 5.00</c>, <c>NewBalance == 100.00</c> and <c>CapRemovedHours == 3.00</c>.</para>
+    ///
+    /// <para>S150 TASK-15031-T: re-pinned (was <c>StoredSickDay_CreditCrossesTheHkCap_ExcessIsPaidOutAsFlexPayout</c>;
+    /// r3.1 S1-7, ADR-043 D6: the central 100 h cap and its automatic payout are retired; the cap is the local
+    /// <c>FlexPlusCapHours</c> and the hours above it are forfeited unless the institution agreed <c>PAY_1_1</c>).</para>
     /// </summary>
     [Fact]
-    public void StoredSickDay_CreditCrossesTheHkCap_ExcessIsPaidOutAsFlexPayout()
+    public void StoredSickDay_CreditCrossesTheLocalPlusCap_ExcessIsForfeited_NoPayout()
     {
         var entries = new List<TimeEntry>
         {
@@ -355,14 +362,18 @@ public class SickCodeCreditThroughEngineTests
         };
         var absences = new List<AbsenceEntry> { Absent(Monday.AddDays(4), "SICK_DAY", 7.4m, "HK") };
 
-        var result = Run("HK", opening: 98.0m, entries, absences);
+        var capped = EngineConfigRequests.With(
+            EngineConfigRequests.Config("HK", "OK26"), nameof(AgreementRuleConfig.FlexPlusCapHours), (decimal?)100.0m);
+
+        var result = Run("HK", opening: 98.0m, entries, absences, capped);
 
         Assert.Multiple(
             () => Assert.Equal(5.00m, result.Flex.Delta),
             () => Assert.Equal(100.00m, result.Flex.NewBalance),
-            () => Assert.Equal(3.00m, result.Flex.ExcessForPayout),
-            () => Assert.Equal("FLEX_PAYOUT", result.FlexPayout?.TimeType),
-            () => Assert.Equal(3.00m, result.FlexPayout?.Hours));
+            () => Assert.Equal(3.00m, result.Flex.CapRemovedHours),
+            () => Assert.Equal("FORFEITED", result.Flex.CapState),
+            () => Assert.Equal(0m, result.Flex.ExcessForPayout),
+            () => Assert.Empty(result.FlexPayouts));
     }
 
     /// <summary>

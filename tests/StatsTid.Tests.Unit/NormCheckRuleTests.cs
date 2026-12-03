@@ -48,6 +48,7 @@ public class NormCheckRuleTests
     // period in this class is a whole number of Monday-Sunday weeks, so that sum equals the old
     // weekly x fraction x weeks figure (37.00, 18.50, 74.00, 148.00, 118.40) and no expected value
     // below changes. A null forced mode dispatches on the config's NormModel, as NORM_CHECK_37H did.
+    // S150 TASK-15031-T: re-pinned (the helper sent the period end as the settlement cutoff, which now means "this person left on this day" and closes the balance in a LEAVER exit; this is a stayer's fact, so it sends none; no figure of this class changes).
     private static CalculationResult EvaluateNorm(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
@@ -59,7 +60,7 @@ public class NormCheckRuleTests
             profile.EmployeeId,
             periodStart,
             periodEnd,
-            periodEnd,
+            null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)],
             entries,
             [],

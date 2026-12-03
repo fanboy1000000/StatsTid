@@ -34,6 +34,7 @@ public class OvertimeRuleTests
     // period's last day. Every period in this class is exactly one Monday-Sunday week, so the per-day
     // norm and thresholds sum to the old weekly figures (full-time: 37.00 / 37.00 / 40.00) and no
     // expected value below changes.
+    // S150 TASK-15031-T: re-pinned (the helper sent the period end as the settlement cutoff, which now means "this person left on this day" and closes the balance in a LEAVER exit; this is a stayer's fact, so it sends none; no figure of this class changes).
     private static CalculationResult EvaluateOvertime(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
@@ -44,7 +45,7 @@ public class OvertimeRuleTests
             profile.EmployeeId,
             periodStart,
             periodEnd,
-            periodEnd,
+            null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)],
             entries,
             [],
@@ -54,7 +55,7 @@ public class OvertimeRuleTests
     private static TimelineCoreResult EvaluateCore(
         EmploymentProfile profile, IReadOnlyList<TimeEntry> entries, DateOnly periodStart, DateOnly periodEnd, AgreementRuleConfig config) =>
         WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
-            profile.EmployeeId, periodStart, periodEnd, periodEnd,
+            profile.EmployeeId, periodStart, periodEnd, null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)], entries, [], 0m));
 
     /// <summary>

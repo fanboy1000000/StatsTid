@@ -24,6 +24,13 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// 34.60 h worked, under the 37 h norm.)
 /// </para>
 ///
+/// <para>
+/// S150 TASK-15031-T: re-pinned (r3.1 S1-7, ADR-043 D6, RQ-j: the central 100 h cap and the automatic payout are retired).
+/// The paragraphs above describe the retired clamp. The same credit still carries the balance past 100, but this
+/// profile has no local plus cap, so the month closes at 98.00 + 5.00 = <b>103.00</b>, nothing is paid out, and the
+/// engine says "no flex cap configured" (what payroll records of it is W2c's). Both facts are Docker facts, CI-pending.
+/// </para>
+///
 /// <para>Docker-gated: <b>CI-pending</b>, never locally green.</para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -48,13 +55,17 @@ public sealed class FlexCapCrossingTests : IClassFixture<FlexLedgerHostFixture>,
     /// (<c>CHAINED</c>). The plan above, with <c>SICK_DAY</c> stored through Skema: the export answers 200 and the month
     /// closes at exactly <b>100.00</b> (the cap) with exactly one <c>FLEX_PAYOUT</c> line of exactly <b>3.00</b> h, the
     /// same figure on the response and on the record's current lines.
+    /// S150 TASK-15031-T: re-pinned (was the closing 100.00 and the 3.00 h payout; see the class remarks). Kind F,
+    /// Docker. By hand: delta +5.00 (0.00 on the sick day, +5.00 on 9 June), 98.00 + 5.00 - 0 - 0 + 0 = <b>103.00</b>,
+    /// no <c>FLEX_PAYOUT</c> line on the response or on the record. Red conditions: the central clamp read again gives
+    /// 100.00 and the 3.00 h line.
     ///
     /// <para><b>Red conditions (F; Docker).</b> Before S147 the stored sick day was not credited: the month's movement
     /// was 5.00 - 7.40 = -2.40, raw balance 95.60, so the closing was <b>95.60</b> and NO <c>FLEX_PAYOUT</c> line existed,
     /// failing both <c>closing == 100.00</c> and <c>FLEX_PAYOUT == 3.00</c>.</para>
     /// </summary>
     [Fact]
-    public async Task Export_StoredSickDayCreditCrossesTheFlexCap_PaysTheExcessAsFlexPayout()
+    public async Task Export_StoredSickDayCredit_CarriesTheBalanceOverTheOldCentralCap_NoPayout()
     {
         var employeeId = await NewHkEmployeeNearTheCapAsync();
         var plan = SkemaPayrollScenario.FullMonthPlan(sickDayAbsenceHours: 7.4m, workedOnSickDay: 0m, surplusOnTuesday: 5.0m);
@@ -72,10 +83,10 @@ public sealed class FlexCapCrossingTests : IClassFixture<FlexLedgerHostFixture>,
 
         Assert.Multiple(
             () => Assert.Equal((decimal?)98.00m, result.OpeningFlexBalance),
-            () => Assert.Equal((decimal?)100.00m, result.ClosingFlexBalance),
-            () => Assert.Equal(new[] { 3.00m }, payouts.Select(li => li.Hours).ToArray()),
-            () => Assert.Equal(new[] { 3.00m }, recordedPayouts.Select(l => l.Hours).ToArray()),
-            () => Assert.Equal((decimal?)100.00m, record.Closing));
+            () => Assert.Equal((decimal?)103.00m, result.ClosingFlexBalance),
+            () => Assert.Empty(payouts),
+            () => Assert.Empty(recordedPayouts),
+            () => Assert.Equal((decimal?)103.00m, record.Closing));
     }
 
     /// <summary>
@@ -89,9 +100,16 @@ public sealed class FlexCapCrossingTests : IClassFixture<FlexLedgerHostFixture>,
     /// <para><b>Red conditions (F; Docker).</b> Before S147 the correction did not credit the stored sick day: the closing
     /// after stayed <b>95.60</b> and no <c>FLEX_PAYOUT</c> correction line existed, failing <c>closingAfter == 100.00</c>
     /// and the line's 3.00 h.</para>
+    ///
+    /// <para>
+    /// S150 TASK-15031-T: re-pinned (was the closing after 100.00 and a <c>FLEX_PAYOUT</c> correction line of 3.00 h; see
+    /// the class remarks). Kind F, Docker, CI-pending. By hand: before 98.00 + (5.00 - 7.40) = <b>95.60</b>; after 98.00 +
+    /// 5.00 = <b>103.00</b>; no cap, so no payout line is added or changed: the list of <c>FLEX_PAYOUT</c> correction
+    /// lines is empty. Red conditions: the central clamp read again gives 100.00 and the 3.00 h line.
+    /// </para>
     /// </summary>
     [Fact]
-    public async Task Correction_StoredSickDayCreditCrossesTheFlexCap_AddsTheFlexPayoutLine()
+    public async Task Correction_StoredSickDayCredit_CarriesTheBalanceOverTheOldCentralCap_AddsNoFlexPayoutLine()
     {
         var employeeId = await NewHkEmployeeNearTheCapAsync();
         var plan = SkemaPayrollScenario.FullMonthPlan(sickDayAbsenceHours: 7.4m, workedOnSickDay: 0m, surplusOnTuesday: 5.0m);
@@ -116,10 +134,8 @@ public sealed class FlexCapCrossingTests : IClassFixture<FlexLedgerHostFixture>,
         var payoutLines = result.CorrectionLines.Where(l => l.SourceTimeType == "FLEX_PAYOUT").ToList();
         Assert.Multiple(
             () => Assert.Equal((decimal?)95.60m, result.ClosingFlexBalanceBefore),
-            () => Assert.Equal((decimal?)100.00m, result.ClosingFlexBalanceAfter),
-            () => Assert.Equal(new[] { 0.00m }, payoutLines.Select(l => l.OriginalHours).ToArray()),
-            () => Assert.Equal(new[] { 3.00m }, payoutLines.Select(l => l.CorrectedHours).ToArray()),
-            () => Assert.Equal(new[] { 3.00m }, payoutLines.Select(l => l.DifferenceHours).ToArray()));
+            () => Assert.Equal((decimal?)103.00m, result.ClosingFlexBalanceAfter),
+            () => Assert.Empty(payoutLines));
     }
 
     /// <summary>An HK employee whose May ledger record closed at 98.00 h, 2.00 h under the cap of 100 h; May is approved.</summary>

@@ -17,6 +17,15 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// Before this stack payroll applied the override compiled into the code whatever the database said, so the cap stayed
 /// 200 and nothing was paid out.
 /// </para>
+///
+/// <para>
+/// S150 TASK-15031-T: re-pinned (r3.1 S1-7, ADR-043 D6, RQ-j: the central and position-override flex caps are not read,
+/// and the automatic payout is retired). The paragraph above describes the retired mechanism: the seeded override's only
+/// pay-relevant member was that flex cap, so a deactivation no longer moves any pay line. The fact keeps the route
+/// steps and now pins what is true: with no local plus cap, both Kontorchefer close June at the recorded 160.00 and no
+/// <c>FLEX_PAYOUT</c> line exists for either, deactivated or not. Docker, CI-pending. A deactivation that still
+/// moves a pay figure needs a new discriminating member (not built here; see the report).
+/// </para>
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class PositionOverrideDeactivationPayrollTests : DatedPayrollFixture
@@ -30,7 +39,11 @@ public sealed class PositionOverrideDeactivationPayrollTests : DatedPayrollFixtu
     private static readonly DateOnly Jun30 = new(2026, 6, 30);
 
     /// <summary>
-    /// <b>Kind F (CI).</b> AC-C1k; the discriminating result is the <c>FLEX_PAYOUT</c> line (ruling 21). Two AC employees
+    /// <b>Kind F (CI; S150 TASK-15031-T: re-pinned, see the class remarks).</b> AC-C1k; the discriminating result was the <c>FLEX_PAYOUT</c> line (ruling 21).
+    /// By hand now: opening 160.00, June at the day norm (delta 0), no local plus cap: employee A closes <b>160.00</b> with no
+    /// line (the control); the override is deactivated; employee B closes <b>160.00</b> too, with no line. Identity: 160 + 0
+    /// - 0 - 0 + 0 = 160. Red conditions: a core that reads the central AC cap of 150 (or the override's 200) closes B at 150.00
+    /// with a 10.00 h line. Two AC employees
     /// hold <c>DEPARTMENT_HEAD</c>; each has a recorded May ledger closing of <b>160.00</b> (inside (150, 200]) and
     /// works exactly the day norm on every June weekday (so June moves no flex). First employee A is calculated for June
     /// while the seeded override is in force: the cap is 200, the month closes at 160.00 and writes <b>no</b> FLEX_PAYOUT
@@ -47,7 +60,7 @@ public sealed class PositionOverrideDeactivationPayrollTests : DatedPayrollFixtu
     /// </para>
     /// </summary>
     [Fact]
-    public async Task DeactivatedBeforeMonth_StopsApplying()
+    public async Task DeactivatedBeforeMonth_FlexClosingIsUnchanged_NoCapIsRead()
     {
         using var admin = AdminAt(Clock);
         const string inForce = "EMP-S148-PAY-OVR-A";
@@ -81,8 +94,9 @@ public sealed class PositionOverrideDeactivationPayrollTests : DatedPayrollFixtu
         AssertOk(after);
         var result = ReadResult(after.Json);
         var payouts = result.RuleResults.SelectMany(r => r.LineItems).Where(li => li.TimeType == "FLEX_PAYOUT").ToList();
-        Assert.Equal((decimal?)150.00m, result.ClosingFlexBalance);
-        Assert.Equal(new[] { 10.00m }, payouts.Select(li => li.Hours).ToArray());
+        // S150 TASK-15031-T: re-pinned (was the closing 150.00 and one FLEX_PAYOUT of 10.00 h).
+        Assert.Equal((decimal?)160.00m, result.ClosingFlexBalance);
+        Assert.Empty(payouts);
     }
 
     private static async Task<Guid> SeededOverrideIdAsync(HttpClient admin)

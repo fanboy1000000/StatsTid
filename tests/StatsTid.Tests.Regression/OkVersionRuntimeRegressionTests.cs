@@ -61,7 +61,8 @@ public class OkVersionRuntimeRegressionTests
     // S145 TASK-14505-T: OvertimeRule.Evaluate was retired by R8. A legacy single-period overtime
     // call is now the Overtime result of the weekly core: a one-piece timeline [periodStart,
     // periodEnd] at the profile's fraction and the given config, with the settlement cutoff on the
-    // period's last day. The window is the settlement window: only the days inside it are evaluated.
+    // no settlement cutoff (a stayer's call). // S150 TASK-15031-T: re-pinned (the helper sent the period end as the settlement cutoff, which now means "this person left on this day" and closes the balance in a LEAVER exit; this is a stayer's fact, so it sends none; no figure of this class changes).
+    // The window is the evaluated window: only the days inside it are evaluated.
     private static CalculationResult EvaluateOvertime(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
@@ -72,7 +73,7 @@ public class OkVersionRuntimeRegressionTests
             profile.EmployeeId,
             periodStart,
             periodEnd,
-            periodEnd,
+            null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)],
             entries,
             [],
@@ -86,7 +87,7 @@ public class OkVersionRuntimeRegressionTests
         DateOnly periodEnd,
         AgreementRuleConfig config) =>
         WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
-            profile.EmployeeId, periodStart, periodEnd, periodEnd,
+            profile.EmployeeId, periodStart, periodEnd, null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)], entries, [], 0m)).Flex;
 
     private static AbsenceEntry CreateAbsence(DateOnly date, string okVersion) => new()

@@ -31,7 +31,9 @@ public class RegressionTests
     // S145 TASK-14505-T: OvertimeRule.Evaluate, every public NormCheckRule.Evaluate* and
     // FlexBalanceRule.Evaluate were retired by R8/R34. Each is now one result of the weekly core, run
     // as a legacy call: a one-piece timeline [periodStart, periodEnd] at the profile's fraction and
-    // the given config, with the settlement cutoff on the period's last day. Every period in this
+    // the given config, with NO settlement cutoff (a cutoff means "this person left on this day" and closes
+    // the balance in a LEAVER exit; these are stayers' facts, as RuleRegistry.LegacyTimeline sends them).
+    // S150 TASK-15031-T: re-pinned (the helper sent the period end as the cutoff). Every period in this
     // class is exactly one Monday-Sunday week, so the per-day norm and thresholds sum to the old
     // weekly figures (37.00 / 37.00 / 40.00 full-time) and no expected value below changes.
     private static TimelineCoreResult RunCore(
@@ -47,7 +49,7 @@ public class RegressionTests
             profile.EmployeeId,
             periodStart,
             periodEnd,
-            periodEnd,
+            null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)],
             entries,
             absences,
@@ -403,15 +405,22 @@ public class RegressionTests
     }
 
     /// <summary>
-    /// Regression 10: Flex payout produces FLEX_PAYOUT line item when balance exceeds cap.
-    /// AC employee: MaxFlexBalance = 150, previous = 145, works 45h → delta = 8 → raw = 153,
-    /// clamped to 150, excess = 3.
+    /// Regression 10: Flex payout produces FLEX_PAYOUT line item when balance exceeds the local plus cap
+    /// and the institution agreed to pay it 1:1.
+    /// S150 TASK-15031-T: re-pinned (r3.1 S1-7, ADR-043 D6, RQ-j: the automatic payout above the central
+    /// MaxFlexBalance is retired; a FLEX_PAYOUT line exists only as the configured 1:1 action). Kind F (the
+    /// old rule paid with no configuration). AC OK24 with FlexPlusCapHours 150 and FlexAboveCapAction PAY_1_1,
+    /// previous = 145, works 45h (5 x 9) → delta 45 - 37 = 8 → raw 153; the cap test removes 3.00, state PAID_1_1,
+    /// one FLEX_PAYOUT line of 3.00 h, rate 1.0, dated the period's last day; closing 150.
+    /// Identity: 145 + 8 - 3 - 0 + 0 = 150.
     /// </summary>
     [Fact]
     public void PayrollChain_FlexPayout_ProducesLineItem()
     {
         var profile = CreateProfile("AC");
-        var config = EngineConfigRequests.Config("AC", "OK24"); // MaxFlexBalance = 150
+        var config = EngineConfigRequests.With(
+            EngineConfigRequests.With(EngineConfigRequests.Config("AC", "OK24"), nameof(AgreementRuleConfig.FlexPlusCapHours), (decimal?)150m),
+            nameof(AgreementRuleConfig.FlexAboveCapAction), "PAY_1_1");
 
         // AC employee works 45h in a week
         var entries = Enumerable.Range(0, 5)
@@ -420,16 +429,14 @@ public class RegressionTests
         var absences = new List<AbsenceEntry>();
 
         // Previous balance = 145
-        var flexResult = EvaluateFlex(profile, entries, absences, Monday, Sunday, config, 145m);
+        var core = RunCore(profile, entries, absences, Monday, Sunday, config, 145m);
+        var flexResult = core.Flex;
 
-        // Delta = 45 - 37 = 8, raw = 145 + 8 = 153, clamped to 150, excess = 3
+        // Delta = 45 - 37 = 8, raw = 145 + 8 = 153, the cap test removes 3 and pays it 1:1
         Assert.Equal(150m, flexResult.NewBalance);
         Assert.Equal(3m, flexResult.ExcessForPayout);
 
-        // Get the payout line item
-        var payoutItem = FlexBalanceRule.GetPayoutLineItem(flexResult, Sunday);
-
-        Assert.NotNull(payoutItem);
+        var payoutItem = Assert.Single(core.FlexPayouts);
         Assert.Equal("FLEX_PAYOUT", payoutItem.TimeType);
         Assert.Equal(3m, payoutItem.Hours);
         Assert.Equal(1.0m, payoutItem.Rate);
@@ -499,9 +506,9 @@ public class RegressionTests
             }
         }
 
-        // Add flex payout if applicable
-        var payoutItem = FlexBalanceRule.GetPayoutLineItem(flexResult, Sunday);
-        if (payoutItem != null)
+        // Add the flex payout lines if any (S150 TASK-15031-T: re-pinned, GetPayoutLineItem is retired; the
+        // core returns the 1:1 lines, none here because no plus cap is configured)
+        foreach (var payoutItem in RunCore(profile, entries, absences, Monday, Sunday, config, 50m).FlexPayouts)
         {
             allLineItemsWithRules.Add((FlexBalanceRule.RuleId, payoutItem));
         }
@@ -620,12 +627,17 @@ public class RegressionTests
     /// Regression 14: Flex payout produces FLEX_PAYOUT line item with correct time type.
     /// This is the unified flex response pattern — the FLEX_PAYOUT time type must be
     /// consistent across the system for payroll mapping.
+    /// S150 TASK-15031-T: re-pinned (as Regression 10: only the configured 1:1 action pays). Kind F. AC OK24,
+    /// FlexPlusCapHours 150, FlexAboveCapAction PAY_1_1, previous 145, 5 x 10h = 50 → delta 13 → raw 158; removed 8.00
+    /// paid 1:1, one FLEX_PAYOUT line of 8.00 h at rate 1.0, closing 150. Identity: 145 + 13 - 8 - 0 + 0 = 150.
     /// </summary>
     [Fact]
     public void FlexPayout_ProducesFlexPayoutTimeType()
     {
         var profile = CreateProfile("AC");
-        var config = EngineConfigRequests.Config("AC", "OK24"); // MaxFlexBalance = 150
+        var config = EngineConfigRequests.With(
+            EngineConfigRequests.With(EngineConfigRequests.Config("AC", "OK24"), nameof(AgreementRuleConfig.FlexPlusCapHours), (decimal?)150m),
+            nameof(AgreementRuleConfig.FlexAboveCapAction), "PAY_1_1");
 
         // AC employee works 50h in a week (excess will trigger payout)
         var entries = Enumerable.Range(0, 5)
@@ -634,14 +646,13 @@ public class RegressionTests
         var absences = new List<AbsenceEntry>();
 
         // Previous balance = 145, delta = 13 → raw = 158, clamped to 150, excess = 8
-        var flexResult = EvaluateFlex(profile, entries, absences, Monday, Sunday, config, 145m);
+        var core = RunCore(profile, entries, absences, Monday, Sunday, config, 145m);
+        var flexResult = core.Flex;
 
         Assert.Equal(150m, flexResult.NewBalance);
         Assert.Equal(8m, flexResult.ExcessForPayout);
 
-        var payoutItem = FlexBalanceRule.GetPayoutLineItem(flexResult, Sunday);
-
-        Assert.NotNull(payoutItem);
+        var payoutItem = Assert.Single(core.FlexPayouts);
         Assert.Equal("FLEX_PAYOUT", payoutItem.TimeType);
         Assert.Equal(8m, payoutItem.Hours);
         Assert.Equal(1.0m, payoutItem.Rate);
