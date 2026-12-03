@@ -5440,3 +5440,35 @@ Since W2b nothing read them, so an admin could change them and nothing would hap
   - `FlexBalanceRule.cs:56` and `:320-321`: a comment fix at the merge.
 
 **TASK-15041-T dispatched** (`test-qa`) on `s150-15041` at `7fe6e3cd`, in TASK-15041's worktree.
+
+**TASK-15041-T returned:** `2a7f19f9` and the tip `b5cd3e18` on `s150-15041`, tests only. The trailer is Sonnet 5.5. The report is saved verbatim as `.claude/plans/s150/reports/TASK-15041-T-report.md`.
+
+**In plain words:** the removal is proven clean.
+- The migrator drops the old cap key by name and counts it.
+- `PAY_1_1` saves, `PAYOUT` is refused, and a daily cap below 7.40 h is refused with `BELOW_FULL_DAY_NORM`.
+- Old stored role-override payloads still read, and are never written back with a retired member.
+- G1 and G4 are re-captured: only the retired members left, and the shifted sample values come from the factory.
+
+**Beyond the brief: TASK-15041's compile-only deletions had left tests hollow.**
+- Some facts had no assertion left; others kept an ignored parameter and would have failed at CI. Unknown JSON members are ignored, so bodies that sent only the cap were sending nothing.
+- Each is re-pinned on a member that still exists: `MaxOvertimeHoursPerPeriod`, `normPeriodWeeks` or `WeeklyNormHours`.
+- The DDL copies in `TxContractTests` and `ForcedRollbackHarness` are fixed; their `NOT NULL` cap column would have failed every insert.
+
+**The Docker facts that matter ran green against a throwaway PostgreSQL 16 with the real Backend host over the full `init.sql`.** M-30 turns red exactly the two new migrator facts. They stay CI-pending.
+
+**The gate:**
+- build: 0 / 145;
+- Unit 2226, DemoSeed 202, Regression 219;
+- lock census: 21 / 3;
+- GOLDEN-CHECK: G1 and G4 only;
+- the `src` diff is empty.
+- **The census:** the term in `tests` falls from 193 lines in 63 files to 62 lines in 35, each classified.
+
+**Left for the stack's Step 5a cycle,** small:
+- `PositionOverrideValidatorTests.cs:5-11` still cites 200 h; it was on the starting list but missed;
+- three history comments from TASK-15031-T name the retired member: allow-list or rewrite;
+- two stale comments in `SplitMonthPayrollTests` (`:286`, `:326-330`);
+- **the two PreWaveOne fixtures go on W3's allow-list** (R-D52 Q7).
+- **A W3 note:** several position-override facts now vary `normPeriodWeeks`, which TASK-15072 retires in W3, so they need re-pointing then.
+
+**TASK-15045 dispatched** (`backend-infrastructure`) in the stack's worktree at `b5cd3e18`.
