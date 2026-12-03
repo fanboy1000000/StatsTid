@@ -50,14 +50,17 @@ public sealed class PayrollExportBalancesSchemaTests : IAsyncLifetime
 
     // A literal statement with parameters only for the values under test (no interpolation, CA2100 untouched).
     // The three balance columns are named explicitly, so on a schema without them the insert fails 42703.
+    // S150 TASK-15040 (REF:187): a record with any balance set is a ledger record, and the CHECK also wants its cap
+    // state and stretches text; they are written whenever a balance is, so the pairing and provenance facts keep
+    // testing the balances (a fully balance-less row writes both as NULL, a raw record).
     private const string InsertRecordSql =
         """
         INSERT INTO payroll_export_records
             (export_id, employee_id, year, month, original_lines, current_effective_lines, content_hash,
-             opening_balance, closing_balance, balance_provenance)
+             opening_balance, closing_balance, balance_provenance, flex_cap_state, flex_membership_stretches)
         VALUES
             (gen_random_uuid(), @emp, 2026, @month, '[]'::jsonb, '[]'::jsonb, 'hash',
-             @opening, @closing, @provenance)
+             @opening, @closing, @provenance, @capState, @stretches)
         """;
 
     private async Task<int> InsertAsync(decimal? opening, decimal? closing, string? provenance)
@@ -74,6 +77,9 @@ public sealed class PayrollExportBalancesSchemaTests : IAsyncLifetime
         cmd.Parameters.Add(new NpgsqlParameter("opening", NpgsqlTypes.NpgsqlDbType.Numeric) { Value = (object?)opening ?? DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("closing", NpgsqlTypes.NpgsqlDbType.Numeric) { Value = (object?)closing ?? DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("provenance", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)provenance ?? DBNull.Value });
+        var isLedger = opening is not null || closing is not null || provenance is not null;
+        cmd.Parameters.Add(new NpgsqlParameter("capState", NpgsqlTypes.NpgsqlDbType.Text) { Value = isLedger ? "NO_CAP_CONFIGURED" : DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("stretches", NpgsqlTypes.NpgsqlDbType.Text) { Value = isLedger ? "2026-06-01..2026-07-01 ON" : DBNull.Value });
         return await cmd.ExecuteNonQueryAsync();
     }
 
