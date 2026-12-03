@@ -150,7 +150,6 @@ public sealed class AgreementConfigCreateAtomicHttpTests : IAsyncLifetime
         weeklyNormHours = 37m,
         normPeriodWeeks = 1,
         annualNormHours = 1924m,
-        maxFlexBalance = 100m,
         hasOvertime = true,
         hasMerarbejde = false,
         overtimeThreshold50 = 37m,

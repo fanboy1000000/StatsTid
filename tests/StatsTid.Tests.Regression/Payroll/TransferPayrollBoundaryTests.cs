@@ -518,13 +518,13 @@ public sealed class TransferPayrollBoundaryTests : IAsyncLifetime
             INSERT INTO local_agreement_profiles (
                 profile_id, org_id, agreement_code, ok_version,
                 effective_from, effective_to,
-                weekly_norm_hours, max_flex_balance,
+                weekly_norm_hours,
                 max_overtime_hours_per_period, overtime_requires_pre_approval,
                 created_by)
             VALUES (
                 gen_random_uuid(), @org, @ac, @ok,
                 @from, NULL,
-                36, NULL, NULL, NULL,
+                36, NULL, NULL,
                 'admin1')
             """, conn);
         cmd.Parameters.AddWithValue("org", orgId);

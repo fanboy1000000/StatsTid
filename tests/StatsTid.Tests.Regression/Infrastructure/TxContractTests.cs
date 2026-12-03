@@ -119,7 +119,6 @@ public sealed class TxContractTests : IAsyncLifetime
             norm_period_weeks       INT         NOT NULL DEFAULT 1,
             norm_model              TEXT        NOT NULL DEFAULT 'WEEKLY_HOURS',
             annual_norm_hours       DECIMAL     NOT NULL DEFAULT 1924,
-            max_flex_balance        DECIMAL     NOT NULL,
             has_overtime            BOOLEAN     NOT NULL,
             has_merarbejde          BOOLEAN     NOT NULL,
             overtime_threshold_50   DECIMAL     NOT NULL DEFAULT 37.0,
@@ -187,7 +186,6 @@ public sealed class TxContractTests : IAsyncLifetime
             ok_version          TEXT        NOT NULL,
             position_code       TEXT        NOT NULL REFERENCES positions(position_code),
             status              TEXT        NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'INACTIVE')),
-            max_flex_balance    DECIMAL,
             norm_period_weeks   INT,
             weekly_norm_hours   DECIMAL,
             created_by          TEXT        NOT NULL DEFAULT 'SYSTEM_SEED',
@@ -209,7 +207,6 @@ public sealed class TxContractTests : IAsyncLifetime
             override_id         UUID        NOT NULL REFERENCES position_override_configs(override_id),
             applies_from        DATE        NOT NULL,
             state               TEXT        NOT NULL CHECK (state IN ('ACTIVE', 'INACTIVE')),
-            max_flex_balance    DECIMAL,
             norm_period_weeks   INT,
             weekly_norm_hours   DECIMAL,
             recorded_at         TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
@@ -652,15 +649,15 @@ public sealed class TxContractTests : IAsyncLifetime
         await conn.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
 
-        var updated = NewPositionOverride(maxFlex: 250m);
+        var updated = NewPositionOverride(normPeriodWeeks: 8); // S150 TASK-15041 (RQ-j): the edited value, was the retired MaxFlexBalance 200 to 250
         var saveResult = await PositionOverrideTestWriter.UpdateAsync(repo, conn, tx, overrideId, expectedVersion, updated);
         Assert.False(saveResult.IsCreated);
         Assert.Equal(expectedVersion + 1, saveResult.Version);
         await AssertTxStillUsable(conn, tx);
         await tx.RollbackAsync();
-        var seenAfter = await ScalarFreshConn<decimal>(
-            "SELECT max_flex_balance FROM position_override_configs WHERE override_id = @id", overrideId);
-        Assert.Equal(200m, seenAfter); // original
+        var seenAfter = await ScalarFreshConn<int>(
+            "SELECT norm_period_weeks FROM position_override_configs WHERE override_id = @id", overrideId);
+        Assert.Equal(4, seenAfter); // original
     }
 
     [Fact]
@@ -1368,14 +1365,14 @@ public sealed class TxContractTests : IAsyncLifetime
         Description = "tx-contract-test",
     };
 
-    private static PositionOverrideConfigEntity NewPositionOverride(decimal? maxFlex = 200m) => new()
+    private static PositionOverrideConfigEntity NewPositionOverride(int normPeriodWeeks = 4) => new()
     {
         OverrideId = Guid.Empty,
         AgreementCode = "AC",
         OkVersion = "OK24",
         PositionCode = "DEPARTMENT_HEAD",
         Status = "ACTIVE",
-        NormPeriodWeeks = 4,
+        NormPeriodWeeks = normPeriodWeeks,
         WeeklyNormHours = null,
         CreatedBy = "tester",
         CreatedAt = DateTime.UtcNow,

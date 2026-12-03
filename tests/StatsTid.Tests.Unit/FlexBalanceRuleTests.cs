@@ -144,7 +144,7 @@ public class FlexBalanceRuleTests
 
     /// <summary>
     /// S150 TASK-15031-T: re-pinned (was <c>ClampToMaxBalance</c>; r3.1 S1-7, ADR-043 D6, RQ-j: the central
-    /// <c>MaxFlexBalance</c> is not read). Kind F. HK OK24 (compiled <c>MaxFlexBalance</c> 100, no local plus
+    /// the central cap is gone). Kind F. HK OK24 (S150 TASK-15041: the compiled central cap no longer exists, it was 100; no local plus
     /// cap), opening 95, five days of 10 h in one week. By hand: delta 5 x (10 - 7.4) = +13.00, closing
     /// 95 + 13 = <b>108.00</b>, no hours paid, <c>NO_CAP_CONFIGURED</c>. Identity: 95 + 13 - 0 - 0 + 0 = 108.
     /// Red conditions: the old central clamp closes 100.00 and pays 8.00 h.
@@ -153,7 +153,7 @@ public class FlexBalanceRuleTests
     public void CentralMaxFlexBalance_IsNotRead_ClosesUnclamped()
     {
         var profile = CreateProfile();
-        var config = EngineConfigRequests.Config("HK", "OK24"); // central MaxFlexBalance = 100, not read
+        var config = EngineConfigRequests.Config("HK", "OK24"); // S150 TASK-15041: no central cap exists (it was 100)
         var entries = new List<TimeEntry>
         {
             CreateEntry(Monday, 10m),
@@ -222,7 +222,7 @@ public class FlexBalanceRuleTests
 
     /// <summary>
     /// S150 TASK-15031-T: re-pinned (was <c>AutoPayoutExcess_FlaggedCorrectly</c>; the automatic payout above a
-    /// central cap is retired, ADR-043 D6). Kind F. AC OK24 (compiled <c>MaxFlexBalance</c> 150, no local
+    /// central cap is retired, ADR-043 D6). Kind F. AC OK24 (S150 TASK-15041: the compiled central cap no longer exists, it was 150; no local
     /// cap), opening 148, five days of 12 h. By hand: delta 5 x (12 - 7.4) = +23.00, closing 148 + 23 =
     /// <b>171.00</b>, nothing paid (<c>ExcessForPayout</c> 0). Identity: 148 + 23 - 0 - 0 + 0 = 171.
     /// Red conditions: the old rule closes 150.00 and flags 21.00 h for payout.
@@ -230,7 +230,7 @@ public class FlexBalanceRuleTests
     [Fact]
     public void NoAutomaticPayout_AboveTheCentralCap_ClosesUnclamped()
     {
-        var profile = CreateProfile("AC"); // central MaxFlexBalance 150, not read
+        var profile = CreateProfile("AC"); // S150 TASK-15041: no central cap exists (it was 150)
         var config = EngineConfigRequests.Config("AC", "OK24");
         var entries = new List<TimeEntry>
         {

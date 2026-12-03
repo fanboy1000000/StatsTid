@@ -84,7 +84,7 @@ public sealed class RestCheckDatedConfigTests : DatedConfigDockerFixture, IAsync
 
     /// <summary>
     /// <b>Kind F (CI).</b> AC-C1f (2). The fixture of <see cref="MinimumRest12InForce_Flags11Point5HourRest"/> with the HK
-    /// employee in a position that has a database override (a flex cap only, with its version row, applying from Monday 4 May
+    /// employee in a position that has a database override (a 4-week norm period only, with its version row, applying from Monday 4 May
     /// 2026, so in force over June): the same single finding, dated 2026-06-09, threshold 12, in <c>warnings</c>. It proves end to end
     /// that the override merge carries the minimum rest and the derogation setting through (QUAL-190).
     ///
@@ -100,7 +100,7 @@ public sealed class RestCheckDatedConfigTests : DatedConfigDockerFixture, IAsync
         using var admin = AdminAt(Clock);
         await CreateAndPublishAsync(admin, RestBody(12m), "2026-06-01");
         var position = await SeedPositionAsync();
-        await CreateOverrideAsync(admin, OverrideBody("HK", Ok26, position, maxFlexBalance: 30m, weeklyNormHours: null, appliesFrom: "2026-05-04"));
+        await CreateOverrideAsync(admin, OverrideBody("HK", Ok26, position, weeklyNormHours: null, appliesFrom: "2026-05-04"));
         var employeeId = await SeedHkEmployeeWithWorkAsync(position);
 
         var body = await GetPeriodAsync(employeeId);

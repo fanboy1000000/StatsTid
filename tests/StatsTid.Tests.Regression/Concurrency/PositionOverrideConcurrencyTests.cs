@@ -155,11 +155,11 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
                 """
                 INSERT INTO position_override_configs (
                     override_id, agreement_code, ok_version, position_code, status,
-                    max_flex_balance, created_by, description, created_at, updated_at,
+                    norm_period_weeks, created_by, description, created_at, updated_at,
                     applies_from -- mandatory since S148 C-2 (no DEFAULT)
                 ) VALUES (
                     @id, @ac, @ok, @pos, 'INACTIVE',
-                    @mfb, 'tester', @desc, NOW(), NOW(),
+                    @npw, 'tester', @desc, NOW(), NOW(),
                     '0001-01-01'
                 )
                 """, conn);
@@ -167,7 +167,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             insertCmd.Parameters.AddWithValue("ac", AgreementCode);
             insertCmd.Parameters.AddWithValue("ok", OkVersion);
             insertCmd.Parameters.AddWithValue("pos", sharedPosition);
-            insertCmd.Parameters.AddWithValue("mfb", 100m);
+            insertCmd.Parameters.AddWithValue("npw", 4); // S150 TASK-15041 (RQ-j): was the retired max_flex_balance 100
             insertCmd.Parameters.AddWithValue("desc", "second-inactive-override");
             await insertCmd.ExecuteNonQueryAsync();
 
@@ -176,13 +176,13 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             await using var versionCmd = new NpgsqlCommand(
                 """
                 INSERT INTO position_override_config_versions (
-                    override_id, applies_from, state, max_flex_balance, norm_period_weeks,
+                    override_id, applies_from, state, norm_period_weeks,
                     weekly_norm_hours, recorded_by
-                ) VALUES (@id, @from, 'INACTIVE', @mfb, NULL, NULL, 'tester')
+                ) VALUES (@id, @from, 'INACTIVE', @npw, NULL, 'tester')
                 """, conn);
             versionCmd.Parameters.AddWithValue("id", secondId);
             versionCmd.Parameters.AddWithValue("from", PositionOverrideTestWriter.Anchor);
-            versionCmd.Parameters.AddWithValue("mfb", 100m);
+            versionCmd.Parameters.AddWithValue("npw", 4); // S150 TASK-15041 (RQ-j): was the retired max_flex_balance 100
             await versionCmd.ExecuteNonQueryAsync();
         }
 

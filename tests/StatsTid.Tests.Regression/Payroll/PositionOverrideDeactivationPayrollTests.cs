@@ -67,7 +67,7 @@ public sealed class PositionOverrideDeactivationPayrollTests : DatedPayrollFixtu
         }
 
         var (overrideId, version) = await CreateOverrideAsync(
-            admin, OverrideBody("AC", Ok26, Position, maxFlexBalance: null, weeklyNormHours: 35.0m, appliesFrom: "2026-05-04"));
+            admin, OverrideBody("AC", Ok26, Position, weeklyNormHours: 35.0m, appliesFrom: "2026-05-04"));
 
         // Control: the override applies (day norm 7.00), so June closes 160 + 8.80.
         var before = await CalculateAndExportAsync(inForce, "AC", Ok26, OrgId, Jun01, Jun30, Position);

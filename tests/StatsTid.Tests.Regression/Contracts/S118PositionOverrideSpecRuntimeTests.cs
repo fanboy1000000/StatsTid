@@ -48,13 +48,14 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
     private const string CreateDate = "2026-01-05";
     private const string PutDate = "2026-01-12";
 
-    /// <summary>The ruling #1 anchor: the EXACT 14 camelCase members of
+    /// <summary>The ruling #1 anchor: the EXACT 13 camelCase members of
     /// <c>PositionOverrideResponse</c>.</summary>
     // S148 C-7: kind F (CI, Docker; not run locally). The retired flex carryover key is no longer served; on the code before C-7 the response still serves it, so the exact-key-set assertion fails (the extra key is named).
+    // S150 TASK-15041 (RQ-j): kind F (CI, Docker; not run locally). The retired central flex cap is no longer served; on the code before TASK-15041 the response still serves maxFlexBalance, so the exact-key-set assertion fails (the extra key is named).
     private static readonly string[] EntityKeys =
     {
         "overrideId", "agreementCode", "okVersion", "positionCode", "status", "version",
-        "maxFlexBalance", "normPeriodWeeks", "weeklyNormHours", "appliesFrom", // S148 C-2 (TASK-14818)
+        "normPeriodWeeks", "weeklyNormHours", "appliesFrom", // S148 C-2 (TASK-14818)
         "createdBy", "createdAt", "updatedAt", "description",
     };
 
@@ -110,7 +111,7 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
         var mine = FindRow(rows, "S118PO_LST", PositionCode);
         Assert.Equal(overrideId, mine.GetProperty("overrideId").GetGuid());
         Assert.Equal("ACTIVE", mine.GetProperty("status").GetString());
-        Assert.Equal(120.5m, mine.GetProperty("maxFlexBalance").GetDecimal()); // decimal fidelity
+        Assert.Equal(4, mine.GetProperty("normPeriodWeeks").GetInt32()); // S150 TASK-15041 (RQ-j): was the retired maxFlexBalance 120.5
         Assert.Equal(1L, mine.GetProperty("version").GetInt64());
 
         // The 4 init.sql seeds — present, ACTIVE, untouched.
@@ -131,7 +132,7 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
     /// <c>{overrideId}</c> fallback. Exact-201 + matcher + the EXACT key set; version 1 off
     /// RETURNING; nullable members served null-but-PRESENT.</summary>
     [Fact]
-    public async Task Create_Post201Exact_RulingOnePin_Always14MemberFullEntity()
+    public async Task Create_Post201Exact_RulingOnePin_Always13MemberFullEntity()
     {
         using var admin = Admin();
         using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
@@ -151,7 +152,7 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
         Assert.Equal(PositionCode, root.GetProperty("positionCode").GetString());
         Assert.Equal("ACTIVE", root.GetProperty("status").GetString());     // in the declared enum set, live
         Assert.Equal(1L, root.GetProperty("version").GetInt64());
-        Assert.Equal(120.5m, root.GetProperty("maxFlexBalance").GetDecimal());
+        Assert.Equal(4, root.GetProperty("normPeriodWeeks").GetInt32()); // S150 TASK-15041 (RQ-j): was the retired maxFlexBalance 120.5
         Assert.Equal(JsonValueKind.Null, root.GetProperty("weeklyNormHours").ValueKind); // nullable-always-present
         Assert.Equal(ActorId, root.GetProperty("createdBy").GetString());
         Assert.Equal(CreateDate, root.GetProperty("appliesFrom").GetString()); // S148: the date sent is the date served
@@ -332,14 +333,14 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
 
     // ─────────────────────────────── request bodies (invariant JSON) ───────────────────────────────
 
-    /// <summary>Create/update body — the same 8-member request shape serves both verbs.
+    /// <summary>Create/update body — the same 7-member request shape serves both verbs.
     /// <paramref name="weeklyNormHours"/> is passed as raw JSON ("null" or a literal) so both
     /// nullable states are exercised on the wire.</summary>
     private static string CreateJson(string agreementCode, string weeklyNormHours, string appliesFrom)
         => $$"""
            { "agreementCode": "{{agreementCode}}", "okVersion": "{{OkVersion}}",
              "positionCode": "{{PositionCode}}",
-             "maxFlexBalance": 120.5, "normPeriodWeeks": 4,
+             "normPeriodWeeks": 4,
              "weeklyNormHours": {{weeklyNormHours}}, "appliesFrom": "{{appliesFrom}}",
              "description": "S118 positionsundtagelse" }
            """;

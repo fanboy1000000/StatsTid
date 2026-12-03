@@ -18,7 +18,7 @@ namespace StatsTid.Tests.Regression.Contracts;
 /// drained in retrofit Pass 6 (TASK-11900): the flexible-precondition PUT (the program's FIRST
 /// live <c>If-None-Match: *</c> surface — ADR-018 D7), the by-key GET (ETag fidelity
 /// <c>"&lt;version&gt;"</c>), and the history GET (immutable rows — NO ETag), all on the ONE
-/// shared 31-member <c>LocalAgreementProfileResponse</c> serving the THREE success sites.
+/// shared 30-member <c>LocalAgreementProfileResponse</c> serving the THREE success sites.
 ///
 /// <para><b>The create path IS the proof:</b> <c>local_agreement_profiles</c> has NO seed —
 /// every profile in this class is born through the REAL <c>If-None-Match: *</c> PUT
@@ -52,15 +52,16 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
     private const string AgreementCode = "S119AGR";
     private const string OkVersion = "OKS119";
 
-    /// <summary>The EXACT 31 camelCase members of <c>LocalAgreementProfileResponse</c> — the
+    /// <summary>The EXACT 30 camelCase members of <c>LocalAgreementProfileResponse</c> — the
     /// ONE shared record at all three success sites (PUT 200 / GET 200 / history rows).</summary>
+    // S150 TASK-15041 (RQ-j): kind F (CI, Docker; not run locally). The retired local flex cap is no longer served; on the code before TASK-15041 the response still serves maxOvertimeHoursPerPeriod, so the exact-key-set assertion fails (the extra key is named).
     // S148 C-7: kind F (CI, Docker; not run locally). The retired flex carryover key is no longer served; on the code before C-7 the response still serves it, so the exact-key-set assertion fails (the extra key is named).
     // S148 C-4 (T16): kind F (CI, Docker; not run locally). Red conditions: on the code before TASK-14832 the response lacks the eighteen flex, office-hours and credit-basis settings, so AssertExactKeySet fails naming the first missing key (flexSettlementPeriod).
     private static readonly string[] ProfileKeys =
     {
         "profileId", "orgId", "agreementCode", "okVersion",
         "effectiveFrom", "effectiveTo",
-        "weeklyNormHours", "maxFlexBalance",
+        "weeklyNormHours",
         "maxOvertimeHoursPerPeriod", "overtimeRequiresPreApproval",
         "flexSettlementPeriod", "flexCapTestPeriod",
         "flexPlusCapHours", "flexMinusCapHours", "flexDailyCreditCapHours",
@@ -99,7 +100,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
 
     /// <summary>The no-seed create path: <c>If-None-Match: *</c> PUT → 200 (the declared
     /// single success status — never a 201 on this op), matcher against the committed
-    /// <c>LocalAgreementProfileResponse</c>, the EXACT 31-member key set, ETag <c>"1"</c>
+    /// <c>LocalAgreementProfileResponse</c>, the EXACT 30-member key set, ETag <c>"1"</c>
     /// (the repo-assigned first version), <c>effectiveTo</c> PRESENT-and-null (the open
     /// profile), nulls preserved on the inherit-central members, and the actor echo.</summary>
     [Fact]
@@ -109,7 +110,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         using var admin = AdminClient(org);
         using var response = await admin.SendAsync(S119ContractAssert.WithIfNoneMatchStar(
             SpecRuntimeTestSupport.JsonRequest(HttpMethod.Put, ProfilePath(org),
-                ProfileBodyJson(Today(), maxFlexBalance: 30.0m))));
+                ProfileBodyJson(Today(), maxOvertimeHoursPerPeriod: 30.0m))));
         var body = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(200, (int)response.StatusCode); // the declared success — the create IS a 200 here
@@ -125,7 +126,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         Assert.Equal(OkVersion, root.GetProperty("okVersion").GetString());
         Assert.Equal(1L, root.GetProperty("version").GetInt64());
         Assert.Equal(JsonValueKind.Null, root.GetProperty("effectiveTo").ValueKind);      // open profile
-        Assert.Equal(30.0m, root.GetProperty("maxFlexBalance").GetDecimal());
+        Assert.Equal(30.0m, root.GetProperty("maxOvertimeHoursPerPeriod").GetDecimal());
         Assert.Equal(JsonValueKind.Null, root.GetProperty("weeklyNormHours").ValueKind);  // inherit-central null, PRESENT
         Assert.Equal(AdminActorId, root.GetProperty("createdBy").GetString());
         Assert.Equal(1L, S118ContractAssert.EtagVersion(response)); // ETag "1" — the version stamp
@@ -135,7 +136,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
     //  Op 2 — GET .../profile/... (ETag fidelity "<version>", not a constant).
     // ════════════════════════════════════════════════════════════════════════════════
 
-    /// <summary>Self-create (v1) → in-place If-Match edit (v2) → GET: matcher + the 31-member
+    /// <summary>Self-create (v1) → in-place If-Match edit (v2) → GET: matcher + the 30-member
     /// key set, and ETag FIDELITY — the header is <c>"2"</c> equal to the body's
     /// <c>version</c>, proving <c>"&lt;version&gt;"</c> tracks the row rather than echoing a
     /// constant <c>"1"</c>. The MODIFIED branch's created_by/created_at preservation rides the
@@ -146,8 +147,8 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         const string org = "S119PRF_GET";
         using var admin = AdminClient(org);
         var effectiveFrom = Today();
-        var created = await CreateProfileAsync(admin, org, effectiveFrom, maxFlexBalance: 30.0m);
-        await PutOkAsync(admin, org, ProfileBodyJson(effectiveFrom, maxFlexBalance: 40.0m), ifMatchVersion: 1);
+        var created = await CreateProfileAsync(admin, org, effectiveFrom, maxOvertimeHoursPerPeriod: 30.0m);
+        await PutOkAsync(admin, org, ProfileBodyJson(effectiveFrom, maxOvertimeHoursPerPeriod: 40.0m), ifMatchVersion: 1);
 
         using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
             HttpMethod.Get, ProfilePath(org)));
@@ -162,7 +163,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         Assert.Equal(2L, root.GetProperty("version").GetInt64());
         Assert.Equal(2L, S118ContractAssert.EtagVersion(response)); // ETag == body version, live at 2
         Assert.Equal(created.ProfileId, root.GetProperty("profileId").GetGuid()); // in-place: SAME row
-        Assert.Equal(40.0m, root.GetProperty("maxFlexBalance").GetDecimal());
+        Assert.Equal(40.0m, root.GetProperty("maxOvertimeHoursPerPeriod").GetDecimal());
         Assert.Equal(AdminActorId, root.GetProperty("createdBy").GetString()); // preserved across the edit
     }
 
@@ -171,7 +172,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
     // ════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>Self-create (v1) → same-day If-Match <c>"1"</c> PUT: 200 through the matcher,
-    /// the 31-member key set, version bumped to 2 with ETag <c>"2"</c>, the SAME profileId
+    /// the 30-member key set, version bumped to 2 with ETag <c>"2"</c>, the SAME profileId
     /// (MODIFIED in place, not a supersession), and the edited value round-tripped.</summary>
     [Fact]
     public async Task IfMatchPut200_InPlaceEdit_VersionBumpsOnTheSameRow()
@@ -179,11 +180,11 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         const string org = "S119PRF_PUT";
         using var admin = AdminClient(org);
         var effectiveFrom = Today();
-        var created = await CreateProfileAsync(admin, org, effectiveFrom, maxFlexBalance: 30.0m);
+        var created = await CreateProfileAsync(admin, org, effectiveFrom, maxOvertimeHoursPerPeriod: 30.0m);
 
         using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
             HttpMethod.Put, ProfilePath(org),
-            ProfileBodyJson(effectiveFrom, maxFlexBalance: 40.0m), ifMatchVersion: 1));
+            ProfileBodyJson(effectiveFrom, maxOvertimeHoursPerPeriod: 40.0m), ifMatchVersion: 1));
         var body = await response.Content.ReadAsStringAsync();
         Assert.Equal(200, (int)response.StatusCode);
 
@@ -194,7 +195,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         S118ContractAssert.AssertExactKeySet(root, ProfileKeys, "profile PUT 200 (If-Match edit)");
         Assert.Equal(created.ProfileId, root.GetProperty("profileId").GetGuid()); // in-place, same row
         Assert.Equal(2L, root.GetProperty("version").GetInt64());
-        Assert.Equal(40.0m, root.GetProperty("maxFlexBalance").GetDecimal());
+        Assert.Equal(40.0m, root.GetProperty("maxOvertimeHoursPerPeriod").GetDecimal());
         Assert.Equal(2L, S118ContractAssert.EtagVersion(response));
     }
 
@@ -204,7 +205,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
 
     /// <summary>Self-create BACKDATED (today−14) → supersede via If-Match <c>"1"</c> at a later
     /// effectiveFrom (today) ⇒ close-then-insert. The history GET serves the CLOSED predecessor
-    /// through the matcher (bare array of the shared 31-member record), with <c>effectiveTo</c>
+    /// through the matcher (bare array of the shared 30-member record), with <c>effectiveTo</c>
     /// now POPULATED (the other nullable state, live) — and NO ETag header (history rows are
     /// immutable; the header's absence is the pin).</summary>
     [Fact]
@@ -213,8 +214,8 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         const string org = "S119PRF_HIS";
         using var admin = AdminClient(org);
         var backdated = Today().AddDays(-14);
-        var created = await CreateProfileAsync(admin, org, backdated, maxFlexBalance: 30.0m);
-        await PutOkAsync(admin, org, ProfileBodyJson(Today(), maxFlexBalance: 40.0m), ifMatchVersion: 1); // supersede
+        var created = await CreateProfileAsync(admin, org, backdated, maxOvertimeHoursPerPeriod: 30.0m);
+        await PutOkAsync(admin, org, ProfileBodyJson(Today(), maxOvertimeHoursPerPeriod: 40.0m), ifMatchVersion: 1); // supersede
 
         using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
             HttpMethod.Get, ProfilePath(org) + "/history"));
@@ -232,7 +233,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         S118ContractAssert.AssertExactKeySet(closed, ProfileKeys, "history row (closed predecessor)");
         Assert.Equal(created.ProfileId, closed.GetProperty("profileId").GetGuid());
         Assert.Equal(JsonValueKind.String, closed.GetProperty("effectiveTo").ValueKind); // POPULATED — closed
-        Assert.Equal(30.0m, closed.GetProperty("maxFlexBalance").GetDecimal());          // the pre-supersession value
+        Assert.Equal(30.0m, closed.GetProperty("maxOvertimeHoursPerPeriod").GetDecimal());          // the pre-supersession value
     }
 
     // ════════════════════════════════════════════════════════════════════════════════
@@ -249,7 +250,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         const string org = "S119PRF_PRE";
         using var admin = AdminClient(org);
         using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
-            HttpMethod.Put, ProfilePath(org), ProfileBodyJson(Today(), maxFlexBalance: 30.0m)));
+            HttpMethod.Put, ProfilePath(org), ProfileBodyJson(Today(), maxOvertimeHoursPerPeriod: 30.0m)));
         var body = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(428, (int)response.StatusCode);
@@ -269,13 +270,13 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         const string org = "S119PRF_STA";
         using var admin = AdminClient(org);
         var effectiveFrom = Today();
-        await CreateProfileAsync(admin, org, effectiveFrom, maxFlexBalance: 30.0m);
-        await PutOkAsync(admin, org, ProfileBodyJson(effectiveFrom, maxFlexBalance: 40.0m), ifMatchVersion: 1); // → v2
+        await CreateProfileAsync(admin, org, effectiveFrom, maxOvertimeHoursPerPeriod: 30.0m);
+        await PutOkAsync(admin, org, ProfileBodyJson(effectiveFrom, maxOvertimeHoursPerPeriod: 40.0m), ifMatchVersion: 1); // → v2
 
         // (a) stale If-Match "1" against v2.
         using (var stale = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
             HttpMethod.Put, ProfilePath(org),
-            ProfileBodyJson(effectiveFrom, maxFlexBalance: 50.0m), ifMatchVersion: 1)))
+            ProfileBodyJson(effectiveFrom, maxOvertimeHoursPerPeriod: 50.0m), ifMatchVersion: 1)))
         {
             var body = await stale.Content.ReadAsStringAsync();
             Assert.Equal(412, (int)stale.StatusCode);
@@ -291,7 +292,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         // (b) If-None-Match: * while a profile exists — the first-create precondition collides.
         using var collision = await admin.SendAsync(S119ContractAssert.WithIfNoneMatchStar(
             SpecRuntimeTestSupport.JsonRequest(HttpMethod.Put, ProfilePath(org),
-                ProfileBodyJson(effectiveFrom, maxFlexBalance: 50.0m))));
+                ProfileBodyJson(effectiveFrom, maxOvertimeHoursPerPeriod: 50.0m))));
         Assert.Equal(412, (int)collision.StatusCode);
     }
 
@@ -305,7 +306,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         using var employee = EmployeeClient(org);
         using var response = await employee.SendAsync(S119ContractAssert.WithIfNoneMatchStar(
             SpecRuntimeTestSupport.JsonRequest(HttpMethod.Put, ProfilePath(org),
-                ProfileBodyJson(Today(), maxFlexBalance: 30.0m))));
+                ProfileBodyJson(Today(), maxOvertimeHoursPerPeriod: 30.0m))));
         Assert.Equal(403, (int)response.StatusCode);
     }
 
@@ -359,7 +360,8 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
     /// </summary>
     private static DateOnly Today() => CopenhagenBusinessDate.Today(TimeProvider.System);
 
-    /// <summary>The PUT body: <c>effectiveFrom</c> (required) + <c>maxFlexBalance</c> only —
+    // S150 TASK-15041 (RQ-j): the body's one member is maxOvertimeHoursPerPeriod; it was the retired maxFlexBalance.
+    /// <summary>The PUT body: <c>effectiveFrom</c> (required) + <c>maxOvertimeHoursPerPeriod</c> only —
     /// the one overridable field with NO alignment policy (WeeklyNormHours is Monday-locked;
     /// keeping it null keeps every fact date-independent). Omitted members serve as
     /// inherit-central nulls on the response.</summary>
@@ -433,7 +435,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
     /// proves only that the test agrees with itself.</summary>
     private static string BoundaryProfileBodyJson(string effectiveFrom)
         => $$"""
-           { "effectiveFrom": "{{effectiveFrom}}", "maxFlexBalance": 30.0 }
+           { "effectiveFrom": "{{effectiveFrom}}", "maxOvertimeHoursPerPeriod": 30.0 }
            """;
 
     /// <summary>A GlobalAdmin client on an arbitrary (possibly clock-pinned) host. Mirrors
@@ -457,21 +459,21 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
         return client;
     }
 
-    private static string ProfileBodyJson(DateOnly effectiveFrom, decimal maxFlexBalance)
+    private static string ProfileBodyJson(DateOnly effectiveFrom, decimal maxOvertimeHoursPerPeriod)
         => $$"""
            { "effectiveFrom": "{{effectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}}",
-             "maxFlexBalance": {{maxFlexBalance.ToString(CultureInfo.InvariantCulture)}} }
+             "maxOvertimeHoursPerPeriod": {{maxOvertimeHoursPerPeriod.ToString(CultureInfo.InvariantCulture)}} }
            """;
 
     /// <summary>Self-create the fact's OWN profile through the REAL <c>If-None-Match: *</c>
     /// PUT (no seed exists — the ordering-independence primitive); returns (profileId,
     /// ETag-version). Throws with the response body on any non-200.</summary>
     private async Task<(Guid ProfileId, long EtagVersion)> CreateProfileAsync(
-        HttpClient client, string orgId, DateOnly effectiveFrom, decimal maxFlexBalance)
+        HttpClient client, string orgId, DateOnly effectiveFrom, decimal maxOvertimeHoursPerPeriod)
     {
         using var response = await client.SendAsync(S119ContractAssert.WithIfNoneMatchStar(
             SpecRuntimeTestSupport.JsonRequest(HttpMethod.Put, ProfilePath(orgId),
-                ProfileBodyJson(effectiveFrom, maxFlexBalance))));
+                ProfileBodyJson(effectiveFrom, maxOvertimeHoursPerPeriod))));
         var body = await response.Content.ReadAsStringAsync();
         if ((int)response.StatusCode != 200)
             throw new XunitException($"Profile first-create PUT for {orgId} returned {(int)response.StatusCode}: {body}");

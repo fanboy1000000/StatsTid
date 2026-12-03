@@ -97,9 +97,9 @@ public abstract class QuotaUseTestBase : SkemaCellClearTestBase
     protected async Task<Guid> InsertWeeklyNormFromAsync(string agreementCode, decimal weeklyNorm, DateOnly from) =>
         (Guid)(await ScalarAsync(
             """
-            INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, max_flex_balance,
+            INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours,
                                            has_overtime, has_merarbejde, published_at, applies_from, created_by)
-            VALUES (@a, 'OK26', 'ARCHIVED', @w, 150.0, FALSE, TRUE, NOW(), @from, 'S150-TEST')
+            VALUES (@a, 'OK26', 'ARCHIVED', @w, FALSE, TRUE, NOW(), @from, 'S150-TEST')
             RETURNING config_id
             """, ("a", agreementCode), ("w", weeklyNorm), ("from", from)))!;
 

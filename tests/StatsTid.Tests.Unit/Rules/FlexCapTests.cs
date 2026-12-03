@@ -8,7 +8,7 @@ namespace StatsTid.Tests.Unit.Rules;
 /// S150 TASK-15031-T (ADR-043 D6; r3.1 S1-7, RQ-j; R-D46) - the caps. Above the institution's own plus cap the hours are
 /// forfeited and shown, or paid 1:1 where the institution agreed it (<c>PAY_1_1</c>); with no cap nothing happens and the
 /// month says "no flex cap configured". A minus cap is a line shown to a leader, never a deduction. The daily credit cap
-/// limits how many worked hours count in one day. The central <c>MaxFlexBalance</c> is not read.
+/// limits how many worked hours count in one day. There is no central cap (it was removed, S150 TASK-15041).
 ///
 /// <para>
 /// <b>Plain language.</b> The old rule cut every balance at a central 100 / 120 / 150 h and paid the rest out. The state
@@ -160,8 +160,8 @@ public sealed class FlexCapTests
     }
 
     /// <summary>
-    /// <b>Kind F</b> (S1-7; RQ-j: the central <c>MaxFlexBalance</c> is not read). The central HK OK26 config, whose
-    /// <c>MaxFlexBalance</c> is 100 (the premise, asserted), no local cap; opening +95.00; 9.40 h on 1-5 June (delta
+    /// <b>Kind F</b> (S1-7; RQ-j: there is no central cap, S150 TASK-15041). The central HK OK26 config, which once carried
+    /// a central cap of 100, no local cap; opening +95.00; 9.40 h on 1-5 June (delta
     /// +10.00). Expected: closing <b>105.00</b>, <c>NO_CAP_CONFIGURED</c>, no <c>FLEX_PAYOUT</c> line, <c>ExcessForPayout</c> 0.
     /// Identity: 95 + 10 - 0 - 0 + 0 = 105. Red conditions (F): on the base (<c>a2c5b9a3</c>) the balance clamps at
     /// 100.00 and pays a <c>FLEX_PAYOUT</c> of 5.00 h (<c>FlexBalanceRule.cs</c> clamp), so the closing and the line fail;

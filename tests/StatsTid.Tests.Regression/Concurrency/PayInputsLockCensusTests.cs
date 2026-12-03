@@ -387,11 +387,11 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
     {
         var client = GlobalAdminClient(_host);
         var code = "PILPUB" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-        var (firstId, firstVersion) = await CreateConfigDraftAsync(client, code, 100m);
+        var (firstId, firstVersion) = await CreateConfigDraftAsync(client, code, "S148 pay-inputs lock census, predecessor");
         using (var first = await SendAsync(client, HttpMethod.Post, $"/api/agreement-configs/{firstId}/publish",
                    new { appliesFrom = "2026-03-02" }, firstVersion))
             Assert.True(first.StatusCode == HttpStatusCode.OK, $"the predecessor publish: {await first.Content.ReadAsStringAsync()}");
-        var (draftId, draftVersion) = await CreateConfigDraftAsync(client, code, 150m);
+        var (draftId, draftVersion) = await CreateConfigDraftAsync(client, code, "S148 pay-inputs lock census, successor");
 
         await AssertWaitsFirstAsync(
             () => SendAsync(client, HttpMethod.Post, $"/api/agreement-configs/{draftId}/publish", body: null, draftVersion),
@@ -399,7 +399,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides</c> ((AC, OK24, <c>SPECIALIST</c>), <c>maxFlexBalance</c>
+    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides</c> ((AC, OK24, <c>SPECIALIST</c>), <c>normPeriodWeeks</c> 8
     /// only, date omitted) waits on the lock and answers 201 after the release.
     /// <para><b>Red conditions.</b> As above: the create completes before it is observed waiting.</para>
     /// </summary>
@@ -415,7 +415,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
 
     /// <summary>
     /// <b>F (CI).</b> <c>PUT /api/admin/position-overrides/{id}</c> on the seeded (AC, OK24, <c>RESEARCHER</c>)
-    /// override (<c>maxFlexBalance</c> from none to 150, its real version, date omitted) waits on the lock and
+    /// override (<c>normPeriodWeeks</c> from 4 to 8, its real version, date omitted) waits on the lock and
     /// answers 200 after the release.
     /// <para><b>Red conditions.</b> As above.</para>
     /// </summary>
@@ -470,7 +470,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
 
     /// <summary>
     /// <b>F (CI).</b> <c>PUT /api/config/STY01/profile/HK/OK24</c> (<c>If-None-Match: *</c>, dated Monday 2 March 2026,
-    /// <c>maxFlexBalance</c> only) waits on the lock and answers 200 after the release.
+    /// <c>maxOvertimeHoursPerPeriod</c> only) waits on the lock and answers 200 after the release.
     /// <para><b>Red conditions.</b> As above: before TASK-14823 the profile write takes no pay-inputs lock.</para>
     /// </summary>
     [Fact]
@@ -487,7 +487,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
     /// <b>F (CI).</b> AC-C2u case 1 (ruling A9, Case A). A local-profile save whose predecessor is superseded while it
     /// waits for the pay-inputs lock is refused with the route's existing 412 and writes nothing. R1 of STY01's (HK,
     /// OK24) profile runs from Monday 5 January 2026 at version 1. The request (<c>If-Match: "1"</c>, dated Monday
-    /// 2 March 2026, <c>maxFlexBalance</c> only) reads R1 before its transaction, then waits for the lock the test
+    /// 2 March 2026, <c>maxOvertimeHoursPerPeriod</c> only) reads R1 before its transaction, then waits for the lock the test
     /// holds. Once PostgreSQL shows it waiting, the test closes R1 at Monday 2 February 2026 and inserts R2 from that
     /// date at version 1. On release the request locks R2, whose version also satisfies <c>If-Match: "1"</c> and
     /// whose start is BEFORE the request's date, so only the comparison of the locked row with the row the request
@@ -528,7 +528,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         await ExecProfileSqlAsync(
             """
             INSERT INTO local_agreement_profiles
-                (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to, max_flex_balance, created_by, version)
+                (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to, max_overtime_hours_per_period, created_by, version)
             VALUES (@id, 'STY01', 'HK', 'OK24', @from, NULL, 20, 'seed_r1', 1)
             """, ("id", r1), ("from", new DateOnly(2026, 1, 5)));
         // March 2026 is exported for one HK person of STY01: a save that reached the hand-off would list it.
@@ -567,7 +567,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         await ExecProfileSqlAsync(
             """
             INSERT INTO local_agreement_profiles
-                (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to, max_flex_balance, created_by, version)
+                (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to, max_overtime_hours_per_period, created_by, version)
             VALUES (@r2, 'STY01', 'HK', 'OK24', @cut, NULL, 25, 'seed_r2', 1)
             """, ("r2", r2), ("cut", r2From));
 
@@ -589,7 +589,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
             "SELECT COUNT(*) FROM local_agreement_profiles WHERE profile_id = @r1 AND effective_to = @cut",
             ("r1", r1), ("cut", r2From)));
         Assert.Equal(1L, await ScalarLongAsync(Cs,
-            "SELECT COUNT(*) FROM local_agreement_profiles WHERE profile_id = @r2 AND effective_to IS NULL AND version = 1 AND max_flex_balance = 25",
+            "SELECT COUNT(*) FROM local_agreement_profiles WHERE profile_id = @r2 AND effective_to IS NULL AND version = 1 AND max_overtime_hours_per_period = 25",
             ("r2", r2)));
         Assert.Equal(0L, await ScalarLongAsync(Cs,
             "SELECT COUNT(*) FROM local_agreement_profile_audit WHERE actor_id = @a", ("a", "ADMIN_S148_ORG")));
@@ -1031,18 +1031,17 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
 
     /// <summary>A draft agreement config on (<paramref name="agreementCode"/>, OK24) through the real create route; its id and ETag version.</summary>
     private static async Task<(Guid Id, long Version)> CreateConfigDraftAsync(
-        HttpClient client, string agreementCode, decimal maxFlexBalance)
+        HttpClient client, string agreementCode, string description) // S150 TASK-15041 (RQ-j): the two drafts differ by description, was by the retired maxFlexBalance (100 and 150)
     {
         using var rsp = await client.PostAsJsonAsync("/api/agreement-configs", new
         {
             agreementCode,
             okVersion = "OK24",
-            description = "S148 pay-inputs lock census",
+            description,
             normModel = "WEEKLY_HOURS",
             weeklyNormHours = 37m,
             normPeriodWeeks = 1,
             annualNormHours = 1924m,
-            maxFlexBalance,
             hasOvertime = true,
             hasMerarbejde = false,
             overtimeThreshold50 = 37m,
@@ -1080,14 +1079,13 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         return (id, long.Parse(rsp.Headers.ETag!.Tag.Trim('"'), CultureInfo.InvariantCulture));
     }
 
-    /// <summary>An override write body for (AC, OK24, <paramref name="positionCode"/>): <c>maxFlexBalance</c> 150, no weekly norm, date omitted.</summary>
+    /// <summary>An override write body for (AC, OK24, <paramref name="positionCode"/>): <c>normPeriodWeeks</c> 8 (S150 TASK-15041 (RQ-j): was the retired <c>maxFlexBalance</c> 150; the seeded RESEARCHER override holds 4, so the PUT is a real change), no weekly norm, date omitted.</summary>
     private static object OverrideBody(string positionCode) => new
     {
         agreementCode = "AC",
         okVersion = "OK24",
         positionCode,
-        maxFlexBalance = 150m,
-        normPeriodWeeks = 4,
+        normPeriodWeeks = 8,
         weeklyNormHours = (decimal?)null,
         description = "S148 pay-inputs lock census",
     };
@@ -1101,13 +1099,14 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         return (Guid.Parse(id!), version);
     }
 
-    /// <summary>The local-profile PUT for (<paramref name="orgId"/>, HK, OK24) with <c>maxFlexBalance</c> only: <c>If-Match "n"</c>, or <c>If-None-Match: *</c> when null.</summary>
+    // S150 TASK-15041 (RQ-j): the profile body's one member is maxOvertimeHoursPerPeriod, was the retired maxFlexBalance (the same 30 and the same R1 20 / R2 25 seeds).
+    /// <summary>The local-profile PUT for (<paramref name="orgId"/>, HK, OK24) with <c>maxOvertimeHoursPerPeriod</c> only: <c>If-Match "n"</c>, or <c>If-None-Match: *</c> when null.</summary>
     private static async Task<HttpResponseMessage> PutProfileAsync(
-        HttpClient client, string orgId, long? ifMatchVersion, string effectiveFrom, decimal maxFlexBalance)
+        HttpClient client, string orgId, long? ifMatchVersion, string effectiveFrom, decimal maxOvertimeHoursPerPeriod)
     {
         var req = new HttpRequestMessage(HttpMethod.Put, $"/api/config/{orgId}/profile/HK/OK24")
         {
-            Content = JsonContent.Create(new { effectiveFrom, maxFlexBalance }),
+            Content = JsonContent.Create(new { effectiveFrom, maxOvertimeHoursPerPeriod }),
         };
         if (ifMatchVersion is { } version)
             req.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");

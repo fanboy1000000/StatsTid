@@ -153,7 +153,7 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
     /// <summary>
     /// <b>F (CI).</b> AC-C2f (override). E1 holds <c>SPECIALIST</c> all year, E2 holds <c>TEACHING_STAFF</c>; both
     /// are on AC with March 2026 exported. An (AC, OK24, <c>SPECIALIST</c>) override created dated Monday
-    /// 2 March 2026 (<c>maxFlexBalance</c> only) lists E1's March and nothing for E2.
+    /// 2 March 2026 (a 4-week norm period only; S150 TASK-15041, RQ-j: was <c>maxFlexBalance</c> only) lists E1's March and nothing for E2.
     /// <para><b>Red conditions.</b> Before TASK-14823 the create lands no row: <c>AssertExportedMonths</c> on E1
     /// fails with an empty list. "E2 nothing" holds today and is the discriminating half afterwards (a reach
     /// that ignored the position would list E2).</para>
@@ -168,7 +168,7 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
         await SeedExportRecordAsync(e2, 2026, 3);
 
         var (overrideId, _) = await CreateOverrideAsync(
-            admin, OverrideBody("AC", "OK24", "SPECIALIST", maxFlexBalance: 150m, weeklyNormHours: null, appliesFrom: "2026-03-02"));
+            admin, OverrideBody("AC", "OK24", "SPECIALIST", weeklyNormHours: null, appliesFrom: "2026-03-02"));
 
         var eventId = await EventIdAsync($"position-override-{overrideId}", "PositionOverrideCreated");
         AssertExportedMonths(await ReadRowsAsync(e1), "2026-03-02", eventId, (2026, 3));
@@ -226,7 +226,7 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
             await SeedExportRecordAsync(person, 2026, month);
 
         var (overrideId, _) = await CreateOverrideAsync(
-            admin, OverrideBody("AC", "OK24", "SPECIALIST", maxFlexBalance: 150m, weeklyNormHours: null, appliesFrom: "2026-01-05"));
+            admin, OverrideBody("AC", "OK24", "SPECIALIST", weeklyNormHours: null, appliesFrom: "2026-01-05"));
 
         var rows = await ReadRowsAsync(person);
         AssertExportedMonths(rows, "2026-01-05", await EventIdAsync($"position-override-{overrideId}", "PositionOverrideCreated"),
@@ -423,7 +423,7 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
         await SeedExportRecordAsync(person, 2026, 2);
 
         var (overrideId, _) = await CreateOverrideAsync(
-            admin, OverrideBody("AC", "OK24", "SPECIALIST", maxFlexBalance: 150m, weeklyNormHours: null, appliesFrom: "2026-01-05"));
+            admin, OverrideBody("AC", "OK24", "SPECIALIST", weeklyNormHours: null, appliesFrom: "2026-01-05"));
 
         var rows = await ReadRowsAsync(person);
         AssertExportedMonths(rows, "2026-01-05", await EventIdAsync($"position-override-{overrideId}", "PositionOverrideCreated"),
@@ -638,7 +638,7 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
         await ExecAsync("UPDATE users SET primary_org_id = @o WHERE user_id = @u", ("u", employeeId), ("o", toOrg));
     }
 
-    /// <summary>The local-profile PUT with <c>maxFlexBalance</c> only: the first create (<c>If-None-Match: *</c>), or <c>If-Match "n"</c> when <paramref name="ifMatchVersion"/> is given.</summary>
+    /// <summary>The local-profile PUT with <c>maxOvertimeHoursPerPeriod</c> only (S150 TASK-15041, RQ-j: was the retired <c>maxFlexBalance</c>): the first create (<c>If-None-Match: *</c>), or <c>If-Match "n"</c> when <paramref name="ifMatchVersion"/> is given.</summary>
     private static async Task<HttpResponseMessage> PutLocalProfileAsync(
         HttpClient admin, string orgId, string agreementCode, string okVersion, string effectiveFrom, long? ifMatchVersion = null,
         decimal? weeklyNormHours = null)
@@ -648,7 +648,7 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
         var request = new HttpRequestMessage(HttpMethod.Put, $"/api/config/{orgId}/profile/{agreementCode}/{okVersion}")
         {
             Content = new StringContent(
-                $$"""{"effectiveFrom":"{{effectiveFrom}}","maxFlexBalance":30.0{{norm}}}""", Encoding.UTF8, "application/json"),
+                $$"""{"effectiveFrom":"{{effectiveFrom}}","maxOvertimeHoursPerPeriod":30.0{{norm}}}""", Encoding.UTF8, "application/json"),
         };
         if (ifMatchVersion is { } version)
             request.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");

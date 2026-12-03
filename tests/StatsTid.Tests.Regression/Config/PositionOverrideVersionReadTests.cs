@@ -33,7 +33,6 @@ public sealed class PositionOverrideVersionReadTests : DatedConfigDockerFixture
             WHERE h.override_id = @id
               AND h.status = n.state
               AND h.applies_from = n.applies_from
-              AND h.max_flex_balance IS NOT DISTINCT FROM n.max_flex_balance
               AND h.norm_period_weeks IS NOT DISTINCT FROM n.norm_period_weeks
               AND h.weekly_norm_hours IS NOT DISTINCT FROM n.weekly_norm_hours
             """, ("id", overrideId));
@@ -65,10 +64,10 @@ public sealed class PositionOverrideVersionReadTests : DatedConfigDockerFixture
         var position = await SeedPositionAsync();
 
         var (id, v1) = await CreateOverrideAsync(
-            admin, OverrideBody(code, Ok26, position, 100m, null, "2026-10-26"));
+            admin, OverrideBody(code, Ok26, position, null, "2026-10-26"));
         await AssertHeadEqualsNewestVersionAsync(id, "the create");
 
-        using var edit = await EditOverrideAsync(admin, id, v1, OverrideBody(code, Ok26, position, 120m, null, "2026-11-02"));
+        using var edit = await EditOverrideAsync(admin, id, v1, OverrideBody(code, Ok26, position, null, "2026-11-02", normPeriodWeeks: 8));
         await AssertOkAsync(edit, "the edit");
         await AssertHeadEqualsNewestVersionAsync(id, "the edit");
 
@@ -95,7 +94,7 @@ public sealed class PositionOverrideVersionReadTests : DatedConfigDockerFixture
         var position = await SeedPositionAsync();
 
         var (id, v1) = await CreateOverrideAsync(
-            admin, OverrideBody(code, Ok26, position, 120m, null, "2026-10-26"));
+            admin, OverrideBody(code, Ok26, position, null, "2026-10-26", normPeriodWeeks: 8));
         await AssertHeadEqualsNewestVersionAsync(id, "the create");
 
         using var off = await TransitionOverrideAsync(admin, id, v1, "deactivate", "2026-11-09");
@@ -125,7 +124,7 @@ public sealed class PositionOverrideVersionReadTests : DatedConfigDockerFixture
         var position = await SeedPositionAsync();
 
         var (id, v1) = await CreateOverrideAsync(
-            admin, OverrideBody(code, Ok26, position, 120m, null, "2026-10-26"));
+            admin, OverrideBody(code, Ok26, position, null, "2026-10-26", normPeriodWeeks: 8));
         await AssertHeadEqualsNewestVersionAsync(id, "the create");
 
         using var off = await TransitionOverrideAsync(admin, id, v1, "deactivate", "2026-11-09");

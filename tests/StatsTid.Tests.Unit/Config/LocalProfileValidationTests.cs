@@ -97,15 +97,13 @@ public sealed class LocalProfileValidationTests
 
     /// <summary>
     /// <b>F (Unit).</b> AC-C4f (SEC-061): the legacy numeric fields' range. Refused: <c>WeeklyNormHours</c> 0 and
-    /// -5, <c>MaxFlexBalance</c> -0.01, <c>MaxOvertimeHoursPerPeriod</c> -1. Accepted: <c>MaxFlexBalance</c> 0,
-    /// <c>MaxOvertimeHoursPerPeriod</c> 0 and every member null (null inherits, never refused).
+    /// -5, <c>MaxOvertimeHoursPerPeriod</c> -1. Accepted: <c>MaxOvertimeHoursPerPeriod</c> 0 and every member null
+    /// (null inherits, never refused). S150 TASK-15041: the <c>MaxFlexBalance</c> rows are retired with the member.
     /// </summary>
     [Theory]
     [InlineData("WeeklyNormHours", "0", "WeeklyNormHours", "MUST_BE_POSITIVE")]
     [InlineData("WeeklyNormHours", "-5", "WeeklyNormHours", "MUST_BE_POSITIVE")]
-    [InlineData("MaxFlexBalance", "-0.01", "MaxFlexBalance", "MUST_NOT_BE_NEGATIVE")]
     [InlineData("MaxOvertimeHoursPerPeriod", "-1", "MaxOvertimeHoursPerPeriod", "MUST_NOT_BE_NEGATIVE")]
-    [InlineData("MaxFlexBalance", "0", null, null)]
     [InlineData("MaxOvertimeHoursPerPeriod", "0", null, null)]
     [InlineData(null, null, null, null)]
     public void LegacyNumericField_OutOfRange_400(string? member, string? value, string? field, string? code)
@@ -168,7 +166,6 @@ public sealed class LocalProfileValidationTests
         var numerics = new (string Member, string SignCode, string Limit, string OverLimit)[]
         {
             ("WeeklyNormHours", "MUST_BE_POSITIVE", "999.99", "1000.00"),
-            ("MaxFlexBalance", "MUST_NOT_BE_NEGATIVE", "9999.99", "10000.00"),
             ("MaxOvertimeHoursPerPeriod", "MUST_NOT_BE_NEGATIVE", "9999.99", "10000.00"),
             ("FlexPlusCapHours", "MUST_NOT_BE_NEGATIVE", "9999.99", "10000.00"),
             ("FlexMinusCapHours", "MUST_NOT_BE_NEGATIVE", "9999.99", "10000.00"),
@@ -182,6 +179,25 @@ public sealed class LocalProfileValidationTests
             yield return Row($"{m} at its limit", $"{m}={limit}", "");
         }
         yield return Row("WeeklyNormHours zero", "WeeklyNormHours=0", "WeeklyNormHours:MUST_BE_POSITIVE");
+
+        // S150 TASK-15041 (R-D54, R-D59): the daily credit cap's floor is the full-time day norm, 7.40 h.
+        // A value below it is refused with the fixed, value-free code BELOW_FULL_DAY_NORM (no nearestValid);
+        // 7.40 itself, a larger value and null (no cap) are accepted. A value already refused for its sign,
+        // its decimals or its limit keeps that single error and does not also get the floor code.
+        yield return Row("FlexDailyCreditCapHours 7.39 (below the floor)", "FlexDailyCreditCapHours=7.39", "FlexDailyCreditCapHours:BELOW_FULL_DAY_NORM");
+        yield return Row("FlexDailyCreditCapHours 0 (below the floor)", "FlexDailyCreditCapHours=0", "FlexDailyCreditCapHours:BELOW_FULL_DAY_NORM");
+        yield return Row("FlexDailyCreditCapHours 7.40 (the floor itself)", "FlexDailyCreditCapHours=7.40", "");
+        yield return Row("FlexDailyCreditCapHours 13 (the agreements' figure)", "FlexDailyCreditCapHours=13", "");
+        yield return Row("FlexDailyCreditCapHours null (no cap)", "FlexDailyCreditCapHours=null", "");
+        yield return Row("FlexDailyCreditCapHours 7.399 (third decimal, not the floor)", "FlexDailyCreditCapHours=7.399", "FlexDailyCreditCapHours:TOO_MANY_DECIMALS");
+        yield return Row("FlexDailyCreditCapHours -7.39 (negative, not the floor)", "FlexDailyCreditCapHours=-7.39", "FlexDailyCreditCapHours:MUST_NOT_BE_NEGATIVE");
+
+        // S150 TASK-15041 (DV-12, R-D59): the profile's above-cap action vocabulary is FORFEIT and PAY_1_1,
+        // compared ordinally; every other value, the old PAYOUT included, is UNKNOWN_VALUE.
+        yield return Row("FlexAboveCapAction FORFEIT", "FlexAboveCapAction=FORFEIT", "");
+        yield return Row("FlexAboveCapAction PAY_1_1", "FlexAboveCapAction=PAY_1_1", "");
+        yield return Row("FlexAboveCapAction PAYOUT", "FlexAboveCapAction=PAYOUT", "FlexAboveCapAction:UNKNOWN_VALUE");
+        yield return Row("FlexAboveCapAction pay_1_1 (case differs)", "FlexAboveCapAction=pay_1_1", "FlexAboveCapAction:UNKNOWN_VALUE");
 
         // The five vocabulary members.
         foreach (var m in new[] { "FlexSettlementPeriod", "FlexCapTestPeriod", "FlexAboveCapAction", "FlexLeavingAction", "PaidAbsenceCreditBasis" })
@@ -243,7 +259,10 @@ public sealed class LocalProfileValidationTests
     /// <para><b>Red conditions (F).</b> Mutations that turn it red: <c>FlexDailyCreditCapHours</c> checked against
     /// the 6,2 limit (its over-limit row is accepted); the vocabulary check using <c>string.IsNullOrEmpty</c> (the
     /// empty rows are accepted); Tuesday's window reading Monday's end (the Tuesday lone-start row is accepted);
-    /// a first-failure rule that stops stopping (the overlap rows list a second error).</para>
+    /// a first-failure rule that stops stopping (the overlap rows list a second error).
+    /// S150 TASK-15041-T (<b>L-1 to L-4</b>, by Block A's method): the floor check removed (the 7.39 and 0 rows are accepted);
+    /// <c>PAY_1_1</c> left out of the vocabulary (its row reads <c>UNKNOWN_VALUE</c>); the floor test <c>&lt;</c> made <c>&lt;=</c>
+    /// (the 7.40 row is refused); the floor ignoring whether the number passed its own checks (the 7.399 and -7.39 rows list a second error).</para>
     /// </summary>
     [Theory]
     [MemberData(nameof(ValueRuleRows))]

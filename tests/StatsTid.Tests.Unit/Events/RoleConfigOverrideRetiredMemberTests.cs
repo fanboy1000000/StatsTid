@@ -4,16 +4,28 @@ using StatsTid.SharedKernel.Events;
 namespace StatsTid.Tests.Unit.Events;
 
 /// <summary>
-/// S148 / TASK-14816-T — DEP-003 and ADR-017 D7: an event stored before a member was removed must still read.
-/// The flex carryover maximum was retired from the three role-override events (ADR-043 D6). Each JSON below is a
-/// payload as the serializer wrote it before the retirement (camelCase, every required member present, the retired
-/// member among them, hard-coded). It goes through the real <see cref="EventSerializer.Deserialize"/>.
+/// DEP-003 and ADR-017 D7: an event stored before a member was removed must still read. Three members are retired
+/// from the three role-override events (<c>RoleConfigOverrideCreated</c>, <c>-Updated</c>, <c>-Superseded</c>):
+/// <list type="bullet">
+/// <item><c>flexCarryoverMax</c>, since S148 TASK-14816 (ADR-043 D6);</item>
+/// <item><c>maxFlexBalance</c> and <c>normPeriodWeeks</c>, since S150 TASK-15041 (r3.1 S1-7, RQ-j: no central or
+/// role-override flex cap is read, and the week-based norm period goes with it).</item>
+/// </list>
+/// Each JSON below is a payload as the serializer wrote it before the retirement (camelCase, every required member
+/// present, the three retired members among them, hard-coded). It goes through the real
+/// <see cref="EventSerializer.Deserialize"/>. The event types and their registrations stay.
+///
+/// <para>S150 TASK-15041 deleted the six assertions that read <c>MaxFlexBalance</c> and <c>NormPeriodWeeks</c> from the
+/// deserialised events (two per event type); the members no longer exist, so they cannot be asserted. S150
+/// TASK-15041-T adds the converse pin: an event read from a stored payload is not written back with any retired
+/// member.</para>
 ///
 /// <para><b>Kind R</b> (a regression pin: the assertions hold before the retirement, because the member then maps,
-/// and after it, because the member is skipped). Discriminating assertion: every remaining member equals the JSON's
-/// value. Red conditions: the fact fails if a later change makes an unknown member an error (for example
-/// <c>UnmappedMemberHandling.Disallow</c> in <c>EventSerializer</c>'s options) or marks a member <c>required</c> that
-/// old payloads lack.</para>
+/// and after it, because the member is skipped). Discriminating assertions: every remaining member equals the JSON's
+/// value, and the re-serialised event names none of the three retired members. Red conditions: the fact fails if a
+/// later change makes an unknown member an error (for example <c>UnmappedMemberHandling.Disallow</c> in
+/// <c>EventSerializer</c>'s options), marks a member <c>required</c> that old payloads lack, or brings a retired
+/// member back onto an event (15041-T/L-5).</para>
 /// </summary>
 public class RoleConfigOverrideRetiredMemberTests
 {
@@ -119,6 +131,15 @@ public class RoleConfigOverrideRetiredMemberTests
         Assert.Equal(1, evt.Version);
         Assert.Equal("ADM001", evt.ActorId);
         Assert.Equal("GlobalAdmin", evt.ActorRole);
+
+        // S150 TASK-15041-T: the converse pin. The event read from a stored payload is written back without
+        // any retired member (compared ignoring case); weeklyNormHours is the control that proves the writer
+        // does write members, so a naming difference cannot make this vacuous.
+        using var written = System.Text.Json.JsonDocument.Parse(EventSerializer.Serialize(evt));
+        var writtenNames = written.RootElement.EnumerateObject().Select(p => p.Name).ToList();
+        Assert.Contains(writtenNames, n => string.Equals(n, "weeklyNormHours", StringComparison.OrdinalIgnoreCase));
+        foreach (var retired in new[] { "maxFlexBalance", "flexCarryoverMax", "normPeriodWeeks" })
+            Assert.DoesNotContain(writtenNames, n => string.Equals(n, retired, StringComparison.OrdinalIgnoreCase));
 
         switch (evt)
         {
