@@ -5576,3 +5576,20 @@ The cap's assertions were deleted and nothing replaced them. A retroactive recal
 **At the merge:** the docs, `FlexBalanceRule`'s remark, the PreWaveOne allow-list, a provisional-item line, and the customs-card window recorded beside R-D53's.
 
 **Cycle 2, step 1 dispatched:** TASK-15041 resumed.
+
+**TASK-15041 (5a c2, step 1) returned:** `d57338fd` on top of `57cb75d2`, with no test or frontend file. The report is saved as `.claude/plans/s150/reports/TASK-15041-c2-report.md`.
+- **The migrator's assertion 4:**
+  - **The fix:** it now counts only all-NULL profile rows that carry a `MIGRATED_FROM_LEGACY` audit row by the system actor, the footprint assertion 1 uses.
+  - **Proven on a throwaway PostgreSQL 16 loaded with `init.sql` and the demo seed:** before the fix, `RebuildAsync` threw "All-NULL profile rows detected: 36". After it, the run completes with 2 informational rows dropped (the two kept legacy rows) and nothing else.
+  - **A second run** that migrates a weekly-norm row also passes. It audits the cap row `DROPPED_INFORMATIONAL` with its value.
+- **Two remarks made true:** `AgreementConfigEndpoints.cs:826` (47-member) and `StructuralModels.cs:113-115` (three legacy columns).
+- **The gate:**
+  - build: 0 / 145;
+  - Unit 2226, DemoSeed 203, Regression 219;
+  - lock census: 21 / 3.
+- **Found, not fixed (Low):** the migrator can run only once. Its assertions 1 and 2 count every system audit row ever written, so a second run aborts on a count mismatch. This predates the stack and fits its own remark, "production runs once". The migrator has no production caller, and assertion 4 now shares that scope. **To be registered at the merge.**
+
+**Cycle 2, step 2 dispatched:** TASK-15041-T resumed for:
+- the red-first migrator fact;
+- the hollow position-override facts on `WeeklyNormHours`, each proven red on the local cluster;
+- the test comments.
