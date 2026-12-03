@@ -5,8 +5,8 @@ namespace StatsTid.Tests.Unit.Validation;
 /// <summary>
 /// SEC-033 — per-field range validation for the position-override write surfaces. Every field is
 /// NULLABLE; null means "don't override" and is skipped, never rejected. Bounds are non-negativity
-/// + the shared valid norm-period set ONLY — deliberately NO upper ceiling (200h is a real seeded
-/// flex value). The endpoint 400 wiring is proven by the Docker-backed
+/// + the shared valid norm-period set ONLY — deliberately NO upper ceiling on the weekly norm (the
+/// only other range-checked member since the flex cap was retired). The endpoint 400 wiring is proven by the Docker-backed
 /// <c>SEC033AdminConfigValidationTests</c>.
 /// </summary>
 public class PositionOverrideValidatorTests

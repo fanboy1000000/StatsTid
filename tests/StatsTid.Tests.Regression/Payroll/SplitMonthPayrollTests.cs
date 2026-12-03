@@ -283,7 +283,7 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     /// after week 1 (Monday 7 September) makes the split. Week 1 (1-4 Sep in the period) is worked at 9.90 h,
     /// +10.00 over the norm (4 x 2.50); week 14-18 Sep is worked at 5.80 h (-8.00 under the norm); every
     /// other weekday is at the norm 7.40 (31 August too). Flex is settled ONCE for the month: 95 + 10.00 -
-    /// 8.00 = <b>97.00</b>, below the HK cap 100, so there is NO FLEX_PAYOUT. (The retired per-segment carry
+    /// 8.00 = <b>97.00</b>, with no cap configured, so there is NO FLEX_PAYOUT. (The retired per-segment carry
     /// closed segment 1 at 95 + 10 = 105, capped it at 100 and PAID 5 out, then carried 100 into the second
     /// part); the new design pays nothing.)
     ///
@@ -320,15 +320,15 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// FX2 (refinement :708). AC, the position becomes DEPARTMENT_HEAD on Monday 14 September 2026 (AC cap 150;
-    /// DEPARTMENT_HEAD cap 200).
+    /// FX2 (refinement :708). AC, the position becomes DEPARTMENT_HEAD on Monday 14 September 2026 (no cap;
+    /// no cap is read).
     /// S150 TASK-15031-T: re-pinned (r3.1 S1-7, ADR-043 D6, RQ-j: neither cap is read; renamed from
     /// Flex_AcToDepartmentHeadMidMonth_Cap200Applies). Kind R for the value, Docker, CI-pending: 170 + 20 - 0 - 0 + 0 =
-    /// <b>190.00</b> and no <c>FLEX_PAYOUT</c> line, now because no cap exists, not because 200 applied. The cap sentences
-    /// in this paragraph describe the retired mechanism. Opening balance 170; 21-25 Sep worked 11.40 h (+4.00 a day = +20.00), every
-    /// other weekday at the norm. The month's flex 170 + 20 = 190 is settled on the LAST day at the cap in
-    /// force that day, 200 [retired by S150 TASK-15031-T: no cap is read]: NewBalance <b>190.00</b>, no FLEX_PAYOUT. (A cap taken from the first part, AC's
-    /// 150, would close at 150 and pay 40.) <b>C-B5: flex figures only, never a wage type.</b>
+    /// <b>190.00</b> and no <c>FLEX_PAYOUT</c> line, because no cap exists.
+    /// Opening balance 170; 21-25 Sep worked 11.40 h (+4.00 a day = +20.00), every
+    /// other weekday at the norm. The month's flex 170 + 20 = 190 is settled on the LAST day, with no cap in
+    /// force: NewBalance <b>190.00</b>, no FLEX_PAYOUT. (A cap taken from the first part would
+    /// have closed at 150 and paid 40; none exists.) <b>C-B5: flex figures only, never a wage type.</b>
     ///
     /// Red conditions (Docker-gated, CI-verified): MB-7 (the filter disabled) makes the shim throw. MB-3 (Unit;
     /// the timeline covers only the first part) leaves the DEPARTMENT_HEAD days out of the timeline: the

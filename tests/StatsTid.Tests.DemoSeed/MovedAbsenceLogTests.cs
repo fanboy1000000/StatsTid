@@ -38,7 +38,7 @@ public sealed class MovedAbsenceLogTests
         new("demo_styx1_0023", "VACATION", "2026-06-05", "2026-06-08"),
     };
 
-    /// <summary>The generator formats dates with the current culture; run under the invariant one (as
+    /// <summary>The generator formats its dates in the invariant culture (S150 TASK-15045); run under the invariant one anyway (as
     /// <c>DrawFingerprintTests</c> does) so the machine's culture cannot matter.</summary>
     private static (DemoDataset Dataset, IReadOnlyList<Move> Log) Run(int seed, DateOnly reference)
     {

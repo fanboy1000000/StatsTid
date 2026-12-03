@@ -314,6 +314,59 @@ public sealed class ProfileMigrationTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// S150 TASK-15041-T (5a c2, R-5a-135 item 1; ADR-043 D6) - <b>a profile that sets only the plus cap is
+    /// legitimate, and the migrator must not abort on it.</b>
+    ///
+    /// <para><b>In plain words.</b> Since S148 an institution can save a profile that sets only the new flex
+    /// settings and leaves the three old columns empty (the 36 demo profiles are exactly that). The migrator's
+    /// last safety check once refused any profile with no old value, so on such a database it threw "All-NULL
+    /// profile rows detected" even with nothing to migrate. It now checks only the rows its own run created.</para>
+    ///
+    /// <para><b>Spec values.</b> One profile row (<c>flex_plus_cap_hours</c> 37, the three legacy columns NULL),
+    /// no legacy rows at all: <c>RebuildAsync</c> completes, every counter is 0, and the profile row is still
+    /// there untouched.</para>
+    ///
+    /// <para><b>Kind F (CI, Docker; also run on a local PostgreSQL 16 cluster).</b> Red conditions: on
+    /// <c>049f7a9e</c> (assertion 4 counting every profile row) <c>RebuildAsync</c> throws
+    /// <c>MigrationValidationException</c> "All-NULL profile rows detected: 1".</para>
+    ///
+    /// <para><b>The second fact R-5a-135 asks for, that the assertion still fires on an all-NULL row the run
+    /// itself created, is not written:</b> the migrator inserts a profile row only when a value parsed, and every
+    /// buffered value fills one of the three checked columns, so no input can make the run create an all-NULL row.
+    /// A fact would need a production seam that does not exist.</para>
+    /// </summary>
+    [Fact]
+    public async Task ProfileSettingOnlyThePlusCap_NoLegacyRows_MigratorCompletesWithNothingToDo()
+    {
+        await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                """
+                INSERT INTO local_agreement_profiles
+                    (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to,
+                     flex_plus_cap_hours, created_by, version)
+                VALUES (gen_random_uuid(), 'STY02', 'HK', 'OK24', DATE '2026-03-02', NULL, 37, 'seed', 1)
+                """, conn);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        var result = await NewMigrator().RebuildAsync();
+
+        Assert.Equal(0, result.ProfilesCreated);
+        Assert.Equal(0, result.RowsMigrated);
+        Assert.Equal(0, result.RowsDroppedDuplicates);
+        Assert.Equal(0, result.RowsDroppedInformational);
+        Assert.Equal(0, result.RowsDroppedUnknown);
+
+        await using var check = new NpgsqlConnection(_harness.ConnectionString);
+        await check.OpenAsync();
+        await using var count = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM local_agreement_profiles WHERE org_id = 'STY02' AND flex_plus_cap_hours = 37 AND effective_to IS NULL", check);
+        Assert.Equal(1L, Convert.ToInt64(await count.ExecuteScalarAsync()));
+    }
+
+    /// <summary>
     /// S142 / TASK-14208 (owner ruling OQ-7) — <b>fixture #6: "currently effective" is the DANISH
     /// calendar day.</b>
     ///

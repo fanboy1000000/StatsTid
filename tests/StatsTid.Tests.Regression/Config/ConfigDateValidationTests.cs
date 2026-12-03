@@ -445,10 +445,10 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
         using (var refusedOff = await TransitionOverrideAsync(admin, overrideId, v1, "deactivate", "2026-11-11"))
             await AssertRefusalAsync(refusedOff, "WeeklyNormHours", "NOT_MONDAY_ALIGNED", nearestMondays);
 
-        using var flexOnly = await EditOverrideAsync( // S150 TASK-15041 (RQ-j): the non-Monday edit is the norm period, was the retired flex cap
+        using var normPeriodOnly = await EditOverrideAsync( // S150 TASK-15041 (RQ-j): the non-Monday edit is the norm period
             admin, overrideId, v1, OverrideBody(code, Ok26, position, 37m, "2026-11-11", normPeriodWeeks: 8));
-        Assert.True(flexOnly.StatusCode == HttpStatusCode.OK,
-            $"a NormPeriodWeeks-only edit mid-week must be accepted, got {(int)flexOnly.StatusCode}: {await flexOnly.Content.ReadAsStringAsync()}");
+        Assert.True(normPeriodOnly.StatusCode == HttpStatusCode.OK,
+            $"a NormPeriodWeeks-only edit mid-week must be accepted, got {(int)normPeriodOnly.StatusCode}: {await normPeriodOnly.Content.ReadAsStringAsync()}");
 
         // S148 5a c1 ruling 1.4 (Fable W1), arm 5: a CREATE that sets a weekly norm, dated mid-week, is refused
         // (a create changes the in-force norm: no value, then 37). Nothing is created.
@@ -578,7 +578,7 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
     /// pinned at Sunday 11 January 2026 23:30 UTC, which is Monday 12 January 2026, 00:30 in Copenhagen: the UTC
     /// day and the Copenhagen day disagree, and the literal expected date is <c>2026-01-12</c> (a Monday, so
     /// admissible whatever the Monday list holds). K / OK24: v1 published dated Monday 5 January 2026; v2 (the
-    /// same weekly norm, another flex cap) published with no body: its date is 2026-01-12 and its PUBLISHED
+    /// same weekly norm, another overtime threshold) published with no body: its date is 2026-01-12 and its PUBLISHED
     /// audit row's <c>new_data</c> holds it. An override with no weekly norm created with no date: head and
     /// version row dated 2026-01-12, and the CREATED audit row holds it.
     ///

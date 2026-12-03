@@ -134,7 +134,7 @@ public sealed class AuditVersionTransitionTests : IAsyncLifetime
             await conn.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             var saveResult = await PositionOverrideTestWriter.UpdateAsync(_positionOverrideRepo, 
-                conn, tx, overrideId, expectedVersion: 1, NewPositionOverride(maxFlex: 250m));
+                conn, tx, overrideId, expectedVersion: 1, NewPositionOverride(weeklyNorm: 36m));
             await _positionOverrideRepo.AppendAuditAsync(
                 conn, tx, overrideId, "UPDATED", "{}", "{}", "tester", "GLOBAL_ADMIN",
                 versionBefore: 1, versionAfter: saveResult.Version);
@@ -366,7 +366,7 @@ public sealed class AuditVersionTransitionTests : IAsyncLifetime
         Description = "audit-version-transition-test",
     };
 
-    private static PositionOverrideConfigEntity NewPositionOverride(decimal? maxFlex = 200m) => new()
+    private static PositionOverrideConfigEntity NewPositionOverride(decimal? weeklyNorm = 35m) => new()
     {
         OverrideId = Guid.Empty,
         AgreementCode = "AC",
@@ -374,7 +374,7 @@ public sealed class AuditVersionTransitionTests : IAsyncLifetime
         PositionCode = "DEPARTMENT_HEAD",
         Status = "ACTIVE",
         NormPeriodWeeks = 4,
-        WeeklyNormHours = null,
+        WeeklyNormHours = weeklyNorm,
         CreatedBy = "tester",
         CreatedAt = DateTime.UtcNow,
         UpdatedAt = DateTime.UtcNow,
