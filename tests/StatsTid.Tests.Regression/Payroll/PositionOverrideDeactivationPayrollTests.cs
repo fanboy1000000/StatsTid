@@ -37,11 +37,11 @@ public sealed class PositionOverrideDeactivationPayrollTests : DatedPayrollFixtu
     /// <summary>
     /// <b>Kind F (CI; Docker, CI-pending).</b> AC-C1k. Two AC employees hold <c>SPECIALIST</c>; each has a recorded May closing
     /// of 160.00 and works 7.40 h on every June weekday (22 weekdays, 162.80 h worked). The fact creates an AC / OK26
-    /// <c>SPECIALIST</c> override with <c>weeklyNormHours</c> 35.0, effective 1 May 2026, through the admin route.
+    /// <c>SPECIALIST</c> override with <c>weeklyNormHours</c> 35.0, effective Monday 4 May 2026 (a weekly-norm change must start on a Monday, AppliesFromRules.RequireMondayForChangedFields), through the admin route.
     /// <list type="bullet">
     /// <item>Employee A, override in force: the day norm is 35.0 / 5 = 7.00, the norm 22 x 7.00 = 154.00, delta 162.80 -
     /// 154.00 = +8.80, closing 160.00 + 8.80 - 0 - 0 + 0 = <b>168.80</b> (the control: the override really applied).</item>
-    /// <item>The override is then deactivated from Monday 4 May 2026 through the route. Employee B: the agreement's 37.0 h
+    /// <item>The override is then deactivated from Monday 11 May 2026 through the route (a Monday too: the in-force weekly norm changes back, and the date is not before the create's). Employee B: the agreement's 37.0 h
     /// applies, the day norm is 7.40, the norm 162.80, delta 0, closing 160.00 + 0 = <b>160.00</b>.</item>
     /// </list>
     ///
@@ -67,15 +67,15 @@ public sealed class PositionOverrideDeactivationPayrollTests : DatedPayrollFixtu
         }
 
         var (overrideId, version) = await CreateOverrideAsync(
-            admin, OverrideBody("AC", Ok26, Position, maxFlexBalance: null, weeklyNormHours: 35.0m, appliesFrom: "2026-05-01"));
+            admin, OverrideBody("AC", Ok26, Position, maxFlexBalance: null, weeklyNormHours: 35.0m, appliesFrom: "2026-05-04"));
 
         // Control: the override applies (day norm 7.00), so June closes 160 + 8.80.
         var before = await CalculateAndExportAsync(inForce, "AC", Ok26, OrgId, Jun01, Jun30, Position);
         AssertOk(before);
         Assert.Equal((decimal?)168.80m, ReadResult(before.Json).ClosingFlexBalance);
 
-        // The deactivation, dated Monday 4 May 2026, through the real route.
-        using (var deactivate = await TransitionOverrideAsync(admin, overrideId, version, "deactivate", "2026-05-04"))
+        // The deactivation, dated Monday 11 May 2026, through the real route.
+        using (var deactivate = await TransitionOverrideAsync(admin, overrideId, version, "deactivate", "2026-05-11"))
             Assert.True(deactivate.StatusCode == HttpStatusCode.OK, $"deactivate expected 200, got {(int)deactivate.StatusCode}: {await deactivate.Content.ReadAsStringAsync()}");
 
         var after = await CalculateAndExportAsync(deactivated, "AC", Ok26, OrgId, Jun01, Jun30, Position);
