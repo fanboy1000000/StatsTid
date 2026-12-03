@@ -5064,3 +5064,18 @@ Each is re-pinned with its premise made explicit. The leaver fact now also asser
 - name the vanished warning by diffing the two builds' warning lists.
 
 **Cycle 3 dispatched:** TASK-15031-T resumed.
+
+**TASK-15031-T (5a c3) returned:** `20753f07`, one test file. The report is saved as `.claude/plans/s150/reports/TASK-15031-T-c3-report.md`. The harness refused the agent's own report file; the report is its final message.
+- **AC-C1k's override** is created on Monday 4 May and deactivated on Monday 11 May. The hand values are unchanged: A 168.80, B 160.00.
+- **Every other create** in the stack's Docker facts was re-read for the date rules; none is at risk.
+- **The vanished warning** is xUnit2029 at the old `PositionOverrideDeactivationPayrollTests.cs:82`, found by diffing the two builds' warning lists. **The build baseline is now 145.**
+- **The gate:** green and unchanged (Unit 2223, DemoSeed 202, Regression 213, lock census 21 / 3).
+
+**Step 5a cycle 3** (`20753f07`): **Codex APPROVED, Fable APPROVED** (`.claude/reviews/S150-TASK-15031-5a-{codex-c3.raw,reviewer-c3}.md`).
+- Both lenses read the create and deactivate routes end to end and found every rule met: the Monday rule (only `WeeklyNormHours` triggers it), not-before-predecessor, the single-ACTIVE index, backdating, scope, and If-Match.
+- **Fable NOTE (unproven):** the create re-derives quota use and writes worklist rows for the two seeded holders' May. This is trusted by precedent from the fact's earlier, deactivation-only version; CI-W2 settles it.
+- **Small report corrections:**
+  - the warning sat on the control's filtered `Assert.Empty` (Fable);
+  - `FlexCapCrossingTests` removes the approval itself, before the save (Codex).
+
+**The stack's Step 5a is closed after three cycles,** both lenses APPROVED.
