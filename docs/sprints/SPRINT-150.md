@@ -5264,3 +5264,33 @@ All are refused by the CHECK until TASK-15043 merges. None is re-pinned.
   - **R-D57**, to TASK-15043, -T and TASK-15044: the admin-only audience of `PeriodCalculationResult`, the exact stretches format, both hours written, a builder-equals-seed assertion, and `FlexLedgerOpening.cs:24`.
 
 **Cycle 2 dispatched:** TASK-15040 resumed for the schema half.
+
+**TASK-15040 (5a c2) returned:** `71aa7244` on top of `9a01175e`; `init.sql`, `PeriodCalculationResult.cs` and `RetroactiveCorrectionRequested.cs`, no test file. The report is saved as `.claude/plans/s150/reports/TASK-15040-c2-report.md`.
+
+**In plain words:** the database now refuses more records that no valid engine run can produce.
+
+**All four R-5a-132 items are done, and no clause had to be left out:** each was checked against TASK-15031's outcomes.
+- **Removed hours and daily excess** are required on a ledger record.
+- **The exit date** lies in the record's month.
+- **`OFF_SCHEME`** has no exit and zero hours.
+- **No breach** when the month ends in a `LEAVER` or a last-day exit.
+- **The stretches text** matches an anchored format regex, which also replaces the old empty-text test.
+- **The format** is specified in both remarks: maximal runs, `d..d`, invariant dates, one space, `"; "` joins.
+- **Ruling 2's phrase** is in the five correction-event summaries.
+
+**A second NULL hazard was found by the probe and closed.** `NULL ~ pattern` is NULL, and a NULL branch passes a CHECK, so the regex needs the `IS NOT NULL` guard in front of it.
+
+**Proven on a throwaway PostgreSQL 16:**
+- `init.sql` applied, re-applied, then the demo seed, each exit 0;
+- 53 probe cases, every one as expected: the earlier 23 restated, plus each new clause both ways.
+
+**The gate:**
+- build: 0 / 145;
+- Unit 2225, DemoSeed 202, Regression 219.
+
+**Left for TASK-15040-T,** named:
+- the seeds' two hour columns;
+- the harness copy;
+- the `FORFEITED`-with-null-removed rows.
+
+**TASK-15040-T resumed** for the test half (R-5a-132 item 5).
