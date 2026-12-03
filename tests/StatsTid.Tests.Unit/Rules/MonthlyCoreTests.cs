@@ -265,14 +265,15 @@ public sealed partial class MonthlyCoreTests
 
         var core = new RuleRegistry().EvaluateTimeline(request).Core;
 
-        var clipped = Assert.Single(core.ClippedAbsences);
         Assert.Multiple(
             () => Assert.Equal(158.00m, core.Flex.NormHours),
             () => Assert.Equal(7.40m, core.FlexDays.Single(d => d.Day == jun10).Credits),
             () => Assert.Equal(7.00m, core.FlexDays.Single(d => d.Day == jun17).Credits),
             () => Assert.Equal(14.40m, core.Flex.AbsenceNormCredits),
             () => Assert.Equal(-143.60m, core.Flex.Delta),
-            () => Assert.Equal((jun17, "SICK_DAY", 7.4m, 7.00m), (clipped.Date, clipped.AbsenceType, clipped.Stored, clipped.Credited)));
+            () => Assert.Equal(
+                [(jun17, "SICK_DAY", 7.4m, 7.00m)],
+                core.ClippedAbsences.Select(c => (c.Date, c.AbsenceType, c.Stored, c.Credited)).ToList()));
     }
 
     // ===========================================================================================
