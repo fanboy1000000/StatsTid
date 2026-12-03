@@ -144,9 +144,10 @@ public sealed class RetroactiveCorrectionService
     /// Block C), before the record's <c>FOR UPDATE</c>, then re-runs the derivation on in-transaction reads and requires
     /// the (opening, provenance) its OWN calculation used (<c>payroll-ledger-changed</c> otherwise), and then rechecks its
     /// pay inputs (<see cref="PeriodCalculationService.RecheckPayInputsUnderLockAsync"/>; <c>payroll-inputs-changed</c>
-    /// otherwise). It records the month's corrected balances beside
-    /// <c>current_effective_lines</c>; the event and the result carry the opening used and the closing before and
-    /// after; and the next month is named when the closing changed (C4), Sunday or not. Under <c>UNTRACKED</c> (a month
+    /// otherwise). It records the month's corrected balances and flex outcome (the <c>flex_*</c> columns, ADR-043 D6)
+    /// beside <c>current_effective_lines</c>; the event and the result carry the opening used and the closing before and
+    /// after, and the event the flex outcome after (R-D53 ruling 2); and the next month is named when the closing
+    /// changed (C4), Sunday or not. Under <c>UNTRACKED</c> (a month
     /// before the ledger start, whose record holds no balance: a case-3a calculating export since S147 TASK-14715, or
     /// a month the raw export routes recorded before S147 TASK-14716 retired them) <c>FLEX_PAYOUT</c> is excluded from
     /// both sides of the diff and the flex delta is
@@ -317,6 +318,18 @@ public sealed class RetroactiveCorrectionService
         // function's precondition, reviewer c3 N7): no flex is settled and the record's balances stay unchanged.
         var flexOpening = outcome.FlexOpening;
         var untracked = flexOpening?.IsUntracked == true;
+
+        // ADR-043 D6 (R-D53 ruling 2): the month's flex outcome, from the recalculation this correction writes to the
+        // record, for both the corrected record's flex_* columns and the event's ten members. Only a tracked month
+        // settles flex: null with no opening (no EMPLOYED day) or under UNTRACKED, exactly where OpeningFlexBalanceUsed
+        // is null. Built here, before the transaction opens, so a recalculation that settled flex without its outcome
+        // is refused with nothing written.
+        var recordedOutcome = flexOpening is null || untracked
+            ? null
+            : RecordedFlexOutcome.From(newResult) ?? throw new InvalidOperationException(
+                $"RetroactiveCorrectionService invariant violated: the recalculation for employee " +
+                $"{profile.EmployeeId} derived a {flexOpening.Provenance} opening but settled no flex outcome. " +
+                $"ManifestId={outcome.ManifestId}.");
 
         // Flex delta is extracted from the merged rule results. Flex is evaluated once
         // across the whole plan (S145 B1: TimelineAware → SinglePlanEvaluation), so
@@ -506,6 +519,19 @@ public sealed class RetroactiveCorrectionService
                 // QUAL-284 (NR-1): the absence rows the recalculation counted below their stored hours; null when none
                 // was clipped, and then absent from the event.
                 ClippedAbsences = newResult.ClippedAbsences,
+                // DV-3, NR-1 (R-D53 ruling 2): the month's flex outcome after this correction, exactly as the update
+                // below writes it to the record, plus the dated exit list; all ten null when this correction settles no
+                // flex (no EMPLOYED day, or UNTRACKED). The values before are on the previous event for the month.
+                CapState = recordedOutcome?.CapState,
+                CapRemovedHours = recordedOutcome?.CapRemovedHours,
+                Exits = recordedOutcome?.Exits,
+                LastExitKind = recordedOutcome?.LastExitKind,
+                LastExitDate = recordedOutcome?.LastExitDate,
+                ExitForfeitedHours = recordedOutcome?.ExitForfeitedHours,
+                ExitDeficitHours = recordedOutcome?.ExitDeficitHours,
+                MinusCapBreachHours = recordedOutcome?.MinusCapBreachHours,
+                DailyCapExcessHours = recordedOutcome?.DailyCapExcessHours,
+                FlexMembershipStretches = recordedOutcome?.FlexMembershipStretches,
             };
 
             var streamId = $"retro-correction-{profile.EmployeeId}-{periodStart:yyyy-MM-dd}";
@@ -524,9 +550,10 @@ public sealed class RetroactiveCorrectionService
             // correction's result (no double-count). original_lines is left immutable. The corrected
             // lines are newResult.ExportLines (what a future correction must diff against). A 0-row
             // update means the record vanished mid-tx — fail loud rather than silently desync.
-            // S146 TASK-14605 (C1): a tracked month's balances are written in the same statement (a raw month after
-            // the ledger start fills its nulls here, R-14 4a); under UNTRACKED and for a month with no EMPLOYED day
-            // the balances are left as they are (null, resp. unchanged) and only the lines move.
+            // S146 TASK-14605 (C1): a tracked month's balances are written in the same statement, and with them its flex
+            // outcome (the nine flex_* columns, so the CHECK judges the whole corrected row; a raw month after the
+            // ledger start fills its nulls here, R-14 4a); under UNTRACKED and for a month with no EMPLOYED day the
+            // balances and the outcome are left as they are (null, resp. unchanged) and only the lines move.
             var rowsUpdated = flexOpening is not null && !untracked
                 ? await PayrollExportRecordRepository.UpdateCorrectedRecordAsync(
                     conn, tx, profile.EmployeeId, corrYear, corrMonth, newEffectiveLines,
@@ -535,7 +562,7 @@ public sealed class RetroactiveCorrectionService
                         $"RetroactiveCorrectionService invariant violated: the recalculation for employee " +
                         $"{profile.EmployeeId} derived a {flexOpening.Provenance} opening but carries no closing " +
                         $"balance. ManifestId={outcome.ManifestId}."),
-                    flexOpening.Provenance, ct)
+                    flexOpening.Provenance, recordedOutcome!, ct)
                 : await PayrollExportRecordRepository.UpdateCurrentEffectiveLinesAsync(
                     conn, tx, profile.EmployeeId, corrYear, corrMonth, newEffectiveLines, ct);
             if (rowsUpdated == 0)
@@ -829,7 +856,8 @@ public sealed class RetroactiveCorrectionResult
     public decimal? ClosingFlexBalanceBefore { get; init; }
 
     /// <summary>
-    /// S146 / TASK-14605 — the month's closing balance after this correction (the engine's clamped closing);
+    /// S146 / TASK-14605 — the month's closing balance after this correction (the engine's closing, the month settled
+    /// stretch by stretch, never cut down to a cap; ADR-043 D6);
     /// <c>null</c> under <c>UNTRACKED</c>; equal to <see cref="ClosingFlexBalanceBefore"/> for a month with no
     /// EMPLOYED day (left unchanged).
     /// </summary>
