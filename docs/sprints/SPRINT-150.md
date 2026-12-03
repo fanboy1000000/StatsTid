@@ -4964,3 +4964,50 @@ The contradictions are accepted as drafted, and TASK-15031's carries are made bi
 **Also for the Orchestrator:**
 - `CustomaryDayHours.cs:31-41` says the month is "refused by name". That is true at the engine, but payroll answers with its fixed 422. A comment-only fix at TASK-15043's merge.
 - **Unproven, for TASK-15043-T to report:** whether the HR-facts writer accepts a fact dated after the employment end.
+
+**TASK-15031-T returned:** `e3af85f7` and the tip `2ae38201` on `s150-15031`, tests only. The trailer is Sonnet 5.5. The report is saved verbatim as `.claude/plans/s150/reports/TASK-15031-T-report.md`.
+
+**In plain words:** every new flex rule is pinned by a test whose expected value was worked out by hand. One check runs the identity (closing = opening + delta − removed − forfeited + deficit) over 24 hand-worked fixtures. The checks include:
+- the off-on-off month closing at +5;
+- two exits;
+- a negative exit becoming a deficit, never a breach;
+- the leaver at the cutoff;
+- the cap reading its own day's configuration;
+- `PAY_1_1`'s lines;
+- the breach's null-versus-0 rule;
+- the daily cap;
+- the four refusals answering 400 on every route.
+
+**Its gate** at `2ae38201`:
+- **build:** 0 errors, 146 warnings, with every test project compiling again;
+- **Unit:** 2221/2221, which is 2163 − 4 retired + 62 added;
+- **DemoSeed:** 202/202;
+- **Regression `Category!=Docker`:** 213/213, which is 205 + 8;
+- **lock census:** 21 / 3;
+- **GOLDEN-CHECK and the `src` diff** print nothing.
+
+**The F fact** (the central `MaxFlexBalance` is not read) was run on the base, where it failed: 100.00 clamped and 5.00 paid out.
+
+**The mutations:** M-23, M-24 and task-local L-1 … L-14 each turn red the facts they target, each failure quoted.
+
+**The cutoff-helper audit.** Nine files and 11 helper sites sent the period end as the cutoff. Facts whose figure moved with the helper:
+- three in `FlexBalanceRuleTests`, which had closed at 0 under an unintended `LEAVER` exit;
+- one sick-day fact;
+- `RegressionTests` 10 and 14.
+
+Each is re-pinned with its premise made explicit. The leaver fact now also asserts its `LEAVER` exit.
+
+**Seven Docker facts are re-pinned,** CI-pending, by their new names for CI-W2:
+- **WP4,** the leaver: closes at 0, 4.80 forfeited, one `LEAVER` exit on 30 September;
+- **WP11:** closes 105, no payout;
+- the two **`FlexCapCrossingTests`** facts: 103.00, no payout line;
+- **`PositionOverrideDeactivationPayrollTests`:** 160.00 each;
+- **FX1** (97.00) and **FX2** (190.00).
+
+**Found:**
+- **AC-C1k's position-override deactivation fact no longer discriminates.** The retired flex cap was the seeded override's only pay-relevant member. A new discriminating member is needed; the Orchestrator routes it after Step 5a.
+- Stale cap remarks in two stub-engine Docker facts.
+
+**Step 5a cycle 1 dispatched** on `2ae38201`:
+- **Codex:** `.claude/reviews/S150-TASK-15031-5a-codex-c1.raw.md`;
+- **Fable:** the `reviewer`.
