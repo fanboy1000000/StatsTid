@@ -4327,3 +4327,35 @@ No `ci/*` branch remains, locally or on the remote.
 > An institution can now choose 'pay 1:1' for flex above its cap in the profile editor. The plan had built the calculation but no way to switch it on; two existing W2c tasks gain the missing pieces. The alternative was to drop the option for now (cut 2).
 
 **TASK-15030 dispatched** (`rule-engine`, worktree) from master `d4f4a50b`, under R-D43, R-D44 and R-D46. The brief is `dispatch/TASK-15030.md` (84 KB). Its merge waits for CI-W2a green.
+
+### TASK-15080 — the independent oracle's figures (P-4, O-13)
+
+**TASK-15080 returned** (`test-qa`; it commits nothing). The report is saved as `.claude/plans/s150/reports/TASK-15080-report.md`; its inputs and scripts are in this session's scratchpad, `oracle15080/`.
+- **Independence:** it states, item by item, that it read no sprint log, CI output, review, PIN-1 golden, plan or census A, and ran no test or service.
+- **Inputs:** two runs of the generator (seeds 47 and 45 at PIN-1's reference dates), written outside the repo. `git status` stayed clean.
+- **The six APPROVED months** are exactly `0001`, `0003` and `0016` (December 2025) and `0018`, `0023` and `0028` (June 2026). Each person has one activity month, so the opening is `LEDGER_START` with 0.
+- **The fraction is 1.000** (the profile edits are stamped after the months), with 37 h a week. Everyone is on the scheme throughout, with no exits.
+
+**The figures (O-13), copied here before CI-W2 is pushed:**
+
+| Person | Month, agreement / OK | Norm | Worked (entries) | Credited absence | Custom | Delta = closing | Cap |
+|---|---|---|---|---|---|---|---|
+| `0001` | Dec 2025, HK / OK24 | 155.40 | 140.00 (25) | CARE_DAY 29 Dec, 7.40 | 7.40 (24 Dec) | **−0.60** | `WITHIN_CAP`, 0.00 removed |
+| `0003` | Dec 2025, AC / OK24 | 155.40 | 137.60 (25) | VACATION 10 Dec, 7.40 | 7.40 | **−3.00** | `WITHIN_CAP` |
+| `0016` | Dec 2025, AC / OK24 | 155.40 | 124.00 (23) | VACATION 10, 22, 29 Dec, 22.20 | 7.40 | **−1.80** | `WITHIN_CAP` |
+| `0018` | Jun 2026, PROSA / OK24 | 162.80 | 146.50 (27) | CARE_DAY 18 Jun, 7.40 | 7.40 (5 Jun) | **−1.50** | `WITHIN_CAP` |
+| `0023` | Jun 2026, AC / OK26 | 162.80 | 147.10 (27) | VACATION 8 Jun, 7.40 | 7.40 | **−0.90** | `WITHIN_CAP` |
+| `0028` | Jun 2026, AC / OK24 | 162.80 | 146.50 (26) | CARE_DAY 2 Jun, 7.40 | 7.40 | **−1.50** | `WITHIN_CAP` |
+
+- **The month norms:** December 2025 has 23 weekdays, less 25 and 26 December, so 21 × 7.40. June 2026 has 22 weekdays and no holiday.
+- **The stretches:** `2025-12-01..2026-01-01 ON` and `2026-06-01..2026-07-01 ON`.
+- **What CI-W2's v1 text can check:**
+  - the `NORMAL_HOURS` lines (entry counts and hours);
+  - the `ABSENCE_CALC` lines (one line of 7.40 per absence; `0016` has three);
+  - the opening (0, `LEDGER_START`) and the closings;
+  - **no** `OVERTIME_*`, `MERARBEJDE`, supplement or `FLEX_PAYOUT` line.
+- **What waits for CI-W4's v2 text:** the norm, the custom's credit, the cap state and the stretches.
+- **Brief contradiction:** P-4 labels `0001` as AC. The manifest says HK (OK24), and `0018` is PROSA. The figures do not change.
+- **Not checked:** quota balances. The credit is taken as min(stored, room), independent of quota supply; `0016`'s three vacation days are the one input that could clip.
+
+**Step 5a cycle 1 on the figures:** Codex and Fable re-derive them from the manifests and the rules, under the same independence list. **The worktree is removed.**
