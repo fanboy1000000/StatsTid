@@ -150,7 +150,7 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
         => await AssertPositionOverride400(PositionOverrideJson(normPeriodWeeks: "7"), "NormPeriodWeeks");
 
     [Fact]
-    public async Task PositionOverride_NegativeWeeklyNormHours_Returns400() // S150 TASK-15041 (RQ-j): was NegativeMaxFlexBalance; the cap is retired, the SEC-033 range guarantee moves to the one member with a range check left
+    public async Task PositionOverride_NegativeWeeklyNormHours_Returns400() // S150 TASK-15041 (RQ-j): was NegativeFlexCap; the cap is retired, the SEC-033 range guarantee moves to the one member with a range check left
         => await AssertPositionOverride400(PositionOverrideJson(weeklyNormHours: "-1"), "WeeklyNormHours");
 
     [Fact] // all-null numeric fields ("don't override") is legitimate and must NOT be rejected

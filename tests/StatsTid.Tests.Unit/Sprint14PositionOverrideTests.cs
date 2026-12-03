@@ -42,7 +42,7 @@ public class Sprint14PositionOverrideTests
     // ========================================================================
 
     [Fact]
-    public void ApplyOverride_EmptyOverride_LeavesEveryFieldUnchanged() // S150 TASK-15041 (RQ-j): was ApplyOverride_WithMaxFlexBalance_ChangesConfigMaxFlexBalance
+    public void ApplyOverride_EmptyOverride_LeavesEveryFieldUnchanged() // S150 TASK-15041 (RQ-j): renamed; with the cap member gone the fact pins the empty override
     {
         var baseConfig = CentralAgreementConfigs.GetConfig("AC", "OK24");
         var posOverride = new PositionOverrideConfigs.PositionConfigOverride

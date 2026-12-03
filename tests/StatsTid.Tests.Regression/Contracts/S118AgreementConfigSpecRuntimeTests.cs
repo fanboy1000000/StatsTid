@@ -68,7 +68,7 @@ public sealed class S118AgreementConfigSpecRuntimeTests : IAsyncLifetime
     /// <summary>The ruling #1 anchor: the EXACT 47 camelCase members of
     /// <c>AgreementConfigResponse</c> — the create/clone/PUT wire truth.</summary>
     // S148 C-7: kind F (CI, Docker; not run locally). The retired flex carryover key is no longer served; on the code before C-7 the response still serves it, so the exact-key-set assertion fails (the extra key is named).
-    // S150 TASK-15041 (RQ-j): kind F (CI, Docker; not run locally). The retired central flex cap is no longer served; on the code before TASK-15041 the response still serves maxFlexBalance, so the exact-key-set assertion fails (the extra key is named).
+    // S150 TASK-15041 (RQ-j): kind F (CI, Docker; not run locally). The retired central flex cap is no longer served; on the code before TASK-15041 the response still serves the flex cap, so the exact-key-set assertion fails (the extra key is named).
     private static readonly string[] FullEntityKeys =
     {
         "configId", "agreementCode", "okVersion", "status", "version",

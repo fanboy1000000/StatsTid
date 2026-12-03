@@ -167,7 +167,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             insertCmd.Parameters.AddWithValue("ac", AgreementCode);
             insertCmd.Parameters.AddWithValue("ok", OkVersion);
             insertCmd.Parameters.AddWithValue("pos", sharedPosition);
-            insertCmd.Parameters.AddWithValue("npw", 4); // S150 TASK-15041 (RQ-j): was the retired max_flex_balance 100
+            insertCmd.Parameters.AddWithValue("npw", 4); // S150 TASK-15041 (RQ-j): was the retired flex-cap column 100
             insertCmd.Parameters.AddWithValue("desc", "second-inactive-override");
             await insertCmd.ExecuteNonQueryAsync();
 
@@ -182,7 +182,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
                 """, conn);
             versionCmd.Parameters.AddWithValue("id", secondId);
             versionCmd.Parameters.AddWithValue("from", PositionOverrideTestWriter.Anchor);
-            versionCmd.Parameters.AddWithValue("npw", 4); // S150 TASK-15041 (RQ-j): was the retired max_flex_balance 100
+            versionCmd.Parameters.AddWithValue("npw", 4); // S150 TASK-15041 (RQ-j): was the retired flex-cap column 100
             await versionCmd.ExecuteNonQueryAsync();
         }
 

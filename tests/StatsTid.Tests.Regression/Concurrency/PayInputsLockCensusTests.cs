@@ -1031,7 +1031,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
 
     /// <summary>A draft agreement config on (<paramref name="agreementCode"/>, OK24) through the real create route; its id and ETag version.</summary>
     private static async Task<(Guid Id, long Version)> CreateConfigDraftAsync(
-        HttpClient client, string agreementCode, string description) // S150 TASK-15041 (RQ-j): the two drafts differ by description, was by the retired maxFlexBalance (100 and 150)
+        HttpClient client, string agreementCode, string description) // S150 TASK-15041 (RQ-j): the two drafts differ by description, was by the retired flex cap (100 and 150)
     {
         using var rsp = await client.PostAsJsonAsync("/api/agreement-configs", new
         {
@@ -1079,7 +1079,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         return (id, long.Parse(rsp.Headers.ETag!.Tag.Trim('"'), CultureInfo.InvariantCulture));
     }
 
-    /// <summary>An override write body for (AC, OK24, <paramref name="positionCode"/>): <c>normPeriodWeeks</c> 8 (S150 TASK-15041 (RQ-j): was the retired <c>maxFlexBalance</c> 150; the seeded RESEARCHER override holds 4, so the PUT is a real change), no weekly norm, date omitted.</summary>
+    /// <summary>An override write body for (AC, OK24, <paramref name="positionCode"/>): <c>normPeriodWeeks</c> 8 (S150 TASK-15041 (RQ-j): was the retired flex cap 150; the seeded RESEARCHER override holds 4, so the PUT is a real change), no weekly norm, date omitted.</summary>
     private static object OverrideBody(string positionCode) => new
     {
         agreementCode = "AC",
@@ -1099,7 +1099,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         return (Guid.Parse(id!), version);
     }
 
-    // S150 TASK-15041 (RQ-j): the profile body's one member is maxOvertimeHoursPerPeriod, was the retired maxFlexBalance (the same 30 and the same R1 20 / R2 25 seeds).
+    // S150 TASK-15041 (RQ-j): the profile body's one member is maxOvertimeHoursPerPeriod, was the retired flex cap (the same 30 and the same R1 20 / R2 25 seeds).
     /// <summary>The local-profile PUT for (<paramref name="orgId"/>, HK, OK24) with <c>maxOvertimeHoursPerPeriod</c> only: <c>If-Match "n"</c>, or <c>If-None-Match: *</c> when null.</summary>
     private static async Task<HttpResponseMessage> PutProfileAsync(
         HttpClient client, string orgId, long? ifMatchVersion, string effectiveFrom, decimal maxOvertimeHoursPerPeriod)

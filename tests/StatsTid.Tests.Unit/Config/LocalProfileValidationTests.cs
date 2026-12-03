@@ -98,7 +98,7 @@ public sealed class LocalProfileValidationTests
     /// <summary>
     /// <b>F (Unit).</b> AC-C4f (SEC-061): the legacy numeric fields' range. Refused: <c>WeeklyNormHours</c> 0 and
     /// -5, <c>MaxOvertimeHoursPerPeriod</c> -1. Accepted: <c>MaxOvertimeHoursPerPeriod</c> 0 and every member null
-    /// (null inherits, never refused). S150 TASK-15041: the <c>MaxFlexBalance</c> rows are retired with the member.
+    /// (null inherits, never refused). S150 TASK-15041: the flex-cap rows are retired with the member.
     /// </summary>
     [Theory]
     [InlineData("WeeklyNormHours", "0", "WeeklyNormHours", "MUST_BE_POSITIVE")]

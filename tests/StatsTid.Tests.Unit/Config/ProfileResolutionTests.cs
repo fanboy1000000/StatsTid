@@ -67,7 +67,7 @@ public sealed class ProfileResolutionTests
     [Fact]
     public void OneNonNullColumn_OverridesOnlyThatField()
     {
-        // Single overridable field set; the other two columns NULL → only MaxOvertimeHoursPerPeriod (S150 TASK-15041, RQ-j: was MaxFlexBalance)
+        // Single overridable field set; the other two columns NULL → only MaxOvertimeHoursPerPeriod (S150 TASK-15041, RQ-j: was the flex cap)
         // should differ from central in the resolved config.
         var profile = NewProfile(
             weeklyNormHours: null,

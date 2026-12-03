@@ -55,7 +55,7 @@ public sealed class LocalProfileValidationTests : IClassFixture<LocalProfileHost
     /// (<c>MUST_BE_POSITIVE</c>) and <c>maxOvertimeHoursPerPeriod</c> -1
     /// (<c>MUST_NOT_BE_NEGATIVE</c>). Accepted, 200, stored:
     /// <c>maxOvertimeHoursPerPeriod</c> 0 (the row holds 0), and every member null (a body of <c>effectiveFrom</c>
-    /// only; the row's 21 settable columns all NULL). S150 TASK-15041: the <c>maxFlexBalance</c> cases are retired with the member.
+    /// only; the row's 21 settable columns all NULL). S150 TASK-15041: the flex-cap cases are retired with the member.
     /// <para><b>Product code between the readings:</b> the PUT.</para>
     /// <para><b>Red conditions (F).</b> Before TASK-14832 <c>weeklyNormHours: 0</c> answers 200 and is stored, so its 400
     /// assertion fails; the accepted cases pass today and stay as the discriminating half.</para>

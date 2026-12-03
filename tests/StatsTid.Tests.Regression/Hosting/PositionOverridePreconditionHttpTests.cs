@@ -159,7 +159,7 @@ public sealed class PositionOverridePreconditionHttpTests : IAsyncLifetime
         agreementCode,
         okVersion = OkVersion,
         positionCode = PositionCode,
-        normPeriodWeeks, // S150 TASK-15041 (RQ-j): the edited value, was the retired maxFlexBalance (200 to 250)
+        normPeriodWeeks, // S150 TASK-15041 (RQ-j): the edited value, was the retired flex cap (200 to 250)
         weeklyNormHours = (decimal?)null,
         description = "QUAL-111 precondition 428",
     };

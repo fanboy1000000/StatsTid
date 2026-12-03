@@ -168,7 +168,7 @@ public sealed class FlexCapTests
     /// the report quotes the run on the base.
     /// </summary>
     [Fact]
-    public void TheCentralMaxFlexBalance_IsNotRead_ClosesUnclamped_NoPayout()
+    public void NoCentralCap_ClosesUnclamped_NoPayout() // S150 TASK-15041-T: renamed; the central cap member no longer exists
     {
 
         var core = CentralMaxNotRead().Run();

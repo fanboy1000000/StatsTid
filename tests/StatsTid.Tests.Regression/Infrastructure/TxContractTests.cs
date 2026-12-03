@@ -649,7 +649,7 @@ public sealed class TxContractTests : IAsyncLifetime
         await conn.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
 
-        var updated = NewPositionOverride(normPeriodWeeks: 8); // S150 TASK-15041 (RQ-j): the edited value, was the retired MaxFlexBalance 200 to 250
+        var updated = NewPositionOverride(normPeriodWeeks: 8); // S150 TASK-15041 (RQ-j): the edited value, was the retired flex cap 200 to 250
         var saveResult = await PositionOverrideTestWriter.UpdateAsync(repo, conn, tx, overrideId, expectedVersion, updated);
         Assert.False(saveResult.IsCreated);
         Assert.Equal(expectedVersion + 1, saveResult.Version);

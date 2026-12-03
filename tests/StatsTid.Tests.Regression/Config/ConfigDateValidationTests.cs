@@ -267,7 +267,7 @@ public abstract class DatedConfigDockerFixture : IAsyncLifetime
     /// <summary>An override write body (create and edit share the member set).</summary>
     protected static object OverrideBody(
         string agreementCode, string okVersion, string positionCode,
-        decimal? weeklyNormHours, string? appliesFrom, int normPeriodWeeks = 4) => new // S150 TASK-15041 (RQ-j): the retired maxFlexBalance parameter is gone; a fact that needs a non-Monday edit varies normPeriodWeeks
+        decimal? weeklyNormHours, string? appliesFrom, int normPeriodWeeks = 4) => new // S150 TASK-15041 (RQ-j): the retired flex-cap parameter is gone; a fact that needs a non-Monday edit varies normPeriodWeeks
     {
         agreementCode,
         okVersion,
@@ -390,7 +390,7 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
     /// <c>HasOvertime</c>. Arm 3: a DRAFT equal to v1 except <c>OvertimeThreshold50</c> (37 to 38) dated the same
     /// Wednesday is accepted (the list is no wider than ruled). Arm 4, the override: weekly norm 37 created
     /// dated Monday 2 November; an edit to 32 and a deactivation, both dated Wednesday 11 November, are refused
-    /// (field <c>WeeklyNormHours</c>), and an edit changing <c>NormPeriodWeeks</c> alone (4 to 8, norm still 37) is accepted (S150 TASK-15041, RQ-j: was <c>MaxFlexBalance</c>).
+    /// (field <c>WeeklyNormHours</c>), and an edit changing <c>NormPeriodWeeks</c> alone (4 to 8, norm still 37) is accepted (S150 TASK-15041, RQ-j: was the flex cap).
     /// Arms 5 and 6: an override create, and an override switched back on, that set a weekly norm dated
     /// Wednesday 11 November are refused the same way. Arm 7: a config's first version with a weekly norm,
     /// published dated that Wednesday, is accepted (no earlier version, so no in-force value changes).
@@ -445,7 +445,7 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
         using (var refusedOff = await TransitionOverrideAsync(admin, overrideId, v1, "deactivate", "2026-11-11"))
             await AssertRefusalAsync(refusedOff, "WeeklyNormHours", "NOT_MONDAY_ALIGNED", nearestMondays);
 
-        using var flexOnly = await EditOverrideAsync( // S150 TASK-15041 (RQ-j): the non-Monday edit is the norm period, was the retired MaxFlexBalance
+        using var flexOnly = await EditOverrideAsync( // S150 TASK-15041 (RQ-j): the non-Monday edit is the norm period, was the retired flex cap
             admin, overrideId, v1, OverrideBody(code, Ok26, position, 37m, "2026-11-11", normPeriodWeeks: 8));
         Assert.True(flexOnly.StatusCode == HttpStatusCode.OK,
             $"a NormPeriodWeeks-only edit mid-week must be accepted, got {(int)flexOnly.StatusCode}: {await flexOnly.Content.ReadAsStringAsync()}");

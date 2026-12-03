@@ -504,7 +504,7 @@ public sealed class PayInputsLockRaceTests : DatedConfigDockerFixture, IDisposab
     /// <summary>An HK OK24 draft whose weekly norm and 50 % overtime threshold are 32 (the seed's are 37).</summary>
     private static object Norm32() => ConfigBody("HK", "OK24", weeklyNorm: 32m, overtimeThreshold50: 32m);
 
-    // S150 TASK-15041 (RQ-j): the body's one member is maxOvertimeHoursPerPeriod, was the retired maxFlexBalance.
+    // S150 TASK-15041 (RQ-j): the body's one member is maxOvertimeHoursPerPeriod, was the retired flex cap.
     /// <summary>The local-profile PUT for (STY01, HK, OK24) with <c>maxOvertimeHoursPerPeriod</c> only, <c>If-None-Match: *</c>.</summary>
     private static async Task<HttpResponseMessage> PutProfileAsync(
         HttpClient client, string orgId, string effectiveFrom, decimal maxOvertimeHoursPerPeriod)

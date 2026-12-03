@@ -153,7 +153,7 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
     /// <summary>
     /// <b>F (CI).</b> AC-C2f (override). E1 holds <c>SPECIALIST</c> all year, E2 holds <c>TEACHING_STAFF</c>; both
     /// are on AC with March 2026 exported. An (AC, OK24, <c>SPECIALIST</c>) override created dated Monday
-    /// 2 March 2026 (a 4-week norm period only; S150 TASK-15041, RQ-j: was <c>maxFlexBalance</c> only) lists E1's March and nothing for E2.
+    /// 2 March 2026 (a 4-week norm period only; S150 TASK-15041, RQ-j: was the flex cap only) lists E1's March and nothing for E2.
     /// <para><b>Red conditions.</b> Before TASK-14823 the create lands no row: <c>AssertExportedMonths</c> on E1
     /// fails with an empty list. "E2 nothing" holds today and is the discriminating half afterwards (a reach
     /// that ignored the position would list E2).</para>
@@ -638,7 +638,7 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
         await ExecAsync("UPDATE users SET primary_org_id = @o WHERE user_id = @u", ("u", employeeId), ("o", toOrg));
     }
 
-    /// <summary>The local-profile PUT with <c>maxOvertimeHoursPerPeriod</c> only (S150 TASK-15041, RQ-j: was the retired <c>maxFlexBalance</c>): the first create (<c>If-None-Match: *</c>), or <c>If-Match "n"</c> when <paramref name="ifMatchVersion"/> is given.</summary>
+    /// <summary>The local-profile PUT with <c>maxOvertimeHoursPerPeriod</c> only (S150 TASK-15041, RQ-j: was the retired flex cap): the first create (<c>If-None-Match: *</c>), or <c>If-Match "n"</c> when <paramref name="ifMatchVersion"/> is given.</summary>
     private static async Task<HttpResponseMessage> PutLocalProfileAsync(
         HttpClient admin, string orgId, string agreementCode, string okVersion, string effectiveFrom, long? ifMatchVersion = null,
         decimal? weeklyNormHours = null)

@@ -150,7 +150,7 @@ public class FlexBalanceRuleTests
     /// Red conditions: the old central clamp closes 100.00 and pays 8.00 h.
     /// </summary>
     [Fact]
-    public void CentralMaxFlexBalance_IsNotRead_ClosesUnclamped()
+    public void NoCentralCap_ClosesUnclamped() // S150 TASK-15041-T: renamed; the central cap member no longer exists
     {
         var profile = CreateProfile();
         var config = EngineConfigRequests.Config("HK", "OK24"); // S150 TASK-15041: no central cap exists (it was 100)

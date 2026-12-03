@@ -119,7 +119,7 @@ public sealed class ProfileNoOpShortCircuitTests : IAsyncLifetime
             expectedCurrentVersion: null,
             NewProfile(monday, weeklyNormHours: 37m, maxOvertimeHoursPerPeriod: 50m));
 
-        // Setting MaxOvertimeHoursPerPeriod from 50 to null is a real change, not a no-op. (S150 TASK-15041, RQ-j: was MaxFlexBalance.)
+        // Setting MaxOvertimeHoursPerPeriod from 50 to null is a real change, not a no-op. (S150 TASK-15041, RQ-j: was the flex cap.)
         var candidate = NewProfile(monday, weeklyNormHours: 37m, maxOvertimeHoursPerPeriod: null);
         var updateResult = await _repo.SupersedeAndCreateAsync(
             expectedCurrentVersion: seedResult.Version, candidate);

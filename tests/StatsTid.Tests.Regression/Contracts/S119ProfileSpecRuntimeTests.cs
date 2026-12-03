@@ -360,7 +360,7 @@ public sealed class S119ProfileSpecRuntimeTests : IAsyncLifetime
     /// </summary>
     private static DateOnly Today() => CopenhagenBusinessDate.Today(TimeProvider.System);
 
-    // S150 TASK-15041 (RQ-j): the body's one member is maxOvertimeHoursPerPeriod; it was the retired maxFlexBalance.
+    // S150 TASK-15041 (RQ-j): the body's one member is maxOvertimeHoursPerPeriod; it was the retired flex cap.
     /// <summary>The PUT body: <c>effectiveFrom</c> (required) + <c>maxOvertimeHoursPerPeriod</c> only —
     /// the one overridable field with NO alignment policy (WeeklyNormHours is Monday-locked;
     /// keeping it null keeps every fact date-independent). Omitted members serve as

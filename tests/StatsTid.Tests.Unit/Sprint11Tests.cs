@@ -154,7 +154,7 @@ public class Sprint11Tests
 
         var merged = PositionOverrideConfigs.ApplyOverride(baseConfig, overrideConfig!);
 
-        // The merged config carries the override's 4-week norm period (S150 TASK-15041, RQ-j: was MaxFlexBalance 200)
+        // The merged config carries the override's 4-week norm period (S150 TASK-15041, RQ-j: was the flex cap 200)
         Assert.Equal(4, merged.NormPeriodWeeks);
         // But should retain base values for fields not overridden
         Assert.Equal(baseConfig.WeeklyNormHours, merged.WeeklyNormHours);
@@ -166,7 +166,7 @@ public class Sprint11Tests
     public void CentralAgreementConfigs_GetConfig_WithPosition_DepartmentHead_NormPeriodWeeks4()
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
-        Assert.Equal(4, config.NormPeriodWeeks); // S150 TASK-15041 (RQ-j): was MaxFlexBalance 200
+        Assert.Equal(4, config.NormPeriodWeeks); // S150 TASK-15041 (RQ-j): was the flex cap 200
         Assert.Equal(37.0m, config.WeeklyNormHours);
     }
 
@@ -174,7 +174,7 @@ public class Sprint11Tests
     public void CentralAgreementConfigs_GetConfig_WithNullPosition_ReturnsBaseConfig()
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", null);
-        Assert.Equal(1, config.NormPeriodWeeks); // S150 TASK-15041 (RQ-j): was MaxFlexBalance 150
+        Assert.Equal(1, config.NormPeriodWeeks); // S150 TASK-15041 (RQ-j): was the flex cap 150
         Assert.Equal(37.0m, config.WeeklyNormHours);
     }
 
@@ -182,7 +182,7 @@ public class Sprint11Tests
     public void CentralAgreementConfigs_GetConfig_WithUnknownPosition_ReturnsBaseConfig()
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", "UNKNOWN_POSITION");
-        Assert.Equal(1, config.NormPeriodWeeks); // S150 TASK-15041 (RQ-j): was MaxFlexBalance 150
+        Assert.Equal(1, config.NormPeriodWeeks); // S150 TASK-15041 (RQ-j): was the flex cap 150
         Assert.Equal(37.0m, config.WeeklyNormHours);
     }
 

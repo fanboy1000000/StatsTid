@@ -51,7 +51,7 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
     /// <summary>The ruling #1 anchor: the EXACT 13 camelCase members of
     /// <c>PositionOverrideResponse</c>.</summary>
     // S148 C-7: kind F (CI, Docker; not run locally). The retired flex carryover key is no longer served; on the code before C-7 the response still serves it, so the exact-key-set assertion fails (the extra key is named).
-    // S150 TASK-15041 (RQ-j): kind F (CI, Docker; not run locally). The retired central flex cap is no longer served; on the code before TASK-15041 the response still serves maxFlexBalance, so the exact-key-set assertion fails (the extra key is named).
+    // S150 TASK-15041 (RQ-j): kind F (CI, Docker; not run locally). The retired central flex cap is no longer served; on the code before TASK-15041 the response still serves the flex cap, so the exact-key-set assertion fails (the extra key is named).
     private static readonly string[] EntityKeys =
     {
         "overrideId", "agreementCode", "okVersion", "positionCode", "status", "version",
@@ -111,7 +111,7 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
         var mine = FindRow(rows, "S118PO_LST", PositionCode);
         Assert.Equal(overrideId, mine.GetProperty("overrideId").GetGuid());
         Assert.Equal("ACTIVE", mine.GetProperty("status").GetString());
-        Assert.Equal(4, mine.GetProperty("normPeriodWeeks").GetInt32()); // S150 TASK-15041 (RQ-j): was the retired maxFlexBalance 120.5
+        Assert.Equal(4, mine.GetProperty("normPeriodWeeks").GetInt32()); // S150 TASK-15041 (RQ-j): was the retired flex cap 120.5
         Assert.Equal(1L, mine.GetProperty("version").GetInt64());
 
         // The 4 init.sql seeds — present, ACTIVE, untouched.
@@ -152,7 +152,7 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
         Assert.Equal(PositionCode, root.GetProperty("positionCode").GetString());
         Assert.Equal("ACTIVE", root.GetProperty("status").GetString());     // in the declared enum set, live
         Assert.Equal(1L, root.GetProperty("version").GetInt64());
-        Assert.Equal(4, root.GetProperty("normPeriodWeeks").GetInt32()); // S150 TASK-15041 (RQ-j): was the retired maxFlexBalance 120.5
+        Assert.Equal(4, root.GetProperty("normPeriodWeeks").GetInt32()); // S150 TASK-15041 (RQ-j): was the retired flex cap 120.5
         Assert.Equal(JsonValueKind.Null, root.GetProperty("weeklyNormHours").ValueKind); // nullable-always-present
         Assert.Equal(ActorId, root.GetProperty("createdBy").GetString());
         Assert.Equal(CreateDate, root.GetProperty("appliesFrom").GetString()); // S148: the date sent is the date served

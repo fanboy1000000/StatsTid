@@ -67,7 +67,7 @@ public class PositionOverrideMergeCompletenessTests
     /// exactly its three members" assertion fails on the same seven.
     ///
     /// Expected values from the spec (ADR-043 D12, QUAL-190): an empty override changes nothing; a full
-    /// override replaces exactly WeeklyNormHours and NormPeriodWeeks (S150 TASK-15041: MaxFlexBalance is retired). The base is
+    /// override replaces exactly WeeklyNormHours and NormPeriodWeeks (S150 TASK-15041: the flex cap is retired). The base is
     /// asserted to differ from a defaults-only config on every member the merge could drop, so the
     /// fact cannot pass vacuously.
     /// </summary>
