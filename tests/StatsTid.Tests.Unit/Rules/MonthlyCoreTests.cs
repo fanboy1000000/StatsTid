@@ -142,7 +142,9 @@ public sealed partial class MonthlyCoreTests
     /// opening 0, no absence; 7.40 h on each of the 20 working days and a second entry on Tuesday 17 June of
     /// 6.00 h (17:00-23:00). By hand: norm = 21 weekdays - 9 June (2. Pinsedag) = 20 x 7.40 = <b>148.00</b>;
     /// worked = 20 x 7.40 + 6.00 = <b>154.00</b>; delta <b>+6.00</b>; closing <b>+6.00</b> (the clamp at HK's
-    /// 100 h is not reached; after TASK-15031 no plus cap is configured and it still closes +6.00).
+    /// 100 h is not reached; after TASK-15031 no plus cap is configured and it still closes +6.00). <b>+6.00 is the stage-1
+    /// figure:</b> stage 2 records the 6 ordered hours as decided hours, moves the month's flex to 0.00 and puts the 6 h in
+    /// the overtime account (ADR-043 worked example, :69-75, whose "under this ADR" column is that full design).
     /// Red conditions: on master the norm is 155.40 (21 x 7.40) and the closing -1.40, so the norm, delta and
     /// closing assertions fail.
     /// </summary>
@@ -229,6 +231,48 @@ public sealed partial class MonthlyCoreTests
             () => Assert.Equal("SUPPLEMENT_CALC", result.RuleId),
             () => Assert.True(result.Success),
             () => Assert.Empty(result.LineItems));
+    }
+
+    // ===========================================================================================
+    // The day's own configuration (ADR-043 D12: each day reads the config of its own piece)
+    // ===========================================================================================
+
+    /// <summary>
+    /// <b>Kind R</b> (a guarantee kept: a day's norm and planned hours come from its own piece's configuration; a dated
+    /// configuration or a local profile changes weekly hours mid-month, ADR-043 D12). HK, OK26, June 2026, two in-period
+    /// pieces: 1-14 June at 37 h a week and 15-30 June at 35 h a week, fraction 1.0, no work, a <c>SICK_DAY</c> stored at 7.4 h
+    /// on Wednesday 10 June and another on Wednesday 17 June. By hand: 10 weekdays (1-5, 8-12 June) x 7.40 = 74.00 plus 12
+    /// weekdays (15-19, 22-26, 29-30 June) x 7.00 = 84.00, norm <b>158.00</b>; the first sick day is allocated its day's
+    /// planned 7.40, the second 7.00 (clipped, stored 7.4, credited 7.00); credits 14.40; delta 14.40 - 158.00 = -143.60.
+    /// Red conditions: 15030-T/L-8 (every day reads the first piece's weekly hours) gives norm 162.80 and the second sick day
+    /// 7.40.
+    /// </summary>
+    [Fact]
+    public void EachDayReadsItsOwnPiecesWeeklyHours_37Then35FromTheFifteenth()
+    {
+        var hk37 = EngineConfigRequests.Config("HK", "OK26");
+        var hk35 = EngineConfigRequests.With(hk37, nameof(AgreementRuleConfig.WeeklyNormHours), 35.0m);
+        var jun10 = new DateOnly(2026, 6, 10);
+        var jun17 = new DateOnly(2026, 6, 17);
+        var request = EngineConfigRequests.Timeline(
+            Emp, Jun1_2026, Jun30_2026,
+            [
+                EngineConfigRequests.Piece(Jun1_2026, new DateOnly(2026, 6, 14), 1.0m, "HK", null, hk37),
+                EngineConfigRequests.Piece(new DateOnly(2026, 6, 15), Jun30_2026, 1.0m, "HK", null, hk35),
+            ],
+            [],
+            [Absence(jun10, "SICK_DAY", 7.4m), Absence(jun17, "SICK_DAY", 7.4m)]);
+
+        var core = new RuleRegistry().EvaluateTimeline(request).Core;
+
+        var clipped = Assert.Single(core.ClippedAbsences);
+        Assert.Multiple(
+            () => Assert.Equal(158.00m, core.Flex.NormHours),
+            () => Assert.Equal(7.40m, core.FlexDays.Single(d => d.Day == jun10).Credits),
+            () => Assert.Equal(7.00m, core.FlexDays.Single(d => d.Day == jun17).Credits),
+            () => Assert.Equal(14.40m, core.Flex.AbsenceNormCredits),
+            () => Assert.Equal(-143.60m, core.Flex.Delta),
+            () => Assert.Equal((jun17, "SICK_DAY", 7.4m, 7.00m), (clipped.Date, clipped.AbsenceType, clipped.Stored, clipped.Credited)));
     }
 
     // ===========================================================================================

@@ -357,9 +357,12 @@ public sealed class WeeklyTimelineCoreTests
 
     // S150 TASK-15030-T: retired (Core_OkBoundaryWeek_SyntheticOk26_PerDayConfig_Norm3640_Overtime50_360). Its premise,
     // a Monday-Sunday week that crosses the OK24 -> OK26 boundary is judged day by day under two configs and pays
-    // OVERTIME_50 on the excess, is gone: the engine judges the calendar month, a month lies inside one OK version,
-    // and the boundary is two chained months (r3.1 S1-3: March and April 2026), and no overtime line exists. Not
-    // re-pinned here: the 158.40 norm-row figure it also asserted is the norm row's, which TASK-15073 owns.
+    // OVERTIME_50 on the excess, is gone: the engine judges the calendar month, and no overtime line exists. A month lies
+    // inside one OK version, so the OK boundary is two chained months (r3.1 S1-3: March and April 2026); that is true for OK
+    // versions only: a dated configuration or a local profile can change weekly hours mid-month, and the guarantee the fact
+    // also carried, each day reads its own piece's configuration, is pinned by
+    // MonthlyCoreTests.EachDayReadsItsOwnPiecesWeeklyHours_37Then35FromTheFifteenth. Not re-pinned here: the 158.40
+    // norm-row figure it also asserted is the norm row's, which TASK-15073 owns.
 
     /// <summary>
     /// Opening-week fraction change (Q2 = A): 37 → 30 h effective Tuesday 1 September (stored fraction

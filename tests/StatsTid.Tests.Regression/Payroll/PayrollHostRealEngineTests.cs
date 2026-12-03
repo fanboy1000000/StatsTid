@@ -273,6 +273,17 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
     /// the September context days even though they carry 9 h.
     /// </para>
     ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: the engine settles no week and writes no overtime line; every hour
+    /// above the month's norm is flex). Docker-gated, CI-pending. By hand: October pays <b>no</b> OVERTIME_50, OVERTIME_100
+    /// or MERARBEJDE line, and the export record carries no SLS_0210 / SLS_0220 line. The closing days 28-30 September
+    /// (9.00 h) are September's flex, not October's; October's own days are all at norm 7.40 (1-2 October included), so its
+    /// flex is 0.00 (the host result exposes no flex balance; WP1 reads the same figures through the recorder). The window
+    /// contract is unchanged: 22 NORMAL_HOURS lines dated in October, sum 162.80, none for the September context days. The
+    /// 28-30 September rows are still seeded, and the 22 dated-in-October lines still show the context days carry no line.
+    /// Renamed from CalculateAndExport_October_HoursFromProjections_ClosingWeekPaidDated4Oct_RealEngine.
+    /// </para>
+    ///
     /// Red conditions (Docker-gated — cannot run locally; CI-verified):
     /// (0) On today's master the host ignores the seeded rows and takes its hours from the (empty) body: no
     /// overtime is paid and no <c>NORMAL_HOURS</c> line exists — the overtime and 22-line assertions trip.
@@ -287,7 +298,7 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
     /// TestServer (500 on Kestrel); the fact fails before or at the 200 assertion.
     /// </summary>
     [Fact]
-    public async Task CalculateAndExport_October_HoursFromProjections_ClosingWeekPaidDated4Oct_RealEngine()
+    public async Task CalculateAndExport_October_HoursFromProjections_NoOvertime_WindowContractHolds_RealEngine()
     {
         const string employeeId = "EMP-S145-RE-R14";
         await SeedEmployeeAsync(employeeId, "HK");
@@ -331,11 +342,9 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
             .ToList();
 
         Assert.Multiple(
-            () => Assert.Equal(
-                new[] { ("OVERTIME_100", 1.80m, Oct04), ("OVERTIME_50", 3.00m, Oct04) },
-                overtime),
+            () => Assert.Empty(overtime), // S150 TASK-15030-T: re-pinned (was OVERTIME_50 3.00 + OVERTIME_100 1.80 dated 4 October)
             () => Assert.Equal(1, exportRecords),
-            () => Assert.Equal(new[] { ("SLS_0210", 3.00m), ("SLS_0220", 1.80m) }, exportedOvertime),
+            () => Assert.Empty(exportedOvertime), // S150 TASK-15030-T: re-pinned (was SLS_0210 3.00 + SLS_0220 1.80)
             // Window contract (R6) at host level, and MD-42's observation point (C-RE2): one NORMAL_HOURS line
             // per October weekday, every one dated in October, none for the September context days.
             () => Assert.Equal(octoberWeekdays, normalDates),

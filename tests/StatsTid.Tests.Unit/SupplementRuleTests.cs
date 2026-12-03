@@ -172,10 +172,37 @@ public class SupplementRuleTests
         Assert.Empty(result.LineItems);
     }
 
-    // S150 TASK-15030-T: retired (HK_StoreBededag2023_UnderOK24Config_EarnsHolidaySupplement, TASK-15021-T). Its premise,
-    // that a holiday supplement line exists, is gone (r3.1 S1-10: SupplementRule returns no lines in stage 1). Its calendar
-    // half, Store Bededag 2023 is a holiday whatever the OK version, is pinned where the calendar lives:
-    // DanishCalendarTests (Store Bededag 5 May 2023, IsHoliday true; ADR-043 D9).
+    /// <summary>
+    /// S150 TASK-15030-T: re-pinned (r3.1 S1-10, S1-5; ADR-043 D9). Kind F (master returns one HOLIDAY_SUPPLEMENT line, and
+    /// a norm of 7.40 for the day). Store Bededag, Friday 5 May 2023 (Easter 9 April + 26), is a holiday whatever the OK
+    /// version of the config (the calendar is keyed by date). HK, an OK24 config, 7.4 h worked 08:00-15:24: the supplement
+    /// rule returns no line (stage 1 pays no timed supplement), and the day carries no norm, so its 7.40 worked hours are
+    /// flex: norm <b>0</b>, worked 7.40, delta <b>+7.40</b>. Renamed from
+    /// HK_StoreBededag2023_UnderOK24Config_EarnsHolidaySupplement. Red conditions: a core that counts the holiday's norm gives
+    /// delta 0; a supplement rule that emits a line fails the empty assertion.
+    /// </summary>
+    [Fact]
+    public void HK_StoreBededag2023_UnderOK24Config_NoSupplementLine_NormZero_Flex740()
+    {
+        var profile = CreateProfile("HK");
+        var config = EngineConfigRequests.Config("HK", "OK24");
+        var day = new DateOnly(2023, 5, 5);
+        var entries = new List<TimeEntry>
+        {
+            CreateEntry(day, 7.4m, new TimeOnly(8, 0), new TimeOnly(15, 24))
+        };
+
+        var supplement = SupplementRule.Evaluate(profile, entries, day, day, config);
+        var flex = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+            profile.EmployeeId, new DateOnly(2023, 5, 1), new DateOnly(2023, 5, 31), null,
+            [new ResolvedPiece(day, day, 1.0m, config)], entries, [], 0m)).Flex;
+
+        Assert.True(supplement.Success);
+        Assert.Empty(supplement.LineItems);
+        Assert.Equal(0m, flex.NormHours);
+        Assert.Equal(7.40m, flex.WorkedHours);
+        Assert.Equal(7.40m, flex.Delta);
+    }
 
     /// <summary>
     /// S150 TASK-15030-T: re-pinned (r3.1 S1-10, REF:190: <c>SupplementRule.Evaluate</c> returns no lines in stage 1; the
