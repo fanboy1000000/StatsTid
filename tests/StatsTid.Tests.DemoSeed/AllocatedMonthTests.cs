@@ -270,7 +270,7 @@ public sealed class AllocatedMonthTests
         // emit a month that can never be sent. That is the whole defect this task removes.
         var activity = new DemoActivity { EmployeeId = "x", OrgId = "NOPROJ", Year = 2026, Month = 5 };
         var ex = Assert.Throws<InvalidOperationException>(
-            () => AllocatedMonthBuilder.Fill(activity, Array.Empty<string>()));
+            () => AllocatedMonthBuilder.Fill(activity, Array.Empty<string>(), DanishHolidays.IsExpectedWorkday));
         Assert.Contains("NOPROJ", ex.Message, StringComparison.Ordinal);
     }
 
@@ -283,8 +283,8 @@ public sealed class AllocatedMonthTests
         var codes = new[] { "A", "B", "C", "D" };
         var first = new DemoActivity { EmployeeId = "demo_styx1_0007", OrgId = "STYX1", Year = 2026, Month = 5 };
         var second = new DemoActivity { EmployeeId = "demo_styx1_0007", OrgId = "STYX1", Year = 2026, Month = 5 };
-        AllocatedMonthBuilder.Fill(first, codes);
-        AllocatedMonthBuilder.Fill(second, codes);
+        AllocatedMonthBuilder.Fill(first, codes, DanishHolidays.IsExpectedWorkday);
+        AllocatedMonthBuilder.Fill(second, codes, DanishHolidays.IsExpectedWorkday);
 
         Assert.Equal(first.WorkTime!.Select(w => (w.Date, w.Start, w.End, w.Hours)),
                      second.WorkTime!.Select(w => (w.Date, w.Start, w.End, w.Hours)));
@@ -293,7 +293,7 @@ public sealed class AllocatedMonthTests
 
         // Different employees get visibly different months (otherwise the salt is doing nothing).
         var other = new DemoActivity { EmployeeId = "demo_styx1_0008", OrgId = "STYX1", Year = 2026, Month = 5 };
-        AllocatedMonthBuilder.Fill(other, codes);
+        AllocatedMonthBuilder.Fill(other, codes, DanishHolidays.IsExpectedWorkday);
         Assert.NotEqual(first.Allocations!.Select(a => (a.Date, a.ProjectCode, a.Hours)),
                         other.Allocations!.Select(a => (a.Date, a.ProjectCode, a.Hours)));
     }
@@ -312,7 +312,7 @@ public sealed class AllocatedMonthTests
             Month = 5,
             Absences = { new DemoAbsence { Date = "2026-05-12", AbsenceType = "VACATION", Hours = 7.4m } },
         };
-        AllocatedMonthBuilder.Fill(activity, new[] { "A", "B", "C", "D" });
+        AllocatedMonthBuilder.Fill(activity, new[] { "A", "B", "C", "D" }, DanishHolidays.IsExpectedWorkday);
 
         Assert.DoesNotContain(activity.WorkTime!, w => w.Date == "2026-05-12");
         Assert.DoesNotContain(activity.Allocations!, a => a.Date == "2026-05-12");
@@ -342,7 +342,7 @@ public sealed class AllocatedMonthTests
         // 2026-05-14 (Kristi Himmelfartsdag) is a Thursday. The gate does not expect it, so no work
         // is registered — but the surrounding weekdays are.
         var activity = new DemoActivity { EmployeeId = "demo_styx1_0007", OrgId = "STYX1", Year = 2026, Month = 5 };
-        AllocatedMonthBuilder.Fill(activity, new[] { "A", "B", "C", "D" });
+        AllocatedMonthBuilder.Fill(activity, new[] { "A", "B", "C", "D" }, DanishHolidays.IsExpectedWorkday);
 
         Assert.DoesNotContain(activity.WorkTime!, w => w.Date == "2026-05-14");
         Assert.Contains(activity.WorkTime!, w => w.Date == "2026-05-13");

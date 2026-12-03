@@ -62,13 +62,12 @@ internal static class AllocatedMonthBuilder
     /// Must be non-empty — an empty catalogue is exactly the defect this task exists to remove, so
     /// it fails generation loudly rather than emitting an unallocatable month.</param>
     /// <param name="isDemoWorkday">The demo's day rule for the activity's organisation and agreement
-    /// (<see cref="DanishHolidays.DemoWorkdayRule"/>). Null means the calendar alone
-    /// (<see cref="DanishHolidays.IsExpectedWorkday"/>): a month with no customs.</param>
+    /// (<see cref="DanishHolidays.DemoWorkdayRule"/>); a day it rejects carries no work. Required, so no
+    /// caller can fall back to the calendar alone and register work on a whole paid custom (R-5a-124).
+    /// A month with no customs passes <see cref="DanishHolidays.IsExpectedWorkday"/>.</param>
     internal static void Fill(
-        DemoActivity activity, IReadOnlyList<string> projectCodes, Func<DateOnly, bool>? isDemoWorkday = null)
+        DemoActivity activity, IReadOnlyList<string> projectCodes, Func<DateOnly, bool> isDemoWorkday)
     {
-        isDemoWorkday ??= DanishHolidays.IsExpectedWorkday;
-
         if (projectCodes.Count == 0)
             throw new InvalidOperationException(
                 $"[S127 allocation] employee {activity.EmployeeId}: org {activity.OrgId} has NO projects, " +
