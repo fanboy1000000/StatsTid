@@ -34,7 +34,9 @@ namespace StatsTid.SharedKernel.Calendar;
 /// (parameter <c>officeHours</c>); <c>FROM_TIME</c> without a clock time on a whole minute
 /// (<c>partFromTime</c>); <c>HOURS</c> without hours of at least 0 (<c>partHours</c>); any other part
 /// (<c>part</c>); and whatever <see cref="PlannedHours.ForDay"/> refuses for <c>WHOLE_DAY</c>. The
-/// customs editor stores none of these, so a refusal means a damaged input, never a value to guess.
+/// customs editor refuses a part without its time or hours, and a time off a whole minute; it does not
+/// check a clock-time custom against the office-hours windows, so for that case this refusal is the
+/// calculation's backstop (RQ-g): the month is refused by name rather than credited a guessed figure.
 /// </para>
 ///
 /// <para>

@@ -36,7 +36,8 @@ public sealed class EvaluateTimelineRequest
     /// The customary days the caller froze for the period (ADR-043 D9; the runs'
     /// <see cref="FrozenConfigRun.CustomaryDays"/> lists, one list for the whole request): at most one
     /// entry per date, the one custom that counts that day. Only a <c>PAID_DAY_OFF</c> given to
-    /// everyone (<c>GIVEN_TO_ALL</c>) is credited, as the day's first claim on its planned hours; an
+    /// everyone (<c>GIVEN_TO_ALL</c>) is credited, as the first claim on the planned hours the day's work
+    /// leaves; an
     /// <c>ON_REQUEST</c> entry and a <c>CLOSURE_DAY</c> credit nothing. Optional: null or absent reads
     /// as no customary day. A null entry or two entries for one date are refused with the route's
     /// fixed sentence.

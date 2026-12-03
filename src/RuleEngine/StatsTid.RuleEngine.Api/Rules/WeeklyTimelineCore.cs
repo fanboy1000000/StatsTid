@@ -60,7 +60,7 @@ public sealed record TimelineCoreInput(
     string NormRuleId = NormCheckRule.RuleId)
 {
     /// <summary>
-    /// The customary days payroll froze for the period (ADR-043 D9): at most one per date, each the one
+    /// The customary days the caller froze for the period (ADR-043 D9): at most one per date, each the one
     /// custom that counts that day. Null reads as no customary day. A custom on a day that is not
     /// evaluated is not read, as an entry or an absence on such a day is not.
     /// </summary>
