@@ -4359,3 +4359,24 @@ No `ci/*` branch remains, locally or on the remote.
 - **Not checked:** quota balances. The credit is taken as min(stored, room), independent of quota supply; `0016`'s three vacation days are the one input that could clip.
 
 **Step 5a cycle 1 on the figures:** Codex and Fable re-derive them from the manifests and the rules, under the same independence list. **The worktree is removed.**
+
+**TASK-15080, Step 5a cycle 1** (re-derivation, under the same independence list):
+- **Codex: APPROVED** (`.claude/reviews/S150-TASK-15080-5a-codex-c1.raw.md`). Its own derivation agrees on every figure: the six months, the norms, the custom credits, worked hours, absences, closings, the cap state and the stretches.
+- **Fable: BLOCKED** (`.claude/reviews/S150-TASK-15080-5a-reviewer-c1.md`). Every hour figure is right; the OK version of two months is not.
+  - **BLOCKER:** `0018` and `0028` (June 2026) are labelled OK24. The OK version comes from the date (`OkVersionResolver.cs:18-19`: OK26 from 2026-04-01), and payroll stamps the resolved version on every line (`PeriodCalculationService.cs:1368-1377`), so their 55 lines end in `|OK26`. The report copied the person's stored label.
+  - **WARNING:** on a two-entry day the lists give the day's total "×2", not each entry's own hours. Each entry is its own pay line.
+  - **NOTEs:**
+    - no quota path can silently clip a credit;
+    - independence holds;
+    - "working days" means days worked in the per-person lists;
+    - the CI-W2 split is right, but should add the OK version and the line counts.
+
+**The Orchestrator's ruling, R-5a-125 (cycle 2):**
+- **The fixes:**
+  - correct both OK versions to OK26 and state the rule;
+  - give each entry's own hours on two-entry days, derived from the manifests;
+  - add each line's OK version and each person's line count to what CI-W2 can check;
+  - reword "working days".
+- **The agent's worktree had been removed** after it returned, so the resume failed. A fresh `test-qa` agent makes the cycle-2 corrections. It has the same independence list and no worktree: it reads the repo read-only and writes only `oracle15080`.
+- **Lesson** (memory `agent-worktrees-fill-the-disk`): never remove an agent's worktree before its review cycles finish, even when it commits nothing.
+- **In plain words:** the oracle's arithmetic is right. It named the agreement period wrongly for two June months. A checker relying on it would have flagged correct payslips as wrong. The corrected figures replace the table above once cycle 2 is verified.
