@@ -5,8 +5,9 @@ namespace StatsTid.SharedKernel.Events;
 /// (ADR-020 D2 Case B — UPDATE in place, no temporal supersession).
 /// Carries row-version before/after for optimistic-concurrency audit trail.
 /// ADR-024 D1. Sprint 40 / Phase 4d-4.
-/// The flex-carryover member was retired in S148 (C-7, ADR-043 D6); a stored payload that
-/// still carries it deserialises, the member being ignored (EventSerializer skips unknown members; DEP-003).
+/// Three members are retired: the flex carryover, the flex cap and the norm period in weeks
+/// (ADR-043 D6). A stored payload that still carries any of them deserialises, the member being
+/// ignored (EventSerializer skips unknown members; DEP-003).
 /// </summary>
 public sealed class RoleConfigOverrideUpdated : DomainEventBase
 {
@@ -24,7 +25,5 @@ public sealed class RoleConfigOverrideUpdated : DomainEventBase
     public bool? HasNightSupplement { get; init; }
     public bool? HasWeekendSupplement { get; init; }
     public bool? HasHolidaySupplement { get; init; }
-    public decimal? MaxFlexBalance { get; init; }
-    public int? NormPeriodWeeks { get; init; }
     public decimal? WeeklyNormHours { get; init; }
 }

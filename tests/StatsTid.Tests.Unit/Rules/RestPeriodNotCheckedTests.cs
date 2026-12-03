@@ -55,7 +55,6 @@ public class RestPeriodNotCheckedTests
         WeeklyNormHours = 37.0m,
         HasOvertime = false,
         HasMerarbejde = true,
-        MaxFlexBalance = 150.0m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,

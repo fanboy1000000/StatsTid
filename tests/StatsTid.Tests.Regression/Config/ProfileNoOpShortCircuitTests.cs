@@ -208,7 +208,6 @@ public sealed class ProfileNoOpShortCircuitTests : IAsyncLifetime
             OkVersion = OkVersion,
             EffectiveFrom = effectiveFrom,
             WeeklyNormHours = weeklyNormHours,
-            MaxFlexBalance = maxFlexBalance,
             MaxOvertimeHoursPerPeriod = maxOvertimeHoursPerPeriod,
             OvertimeRequiresPreApproval = overtimeRequiresPreApproval,
             CreatedBy = "admin",

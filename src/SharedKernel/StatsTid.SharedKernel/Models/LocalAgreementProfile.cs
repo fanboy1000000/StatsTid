@@ -7,8 +7,7 @@ namespace StatsTid.SharedKernel.Models;
 /// effective_to-only — there is no separate is_active boolean (ADR-017 D1, cycle-1 review).
 ///
 /// Overridable columns (NULL = inherit central):
-///   weekly_norm_hours, max_flex_balance,
-///   max_overtime_hours_per_period, overtime_requires_pre_approval.
+///   weekly_norm_hours, max_overtime_hours_per_period, overtime_requires_pre_approval.
 /// Settings added after S21, also NULL = not set: the flex settlement and cap columns, the ten
 /// office-hours columns and paid_absence_credit_basis (ADR-043 D6).
 /// </summary>
@@ -21,15 +20,14 @@ public sealed class LocalAgreementProfile
     public required DateOnly EffectiveFrom { get; init; }
     public DateOnly? EffectiveTo { get; init; }
 
-    // Legacy overridable fields (4). NULL = inherit central.
+    // Legacy overridable fields (3). NULL = inherit central.
     public decimal? WeeklyNormHours { get; init; }
-    public decimal? MaxFlexBalance { get; init; }
     public decimal? MaxOvertimeHoursPerPeriod { get; init; }
     public bool? OvertimeRequiresPreApproval { get; init; }
 
-    // Flex-settlement, office-hours and credit-basis settings (ADR-043 D6; S148 C-4, C-8, C-9).
-    // NULL = not set. Their vocabularies and CHECKs live in init.sql. Since S148 (TASK-14832) the save
-    // validates them and the repository reads and writes them; no calculation reads them yet (S149).
+    // Flex-settlement, office-hours and credit-basis settings (ADR-043 D6). NULL = not set. Their
+    // vocabularies and CHECKs live in init.sql; the save validates them, the repository reads and writes
+    // them, and the resolver overlays them onto the config pay is calculated with (ADR-043 D12).
     public string? FlexSettlementPeriod { get; init; }
     public string? FlexCapTestPeriod { get; init; }
     public decimal? FlexPlusCapHours { get; init; }
@@ -80,14 +78,14 @@ public static class LocalAgreementProfileMetadata
     /// classification logic (per ADR-017 D4 cycle-1 resolution).
     ///
     /// Columns added after S21 have no legacy key and no entry here (the migrator can never meet
-    /// them); a legacy per-key column would need one. Schema and this map are paired — drift
-    /// between them is the silent-no-op-overrides failure mode S21 is fixing (per the SPRINT-21
-    /// problem statement).
+    /// them); a legacy per-key column would need one. A legacy key whose column has retired has no
+    /// entry either; the migrator recognises it by its own name (ADR-043 D6). Schema and this map
+    /// are paired — drift between them is the silent-no-op-overrides failure mode S21 is fixing
+    /// (per the SPRINT-21 problem statement).
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string> LegacyKeyToColumn =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["MaxFlexBalance"]              = "max_flex_balance",
             ["WeeklyNormHours"]             = "weekly_norm_hours",
             ["MaxOvertimeHoursPerPeriod"]   = "max_overtime_hours_per_period",
             ["OvertimeRequiresPreApproval"] = "overtime_requires_pre_approval",
@@ -148,8 +146,8 @@ public static class LocalAgreementProfileAlignmentPolicies
                     NearestValidDates: new[] { previousMonday, nextMonday });
             },
 
-            // The remaining 3 overridable fields (MaxFlexBalance,
-            // MaxOvertimeHoursPerPeriod, OvertimeRequiresPreApproval) have no alignment
+            // The remaining 2 overridable fields (MaxOvertimeHoursPerPeriod,
+            // OvertimeRequiresPreApproval) have no alignment
             // requirement today and are intentionally absent from this map. The validator
             // treats absence as "no policy" → automatically aligned. New fields with
             // alignment add an entry here.

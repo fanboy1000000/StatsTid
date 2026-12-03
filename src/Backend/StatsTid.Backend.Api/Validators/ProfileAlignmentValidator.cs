@@ -28,6 +28,11 @@ public sealed class ProfileAlignmentValidator
     private const decimal Numeric5Scale2Max = 999.99m;   // NUMERIC(5,2)
     private const decimal Numeric6Scale2Max = 9999.99m;  // NUMERIC(6,2)
 
+    // The daily credit cap's floor, a domain rule (R-D54), not a column limit: the engine counts a day's
+    // worked hours toward flex only up to the cap (ADR-043 D6), so a cap below a person's day norm would
+    // make a fully worked day cost flex. 7.40 h is the full-time day norm, and no part-timer's is higher.
+    private const decimal FullTimeDayNormHours = 7.40m;
+
     /// <summary>
     /// Validates the profile's settable values (every member, whether or not it changed) and the
     /// changed fields' <c>effective_from</c> alignment (ADR-017 D9a; today only WeeklyNormHours
@@ -74,7 +79,7 @@ public sealed class ProfileAlignmentValidator
 
     /// <summary>
     /// The value check of every settable member (SEC-061; ADR-043 D2, D3, D6), first failure per
-    /// field only. Null is never refused: it means "inherit central" for the four legacy members
+    /// field only. Null is never refused: it means "inherit central" for the three legacy members
     /// and "not set" for the rest. Without these rules a bad value reaches the table's CHECKs or
     /// column types and comes back as a 500, or is rounded on store while the audit delta keeps
     /// what was sent. The office-hours sum against the norm is never refused here; the editor warns
@@ -83,7 +88,6 @@ public sealed class ProfileAlignmentValidator
     private static void AddValueErrors(LocalAgreementProfile p, List<FieldValidationError> errors)
     {
         CheckNumber(errors, nameof(p.WeeklyNormHours), p.WeeklyNormHours, mustBePositive: true, Numeric5Scale2Max);            // weekly_norm_hours NUMERIC(5,2)
-        CheckNumber(errors, nameof(p.MaxFlexBalance), p.MaxFlexBalance, mustBePositive: false, Numeric6Scale2Max);             // max_flex_balance NUMERIC(6,2)
         CheckNumber(errors, nameof(p.MaxOvertimeHoursPerPeriod), p.MaxOvertimeHoursPerPeriod, mustBePositive: false, Numeric6Scale2Max); // max_overtime_hours_per_period NUMERIC(6,2)
 
         // The vocabularies are their init.sql CHECKs' values, compared ordinally.
@@ -91,8 +95,13 @@ public sealed class ProfileAlignmentValidator
         CheckVocabulary(errors, nameof(p.FlexCapTestPeriod), p.FlexCapTestPeriod, "MONTH");
         CheckNumber(errors, nameof(p.FlexPlusCapHours), p.FlexPlusCapHours, mustBePositive: false, Numeric6Scale2Max);         // flex_plus_cap_hours NUMERIC(6,2)
         CheckNumber(errors, nameof(p.FlexMinusCapHours), p.FlexMinusCapHours, mustBePositive: false, Numeric6Scale2Max);       // flex_minus_cap_hours NUMERIC(6,2)
-        CheckNumber(errors, nameof(p.FlexDailyCreditCapHours), p.FlexDailyCreditCapHours, mustBePositive: false, Numeric5Scale2Max); // flex_daily_credit_cap_hours NUMERIC(5,2)
-        CheckVocabulary(errors, nameof(p.FlexAboveCapAction), p.FlexAboveCapAction, "FORFEIT");
+        if (CheckNumber(errors, nameof(p.FlexDailyCreditCapHours), p.FlexDailyCreditCapHours, mustBePositive: false, Numeric5Scale2Max) // flex_daily_credit_cap_hours NUMERIC(5,2)
+            && p.FlexDailyCreditCapHours < FullTimeDayNormHours)
+        {
+            // A null cap (no cap) compares false and is allowed. The code is fixed and carries no value.
+            errors.Add(new FieldValidationError(nameof(p.FlexDailyCreditCapHours), "BELOW_FULL_DAY_NORM", null));
+        }
+        CheckVocabulary(errors, nameof(p.FlexAboveCapAction), p.FlexAboveCapAction, "FORFEIT", "PAY_1_1");
         CheckVocabulary(errors, nameof(p.FlexLeavingAction), p.FlexLeavingAction, "FORFEIT_POSITIVE_RECORD_NEGATIVE");
 
         var anyWindow = false;
@@ -112,12 +121,13 @@ public sealed class ProfileAlignmentValidator
         }
     }
 
-    /// <summary>Sign, then decimals, then the column's own limit; the first failure only.</summary>
-    private static void CheckNumber(
+    /// <summary>Sign, then decimals, then the column's own limit; the first failure only. True when the
+    /// value is null or passed all three.</summary>
+    private static bool CheckNumber(
         List<FieldValidationError> errors, string field, decimal? value, bool mustBePositive, decimal columnMax)
     {
         if (value is not { } v)
-            return;
+            return true;
 
         string? code =
             mustBePositive && v <= 0 ? "MUST_BE_POSITIVE"
@@ -125,8 +135,10 @@ public sealed class ProfileAlignmentValidator
             : decimal.Round(v, 2) != v ? "TOO_MANY_DECIMALS"
             : v > columnMax ? "EXCEEDS_STORAGE_LIMIT"
             : null;
-        if (code is not null)
-            errors.Add(new FieldValidationError(field, code, null));
+        if (code is null)
+            return true;
+        errors.Add(new FieldValidationError(field, code, null));
+        return false;
     }
 
     /// <summary>True when the value is null or one of <paramref name="allowed"/> (ordinal; an empty

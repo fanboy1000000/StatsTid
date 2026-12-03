@@ -74,7 +74,6 @@ public sealed class ProfileOverlayLocalSettingsTests
         WeeklyNormHours = 37.0m,
         HasOvertime = true,
         HasMerarbejde = false,
-        MaxFlexBalance = 80m,
         EveningSupplementEnabled = true,
         NightSupplementEnabled = true,
         WeekendSupplementEnabled = true,
@@ -274,7 +273,6 @@ public sealed class ProfileOverlayLocalSettingsTests
             WeeklyNormHours = 37.0m,
             HasOvertime = true,
             HasMerarbejde = false,
-            MaxFlexBalance = 80m,
             EveningSupplementEnabled = true,
             NightSupplementEnabled = true,
             WeekendSupplementEnabled = true,
@@ -329,7 +327,6 @@ public sealed class ProfileOverlayLocalSettingsTests
     private static readonly string[] ReplacedFromAProfileColumn =
     [
         nameof(AgreementRuleConfig.WeeklyNormHours),
-        nameof(AgreementRuleConfig.MaxFlexBalance),
         nameof(AgreementRuleConfig.MaxOvertimeHoursPerPeriod),
         nameof(AgreementRuleConfig.OvertimeRequiresPreApproval),
     ];
@@ -383,7 +380,6 @@ public sealed class ProfileOverlayLocalSettingsTests
             OkVersion = "OK26",
             EffectiveFrom = new DateOnly(2026, 1, 5),
             WeeklyNormHours = 7.77m,
-            MaxFlexBalance = 66.6m,
             MaxOvertimeHoursPerPeriod = 5.55m,
             OvertimeRequiresPreApproval = !baseConfig.OvertimeRequiresPreApproval,
             CreatedBy = "test",
@@ -392,7 +388,6 @@ public sealed class ProfileOverlayLocalSettingsTests
         };
         var replaced = Overlay(withFour, baseConfig);
         Assert.Equal(7.77m, replaced.WeeklyNormHours);
-        Assert.Equal(66.6m, replaced.MaxFlexBalance);
         Assert.Equal(5.55m, replaced.MaxOvertimeHoursPerPeriod);
         Assert.Equal(withFour.OvertimeRequiresPreApproval, replaced.OvertimeRequiresPreApproval);
         var moved = all.Where(p => !Members.Contains(p.Name) && !ReplacedFromAProfileColumn.Contains(p.Name)

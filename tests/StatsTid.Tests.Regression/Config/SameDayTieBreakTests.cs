@@ -98,7 +98,6 @@ public sealed class SameDayTieBreakTests : DatedConfigDockerFixture
 
         var inForce = await OverrideRepo.GetInForceAsync(code, Ok26, position, Monday9Nov2026);
         Assert.NotNull(inForce);
-        Assert.Equal(130m, inForce!.MaxFlexBalance);
     }
 
     /// <summary>
@@ -163,7 +162,6 @@ public sealed class SameDayTieBreakTests : DatedConfigDockerFixture
         OkVersion = Ok26,
         PositionCode = positionCode,
         Status = "ACTIVE",
-        MaxFlexBalance = maxFlex,
         NormPeriodWeeks = 4,
         WeeklyNormHours = null,
         CreatedBy = "tester",

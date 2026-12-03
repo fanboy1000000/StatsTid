@@ -545,7 +545,6 @@ public class RegressionTests
             WeeklyNormHours = baseConfig.WeeklyNormHours,
             HasOvertime = baseConfig.HasOvertime,
             HasMerarbejde = baseConfig.HasMerarbejde,
-            MaxFlexBalance = baseConfig.MaxFlexBalance,
             EveningSupplementEnabled = baseConfig.EveningSupplementEnabled,
             NightSupplementEnabled = baseConfig.NightSupplementEnabled,
             WeekendSupplementEnabled = baseConfig.WeekendSupplementEnabled,

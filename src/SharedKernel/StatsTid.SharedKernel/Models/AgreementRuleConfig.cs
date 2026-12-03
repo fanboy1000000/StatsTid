@@ -19,7 +19,6 @@ public sealed class AgreementRuleConfig
     public required decimal WeeklyNormHours { get; init; }
     public required bool HasOvertime { get; init; }
     public required bool HasMerarbejde { get; init; }
-    public required decimal MaxFlexBalance { get; init; }
 
     // Supplement toggles
     public required bool EveningSupplementEnabled { get; init; }

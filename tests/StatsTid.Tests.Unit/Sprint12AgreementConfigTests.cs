@@ -22,7 +22,6 @@ public class Sprint12AgreementConfigTests
         Assert.Equal(1, config.NormPeriodWeeks);
         Assert.Equal(NormModel.WEEKLY_HOURS, config.NormModel);
         Assert.Equal(1924m, config.AnnualNormHours);
-        Assert.Equal(150.0m, config.MaxFlexBalance);
         Assert.False(config.HasOvertime);
         Assert.True(config.HasMerarbejde);
         Assert.Equal(37.0m, config.OvertimeThreshold50);
@@ -68,7 +67,6 @@ public class Sprint12AgreementConfigTests
         Assert.Equal(0.33m, config.OnCallDutyRate);
         Assert.True(config.CallInWorkEnabled);
         Assert.Equal(3.0m, config.CallInMinimumHours);
-        Assert.Equal(100.0m, config.MaxFlexBalance);
     }
 
     [Fact]
@@ -170,7 +168,6 @@ public class Sprint12AgreementConfigTests
         NormPeriodWeeks = 1,
         NormModel = NormModel.WEEKLY_HOURS,
         AnnualNormHours = 1924m,
-        MaxFlexBalance = 150.0m,
         HasOvertime = false,
         HasMerarbejde = true,
         OvertimeThreshold50 = 37.0m,
@@ -211,7 +208,6 @@ public class Sprint12AgreementConfigTests
         NormPeriodWeeks = 1,
         NormModel = NormModel.ANNUAL_ACTIVITY,
         AnnualNormHours = 1924m,
-        MaxFlexBalance = 150.0m,
         HasOvertime = false,
         HasMerarbejde = true,
         OvertimeThreshold50 = 37.0m,
@@ -252,7 +248,6 @@ public class Sprint12AgreementConfigTests
         NormPeriodWeeks = 1,
         NormModel = NormModel.WEEKLY_HOURS,
         AnnualNormHours = 1924m,
-        MaxFlexBalance = 100.0m,
         HasOvertime = true,
         HasMerarbejde = false,
         OvertimeThreshold50 = 37.0m,

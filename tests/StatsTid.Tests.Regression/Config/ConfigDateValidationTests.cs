@@ -197,7 +197,6 @@ public abstract class DatedConfigDockerFixture : IAsyncLifetime
         NormPeriodWeeks = 1,
         NormModel = NormModel.WEEKLY_HOURS,
         AnnualNormHours = 1924m,
-        MaxFlexBalance = maxFlexBalance,
         HasOvertime = true,
         HasMerarbejde = false,
         OvertimeThreshold50 = 37m,

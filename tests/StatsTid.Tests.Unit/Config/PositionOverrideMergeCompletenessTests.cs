@@ -19,7 +19,6 @@ public class PositionOverrideMergeCompletenessTests
     private static readonly string[] OverriddenMembers =
     [
         nameof(AgreementRuleConfig.WeeklyNormHours),
-        nameof(AgreementRuleConfig.MaxFlexBalance),
         nameof(AgreementRuleConfig.NormPeriodWeeks),
     ];
 
@@ -86,7 +85,6 @@ public class PositionOverrideMergeCompletenessTests
             WeeklyNormHours = 0m,
             HasOvertime = false,
             HasMerarbejde = false,
-            MaxFlexBalance = 0m,
             EveningSupplementEnabled = false,
             NightSupplementEnabled = false,
             WeekendSupplementEnabled = false,
@@ -121,7 +119,6 @@ public class PositionOverrideMergeCompletenessTests
         var full = PositionOverrideConfigs.ApplyOverride(baseConfig, new PositionOverrideConfigs.PositionConfigOverride
         {
             WeeklyNormHours = baseConfig.WeeklyNormHours + 1m,
-            MaxFlexBalance = baseConfig.MaxFlexBalance + 1m,
             NormPeriodWeeks = baseConfig.NormPeriodWeeks + 1,
         });
         var changed = Members()

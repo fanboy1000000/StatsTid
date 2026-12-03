@@ -237,7 +237,6 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
         var afterUpdate = await _repo.GetByIdAsync(overrideId);
         Assert.NotNull(afterUpdate);
         Assert.Equal(2L, afterUpdate!.Version);
-        Assert.Equal(300m, afterUpdate.MaxFlexBalance);
     }
 
     // ─── AC-C2r: the empty key, three writers (S148 5a c1 ruling 1.1) ──────────
@@ -272,7 +271,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
         var aEntity = new PositionOverrideConfigEntity
         {
             OverrideId = Guid.Empty, AgreementCode = AgreementCode, OkVersion = OkVersion,
-            PositionCode = position, Status = "ACTIVE", MaxFlexBalance = 200m, NormPeriodWeeks = 4,
+            PositionCode = position, Status = "ACTIVE", NormPeriodWeeks = 4,
             WeeklyNormHours = 37m, CreatedBy = "tester", CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow, Description = "C2R_A",
         };
@@ -289,7 +288,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             var bEntity = new PositionOverrideConfigEntity
             {
                 OverrideId = Guid.Empty, AgreementCode = AgreementCode, OkVersion = OkVersion,
-                PositionCode = position, Status = "ACTIVE", MaxFlexBalance = 100m, NormPeriodWeeks = 4,
+                PositionCode = position, Status = "ACTIVE", NormPeriodWeeks = 4,
                 WeeklyNormHours = null, CreatedBy = "tester", CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow, Description = "C2R_B",
             };
@@ -364,7 +363,6 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
         OkVersion = OkVersion,
         PositionCode = positionCode,
         Status = "ACTIVE",
-        MaxFlexBalance = maxFlex,
         NormPeriodWeeks = 4,
         WeeklyNormHours = null,
         CreatedBy = "tester",

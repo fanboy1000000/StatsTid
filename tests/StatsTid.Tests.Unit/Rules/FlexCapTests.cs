@@ -170,7 +170,6 @@ public sealed class FlexCapTests
     [Fact]
     public void TheCentralMaxFlexBalance_IsNotRead_ClosesUnclamped_NoPayout()
     {
-        Assert.Equal(100.0m, Central.MaxFlexBalance);
 
         var core = CentralMaxNotRead().Run();
 

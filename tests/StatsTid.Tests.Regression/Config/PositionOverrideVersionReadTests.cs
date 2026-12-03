@@ -74,10 +74,8 @@ public sealed class PositionOverrideVersionReadTests : DatedConfigDockerFixture
 
         var friday30Oct = await OverrideRepo.GetInForceAsync(code, Ok26, position, new DateOnly(2026, 10, 30));
         Assert.NotNull(friday30Oct);
-        Assert.Equal(100m, friday30Oct!.MaxFlexBalance);
         var monday2Nov = await OverrideRepo.GetInForceAsync(code, Ok26, position, new DateOnly(2026, 11, 2));
         Assert.NotNull(monday2Nov);
-        Assert.Equal(120m, monday2Nov!.MaxFlexBalance);
     }
 
     /// <summary>
@@ -106,7 +104,6 @@ public sealed class PositionOverrideVersionReadTests : DatedConfigDockerFixture
 
         var friday6Nov = await OverrideRepo.GetInForceAsync(code, Ok26, position, new DateOnly(2026, 11, 6));
         Assert.NotNull(friday6Nov);
-        Assert.Equal(120m, friday6Nov!.MaxFlexBalance);
         Assert.Null(await OverrideRepo.GetInForceAsync(code, Ok26, position, new DateOnly(2026, 11, 9)));
     }
 
@@ -142,6 +139,5 @@ public sealed class PositionOverrideVersionReadTests : DatedConfigDockerFixture
         Assert.Null(await OverrideRepo.GetInForceAsync(code, Ok26, position, new DateOnly(2026, 11, 15)));
         var monday16Nov = await OverrideRepo.GetInForceAsync(code, Ok26, position, new DateOnly(2026, 11, 16));
         Assert.NotNull(monday16Nov);
-        Assert.Equal(120m, monday16Nov!.MaxFlexBalance);
     }
 }

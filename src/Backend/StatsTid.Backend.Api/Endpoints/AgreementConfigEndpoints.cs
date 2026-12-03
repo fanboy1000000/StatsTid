@@ -214,7 +214,6 @@ public static class AgreementConfigEndpoints
                 NormPeriodWeeks = source.NormPeriodWeeks,
                 NormModel = source.NormModel,
                 AnnualNormHours = source.AnnualNormHours,
-                MaxFlexBalance = source.MaxFlexBalance,
                 HasOvertime = source.HasOvertime,
                 HasMerarbejde = source.HasMerarbejde,
                 OvertimeThreshold50 = source.OvertimeThreshold50,
@@ -841,8 +840,6 @@ public static class AgreementConfigEndpoints
         NormPeriodWeeks: e.NormPeriodWeeks,
         NormModel: e.NormModel.ToString(),
         AnnualNormHours: e.AnnualNormHours,
-        // Flex settings
-        MaxFlexBalance: e.MaxFlexBalance,
         // Overtime settings
         HasOvertime: e.HasOvertime,
         HasMerarbejde: e.HasMerarbejde,
@@ -913,8 +910,6 @@ public static class AgreementConfigEndpoints
         NormPeriodWeeks: e.NormPeriodWeeks,
         NormModel: e.NormModel.ToString(),
         AnnualNormHours: e.AnnualNormHours,
-        // Flex settings
-        MaxFlexBalance: e.MaxFlexBalance,
         // Overtime settings
         HasOvertime: e.HasOvertime,
         HasMerarbejde: e.HasMerarbejde,
@@ -1008,8 +1003,6 @@ public static class AgreementConfigEndpoints
             return (false, "MaxDailyHours must be > 0");
         if (r.MinimumRestHours <= 0)
             return (false, "MinimumRestHours must be > 0");
-        if (r.MaxFlexBalance < 0)
-            return (false, "MaxFlexBalance must be >= 0");
         if (r.OvertimeThreshold50 < 0)
             return (false, "OvertimeThreshold50 must be >= 0");
         if (r.OvertimeThreshold100 < r.OvertimeThreshold50)
@@ -1059,7 +1052,6 @@ public static class AgreementConfigEndpoints
             NormPeriodWeeks = r.NormPeriodWeeks,
             NormModel = normModel,
             AnnualNormHours = r.AnnualNormHours,
-            MaxFlexBalance = r.MaxFlexBalance,
             HasOvertime = r.HasOvertime,
             HasMerarbejde = r.HasMerarbejde,
             OvertimeThreshold50 = r.OvertimeThreshold50,
@@ -1105,7 +1097,7 @@ public static class AgreementConfigEndpoints
         JsonSerializer.Serialize(new
         {
             r.AgreementCode, r.OkVersion, r.WeeklyNormHours, r.NormPeriodWeeks, r.NormModel, r.AnnualNormHours,
-            r.MaxFlexBalance, r.HasOvertime, r.HasMerarbejde,
+            r.HasOvertime, r.HasMerarbejde,
             r.OvertimeThreshold50, r.OvertimeThreshold100,
             r.EveningSupplementEnabled, r.NightSupplementEnabled, r.WeekendSupplementEnabled, r.HolidaySupplementEnabled,
             r.EveningStart, r.EveningEnd, r.NightStart, r.NightEnd,
@@ -1121,7 +1113,7 @@ public static class AgreementConfigEndpoints
         {
             e.AgreementCode, e.OkVersion, e.WeeklyNormHours, e.NormPeriodWeeks,
             NormModel = e.NormModel.ToString(), e.AnnualNormHours,
-            e.MaxFlexBalance, e.HasOvertime, e.HasMerarbejde,
+            e.HasOvertime, e.HasMerarbejde,
             e.OvertimeThreshold50, e.OvertimeThreshold100,
             e.EveningSupplementEnabled, e.NightSupplementEnabled, e.WeekendSupplementEnabled, e.HolidaySupplementEnabled,
             e.EveningStart, e.EveningEnd, e.NightStart, e.NightEnd,
@@ -1197,9 +1189,6 @@ public static class AgreementConfigEndpoints
         public required decimal WeeklyNormHours { get; init; }
         public required int NormPeriodWeeks { get; init; }
         public required decimal AnnualNormHours { get; init; }
-
-        // Flex settings
-        public required decimal MaxFlexBalance { get; init; }
 
         // Overtime settings
         public required bool HasOvertime { get; init; }

@@ -111,7 +111,7 @@ public static class PositionOverrideEndpoints
             // SEC-033: numeric range validation (→ 400) before persist. Every field is nullable;
             // null means "don't override" and is skipped — only supplied values are range-checked.
             var (rangesValid, rangeError) = PositionOverrideValidator.ValidateRanges(
-                body.WeeklyNormHours, body.NormPeriodWeeks, body.MaxFlexBalance);
+                body.WeeklyNormHours, body.NormPeriodWeeks);
             if (!rangesValid)
                 return Results.BadRequest(new { error = rangeError });
 
@@ -129,7 +129,6 @@ public static class PositionOverrideEndpoints
                 AgreementCode = body.AgreementCode,
                 OkVersion = body.OkVersion,
                 PositionCode = body.PositionCode,
-                MaxFlexBalance = body.MaxFlexBalance,
                 NormPeriodWeeks = body.NormPeriodWeeks,
                 WeeklyNormHours = body.WeeklyNormHours,
                 Description = body.Description,
@@ -180,7 +179,7 @@ public static class PositionOverrideEndpoints
                     await repo.AppendAuditAsync(
                         conn, tx, overrideId, "CREATED", null,
                         SerializeBodyForAudit(
-                            body.AgreementCode, body.OkVersion, body.PositionCode, body.MaxFlexBalance,
+                            body.AgreementCode, body.OkVersion, body.PositionCode,
                             body.NormPeriodWeeks, body.WeeklyNormHours, body.Description, appliesFrom),
                         actorId, actorRole, ct);
 
@@ -283,7 +282,7 @@ public static class PositionOverrideEndpoints
             // SEC-033: numeric range validation (→ 400) before persist. Every field is nullable;
             // null means "don't override" and is skipped — only supplied values are range-checked.
             var (rangesValid, rangeError) = PositionOverrideValidator.ValidateRanges(
-                body.WeeklyNormHours, body.NormPeriodWeeks, body.MaxFlexBalance);
+                body.WeeklyNormHours, body.NormPeriodWeeks);
             if (!rangesValid)
                 return Results.BadRequest(new { error = rangeError });
 
@@ -341,7 +340,6 @@ public static class PositionOverrideEndpoints
                 AgreementCode = previous.AgreementCode,
                 OkVersion = previous.OkVersion,
                 PositionCode = previous.PositionCode,
-                MaxFlexBalance = body.MaxFlexBalance,
                 NormPeriodWeeks = body.NormPeriodWeeks,
                 WeeklyNormHours = body.WeeklyNormHours,
                 Description = body.Description,
@@ -390,7 +388,7 @@ public static class PositionOverrideEndpoints
                         conn, tx, overrideId, "UPDATED",
                         JsonSerializer.Serialize(previous),
                         SerializeBodyForAudit(
-                            body.AgreementCode, body.OkVersion, body.PositionCode, body.MaxFlexBalance,
+                            body.AgreementCode, body.OkVersion, body.PositionCode,
                             body.NormPeriodWeeks, body.WeeklyNormHours, body.Description, appliesFrom),
                         actorId, actorRole,
                         versionBefore: expectedVersion, versionAfter: saveResult.Version, ct);
@@ -813,7 +811,6 @@ public static class PositionOverrideEndpoints
         PositionCode: e.PositionCode,
         Status: e.Status,
         Version: e.Version,
-        MaxFlexBalance: e.MaxFlexBalance,
         NormPeriodWeeks: e.NormPeriodWeeks,
         WeeklyNormHours: e.WeeklyNormHours,
         AppliesFrom: e.AppliesFrom,
@@ -828,14 +825,13 @@ public static class PositionOverrideEndpoints
     /// </summary>
     private static string SerializeBodyForAudit(
         string agreementCode, string okVersion, string positionCode,
-        decimal? maxFlexBalance, int? normPeriodWeeks, decimal? weeklyNormHours, string? description,
+        int? normPeriodWeeks, decimal? weeklyNormHours, string? description,
         DateOnly appliesFrom) =>
         JsonSerializer.Serialize(new
         {
             AgreementCode = agreementCode,
             OkVersion = okVersion,
             PositionCode = positionCode,
-            MaxFlexBalance = maxFlexBalance,
             NormPeriodWeeks = normPeriodWeeks,
             WeeklyNormHours = weeklyNormHours,
             Description = description,
@@ -905,7 +901,6 @@ public static class PositionOverrideEndpoints
         public required string AgreementCode { get; init; }
         public required string OkVersion { get; init; }
         public required string PositionCode { get; init; }
-        public decimal? MaxFlexBalance { get; init; }
         public int? NormPeriodWeeks { get; init; }
         public decimal? WeeklyNormHours { get; init; }
         public string? Description { get; init; }
@@ -917,7 +912,6 @@ public static class PositionOverrideEndpoints
         public required string AgreementCode { get; init; }
         public required string OkVersion { get; init; }
         public required string PositionCode { get; init; }
-        public decimal? MaxFlexBalance { get; init; }
         public int? NormPeriodWeeks { get; init; }
         public decimal? WeeklyNormHours { get; init; }
         public string? Description { get; init; }

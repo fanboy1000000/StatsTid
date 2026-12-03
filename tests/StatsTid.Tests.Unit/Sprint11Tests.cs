@@ -62,7 +62,6 @@ public class Sprint11Tests
             WeeklyNormHours = 37.0m,
             HasOvertime = false,
             HasMerarbejde = true,
-            MaxFlexBalance = 150.0m,
             EveningSupplementEnabled = false,
             NightSupplementEnabled = false,
             WeekendSupplementEnabled = false,
@@ -156,7 +155,6 @@ public class Sprint11Tests
         var merged = PositionOverrideConfigs.ApplyOverride(baseConfig, overrideConfig!);
 
         // The merged config should have the override's MaxFlexBalance (200)
-        Assert.Equal(200.0m, merged.MaxFlexBalance);
         // But should retain base values for fields not overridden
         Assert.Equal("AC", merged.AgreementCode);
         Assert.Equal("OK24", merged.OkVersion);
@@ -166,21 +164,18 @@ public class Sprint11Tests
     public void CentralAgreementConfigs_GetConfig_WithPosition_DepartmentHead_MaxFlex200()
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
-        Assert.Equal(200.0m, config.MaxFlexBalance);
     }
 
     [Fact]
     public void CentralAgreementConfigs_GetConfig_WithNullPosition_ReturnsBaseConfig()
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", null);
-        Assert.Equal(150.0m, config.MaxFlexBalance);
     }
 
     [Fact]
     public void CentralAgreementConfigs_GetConfig_WithUnknownPosition_ReturnsBaseConfig()
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", "UNKNOWN_POSITION");
-        Assert.Equal(150.0m, config.MaxFlexBalance);
     }
 
     [Fact]
@@ -707,7 +702,6 @@ public class Sprint11Tests
         var config1 = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
         var config2 = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
 
-        Assert.Equal(config1.MaxFlexBalance, config2.MaxFlexBalance);
         Assert.Equal(config1.AgreementCode, config2.AgreementCode);
         Assert.Equal(config1.OkVersion, config2.OkVersion);
         Assert.Equal(config1.WeeklyNormHours, config2.WeeklyNormHours);

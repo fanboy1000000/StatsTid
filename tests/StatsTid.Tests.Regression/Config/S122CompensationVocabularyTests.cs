@@ -166,14 +166,12 @@ public sealed class S122CompensationVocabularyTests : IAsyncLifetime
 
         var positionOverride = new PositionOverrideConfigs.PositionConfigOverride
         {
-            MaxFlexBalance = 200m,
             NormPeriodWeeks = 4,
         };
 
         var resolved = PositionOverrideConfigs.ApplyOverride(baseConfig, positionOverride);
 
         // The override's own fields applied …
-        Assert.Equal(200m, resolved.MaxFlexBalance);
         Assert.Equal(4, resolved.NormPeriodWeeks);
         // … AND the WHOLE overtime-governance block survived (the field loss was all four fields):
         Assert.Equal("UDBETALING", resolved.DefaultCompensationModel);   // the compensation-model pin
@@ -192,7 +190,6 @@ public sealed class S122CompensationVocabularyTests : IAsyncLifetime
         WeeklyNormHours = 37m,
         HasOvertime = true,
         HasMerarbejde = false,
-        MaxFlexBalance = 100m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,
@@ -207,7 +204,6 @@ public sealed class S122CompensationVocabularyTests : IAsyncLifetime
         WeeklyNormHours = 37m,
         HasOvertime = true,
         HasMerarbejde = false,
-        MaxFlexBalance = 100m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,

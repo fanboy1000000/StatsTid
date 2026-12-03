@@ -136,8 +136,6 @@ public class RoleConfigOverrideRetiredMemberTests
                 Assert.False(c.HasNightSupplement);
                 Assert.True(c.HasWeekendSupplement);
                 Assert.False(c.HasHolidaySupplement);
-                Assert.Equal(120.5m, c.MaxFlexBalance);
-                Assert.Equal(4, c.NormPeriodWeeks);
                 Assert.Equal(37.5m, c.WeeklyNormHours);
                 break;
             case RoleConfigOverrideUpdated u:
@@ -152,8 +150,6 @@ public class RoleConfigOverrideRetiredMemberTests
                 Assert.True(u.HasNightSupplement);
                 Assert.False(u.HasWeekendSupplement);
                 Assert.True(u.HasHolidaySupplement);
-                Assert.Equal(120.5m, u.MaxFlexBalance);
-                Assert.Equal(8, u.NormPeriodWeeks);
                 Assert.Equal(36.25m, u.WeeklyNormHours);
                 break;
             case RoleConfigOverrideSuperseded s:
@@ -171,8 +167,6 @@ public class RoleConfigOverrideRetiredMemberTests
                 Assert.True(s.HasNightSupplement);
                 Assert.True(s.HasWeekendSupplement);
                 Assert.True(s.HasHolidaySupplement);
-                Assert.Equal(120.5m, s.MaxFlexBalance);
-                Assert.Equal(12, s.NormPeriodWeeks);
                 Assert.Equal(35.5m, s.WeeklyNormHours);
                 break;
             default:

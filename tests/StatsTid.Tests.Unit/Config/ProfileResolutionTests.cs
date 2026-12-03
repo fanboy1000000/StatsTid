@@ -34,7 +34,6 @@ public sealed class ProfileResolutionTests
         WeeklyNormHours = 37.0m,
         HasOvertime = true,
         HasMerarbejde = false,
-        MaxFlexBalance = 80m,
         EveningSupplementEnabled = true,
         NightSupplementEnabled = true,
         WeekendSupplementEnabled = true,
@@ -57,7 +56,6 @@ public sealed class ProfileResolutionTests
         var resolved = InvokeApplyProfileOverlay(CentralConfig, profile);
 
         Assert.Equal(CentralConfig.WeeklyNormHours, resolved.WeeklyNormHours);
-        Assert.Equal(CentralConfig.MaxFlexBalance, resolved.MaxFlexBalance);
         Assert.Equal(CentralConfig.MaxOvertimeHoursPerPeriod, resolved.MaxOvertimeHoursPerPeriod);
         Assert.Equal(CentralConfig.OvertimeRequiresPreApproval, resolved.OvertimeRequiresPreApproval);
 
@@ -80,7 +78,6 @@ public sealed class ProfileResolutionTests
 
         var resolved = InvokeApplyProfileOverlay(CentralConfig, profile);
 
-        Assert.Equal(100m, resolved.MaxFlexBalance);
         // The other three overridable fields must come from central.
         Assert.Equal(CentralConfig.WeeklyNormHours, resolved.WeeklyNormHours);
         Assert.Equal(CentralConfig.MaxOvertimeHoursPerPeriod, resolved.MaxOvertimeHoursPerPeriod);
@@ -100,7 +97,6 @@ public sealed class ProfileResolutionTests
             maxOvertimeHoursPerPeriod: null,
             overtimeRequiresPreApproval: null);
         var firstResolved = InvokeApplyProfileOverlay(CentralConfig, firstProfile);
-        Assert.Equal(100m, firstResolved.MaxFlexBalance);
 
         // Successor profile (a new row after supersession) with MaxFlexBalance=NULL.
         var secondProfile = NewProfile(
@@ -110,7 +106,6 @@ public sealed class ProfileResolutionTests
             overtimeRequiresPreApproval: null);
         var secondResolved = InvokeApplyProfileOverlay(CentralConfig, secondProfile);
 
-        Assert.Equal(CentralConfig.MaxFlexBalance, secondResolved.MaxFlexBalance);
     }
 
     private static LocalAgreementProfile NewProfile(
@@ -125,7 +120,6 @@ public sealed class ProfileResolutionTests
         OkVersion = "OK24",
         EffectiveFrom = new DateOnly(2026, 5, 4), // Monday — ignore alignment policy here
         WeeklyNormHours = weeklyNormHours,
-        MaxFlexBalance = maxFlexBalance,
         MaxOvertimeHoursPerPeriod = maxOvertimeHoursPerPeriod,
         OvertimeRequiresPreApproval = overtimeRequiresPreApproval,
         CreatedBy = "test",

@@ -235,18 +235,19 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreement
 
     /// <summary>
     /// Applies the per-column overlay from <paramref name="profile"/> on top of
-    /// <paramref name="baseConfig"/>. Each non-NULL column of the four overrides replaces
+    /// <paramref name="baseConfig"/>. Each non-NULL column of the three overrides replaces
     /// the corresponding <see cref="AgreementRuleConfig"/> field; a NULL one is
     /// inherited from <paramref name="baseConfig"/>. The eighteen flex, office-hours and
     /// credit-basis settings (ADR-043 D6) are the profile's alone: the central and position-override
     /// layers carry none of them (<see cref="PositionOverrideConfigs.ApplyOverride"/>), so each member is
-    /// the profile's value and a NULL column leaves it null ("not set"). No calculation reads them yet;
-    /// from here they reach every resolved configuration, and so every month's frozen proof.
+    /// the profile's value and a NULL column leaves it null ("not set"). From here they reach every
+    /// resolved configuration, and so every month's frozen proof; the Rule Engine reads the seven flex
+    /// settings when it settles flex, and the office hours and the credit basis for a day's planned hours
+    /// (ADR-043 D2, D6, D12).
     ///
     /// <para>Mapping (single source of truth — schema column → AgreementRuleConfig field):</para>
     /// <list type="bullet">
     ///   <item><description><c>weekly_norm_hours</c> → <see cref="AgreementRuleConfig.WeeklyNormHours"/></description></item>
-    ///   <item><description><c>max_flex_balance</c> → <see cref="AgreementRuleConfig.MaxFlexBalance"/></description></item>
     ///   <item><description><c>max_overtime_hours_per_period</c> → <see cref="AgreementRuleConfig.MaxOvertimeHoursPerPeriod"/></description></item>
     ///   <item><description><c>overtime_requires_pre_approval</c> → <see cref="AgreementRuleConfig.OvertimeRequiresPreApproval"/></description></item>
     ///   <item><description><c>flex_settlement_period</c> → <see cref="AgreementRuleConfig.FlexSettlementPeriod"/></description></item>
@@ -265,7 +266,6 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreement
         AgreementRuleConfig baseConfig, LocalAgreementProfile profile, string orgId)
     {
         var weeklyNormHours = baseConfig.WeeklyNormHours;
-        var maxFlexBalance = baseConfig.MaxFlexBalance;
         var maxOvertimeHoursPerPeriod = baseConfig.MaxOvertimeHoursPerPeriod;
         var overtimeRequiresPreApproval = baseConfig.OvertimeRequiresPreApproval;
 
@@ -275,13 +275,6 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreement
             _logger.LogInformation(
                 "Local profile override applied: WeeklyNormHours = {Value} for org {OrgId} (profile {ProfileId})",
                 wnh, orgId, profile.ProfileId);
-        }
-        if (profile.MaxFlexBalance is { } mfb)
-        {
-            maxFlexBalance = mfb;
-            _logger.LogInformation(
-                "Local profile override applied: MaxFlexBalance = {Value} for org {OrgId} (profile {ProfileId})",
-                mfb, orgId, profile.ProfileId);
         }
         if (profile.MaxOvertimeHoursPerPeriod is { } mot)
         {
@@ -305,7 +298,6 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreement
             WeeklyNormHours = weeklyNormHours,
             HasOvertime = baseConfig.HasOvertime,
             HasMerarbejde = baseConfig.HasMerarbejde,
-            MaxFlexBalance = maxFlexBalance,
             EveningSupplementEnabled = baseConfig.EveningSupplementEnabled,
             NightSupplementEnabled = baseConfig.NightSupplementEnabled,
             WeekendSupplementEnabled = baseConfig.WeekendSupplementEnabled,

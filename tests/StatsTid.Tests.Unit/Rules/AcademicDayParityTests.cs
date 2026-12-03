@@ -127,7 +127,6 @@ public sealed class AcademicDayParityTests
             NormModel = NormModel.ANNUAL_ACTIVITY,
             HasOvertime = false,
             HasMerarbejde = false,
-            MaxFlexBalance = 0m,
             EveningSupplementEnabled = false,
             NightSupplementEnabled = false,
             WeekendSupplementEnabled = false,

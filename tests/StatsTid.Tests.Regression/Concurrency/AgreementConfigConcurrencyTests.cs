@@ -332,7 +332,6 @@ public sealed class AgreementConfigConcurrencyTests : IAsyncLifetime
         NormPeriodWeeks = 1,
         NormModel = NormModel.WEEKLY_HOURS,
         AnnualNormHours = 1924m,
-        MaxFlexBalance = 100m,
         HasOvertime = true,
         HasMerarbejde = false,
         OvertimeThreshold50 = 37m,
