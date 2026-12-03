@@ -4631,3 +4631,52 @@ Every F fact was run on master and failed there, each failure quoted.
 **Step 5a cycle 1 dispatched** on `eccbcd5f`:
 - **Codex:** `.claude/reviews/S150-TASK-15030-5a-codex-c1.raw.md`;
 - **Fable** (`reviewer`).
+
+**The TASK-15030 stack, Step 5a cycle 1** (`eccbcd5f`):
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15030-5a-codex-c1.raw.md`);
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15030-5a-reviewer-c1.md`).
+
+**In plain words:** both reviewers re-derived the monthly core by hand and found no wrong figure.
+- June 2025 gives a 148.00 norm and closes at +6.00.
+- R-D46's part-day values are all right.
+- Credits never exceed what a day was worth.
+- No caller of the deleted methods remains, and refusals answer 400.
+
+What they found is in the tests, not the engine.
+
+**Codex:**
+- **WARNING 1, the R-D48 census:** 14 Docker facts to re-pin, each with its new value. One of them, `TransferPayrollNormTests.cs:75`, is missing from the agent's list. WP11 and RP-B1 stay green.
+- **WARNING 2:** the retired Store Bededag 2023 fact should be re-pinned. Its premise was how a holiday is treated, not weekly settlement.
+
+**Fable:**
+- **WARNING 1, the census:** 13 facts, the same as Codex's less `TransferPayrollNormTests`, which Fable judged "norm row only".
+  - The Orchestrator read `:99`: it asserts `SLS_0210` present, so Codex is right.
+  - Three of the facts (QP1, QA1, WP5) carry a guarantee that is still true and needs a surviving line to carry it.
+- **WARNING 2:** a retirement dropped a guarantee that is still true: each day's norm comes from its own piece's configuration. A month cannot cross an OK version, but dated configurations and local profiles do change mid-month.
+  - Nothing local would catch a mutant that judged a whole month by the first piece's configuration.
+  - HK, June 2026, 37 h then 35 h from the 15th: the right norm is 158.00; the mutant gives 162.80.
+- **NOTE 1:** docs that go false at merge: `danish-agreements.md:59` and `:84-86`, ADR-016 D10, the marker example values in two src remarks, and QUAL-216/217/284.
+- **NOTE 2:** a third interim limit is not labelled: no § 13 supplement for ordered evening, weekend or holiday work until stage 2.
+- **NOTE 3 (unproven):** a customs entry that no evaluated day reads is never validated.
+- **NOTE 4:** the worked example's docstring should say +6.00 is the stage-1 figure.
+
+**R-5a-127, the Orchestrator's ruling: cycle 2 to TASK-15030-T.** The engine is unchanged.
+1. **Re-pin the 14 Docker facts,** the union of both censuses. Every value is hand-derived; retire none whole. Each surviving guarantee moves to a line that still exists:
+   - each segment under its own position's or agreement's wage types;
+   - each surplus hour in exactly one month;
+   - the context piece and OK-version half;
+   - transfer invariance.
+2. **Re-pin Store Bededag 2023:** no supplement, norm 0, +7.40 flex.
+3. **Add the per-day configuration fact** (158.00, with sick days crediting 7.40 and 7.00) and its mutation, L-8. Correct the retirement note.
+4. **Add the stage-1 sentence** to the worked example's docstring.
+5. **Re-run the gate,** and list the 14 Docker facts by name for CI-W2.
+
+**Routed by the Orchestrator:**
+- **At this stack's merge:**
+  - NOTE 1's docs;
+  - NOTE 2, as one `shortcut(pending)` comment line at `SupplementRule.cs`, registered with the other two shortcuts.
+- **To W3's remark sweep:** the marker example values at `PeriodCalculationService.cs:729` and `PlanInputs.cs:82`.
+- **To TASK-15043's brief (W2c):** NOTE 3, validating the customs list's vocabulary up front.
+- **To TASK-15031-T's brief:** WP11 and `FlexCapCrossingTests` turn red when TASK-15031 removes the `MaxFlexBalance` read.
+
+**Cycle 2 dispatched:** TASK-15030-T resumed, with the ruling at `rulings/r5a127.md`.
