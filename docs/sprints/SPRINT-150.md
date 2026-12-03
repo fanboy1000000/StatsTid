@@ -5038,3 +5038,29 @@ Each is re-pinned with its premise made explicit. The leaver fact now also asser
 - **At the merge:** the ROADMAP note on re-hire spells, and `danish-agreements.md:294`.
 
 **Cycle 2 dispatched:** TASK-15031-T resumed.
+
+**TASK-15031-T (5a c2) returned:** `58368568`, tests only. The report is saved as `.claude/plans/s150/reports/TASK-15031-T-c2-report.md`.
+- **AC-C1k is re-pinned on its own 35 h override:** A 168.80, B 160.00, CI-pending.
+- **Two own-day-configuration facts are added,** with L-15 and L-16 red.
+- **Record hygiene:** done.
+- **The gate:**
+  - build: 0 errors and 145 warnings, one fewer, credited to removed unused code;
+  - Unit 2223, DemoSeed 202, Regression 213;
+  - lock census: 21 / 3.
+
+**Step 5a cycle 2** (`58368568`): **Codex BLOCKED, Fable BLOCKED,** on the same single point (`.claude/reviews/S150-TASK-15031-5a-{codex-c2.raw,reviewer-c2}.md`).
+- **In plain words:** the re-pinned AC-C1k test creates its override dated Friday 1 May 2026. A weekly-hours change must start on a Monday (`PositionOverrideRepository.cs:719-723`), so the create is refused with a 400, and the test would fail at CI before it checks anything.
+- **Docker facts cannot run on this machine, so only a reviewer's reading could catch this before CI.** Both did.
+- **Everything else in cycle 2 is verified by both lenses:**
+  - the own-day facts and their mutations;
+  - the hygiene;
+  - the scope;
+  - the other create conditions: backdating under the fixture's November clock, key uniqueness, and the admin scope.
+- **Both lenses note** that the 146 → 145 warning explanation is an inference.
+
+**R-5a-131, the Orchestrator's ruling: cycle 3 to TASK-15031-T** (`rulings/r5a131.md`):
+- date the create Monday 4 May and the deactivation Monday 11 May; the hand values are unchanged;
+- re-read every create in the stack's facts for the date rules;
+- name the vanished warning by diffing the two builds' warning lists.
+
+**Cycle 3 dispatched:** TASK-15031-T resumed.
