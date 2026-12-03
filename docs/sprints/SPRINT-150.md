@@ -116,11 +116,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-03, after the forced restart |
-| **Phase** | **Wave 2a merged** (TASK-15020, the TASK-15021, -15023 and -15022 stacks). **CI-W2a running** (PR #84). **Wave 2b:** TASK-15080 DONE (the oracle's figures, report only). TASK-15030 returned (`eb7cfb7a`, the monthly core; 34 expected failures). **TASK-15030-T dispatched** on its branch under R-D47. |
-| **Pending gates** | **CI-W2a** on `e69e4012`: PIN-1 red by exactly BC-1's moves, each line's cause named (O-10); every other suite green, the demo load included; AC-2.21's 24 facts by name. No W2b merge before it is green. **The TASK-15030 stack:** Step 5a (Codex + Fable), 5α, then the merge with its items (two shortcuts registered; ADR-043 item 15 replaced and item 11 appended; `IsHoliday` into the performance register). |
-| **CI** | **CI-W1 GREEN** (run `46969561638`); evidence PRs #79-83 closed. **CI-W2a** is PR #84, run `46997992576`, one watch. |
+| **Phase** | **Wave 2a merged and CI-W2a GREEN as planned** (PIN-1 red by exactly BC-1's moves). **Wave 2b:** TASK-15080 DONE (the oracle's figures, report only). TASK-15030 returned (`eb7cfb7a`, the monthly core; 34 expected failures). **TASK-15030-T running** on its branch under R-D47. |
+| **Pending gates** | **The TASK-15030 stack:** Step 5a (Codex + Fable), 5α, then the merge with its items (two shortcuts registered; ADR-043 item 15 replaced and item 11 appended; `IsHoliday` into the performance register). **CI-W2** after W2b-W2d: read against CI-W2a's saved text (`.claude/plans/s150/ci-w2a/`) and TASK-15080's figures. |
+| **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout, plus TASK-15030's (`agent-a0bace71e2038bdc9`, branch `s150-15030`; TASK-15030-T works in it). Keep it until the stack's final verdict. |
-| **Next action** | Read CI-W2a by hand when it completes. On TASK-15030-T's return, run the stack's Step 5a, 5α and the merge, then dispatch TASK-15031 (+ -T), then the W2c briefs. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
+| **Next action** | On TASK-15030-T's return, run the stack's Step 5a, 5α and the merge, then dispatch TASK-15031 (+ -T), then the W2c briefs. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -4511,3 +4511,63 @@ It goes to the performance register at the stack's merge.
 - **Not TASK-15030-T's:** the shortcuts, the 15 remarks, `DailyNormCalculator`, `AgreementConfigRepository.cs:734` and the `IsHoliday` measurement. The Orchestrator routes each of them.
 
 **TASK-15030-T dispatched** (`test-qa`) on `s150-15030` at `eb7cfb7a`, in TASK-15030's worktree, under R-D43, R-D46 and R-D47. The brief is `dispatch/TASK-15030-T.md`. The stack's Step 5a (Codex and Fable) follows its return.
+
+### CI-W2a — the read-off (run `46997992576` on `e69e4012`, completed 01:33:29Z): GREEN as planned
+
+**In plain words:** wave 2a changed the demo data on purpose. The demo no longer has people working on 24 December, and two vacations that fell on days that are no longer holidays moved to the next working day.
+- This run proves that those moves, and nothing else, changed the demo payslips.
+- It records the exact text, so the next run (CI-W2, with the new monthly core) can be read against it, and against TASK-15080's hand figures.
+
+Everything was read by hand from the trx files and job logs, not from the job colours.
+
+| Job | Result |
+|---|---|
+| build-and-test | **failure, by design:** only PIN-1's two facts (below) |
+| E2E | 7 passed |
+| Smoke | 10 / 10 |
+| frontend-build | vitest 123 files, 1530 / 1530 |
+| Documentation consistency, secret scan, lizard | success |
+
+| Suite | Result | Against CI-W1 (by name) |
+|---|---|---|
+| Unit | 2114 / 2114 | +57 W2a facts (`DanishCalendarTests` 27, `MonthNormTests` 14, `PlannedHoursTests` 14, `SupplementRuleTests` 2); the 10 deleted `DanishPublicHolidaysTests` gone (W2a deleted the class) |
+| DemoSeed | 202 / 202 | +29 (`AllocatedMonthTests` 10, `DanishHolidaysTests` 7, `MovePassTests` 7, `MovedAbsenceLogTests` 3, `DrawFingerprintTests` 2); 7 gone, renamed or retired in W2a with the seeded-holiday table |
+| Regression | **3196 / 3198**, the two failures PIN-1's | **+24, exactly `SendCheckCalendarTests`**, all Passed; nothing gone |
+
+Every suite executed everything; nothing is not-executed.
+
+**AC-2.21, the 24 send-check facts, all Passed by name.** They include:
+- `June5_EmptyWithNoCustom_Refused_NamingTheDay`;
+- `June5_EmptyWithWholePaidGivenToAllCustom_Sent`;
+- `December24_EmptyWithoutCustom_Refused_NamingOnly24December`;
+- the eight `December24_…_NotCovered` variants: another organisation, another agreement, on request, part day by hours, part day from a time, voided, withdrawn, stored only on the parent organisation, and closure;
+- `EasterHolidays2027_EmptyDays_Sent`;
+- `HolidayOutside2024To2026_Juledag2028_EmptyDay_Sent`;
+- the agreement-change and transfer pairs;
+- `RecordGap_Refused422_NamingTheDay_NotAServerError`;
+- `NoProfileForTheDay_Refused422_NamingTheDay`.
+
+**The demo load is green.** PIN-1 runs it (`DemoWorldPayRun`).
+- Both facts failed only at the golden comparison, past every load check: 3 approved months planned, 3 loaded, 0 outcome failures, non-vacuity held.
+- **The headers read:** `manifestApprovedMonths: 3`, `loaderPeriodsApproved: 3`, `monthsCalculated: 3`.
+
+**PIN-1's printed text against the golden: exactly BC-1's moves (O-10).** The actual text is saved as `.claude/plans/s150/ci-w2a/pin1-demo-2026-01-15.actual.txt` and `pin1-demo-2026-07-15.actual.txt`; CI-W2 diffs against them.
+
+| World | Person | Lines gone | Closing, golden → actual | Cause |
+|---|---|---|---|---|
+| 47 (Dec 2025) | `0001` | `NORMAL_HOURS` 2.96 + 4.44 | −15.4 → −22.8 (−7.40) | 24 December's 7.4 h of work, a 60/40 split, no longer generated |
+| 47 | `0003` | `NORMAL_HOURS` 8 | −17.2 → −25.2 (−8.00) | 24 December's 8 h of work no longer generated |
+| 47 | `0016` | `NORMAL_HOURS` 2.96 + 4.44, and 6.5 | −10.1 → −24 (−13.90) | 24 December's 7.4 h of work gone, and 29 December's 6.5 h of work replaced by the vacation moved from 26 December |
+| 45 (Jun 2026) | `0023` | `NORMAL_HOURS` 7.4 | −0.9 → −8.3 (−7.40) | the vacation moved from 5 to 8 June, so 8 June's 7.4 h of work is replaced |
+
+- **The header line counts:**
+  - world 47: 84 → 78, which is −2 for `0001`, −1 for `0003` and −3 for `0016`;
+  - world 45: 86 → 85.
+- **Every closing moved by exactly the lost worked hours.** The weekly core still on master credits the same absence in both places, so no norm or credit changed.
+  - `0016` still has three `VACATION` lines; the moved one is now on 29 December.
+- **These match** TASK-15022's report (`0016` 19 → 17 work days, "24 Dec gone, 29 Dec now vacation") and TASK-15022-T's pinned moves.
+- **No other line changed:** no OK version, wage type, rule id, other person or other record.
+
+**Closed:** evidence PR #84 is closed unmerged, and the branch `ci/s150-w2a` is deleted.
+
+**The gate for W2b's merges is now open:** "W2a merged, CI-W2a read".
