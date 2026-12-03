@@ -37,4 +37,58 @@ public sealed class PeriodCalculationResult
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ClippedAbsence>? ClippedAbsences { get; init; }
+
+    // The month's flex outcome, as the Rule Engine's flex answer decides it (FlexEvaluationResponse, same
+    // names, same null rules; the exit date and kind are the LAST exit's) plus the membership text payroll builds. Payroll stores them on
+    // payroll_export_records and carries them onto PayrollExportGenerated and RetroactiveCorrectionRequested.
+    // All optional and NOT required, absent from the JSON when null: null on an UNTRACKED month, a month
+    // with no employed day, and any result built before the flex outcome existed.
+
+    /// <summary>
+    /// The outcome of the month's last cap test: <c>NO_CAP_CONFIGURED</c>, <c>WITHIN_CAP</c>, <c>FORFEITED</c>,
+    /// <c>PAID_1_1</c>, or <c>OFF_SCHEME</c> (no day of the month on the scheme).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CapState { get; init; }
+
+    /// <summary>The hours removed above the plus cap, summed over every cap test of the month, forfeited or paid 1:1 (0 when none; null when <see cref="CapState"/> is).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? CapRemovedHours { get; init; }
+
+    /// <summary>The month's exits in date order (<see cref="FlexExit"/>: date, kind, signed balance after the stretch's cap test). Null when the month holds none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<FlexExit>? Exits { get; init; }
+
+    /// <summary>The last exit's kind, <c>LEAVER</c> or <c>LEFT_SCHEME</c>. Null when the month holds no exit.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LastExitKind { get; init; }
+
+    /// <summary>The last exit's date. Null when the month holds no exit.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? LastExitDate { get; init; }
+
+    /// <summary>The positive balances the month's exits closed, summed (&gt;= 0). Null when the month holds no exit.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? ExitForfeitedHours { get; init; }
+
+    /// <summary>The negative balances the month's exits closed, as a sum of hours owed (&gt;= 0), recorded and never deducted. Null when the month holds no exit.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? ExitDeficitHours { get; init; }
+
+    /// <summary>How far the balance at the month-end cap test lay below the minus cap (&gt;= 0). Null when no month-end test ran or no minus cap is set; 0 when it ran within the cap.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? MinusCapBreachHours { get; init; }
+
+    /// <summary>The worked hours a daily credit cap left out of flex, summed (0 when none; null when <see cref="CapState"/> is).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? DailyCapExcessHours { get; init; }
+
+    /// <summary>
+    /// The month's flex membership as readable text, the format documented on
+    /// <c>payroll_export_records.flex_membership_stretches</c>: runs <c>&lt;first&gt;..&lt;last&gt; ON</c> or
+    /// <c>OFF</c>, ISO dates, inclusive, in date order, joined by <c>"; "</c>, covering the month's days plus
+    /// the day after, from resolved membership only. Null when the month is not tracked.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FlexMembershipStretches { get; init; }
 }

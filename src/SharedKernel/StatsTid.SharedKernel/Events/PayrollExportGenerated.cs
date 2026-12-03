@@ -77,4 +77,39 @@ public sealed class PayrollExportGenerated : DomainEventBase
     /// and on every earlier event, which keep deserializing to null.
     /// </summary>
     public IReadOnlyList<ClippedAbsence>? ClippedAbsences { get; init; }
+
+    // The month's flex outcome (DV-3, NR-1): what payroll_export_records stores beside the balances, so a past
+    // month is readable from the event stream alone (auditability). Same names and meanings as on the flex
+    // result and the record's columns. All optional and NOT required, left out of the JSON when null: null on an
+    // export that settled no flex (an UNTRACKED month, a month with no employed day) and on every earlier event.
+
+    /// <summary>The outcome of the month's last cap test: <c>NO_CAP_CONFIGURED</c>, <c>WITHIN_CAP</c>, <c>FORFEITED</c>, <c>PAID_1_1</c> or <c>OFF_SCHEME</c>.</summary>
+    public string? CapState { get; init; }
+
+    /// <summary>The hours removed above the plus cap, summed over every cap test, forfeited or paid 1:1. 0, not null, whenever <see cref="CapState"/> is set.</summary>
+    public decimal? CapRemovedHours { get; init; }
+
+    /// <summary>The month's exits in date order (date, kind, signed balance after the stretch's cap test). Null when the month has none.</summary>
+    public IReadOnlyList<FlexExit>? Exits { get; init; }
+
+    /// <summary>The last exit's kind, <c>LEAVER</c> or <c>LEFT_SCHEME</c>. Null when the month has no exit.</summary>
+    public string? LastExitKind { get; init; }
+
+    /// <summary>The last exit's date. Null when the month has no exit.</summary>
+    public DateOnly? LastExitDate { get; init; }
+
+    /// <summary>The positive balances the month's exits closed, summed (&gt;= 0). Null when the month has no exit.</summary>
+    public decimal? ExitForfeitedHours { get; init; }
+
+    /// <summary>The negative balances the month's exits closed, as hours owed (&gt;= 0), recorded and never deducted. Null when the month has no exit.</summary>
+    public decimal? ExitDeficitHours { get; init; }
+
+    /// <summary>How far the balance at the month-end cap test lay below the minus cap (&gt;= 0). Null when not measured (no month-end test, or no minus cap set); 0 when within the cap.</summary>
+    public decimal? MinusCapBreachHours { get; init; }
+
+    /// <summary>The worked hours a daily credit cap left out of flex, summed. 0, not null, whenever <see cref="CapState"/> is set.</summary>
+    public decimal? DailyCapExcessHours { get; init; }
+
+    /// <summary>The month's flex membership as readable text, in the format documented on <c>payroll_export_records.flex_membership_stretches</c>.</summary>
+    public string? FlexMembershipStretches { get; init; }
 }
