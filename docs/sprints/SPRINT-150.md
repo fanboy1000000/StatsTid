@@ -5135,3 +5135,48 @@ Each is re-pinned with its premise made explicit. The leaver fact now also asser
 - **Other ruled items:**
   - the expected local red is G1 (the event golden), which TASK-15040-T re-captures by its brief;
   - the Docker exports through the product stay red until TASK-15043 merges (R-D53 Ruling 3; the window is recorded at TASK-15040's merge).
+
+**TASK-15040 returned:** `bd8c4a0c` on `s150-15040`, from master `d2f86b1f`. It changes four files: `init.sql`, the two export events, and `PeriodCalculationResult.cs`. The report is saved verbatim as `.claude/plans/s150/reports/TASK-15040-report.md`; the harness refused the agent's own report file.
+
+**In plain words:** payroll's monthly record can now store what the engine decides about a month's flex. The database refuses an inconsistent record, for example:
+- a leaver whose month does not close at 0;
+- a month wholly off the scheme with a balance;
+- a cap state the engine cannot produce.
+
+An institution can store "pay 1:1 above the cap". Both export events carry the same facts, so a past month can be read from the event stream alone.
+
+**What it built:**
+- **Nine nullable columns** on `payroll_export_records`, in the CREATE and the S146 segment alike: the cap state, removed hours, the exit kind, date, forfeited and deficit hours, the minus-cap breach, the daily-cap excess, and the membership stretches text in its documented format.
+- **Five `>= 0` column CHECKs.**
+- **The paired CHECK rewritten as REF:187.** It adds `IS NOT NULL` guards, because a CHECK that evaluates to NULL passes in Postgres; the agent's own probe caught that.
+- **`flex_above_cap_action IN ('FORFEIT', 'PAY_1_1')`.**
+- **The six "auto-payout" descriptions,** reworded (R-D52).
+- **Ten members on both events and the result,** under TASK-15031's exact names. The correction event carries after-values only (R-D53 Ruling 2).
+
+**Measured:**
+- **On a throwaway local PostgreSQL 16 (port 55432):**
+  - `init.sql` then the demo seed exit 0;
+  - a re-run exercises the segment;
+  - a 23-case probe of the CHECK matched every expectation.
+- **The gate:**
+  - build: 0 / 145;
+  - Unit: 2222/2223, the one red the expected G1 event golden;
+  - DemoSeed: 202;
+  - Regression: 213;
+  - GOLDEN-CHECK: clean.
+
+**Found:** four remarks made incomplete, already routed (TASK-15043, TASK-15044); `db-schema.md` is regenerated at the merge.
+
+**R-D56, the Orchestrator's ruling at TASK-15040-T's dispatch.** It is appended to `TASK-15040-T.md`.
+- **The deviations are pinned:**
+  - the `>= 0` CHECKs;
+  - the NULL guards;
+  - the month's last day, on 29 Feb 2028 and 31 Dec 2026;
+  - the member names;
+  - `FlexExit` reused;
+  - `EXCEPTION` refused, its fact named for TASK-15061-T.
+- **The probe is evidence, not tests.**
+- **The repairs:** the seeds, the harness copy, and G1, re-captured.
+- **The R-D53 window:** facts that export through the product stay red, listed and not re-pinned.
+
+**TASK-15040-T dispatched** (`test-qa`) on `s150-15040` at `bd8c4a0c`, in TASK-15040's worktree. It may prove its Docker CHECK facts against a throwaway local cluster.
