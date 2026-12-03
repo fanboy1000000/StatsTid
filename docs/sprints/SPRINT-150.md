@@ -5315,3 +5315,22 @@ All are refused by the CHECK until TASK-15043 merges. None is re-pinned.
 **Step 5a cycle 2 dispatched** on `8c2bb4cd`:
 - **Codex:** `.claude/reviews/S150-TASK-15040-5a-codex-c2.raw.md`;
 - **Fable:** resumed.
+
+**The TASK-15040 stack, Step 5a cycle 2** (`8c2bb4cd`):
+- **Fable: APPROVED** (`.claude/reviews/S150-TASK-15040-5a-reviewer-c2.md`);
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15040-5a-codex-c2.raw.md`).
+
+**In plain words:** both lenses re-traced every engine outcome against the tightened CHECK, and **none is refused.** Every clause is NULL-safe, and the CREATE, the segment and the harness copy are identical.
+
+**Codex's WARNING:** the stretches pattern checks the text's shape, not that each date is a real calendar date or that the runs are merged; `2026-02-30..2026-03-01 ON` passes. Fable makes the same point as a NOTE.
+
+**R-5a-133, the Orchestrator's ruling: Step 5a closes after cycle 2. No cycle 3.**
+- **The WARNING restates the ruled scope.** R-5a-132 asked the database for the shape only. The column remark says so, and gives the content (real dates, maximal runs, coverage) to TASK-15043's builder and TASK-15044's comparer.
+- **A date-by-date database check** of a variable-length list would need a function, for no gain over the builder's own facts.
+- **The content is made the builder's to prove: R-D58,** appended to TASK-15043-T. Its facts pin one run for adjacent same-state facts, `d..d` for a single day, real dates in the month or the day after, and output equal to the seed default.
+- **R-D58 also carries Fable c2 NOTE 2:** `FlexLedgerFill` overwrites only some columns; recheck its callers once the product writes exits.
+- **Fable c2 NOTE 1** (three mutation runs reused databases) is settled at CI-M2 by name.
+
+**The stack's final verdicts:** Fable APPROVED; Codex APPROVED-WITH-WARNINGS, the warning ruled. Two cycles in all.
+
+**Step 5α dispatched** (`constraint-validator`) on `8c2bb4cd`.
