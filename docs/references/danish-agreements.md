@@ -291,7 +291,7 @@ Per-agreement bundle SR row references: SR-AC-OK24-037 (AC bundle, 18 mappings) 
 
 | Time Type | SLS Code | Description | AC | HK | PROSA |
 |-----------|----------|-------------|----|----|-------|
-| FLEX_PAYOUT | SLS_0610 | Flex balance auto-payout | Y | Y | Y |
+| FLEX_PAYOUT | SLS_0610 | Flex above the institution's plus cap, paid 1:1 only under `PAY_1_1` (S150 TASK-15031; no automatic payout) | Y | Y | Y |
 | ON_CALL_DUTY | SLS_0710 | On-call duty compensation | Y* | Y | Y |
 | CALL_IN_WORK | SLS_0810 | Call-in work compensation | Y* | Y | Y |
 | TRAVEL_WORK | SLS_0820 | Working travel time | Y | Y | Y |

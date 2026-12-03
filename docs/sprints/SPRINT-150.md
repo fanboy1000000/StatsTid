@@ -109,6 +109,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15080 | DONE | — (report only) | P-4's independent oracle: the six APPROVED demo months' figures by hand, independent of any system output (`.claude/plans/s150/reports/TASK-15080-c2-report.md`); Step 5a c1 Fable BLOCKED (OK version of two June months), c2 Codex APPROVED, Fable APPROVED-WITH-WARNINGS (wording, corrected in the O-13 copy, R-5a-126) |
 | TASK-15030 | DONE | `be158184` | W2b, the monthly core (`ae6127fd`, `eb7cfb7a`): the month norm (7.4 h × working days × fraction, weekday søgnehelligdage out); every hour above it flex, for all agreements; no overtime, merarbejde or supplement line (`SettleWeek` and `CalculateSupplements` deleted); paid absence credited at `PlannedHours`; paid `GIVEN_TO_ALL` customs credited first via the new `CustomaryDayHours` (part days × fraction, R-D46); off-scheme days out of flex; marker `monthly-norm-v1`; refusals 400. Shortcuts QUAL-BF-018, -019 and -020 (the last added at merge, R-5a-127); `IsHoliday` measured, F15 |
 | TASK-15030-T | DONE | `be158184` | W2b paired pass (`eccbcd5f`; c2 `2c7db3d8`, `11014bb6`; c3 `01c6c086`): `MonthlyCoreTests` and `MonthlyCoreRouteTests` from the spec; the 34 weekly facts re-pinned or retired (R-D47) and the 14 Docker facts re-pinned (R-D48, CI-pending, listed for CI-W2); RP8c (v4 refused by name); M-43 and L-1..L-8 red. Step 5a: c1 both APPROVED-WITH-WARNINGS (R-5a-127), c2 both APPROVED-WITH-WARNINGS (R-5a-128), c3 Fable APPROVED and Codex APPROVED-WITH-WARNINGS on the report (R-5a-129); 5α PASS. Merge GATE: build 0 / 146, Unit 2163, DemoSeed 202, Regression non-Docker 205, the four docs gates, GOLDEN-CHECK |
+| TASK-15031 | DONE | `5796fb1b` | W2b, flex settled stretch by stretch (`8151e7a6`): settle, then the institution's plus cap (forfeit, or 1:1 `FLEX_PAYOUT` lines under `PAY_1_1`; `NO_CAP_CONFIGURED` without one), then the exit (`LEAVER` at the cutoff, before `LEFT_SCHEME`), closing the balance to 0 (a positive balance forfeited, a negative one a deficit, never deducted); the minus-cap breach read once at month end (R-D46); the daily credit cap; the identity by construction; `MaxFlexBalance` no longer read, the central clamp and automatic payout retired; R-D50: the cutoff kept, now deciding `LEAVER`; nine optional response members and `FlexExit` |
+| TASK-15031-T | DONE | `5796fb1b` | W2b paired pass (`e3af85f7`, `2ae38201`; c2 `58368568`; c3 `20753f07`): the identity over 24 hand-worked fixtures; `SchemeExitTests` and `FlexCapTests` from the spec; the 22 compile errors and 9 failures re-pinned or retired; the cutoff-helper audit; 7 Docker facts re-pinned (CI-pending, for CI-W2) incl. AC-C1k on its own 35 h override (A 168.80, B 160.00); M-23, M-24, L-1..L-16 red. Step 5a: c1 both APPROVED-WITH-WARNINGS (R-5a-130), c2 both BLOCKED on AC-C1k's Friday create (R-5a-131), c3 both APPROVED; 5α PASS. Merge GATE: build 0 / 145, Unit 2223, DemoSeed 202, Regression non-Docker 213, the four docs gates, GOLDEN-CHECK |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -118,11 +120,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-03, after the forced restart |
-| **Phase** | **Wave 2a merged; CI-W2a GREEN as planned.** **Wave 2b:** TASK-15080 DONE (report only); **the TASK-15030 stack MERGED** (`be158184`, the monthly core, marker `monthly-norm-v1`). Next: TASK-15031 (+ -T), the engine half of the flex caps. |
-| **Pending gates** | **TASK-15031 + -T:** dispatch, Step 5a, 5α, merge. **CI-W2** after W2b-W2d: read against CI-W2a's saved text (`.claude/plans/s150/ci-w2a/`), TASK-15080's figures, and the Docker facts re-pinned by name (R-D48's 14, RP8c, and R-D49's). |
+| **Phase** | **Waves 2a and 2b merged** (W2b: the TASK-15030 stack `be158184`, the monthly core; the TASK-15031 stack `5796fb1b`, flex by stretches and the institution's caps; TASK-15080 the oracle). **CI-W2a GREEN as planned.** **Wave 2c next:** the ten briefs are assembled with R-D52 to R-D55. |
+| **Pending gates** | **W2c**, in order: 15040 + -T, then the retirement stack (15041, 15041-T, 15045, REGEN, 15042; one merge), then 15043 + -T, then 15044 + -T, with a GATE after each. **The R-D53 window:** from TASK-15040's merge to TASK-15043's, master's Docker exports are refused by the new CHECK, so no CI run is based inside it. **CI-W2** after W2b-W2d: read against CI-W2a's saved text, TASK-15080's figures, and every re-pinned Docker fact by name. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout only; TASK-15030's is pruned after its merge. |
-| **Next action** | Dispatch TASK-15031 (`rule-engine`) from master, under R-D43, R-D44, R-D46, R-D49 and R-D50. Then TASK-15031-T, its Step 5a and the merge, then the W2c briefs (planner). Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
+| **Worktrees** | The main checkout only; TASK-15031's is pruned after its merge. |
+| **Next action** | Dispatch TASK-15040 (`data-model`) from master with `dispatch/TASK-15040.md`; reconcile TASK-15031's member names into the W2c briefs at each dispatch. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -5079,3 +5081,44 @@ Each is re-pinned with its premise made explicit. The leaver fact now also asser
   - `FlexCapCrossingTests` removes the approval itself, before the save (Codex).
 
 **The stack's Step 5a is closed after three cycles,** both lenses APPROVED.
+
+**The TASK-15031 stack, Step 5α: PASS** (`.claude/reviews/S150-TASK-15031-5alpha-c1.md`). All 10 items pass:
+- the files are within authorization;
+- the two comment-only files are comment-only;
+- the engine stays pure;
+- no dependency changed;
+- no caller of `GetPayoutLineItem` or the singular `FlexPayout` remains; the one remark naming it, `FlexLedgerOpening.cs:132`, is TASK-15044's under R-D52;
+- `max_flex_balance` is absent from the engine;
+- no new shortcut, and the three registered ones are unchanged;
+- the trailers are Opus for one commit and Sonnet for four;
+- 44 test labels;
+- no secrets.
+
+**MERGED: the TASK-15031 stack** as `5796fb1b` (`--no-ff`, from `20753f07`), on master `a59fd480`. **Wave 2b's code is complete:** the monthly core and the flex caps.
+
+**In plain words:** the engine no longer cuts every month down to a central cap that no agreement sets, and no longer pays the excess automatically.
+- Flex is settled one stretch at a time.
+- Leaving the job or the scheme closes the balance to 0: a positive balance is forfeited, a negative one recorded and never deducted.
+- Only an institution's own plus cap removes hours, and it pays them 1:1 only where the institution has chosen that.
+- Payroll starts recording these outcomes in W2c (TASK-15043).
+
+**The Orchestrator's merge items** (docs only):
+- `danish-agreements.md:294`: the `FLEX_PAYOUT` row is now "flex above the institution's plus cap, paid 1:1 only under `PAY_1_1`".
+- QUAL-219 (automatic payout above the cap): its status note says the engine half is built, payroll's recording is W2c, and the status is set at the close.
+- ROADMAP, re-hire spells: an S150 note. The single cutoff now also decides the `LEAVER` exit, and a same-month rehire merges into one stretch (R-5a-130, Fable's unproven NOTE).
+
+**The merge GATE,** on the merged tree with the merge items:
+- build `--no-incremental -m:2`: 0 errors, **145** warnings (the new baseline);
+- Unit 2223/2223, DemoSeed 202/202, Regression `Category!=Docker` 213/213;
+- the four docs gates pass;
+- GOLDEN-CHECK against `a2c5b9a3` prints nothing.
+
+**Read at CI-W2 by name,** CI-pending:
+- the 14 R-D48 facts, as renamed by TASK-15030-T;
+- RP8c;
+- TASK-15031-T's 7: WP4, WP11, the two `FlexCapCrossingTests` facts, AC-C1k, FX1 and FX2.
+
+**Routed:**
+- R-D54 (the daily-cap floor) to TASK-15041;
+- R-D55 (two cutoff remarks) to TASK-15043;
+- `FlexLedgerOpening.cs:131-135` to TASK-15044.
