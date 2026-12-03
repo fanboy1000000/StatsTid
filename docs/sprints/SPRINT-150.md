@@ -4936,3 +4936,31 @@ The contradictions are accepted as drafted, and TASK-15031's carries are made bi
 6. whether payroll's 422 says why a clock-time-custom month was refused.
 
 **No W2c task is dispatched before W2b has merged.**
+
+**R-D53, the W2c adjudication** (`adjudicator`, Fable 5.2; `.claude/reviews/S150-W2c-adjudication.md`; verdict RULED). The six design questions are ruled. **None needs the owner.** Two items are told to the owner, not asked: Ruling 3's window and Ruling 6's trip-wire.
+1. **`EXCEPTION` is not in the cap-state CHECK now.** The CHECK lists only the five states the engine emits; TASK-15060 adds the sixth if W2e is built. Plan rows `:758` (TASK-15060) and `:761` (TASK-15061-T) are amended to say so.
+2. **The correction event carries the after-values only,** under the export event's member names. When a correction settles no flex, all ten members are null.
+   - **Why auditability holds:** every write of the record commits together with its event, and a correction with no line change still emits one. So each state the record ever held is on exactly one event, and "before" is the previous event for the same employee and month.
+3. **The window between the TASK-15040 and TASK-15043 merges is accepted,** under four conditions.
+   - **In plain words:** for that stretch of master, a Docker export of a tracked month is refused by the new CHECK. It fails loudly and stores nothing wrong, and no local gate runs it.
+   - **The conditions:**
+     - the window is recorded at TASK-15040's merge, together with its closing merge;
+     - no CI, mutation or evidence run is based inside it;
+     - if the TASK-15043 stack does not merge, the TASK-15040 stack is reverted;
+     - the retirement stack's reviewers are told about it.
+   - **Rejected:** one eight-task stack, which weakens the review; and R-D31's cure, because no merge order avoids the window here.
+4. **The migrator audits a dropped `MaxFlexBalance` row as `DROPPED_INFORMATIONAL`,** with no new action. The label's definition is widened in three remarks so it stays true.
+   - Provisional, lightly: a `DROPPED_RETIRED_KEY` action is the upgrade if the migrator ever runs on real data.
+5. **R-5a-69 amended:** its leaver pin leaves TASK-15041-T, a cap-retirement task with no exit logic. The engine half is TASK-15031-T's. The end-to-end half is TASK-15043-T's fact 12, with hand values:
+   - a leaver on 20 February closes at 0 with 6.00 forfeited and one `LEAVER` exit;
+   - a same-day leaver on 31 March gives one `LEAVER` exit, never `LEFT_SCHEME`.
+   - **Backstop:** at TASK-15043-T's dispatch, the Orchestrator checks master for both engine facts.
+6. **Payroll's 422 keeps R-6's one fixed message.** Passing the engine's sentence through would tie payroll's public answer to every engine sentence.
+   - The safe cure, a reason code, crosses two bounded contexts. It is recorded as a ROADMAP backlog row (Correctness / domain).
+   - **Trip-wire:** if TASK-15051 (RQ-g, W2d) is cut or has not merged before CI-W2, this reopens as an S150 task.
+
+**Each brief's "What it binds" sentences are appended at W2c dispatch,** with R-D52, R-D43 and R-D46 where they apply.
+
+**Also for the Orchestrator:**
+- `CustomaryDayHours.cs:31-41` says the month is "refused by name". That is true at the engine, but payroll answers with its fixed 422. A comment-only fix at TASK-15043's merge.
+- **Unproven, for TASK-15043-T to report:** whether the HR-facts writer accepts a fact dated after the employment end.
