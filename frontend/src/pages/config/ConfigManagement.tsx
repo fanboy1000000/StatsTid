@@ -196,7 +196,6 @@ export function RowWithDelta({ row, expanded, onToggle }: RowWithDeltaProps) {
               <div style={{ marginTop: '0.5rem' }}><strong>Vaerdier paa denne profil:</strong></div>
               <ul style={{ margin: '0.25rem 0 0 1rem' }}>
                 <li>WeeklyNormHours: {valueOrInherit(row.weeklyNormHours)}</li>
-                <li>MaxFlexBalance: {valueOrInherit(row.maxFlexBalance)}</li>
                 <li>MaxOvertimeHoursPerPeriod: {valueOrInherit(row.maxOvertimeHoursPerPeriod)}</li>
                 <li>OvertimeRequiresPreApproval: {row.overtimeRequiresPreApproval === null ? '(arvet fra central)' : row.overtimeRequiresPreApproval ? 'Ja' : 'Nej'}</li>
                 {historySettingLines(row).map(l => (
@@ -247,7 +246,6 @@ function CentralConstraintsTab() {
             <th>Overenskomst</th>
             <th>OK-version</th>
             <th>Ugenorm</th>
-            <th>Max flex</th>
             <th>Overarbejde</th>
             <th>Merarbejde</th>
             <th>Aften</th>
@@ -264,7 +262,6 @@ function CentralConstraintsTab() {
               <td>{c.agreementCode}</td>
               <td>{c.okVersion}</td>
               <td>{c.weeklyNormHours}</td>
-              <td>{c.maxFlexBalance}</td>
               <td>{boolBadge(c.hasOvertime)}</td>
               <td>{boolBadge(c.hasMerarbejde)}</td>
               <td>{boolBadge(c.eveningSupplementEnabled)}</td>

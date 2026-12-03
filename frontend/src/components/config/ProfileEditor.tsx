@@ -55,7 +55,7 @@ import {
 // ── Field metadata. ──
 //
 // The note on the two fields whose only reader is the overtime-governance warning, which still
-// uses the agreement's built-in values (R-8, until stage 2). Weekly norm and flex cap reach pay.
+// uses the agreement's built-in values (R-8, until stage 2). Weekly norm reaches pay.
 const NOT_IN_PAY_NOTE =
   'Påvirker endnu ikke lønberegningen. Advarslerne om overarbejde bruger stadig aftalens indbyggede værdi.'
 
@@ -63,12 +63,11 @@ const NOT_IN_PAY_NOTE =
 // ProfileSaveRequest / LocalAgreementProfile. A new one requires schema + alignment-policy
 // changes upstream; this list is the UI side of that contract. The institution's own settings
 // (profileSettingsCopy.ts) have no toggle: "not set" is their inherit.
-type OverridableNumberField = 'weeklyNormHours' | 'maxFlexBalance' | 'maxOvertimeHoursPerPeriod'
+type OverridableNumberField = 'weeklyNormHours' | 'maxOvertimeHoursPerPeriod'
 type OverridableBoolField = 'overtimeRequiresPreApproval'
 
 const OVERRIDABLE_NUMBER_FIELDS: { key: OverridableNumberField; label: string; backendName: string; note?: string }[] = [
   { key: 'weeklyNormHours',           label: 'Ugentlig normtimer',         backendName: 'WeeklyNormHours' },
-  { key: 'maxFlexBalance',            label: 'Maks. flexsaldo',            backendName: 'MaxFlexBalance' },
   { key: 'maxOvertimeHoursPerPeriod', label: 'Maks. overarbejde pr periode', backendName: 'MaxOvertimeHoursPerPeriod', note: NOT_IN_PAY_NOTE },
 ]
 
@@ -251,7 +250,6 @@ export function ProfileEditor({
     const body = {
       effectiveFrom: state.effectiveFrom,
       weeklyNormHours: pickNumber(state.numbers.weeklyNormHours),
-      maxFlexBalance: pickNumber(state.numbers.maxFlexBalance),
       maxOvertimeHoursPerPeriod: pickNumber(state.numbers.maxOvertimeHoursPerPeriod),
       overtimeRequiresPreApproval: pickBool(state.bools.overtimeRequiresPreApproval),
       ...settingsWireValues(state.settings),
@@ -799,7 +797,6 @@ function buildInitialState(profile: LocalAgreementProfile | null): EditorState {
     effectiveFrom: profile?.effectiveFrom ?? '',
     numbers: {
       weeklyNormHours:           draftFromNumber(profile?.weeklyNormHours),
-      maxFlexBalance:            draftFromNumber(profile?.maxFlexBalance),
       maxOvertimeHoursPerPeriod: draftFromNumber(profile?.maxOvertimeHoursPerPeriod),
     },
     bools: {
@@ -841,13 +838,11 @@ function pickBool(draft: BoolDraft): boolean | null {
 
 function readCentralNumber(cfg: AgreementConfig | null, key: OverridableNumberField): number | null {
   if (!cfg) return null
-  // Of the overridable number fields, weeklyNormHours and maxFlexBalance exist on AgreementConfig
-  // with the same names.
+  // Of the overridable number fields, weeklyNormHours exists on AgreementConfig with the same name.
   // maxOvertimeHoursPerPeriod is NOT on the AgreementConfig interface — it's
   // overridable-only — so we return null for it (no central to display).
   switch (key) {
     case 'weeklyNormHours':           return cfg.weeklyNormHours
-    case 'maxFlexBalance':            return cfg.maxFlexBalance
     case 'maxOvertimeHoursPerPeriod': return null
   }
 }

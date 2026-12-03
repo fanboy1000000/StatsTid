@@ -20,7 +20,6 @@ const centralConfig: AgreementConfig = {
   // WEEKLY_HOURS | ANNUAL_ACTIVITY); the strict spec type rejected the lie.
   normModel: 'WEEKLY_HOURS',
   annualNormHours: 1924,
-  maxFlexBalance: 37,
   hasOvertime: false,
   hasMerarbejde: true,
   overtimeThreshold50: 0,
@@ -71,7 +70,6 @@ const existingProfile: LocalAgreementProfile = {
   effectiveFrom: '2026-04-27',
   effectiveTo: null,
   weeklyNormHours: 35,
-  maxFlexBalance: null,
   maxOvertimeHoursPerPeriod: null,
   overtimeRequiresPreApproval: null,
   createdBy: 'admin@example.dk',

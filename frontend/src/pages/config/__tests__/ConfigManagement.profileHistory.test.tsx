@@ -15,7 +15,6 @@ const base: LocalAgreementProfile = {
   effectiveFrom: '2026-01-05',
   effectiveTo: '2026-03-02',
   weeklyNormHours: null,
-  maxFlexBalance: 30,
   maxOvertimeHoursPerPeriod: null,
   overtimeRequiresPreApproval: null,
   createdBy: 'admin@example.dk',
@@ -75,10 +74,9 @@ function lines(row: LocalAgreementProfile): string[] {
 }
 
 describe('History row — the new settings', () => {
-  it('lists the nine new lines under the four existing ones', () => {
+  it('lists the nine new lines under the three existing ones', () => {
     expect(lines(full)).toEqual([
       'WeeklyNormHours: (arvet fra central)',
-      'MaxFlexBalance: 30',
       'MaxOvertimeHoursPerPeriod: (arvet fra central)',
       'OvertimeRequiresPreApproval: (arvet fra central)',
       'Afregningsperiode for flex: Kalendermåned',
@@ -93,15 +91,20 @@ describe('History row — the new settings', () => {
     ])
   })
 
+  // TASK-15042 (DV-12). Kind F. Red conditions: before the option exists the row shows the raw PAY_1_1.
+  it('shows the 1:1 action by its label, never the raw value', () => {
+    expect(lines({ ...full, flexAboveCapAction: 'PAY_1_1' })).toContain(
+      'Timer over loftet for plussaldo: Udbetales 1:1 efter aftale')
+  })
+
   it('shows "(ikke angivet)" on each of the nine for a row holding none', () => {
     const got = lines(base)
-    expect(got.slice(0, 4)).toEqual([
+    expect(got.slice(0, 3)).toEqual([
       'WeeklyNormHours: (arvet fra central)',
-      'MaxFlexBalance: 30',
       'MaxOvertimeHoursPerPeriod: (arvet fra central)',
       'OvertimeRequiresPreApproval: (arvet fra central)',
     ])
-    expect(got).toHaveLength(13)
-    for (const l of got.slice(4)) expect(l.endsWith(': (ikke angivet)')).toBe(true)
+    expect(got).toHaveLength(12)
+    for (const l of got.slice(3)) expect(l.endsWith(': (ikke angivet)')).toBe(true)
   })
 })

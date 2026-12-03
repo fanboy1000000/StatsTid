@@ -84,7 +84,6 @@ const profile = {
   effectiveFrom: '2026-07-20',
   effectiveTo: null,
   weeklyNormHours: 37,
-  maxFlexBalance: null,
   maxOvertimeHoursPerPeriod: null,
   overtimeRequiresPreApproval: null,
   createdBy: 'admin1',
@@ -95,7 +94,6 @@ const profile = {
 const saveBody: ProfileSaveRequest = {
   effectiveFrom: '2026-07-20',
   weeklyNormHours: 37,
-  maxFlexBalance: null,
   maxOvertimeHoursPerPeriod: null,
   overtimeRequiresPreApproval: null,
 }
@@ -174,7 +172,6 @@ describe('saveProfile — BOTH precondition branches, byte-identical', () => {
     expect(calls[0].body).toEqual(saveBody)
     expect(Object.keys(calls[0].body as Record<string, unknown>).sort()).toEqual([
       'effectiveFrom',
-      'maxFlexBalance',
       'maxOvertimeHoursPerPeriod',
       'overtimeRequiresPreApproval',
       'weeklyNormHours',

@@ -60,7 +60,7 @@ describe('ProfileEditor — per-field "not yet in pay" notes', () => {
     })
   }
 
-  for (const key of ['weeklyNormHours', 'maxFlexBalance']) {
+  for (const key of ['weeklyNormHours']) {
     it(`${key}: no per-field note, toggle off and on`, () => {
       renderEditor()
       for (const c of controlsOf(key)) expect(c.getAttribute('aria-describedby')).toBeNull()

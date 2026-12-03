@@ -1,13 +1,13 @@
 // The institution's own flex, office-hours and paid-absence settings on the local profile (ADR-043 D6):
 // every Danish string of the editor card and of the history row lives here once, with the field
-// metadata both screens read. The settings are stored and shown; no calculation reads them yet.
+// metadata both screens read. The month's pay calculation reads the settings.
 import type { LocalAgreementProfile } from '../../hooks/useConfig'
 
 export const CARD_HEADING = 'Institutionens egne regler for flex, kontortid og betalt fravær'
 
-// One note, identical on every setting, true while no calculation or pay reads them.
+// One note, identical on every setting.
 export const D6_NOTE =
-  'Gemmes nu, men bruges endnu ikke i nogen beregning og påvirker endnu ikke lønberegningen.'
+  'Bruges i månedens lønberegning fra den dato, indstillingen gælder fra.'
 
 // Shown on the AC family only: no central text sources a paid sick day's credit for AC staff
 // (ADR-043 D2, provisional item 3); the HK/PROSA rule is the labelled default by analogy.
@@ -40,6 +40,7 @@ export const CODE_MESSAGES: Record<string, string> = {
   NOT_WHOLE_MINUTE: 'Angiv klokkeslættet i hele minutter.',
   WINDOW_INCOMPLETE: 'Angiv både fra og til, eller lad begge stå tomme.',
   WINDOW_START_NOT_BEFORE_END: '"Til" skal være senere end "fra".',
+  BELOW_FULL_DAY_NORM: 'Må ikke være lavere end en fuld arbejdsdag (7,40 timer).',
   OFFICE_HOURS_WITHOUT_WINDOWS:
     'Kontortid kan kun vælges som grundlag, når der er angivet kontortid for mindst én ugedag.',
 }
@@ -99,7 +100,10 @@ export const CHOICE_SPECS: Record<ChoiceMember, ChoiceSpec> = {
     member: 'flexAboveCapAction',
     legend: 'Timer over loftet for plussaldo',
     notSet: 'Ikke angivet (timerne bortfalder)',
-    options: [{ value: 'FORFEIT', label: 'Bortfalder' }],
+    options: [
+      { value: 'FORFEIT', label: 'Bortfalder' },
+      { value: 'PAY_1_1', label: 'Udbetales 1:1 efter aftale' },
+    ],
   },
   flexLeavingAction: {
     member: 'flexLeavingAction',

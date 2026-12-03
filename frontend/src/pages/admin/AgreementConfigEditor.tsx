@@ -50,7 +50,6 @@ function emptyForm(): ConfigForm {
     weeklyNormHours: 37,
     normPeriodWeeks: 1,
     annualNormHours: 1924,
-    maxFlexBalance: 150,
     hasOvertime: false,
     hasMerarbejde: false,
     overtimeThreshold50: 0,
@@ -89,7 +88,6 @@ function configToForm(config: AgreementConfig): ConfigForm {
     weeklyNormHours: config.weeklyNormHours,
     normPeriodWeeks: config.normPeriodWeeks,
     annualNormHours: config.annualNormHours,
-    maxFlexBalance: config.maxFlexBalance,
     hasOvertime: config.hasOvertime,
     hasMerarbejde: config.hasMerarbejde,
     overtimeThreshold50: config.overtimeThreshold50,
@@ -497,17 +495,6 @@ export function AgreementConfigEditor() {
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-annualNormHours">Arlige normtimer</label>
             <input id="ac-annualNormHours" className={styles.input} type="number" step="0.01" value={form.annualNormHours} onChange={handleNumberChange('annualNormHours')} readOnly={isReadOnly} />
-          </div>
-        </div>
-      </fieldset>
-
-      {/* Flex */}
-      <fieldset className={styles.fieldset}>
-        <legend>Flex</legend>
-        <div className={styles.fieldGrid}>
-          <div className={styles.formField}>
-            <label className={styles.formLabel} htmlFor="ac-maxFlexBalance">Maks. flexsaldo (timer)</label>
-            <input id="ac-maxFlexBalance" className={styles.input} type="number" step="0.01" value={form.maxFlexBalance} onChange={handleNumberChange('maxFlexBalance')} readOnly={isReadOnly} />
           </div>
         </div>
       </fieldset>
