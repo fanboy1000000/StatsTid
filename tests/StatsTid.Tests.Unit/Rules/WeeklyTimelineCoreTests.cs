@@ -167,7 +167,7 @@ public sealed class WeeklyTimelineCoreTests
         Assert.Equal("OVERTIME_CALC", result.Overtime.RuleId);
         Assert.True(result.Overtime.Success);
         Assert.Empty(result.Overtime.LineItems);
-        Assert.Null(result.FlexPayout);
+        Assert.Empty(result.FlexPayouts); // S150 TASK-15031-T: re-pinned (FlexPayout became the list FlexPayouts; none is paid)
     }
 
     // =============================================================================================
@@ -240,11 +240,11 @@ public sealed class WeeklyTimelineCoreTests
         var result = Run(Sep1, Sep30, null, [Piece(Aug31, Sep30, 1.0m, Hk26)], entries);
 
         AssertNoOvertimeLinesAndNoFlexPayout(result); // S150 TASK-15030-T: re-pinned (was OVERTIME_50 3.00 dated 20 September)
-        // The same 3.00 h is this month's flex surplus (worked 165.80 vs norm 162.80), and 3.00 is
-        // far below the HK cap of 100, so nothing is paid out.
+        // The same 3.00 h is this month's flex surplus (worked 165.80 vs norm 162.80); no plus cap is
+        // configured, so nothing is removed and nothing is paid out.
         Assert.Equal(3.00m, result.Flex.Delta);
         Assert.Equal(3.00m, result.Flex.NewBalance);
-        Assert.Null(result.FlexPayout);
+        Assert.Empty(result.FlexPayouts); // S150 TASK-15031-T: re-pinned (FlexPayout became the list FlexPayouts; none is paid)
     }
 
     /// <summary>
@@ -322,6 +322,13 @@ public sealed class WeeklyTimelineCoreTests
         Assert.Equal(155.40m, Val(result.Norm.NormHoursTotal));
         Assert.Equal(155.40m, result.Flex.NormHours); // S150 TASK-15030-T: judged, the later assertions never ran on the first run
         Assert.Equal(3.20m, result.Flex.Delta);
+
+        // S150 TASK-15031-T (S1-8, R-D50): the cutoff is sent on purpose, so the stretch ending on it is the LEAVER
+        // exit: the 3.20 h are forfeited and the month closes at 0. Identity: 0 + 3.20 - 0 - 3.20 + 0 = 0.
+        var exit = Assert.Single(result.Flex.Exits);
+        Assert.Equal((Sep29, "LEAVER", 3.20m), (exit.Date, exit.Kind, exit.Balance));
+        Assert.Equal(3.20m, result.Flex.ExitForfeitedHours);
+        Assert.Equal(0m, result.Flex.NewBalance);
     }
 
     /// <summary>
@@ -630,10 +637,12 @@ public sealed class WeeklyTimelineCoreTests
     // =============================================================================================
 
     /// <summary>
-    /// Flex is settled ONCE for the month, not clamped week by week. HK cap 100, opening balance 95;
+    /// Flex is settled ONCE for the month, not clamped week by week. HK, no local plus cap, opening balance 95;
     /// the week 7–11 September is +10.00 h over norm (5 × 9.40), the week 21–25 September is −8.00 h
-    /// (5 × 5.80). Settled once: 95 + 10 − 8 = 97, below the cap, no payout. Clamped per week it would
+    /// (5 × 5.80). Settled once: 95 + 10 − 8 = 97, no payout. Clamped per week at the old central 100 it would
     /// be 95 + 10 → capped at 100 (5 paid out) → 100 − 8 = 92. RED by MU-11.
+    /// S150 TASK-15031-T: unchanged value 97.00 (kind R); the cap it names is no longer read (ADR-043 D6), so
+    /// the premise is "no cap configured". Identity: 95 + 2 − 0 − 0 + 0 = 97.
     /// </summary>
     [Fact]
     public void Core_Flex_95Plus10Minus8_ClosesAt97_NoPayout()
@@ -646,43 +655,61 @@ public sealed class WeeklyTimelineCoreTests
         Assert.Equal(2.00m, result.Flex.Delta);
         Assert.Equal(97.00m, result.Flex.NewBalance);
         Assert.Equal(0m, result.Flex.ExcessForPayout);
-        Assert.Null(result.FlexPayout);
+        Assert.Empty(result.FlexPayouts); // S150 TASK-15031-T: re-pinned (FlexPayout became the list FlexPayouts; none is paid)
     }
 
     /// <summary>
-    /// The cap in force ON THE SETTLEMENT DAY (the last covered day of the period, 30 September)
-    /// applies, and the one <c>FLEX_PAYOUT</c> line is dated that day. Opening balance 110, worked
-    /// exactly at norm (delta 0). Leg 1: the cap is 120 for 31 Aug – 15 Sep and 100 from 16 Sep → the
-    /// settlement-day cap 100 applies: new balance 100, payout 10.00 dated 30 September. Leg 2 (the
-    /// reverse caps): 100 until 15 Sep and 120 from 16 Sep → cap 120, balance 110, no payout. RED by
-    /// MU-12 (cap taken from the first covered day: both legs invert).
+    /// The plus cap in force ON THE SETTLEMENT DAY (the cap test's own day, the last covered day of the period,
+    /// 30 September) applies. S150 TASK-15031-T: re-pinned from <c>MaxFlexBalance</c> to <c>FlexPlusCapHours</c> (r3.1
+    /// S1-7, ADR-043 D6, RQ-j: the central cap is not read; above the plus cap the hours are forfeited, paid only
+    /// under <c>PAY_1_1</c>). Kind F (master returned 110.00 where it expected 100.00). Opening 110, worked exactly
+    /// at norm (delta 0). Leg 1: plus cap 120 for 31 Aug - 15 Sep and 100 from 16 Sep, action null: the cap test
+    /// reads 100, removes 110 - 100 = 10.00, state <c>FORFEITED</c>, closing 100.00, no line. Leg 2 (the reverse
+    /// caps): 100 until 15 Sep and 120 from 16 Sep: cap 120, <c>WITHIN_CAP</c>, closing 110.00, removed 0. Leg 3: as
+    /// leg 1 with the action <c>PAY_1_1</c> on the last piece: <c>PAID_1_1</c>, one <c>FLEX_PAYOUT</c> line of
+    /// 10.00 h, rate 1.0, dated 30 September, closing 100.00. Identity, leg 1: 110 + 0 - 10 - 0 + 0 = 100; leg 2:
+    /// 110; leg 3: 100. RED by MU-12 (cap taken from the first covered day: legs 1 and 3 close 110, leg 2 closes 100).
     /// </summary>
     [Fact]
     public void Core_Flex_CapInForceOnSettlementDay()
     {
-        var cap120 = With(Hk26, ("MaxFlexBalance", 120.0m));
+        var cap120 = With(Hk26, ("FlexPlusCapHours", (decimal?)120.0m));
+        var cap100 = With(Hk26, ("FlexPlusCapHours", (decimal?)100.0m));
+        var cap100Pays = With(Hk26, ("FlexPlusCapHours", (decimal?)100.0m), ("FlexAboveCapAction", "PAY_1_1"));
         var entries = WeekdayHours(Aug31, Sep30, 7.40m);
 
         var leg1 = Run(
             Sep1, Sep30, null,
-            [Piece(Aug31, Sep15, 1.0m, cap120), Piece(Sep16, Sep30, 1.0m, Hk26)],
+            [Piece(Aug31, Sep15, 1.0m, cap120), Piece(Sep16, Sep30, 1.0m, cap100)],
             entries, previousFlexBalance: 110m);
         Assert.Equal(0m, leg1.Flex.Delta);
         Assert.Equal(100.00m, leg1.Flex.NewBalance);
-        Assert.Equal(10.00m, leg1.Flex.ExcessForPayout);
-        Assert.NotNull(leg1.FlexPayout);
-        Assert.Equal("FLEX_PAYOUT", leg1.FlexPayout!.TimeType);
-        Assert.Equal(10.00m, leg1.FlexPayout.Hours);
-        Assert.Equal(1.0m, leg1.FlexPayout.Rate);
-        Assert.Equal(Sep30, leg1.FlexPayout.Date);
+        Assert.Equal(10.00m, leg1.Flex.CapRemovedHours);
+        Assert.Equal("FORFEITED", leg1.Flex.CapState);
+        Assert.Equal(0m, leg1.Flex.ExcessForPayout);
+        Assert.Empty(leg1.FlexPayouts);
 
         var leg2 = Run(
             Sep1, Sep30, null,
-            [Piece(Aug31, Sep15, 1.0m, Hk26), Piece(Sep16, Sep30, 1.0m, cap120)],
+            [Piece(Aug31, Sep15, 1.0m, cap100), Piece(Sep16, Sep30, 1.0m, cap120)],
             entries, previousFlexBalance: 110m);
         Assert.Equal(110.00m, leg2.Flex.NewBalance);
-        Assert.Equal(0m, leg2.Flex.ExcessForPayout);
-        Assert.Null(leg2.FlexPayout);
+        Assert.Equal(0m, leg2.Flex.CapRemovedHours);
+        Assert.Equal("WITHIN_CAP", leg2.Flex.CapState);
+        Assert.Empty(leg2.FlexPayouts);
+
+        var leg3 = Run(
+            Sep1, Sep30, null,
+            [Piece(Aug31, Sep15, 1.0m, cap120), Piece(Sep16, Sep30, 1.0m, cap100Pays)],
+            entries, previousFlexBalance: 110m);
+        Assert.Equal(100.00m, leg3.Flex.NewBalance);
+        Assert.Equal("PAID_1_1", leg3.Flex.CapState);
+        Assert.Equal(10.00m, leg3.Flex.ExcessForPayout);
+        var line = Assert.Single(leg3.FlexPayouts);
+        Assert.Equal("FLEX_PAYOUT", line.TimeType);
+        Assert.Equal(10.00m, line.Hours);
+        Assert.Equal(1.0m, line.Rate);
+        Assert.Equal(Sep30, line.Date);
     }
 
     /// <summary>
@@ -714,7 +741,7 @@ public sealed class WeeklyTimelineCoreTests
         Assert.Equal(114.00m, result.Flex.WorkedHours);
         Assert.Equal(-2.00m, result.Flex.Delta);
         Assert.Equal(-2.00m, result.Flex.NewBalance);
-        Assert.Null(result.FlexPayout);
+        Assert.Empty(result.FlexPayouts); // S150 TASK-15031-T: re-pinned (FlexPayout became the list FlexPayouts; none is paid)
     }
 
     /// <summary>
@@ -767,7 +794,7 @@ public sealed class WeeklyTimelineCoreTests
         Assert.Equal(134.00m, result.Flex.WorkedHours);
         Assert.Equal(0m, result.Flex.Delta);
         Assert.Equal(0m, result.Flex.NewBalance);
-        Assert.Null(result.FlexPayout);
+        Assert.Empty(result.FlexPayouts); // S150 TASK-15031-T: re-pinned (FlexPayout became the list FlexPayouts; none is paid)
     }
 
     private static AbsenceEntry Absence(DateOnly day, string type, decimal hours) => new()

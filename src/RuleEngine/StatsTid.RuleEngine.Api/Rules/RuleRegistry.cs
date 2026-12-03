@@ -341,8 +341,10 @@ public sealed class RuleRegistry
     /// R8 — what a legacy single-period call means under the core: a one-piece timeline
     /// <c>[periodStart, periodEnd]</c> at the profile's fraction and the caller's config (checked
     /// to be the profile's own, <see cref="ProfileConfig"/>), on the flex scheme, with no customary
-    /// day and <c>SettlementCutoff = periodEnd</c>. Flex settles once, on the period's last day, and
-    /// days outside the period are not evaluated. The core refuses a fraction outside (0, 1].
+    /// day, no settlement cutoff (the call is no leaver's) and no day-after value, so flex is one
+    /// stretch with no exit, cap-tested on the period's last day (<see cref="FlexBalanceRule.Settle"/>).
+    /// Days outside the period are not evaluated: the piece ends on <c>periodEnd</c>. The core refuses a
+    /// fraction outside (0, 1].
     /// </summary>
     private static TimelineCoreInput LegacyTimeline(
         EmploymentProfile profile,
@@ -358,7 +360,7 @@ public sealed class RuleRegistry
             profile.EmployeeId,
             periodStart,
             periodEnd,
-            periodEnd,
+            null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)],
             entries,
             absences,
@@ -409,11 +411,12 @@ public sealed class RuleRegistry
     }
 
     /// <summary>
-    /// Evaluates flex balance over a legacy single period (R8: on the core, one piece, settled on
-    /// the period's last day at that day's cap), with the caller's config.
+    /// Evaluates flex balance over a legacy single period (R8: on the core, one piece on the flex
+    /// scheme, cap-tested on the period's last day at that day's caps), with the caller's config.
     /// </summary>
     /// <exception cref="AgreementConfigRefusedException">The config is missing or not the profile's
-    /// own, or a day's configured values cannot be read (<see cref="AbsenceRule.DayInputsFor"/>).</exception>
+    /// own, or a day's configured values or a flex setting cannot be read (<see cref="AbsenceRule.DayInputsFor"/>,
+    /// <see cref="FlexBalanceRule.Settle"/>).</exception>
     public FlexBalanceResult EvaluateFlexBalance(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
@@ -425,17 +428,18 @@ public sealed class RuleRegistry
         EvaluateFlexBalanceWithPayout(profile, entries, absences, periodStart, periodEnd, previousBalance, config).Flex;
 
     /// <summary>
-    /// As <see cref="EvaluateFlexBalance"/>, plus the core's <c>FLEX_PAYOUT</c> line (dated on the
-    /// settlement day, null when nothing exceeds the cap) and the absence rows flex counted below
-    /// their stored hours (QUAL-284). An invalid period yields an unsuccessful result, no payout and
-    /// no clipped rows; so does a profile fraction outside (0, 1], which the core refuses. The config
+    /// As <see cref="EvaluateFlexBalance"/>, plus the core's <c>FLEX_PAYOUT</c> lines (the configured
+    /// 1:1 cash action's, dated on the cap test's day; empty when none) and the absence rows flex counted
+    /// below their stored hours (QUAL-284). An invalid period yields an unsuccessful result, no payout
+    /// and no clipped rows; so does a profile fraction outside (0, 1], which the core refuses. The config
     /// is checked first (<see cref="ProfileConfig"/>), so a refused config is the route's 400 with its
-    /// fixed sentence, never that unsuccessful result, and so is a day's configured value the core
-    /// cannot read.
+    /// fixed sentence, never that unsuccessful result, and so is a day's configured value or a flex
+    /// setting the core cannot read.
     /// </summary>
     /// <exception cref="AgreementConfigRefusedException">The config is missing or not the profile's
-    /// own, or a day's configured values cannot be read (<see cref="AbsenceRule.DayInputsFor"/>).</exception>
-    public (FlexBalanceResult Flex, CalculationLineItem? Payout, IReadOnlyList<ClippedAbsence> Clipped) EvaluateFlexBalanceWithPayout(
+    /// own, or a day's configured values or a flex setting cannot be read (<see cref="AbsenceRule.DayInputsFor"/>,
+    /// <see cref="FlexBalanceRule.Settle"/>).</exception>
+    public (FlexBalanceResult Flex, IReadOnlyList<CalculationLineItem> Payouts, IReadOnlyList<ClippedAbsence> Clipped) EvaluateFlexBalanceWithPayout(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
         IReadOnlyList<AbsenceEntry> absences,
@@ -449,7 +453,7 @@ public sealed class RuleRegistry
         {
             var core = WeeklyTimelineCore.Evaluate(LegacyTimeline(
                 profile, entries, absences, periodStart, periodEnd, checkedConfig, previousBalance, null, NormCheckRule.RuleId));
-            return (core.Flex, core.FlexPayout, core.ClippedAbsences);
+            return (core.Flex, core.FlexPayouts, core.ClippedAbsences);
         }
         catch (TimelineInputException)
         {
@@ -464,23 +468,24 @@ public sealed class RuleRegistry
                 NormHours = 0m,
                 ExcessForPayout = 0m,
                 Success = false
-            }, null, []);
+            }, [], []);
         }
     }
 
     /// <summary>
     /// <c>POST /api/rules/evaluate-timeline</c>: takes each request piece's config, fraction and
     /// flex membership from the piece (ADR-043 D12, R-8; a piece without a membership is on the
-    /// scheme) and the period's customary days from the request, and runs the core,
-    /// <see cref="WeeklyTimelineCore"/>, with exactly those; payroll freezes what it sent (ADR-016
-    /// D10), so nothing about the configs is returned. Throws <see cref="TimelineInputException"/> for
-    /// an invalid request, with one fixed, value-free sentence (SEC-039) that the route answers as
-    /// 400; across all pieces it checks, in this order: each piece's shape; that every piece carries
-    /// a config; that each piece lies inside one OK version; that each piece's config names the
-    /// piece's agreement code and the OK version of its days (A-10). The core then throws
-    /// <see cref="AgreementConfigRefusedException"/>, answered the same way, for a customary-days list
-    /// or a day's configured value it cannot read (<see cref="AbsenceRule.CustomsByDate"/>,
-    /// <see cref="AbsenceRule.DayInputsFor"/>).
+    /// scheme) and the period's customary days, settlement cutoff and day-after membership from the
+    /// request, and runs the core, <see cref="WeeklyTimelineCore"/>, with exactly those; payroll freezes
+    /// what it sent (ADR-016 D10), so nothing about the configs is returned. Throws
+    /// <see cref="TimelineInputException"/> for an invalid request, with one fixed, value-free sentence
+    /// (SEC-039) that the route answers as 400; across all pieces it checks, in this order: each piece's
+    /// shape; that every piece carries a config; that each piece lies inside one OK version; that each
+    /// piece's config names the piece's agreement code and the OK version of its days (A-10). The core
+    /// then throws <see cref="AgreementConfigRefusedException"/>, answered the same way, for a
+    /// customary-days list, a day's configured value or a cap test's flex setting it cannot read
+    /// (<see cref="AbsenceRule.CustomsByDate"/>, <see cref="AbsenceRule.DayInputsFor"/>,
+    /// <see cref="FlexBalanceRule.Settle"/>).
     /// </summary>
     public TimelineEvaluation EvaluateTimeline(EvaluateTimelineRequest request)
     {
@@ -533,6 +538,7 @@ public sealed class RuleRegistry
             request.PreviousFlexBalance)
         {
             CustomaryDays = request.CustomaryDays,
+            OnFlexSchemeDayAfter = request.OnFlexSchemeDayAfter,
         });
 
         return new TimelineEvaluation(core, WeeklyTimelineCore.EvaluationModel);
@@ -694,7 +700,8 @@ public sealed record TimelineEvaluation(
 /// R-8, A-10); on <c>evaluate-absence</c>, a config sent without the time entries it bounds the
 /// absences by (QUAL-284), customary days sent without a config, or a profile fraction outside (0, 1];
 /// on any route that allocates a day, a credit basis, office-hours window or customary day the day's
-/// functions cannot read (<see cref="AbsenceRule.DayInputsFor"/>, <see cref="AbsenceRule.CustomsByDate"/>).
+/// functions cannot read (<see cref="AbsenceRule.DayInputsFor"/>, <see cref="AbsenceRule.CustomsByDate"/>);
+/// on any route that settles flex, a flex setting outside its admitted values (<see cref="FlexBalanceRule.Settle"/>).
 /// Its message is one fixed, value-free sentence (SEC-039), which the route answers as
 /// <c>400 { success: false, error }</c>. The timeline's structural refusals are
 /// <see cref="TimelineInputException"/>s, which its route answers the same way.

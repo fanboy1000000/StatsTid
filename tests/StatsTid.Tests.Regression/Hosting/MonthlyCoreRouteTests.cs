@@ -343,6 +343,171 @@ public sealed class MonthlyCoreRouteTests
             () => Assert.Equal(TimelineFractionSentence, legacy.Body.GetProperty("errorMessage").GetString()));
     }
 
+    // ===========================================================================================
+    // S150 TASK-15031-T: the stretch settlement over HTTP (R-D51: the accepted deviations, the JSON spelling)
+    // ===========================================================================================
+
+    private static List<object> June2026Entries()
+    {
+        var entries = new List<object>();
+        for (var day = new DateOnly(2026, 6, 1); day <= new DateOnly(2026, 6, 30); day = day.AddDays(1))
+        {
+            if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+                continue;
+            // 12.40 h on Monday 22 June (an extra 5.00), 7.40 h on every other weekday.
+            var hours = day == new DateOnly(2026, 6, 22) ? 12.40m : 7.40m;
+            entries.Add(new { employeeId = "EMP001", date = day, hours, agreementCode = "HK", okVersion = "OK26" });
+        }
+
+        return entries;
+    }
+
+    private static object June(int from, int to, bool on) => new
+    {
+        from = new DateOnly(2026, 6, from),
+        to = new DateOnly(2026, 6, to),
+        partTimeFraction = 1.0m,
+        agreementCode = "HK",
+        config = Hk26(),
+        onFlexScheme = on,
+    };
+
+    /// <summary>
+    /// <b>Kind N</b> (R-D51: the new result members' JSON spelling is contract; TASK-15031's report). The timeline route
+    /// answers the stretch settlement of the intra-month fixture (opening +10.00; on 1-9 June, off 10-19, on from 20; 12.40 h
+    /// on Monday 22 June; <c>onFlexSchemeDayAfter</c> true) with camelCase members: <c>capState</c>
+    /// <c>NO_CAP_CONFIGURED</c>, <c>capRemovedHours</c> 0, <c>exits</c> one entry (<c>date</c> 2026-06-09, <c>kind</c>
+    /// <c>LEFT_SCHEME</c>, <c>balance</c> 10.00), <c>exitForfeitedHours</c> 10.00, <c>exitDeficitHours</c> 0,
+    /// <c>lastExitKind</c> <c>LEFT_SCHEME</c>, <c>lastExitDate</c> 2026-06-09, <c>dailyCapExcessHours</c> 0,
+    /// <c>newBalance</c> 5.00, and <b>no</b> <c>minusCapBreachHours</c> member (null is left out). A month with no exit
+    /// (the same request, one piece on the scheme all month, opening 10.00) answers no <c>exits</c>, <c>exitForfeitedHours</c>,
+    /// <c>exitDeficitHours</c>, <c>lastExitKind</c> or <c>lastExitDate</c> member, but <c>capRemovedHours</c> 0 and
+    /// <c>newBalance</c> 15.00. Identities: 10 + 5 - 0 - 10 + 0 = 5; 10 + 5 - 0 - 0 + 0 = 15. Red conditions: a route that
+    /// drops a member, spells it otherwise or leaves the null ones in fails the member lists; 15031-T/L-1 gives 0 for the
+    /// forfeited sum.
+    /// </summary>
+    [Fact]
+    public async Task Timeline_AnswersTheStretchSettlement_WithTheContractsJsonSpelling()
+    {
+        var (status, body) = await PostAsync("/api/rules/evaluate-timeline", new
+        {
+            employeeId = "EMP001",
+            periodStart = new DateOnly(2026, 6, 1),
+            periodEnd = new DateOnly(2026, 6, 30),
+            pieces = new[] { June(1, 9, true), June(10, 19, false), June(20, 30, true) },
+            entries = June2026Entries(),
+            absences = Array.Empty<object>(),
+            previousFlexBalance = 10m,
+            onFlexSchemeDayAfter = true,
+        });
+        var (noExitStatus, noExitBody) = await PostAsync("/api/rules/evaluate-timeline", new
+        {
+            employeeId = "EMP001",
+            periodStart = new DateOnly(2026, 6, 1),
+            periodEnd = new DateOnly(2026, 6, 30),
+            pieces = new[] { June(1, 30, true) },
+            entries = June2026Entries(),
+            absences = Array.Empty<object>(),
+            previousFlexBalance = 10m,
+            onFlexSchemeDayAfter = true,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(HttpStatusCode.OK, noExitStatus);
+        var flex = body.GetProperty("flex");
+        var exit = Assert.Single(flex.GetProperty("exits").EnumerateArray());
+        var noExit = noExitBody.GetProperty("flex");
+        Assert.Multiple(
+            () => Assert.Equal("NO_CAP_CONFIGURED", flex.GetProperty("capState").GetString()),
+            () => Assert.Equal(0m, flex.GetProperty("capRemovedHours").GetDecimal()),
+            () => Assert.Equal("2026-06-09", exit.GetProperty("date").GetString()),
+            () => Assert.Equal("LEFT_SCHEME", exit.GetProperty("kind").GetString()),
+            () => Assert.Equal(10.00m, exit.GetProperty("balance").GetDecimal()),
+            () => Assert.Equal(10.00m, flex.GetProperty("exitForfeitedHours").GetDecimal()),
+            () => Assert.Equal(0m, flex.GetProperty("exitDeficitHours").GetDecimal()),
+            () => Assert.Equal("LEFT_SCHEME", flex.GetProperty("lastExitKind").GetString()),
+            () => Assert.Equal("2026-06-09", flex.GetProperty("lastExitDate").GetString()),
+            () => Assert.Equal(0m, flex.GetProperty("dailyCapExcessHours").GetDecimal()),
+            () => Assert.Equal(5.00m, flex.GetProperty("newBalance").GetDecimal()),
+            () => Assert.False(flex.TryGetProperty("minusCapBreachHours", out _)),
+            () => Assert.Equal(0m, noExit.GetProperty("capRemovedHours").GetDecimal()),
+            () => Assert.Equal(15.00m, noExit.GetProperty("newBalance").GetDecimal()),
+            () => Assert.False(noExit.TryGetProperty("exits", out _)),
+            () => Assert.False(noExit.TryGetProperty("exitForfeitedHours", out _)),
+            () => Assert.False(noExit.TryGetProperty("exitDeficitHours", out _)),
+            () => Assert.False(noExit.TryGetProperty("lastExitKind", out _)),
+            () => Assert.False(noExit.TryGetProperty("lastExitDate", out _)));
+    }
+
+    /// <summary>
+    /// <b>Kind N</b> (R-D51: the four setting refusals, each sentence by name, 400 on the routes). A configuration whose
+    /// flex setting cannot be read is refused on the timeline route with the fixed, value-free 400 body (<c>success</c>
+    /// and <c>error</c> only). The settings are the four of the unit fact
+    /// <c>FlexCapTests.ABadFlexSetting_IsRefusedByName_AtTheCapTest</c> (<c>WEEK</c>, <c>YEAR</c>, <c>PAYOUT</c>,
+    /// <c>PAY_NEGATIVE</c>), each sentence asserted. Red conditions: a route without the catch answers 500; a core without
+    /// the check answers 200 (mutation: the setting check removed from the cap test).
+    /// </summary>
+    [Theory]
+    [InlineData("FlexSettlementPeriod", "WEEK", "The agreement configuration's FlexSettlementPeriod must be MONTH or none.")]
+    [InlineData("FlexCapTestPeriod", "YEAR", "The agreement configuration's FlexCapTestPeriod must be MONTH or none.")]
+    [InlineData("FlexAboveCapAction", "PAYOUT", "The agreement configuration's FlexAboveCapAction must be FORFEIT, PAY_1_1 or none.")]
+    [InlineData("FlexLeavingAction", "PAY_NEGATIVE", "The agreement configuration's FlexLeavingAction must be FORFEIT_POSITIVE_RECORD_NEGATIVE or none.")]
+    public async Task ABadFlexSetting_Is400FixedSentence_OnTheTimelineRoute(string setting, string value, string sentence)
+    {
+        var bad = EngineConfigRequests.With(Hk26(), setting, value);
+
+        var (status, body) = await PostAsync("/api/rules/evaluate-timeline", new
+        {
+            employeeId = "EMP001",
+            periodStart = new DateOnly(2026, 6, 1),
+            periodEnd = new DateOnly(2026, 6, 30),
+            pieces = new[]
+            {
+                new
+                {
+                    from = new DateOnly(2026, 6, 1), to = new DateOnly(2026, 6, 30), partTimeFraction = 1.0m,
+                    agreementCode = "HK", config = bad,
+                },
+            },
+            entries = Array.Empty<object>(),
+            absences = Array.Empty<object>(),
+            previousFlexBalance = 0m,
+        });
+
+        AssertRefusal(status, body, sentence);
+    }
+
+    /// <summary>
+    /// <b>Kind N</b> (accepted deviation 8's consequence, R-D51: every route runs the flex settlement, so a bad flex setting
+    /// is refused on the legacy norm and overtime routes too). The bad above-cap action (<c>PAYOUT</c>) on the flex route
+    /// and on the legacy <c>evaluate</c> route for <c>OVERTIME_CALC</c> and <c>NORM_CHECK_37H</c>: 400 with the fixed
+    /// sentence. Red conditions: as the timeline fact.
+    /// </summary>
+    [Theory]
+    [InlineData("evaluate-flex", null)]
+    [InlineData("evaluate", "OVERTIME_CALC")]
+    [InlineData("evaluate", "NORM_CHECK_37H")]
+    public async Task ABadFlexSetting_Is400_OnTheFlexAndLegacyNormAndOvertimeRoutes(string route, string? ruleId)
+    {
+        var bad = EngineConfigRequests.With(Hk26(), "FlexAboveCapAction", "PAYOUT");
+        var periodStart = new DateOnly(2026, 6, 1);
+        var periodEnd = new DateOnly(2026, 6, 30);
+
+        var (status, body) = route == "evaluate-flex"
+            ? await PostAsync("/api/rules/evaluate-flex", new
+            {
+                profile = Profile(), entries = Array.Empty<object>(), absences = Array.Empty<object>(),
+                periodStart, periodEnd, previousBalance = 0m, config = bad,
+            })
+            : await PostAsync("/api/rules/evaluate", new
+            {
+                ruleId, profile = Profile(), entries = Array.Empty<object>(),
+                periodStart, periodEnd, config = bad,
+            });
+
+        AssertRefusal(status, body, "The agreement configuration's FlexAboveCapAction must be FORFEIT, PAY_1_1 or none.");
+    }
+
     private static void AssertRefusal(HttpStatusCode status, JsonElement body, string sentence)
     {
         Assert.Equal(HttpStatusCode.BadRequest, status);

@@ -189,7 +189,7 @@ public sealed partial class MonthlyCoreTests
             () => Assert.Equal("OVERTIME_CALC", legacy.RuleId),
             () => Assert.True(legacy.Success),
             () => Assert.Empty(legacy.LineItems),
-            () => Assert.Null(core.FlexPayout));
+            () => Assert.Empty(core.FlexPayouts)); // S150 TASK-15031-T: re-pinned (FlexPayout became the list FlexPayouts)
     }
 
     /// <summary>

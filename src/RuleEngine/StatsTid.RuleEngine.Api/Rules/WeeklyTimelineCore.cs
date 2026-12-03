@@ -43,9 +43,10 @@ public sealed record ResolvedPiece(
 
 /// <summary>
 /// Everything the core evaluates. <c>PeriodStart..PeriodEnd</c> is the pay period whose flex is
-/// settled; <c>SettlementCutoff</c>, when set, is the last day evaluated (a leaver's last employed
-/// day, or a legacy call's period end), else null. <c>Pieces</c> cover the days to evaluate; a piece
-/// may also cover context days before the period, which no result reads.
+/// settled; <c>SettlementCutoff</c>, when set, is a leaver's last employed day: no day after it is
+/// evaluated, and the stretch on the flex scheme that ends on it ends in the <c>LEAVER</c> exit
+/// (<see cref="FlexBalanceRule"/>); else null. <c>Pieces</c> cover the days to evaluate; a piece may also
+/// cover context days before the period, which no result reads.
 /// </summary>
 public sealed record TimelineCoreInput(
     string EmployeeId,
@@ -65,6 +66,14 @@ public sealed record TimelineCoreInput(
     /// evaluated is not read, as an entry or an absence on such a day is not.
     /// </summary>
     public IReadOnlyList<FrozenCustomaryDay>? CustomaryDays { get; init; }
+
+    /// <summary>
+    /// Whether the person is on the flex scheme on the day after <c>PeriodEnd</c>, as the caller froze it
+    /// (<see cref="FrozenPiece.OnFlexSchemeDayAfter"/>; ADR-043 D2, O-2). False ends a stretch on the scheme
+    /// that reaches <c>PeriodEnd</c> in a <c>LEFT_SCHEME</c> exit dated <c>PeriodEnd</c>. Null, not known,
+    /// is no exit at the period's end: there is nothing to exit into.
+    /// </summary>
+    public bool? OnFlexSchemeDayAfter { get; init; }
 }
 
 /// <summary>
@@ -84,15 +93,17 @@ public sealed record FlexDay(
 
 /// <summary>
 /// The core's three results: overtime (<c>OVERTIME_CALC</c>, no lines), the norm check (tagged with
-/// the input's <c>NormRuleId</c>), and flex, plus the flex payout line (null when nothing exceeds the
-/// cap), every absence row of the period's evaluated days allocated below its stored hours (empty when
-/// none; QUAL-284), and each evaluated day's flex figures in date order (<see cref="FlexDay"/>).
+/// the input's <c>NormRuleId</c>), and flex, settled stretch by stretch (<see cref="FlexBalanceRule.Settle"/>),
+/// plus the <c>FLEX_PAYOUT</c> lines of the configured 1:1 cash action, one per paying cap test in date
+/// order (empty when none), every absence row of the period's evaluated days allocated below its stored
+/// hours (empty when none; QUAL-284), and each evaluated day's flex figures in date order
+/// (<see cref="FlexDay"/>).
 /// </summary>
 public sealed record TimelineCoreResult(
     CalculationResult Overtime,
     CalculationResult Norm,
     FlexBalanceResult Flex,
-    CalculationLineItem? FlexPayout,
+    IReadOnlyList<CalculationLineItem> FlexPayouts,
     IReadOnlyList<ClippedAbsence> ClippedAbsences,
     IReadOnlyList<FlexDay> FlexDays);
 
@@ -135,9 +146,11 @@ public sealed class TimelineInputException : ArgumentException
 ///   is the sum of <see cref="MonthNorm.ForDay"/> (<c>DayNorm.ForWeekday</c> on a working day, 0 on a
 ///   weekend day or a søgnehelligdag) for every norm model, annual activity included (ADR-043
 ///   provisional item 4); worked is the sum of the entries; credits and the reduction are each day's
-///   <see cref="DayAllocation"/>; <c>delta = worked + credits − (norm − reduction)</c>. It settles once,
-///   on the period's last evaluated day, at that day's cap (<see cref="FlexBalanceRule.Settle"/>), with
-///   one <c>FLEX_PAYOUT</c> line dated that day when the balance passes the cap.</description></item>
+///   <see cref="DayAllocation"/>; <c>delta = worked + credits − (norm − reduction)</c>. The period is
+///   settled one stretch on the scheme at a time, at the institution's own caps, with a leaver's or a
+///   scheme-leaver's balance closed to 0 at the exit (<see cref="FlexBalanceRule.Settle"/>; ADR-043 D6):
+///   no central cap is read, and a <c>FLEX_PAYOUT</c> line exists only as the configured 1:1 cash
+///   action.</description></item>
 ///   <item><description><b>A day's credits</b> come from its allocation (<see cref="AbsenceRule.DayInputsFor"/>,
 ///   <see cref="AbsenceRule.AllocateDay"/>), the same one <c>ABSENCE_CALC</c> pays from: planned hours
 ///   from <see cref="PlannedHours.ForDay"/>, so an absence on a holiday is credited 0; the day's paid
@@ -155,8 +168,10 @@ public sealed class TimelineInputException : ArgumentException
 ///   <c>NORMAL_HOURS</c> line per in-period entry; <c>NormPeriodWeeks</c> is reported for the last
 ///   covered day. Its norm is not flex's.</description></item>
 ///   <item><description><b>Days no piece covers are not evaluated</b>, nor days after the cutoff or
-///   after <c>PeriodEnd</c>. Context days before the period are read by no result: they add nothing to
-///   flex, and a week's governing day is always its latest evaluated day, which lies in the
+///   after <c>PeriodEnd</c>. The cutoff bound holds even when a piece runs past a leaver's last employed
+///   day, so no day after it counts in any figure and a stretch on the scheme that reaches it ends there,
+///   in the <c>LEAVER</c> exit (R-D50). Context days before the period are read by no result: they add
+///   nothing to flex, and a week's governing day is always its latest evaluated day, which lies in the
 ///   period.</description></item>
 /// </list>
 ///
@@ -211,8 +226,11 @@ public static class WeeklyTimelineCore
     /// <c>SUPPLEMENT_CALC</c> answer with no lines; a day of paid absence is credited its planned hours
     /// (0 on a holiday; under office hours the weekday's window × the fraction); a paid customary day
     /// given to everyone is credited as the day's first claim; a day off the flex scheme stays out of
-    /// flex. Nearly every month closes differently than v4 would close it, so a manifest recorded under
-    /// v4 is refused on replay (<c>replay-evaluation-model-changed</c>, ADR-016 D10). The core is no
+    /// flex; the month is settled one stretch on the scheme at a time, at the institution's own caps,
+    /// with no central cap and no automatic payout, and an exit from the scheme or the job closes the
+    /// balance to 0 (<see cref="FlexBalanceRule"/>). Nearly every month closes differently than v4 would
+    /// close it, so a manifest recorded under v4 is refused on replay
+    /// (<c>replay-evaluation-model-changed</c>, ADR-016 D10). The core is no
     /// longer weekly, so the marker takes a new name rather than a fifth weekly version (ADR-043's
     /// stage map).
     /// </para>
@@ -226,7 +244,7 @@ public static class WeeklyTimelineCore
 
         var inPeriodDays = timeline.InPeriodDays();
         var norm = EvaluateNorm(input, timeline, inPeriodDays);
-        var (flex, payout, clipped, flexDays) = EvaluateFlex(input, timeline, inPeriodDays);
+        var (flex, payouts, clipped, flexDays) = EvaluateFlex(input, timeline, inPeriodDays);
 
         // OVERTIME_CALC stays a row of the timeline answer, with no lines (ADR-043 D2, stage 1).
         // shortcut(QUAL-BF-018): an hour a leader ordered or accepted counts as flex like any other, with no
@@ -239,7 +257,7 @@ public static class WeeklyTimelineCore
             LineItems = []
         };
 
-        return new TimelineCoreResult(overtime, norm, flex, payout, clipped, flexDays);
+        return new TimelineCoreResult(overtime, norm, flex, payouts, clipped, flexDays);
     }
 
     // -------------------------------------------------------------------------------------
@@ -320,40 +338,19 @@ public static class WeeklyTimelineCore
     }
 
     // -------------------------------------------------------------------------------------
-    // Flex — each evaluated day's figures, summed over the days on the scheme and settled once,
-    // on the last covered day of the period, at that day's cap.
+    // Flex — each evaluated day's figures, then the period settled one stretch on the scheme at a
+    // time, each cap test at its own day's configuration (FlexBalanceRule.Settle).
     // -------------------------------------------------------------------------------------
-    private static (FlexBalanceResult Flex, CalculationLineItem? Payout, IReadOnlyList<ClippedAbsence> Clipped, IReadOnlyList<FlexDay> Days) EvaluateFlex(
+    private static (FlexBalanceResult Flex, IReadOnlyList<CalculationLineItem> Payouts, IReadOnlyList<ClippedAbsence> Clipped, IReadOnlyList<FlexDay> Days) EvaluateFlex(
         TimelineCoreInput input, Timeline timeline, IReadOnlyList<CoveredDay> inPeriodDays)
     {
-        if (inPeriodDays.Count == 0)
-        {
-            // Nothing evaluated in the period: no settlement day, so no clamp and no payout.
-            return (new FlexBalanceResult
-            {
-                EmployeeId = input.EmployeeId,
-                PreviousBalance = input.PreviousFlexBalance,
-                NewBalance = input.PreviousFlexBalance,
-                Delta = 0m,
-                WorkedHours = 0m,
-                AbsenceNormCredits = 0m,
-                NormHours = 0m,
-                ExcessForPayout = 0m,
-                Success = true
-            }, null, [], []);
-        }
-
         var absencesByDay = input.Absences
             .Where(absence => timeline.IsInPeriodAndEvaluated(absence.Date))
             .GroupBy(absence => absence.Date)
             .ToDictionary(day => day.Key, day => (IReadOnlyList<AbsenceEntry>)day.ToList());
 
-        var days = new List<FlexDay>(inPeriodDays.Count);
+        var days = new List<(FlexDay Day, AgreementRuleConfig Config)>(inPeriodDays.Count);
         var clipped = new List<ClippedAbsence>();
-        var normHours = 0m;
-        var workedHours = 0m;
-        var credits = 0m;
-        var reduction = 0m;
 
         foreach (var (day, piece, _) in inPeriodDays)
         {
@@ -393,25 +390,16 @@ public static class WeeklyTimelineCore
                 }
             }
 
-            days.Add(new FlexDay(day, piece.OnFlexScheme, dayNorm, dayWorked, dayCredits, dayReduction));
-            if (!piece.OnFlexScheme)
-                continue;
-
-            normHours += dayNorm;
-            workedHours += dayWorked;
-            credits += dayCredits;
-            reduction += dayReduction;
+            days.Add((new FlexDay(day, piece.OnFlexScheme, dayNorm, dayWorked, dayCredits, dayReduction), piece.Config));
         }
 
-        var settlement = inPeriodDays[^1];
-        var flex = FlexBalanceRule.Settle(
+        var (flex, payouts) = FlexBalanceRule.Settle(
             input.EmployeeId,
             input.PreviousFlexBalance,
-            workedHours,
-            credits,
-            normHours,
-            reduction,
-            settlement.Piece.Config.MaxFlexBalance);
+            days,
+            input.PeriodEnd,
+            input.SettlementCutoff,
+            input.OnFlexSchemeDayAfter);
 
         // By value, so the list does not depend on the order the rows were read in.
         var clippedInOrder = clipped
@@ -421,7 +409,7 @@ public static class WeeklyTimelineCore
             .ThenByDescending(c => c.Credited)
             .ToList();
 
-        return (flex, FlexBalanceRule.GetPayoutLineItem(flex, settlement.Day), clippedInOrder, days);
+        return (flex, payouts, clippedInOrder, days.ConvertAll(d => d.Day));
     }
 
     // -------------------------------------------------------------------------------------

@@ -356,8 +356,20 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: no weekly settlement, so no leaver's-week line). Docker-gated,
     /// CI-pending. By hand: no overtime line in either month. September's flex is 3 x (9.00 - 7.40) = <b>+4.80</b>
     /// (norm 22 x 7.40, every day through 30 September is employed); October evaluates nothing for an employee whose
-    /// window ended on 30 September. The frozen cutoff still tells a leaver from a stayer, but no longer through a
+    /// window ended on 30 September. [Retired by S150 TASK-15031-T, see the paragraph below: the cutoff now changes the
+    /// closing, a stayer +4.80 and a leaver 0.] The frozen cutoff still tells a leaver from a stayer, but no longer through a
     /// line: both give +4.80 here. Renamed from Leaver_LastDayWed30Sep_SeptemberPaysClosingWeek_Dated30Sep.
+    /// </para>
+    ///
+    /// <para>
+    /// S150 TASK-15031-T: re-pinned (r3.1 S1-8, ADR-043 D6; R-D50, R-D51's concrete Docker census; kind F, Docker,
+    /// CI-pending). The window ends 30 September, so payroll sends the frozen cutoff 30 September and the stretch
+    /// that ends on it is the <c>LEAVER</c> exit: the +4.80 h are forfeited and shown, and September closes at
+    /// <b>0</b>, not +4.80. By hand: no ledger record exists, so the opening is 0 (LEDGER_START); delta 3 x (9.00 -
+    /// 7.40) = +4.80; no cap, so nothing is removed; one exit, <c>LEAVER</c> dated 2026-09-30 at balance +4.80;
+    /// forfeited 4.80, deficit 0. Identity: 0 + 4.80 - 0 - 4.80 + 0 = 0. The cutoff now changes a figure, so this fact
+    /// observes it: with the cutoff always null (MD-52) the exit is missing and the month closes +4.80. Renamed from
+    /// Leaver_LastDayWed30Sep_PaysNoOvertime_SeptemberFlexPlus480 (the prefix, which ReplayFrozenInputsTests cites, is kept).
     /// </para>
     ///
     /// Red conditions (Docker-gated, CI-verified): mutation MD-52 (the cutoff derivation is always null, even for a
@@ -374,7 +386,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// observation into its exit work).
     /// </summary>
     [Fact]
-    public async Task Leaver_LastDayWed30Sep_PaysNoOvertime_SeptemberFlexPlus480()
+    public async Task Leaver_LastDayWed30Sep_PaysNoOvertime_SeptemberClosesAtZero_Forfeits480()
     {
         const string emp = "EMP-S145-WP4";
         await SeedEmployeeAsync(emp, "HK");
@@ -389,7 +401,17 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
 
         Assert.Multiple(
             () => Assert.Empty(OvertimeLines(september.Result)), // S150 TASK-15030-T: re-pinned (was OVERTIME_50 1.80 + OVERTIME_100 3.00 dated 30 September)
-            () => Assert.Equal(4.80m, september.Recorder.Timeline.Single().FlexNewBalance()),
+            // S150 TASK-15031-T: re-pinned (was +4.80): the LEAVER exit closes the balance to 0 and records the 4.80 forfeited.
+            () => Assert.Equal(0.00m, september.Recorder.Timeline.Single().FlexNewBalance()),
+            () => Assert.Equal("LEAVER", september.Recorder.Timeline.Single().FlexJson().GetProperty("lastExitKind").GetString()),
+            () => Assert.Equal("2026-09-30", september.Recorder.Timeline.Single().FlexJson().GetProperty("lastExitDate").GetString()),
+            () => Assert.Equal(4.80m, september.Recorder.Timeline.Single().FlexJson().GetProperty("exitForfeitedHours").GetDecimal()),
+            () => Assert.Equal(0m, september.Recorder.Timeline.Single().FlexJson().GetProperty("exitDeficitHours").GetDecimal()),
+            () => Assert.Equal(
+                new[] { ("2026-09-30", "LEAVER", 4.80m) },
+                september.Recorder.Timeline.Single().FlexJson().GetProperty("exits").EnumerateArray()
+                    .Select(e => (e.GetProperty("date").GetString()!, e.GetProperty("kind").GetString()!, e.GetProperty("balance").GetDecimal()))
+                    .ToArray()),
             () => Assert.Empty(OvertimeLines(october.Result)));
     }
 
@@ -671,6 +693,12 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// September. (Today September would pay out 130.8: the month judged against one week.)</item>
     /// <item>October, fed the 100.00 and worked at norm: no <c>FLEX_PAYOUT</c> and the balance stays 100.00.</item>
     /// </list>
+    /// S150 TASK-15031-T: re-pinned (r3.1 S1-7, ADR-043 D6, RQ-j: the central 100 h cap and the automatic payout are
+    /// retired; kind F, Docker, CI-pending). The profile here has no local plus cap, so the month closes where the
+    /// arithmetic puts it and the engine says "no flex cap configured". By hand: delta +10.00 as above; 95 + 10 -
+    /// 0 - 0 + 0 = <b>105.00</b>, no <c>FLEX_PAYOUT</c> line. October, fed the recorded 105 (the seed below) and worked
+    /// at norm: delta 0, closing 105.00, no line. The two paragraphs above describe the retired clamp. Renamed from
+    /// Flex_TwoMonths_SeptemberPaysOut500Dated30Sep_OctoberFed100_NoPayout.
     /// The balance is read from the engine's own timeline response (<c>flex.newBalance</c>), which is what the next
     /// month is fed.
     ///
@@ -679,7 +707,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// the payout and balance assertions trip.
     /// </summary>
     [Fact]
-    public async Task Flex_TwoMonths_SeptemberPaysOut500Dated30Sep_OctoberFed100_NoPayout()
+    public async Task Flex_TwoMonths_NoCentralCap_SeptemberCloses105_NoPayout_OctoberFed105()
     {
         const string emp = "EMP-S145-WP11";
         await SeedEmployeeAsync(emp, "HK");
@@ -691,23 +719,21 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
             : DayNorm);
 
         // S146 R-14: no caller hands in an opening. August closed at 95 (employed, so September chains to it,
-        // case 4a); September closed at 100, the capped NewBalance the fact asserts, which October is fed by the
+        // case 4a); September closed at 105 (S150 TASK-15031-T: re-pinned from the capped 100), which October is fed by the
         // ledger in the same way (a recorded September, so October is not refused 'prior month not recorded').
         await FlexLedgerSeed.SeedAsync(_container.GetConnectionString(), emp, Aug01, closing: 95m);
         var september = await CalculateAsync(emp, ProfileOf(emp, "HK", 1.0m), Sep01, Sep30);
         await FlexLedgerSeed.SeedAsync(
-            _container.GetConnectionString(), emp, Sep01, closing: 100m, opening: 95m,
+            _container.GetConnectionString(), emp, Sep01, closing: 105m, opening: 95m,
             provenance: FlexLedgerOpening.Chained);
         var october = await CalculateAsync(emp, ProfileOf(emp, "HK", 1.0m), Oct01, Oct31);
 
-        var septemberPayouts = LineItemsOf(september.Result, "FLEX_PAYOUT");
         Assert.Multiple(
-            () => Assert.Equal(
-                new[] { (5.00m, Sep30) },
-                septemberPayouts.Select(l => (l.Hours, l.Date)).ToArray()),
-            () => Assert.Equal(100.00m, september.Recorder.Timeline.Single().FlexNewBalance()),
+            // S150 TASK-15031-T: re-pinned (was one FLEX_PAYOUT of 5.00 dated 30 September, closing 100.00).
+            () => Assert.Empty(LineItemsOf(september.Result, "FLEX_PAYOUT")),
+            () => Assert.Equal(105.00m, september.Recorder.Timeline.Single().FlexNewBalance()),
             () => Assert.Empty(LineItemsOf(october.Result, "FLEX_PAYOUT")),
-            () => Assert.Equal(100.00m, october.Recorder.Timeline.Single().FlexNewBalance()));
+            () => Assert.Equal(105.00m, october.Recorder.Timeline.Single().FlexNewBalance()));
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -1103,6 +1129,13 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         {
             using var doc = JsonDocument.Parse(ResponseJson);
             return doc.RootElement.GetProperty("flex").GetProperty("newBalance").GetDecimal();
+        }
+
+        /// <summary>The engine's <c>flex</c> block as answered (S150 TASK-15031-T: the exit members, read by WP4).</summary>
+        public JsonElement FlexJson()
+        {
+            using var doc = JsonDocument.Parse(ResponseJson);
+            return doc.RootElement.GetProperty("flex").Clone();
         }
     }
 

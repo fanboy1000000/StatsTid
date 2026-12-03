@@ -43,6 +43,7 @@ public class NormPeriodWeeksConstantTests
     // cutoff on the period's last day. The core reports the config's NormPeriodWeeks through
     // NormCheckRule.EffectiveNormPeriodWeeks (in the valid set: honoured; outside it: 1), so the
     // fallback these tests pin is unchanged. The expected values below do not change.
+    // S150 TASK-15031-T: re-pinned (the helper sent the period end as the settlement cutoff, which now means "this person left on this day" and closes the balance in a LEAVER exit; this is a stayer's fact, so it sends none; no figure of this class changes).
     private static CalculationResult EvaluateMultiWeek(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
@@ -53,7 +54,7 @@ public class NormPeriodWeeksConstantTests
             profile.EmployeeId,
             periodStart,
             periodEnd,
-            periodEnd,
+            null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)],
             entries,
             [],

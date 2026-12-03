@@ -79,6 +79,7 @@ public class Sprint11Tests
     // NORM_CHECK_37H did). ANNUAL_ACTIVITY is still AnnualNormHours x fraction x days / 365 over the
     // period's covered days; WEEKLY_HOURS with a 1-week period is the per-day norm sum (37.00 for a
     // full-time Monday-Sunday week), so no expected value in the norm tests below changes.
+    // S150 TASK-15031-T: re-pinned (the helper sent the period end as the settlement cutoff, which now means "this person left on this day" and closes the balance in a LEAVER exit; this is a stayer's fact, so it sends none; no figure of this class changes).
     private static CalculationResult EvaluateNorm(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
@@ -89,7 +90,7 @@ public class Sprint11Tests
             profile.EmployeeId,
             periodStart,
             periodEnd,
-            periodEnd,
+            null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)],
             entries,
             [],
