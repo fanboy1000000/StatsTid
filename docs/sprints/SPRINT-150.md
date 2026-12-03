@@ -116,11 +116,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-03, after the forced restart |
-| **Phase** | **Wave 2a merged and CI-W2a GREEN as planned** (PIN-1 red by exactly BC-1's moves). **Wave 2b:** TASK-15080 DONE (the oracle's figures, report only). TASK-15030 returned (`eb7cfb7a`, the monthly core; 34 expected failures). **TASK-15030-T running** on its branch under R-D47. |
-| **Pending gates** | **The TASK-15030 stack:** Step 5a (Codex + Fable), 5α, then the merge with its items (two shortcuts registered; ADR-043 item 15 replaced and item 11 appended; `IsHoliday` into the performance register). **CI-W2** after W2b-W2d: read against CI-W2a's saved text (`.claude/plans/s150/ci-w2a/`) and TASK-15080's figures. |
+| **Phase** | **Wave 2a merged and CI-W2a GREEN as planned.** **Wave 2b:** TASK-15080 DONE (report only); the TASK-15030 stack (`eccbcd5f`: the monthly core and its test pass) **in Step 5a cycle 1** (Codex + Fable). R-D48: the Docker facts that pin weekly arithmetic are TASK-15030-T's, for cycle 2. |
+| **Pending gates** | **The TASK-15030 stack:** Step 5a, with cycle 2 carrying R-D48's Docker re-pins; then 5α and the merge with its items (two shortcuts registered; ADR-043 item 15 replaced and item 11 appended; `IsHoliday` into the performance register). **CI-W2** after W2b-W2d: read against CI-W2a's saved text (`.claude/plans/s150/ci-w2a/`), TASK-15080's figures and R-D48's re-pinned Docker facts by name. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout, plus TASK-15030's (`agent-a0bace71e2038bdc9`, branch `s150-15030`; TASK-15030-T works in it). Keep it until the stack's final verdict. |
-| **Next action** | On TASK-15030-T's return, run the stack's Step 5a, 5α and the merge, then dispatch TASK-15031 (+ -T), then the W2c briefs. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
+| **Next action** | Read the two cycle-1 reviews; rule; resume TASK-15030-T for cycle 2 (R-D48's Docker census and re-pins plus the findings). Then 5α and the merge, TASK-15031 (+ -T), the W2c briefs. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -4571,3 +4571,63 @@ Every suite executed everything; nothing is not-executed.
 **Closed:** evidence PR #84 is closed unmerged, and the branch `ci/s150-w2a` is deleted.
 
 **The gate for W2b's merges is now open:** "W2a merged, CI-W2a read".
+
+**TASK-15030-T returned:** `eccbcd5f` on `s150-15030`, from `eb7cfb7a`; 24 files, all under `tests/`. The trailer is Sonnet 5.5, the agent's own (R-5a-113). The report is saved verbatim as `.claude/plans/s150/reports/TASK-15030-T-report.md`.
+
+**In plain words:** the monthly core is now pinned by tests whose expected values were worked out by hand from the rules, not copied from what the code printed.
+- **ADR-043's example** closes at +6.00 h, with no overtime, merarbejde or supplement line.
+- **A sick day on a holiday** credits nothing.
+- **Office hours** credit the window × the fraction. A half-timer with a 7.5 h window gets 3.75 h.
+- **A paid customary day** is credited first, and an absence under it is clipped to 0. A part day is scaled by the fraction, exactly per R-D46's figures.
+- **An on-request custom** credits nothing (M-43).
+- **A closure day** still debits the norm.
+- **Days off the flex scheme** keep their pay lines but change no flex figure.
+- **A month recorded under the old marker** is refused by name.
+
+**Its gate** at `eccbcd5f`:
+- **build:** 0 errors, 146 warnings;
+- **Unit:** 2161/2161, which is 2114 − 3 retired + 50 added;
+- **DemoSeed:** 202/202;
+- **Regression `Category!=Docker`:** 205/205, which is 186 + 19 (`MonthlyCoreRouteTests`), with the 7 failing facts re-pinned in place;
+- **lock census:** 21 / 3;
+- **GOLDEN-CHECK:** prints nothing;
+- **`src`, `tools`, `docker` and `frontend`** are untouched.
+
+Every F fact was run on master and failed there, each failure quoted.
+
+**The 34 weekly facts:**
+- **31 re-pinned** to "no such line, and flex carries the hours". Their later assertions, which had never run, were judged and added.
+- **3 retired,** each with its reason:
+  - Store Bededag 2023's holiday supplement; the calendar half is already pinned by `DanishCalendarTests`;
+  - a week crossing a month end;
+  - a week crossing the OK boundary.
+- **21 renamed** so that no name claims an overtime line.
+- **Three Regression facts that had gone vacuous** (comparing two empty line lists) gained flex-delta pins.
+
+**The mutations,** run on Unit in a detached worktree:
+- **M-43** turns red only `FrozenOnRequestCustom_CreditsNothing`.
+- **15030-T/L-1 … L-7** each turn red their named facts. Each failure is quoted in the report.
+
+**The marker census:**
+- 14 code literals and 8 doc lines moved to `monthly-norm-v1`;
+- 1 history line kept;
+- the new RP8c (Docker) pins the v4 → v1 refusal.
+
+**Found, not fixed:** about 15 Docker facts on the real engine still pin weekly overtime or merarbejde, and will be red at CI. They are in `WeeklyPayrollTests`, `SplitMonthPayrollTests`, `SplitMonthHostTests` and `PayrollHostRealEngineTests`. The agent did not edit them: it cannot run Docker, and their flex and export figures also move.
+
+**R-D48, the Orchestrator's ruling: those Docker facts are TASK-15030-T's.**
+- **R-D47's gap:** the plan row gives TASK-15030-T "the weekly core's tests", with no Docker exception. R-D47's "34" counted only the failures visible without Docker. The omission was the Orchestrator's.
+- **Left alone,** CI-W2 goes red on them, at the cost of a fix cycle and a second run of about 2 h 20 min.
+- **The census, done with the Step 5a cycle 1 findings,** covers every Docker fact whose asserted value depends on any of:
+  - the engine's overtime, merarbejde or supplement lines, or their wage types;
+  - the weekly norm or a week's settlement;
+  - a flex, payout or export figure that the monthly core now computes differently.
+- **Each value is hand-derived** at this stack's tip. W2c's test passes re-pin what W2c changes.
+- **A fact is retired only where weekly settlement was its whole premise.**
+- **Each re-pinned fact is listed by name** for CI-W2's read-off.
+- **Both reviewers do an independent census,** to compare with the agent's 15.
+- R-D48 is appended to `TASK-15030-T.md` and its dispatch copy.
+
+**Step 5a cycle 1 dispatched** on `eccbcd5f`:
+- **Codex:** `.claude/reviews/S150-TASK-15030-5a-codex-c1.raw.md`;
+- **Fable** (`reviewer`).
