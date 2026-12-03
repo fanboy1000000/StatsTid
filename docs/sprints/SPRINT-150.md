@@ -4263,3 +4263,28 @@ No `ci/*` branch remains, locally or on the remote.
   - the marker move to `monthly-norm-v1`.
 - **TASK-15080 is the independent oracle (P-4).** Its brief names the paths it may not read: CI output, the recorded PIN-1 texts, and the PIN-1 goldens.
 - **No W2b task merges before CI-W2a is green.**
+
+**The W2b briefs returned** from the `planner` (Opus 5.5). There are five: TASK-15030, -T, TASK-15031, -T and TASK-15080, 407 to 555 lines each, in `.claude/plans/s150/`. The report is saved verbatim as `.claude/plans/s150/reports/W2b-briefs-planner-report.md`.
+- **The 28 earlier briefs** are byte-identical.
+- **The anchor checks:** 96 in the plan, 34 in r3.1 and 6 in AGENTS.md.
+- **No CI-W2a text is quoted.** TASK-15080's brief is guarded against payslip text.
+- **The contradictions:**
+  - mostly code lines moved since the plan;
+  - the manifest already freezes the window list, the basis and the fraction (`PlanInputs.cs:256-263`, `:180`; G4 carries them), so TASK-15030 only reads them;
+  - TASK-15030 keeps the core's one `MaxFlexBalance` read, and TASK-15031 removes it;
+  - **a plan gap:** payroll sends the engine neither the frozen customs nor flex membership (`PeriodCalculationService.cs:5472-5489`, `:5383-5391`), and no W2b-W2d task does it;
+  - **a W2c gap:** the 1:1 cash action has no spelling, and the profile writer accepts only `FORFEIT`.
+- **The worked figures:** June 2025 = 148.00 h, closing +6.00 h. Today the engine gives 155.40 h and −1.40 h, plus 3 h at +50 % and 3 h at +100 %.
+
+**The Orchestrator's dispatch rulings** on the planner's Q1, Q5 and Q6:
+- **R-D43, payroll sends the engine the frozen customs, membership and the day-after value: TASK-15043's** (W2b planner Q1; brief contradiction 7).
+  - **The gap:** payroll sends the engine neither the frozen customary days nor flex membership (`PeriodCalculationService.cs:5472-5489`, `:5383-5391`), and no W2b-W2d task was given the job.
+  - **The ruling:** TASK-15043 (`payroll-integration`, W2c), which already rewrites payroll's flex settlement, adds them to the engine requests (the per-day customs list, each piece's resolved membership, the last piece's day-after value, and the membership timeline for the stretches). Its brief carries this.
+  - **W2b builds the engine side as optional inputs.** Until TASK-15043 merges, master's payroll credits no customary day and treats everyone as on the scheme. That is safe, because no month is recorded outside tests in between (the `SPRINT-150.md:511` reasoning). CI-W2 reads PIN-1 after W2c.
+  - **Rejected:** a fallout task inside W2b (another task and review), and TASK-15030 reaching into payroll's file (a cross-domain edit).
+- **R-D44, the settings remark** (W2b planner Q5): TASK-15030 and TASK-15031 may each rewrite `AgreementRuleConfig.cs:83-90` ("Nothing reads them for pay yet"), comment lines only, for exactly the settings its change starts reading. The later-merging one merges master first and keeps the other's wording.
+- **R-D45, TASK-15080's forbidden list as drafted** (W2b planner Q6): the whole sprint log, every CI output, the whole Orchestrator scratchpad except the folder its prompt names, `.claude/reviews/**`, the PIN-1 goldens, `PLAN-s150.md` and census A, and no test or service run on a demo world. Its report states each item it did not read.
+
+**Sent to the `adjudicator`:** Q2 (how a part-day custom is credited), Q3 (when a minus-cap breach is measured) and Q4 (the 1:1 action: its spelling, the writer, validator and editor gap, or taking cut 2 now). TASK-15030 and TASK-15031 are dispatched after the ruling.
+
+**TASK-15080 dispatched** (`test-qa`, worktree), the independent oracle. It works only in `scratchpad/oracle15080/`, with its brief copied there, under R-D45, and commits nothing.
