@@ -4741,3 +4741,35 @@ The guarantees are carried, and each can still fail:
 4. **The gate again.**
 
 **Cycle 3 dispatched:** TASK-15030-T resumed.
+
+**TASK-15030-T (5a c3) returned:** `01c6c086`, tests only (`WeeklyPayrollTests.cs`, `PayrollHostRealEngineTests.cs`). The report is saved as `.claude/plans/s150/reports/TASK-15030-T-c3-report.md`.
+- **The red-condition paragraphs** now say which S145 mutations still reach each fact, and through which assertion:
+  - MD-20 via WP5's 30-31 March entries;
+  - MD-41 via WP6 and WP7's flex (162.80 / −22.80 under it);
+  - MD-42 and MD-21 via the October host fact.
+
+  They also say which mutations no longer reach a fact, and why. The old claims are kept and marked.
+- **The leaver's cutoff:** EE2 (`EmploymentEdgesTimelineTests`) observes payroll's derived cutoff at the request, and MD-52 trips it. Under the monthly core the cutoff cannot change a figure for payroll's own requests, because the pieces already end on the last employed day.
+- **WP5** asserts that its `UPDATE` changed exactly one row.
+- **The gate** is unchanged and green.
+
+**Step 5a cycle 3** (`01c6c086`):
+- **Fable: APPROVED** (`.claude/reviews/S150-TASK-15030-5a-reviewer-c3.md`).
+  - Every claim is checked, and no payroll request has a cutoff earlier than its last piece's end.
+  - **NOTE 1:** EE2's name and `:122-124` carry the weekly premise too.
+  - **NOTE 2:** the report cites the wrong lines for `PieceIndexOn` (`:571-587`, not `:567-570`).
+- **Codex: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15030-5a-codex-c3.raw.md`).
+  - Everything else is verified.
+  - **WARNING:** the cycle-3 report's line 36 says a core fact observes the cutoff on its own; none does.
+  - **In plain words:** removing the engine's own cutoff check would turn no test red. The check is redundant for every request payroll sends today, but it is untested.
+
+**R-5a-129, the Orchestrator's ruling: Step 5a closes after cycle 3. No cycle 4.**
+- **The WARNING is about the record, not the code.** The Orchestrator corrects the saved report in place, marked R-5a-129, as R-5a-126 did for TASK-15080.
+- **The test gap it reveals goes to TASK-15031.** R-D50 is appended to TASK-15031's and TASK-15031-T's briefs. TASK-15031 rewrites the exit work, where a last day is read, and decides:
+  - **keep the cutoff,** and pin the core's bound with a fact that can fail;
+  - or **remove it,** and let the pieces alone bound the days.
+
+  R-D50 also carries EE2's name, cited correctly.
+- **EE2's docstring sentence** (`:27-29`) is corrected by the Orchestrator at the merge, comment only. Fable agrees.
+
+**The stack's final verdicts:** Fable APPROVED; Codex APPROVED-WITH-WARNINGS, the warning resolved by the record correction. Three cycles in all.
