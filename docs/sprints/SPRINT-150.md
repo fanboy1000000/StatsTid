@@ -111,6 +111,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15030-T | DONE | `be158184` | W2b paired pass (`eccbcd5f`; c2 `2c7db3d8`, `11014bb6`; c3 `01c6c086`): `MonthlyCoreTests` and `MonthlyCoreRouteTests` from the spec; the 34 weekly facts re-pinned or retired (R-D47) and the 14 Docker facts re-pinned (R-D48, CI-pending, listed for CI-W2); RP8c (v4 refused by name); M-43 and L-1..L-8 red. Step 5a: c1 both APPROVED-WITH-WARNINGS (R-5a-127), c2 both APPROVED-WITH-WARNINGS (R-5a-128), c3 Fable APPROVED and Codex APPROVED-WITH-WARNINGS on the report (R-5a-129); 5α PASS. Merge GATE: build 0 / 146, Unit 2163, DemoSeed 202, Regression non-Docker 205, the four docs gates, GOLDEN-CHECK |
 | TASK-15031 | DONE | `5796fb1b` | W2b, flex settled stretch by stretch (`8151e7a6`): settle, then the institution's plus cap (forfeit, or 1:1 `FLEX_PAYOUT` lines under `PAY_1_1`; `NO_CAP_CONFIGURED` without one), then the exit (`LEAVER` at the cutoff, before `LEFT_SCHEME`), closing the balance to 0 (a positive balance forfeited, a negative one a deficit, never deducted); the minus-cap breach read once at month end (R-D46); the daily credit cap; the identity by construction; `MaxFlexBalance` no longer read, the central clamp and automatic payout retired; R-D50: the cutoff kept, now deciding `LEAVER`; nine optional response members and `FlexExit` |
 | TASK-15031-T | DONE | `5796fb1b` | W2b paired pass (`e3af85f7`, `2ae38201`; c2 `58368568`; c3 `20753f07`): the identity over 24 hand-worked fixtures; `SchemeExitTests` and `FlexCapTests` from the spec; the 22 compile errors and 9 failures re-pinned or retired; the cutoff-helper audit; 7 Docker facts re-pinned (CI-pending, for CI-W2) incl. AC-C1k on its own 35 h override (A 168.80, B 160.00); M-23, M-24, L-1..L-16 red. Step 5a: c1 both APPROVED-WITH-WARNINGS (R-5a-130), c2 both BLOCKED on AC-C1k's Friday create (R-5a-131), c3 both APPROVED; 5α PASS. Merge GATE: build 0 / 145, Unit 2223, DemoSeed 202, Regression non-Docker 213, the four docs gates, GOLDEN-CHECK |
+| TASK-15040 | DONE | `9179a48c` | W2c, the flex record (`bd8c4a0c`; c2 `71aa7244`): `payroll_export_records` gains nine nullable flex columns (cap state, removed hours, exit kind/date/forfeited/deficit, minus-cap breach, daily-cap excess, membership stretches); the paired CHECK refuses every shape the engine cannot produce (REF:187 tightened by R-5a-132: both hours required, the exit date in the month, `OFF_SCHEME` zeros, no breach on a `LEAVER` or last-day exit, the stretches text's format by regex); five `>= 0` column CHECKs; `flex_above_cap_action IN ('FORFEIT', 'PAY_1_1')`; the export and correction events and `PeriodCalculationResult` gain ten optional members (after-values only on the correction, R-D53); opens the R-D53 window |
+| TASK-15040-T | DONE | `9179a48c` | W2c paired pass (`9a01175e`; c2 `8c2bb4cd`): `PayrollExportRecordCheckTests` and `ProfileFlexAboveCapActionCheckTests` from the spec (Docker, CI-pending; 92 SQL rows proven on a throwaway cluster); the harness copy, `FlexLedgerSeed`/`FlexLedgerFill` and the balances schema facts repaired; G1 re-captured (the two export events only); old payloads read; M-25 and the c2 clause mutations red. Step 5a: c1 both APPROVED-WITH-WARNINGS (R-5a-132), c2 Fable APPROVED, Codex APPROVED-WITH-WARNINGS (R-5a-133); 5α PASS by R-5a-134. Merge GATE: build 0 / 145, Unit 2225, DemoSeed 202, Regression non-Docker 219, `init.sql` twice and the demo seed on local PostgreSQL, the four docs gates, GOLDEN-CHECK (G1 only) |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -120,11 +122,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-03, after the forced restart |
-| **Phase** | **Waves 2a and 2b merged** (W2b: the TASK-15030 stack `be158184`, the monthly core; the TASK-15031 stack `5796fb1b`, flex by stretches and the institution's caps; TASK-15080 the oracle). **CI-W2a GREEN as planned.** **Wave 2c next:** the ten briefs are assembled with R-D52 to R-D55. |
-| **Pending gates** | **W2c**, in order: 15040 + -T, then the retirement stack (15041, 15041-T, 15045, REGEN, 15042; one merge), then 15043 + -T, then 15044 + -T, with a GATE after each. **The R-D53 window:** from TASK-15040's merge to TASK-15043's, master's Docker exports are refused by the new CHECK, so no CI run is based inside it. **CI-W2** after W2b-W2d: read against CI-W2a's saved text, TASK-15080's figures, and every re-pinned Docker fact by name. |
+| **Phase** | **Waves 2a and 2b merged.** **Wave 2c:** the TASK-15040 stack MERGED (`9179a48c`, the flex record's columns and CHECK). **The R-D53 window is OPEN:** tracked Docker exports are refused until TASK-15043 merges. Next: the retirement stack (15041, 15041-T, 15045, REGEN, 15042; one merge). |
+| **Pending gates** | **W2c:** the retirement stack, then 15043 + -T (which closes the window), then 15044 + -T, with a GATE after each. **No CI run is based inside the window** (R-D53 condition 2). **CI-W2** after W2c-W2d: read against CI-W2a's saved text, TASK-15080's figures, and every re-pinned or added Docker fact by name. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout only; TASK-15031's is pruned after its merge. |
-| **Next action** | Dispatch TASK-15040 (`data-model`) from master with `dispatch/TASK-15040.md`; reconcile TASK-15031's member names into the W2c briefs at each dispatch. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
+| **Worktrees** | The main checkout only; TASK-15040's is pruned after its merge. |
+| **Next action** | Dispatch TASK-15041 (`backend-infrastructure`) from master with `dispatch/TASK-15041.md` (R-D52, R-D53, R-D54). Tell its reviewers about the window. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export. |
 
 ## Refinement record (Step 4)
 
@@ -5334,3 +5336,51 @@ All are refused by the CHECK until TASK-15043 merges. None is re-pinned.
 **The stack's final verdicts:** Fable APPROVED; Codex APPROVED-WITH-WARNINGS, the warning ruled. Two cycles in all.
 
 **Step 5α dispatched** (`constraint-validator`) on `8c2bb4cd`.
+
+**The TASK-15040 stack, Step 5α: FAIL on item 7, ruled PASS** (`.claude/reviews/S150-TASK-15040-5alpha-c1.md`).
+- **Nine items pass:**
+  - the files and every `init.sql` hunk are within authorization;
+  - the CREATE and segment CHECKs are identical;
+  - the events stay backward compatible;
+  - no new event type;
+  - no dependency change;
+  - no shortcut;
+  - only G1's four lines moved;
+  - the labels;
+  - no secrets.
+- **Item 7 failed:** the two `data-model` commits are signed Sonnet 5.5, while the brief expected Opus.
+
+**R-5a-134, the Orchestrator's ruling: the trailers are truthful, and the brief was wrong.**
+- `.claude/agents/data-model.md` says `model: sonnet`, and the agent's transcript ran on `claude-sonnet-5-5`.
+- R-5a-113's rule is each agent's own harness line. The Orchestrator wrote the 5α brief's expectation without reading the agent definition.
+- **Item 7 passes on the rule.**
+- The memory note now lists every role's model, with the instruction to read the definition before writing a 5α expectation.
+
+**MERGED: the TASK-15040 stack** as `9179a48c` (`--no-ff`, from `8c2bb4cd`), on master `8f353c16`.
+
+**In plain words:**
+- payroll's monthly record now has a place for every flex fact the engine decides;
+- the database refuses any combination the engine cannot produce;
+- an institution can store "pay 1:1 above the cap";
+- the export and correction events carry the same facts.
+
+**THE R-D53 WINDOW OPENS HERE** (condition 1).
+- **What it is:** from `9179a48c` until the TASK-15043 stack merges, master's Docker export of a tracked month is refused by the new CHECK. `PayrollExportService` writes the balances but none of the new columns. It fails loudly and stores nothing wrong.
+- **Condition 2: no CI run, mutation branch or Docker evidence is based on a commit inside the window.** CI-W2 and CI-M2 run after it closes.
+- **Condition 3:** if the TASK-15043 stack does not merge, this stack is reverted.
+- **Condition 4:** the retirement stack's reviewers are told that a Docker export refused by this CHECK is the window, not a finding.
+- **The window closes** at TASK-15043's merge.
+
+**The Orchestrator's merge items:**
+- `docs/generated/db-schema.md` regenerated (73 tables; the nine columns and the CHECK);
+- the audit-projection catalog: the `PayrollExportGenerated` and `RetroactiveCorrectionRequested` rows list the ten optional keys (after-values only on the correction; mapped by TASK-15043);
+- `ADR-017:92`: `flex_above_cap_action` is `FORFEIT` or `PAY_1_1`.
+
+**The merge GATE,** on the merged tree with the merge items:
+- build: 0 / 145;
+- Unit 2225, DemoSeed 202, Regression `Category!=Docker` 219;
+- **local PostgreSQL 16:** `init.sql`, `init.sql` again, then the demo seed, each exit 0;
+- the four docs gates pass;
+- GOLDEN-CHECK against `d2f86b1f`: `G1-events.golden` only, 4 lines (P-5's W2c cell).
+
+**Read at CI-W2 by name:** `PayrollExportRecordCheckTests`, `ProfileFlexAboveCapActionCheckTests`, the re-pinned `PayrollExportBalancesSchemaTests`, and the harness drift guard. M-25 and the cycle-2 clause mutations run at CI-M2.
