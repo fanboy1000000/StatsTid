@@ -823,7 +823,7 @@ public static class AgreementConfigEndpoints
 
     // ── Response Mapping ──
 
-    // S118 / TASK-11800 (PAT-012 retrofit Pass 5): the named 48-member AgreementConfigResponse
+    // S118 / TASK-11800 (PAT-012 retrofit Pass 5): the named 47-member AgreementConfigResponse
     // record (camelCase via JsonSerializerDefaults.Web). Also embedded (untyped) in the 412
     // error-body `currentState` envelopes, which stay anonymous per the S118 exclusions.
     private static AgreementConfigResponse MapEntityToResponse(AgreementConfigEntity e) => new(

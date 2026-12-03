@@ -404,16 +404,25 @@ public sealed class LocalAgreementProfileMigrator
             }
         }
 
-        // Assertion 4: No all-NULL profile rows. Every profile row created by this
-        // migration MUST have at least one non-NULL overridable column.
+        // Assertion 4: No all-NULL migrated rows. Every profile row this migration created MUST have at
+        // least one non-NULL legacy overridable column. Only the migration's own rows are checked, found
+        // through its MIGRATED_FROM_LEGACY audit rows as assertion 1 does: a profile saved in the editor
+        // or seeded may set only the flex, office-hours and credit-basis settings and leave all three
+        // legacy columns NULL, which is legitimate (ADR-043 D6).
         await using (var cmd = new NpgsqlCommand(
             """
-            SELECT COUNT(*) FROM local_agreement_profiles
-            WHERE weekly_norm_hours IS NULL
-              AND max_overtime_hours_per_period IS NULL
-              AND overtime_requires_pre_approval IS NULL
+            SELECT COUNT(*) FROM local_agreement_profiles p
+            WHERE p.weekly_norm_hours IS NULL
+              AND p.max_overtime_hours_per_period IS NULL
+              AND p.overtime_requires_pre_approval IS NULL
+              AND EXISTS (
+                  SELECT 1 FROM local_agreement_profile_audit a
+                  WHERE a.profile_id = p.profile_id
+                    AND a.action = 'MIGRATED_FROM_LEGACY'
+                    AND a.actor_id = @actor)
             """, conn, tx))
         {
+            cmd.Parameters.AddWithValue("actor", SystemActorId);
             var allNullCount = Convert.ToInt64(await cmd.ExecuteScalarAsync(ct) ?? 0L);
             if (allNullCount > 0)
             {
