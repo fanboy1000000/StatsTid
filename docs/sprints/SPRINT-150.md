@@ -5228,3 +5228,39 @@ All are refused by the CHECK until TASK-15043 merges. None is re-pinned.
 **Step 5a cycle 1 dispatched** on `9a01175e`:
 - **Codex** (schema category): `.claude/reviews/S150-TASK-15040-5a-codex-c1.raw.md`;
 - **Fable:** the `reviewer`.
+
+**The TASK-15040 stack, Step 5a cycle 1** (`9a01175e`):
+- **Codex** (schema category): **APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15040-5a-codex-c1.raw.md`);
+- **Fable:** **APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15040-5a-reviewer-c1.md`).
+
+**In plain words:** Fable traced every outcome the engine can produce against the new CHECK. **No valid month is refused,** the CHECK is safe against Postgres's "NULL passes" rule, and the month's-end arithmetic is right in a leap February and in December. The warnings are about what the CHECK still lets in.
+- **Both lenses:** a tracked month with blank "hours removed" and "daily excess" is admitted. The engine always writes a figure, 0 if nothing was removed, and R-D52 required the CHECK to agree with the engine's null rules. The shared test seeds write exactly that blank shape.
+- **Fable:** the membership-stretches text allows two spellings of the same history, for example one run, or two adjacent runs with the same state. TASK-15044 compares the text character by character, so a harmless HR edit could make a paid month look stale.
+- **Fable's NOTEs:**
+  - **more impossible shapes still admitted:** an exit dated outside the record's month, `OFF_SCHEME` with an exit, a leaver with a breach, a stretches text of one space;
+  - `ADR-017:92` goes false;
+  - three stale remarks;
+  - five correction-event summaries missing the ruled phrase;
+  - a segment re-run over old ledger rows fails loudly (reseed);
+  - the window is real and bounded;
+  - the seed default is a promise about TASK-15043;
+  - a leaver's exit date will ride payroll's admin response.
+- **The empty-stretches refusal** is supported by the brief's contract 2, "set (not empty)".
+
+**R-5a-132, the Orchestrator's ruling: cycle 2, the complete fix** (`rulings/r5a132.md`).
+- **Why tighten beyond REF:187:** R-D53 Ruling 3's "exactly as REF:187" forbids softening the CHECK for the window, not tightening it. R-D52 already binds the CHECK to the engine's null rules. Each new clause states an engine guarantee, so a record breaking it is a writer bug to refuse loudly.
+- **TASK-15040 (`data-model`), resumed:**
+  - the removed hours and daily excess are required on a ledger record;
+  - four more clauses: the exit date lies in its month; `OFF_SCHEME` has no exit and zero hours; no breach when the month ends in an exit; the stretches text matches its format by regex. **Each is checked against every engine outcome before it is added;**
+  - the stretches format specified completely: maximal runs, `d..d`, invariant dates, exact separators;
+  - Ruling 2's phrase in five summaries.
+- **TASK-15040-T, after it:**
+  - the harness copy;
+  - every seed writes 0 hours;
+  - a refusing fact and a mutation for each clause;
+  - two stale comments.
+- **Routed:**
+  - `ADR-017:92`, at the merge;
+  - **R-D57**, to TASK-15043, -T and TASK-15044: the admin-only audience of `PeriodCalculationResult`, the exact stretches format, both hours written, a builder-equals-seed assertion, and `FlexLedgerOpening.cs:24`.
+
+**Cycle 2 dispatched:** TASK-15040 resumed for the schema half.
