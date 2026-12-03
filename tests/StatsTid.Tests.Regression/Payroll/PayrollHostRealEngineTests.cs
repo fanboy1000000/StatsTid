@@ -286,12 +286,13 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
     ///
     /// Red conditions (Docker-gated — cannot run locally; CI-verified):
     /// (0) On today's master the host ignores the seeded rows and takes its hours from the (empty) body: no
-    /// overtime is paid and no <c>NORMAL_HOURS</c> line exists — the overtime and 22-line assertions trip.
+    /// <c>NORMAL_HOURS</c> line exists — the 22-line assertions trip (the "no overtime" assertions hold either way).
     /// (1) mutation MD-20 — <c>ProjectionHoursReader.ReadCurrentAsync</c> starts at the first day of
     /// <c>toInclusive</c>'s month instead of <c>fromInclusive</c>: 28-30 September are never read, the closing
     /// week holds 14.80 h against a 37 h norm, and the exact overtime-lines assertion trips (expected 3.00 + 1.80
-    /// dated 4 October, got none).
-    /// (2) mutation MD-42 — the timeline endpoint handler hands the core <c>PeriodStart = Pieces[0].From</c>:
+    /// dated 4 October, got none). (S145; no longer reached since S150 TASK-15030: the engine settles no week and October's
+    /// lines and flex do not depend on 28-30 September; the MD-n are S145's and not in S150's CI-M runs.)
+    /// (2) mutation MD-42 (still reaches this fact, through the 22-line and dated-in-October assertions) — the timeline endpoint handler hands the core <c>PeriodStart = Pieces[0].From</c>:
     /// 28-30 September become in-period days and the response carries <c>NORMAL_HOURS</c> lines dated in
     /// September (25 lines): the "every line dated in October" and 22-line assertions trip.
     /// (3) mutation MD-21 — the <c>IPriorPeriodApprovalReader</c> registration removed: R21's throw escapes the

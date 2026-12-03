@@ -142,12 +142,22 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     ///
     /// Red conditions (Docker-gated, CI-verified):
     /// (0) on master the host-less PCS signature and the readers do not exist: compile-RED, not evidence.
+    /// <para>
+    /// <b>Which S145 mutations still reach this fact (S150 TASK-15030; the MD-n are S145's and are not in S150's CI-M runs).</b>
+    /// None of the two below does. The engine reads no context day and settles no week, so the facts that made them red
+    /// are gone; what the fact observes now is each month's own flex, from its own days.
+    /// </para>
+    /// <para>
     /// (1) mutation MD-20 (<c>ProjectionHoursReader.ReadCurrentAsync</c> starts at the first day of
     /// <c>toInclusive</c>'s month): October never reads 28-30 September, the week holds 14.80 h and the exact
-    /// October-lines assertion trips (expected 3.00 + 1.80 dated 4 October, got none).
+    /// October-lines assertion trips (expected 3.00 + 1.80 dated 4 October, got none). (S145; no longer reached since S150 TASK-15030): 28-30 September are
+    /// September days, read for September, and are a context day of no October figure, so October's lines (none) and
+    /// flex (0.00) are the same with or without them.
     /// (2) mutation MD-43 (the cutoff derivation returns the last piece day, <c>periodEnd</c> for a stayer):
     /// September then settles the closing week on Wednesday 30 September with a cutoff of 30 September and pays
-    /// 1.80 + 3.00 dated 30 September, so the "September pays nothing" assertion trips.
+    /// 1.80 + 3.00 dated 30 September, so the "September pays nothing" assertion trips. (S145; no longer reached since S150 TASK-15030): a stayer's cutoff
+    /// of 30 September is the period's last day, which bounds nothing, and no line is paid either way.
+    /// </para>
     /// </summary>
     [Fact]
     public async Task TwoMonths_ClosingWeek_PaysNoOvertime_SeptemberFlexPlus480_OctoberZero()
@@ -191,10 +201,14 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// Renamed from TwoMonths_TailCrossing_OctoberPays300_Dated4Oct.
     /// </para>
     ///
-    /// Red conditions (Docker-gated, CI-verified): mutation MD-20 (28-30 September never read, the week holds
-    /// 16.00 h, October pays nothing); mutation MD-43 (September settles the week on 30 September with a cutoff:
-    /// 3 x 8.00 = 24.00 h against 22.20 and a 100% threshold of 24.00 pays 1.80 dated 30 September, so the
-    /// "September pays nothing" assertion trips).
+    /// Red conditions (Docker-gated, CI-verified): neither S145 mutation below still reaches this fact (S150 TASK-15030:
+    /// the engine reads no context day and settles no week; the MD-n are S145's and not in S150's CI-M runs).
+    /// Mutation MD-20 (28-30 September never read, the week holds 16.00 h, October pays nothing) (S145; no longer reached since S150 TASK-15030): those are
+    /// September days, read for September, and a context day of no October figure. Mutation MD-43 (September settles
+    /// the week on 30 September with a cutoff: 3 x 8.00 = 24.00 h against 22.20 and a 100% threshold of 24.00 pays 1.80
+    /// dated 30 September, so the "September pays nothing" assertion trips) (S145; no longer reached since S150 TASK-15030): a stayer's cutoff is the period's last
+    /// day and changes no figure. What the fact does catch: a month that drops or double-counts its own days, through
+    /// the exact +1.80 and +1.20.
     /// </summary>
     [Fact]
     public async Task TwoMonths_TailCrossing_PaysNoOvertime_SeptemberPlus180_OctoberPlus120()
@@ -253,10 +267,14 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// AugustToOctober_NoDuplicateNoGap_OvertimeEqualsWeeklyExcessOfSettledWeeks.
     /// </para>
     ///
-    /// Red conditions (Docker-gated, CI-verified): mutation MD-20 (August never reads 27-31 July, so the first
-    /// week holds 0 h and its 3.00 vanishes, and October never reads 28-30 September); mutation MD-43 (the
-    /// cutoff is the last piece day, so each month settles the week crossing its end early and the next month
-    /// settles nothing for it: the September and August lists change).
+    /// Red conditions (Docker-gated, CI-verified): neither S145 mutation below still reaches this fact (S150 TASK-15030:
+    /// the engine reads no context day and settles no week; the MD-n are S145's and not in S150's CI-M runs).
+    /// Mutation MD-20 (August never reads 27-31 July, so the first week holds 0 h and its 3.00 vanishes, and October
+    /// never reads 28-30 September) (S145; no longer reached since S150 TASK-15030): 27-31 July is July's, 28-30 September is September's, and no month reads a day
+    /// outside itself. Mutation MD-43 (the cutoff is the last piece day, so each month settles the week crossing its end
+    /// early and the next month settles nothing for it: the September and August lists change) (S145; no longer reached since S150 TASK-15030): no month settles
+    /// a week. What the fact does catch: any month that reads another month's day or skips its own, through the three
+    /// monthly figures and their sum 34.80.
     /// </summary>
     [Fact]
     public async Task AugustToOctober_NoDuplicateNoGap_EachSurplusHourLandsInOneMonthsFlex()
@@ -344,8 +362,16 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     ///
     /// Red conditions (Docker-gated, CI-verified): mutation MD-52 (the cutoff derivation is always null, even for a
     /// leaver): September settles nothing for the closing week (its Sunday is 4 October) and the exact
-    /// September-lines assertion trips (expected 1.80 + 3.00 dated 30 September, got none). MD-43 does not reach
-    /// this fact (for a leaver the last piece day equals the window end).
+    /// September-lines assertion trips (expected 1.80 + 3.00 dated 30 September, got none). (S145; no longer reached since S150 TASK-15030): this leaver's
+    /// window ends on the period's last day, so the cutoff equals the period end and a stayer gets the same +4.80, with
+    /// or without it. MD-43 does not reach this fact (for a leaver the last piece day equals the window end).
+    /// <b>Where the leaver's cutoff is observed now:</b> payroll's derivation (the window's inclusive last day, null when it
+    /// is after the period) is pinned end to end at the request, by <c>EmploymentEdgesTimelineTests.
+    /// EmploymentEdges_LeaverTue29Sep_SeptemberSettlesWeek_OctoberEvaluatesNothing</c> (EE2: the September request carries
+    /// 2026-09-29, and so does every October request; MD-52 trips its cutoff assertions). No fact observes the cutoff
+    /// changing a figure, because none can: payroll's pieces already end on the last employed day, the core evaluates
+    /// only days a piece covers, and the cutoff is a second bound on the same days (TASK-15031 carries the
+    /// observation into its exit work).
     /// </summary>
     [Fact]
     public async Task Leaver_LastDayWed30Sep_PaysNoOvertime_SeptemberFlexPlus480()
@@ -403,7 +429,11 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     ///
     /// Red conditions (Docker-gated, CI-verified): a payroll that resolved one config for the whole timeline, from
     /// the first piece (the MD-39 shape): the piece holding 1 April carries OK24 and the config assertion trips.
-    /// Mutation MD-20 (30-31 March never read): the week holds 24.00 h and the overtime assertion trips.
+    /// Mutation MD-20 (30-31 March never read) still reaches this fact, now through the context-day assertions: the
+    /// request's entries then lack 30 and 31 March, so the <c>Assert.Contains(Mar30, entryDates)</c> and
+    /// <c>Assert.Contains(Mar31, entryDates)</c> assertions trip. S145's other claim, that the week holds 24.00 h and the
+    /// overtime assertion trips, is no longer reached (S150 TASK-15030: no week, no overtime line, and the context days
+    /// count in no April figure; the MD-n are S145's and not in S150's CI-M runs).
     /// </summary>
     [Fact]
     public async Task OkBoundary_April2026_NoOvertime_Plus2400_OK26Key_ContextCarries30And31March()
@@ -412,9 +442,10 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         await SeedEmployeeAsync(emp, "HK");
         await SeedApprovedAsync(emp, "HK", Mar01, Mar31);
         await SeedWeekdaysAsync(emp, "HK", Mar30, Apr30, d => d <= Apr03 ? 8.0m : DayNorm);
-        await ExecuteAsync(
+        // S150 TASK-15030-T: the premise of the OK26-key assertion below is that the OK24 row exists and was renamed.
+        Assert.Equal(1, await ExecuteAsync(
             "UPDATE wage_type_mappings SET wage_type = 'SLS_0110_OK24' " +
-            "WHERE time_type = 'NORMAL_HOURS' AND ok_version = 'OK24' AND agreement_code = 'HK' AND position = ''");
+            "WHERE time_type = 'NORMAL_HOURS' AND ok_version = 'OK24' AND agreement_code = 'HK' AND position = ''"));
 
         var april = await CalculateAsync(emp, ProfileOf(emp, "HK", 1.0m), Apr01, Apr30);
 
@@ -463,8 +494,10 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// </para>
     ///
     /// Red conditions (Docker-gated, CI-verified): mutation MD-41 (the timeline endpoint takes the first piece's
-    /// fraction for every piece): one fraction for the week changes the norm and the lines; mutation MD-20
-    /// (31 August never read): the week holds 32.00 h against 24.00 and the lines change.
+    /// fraction for every piece) still reaches this fact, through the flex assertion: the 31 August context piece is at
+    /// fraction 1.0, so every September day would be normed at 7.40, the norm 162.80 and the flex -22.80, not +8.00.
+    /// Mutation MD-20 (31 August never read): the week holds 32.00 h against 24.00 and the lines change (S145; no longer reached since S150 TASK-15030): 31 August is
+    /// a context day, evaluated in no September figure, so neither the flex nor the (absent) lines change.
     /// </summary>
     [Fact]
     public async Task OpeningWeekFractionChange_Tue1Sep_OneSegmentMonth_NoOvertime_FlexPlus800()
@@ -494,7 +527,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// OpeningWeekFractionChange_Tue1Sep_AC_Merarbejde860.
     /// </para>
     ///
-    /// Red conditions (Docker-gated, CI-verified): mutations MD-41 and MD-20, as WP6.
+    /// Red conditions (Docker-gated, CI-verified): as WP6. MD-41 still reaches this fact through the +8.00 flex
+    /// assertion; MD-20 (S145; no longer reached since S150 TASK-15030).
     /// </summary>
     [Fact]
     public async Task OpeningWeekFractionChange_Tue1Sep_AC_NoMerarbejde_FlexPlus800()
@@ -974,7 +1008,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         }
     }
 
-    private async Task ExecuteAsync(string sql)
+    private async Task<int> ExecuteAsync(string sql)
     {
         await using var conn = _db.Create();
         await conn.OpenAsync();
@@ -983,7 +1017,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
 #pragma warning disable CA2100
         await using var cmd = new NpgsqlCommand(sql, conn);
 #pragma warning restore CA2100
-        await cmd.ExecuteNonQueryAsync();
+        return await cmd.ExecuteNonQueryAsync();
     }
 
     // ═════════════════════════════════════════════════════════════════════
