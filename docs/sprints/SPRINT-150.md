@@ -4680,3 +4680,29 @@ What they found is in the tests, not the engine.
 - **To TASK-15031-T's brief:** WP11 and `FlexCapCrossingTests` turn red when TASK-15031 removes the `MaxFlexBalance` read.
 
 **Cycle 2 dispatched:** TASK-15030-T resumed, with the ruling at `rulings/r5a127.md`.
+
+**TASK-15030-T (5a c2) returned:** `2c7db3d8` and the tip `11014bb6`; 8 test files, +336 / −117. The trailer is Sonnet 5.5. The report is saved as `.claude/plans/s150/reports/TASK-15030-T-c2-report.md`.
+
+**R-5a-127, item by item:**
+1. **The 14 Docker facts are re-pinned,** hand-derived and CI-pending. Each derivation agrees with both reviews' figures.
+   - **The surviving guarantees** sit on lines that still exist:
+     - QA1 and QP1: `NORMAL_HOURS` sums per agreement or position wage type: 77.00 for 1-15 March and 91.80 for 16-31 March;
+     - WP3: each month's surplus derived from the seed, with the sum 34.80;
+     - `TransferPayrollNormTests`: 164.80 normal hours each, and equal totals per wage type.
+   - **WP5:** April's norm is 140.60 and flex +24.00. The OK26-key half is weaker: no April line is an overtime line any more. It now pins that every April `NORMAL_HOURS` line carries the OK26 mapping's code.
+   - **WP11 and RP-B1 are untouched.**
+   - **CI-W2 reads these 14 by their new names,** which are listed in the report.
+2. **Store Bededag 2023 is re-pinned,** with no supplement, norm 0 and +7.40 flex.
+3. **The per-day configuration fact is added** (norm 158.00; credits 7.40 and 7.00). Mutation L-8 turns red only that fact: `Expected: 158,00 Actual: 162,80`. The retirement note is corrected.
+4. **The stage-1 sentence is added** to the worked example's docstring.
+5. **The gate:**
+   - build: 0 errors, 146 warnings;
+   - Unit: 2163/2163;
+   - DemoSeed: 202/202;
+   - Regression `Category!=Docker`: 205/205;
+   - lock census: 21 / 3;
+   - GOLDEN-CHECK and the `src` diff print nothing.
+
+**Step 5a cycle 2 dispatched** on `11014bb6`:
+- **Codex:** `.claude/reviews/S150-TASK-15030-5a-codex-c2.raw.md`;
+- **Fable:** the cycle-1 reviewer, resumed.
