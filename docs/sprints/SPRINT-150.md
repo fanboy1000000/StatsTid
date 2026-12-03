@@ -5593,3 +5593,27 @@ The cap's assertions were deleted and nothing replaced them. A retroactive recal
 - the red-first migrator fact;
 - the hollow position-override facts on `WeeklyNormHours`, each proven red on the local cluster;
 - the test comments.
+
+**TASK-15041-T (5a c2, step 2) returned:** `70df8d1e`, tests only; 16 files, +133 / −63. The report is saved as `.claude/plans/s150/reports/TASK-15041-T-c2-report.md`.
+- **The network failure:** the agent stopped on a lost connection (an API error) after its commit and before its report. It was resumed, found its commit complete, and delivered the report. No lock, cluster or worktree was left behind. The PostgreSQL processes still running are the installed service, from 2 December.
+- **The migrator, red-first:** `ProfileMigrationTests.ProfileSettingOnlyThePlusCap_NoLegacyRows_MigratorCompletesWithNothingToDo` (Docker). It is red on `049f7a9e` with "All-NULL profile rows detected: 1" and green on the fix.
+  - **The second fact is not constructible:** no input makes the run create an all-NULL row. The reason is in its docstring.
+- **The five hollow position-override facts are re-pinned on `WeeklyNormHours`:**
+  - the tie-break: 34, then A 35 and B 36 on one Monday, asserting 36, and 34 on the earlier Monday;
+  - the three version reads, renamed;
+  - the concurrency update: 35, then 36, kept after a refused stale write;
+  - the dead parameter in the audit-transition facts.
+- **Each is proven red on a local PostgreSQL 16 cluster** under a named mutation:
+  - T-1, the tie-break order inverted;
+  - T-2, M-14's head-row read;
+  - T-3, an update that drops the norm.
+
+  The docstrings were corrected where the reds showed more than they claimed.
+- **The test comments** are rewritten, the three TASK-15031-T history comments included. The retirement grep over `tests` now prints only allow-listed or frozen files.
+- **The gate:**
+  - build: 0 / 145;
+  - Unit 2226, DemoSeed 203, Regression 219;
+  - no golden moved.
+- **For W3:** `TxContractTests`, `PayInputsLockCensusTests` and `ConfigDateValidationTests` arm 4 vary `normPeriodWeeks`, which TASK-15072 retires.
+
+**Cycle 2, step 3 dispatched:** TASK-15042 resumed for the frontend comments, a mutation for the floor sentence, and the full vitest run.
