@@ -6139,3 +6139,38 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
 - the TASK-15044 stack (`370f1b9a`).
 
 **Next: W2d.** Its eight briefs are not yet drafted: TASK-15050, -T, 15051, -T, 15052, 15053, 15054, -T. The `planner` drafts them now, from master `194ed27c`, by W2c's method. The request names every W2d carry the sprint log holds.
+
+### Wave 2d — the briefs
+
+**The W2d briefs returned** from the `planner` (Opus 5.5), drafted at master `b52b35cf`.
+- **Eight briefs,** 350 to 586 lines each, in `.claude/plans/s150/`: TASK-15050, -T, 15051, -T, 15052, 15053, 15054 and -T.
+- **The report** is saved verbatim as `.claude/plans/s150/reports/W2d-briefs-planner-report.md`. The agent's own report file is not written; its standing instructions forbid it.
+- **Integrity:** the 43 earlier briefs are byte-identical to the hashes taken before drafting.
+- **The anchors:** 133 anchors (93 in the plan, 22 in r3.1, 7 in r2, 8 in `docs/AGENTS.md`, 3 in the refinement adjudication c1), each checked at both ends.
+- **Live quotes:** 30 sprint-log quotes, each found by its text, and 10 from other live files.
+
+**In plain words:** W2d makes the screens and the Backend agree with the payslip.
+- holidays are worth 0;
+- a customary day is credited first;
+- a closure day shows its debit;
+- days off the flex scheme leave the flex total;
+- the figures the engine now records (cap state, forfeited hours, exits) appear on the balance summary, the team overview and HR's view.
+
+**The planner found 11 contradictions between the plan and the code.** Those that change work:
+- **The balance summary** lives in `BalanceEndpoints.cs`, which no shared-file row lists; the plan's lines point at the team overview.
+- **The vacation counter ignores customary days** (`QuotaUseDeriver.cs:193-195`), though AC-2.13 needs "custom first", and the file is in no W2d list.
+- **Customs are read only on a separate connection** (`CustomaryDayRepository.cs:32-49`), so TASK-15051's re-derivation could not see a custom its own transaction just wrote.
+- **F14 and QUAL-BF-013 live in `HrBackdateWorklistRepository.cs`,** which TASK-15051 is not given.
+- **The parity test sits under `frontend/`,** so only TASK-15052 can update it. That confirms the stack must merge together.
+- **HR's note "Ingen beløb ændres endnu"** ("no amount changes yet", `HrFactsSection.tsx:36-37`) has been false since W2c.
+
+**Its 13 questions, each drafted as its lean,** go to the `adjudicator` (Fable), together with the contradictions that change file grants. The ones that matter most:
+- **an earlier owner ruling:** S145 Q-1, under which the screens use the month-end part-time fraction, against AC-2.1 and QUAL-226, under which the screen equals the payslip when the fraction changes mid-month;
+- **academic staff:** one norm call for every norm model;
+- **the file grants:** `QuotaUseDeriver.cs`, a `(conn, tx)` customs read, `HrBackdateWorklistRepository.cs` and `BalanceEndpoints.cs`;
+- **the spec questions:**
+  - a clock-time custom with no office-hours window;
+  - the recurring custom's window rule;
+  - whether a part-day closure counts at the send check.
+
+**No W2d task is dispatched before the adjudication is ruled.**
