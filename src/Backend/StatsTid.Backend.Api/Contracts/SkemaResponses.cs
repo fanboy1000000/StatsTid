@@ -46,12 +46,17 @@ public sealed record SkemaEntryRow(
 
 /// <summary>One absence row of the month GET. <paramref name="Feriedage"/> is the ADR-032
 /// recorded per-absence day-equivalent, nullable passthrough (null on zero-norm days /
-/// non-entitlement rows).</summary>
+/// non-entitlement rows). <paramref name="CreditedHours"/> is the hours the day's allocation gives the row
+/// (<c>DayAllocation</c> over the day's stored rows, its planned hours, its stored worked hours and its customary
+/// day; S150 DV-9, the split the recorded use is derived from): what a paid row is credited, what unpaid leave lowers
+/// the norm by. Below <paramref name="Hours"/> when the day cannot hold the row; null when no dated profile covers the
+/// day.</summary>
 public sealed record SkemaAbsenceRow(
     DateOnly Date,
     string AbsenceType,
     decimal Hours,
-    decimal? Feriedage);
+    decimal? Feriedage,
+    decimal? CreditedHours);
 
 /// <summary>One wall-clock work interval ("HH:mm" / "HH:mm:ss" strings, no date part).</summary>
 public sealed record SkemaWorkIntervalRow(
@@ -64,13 +69,43 @@ public sealed record SkemaWorkTimeDayRow(
     DateOnly Date,
     IReadOnlyList<SkemaWorkIntervalRow> Intervals);
 
-/// <summary>One { date, hours|null } day row — the shape of <c>dailyNorm</c> (per-day
-/// display norm; null for ANNUAL_ACTIVITY / no-profile days), <c>consumptionBasis</c> (the
-/// ADR-032 served==guard basis; null where no dated profile covers the day) and <c>minimumRest</c>
-/// (the minimum rest in force that day). Identical shapes — ONE record (sibling rule).</summary>
+/// <summary>One { date, hours|null } day row — the shape of <c>dailyNorm</c> (the day's norm, the
+/// month norm's share: 0 on a weekend day or a søgnehelligdag; null where no dated profile covers a working
+/// day), <c>consumptionBasis</c> (the day's planned hours, the ADR-032 served==guard basis; null where no dated
+/// profile covers a working day) and <c>minimumRest</c> (the minimum rest in force that day). Identical shapes —
+/// ONE record (sibling rule).</summary>
 public sealed record SkemaDayHoursRow(
     DateOnly Date,
     decimal? Hours);
+
+/// <summary>
+/// One day of the month GET's <c>days</c> member (S150 P-3; C3-R3, C3-R4): what the screen needs to count the day
+/// as payroll does.
+/// <list type="bullet">
+///   <item><description><paramref name="PlannedHours"/>: the day's planned hours (ADR-043 D2), the figure the save's
+///   day bound and the vacation divisor read, the same figure as <c>consumptionBasis</c>: 0 on a weekend day or a
+///   søgnehelligdag, null where no dated profile covers a working day.</description></item>
+///   <item><description><paramref name="ClosureDay"/>: the institution's customary day that counts this day is a
+///   closure day; it credits nothing, and the day's norm counts (ADR-043 D9, RQ-h).</description></item>
+///   <item><description><paramref name="CustomaryDay"/>: a paid customary day off given to everyone counts this day;
+///   it is the day's first claimant (RQ-f) and is shown as the day's row.</description></item>
+///   <item><description><paramref name="CustomaryDayHours"/>: that paid day off's hours before the day's room clips
+///   them (unclipped, C3-R3; the screen credits min(these, max(0, planned − worked))); 0 when none counts; null when
+///   one counts but its hours cannot be computed, a clock-time custom on a weekday with no office-hours window, which
+///   payroll refuses until it is repaired (S150 W2d-4).</description></item>
+///   <item><description><paramref name="OnFlexScheme"/>: the person is on the flex scheme that day, from HR's dated
+///   record (no record, or no value, is on; C3-R4).</description></item>
+/// </list>
+/// A weekend day or a søgnehelligdag carries no customary day. Configuration, membership and credit figures only: no
+/// employment date (ADR-040 D7).
+/// </summary>
+public sealed record SkemaDayRow(
+    DateOnly Date,
+    decimal? PlannedHours,
+    bool ClosureDay,
+    bool CustomaryDay,
+    decimal? CustomaryDayHours,
+    bool OnFlexScheme);
 
 /// <summary>The month GET's <c>approval</c> member — the 6-key approval-period projection.
 /// CLR-nullable on the parent (null when no approval period exists for the month) — the S117
@@ -112,8 +147,9 @@ public sealed record SkemaCatalogs(
     IReadOnlyList<SkemaAbsenceTypeRow> AbsenceTypes);
 
 /// <summary>The GET /api/skema/{employeeId}/month 200 body — the composite monthly spreadsheet
-/// payload (18 top-level members). <paramref name="FullDayNormAtMonthEnd"/> is the nullable R10
+/// payload (19 top-level members). <paramref name="FullDayNormAtMonthEnd"/> is the nullable R10
 /// scalar; <paramref name="Approval"/> is the nullable-complex member (S117 wrapper).
+/// <paramref name="Days"/> is one <see cref="SkemaDayRow"/> per day of the month (S150 P-3).
 /// <paramref name="MinimumRest"/> is the minimum rest (<c>MinimumRestHours</c>) of the agreement
 /// configuration in force on each day of <c>[monthStart, monthEnd + 1]</c>, one row per day, for the day's
 /// own dated record: the screen's instant rest warning judges each work end by the value of its own date
@@ -138,7 +174,8 @@ public sealed record SkemaMonthResponse(
     IReadOnlyList<SkemaWorkTimeDayRow> BoundaryWorkTime,
     decimal? FullDayNormAtMonthEnd,
     IReadOnlyList<SkemaDayHoursRow> ConsumptionBasis,
-    IReadOnlyList<SkemaDayHoursRow> MinimumRest);
+    IReadOnlyList<SkemaDayHoursRow> MinimumRest,
+    IReadOnlyList<SkemaDayRow> Days);
 
 /// <summary>The POST /api/skema/{employeeId}/save 200 receipt — <c>{ saved }</c>, the count of
 /// emitted events (entries + work-time days + absences).</summary>

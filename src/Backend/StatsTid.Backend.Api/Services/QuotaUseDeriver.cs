@@ -88,16 +88,17 @@ public sealed class QuotaUseGroup
 /// <para><b>The rule (REF:148)</b>, <see cref="DeriveDay"/>, over <see cref="DayAllocation"/> (the same
 /// allocation the Rule Engine's flex credit and pay line use, so pay and quota cannot disagree):</para>
 /// <list type="bullet">
-///   <item><description>use = 0 when the row is allocated 0 and a dated profile covers the day (a weekend, a
-///   day its work fills, a day another absence fills first);</description></item>
+///   <item><description>use = 0 when the row is allocated 0 and a dated profile covers the day (a weekend day or a
+///   søgnehelligdag, a day its work fills, a whole paid customary day, a day another absence fills first);</description></item>
 ///   <item><description>1.0 for a full-day-only row (<see cref="AbsenceClassification.FullDayOnlyTypes"/>, care
 ///   and senior days, the owner's ruling D-A) allocated above 0;</description></item>
 ///   <item><description>else round(allocated ÷ planned, 4), the one rounding of
 ///   <see cref="ConsumptionCalculator.ToFeriedage"/>;</description></item>
 ///   <item><description>no covering profile: the row keeps its recorded days.</description></item>
 /// </list>
-/// Planned is the day's ADR-032 D3 full-day hours at 2 decimals (<see cref="ConsumptionCalculator.RoundBasisTwoDp"/>),
-/// the figure the Skema day bound reads, so the bound and the divisor agree (REF:132 item 7). Worked is rounded
+/// Planned is the day's planned hours at 2 decimals (<see cref="ConsumptionCalculator.RoundBasisTwoDp"/>), and the
+/// day's paid customary day given to everyone claims its hours first (RQ-f): the figures the Skema day bound reads, so
+/// the bound and the divisor agree (REF:132 item 7). Worked is rounded
 /// alike on both sides too: <see cref="DayAllocation"/> rounds it to 2 decimals half to even, and the day bound
 /// judges <c>AllocationBalance.Round(worked)</c> (S150 R-5a-24). So the bound's room is the allocation's room, and
 /// on a day the Skema save's guards accept every POSTED paid row is allocated its stored hours: an ordinary row
@@ -169,11 +170,16 @@ public sealed class QuotaUseDeriver
     /// The rule (REF:148) for one day: each row's use, index for index with <paramref name="rows"/>; null for a
     /// row that draws on no quota (<see cref="AbsenceClassification.QuotaTypes"/>). Pure (ADR-002).
     /// </summary>
-    /// <param name="fullDayHours">The day's ADR-032 D3 full-day hours (0 on a weekend); null when no dated profile
-    /// covers the day, which leaves every row at its recorded days. Rounded here to 2 decimals.</param>
+    /// <param name="fullDayHours">The day's planned hours (0 on a weekend day or a søgnehelligdag); null when no
+    /// dated profile covers the day, which leaves every row at its recorded days. Rounded here to 2 decimals.</param>
     /// <param name="worked">The hours worked that day, unrounded (<see cref="DayAllocation"/> rounds them).</param>
     /// <param name="rows">Every absence row of the day, quota or not: the others take room first.</param>
-    public static IReadOnlyList<decimal?> DeriveDay(decimal? fullDayHours, decimal worked, IReadOnlyList<QuotaUseRow> rows)
+    /// <param name="customHours">The day's customary-day claim (<see cref="DayCustom.Credit"/>), allocated before any
+    /// row (RQ-f; ADR-043 D9), so a vacation under a whole paid day off uses nothing; 0 where no custom applies.
+    /// Both production callers pass it (<see cref="ConsumptionCalculator.DeriveUseAsync"/>, the Skema save's touched
+    /// days).</param>
+    public static IReadOnlyList<decimal?> DeriveDay(
+        decimal? fullDayHours, decimal worked, IReadOnlyList<QuotaUseRow> rows, decimal customHours = 0m)
     {
         ArgumentNullException.ThrowIfNull(rows);
         var uses = new decimal?[rows.Count];
@@ -186,28 +192,46 @@ public sealed class QuotaUseDeriver
         }
 
         var planned = ConsumptionCalculator.RoundBasisTwoDp(basis)!.Value;
+        var allocated = AllocateDay(planned, worked, customHours, rows).Allocated;
 
-        // Within one code, stored hours descending (DayAllocation's own order), then the event id: the rows are
-        // handed over in event-id order, so the outcome does not depend on the caller's order.
-        var order = Enumerable.Range(0, rows.Count).OrderBy(i => rows[i].EventId).ToArray();
-        var allocation = DayAllocation.Allocate(
-            planned, worked, customCredit: 0m,
-            order.Select(i => new DayAllocationRow(rows[i].AbsenceType, rows[i].Hours)).ToList());
-
-        for (var k = 0; k < order.Length; k++)
+        for (var i = 0; i < rows.Count; i++)
         {
-            var i = order[k];
             if (!AbsenceClassification.QuotaTypes.Contains(rows[i].AbsenceType))
                 continue;
-            var allocated = allocation.Allocated[k];
-            uses[i] = allocated <= 0m
+            uses[i] = allocated[i] <= 0m
                 ? 0m
                 : AbsenceClassification.FullDayOnlyTypes.Contains(rows[i].AbsenceType)
                     ? 1.0m
-                    : ConsumptionCalculator.ToFeriedage(allocated, planned)!.Value; // allocated > 0 ⇒ planned > 0
+                    : ConsumptionCalculator.ToFeriedage(allocated[i], planned)!.Value; // allocated > 0 ⇒ planned > 0
         }
 
         return uses;
+    }
+
+    /// <summary>
+    /// <see cref="DayAllocation.Allocate"/> over one day's rows handed over in event-id order: each row's allocated
+    /// hours, index for index with <paramref name="rows"/>, and the custom's credited hours. Within one code the order
+    /// is stored hours descending (DayAllocation's own), then the event id, so the outcome does not depend on the
+    /// caller's order. The one allocation call of the quota derivation (<see cref="DeriveDay"/>) and the Skema month
+    /// read's served per-row credited hours, so the recorded use and the screen read the same split (DV-9). Pure.
+    /// </summary>
+    /// <param name="planned">The day's planned hours, 2 decimals.</param>
+    /// <param name="worked">The hours worked that day, unrounded.</param>
+    /// <param name="customHours">The day's customary-day claim; 0 where none applies.</param>
+    /// <param name="rows">Every absence row of the day.</param>
+    public static DayAllocationResult AllocateDay(
+        decimal planned, decimal worked, decimal customHours, IReadOnlyList<QuotaUseRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var order = Enumerable.Range(0, rows.Count).OrderBy(i => rows[i].EventId).ToArray();
+        var allocation = DayAllocation.Allocate(
+            planned, worked, customHours,
+            order.Select(i => new DayAllocationRow(rows[i].AbsenceType, rows[i].Hours)).ToList());
+
+        var allocated = new decimal[rows.Count];
+        for (var k = 0; k < order.Length; k++)
+            allocated[order[k]] = allocation.Allocated[k];
+        return new DayAllocationResult(allocated, allocation.CustomCredited);
     }
 
     /// <summary>

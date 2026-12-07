@@ -1340,18 +1340,18 @@ public static class ApprovalEndpoints
                     payrollExportedByEmployee[reader.GetString(0)] = reader.GetDateTime(1);
             }
 
-            // (2h) normExpected = over the month's weekdays d, the sum of DayNorm.ForWeekday(W_d, f), each day
-            //      rounded by the per-day helper the Rule Engine uses (ADR-002 S145 amendment): W_d the weekly
-            //      norm the dated lookup gives for d with d's own dated record (agreement, position,
-            //      organisation; the position override and the local profile included) at d's OK version, f the
-            //      part-time fraction at month end (owner Q-1 2026-10-14, QUAL-198; B-9, NR-20 (b)). The same
-            //      function as /summary (DailyNormCalculator.ComputeMonthNormAsync), so the two screens agree,
-            //      and with payroll whenever a configured weekly norm changes inside the month (QUAL-226 keeps
-            //      the fraction difference). A day no record covers uses the month-end record; no record at
-            //      month end uses the row's agreement (the period's, else the users row's), central only, and
-            //      f = 1.0 (N-2). Set-based over the roster: the records in three reads (2h2), each configuration
-            //      once per stretch shared by every row (N-3). A lookup refusal fails the whole response
-            //      through the Backend's one mapping (B4): never a compiled value or a floor.
+            // (2h) normExpected = over the month's days d, the sum of MonthNorm.ForDay(d, W_d, f_d), the function the
+            //      Rule Engine settles flex with (ADR-043 D1, QUAL-226), each day rounded by the per-day helper
+            //      (ADR-002 S145 amendment), a weekday søgnehelligdag 0: W_d the weekly norm the dated lookup gives
+            //      for d with d's own dated record (agreement, position, organisation; the position override and the
+            //      local profile included) at d's OK version, f_d that record's own part-time fraction (S150 W2d-3).
+            //      The same function as /summary (DailyNormCalculator.ComputeMonthNormAsync), so the two screens
+            //      agree, and with payroll for every day a record covers. A day no record covers uses the month-end
+            //      record and the month-end fraction (2h1), a stand-in; no record at month end uses the row's
+            //      agreement (the period's, else the users row's), central only, and f = 1.0 (N-2). Set-based over
+            //      the roster: the records in three reads (2h2), each configuration once per stretch shared by every
+            //      row (N-3). A lookup refusal fails the whole response through the Backend's one mapping (B4):
+            //      never a compiled value or a floor.
 
             // (2h1) Each roster employee's part-time fraction at MONTH END (the dated profile, the same
             //       as-of /summary uses). PER-ROSTER FAULT-ISOLATED, the awayToday idiom (2g): a failure
@@ -1395,9 +1395,10 @@ public static class ApprovalEndpoints
                 DateTime? decisionAt = status is "APPROVED" or "REJECTED" ? period?.ApprovedAt : null;
                 var rejectionReason = status == "REJECTED" ? period?.RejectionReason : null;
 
-                // S146 / TASK-14602 (QUAL-198) — the employee's own norm at the month-end fraction; 1.0 when
-                // the fraction read (2h1) found no covering profile row or failed. The row's agreement (the
-                // period's, else the users row's) is used only on a month with no record at its end (N-2).
+                // The employee's own norm, each day at its own record's fraction (S150 W2d-3); the month-end
+                // fraction (2h1; 1.0 when that read found no covering profile row or failed) only on a day no
+                // record covers. The row's agreement (the period's, else the users row's) is used only on a
+                // month with no record at its end (N-2).
                 var partTimeFraction = fractionByEmployee.TryGetValue(r.EmployeeId, out var fraction) ? fraction : 1.0m;
                 var normExpected = await dailyNormCalculator.ComputeMonthNormAsync(
                     day => datedRecords.On(r.EmployeeId, day).Record,

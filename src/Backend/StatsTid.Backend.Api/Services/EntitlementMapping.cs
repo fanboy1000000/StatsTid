@@ -28,20 +28,19 @@ internal static class EntitlementMapping
     /// <para>
     /// <b>S66 / ADR-032 — role NARROWED.</b> This constant is NO LONGER the general consumption
     /// divisor. Vacation consumption (feriedage) now divides absence <c>Hours</c> by the employee's
-    /// REAL per-day norm (<c>fullDayHours</c> from <c>ConsumptionCalculator</c>/<c>DailyNormCalculator</c>),
+    /// planned hours for the day (<c>fullDayHours</c> from <c>ConsumptionCalculator</c>, ADR-043 D2),
     /// so a half-time full day (3.7h) consumes a full feriedag. The remaining live roles of this
-    /// 7.4 constant are exactly three:
+    /// 7.4 constant are exactly two:
     /// <list type="number">
     ///   <item><description>the LEGACY backfill convention — <c>hours / 7.4</c> for pre-S66
     ///     serialized events lacking a <c>Feriedage</c> field (init.sql / ProjectionBackfillService),
     ///     kept for byte-stability with already-persisted history;</description></item>
-    ///   <item><description>the NON-entitlement weekend cap — a non-entitlement absence row (e.g.
-    ///     a sick hour) on a zero-norm day is bounded by this flat 7.4 (ADR-032 D3);</description></item>
-    ///   <item><description>the ANNUAL_ACTIVITY (academic) fallback BASE — the <c>fullDayHours</c> used when a
-    ///     per-weekday norm is not meaningful (ADR-032 D3) is <c>DayNorm.ForWeekday(7.4 × 5, partTimeFraction)</c>,
-    ///     2 decimals half to even: the pay engine's own academic day (S150 R-5a-7,
-    ///     <c>ConsumptionCalculator.AcademicDayHours</c>), not the unrounded <c>7.4 × partTimeFraction</c>.</description></item>
+    ///   <item><description>the NON-entitlement zero-planned cap — a non-entitlement absence row (e.g.
+    ///     a sick hour) on a weekend day or a søgnehelligdag is bounded by this flat 7.4 in the Skema
+    ///     save's all-types cap (ADR-032 D3), before the day bound refuses it.</description></item>
     /// </list>
+    /// An academic (ANNUAL_ACTIVITY) day is planned from the configuration's weekly hours like every other
+    /// day, as the engine plans it (S150 W2d-2, R-5a-19), so this constant is not its base.
     /// It is NOT the WEEKLY_HOURS-case consumption divisor anymore.
     /// </para>
     /// </summary>
