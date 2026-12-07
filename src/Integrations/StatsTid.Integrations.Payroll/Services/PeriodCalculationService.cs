@@ -105,7 +105,10 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// membership timeline from the ledger start to the month's last day plus one (<see cref="PlanInputs.MembershipTimeline"/>),
 /// the settlement cutoff, the opening flex balance, the hours rows' event ids, the
 /// as-of outbox id and the rows' lossless digests; the arithmetic, which is code, is recorded as the Rule
-/// Engine's evaluation-model marker. No rule-engine call reads the membership or the customs yet. The one replay
+/// Engine's evaluation-model marker. The engine requests carry the frozen customs and membership (R-D43): the timeline
+/// call each piece's membership, the day-after value and the month's customs, the absence call its segment's customs.
+/// The membership timeline is not sent: payroll cuts each record's membership text from it
+/// (<see cref="FlexMembershipStretches"/>). The one replay
 /// entry point,
 /// <see cref="ReplayAsync(Guid, string?, Guid?, CancellationToken)"/>, takes nothing but the manifest id
 /// (plus the auth header and correlation id for the engine call): it loads the manifest (the
@@ -139,8 +142,9 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// <c>[P.start, M.end]</c> while the ledger is empty), after the existing checks and before any rule
 /// call, for a month holding an EMPLOYED day; a refusal is <see cref="FlexLedgerRefusalException"/> (409). The
 /// derived opening feeds the timeline call and <see cref="PlanInputs"/>; the result carries the opening, the
-/// engine's clamped closing (<c>Flex.NewBalance</c>) and the provenance. The writing transactions re-run the same
-/// function on in-transaction reads under the per-employee ledger lock
+/// engine's closing (<c>Flex.NewBalance</c>, the month settled stretch by stretch at the institution's own caps,
+/// ADR-043 D6), the provenance, the engine's flex outcome and the month's membership stretches. The writing
+/// transactions re-run the same function on in-transaction reads under the per-employee ledger lock
 /// (<see cref="RecheckFlexOpeningUnderLockAsync"/>). Replay keeps the frozen opening and provenance.
 /// </para>
 /// </summary>
@@ -1182,11 +1186,14 @@ public sealed class PeriodCalculationService
     /// S146 / TASK-14605 (R-3, R-14, R-16) — what <c>/calculate-and-export</c> hands
     /// <see cref="PayrollExportService.ExportAsync"/> about the month's flex balance
     /// (<see cref="PayrollExportContext.FlexLedger"/>): the record's identity (the employee and the calendar month
-    /// of the period start), the derived opening and provenance, the engine's clamped closing, the result's clip list
+    /// of the period start), the derived opening and provenance, the engine's closing (<c>Flex.NewBalance</c>), the
+    /// month's flex outcome (<see cref="RecordedFlexOutcome.From"/>: the engine's cap state, hours, exits and breach and
+    /// the membership stretches, for the record's <c>flex_*</c> columns and the event), the result's clip list
     /// (<see cref="PeriodCalculationResult.ClippedAbsences"/>, for <see cref="PayrollExportGenerated"/>), and the
     /// under-lock recheck bound to this service and the derived pair. <c>null</c> when the month holds no EMPLOYED day
-    /// (no flex is settled and no record is written, ADR-034 D3). Under <c>UNTRACKED</c> both balances are <c>null</c>;
-    /// the clip list is carried still, because the month's <c>ABSENCE_CALC</c> lines are bounded either way.
+    /// (no flex is settled and no record is written, ADR-034 D3). Under <c>UNTRACKED</c> both balances and the outcome
+    /// are <c>null</c>; the clip list is carried still, because the month's <c>ABSENCE_CALC</c> lines are bounded either
+    /// way.
     /// </summary>
     public FlexLedgerWrite? FlexLedgerWriteFor(PeriodCalculationOutcome outcome)
     {
@@ -1219,6 +1226,7 @@ public sealed class PeriodCalculationService
             Provenance = opening.Provenance,
             OpeningBalance = result.OpeningFlexBalance,
             ClosingBalance = result.ClosingFlexBalance,
+            FlexOutcome = RecordedFlexOutcome.From(result),
             ClippedAbsences = result.ClippedAbsences,
             RecheckUnderLock = (conn, tx, ct) => RecheckFlexOpeningUnderLockAsync(
                 conn, tx, employeeId, month, opening, FlexLedgerRoute.Export, ct),
@@ -1273,8 +1281,9 @@ public sealed class PeriodCalculationService
     /// A forward calculation derives them from the histories admission read, resolving each piece's configuration and
     /// customs (<see cref="DeriveEvaluationInputsAsync"/>); a replay builds them from its manifest's frozen
     /// <see cref="PlanInputs"/> alone, configurations, customs and membership included (<see cref="FrozenEvaluationInputs"/>),
-    /// and resolves nothing (ADR-016 D10, R42). <see cref="FreezePlanInputs"/> freezes them by value. No rule-engine call
-    /// reads the customs or the membership yet.
+    /// and resolves nothing (ADR-016 D10, R42). <see cref="FreezePlanInputs"/> freezes them by value. The engine calls send
+    /// the customs and each piece's membership with the day-after value (R-D43); the membership timeline is cut into the
+    /// result's membership stretches (<see cref="FlexMembershipStretches"/>), not sent.
     /// </summary>
     private sealed record EvaluationInputs(
         IReadOnlyList<FrozenPiece> Pieces,
@@ -1325,7 +1334,8 @@ public sealed class PeriodCalculationService
     /// month's last day plus one) on the last piece only, and the membership timeline over
     /// <paramref name="membershipWindow"/> (<see cref="BuildMembershipTimeline"/>). The calculation passes the window
     /// <see cref="MembershipWindow"/> gives; the pay-inputs recheck passes the frozen timeline's own start
-    /// (<see cref="RecheckPayInputsUnderLockAsync"/>). Nothing here reads them for pay.
+    /// (<see cref="RecheckPayInputsUnderLockAsync"/>). Evaluation sends the customs and the membership to the engine
+    /// (<see cref="EvaluateAsync"/>); this method only derives them.
     /// </summary>
     private async Task<EvaluationInputs> DeriveEvaluationInputsAsync(
         PlannedCalculation plan,
@@ -1458,6 +1468,57 @@ public sealed class PeriodCalculationService
         return customs;
     }
 
+    // The customary-day vocabulary, held once in payroll: the CHECKs on customary_days.kind, .part and .paid_mode in
+    // docker/postgres/init.sql, which the customs writer enforces too (CustomaryDayEndpoints' Kinds, Parts, PaidModes).
+    // Compared ordinally. CustomaryDaysDefect checks every frozen custom against it before any engine call.
+    private static readonly string[] CustomaryDayKinds = ["PAID_DAY_OFF", "CLOSURE_DAY"];
+    private static readonly string[] CustomaryDayParts = ["WHOLE_DAY", "FROM_TIME", "HOURS"];
+    private static readonly string[] CustomaryDayPaidModes = ["GIVEN_TO_ALL", "ON_REQUEST"];
+
+    /// <summary>
+    /// Why the frozen customs cannot be sent to the Rule Engine, or <c>null</c> when they can (R-5a-127; the engine
+    /// checks an entry only on a day it evaluates, so a damaged entry on another day would pass it unseen). Each entry of
+    /// each piece's list must have a known kind and a known part (<see cref="CustomaryDayKinds"/>,
+    /// <see cref="CustomaryDayParts"/>); a paid mode exactly when it is a paid day off, of a known value
+    /// (<see cref="CustomaryDayPaidModes"/>); a clock time exactly when its part is <c>FROM_TIME</c> and hours exactly
+    /// when it is <c>HOURS</c> (the table's <c>customary_days_paid_mode_check</c>, <c>_part_from_time_check</c> and
+    /// <c>_part_hours_check</c>); and no date may hold two entries across all the lists, because the timeline request
+    /// carries them as one list. A <c>null</c> list (a manifest frozen before the customs) holds no entry. The detail
+    /// names the piece's and the entry's index, never a date. Pure.
+    /// </summary>
+    private static string? CustomaryDaysDefect(IReadOnlyList<IReadOnlyList<FrozenCustomaryDay>?> customs)
+    {
+        var dates = new HashSet<DateOnly>();
+        for (var i = 0; i < customs.Count; i++)
+        {
+            if (customs[i] is not { } days)
+                continue;
+
+            for (var j = 0; j < days.Count; j++)
+            {
+                var where = $"frozen customary day {j} of piece {i}";
+                if (days[j] is not { } day)
+                    return $"{where} is missing";
+                if (!CustomaryDayKinds.Contains(day.Kind, StringComparer.Ordinal))
+                    return $"{where} has an unknown kind";
+                if (!CustomaryDayParts.Contains(day.Part, StringComparer.Ordinal))
+                    return $"{where} has an unknown part";
+                if (string.Equals(day.Kind, "PAID_DAY_OFF", StringComparison.Ordinal) != (day.PaidMode is not null))
+                    return $"{where} does not carry a paid mode exactly when it is a paid day off";
+                if (day.PaidMode is { } paidMode && !CustomaryDayPaidModes.Contains(paidMode, StringComparer.Ordinal))
+                    return $"{where} has an unknown paid mode";
+                if (string.Equals(day.Part, "FROM_TIME", StringComparison.Ordinal) != day.PartFromTime.HasValue)
+                    return $"{where} does not carry a clock time exactly when its part is FROM_TIME";
+                if (string.Equals(day.Part, "HOURS", StringComparison.Ordinal) != day.PartHours.HasValue)
+                    return $"{where} does not carry hours exactly when its part is HOURS";
+                if (!dates.Add(day.Date))
+                    return $"{where} falls on a date another frozen customary day already holds";
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// The agreement configuration in force over each of <paramref name="pieces"/>, index-aligned (ADR-043 D12;
     /// TASK-14825's lookup): the full chain central → position override → the institution's local profile,
@@ -1530,11 +1591,14 @@ public sealed class PeriodCalculationService
     /// <b>The flex balances (S146 / TASK-14605, R-14).</b> <paramref name="openingFlexBalance"/> and
     /// <paramref name="openingFlexProvenance"/> are what admission derived (a forward calculation) or what the
     /// manifest froze (a replay). The opening goes to the timeline call and into <see cref="PlanInputs"/> with its
-    /// provenance. The result reports the opening, the engine's clamped closing (<c>Flex.NewBalance</c>) and the
-    /// provenance. Under <c>UNTRACKED</c> every <c>FLEX_PAYOUT</c> export line is dropped (a payout from a balance
-    /// that is not tracked would be money from nowhere), the balance members are null and the provenance says
-    /// <c>UNTRACKED</c>; a replay of such a manifest drops them the same way (R-33 item 2). A <c>null</c>
-    /// provenance (no EMPLOYED day, or a manifest frozen before S146) reports no balance at all.
+    /// provenance. The result reports the opening, the engine's closing (<c>Flex.NewBalance</c>, the identity's closing:
+    /// the month settled stretch by stretch, never cut down to a cap; ADR-043 D6) and the provenance, and with them the
+    /// engine's flex outcome (the cap state and removed hours, the dated exits and their sums, the minus-cap breach and
+    /// the daily-cap excess, copied under the same names) and the month's membership stretches
+    /// (<see cref="FlexMembershipStretches"/>). Under <c>UNTRACKED</c> every <c>FLEX_PAYOUT</c> export line is dropped (a
+    /// payout from a balance that is not tracked would be money from nowhere), the balance and outcome members are null
+    /// and the provenance says <c>UNTRACKED</c>; a replay of such a manifest drops them the same way (R-33 item 2). A
+    /// <c>null</c> provenance (no EMPLOYED day, or a manifest frozen before S146) reports no balance at all.
     /// </para>
     /// </summary>
     private async Task<PeriodCalculationOutcome> EvaluateAsync(
@@ -1631,6 +1695,15 @@ public sealed class PeriodCalculationService
                 $"{inputs.CustomaryDays.Count} customary-day list(s). ManifestId={plan.ManifestId}.");
         }
 
+        // R-5a-127: every frozen custom is checked here, before any call, because the engine checks an entry only on a
+        // day it evaluates. A damaged entry (unknown vocabulary, a missing or stray part value, two for one date) is
+        // refused by name and never sent or dropped.
+        if (CustomaryDaysDefect(inputs.CustomaryDays) is { } customsDefect)
+        {
+            throw new InvalidOperationException(
+                $"PeriodCalculationService evaluation invariant violated: {customsDefect}. ManifestId={plan.ManifestId}.");
+        }
+
         // S145 R-12 — the ONE derivation of the agreement this period is evaluated under: the first EMPLOYED
         // segment's piece, or empty for a plan with no EMPLOYED segment. The success result, the R-6 refused
         // result and the legacy completed event below all report it; never the request body's agreement.
@@ -1647,12 +1720,14 @@ public sealed class PeriodCalculationService
         // 2. The per-plan lane (S145 TASK-14511, QUAL-186). ONE timeline call evaluates overtime /
         //    merarbejde, the norm check and flex for the whole plan, week by week:
         //    - the pieces cover the EMPLOYED context days, then each EMPLOYED segment with its dated
-        //      profile (a NOT_EMPLOYED day is covered by no piece, so it is not evaluated);
-        //    - a week is settled by the month holding its Sunday and dated that Sunday (Q3 = F1), so
-        //      a closing week that ends in the next month is paid THERE, not here; a leaver's last
-        //      week is settled on their last employed day — the settlement cutoff (R41);
+        //      profile (a NOT_EMPLOYED day is covered by no piece, so it is not evaluated), each with its frozen
+        //      flex-scheme membership; the last piece's membership on the day after the month and the pieces'
+        //      customary days go with them (R-D43; ADR-043 D2, D9);
+        //    - the settlement cutoff is a pay input (R41, R-D50): no day after a leaver's last employed day is
+        //      evaluated, and the stretch on the flex scheme that reaches it ends in the LEAVER exit, closing 0;
         //    - the opening flex balance goes in as derived (S146 TASK-14605: from the recorded ledger, never from
-        //      a caller): flex is settled once for the month, so the per-segment flex carry is retired.
+        //      a caller), and the engine settles flex stretch by stretch over the month (ADR-043 D6), so there is no
+        //      per-segment flex carry.
         //    No call is made for a plan with no EMPLOYED segment: there is nothing to settle (a week
         //    whose employed days all lie in the previous month was settled by that month).
         // ---------------------------------------------------------------
@@ -1681,7 +1756,7 @@ public sealed class PeriodCalculationService
             callsAttempted++;
             timeline = await CallTimelineAsync(
                 client, plan.EmployeeId, plan.PeriodStart, plan.PeriodEnd, settlementCutoff,
-                pieces, configs, timelineEntries, timelineAbsences, openingFlexBalance, ct);
+                pieces, configs, inputs.CustomaryDays, timelineEntries, timelineAbsences, openingFlexBalance, ct);
             if (timeline is null)
                 callsFailed++;
         }
@@ -1722,15 +1797,15 @@ public sealed class PeriodCalculationService
 
             // A segment is one run, and its piece is the one covering its first day (forward: the piece built for
             // it; replay: the frozen piece its profile was built from), so its per-segment calls carry that
-            // piece's configuration (ADR-043 D12).
-            var segmentConfig = ConfigCovering(pieces, configs, segment.StartDate)
+            // piece's configuration (ADR-043 D12) and its absence call that piece's customary days (R-D43; ADR-043 D9).
+            var segmentPiece = PieceIndexCovering(pieces, segment.StartDate)
                 ?? throw new InvalidOperationException(
                     $"PeriodCalculationService evaluation invariant violated: no timeline piece covers the first day " +
                     $"of EMPLOYED segment {s}. ManifestId={plan.ManifestId}.");
 
             var lane = await EvaluateSegmentAsync(
-                client, segmentProfile, segmentConfig, segmentEntries, segmentAbsences,
-                segment.StartDate, segment.EndDate, ct);
+                client, segmentProfile, configs[segmentPiece], inputs.CustomaryDays[segmentPiece],
+                segmentEntries, segmentAbsences, segment.StartDate, segment.EndDate, ct);
             callsAttempted += lane.Attempted;
             callsFailed += lane.Failures;
 
@@ -1842,18 +1917,35 @@ public sealed class PeriodCalculationService
                 string.Equals(l.SourceTimeType, FlexLedgerOpening.FlexPayoutTimeType, StringComparison.Ordinal));
         }
 
-        // S146 TASK-14605 (C1): the month's balances. The closing is the engine's clamped NewBalance (the balance
-        // after any payout above the cap); a tracked provenance always comes with a timeline answer, because the
-        // opening is derived only for a month that holds an EMPLOYED day and a failed call refused above.
+        // S146 TASK-14605 (C1): the month's balances and, with them, its flex outcome (ADR-043 D6). The closing is the
+        // engine's NewBalance, the identity's closing: closing = opening + delta − cap-removed − exit-forfeited +
+        // exit-deficit, settled stretch by stretch by the engine, never cut down to a cap. Every outcome figure is
+        // copied from the engine's flex answer, never recomputed, so a record built from this result keeps the
+        // engine's identity. A tracked provenance always comes with a timeline answer, because the opening is derived
+        // only for a month that holds an EMPLOYED day and a failed call refused above.
         decimal? resultOpening = null;
         decimal? resultClosing = null;
+        FlexEvaluationResponse? settledFlex = null;
+        string? membershipStretches = null;
         if (openingFlexProvenance is not null && !untracked)
         {
-            resultOpening = openingFlexBalance;
-            resultClosing = timeline?.Flex.NewBalance ?? throw new InvalidOperationException(
+            settledFlex = timeline?.Flex ?? throw new InvalidOperationException(
                 $"PeriodCalculationService evaluation invariant violated: the opening flex balance of employee " +
                 $"{employeeId} was derived ({openingFlexProvenance}) but the plan made no timeline call, so there is no " +
                 $"closing balance to record. ManifestId={plan.ManifestId}.");
+            resultOpening = openingFlexBalance;
+            resultClosing = settledFlex.NewBalance;
+
+            // R4, R5, R-D17: the month's membership as text, cut from the frozen membership timeline alone, never from
+            // the pieces, to M's calendar days plus the day after, where the timeline ends. A replay of a manifest
+            // frozen before the timeline existed has none, and its result carries none; no record is written from a
+            // replay.
+            if (inputs.MembershipTimeline is { } membership)
+            {
+                var timelineEnd = plan.PeriodEnd.AddDays(1);
+                membershipStretches = FlexMembershipStretches.Cut(
+                    membership, timelineEnd, FlexLedgerOpening.MonthStart(plan.PeriodStart), timelineEnd);
+            }
         }
 
         // ---------------------------------------------------------------
@@ -1917,7 +2009,7 @@ public sealed class PeriodCalculationService
             RuleResults = allRuleResults,
             ExportLines = allExportLines,
             Success = true,
-            // S146 TASK-14605 (C1): the opening used, the engine's clamped closing and where the opening came from.
+            // S146 TASK-14605 (C1): the opening used, the engine's closing and where the opening came from.
             // Under UNTRACKED the balances are null and the provenance says so; with no EMPLOYED day all three are null.
             OpeningFlexBalance = resultOpening,
             ClosingFlexBalance = resultClosing,
@@ -1926,6 +2018,19 @@ public sealed class PeriodCalculationService
             // answer lists them; the per-segment ABSENCE_CALC lines pay the same allocation. Null when no row was
             // clipped or no timeline call was made, so a clip-free result keeps its shape.
             ClippedAbsences = timeline?.Flex.ClippedAbsences is { Count: > 0 } clipped ? clipped : null,
+            // ADR-043 D6: the engine's flex outcome under its own names and null rules, and the membership stretches;
+            // all null exactly where the balances are (UNTRACKED, no EMPLOYED day). The removed hours and the daily
+            // excess are the engine's 0 when nothing was removed or left out (R-D57). Exits null when the month has none.
+            CapState = settledFlex?.CapState,
+            CapRemovedHours = settledFlex?.CapRemovedHours,
+            Exits = settledFlex?.Exits is { Count: > 0 } exits ? exits : null,
+            LastExitKind = settledFlex?.LastExitKind,
+            LastExitDate = settledFlex?.LastExitDate,
+            ExitForfeitedHours = settledFlex?.ExitForfeitedHours,
+            ExitDeficitHours = settledFlex?.ExitDeficitHours,
+            MinusCapBreachHours = settledFlex?.MinusCapBreachHours,
+            DailyCapExcessHours = settledFlex?.DailyCapExcessHours,
+            FlexMembershipStretches = membershipStretches,
         };
 
         return new PeriodCalculationOutcome(okResult, auditState, plan.ManifestId)
@@ -3565,9 +3670,10 @@ public sealed class PeriodCalculationService
     /// The dated profile read a forward calculation makes at the segment start is not made;</item>
     /// <item>the settlement cutoff is the frozen one (R41), never re-derived from the employment window;</item>
     /// <item>each run's customary days, each piece's membership and the membership timeline are the frozen ones
-    /// (ADR-043 D2, D9): neither the customs reader nor the HR-facts reader is asked. A manifest written before they
-    /// were frozen carries none and is not refused for it (they are outside <see cref="IsComplete"/>); nothing evaluated
-    /// reads them yet.</item>
+    /// (ADR-043 D2, D9): neither the customs reader nor the HR-facts reader is asked, and the replay's engine calls send
+    /// exactly these (R-D43). A manifest written before they were frozen carries none and is not refused for it here
+    /// (they are outside <see cref="IsComplete"/>): its calls send none, and its evaluation-model marker, older than
+    /// <c>monthly-norm-v1</c>, refuses the replay by name after the call.</item>
     /// </list>
     /// A NOT_EMPLOYED segment gets no profile and is not evaluated, as in a forward calculation (ADR-040 D10).
     ///
@@ -4698,10 +4804,11 @@ public sealed class PeriodCalculationService
     /// <summary>
     /// The settlement cutoff (ruling R41): the <c>End</c> of the employment window — the inclusive last
     /// employed day — when it is on or before <paramref name="periodEnd"/>, otherwise <c>null</c>. It
-    /// comes from the SAME window read that typed the segments. It is deliberately NOT "the last
-    /// EMPLOYED day of the period", which is the period end for a stayer and for a leaver on the
-    /// month's last day alike: only the window tells them apart, and F1 settles their closing week in
-    /// different months. With several windows (re-hire spells; 0-or-1 today) the latest-ending one
+    /// comes from the SAME window read that typed the segments. It is a pay input (R-D50): the engine evaluates
+    /// no day after it, and the stretch on the flex scheme that ends on it ends in the <c>LEAVER</c> exit, its
+    /// balance closed to 0 (ADR-043 D6). It is deliberately NOT "the last EMPLOYED day of the period", which is
+    /// the period end for a stayer and for a leaver on the month's last day alike: only the window tells them
+    /// apart, and only the leaver exits. With several windows (re-hire spells; 0-or-1 today) the latest-ending one
     /// decides. No window information (windowless, or an empty list) gives <c>null</c>.
     /// </summary>
     private static DateOnly? SettlementCutoffFrom(IReadOnlyList<EmploymentWindow>? windows, DateOnly periodEnd)
@@ -4915,16 +5022,16 @@ public sealed class PeriodCalculationService
     }
 
     /// <summary>
-    /// The configuration of the first of <paramref name="pieces"/> covering <paramref name="day"/> (the piece
-    /// <see cref="PieceCovering"/> finds), from the index-aligned <paramref name="configs"/>, or <c>null</c>.
+    /// The index of the first of <paramref name="pieces"/> covering <paramref name="day"/> (the piece
+    /// <see cref="PieceCovering"/> finds), or <c>null</c>: the index into the inputs aligned with the pieces, the
+    /// configurations and the customary days.
     /// </summary>
-    private static AgreementRuleConfig? ConfigCovering(
-        IReadOnlyList<FrozenPiece> pieces, IReadOnlyList<AgreementRuleConfig> configs, DateOnly day)
+    private static int? PieceIndexCovering(IReadOnlyList<FrozenPiece> pieces, DateOnly day)
     {
         for (var i = 0; i < pieces.Count; i++)
         {
             if (day >= pieces[i].From && day <= pieces[i].To)
-                return configs[i];
+                return i;
         }
         return null;
     }
@@ -5104,12 +5211,15 @@ public sealed class PeriodCalculationService
     /// (ADR-043 D12). The absence call also carries <paramref name="segmentEntries"/>, so the engine gives each
     /// absence no more than its day's planned hours minus the hours worked, and <c>ABSENCE_CALC</c> pays those
     /// allocated hours: the same per-day allocation the per-plan lane's flex credit uses, on the same entries and
-    /// absences, so payroll pays what flex credits (QUAL-284; ADR-043 D2).
+    /// absences, so payroll pays what flex credits (QUAL-284; ADR-043 D2). It carries <paramref name="segmentCustoms"/>
+    /// too, the segment's piece's frozen customary days, so a paid day off given to everyone takes the day's room
+    /// first there as it does in flex (R-D43; ADR-043 D9).
     /// </summary>
     private async Task<SegmentLaneResults> EvaluateSegmentAsync(
         HttpClient client,
         EmploymentProfile segmentProfile,
         AgreementRuleConfig segmentConfig,
+        IReadOnlyList<FrozenCustomaryDay>? segmentCustoms,
         IReadOnlyList<TimeEntry> segmentEntries,
         IReadOnlyList<AbsenceEntry> segmentAbsences,
         DateOnly segmentStart,
@@ -5121,7 +5231,8 @@ public sealed class PeriodCalculationService
         var onCallTask = CallTimeRuleAsync(
             client, OnCallRuleId, segmentProfile, segmentConfig, segmentEntries, segmentStart, segmentEnd, ct);
         var absenceTask = CallAbsenceRuleAsync(
-            client, segmentProfile, segmentConfig, segmentEntries, segmentAbsences, segmentStart, segmentEnd, ct);
+            client, segmentProfile, segmentConfig, segmentCustoms, segmentEntries, segmentAbsences,
+            segmentStart, segmentEnd, ct);
 
         await Task.WhenAll(supplementTask, onCallTask, absenceTask);
 
@@ -5361,17 +5472,21 @@ public sealed class PeriodCalculationService
     /// <summary>
     /// One per-segment <c>POST /api/rules/evaluate-absence</c>. The body is the engine's <c>EvaluateAbsenceRequest</c>:
     /// the segment's profile, its absences, its dates, <c>config</c> (the configuration resolved for the segment's run,
-    /// ADR-043 D12) and <c>entries</c> (the segment's time entries). Both are always sent: with them each line carries
-    /// the hours the absence's day allocates it, and a row allocated 0 has no line (QUAL-284; the timeline's
-    /// <see cref="FlexEvaluationResponse.ClippedAbsences"/> names it). The engine refuses a request with only one of the
-    /// two, or with a config that is not the profile's own, with its fixed 400. Written with
-    /// <see cref="EngineRequestOptions"/>, so the configuration's enum goes as a number (ruling 15); the profile and the
-    /// absences carry no enum, so both option sets write them alike.
+    /// ADR-043 D12), <c>entries</c> (the segment's time entries) and <c>customaryDays</c> (the segment's piece's frozen
+    /// customary days, R-D43; ADR-043 D9; null for a manifest frozen before customs, read as none). Config and entries
+    /// are always sent: with them each line carries the hours the absence's day allocates it, and a row allocated 0 has
+    /// no line (QUAL-284; the timeline's <see cref="FlexEvaluationResponse.ClippedAbsences"/> names it). The engine
+    /// refuses with its fixed 400 a request with only one of the two, a config that is not the profile's own, or a
+    /// clock-time custom on a working weekday whose configuration has no office-hours window (R-D46 ruling 1); a 400 is a
+    /// failed call, so the month is refused (R-6). Written with <see cref="EngineRequestOptions"/>, so the
+    /// configuration's enum goes as a number (ruling 15); the profile and the absences carry no enum, so both option sets
+    /// write them alike.
     /// </summary>
     private async Task<CalculationResult?> CallAbsenceRuleAsync(
         HttpClient client,
         EmploymentProfile profile,
         AgreementRuleConfig config,
+        IReadOnlyList<FrozenCustomaryDay>? customaryDays,
         IReadOnlyList<TimeEntry> entries,
         IReadOnlyList<AbsenceEntry> absences,
         DateOnly periodStart,
@@ -5388,6 +5503,7 @@ public sealed class PeriodCalculationService
                 periodEnd,
                 config,
                 entries,
+                customaryDays,
             };
 
             var response = await client.PostAsJsonAsync(
@@ -5415,9 +5531,12 @@ public sealed class PeriodCalculationService
 
     /// <summary>
     /// S145 / TASK-14511 — the per-plan lane's one rule-engine call:
-    /// <c>POST /api/rules/evaluate-timeline</c>, which evaluates overtime / merarbejde, the norm check
-    /// and flex for the whole plan, week by week, each piece with the configuration resolved for it
-    /// (<paramref name="configs"/>, index-aligned with <paramref name="pieces"/>; ADR-043 D12). Returns the
+    /// <c>POST /api/rules/evaluate-timeline</c>, which evaluates the overtime row, the norm check and flex for the
+    /// whole plan over the calendar month's norm (<c>monthly-norm-v1</c>; ADR-043 D1, D2), each piece with the
+    /// configuration resolved for it (<paramref name="configs"/>, index-aligned with <paramref name="pieces"/>; ADR-043
+    /// D12) and its frozen flex-scheme membership, with the month's frozen customary days
+    /// (<paramref name="customaryDays"/>, index-aligned too) and the membership on the day after the month; the engine
+    /// settles flex stretch by stretch (ADR-043 D6). Returns the
     /// engine's response, or <c>null</c> when the
     /// call failed — the same failure contract as the per-segment calls: never silent (a bounded
     /// diagnostic is logged and the calculation is refused, S145 ruling R-6), and never a guess (no
@@ -5449,6 +5568,7 @@ public sealed class PeriodCalculationService
         DateOnly? settlementCutoff,
         IReadOnlyList<FrozenPiece> pieces,
         IReadOnlyList<AgreementRuleConfig> configs,
+        IReadOnlyList<IReadOnlyList<FrozenCustomaryDay>?> customaryDays,
         IReadOnlyList<TimeEntry> entries,
         IReadOnlyList<AbsenceEntry> absences,
         decimal openingFlexBalance,
@@ -5457,15 +5577,22 @@ public sealed class PeriodCalculationService
         try
         {
             // The body of EvaluateTimelineRequest (Rule Engine contract, TASK-14505). Each piece is sent as
-            // { from, to, partTimeFraction, agreementCode, position, config }: the frozen piece's values and the
-            // configuration of the piece (configs[i] for pieces[i]: resolved on a forward calculation, frozen on the
-            // manifest for a replay, ADR-043 D12), which the engine computes with. The piece's organisation is not
+            // { from, to, partTimeFraction, agreementCode, position, config, onFlexScheme }: the frozen piece's values,
+            // its resolved flex-scheme membership (FrozenPiece.OnFlexScheme) and the configuration of the piece
+            // (configs[i] for pieces[i]: resolved on a forward calculation, frozen on the manifest for a replay,
+            // ADR-043 D12), which the engine computes with. The piece's organisation is not
             // sent: no rule reads it (it is part of the run key frozen with the configuration, so the
             // evaluation-model marker does not move). The OK version is not sent either: the engine derives
             // it from the dates and refuses a piece that spans two OK versions or whose config names another
             // agreement or OK version (its fixed 400); every piece of a calendar month lies in one OK version,
             // because the plan is cut at 1 April and the month's context days lie in the month before it (both
             // calculating routes take whole calendar months only, R-47).
+            // R-D43 (ADR-043 D2, D9): customaryDays is one flat list, the pieces' frozen lists in the pieces' order (at
+            // most one entry per date, checked before the call, CustomaryDaysDefect); onFlexSchemeDayAfter is the last
+            // piece's frozen membership on the month's last day plus one, sent unchanged, a leaver's too (R-D53 ruling
+            // 5): the engine places the exit at the month's end from it. Both membership values come from the frozen
+            // pieces, so they travel together: a manifest frozen before them sends neither (each null, read as on and
+            // as no exit at the period's end). A replay sends the frozen values; nothing here is re-read.
             // S146 TASK-14605: the engine's wire field keeps its name, previousFlexBalance; its value is the
             // opening derived from the ledger (or frozen on the manifest, for a replay). Written with
             // EngineRequestOptions, so the configuration's enum goes as a number (ruling 15).
@@ -5483,10 +5610,13 @@ public sealed class PeriodCalculationService
                     piece.AgreementCode,
                     piece.Position,
                     Config = configs[i],
+                    piece.OnFlexScheme,
                 }),
                 entries,
                 absences,
                 previousFlexBalance = openingFlexBalance,
+                customaryDays = customaryDays.Where(list => list is not null).SelectMany(list => list!).ToList(),
+                onFlexSchemeDayAfter = pieces.Count > 0 ? pieces[^1].OnFlexSchemeDayAfter : null,
             };
 
             var response = await client.PostAsJsonAsync(

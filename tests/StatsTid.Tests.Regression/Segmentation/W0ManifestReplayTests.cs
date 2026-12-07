@@ -49,7 +49,10 @@ public sealed class W0ManifestReplayTests : IAsyncLifetime
     /// fact cannot pass by the members never having been written). The stored <c>plan_inputs_jsonb</c> is then rewritten to the
     /// pre-wave-1 shape: <c>membershipTimeline</c> removed, <c>onFlexScheme</c> and <c>onFlexSchemeDayAfter</c> removed from every
     /// piece, <c>customaryDays</c> removed from every configuration run (asserted gone). The replay by manifest id succeeds and is
-    /// byte-identical to the forward result.
+    /// byte-identical to the forward result in every member but one: S150 R-D60, a manifest without a frozen membership timeline
+    /// has no stretches text, so the replay's <c>FlexMembershipStretches</c> is null (asserted) where the forward result holds
+    /// <c>2026-09-01..2026-10-01 ON</c> (September with no HR-facts row: on from the 1st to the day after the month), and the
+    /// canonical JSON is compared with that one member removed.
     /// <para><b>Red conditions (kind R).</b> A replay that required the new members (an <c>IsComplete</c> that refused a null
     /// timeline) (mutation 15013-T/L-8) is refused <c>replay-manifest-without-frozen-inputs</c> and fails the
     /// success assertion. This fixture's service is built by <c>ReplayTestKit.BuildPcs</c>, which passes the two fakes, so it cannot
@@ -95,6 +98,19 @@ public sealed class W0ManifestReplayTests : IAsyncLifetime
         var replay = await replayPcs.ReplayAsync(forward.ManifestId);
 
         Assert.True(replay.Success);
-        Assert.Equal(Canonical(forward.Result, withManifestIds: true), Canonical(replay, withManifestIds: true));
+        // S150 R-D60: a manifest without a frozen timeline has no stretches, so the replay's text is null while the forward
+        // result's is September's all-on text (no HR-facts row is on; the month's days plus the day after). What is compared
+        // byte for byte is every other member of the result: the canonical JSON with only flexMembershipStretches removed.
+        Assert.Equal("2026-09-01..2026-10-01 ON", forward.Result.FlexMembershipStretches);
+        Assert.Null(replay.FlexMembershipStretches);
+        Assert.Equal(WithoutStretches(forward.Result), WithoutStretches(replay));
+    }
+
+    /// <summary>The canonical JSON (manifest ids kept) with the one member a replay without a frozen timeline cannot carry removed.</summary>
+    private static string WithoutStretches(StatsTid.SharedKernel.Models.PeriodCalculationResult result)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(Canonical(result, withManifestIds: true))!.AsObject();
+        node.Remove("flexMembershipStretches");
+        return node.ToJsonString();
     }
 }

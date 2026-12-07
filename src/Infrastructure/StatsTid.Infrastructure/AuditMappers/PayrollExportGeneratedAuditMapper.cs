@@ -43,6 +43,21 @@ public sealed class PayrollExportGeneratedAuditMapper : IAuditProjectionMapper<P
             // its date, code, stored hours and hours credited, so the audit row names which absence was cut. Absent when
             // the event carries none (no clip, and every event before S150), never an empty array; appended last.
             clippedAbsences = @event.ClippedAbsences is { Count: > 0 } clipped ? clipped : null,
+            // ADR-043 D6 (DV-3, NR-1; R-D52 Q4): the month's flex outcome the record stores (the cap state and removed
+            // hours, the last exit and the exit sums, the minus-cap breach, the daily-cap excess, the membership
+            // stretches) and the dated exit list, each exit with its date, kind and signed balance. Each key is absent
+            // when the event carries none (no flex settled, no exit, not measured, and every event before S150), never
+            // an empty array; appended last, so earlier details are byte-identical.
+            capState = @event.CapState,
+            capRemovedHours = @event.CapRemovedHours,
+            exits = @event.Exits is { Count: > 0 } exitList ? exitList : null,
+            lastExitKind = @event.LastExitKind,
+            lastExitDate = @event.LastExitDate,
+            exitForfeitedHours = @event.ExitForfeitedHours,
+            exitDeficitHours = @event.ExitDeficitHours,
+            minusCapBreachHours = @event.MinusCapBreachHours,
+            dailyCapExcessHours = @event.DailyCapExcessHours,
+            flexMembershipStretches = @event.FlexMembershipStretches,
         };
         return new AuditProjectionRowData(
             VisibilityScope: AuditVisibilityScope.TenantTargeted,

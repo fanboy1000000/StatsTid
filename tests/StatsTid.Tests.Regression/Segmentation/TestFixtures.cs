@@ -382,7 +382,8 @@ internal static class TestFixtures
     /// S145 F1 (TASK-14511-T): the default answer to <c>POST /api/rules/evaluate-timeline</c> — the
     /// per-plan lane's one call. A COMPLETE answer, because PCS refuses an incomplete one as a failed
     /// call: exactly the three results (<c>OVERTIME_CALC</c>, <c>NORM_CHECK_37H</c>, <c>FLEX_BALANCE</c>),
-    /// the full flex block with delta 0 and
+    /// the full flex block with delta 0 and closing 0, with the flex outcome a tracked month carries
+    /// (<see cref="StubFlexSettlement"/>), and
     /// <c>evaluationModel: "monthly-norm-v1"</c>. The norm result carries a <c>NORMAL_HOURS</c> line per
     /// entry dated INSIDE the month (<c>periodStart</c>..<c>periodEnd</c>) — the request also carries
     /// the opening week's context days from the previous month, which the previous month settles, so no
@@ -424,6 +425,10 @@ internal static class TestFixtures
                 }).ToList(),
             };
 
+        // S150 TASK-15043-T (R-D60): the flex outcome the real engine sets on a tracked month (cap state, removed hours,
+        // daily excess, the exits the request has), so a tracked export is judged by the CHECK, not refused for want of it.
+        var outcome = StubFlexSettlement.Settle(root, opening: 0m, delta: 0m);
+
         var payload = new
         {
             results = new object[]
@@ -439,12 +444,21 @@ internal static class TestFixtures
                 success = true,
                 lineItems = Array.Empty<object>(),
                 previousBalance = 0m,
-                newBalance = 0m,
+                newBalance = outcome.NewBalance,
                 delta = 0m,
                 workedHours = 0m,
                 absenceNormCredits = 0m,
                 effectiveNorm = 0m,
                 excessForPayout = 0m,
+                capState = outcome.CapState,
+                capRemovedHours = outcome.CapRemovedHours,
+                exits = outcome.Exits,
+                exitForfeitedHours = outcome.ExitForfeitedHours,
+                exitDeficitHours = outcome.ExitDeficitHours,
+                lastExitKind = outcome.LastExitKind,
+                lastExitDate = outcome.LastExitDate,
+                minusCapBreachHours = outcome.MinusCapBreachHours,
+                dailyCapExcessHours = outcome.DailyCapExcessHours,
             },
             evaluationModel = "monthly-norm-v1", // S150 r3.1 S1-2: v4 -> v1, the stub stands for the live engine, whose marker moved
         };

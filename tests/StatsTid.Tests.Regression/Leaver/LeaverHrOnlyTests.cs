@@ -176,8 +176,9 @@ public sealed class LeaverHrOnlyTests : IClassFixture<StepAFixture>
 
     /// <summary>
     /// AC-230-2, the payroll leg. Kind <b>F</b>. On D+6 (Step A has run) a LocalAdmin's <c>/calculate-and-export</c> of Mette's
-    /// APPROVED March answers 200 and writes the flex-ledger record: opening 1.0 (February's recorded closing, CHAINED) and closing 2.5
-    /// (the Rule Engine stand-in's configured March closing), the numbers the record holds and not merely a row's existence.
+    /// APPROVED March answers 200 and writes the flex-ledger record: opening 1.0 (February's recorded closing, CHAINED) and closing 0,
+    /// its <c>LEAVER</c> exit on 13 March forfeiting the Rule Engine stand-in's configured 2.5 (S150 R-D60: a leaver's month closes at
+    /// 0), the numbers the record holds and not merely a row's existence.
     ///
     /// <para><b>Seeding.</b> Mette is a continuous employee, so February must be APPROVED and recorded (closing 1.0) before March can
     /// chain; March is seeded APPROVED directly (the approval itself is the previous fact's), approved by someone who is neither the
@@ -206,7 +207,10 @@ public sealed class LeaverHrOnlyTests : IClassFixture<StepAFixture>
         var record = await ReadExportRecordAsync(cs, mette, 3);
         Assert.NotNull(record);
         Assert.Equal(1.0m, record!.Opening);
-        Assert.Equal(2.5m, record.Closing);
+        // S150 R-D60: the stand-in settles a leaver's month as the engine does (r3.1 S1-8, R-D50): the LEAVER exit on the last day,
+        // Friday 13 March, forfeits the 2.5 the month stood at, and the month closes at 0.
+        Assert.Equal(0m, record.Closing);
+        Assert.Equal(((string?)"LEAVER", (DateOnly?)new DateOnly(2026, 3, 13), (decimal?)2.5m), await ReadExitAsync(cs, mette, 3));
         Assert.Equal("CHAINED", record.Provenance);
     }
 }

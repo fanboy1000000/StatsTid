@@ -159,7 +159,7 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
         var employeeId = await NewEmployeeAsync("C1-PAYOUT");
         await _fx.SeedApprovedMonthAsync(employeeId, Jun);
         await _fx.SeedWeekdayHoursAsync(employeeId, Jun, new DateOnly(2026, 6, 30));
-        _fx.Engine.Configure(employeeId, Jun, closing: 100m, payoutHours: 6.5m);
+        _fx.Engine.Configure(employeeId, Jun, closing: 100m, payoutHours: 6.5m, aboveCapAction: "PAY_1_1"); // S150 R-5a-139: the payout action is the fact's, not the stub's
 
         var response = await _fx.CalculateAndExportMonthAsync(employeeId, Jun);
 
@@ -484,7 +484,8 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
     /// AC-C3 (a), the export route against a raw-recorded month (kind F, Docker; R-16, reviewer c3 N3). June already has a RAW
     /// record whose lines (none) equal what the calculation produces, so the CONTENT hash is the same; but the calculating route
     /// would record <c>LEDGER_START 0 -> closing</c> and the raw record holds no balances: the triple differs, so the answer
-    /// is 409 <c>payroll-export-conflict</c> ("the balance changed; use a correction"), and the raw record is left as it was.
+    /// is 409 <c>payroll-export-conflict</c> ("the same lines but a different flex balance or recorded flex outcome ... use a
+    /// correction"; R-5a-139), and the raw record is left as it was.
     ///
     /// <para><b>Red conditions.</b> Without the triple compare (the pre-S146 same-hash no-op) the response is 200 and the
     /// raw record is untouched: the status assertion fails. This is the fact the brief names as expecting the 409.</para>
@@ -781,7 +782,7 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
         await _fx.SeedApprovedMonthAsync(employeeId, Apr);
         await _fx.SeedLedgerRecordAsync(employeeId, Jun, closing: 1m);
         await _fx.SeedRawRecordAsync(employeeId, May, new[] { PayoutLine(employeeId, new DateOnly(2026, 5, 31), 4m) });
-        _fx.Engine.Configure(employeeId, May, closing: 50m, payoutHours: 6m);
+        _fx.Engine.Configure(employeeId, May, closing: 50m, payoutHours: 6m, aboveCapAction: "PAY_1_1"); // S150 R-5a-139: the payout action is the fact's, not the stub's
 
         var response = await _fx.RecalculateMonthAsync(employeeId, May);
 

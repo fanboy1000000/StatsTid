@@ -198,7 +198,8 @@ public sealed record FrozenPiece(
     /// The frozen value is the RESOLVED one (a person with no recorded membership is on, so it is true, never
     /// null). Null appears only in a record written before it existed, and is read as on. A change of membership
     /// is a planner boundary, so one value holds over a whole piece. Optional, NOT <c>[JsonRequired]</c>,
-    /// non-positional and omitted when null. Nothing reads it for pay yet.
+    /// non-positional and omitted when null. Payroll sends it to the Rule Engine with the piece, where an off-scheme
+    /// day's hours stay out of flex (R-D43).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? OnFlexScheme { get; init; }
@@ -266,7 +267,8 @@ public sealed record FrozenConfigRun(
     /// The run's days that hold a customary day, one <see cref="FrozenCustomaryDay"/> per such day, ordered by
     /// date, each the one custom that counts that day (<see cref="CustomaryDayPrecedence.Select"/>). Non-positional,
     /// NOT <c>[JsonRequired]</c> and omitted when null: null = not set (a record written before it existed); an
-    /// empty list = the run holds no customary day. Nothing reads it for pay yet.
+    /// empty list = the run holds no customary day. Payroll sends it to the Rule Engine, on the timeline call and the
+    /// piece's absence call, where a paid day off given to everyone is credited (R-D43).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<FrozenCustomaryDay>? CustomaryDays { get; init; }

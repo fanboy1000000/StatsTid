@@ -132,7 +132,8 @@ public sealed class PayrollExportService
     /// <item><description>the record-less <c>UNTRACKED</c> zero-line month writes nothing from here on (below);</description></item>
     /// <item><description>a deterministic <c>content_hash</c> over the month's lines, then the INSERT into
     /// <c>payroll_export_records</c>, idempotent on <c>UNIQUE(employee_id, year, month)</c>: same hash → NO-OP
-    /// (the existing export id, no duplicate, no re-emit; R-16 also compares the balance triple, below); DIFFERENT
+    /// (the existing export id, no duplicate, no re-emit; R-16 also compares the balance triple and the flex outcome,
+    /// below); DIFFERENT
     /// hash → aborts with an "already exported, use a correction" error;</description></item>
     /// <item><description>on a new record, <see cref="PayrollExportGenerated"/> to <c>outbox_events</c> on
     /// <c>employee-{id}</c> plus the ADR-026 audit row, in the same tx.</description></item>
@@ -160,7 +161,9 @@ public sealed class PayrollExportService
     /// set). Right after the lock, the derivation runs again on in-transaction reads
     /// (<see cref="FlexLedgerWrite.RecheckUnderLock"/>); a different (opening, provenance) or a refusal aborts the
     /// whole transaction with <see cref="FlexLedgerRefusalException"/> <c>payroll-ledger-changed</c>.</description></item>
-    /// <item><description><b>The balances</b> are written with the record (opening, closing, provenance); null under
+    /// <item><description><b>The balances</b> are written with the record (opening, closing, provenance), and with them,
+    /// in the same INSERT, the month's flex outcome (<see cref="FlexLedgerWrite.FlexOutcome"/>: the nine <c>flex_*</c>
+    /// columns), which <see cref="PayrollExportGenerated"/> mirrors with the dated exit list; all null under
     /// <c>UNTRACKED</c> and when the context carries no flex-ledger write (a direct service call; the one route
     /// always sends one).</description></item>
     /// <item><description><b>The manifest</b> (S146 Step 7a, R-54). The calculating route's
@@ -179,10 +182,11 @@ public sealed class PayrollExportService
     /// four-eyes checkpoint), and only then, finding no record under the
     /// lock, skips the insert, the event, the audit row and the delivery; the transaction commits having written
     /// nothing, and the result is <c>Success = true</c> with no export id.</description></item>
-    /// <item><description><b>The same-hash no-op</b> (R-16) additionally compares the derived (opening,
-    /// provenance) and the computed closing with the recorded triple; any difference is the existing
-    /// <see cref="PayrollExportConflictException"/> ("the balance changed; use a correction"). <c>UNTRACKED</c>
-    /// against an all-null recorded triple is equal, ignoring the computed closing.</description></item>
+    /// <item><description><b>The same-hash no-op</b> (R-16, widened by R-5a-139) additionally compares the derived
+    /// (opening, provenance) and the computed closing with the recorded triple, and the month's flex outcome with the
+    /// record's nine <c>flex_*</c> columns (<see cref="RecordedFlexMatches"/>); any difference is the existing
+    /// <see cref="PayrollExportConflictException"/> ("the month's flex changed; use a correction"). <c>UNTRACKED</c>
+    /// against an all-null record is equal, ignoring the computed closing.</description></item>
     /// </list>
     /// </para>
     /// </summary>
@@ -365,12 +369,18 @@ public sealed class PayrollExportService
 
                 // S146 TASK-14605 (C1): the balances this record stores — the calculating route's, for its month,
                 // unless flex is not tracked (UNTRACKED is never stored); none when the context carries no flex-ledger
-                // write (a direct service call; the one route always sends one).
+                // write (a direct service call; the one route always sends one). A tracked month stores its flex
+                // outcome with them (ADR-043 D6), in the same INSERT, so the CHECK judges the whole row.
                 var balances = flex is not null && !flex.IsUntracked
                     ? new RecordedBalances(
                         flex.OpeningBalance ?? throw MissingBalance(flex, "opening"),
                         flex.ClosingBalance ?? throw MissingBalance(flex, "closing"),
-                        flex.Provenance)
+                        flex.Provenance,
+                        flex.FlexOutcome ?? throw new InvalidOperationException(
+                            $"PayrollExportService.ExportAsync: the calculating route's flex-ledger write for employee " +
+                            $"'{flex.EmployeeId}' {flex.Year}-{flex.Month:D2} is {flex.Provenance} but carries no flex " +
+                            "outcome; a tracked month always stores its cap state, hours and membership stretches. " +
+                            "Nothing was written."))
                     : null;
 
                 // INSERT with idempotency. ON CONFLICT (employee_id, year, month) DO NOTHING +
@@ -405,6 +415,18 @@ public sealed class PayrollExportService
                         // QUAL-284 (NR-1): the absence rows the calculation counted below their stored hours, beside the
                         // flex mirror; null when none was clipped (the key is then absent) or with no flex-ledger write.
                         ClippedAbsences = flex?.ClippedAbsences,
+                        // DV-3, NR-1: the month's flex outcome exactly as the record stores it, plus the dated exit list;
+                        // all null (left out of the JSON) when the record stores no balance.
+                        CapState = balances?.Outcome.CapState,
+                        CapRemovedHours = balances?.Outcome.CapRemovedHours,
+                        Exits = balances?.Outcome.Exits,
+                        LastExitKind = balances?.Outcome.LastExitKind,
+                        LastExitDate = balances?.Outcome.LastExitDate,
+                        ExitForfeitedHours = balances?.Outcome.ExitForfeitedHours,
+                        ExitDeficitHours = balances?.Outcome.ExitDeficitHours,
+                        MinusCapBreachHours = balances?.Outcome.MinusCapBreachHours,
+                        DailyCapExcessHours = balances?.Outcome.DailyCapExcessHours,
+                        FlexMembershipStretches = balances?.Outcome.FlexMembershipStretches,
                     };
                     var streamId = $"employee-{key.EmployeeId}";
                     var outboxId = await _outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, @event, ct);
@@ -432,18 +454,21 @@ public sealed class PayrollExportService
                             $"with different content; use a correction (/api/payroll/recalculate) to amend an exported month.");
                     }
 
-                    // S146 TASK-14605 (R-16; contract 8): on the calculating route the same lines are not enough — the
-                    // derived (opening, provenance) and the computed closing must equal the recorded triple, or the
-                    // month's balance changed and only a correction may change it. UNTRACKED (a month before the ledger
-                    // start, whose record holds no balance: a case-3a calculating export since S147 TASK-14715, or a
-                    // month the retired raw routes recorded) is equal to an all-null recorded triple whatever the
-                    // computed closing; a context with no flex-ledger write keeps the content-hash compare alone.
-                    if (flex is not null && !RecordedTripleMatches(flex, existingRecord))
+                    // S146 TASK-14605 (R-16; contract 8), widened by R-5a-139: on the calculating route the same lines are
+                    // not enough — the derived (opening, provenance), the computed closing and the month's flex outcome
+                    // (the nine flex_* columns this export would write) must equal what the record holds, or the month's
+                    // flex changed and only a correction may change it (a changed minus cap can move the breach, a new cap
+                    // the cap state, an HR change the membership text, with the lines and the balances as they were).
+                    // UNTRACKED (a month before the ledger start, whose record holds no balance and no flex outcome: a
+                    // case-3a calculating export since S147 TASK-14715, or a month the retired raw routes recorded) is equal
+                    // to an all-null record whatever the computed closing; a context with no flex-ledger write keeps the
+                    // content-hash compare alone.
+                    if (flex is not null && !RecordedFlexMatches(flex, existingRecord))
                     {
                         throw new PayrollExportConflictException(
                             $"Employee '{key.EmployeeId}' already has a payroll export for {key.Year}-{key.Month:D2} " +
-                            "with the same lines but a different flex balance: the balance changed; use a correction " +
-                            "(/api/payroll/recalculate) to amend an exported month.");
+                            "with the same lines but a different flex balance or recorded flex outcome: the month's flex " +
+                            "changed; use a correction (/api/payroll/recalculate) to amend an exported month.");
                     }
 
                     // Same hash → idempotent no-op: the existing export id, emit NOTHING.
@@ -694,18 +719,25 @@ public sealed class PayrollExportService
         CancellationToken ct)
     {
         var exportId = Guid.NewGuid();
-        // S146 TASK-14605 (C1): the three balance columns, all set (a calculating route's tracked month) or all null
-        // (UNTRACKED, or no flex-ledger write); the CHECK payroll_export_records_balances_paired refuses anything between.
+        // S146 TASK-14605 (C1): the three balance columns and the nine flex_* columns in this one statement, all set as
+        // the CHECK payroll_export_records_balances_paired requires (a calculating route's tracked month; the flex outcome,
+        // RecordedFlexOutcome) or all null (UNTRACKED, or no flex-ledger write); the CHECK refuses anything between.
         await using var cmd = new NpgsqlCommand(
             """
             INSERT INTO payroll_export_records (
                 export_id, period_id, employee_id, year, month, exported_at,
                 original_lines, current_effective_lines, content_hash, source,
-                opening_balance, closing_balance, balance_provenance
+                opening_balance, closing_balance, balance_provenance,
+                flex_cap_state, flex_cap_removed_hours, flex_exit_kind, flex_exit_date,
+                flex_exit_forfeited_hours, flex_exit_deficit_hours, flex_minus_cap_breach_hours,
+                flex_daily_cap_excess_hours, flex_membership_stretches
             ) VALUES (
                 @exportId, @periodId, @employeeId, @year, @month, @exportedAt,
                 @originalLines::jsonb, @currentLines::jsonb, @contentHash, @source,
-                @openingBalance, @closingBalance, @balanceProvenance
+                @openingBalance, @closingBalance, @balanceProvenance,
+                @flexCapState, @flexCapRemovedHours, @flexExitKind, @flexExitDate,
+                @flexExitForfeitedHours, @flexExitDeficitHours, @flexMinusCapBreachHours,
+                @flexDailyCapExcessHours, @flexMembershipStretches
             )
             ON CONFLICT (employee_id, year, month) DO NOTHING
             RETURNING export_id
@@ -713,6 +745,7 @@ public sealed class PayrollExportService
         cmd.Parameters.Add(new NpgsqlParameter("openingBalance", NpgsqlDbType.Numeric) { Value = (object?)balances?.Opening ?? DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("closingBalance", NpgsqlDbType.Numeric) { Value = (object?)balances?.Closing ?? DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("balanceProvenance", NpgsqlDbType.Text) { Value = (object?)balances?.Provenance ?? DBNull.Value });
+        PayrollExportRecordRepository.AddFlexOutcomeParameters(cmd, balances?.Outcome);
         cmd.Parameters.AddWithValue("exportId", exportId);
         cmd.Parameters.AddWithValue("periodId", periodId);
         cmd.Parameters.AddWithValue("employeeId", key.EmployeeId);
@@ -733,7 +766,10 @@ public sealed class PayrollExportService
     {
         await using var cmd = new NpgsqlCommand(
             """
-            SELECT export_id, content_hash, opening_balance, closing_balance, balance_provenance
+            SELECT export_id, content_hash, opening_balance, closing_balance, balance_provenance,
+                   flex_cap_state, flex_cap_removed_hours, flex_exit_kind, flex_exit_date,
+                   flex_exit_forfeited_hours, flex_exit_deficit_hours, flex_minus_cap_breach_hours,
+                   flex_daily_cap_excess_hours, flex_membership_stretches
             FROM payroll_export_records
             WHERE employee_id = @employeeId AND year = @year AND month = @month
             """, conn, tx);
@@ -752,7 +788,17 @@ public sealed class PayrollExportService
             reader.GetString(1),
             reader.IsDBNull(2) ? null : reader.GetDecimal(2),
             reader.IsDBNull(3) ? null : reader.GetDecimal(3),
-            reader.IsDBNull(4) ? null : reader.GetString(4));
+            reader.IsDBNull(4) ? null : reader.GetString(4),
+            new RecordedFlexColumns(
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetDecimal(6),
+                reader.IsDBNull(7) ? null : reader.GetString(7),
+                reader.IsDBNull(8) ? null : reader.GetFieldValue<DateOnly>(8),
+                reader.IsDBNull(9) ? null : reader.GetDecimal(9),
+                reader.IsDBNull(10) ? null : reader.GetDecimal(10),
+                reader.IsDBNull(11) ? null : reader.GetDecimal(11),
+                reader.IsDBNull(12) ? null : reader.GetDecimal(12),
+                reader.IsDBNull(13) ? null : reader.GetString(13)));
     }
 
     /// <summary>
@@ -778,24 +824,34 @@ public sealed class PayrollExportService
     }
 
     /// <summary>
-    /// S146 / TASK-14605 (R-16; contract 8) — the same-hash re-run's balance compare. A tracked month matches only
-    /// when the recorded opening, provenance and closing all equal the derived opening, its provenance and the
-    /// computed closing. <c>UNTRACKED</c> matches an all-null recorded triple and ignores the computed closing (a
-    /// month before the ledger start keeps no balance, whether its record came from a case-3a calculating export,
-    /// S147 TASK-14715, or from the retired raw routes, so there is nothing to compare it with).
+    /// S146 / TASK-14605 (R-16; contract 8), widened by R-5a-139 — the same-hash re-run's flex compare: what this export
+    /// would write beside its lines must equal what the record holds. A tracked month matches only when the recorded
+    /// opening, provenance and closing equal the derived opening, its provenance and the computed closing, AND the nine
+    /// recorded <c>flex_*</c> columns equal the month's flex outcome (<see cref="FlexLedgerWrite.FlexOutcome"/>, the
+    /// values the INSERT would bind): decimals compared as numbers, the kinds and the stretches text ordinally, a NULL
+    /// equal only to a NULL. The dated exit list is not a column and is not compared; the last exit's kind and date and
+    /// the two exit sums, which are, stand for it. <c>UNTRACKED</c> matches an all-null record (the triple and the nine)
+    /// and ignores the computed closing (a month before the ledger start keeps no balance and no flex outcome, whether
+    /// its record came from a case-3a calculating export, S147 TASK-14715, or from the retired raw routes, so there is
+    /// nothing to compare it with). A mismatch answers the "use a correction" 409, and a correction can always clear it:
+    /// this compare runs only for a calculation that settled flex or ran <c>UNTRACKED</c> (a month with no EMPLOYED day
+    /// sends no flex-ledger write and never reaches it), and a correction of a tracked month rewrites the triple and the
+    /// nine from its own recalculation (<see cref="PayrollExportRecordRepository.UpdateCorrectedRecordAsync"/>).
     /// </summary>
-    private static bool RecordedTripleMatches(FlexLedgerWrite flex, ExistingRecord recorded)
+    private static bool RecordedFlexMatches(FlexLedgerWrite flex, ExistingRecord recorded)
     {
         if (flex.IsUntracked)
         {
             return recorded.OpeningBalance is null
                 && recorded.ClosingBalance is null
-                && recorded.Provenance is null;
+                && recorded.Provenance is null
+                && recorded.Flex == RecordedFlexColumns.Of(null);
         }
 
         return recorded.OpeningBalance == flex.OpeningBalance
             && recorded.ClosingBalance == flex.ClosingBalance
-            && string.Equals(recorded.Provenance, flex.Provenance, StringComparison.Ordinal);
+            && string.Equals(recorded.Provenance, flex.Provenance, StringComparison.Ordinal)
+            && recorded.Flex == RecordedFlexColumns.Of(flex.FlexOutcome);
     }
 
     private static InvalidOperationException MissingBalance(FlexLedgerWrite flex, string which) =>
@@ -814,10 +870,44 @@ public sealed class PayrollExportService
     private static ExportMonthKey MonthKeyOf(PayrollExportLine line) =>
         new(line.EmployeeId, line.PeriodStart.Year, line.PeriodStart.Month);
 
-    private sealed record RecordedBalances(decimal Opening, decimal Closing, string Provenance);
+    private sealed record RecordedBalances(decimal Opening, decimal Closing, string Provenance, RecordedFlexOutcome Outcome);
 
     private sealed record ExistingRecord(
-        Guid ExportId, string ContentHash, decimal? OpeningBalance, decimal? ClosingBalance, string? Provenance);
+        Guid ExportId, string ContentHash, decimal? OpeningBalance, decimal? ClosingBalance, string? Provenance,
+        RecordedFlexColumns Flex);
+
+    /// <summary>
+    /// The nine <c>flex_*</c> columns of one record, each nullable as the column is: what a record holds, or what an export
+    /// would write (<see cref="Of"/>), for <see cref="RecordedFlexMatches"/>. Value equality, member by member, with each
+    /// member's default comparer: a <c>decimal</c> compares as a number (<c>2.0</c> equals <c>2.00</c>), a string
+    /// ordinally, and a null equals only a null.
+    /// </summary>
+    private readonly record struct RecordedFlexColumns(
+        string? CapState,
+        decimal? CapRemovedHours,
+        string? ExitKind,
+        DateOnly? ExitDate,
+        decimal? ExitForfeitedHours,
+        decimal? ExitDeficitHours,
+        decimal? MinusCapBreachHours,
+        decimal? DailyCapExcessHours,
+        string? MembershipStretches)
+    {
+        /// <summary>
+        /// The nine values an export writes for <paramref name="outcome"/>, exactly as
+        /// <see cref="PayrollExportRecordRepository.AddFlexOutcomeParameters"/> binds them: all null for <c>null</c>.
+        /// </summary>
+        public static RecordedFlexColumns Of(RecordedFlexOutcome? outcome) => new(
+            outcome?.CapState,
+            outcome?.CapRemovedHours,
+            outcome?.LastExitKind,
+            outcome?.LastExitDate,
+            outcome?.ExitForfeitedHours,
+            outcome?.ExitDeficitHours,
+            outcome?.MinusCapBreachHours,
+            outcome?.DailyCapExcessHours,
+            outcome?.FlexMembershipStretches);
+    }
 
     // ADR-033 slice 1b — one of three independent locks (the others: the D13 go-live gate keeps
     // the emitter dormant pre-launch; no delivery path is wired to settlement lines this sprint).
@@ -938,8 +1028,8 @@ public sealed class PayrollExportContext
 
     /// <summary>
     /// S146 / TASK-14605 (QUAL-188; R-3, R-14, R-16) — the calculating route's flex-ledger write: the record's
-    /// identity, the derived opening and provenance, the computed closing, the calculation's clip list (QUAL-284), and
-    /// the under-lock recheck. Set ONLY by
+    /// identity, the derived opening and provenance, the computed closing, the month's flex outcome (ADR-043 D6), the
+    /// calculation's clip list (QUAL-284), and the under-lock recheck. Set ONLY by
     /// <c>/calculate-and-export</c>, from <see cref="PeriodCalculationService.FlexLedgerWriteFor"/>, for a month
     /// holding an EMPLOYED day, which is the only month that route exports. <c>null</c> only on a direct service
     /// call (no route sends one since the raw routes were retired, S147 TASK-14716); its record then holds null
@@ -1003,7 +1093,8 @@ public sealed class PayrollExportContext
 /// <b>Members.</b> The record's identity (<see cref="EmployeeId"/>, <see cref="Year"/>, <see cref="Month"/>), so a
 /// month with an EMPLOYED day but no lines still writes its record (R-3); the derived
 /// <see cref="OpeningBalance"/> and <see cref="Provenance"/> and the computed <see cref="ClosingBalance"/> (both
-/// balances null under <c>UNTRACKED</c>, which is never stored); the calculation's clip list
+/// balances null under <c>UNTRACKED</c>, which is never stored); the month's <see cref="FlexOutcome"/>, stored beside
+/// the balances and mirrored onto the event; the calculation's clip list
 /// (<see cref="ClippedAbsences"/>), which rides the event beside the balances; and <see cref="RecheckUnderLock"/>, the
 /// derivation's in-transaction re-run, owned by <see cref="PeriodCalculationService"/>
 /// (<see cref="PeriodCalculationService.RecheckFlexOpeningUnderLockAsync"/>), which the export calls right after the
@@ -1027,8 +1118,19 @@ public sealed class FlexLedgerWrite
     /// <summary>The derived opening balance; <c>null</c> under <c>UNTRACKED</c>.</summary>
     public decimal? OpeningBalance { get; init; }
 
-    /// <summary>The engine's clamped closing balance (<c>Flex.NewBalance</c>); <c>null</c> under <c>UNTRACKED</c>.</summary>
+    /// <summary>
+    /// The engine's closing balance (<c>Flex.NewBalance</c>: the month settled stretch by stretch, never cut down to a
+    /// cap; ADR-043 D6); <c>null</c> under <c>UNTRACKED</c>.
+    /// </summary>
     public decimal? ClosingBalance { get; init; }
+
+    /// <summary>
+    /// The month's flex outcome (<see cref="RecordedFlexOutcome.From"/> of the calculation's result): stored in the
+    /// record's nine <c>flex_*</c> columns in the same INSERT as the balances, and mirrored with the dated exit list onto
+    /// <see cref="PayrollExportGenerated"/> (DV-3, NR-1). <c>null</c> under <c>UNTRACKED</c>; a tracked write without it
+    /// is refused before anything is written.
+    /// </summary>
+    public RecordedFlexOutcome? FlexOutcome { get; init; }
 
     /// <summary>
     /// The calculation's clip list (<see cref="PeriodCalculationResult.ClippedAbsences"/>; QUAL-284, NR-1), carried onto
