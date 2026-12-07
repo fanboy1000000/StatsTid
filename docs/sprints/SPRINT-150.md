@@ -5790,3 +5790,17 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
 - **Reviews are unaffected:** Fable (the `reviewer`, `adjudicator`) and Codex.
 
 **TASK-15043-T re-dispatched** (`test-qa`, `model: opus`) on `s150-15043` at `a32d81a4`, from a clean tree. It is told to commit in pieces, so a stop loses little.
+
+**TASK-15043-T returned, 2026-12-07** (`test-qa`, run on Opus by R-5a-138; report saved verbatim at `.claude/plans/s150/reports/TASK-15043-T-report.md`).
+- **Commits on `s150-15043`:** `570fb595` (the stubs; the inherited replay red re-pinned), `dc19caf4` (the facts), `d8685eae` (corrections after a local-cluster run), `cb4bd76b` (red conditions as observed), `225ac6fa` (four leaver facts re-pinned). Each signed Opus.
+- **In plain words:** the pass proves payroll's new flex recording end to end, by hand values from the spec. A month across the OK24 → OK26 change chains (March `FORFEITED` 2.00, April `NO_CAP_CONFIGURED`, April's norm 140.60 h). Every cap outcome and every way of leaving the scheme is recorded, and the record and both events always say the same thing. A month cut in two by a membership change pays the same lines as the uncut month.
+- **The window, locally:** the stub engines now answer a tracked month like the real one (`StubFlexSettlement`), so the exports refused since the TASK-15040 merge pass again. On a throwaway PostgreSQL 16 cluster: the 27 new Docker facts and about 260 existing ones in the window's classes are green. Every Docker fact stays CI-pending.
+- **Mutations:** M-41 (local) and M-29 (local cluster; CI-M2 is the run of record) each make the plan's named fact red; the L-series likewise.
+- **Gate:** build 0 / 145; Unit 2247 (2226 + 21; the inherited red green); DemoSeed 203; Regression `Category!=Docker` 220 (219 + 1; lock census 21 / 3); GOLDEN-CHECK prints nothing; no change under `src`, `tools`, `docker`, `frontend` or `docs`.
+- **Declared deviation 1, for ruling after Step 5a:** four existing leaver facts re-pinned from closing 2.5 to 0 with a `LEAVER` exit, because a stub that settles a leaver like the engine closes the leaving month at 0 (R-D50).
+- **Found, not fixed** (put to the Step 5a reviewers; ruled with their findings):
+  - the norm-check row's month norm ignores public holidays (`WeeklyTimelineCore.cs:278-279`: April 2026 162.80 h, where flex uses 140.60 h);
+  - `RetroactiveCorrectionService.cs:680-705` still names the next month by the retired Sunday rule (routed to W3 as Q7 (b));
+  - the HR-facts writer refuses a departed person (403).
+
+**Step 5a cycle 1 dispatched on the TASK-15043 stack** (tip `225ac6fa`, base `b9d94383`, 33 files): Codex and the Fable reviewer, in parallel, with eight points to verify, including R-D60's question on the same-hash re-export no-op (`PayrollExportService.cs:815`).
