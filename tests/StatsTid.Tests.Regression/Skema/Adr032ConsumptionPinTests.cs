@@ -193,9 +193,10 @@ public sealed class Adr032ConsumptionPinTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// ADR-032 D3 ANNUAL_ACTIVITY fallback: an academic (AC_RESEARCH, ANNUAL_ACTIVITY norm = null)
-    /// may book VACATION on a weekday — it is NOT a blanket null-reject. The recorded feriedage =
-    /// hours ÷ (7.4 × fraction): a full-time academic's 7.4h day = 7.4 ÷ 7.4 = 1.0.
+    /// An academic (AC_RESEARCH, norm model ANNUAL_ACTIVITY) may book VACATION on a working day. Its
+    /// planned day is formed like everyone's, from the configuration's weekly hours (AC_RESEARCH's seed:
+    /// 37.0) × fraction ÷ 5 (S150 W2d-2; ADR-043 provisional item 4), so the recorded feriedage =
+    /// hours ÷ (37 × fraction ÷ 5): a full-time academic's 7.4h day = 7.4 ÷ 7.4 = 1.0.
     /// </summary>
     [Fact]
     public async Task AnnualActivityAcademic_BooksVacationOnWeekday_Allowed_FeriedageOverNormFallback()
@@ -436,8 +437,8 @@ public sealed class Adr032ConsumptionPinTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Fresh academic employee on AC_RESEARCH (ANNUAL_ACTIVITY norm = null) — full-time profile +
-    /// AC_RESEARCH agreement. Exercises the ADR-032 D3 academic fallback (7.4 × fraction).
+    /// Fresh academic employee on AC_RESEARCH (norm model ANNUAL_ACTIVITY) — full-time profile +
+    /// AC_RESEARCH agreement. Its planned day is the configured weekly hours (37.0) × fraction ÷ 5 (S150 W2d-2).
     /// </summary>
     private async Task<string> SeedAcademicEmployeeAsync()
     {

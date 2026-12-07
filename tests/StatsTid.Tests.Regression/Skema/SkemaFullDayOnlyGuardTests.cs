@@ -26,8 +26,8 @@ namespace StatsTid.Tests.Regression.Skema;
 /// <para><b>The guard matrix (R2):</b> exact-basis 200 (+ consumes exactly 1.0 recorded
 /// feriedage per ADR-032 D2); under 422 <c>absence_full_day_only</c> carrying
 /// <c>requiredHours</c>; over 422 (the pre-existing D3 norm-cap fires first — the OUTCOME is
-/// rejection with either typed error); the ANNUAL_ACTIVITY academic fallback (exact
-/// 7.4 × fraction → 200); the dated-read case (a fraction change mid-month: each day's
+/// rejection with either typed error); an ANNUAL_ACTIVITY academic (exact basis, its planned day from the
+/// configured weekly hours × fraction ÷ 5 like everyone's since S150 W2d-2: 37 × fraction ÷ 5 → 200); the dated-read case (a fraction change mid-month: each day's
 /// required value follows the dated basis); zero-norm days stay covered by the existing D3
 /// 422 (pinned unchanged).</para>
 ///
@@ -184,8 +184,8 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
         Assert.DoesNotContain("7.4", message);
     }
 
-    /// <summary>The ANNUAL_ACTIVITY academic fallback (ADR-032 D3, deliberately KEPT — R2):
-    /// an AC_RESEARCH half-timer's basis is 7.4 × 0.5 = 3.7; the exact value is allowed and
+    /// <summary>An ANNUAL_ACTIVITY academic's basis (R2): an AC_RESEARCH half-timer's planned day is the
+    /// configured weekly hours × fraction ÷ 5 (S150 W2d-2), 37 × 0.5 ÷ 5 = 3.7; the exact value is allowed and
     /// consumes 1.0 feriedag. Academics keep their omsorgsdage.</summary>
     [Fact]
     public async Task FullDay_AcademicFallback_Exact74TimesFraction_Allowed200()

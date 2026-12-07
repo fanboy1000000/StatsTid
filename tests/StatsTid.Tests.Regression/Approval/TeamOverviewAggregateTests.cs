@@ -533,9 +533,10 @@ public sealed class TeamOverviewAggregateTests : IAsyncLifetime
         Assert.Equal("withheld", row.GetProperty("flexBalanceState").GetString());   // S146 OQ-5 (F: member new)
         Assert.Equal(JsonValueKind.Null, row.GetProperty("flexBalanceMonth").ValueKind);
 
-        // STILL VISIBLE — the DENOMINATORS, which no registration can move: normExpected is
-        // weekdays x DayNorm.ForWeekday(the agreement's weekly norm, the employee's fraction at month
-        // end) (S146 / QUAL-198); ferieTotal is the standing annual quota.
+        // STILL VISIBLE — the DENOMINATORS, which no registration can move: normExpected is the
+        // month's working days, each at MonthNorm.ForDay(the agreement's weekly norm, that day's own
+        // fraction), 0 on a weekday søgnehelligdag (ADR-043 D1; S150 W2d-3); ferieTotal is the standing
+        // annual quota.
         Assert.True(row.GetProperty("normExpected").GetDecimal() > 0m);
         Assert.Equal(25m, row.GetProperty("ferieTotal").GetDecimal());
     }
