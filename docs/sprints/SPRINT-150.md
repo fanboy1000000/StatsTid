@@ -129,12 +129,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-07, W2d started (TASK-15050 in flight) |
+| **As of** | 2026-12-07, W2d: TASK-15050 returned, TASK-15050-T in flight |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the eight briefs drafted and adjudicated (R-D63, `rulings/d63.md`; plan "Final + 2"); TASK-15050 dispatched from `800dbf99`. |
 | **Pending gates** | **W2d:** the briefs (`planner`), then 15050 + -T → REGEN → 15052 → 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout, plus TASK-15050's worktree (`backend-infrastructure`, dispatched from `800dbf99`; the harness names it). |
-| **Next action** | Await TASK-15050's report (`scratchpad/reports/TASK-15050-report.md`). Then dispatch TASK-15050-T on its branch (`test-qa`: Sonnet after the reset at 2026-12-08 12:00 Europe/Copenhagen, Opus by R-5a-138 before it), assembling its brief with `node scratchpad/s150-w2d-assemble.js 15050-T`; then REGEN and TASK-15052 (`ux`) stacked on it; Step 5a on the stack, 5α, merge, GATE (vitest included). Owner questions, open and not blocking: OQ-W2d-1 (HR's view of a departed person's flex settlement; lean (b), with QUAL-291); the deadlock-class cure (now or later); refusing a future month's send or export; QUAL-291. |
+| **Worktrees** | The main checkout, plus TASK-15050's worktree (`.claude/worktrees/agent-aa59245cabc2be51b`, branch `worktree-agent-aa59245cabc2be51b`, TASK-15050 at `f19b55ee`; TASK-15050-T commits on top). |
+| **Next action** | Await TASK-15050-T's report (`scratchpad/reports/TASK-15050-T-report.md`). Then REGEN on the stack's branch and dispatch TASK-15052 (`ux`; Sonnet after the reset at 2026-12-08 12:00 Europe/Copenhagen) with its carries: the parity test's new ids, the Flex card's flagged-VACATION case, and `frontend/e2e/skema-registration.spec.ts`'s date band skipping public holidays. Then Step 5a on the stack (15050 + -T + REGEN + 15052), 5α, merge, GATE with vitest. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -6224,3 +6224,65 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
 - **Meanwhile:** W2d builds no such surface, and HRP-027 is to read "recorded; shown to HR only while the person is in scope".
 
 **TASK-15050 dispatched** (`backend-infrastructure`) from master `800dbf99`, with R-D63 appended to its brief.
+
+### Wave 2d — TASK-15050, the Backend's month norm (backend-infrastructure)
+
+**TASK-15050 returned** (`f19b55ee`, on `800dbf99`; report `.claude/plans/s150/reports/TASK-15050-report.md`). 11 files, all within R-D63's grants.
+
+**In plain words:** the Backend now counts a day the way payroll does.
+- **The Skema screen:** a weekday public holiday is worth 0. The month figure counts each day at its own part-time fraction. Academic staff get the same norm as pay.
+- **The save's day bound, the vacation divisor and the quota count** all use pay's planned-hours figure, and a paid customary day takes its share first.
+
+**As built:**
+- **one call each,** as the engine makes: `MonthNorm.ForDay` for the norm and `PlannedHours.ForDay` for the planned hours, for every norm model. `AcademicDayHours` and its fixed 37 are gone (R-5a-19, W2d-2);
+- **a new `CustomOfTheDay` service** with payroll's keys. TASK-15051 will route the send check through it (W2d-16);
+- **the custom resolved inside `DeriveUseAsync`,** its signature unchanged (W2d-1);
+- **a clock-time custom with no window** served marked with null hours, and counted as 0 credit (W2d-4);
+- **the month read serves `days[]`** (planned hours, the closure flag, the custom's unclipped hours, the day's flex membership) and each absence row's `creditedHours`;
+- **`shortcut(QUAL-BF-001)` retired;** worked hours still rounded where R-5a-33 says.
+
+**Worked days, by hand:**
+- Thursday 14 May 2026, a holiday: norm 0, planned 0.
+- An `OFFICE_HOURS` day with an 08:00–15:30 window at fraction 0.5: planned 3.75, norm 3.70.
+- A whole paid customary day with 3 h typed: credit 4.40, difference 0.
+
+**Gate:** build 0 / 145; Unit 2259; DemoSeed 203; Regression `Category!=Docker` 220; lock census unchanged; GOLDEN-CHECK silent; no test, frontend, docs, docker or tools file.
+
+**Eight CI-only facts turn red, each for an intended cause.** They are TASK-15050-T's, except the e2e, which is TASK-15052's:
+- the screens' month figure with a fraction change: 81.40 becomes 118.40 (W2d-3);
+- April 2026's norm: 162.80 becomes 140.60 (three holidays);
+- two year-overview facts;
+- the month read's key set gains `days`;
+- the dated-record parity test;
+- **a smoke fact** that books vacation on the first weekday of the year. When that is New Year's Day, the save now answers 422;
+- **the e2e `skema-registration.spec.ts`,** which can land on a holiday about once in 40 runs.
+
+**One fact is green for the wrong reason.** It posts on Easter Monday 2026, which is now refused as a non-working day rather than for exceeding the quota.
+
+**Declared deviations, for the reviewers:**
+- the child's-sick chain treats a day whose paid custom fills the planned day as used up;
+- the refusal body gains `customaryDayCredit`;
+- a weekday holiday with no dated record no longer fails the month;
+- the comment-only edits run a few lines past their granted ranges.
+
+**Two new shortcuts:**
+- one customs read per re-derived day (`ConsumptionCalculator.cs:274`);
+- one HR-facts read per day of the month read (`SkemaEndpoints.cs:737`).
+
+Both are Low, and registered at the merge.
+
+**Found, not fixed:**
+- `ApprovalEndpoints.cs:1355-1376`'s fallback remark, for TASK-15054;
+- `IPartTimeFractionBatchReader.cs:7`, a merge item;
+- `fullDayNormAtMonthEnd` can mislead under office hours (3.70 against 3.75);
+- **a care or senior day cannot be booked on a day with a part-day paid custom,** because the full-day guard demands the whole planned day while the bound allows the planned day minus the custom. This is the same consequence as the owner's 2026-11-10 ruling on worked hours.
+
+**R-D64, TASK-15050-T's dispatch ruling** (`.claude/plans/s150/rulings/d64.md`):
+- R-D63 settles the brief's three open points (107.30; 6.00; null and 200);
+- the six CI reds and the smoke fact are re-pinned from the spec; the e2e goes to TASK-15052;
+- the Easter Monday fact moves to a working day and asserts the quota reason;
+- TASK-15050's deviations are pinned;
+- the stale test comments are corrected;
+- M-34 runs on a local cluster.
+
+**TASK-15050-T dispatched** (`test-qa`, on Opus by R-5a-138; the reset is 2026-12-08 12:00) on `f19b55ee`.
