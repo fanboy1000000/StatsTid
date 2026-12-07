@@ -5804,3 +5804,30 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
   - the HR-facts writer refuses a departed person (403).
 
 **Step 5a cycle 1 dispatched on the TASK-15043 stack** (tip `225ac6fa`, base `b9d94383`, 33 files): Codex and the Fable reviewer, in parallel, with eight points to verify, including R-D60's question on the same-hash re-export no-op (`PayrollExportService.cs:815`).
+
+**The TASK-15043 stack, Step 5a cycle 1:** Codex BLOCKED (`.claude/reviews/S150-TASK-15043-5a-codex-c1.raw.md`), Fable APPROVED-WITH-WARNINGS (`.claude/reviews/S150-TASK-15043-5a-reviewer-c1.md`).
+- **Both lenses verified the core:**
+  - the inputs come from the frozen manifest on forward calculation and replay;
+  - the stretches always pass the CHECK;
+  - the nine flex columns are written with the balances in one statement, and the record and both events agree;
+  - no recorded opening differs from the one sent;
+  - the hand values and M-41 and M-29 hold.
+
+**R-5a-139, the Orchestrator's ruling** (`.claude/plans/s150/rulings/r5a139.md`):
+- **The blocker (both lenses, R-D60's question):** a month re-exported unchanged in lines and balances, after a flex setting changed, answered "success" and kept a stale cap state, breach or stretches. Both lenses built a concrete case: a minus cap added (breach 5.00 left "not measured"), and a non-binding cap added (`NO_CAP_CONFIGURED` kept where `WITHIN_CAP` is true).
+  - **The cure, in this stack:** the re-export compares all nine recorded flex columns as well as the balances, and a difference answers the existing 409 "use a correction".
+  - **The order:** TASK-15043 cycle 2 makes the change; TASK-15043-T cycle 2 pins it red-first with the real engine and a mutation.
+- **The stub's payout answer broke the identity** (Codex WARNING), by 6.5 h in one window fact. TASK-15043-T makes it consistent and gives `StubFlexSettlement` a self-check, so no stub can answer an impossible month.
+- **Accepted:**
+  - TASK-15043-T's four leaver re-pins (closing 0 with a `LEAVER` exit, R-D50);
+  - TASK-15043's deviations;
+  - the 140.60 h assertion as stated;
+  - class counts in place of R-D60's by-name window list, since CI-W2 reads every fact by name.
+- **Recorded, not fixed here:**
+  - **Replay:** manifests written from the W2b merge to this merge replay with customs and membership they were not calculated with. R-D43's interval covers this; the marker is unreleased, and a database from that interval is reseeded.
+  - **An off-scheme month chained from a non-zero closing,** exported before the earlier month's correction, hits the CHECK (500). It goes to TASK-15044-T as a named stale refusal.
+  - **The norm-check month norm** goes to TASK-15073 (W3, `w3-carry.md`).
+  - **The retired Sunday rule** stays with W3.
+  - **The HR-facts writer refusing a departed person** becomes QUAL-291 at the merge, for the owner.
+  - **The catalog's reading rule (ii)** is extended at the merge.
+- **Cycle 2 dispatched:** TASK-15043 (`payroll-integration`, resumed) first.
