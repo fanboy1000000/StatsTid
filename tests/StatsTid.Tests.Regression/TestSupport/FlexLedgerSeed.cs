@@ -152,13 +152,23 @@ internal sealed class InMemoryFlexLedgerReader : IFlexLedgerReader
         return this;
     }
 
-    /// <summary>A ledger record for the month holding <paramref name="month"/> that closed at <paramref name="closing"/>.</summary>
-    public static FlexLedgerRecord LedgerRecord(DateOnly month, decimal closing, decimal opening = 0m) =>
-        new(month.Year, month.Month, opening, closing, FlexLedgerOpening.LedgerStart);
+    /// <summary>
+    /// A ledger record for the month holding <paramref name="month"/> that closed at <paramref name="closing"/>, with its
+    /// membership stretches: <paramref name="stretches"/>, or, when it is null, <see cref="FlexLedgerSeed.DefaultStretches"/>
+    /// (on the scheme all through). The stale-month walk compares a recorded month's stretches with the person's
+    /// membership history cut to that month (C3-R1, ADR-043 D6), so a record without them is a stale month.
+    /// </summary>
+    // S150 R-D62: the seeded ledger record carries its month's stretches (the walk compares them, S included).
+    public static FlexLedgerRecord LedgerRecord(
+        DateOnly month, decimal closing, decimal opening = 0m, string? stretches = null) =>
+        new(month.Year, month.Month, opening, closing, FlexLedgerOpening.LedgerStart)
+        {
+            FlexMembershipStretches = stretches ?? FlexLedgerSeed.DefaultStretches(month),
+        };
 
     /// <summary>The reader whose only record is the ledger record of the month BEFORE <paramref name="month"/>.</summary>
-    public static InMemoryFlexLedgerReader ClosedAt(DateOnly month, decimal closing) =>
-        new(LedgerRecord(month.AddMonths(-1), closing));
+    public static InMemoryFlexLedgerReader ClosedAt(DateOnly month, decimal closing, string? stretches = null) =>
+        new(LedgerRecord(month.AddMonths(-1), closing, stretches: stretches));
 
     public Task<IReadOnlyList<FlexLedgerRecord>> ReadRecordsAsync(string employeeId, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<FlexLedgerRecord>>(

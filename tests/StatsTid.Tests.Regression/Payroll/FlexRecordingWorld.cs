@@ -15,7 +15,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <summary>
 /// S150 / TASK-15043-T - the two-host world of the flex-recording facts (<c>OkTransitionFlexChainTests</c>,
 /// <c>FlexCapOutcomeTests</c>, <c>SchemeExitTests</c>, <c>SchemeExitPlacementTests</c>, <c>LeaverFlexTests</c>,
-/// <c>PayrollExportEventMirrorTests</c>, <c>ClockTimeCustomRefusalTests</c>, <c>MembershipCutPayLinesTests</c>): the REAL
+/// <c>PayrollExportEventMirrorTests</c>, <c>ClockTimeCustomRefusalTests</c>, <c>MembershipCutPayLinesTests</c>, and
+/// TASK-15044-T's <c>StaleMonthWalkTests</c>): the REAL
 /// Backend host, for the three production writers, and the REAL Payroll host with the REAL Rule Engine
 /// (<see cref="FlexLedgerHostFixture.RealEngineHost"/>), both on the fixture's one database with the full <c>init.sql</c>.
 ///
@@ -132,13 +133,16 @@ internal sealed class FlexRecordingWorld : IAsyncDisposable
     /// <summary>
     /// One HR-facts save of the person's flex membership from <paramref name="from"/> through the HR-facts writer: the
     /// first with <c>If-None-Match: *</c>, each later one with <c>If-Match</c> the version the previous answered; asserts
-    /// 200. Saves are made in date order (the writer never dates a save before the open row).
+    /// 200. Saves are made in date order (the writer never dates a save before the open row). Both values are saved as
+    /// sent: <paramref name="onFlexScheme"/> null is "not recorded" (resolved as on), and <paramref name="overtimeRegime"/>
+    /// (HK allows <c>OVERTIME</c> or <c>EXEMPT</c>) null is "not recorded".
     /// </summary>
-    internal async Task SaveMembershipAsync(Person person, DateOnly from, bool onFlexScheme)
+    // S150 R-D62: the regime and a null membership answer, for TASK-15044-T's R5 facts (a regime-only row, null to on).
+    internal async Task SaveMembershipAsync(Person person, DateOnly from, bool? onFlexScheme, string? overtimeRegime = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Put, $"/api/admin/employees/{person.EmployeeId}/hr-facts")
         {
-            Content = JsonContent.Create(new { effectiveFrom = Iso(from), onFlexScheme }),
+            Content = JsonContent.Create(new { effectiveFrom = Iso(from), onFlexScheme, overtimeRegime }),
         };
         if (_factsVersion.TryGetValue(person.EmployeeId, out var version))
             request.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");
@@ -147,9 +151,11 @@ internal sealed class FlexRecordingWorld : IAsyncDisposable
         using var response = await _admin.SendAsync(request);
         var text = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.OK,
-            $"HR facts {(onFlexScheme ? "on" : "off")} from {Iso(from)}: expected 200, got {(int)response.StatusCode}: {text}");
+            $"HR facts {What(onFlexScheme)} (regime {overtimeRegime ?? "not recorded"}) from {Iso(from)}: expected 200, got {(int)response.StatusCode}: {text}");
         _factsVersion[person.EmployeeId] = long.Parse(response.Headers.ETag!.Tag.Trim('"'), CultureInfo.InvariantCulture);
     }
+
+    private static string What(bool? onFlexScheme) => onFlexScheme is { } on ? (on ? "on" : "off") : "not recorded";
 
     // ═════════════════════════════════════════════════════════════════════
     // SQL seeds (the payroll host facts' pattern)

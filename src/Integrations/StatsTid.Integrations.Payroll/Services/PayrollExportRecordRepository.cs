@@ -126,16 +126,18 @@ public sealed class PayrollExportRecordRepository
 
     /// <summary>
     /// S146 / TASK-14605 (R-14) — the flex ledger read: every <c>payroll_export_records</c> row of
-    /// <paramref name="employeeId"/> with its month and balance columns, ordered by (year, month). Self-managed
-    /// when <paramref name="tx"/> is <c>null</c> (the caller's own open connection, admission), in-transaction
-    /// otherwise (the under-lock recheck). Both <see cref="IFlexLedgerReader"/> surfaces run this one query.
+    /// <paramref name="employeeId"/> with its month, its balance columns, its membership stretches and its last exit's
+    /// kind and date (C3-R1: the walk compares the stretches with today's history), ordered by (year, month).
+    /// Self-managed when <paramref name="tx"/> is <c>null</c> (the caller's own open connection, admission),
+    /// in-transaction otherwise (the under-lock recheck). Both <see cref="IFlexLedgerReader"/> surfaces run this one query.
     /// </summary>
     public static async Task<IReadOnlyList<FlexLedgerRecord>> ReadFlexLedgerRecordsAsync(
         NpgsqlConnection conn, NpgsqlTransaction? tx, string employeeId, CancellationToken ct = default)
     {
         await using var cmd = new NpgsqlCommand(
             """
-            SELECT year, month, opening_balance, closing_balance, balance_provenance
+            SELECT year, month, opening_balance, closing_balance, balance_provenance,
+                   flex_membership_stretches, flex_exit_kind, flex_exit_date
             FROM payroll_export_records
             WHERE employee_id = @employeeId
             ORDER BY year, month
@@ -151,7 +153,12 @@ public sealed class PayrollExportRecordRepository
                 reader.GetInt32(1),
                 reader.IsDBNull(2) ? null : reader.GetDecimal(2),
                 reader.IsDBNull(3) ? null : reader.GetDecimal(3),
-                reader.IsDBNull(4) ? null : reader.GetString(4)));
+                reader.IsDBNull(4) ? null : reader.GetString(4))
+            {
+                FlexMembershipStretches = reader.IsDBNull(5) ? null : reader.GetString(5),
+                LastExitKind = reader.IsDBNull(6) ? null : reader.GetString(6),
+                LastExitDate = reader.IsDBNull(7) ? null : reader.GetFieldValue<DateOnly>(7),
+            });
         }
         return records;
     }

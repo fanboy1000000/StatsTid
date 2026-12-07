@@ -41,14 +41,39 @@ internal sealed class InMemoryFlexLedgerReader : IFlexLedgerReader
 
     /// <summary>
     /// A LEDGER record for <paramref name="month"/> (any day of it) that closed at <paramref name="closing"/>: what
-    /// a calculating export of that month stored. The opening is a placeholder 0 (only the closing is read by 4a).
+    /// a calculating export of that month stored, its membership stretches included. The opening is a placeholder 0
+    /// (only the closing is read by 4a). The stretches are the month's true history: <paramref name="stretches"/>, or,
+    /// when it is null, <see cref="DefaultStretches"/> (on the scheme all through, a fixture with no HR-facts change in
+    /// the month). The stale-month walk compares a recorded month's stretches with the person's membership history cut
+    /// to that month (C3-R1, ADR-043 D6), so a record without them is a stale month.
     /// </summary>
-    public static FlexLedgerRecord LedgerRecord(DateOnly month, decimal closing, decimal opening = 0m) =>
-        new(month.Year, month.Month, opening, closing, FlexLedgerOpening.LedgerStart);
+    // S150 R-D62: the seeded ledger record carries its month's stretches (the walk compares them, S included).
+    public static FlexLedgerRecord LedgerRecord(
+        DateOnly month, decimal closing, decimal opening = 0m, string? stretches = null) =>
+        new(month.Year, month.Month, opening, closing, FlexLedgerOpening.LedgerStart)
+        {
+            FlexMembershipStretches = stretches ?? DefaultStretches(month),
+        };
 
-    /// <summary>The reader whose only record is the ledger record of the month before <paramref name="month"/>.</summary>
-    public static InMemoryFlexLedgerReader ClosedAt(DateOnly month, decimal closing) =>
-        new(LedgerRecord(month.AddMonths(-1), closing));
+    /// <summary>
+    /// The reader whose only record is the ledger record of the month before <paramref name="month"/>, with
+    /// <paramref name="stretches"/> as that month's history (null: on the scheme all through).
+    /// </summary>
+    public static InMemoryFlexLedgerReader ClosedAt(DateOnly month, decimal closing, string? stretches = null) =>
+        new(LedgerRecord(month.AddMonths(-1), closing, stretches: stretches));
+
+    /// <summary>
+    /// The stretches text of a month the person is on the flex scheme all through: one run from the month's first day
+    /// to the next month's first day, <c>ON</c> (for June 2026: <c>2026-06-01..2026-07-01 ON</c>), in the documented
+    /// format of <c>payroll_export_records.flex_membership_stretches</c> (the Unit twin of
+    /// <c>StatsTid.Tests.Regression.TestSupport.FlexLedgerSeed.DefaultStretches</c>).
+    /// </summary>
+    public static string DefaultStretches(DateOnly month)
+    {
+        var first = new DateOnly(month.Year, month.Month, 1);
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{first:yyyy-MM-dd}..{first.AddMonths(1):yyyy-MM-dd} ON");
+    }
 
     public Task<IReadOnlyList<FlexLedgerRecord>> ReadRecordsAsync(string employeeId, CancellationToken ct = default)
     {

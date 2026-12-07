@@ -984,7 +984,7 @@ public sealed class PeriodCalculationService
         // the hours read and any rule call. Nobody hands a calculation its opening any more: it is derived from the
         // recorded ledger by the one function, on self-managed reads (no lock is held while the engine is called);
         // the writing transaction re-runs it under the ledger lock. A refusal (409) writes nothing.
-        var flexOpening = await DeriveFlexOpeningAtAdmissionAsync(plan, ct);
+        var flexOpening = await DeriveFlexOpeningAtAdmissionAsync(plan, histories, ct);
 
         // ---------------------------------------------------------------
         // S145 TASK-14508 (R14) — payroll reads its own hours. Nobody hands a calculation its
@@ -1074,16 +1074,23 @@ public sealed class PeriodCalculationService
     /// <c>[periodStart, periodEnd]</c> histories, which can miss a spell that ended inside P). Returns <c>null</c>
     /// without reading anything when the plan holds no EMPLOYED segment (the function's precondition: no flex is
     /// settled and no record is written). Without a window resolver the windows are <c>null</c> and every day is
-    /// EMPLOYED (R-37). <see cref="FlexLedgerOpening.Derive(DateOnly, IReadOnlyList{FlexLedgerRecord}, IReadOnlyList{EmploymentWindow})"/>
-    /// walks the recorded chain from S to P before it derives M (S147 TASK-14700, R-2), so this is where both
-    /// calculating routes, and every re-run or correction of a later month, refuse a month whose chain is stale. A
+    /// EMPLOYED (R-37). <see cref="FlexLedgerOpening.Derive(DateOnly, IReadOnlyList{FlexLedgerRecord}, IReadOnlyList{EmploymentWindow}, IReadOnlyList{FrozenMembershipRow}, DateOnly)"/>
+    /// walks the recorded chain from S to P before it derives M (S147 TASK-14700, R-2), comparing each recorded
+    /// month's links and, S included, its membership stretches with today's history (C3-R1), so this is where both
+    /// calculating routes, and every re-run or correction of a later month, refuse a month whose chain is stale. The
+    /// history it compares against is the membership timeline built here from <paramref name="histories"/>' HR-facts
+    /// rows, the rows admission already read (never a second read), over <see cref="MembershipWindow"/> with the S of
+    /// the records just read, by <see cref="BuildMembershipTimeline"/>: the same rows, window and function the freeze
+    /// uses, so it is the timeline the month then freezes. The returned opening carries it
+    /// (<see cref="FlexOpening.MembershipTimeline"/>) for the under-lock recheck. A
     /// refusal throws <see cref="FlexLedgerRefusalException"/> (<c>payroll-prior-month-not-recorded</c> or
     /// <c>payroll-prior-month-stale</c>) before any rule call; a month before the ledger start is not refused but
     /// opens <c>UNTRACKED</c> (S147 TASK-14715, case 3a as well as 3b); a missing
     /// reader throws <see cref="InvalidOperationException"/> (<see cref="RequireFlexLedgerReader"/>). M is the
     /// calendar month of the period start, the month the export record is keyed by.
     /// </summary>
-    private async Task<FlexOpening?> DeriveFlexOpeningAtAdmissionAsync(PlannedCalculation plan, CancellationToken ct)
+    private async Task<FlexOpening?> DeriveFlexOpeningAtAdmissionAsync(
+        PlannedCalculation plan, PlanHistories histories, CancellationToken ct)
     {
         // The same predicate as the timeline call's (EvaluateAsync's employedIndices): a segment that is not
         // NOT_EMPLOYED is evaluated, so the month settles flex exactly when this holds.
@@ -1093,16 +1100,27 @@ public sealed class PeriodCalculationService
         var reader = RequireFlexLedgerReader();
         var month = FlexLedgerOpening.MonthStart(plan.PeriodStart);
         var records = await reader.ReadRecordsAsync(plan.EmployeeId, ct);
+        var ledgerStart = FlexLedgerOpening.LedgerStartOf(records);
 
         IReadOnlyList<EmploymentWindow>? windows = null;
         if (_employmentWindowResolver is not null)
         {
             // S147 R-13: the range takes S from the records just read, so the walk can test every month from S to P.
-            var (from, to) = FlexLedgerOpening.WindowsReadRange(month, FlexLedgerOpening.LedgerStartOf(records));
+            var (from, to) = FlexLedgerOpening.WindowsReadRange(month, ledgerStart);
             windows = await _employmentWindowResolver.GetWindowsAsync(plan.EmployeeId, from, to, ct);
         }
 
-        return FlexLedgerOpening.Derive(month, records, windows).OpeningOrThrow(plan.EmployeeId);
+        // C3-R1 (R-D17, R-D61): the membership timeline the walk cuts each recorded month's window from, built from the
+        // HR-facts rows admission already holds, over the window the freeze uses. The window starts on S when S is before
+        // M (so every recorded window from S to P lies inside it) and ends on M's last day plus one. The freeze builds it
+        // again from the same rows with the opening's LedgerStart (EvaluateAdmittedAsync), which gives this window in
+        // every case but one no writer produces: a LEDGER_START record after S (cases 2 and 3 never store one there).
+        var membershipWindow = MembershipWindow(plan.PeriodStart, plan.PeriodEnd, ledgerStart);
+        var membershipTimeline = BuildMembershipTimeline(histories.HrFacts, membershipWindow.From, membershipWindow.To);
+
+        var opening = FlexLedgerOpening.Derive(month, records, windows, membershipTimeline, membershipWindow.To)
+            .OpeningOrThrow(plan.EmployeeId);
+        return opening with { MembershipTimeline = membershipTimeline, MembershipTimelineEnd = membershipWindow.To };
     }
 
     /// <summary>
@@ -1123,6 +1141,14 @@ public sealed class PeriodCalculationService
     /// commits between admission and this recheck, making a month before M stale, is caught here as
     /// <c>payroll-ledger-changed</c> (the diagnostic names the inner <c>payroll-prior-month-stale</c>); the caller's
     /// retry then refuses at admission with <c>payroll-prior-month-stale</c>, naming the month to recalculate (R-8).
+    /// The walk compares the recorded stretches (C3-R1) against the membership timeline admission built and carried on
+    /// <paramref name="used"/> (<see cref="FlexOpening.MembershipTimeline"/>), which both writing routes hand here: the
+    /// timeline the calculation froze, from the same rows, window and function, so no HR fact is read here. A membership
+    /// change committed since admission is the pay-inputs recheck's to refuse; it runs next, in the same transaction
+    /// (<see cref="RecheckPayInputsUnderLockAsync"/>). A <paramref name="used"/> without the timeline is a defect, refused
+    /// with <see cref="InvalidOperationException"/>, never passed. A ledger start S before the timeline's first day can
+    /// only have appeared since admission (S never moves once set, <see cref="FlexLedgerOpening"/> case 3), so it is a
+    /// ledger change, refused as <c>payroll-ledger-changed</c> before any cut.
     /// A correction compares against ITS OWN calculation's pair, never M's recorded values: the point of a
     /// correction is that M's recorded opening may be stale. With provenance in the compare, two concurrent first
     /// exports of consecutive months that both computed <c>LEDGER_START 0</c> cannot both be written: the later
@@ -1145,6 +1171,7 @@ public sealed class PeriodCalculationService
         var reader = RequireFlexLedgerReader();
         var monthStart = FlexLedgerOpening.MonthStart(month);
         var records = await reader.ReadRecordsAsync(conn, tx, employeeId, ct);
+        var ledgerStart = FlexLedgerOpening.LedgerStartOf(records);
 
         IReadOnlyList<EmploymentWindow>? windows = null;
         if (_employmentWindowResolver is not null)
@@ -1161,20 +1188,43 @@ public sealed class PeriodCalculationService
                     "(beside IEmploymentWindowResolver), and pass it as the employmentWindowResolverInTx constructor " +
                     "argument (or use a window resolver that implements both surfaces).");
             // S147 R-13: the same helper as admission, with S from the in-transaction records read above.
-            var (from, to) = FlexLedgerOpening.WindowsReadRange(monthStart, FlexLedgerOpening.LedgerStartOf(records));
+            var (from, to) = FlexLedgerOpening.WindowsReadRange(monthStart, ledgerStart);
             windows = await inTx.GetWindowsAsync(conn, tx, employeeId, from, to, ct);
         }
 
-        var decision = FlexLedgerOpening.Derive(monthStart, records, windows);
-        if (decision.Opening is { } rederived && rederived.SamePairAs(used))
-            return;
+        // C3-R1: the timeline admission's walk compared against, never rebuilt here (no HR fact is read under the lock).
+        if (used.MembershipTimeline is not { Count: > 0 } membershipTimeline
+            || used.MembershipTimelineEnd is not { } membershipTimelineEnd)
+        {
+            throw new InvalidOperationException(
+                $"PeriodCalculationService.RecheckFlexOpeningUnderLockAsync: the opening the calculation of employee " +
+                $"'{employeeId}' used carries no membership timeline, so the recorded months' stretches cannot be " +
+                "compared under the ledger lock. Admission always sets it; nothing was written.");
+        }
+
+        string now;
+        if (ledgerStart is { } s && s < membershipTimeline[0].From)
+        {
+            // The ledger start appeared before M since admission (S never moves once set, case 3), so the timeline does
+            // not reach back to it: the ledger changed, and no window is cut outside the timeline.
+            now = $"a ledger start {s.ToString(FlexLedgerRefusalException.MonthFormat, System.Globalization.CultureInfo.InvariantCulture)} " +
+                  "the calculation did not see";
+        }
+        else
+        {
+            var decision = FlexLedgerOpening.Derive(
+                monthStart, records, windows, membershipTimeline, membershipTimelineEnd);
+            if (decision.Opening is { } rederived && rederived.SamePairAs(used))
+                return;
+
+            now = decision.Opening is { } o
+                ? $"{o.Provenance} {o.Balance.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+                : $"a refusal ({decision.Refusal!.Kind})";
+        }
 
         var sentence = route == FlexLedgerRoute.Correction
             ? FlexLedgerOpening.LedgerChangedCorrectionSentence
             : FlexLedgerOpening.LedgerChangedExportSentence;
-        var now = decision.Opening is { } o
-            ? $"{o.Provenance} {o.Balance.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
-            : $"a refusal ({decision.Refusal!.Kind})";
         throw new FlexLedgerRefusalException(
             FlexLedgerRefusalException.LedgerChanged, monthStart, sentence,
             $"Employee '{employeeId}', {monthStart.ToString(FlexLedgerRefusalException.MonthFormat, System.Globalization.CultureInfo.InvariantCulture)}: " +

@@ -32,6 +32,13 @@ public sealed class MembershipTimelineTests
 
     private static DateOnly D(int y, int m, int d) => new(y, m, d);
 
+    /// <summary>
+    /// January 2026's stretches under the rows of cases 3 and 4 (off from Monday 12 January to Monday 9 February): no row
+    /// covers 1 to 11 January (on), and the off row covers 12 January to the window's last day, 1 February.
+    /// </summary>
+    // S150 R-D62: the seeded January record's true history (C3-R1: the walk compares it).
+    private const string JanuaryOff12th = "2026-01-01..2026-01-11 ON; 2026-01-12..2026-02-01 OFF";
+
     /// <summary>An HR-facts row: effective from (inclusive) to (exclusive, null = open) with a membership answer.</summary>
     private static HrFactsMembershipRow Row(DateOnly from, DateOnly? to, bool? on) => new(from, to, on);
 
@@ -141,7 +148,9 @@ public sealed class MembershipTimelineTests
             D(2026, 2, 1), D(2026, 2, 28),
             new[] { Row(D(2026, 1, 12), D(2026, 2, 9), false), Row(D(2026, 2, 9), null, true) },
             window: null,
-            ledger: InMemoryFlexLedgerReader.ClosedAt(D(2026, 2, 1), 0m));
+            // S150 R-D62: January's record carries January's true history (off from 12 January, the window's day after
+            // 1 February off too), the walk now compares it; before, it carried none and January read as stale.
+            ledger: InMemoryFlexLedgerReader.ClosedAt(D(2026, 2, 1), 0m, JanuaryOff12th));
         Assert.Equal(
             new[] { (D(2026, 1, 1), true), (D(2026, 1, 12), false), (D(2026, 2, 9), true) },
             Rows(afterS.MembershipTimeline!));
@@ -152,7 +161,8 @@ public sealed class MembershipTimelineTests
             D(2026, 2, 1), D(2026, 2, 28),
             new[] { Row(D(2026, 1, 12), D(2026, 2, 9), false), Row(D(2026, 2, 9), null, true) },
             new EmploymentWindow(D(2026, 6, 1), null),
-            ledger: InMemoryFlexLedgerReader.ClosedAt(D(2026, 2, 1), 0m));
+            // S150 R-D62: the same true history as case 3 (never compared here: February holds no EMPLOYED day).
+            ledger: InMemoryFlexLedgerReader.ClosedAt(D(2026, 2, 1), 0m, JanuaryOff12th));
         Assert.Equal(
             new[] { (D(2026, 2, 1), false), (D(2026, 2, 9), true) },
             Rows(notEmployed.MembershipTimeline!));

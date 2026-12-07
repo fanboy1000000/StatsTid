@@ -180,7 +180,11 @@ public sealed class MembershipRecheckTests
             Row(D(2026, 1, 12), D(2026, 1, 20), false),
             Row(D(2026, 1, 20), null, true),
         });
-        var ledger = InMemoryFlexLedgerReader.ClosedAt(D(2026, 2, 1), 0m);
+        // S150 R-D62: January's record carries the history it was paid on, the rows above cut to its window (on 1-11
+        // January, off 12-19, on from 20 January to 1 February), so admission's walk (C3-R1) finds January current and the
+        // calculation runs. The edit below comes after the calculation, so the pay-inputs recheck is still the refusal.
+        var ledger = InMemoryFlexLedgerReader.ClosedAt(
+            D(2026, 2, 1), 0m, "2026-01-01..2026-01-11 ON; 2026-01-12..2026-01-19 OFF; 2026-01-20..2026-02-01 ON");
         var engine = new RecordingRuleEngine();
         var pcs = BuildPcs(engine, flexLedgerReader: ledger, employeeHrFactsReader: hr);
 #pragma warning disable CS0618 // The planless shim IS the surviving production path (/calculate-and-export).
