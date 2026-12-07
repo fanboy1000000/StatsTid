@@ -145,7 +145,7 @@ public sealed class FlexLedgerReplayTests : IClassFixture<FlexLedgerHostFixture>
         await _fx.SeedApprovedMonthAsync(employeeId, new DateOnly(2026, 4, 1));
         await _fx.SeedLedgerRecordAsync(employeeId, Jun, closing: 1m);
         await _fx.SeedRawRecordAsync(employeeId, May);
-        _fx.Engine.Configure(employeeId, May, closing: 50m, payoutHours: 6m);
+        _fx.Engine.Configure(employeeId, May, closing: 50m, payoutHours: 6m, aboveCapAction: "PAY_1_1"); // S150 R-5a-139: the payout action is the fact's, not the stub's
         var corrected = await _fx.RecalculateMonthAsync(employeeId, May);
         Assert.True(corrected.Status == HttpStatusCode.OK, $"forward correction: {corrected.Json}");
         Assert.Equal("UNTRACKED", ReadCorrection(corrected.Json).FlexProvenance);

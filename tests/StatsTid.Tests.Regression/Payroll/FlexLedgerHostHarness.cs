@@ -46,11 +46,16 @@ internal sealed class FlexLedgerStubEngine
     /// <summary>One timeline call payroll made: who, which period, and the opening balance it sent.</summary>
     public sealed record TimelineCall(string EmployeeId, DateOnly PeriodStart, decimal? PreviousFlexBalance);
 
-    private readonly ConcurrentDictionary<(string Employee, DateOnly Month), (decimal Closing, decimal? Payout)> _config = new();
+    /// <summary>
+    /// The month's closing balance the stub reports (after its cap test), and the hours that cap test removed with the state
+    /// it records them under (<c>PAID_1_1</c> or <c>FORFEITED</c>, from the fact's configured above-cap action; null when
+    /// nothing was removed).
+    /// </summary>
+    private readonly ConcurrentDictionary<(string Employee, DateOnly Month), (decimal Closing, decimal? Removed, string? RemovedAs)> _config = new();
     private readonly ConcurrentQueue<TimelineCall> _timelineCalls = new();
     private readonly ConcurrentQueue<(string Path, string EmployeeId)> _allCalls = new();
 
-    /// <summary>The month's closing balance the stub reports, and an optional payout (hours above the cap).</summary>
+    /// <summary>The opening-dependent months' closing delta (<see cref="ConfigureOpeningDependent"/>).</summary>
     private readonly ConcurrentDictionary<(string Employee, DateOnly Month), decimal> _delta = new();
 
     /// <summary>
@@ -58,19 +63,37 @@ internal sealed class FlexLedgerStubEngine
     /// <c>closing = (the opening it was sent) + delta</c>. Absolute <see cref="Configure"/> closings are unchanged. With
     /// this, a replay that sends the engine a different opening gets a different closing.
     /// </summary>
-    public void ConfigureOpeningDependent(string employeeId, DateOnly month, decimal closingDelta, decimal? payoutHours = null)
+    public void ConfigureOpeningDependent(
+        string employeeId, DateOnly month, decimal closingDelta, decimal? payoutHours = null, string? aboveCapAction = null)
     {
         var key = (employeeId, new DateOnly(month.Year, month.Month, 1));
         _delta[key] = closingDelta;
-        _config[key] = (0m, payoutHours);
+        _config[key] = (0m, payoutHours, RemovedAs(payoutHours, aboveCapAction));
     }
 
-    public void Configure(string employeeId, DateOnly month, decimal closing, decimal? payoutHours = null)
+    /// <summary>
+    /// The month's closing (after its cap test) and, optionally, the hours its cap test removed above the plus cap: paid 1:1
+    /// as one <c>FLEX_PAYOUT</c> line when the fact configures <paramref name="aboveCapAction"/> <c>PAY_1_1</c>
+    /// (<c>PAID_1_1</c>), forfeited with no line when it configures <c>FORFEIT</c> (<c>FORFEITED</c>). Removed hours without
+    /// an action are refused: the stub never chooses the action itself (R-5a-139 item 2).
+    /// </summary>
+    public void Configure(
+        string employeeId, DateOnly month, decimal closing, decimal? payoutHours = null, string? aboveCapAction = null)
     {
         var key = (employeeId, new DateOnly(month.Year, month.Month, 1));
         _delta.TryRemove(key, out _); // the absolute and the opening-dependent modes exclude each other
-        _config[key] = (closing, payoutHours);
+        _config[key] = (closing, payoutHours, RemovedAs(payoutHours, aboveCapAction));
     }
+
+    /// <summary>The cap state removed hours are recorded under, from the configured above-cap action.</summary>
+    private static string? RemovedAs(decimal? removed, string? aboveCapAction) => (removed, aboveCapAction) switch
+    {
+        (null or 0m, _) => null,
+        (_, "PAY_1_1") => "PAID_1_1",
+        (_, "FORFEIT") => "FORFEITED",
+        _ => throw new ArgumentException(
+            "Removed hours need the configured above-cap action, PAY_1_1 or FORFEIT.", nameof(aboveCapAction)),
+    };
 
     /// <summary>Every timeline call, in arrival order.</summary>
     public IReadOnlyList<TimelineCall> TimelineCalls => _timelineCalls.ToList();
@@ -109,10 +132,11 @@ internal sealed class FlexLedgerStubEngine
 
         var config = _config.TryGetValue((employeeId, new DateOnly(periodStart.Year, periodStart.Month, 1)), out var c)
             ? c
-            : (Closing: 0m, Payout: (decimal?)null);
+            : (Closing: 0m, Removed: (decimal?)null, RemovedAs: (string?)null);
         var opening = sentOpening ?? 0m;
-        if (_delta.TryGetValue((employeeId, new DateOnly(periodStart.Year, periodStart.Month, 1)), out var delta))
-            config = (opening + delta, config.Payout);
+        if (_delta.TryGetValue((employeeId, new DateOnly(periodStart.Year, periodStart.Month, 1)), out var closingDelta))
+            config = (opening + closingDelta, config.Removed, config.RemovedAs);
+        var removed = config.Removed ?? 0m;
 
         var inMonth = (root.TryGetProperty("entries", out var ents) ? ents.EnumerateArray().ToList() : new List<JsonElement>())
             .Where(e =>
@@ -122,17 +146,18 @@ internal sealed class FlexLedgerStubEngine
             })
             .ToList();
 
-        // S150 TASK-15043-T (R-D60): the flex outcome the real engine sets on a tracked month, around this stub's closing
-        // (an exit ending the month closes it to 0, as the engine's does). A configured payout is the engine's 1:1 cash
-        // action: PAID_1_1 with the paid hours removed (FlexBalanceRule's cap test).
-        var outcome = StubFlexSettlement.Settle(root, config.Closing);
-        if (config.Payout is > 0m && outcome.CapState is not (null or "OFF_SCHEME"))
-            outcome = outcome with { CapState = "PAID_1_1", CapRemovedHours = config.Payout.Value };
+        // S150 TASK-15043-T (R-D60, R-5a-139 item 2): the flex outcome the real engine sets on a tracked month. The configured
+        // closing is the balance after the month's cap test, so the delta that reaches it is closing - opening + removed, and
+        // the answer keeps the identity (StubFlexSettlement checks it); an exit ending the month closes it to 0, as the
+        // engine's does. Removed hours go under the state of the fact's configured above-cap action, and only PAY_1_1 pays
+        // them as a FLEX_PAYOUT line (FlexBalanceRule's cap test).
+        var monthDelta = config.Closing - opening + removed;
+        var outcome = StubFlexSettlement.Settle(root, opening, monthDelta, removed, config.RemovedAs);
 
-        var flexLines = config.Payout is > 0m
+        var flexLines = config.RemovedAs == "PAID_1_1"
             ? new object[]
             {
-                new { timeType = "FLEX_PAYOUT", hours = config.Payout.Value, rate = 1.0m, date = periodEnd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
+                new { timeType = "FLEX_PAYOUT", hours = removed, rate = 1.0m, date = periodEnd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) },
             }
             : Array.Empty<object>();
 
@@ -164,11 +189,11 @@ internal sealed class FlexLedgerStubEngine
                 lineItems = Array.Empty<object>(),
                 previousBalance = opening,
                 newBalance = outcome.NewBalance,
-                delta = config.Closing - opening,
+                delta = monthDelta,
                 workedHours = 0m,
                 absenceNormCredits = 0m,
                 effectiveNorm = 0m,
-                excessForPayout = config.Payout ?? 0m,
+                excessForPayout = config.RemovedAs == "PAID_1_1" ? removed : 0m,
                 capState = outcome.CapState,
                 capRemovedHours = outcome.CapRemovedHours,
                 exits = outcome.Exits,

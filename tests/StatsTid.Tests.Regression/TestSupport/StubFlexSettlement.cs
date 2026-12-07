@@ -20,11 +20,18 @@ namespace StatsTid.Tests.Regression.TestSupport;
 /// </para>
 ///
 /// <para>
-/// <b>What it does not do: the arithmetic.</b> A stub has no balance of its own beyond the closing it was told to answer
-/// (<paramref name="closing"/> of <see cref="Settle"/>). So nothing is ever above a cap (<c>WITHIN_CAP</c> when the piece's
-/// configuration sets a plus cap, <c>NO_CAP_CONFIGURED</c> when not), the daily excess is 0, an exit before the last
-/// stretch closes a balance of 0, and an exit that ends the last stretch closes the stub's closing and answers 0, as the
-/// engine's exit does. The real engine's figures are pinned by the facts that run it.
+/// <b>What it does not do: the arithmetic.</b> A stub has no day-by-day balance: it is given the opening, the month's delta
+/// and, where a fact configures one, the hours the last cap test removed and how (<c>PAID_1_1</c> or <c>FORFEITED</c>, as the
+/// fact's configuration says). Its balance after the last cap test is opening + delta - removed. Otherwise nothing is above
+/// a cap (<c>WITHIN_CAP</c> when the piece's configuration sets a plus cap, <c>NO_CAP_CONFIGURED</c> when not), the daily
+/// excess is 0, an exit before the last stretch closes a balance of 0, and an exit that ends the last stretch closes that
+/// balance and answers 0, as the engine's exit does. The real engine's figures are pinned by the facts that run it.
+/// </para>
+///
+/// <para>
+/// <b>The identity is checked on every answer</b> (R-5a-139 item 2): closing = opening + delta - removed - exit-forfeited +
+/// exit-deficit (r3.1 "The record"). <see cref="Settle"/> throws <see cref="InvalidOperationException"/> rather than return an
+/// answer that breaks it, so no stub can hand payroll a month the engine could never answer.
 /// </para>
 /// </summary>
 internal sealed record StubFlexSettlement(
@@ -42,12 +49,23 @@ internal sealed record StubFlexSettlement(
     private sealed record Span(DateOnly From, DateOnly To, bool On, decimal? PlusCap, decimal? MinusCap);
 
     /// <summary>
-    /// The outcome of the timeline request <paramref name="root"/> for a stub whose own closing is
-    /// <paramref name="closing"/>. <see cref="NewBalance"/> is the closing to answer: 0 when the last stretch ends in an
-    /// exit, else <paramref name="closing"/>.
+    /// The outcome of the timeline request <paramref name="root"/> for a stub that answers <paramref name="opening"/> and
+    /// <paramref name="delta"/>, with <paramref name="removed"/> hours taken by the last cap test as
+    /// <paramref name="removedAs"/> (<c>PAID_1_1</c> or <c>FORFEITED</c>; required when hours are removed). The balance after
+    /// the last cap test is opening + delta - removed; <see cref="NewBalance"/> is the closing to answer: 0 when the last
+    /// stretch ends in an exit, else that balance. Throws when hours are removed in a month with no cap test (no evaluated
+    /// day on the scheme), and when the answer would break the identity.
     /// </summary>
-    public static StubFlexSettlement Settle(JsonElement root, decimal closing)
+    public static StubFlexSettlement Settle(
+        JsonElement root, decimal opening, decimal delta, decimal removed = 0m, string? removedAs = null)
     {
+        if (removed != 0m && removedAs is not ("PAID_1_1" or "FORFEITED"))
+        {
+            throw new ArgumentException(
+                "Hours removed by a cap test need the state the fact configured: PAID_1_1 or FORFEITED.", nameof(removedAs));
+        }
+        var closing = opening + delta - removed;
+
         var periodStart = Day(root.GetProperty("periodStart"));
         var periodEnd = Day(root.GetProperty("periodEnd"));
         DateOnly? cutoff = root.TryGetProperty("settlementCutoff", out var c) && c.ValueKind == JsonValueKind.String
@@ -79,10 +97,12 @@ internal sealed record StubFlexSettlement(
             }
         }
 
+        if (removed != 0m && !spans.Any(s => s.On))
+            throw new ArgumentException("Hours removed by a cap test need an evaluated day on the flex scheme.", nameof(removed));
         if (spans.Count == 0)
-            return new StubFlexSettlement(null, null, null, null, null, null, null, null, null, closing);
+            return new StubFlexSettlement(null, null, null, null, null, null, null, null, null, closing).Checked(opening, delta);
         if (!spans.Any(s => s.On))
-            return new StubFlexSettlement("OFF_SCHEME", 0m, null, null, null, null, null, null, 0m, closing);
+            return new StubFlexSettlement("OFF_SCHEME", 0m, null, null, null, null, null, null, 0m, closing).Checked(opening, delta);
 
         // The stretches: each the index of its last span.
         var stretchEnds = new List<int>();
@@ -110,7 +130,9 @@ internal sealed record StubFlexSettlement(
                 : last.To == periodEnd && dayAfter == false ? "LEFT_SCHEME"
                 : null;
 
-            state = last.PlusCap is null ? "NO_CAP_CONFIGURED" : "WITHIN_CAP";
+            state = isLastStretch && removed != 0m ? removedAs
+                : last.PlusCap is null ? "NO_CAP_CONFIGURED"
+                : "WITHIN_CAP";
             if (exitKind is not null)
             {
                 var balance = isLastStretch ? closing : 0m;
@@ -129,9 +151,27 @@ internal sealed record StubFlexSettlement(
             }
         }
 
-        return exits.Count == 0
-            ? new StubFlexSettlement(state, 0m, null, null, null, null, null, breach, 0m, newBalance)
-            : new StubFlexSettlement(state, 0m, exits, forfeited, deficit, lastKind, lastDate, breach, 0m, newBalance);
+        var answer = exits.Count == 0
+            ? new StubFlexSettlement(state, removed, null, null, null, null, null, breach, 0m, newBalance)
+            : new StubFlexSettlement(state, removed, exits, forfeited, deficit, lastKind, lastDate, breach, 0m, newBalance);
+        return answer.Checked(opening, delta);
+    }
+
+    /// <summary>
+    /// The self-check (R-5a-139 item 2): this answer, given <paramref name="opening"/> and <paramref name="delta"/>, satisfies
+    /// closing = opening + delta - removed - exit-forfeited + exit-deficit (a null read as 0), or it is never returned.
+    /// </summary>
+    private StubFlexSettlement Checked(decimal opening, decimal delta)
+    {
+        var identity = opening + delta - (CapRemovedHours ?? 0m) - (ExitForfeitedHours ?? 0m) + (ExitDeficitHours ?? 0m);
+        if (identity != NewBalance)
+        {
+            throw new InvalidOperationException(
+                $"A stub's flex answer breaks the identity: closing {NewBalance} but opening {opening} + delta {delta} - removed " +
+                $"{CapRemovedHours ?? 0m} - exit-forfeited {ExitForfeitedHours ?? 0m} + exit-deficit {ExitDeficitHours ?? 0m} = " +
+                $"{identity}.");
+        }
+        return this;
     }
 
     private static DateOnly Day(JsonElement value) =>

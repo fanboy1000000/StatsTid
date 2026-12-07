@@ -148,7 +148,7 @@ internal sealed class ReplayEchoRuleEngine
 
         // S150 TASK-15043-T (R-D60): the flex outcome the real engine sets on a tracked month, around this stub's closing
         // (the opening it was sent; an exit ending the month closes it to 0, as the engine's does).
-        var outcome = StubFlexSettlement.Settle(root, closing: opening);
+        var outcome = StubFlexSettlement.Settle(root, opening, delta: 0m);
 
         var payload = new
         {

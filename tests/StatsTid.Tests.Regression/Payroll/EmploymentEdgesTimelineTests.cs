@@ -318,7 +318,7 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
                 lock (_timeline) _timeline.Add(new TimelineCall(pieces, cutoff));
 
                 // S150 TASK-15043-T (R-D60): the flex outcome the real engine sets on a tracked month (the leaver's exit too).
-                var outcome = StubFlexSettlement.Settle(root, closing: 0m);
+                var outcome = StubFlexSettlement.Settle(root, opening: 0m, delta: 0m);
                 return Json(new
                 {
                     results = new object[]

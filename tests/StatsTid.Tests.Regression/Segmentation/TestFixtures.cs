@@ -427,7 +427,7 @@ internal static class TestFixtures
 
         // S150 TASK-15043-T (R-D60): the flex outcome the real engine sets on a tracked month (cap state, removed hours,
         // daily excess, the exits the request has), so a tracked export is judged by the CHECK, not refused for want of it.
-        var outcome = StubFlexSettlement.Settle(root, closing: 0m);
+        var outcome = StubFlexSettlement.Settle(root, opening: 0m, delta: 0m);
 
         var payload = new
         {
