@@ -926,8 +926,8 @@ CREATE INDEX IF NOT EXISTS idx_local_profile_audit_profile
 -- day (no 30 February) is the write's validation, not a CHECK. valid_to is end-exclusive (ADR-018
 -- D8); withdrawal and reinstatement are dated facts, never deletions. agreement_code optionally
 -- narrows a custom to one agreement. Payroll reads this read-only and freezes into a month's proof,
--- for each day, the one custom that counts (by precedence) with its paid mode; no pay arithmetic
--- uses it yet.
+-- for each day, the one custom that counts (by precedence) with its paid mode; since S150 TASK-15043
+-- payroll sends that frozen list to the rule engine, which credits a paid day off given to everyone (ADR-043 D9).
 CREATE TABLE IF NOT EXISTS customary_days (
     custom_id       UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
     org_id          TEXT         NOT NULL REFERENCES organizations(org_id),

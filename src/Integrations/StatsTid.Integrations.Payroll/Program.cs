@@ -586,7 +586,7 @@ app.MapPost("/api/payroll/calculate-and-export", async (
         {
             // Every other export-time conflict PayrollExportService raises answers this one 409: already exported for
             // this month with different content (idempotency), or with the same lines but a different flex balance
-            // (S146 R-16); a line spanning more than one calendar month; a record that vanished mid-transaction
+            // or recorded flex outcome (S146 R-16; S150 R-5a-139); a line spanning more than one calendar month; a record that vanished mid-transaction
             // (defensive); and a refusal of the approval re-assert under the row lock (B2): the period not found, no
             // longer APPROVED, or not the exported employee's whole calendar month (R-G2, R-G8). A four-eyes failure
             // has its own kind, payroll-four-eyes (caught above; QUAL-246). For an already-exported month the remedy

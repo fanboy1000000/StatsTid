@@ -10,9 +10,9 @@ namespace StatsTid.Integrations.Payroll.Services;
 ///
 /// <para>
 /// <b>Why it matters (plain language).</b> A paid day off given to everyone (for example the afternoon of Christmas
-/// Eve) is credited toward the norm; a closure day is not. Nothing computes with customs yet, but the month's proof
-/// must already hold the customs in force on its days, so a later stage can credit them and a replay can prove it
-/// without reading today's list.
+/// Eve) is credited toward the norm; a closure day is not. Since S150 TASK-15043 payroll sends the frozen customs to
+/// the rule engine, which credits them, so the month's proof holds the customs in force on its days and a replay
+/// proves the credit without reading today's list.
 /// </para>
 ///
 /// <para>
@@ -27,7 +27,7 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// about customs pass a fake answering "no customs" and say so in a comment. Optional in the service's constructor but
 /// never silent: a calculation that reaches the customs on a service without it throws
 /// <see cref="InvalidOperationException"/> naming the missing registration, because a month frozen without its customs
-/// would be credited wrongly once customs reach pay. Production registers <see cref="PostgresCustomaryDayReader"/>.
+/// would be credited wrongly. Production registers <see cref="PostgresCustomaryDayReader"/>.
 /// </para>
 /// </summary>
 public interface ICustomaryDayReader

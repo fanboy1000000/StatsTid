@@ -10,9 +10,9 @@ namespace StatsTid.Integrations.Payroll.Services;
 ///
 /// <para>
 /// <b>Why it matters (plain language).</b> Flex is settled only for days on the scheme, and a person who leaves the
-/// scheme settles their balance in the month holding their last day on it. Nothing computes with membership yet, but
-/// the month's proof must already hold it, so a later stage can pay it and a replay can prove it without reading
-/// today's HR record.
+/// scheme settles their balance in the month holding their last day on it. Since S150 TASK-15043 payroll sends each
+/// piece's membership and the day after to the rule engine, which settles by it, so the month's proof holds it and a
+/// replay proves the settlement without reading today's HR record.
 /// </para>
 ///
 /// <para>
@@ -27,8 +27,7 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// no database; a fixture not about membership passes a fake answering "no HR-facts rows" and says so in a comment.
 /// The dependency is optional in the service's constructor but never silent: a planning or calculating call on a
 /// service without it throws <see cref="InvalidOperationException"/> naming the missing registration, because a month
-/// planned without its membership cuts, or frozen without its membership, would be settled wrongly once membership
-/// reaches pay. Production registers <see cref="PostgresEmployeeHrFactsReader"/>.
+/// planned without its membership cuts, or frozen without its membership, would be settled wrongly. Production registers <see cref="PostgresEmployeeHrFactsReader"/>.
 /// </para>
 /// </summary>
 public interface IEmployeeHrFactsReader

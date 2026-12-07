@@ -30,8 +30,8 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// <strong>ADR-013 (no-cascade) preservation:</strong> enforced by the planner's
 /// geometric bound — <c>PeriodPlanner.Plan</c> never expands the input window
 /// (D4 alignment policy can only shrink it; <c>aligned-window</c> rules either
-/// pass or reject) — combined with <c>FlexBalanceRule</c>'s chained-balance
-/// hand-off across in-period segments. The planner produces exactly one
+/// pass or reject) — combined with the engine's monthly flex settlement
+/// (ADR-043), which reads only the month's own pieces and the opening payroll sends. The planner produces exactly one
 /// <c>PlannedCalculation</c> confined to <c>[periodStart, periodEnd]</c>; per-segment
 /// rule evaluation never consults a neighbouring period. The merge strategies
 /// (RejectIfMultipleSegments for aligned-window rules, UnionDedupe for compliance,
@@ -101,8 +101,8 @@ public sealed class RetroactiveCorrectionService
     /// <c>PlannedCalculation</c> bounded by <c>[periodStart, periodEnd]</c>;
     /// nothing in the call graph cascades into neighbouring periods. ADR-013's
     /// constraint is enforced by the planner's geometric bound (Plan never
-    /// expands the input window) and FlexBalanceRule's in-period chained-balance
-    /// hand-off — NOT by this service, and NOT by any merge strategy. The merge
+    /// expands the input window) and the engine's monthly flex settlement
+    /// (ADR-043), which reads only the month's own pieces and the opening payroll sends — NOT by this service, and NOT by any merge strategy. The merge
     /// strategies in PCS handle within-period segment merging only.
     /// </para>
     /// <para>

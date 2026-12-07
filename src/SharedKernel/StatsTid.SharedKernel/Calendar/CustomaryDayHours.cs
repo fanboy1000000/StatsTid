@@ -36,7 +36,8 @@ namespace StatsTid.SharedKernel.Calendar;
 /// (<c>part</c>); and whatever <see cref="PlannedHours.ForDay"/> refuses for <c>WHOLE_DAY</c>. The
 /// customs editor refuses a part without its time or hours, and a time off a whole minute; it does not
 /// check a clock-time custom against the office-hours windows, so for that case this refusal is the
-/// calculation's backstop (RQ-g): the month is refused by name rather than credited a guessed figure.
+/// calculation's backstop (RQ-g): the month is refused rather than credited a guessed figure. The engine
+/// names the cause in its log; payroll answers its fixed refusal (R-6; S150 R-D53 Ruling 6).
 /// </para>
 ///
 /// <para>
