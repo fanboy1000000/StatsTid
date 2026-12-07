@@ -342,15 +342,15 @@ public sealed class StaleMonthWalkTests : IClassFixture<FlexLedgerHostFixture>, 
     }
 
     /// <summary>
-    /// <b>R (CI).</b> R4, Codex B2's case. The person is hired on Friday 20 February; HR has them off from Tuesday 10
+    /// <b>F (CI).</b> R4, Codex B2's case. The person is hired on Friday 20 February; HR has them off from Tuesday 10
     /// February and on from Sunday 15 February, all before the hire. February (S) is exported: its text holds the off
     /// interval before the hire, from membership alone (<c>2026-02-01..2026-02-09 ON; 2026-02-10..2026-02-14 OFF;
     /// 2026-02-15..2026-03-01 ON</c>). <b>March refuses nothing</b> (it exports). Later HR changes February's membership: off
     /// from Monday 23 February, on from Sunday 1 March (March's window is unchanged). <b>March names February</b> (its
     /// correction is refused naming 2026-02); <b>February's correction clears it</b> (its text is rewritten to
     /// <c>…2026-02-15..2026-02-22 ON; 2026-02-23..2026-02-28 OFF; 2026-03-01..2026-03-01 ON</c>) and March's correction answers 200.
-    /// <para><b>Red conditions (R).</b> The first two steps hold on master; the naming fails there (March's correction answers
-    /// 200), so the fact is also F on its third step. M-27 refuses the first March export (an employment-shaped February
+    /// <para><b>Red conditions (F).</b> On master the first two steps hold and the naming fails (March's correction answers
+    /// 200: nothing compares February's text), so the 409 assertion fails. M-27 refuses the first March export (an employment-shaped February
     /// differs); M-28 lets March's correction through.</para>
     /// </summary>
     [Fact]
