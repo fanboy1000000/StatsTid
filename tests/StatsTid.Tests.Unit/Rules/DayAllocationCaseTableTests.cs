@@ -3,6 +3,7 @@ using System.Text.Json;
 using StatsTid.RuleEngine.Api.Rules;
 using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Models;
+using StatsTid.SharedKernel.Segmentation;
 using StatsTid.Tests.Shared;
 
 namespace StatsTid.Tests.Unit.Rules;
@@ -47,6 +48,19 @@ namespace StatsTid.Tests.Unit.Rules;
 /// </para>
 ///
 /// <para>
+/// <b>The W2d rows</b> (S150 TASK-15050-T; P-2's "W2d adds"; r3.1 P-3 C3-R3, C3-R4, S1-5 RQ-f, S1-9 RQ-h): a paid customary
+/// day given to everyone, a closure day and a day off the flex scheme. This lane hands the engine the row's custom as the
+/// day's frozen customary day: <c>closure</c> true as a whole <c>CLOSURE_DAY</c>, else <c>customHours</c> above 0 as a
+/// paid day off given to everyone of part <c>HOURS</c> at those hours (at fraction 1.0 its credit basis is exactly
+/// <c>customHours</c>, the custom's own hours before the room clips it). It ignores <c>onFlexScheme</c>: the day's figures
+/// are the same on and off the scheme, and only the screen's flex total leaves an off-scheme day out. Kind <b>R</b> on
+/// this lane: the engine's customs are W2c's (TASK-15030) and TASK-15050 does not change them. Red conditions:
+/// 15030-T/L-7 (the custom's credit passed to the allocation as 0) turns the four custom rows red (credit 0, and the
+/// vacation under the custom allocated 7.4); 15030-T/L-4 (a closure day credited like a paid day) turns
+/// <c>closure-day-empty</c> red.
+/// </para>
+///
+/// <para>
 /// Red conditions: for each row, the allocation (index for index), the core's credited total, its day
 /// difference and its clip list (every row allocated below its stored hours: stored X, credited the
 /// allocation) and the pay lines (only rows allocated above 0, at the allocated hours) must equal the
@@ -78,7 +92,18 @@ public class DayAllocationCaseTableTests
         "senior-day-crowded-out-by-sick",
     };
 
-    public static IEnumerable<object[]> CaseIds() => W0Ids.Select(id => new object[] { id });
+    /// <summary>The six rows TASK-15050-T added (W2d): the customary day, the closure day and the off-scheme day.</summary>
+    internal static readonly string[] W2dIds =
+    {
+        "whole-day-custom-3h-typed",
+        "custom-3.7-with-5h-typed",
+        "whole-day-custom-work-cleared",
+        "closure-day-empty",
+        "off-scheme-day-8h-on-7.4",
+        "vacation-under-whole-day-custom",
+    };
+
+    public static IEnumerable<object[]> CaseIds() => W0Ids.Concat(W2dIds).Select(id => new object[] { id });
 
     /// <summary>
     /// Kind N. Red conditions: the table missing, not schema 1, or short of a W0 row (including a
@@ -99,6 +124,33 @@ public class DayAllocationCaseTableTests
     }
 
     /// <summary>
+    /// S150 TASK-15050-T, kind N (the table's W2d rows; P-2). Red conditions: a W2d row missing or renamed, or its W2d inputs
+    /// not as the brief states them (the closure flag on the closure day only, the off-scheme flag on the off-scheme day
+    /// only, a custom's own hours on the four custom rows), fails the fact, so the theories cannot pass by reading a W2d
+    /// row with its W2d input lost.
+    /// </summary>
+    [Fact]
+    public void Table_HoldsTheW2dRows_WithTheirW2dInputs()
+    {
+        var cases = ReadTable().GetProperty("cases").EnumerateArray()
+            .ToDictionary(c => c.GetProperty("id").GetString()!, c => c, StringComparer.Ordinal);
+
+        foreach (var id in W2dIds)
+            Assert.True(cases.ContainsKey(id), $"the W2d row {id} is missing");
+        Assert.Equal(
+            ["closure-day-empty"],
+            cases.Where(c => c.Value.GetProperty("closure").GetBoolean()).Select(c => c.Key).ToList());
+        Assert.Equal(
+            ["off-scheme-day-8h-on-7.4"],
+            cases.Where(c => !c.Value.GetProperty("onFlexScheme").GetBoolean()).Select(c => c.Key).ToList());
+        Assert.Equal(
+            [("whole-day-custom-3h-typed", 7.4m), ("custom-3.7-with-5h-typed", 3.7m), ("whole-day-custom-work-cleared", 7.4m),
+             ("vacation-under-whole-day-custom", 7.4m)],
+            cases.Where(c => c.Value.GetProperty("customHours").GetDecimal() > 0m)
+                .Select(c => (c.Key, c.Value.GetProperty("customHours").GetDecimal())).ToList());
+    }
+
+    /// <summary>
     /// Kind N (<see cref="DayAllocation.Allocate"/>). Red conditions: M-1 (row granted its stored
     /// hours), M-2 (quota before other credit codes), M-3 (whole-day set includes VACATION), M-6 (unpaid
     /// leave takes its stored hours) and 15000-T/M-7 (a whole-day code takes min(stored, room), not the room) each
@@ -114,7 +166,9 @@ public class DayAllocationCaseTableTests
         var result = DayAllocation.Allocate(c.Planned, c.WorkedEntries, c.CustomHours, c.Allocation);
 
         Assert.Equal(c.Rows.Select(r => r.Allocated).ToList(), result.Allocated.ToList());
-        Assert.Equal(0m, result.CustomCredited); // W0: no customary-day credit
+        // S150 R-D64 (P-2's W2d rows): the custom's credited hours are the row's credited total less its paid rows'
+        // allocation (0 on every row without a custom, as before).
+        Assert.Equal(ExpectedCustomCredited(c), result.CustomCredited);
     }
 
     /// <summary>
@@ -135,7 +189,10 @@ public class DayAllocationCaseTableTests
             [new ResolvedPiece(Day, Day, 1.0m, ConfigFor(c.Planned))],
             Entries(c),
             Absences(c),
-            0m));
+            0m)
+        {
+            CustomaryDays = Customs(c), // S150 R-D64 (P-2's W2d rows): the row's custom, if any
+        });
 
         Assert.Multiple(
             () => Assert.Equal(c.ExpectedCreditedTotal, core.Flex.AbsenceNormCredits),
@@ -156,7 +213,7 @@ public class DayAllocationCaseTableTests
         var c = Case(id);
 
         var result = AbsenceRule.Evaluate(
-            Profile(), Absences(c), Day, Day, ConfigFor(c.Planned), Entries(c));
+            Profile(), Absences(c), Day, Day, ConfigFor(c.Planned), Entries(c), Customs(c)); // S150 R-D64: the row's custom
 
         var expected = c.Rows.Where(r => r.Allocated > 0m).Select(r => (r.Type, r.Allocated)).ToList();
         Assert.Equal(expected, result.LineItems.Select(l => (l.TimeType, l.Hours)).ToList());
@@ -174,6 +231,7 @@ public class DayAllocationCaseTableTests
         decimal WorkedEntries,
         IReadOnlyList<(TimeOnly Start, TimeOnly End)> WorkedIntervals,
         decimal CustomHours,
+        bool Closure,
         IReadOnlyList<Row> Rows,
         decimal ExpectedCreditedTotal,
         decimal ExpectedDayDifference)
@@ -199,6 +257,7 @@ public class DayAllocationCaseTableTests
             node.GetProperty("workedIntervals").EnumerateArray()
                 .Select(i => (Time(i, "start"), Time(i, "end"))).ToList(),
             node.GetProperty("customHours").GetDecimal(),
+            node.GetProperty("closure").GetBoolean(),
             node.GetProperty("rows").EnumerateArray()
                 .Select(r => new Row(
                     r.GetProperty("type").GetString()!,
@@ -224,6 +283,24 @@ public class DayAllocationCaseTableTests
             .ThenByDescending(x => x.Stored)
             .ThenByDescending(x => x.Credited)
             .ToList();
+
+    /// <summary>
+    /// The custom's credited hours the row implies: its credited total (paid absences and the custom) less what its paid
+    /// rows are allocated; unpaid leave is not in the credited total (the schema note).
+    /// </summary>
+    private static decimal ExpectedCustomCredited(CaseRow c) =>
+        c.ExpectedCreditedTotal - c.Rows.Where(r => r.Type != "LEAVE_WITHOUT_PAY").Sum(r => r.Allocated);
+
+    /// <summary>
+    /// The row's customary day as the engine takes it (the class remark): a whole closure day, or a paid day off given to
+    /// everyone of part HOURS at the row's own custom hours; null for a row with neither.
+    /// </summary>
+    private static List<FrozenCustomaryDay>? Customs(CaseRow c) =>
+        c.Closure
+            ? [new FrozenCustomaryDay(Day, "CLOSURE_DAY", "WHOLE_DAY", null, null, null)]
+            : c.CustomHours > 0m
+                ? [new FrozenCustomaryDay(Day, "PAID_DAY_OFF", "HOURS", null, c.CustomHours, "GIVEN_TO_ALL")]
+                : null;
 
     private static AgreementRuleConfig ConfigFor(decimal planned) =>
         EngineConfigRequests.With(EngineConfigRequests.Config("HK", "OK26"), nameof(AgreementRuleConfig.WeeklyNormHours), planned * 5m);
