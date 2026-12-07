@@ -18,3 +18,7 @@ Carries to the W3 briefs (TASK-15070 … 15076 and their passes), collected from
   - `WeeklyPayrollTests.cs:611` cites `PositionOverrideConfigs.cs:27-36`, which moved (Fable c2 NOTE);
   - whether to rename the free-text key in `Sprint6SecurityTests` and `Sprint7ApprovalTests` rather than allow-list it (allow-list entry 7).
 - **QUAL-290** (the legacy migrator is single-run) is registered; no W3 action unless the migrator is reused.
+- **TASK-15073, the norm-check row's month norm** (R-5a-139 item 7; both lenses' NOTE on the TASK-15043 stack).
+  - **The defect:** `WeeklyTimelineCore.cs:271-279` sums `DayNorm.ForDay`, so `NORM_CHECK_37H.NormHoursTotal` for April 2026 is 162.80 h. Flex settles on `MonthNorm`: 19 × 7.40 = 140.60 h, with holidays out.
+  - **The order:** when TASK-15073 makes the row report the month norm, the figure must be the flex `MonthNorm` (holidays out), never a sum of day norms.
+  - **Proof:** hand it TASK-15043-T's red pin (its report's "Found, not fixed" 1).
