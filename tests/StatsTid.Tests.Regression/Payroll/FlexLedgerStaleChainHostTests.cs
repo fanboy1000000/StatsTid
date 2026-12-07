@@ -62,7 +62,7 @@ public sealed class FlexLedgerStaleChainHostTests : IClassFixture<FlexLedgerHost
 
     /// <summary>A 409 stale refusal: the kind, the named month, success false, and a fixed sentence with no employee id and no
     /// digit (no date, ADR-040 D7).</summary>
-    private static void AssertStaleRefusal((HttpStatusCode Status, string Json) response, string employeeId, string month)
+    internal static void AssertStaleRefusal((HttpStatusCode Status, string Json) response, string employeeId, string month)
     {
         AssertStatus(HttpStatusCode.Conflict, response);
         using var doc = JsonDocument.Parse(response.Json);
