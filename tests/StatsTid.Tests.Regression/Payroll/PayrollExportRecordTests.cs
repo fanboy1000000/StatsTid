@@ -519,7 +519,7 @@ public sealed class PayrollExportRecordTests : IAsyncLifetime
     /// its cap state, removed hours, daily excess and stretches (the CHECK <c>payroll_export_records_balances_paired</c>
     /// requires them), so a write without them is a defect in the calculating route, named here rather than left to the
     /// CHECK's 23514.
-    /// <para><b>Red conditions (N).</b> Task-local mutation <c>15043-T/L-5</c>: the guard's <c>?? throw</c> replaced by the
+    /// <para><b>Red conditions (N).</b> Task-local mutation <c>15043-T/L-6</c>: the guard's <c>?? throw</c> replaced by the
     /// null-forgiving <c>!</c> in <c>PayrollExportService.ExportAsync</c>; the INSERT then binds nine nulls and the CHECK
     /// refuses it with a <c>PostgresException</c> (23514), so <c>Assert.ThrowsAsync&lt;InvalidOperationException&gt;</c>
     /// fails on the exception type. Docker: CI-pending.</para>

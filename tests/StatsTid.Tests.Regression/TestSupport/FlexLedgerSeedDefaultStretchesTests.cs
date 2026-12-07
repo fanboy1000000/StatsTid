@@ -40,4 +40,38 @@ public sealed class FlexLedgerSeedDefaultStretchesTests
             CultureInfo.CurrentCulture = before;
         }
     }
+
+    /// <summary>
+    /// S150 TASK-15043-T (R-D57, R-D58). <b>Kind N</b> (names <c>FlexMembershipStretches.Cut</c>, which TASK-15043 creates).
+    /// The stretches builder's text for a month wholly on the flex scheme (one on row from the month's first day, cut to the
+    /// month's window, its first day to the day after its last) equals this seed's default, for June 2026, December 2026 (the
+    /// day after is next year's first) and February 2028 (a leap February), and still equals it on a Thai-language machine
+    /// (Buddhist calendar). A product-written month and a seeded month of the same history therefore read the same, so no
+    /// unrelated Docker fact meets a stale-month refusal for a spelling difference.
+    /// <para><b>Red conditions (N).</b> Mutation 15043-T/L-12 (the builder's dates formatted with the machine's culture) gives
+    /// <c>2569-06-01..2569-07-01 ON</c> under th-TH, failing the last <c>Assert.Equal</c>; a builder that wrote the month's
+    /// last day instead of the day after fails every row.</para>
+    /// </summary>
+    [Fact]
+    public void The_stretches_builders_all_on_month_equals_the_seed_default()
+    {
+        foreach (var first in new[] { new DateOnly(2026, 6, 1), new DateOnly(2026, 12, 1), new DateOnly(2028, 2, 1) })
+            Assert.Equal(FlexLedgerSeed.DefaultStretches(first), AllOn(first));
+
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("th-TH");
+            Assert.Equal("2026-06-01..2026-07-01 ON", AllOn(new DateOnly(2026, 6, 1)));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    private static string AllOn(DateOnly first) =>
+        StatsTid.Integrations.Payroll.Services.FlexMembershipStretches.Cut(
+            new[] { new StatsTid.SharedKernel.Segmentation.FrozenMembershipRow(first, true) },
+            first.AddMonths(1), first, first.AddMonths(1));
 }
