@@ -131,8 +131,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | **Phase** | **Waves 2a and 2b merged.** **Wave 2c:** the TASK-15040 stack (`9179a48c`), the retirement stack (`a396391d`) and the TASK-15043 stack (`468929b0`: TASK-15043 + -T, the latter on Opus by R-5a-138) MERGED. **The R-D53 window is CLOSED** at `468929b0`, and the customs card's sentence is true. Next: TASK-15044 + -T, the stale-month refusal. |
 | **Pending gates** | **W2c:** 15044 + -T, then a GATE. **CI-W2** after W2c-W2d: read against CI-W2a's saved text, TASK-15080's figures, and every re-pinned or added Docker fact by name (the window's classes, TASK-15043-T's 27 facts and its cycle-2 compare facts). **CI-M2:** M-29, M-30. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout only; the TASK-15043 stack's is pruned after its merge. |
-| **Next action** | Dispatch TASK-15044 (`payroll-integration`) from master with `dispatch/TASK-15044.md` plus `rulings/w2c-carry-to-15044.md` (R-5a-139 items 1 and 6). TASK-15044-T is a `test-qa` task: Opus by R-5a-138 until the Sonnet reset (2026-12-08 12:00 Europe/Copenhagen), Sonnet after it. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export; QUAL-291 (HR-facts routes for a departed person). |
+| **Worktrees** | The main checkout, plus TASK-15044's worktree (`payroll-integration`, dispatched from `749d841c`; the harness names it). |
+| **Next action** | Await TASK-15044's report (it writes `scratchpad/reports/TASK-15044-report.md` as it goes). Then dispatch TASK-15044-T on its branch: Opus by R-5a-138 before the Sonnet reset (2026-12-08 12:00 Europe/Copenhagen), Sonnet after it, with `rulings/w2c-carry-to-15044.md` (pin the off-scheme chain order as a named stale refusal). Then Step 5a, 5α, merge, GATE. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
