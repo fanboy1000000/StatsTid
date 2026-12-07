@@ -5860,3 +5860,20 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
 - A stray empty `StubFlexSettlement.cs.new` came in with `a202af1a`; it was removed in `16668329`.
 
 **Step 5a cycle 2 dispatched** on tip `16668329` (`git diff 225ac6fa..16668329`, 10 files): Codex, and the Fable reviewer resumed.
+
+**The TASK-15043 stack, Step 5a cycle 2 on `16668329`: both APPROVED.**
+- **Codex: APPROVED, with four confirming notes** (`.claude/reviews/S150-TASK-15043-5a-codex-c2.raw.md`):
+  - its cycle-1 BLOCKER is cured: all nine fields match the INSERT's bindings, with the right comparison semantics;
+  - no correction dead end;
+  - the hand values hold;
+  - its cycle-1 WARNING is cured: every stub answer checks the identity.
+- **Fable: APPROVED** (`.claude/reviews/S150-TASK-15043-5a-reviewer-c2.md`), with two notes:
+  - **NOTE 1, a correction to R-5a-139 item 1's example.** "Fable's case" described a June with hours worked. Every calculation stamps its lines with its own manifest id, so a month with lines always meets the "different content" 409 first (R-54). The defect, and the widened compare, concern months with no pay lines only, which is how TASK-15043-T built its facts. The ruling stands; its example is corrected here.
+  - **NOTE 2 (unproven):** the `UNTRACKED` all-null-nine clause cannot be made red, because the CHECK already implies it. It is kept as defence in depth.
+
+**R-5a-140, the Orchestrator's ruling:**
+- Cycle 2 closes Step 5a for the stack: two cycles, of a cap of five.
+- Fable's NOTE 1 is recorded above.
+- NOTE 2 is accepted as stated.
+
+**5α dispatched** (`constraint-validator`, on Opus by R-5a-138), with the trailer exception for the eight TASK-15043-T commits.
