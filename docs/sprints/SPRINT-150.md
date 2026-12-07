@@ -5831,3 +5831,16 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
   - **The HR-facts writer refusing a departed person** becomes QUAL-291 at the merge, for the owner.
   - **The catalog's reading rule (ii)** is extended at the merge.
 - **Cycle 2 dispatched:** TASK-15043 (`payroll-integration`, resumed) first.
+
+**TASK-15043 cycle 2 returned** (`a88ace3e`, `payroll-integration`; report `.claude/plans/s150/reports/TASK-15043-c2-report.md`).
+- **The change:** the same-hash re-export now compares the nine recorded flex columns beside the balances. A difference answers the existing 409 with a reworded sentence ("a different flex balance or recorded flex outcome … use a correction"). One file, `PayrollExportService.cs`.
+- **No dead end:**
+  - a month with no EMPLOYED day never reaches the compare (no flex write);
+  - `UNTRACKED` against a ledger record was already refused;
+  - wherever the new 409 fires, a correction rewrites the nine with the balances, and the next re-export is the no-op.
+- **Proof on a local PostgreSQL 16 probe:** 12 of 12 at `a88ace3e`. On the old file, the four changed-outcome cases answered 200 with the stale record.
+- **Gate:** build 0 / 145, Unit 2247, DemoSeed 203, Regression non-Docker 220.
+- **For the merge:**
+  - `Program.cs:587-589`'s route comment gains "or recorded flex outcome".
+  - **Noted:** the 409 sends a LocalAdmin to `/recalculate`, which only a GlobalAdmin may run (ADR-034, existing).
+- **TASK-15043-T cycle 2 dispatched** (resumed, Opus by R-5a-138): the compare's Docker facts red-first, the triple-only mutation, and the stub's identity with a self-check.
