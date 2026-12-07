@@ -62,9 +62,8 @@ public sealed class PayrollFlexInputsRequestTests
     /// </list>
     /// <para><b>Red conditions (F).</b> On master (<c>b9d94383</c>, before TASK-15043) the timeline payload carries no
     /// <c>onFlexScheme</c>, no <c>onFlexSchemeDayAfter</c> and no <c>customaryDays</c>, and the absence payload no
-    /// <c>customaryDays</c>; the first <c>GetProperty</c> on a missing member throws <see cref="KeyNotFoundException"/>.
-    /// Locally also mutation 15043-T/L-9 (the timeline payload's <c>customaryDays</c> sent empty) fails the list's
-    /// <c>Assert.Equal</c>.</para>
+    /// <c>customaryDays</c>; the first <c>GetProperty</c> on a missing member throws <see cref="KeyNotFoundException"/>
+    /// (run on <c>b9d94383</c>; the failure is quoted in TASK-15043-T's report).</para>
     /// </summary>
     [Fact]
     public async Task Requests_CarryTheFrozenCustoms_EachPiecesMembership_AndTheDayAfter()
@@ -247,11 +246,13 @@ public sealed class PayrollFlexInputsRequestTests
     }
 
     /// <summary>
-    /// <b>R (Unit).</b> R-5a-127, the other half: a list of valid entries of every shape (a paid day off for the whole day
+    /// <b>F (Unit).</b> R-5a-127, the other half: a list of valid entries of every shape (a paid day off for the whole day
     /// given to all; one from 12:00 given to all; one of 3.50 hours on request; a closure day) passes the check, and the
-    /// replay sends all four on the timeline request.
-    /// <para><b>Red conditions (R).</b> A check stricter than the table's CHECKs (refusing a clock time on
-    /// <c>FROM_TIME</c>, or a closure day without a paid mode) refuses this list and fails <c>replay.Success</c>.</para>
+    /// replay sends all four on the timeline request (R-D43).
+    /// <para><b>Red conditions (F).</b> On master (<c>b9d94383</c>) the list passes (there is no check) but no
+    /// <c>customaryDays</c> member is sent, so the <c>GetProperty</c> throws <see cref="KeyNotFoundException"/>. A check stricter
+    /// than the table's CHECKs (refusing a clock time on <c>FROM_TIME</c>, or a closure day without a paid mode) refuses this
+    /// list and fails <c>replay.Success</c>.</para>
     /// </summary>
     [Fact]
     public async Task ValidCustomsList_PassesTheCheck_AndIsSent()

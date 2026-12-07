@@ -267,8 +267,9 @@ public sealed class SchemeExitTests : IClassFixture<FlexLedgerHostFixture>, IAsy
     /// August chains it: <c>CHAINED</c>, opening 0, closing 0 (at the norm), <c>NO_CAP_CONFIGURED</c>.
     /// <para><b>Red conditions.</b> F on master (no membership sent: July is an ordinary on month). <b>M-29</b> (the wholly
     /// off month's balances made null at <c>PayrollExportService.cs:372</c>, so July is written as a raw record) leaves
-    /// July's opening, closing, provenance, cap state and stretches null, failing the first <c>Assert.Equal</c>; and August,
-    /// after a raw July, does not open <c>CHAINED</c>.</para>
+    /// July's opening, closing, provenance, cap state and stretches null; August, after a raw July, is then refused (409
+    /// <c>payroll-prior-month-not-recorded</c>, naming July), so the August export's <c>Ok</c> fails first (observed on a local
+    /// PostgreSQL 16 cluster; CI-M2 is the run of record).</para>
     /// </summary>
     [Fact]
     public async Task OffMonth_OffSchemeZeroZero_RejoinChains()
