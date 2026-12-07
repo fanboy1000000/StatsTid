@@ -5778,3 +5778,15 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
 - **The comment items are the Orchestrator's at the merge;** the "week by week" remarks go to W3.
 
 **TASK-15043-T dispatched** (`test-qa`) on `s150-15043` at `a32d81a4`. It may run the Docker facts that matter on a local cluster.
+
+**The Sonnet weekly limit, 2026-12-07.** The first TASK-15043-T agent (`test-qa`, Sonnet) stopped on an HTTP 429: "You've hit your weekly limit · resets Dec 8, 12pm (Europe/Copenhagen)".
+- **It had changed no file:** the worktree is clean at `a32d81a4`, no build lock is held, and no local cluster of its own is running. The only PostgreSQL processes are the installed service, from 2 December.
+
+**R-5a-138, the Orchestrator's ruling: Opus stands in for the Sonnet roles until the reset.**
+- **The roles affected until 8 December 12:00:** `test-qa`, `ux`, `data-model`, `constraint-validator`, `security`, `api-integration` and `trace`.
+- **Waiting would stall wave 2c for a day.**
+- **Why Opus is acceptable:** the model-routing rule puts implementation on "Opus and cheaper" (`docs/WORKFLOW.md` § Model Routing), so an Opus stand-in is within it. It is stronger and costs more, but changes no quality floor. The owner has accepted Opus as a stand-in when Fable was limited; this applies the same reasoning to a lower role, by analogy, not by an owner ruling.
+- **Labelled honestly:** each stand-in agent signs with its own harness line (Opus), and 5α's trailer check expects Opus for those commits. The model-routing register's S150 row records the stand-in at the close.
+- **Reviews are unaffected:** Fable (the `reviewer`, `adjudicator`) and Codex.
+
+**TASK-15043-T re-dispatched** (`test-qa`, `model: opus`) on `s150-15043` at `a32d81a4`, from a clean tree. It is told to commit in pieces, so a stop loses little.
