@@ -5953,3 +5953,15 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
 **Carried:**
 - to TASK-15044 (`rulings/w2c-carry-to-15044.md`): the off-scheme chain order, and the order of the compare against the walk;
 - to W3 (`rulings/w3-carry.md`): the norm-check month norm (TASK-15073) and the "week by week" remarks.
+
+**TASK-15044 dispatched from master `749d841c`** (`payroll-integration`, its own worktree; brief `dispatch/TASK-15044.md`, with R-D52, R-D57 and the new R-D61 appended).
+
+**R-D61, the Orchestrator's dispatch ruling** (`.claude/plans/s150/rulings/d61.md`). The brief was drafted at `a2c5b9a3`, before TASK-15040 and TASK-15043 existed, so R-D61 reconciles it with master:
+- **the names as merged:**
+  - the columns `flex_membership_stretches`, `flex_exit_kind` and `flex_exit_date`;
+  - the builder `FlexMembershipStretches.Cut`, with its window `[X's first day, X's last day + 1]` and its three refusals;
+  - where admission, the recheck, `FlexLedgerWriteFor` and `MembershipWindow` now sit;
+- **an order to resolve:** the membership window is computed after admission's walk today. Admission must take its timeline from the rows it already holds, never from a second read.
+- **the baselines:** build 0 / 145, Unit 2247, DemoSeed 203, Regression non-Docker 220, lock census 21 / 3;
+- **R-5a-139's two carries:** the off-scheme month chained from a non-zero closing must be named stale, never a 500; and the order of the walk against the same-hash re-export compare.
+- **TASK-15044-T follows on its branch,** as a `test-qa` task: on Opus by R-5a-138 if dispatched before the Sonnet reset (2026-12-08 12:00), on Sonnet after it.
