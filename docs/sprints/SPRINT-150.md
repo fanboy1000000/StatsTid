@@ -6044,3 +6044,29 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
 - whether each repair keeps its fact's intent;
 - the mutation uniqueness claims;
 - the three brief contradictions.
+
+**The TASK-15044 stack, Step 5a cycle 1: both lenses APPROVED.**
+- Codex: APPROVED, one NOTE (`.claude/reviews/S150-TASK-15044-5a-codex-c1.raw.md`).
+- Fable: APPROVED, seven NOTEs (`.claude/reviews/S150-TASK-15044-5a-reviewer-c1.md`).
+
+**In plain words:** both reviewers traced the stale-month check independently and found no case where it names the wrong month, misses a stale one, leads HR into a correction that cannot help, or crashes instead of refusing. The notes are hardening and record-keeping, not defects.
+
+**R-5a-141, ruled** (`.claude/plans/s150/rulings/r5a141.md`):
+1. **The links-only `Derive` is internal now** (both lenses).
+   - The old three-argument version skips the membership comparison. It is now `internal`, and its remark says it is for tests only.
+   - The Orchestrator made the change under the Small Tasks Exception: `2ab5ccec`, on the stack's branch, before 5α. Build 0 errors; Unit 2259 / 2259.
+   - **Residual, recorded:** code inside the payroll project can still call it. Its remark names the danger, and each review's census catches a new caller.
+2. **A leaver's final month is never named** (Fable NOTE 2). No later month follows it, so nothing chains from it, and HR learns of a membership change inside it only through the worklist row. This is recorded on HRP-030 at the merge.
+3. **A transient false "stale"** (NOTE 3): a month corrected milliseconds before admission reads the records can be named once. Nothing is written and a retry passes. Accepted.
+4. **The log line carries membership dates beside the employee id** (NOTE 4). QUAL-151 gains this as item (5) at the merge.
+5. **The timeline is built in two places** (NOTE 5). Admission and the freeze are equal by argument, pinned for case 4a. Making the freeze reuse the opening's timeline would reach past R-D52 Q12's two methods. Accepted and recorded.
+6. **The two R5 Docker facts have no executed red** (NOTE 6). CI-M2 also runs M-38 and reads them red: an extra reading, not a uniqueness claim. Recorded in the new `.claude/plans/s150/rulings/ci-w2-m2-carry.md`, which lists every W2c fact and mutation CI-W2 and CI-M2 must read by name.
+7. **`PeriodCalculationService.cs:137-148`'s class remark** gains the stretch comparison at the merge (NOTE 7).
+
+**Step 5α dispatched** (`constraint-validator`, on Opus by R-5a-138) on the range `567cadb1...2ab5ccec`.
+
+**The merge items are prepared and tried on a scratch copy** (never the reviewed worktree):
+- the five remarks TASK-15044 found incomplete, plus NOTE 7's;
+- ADR-034: a D4 note of 2026-12-07 (the walk compares membership), and D3 item 3 naming R-5a-139's widened compare;
+- HRP-030, the stale-month hand-off (O-7);
+- QUAL-151's item (5).
