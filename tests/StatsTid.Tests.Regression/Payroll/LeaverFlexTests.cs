@@ -117,9 +117,9 @@ public sealed class LeaverFlexTests : IClassFixture<FlexLedgerHostFixture>, IAsy
     /// 111.00, delta +6.00. Expected record: <c>LEDGER_START</c>, opening 0, closing <b>0</b>; <c>NO_CAP_CONFIGURED</c>,
     /// removed 0; ONE exit, <c>LEAVER</c>, 2026-02-20, forfeited <b>6.00</b>, deficit 0; breach null; stretches
     /// <c>2026-02-01..2026-02-28 ON; 2026-03-01..2026-03-01 OFF</c>. The export event's exit list holds exactly one entry
-    /// (20 February, <c>LEAVER</c>, 6.00). Identity: 0 + 6 - 0 - 6 + 0 = 0. The HR-facts save is made AFTER the employment end
-    /// is set (the writer is asked for a fact dated after the employment end; ruling 5: a refusal there is a contradiction to
-    /// report).
+    /// (20 February, <c>LEAVER</c>, 6.00). Identity: 0 + 6 - 0 - 6 + 0 = 0. The off-change is saved through the HR-facts writer while the person
+    /// is still employed, before the employment end is set: the writer refuses any save for a person whose employment has
+    /// ended (403, "Target employee not found", at its scope check), which ruling 5 asks to report.
     /// <para><b>Red conditions (F).</b> On master no exit is recorded (and the tracked export is refused by the R-D53 window);
     /// a payroll that turned the day-after value into a second exit would list two. The engine half is TASK-15031-T's
     /// <c>ALeaver_ClosesToZeroOnTheLastDay_KindLeaver(12, false)</c>.</para>
@@ -127,8 +127,9 @@ public sealed class LeaverFlexTests : IClassFixture<FlexLedgerHostFixture>, IAsy
     [Fact]
     public async Task Leaver20February_OffTheSchemeFrom1March_OneLeaverExit()
     {
-        var p = await _w.NewPersonAsync(employmentEnd: new DateOnly(2026, 2, 20));
-        await _w.SaveMembershipAsync(p, Mar, onFlexScheme: false);
+        var p = await _w.NewPersonAsync();
+        await _w.SaveMembershipAsync(p, Mar, onFlexScheme: false); // while employed: the writer refuses a person who has left
+        await _w.SetEmploymentWindowAsync(p, null, new DateOnly(2026, 2, 20));
         await _w.ApproveMonthAsync(p, Jan);
         await _w.ApproveMonthAsync(p, Feb);
         await _w.SeedWeekdaysAsync(p, Feb, new DateOnly(2026, 2, 20), new Dictionary<DateOnly, decimal> { [new DateOnly(2026, 2, 10)] = 13.40m });
@@ -153,15 +154,17 @@ public sealed class LeaverFlexTests : IClassFixture<FlexLedgerHostFixture>, IAsy
     /// day), off the scheme from 1 April. 7.40 h on each of March's 22 weekdays plus 4.00 h extra on Tuesday 10 March: worked
     /// 166.80, norm 162.80, delta +4.00. Both exit rules apply (the cutoff is the stretch's last day, and the day after the
     /// month is off); the leaver's wins: ONE exit, <c>LEAVER</c> (never <c>LEFT_SCHEME</c>), 31 March, forfeited 4.00,
-    /// closing 0; stretches <c>2026-03-01..2026-03-31 ON; 2026-04-01..2026-04-01 OFF</c>. Identity: 0 + 4 - 0 - 4 + 0 = 0.
+    /// closing 0; stretches <c>2026-03-01..2026-03-31 ON; 2026-04-01..2026-04-01 OFF</c>. Identity: 0 + 4 - 0 - 4 + 0 = 0. The
+    /// off-change is saved while the person is still employed (as in the 20 February fact).
     /// <para><b>Red conditions (F).</b> On master no exit is recorded; exit kinds checked in the other order give
     /// <c>LEFT_SCHEME</c> (the engine half: TASK-15031-T's <c>LeaverAndSchemeLeaverTogether_IsLeaver</c>, 15031-T/L-6).</para>
     /// </summary>
     [Fact]
     public async Task LeaverOn31March_OffTheSchemeFrom1April_OneLeaverExit_NeverLeftScheme()
     {
-        var p = await _w.NewPersonAsync(employmentEnd: new DateOnly(2026, 3, 31));
-        await _w.SaveMembershipAsync(p, new DateOnly(2026, 4, 1), onFlexScheme: false);
+        var p = await _w.NewPersonAsync();
+        await _w.SaveMembershipAsync(p, new DateOnly(2026, 4, 1), onFlexScheme: false); // while employed, as above
+        await _w.SetEmploymentWindowAsync(p, null, new DateOnly(2026, 3, 31));
         await _w.ApproveMonthAsync(p, Feb);
         await _w.ApproveMonthAsync(p, Mar);
         await _w.SeedWeekdaysAsync(p, Mar, new DateOnly(2026, 3, 31), new Dictionary<DateOnly, decimal> { [new DateOnly(2026, 3, 10)] = 11.40m });

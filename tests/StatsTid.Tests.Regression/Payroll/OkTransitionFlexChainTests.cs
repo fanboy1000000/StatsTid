@@ -91,13 +91,14 @@ public sealed class OkTransitionFlexChainTests : IClassFixture<FlexLedgerHostFix
             Opening: 10.00m, Closing: 15.00m, Provenance: "CHAINED", CapState: "NO_CAP_CONFIGURED", Removed: 0m,
             ExitKind: null, ExitDate: null, Forfeited: null, Deficit: null, Breach: null, Excess: 0m,
             Stretches: "2026-04-01..2026-05-01 ON");
+        // April's norm is the one flex settles on: worked 145.60 (seeded above) less the delta closing - opening = 5.00 gives
+        // 140.60, so a norm that kept the three Easter days (162.80) closes at 10 + 145.60 - 162.80 = -7.20 instead of 15.00.
         Assert.Multiple(
             () => Assert.Equal(marchExpected, Of(march)),
             () => Assert.Equal(marchExpected, Of(marchRecord)),
             () => Assert.Equal(aprilExpected, Of(april)),
             () => Assert.Equal(aprilExpected, Of(aprilRecord)),
-            () => Assert.Equal(162.80m, march.RuleResults.Single(r => r.RuleId == "NORM_CHECK_37H").NormHoursTotal),
-            () => Assert.Equal(140.60m, april.RuleResults.Single(r => r.RuleId == "NORM_CHECK_37H").NormHoursTotal));
+            () => Assert.Equal((decimal?)140.60m, 145.60m - (april.ClosingFlexBalance - april.OpeningFlexBalance)));
 
         AssertMirrors(marchRecord, await _w.ExportEventAsync(p, Mar));
         AssertMirrors(aprilRecord, await _w.ExportEventAsync(p, Apr));

@@ -184,8 +184,10 @@ public sealed class FlexCapOutcomeTests : IClassFixture<FlexLedgerHostFixture>, 
     /// <summary>
     /// <b>F (CI).</b> 1:1 cash only when configured (R-D46 ruling 3; the adjudication's contract: <c>PAY_1_1</c> set through
     /// the profile writer, not by SQL): the forfeiture month with <c>flexAboveCapAction</c> <c>PAY_1_1</c>: <c>PAID_1_1</c>,
-    /// removed 3.00, closing 37.00, and exactly ONE <c>FLEX_PAYOUT</c> line of 3.00 h, wage type <c>SLS_0610</c>, dated 30
-    /// June, on the response and on the record's current lines. (The same month without the action, above, has none.)
+    /// removed 3.00, closing 37.00, and exactly ONE <c>FLEX_PAYOUT</c> line of 3.00 h: the engine's line dated 30 June (the cap
+    /// test's day), and the export line, wage type <c>SLS_0610</c>, filed under the segment holding that date (June is one
+    /// segment, 1-30 June: an export line carries its segment's period), on the response and on the record's current lines.
+    /// (The same month without the action, above, has none.)
     /// <para><b>Red conditions (F).</b> On master the cap state on the record is null; a payroll that dropped the engine's
     /// payout line, or paid the whole balance, fails the line's hours.</para>
     /// </summary>
@@ -200,13 +202,15 @@ public sealed class FlexCapOutcomeTests : IClassFixture<FlexLedgerHostFixture>, 
 
         var expected = new Flex(30m, 37.00m, "CHAINED", "PAID_1_1", 3.00m, null, null, null, null, null, 0m, AllOn);
         var record = await _w.RequireRecordAsync(p, Jun);
+        var engineLine = Assert.Single(result.RuleResults.SelectMany(r => r.LineItems), li => li.TimeType == "FLEX_PAYOUT");
         var responseLine = Assert.Single(result.ExportLines, l => l.SourceTimeType == "FLEX_PAYOUT");
         var recordLine = Assert.Single(record.CurrentLines, l => l.SourceTimeType == "FLEX_PAYOUT");
         Assert.Multiple(
             () => Assert.Equal(expected, Of(result)),
             () => Assert.Equal(expected, Of(record)),
-            () => Assert.Equal(("SLS_0610", 3.00m, Jun30, Jun30), (responseLine.WageType, responseLine.Hours, responseLine.PeriodStart, responseLine.PeriodEnd)),
-            () => Assert.Equal(("SLS_0610", 3.00m, Jun30, Jun30), (recordLine.WageType, recordLine.Hours, recordLine.PeriodStart, recordLine.PeriodEnd)));
+            () => Assert.Equal((3.00m, Jun30), (engineLine.Hours, engineLine.Date)),
+            () => Assert.Equal(("SLS_0610", 3.00m, Jun, Jun30), (responseLine.WageType, responseLine.Hours, responseLine.PeriodStart, responseLine.PeriodEnd)),
+            () => Assert.Equal(("SLS_0610", 3.00m, Jun, Jun30), (recordLine.WageType, recordLine.Hours, recordLine.PeriodStart, recordLine.PeriodEnd)));
         AssertMirrors(record, await _w.ExportEventAsync(p, Jun));
     }
 
@@ -218,8 +222,9 @@ public sealed class FlexCapOutcomeTests : IClassFixture<FlexLedgerHostFixture>, 
     /// stretch (1-9 June) carries in 40.00 and earns 0: its cap test pays 3.00 dated 9 June, then the exit
     /// (<c>LEFT_SCHEME</c>, 9 June) forfeits 37.00; the last stretch (20-30 June) starts from 0 and earns +40.00: its
     /// month-end cap test pays 3.00 dated 30 June, closing 37.00. Removed 6.00, forfeited 37.00, deficit 0, last state
-    /// <c>PAID_1_1</c>. Identity: 40 + 40 - 6 - 37 + 0 = 37. Expected: TWO <c>FLEX_PAYOUT</c> lines of 3.00 h, dated 9 June
-    /// and 30 June, each <c>SLS_0610</c>, on the response and the record; the exit list (9 June, <c>LEFT_SCHEME</c>, 37.00)
+    /// <c>PAID_1_1</c>. Identity: 40 + 40 - 6 - 37 + 0 = 37. Expected: TWO <c>FLEX_PAYOUT</c> lines of 3.00 h, the engine's dated 9
+    /// June and 30 June, and two export lines, each <c>SLS_0610</c> and filed under the segment holding its date (1-9 June and
+    /// 20-30 June: the membership cuts June at the 10th and the 20th), on the response and the record; the exit list (9 June, <c>LEFT_SCHEME</c>, 37.00)
     /// on the result and the event.
     /// <para><b>Red conditions (F).</b> On master the record's cap state and exits are null; a payroll that kept one payout
     /// line per month (or per rule) keeps one line, failing the two-line assertion.</para>
@@ -250,12 +255,15 @@ public sealed class FlexCapOutcomeTests : IClassFixture<FlexLedgerHostFixture>, 
             "2026-06-01..2026-06-09 ON; 2026-06-10..2026-06-19 OFF; 2026-06-20..2026-07-01 ON");
         var record = await _w.RequireRecordAsync(p, Jun);
         var evt = await _w.ExportEventAsync(p, Jun);
-        static (string, decimal, DateOnly)[] Payouts(IEnumerable<StatsTid.SharedKernel.Models.PayrollExportLine> lines) =>
-            lines.Where(l => l.SourceTimeType == "FLEX_PAYOUT").Select(l => (l.WageType, l.Hours, l.PeriodStart)).OrderBy(l => l.PeriodStart).ToArray();
-        var twoLines = new[] { ("SLS_0610", 3.00m, new DateOnly(2026, 6, 9)), ("SLS_0610", 3.00m, Jun30) };
+        static (string, decimal, DateOnly, DateOnly)[] Payouts(IEnumerable<StatsTid.SharedKernel.Models.PayrollExportLine> lines) =>
+            lines.Where(l => l.SourceTimeType == "FLEX_PAYOUT").Select(l => (l.WageType, l.Hours, l.PeriodStart, l.PeriodEnd)).OrderBy(l => l.PeriodStart).ToArray();
+        var twoLines = new[] { ("SLS_0610", 3.00m, Jun, new DateOnly(2026, 6, 9)), ("SLS_0610", 3.00m, new DateOnly(2026, 6, 20), Jun30) };
+        var engineDays = result.RuleResults.SelectMany(r => r.LineItems).Where(li => li.TimeType == "FLEX_PAYOUT")
+            .Select(li => (li.Hours, li.Date)).OrderBy(li => li.Date).ToArray();
         Assert.Multiple(
             () => Assert.Equal(expected, Of(result)),
             () => Assert.Equal(expected, Of(record)),
+            () => Assert.Equal(new[] { (3.00m, new DateOnly(2026, 6, 9)), (3.00m, Jun30) }, engineDays),
             () => Assert.Equal(twoLines, Payouts(result.ExportLines)),
             () => Assert.Equal(twoLines, Payouts(record.CurrentLines)),
             () => Assert.Equal(new[] { ("2026-06-09", "LEFT_SCHEME", 37.00m) }, Exits(result)),

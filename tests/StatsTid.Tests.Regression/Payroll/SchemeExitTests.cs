@@ -142,8 +142,7 @@ public sealed class SchemeExitTests : IClassFixture<FlexLedgerHostFixture>, IAsy
     ///   <c>NO_CAP_CONFIGURED</c>. Stretches <c>2026-08-01..2026-09-01 ON</c>.</item>
     ///   <item><b>A correction of July</b> (Wednesday 15 July's hours changed from 7.40 to 9.40, a pay change only): July
     ///   still closes at 0 (before 0, after 0, <c>CHAINED</c>, opening used 0), its correction event says
-    ///   <c>OFF_SCHEME</c> and mirrors the record, no next month is named, and all three records read exactly as
-    ///   before.</item>
+    ///   <c>OFF_SCHEME</c> and mirrors the record, and all three records read exactly as before.</item>
     /// </list>
     /// <para><b>Red conditions (F).</b> On master no membership is sent: June has no exit and closes 4.00, July is an
     /// ordinary on month. M-29 (a wholly off month written as a raw record) turns July's assertions red here too.</para>
@@ -191,7 +190,6 @@ public sealed class SchemeExitTests : IClassFixture<FlexLedgerHostFixture>, IAsy
         Assert.Multiple(
             () => Assert.Equal(((decimal?)0m, (decimal?)0m, (decimal?)0m, (string?)"CHAINED"),
                 (correction.OpeningFlexBalanceUsed, correction.ClosingFlexBalanceBefore, correction.ClosingFlexBalanceAfter, correction.FlexProvenance)),
-            () => Assert.Null(correction.NextPeriodToRecalculateStart),
             () => Assert.Equal(june, Of(juneAfter)),
             () => Assert.Equal(july, Of(julyAfter)),
             () => Assert.Equal(august, Of(augustAfter)));

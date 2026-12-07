@@ -123,7 +123,7 @@ public sealed class PayrollExportEventMirrorTests : IClassFixture<FlexLedgerHost
         Assert.Multiple(
             () => Assert.Null(correction.OpeningFlexBalanceUsed),
             () => Assert.False(Has(evt, "openingFlexBalanceUsed")),
-            () => Assert.Empty(TenMembers.Where(name => Has(evt, name))),
+            () => Assert.DoesNotContain(TenMembers, name => Has(evt, name)),
             () => Assert.Equal(paid, Of(record)));
     }
 
