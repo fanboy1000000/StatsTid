@@ -289,7 +289,7 @@ public static class FlexLedgerOpening
     /// <summary>
     /// The function's body, with both seams: <paramref name="membershipTimeline"/> <c>null</c> compares no stretches
     /// (<paramref name="membershipTimelineEnd"/> is then unused), and <paramref name="onLinkEvaluated"/> is the counter
-    /// seam above. Internal: production reaches it only through the public overloads.
+    /// seam above. Internal: production reaches it only through the one public overload, which takes the timeline.
     /// </summary>
     internal static FlexLedgerDecision Derive(
         DateOnly month,

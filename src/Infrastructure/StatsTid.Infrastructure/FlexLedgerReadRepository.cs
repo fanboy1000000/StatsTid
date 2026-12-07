@@ -52,8 +52,10 @@ public sealed record RecordedFlexClosing(int Year, int Month, decimal OpeningBal
 /// <b>What "latest recorded closing" means</b> (TASK-14601 / TASK-14605 terms):
 /// <list type="bullet">
 ///   <item>A <i>ledger record</i> is a row with <c>opening_balance IS NOT NULL</c>. A CHECK
-///   (<c>payroll_export_records_balances_paired</c>) makes the three balance columns all-null or
-///   all-set, so <c>closing_balance</c> is set on every ledger record.</item>
+///   (<c>payroll_export_records_balances_paired</c>) makes the three balance columns, and since S150
+///   TASK-15040 the flex outcome columns, all-null on a raw record and set on a ledger record (the exit
+///   columns together or not at all; the minus-cap breach optional), so <c>closing_balance</c> is set on
+///   every ledger record.</item>
 ///   <item>A <i>raw</i> record (written by the raw export routes before S147 retired them, before
 ///   the ledger existed, or, since S147 TASK-14715, by a calculating export of a month before the
 ///   ledger start, flex not tracked) carries no balances and is ignored, even when it is the

@@ -4,8 +4,9 @@ namespace StatsTid.Integrations.Payroll.Services;
 
 /// <summary>
 /// S146 / TASK-14605 (QUAL-188; ruling R-14, reviewer c3 W2) — the flex ledger's one read: an employee's
-/// <c>payroll_export_records</c> rows with their balance columns, as <see cref="FlexLedgerOpening.Derive"/>
-/// consumes them (ledger and raw records alike).
+/// <c>payroll_export_records</c> rows with their balance columns and, since S150 TASK-15044, the membership
+/// stretches and the last exit's kind and date, as <see cref="FlexLedgerOpening.Derive"/> consumes them (ledger
+/// and raw records alike).
 ///
 /// <para>
 /// <b>Two surfaces, one answer.</b> <see cref="PeriodCalculationService"/>'s admission reads through the

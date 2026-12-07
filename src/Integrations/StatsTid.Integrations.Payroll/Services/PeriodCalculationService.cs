@@ -138,7 +138,9 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// takes an opening flex balance any more. Admission derives it from the recorded ledger through the ONE function
 /// <see cref="FlexLedgerOpening.Derive"/> (records through <see cref="IFlexLedgerReader"/>, employment windows over
 /// the range <see cref="FlexLedgerOpening.WindowsReadRange(DateOnly, DateOnly?)"/> gives: <c>[min(S, P).start, M.end]</c>
-/// with the ledger start S, so the S147 chain walk (TASK-14700, QUAL-229) can test every month from S to P;
+/// with the ledger start S, so the S147 chain walk (TASK-14700, QUAL-229) can test every month from S to P, and,
+/// since S150 TASK-15044, compare each recorded month's membership stretches with the month's membership timeline
+/// (C3-R1);
 /// <c>[P.start, M.end]</c> while the ledger is empty), after the existing checks and before any rule
 /// call, for a month holding an EMPLOYED day; a refusal is <see cref="FlexLedgerRefusalException"/> (409). The
 /// derived opening feeds the timeline call and <see cref="PlanInputs"/>; the result carries the opening, the
@@ -757,8 +759,10 @@ public sealed class PeriodCalculationService
         /// <summary>
         /// S146 / TASK-14605 (QUAL-188; R-14) — the opening admission derived from the recorded ledger
         /// (<see cref="FlexLedgerOpening.Derive"/>): the balance, its provenance (<c>LEDGER_START</c>, <c>CHAINED</c>,
-        /// <c>REHIRE</c> or <c>UNTRACKED</c>) and the ledger start S the derivation saw. <c>null</c> when the month holds
-        /// no EMPLOYED day (no flex is settled, so the function is not called and no record is written) and on every
+        /// <c>REHIRE</c> or <c>UNTRACKED</c>), the ledger start S the derivation saw, and (S150 TASK-15044) the
+        /// membership timeline its stale-month walk cut, which the under-lock recheck reuses on both routes. <c>null</c>
+        /// when the month holds no EMPLOYED day (no flex is settled, so the function is not called and no record is
+        /// written) and on every
         /// replay (R42). The writing transaction re-runs the derivation under the ledger lock and requires this same
         /// (opening, provenance) pair (<see cref="RecheckFlexOpeningUnderLockAsync"/>).
         /// </summary>
