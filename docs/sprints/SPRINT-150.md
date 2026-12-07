@@ -5999,3 +5999,48 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
 - the mutation spots M-26, M-27, M-28 and M-42.
 
 **TASK-15044-T dispatched** (`test-qa`, on Opus by R-5a-138; the reset is 2026-12-08 12:00) on `588cc5a0`.
+
+**TASK-15044-T returned** (tip `d40909df`; `test-qa` on Opus by R-5a-138; report `.claude/plans/s150/reports/TASK-15044-T-report.md`). Five commits on `588cc5a0`, all under `tests/**`.
+- **In plain words:** the stale-month refusal is now proven end to end through payroll's own routes, with real months.
+  - It names the right month in every shape the refinement lists: the undo, the simple case, the deep case, the late undo, the interior-old case, and a change inside the ledger's first month.
+  - It raises no false alarm when an employment date is corrected, the overtime regime alone changes, or "not recorded" becomes an explicit "on".
+  - It never leads to a dead end: a month left with no working day is skipped, and the month after it is named.
+- **R-D62's fifteen reds, one cause:** the in-memory ledger seeds carried no stretches, so the walk named the seeded month. Each seed now carries its month's true history: the default all-on text, or the cut of the fixture's own history where the membership changes inside the month. Every change carries `// S150 R-D62:`.
+  - **`MembershipRecheckTests` keeps its intent.** The edit still comes after the calculation, so the pay-inputs recheck is still the refusal it names, with its assertions unchanged.
+  - **On a local PostgreSQL 16 cluster:** the twelve Docker facts are red at `588cc5a0` with the `'(none)'` diagnostic, and green at the tip.
+- **New facts:**
+  - `StaleMonthComparisonTests`: 12 Unit facts. They cover predicates (i) and (ii), S included, raw and no-employed-day months skipped, the earliest month named, the value-free body, the order inside a month, one HR read per calculation, and the recheck's three arms. That includes the correction route's stretch compare (deviation 2).
+  - `StaleMonthWalkTests`: 14 Docker facts, CI-pending. Ten fail on master and four hold on master (no false alarm).
+  - **R-5a-139 carry 1:** July is refused naming June, with nothing written. On master it is the raw 500 (`23514 … payroll_export_records_balances_paired`).
+  - **Carry 2:** a re-export of July with a stale June is refused, never the same-hash 200.
+- **Deviation 3's arm** (`payroll-ledger-changed` for a ledger start that appeared since admission) is reached in Docker by the existing race fact `FlexLedgerRaceTests.TwoFirstExports_EarlierMonthFirst_…`.
+- **Deviation 5:** the public 3-argument `Derive` has no caller in `src`. Both production calls pass five arguments.
+- **Mutations** (a detached probe worktree, the local cluster):
+  - M-26's unique red is `InteriorOld`;
+  - M-27's is `EmploymentDateCorrection_UnchangedMembership_RefusesNothing`;
+  - M-28's is `ChangeInsideLedgerStartMonth_NamesS`;
+  - M-42's is `NoEmployedDayMonthWithMembershipChange_NotNamed_SuccessorCase4c`;
+  - the eight local probes L-1 to L-8 each turned exactly their listed facts red. CI-M2 is the run of record.
+- **Wide local run at the tip:** 272 of 272 across 41 classes. Eight classes that build their own container were rerun pointed at the local cluster.
+- **Gate:** build 0 / 145; Unit 2259 (2247 + 12); DemoSeed 203; Regression `Category!=Docker` 220; lock census 21 / 3; GOLDEN-CHECK silent; nothing outside `tests/**`.
+- **Brief contradictions, for the reviewers:**
+  1. The leaving month itself can never be named: under single-spell storage no later month has an employed day. The leaver fact pins the leaver's earlier month instead.
+  2. The recheck's arms need no real transaction. They are pinned in Unit with stand-ins, and in Docker through the race fact.
+  3. January is exported first in REF:304 and REF:306, so that the ledger start precedes the changed month (R16).
+- **Not built:** a Docker race for the correction route's under-lock stretch compare. A membership write takes the pay-inputs lock exclusively, so it cannot commit between a correction's lock and its recheck. That compare is pinned in Unit.
+
+**Step 5a, cycle 1, on the TASK-15044 stack** (`567cadb1..d40909df`, 12 files), both lenses dispatched in parallel:
+- Codex: `.claude/reviews/S150-TASK-15044-5a-codex-c1.raw.md`;
+- the Fable `reviewer`: `.claude/reviews/S150-TASK-15044-5a-reviewer-c1.md`.
+
+**Put to both lenses:**
+- false refusals and misses;
+- whether a ledger record with null stretches is reachable (TASK-15043's deviation 6);
+- admission's timeline as the frozen one;
+- the recheck's arms;
+- the public 3-argument `Derive`;
+- the two carries;
+- where the diagnostic's HR texts go;
+- whether each repair keeps its fact's intent;
+- the mutation uniqueness claims;
+- the three brief contradictions.
