@@ -5965,3 +5965,37 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
 - **the baselines:** build 0 / 145, Unit 2247, DemoSeed 203, Regression non-Docker 220, lock census 21 / 3;
 - **R-5a-139's two carries:** the off-scheme month chained from a non-zero closing must be named stale, never a 500; and the order of the walk against the same-hash re-export compare.
 - **TASK-15044-T follows on its branch,** as a `test-qa` task: on Opus by R-5a-138 if dispatched before the Sonnet reset (2026-12-08 12:00), on Sonnet after it.
+
+**TASK-15044 returned** (`588cc5a0`, `payroll-integration`; report `.claude/plans/s150/reports/TASK-15044-report.md`).
+- **In plain words:** before a month is calculated or corrected, payroll now checks every paid month, oldest first. It asks whether today's flex-scheme history, cut to that month's days and the day after, gives exactly the text the month was paid on. The first month that does not is named `payroll-prior-month-stale`. Its correction rewrites the text, and the next attempt names the next one.
+  - **No false alarm:** an employment-date correction changes no text.
+  - **No dead end:** a month with no employed day is never named, and its successor is named instead.
+- **As built:**
+  - the walk runs from the ledger start S, S included, to M − 1;
+  - inside a month, the stretches are compared before the link;
+  - the body sentence is widened, fixed and value-free;
+  - the texts appear only in the diagnostic;
+  - admission builds the timeline from the HR-facts rows it already holds (one argument added at `AdmitAsync`, declared);
+  - the under-lock recheck uses the timeline carried on `FlexOpening`, which reaches the correction route without touching its file;
+  - a new `payroll-ledger-changed` arm answers a ledger start that appeared since admission.
+- **R-5a-139's carries:**
+  - July calculated before June's correction is now named stale at admission; the links alone gave the CHECK's raw 500;
+  - the walk runs at admission, before the same-hash compare, and never judges M's own record.
+- **Proof on a local PostgreSQL 16 probe:** 18 of 18 (the simple case, the undo, the date correction, the no-employed-day case, carry 1, null and explicit-on rows, and the deep sequence).
+- **Gate:** build 0 / 145; Unit 2244 of 2247; DemoSeed 203; Regression non-Docker 220; lock census 21 / 3; GOLDEN-CHECK silent; three `src` files only.
+  - **The three Unit reds, plus twelve Docker facts expected red, share one cause:** the test helpers seed ledger records without stretches, so the walk now names the seeded month. That is TASK-15044-T's repair.
+- **Remarks made incomplete outside its files, for the merge:**
+  - `FlexLedgerRefusalException.cs`;
+  - `IFlexLedgerReader.cs`;
+  - `PeriodCalculationService.cs:757-765`;
+  - `FlexLedgerReadRepository.cs:55`;
+  - ADR-034's D4 note.
+
+**R-D62, TASK-15044-T's dispatch ruling** (`.claude/plans/s150/rulings/d62.md`):
+- TASK-15044's deviations are accepted, and those that change behaviour are pinned;
+- the fifteen reds are repaired with each fact's intent kept, and the twelve Docker ones are run on a local cluster;
+- the R-5a-139 carry becomes a Docker fact, failing on master as the 500;
+- the order of the two checks is pinned;
+- the mutation spots M-26, M-27, M-28 and M-42.
+
+**TASK-15044-T dispatched** (`test-qa`, on Opus by R-5a-138; the reset is 2026-12-08 12:00) on `588cc5a0`.
