@@ -262,10 +262,11 @@ public static class FlexLedgerOpening
 
     /// <summary>
     /// The walk of the links alone: the function without a membership timeline, so no recorded stretches are compared
-    /// (the link facts of the chain, whose records carry none). Every production caller holds a timeline and calls the
-    /// overload that takes it.
+    /// (the link facts of the chain, whose records carry none). FOR TESTS ONLY: internal since S150 (R-5a-141; both Step 5a
+    /// lenses), because a production call here would skip the stale-month membership comparison (C3-R1). Every production
+    /// caller holds a timeline and calls the overload that takes it.
     /// </summary>
-    public static FlexLedgerDecision Derive(
+    internal static FlexLedgerDecision Derive(
         DateOnly month,
         IReadOnlyList<FlexLedgerRecord> records,
         IReadOnlyList<EmploymentWindow>? windows) =>
