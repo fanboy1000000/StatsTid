@@ -1,5 +1,6 @@
 using System.Globalization;
 using StatsTid.SharedKernel.Models;
+using StatsTid.SharedKernel.Segmentation;
 
 namespace StatsTid.Integrations.Payroll.Services;
 
@@ -20,8 +21,10 @@ namespace StatsTid.Integrations.Payroll.Services;
 ///
 /// <para>
 /// <b>Terms</b> (refinement rev 3.2, C2). A <i>record</i> is any <c>payroll_export_records</c> row. A <i>ledger
-/// record</i> is one with <c>opening_balance IS NOT NULL</c> (written or filled by a calculating route; the three
-/// balance columns are all-null or all-set, a CHECK). A <i>raw record</i> is one without balances: written by a raw
+/// record</i> is one with <c>opening_balance IS NOT NULL</c> (written or filled by a calculating route). The CHECK
+/// <c>payroll_export_records_balances_paired</c> keeps the record whole: a ledger record carries all three balance
+/// columns, its cap state and its membership stretches (<c>flex_membership_stretches</c>, ADR-043 D6), and a raw record
+/// carries none of the balance or <c>flex_*</c> columns. A <i>raw record</i> is one without balances: written by a raw
 /// export route or before the ledger existed, or, since S147 TASK-14715, by a calculating route's export of a month
 /// before the ledger start (case 3a, flex not tracked). <c>S</c> is the employee's earliest ledger month (the ledger
 /// start); <c>P</c> is M−1. <c>EmployedIn(X)</c> is true when any day of calendar month X is an EMPLOYED day of the
@@ -61,22 +64,35 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// </para>
 ///
 /// <para>
-/// <b>The walk</b> (<see cref="Derive(DateOnly, IReadOnlyList{FlexLedgerRecord}, IReadOnlyList{EmploymentWindow})"/>;
-/// S147 TASK-14700, QUAL-229, rulings R-2 with R-11 … R-14). The month index
-/// is built once. When M is after S, X walks ascending over S &lt; X ≤ P, and for every X that holds an EMPLOYED day
-/// and has a ledger record, the link of X is compared with X's recorded (opening, provenance):
+/// <b>The walk</b> (<see cref="Derive(DateOnly, IReadOnlyList{FlexLedgerRecord}, IReadOnlyList{EmploymentWindow}, IReadOnlyList{FrozenMembershipRow}, DateOnly)"/>;
+/// S147 TASK-14700, QUAL-229, rulings R-2 with R-11 … R-14; the stretch comparison C3-R1, REF:198-201). The month
+/// index is built once. When M is after S, X walks ascending over S ≤ X ≤ P, and for every X that holds an EMPLOYED
+/// day and has a ledger record, two comparisons run, in this order:
+/// <list type="number">
+/// <item><b>The stretches</b> (S included): X's recorded <c>flex_membership_stretches</c> is compared, ordinally, with
+/// M's membership timeline cut to X's own window, X's calendar days plus the day after
+/// (<see cref="FlexMembershipStretches.Cut"/>, the one builder; R4, R-D57: one history has one spelling). The timeline
+/// is the one M's calculation freezes, built from the HR-facts rows alone, so an employment-date correction that
+/// leaves the membership as it was changes no text and refuses nothing.</item>
+/// <item><b>The link</b> (S excluded: a ledger start is never re-derived, case 1): the link of X is compared with X's
+/// recorded (opening, provenance).</item>
+/// </list>
 /// <code>
-/// the earliest X whose link differs from its record → REFUSE payroll-prior-month-stale, naming X
-/// the earliest X whose link itself refuses          → REFUSE payroll-prior-month-stale, naming X
-///                                                      (the inner kind in the diagnostic, never in the body)
-/// otherwise                                         → the link of M
+/// the earliest X whose stretches differ from today's → REFUSE payroll-prior-month-stale, naming X
+/// the earliest X whose link differs from its record  → REFUSE payroll-prior-month-stale, naming X
+/// the earliest X whose link itself refuses           → REFUSE payroll-prior-month-stale, naming X
+///                                                       (the inner kind and the two texts in the diagnostic,
+///                                                        never in the body)
+/// otherwise                                          → the link of M
 /// </code>
-/// Each link is evaluated once, so the walk is O(n) over the in-memory index (n = months since S). The walk always
-/// starts at S, even when M's own stretch of employment would open at REHIRE 0 (R-12). S itself is never re-derived
-/// (case 1). A month with no EMPLOYED day keeps the triple it was paid at and is not compared, because a correction
-/// of it derives nothing and so could never repair it; its successor is compared, re-derives REHIRE 0 against a
-/// recorded CHAINED, and is named (R-14, R-26). A month with no ledger record (never exported, or exported raw) has no
-/// recorded pair to compare; a hole of that kind shows up as the refusing link of the next ledger month (case 4b
+/// The month named is the earliest X failing either comparison; the diagnostic says which. Each link is evaluated
+/// once and each recorded window is cut once, so the walk is O(n) over the in-memory index (n = months since S), times
+/// the timeline's few rows per cut. The walk always starts at S, even when M's own stretch of employment would open
+/// at REHIRE 0 (R-12). A month with no EMPLOYED day keeps what it was paid at and is compared in neither way, because
+/// a correction of it derives nothing and so could never repair it; its successor is compared, re-derives REHIRE 0
+/// against a recorded CHAINED, and is named (R-14, R-26; for the stretches too, the R5 trace). A month with no ledger
+/// record (never exported, or exported raw) has no recorded pair or stretches to compare; a hole of that kind shows
+/// up as the refusing link of the next ledger month (case 4b
 /// inside it), or, when it is P itself, as M's own case-4b refusal, exactly as before. One shape is not surfaced: a
 /// hole followed by a month with no EMPLOYED day is never named, because the next ledger month then opens at
 /// REHIRE 0 and reads only its own P. That shape needs two employment spells, which single-spell storage cannot hold
@@ -84,20 +100,25 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// </para>
 ///
 /// <para>
-/// <b>The guarantee</b> (R-12). At every export and every correction, every recorded month of this employee is
-/// consistent with its predecessor: its recorded opening is what its predecessor's record gives today (S needs no
-/// predecessor; a month with no employed day keeps what it was paid at). So no month is ever opened on a closing
-/// that a later correction made stale, however far back the correction was.
+/// <b>The guarantee</b> (R-12, C3-R1). At every export and every correction, every recorded month of this employee
+/// before M is consistent with its predecessor and with today's membership history: its recorded opening is what its
+/// predecessor's record gives today (S needs no predecessor), and its recorded stretches are what today's history
+/// gives over its window (a month with no employed day keeps what it was paid at). So no month is ever opened on a
+/// closing that a later correction made stale, or that was settled on a membership HR has since changed, however far
+/// back the change was.
 /// </para>
 ///
 /// <para>
 /// <b>The repair sequence.</b> A correction of month X can change X's closing (or remove X's last employed day),
-/// which makes X+1's recorded opening stale; the correction names X+1 (HRP-003). Until X+1 is recalculated, every
-/// export or correction of a later month is refused with <c>payroll-prior-month-stale</c>, naming the EARLIEST stale
-/// month. The administrator recalculates that month through <c>/recalculate</c>: its correction re-derives the
-/// opening from the now-current predecessor and records it. The next attempt names the next stale month, if any,
-/// and so on up to P; then M is paid. A recalculation of the named month never refuses itself on this rule: every
-/// month before it is consistent, which is why it was the earliest. (When a month is named because its own link
+/// which makes X+1's recorded opening stale; the correction names X+1 (HRP-003). A change of the person's resolved
+/// flex-scheme membership makes stale the stretches of every recorded month whose window holds a changed day. Until
+/// those months are recalculated, every export or correction of a later month is refused with
+/// <c>payroll-prior-month-stale</c>, naming the EARLIEST stale month. The administrator recalculates that month through
+/// <c>/recalculate</c>: its correction re-derives the opening from the now-current predecessor and rewrites the
+/// stretches from today's history (S's correction keeps its recorded opening, case 1, and rewrites its stretches). The
+/// next attempt names the next stale month, if any, and so on up to P; then M is paid. A recalculation of the named
+/// month never refuses itself on this rule: every month before it is consistent, which is why it was the earliest.
+/// (When a month is named because its own link
 /// refuses — its predecessor is employed but has no ledger record, a hole an employment-dates edit can open — its
 /// recalculation answers that case-4b refusal instead, naming the predecessor to export or correct first.)
 /// </para>
@@ -129,9 +150,11 @@ public static class FlexLedgerOpening
     public const string Untracked = "UNTRACKED";
 
     /// <summary>
-    /// The time type of the flex payout line (<c>FlexBalanceRule.GetPayoutLineItem</c> in the Rule Engine), which
-    /// <see cref="PayrollMappingService.BuildLine"/> copies into <see cref="PayrollExportLine.SourceTimeType"/>.
-    /// Under <see cref="Untracked"/> every export line carrying it is dropped.
+    /// The time type of the 1:1 cash line for flex hours above the plus cap (<c>FlexBalanceRule.PayoutTimeType</c> in
+    /// the Rule Engine: one line per cap test of <c>FlexBalanceRule.Settle</c> whose configured action is
+    /// <c>PAY_1_1</c>; ADR-043 D6), which <see cref="PayrollMappingService.BuildLine"/> copies into
+    /// <see cref="PayrollExportLine.SourceTimeType"/>. Under <see cref="Untracked"/> every export line carrying it is
+    /// dropped.
     /// </summary>
     public const string FlexPayoutTimeType = "FLEX_PAYOUT";
 
@@ -216,16 +239,37 @@ public static class FlexLedgerOpening
     /// <paramref name="records"/> are ALL of the employee's export records, ledger and raw alike (at most one per
     /// month: the table's UNIQUE key); <paramref name="windows"/> are the employee's employment windows read over
     /// <see cref="WindowsReadRange(DateOnly, DateOnly?)"/> with the S of these records (<c>null</c> when no window
-    /// resolver is wired). Returns the opening, or a refusal: the link's own (4b) or the walk's
-    /// <see cref="FlexLedgerRefusalException.PriorMonthStale"/>. Throws <see cref="InvalidOperationException"/> only on
-    /// input that the schema makes impossible (two records for one month; a ledger record without a closing; a
-    /// ledger-start month that is not <see cref="LedgerStart"/>).
+    /// resolver is wired); <paramref name="membershipTimeline"/> is the membership timeline M's calculation freezes
+    /// (<see cref="PlanInputs.MembershipTimeline"/>: maximal runs, never empty), which must start on or before S's first
+    /// day whenever S is before M, and <paramref name="membershipTimelineEnd"/> its last day (M's last day plus one), so
+    /// every recorded window from S to P lies inside it. Returns the opening, or a refusal: the link's own (4b) or the
+    /// walk's <see cref="FlexLedgerRefusalException.PriorMonthStale"/>. Throws <see cref="InvalidOperationException"/>
+    /// only on input that the schema makes impossible (two records for one month; a ledger record without a closing; a
+    /// ledger-start month that is not <see cref="LedgerStart"/>), and <see cref="ArgumentException"/> (from
+    /// <see cref="FlexMembershipStretches.Cut"/>) on a timeline that does not reach back to S. Both production callers
+    /// call this overload: admission and the under-lock recheck (<c>PeriodCalculationService</c>).
+    /// </summary>
+    public static FlexLedgerDecision Derive(
+        DateOnly month,
+        IReadOnlyList<FlexLedgerRecord> records,
+        IReadOnlyList<EmploymentWindow>? windows,
+        IReadOnlyList<FrozenMembershipRow> membershipTimeline,
+        DateOnly membershipTimelineEnd)
+    {
+        ArgumentNullException.ThrowIfNull(membershipTimeline);
+        return Derive(month, records, windows, membershipTimeline, membershipTimelineEnd, onLinkEvaluated: null);
+    }
+
+    /// <summary>
+    /// The walk of the links alone: the function without a membership timeline, so no recorded stretches are compared
+    /// (the link facts of the chain, whose records carry none). Every production caller holds a timeline and calls the
+    /// overload that takes it.
     /// </summary>
     public static FlexLedgerDecision Derive(
         DateOnly month,
         IReadOnlyList<FlexLedgerRecord> records,
         IReadOnlyList<EmploymentWindow>? windows) =>
-        Derive(month, records, windows, onLinkEvaluated: null);
+        Derive(month, records, windows, membershipTimeline: null, membershipTimelineEnd: default, onLinkEvaluated: null);
 
     /// <summary>
     /// <see cref="Derive(DateOnly, IReadOnlyList{FlexLedgerRecord}, IReadOnlyList{EmploymentWindow})"/> with a counter
@@ -237,6 +281,21 @@ public static class FlexLedgerOpening
         DateOnly month,
         IReadOnlyList<FlexLedgerRecord> records,
         IReadOnlyList<EmploymentWindow>? windows,
+        Action<DateOnly>? onLinkEvaluated) =>
+        Derive(month, records, windows, membershipTimeline: null, membershipTimelineEnd: default,
+            onLinkEvaluated: onLinkEvaluated);
+
+    /// <summary>
+    /// The function's body, with both seams: <paramref name="membershipTimeline"/> <c>null</c> compares no stretches
+    /// (<paramref name="membershipTimelineEnd"/> is then unused), and <paramref name="onLinkEvaluated"/> is the counter
+    /// seam above. Internal: production reaches it only through the public overloads.
+    /// </summary>
+    internal static FlexLedgerDecision Derive(
+        DateOnly month,
+        IReadOnlyList<FlexLedgerRecord> records,
+        IReadOnlyList<EmploymentWindow>? windows,
+        IReadOnlyList<FrozenMembershipRow>? membershipTimeline,
+        DateOnly membershipTimelineEnd,
         Action<DateOnly>? onLinkEvaluated)
     {
         ArgumentNullException.ThrowIfNull(records);
@@ -245,22 +304,46 @@ public static class FlexLedgerOpening
         var index = BuildIndex(records);
         var m = MonthStart(month);
 
-        // The walk (R-2, R-12): only when M is after S, from S+1 up to P, ascending. S itself is never re-derived
-        // (case 1); an empty ledger (case 2) and M ≤ S (cases 1, 3, and the damaged-ledger throw) have nothing to walk.
+        // The walk (R-2, R-12; C3-R1): only when M is after S, from S up to P, ascending. An empty ledger (case 2) and
+        // M ≤ S (cases 1, 3, and the damaged-ledger throw) have nothing to walk.
         if (index.LedgerStart is { } s && m > s)
         {
             var p = m.AddMonths(-1);
-            for (var x = s.AddMonths(1); x <= p; x = x.AddMonths(1))
+            for (var x = s; x <= p; x = x.AddMonths(1))
             {
-                // R-14: a month with no EMPLOYED day keeps the triple it was paid at and is not compared; its successor
-                // is (it re-derives REHIRE 0 against its recorded CHAINED and is named).
+                // R-14: a month with no EMPLOYED day keeps what it was paid at and is compared in neither way; its
+                // successor is (it re-derives REHIRE 0 against its recorded CHAINED and is named). Naming it would be a
+                // dead end, because its correction derives nothing (the R5 trace).
                 if (!EmployedIn(x, windows))
                     continue;
 
-                // A month with no ledger record has no recorded (opening, provenance) to compare. An unrecorded or
-                // raw month before P surfaces as the next ledger month's refusing link (its case 4b); P itself as
-                // M's own case 4b below, exactly as before the walk.
+                // A month with no ledger record has no recorded (opening, provenance) or stretches to compare. An
+                // unrecorded or raw month before P surfaces as the next ledger month's refusing link (its case 4b); P
+                // itself as M's own case 4b below, exactly as before the walk.
                 if (!index.TryGetRecord(x, out var recordX) || !recordX.IsLedgerRecord)
+                    continue;
+
+                // C3-R1, S included: the membership X was paid on must still be the person's history over X's window,
+                // its calendar days plus the day after (R4), cut from M's timeline by the one builder and compared
+                // ordinally (R-D57: one history has one spelling). Every window from S to P lies inside the timeline:
+                // it starts on S's first day and ends on M's last day plus one, after every such window's end. The two
+                // texts go to the diagnostic only, never to the body.
+                if (membershipTimeline is not null)
+                {
+                    var today = FlexMembershipStretches.Cut(membershipTimeline, membershipTimelineEnd, x, x.AddMonths(1));
+                    if (!string.Equals(recordX.FlexMembershipStretches, today, StringComparison.Ordinal))
+                    {
+                        return FlexLedgerDecision.Refuse(new FlexLedgerRefusal(
+                            FlexLedgerRefusalException.PriorMonthStale, x, PriorMonthStaleSentence,
+                            $"The month {Format(m)} cannot be opened: the recorded month {Format(x)} was paid on the " +
+                            $"flex-scheme membership '{recordX.FlexMembershipStretches ?? "(none)"}', but the person's " +
+                            $"membership history now gives '{today}' for it. {Format(x)} is the earliest stale month; " +
+                            "recalculate it first, then each later month in order (C3-R1, the stretches)."));
+                    }
+                }
+
+                // S's link is never re-derived (case 1): only its stretches are compared.
+                if (x == s)
                     continue;
 
                 var link = DeriveLinkCore(x, index, windows, onLinkEvaluated);
@@ -394,14 +477,15 @@ public static class FlexLedgerOpening
 
     /// <summary>
     /// S147 TASK-14700 (R-2) — the fixed body sentence of <see cref="FlexLedgerRefusalException.PriorMonthStale"/>, the
-    /// same on the export and the correction route: what is wrong, what to do, and that nothing happened. No employee
-    /// id, no date, no digit; the named month travels in the body's <c>month</c> member.
+    /// same on the export and the correction route and for every cause the walk names a month for (its link, or its
+    /// stretches, C3-R1): what is wrong, what to do, and that nothing happened. No employee id, no date, no digit; the
+    /// named month travels in the body's <c>month</c> member, and which comparison failed only in the diagnostic.
     /// </summary>
     public const string PriorMonthStaleSentence =
         "This month cannot be calculated: the recorded flex balance of an earlier month, named by month, is out of " +
-        "date, because a month before it was corrected, or the employment dates changed, after it was paid. " +
-        "Recalculate the named month first; the next attempt names the next month to recalculate, if any. Nothing " +
-        "was calculated, written or exported.";
+        "date, because a month before it was corrected, the employment dates changed, or the person's flex-scheme " +
+        "history changed, after it was paid. Recalculate the named month first; the next attempt names the next " +
+        "month to recalculate, if any. Nothing was calculated, written or exported.";
 
     /// <summary>The fixed body sentence of <see cref="FlexLedgerRefusalException.LedgerChanged"/> on the export routes.</summary>
     public const string LedgerChangedExportSentence =
@@ -452,9 +536,12 @@ public static class FlexLedgerOpening
 }
 
 /// <summary>
-/// S146 / TASK-14605 — one <c>payroll_export_records</c> row as the flex ledger reads it: its month and its three
-/// balance columns. A <i>ledger record</i> has an opening (<see cref="IsLedgerRecord"/>); a raw record has none of
-/// the three (the CHECK <c>payroll_export_records_balances_paired</c>).
+/// S146 / TASK-14605 — one <c>payroll_export_records</c> row as the flex ledger reads it: its month, its three
+/// balance columns, its membership stretches and its last exit's kind and date (ADR-043 D6). A <i>ledger record</i>
+/// has an opening (<see cref="IsLedgerRecord"/>) and, by the CHECK <c>payroll_export_records_balances_paired</c>, its
+/// closing, provenance and stretches too; a raw record has none of them. The walk compares
+/// <see cref="FlexMembershipStretches"/> with today's history (C3-R1); the exit's kind and date are carried as
+/// recorded, and the walk reads neither (cycle 2's predicates (i) and (ii) are consequences of the stretches, REF:200).
 /// </summary>
 public sealed record FlexLedgerRecord(
     int Year,
@@ -468,6 +555,20 @@ public sealed record FlexLedgerRecord(
 
     /// <summary>True when the record carries balances (written or filled by a calculating route).</summary>
     public bool IsLedgerRecord => OpeningBalance is not null;
+
+    /// <summary>
+    /// The membership the month was paid on, as recorded (<c>flex_membership_stretches</c>, the format documented on
+    /// the column in <c>docker/postgres/init.sql</c>, written by
+    /// <see cref="StatsTid.Integrations.Payroll.Services.FlexMembershipStretches.Cut"/>);
+    /// set on a ledger record, <c>null</c> on a raw one.
+    /// </summary>
+    public string? FlexMembershipStretches { get; init; }
+
+    /// <summary>The month's last exit's kind (<c>flex_exit_kind</c>: <c>LEAVER</c> or <c>LEFT_SCHEME</c>), or <c>null</c> when it had none.</summary>
+    public string? LastExitKind { get; init; }
+
+    /// <summary>The month's last exit's date (<c>flex_exit_date</c>), or <c>null</c> when it had none.</summary>
+    public DateOnly? LastExitDate { get; init; }
 }
 
 /// <summary>
@@ -502,12 +603,26 @@ public sealed class FlexLedgerIndex
 /// (<see cref="FlexLedgerOpening.LedgerStart"/>, <see cref="FlexLedgerOpening.Chained"/>,
 /// <see cref="FlexLedgerOpening.Rehire"/> or <see cref="FlexLedgerOpening.Untracked"/>) and the ledger start S the
 /// derivation saw (M itself when M starts the ledger). The recheck compares <see cref="Balance"/> and
-/// <see cref="Provenance"/> only.
+/// <see cref="Provenance"/> only; it re-runs the walk against <see cref="MembershipTimeline"/>.
 /// </summary>
 public sealed record FlexOpening(decimal Balance, string Provenance, DateOnly LedgerStart)
 {
     /// <summary>True under <see cref="FlexLedgerOpening.Untracked"/>: nothing is stored and no payout is made.</summary>
     public bool IsUntracked => string.Equals(Provenance, FlexLedgerOpening.Untracked, StringComparison.Ordinal);
+
+    /// <summary>
+    /// C3-R1 — the membership timeline admission's walk cut every recorded month's window from: built by
+    /// <c>PeriodCalculationService.BuildMembershipTimeline</c> from the HR-facts rows admission read, over the window
+    /// <c>PeriodCalculationService.MembershipWindow</c> gives with this derivation's S, so it is the timeline the
+    /// calculation then freezes (<see cref="PlanInputs.MembershipTimeline"/>). The under-lock recheck, on both writing
+    /// routes, re-runs the walk against this same timeline; it reads no HR facts. <c>null</c> on an opening as
+    /// <c>FlexLedgerOpening.Derive</c> returns it, before admission sets it; admission never hands an opening on
+    /// without it.
+    /// </summary>
+    public IReadOnlyList<FrozenMembershipRow>? MembershipTimeline { get; init; }
+
+    /// <summary>The last day of <see cref="MembershipTimeline"/> (M's last day plus one), which its rows do not carry.</summary>
+    public DateOnly? MembershipTimelineEnd { get; init; }
 
     /// <summary>The (opening, provenance) pair the under-lock recheck requires to be unchanged (R-14).</summary>
     public bool SamePairAs(FlexOpening other) =>
