@@ -479,8 +479,10 @@ public sealed class MembershipBoundaryFreezeTests
     /// (no membership timeline, no piece membership, no day-after value, no customs on any run), under the same marker
     /// <c>monthly-norm-v1</c>, replays. June 2026 is calculated forward; the stored inputs are then stripped of exactly
     /// the new members, and the replay runs on a service built with NEITHER new reader (a replay never plans, so it must
-    /// not reach them; it reads only what is frozen). It succeeds, its result equals the forward result as JSON text, and
-    /// the replay engine received the timeline request.
+    /// not reach them; it reads only what is frozen). It succeeds, its result equals the forward result as JSON text in every
+    /// member but one, and the replay engine received the timeline request. The one member is the stretches text (S150 R-D60):
+    /// a manifest without a frozen membership timeline has none, so the replay's <c>FlexMembershipStretches</c> is null
+    /// (asserted) where the forward result holds <c>2026-06-01..2026-07-01 ON</c>, and the JSON is compared without it.
     /// <para><b>Red conditions (kind R: an existing behaviour kept).</b> A replay that required the new members
     /// (<c>IsComplete</c> refusing a null timeline, mutation 15013-T/L-8) is refused by name and fails the success
     /// assertion; a replay that read either reader (R-D16's refusal on an unwired service) throws
@@ -531,7 +533,20 @@ public sealed class MembershipBoundaryFreezeTests
 
         Assert.True(replay.Success, replay.ErrorMessage);
         Assert.Contains(replayEngine.Calls, c => c.Path.EndsWith(RecordingRuleEngine.TimelinePath, StringComparison.Ordinal));
-        Assert.Equal(JsonSerializer.Serialize(forward.Result), JsonSerializer.Serialize(replay));
+        // S150 R-D60: a manifest without a frozen timeline has no stretches, so the replay's text is null while the forward
+        // result's is June's all-on text (no HR-facts row is on; the month's days plus the day after, R-D17). What is compared
+        // byte for byte is every other member of the result: its JSON with only FlexMembershipStretches removed.
+        Assert.Equal("2026-06-01..2026-07-01 ON", forward.Result.FlexMembershipStretches);
+        Assert.Null(replay.FlexMembershipStretches);
+        Assert.Equal(WithoutStretches(forward.Result), WithoutStretches(replay));
+    }
+
+    /// <summary>The result's JSON with the one member a replay without a frozen timeline cannot carry removed.</summary>
+    private static string WithoutStretches(PeriodCalculationResult result)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(result))!.AsObject();
+        node.Remove(nameof(PeriodCalculationResult.FlexMembershipStretches));
+        return node.ToJsonString();
     }
 
     // ─── helpers ──────────────────────────────────────────────────────────

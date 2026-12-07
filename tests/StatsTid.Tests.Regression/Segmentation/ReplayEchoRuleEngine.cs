@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using StatsTid.Tests.Regression.TestSupport;
 
 namespace StatsTid.Tests.Regression.Segmentation;
 
@@ -145,6 +146,10 @@ internal sealed class ReplayEchoRuleEngine
 
         var flexLines = new List<EchoLine> { Line($"ECHO_FLEX|{Fmt(opening)}", 0m, periodStart) };
 
+        // S150 TASK-15043-T (R-D60): the flex outcome the real engine sets on a tracked month, around this stub's closing
+        // (the opening it was sent; an exit ending the month closes it to 0, as the engine's does).
+        var outcome = StubFlexSettlement.Settle(root, closing: opening);
+
         var payload = new
         {
             results = new object[]
@@ -160,12 +165,21 @@ internal sealed class ReplayEchoRuleEngine
                 success = true,
                 lineItems = Array.Empty<object>(),
                 previousBalance = opening,
-                newBalance = opening,
+                newBalance = outcome.NewBalance,
                 delta = 0m,
                 workedHours = 0m,
                 absenceNormCredits = 0m,
                 effectiveNorm = 0m,
                 excessForPayout = 0m,
+                capState = outcome.CapState,
+                capRemovedHours = outcome.CapRemovedHours,
+                exits = outcome.Exits,
+                exitForfeitedHours = outcome.ExitForfeitedHours,
+                exitDeficitHours = outcome.ExitDeficitHours,
+                lastExitKind = outcome.LastExitKind,
+                lastExitDate = outcome.LastExitDate,
+                minusCapBreachHours = outcome.MinusCapBreachHours,
+                dailyCapExcessHours = outcome.DailyCapExcessHours,
             },
             evaluationModel = _evaluationModel,
         };

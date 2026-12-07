@@ -317,6 +317,8 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
                     : null;
                 lock (_timeline) _timeline.Add(new TimelineCall(pieces, cutoff));
 
+                // S150 TASK-15043-T (R-D60): the flex outcome the real engine sets on a tracked month (the leaver's exit too).
+                var outcome = StubFlexSettlement.Settle(root, closing: 0m);
                 return Json(new
                 {
                     results = new object[]
@@ -328,8 +330,12 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
                     flex = new
                     {
                         ruleId = "FLEX_BALANCE", employeeId, success = true, lineItems = Array.Empty<object>(),
-                        previousBalance = 0m, newBalance = 0m, delta = 0m, workedHours = 0m,
+                        previousBalance = 0m, newBalance = outcome.NewBalance, delta = 0m, workedHours = 0m,
                         absenceNormCredits = 0m, effectiveNorm = 0m, excessForPayout = 0m,
+                        capState = outcome.CapState, capRemovedHours = outcome.CapRemovedHours, exits = outcome.Exits,
+                        exitForfeitedHours = outcome.ExitForfeitedHours, exitDeficitHours = outcome.ExitDeficitHours,
+                        lastExitKind = outcome.LastExitKind, lastExitDate = outcome.LastExitDate,
+                        minusCapBreachHours = outcome.MinusCapBreachHours, dailyCapExcessHours = outcome.DailyCapExcessHours,
                     },
                     evaluationModel = WeeklyTimelineCore.EvaluationModel,
                 });

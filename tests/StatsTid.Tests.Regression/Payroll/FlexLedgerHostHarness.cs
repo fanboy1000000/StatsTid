@@ -122,6 +122,13 @@ internal sealed class FlexLedgerStubEngine
             })
             .ToList();
 
+        // S150 TASK-15043-T (R-D60): the flex outcome the real engine sets on a tracked month, around this stub's closing
+        // (an exit ending the month closes it to 0, as the engine's does). A configured payout is the engine's 1:1 cash
+        // action: PAID_1_1 with the paid hours removed (FlexBalanceRule's cap test).
+        var outcome = StubFlexSettlement.Settle(root, config.Closing);
+        if (config.Payout is > 0m && outcome.CapState is not (null or "OFF_SCHEME"))
+            outcome = outcome with { CapState = "PAID_1_1", CapRemovedHours = config.Payout.Value };
+
         var flexLines = config.Payout is > 0m
             ? new object[]
             {
@@ -156,12 +163,21 @@ internal sealed class FlexLedgerStubEngine
                 success = true,
                 lineItems = Array.Empty<object>(),
                 previousBalance = opening,
-                newBalance = config.Closing,
+                newBalance = outcome.NewBalance,
                 delta = config.Closing - opening,
                 workedHours = 0m,
                 absenceNormCredits = 0m,
                 effectiveNorm = 0m,
                 excessForPayout = config.Payout ?? 0m,
+                capState = outcome.CapState,
+                capRemovedHours = outcome.CapRemovedHours,
+                exits = outcome.Exits,
+                exitForfeitedHours = outcome.ExitForfeitedHours,
+                exitDeficitHours = outcome.ExitDeficitHours,
+                lastExitKind = outcome.LastExitKind,
+                lastExitDate = outcome.LastExitDate,
+                minusCapBreachHours = outcome.MinusCapBreachHours,
+                dailyCapExcessHours = outcome.DailyCapExcessHours,
             },
             evaluationModel = "monthly-norm-v1", // S150 r3.1 S1-2: v4 -> v1, the stub stands for the live engine, whose marker moved
         };
