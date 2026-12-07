@@ -262,8 +262,12 @@ public sealed class FlexLedgerRaceTests : IClassFixture<FlexLedgerHostFixture>
     /// <para><b>Red conditions (argued; 5a fix-up).</b> A recheck that compared the balance alone sees 0 == 0, lets July through
     /// and records it as a second <c>LEDGER_START</c>: the 409 assertion fails. That is exactly the case R-14's provenance
     /// compare exists for (the unit fact <c>SamePairAs_SameBalanceDifferentProvenance_IsFalse</c> pins the predicate). Pre-S146
-    /// (no lock, no recheck) both commit, so the 409 also fails.</para>
+    /// (no lock, no recheck) both commit, so the 409 also fails. July's recheck meets a ledger start (June) before the first
+    /// day of the membership timeline its calculation built (1 July: the ledger was empty at admission), so the 409 comes from
+    /// the recheck's ledger-start arm, before any cut (C3-R1; TASK-15044's deviation 3). Without that arm (15044-T/L-7) the
+    /// walk cuts June's window outside the timeline and the 409 becomes a 500.</para>
     /// </summary>
+    // S150 R-D62: this fact is the Docker reach of the recheck's ledger-start arm (no value changes).
     [Fact]
     public async Task TwoFirstExports_EarlierMonthFirst_LaterGetsLedgerChanged_RetryChains()
     {
