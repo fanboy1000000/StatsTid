@@ -5844,3 +5844,19 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
   - `Program.cs:587-589`'s route comment gains "or recorded flex outcome".
   - **Noted:** the 409 sends a LocalAdmin to `/recalculate`, which only a GlobalAdmin may run (ADR-034, existing).
 - **TASK-15043-T cycle 2 dispatched** (resumed, Opus by R-5a-138): the compare's Docker facts red-first, the triple-only mutation, and the stub's identity with a self-check.
+
+**TASK-15043-T cycle 2 returned** (Opus by R-5a-138; `a202af1a`, `d99a6546`, `16668329`; report `.claude/plans/s150/reports/TASK-15043-T-c2-report.md`).
+- **The re-export compare, pinned end to end** with the real engine on months with no hours (R-54: only a month with no lines can be a same-hash re-export). Five facts in `FlexReExportCompareTests`:
+  - (a) a minus cap added: breach 12.80, 409, record unchanged; the correction records it, and the next re-export is the no-op;
+  - (b) a non-binding plus cap: `WITHIN_CAP`, 409;
+  - (e) a weekend moved off the scheme: only the stretches text moves, 409;
+  - (c) unchanged, and (d) `UNTRACKED`: still 200.
+  - (a), (b) and (e) were red on the old file, each answering 200 with the stale record.
+- **Mutations:**
+  - L-13, the compare reduced to the triple: exactly (a), (b) and (e) red; 51 sibling facts green.
+  - L-14, an over-strict compare: (c), (d) and (a)'s after-correction step red.
+- **The stub:** the identity holds under a payout; the action comes from the fact's configuration; `StubFlexSettlement` refuses any impossible answer. 176 of 176 green on a local cluster.
+- **Gate:** build 0 / 145, Unit 2247, DemoSeed 203, Regression non-Docker 220, lock census 21 / 3, GOLDEN-CHECK silent, only `tests/**`.
+- A stray empty `StubFlexSettlement.cs.new` came in with `a202af1a`; it was removed in `16668329`.
+
+**Step 5a cycle 2 dispatched** on tip `16668329` (`git diff 225ac6fa..16668329`, 10 files): Codex, and the Fable reviewer resumed.
