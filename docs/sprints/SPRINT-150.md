@@ -119,6 +119,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15042 | DONE | `a396391d` | W2c, the editors (`57cb75d2`; c2 `edf06d24`; on REGEN `d9ffc34e`): the cap fields leave the three editors and the history; the profile editor's `PAY_1_1` option ("Udbetales 1:1 efter aftale"); the `BELOW_FULL_DAY_NORM` sentence; the profile-settings note now says pay reads them; vitest 1532. Stack: Step 5a c1 both APPROVED-WITH-WARNINGS (R-5a-135), c2 Fable APPROVED, Codex APPROVED-WITH-WARNINGS (R-5a-136); 5α PASS by R-5a-137. Merge GATE: build 0 / 145, Unit 2226, DemoSeed 203, Regression non-Docker 219, vitest 1532, `init.sql` twice and the demo seed on local PostgreSQL, the four docs gates, GOLDEN-CHECK (G1, G4, the legacy golden, the seed) |
 | TASK-15043 | DONE | `468929b0` | W2c, the recording (`a32d81a4`; c2 `a88ace3e`): payroll sends the engine the frozen customs (the vocabulary check first), each piece's flex membership and the day after; records the engine's flex outcome in the nine columns, in the same statement as the balances, and on both events (DV-3); a wholly off month a ledger record (`OFF_SCHEME` 0 → 0); the leaver's exit at the frozen cutoff; `FLEX_PAYOUT` lines under the segment holding their date; the stretches cut from the frozen timeline by the pure `FlexMembershipStretches.Cut` (R-D58); the same-hash re-export compares the recorded flex outcome too (R-5a-139) |
 | TASK-15043-T | DONE | `468929b0` | W2c paired pass, on Opus by R-5a-138 (`570fb595`, `dc19caf4`, `d8685eae`, `cb4bd76b`, `225ac6fa`; c2 `a202af1a`, `d99a6546`, `16668329`): the stub engines answer like the real one (`StubFlexSettlement`, self-checked identity), closing the R-D53 window; AC-2.2, AC-2.5 to AC-2.9, AC-2.12 as Docker facts by hand values; the re-export compare red-first; the builder and request facts; M-41, M-29 and the L-series red; four leaver facts re-pinned to closing 0 (R-D50). Stack: Step 5a c1 Codex BLOCKED, Fable APPROVED-WITH-WARNINGS (R-5a-139); c2 both APPROVED (R-5a-140); 5α PASS. Merge GATE: build 0 / 145, Unit 2247, DemoSeed 203, Regression non-Docker 220, `init.sql` twice and the demo seed on local PostgreSQL, the four docs gates, GOLDEN-CHECK silent |
+| TASK-15044 | DONE | `370f1b9a` | W2c, the stale-month refusal (`588cc5a0`; R-5a-141 `2ab5ccec`): the walk compares every recorded month's membership stretches, S included, with today's history cut to that month's days and the day after, before the link, and names the earliest that differs `payroll-prior-month-stale` (C3-R1); no-employed-day, raw and unrecorded months skipped; admission's timeline built from the rows it holds and carried on the opening into the recheck on both routes; a ledger start that appeared since admission answers `payroll-ledger-changed`; the body fixed and value-free; the links-only `Derive` internal, for tests only |
+| TASK-15044-T | DONE | `370f1b9a` | W2c paired pass, on Opus by R-5a-138 (`efde53b6`, `6bc4ad77`, `80c4265a`, `3c9c5cc4`, `d40909df`): the fifteen reds repaired (the seeds carry their month's stretches); `StaleMonthComparisonTests` (12 Unit) and `StaleMonthWalkTests` (14 Docker: AC-2.10, AC-2.11, REF:301-308, R4, R5, the R5 trace, both R-5a-139 carries); M-26 (`InteriorOld`), M-27, M-28 and M-42 unique reds and L-1 to L-8 on a local cluster. Stack: Step 5a c1 both APPROVED (R-5a-141); 5α PASS. Merge GATE: see the merge record |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -127,12 +129,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-07, after the TASK-15043 merge |
-| **Phase** | **Waves 2a and 2b merged.** **Wave 2c:** the TASK-15040 stack (`9179a48c`), the retirement stack (`a396391d`) and the TASK-15043 stack (`468929b0`: TASK-15043 + -T, the latter on Opus by R-5a-138) MERGED. **The R-D53 window is CLOSED** at `468929b0`, and the customs card's sentence is true. Next: TASK-15044 + -T, the stale-month refusal. |
-| **Pending gates** | **W2c:** 15044 + -T, then a GATE. **CI-W2** after W2c-W2d: read against CI-W2a's saved text, TASK-15080's figures, and every re-pinned or added Docker fact by name (the window's classes, TASK-15043-T's 27 facts and its cycle-2 compare facts). **CI-M2:** M-29, M-30. |
+| **As of** | 2026-12-07, after the TASK-15044 merge (wave 2c complete) |
+| **Phase** | **Waves 2a, 2b and 2c merged.** **Wave 2c:** the TASK-15040 stack (`9179a48c`), the retirement stack (`a396391d`), the TASK-15043 stack (`468929b0`) and the TASK-15044 stack (`370f1b9a`: the stale-month refusal; TASK-15044 + -T, the latter on Opus by R-5a-138; merge items `194ed27c`) MERGED. The R-D53 window is CLOSED. **Next: W2d** (the Backend's month norm and the screens), whose briefs are being drafted. |
+| **Pending gates** | **W2d:** the briefs (`planner`), then 15050 + -T → REGEN → 15052 → 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout, plus TASK-15044's worktree (`payroll-integration`, dispatched from `749d841c`; the harness names it). |
-| **Next action** | Await TASK-15044's report (it writes `scratchpad/reports/TASK-15044-report.md` as it goes). Then dispatch TASK-15044-T on its branch: Opus by R-5a-138 before the Sonnet reset (2026-12-08 12:00 Europe/Copenhagen), Sonnet after it, with `rulings/w2c-carry-to-15044.md` (pin the off-scheme chain order as a named stale refusal). Then Step 5a, 5α, merge, GATE. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export; QUAL-291. |
+| **Worktrees** | The main checkout only; the TASK-15044 stack's is pruned after its merge. |
+| **Next action** | Await the `planner`'s eight W2d briefs (`scratchpad/w2dbriefs/`, landing in `.claude/plans/s150/`), then rule on its contradictions and questions and dispatch TASK-15050 from master. `test-qa` and `ux` return to Sonnet after the reset (2026-12-08 12:00 Europe/Copenhagen); before it they run on Opus by R-5a-138. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export; QUAL-291 (HR-facts routes for a departed person). |
 
 ## Refinement record (Step 4)
 
@@ -6070,3 +6072,70 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
 - ADR-034: a D4 note of 2026-12-07 (the walk compares membership), and D3 item 3 naming R-5a-139's widened compare;
 - HRP-030, the stale-month hand-off (O-7);
 - QUAL-151's item (5).
+
+**The TASK-15044 stack, Step 5α: PASS** (`.claude/reviews/S150-TASK-15044-5alpha-c1.md`; `constraint-validator` on Opus by R-5a-138). All twelve items and the nine AGENTS.md checks pass:
+- every commit stays within its authorized files: `PeriodCalculationService.cs` only in the two methods and the declared call line, `PayrollExportRecordRepository.cs` only in the record reader;
+- all seven trailers as expected (TASK-15044-T's five, Opus by R-5a-138; the Orchestrator's `2ab5ccec`);
+- no event, project reference or flex arithmetic added; the walk pure and ordinal;
+- no golden moved; no shortcut;
+- the refusal's body value-free, with the texts only in the log (`Program.cs:1168-1177`);
+- the links-only `Derive` internal, with no `src` caller;
+- the labels; no secrets; no stray file.
+
+**Observed, not findings:**
+- `FlexLedgerOpening.cs:291` still said "the public overloads", plural, after `2ab5ccec`. Fixed as a merge item.
+- The internal counter-seam overload also compares no stretches. It is the same residual R-5a-141 item 1 records.
+- `2ab5ccec`'s remark cites its ruling. Kept.
+
+**MERGED: the TASK-15044 stack** as `370f1b9a` (`--no-ff`, from `2ab5ccec`), on master `561d6931`.
+
+**In plain words:** payroll now refuses to build on a month whose flex-scheme history changed after it was paid.
+- **How it works:** before any month is calculated or corrected, payroll checks every paid month, oldest first, against today's history. It names the earliest that no longer matches. HR corrects that month, and the next attempt names the next one, until the chain is clean.
+- **What it doesn't do:**
+  - An employment-date correction or a regime-only edit names nothing.
+  - A month with no working day is never named; the month after it is.
+- **Two earlier gaps are closed:**
+  - an off-scheme month calculated before its predecessor is corrected now gets a named refusal, not a database error;
+  - a re-sent month can no longer pass as "nothing changed" while an earlier month is stale.
+
+**The Orchestrator's merge items** (`194ed27c`; comment and docs only):
+- **Remarks made incomplete:**
+  - `FlexLedgerRefusalException.cs`, the stale kind and its constant;
+  - `IFlexLedgerReader.cs`;
+  - `PeriodCalculationService.cs`: the class remark (R-5a-141 item 7) and the outcome's `FlexOpening`;
+  - `FlexLedgerReadRepository.cs`, the CHECK remark;
+  - `FlexLedgerOpening.cs`'s "public overloads".
+- **ADR-034:**
+  - a D4 note of 2026-12-07: the walk compares membership, S included, before the link;
+  - D3 item 3 now names R-5a-139's widened same-hash compare. That remark was missed at the TASK-15043 merge.
+- **HRP-030 registered** (O-7): correcting a paid month whose flex-scheme membership changed afterwards. It records:
+  - the trigger, the roles (HR changes the membership; GlobalAdmin recalculates) and how it surfaces (the worklist row and the named 409);
+  - the order of correction;
+  - the leaver's final month, which is never named (R-5a-141 item 2);
+  - NOT READY: no deadline source.
+- **QUAL-151 item (5):** the diagnostic logs membership dates beside the employee id.
+
+**The merge GATE,** on the merged tree with the merge items:
+- build `--no-incremental`: 0 / 145;
+- Unit 2259 (2247 + 12), DemoSeed 203, Regression `Category!=Docker` 220;
+- the lock census 1 / 1 (21 exclusive and 3 shared);
+- the four docs gates pass;
+- **GOLDEN-CHECK** against `567cadb1` prints nothing.
+
+**Not re-run, with reasons:**
+- **vitest:** no `frontend` file changed since `a396391d`, where it measured 1532 / 1532.
+- **`init.sql` on the local cluster:** no `docker` file changed in this stack.
+
+**Read at CI-W2 and CI-M2 by name:** `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. That covers:
+- the 14 new and 12 repaired Docker facts;
+- the race fact;
+- M-26, M-27, M-28 and M-42;
+- M-38's extra reading.
+
+**Wave 2c is COMPLETE:**
+- the TASK-15040 stack (`9179a48c`);
+- the retirement stack (`a396391d`);
+- the TASK-15043 stack (`468929b0`);
+- the TASK-15044 stack (`370f1b9a`).
+
+**Next: W2d.** Its eight briefs are not yet drafted: TASK-15050, -T, 15051, -T, 15052, 15053, 15054, -T. The `planner` drafts them now, from master `194ed27c`, by W2c's method. The request names every W2d carry the sprint log holds.
