@@ -26,7 +26,8 @@ public sealed class LeaverGraceExportTests : LeaverHrOnlyTestBase
     /// <summary>
     /// AC-230-8. Kind <b>F</b>. The manager approves Mette's EMPLOYEE_APPROVED March on D+3 (200, APPROVED, the manager recorded). Mette is then
     /// switched off (day 6, seeded). A LocalAdmin's <c>/calculate-and-export</c> of that March answers 200 and writes the flex-ledger record
-    /// with the numbers the Rule Engine stand-in was configured for: opening 1.0 (February's closing, CHAINED), closing 2.5. The approval is
+    /// with the numbers the Rule Engine stand-in was configured for: opening 1.0 (February's closing, CHAINED), and, March being the leaving
+    /// month, closing 0 with the <c>LEAVER</c> exit on Friday 13 March forfeiting the stand-in's 2.5 (S150 R-D60; r3.1 S1-8). The approval is
     /// untouched by the switch-off.
     ///
     /// <para><b>Red conditions.</b> Today payroll's scope check is the active-only validator: once Mette is switched off it answers "Target
@@ -55,7 +56,11 @@ public sealed class LeaverGraceExportTests : LeaverHrOnlyTestBase
         var record = await ReadExportRecordAsync(Cs, leaver, 3);
         Assert.NotNull(record);
         Assert.Equal(1.0m, record!.Opening);
-        Assert.Equal(2.5m, record.Closing);
+        // S150 R-D60: the stand-in settles a leaver's month as the engine does (r3.1 S1-8, R-D50): the LEAVER exit on the last day,
+        // Friday 13 March, forfeits the 2.5 the month stood at, and the month closes at 0 (the paired CHECK refuses a LEAVER month
+        // that does not).
+        Assert.Equal(0m, record.Closing);
+        Assert.Equal(((string?)"LEAVER", (DateOnly?)new DateOnly(2026, 3, 13), (decimal?)2.5m), await ReadExitAsync(Cs, leaver, 3));
         Assert.Equal("CHAINED", record.Provenance);
         var after = await ReadPeriodAsync(Cs, periodId);
         Assert.Equal("APPROVED", after.Status);

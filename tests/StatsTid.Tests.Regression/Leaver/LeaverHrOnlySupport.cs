@@ -359,6 +359,29 @@ internal static class LeaverHrOnly
             r.IsDBNull(2) ? null : r.GetString(2));
     }
 
+    /// <summary>
+    /// S150 TASK-15043-T (R-D60): the month's recorded exit, (kind, date, forfeited hours), each null when the month holds no
+    /// exit. A leaver's month closes at 0 and its exit carries what the balance was on the last day (r3.1 S1-8, R-D50).
+    /// </summary>
+    public static async Task<(string? Kind, DateOnly? Date, decimal? Forfeited)> ReadExitAsync(string cs, string employeeId, int month)
+    {
+        await using var conn = new NpgsqlConnection(cs);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT flex_exit_kind, flex_exit_date, flex_exit_forfeited_hours
+            FROM payroll_export_records WHERE employee_id = @e AND year = @y AND month = @m
+            """, conn);
+        cmd.Parameters.AddWithValue("e", employeeId);
+        cmd.Parameters.AddWithValue("y", 2026);
+        cmd.Parameters.AddWithValue("m", month);
+        await using var r = await cmd.ExecuteReaderAsync();
+        Assert.True(await r.ReadAsync(), $"expected a payroll_export_records row for {employeeId} 2026-{month:D2}");
+        return (r.IsDBNull(0) ? null : r.GetString(0),
+            r.IsDBNull(1) ? null : r.GetFieldValue<DateOnly>(1),
+            r.IsDBNull(2) ? null : r.GetDecimal(2));
+    }
+
     // ══════════════════════════════════════════════════════════════════════
     // Backend HTTP
     // ══════════════════════════════════════════════════════════════════════

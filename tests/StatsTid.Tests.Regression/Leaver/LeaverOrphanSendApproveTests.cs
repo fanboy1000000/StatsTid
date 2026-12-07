@@ -27,7 +27,7 @@ public sealed class LeaverOrphanSendApproveTests : LeaverHrOnlyTestBase
     /// runs before the access gate). On D+6 a switched-off leaver with no approver and a fully covered employed span: HR-A sends March (200,
     /// EMPLOYEE_APPROVED, HR-A recorded as the sender); HR-A's approve is 403 with exactly the four-eyes reason and the month does not move;
     /// HR-B's approve is 200 (APPROVED, HR-B recorded); a LocalAdmin's export of the month is 200 and writes the ledger record (opening 1.0,
-    /// closing 2.5).
+    /// closing 0: March is the leaving month, and its <c>LEAVER</c> exit on 13 March forfeits the stand-in's 2.5; S150 R-D60).
     ///
     /// <para><b>Red conditions.</b> Today HR-B's approve is 403 ("Target employee not found" from the active-only validator, and no edge exists):
     /// <c>AssertStatusAsync(OK)</c> fails, and so do the APPROVED and export assertions. Mutation (argued, Docker-only): the gate swapped back to
@@ -63,7 +63,10 @@ public sealed class LeaverOrphanSendApproveTests : LeaverHrOnlyTestBase
         var record = await ReadExportRecordAsync(Cs, leaver, 3);
         Assert.NotNull(record);
         Assert.Equal(1.0m, record!.Opening);
-        Assert.Equal(2.5m, record.Closing);
+        // S150 R-D60: the stand-in settles a leaver's month as the engine does (r3.1 S1-8, R-D50): the LEAVER exit on the last day,
+        // Friday 13 March, forfeits the 2.5 the month stood at, and the month closes at 0.
+        Assert.Equal(0m, record.Closing);
+        Assert.Equal(((string?)"LEAVER", (DateOnly?)new DateOnly(2026, 3, 13), (decimal?)2.5m), await ReadExitAsync(Cs, leaver, 3));
         Assert.Equal("CHAINED", record.Provenance);
     }
 }
