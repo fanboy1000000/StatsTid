@@ -129,12 +129,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-07, after the TASK-15044 merge (wave 2c complete) |
-| **Phase** | **Waves 2a, 2b and 2c merged.** **Wave 2c:** the TASK-15040 stack (`9179a48c`), the retirement stack (`a396391d`), the TASK-15043 stack (`468929b0`) and the TASK-15044 stack (`370f1b9a`: the stale-month refusal; TASK-15044 + -T, the latter on Opus by R-5a-138; merge items `194ed27c`) MERGED. The R-D53 window is CLOSED. **Next: W2d** (the Backend's month norm and the screens), whose briefs are being drafted. |
+| **As of** | 2026-12-07, W2d started (TASK-15050 in flight) |
+| **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the eight briefs drafted and adjudicated (R-D63, `rulings/d63.md`; plan "Final + 2"); TASK-15050 dispatched from `800dbf99`. |
 | **Pending gates** | **W2d:** the briefs (`planner`), then 15050 + -T → REGEN → 15052 → 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout only; the TASK-15044 stack's is pruned after its merge. |
-| **Next action** | Await the `planner`'s eight W2d briefs (`scratchpad/w2dbriefs/`, landing in `.claude/plans/s150/`), then rule on its contradictions and questions and dispatch TASK-15050 from master. `test-qa` and `ux` return to Sonnet after the reset (2026-12-08 12:00 Europe/Copenhagen); before it they run on Opus by R-5a-138. Owner questions, open and not blocking: the deadlock-class cure (now or later); refusing a future month's send or export; QUAL-291 (HR-facts routes for a departed person). |
+| **Worktrees** | The main checkout, plus TASK-15050's worktree (`backend-infrastructure`, dispatched from `800dbf99`; the harness names it). |
+| **Next action** | Await TASK-15050's report (`scratchpad/reports/TASK-15050-report.md`). Then dispatch TASK-15050-T on its branch (`test-qa`: Sonnet after the reset at 2026-12-08 12:00 Europe/Copenhagen, Opus by R-5a-138 before it), assembling its brief with `node scratchpad/s150-w2d-assemble.js 15050-T`; then REGEN and TASK-15052 (`ux`) stacked on it; Step 5a on the stack, 5α, merge, GATE (vitest included). Owner questions, open and not blocking: OQ-W2d-1 (HR's view of a departed person's flex settlement; lean (b), with QUAL-291); the deadlock-class cure (now or later); refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -6174,3 +6174,53 @@ Before, payroll credited no customary day and treated everyone as on the scheme.
   - whether a part-day closure counts at the send check.
 
 **No W2d task is dispatched before the adjudication is ruled.**
+
+**The W2d adjudication** (`adjudicator`, Fable 5.2, at `b52b35cf`; `.claude/reviews/S150-W2d-adjudication.md`; verdict RULED-WITH-OWNER-QUESTIONS).
+- **The planner's leans:** ten of its thirteen stand, most with a precision added, and three are amended.
+- **Five defects the planner did not list:**
+  - **A leaver's exit date is an employment date,** which ADR-040 D7 bars from employee-facing responses. It is served null for a `LEAVER` exit (W2d-14).
+  - **An open-ended recurring custom has no last day.** The customs writer's re-derivation walks stored quota rows, never the custom's open reach (W2d-15).
+  - **RQ-g direction 1 needs a profile read** for a custom that names no agreement. TASK-15051 is granted one read-only method (W2d-5).
+  - **A second copy of "the custom of the day"** would remain in the send check. TASK-15051 routes it through TASK-15050's function (W2d-16).
+  - **Two stale markers and one remark:** `shortcut(QUAL-BF-017)`, the F13 line, and `DailyNormCalculator.cs:378-417` (W2d-3, W2d-15, W2d-16).
+
+**R-D63: the adjudication is adopted** (`.claude/plans/s150/rulings/d63.md`, which pastes it in full, because the adjudication file is gitignored). Rulings W2d-1 to W2d-18 bind the briefs they name. **In plain words:**
+- **One count for every day** (W2d-2, W2d-3): the Backend calls the same month-norm and planned-hours functions as the engine, for every kind of staff. Each day uses its own part-time fraction.
+- **The vacation counter credits a customary day first** (W2d-1), as payroll does.
+- **A clock-time custom with no office-hours window:** the day is shown as marked with its hours unknown, never as a guessed figure and never as a server error (W2d-4).
+- **The window rule for a clock-time custom** (W2d-7): every local profile in its scope must have an office-hours window on every weekday it can fall on. No profile counts as no window.
+- **A part-day closure does not excuse an empty day** at the send check (W2d-8).
+- **QUAL-BF-013 is upgraded now** (W2d-6). HR's worklist lists a customary-day change only where that custom is the one that counts for the person that day, and the person is employed. Where either cannot be decided, the day is listed.
+- **The team overview's access criterion is reworded** (W2d-12). It filters by roster rather than answering 403 per person, so the fact pins three things: an Employee gets 403; an outside leader gets no row; an unsent month carries null.
+- **HR's balance before an off-change** comes from the existing balance summary (W2d-11). No HR-facts route is touched.
+
+**The plan is amended to match** (`PLAN-s150.md`, revision "Final + 2"):
+- TASK-15051's row gains F14, QUAL-BF-013 and three narrow file grants, and is now size M–L;
+- TASK-15054-T's 403 criterion is reworded;
+- the shared-file table orders W2d's files, and gains rows for `BalanceEndpoints.cs`, `QuotaUseDeriver.cs`, `CustomaryDayRepository.cs` and the Backend's `Program.cs`.
+
+**Told to the owner, not asked** (the adjudication's "Told" list):
+1. **The screens' "hours expected" use each day's own part-time fraction,** as the payslip does. This replaces the S145 Q-1 answer of 2026-10-14 (the fraction at month end).
+   - **Why this is not a new question:** Q-1 asked *when* the screens would use a fraction. ADR-043 D1, which the owner accepted on 2026-10-29, says one month-norm function serves payroll and the screens and closes QUAL-226. S148 kept the month-end answer only "until stage 1", and S150 is stage 1.
+   - **Recorded for O-7:** ADR-043's "Supersedes" header must name Q-1.
+2. **Academic staff now see a daily norm and a flex difference,** and their vacation day is planned from the configured weekly hours, as pay does. This is a labelled default (provisional item 4).
+3. **A recurring "off from a clock time" custom** needs an office-hours window on all five weekdays.
+4. **A part-day closure** does not excuse an empty day at the send check.
+5. **A leaver's exit** is shown with its month, never its day.
+6. **"The month's exits"** on screen are the last exit and the month's totals.
+7. **HR's worklist** no longer lists a customary-day change on a day another custom outranks, or on a day the person was not employed.
+8. **The HR-facts note is reworded.** The old "Ingen beløb ændres endnu" ("no amount changes yet") was false.
+
+**Owner question OQ-W2d-1, open and not blocking: should HR be able to see a departed person's flex settlement?**
+- **Today:**
+  - the leaving month's flex is recorded when the month is exported, normally after the last day;
+  - from six days after that day, HR's reads of the person answer "not found";
+  - the leaver list holds only months not yet approved.
+- So a leaver's negative balance is in the payroll record, the export and the audit trail, but on no HR screen. The refinement says "recorded and shown to HR".
+- **The options:**
+  - **(a)** build an HR surface for it after W2d;
+  - **(b)** register it and decide it together with QUAL-291 (HR cannot correct a departed person's flex membership), because both turn on one question: what HR may do with someone who has left.
+- **The adjudicator leans (b).**
+- **Meanwhile:** W2d builds no such surface, and HRP-027 is to read "recorded; shown to HR only while the person is in scope".
+
+**TASK-15050 dispatched** (`backend-infrastructure`) from master `800dbf99`, with R-D63 appended to its brief.
