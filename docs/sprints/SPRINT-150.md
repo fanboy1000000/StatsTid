@@ -6716,3 +6716,23 @@ The rest of the record:
   All recorded, none acted on.
 
 **Now running:** `ux` (R-5a-147, the panel's cells) and `test-qa` (R-5a-148, the customs parity theory). Fable cycle 4 then reviews both.
+
+**R-5a-147 returned** (`ux`, TASK-15052's agent on Opus by R-5a-138; `7259aafb` on `w2d-15052`, on top of the Orchestrator's `d131aa35`; report `.claude/plans/s150/reports/TASK-15052-fix-c3-report.md`; test files only).
+- **The page fact for the panel** (`SkemaPage.test.tsx:561-602`) now pins the cells as well as the served row. It reads four values:
+
+  | Day | Expected |
+  |---|---|
+  | 5 March, a whole-day custom with 3 h worked | 0,0 |
+  | 2 March, 9,5 h under a 9 h cap | +1,6 |
+  | 4 March, 3,7 h vacation and no work | −3,7 |
+  | 4 March again, after typing 2 into the vacation cell (unsaved) | −5,4 |
+
+  Its remark now names the input each reading pins.
+- **Mutations, each red on the extended fact alone and each reverted:**
+  - W-1, the served row undefined;
+  - W-2, empty cells;
+  - W-3, the saved cells instead of the cells on screen;
+  - W-4, another day's cells.
+- **The hint's test name** now says the hint sits beside the figure.
+- **Gate at `7259aafb`:** vitest **1595 / 1595**; tsc, lint, typecheck:e2e and build exit 0; nothing outside `frontend/`.
+- The agent did not find the cycle-3 review at its gitignored path from its own worktree and worked from the Orchestrator's summary of the WARNING, which quoted the review's case in full.
