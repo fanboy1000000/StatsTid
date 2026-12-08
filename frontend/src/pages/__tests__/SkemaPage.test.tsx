@@ -558,6 +558,34 @@ describe('SkemaPage — the served day rows reach the grid and "Denne måned" (W
     ).toBeInTheDocument()
   })
 
+  // R-5a-146 NOTE 2, kind N (red under 15052/W-1: the page hands the panel no served day). The page gives
+  // the day panel the open day's served row and cells, so the panel's "Diff. fra normtid" is the grid's:
+  // 5 March, a whole-day paid custom with 3 h worked, shows 0,0; 2 March, 9,5 h under a 9 h daily flex
+  // cap, shows the capped +1,6.
+  it("the day panel shows the grid's difference for its day: 0,0 on a whole-day custom with 3 h worked, +1,6 on a capped day", async () => {
+    monthData = makeMonthData({
+      workTime: [...makeMonthData().workTime, { date: '2026-03-05', intervals: [{ start: '08:00', end: '11:00' }] }],
+      days: buildDays().map((d) =>
+        d.date === '2026-03-05'
+          ? { ...d, customaryDay: true, customaryDayHours: 7.4 }
+          : d.date === '2026-03-02'
+            ? { ...d, flexDailyCreditCapHours: 9 }
+            : d,
+      ),
+    })
+    await renderLoaded()
+    const panelDiff = (drawer: HTMLElement) => within(drawer).getByText('Diff. fra normtid').nextElementSibling?.textContent
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-05' }))
+    let drawer = await screen.findByRole('dialog')
+    expect(panelDiff(drawer)).toBe('0,0 t')
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Luk' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-02' }))
+    drawer = await screen.findByRole('dialog')
+    expect(panelDiff(drawer)).toBe('+1,6 t')
+  })
+
   // DV-9 / C3-R3, kind N (red under 15052/L-6: the page passes its local state as the served state).
   it("a saved clipped row's credited hours show while the day is as saved, and an unsaved edit of the day hides them", async () => {
     monthData = makeMonthData({
