@@ -132,11 +132,13 @@ public class DayAllocationCaseTableTests
     [Fact]
     public void Table_HoldsTheW2dRows_WithTheirW2dInputs()
     {
-        var cases = ReadTable().GetProperty("cases").EnumerateArray()
+        var all = ReadTable().GetProperty("cases").EnumerateArray()
             .ToDictionary(c => c.GetProperty("id").GetString()!, c => c, StringComparer.Ordinal);
 
         foreach (var id in W2dIds)
-            Assert.True(cases.ContainsKey(id), $"the W2d row {id} is missing");
+            Assert.True(all.ContainsKey(id), $"the W2d row {id} is missing");
+        // S150 R-5a-144: the lists below are over the six W2d rows only; later rows carry W2d inputs of their own.
+        var cases = all.Where(c => W2dIds.Contains(c.Key)).ToList();
         Assert.Equal(
             ["closure-day-empty"],
             cases.Where(c => c.Value.GetProperty("closure").GetBoolean()).Select(c => c.Key).ToList());
