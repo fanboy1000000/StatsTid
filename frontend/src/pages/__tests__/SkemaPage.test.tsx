@@ -558,11 +558,16 @@ describe('SkemaPage — the served day rows reach the grid and "Denne måned" (W
     ).toBeInTheDocument()
   })
 
-  // R-5a-146 NOTE 2, kind N (red under 15052/W-1: the page hands the panel no served day). The page gives
-  // the day panel the open day's served row and cells, so the panel's "Diff. fra normtid" is the grid's:
-  // 5 March, a whole-day paid custom with 3 h worked, shows 0,0; 2 March, 9,5 h under a 9 h daily flex
-  // cap, shows the capped +1,6.
-  it("the day panel shows the grid's difference for its day: 0,0 on a whole-day custom with 3 h worked, +1,6 on a capped day", async () => {
+  // R-5a-146 NOTE 2, R-5a-147, kind N. The page gives the day panel the open day's served row and the open
+  // day's cells as they stand on screen, so the panel's "Diff. fra normtid" is the grid's. Each opening
+  // pins one input:
+  //   • the served row (red under 15052/W-1: no served day): 5 March, a whole-day paid custom with 3 h
+  //     worked, shows 0,0 (3 + 4,4 − 7,4); 2 March, 9,5 h under a 9 h daily flex cap, shows +1,6 (9 − 7,4);
+  //   • the day's cells (red under 15052/W-2: empty cells, and W-4: another day's cells): 4 March, the
+  //     fixture's 3,7 h vacation with no work on a 7,4 h norm, shows 0 + 3,7 − 7,4 = −3,7;
+  //   • the cells on screen, not the saved ones (red under 15052/W-3: the saved cells): after typing 2 in
+  //     4 March's vacation cell, unsaved, the panel shows 0 + 2 − 7,4 = −5,4.
+  it("the day panel shows the grid's difference for its day, from the served row and the cells on screen", async () => {
     monthData = makeMonthData({
       workTime: [...makeMonthData().workTime, { date: '2026-03-05', intervals: [{ start: '08:00', end: '11:00' }] }],
       days: buildDays().map((d) =>
@@ -584,6 +589,17 @@ describe('SkemaPage — the served day rows reach the grid and "Denne måned" (W
     fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-02' }))
     drawer = await screen.findByRole('dialog')
     expect(panelDiff(drawer)).toBe('+1,6 t')
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Luk' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-04' }))
+    drawer = await screen.findByRole('dialog')
+    expect(panelDiff(drawer)).toBe('-3,7 t')
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Luk' }))
+
+    fireEvent.change(screen.getByLabelText('Ferie dag 4'), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-04' }))
+    drawer = await screen.findByRole('dialog')
+    expect(panelDiff(drawer)).toBe('-5,4 t')
   })
 
   // DV-9 / C3-R3, kind N (red under 15052/L-6: the page passes its local state as the served state).

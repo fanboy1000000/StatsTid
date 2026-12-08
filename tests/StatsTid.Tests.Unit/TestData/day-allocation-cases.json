@@ -318,7 +318,7 @@
     },
     {
       "id": "office-hours-whole-day-custom-empty",
-      "source": "REF:138-145 (P-3: the custom's credit from live work; a closure day is never skipped) and R-5a-144 item 2 (a day whose known custom hours fill its planned hours is never skipped, nothing typed or not; the send check counts it covered); ADR-043 D2 and provisional item 14 (under office hours a day of paid absence is credited the weekday's window, 08:00-16:00 = 8.00), D1 (paid absence never changes the norm: 37 / 5 = 7.40), D9 (a whole paid custom given to everyone is credited as the day planned, 8.00). Nothing typed: credit min(8.00, 8.00 - 0) = 8.00; difference 0 + 8.00 - 7.40 = +0.60, shown, not blank",
+      "source": "REF:138-145 (P-3: the custom's credit from live work; a closure day is never skipped) and R-5a-144 item 2 (a day whose known custom hours fill its planned hours is never skipped, nothing typed or not; the send check counts this row's whole-day custom covered, and an hours custom that fills the day from TASK-15051, R-5a-146); ADR-043 D2 and provisional item 14 (under office hours a day of paid absence is credited the weekday's window, 08:00-16:00 = 8.00), D1 (paid absence never changes the norm: 37 / 5 = 7.40), D9 (a whole paid custom given to everyone is credited as the day planned, 8.00). Nothing typed: credit min(8.00, 8.00 - 0) = 8.00; difference 0 + 8.00 - 7.40 = +0.60, shown, not blank",
       "planned": 8.0,
       "norm": 7.4,
       "workedEntries": 0,
