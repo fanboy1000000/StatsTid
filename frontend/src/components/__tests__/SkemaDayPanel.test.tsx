@@ -34,7 +34,7 @@ type PanelProps = Parameters<typeof SkemaDayPanel>[0]
 // The served Monday as a day before W2d reads it: planned 7,4 = the norm, no custom, no closure, on the
 // flex scheme; and no absence or project cells.
 const MONDAY: SkemaDayRow = {
-  date: '2026-03-09', plannedHours: 7.4, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true,
+  date: '2026-03-09', plannedHours: 7.4, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, flexDailyCreditCapHours: null,
 }
 const NO_CELLS = { absence: 0, wholeDay: false, allocated: 0 }
 
@@ -124,6 +124,13 @@ describe('SkemaDayPanel — header + meta bar', () => {
   it('3 h worked and 4,4 h of vacation show 0,0, as the grid does', () => {
     renderPanel({ dayCells: { absence: 4.4, wholeDay: false, allocated: 0 }, periods: [per('p1', '08:00', '11:00')] })
     expect(screen.getByText('0,0 t')).toBeInTheDocument()
+  })
+
+  // R-5a-144 items 3 and 4, kind N (red under 15052/L-20): the panel shows the capped figure, as the grid
+  // does: 15 h worked under a 13 h daily flex cap count 13, so +5,6.
+  it('a day over the daily flex cap shows the capped figure, +5,6, as the grid does', () => {
+    renderPanel({ servedDay: { ...MONDAY, flexDailyCreditCapHours: 13 }, periods: [per('p1', '06:00', '21:00')] })
+    expect(screen.getByText('+5,6 t')).toBeInTheDocument()
   })
 
   // R-5a-144 item 4, kind R: a day the grid leaves blank shows "—" (here a part-day custom, nothing typed).

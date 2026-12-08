@@ -231,7 +231,7 @@ describe('computeMonthFlexDelta (R2 arithmetic — the grid Diff total mirror)',
   const days = new Map<string, SkemaDayRow>(
     [...dailyNorm].map(([date, hours]) => [
       date,
-      { date, plannedHours: hours, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true },
+      { date, plannedHours: hours, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, flexDailyCreditCapHours: null },
     ]),
   )
   const base = {

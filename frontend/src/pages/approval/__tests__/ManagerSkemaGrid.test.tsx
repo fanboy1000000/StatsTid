@@ -84,7 +84,7 @@ describe('ManagerSkemaGrid — the nested SkemaGrid highlights the calendar cont
 describe('ManagerSkemaGrid — the served day rows (W2d)', () => {
   it('shows the closure debit, the custom credit and a clipped row as the employee sees them', () => {
     const day = (date: string, over: Partial<SkemaMonthData['days'][number]> = {}) => ({
-      date, plannedHours: 7.4, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, ...over,
+      date, plannedHours: 7.4, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, flexDailyCreditCapHours: null, ...over,
     })
     const w2d: SkemaMonthData = {
       ...stable.data,

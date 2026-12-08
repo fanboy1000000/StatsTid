@@ -59,7 +59,7 @@ function daysFor(norms: ReadonlyMap<string, number | null>, over: Partial<SkemaD
   return new Map(
     [...norms].map(([date, hours]) => [
       date,
-      { date, plannedHours: hours, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, ...over },
+      { date, plannedHours: hours, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, flexDailyCreditCapHours: null, ...over },
     ]),
   )
 }
@@ -1294,7 +1294,7 @@ describe('SkemaGrid — the served day rows (W2d)', () => {
   // N (AC-2.17; red under M-31: the custom's credit taken from its served figure, not clipped by live work).
   it('a whole-day paid custom is the day\'s first row: 3 h typed credits 4,4 and the day shows 0,0; clearing the work raises the credit to 7,4 and the day still shows 0,0', () => {
     const servedDays = daysFor(norm74, {}).set(MAR2, {
-      date: MAR2, plannedHours: 7.4, closureDay: false, customaryDay: true, customaryDayHours: 7.4, onFlexScheme: true,
+      date: MAR2, plannedHours: 7.4, closureDay: false, customaryDay: true, customaryDayHours: 7.4, onFlexScheme: true, flexDailyCreditCapHours: null,
     })
     const props = { dailyNorm: norm74, servedDays, readOnly: true }
     const { container, rerender } = renderGrid({ ...props, workIntervals: new Map([[MAR2, [{ start: '08:00', end: '11:00' }]]]) })
@@ -1315,7 +1315,7 @@ describe('SkemaGrid — the served day rows (W2d)', () => {
   // N (AC-2.16; red under M-33: an empty closure day skipped).
   it('an empty closure day shows -7,4, counts in the trailing total and is marked "lukket"', () => {
     const servedDays = daysFor(norm74).set('2026-03-03', {
-      date: '2026-03-03', plannedHours: 7.4, closureDay: true, customaryDay: false, customaryDayHours: 0, onFlexScheme: true,
+      date: '2026-03-03', plannedHours: 7.4, closureDay: true, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, flexDailyCreditCapHours: null,
     })
     const { container } = renderGrid({
       dailyNorm: norm74,
@@ -1331,7 +1331,7 @@ describe('SkemaGrid — the served day rows (W2d)', () => {
   // N (AC-2.18, C3-R4; red under M-32: the flagged total sums every day).
   it('a day off the flex scheme keeps its difference, uncoloured and marked "ikke flex", and the trailing total leaves it out', () => {
     const servedDays = daysFor(norm74).set('2026-03-03', {
-      date: '2026-03-03', plannedHours: 7.4, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: false,
+      date: '2026-03-03', plannedHours: 7.4, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: false, flexDailyCreditCapHours: null,
     })
     const { container } = renderGrid({
       dailyNorm: norm74,
@@ -1369,7 +1369,7 @@ describe('SkemaGrid — the served day rows (W2d)', () => {
   // N (W2d-4; red under 15052/L-3: an unknown custom credited the whole room).
   it('a paid custom whose hours are unknown gives no credit: its cell shows "—", the day shows -4,4 with 3 h typed, and a note says why', () => {
     const servedDays = daysFor(norm74).set(MAR2, {
-      date: MAR2, plannedHours: 7.4, closureDay: false, customaryDay: true, customaryDayHours: null, onFlexScheme: true,
+      date: MAR2, plannedHours: 7.4, closureDay: false, customaryDay: true, customaryDayHours: null, onFlexScheme: true, flexDailyCreditCapHours: null,
     })
     const { container } = renderGrid({
       dailyNorm: norm74,
@@ -1384,6 +1384,32 @@ describe('SkemaGrid — the served day rows (W2d)', () => {
         { exact: true },
       ),
     ).toBeInTheDocument()
+  })
+
+  // R-5a-144 item 3, kind N (red under 15052/L-20: the cap ignored; and under 15052/L-21 for the
+  // off-scheme day, which would gain a note). 15 h worked under a 13 h daily cap on the flex scheme count
+  // 13: +5,6 in the cell and the total, with a note naming the 2 h that do not count. Off the scheme the
+  // same day is not capped and gets no note.
+  it('a day over the daily flex cap shows the capped figure and a note; the same day off the scheme is not capped', () => {
+    const fifteen = [{ start: '06:00', end: '21:00' }]
+    const servedDays = daysFor(norm74, { flexDailyCreditCapHours: 13 })
+    servedDays.set('2026-03-03', { ...servedDays.get('2026-03-03')!, onFlexScheme: false })
+    const { container } = renderGrid({
+      dailyNorm: norm74,
+      servedDays,
+      workIntervals: new Map([
+        [MAR2, fifteen],
+        ['2026-03-03', fifteen],
+      ]),
+    })
+    const diffRow = rowByLabel(container, 'Diff. fra normtid')
+    expect(dayCell(diffRow, 2).textContent).toBe('+5,6')
+    expect(dayCell(diffRow, 3).textContent).toBe('+7,6ikke flex')
+    expect(sumCell(diffRow).textContent).toBe('+5,6')
+    expect(
+      screen.getByText('2. marts: 15 t arbejde, men højst 13 t om dagen tæller med i flexsaldoen, så 2 t tæller ikke med.', { exact: true }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/^3. marts: 15 t arbejde/)).toBeNull()
   })
 
   it('a month with no paid custom and no closure day has no custom row', () => {

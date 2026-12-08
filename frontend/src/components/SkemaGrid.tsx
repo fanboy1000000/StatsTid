@@ -14,9 +14,10 @@
 //         credit, the paid-absence day bound, ADR-043 D2), or that holds unpaid leave beside a
 //         whole care or senior day (the bound's allocation check), is flagged inline (aria-invalid) —
 //         advisory; the backend 422 stays authoritative.
-//   R2  — Diff(day) = worked (clock periods) + the paid custom's credit + the absence hours the
-//         day has room for − served norm (r3.1 P-3; computeDayDiffs in useSkema.ts, the engine's
-//         day allocation). A full-absence day shows 0,0 GREEN; a day with NO registration at all is
+//   R2  — Diff(day) = worked (clock periods; on a flex-scheme day at most the served daily flex
+//         credit cap, with a note under the grid) + the paid custom's credit + the absence hours the
+//         day has room for − served norm (r3.1 P-3; computeDayDiffs in useSkema.ts: payroll's flex
+//         rule over the engine's day allocation). A full-absence day shows 0,0 GREEN; a day with NO registration at all is
 //         BLANK, except two days payroll settles empty: a closure day (−norm) and a day whose paid
 //         custom fills its planned hours (credit − norm). The trailing total is the one flex
 //         total: the rendered values of the days ON the flex scheme (computeMonthDiffTotal); a day
@@ -45,6 +46,7 @@ import {
   computeMonthDiffTotal,
   computeCustomCredits,
   dayRoom,
+  flexCountedWorked,
   isMonthOffFlexScheme,
   unpaidLeaveCrowdedOut,
   type SkemaDayRow,
@@ -775,6 +777,15 @@ export function SkemaGrid({
     return served?.customaryDay === true && served.customaryDayHours === null
   })
   const markedRows = [...(creditedMarks ?? [])].filter(([cellKey]) => dateKeys.includes(cellKey.slice(-10)))
+  // R-5a-144 item 3 — each shown day on the flex scheme whose work exceeds the served daily flex credit
+  // cap: the hours above the cap do not count toward flex (useSkema.flexCountedWorked, payroll's rule).
+  const cappedDays = dateKeys.flatMap((dateKey) => {
+    const served = servedDays?.get(dateKey)
+    if (!served || !diffPerDay.has(dateKey)) return []
+    const worked = workedPerDay.get(dateKey) ?? 0
+    const counted = flexCountedWorked(served, worked)
+    return counted < worked ? [{ dateKey, worked, counted, excess: round2(worked - counted) }] : []
+  })
 
   return (
     <div className={styles.gridWrapper}>
@@ -933,6 +944,13 @@ export function SkemaGrid({
           </div>
         )
       )}
+
+      {/* R-5a-144 item 3 — each day whose work exceeds the daily flex credit cap */}
+      {cappedDays.map(({ dateKey, worked, counted, excess }) => (
+        <div key={`cap-${dateKey}`} className={styles.hiddenNote}>
+          {`${dayText(dateKey)}: ${formatCell(worked)} t arbejde, men højst ${formatCell(counted)} t om dagen tæller med i flexsaldoen, så ${formatCell(excess)} t tæller ikke med.`}
+        </div>
+      ))}
 
       {/* DV-9 — each saved absence row whose credited hours differ from its stored hours, while the day
           is as saved: below, the day's room clips it; above, a whole day covers all of the room. */}

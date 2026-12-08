@@ -90,6 +90,7 @@ function buildDays(): SkemaMonthData['days'] {
     customaryDay: false,
     customaryDayHours: 0,
     onFlexScheme: true,
+    flexDailyCreditCapHours: null,
   }))
 }
 
@@ -541,6 +542,20 @@ describe('SkemaPage — the served day rows reach the grid and "Denne måned" (W
     expect(dayCell(gridRow(container, 'Kutymefridag / lukkedag'), 5).textContent).toBe('4,4')
     expect(dayCell(gridRow(container, 'Diff. fra normtid'), 5).textContent).toBe('0,0')
     expect(balanceCard('Flex saldo').textContent).toContain('Denne måned -1,6 t')
+  })
+
+  // R-5a-144 item 3, kind N (red under 15052/L-20): the daily flex cap reaches "Denne måned". 2 March holds
+  // 9,5 h of work under a 9 h cap: it counts 9, so +1,6 instead of +2,1, and the month total is -2,1.
+  it('a day over the daily flex cap counts the cap in the grid, its total and "Denne måned", with a note', async () => {
+    monthData = makeMonthData({ days: withDay('2026-03-02', { flexDailyCreditCapHours: 9 }) })
+    const { container } = await renderLoaded()
+    const diffRow = gridRow(container, 'Diff. fra normtid')
+    expect(dayCell(diffRow, 2).textContent).toBe('+1,6')
+    expect(lastCell(diffRow).textContent).toBe('-2,1')
+    expect(balanceCard('Flex saldo').textContent).toContain('Denne måned -2,1 t')
+    expect(
+      screen.getByText('2. marts: 9,5 t arbejde, men højst 9 t om dagen tæller med i flexsaldoen, så 0,5 t tæller ikke med.', { exact: true }),
+    ).toBeInTheDocument()
   })
 
   // DV-9 / C3-R3, kind N (red under 15052/L-6: the page passes its local state as the served state).
