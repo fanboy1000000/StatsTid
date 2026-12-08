@@ -11,12 +11,14 @@
 //         An empty absence cell stays EMPTY on focus (the user types the hours); full_day_only
 //         rows fill-to-norm ON INPUT (see the handleCellInput snap below). A day whose summed
 //         ABSENCE hours exceed the room the save judges (planned − worked − the paid custom's
-//         credit, the paid-absence day bound, ADR-043 D2) is flagged inline (aria-invalid) —
+//         credit, the paid-absence day bound, ADR-043 D2), or that holds unpaid leave beside a
+//         whole care or senior day (the bound's allocation check), is flagged inline (aria-invalid) —
 //         advisory; the backend 422 stays authoritative.
 //   R2  — Diff(day) = worked (clock periods) + the paid custom's credit + the absence hours the
 //         day has room for − served norm (r3.1 P-3; computeDayDiffs in useSkema.ts, the engine's
 //         day allocation). A full-absence day shows 0,0 GREEN; a day with NO registration at all is
-//         BLANK, except an empty closure day, which shows −norm. The trailing total is the one flex
+//         BLANK, except two days payroll settles empty: a closure day (−norm) and a day whose paid
+//         custom fills its planned hours (credit − norm). The trailing total is the one flex
 //         total: the rendered values of the days ON the flex scheme (computeMonthDiffTotal); a day
 //         off the scheme keeps its value, marked "ikke flex".
 //   Customs — a month with a paid customary day or a closure day gets a read-only row first in the
@@ -44,6 +46,7 @@ import {
   computeCustomCredits,
   dayRoom,
   isMonthOffFlexScheme,
+  unpaidLeaveCrowdedOut,
   type SkemaDayRow,
 } from '../hooks/useSkema'
 import styles from './SkemaGrid.module.css'
@@ -51,6 +54,8 @@ import styles from './SkemaGrid.module.css'
 const NEGATIVE_HOURS_MESSAGE = 'Timer kan ikke være negative'
 const NEGATIVE_NOTE_ID = 'skema-negative-hours-note'
 const CUSTOM_ROW_LABEL = 'Kutymefridag / lukkedag'
+const WHOLE_DAY_CROWDS_OUT_MESSAGE =
+  'En hel omsorgsdag eller seniordag tager resten af dagen, så der er ikke plads til tjenestefrihed uden løn'
 const NOT_FLEX_MARK = 'ikke flex'
 
 export interface WorkInterval {
@@ -92,10 +97,10 @@ interface SkemaGridProps {
   consumptionBasis?: ConsumptionBasisMap
   /** The served day rows (`days[]`). Absent → every day's room is unknown: no difference renders. */
   servedDays?: SkemaDaysMap
-  /** DV-9 — the served credited hours of the saved absence rows the day's room clips, keyed like
-      `cellValues`; the page lists a row only while its day on screen equals the served day
-      (useSkema.clippedAbsenceCredits). Each is shown beside the row's stored hours. */
-  clippedCredits?: ReadonlyMap<string, number>
+  /** DV-9 — the served credited hours of the saved absence rows whose credited figure differs from
+      their stored hours, keyed like `cellValues`; the page lists a row only while its day on screen
+      equals the served day (useSkema.creditedRowMarks). Each is shown beside the row's stored hours. */
+  creditedMarks?: ReadonlyMap<string, number>
   /** S72 R4/R12 — the VISIBLE row sets + order. Absent → ALL served rows render
       (the approval surface / pre-S72 fallback). */
   rowPreferences?: SkemaRowPreferences
@@ -174,9 +179,9 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100
 }
 
-/** The id of the note under the grid that explains a clipped row's credited hours. */
-function clippedNoteId(cellKey: string): string {
-  return `skema-clipped-${cellKey.replace(':', '-')}`
+/** The id of the note under the grid that explains a marked row's credited hours. */
+function creditedNoteId(cellKey: string): string {
+  return `skema-credited-${cellKey.replace(':', '-')}`
 }
 
 /** Cell/total display: 1 decimal, Danish comma, trailing ",0" trimmed ("7,4" / "7"). */
@@ -206,7 +211,7 @@ export function SkemaGrid({
   dailyNorm,
   consumptionBasis,
   servedDays,
-  clippedCredits,
+  creditedMarks,
   rowPreferences,
   onOpenDay,
   onOpenManager,
@@ -383,16 +388,22 @@ export function SkemaGrid({
   // no planned hours (no dated profile) is not flagged: the backend's anchor-422 family owns it. A
   // zero-planned day (a weekend day or a public holiday) has no room, as at the save. Tolerance mirrors
   // the allocation gate (|Δ| < 0,005) so an exact full day (7,4 == 7,4) never flags. Returns the room
-  // when the day is over it, else null.
-  const absenceOverRoom = useCallback(
-    (dateKey: string): number | null => {
+  // when the day is over it, else null. It also mirrors the save's allocation check (R-5a-142): a whole
+  // care or senior day beside unpaid leave leaves the leave no room, so that day is flagged too
+  // (`unpaidLeaveCrowdedOut`; R-5a-144 item 1). Returns the title that names the reason, else null.
+  const absenceFlag = useCallback(
+    (dateKey: string): string | null => {
       const day = servedDays?.get(dateKey)
       if (!day || day.plannedHours === null) return null
       const worked = round2(Math.max(workedPerDay.get(dateKey) ?? 0, allocatedPerDay.get(dateKey) ?? 0))
       const { room } = dayRoom(day.plannedHours, worked, day.customaryDay ? day.customaryDayHours : 0)
-      return (absencePerDay.get(dateKey) ?? 0) - room > 0.005 ? room : null
+      const absence = absencePerDay.get(dateKey) ?? 0
+      if (absence - room > 0.005)
+        return `Samlet fravær ${formatCell(absence)} t er mere end dagen har plads til (højst ${formatCell(room)} t)`
+      if (unpaidLeaveCrowdedOut(cellValues, dateKey)) return WHOLE_DAY_CROWDS_OUT_MESSAGE
+      return null
     },
-    [servedDays, workedPerDay, allocatedPerDay, absencePerDay],
+    [servedDays, workedPerDay, allocatedPerDay, absencePerDay, cellValues],
   )
 
   // ── Diff. fra normtid (R2) ──
@@ -401,7 +412,8 @@ export function SkemaGrid({
   // helpers), so the two surfaces reconcile by construction. Semantics (pinned):
   //   • norm or planned hours null/missing (no dated profile) → BLANK (R1), even with data;
   //   • a day with NO registration at all (no workTime, no absence, no allocation) → BLANK — the R2
-  //     pinned pro-handoff change — except an empty closure day, which shows −norm (r3.1 P-3);
+  //     pinned pro-handoff change — except an empty closure day, which shows −norm (r3.1 P-3), and
+  //     an empty day whose paid custom fills its planned hours, which shows credit − norm (R-5a-144);
   //   • a full-absence day → 0,0 GREEN;
   //   • a day off the flex scheme keeps its value, uncoloured and marked "ikke flex".
   const diffInputs = useMemo(
@@ -642,36 +654,35 @@ export function SkemaGrid({
           const tdClasses = [styles.cell]
           if (isWeekend(day)) tdClasses.push(styles.weekend)
           if (recentKey === cellKey) tdClasses.push(styles.recent)
-          // DV-9 — a saved row the day's room clips: its credited hours beside the stored hours,
-          // explained by the note under the grid (clippedNoteId), which the input names.
-          const credited = row.type === 'absence' ? clippedCredits?.get(cellKey) : undefined
-          const clippedMark =
+          // DV-9 — a saved row whose credited hours differ from its stored hours: the credited hours
+          // beside the stored hours, explained by the note under the grid (creditedNoteId), which the
+          // input names.
+          const credited = row.type === 'absence' ? creditedMarks?.get(cellKey) : undefined
+          const creditedMark =
             credited !== undefined ? <span className={styles.addHint}>({formatCell(credited)})</span> : null
           if (readOnly) {
             return (
               <td key={dateKey} className={tdClasses.join(' ')}>
                 <span className={styles.cellDisplay}>{val != null ? formatCell(val) : ''}</span>
-                {clippedMark}
+                {creditedMark}
               </td>
             )
           }
           const fmt = val != null ? formatCell(val) : ''
           const display = editing && editing.key === cellKey ? editing.raw : fmt
-          // Inline cap/no-basis flag (aria-invalid + title). Absence cells on a day whose SUMMED
-          // absence hours exceed the room the save judges are flagged; a full-day cell with no
-          // resolvable basis is flagged while the user is mid-entry (the blocked partial).
-          const overRoom = row.type === 'absence' && val != null && val !== 0 ? absenceOverRoom(dateKey) : null
+          // Inline cap/no-basis flag (aria-invalid + title). Absence cells on a day the save would refuse
+          // (over the room it judges, or unpaid leave beside a whole day) are flagged; a full-day cell
+          // with no resolvable basis is flagged while the user is mid-entry (the blocked partial).
+          const dayFlag = row.type === 'absence' && val != null && val !== 0 ? absenceFlag(dateKey) : null
           const noBasis = noBasisCell === cellKey
           const negative = negativeCell === cellKey
-          const invalid = overRoom !== null || noBasis || negative
+          const invalid = dayFlag !== null || noBasis || negative
           const invalidTitle = negative
             ? NEGATIVE_HOURS_MESSAGE
             : noBasis
             ? 'Fuld-dags fravær: dagens normtid kan ikke findes — kan ikke registreres'
-            : overRoom !== null
-              ? `Samlet fravær ${formatCell(absencePerDay.get(dateKey) ?? 0)} t er mere end dagen har plads til (højst ${formatCell(overRoom)} t)`
-              : undefined
-          const describedBy = [negative ? NEGATIVE_NOTE_ID : null, credited !== undefined ? clippedNoteId(cellKey) : null]
+            : dayFlag ?? undefined
+          const describedBy = [negative ? NEGATIVE_NOTE_ID : null, credited !== undefined ? creditedNoteId(cellKey) : null]
             .filter((id) => id !== null)
             .join(' ')
           return (
@@ -689,7 +700,7 @@ export function SkemaGrid({
                 aria-describedby={describedBy || undefined}
                 title={invalidTitle}
               />
-              {clippedMark}
+              {creditedMark}
             </td>
           )
         })}
@@ -763,7 +774,7 @@ export function SkemaGrid({
     const served = servedDays?.get(dateKey)
     return served?.customaryDay === true && served.customaryDayHours === null
   })
-  const clippedRows = [...(clippedCredits ?? [])].filter(([cellKey]) => dateKeys.includes(cellKey.slice(-10)))
+  const markedRows = [...(creditedMarks ?? [])].filter(([cellKey]) => dateKeys.includes(cellKey.slice(-10)))
 
   return (
     <div className={styles.gridWrapper}>
@@ -923,12 +934,17 @@ export function SkemaGrid({
         )
       )}
 
-      {/* DV-9 — each saved absence row the day's room clips, while the day is as saved */}
-      {clippedRows.map(([cellKey, credited]) => (
-        <div key={cellKey} id={clippedNoteId(cellKey)} className={styles.hiddenNote}>
-          {`${rowLabelOf(cellKey.slice(0, -11))} ${dayText(cellKey.slice(-10))}: gemt ${formatCell(cellValues.get(cellKey) ?? 0)} t, godskrevet ${formatCell(credited)} t, fordi dagen ikke har plads til mere.`}
-        </div>
-      ))}
+      {/* DV-9 — each saved absence row whose credited hours differ from its stored hours, while the day
+          is as saved: below, the day's room clips it; above, a whole day covers all of the room. */}
+      {markedRows.map(([cellKey, credited]) => {
+        const stored = cellValues.get(cellKey) ?? 0
+        const reason = credited < stored ? 'fordi dagen ikke har plads til mere' : 'fordi en hel dag dækker al dagens plads'
+        return (
+          <div key={cellKey} id={creditedNoteId(cellKey)} className={styles.hiddenNote}>
+            {`${rowLabelOf(cellKey.slice(0, -11))} ${dayText(cellKey.slice(-10))}: gemt ${formatCell(stored)} t, medregnet ${formatCell(credited)} t, ${reason}.`}
+          </div>
+        )
+      })}
 
       {/* W2d-4 — a paid customary day whose hours cannot be computed gives no credit; say why */}
       {unknownCustomDays.map((dateKey) => (

@@ -115,7 +115,7 @@ describe('ManagerSkemaGrid — the served day rows (W2d)', () => {
       expect(cell('Diff. fra normtid', 6)).toBe('0,0')
       expect(cell('Kutymefridag / lukkedag', 6)).toBe('4,4')
       expect(cell('Ferie', 3)).toBe('7,4(7)')
-      expect(container.textContent).toContain('Ferie 3. marts: gemt 7,4 t, godskrevet 7 t, fordi dagen ikke har plads til mere.')
+      expect(container.textContent).toContain('Ferie 3. marts: gemt 7,4 t, medregnet 7 t, fordi dagen ikke har plads til mere.')
     } finally {
       stable.data = original
     }

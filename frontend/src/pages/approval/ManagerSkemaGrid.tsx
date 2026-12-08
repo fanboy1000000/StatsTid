@@ -22,7 +22,7 @@
 // but the discipline is kept as the inner layer rather than relying on the outer one.
 import { useMemo } from 'react'
 import { SkemaGrid } from '../../components/SkemaGrid'
-import { useSkema, deriveSkemaRowBasis, clippedAbsenceCredits } from '../../hooks/useSkema'
+import { useSkema, deriveSkemaRowBasis, creditedRowMarks } from '../../hooks/useSkema'
 import styles from './ManagerSkemaGrid.module.css'
 
 interface ManagerSkemaGridProps {
@@ -83,11 +83,11 @@ export function ManagerSkemaGrid({ employeeId, year, month }: ManagerSkemaGridPr
   // same inputs the employee's own grid reads, so the leader sees the same differences.
   const servedDays = useMemo(() => new Map((data?.days ?? []).map((d) => [d.date, d])), [data])
 
-  // DV-9 — the saved absence rows the day's room clips. This surface shows the served month only,
-  // so every day equals the served day and each clipped row is shown.
-  const clippedCredits = useMemo(
+  // DV-9 — the saved absence rows whose credited hours differ from their stored hours. This surface
+  // shows the served month only, so every day equals the served day and each such row is shown.
+  const creditedMarks = useMemo(
     () =>
-      clippedAbsenceCredits(
+      creditedRowMarks(
         data?.absences ?? [],
         { cells: cellValues, workIntervals },
         { cells: cellValues, workIntervals },
@@ -121,7 +121,7 @@ export function ManagerSkemaGrid({ employeeId, year, month }: ManagerSkemaGridPr
             workIntervals={workIntervals}
             dailyNorm={dailyNorm}
             servedDays={servedDays}
-            clippedCredits={clippedCredits}
+            creditedMarks={creditedMarks}
             // The Arbejdstid row must show HOURS WORKED, not the allocation glyph. Without this a
             // correctly-allocated month renders `✓` on every day and the registered work time is
             // invisible — on the one surface whose purpose is to show it.

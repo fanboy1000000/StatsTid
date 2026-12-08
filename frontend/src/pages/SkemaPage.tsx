@@ -38,7 +38,7 @@ import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } fr
 import { useSearchParams } from 'react-router'
 import { useAuth } from '../contexts/AuthContext'
 import { useCalendarToday } from '../contexts/CalendarContext'
-import { useSkema, buildWorkTimePayload, deriveSkemaRowBasis, periodHours, clippedAbsenceCredits } from '../hooks/useSkema'
+import { useSkema, buildWorkTimePayload, deriveSkemaRowBasis, periodHours, creditedRowMarks, dayCellsOf } from '../hooks/useSkema'
 import type { QuotaError, AbsenceRuleError, AbsenceCapError, ApprovalValidationError, SkemaRowBasis, SaveBatch, SkemaActionError } from '../hooks/useSkema'
 import {
   SkemaGrid,
@@ -115,7 +115,11 @@ function formatAbsenceRuleError(e: AbsenceRuleError, labelFor: (absenceType: str
     hours exceed the norm) → a comprehensible Danish alert. A body with
     `kind: 'paid-absence-day-bound'` (planned minus worked minus the paid customary day's credit
     leaves no or too little room) names the planned and worked hours, and the customary day's
-    credit when it is above 0, instead of the norm (ADR-043 D2, D9; three fixed sentences). */
+    credit when it is above 0, instead of the norm (ADR-043 D2, D9). The bound covers unpaid leave
+    too, so the sentences say "fravær". A refusal with no room left (`maxHours` 0) although planned
+    − worked − the custom's credit is above 0 comes from the bound's allocation check (R-5a-142): a
+    whole care or senior day takes the rest of the day, so the fourth sentence says to clear it
+    first (R-5a-144 item 1). The body names no absence type. */
 function formatAbsenceCapError(e: AbsenceCapError): string {
   const fmt = (h: number) => h.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')
   const total = fmt(e.totalHours)
@@ -126,11 +130,14 @@ function formatAbsenceCapError(e: AbsenceCapError): string {
     const custom =
       e.customaryDayCredit !== undefined && e.customaryDayCredit > 0 ? `, kutymefridag ${fmt(e.customaryDayCredit)} t` : ''
     const tail = 'Registreringen blev derfor sat tilbage.'
+    const roomLeft = Math.round((Math.max(0, e.plannedHours - e.workedHours) - (e.customaryDayCredit ?? 0)) * 100) / 100
     if (e.plannedHours === 0)
-      return `Der er ingen planlagte timer denne dag, så der kan ikke registreres betalt fravær (${total} t). ${tail}`
+      return `Der er ingen planlagte timer denne dag, så der kan ikke registreres fravær (${total} t). ${tail}`
+    if (e.maxHours === 0 && roomLeft > 0)
+      return `En hel omsorgsdag eller seniordag tager allerede resten af dagen (planlagt ${planned} t, registreret arbejde ${worked} t${custom}), så der er ikke plads til dette fravær (${total} t). Fjern først den hele dag, hvis fraværet skal registreres. ${tail}`
     if (e.maxHours === 0)
-      return `Dagen er allerede fyldt: planlagt ${planned} t, registreret arbejde ${worked} t${custom}, så der er ikke plads til betalt fravær (${total} t). ${tail}`
-    return `Dagens betalte fravær (${total} t) er mere end dagen kan rumme: planlagt ${planned} t, registreret arbejde ${worked} t${custom}, så der er plads til højst ${max} t. ${tail}`
+      return `Dagen er allerede fyldt: planlagt ${planned} t, registreret arbejde ${worked} t${custom}, så der er ikke plads til fravær (${total} t). ${tail}`
+    return `Dagens fravær (${total} t) er mere end dagen kan rumme: planlagt ${planned} t, registreret arbejde ${worked} t${custom}, så der er plads til højst ${max} t. ${tail}`
   }
   return `Det samlede fravær for dagen (${total} t) overstiger normtiden (${max} t). Registreringen blev derfor sat tilbage.`
 }
@@ -1385,11 +1392,11 @@ export function SkemaPage() {
     })
   }, [data, year, month, localCells, projectKeys, absenceKeys, localWorkIntervals, dailyNorm, servedDays])
 
-  // DV-9 — the saved absence rows the day's room clips, listed only while the day on screen equals
-  // the served day (an unsaved edit hides the served credited figure).
-  const clippedCredits = useMemo(
+  // DV-9 — the saved absence rows whose credited hours differ from their stored hours, listed only
+  // while the day on screen equals the served day (an unsaved edit hides the served credited figure).
+  const creditedMarks = useMemo(
     () =>
-      clippedAbsenceCredits(
+      creditedRowMarks(
         data?.absences ?? [],
         { cells: cellsFromData, workIntervals: workIntervalsFromData },
         { cells: localCells, workIntervals: localWorkIntervals },
@@ -1622,7 +1629,7 @@ export function SkemaPage() {
         dailyNorm={dailyNorm}
         consumptionBasis={consumptionBasis}
         servedDays={servedDays}
-        clippedCredits={clippedCredits}
+        creditedMarks={creditedMarks}
         rowPreferences={effectivePrefs}
         onOpenDay={handleOpenDay}
         onOpenManager={openManager}
@@ -1649,6 +1656,8 @@ export function SkemaPage() {
           projectRows={panelProjectRows}
           allocations={panelAllocations}
           dailyNorm={dailyNorm.get(openDayDate) ?? null}
+          servedDay={servedDays.get(openDayDate)}
+          dayCells={dayCellsOf(localCells, absenceKeys, projectKeys, openDayDate)}
           monthWorkTime={localMonthWorkTime}
           boundaryWorkTime={data?.boundaryWorkTime}
           minimumRest={data?.minimumRest}

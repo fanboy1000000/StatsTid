@@ -782,11 +782,11 @@ describe('SkemaGrid — full-day snap (S73 R5)', () => {
     expect(input.value).toBe('7,4') // whole day visible immediately (OQ-2), pre-blur
   })
 
-  it('R5 academic case: a null DISPLAY norm but a served basis (the ANNUAL_ACTIVITY 7.4×fraction fallback) STILL snaps', () => {
+  it('R5: a null DISPLAY norm but a served basis STILL snaps', () => {
     render(
       <FullDayHarness
-        // The academic surface: dailyNorm null (renders blank) but the basis is
-        // served (the deliberate 7,4×fraction fallback) → the snap still fires.
+        // A null display norm (renders blank) beside a served basis: the snap reads the basis,
+        // never the norm, so it still fires.
         dailyNorm={new Map<string, number | null>([['2026-03-02', null]])}
         consumptionBasis={new Map([['2026-03-02', 3.7]])}
       />,
@@ -795,7 +795,7 @@ describe('SkemaGrid — full-day snap (S73 R5)', () => {
     fireEvent.focus(input) // no prefill (null norm), as ADR-032 D3 specifies
     fireEvent.change(input, { target: { value: '1' } })
     fireEvent.blur(input)
-    expect(input.value).toBe('3,7') // snapped to the academic basis
+    expect(input.value).toBe('3,7') // snapped to the served basis
   })
 
   it('S123 null-basis: a full-day cell whose day has NO resolvable basis is BLOCKED on input — no partial is emitted (no guaranteed 422), the cell is flagged, nothing persists on blur', () => {
@@ -971,6 +971,38 @@ describe('SkemaGrid — absence daily-norm cap (S123)', () => {
       servedDays: daysFor(new Map([['2026-03-02', 7.4]]), { customaryDay: true, customaryDayHours: 7.4 }),
     })
     expect(screen.getByLabelText('Ferie dag 2').getAttribute('aria-invalid')).toBe('true')
+  })
+
+  // R-5a-144 item 1, kind N (red under 15052/L-15: the flag ignores the allocation's mix). The save's
+  // allocation check refuses unpaid leave beside a whole care or senior day even when the stored hours
+  // fit the room (R-5a-142's day: a kept care day of 3,7 and 3,7 of unpaid leave on a day planned 7,4):
+  // the flag warns on both cells and names the reason.
+  it('mirrors the allocation: unpaid leave beside a whole care day is flagged although 3,7 + 3,7 fits the 7,4 room', () => {
+    renderGrid({
+      rows: [
+        { type: 'absence', key: 'CARE_DAY', label: 'Omsorgsdag', fullDayOnly: true },
+        { type: 'absence', key: 'LEAVE_WITHOUT_PAY', label: 'Tjenestefrihed uden løn' },
+        { type: 'absence', key: 'VACATION', label: 'Ferie' },
+      ],
+      cellValues: new Map([
+        ['CARE_DAY:2026-03-02', 3.7],
+        ['LEAVE_WITHOUT_PAY:2026-03-02', 3.7],
+        ['VACATION:2026-03-03', 3.7],
+        ['CARE_DAY:2026-03-03', 3.7],
+      ]),
+      dailyNorm: new Map([
+        ['2026-03-02', 7.4],
+        ['2026-03-03', 7.4],
+      ]),
+    })
+    const message = 'En hel omsorgsdag eller seniordag tager resten af dagen, så der er ikke plads til tjenestefrihed uden løn'
+    for (const label of ['Tjenestefrihed uden løn dag 2', 'Omsorgsdag dag 2']) {
+      const input = screen.getByLabelText(label)
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+      expect(input.getAttribute('title')).toBe(message)
+    }
+    // A paid code beside a whole day is allocated before it, so that day is not flagged.
+    expect(screen.getByLabelText('Ferie dag 3').getAttribute('aria-invalid')).toBeNull()
   })
 })
 
@@ -1260,7 +1292,7 @@ describe('SkemaGrid — the served day rows (W2d)', () => {
   ])
 
   // N (AC-2.17; red under M-31: the custom's credit taken from its served figure, not clipped by live work).
-  it('a whole-day paid custom is the day\'s first row: 3 h typed credits 4,4 and the day shows 0,0; clearing the work raises the credit to 7,4', () => {
+  it('a whole-day paid custom is the day\'s first row: 3 h typed credits 4,4 and the day shows 0,0; clearing the work raises the credit to 7,4 and the day still shows 0,0', () => {
     const servedDays = daysFor(norm74, {}).set(MAR2, {
       date: MAR2, plannedHours: 7.4, closureDay: false, customaryDay: true, customaryDayHours: 7.4, onFlexScheme: true,
     })
@@ -1276,8 +1308,8 @@ describe('SkemaGrid — the served day rows (W2d)', () => {
       </CalendarTestProvider>,
     )
     expect(dayCell(customRow(), 2).textContent).toBe('7,4')
-    // Nothing registered: the day is blank, as any unregistered day.
-    expect(dayCell(rowByLabel(container, 'Diff. fra normtid'), 2).textContent).toBe('')
+    // Nothing typed, but the custom fills the planned day, which payroll settles: shown, 7,4 − 7,4 (R-5a-144 item 2).
+    expect(dayCell(rowByLabel(container, 'Diff. fra normtid'), 2).textContent).toBe('0,0')
   })
 
   // N (AC-2.16; red under M-33: an empty closure day skipped).
@@ -1359,16 +1391,32 @@ describe('SkemaGrid — the served day rows (W2d)', () => {
     expect(Array.from(container.querySelectorAll('tbody tr')).some((r) => r.textContent?.startsWith('Kutymefridag'))).toBe(false)
   })
 
-  // N (DV-9; red under 15052/L-8: the grid ignores the clipped credits).
+  // N (DV-9; R-5a-144 item 5; red under 15052/L-8: the grid ignores the credited marks).
   it("a saved clipped row shows its credited hours beside its stored hours, and the input names the note that explains them", () => {
     renderGrid({
       dailyNorm: new Map([[MAR2, 7.0]]),
       cellValues: new Map([[`VACATION:${MAR2}`, 7.4]]),
-      clippedCredits: new Map([[`VACATION:${MAR2}`, 7.0]]),
+      creditedMarks: new Map([[`VACATION:${MAR2}`, 7.0]]),
     })
     const input = screen.getByLabelText('Ferie dag 2')
     expect(input.parentElement?.textContent).toBe('(7)')
-    const note = screen.getByText('Ferie 2. marts: gemt 7,4 t, godskrevet 7 t, fordi dagen ikke har plads til mere.', { exact: true })
+    const note = screen.getByText('Ferie 2. marts: gemt 7,4 t, medregnet 7 t, fordi dagen ikke har plads til mere.', { exact: true })
     expect(input.getAttribute('aria-describedby')).toBe(note.id)
+  })
+
+  // R-5a-144 item 5, kind N (red under 15052/L-16: every mark gets the clipped sentence). A kept care
+  // day stored 3,7 on a day now planned 7,4 counts 7,4: a whole day covers all of the day's room.
+  it('a kept whole-day row counted above its stored hours is marked with its own sentence', () => {
+    renderGrid({
+      rows: [{ type: 'absence', key: 'CARE_DAY', label: 'Omsorgsdag', fullDayOnly: true }],
+      dailyNorm: new Map([[MAR2, 7.4]]),
+      cellValues: new Map([[`CARE_DAY:${MAR2}`, 3.7]]),
+      creditedMarks: new Map([[`CARE_DAY:${MAR2}`, 7.4]]),
+      readOnly: true,
+    })
+    expect(dayCell(rowByLabel(document.body, 'Omsorgsdag'), 2).textContent).toBe('3,7(7,4)')
+    expect(
+      screen.getByText('Omsorgsdag 2. marts: gemt 3,7 t, medregnet 7,4 t, fordi en hel dag dækker al dagens plads.', { exact: true }),
+    ).toBeInTheDocument()
   })
 })

@@ -554,7 +554,7 @@ describe('SkemaPage — the served day rows reach the grid and "Denne måned" (W
       days: withDay('2026-03-03', { plannedHours: 7 }),
     })
     const { container } = await renderLoaded()
-    const note = 'Ferie 3. marts: gemt 7,4 t, godskrevet 7 t, fordi dagen ikke har plads til mere.'
+    const note = 'Ferie 3. marts: gemt 7,4 t, medregnet 7 t, fordi dagen ikke har plads til mere.'
     expect(screen.getByText(note, { exact: true })).toBeInTheDocument()
     expect(dayCell(gridRow(container, 'Ferie'), 3).textContent).toBe('(7)')
     fireEvent.change(screen.getByLabelText('Drift & support dag 3'), { target: { value: '1' } })
@@ -2063,7 +2063,8 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
   // AC-S0-7g, kind F (vitest). Red conditions: before the kind-aware formatter the same bodies
   // render "…overstiger normtiden (0 t)…" / "…overstiger normtiden (4,4 t)…", so the exact-text
   // assertions and the absence of "overstiger normtiden" both fail. Expected texts are the
-  // ruled copy (TASK-14810 contract item 3(d), sentences 2 and 3), never read from the code.
+  // ruled copy (TASK-14810 contract item 3(d), sentences 2 and 3; "fravær" for "betalt fravær" since
+  // R-5a-144 item 1, because the bound covers unpaid leave too), never read from the code.
   it("S0-7: the paid-absence bound's 422 (kind paid-absence-day-bound) names the planned and worked hours, not the norm", async () => {
     await renderLoaded()
     const typeFerie = async (value: string) => {
@@ -2089,7 +2090,7 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     await typeFerie('7.4')
     expect(
       await screen.findByText(
-        'Dagen er allerede fyldt: planlagt 7,4 t, registreret arbejde 7,4 t, så der er ikke plads til betalt fravær (7,4 t). Registreringen blev derfor sat tilbage.',
+        'Dagen er allerede fyldt: planlagt 7,4 t, registreret arbejde 7,4 t, så der er ikke plads til fravær (7,4 t). Registreringen blev derfor sat tilbage.',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/overstiger normtiden/)).not.toBeInTheDocument()
@@ -2106,7 +2107,7 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     await typeFerie('4.5')
     expect(
       await screen.findByText(
-        'Dagens betalte fravær (4,5 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 3 t, så der er plads til højst 4,4 t. Registreringen blev derfor sat tilbage.',
+        'Dagens fravær (4,5 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 3 t, så der er plads til højst 4,4 t. Registreringen blev derfor sat tilbage.',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/overstiger normtiden/)).not.toBeInTheDocument()
@@ -2134,7 +2135,7 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     vi.useRealTimers()
     expect(
       await screen.findByText(
-        'Der er ingen planlagte timer denne dag, så der kan ikke registreres betalt fravær (7,4 t). Registreringen blev derfor sat tilbage.',
+        'Der er ingen planlagte timer denne dag, så der kan ikke registreres fravær (7,4 t). Registreringen blev derfor sat tilbage.',
       ),
     ).toBeInTheDocument()
   })
@@ -2163,7 +2164,7 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     await typeFerie('7.4')
     expect(
       await screen.findByText(
-        'Dagen er allerede fyldt: planlagt 7,4 t, registreret arbejde 3 t, kutymefridag 4,4 t, så der er ikke plads til betalt fravær (7,4 t). Registreringen blev derfor sat tilbage.',
+        'Dagen er allerede fyldt: planlagt 7,4 t, registreret arbejde 3 t, kutymefridag 4,4 t, så der er ikke plads til fravær (7,4 t). Registreringen blev derfor sat tilbage.',
       ),
     ).toBeInTheDocument()
 
@@ -2171,7 +2172,7 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     await typeFerie('4')
     expect(
       await screen.findByText(
-        'Dagens betalte fravær (4 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 0 t, kutymefridag 3,7 t, så der er plads til højst 3,7 t. Registreringen blev derfor sat tilbage.',
+        'Dagens fravær (4 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 0 t, kutymefridag 3,7 t, så der er plads til højst 3,7 t. Registreringen blev derfor sat tilbage.',
       ),
     ).toBeInTheDocument()
 
@@ -2179,9 +2180,39 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     await typeFerie('4.5')
     expect(
       await screen.findByText(
-        'Dagens betalte fravær (4,5 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 3 t, så der er plads til højst 4,4 t. Registreringen blev derfor sat tilbage.',
+        'Dagens fravær (4,5 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 3 t, så der er plads til højst 4,4 t. Registreringen blev derfor sat tilbage.',
       ),
     ).toBeInTheDocument()
+  })
+
+  // R-5a-144 item 1, kind N (red under 15052/L-17: the fourth sentence removed). The day bound's
+  // allocation check (R-5a-142) refuses unpaid leave beside a kept whole care day after the planned
+  // hours were raised: the body has maxHours 0 although planned − worked − the custom's credit is 7,4.
+  // The alert must not say the day is full; it says a whole day takes the rest and must be cleared first.
+  it("the bound's allocation refusal (maxHours 0 with room left) says a whole care or senior day takes the rest of the day", async () => {
+    await renderLoaded()
+    saveResponder = () =>
+      jsonResponse(
+        {
+          error: 'Total absence hours exceed norm day', date: '2026-03-04', totalHours: 3.7, maxHours: 0,
+          kind: 'paid-absence-day-bound', plannedHours: 7.4, workedHours: 0, customaryDayCredit: 0,
+        },
+        422,
+      )
+    vi.useFakeTimers()
+    const ferieInput = screen.getByLabelText('Ferie dag 4')
+    fireEvent.change(ferieInput, { target: { value: '3' } })
+    fireEvent.blur(ferieInput)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100)
+    })
+    vi.useRealTimers()
+    expect(
+      await screen.findByText(
+        'En hel omsorgsdag eller seniordag tager allerede resten af dagen (planlagt 7,4 t, registreret arbejde 0 t), så der er ikke plads til dette fravær (3,7 t). Fjern først den hele dag, hvis fraværet skal registreres. Registreringen blev derfor sat tilbage.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Dagen er allerede fyldt/)).not.toBeInTheDocument()
   })
 
   it('S123 (Step-7a WARNING): a >24h work-time 422 does NOT surface the absence-cap alert — the two 422s share a shape, so the branch anchors on the specific error string', async () => {

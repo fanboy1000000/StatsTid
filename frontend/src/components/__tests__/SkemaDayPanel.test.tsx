@@ -7,7 +7,7 @@
 // March 2026 reference: Mar 1 = Sunday, Mar 9 = Monday.
 import { render, fireEvent, screen } from '@testing-library/react'
 import { SkemaDayPanel, type DayPanelPeriod } from '../SkemaDayPanel'
-import { analyzeRestPeriods, RestZoneUnavailableError } from '../../hooks/useSkema'
+import { analyzeRestPeriods, RestZoneUnavailableError, type SkemaDayRow } from '../../hooks/useSkema'
 import type { WorkTimeDay } from '../../types'
 
 // The zone-notice arm overrides `analyzeRestPeriods` for one test; the wrapper keeps the real
@@ -31,6 +31,13 @@ const per = (id: string, from: string, to: string): DayPanelPeriod => ({ id, fro
 
 type PanelProps = Parameters<typeof SkemaDayPanel>[0]
 
+// The served Monday as a day before W2d reads it: planned 7,4 = the norm, no custom, no closure, on the
+// flex scheme; and no absence or project cells.
+const MONDAY: SkemaDayRow = {
+  date: '2026-03-09', plannedHours: 7.4, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true,
+}
+const NO_CELLS = { absence: 0, wholeDay: false, allocated: 0 }
+
 function renderPanel(overrides: Partial<PanelProps> = {}) {
   const props: PanelProps = {
     open: true,
@@ -39,6 +46,8 @@ function renderPanel(overrides: Partial<PanelProps> = {}) {
     projectRows: PROJECTS,
     allocations: new Map<string, number>(),
     dailyNorm: 7.4,
+    servedDay: MONDAY,
+    dayCells: NO_CELLS,
     monthWorkTime: [],
     boundaryWorkTime: [],
     minimumRest: served(11),
@@ -92,6 +101,35 @@ describe('SkemaDayPanel — header + meta bar', () => {
     renderPanel({ dailyNorm: null, periods: [per('p1', '08:00', '16:00')] })
     expect(screen.getByText('—')).toBeInTheDocument() // diff cannot compute
     expect(screen.getByText(/^norm/).textContent).toBe('norm —')
+  })
+
+  // R-5a-144 item 4 — the panel's "Diff. fra normtid" is the grid's figure for the same day and state
+  // (useSkema.computeDayDiff, one formula). Kind N (red under 15052/L-18: the panel computes worked − norm).
+  it('a whole-day paid custom with 3 h typed shows 0,0, as the grid does (the custom covers the other 4,4)', () => {
+    renderPanel({
+      servedDay: { ...MONDAY, customaryDay: true, customaryDayHours: 7.4 },
+      periods: [per('p1', '08:00', '11:00')],
+    })
+    expect(screen.getByText('0,0 t')).toBeInTheDocument()
+  })
+
+  // R-5a-144 item 4, kind N (red under 15052/L-18): an empty closure day is settled at −norm.
+  it('an empty closure day shows -7,4, as the grid does', () => {
+    renderPanel({ servedDay: { ...MONDAY, closureDay: true } })
+    const value = screen.getByText('-7,4 t')
+    expect(value.className).toContain('diffNeg')
+  })
+
+  // R-5a-144 item 4, kind N (red under 15052/L-18): the day's absence counts, as in the grid.
+  it('3 h worked and 4,4 h of vacation show 0,0, as the grid does', () => {
+    renderPanel({ dayCells: { absence: 4.4, wholeDay: false, allocated: 0 }, periods: [per('p1', '08:00', '11:00')] })
+    expect(screen.getByText('0,0 t')).toBeInTheDocument()
+  })
+
+  // R-5a-144 item 4, kind R: a day the grid leaves blank shows "—" (here a part-day custom, nothing typed).
+  it('a day the grid leaves blank shows —', () => {
+    renderPanel({ servedDay: { ...MONDAY, customaryDay: true, customaryDayHours: 3.7 } })
+    expect(screen.getByText('—')).toBeInTheDocument()
   })
 })
 
