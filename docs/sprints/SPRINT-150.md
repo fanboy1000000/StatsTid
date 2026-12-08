@@ -6408,3 +6408,28 @@ Sent to TASK-15050-T as an addendum, in the same worktree.
 - **Gate:** build 0 / 145 (full rebuild); Unit 2293; DemoSeed 203; Regression `Category!=Docker` 220; GOLDEN-CHECK silent.
 
 **TASK-15050's agent resumed for R-5a-142 items 1 to 3,** on the stack's branch at `f603ee22`.
+
+**TASK-15050's R-5a-142 fix returned** (`ad2ab6b5`, on `f603ee22`; report `.claude/plans/s150/reports/TASK-15050-fix-c1-report.md`). Five `src` files, within the grants.
+
+**Item 1, the BLOCKER:**
+- **The fix:** the day bound keeps its stored-hours check and adds a second check. It allocates the day with `DayAllocation` over the kept and posted rows (same planned hours, rounded worked hours and custom), and refuses when a posted code gets less than its stored hours. The 422 body keeps its eight fields.
+- **The worked case:** 10 June 2026 now answers 422 with `maxHours` 0 and `totalHours` 3.70.
+- **Why not count a kept whole-day row at its allocation:** that form would accept work typed onto a stored care day. The S148 owner ruling (a care or senior day only on a day with no work) and `MistakenCareDay_ClearThenWork_200_DayBack` both depend on that refusal.
+- **Why the new check adds exactly one refusal:** credit rows are allocated before whole-day rows, so beside the first check it refuses only posted unpaid leave beside a kept whole-day row.
+
+**Item 2:**
+- `EmployeeHrFactsRepository.GetOverlappingAsync` reads the month's ACTIVE rows in one statement, and each day is resolved in memory with `GetCoveringAsync`'s rule.
+- The per-day `shortcut(pending)` is removed, so F16 is never created. The merge script drops its F16 parts.
+
+**Item 3:** the parity remarks now name the employment window: `DailyNormCalculator.cs` (two places), `ApprovalEndpoints.cs` (2h), `BalanceEndpoints.cs:164-174`, and the month read's `dailyNorm` remark (`SkemaEndpoints.cs:460-464`).
+
+**Gate:**
+- build 0 / 145;
+- Unit 2293; DemoSeed 203; Regression `Category!=Docker` 220;
+- GOLDEN-CHECK silent;
+- `check_docs` flags only `ConsumptionCalculator.cs:274`, which is registered at the merge;
+- the other three docs tools pass.
+
+**Next:**
+- `test-qa` shows the pin green on a local cluster, re-runs the bound and month-read classes, and runs mutation `15050-T/L-12` (the new check removed);
+- **Codex cycle 2** is running on `ad2ab6b5` (`.claude/reviews/S150-TASK-15050-5a-codex-c2.raw.md`).
