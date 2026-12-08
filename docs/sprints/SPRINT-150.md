@@ -6678,3 +6678,41 @@ The rest of the record:
 - **NOTE 2:** the carry (`.claude/plans/s150/rulings/w2d-carry-to-15051.md`) now says that uncomputable hours stay uncovered, caught and never a 500, with a Docker fact.
 - **NOTE 3:** `ux` renames the test.
 - Fable cycle 4 follows, on the small diff. This is cycle 4 of 5.
+
+**The TASK-15050 stack 5-alpha returned** (`constraint-validator`, on Opus by R-5a-138; the union `800dbf99...94517b88`, 53 files; report `.claude/plans/s150/reports/S150-TASK-15050-stack-5alpha.md`). **Verdict: PASS**, with no FAIL and two FLAGs.
+- **PASS:**
+  - every file is within its source (the plan's table, W2d-1 and W2d-9, the briefs, R-D63 to R-D66, R-5a-142, -144 and -146), and each role stayed in its domain;
+  - every commit carries the Opus trailer (the stand-in recorded for `test-qa` and `ux`);
+  - no event, SharedKernel, rule-engine, payroll, golden or build file changes;
+  - `shortcut(QUAL-BF-001)` is retired, `shortcut(pending)` is registered at the merge as F12, and the one `#pragma` carries QUAL-073's reason;
+  - no employment date appears in the new members;
+  - the day row agrees across the record, `openapi.json` and `lib/api-types.ts`;
+  - the new copy is Danish and reuses existing CSS;
+  - the labels are present, the mutation ids are unique, and there are no secrets or stray files.
+- **FLAG A: the Backend restates shared arithmetic in places.**
+  - The day bound's first check (room, the custom's credit, `maxHours`; `SkemaEndpoints.cs:2332-2334`) uses the same arithmetic as `DayAllocation.cs:114-116`.
+  - The child's-sick chain has a room calculation in place (`:2582`).
+  - `CustomOfTheDay.cs:85-97` mirrors the engine's kind and mode dispatch (`AbsenceRule.cs:218-227`); its hours come from the shared `CustomaryDayHours.ForDay`.
+  - `ConsumptionCalculator.CreditBasisOf` is a one-line copy.
+- **FLAG B:** three comment-only edits run past their granted lines (`ApprovalEndpoints.cs:1401-1404`, `EntitlementMapping.cs:31`, `:33`, `EmployeeHrFactsRepository.cs:13`). Each was declared, but no ruling accepted them.
+- **Observed:**
+  - the e2e spec copies the holiday calendar (R-D66's grant);
+  - the month read's worked hours repeat `QuotaUseDeriver`'s max(project, interval);
+  - a type code no catalog offers can reach the new "medregnet" sentence through the existing label fallback.
+- **Brief contradictions:** the generated file is `frontend/src/lib/api-types.ts`; the W2d rulings live in `.claude/reviews/S150-W2d-adjudication.md`, not the plan; W2d-9 also granted `EntitlementMapping.cs:40-43`.
+
+**Ruled: R-5a-148.**
+- **FLAG A:**
+  - **(i) The first check's formula** is the brief's (TASK-15050 contract 3). The second check calls `DayAllocation.Allocate`, and the bound facts pin both. Accepted.
+  - **(ii) `CustomOfTheDay`'s mirrored dispatch** is architecturally forced: the Backend may not reference the engine (PAT-005), and the engine's function is internal. Accepted with a drift control: `test-qa` adds a Unit parity theory comparing `CustomOfTheDay.ValueOn` with the engine for every kind, mode and part, on a working day, a weekend and a holiday, at fractions 1.0 and 0.5, with two mutations. `ScreenParityTests` pinned only the closure day.
+  - **(iii) The child's-sick room** was accepted by R-D64.
+  - **(iv) The one-line `CreditBasisOf`** is accepted.
+- **FLAG B:** accepted. Each edit is comment-only, declared, and makes a remark true.
+- **Observed:**
+  - the e2e calendar copy is R-D66's grant; a drift shows as an e2e failure on a holiday, never as a wrong product figure;
+  - the worked-hours copy is below the register's Medium floor (Codex c2 verified the two agree);
+  - the label fallback is pre-existing (`useSkema.ts:1148`).
+  
+  All recorded, none acted on.
+
+**Now running:** `ux` (R-5a-147, the panel's cells) and `test-qa` (R-5a-148, the customs parity theory). Fable cycle 4 then reviews both.
