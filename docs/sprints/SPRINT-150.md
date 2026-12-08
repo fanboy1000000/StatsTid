@@ -6391,3 +6391,20 @@ Sent to TASK-15050-T as an addendum, in the same worktree.
 - **4 (NOTE), accepted as declared:** the customs read before the leader month gate.
 - **5 (NOTE):** no action.
 - **Next:** `backend-infrastructure` fixes items 1 to 3 on the stack's branch after the addendum. Codex cycle 2 then re-reviews the fixes, and Fable reviews the whole stack, with TASK-15052, as its cycle 1.
+
+**TASK-15050-T's addendum returned** (R-D65 and R-5a-142 item 1; `2d4e56be`, `f603ee22`, tests only; report `.claude/plans/s150/reports/TASK-15050-T-addendum-report.md`).
+- **R-D65, the renamed fact:** `TeamOverview_ProfileReadFails_RowsKeepTheirOwnNorm_No500` expects 132.00 and 162.80.
+- **R-D65, the new fact, Kind R:** `TeamOverview_FractionReadFails_OnlyTheDayNoRecordCoversFallsBackToFullTime_13340`.
+  - Monday 2 March 2026 is left uncovered by an agreement-code row starting on the 3rd, seeded by SQL in the fixture's own manner and reasoned in the docstring.
+  - Expected: 132.00 on the healthy host, 133.40 on the failing host.
+  - Mutation `15050-T/L-11`, the stand-in fraction taken from the month-end record, turns it red: `Expected: 133,40 Actual: 132,00`.
+- **R-5a-142 item 1, red first:** `SkemaDayAsPayCountsItTests.UnpaidLeaveBesideAKeptCareDay_AfterTheFractionIsRaised_Refused_MaxHoursZero`.
+  - The raise goes through the real profile writer, with no SQL.
+  - It is red at the tip, as ordered: `expected the day-bound 422, got 200: {"saved":1}`.
+- **Cluster:**
+  - `TeamOverviewAggregateTests` (28) plus the S120 fact, whose spec check now binds to `days`: 29/29 green;
+  - `SkemaDayAsPayCountsItTests`: 14 green, plus the red pin.
+- **The leaver flake** is `LeaverAccrualEndCapTests.Summary_LeaverVacationEarned_StopsAtLeaveMonth(2026, 2, "12.50")` (`:87`): once `NotFound` under parallel load, green alone. Registered as a CI watch item.
+- **Gate:** build 0 / 145 (full rebuild); Unit 2293; DemoSeed 203; Regression `Category!=Docker` 220; GOLDEN-CHECK silent.
+
+**TASK-15050's agent resumed for R-5a-142 items 1 to 3,** on the stack's branch at `f603ee22`.
