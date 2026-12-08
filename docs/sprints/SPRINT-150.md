@@ -6505,3 +6505,27 @@ The rest of the record:
   - Phase B: the REGEN, then `ux` takes the cap.
   - Phase C: `test-qa` (item 6).
   - Then: Fable cycle 2 on the fix diff, and Codex cycle 3 on the new Backend diff (the Codex lens reopens for the new `SkemaDayRow` member).
+
+**R-5a-144 item 3, the Backend part, returned** (`15e583f2`; TASK-15050's agent; report `.claude/plans/s150/reports/TASK-15050-fix-c2-report.md`).
+- **What it does:** the month read now serves each day's flex daily credit cap, `SkemaDayRow.FlexDailyCreditCapHours`.
+  - **The source** is the day's own resolved configuration: the same per-day key and request cache that the day's norm and planned hours use (`DailyNormCalculator.ResolveConfigsAsync`, `:324`, `:339`), and the configuration payroll pairs with the day (`WeeklyTimelineCore.cs:393`).
+  - **Null** when no cap is configured or no dated record covers the day.
+  - **No new read:** the month already resolved these configurations for the minimum rest (`SkemaEndpoints.cs:713-722`, `:747-766`).
+  - **Untouched:** the bound, the allocation and `creditedHours`.
+- **One declared point:** the cap is served on weekend days and holidays a record covers, because payroll caps work on every flex-scheme day. The brief's parenthesis ("the same days `PlannedHours` is null") holds only on working days. **Accepted:** it is payroll's rule (`FlexBalanceRule.cs:118-127` skips only off-scheme days).
+- **Gate:** build 0 / 145; Unit 2293; Regression `Category!=Docker` 220; GOLDEN-CHECK silent.
+- **Reported for `test-qa`:** two Docker facts pin the six-member day row (`S120SkemaSpecRuntimeTests.cs:56-58`, `SkemaDayAsPayCountsItTests.cs:75-76`).
+
+**REGEN `68e6a3bf`** on the stack: `docs/api/openapi.json` gains `SkemaDayRow.flexDailyCreditCapHours` (number, nullable, required) and nothing else; `check_openapi_convention` and `check_openapi_sync` are green.
+
+**Phase C started early:** `test-qa` (TASK-15050-T's agent, resumed) works on R-5a-144 item 6's C# side on the stack's branch, in parallel with the `ux` agent. Its orders:
+- the table's optional `norm` and `flexDailyCreditCapHours` fields with four spec rows (office-hours custom +0.60 and +0.05; over the cap +5.6; the same off the scheme +7.6), committed first so it can reach the `ux` agent early;
+- the C# lanes honouring them;
+- the two six-key lists;
+- Docker facts for the served cap;
+- the pin's docstring;
+- the mutations.
+
+**Refinement of item 6:** the vitest lane's reading of the two fields moves to the `ux` agent with the cap's frontend part, because the file is TASK-15052's and lands with the cap.
+
+**Codex cycle 3 running** on the new Backend diff `2cdc1fb7..68e6a3bf` (detached at `68e6a3bf` in the review worktree).
