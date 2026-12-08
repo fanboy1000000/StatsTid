@@ -129,12 +129,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-08, W2d: the TASK-15050 stack in Step 5a (Codex c1 BLOCKED, ruled R-5a-142); TASK-15052 and TASK-15050-T's addendum in flight |
-| **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** briefs adjudicated (R-D63; plan "Final + 2"); TASK-15050 `f19b55ee` and TASK-15050-T `c60a41d2` returned; REGEN `d1c709ff`; TASK-15052 dispatched (R-D66). |
+| **As of** | 2026-12-08, W2d: the TASK-15050 stack (with TASK-15052 merged on, `2cdc1fb7`) in Step 5a: Codex closed (c2 APPROVED, R-5a-143); Fable c1 on the whole stack running |
+| **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** briefs adjudicated (R-D63; plan "Final + 2"); TASK-15050 `f19b55ee`, TASK-15050-T `c60a41d2`, REGEN `d1c709ff`, TASK-15052 `a3fdcc52`, TASK-15050-T's addendum `2d4e56be` / `f603ee22`, R-5a-142's fix `ad2ab6b5` (pin green on a local cluster); merged as `2cdc1fb7`. |
 | **Pending gates** | **W2d:** the briefs (`planner`), then 15050 + -T → REGEN → 15052 → 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout; the stack's worktree (`.claude/worktrees/agent-aa59245cabc2be51b`, branch `worktree-agent-aa59245cabc2be51b`: TASK-15050 `f19b55ee`, TASK-15050-T to `c60a41d2`, REGEN `d1c709ff`, TASK-15050-T's R-D65 addendum committing on top); TASK-15052's worktree (`.claude/worktrees/w2d-15052`, branch `w2d-15052` from `d1c709ff`; `frontend/node_modules` is a junction, unlink before pruning). |
-| **Next action** | Await TASK-15050-T's addendum (R-D65, plus R-5a-142 item 1's red pin) and TASK-15052's report (`scratchpad/reports/TASK-15052-report.md`). Then resume TASK-15050's agent (`backend-infrastructure`) on the stack's branch for R-5a-142 items 1 to 3. Then `test-qa` shows the pin green. Then merge `w2d-15052` into the stack's branch: Codex c2 on the Backend fixes, Fable c1 on the whole stack, 5α, merge, GATE with vitest. Merge items (`scratchpad/merge15050-docs.js`, dry-run clean at `d1c709ff`): register `ConsumptionCalculator.cs:274` as `shortcut(F12)` and align F12's row (W2d-10); fix `IPartTimeFractionBatchReader.cs`'s remark; drop the F16 parts if R-5a-142 item 2 removes that marker; the leaver flake as a CI watch item; carry `fullDayNormAtMonthEnd` under office hours to TASK-15053. O-7: QUAL-226's residual widened (R-5a-142 item 3). Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Worktrees** | The main checkout; the stack's worktree (`.claude/worktrees/agent-aa59245cabc2be51b`, branch `worktree-agent-aa59245cabc2be51b`, at `2cdc1fb7`); TASK-15052's worktree (`.claude/worktrees/w2d-15052`, branch `w2d-15052` at `a3fdcc52`, merged; `frontend/node_modules` is a junction, unlink before pruning); the review worktree `.claude/worktrees/codex-15050` (detached at `2cdc1fb7`). |
+| **Next action** | Await Fable's Step 5a cycle 1 on the stack (`2cdc1fb7`). Fix cycles as needed (cap 5), then 5α (the union), then merge to master and run `scratchpad/merge15050-docs.js` on the merged tree (dry-run clean at `ad2ab6b5`): `ConsumptionCalculator.cs:274` as `shortcut(F12)`, F12's row and section aligned (W2d-10), `IPartTimeFractionBatchReader.cs`'s remarks. GATE with vitest (1567), tsc, lint, typecheck:e2e, build and the four docs gates. Then prune the three worktrees, register the leaver flake as a CI watch item, and carry `fullDayNormAtMonthEnd` under office hours to TASK-15053. O-7: QUAL-226's residual widened (R-5a-142 item 3). Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -6444,3 +6444,39 @@ Sent to TASK-15050-T as an addendum, in the same worktree.
   - **the stored-hours check is stricter than pay in one pre-existing case:** a kept care day of 7.40 after the norm is lowered to 3.70 refuses a posted sick hour that pay would allocate in full. It predates the stack, keeps the ruled clear-before-work behaviour, and the employee can clear the cell. Recorded here; below the register's Medium floor;
   - the R-D65 values follow the spec, and the seeded gap is reachable.
 - **R-5a-143:** the cycle is accepted. Codex's lens on the Backend part is closed. Fable's cycle 1 on the whole stack follows TASK-15052's return.
+
+**TASK-15050-T's pin run returned** (R-5a-142 item 1 green; report `.claude/plans/s150/reports/TASK-15050-T-pin-report.md`; no file edited).
+- **The pin:** `SkemaDayAsPayCountsItTests.UnpaidLeaveBesideAKeptCareDay_AfterTheFractionIsRaised_Refused_MaxHoursZero` is green at `ad2ab6b5`. Unpaid leave beside the kept care day now gets 422 `paid-absence-day-bound` with `plannedHours` 7.40 and `maxHours` 0, and the same leave on a day without a care day is accepted.
+- **The local cluster** (PostgreSQL 16, port 55650, deleted afterwards): 154 facts in 18 classes, all green. The classes cover the day bound and the full-day guard (including `MistakenCareDay_ClearThenWork_200_DayBack`), the Skema month read and `TeamOverviewAggregateTests` (28).
+- **Mutation `15050-T/L-12`** (the new allocation loop removed, the stored-hours check kept): exactly one red over 21 facts, the pin, with its old failure `expected the day-bound 422, got 200: {"saved":1}`.
+- **Gate at `ad2ab6b5`:** build 0 / 145 (full rebuild); Unit 2293; Regression `Category!=Docker` 220; GOLDEN-CHECK silent.
+
+**TASK-15052 returned** (`ux`, on Opus by R-5a-138; `a3fdcc52`, on branch `w2d-15052` from the REGEN `d1c709ff`; report `.claude/plans/s150/reports/TASK-15052-report.md`). In plain words, the Skema grid now works out each day's difference as payroll will:
+- **A paid customary day** ("kutymefridag") is credited first, from the work on screen. With 3 h typed on a 7.4 h custom day, the custom is credited 4.4 h and the day shows 0.0. The custom gets its own read-only row in the grid.
+- **An empty closure day** ("lukkedag") shows −7.4, the debit payroll records, instead of a blank.
+- **A public holiday** uses the served 0 norm and 0 planned hours as they are.
+- **A day off the flex scheme** keeps its difference, uncoloured and marked "ikke flex". The month total and the Flex card's "Denne måned" leave it out, and a wholly off month says "Ikke på flexordning".
+- **A saved vacation the day's room clips** shows its credited hours "(7)" under the stored 7.4, with a sentence under the grid, while the day is exactly as saved.
+- **The red outline and the refusal alert** follow the room the save judges (planned − worked − the custom's credit), and the alert names the custom's credit.
+- **The e2e registration test** steps past Danish public holidays (R-D66's grant). The old date choice hit a holiday about once in 55 runs.
+
+The rest of the record:
+- **Commits:** `49c32dd8` (gen:api: `SkemaDayRow`, `SkemaMonthResponse.days`, `SkemaAbsenceRow.creditedHours`) → `b2955983` (the hooks, the parity table's 21 rows) → `6a94f196` (the screens) → `a3fdcc52` (the e2e date choice).
+- **Gate at `a3fdcc52`:** vitest 1567 / 1567 (1532 + 35; 123 files); tsc, lint, typecheck:e2e and build all exit 0; nothing under `src`, `tests`, `docs`, `docker` or `tools` changed.
+- **Mutations:** M-31, M-32 and M-33 red (M-31 in two forms: the literal one is masked in the two parity custom rows by an unclamped negative room, the faithful one, clamped at 0, reddens them), plus L-1 to L-12 and the three F facts against `49c32dd8`.
+- **Owner-visible choices declared:**
+  - the grid's "I alt" row includes the custom's credit;
+  - in a month with off-scheme days, the grid's total no longer equals the sum of the visible cells (r3.1, told);
+  - the advisory flag also flags absence on a zero-planned day;
+  - "Ikke på flexordning" is a sentence under the grid.
+- **Found, not fixed:**
+  - `SkemaDayPanel.tsx:181`, `:289` (not its file; R-D63 "TASK-15052 reports it"): the day panel shows worked minus norm, so on a custom day it shows −4.4 where the grid shows 0.0, and it also disagrees on a closure day;
+  - `types.ts:114`'s stale doc;
+  - `e2e/skema-registration.spec.ts:44-48`'s stale comment;
+  - the untyped month fixtures (`TeamRowDetail.test.tsx:115` and others) lack `days` and `creditedHours`;
+  - one stale test name.
+- **Brief contradictions:** census 2 counts 31 files, not "about 24"; M-31's two forms (above).
+
+**Merged onto the stack:** `w2d-15052` merged onto `ad2ab6b5` as `2cdc1fb7` (frontend only, no file overlap; made in the review worktree, then fast-forwarded onto the stack's branch).
+
+**The TASK-15050 stack's Step 5a, Fable cycle 1, dispatched** (`reviewer`) on `2cdc1fb7`, the whole stack. Its weight is TASK-15052 and the seam between the screen and the Backend, which no external lens has seen (the plan gives TASK-15052 no Codex row; the stack's Codex lens closed at R-5a-143). It checks the screen's day against pay's allocation for every mix of absence types, the advisory flag and the refusal alert against the save's new allocation check, the clipped-row display, the four declared choices, the day panel's disagreement, and the Backend parts Codex did not centre on.
