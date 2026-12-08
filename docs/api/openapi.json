@@ -10695,6 +10695,7 @@
           "customaryDay",
           "customaryDayHours",
           "date",
+          "flexDailyCreditCapHours",
           "onFlexScheme",
           "plannedHours"
         ],
@@ -10722,6 +10723,11 @@
           },
           "onFlexScheme": {
             "type": "boolean"
+          },
+          "flexDailyCreditCapHours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false
