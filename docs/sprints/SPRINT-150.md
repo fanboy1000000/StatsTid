@@ -129,12 +129,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-08, W2d: TASK-15050-T returned (STOP ruled, R-D65); REGEN `d1c709ff`; TASK-15052 and TASK-15050-T's addendum in flight |
+| **As of** | 2026-12-08, W2d: the TASK-15050 stack in Step 5a (Codex c1 BLOCKED, ruled R-5a-142); TASK-15052 and TASK-15050-T's addendum in flight |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** briefs adjudicated (R-D63; plan "Final + 2"); TASK-15050 `f19b55ee` and TASK-15050-T `c60a41d2` returned; REGEN `d1c709ff`; TASK-15052 dispatched (R-D66). |
 | **Pending gates** | **W2d:** the briefs (`planner`), then 15050 + -T → REGEN → 15052 → 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout; the stack's worktree (`.claude/worktrees/agent-aa59245cabc2be51b`, branch `worktree-agent-aa59245cabc2be51b`: TASK-15050 `f19b55ee`, TASK-15050-T to `c60a41d2`, REGEN `d1c709ff`, TASK-15050-T's R-D65 addendum committing on top); TASK-15052's worktree (`.claude/worktrees/w2d-15052`, branch `w2d-15052` from `d1c709ff`; `frontend/node_modules` is a junction, unlink before pruning). |
-| **Next action** | Await TASK-15050-T's R-D65 addendum (the renamed team-overview fact, the fallback fact, S120 after the REGEN, the leaver flake's name) and TASK-15052's report (`scratchpad/reports/TASK-15052-report.md`). Then merge `w2d-15052` into the stack's branch, and run Step 5a on the stack (15050 + -T + REGEN + 15052): Codex on 15050's part and Fable on all of it. Then 5α, merge, GATE with vitest. Merge items: register the two `shortcut(pending)` markers; `IPartTimeFractionBatchReader.cs:7`; M-12 off the M-list; the leaver flake as a CI watch item; carry `fullDayNormAtMonthEnd` under office hours to TASK-15053. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Next action** | Await TASK-15050-T's addendum (R-D65, plus R-5a-142 item 1's red pin) and TASK-15052's report (`scratchpad/reports/TASK-15052-report.md`). Then resume TASK-15050's agent (`backend-infrastructure`) on the stack's branch for R-5a-142 items 1 to 3. Then `test-qa` shows the pin green. Then merge `w2d-15052` into the stack's branch: Codex c2 on the Backend fixes, Fable c1 on the whole stack, 5α, merge, GATE with vitest. Merge items (`scratchpad/merge15050-docs.js`, dry-run clean at `d1c709ff`): register `ConsumptionCalculator.cs:274` as `shortcut(F12)` and align F12's row (W2d-10); fix `IPartTimeFractionBatchReader.cs`'s remark; drop the F16 parts if R-5a-142 item 2 removes that marker; the leaver flake as a CI watch item; carry `fullDayNormAtMonthEnd` under office hours to TASK-15053. O-7: QUAL-226's residual widened (R-5a-142 item 3). Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -6331,7 +6331,7 @@ They also check that the save refuses what pay would clip: paid absence on a pub
 
 **Found, not fixed:**
 - **A possible flake:** one leaver theory case answered 404 once under parallel load on the local cluster. It is named in the addendum and registered as a CI watch item.
-- **M-12 is now production behaviour,** so it can no longer be shown red. It comes off the M-list (a plan item at the stack's merge).
+- **The report's "M-12" claim is not confirmed.** It says the plan's M-12 ("the screens use each day's own fraction", carried by CI-M0) is now production behaviour and should come off the M-list. But the plan's M-12 (`PLAN-s150.md:380`) is the bare reversal's lock order, proved at CI-M0 (`ci/s150-m0a`), and no plan mutation is about the screen's fraction. Nothing comes off the list.
 
 **W2d-18:** 0 rows. The committed `99-demo-seed.sql` holds no absence rows. The Orchestrator settles the loaded demo: the generator moves every absence off a day the demo does not work (`DemoGenerator.cs:197-217`), so there is no quota absence on a public holiday by construction.
 
@@ -6365,3 +6365,29 @@ Sent to TASK-15050-T as an addendum, in the same worktree.
 - the vitest baseline is 1532.
 
 **TASK-15052 dispatched** (`ux`, on Opus by R-5a-138) on `d1c709ff`.
+
+**The TASK-15050 stack's Step 5a, Codex cycle 1** (`.claude/reviews/S150-TASK-15050-5a-codex-c1.raw.md`). It reviewed the Backend and test part at `d1c709ff`, in a detached review worktree, with TASK-15052 not yet in the tree.
+- **Verdict: BLOCKED.** One BLOCKER, two WARNINGs, two NOTEs.
+- The Orchestrator checked each finding against the code; all three graded findings hold.
+
+**In plain words:**
+1. **The save could accept unpaid leave that pay then ignores.**
+   - The steps: a care day saved at half time; HR back-dates a raise to full time; then half a day of unpaid leave is booked on the same day.
+   - The save adds up the stored hours and sees room. Pay gives the care day the whole day, because whole-day codes take all the room left, and unpaid leave comes last, so it gets nothing.
+   - Only unpaid leave is exposed, and it is new in the bound in this stack.
+2. **The month screen could show a membership history that never existed.** The flex-scheme membership was read once per day, on separate connections, so an HR change committed during the read could be half-seen.
+3. **Two code remarks promised more parity than exists.** On a day after a person has left, a profile record can still cover the day. The screens then count its norm while payroll skips it.
+
+**R-5a-142** (`.claude/plans/s150/rulings/r5a142.md`):
+- **1 (BLOCKER), fix:**
+  - the bound judges each touched day against the allocation the derivation will make, so a kept care or senior day counts at the room it is given;
+  - `test-qa` pins the case red first, added to TASK-15050-T's R-D65 addendum.
+- **2 (WARNING), the complete fix:**
+  - one read-only range method on `EmployeeHrFactsRepository` reads the month in one statement, resolved per day in memory with `GetCoveringAsync`'s exact rule;
+  - the per-day shortcut is removed, so F16 is never created.
+- **3 (WARNING), document the residual, comment lines only:**
+  - hiding the norm after an exit would reveal the exit day, an employment date that ADR-040 D7 bars from employee-facing responses (W2d-14's reasoning);
+  - recorded for O-7: QUAL-226's residual widens to "a day outside the employment window".
+- **4 (NOTE), accepted as declared:** the customs read before the leader month gate.
+- **5 (NOTE):** no action.
+- **Next:** `backend-infrastructure` fixes items 1 to 3 on the stack's branch after the addendum. Codex cycle 2 then re-reviews the fixes, and Fable reviews the whole stack, with TASK-15052, as its cycle 1.
