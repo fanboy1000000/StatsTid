@@ -133,6 +133,17 @@ describe('SkemaDayPanel — header + meta bar', () => {
     expect(screen.getByText('+5,6 t')).toBeInTheDocument()
   })
 
+  // R-5a-146 NOTE 5, kind N (red under 15052/L-23: the hint removed). A day off the flex scheme shows its
+  // figure uncoloured with the short "ikke flex" hint, as the grid marks it; a day on the scheme has none.
+  it('a day off the flex scheme shows its figure uncoloured with "ikke flex" under it', () => {
+    const { rerender, props } = renderPanel({ servedDay: { ...MONDAY, onFlexScheme: false }, periods: [per('p1', '08:00', '16:00')] })
+    const value = screen.getByText('+0,6 t')
+    expect(value.className).not.toContain('diffPos')
+    expect(screen.getByText('ikke flex', { exact: true })).toBeInTheDocument()
+    rerender(<SkemaDayPanel {...props} servedDay={MONDAY} />)
+    expect(screen.queryByText('ikke flex', { exact: true })).toBeNull()
+  })
+
   // R-5a-144 item 4, kind R: a day the grid leaves blank shows "—" (here a part-day custom, nothing typed).
   it('a day the grid leaves blank shows —', () => {
     renderPanel({ servedDay: { ...MONDAY, customaryDay: true, customaryDayHours: 3.7 } })
