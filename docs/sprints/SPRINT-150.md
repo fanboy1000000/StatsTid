@@ -6753,3 +6753,24 @@ The rest of the record:
 - **Gate at `43ac757b`:** build 0 / 145; Unit **2443** (2322 + 121); GOLDEN-CHECK silent.
 
 **Merged:** `w2d-15052` (`d131aa35`, `7259aafb`) merged into the stack as `b759a0df`. **Fable cycle 4 dispatched** on `94517b88..b759a0df` (4 files): the page fact's cells, the customs parity theory's fidelity, the narrowed string and the carry's added rule. This is cycle 4 of 5. `merge15050-docs.js` dry-runs clean at `b759a0df`.
+
+**The TASK-15050 stack's Step 5a, Fable cycle 4** (`.claude/reviews/S150-TASK-15050-5a-fable-c4.raw.md`, at `b759a0df`). **Verdict: APPROVED-WITH-WARNINGS.** The third fix cycle does what R-5a-147 and R-5a-148 ordered, and nothing broke.
+- **What holds:**
+  - The page fact now reddens for every wrong wiring of the panel's cells. Its figures are derived, and its unsaved step is robust: a completed save could only weaken W-3, never flake.
+  - The customs parity theory compares the real functions, and the engine path is a faithful proxy for kind, mode and part.
+  - Which custom counts is the shared `CustomaryDayPrecedence.Select`, so a voided or narrowed custom is outside `ValueOn`.
+  - The narrowed table string and the carry's never-a-500 rule are accurate.
+- **One WARNING, on a test, not the product.** The theory never leaves the default credit basis (§ 7 nr. 2). The Backend passes the basis itself (`CustomOfTheDay.cs:103`), and `PlannedHours.ForDay` reads null and § 7 nr. 2 alike. So dropping the basis leaves all 121 cases green, while under office hours the screen would serve 7.40 where payroll credits 8.00. No other test catches it.
+- **NOTEs:**
+  1. the closure check is one-way; the stored `(CLOSURE_DAY, null)` shape is pinned only by `ScreenParityTests.cs:306`;
+  2. three shapes sit outside the matrix (an unknown kind or mode, a malformed window, a 0 h given-to-all custom), and both sides agree by reading;
+  3. R-5a-148 (ii) above calls the engine's `AbsenceRule.CustomHours` "internal". **Correction: it is `private`** (`AbsenceRule.cs:209`); the test's remark and the report have it right.
+- **Cycle-3 findings:** all resolved. The hours-custom send-check mismatch stays carried to TASK-15051.
+
+**Ruled: R-5a-149.**
+- **The WARNING:** fixed now, test-only. `test-qa` adds the office-hours basis (08:00-16:00; a whole day 8.00 / 4.00) to the theory, with mutation L-20 (the basis passed as null).
+- **NOTE 1:** fixed in the same pass. The closure check becomes two-way, with mutation L-21.
+- **NOTE 2:** recorded, not acted on. Both sides agree by reading, and none of the three shapes is reachable through the writers' vocabulary checks.
+- **NOTE 3:** corrected above.
+- **Fable's pointer for TASK-15051** (the send check should reuse `CustomOfTheDay.ValueOn`, which already catches a missing or malformed window) is added to `.claude/plans/s150/rulings/w2d-carry-to-15051.md`.
+- **Fable cycle 5 follows, the cap's last cycle.** A finding there that needs another cycle halts and goes to the owner (the review-cycle cap).

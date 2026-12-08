@@ -25,5 +25,6 @@ Read this with TASK-15051's brief at dispatch. It extends RQ-h's change to the s
   - a `FROM_TIME` custom at the window's start → covered;
   - a half-timer whose scaled `HOURS` custom does not fill the day → uncovered;
   - a `FROM_TIME` custom on a weekday with no office-hours window → uncovered, a 422 naming the day, never a 500.
+- **Reuse, do not re-derive** (Fable c4, R-5a-149). The send check should take the day's custom hours through `CustomOfTheDay.ValueOn` (`src/Backend/StatsTid.Backend.Api/Services/CustomOfTheDay.cs`), not call `CustomaryDayHours.ForDay` itself. `ValueOn` already catches the office-hours refusal (`ParamName == "officeHours"`, `:105`) for both a missing and a malformed window, and answers unknown hours. The send check then inherits that catch, and the Backend's screen, save and send use one custom-of-the-day function, pinned against the engine by `CustomOfTheDayParityTests`.
 - **Screen.** Nothing changes. `customFillsDay` (`frontend/src/hooks/useSkema.ts`) already tests the same condition on the served figures. After this change, update its remark: the send check then agrees.
 - **Why it is not an owner question.** It follows ADR-043 D2 (a paid day off is credited as the day planned) and D-12.P5 (one credit per day). The send check's purpose is to catch a forgotten registration, and a fully credited day has none to forget.
