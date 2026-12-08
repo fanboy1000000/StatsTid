@@ -6538,3 +6538,29 @@ The rest of the record:
 - **The REGEN matches the record.**
 
 **R-5a-145:** the cycle is accepted, and Codex's lens on the stack's Backend part closes again, now at `68e6a3bf`. Fable's cycle 2 reviews the whole fix diff after Phases B and C.
+
+**R-5a-144 items 1, 2, 4, 5 and 7 returned** (`ux`, TASK-15052's agent on Opus by R-5a-138; `ec04d25b`, `1832af1b`, `82fb5e40` on `w2d-15052`; report `.claude/plans/s150/reports/TASK-15052-fix-c1-report.md`).
+- **Item 1, the refusal alert:**
+  - The bound's three sentences say "fravær", not "betalt fravær".
+  - A fourth sentence fires when `maxHours` is 0 while planned − worked − the custom's credit is above 0. It says a whole care or senior day already takes the rest of the day and must be removed first.
+  - The 422 body names no absence type, so the sentence says "dette fravær". Naming the type would need a Backend field; noted, not acted on.
+  - The red outline now also flags a whole care or senior day beside unpaid leave, the only mix the bound's allocation check adds. The Orchestrator checked that `LEAVE_WITHOUT_PAY` is the only type payroll classifies as a reduction (`AbsenceClassification.cs:139`).
+- **Item 2, an empty paid custom that fills the day:**
+  - It is shown, not blank: 0,0 under the norm basis, +0,60 under office hours.
+  - A part-day custom with nothing typed stays blank.
+  - The parity lane's `whole-day-custom-work-cleared` is now shown at 0.
+- **Item 4, the day panel:** it uses the grid's one-day arithmetic (`computeDayDiff`). A custom day with 3 h typed shows 0,0, an empty closure day −7,4, and a day the grid leaves blank "—".
+- **Item 5, the saved-row mark:**
+  - It says "medregnet".
+  - It also marks a kept whole day counted above its stored hours, for example a care day stored 3,7 and counted 7,4, with its own sentence.
+  - The function, prop and note ids are renamed because the marks go both ways (declared).
+- **Item 7:** the stale texts are fixed, plus a second stale prefill comment in the e2e spec (`:178-179`; declared).
+- **Gate at `82fb5e40`:** tsc, lint, typecheck:e2e and build exit 0; vitest **1578 / 1578** (1567 + 11). Mutations L-13 to L-19 are red and reverted.
+
+**`test-qa`'s item 6, C# side, committed** on the stack's branch: `1ac4b35b` (the table's `norm` and cap fields, four rows) and `497cc357` (the engine lane settles each row with its norm, planned hours, cap and membership; the day row's seven keys; four Docker facts for the served cap; the R-5a-142 pin a plain Kind F fact). Its report is still to come.
+
+**Phase B:** the stack's branch (at `497cc357`) merged into `w2d-15052` as `a2aa3e31`, with no overlap. The `ux` agent is resumed for the cap's frontend part:
+- gen:api;
+- `min(worked, cap)` on flex-scheme days, with the credit's room on uncapped worked;
+- a note per capped day;
+- the vitest lane reading `norm` and the cap over all 25 rows.
