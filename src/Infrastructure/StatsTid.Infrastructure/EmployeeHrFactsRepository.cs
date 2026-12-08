@@ -10,7 +10,7 @@ namespace StatsTid.Infrastructure;
 /// <c>employee_hr_facts_audit</c>. Rows are end-exclusive (ADR-018 D8); at most one ACTIVE row per
 /// person is open (<c>effective_to</c> null), and it may start after today (a scheduled change). A
 /// cancelled row not yet started stays in the table as <c>VOIDED</c> with its dates, and every read
-/// here skips it (init.sql; R-D18). The two reads open their own connection; every lock and write runs
+/// here skips it (init.sql; R-D18). The reads open their own connection; every lock and write runs
 /// on the caller's connection and transaction, so the endpoint commits the row, its audit row, the
 /// <c>EmployeeHrFactsChanged</c> outbox event, the audit-projection row and the worklist rows together
 /// (ADR-018 D3, ADR-026 D2). Nothing here deletes a row. Every SQL statement is a literal constant.
@@ -51,6 +51,37 @@ public sealed class EmployeeHrFactsRepository
         AddTyped(cmd, "day", NpgsqlDbType.Date, day);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct) ? Read(reader) : null;
+    }
+
+    /// <summary>
+    /// The person's ACTIVE rows in force on any day of <c>[from, to]</c> (<c>effective_from &lt;= to</c> and
+    /// <c>effective_to</c> null or after <c>from</c>; end-exclusive), ordered by start, in one statement, so a caller
+    /// resolving each day of the range reads one committed state (S150 R-5a-142). A caller picks a day's row with
+    /// <see cref="GetCoveringAsync"/>'s rule: the row with <c>effective_from &lt;= day &lt; effective_to</c>, the latest
+    /// start winning.
+    /// </summary>
+    public async Task<IReadOnlyList<EmployeeHrFactsRow>> GetOverlappingAsync(
+        string employeeId, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        await using var conn = _connectionFactory.Create();
+        await conn.OpenAsync(ct);
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT * FROM employee_hr_facts
+            WHERE employee_id = @employeeId
+              AND status = 'ACTIVE'
+              AND effective_from <= @to
+              AND (effective_to IS NULL OR effective_to > @from)
+            ORDER BY effective_from
+            """, conn);
+        cmd.Parameters.AddWithValue("employeeId", employeeId);
+        AddTyped(cmd, "from", NpgsqlDbType.Date, from);
+        AddTyped(cmd, "to", NpgsqlDbType.Date, to);
+        var rows = new List<EmployeeHrFactsRow>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            rows.Add(Read(reader));
+        return rows;
     }
 
     /// <summary>The person's open ACTIVE row (it may start after today), or null when none is open.</summary>

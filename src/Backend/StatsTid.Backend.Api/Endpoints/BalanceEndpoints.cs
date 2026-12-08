@@ -166,10 +166,14 @@ public static class BalanceEndpoints
             // rounded by the per-day helper (ADR-002 S145 amendment), so a weekday søgnehelligdag counts 0 here as
             // on the payslip. W_d is the weekly norm the dated lookup gives for d with d's own dated record at d's
             // OK version (the month-end record on a day none covers); f_d is d's own record's part-time fraction
-            // (S150 W2d-3), and the fraction at MONTH END read above only on a day no record covers (a stand-in, so
-            // a part-employed month can exceed payroll's figure). No record at month end: the agreement above,
-            // central only, f = 1.0 (N-2). The same function as Teamoversigt's normExpected, so the two screens
-            // agree; the records are read once for the month and each configuration once per stretch (N-3).
+            // (S150 W2d-3), and the fraction at MONTH END read above only on a day no record covers. It agrees with
+            // payroll on every day of employment that a record covers. Outside the employment window it can exceed
+            // payroll's figure (S150 R-5a-142; QUAL-226's residual): a day no record covers before a mid-month hire
+            // is a stand-in, and after an exit a record can still cover a day that payroll skips as not employed,
+            // since hiding that day's norm would reveal the exit day (ADR-040 D7; W2d-14). No record at month end:
+            // the agreement above, central only, f = 1.0 (N-2). The same function as Teamoversigt's normExpected, so
+            // the two screens agree; the records are read once for the month and each configuration once per
+            // stretch (N-3).
             StatsTid.Backend.Api.Services.DatedRecordTimeline datedRecords;
             await using (var recordConn = connectionFactory.Create())
             {

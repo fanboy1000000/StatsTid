@@ -459,7 +459,9 @@ public static class SkemaEndpoints
             // (DailyNormCalculator: MonthNorm.ForDay under the day's dated record, configuration and OK version):
             // 0 on a weekend day or a søgnehelligdag, null on a working day no dated profile covers, the
             // configured weekly norm × the fraction ÷ 5 otherwise, for every norm model. The function the
-            // engine settles flex with (ADR-043 D1; QUAL-226), so the screen and the payslip agree day by day.
+            // engine settles flex with (ADR-043 D1; QUAL-226), so the screen and the payslip agree day by day on every
+            // day of employment a record covers; outside the employment window they can differ (DailyNormCalculator's
+            // remark; S150 R-5a-142).
             var dailyNormEntries = await dailyNormCalculator.ComputeRangeAsync(
                 employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct);
             var dailyNorm = dailyNormEntries
@@ -734,13 +736,17 @@ public static class SkemaEndpoints
             // W2d-4) and the flex membership of HR's dated record (null, or no record, is on; the resolution
             // payroll freezes). Read after the month gate, so a leader refused there costs none of these reads;
             // configuration, membership and credit figures of the month only, no employment date (ADR-040 D7).
-            // shortcut(pending): the flex membership is read once per day of the month (one pooled HR-facts read
-            // each); upgrade when EmployeeHrFactsRepository serves the person's rows over a range in one statement
+            // The person's HR-facts rows overlapping the month are read in one statement, so every day is resolved
+            // from one committed state, never a mix of before and after an HR write (S150 R-5a-142). Each day takes
+            // GetCoveringAsync's row: in force on the day (end-exclusive), the latest start winning; the rows come
+            // ordered by start, so that is the last one in force.
+            var hrFactsRows = await hrFactsRepo.GetOverlappingAsync(employeeId, monthStart, monthEnd, ct);
             var days = new List<SkemaDayRow>(daysInMonth);
             for (var factsDay = monthStart; factsDay <= monthEnd; factsDay = factsDay.AddDays(1))
             {
                 var dayBasis = basisByDate[factsDay];
-                var hrFacts = await hrFactsRepo.GetCoveringAsync(employeeId, factsDay, ct);
+                var hrFacts = hrFactsRows.LastOrDefault(row =>
+                    row.EffectiveFrom <= factsDay && (row.EffectiveTo is null || row.EffectiveTo > factsDay));
                 days.Add(new SkemaDayRow(
                     Date: factsDay,
                     PlannedHours: RoundBasis(dayBasis.Planned),
@@ -2181,12 +2187,18 @@ public static class SkemaEndpoints
             // custom = min(the day's paid customary-day hours, max(0, planned - round(worked, 2))): the room
             // DayAllocation hands the day's absences after the custom, its first claimant (S150 R-5a-24,
             // RQ-f). So paid absence on a søgnehelligdag (planned 0) or on a whole paid customary day (room 0)
-            // is refused, like a weekend. On a day the bound and the full-day guard accept, every POSTED row
-            // is allocated its stored hours and the quota check before the lock reads the days the lock
-            // records: an ordinary row because the day's absence hours fit the room; a posted whole-day row
-            // because the full-day guard makes it the day's planned hours (R-5a-35). A KEPT whole-day row may
-            // be allocated more or less than it is stored at; its use is 1.0 when it is allocated above 0,
-            // otherwise 0, and kept rows are outside the judged change J.
+            // is refused, like a weekend. A second check then allocates the day as pay does (DayAllocation over
+            // the kept and posted rows) and refuses when an absence code the save posts gets less than its stored
+            // hours (S150 R-5a-142): a kept whole-day row takes all the room the credits leave, which the
+            // stored-hours sum cannot see after a back-dated raise, so unpaid leave beside it would be cut to 0.
+            // The first check stays as it is: it keeps a kept whole-day row at its stored hours, so work typed
+            // onto a stored care or senior day is still refused (ADR-043 D2's S148 note, owner Q1). On a day both
+            // checks and the full-day guard accept, every POSTED row is allocated its stored hours and the quota
+            // check before the lock reads the days the lock records: an ordinary row because the day's absence
+            // hours fit the room and the allocation; a posted whole-day row because the full-day guard makes it
+            // the day's planned hours (R-5a-35). A KEPT whole-day row may be allocated more or less than it is
+            // stored at; its use is 1.0 when it is allocated above 0, otherwise 0, and kept rows are outside the
+            // judged change J.
             // "As it will stand" = the day's stored current rows that the save neither replaces nor
             // clears, plus the posted rows. A posted absence replaces the current Skema row of its
             // (date, type), a posted entry that of its (date, task), a posted work-time day the stored
@@ -2276,14 +2288,15 @@ public static class SkemaEndpoints
                 foreach (var date in touchedDates)
                 {
                     var postedAbsencesOfDay = postedAbsences.Where(a => a.Date == date).ToList();
+                    var keptAbsencesOfDay = storedAbsences
+                        .Where(r => r.Date == date)
+                        .Where(r => !(r.Source == HoursSource.Skema
+                            && (postedAbsencesOfDay.Any(a => a.AbsenceType == r.AbsenceType)
+                                || clearedAbsenceCells.Contains((r.Date, r.AbsenceType)))))
+                        .ToList();
                     var absenceHours =
                         postedAbsencesOfDay.Where(a => TakesRoom(a.AbsenceType)).Sum(a => a.Hours)
-                        + storedAbsences
-                            .Where(r => r.Date == date && TakesRoom(r.AbsenceType))
-                            .Where(r => !(r.Source == HoursSource.Skema
-                                && (postedAbsencesOfDay.Any(a => a.AbsenceType == r.AbsenceType)
-                                    || clearedAbsenceCells.Contains((r.Date, r.AbsenceType)))))
-                            .Sum(r => r.Hours);
+                        + keptAbsencesOfDay.Where(r => TakesRoom(r.AbsenceType)).Sum(r => r.Hours);
                     if (absenceHours <= 0m)
                         continue; // no absence on the day: nothing to bound.
 
@@ -2310,19 +2323,45 @@ public static class SkemaEndpoints
                     var customaryDayCredit = Math.Min(basis.Custom.Credit, roomBeforeCustom);
                     var maxHours = roomBeforeCustom - customaryDayCredit;
                     if (absenceHours > maxHours)
-                        return new
-                        {
-                            error = "Total absence hours exceed norm day",
-                            date,
-                            totalHours = absenceHours,
-                            maxHours,
-                            kind = "paid-absence-day-bound",
-                            plannedHours,
-                            workedHours,
-                            customaryDayCredit,
-                        };
+                        return BoundBreach(date, absenceHours, maxHours, plannedHours, workedHours, customaryDayCredit);
+
+                    // Second check (S150 R-5a-142): the day as pay allocates it. DayAllocation hands a whole-day code
+                    // (care or senior day) all the room the credit rows leave, so a KEPT whole-day row the stored-hours
+                    // sum above counts at its stored figure can claim more after a back-dated raise, and unpaid leave,
+                    // allocated last, then gets nothing. So each absence code this save posts on the day must be
+                    // allocated its stored hours; a code below them is refused, its stored hours as totalHours and
+                    // what the allocation gives it as maxHours. Per code, because a code's total does not depend on
+                    // the order of its rows (posted rows have no event id yet). On a day the first check accepts, only
+                    // unpaid leave beside a kept whole-day row can fail it: credit rows are allocated before whole-day
+                    // rows, and without a whole-day row every row fits whenever the stored hours fit the room.
+                    var dayRows = keptAbsencesOfDay.Select(r => new DayAllocationRow(r.AbsenceType, r.Hours))
+                        .Concat(postedAbsencesOfDay.Select(a => new DayAllocationRow(a.AbsenceType, a.Hours)))
+                        .ToList();
+                    var allocated = DayAllocation.Allocate(plannedHours, workedHours, basis.Custom.Credit, dayRows).Allocated;
+                    foreach (var code in postedAbsencesOfDay.Where(a => TakesRoom(a.AbsenceType)).Select(a => a.AbsenceType).Distinct())
+                    {
+                        var codeRows = Enumerable.Range(0, dayRows.Count).Where(i => dayRows[i].AbsenceType == code).ToList();
+                        var codeHours = codeRows.Sum(i => dayRows[i].Stored);
+                        var codeAllocated = codeRows.Sum(i => allocated[i]);
+                        if (codeAllocated < codeHours)
+                            return BoundBreach(date, codeHours, codeAllocated, plannedHours, workedHours, customaryDayCredit);
+                    }
                 }
                 return null;
+
+                static object BoundBreach(
+                    DateOnly date, decimal totalHours, decimal maxHours, decimal plannedHours, decimal workedHours,
+                    decimal customaryDayCredit) => new
+                    {
+                        error = "Total absence hours exceed norm day",
+                        date,
+                        totalHours,
+                        maxHours,
+                        kind = "paid-absence-day-bound",
+                        plannedHours,
+                        workedHours,
+                        customaryDayCredit,
+                    };
 
                 // DayAllocation's classes: a credit row and unpaid leave take room; a code outside the
                 // classification takes none.

@@ -30,10 +30,19 @@ namespace StatsTid.Backend.Api.Services;
 /// Daily norm = <see cref="MonthNorm.ForDay"/>, the function the Rule Engine's monthly core settles flex with
 /// (<c>WeeklyTimelineCore</c>; ADR-043 D1, QUAL-226): <c>WeeklyNorm × fraction / 5</c>, rounded to 2 decimals
 /// half to even, on a working day, and 0 on a weekend day or a søgnehelligdag (<see cref="DanishCalendar.IsWorkingDay"/>),
-/// so the Skema screen and the payslip agree to the cent. Every norm model reads it, academic
-/// (<c>ANNUAL_ACTIVITY</c>) staff included, as the engine does (S150 W2d-2; RQ-d; ADR-043 provisional item 4). A
-/// working day no dated profile covers ⇒ <c>null</c> (graceful, ADR-023 D3 — blank rather than a fabricated
-/// norm; e.g. days before <c>employment_start_date</c>).
+/// so the Skema screen and the payslip agree to the cent on every day of employment that a dated record covers. Every
+/// norm model reads it, academic (<c>ANNUAL_ACTIVITY</c>) staff included, as the engine does (S150 W2d-2; RQ-d;
+/// ADR-043 provisional item 4). A working day no dated profile covers ⇒ <c>null</c> (graceful, ADR-023 D3 — blank
+/// rather than a fabricated norm; e.g. days before <c>employment_start_date</c>).
+/// </para>
+///
+/// <para>
+/// <b>Outside the employment window the two can differ, by design</b> (S150 R-5a-142; QUAL-226's residual). Payroll
+/// counts employed days only. Before a mid-month hire, a day no record covers is a stand-in in the screens' month
+/// figure (<see cref="ComputeMonthNormAsync"/>). After an exit, a dated record can still cover a day, and this class
+/// gives that day its norm and planned hours while payroll skips it as not employed. Hiding the norm there would let a
+/// per-day figure reveal the exit day, an employment date, which no employee-facing response may carry (ADR-040 D7;
+/// W2d-14), so the screens' figure for a month of hire or exit can exceed payroll's.
 /// </para>
 ///
 /// <para>
@@ -366,9 +375,11 @@ public sealed class DailyNormCalculator
     ///   <item><description><b>f_d</b> is the part-time fraction of d's own dated record, each day's own, as payroll
     ///   sums it (S150 W2d-3 under ADR-043 D1, which replaces the month-end fraction of the QUAL-198 answer). On a day
     ///   no record covers it is <paramref name="monthEndFraction"/>, the fraction at month end as the screen reads
-    ///   it: such a day is a stand-in (rulings T2 and U3), so the screens' figure for a part-employed month can
-    ///   exceed payroll's (QUAL-226's residual). A record built by hand without a fraction (never
-    ///   <see cref="DatedRecordTimeline"/>'s) reads it too.</description></item>
+    ///   it: such a day is a stand-in (rulings T2 and U3). The figure agrees with payroll's on every day of
+    ///   employment a record covers; in a month of hire or exit it can exceed payroll's (QUAL-226's residual, S150
+    ///   R-5a-142): before a mid-month hire through that stand-in, and after an exit through a record that still
+    ///   covers a day payroll skips as not employed (the class remark says why that day keeps its norm). A record
+    ///   built by hand without a fraction (never <see cref="DatedRecordTimeline"/>'s) reads it too.</description></item>
     ///   <item><description><b>No record at month end</b> (N-2; a profile closed before it, or none at all):
     ///   on a day no record covers, W_d is the central configuration alone in force on d for
     ///   <paramref name="noRecordAgreementCode"/> (the screen's agreement source), at d's OK version, and f_d = 1.0

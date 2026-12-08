@@ -1346,12 +1346,15 @@ public static class ApprovalEndpoints
             //      for d with d's own dated record (agreement, position, organisation; the position override and the
             //      local profile included) at d's OK version, f_d that record's own part-time fraction (S150 W2d-3).
             //      The same function as /summary (DailyNormCalculator.ComputeMonthNormAsync), so the two screens
-            //      agree, and with payroll for every day a record covers. A day no record covers uses the month-end
-            //      record and the month-end fraction (2h1), a stand-in; no record at month end uses the row's
-            //      agreement (the period's, else the users row's), central only, and f = 1.0 (N-2). Set-based over
-            //      the roster: the records in three reads (2h2), each configuration once per stretch shared by every
-            //      row (N-3). A lookup refusal fails the whole response through the Backend's one mapping (B4):
-            //      never a compiled value or a floor.
+            //      agree, and with payroll on every day of employment that a record covers. Outside the employment
+            //      window they can differ (S150 R-5a-142; QUAL-226's residual): a day no record covers, before a
+            //      mid-month hire, uses the month-end record and the month-end fraction (2h1), a stand-in; and after
+            //      an exit a record can still cover a day, whose norm counts here while payroll skips the day as not
+            //      employed, because hiding it would reveal the exit day, an employment date (ADR-040 D7; W2d-14). No
+            //      record at month end uses the row's agreement (the period's, else the users row's), central only,
+            //      and f = 1.0 (N-2). Set-based over the roster: the records in three reads (2h2), each configuration
+            //      once per stretch shared by every row (N-3). A lookup refusal fails the whole response through the
+            //      Backend's one mapping (B4): never a compiled value or a floor.
 
             // (2h1) Each roster employee's part-time fraction at MONTH END (the dated profile, the same
             //       as-of /summary uses). PER-ROSTER FAULT-ISOLATED, the awayToday idiom (2g): a failure
