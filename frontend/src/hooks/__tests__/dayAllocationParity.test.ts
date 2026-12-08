@@ -138,13 +138,15 @@ const IDS = [
   'office-hours-whole-day-custom-empty-half-time',
   'over-the-daily-cap-on-flex-scheme',
   'over-the-daily-cap-off-scheme',
+  'office-hours-capped-work-with-custom',
+  'office-hours-capped-work-with-vacation',
 ]
 
 describe('day-allocation table — the screen totals every row as the engine allocates it', () => {
-  it('the table was read: schema 1 and twenty-five cases (non-vacuity)', () => {
+  it('the table was read: schema 1 and twenty-seven cases (non-vacuity)', () => {
     expect(table, 'day-allocation-cases.json was not found by import.meta.glob').toBeDefined()
     expect(table!.schema).toBe(1)
-    expect(table!.cases.length).toBeGreaterThanOrEqual(25)
+    expect(table!.cases.length).toBeGreaterThanOrEqual(27)
   })
 
   it('the R-5a-144 inputs are read: rows carry a norm apart from the planned hours and a daily flex cap, and each reaches the screen', () => {
@@ -196,7 +198,7 @@ describe('day-allocation table — the screen totals every row as the engine all
   }
 
   it('every case in the table is covered by the list above', () => {
-    expect(table!.cases.length).toBe(25)
+    expect(table!.cases.length).toBe(27)
     expect(table!.cases.map((c) => c.id).sort()).toEqual([...IDS].sort())
   })
 })

@@ -371,6 +371,38 @@
       "rows": [],
       "expectedCreditedTotal": 0,
       "expectedDayDifference": 7.6
+    },
+    {
+      "id": "office-hours-capped-work-with-custom",
+      "source": "R-5a-144 items 3 and 6: the cap and a credit on one day. Office hours plan 8.00 (08:00-16:00 window, ADR-043 D2, provisional item 14), the norm stays 7.40 (D1), the daily flex credit cap is 7.40 (the validator's floor, R-D54); 7.80 h worked (08:00-15:48) and a 3.70 h paid custom given to everyone. Payroll's allocation reads uncapped worked (DayAllocation; ADR-043 D9, the custom first): room 8.00 - 7.80 = 0.20, so the custom is credited min(3.70, 0.20) = 0.20; FlexBalanceRule caps only the worked term of a flex-scheme day: min(7.80, 7.40) = 7.40. Difference 7.40 + 0.20 - 7.40 = +0.20 (a room read from capped worked, 8.00 - 7.40 = 0.60, would give +0.60)",
+      "planned": 8.0,
+      "norm": 7.4,
+      "workedEntries": 7.8,
+      "workedIntervals": [ { "start": "08:00", "end": "15:48" } ],
+      "customHours": 3.7,
+      "closure": false,
+      "onFlexScheme": true,
+      "flexDailyCreditCapHours": 7.4,
+      "rows": [],
+      "expectedCreditedTotal": 0.2,
+      "expectedDayDifference": 0.2
+    },
+    {
+      "id": "office-hours-capped-work-with-vacation",
+      "source": "office-hours-capped-work-with-custom with a 0.50 h VACATION in place of the custom (R-5a-144 items 3 and 6): payroll's allocation reads uncapped worked, room 8.00 - 7.80 = 0.20, so the vacation is allocated min(0.50, 0.20) = 0.20 and uses 0.20 / 8.00 = 0.025 days; the worked term is capped, min(7.80, 7.40) = 7.40. Difference 7.40 + 0.20 - 7.40 = +0.20 (a room read from capped worked would allocate 0.50 and give +0.50)",
+      "planned": 8.0,
+      "norm": 7.4,
+      "workedEntries": 7.8,
+      "workedIntervals": [ { "start": "08:00", "end": "15:48" } ],
+      "customHours": 0,
+      "closure": false,
+      "onFlexScheme": true,
+      "flexDailyCreditCapHours": 7.4,
+      "rows": [
+        { "type": "VACATION", "stored": 0.5, "fullDayOnlyFlag": false, "allocated": 0.2, "use": 0.025 }
+      ],
+      "expectedCreditedTotal": 0.2,
+      "expectedDayDifference": 0.2
     }
   ]
 }

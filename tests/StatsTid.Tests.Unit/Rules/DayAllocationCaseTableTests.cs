@@ -118,13 +118,16 @@ public class DayAllocationCaseTableTests
         "vacation-under-whole-day-custom",
     };
 
-    /// <summary>The four rows the R-5a-144 fix pass added: the day's norm and the daily flex credit cap.</summary>
+    /// <summary>The rows the R-5a-144 fix pass added: the day's norm and the daily flex credit cap, and the cap meeting a
+    /// credit on one day (the last two).</summary>
     internal static readonly string[] CapAndNormIds =
     {
         "office-hours-whole-day-custom-empty",
         "office-hours-whole-day-custom-empty-half-time",
         "over-the-daily-cap-on-flex-scheme",
         "over-the-daily-cap-off-scheme",
+        "office-hours-capped-work-with-custom",
+        "office-hours-capped-work-with-vacation",
     };
 
     public static IEnumerable<object[]> CaseIds() =>
@@ -178,10 +181,11 @@ public class DayAllocationCaseTableTests
     }
 
     /// <summary>
-    /// S150 R-5a-144 item 6, kind N (the table's norm and cap rows). Red conditions: one of the four rows missing, or its
+    /// S150 R-5a-144 item 6, kind N (the table's norm and cap rows). Red conditions: one of the six rows missing, or its
     /// norm or cap input lost (the two office-hours rows' norm below their planned hours; the cap of 13 on both cap rows,
-    /// on and off the scheme), fails the fact, so the theories cannot pass on a row whose new input fell back to its
-    /// default.
+    /// on and off the scheme; the cap of 7.4 on the two rows where it meets a credit), fails the fact, so the theories
+    /// cannot pass on a row whose new input fell back to its default. The last two rows must also be days where the cap
+    /// changes the room: worked above the cap and below the planned hours, with a custom or an absence to credit.
     /// </summary>
     [Fact]
     public void Table_HoldsTheNormAndCapRows_WithTheirInputs()
@@ -189,8 +193,14 @@ public class DayAllocationCaseTableTests
         var rows = CapAndNormIds.Select(Case).ToList();
 
         Assert.Equal(
-            [(8.0m, 7.4m, (decimal?)null, true), (3.75m, 3.7m, null, true), (7.4m, 7.4m, 13m, true), (7.4m, 7.4m, 13m, false)],
+            [(8.0m, 7.4m, (decimal?)null, true), (3.75m, 3.7m, null, true), (7.4m, 7.4m, 13m, true), (7.4m, 7.4m, 13m, false),
+             (8.0m, 7.4m, 7.4m, true), (8.0m, 7.4m, 7.4m, true)], // S150 R-5a-144: and the cap meeting a credit
             rows.Select(r => (r.Planned, r.Norm, r.FlexDailyCreditCapHours, r.OnFlexScheme)).ToList());
+        Assert.All(rows.TakeLast(2), r =>
+        {
+            Assert.InRange(r.WorkedEntries, r.FlexDailyCreditCapHours!.Value + 0.01m, r.Planned - 0.01m);
+            Assert.True(r.CustomHours > 0m || r.Rows.Count > 0, $"{r.Id} has nothing to credit");
+        });
     }
 
     /// <summary>
