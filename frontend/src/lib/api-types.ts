@@ -7019,6 +7019,8 @@ export interface components {
             /** Format: double */
             customaryDayHours: number | null;
             onFlexScheme: boolean;
+            /** Format: double */
+            flexDailyCreditCapHours: number | null;
         };
         "StatsTid.Backend.Api.Contracts.SkemaEntryRow": {
             /** Format: date */
