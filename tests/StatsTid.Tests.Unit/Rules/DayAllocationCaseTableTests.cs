@@ -52,12 +52,27 @@ namespace StatsTid.Tests.Unit.Rules;
 /// day given to everyone, a closure day and a day off the flex scheme. This lane hands the engine the row's custom as the
 /// day's frozen customary day: <c>closure</c> true as a whole <c>CLOSURE_DAY</c>, else <c>customHours</c> above 0 as a
 /// paid day off given to everyone of part <c>HOURS</c> at those hours (at fraction 1.0 its credit basis is exactly
-/// <c>customHours</c>, the custom's own hours before the room clips it). It ignores <c>onFlexScheme</c>: the day's figures
-/// are the same on and off the scheme, and only the screen's flex total leaves an off-scheme day out. Kind <b>R</b> on
+/// <c>customHours</c>, the custom's own hours before the room clips it). It passes <c>onFlexScheme</c> as the piece's
+/// membership (S150 R-5a-144; see below). Kind <b>R</b> on
 /// this lane: the engine's customs are W2c's (TASK-15030) and TASK-15050 does not change them. Red conditions:
 /// 15030-T/L-7 (the custom's credit passed to the allocation as 0) turns the four custom rows red (credit 0, and the
 /// vacation under the custom allocated 7.4); 15030-T/L-4 (a closure day credited like a paid day) turns
 /// <c>closure-day-empty</c> red.
+/// </para>
+///
+/// <para>
+/// <b>The norm, the daily cap and membership</b> (S150 R-5a-144 item 6; ADR-043 D1, D2, D6). The row's configuration is
+/// built from its inputs, never from its answer: the weekly hours are <c>norm</c> x 5 (fraction 1.0), so the engine's
+/// norm is the row's; where <c>planned</c> differs from <c>norm</c> the credit basis is <c>OFFICE_HOURS</c> with a
+/// window on the day's weekday that long, so the engine plans the row's hours; <c>flexDailyCreditCapHours</c> is the
+/// configuration's cap. The core then settles the day itself: on a flex-scheme day its delta is the capped difference
+/// (<c>FlexBalanceRule</c>), which must equal <c>expectedDayDifference</c>. A day off the scheme is neither capped nor
+/// totalled by payroll, so the engine forms no difference for it: the lane asserts that nothing is totalled (delta 0)
+/// and that the day's own figures carry the uncapped worked hours and the credits; the row's
+/// <c>expectedDayDifference</c> there is the screen's alone (the vitest lane). The allocation and the pay lines read the
+/// same configuration and never the cap. Red conditions: a lane that feeds <c>planned</c> as the norm (15050-T/L-15)
+/// turns <c>office-hours-whole-day-custom-empty</c> and its half-time form red; a core that ignored the cap would give
+/// <c>over-the-daily-cap-on-flex-scheme</c> +7.6.
 /// </para>
 ///
 /// <para>
@@ -103,7 +118,17 @@ public class DayAllocationCaseTableTests
         "vacation-under-whole-day-custom",
     };
 
-    public static IEnumerable<object[]> CaseIds() => W0Ids.Concat(W2dIds).Select(id => new object[] { id });
+    /// <summary>The four rows the R-5a-144 fix pass added: the day's norm and the daily flex credit cap.</summary>
+    internal static readonly string[] CapAndNormIds =
+    {
+        "office-hours-whole-day-custom-empty",
+        "office-hours-whole-day-custom-empty-half-time",
+        "over-the-daily-cap-on-flex-scheme",
+        "over-the-daily-cap-off-scheme",
+    };
+
+    public static IEnumerable<object[]> CaseIds() =>
+        W0Ids.Concat(W2dIds).Concat(CapAndNormIds).Select(id => new object[] { id }); // S150 R-5a-144: and the four norm and cap rows
 
     /// <summary>
     /// Kind N. Red conditions: the table missing, not schema 1, or short of a W0 row (including a
@@ -132,11 +157,13 @@ public class DayAllocationCaseTableTests
     [Fact]
     public void Table_HoldsTheW2dRows_WithTheirW2dInputs()
     {
-        var cases = ReadTable().GetProperty("cases").EnumerateArray()
+        var all = ReadTable().GetProperty("cases").EnumerateArray()
             .ToDictionary(c => c.GetProperty("id").GetString()!, c => c, StringComparer.Ordinal);
 
         foreach (var id in W2dIds)
-            Assert.True(cases.ContainsKey(id), $"the W2d row {id} is missing");
+            Assert.True(all.ContainsKey(id), $"the W2d row {id} is missing");
+        // S150 R-5a-144: the lists below are over the six W2d rows only; later rows carry W2d inputs of their own.
+        var cases = all.Where(c => W2dIds.Contains(c.Key)).ToList();
         Assert.Equal(
             ["closure-day-empty"],
             cases.Where(c => c.Value.GetProperty("closure").GetBoolean()).Select(c => c.Key).ToList());
@@ -148,6 +175,22 @@ public class DayAllocationCaseTableTests
              ("vacation-under-whole-day-custom", 7.4m)],
             cases.Where(c => c.Value.GetProperty("customHours").GetDecimal() > 0m)
                 .Select(c => (c.Key, c.Value.GetProperty("customHours").GetDecimal())).ToList());
+    }
+
+    /// <summary>
+    /// S150 R-5a-144 item 6, kind N (the table's norm and cap rows). Red conditions: one of the four rows missing, or its
+    /// norm or cap input lost (the two office-hours rows' norm below their planned hours; the cap of 13 on both cap rows,
+    /// on and off the scheme), fails the fact, so the theories cannot pass on a row whose new input fell back to its
+    /// default.
+    /// </summary>
+    [Fact]
+    public void Table_HoldsTheNormAndCapRows_WithTheirInputs()
+    {
+        var rows = CapAndNormIds.Select(Case).ToList();
+
+        Assert.Equal(
+            [(8.0m, 7.4m, (decimal?)null, true), (3.75m, 3.7m, null, true), (7.4m, 7.4m, 13m, true), (7.4m, 7.4m, 13m, false)],
+            rows.Select(r => (r.Planned, r.Norm, r.FlexDailyCreditCapHours, r.OnFlexScheme)).ToList());
     }
 
     /// <summary>
@@ -186,7 +229,8 @@ public class DayAllocationCaseTableTests
 
         var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
             "EMP-S150", Day, Day, null,
-            [new ResolvedPiece(Day, Day, 1.0m, ConfigFor(c.Planned))],
+            // S150 R-5a-144: the row's norm, planned hours and cap (ConfigFor), and its membership.
+            [new ResolvedPiece(Day, Day, 1.0m, ConfigFor(c)) { OnFlexScheme = c.OnFlexScheme }],
             Entries(c),
             Absences(c),
             0m)
@@ -194,9 +238,24 @@ public class DayAllocationCaseTableTests
             CustomaryDays = Customs(c), // S150 R-D64 (P-2's W2d rows): the row's custom, if any
         });
 
+        if (c.OnFlexScheme)
+        {
+            Assert.Multiple(
+                () => Assert.Equal(c.ExpectedCreditedTotal, core.Flex.AbsenceNormCredits),
+                () => Assert.Equal(c.ExpectedDayDifference, core.Flex.Delta),
+                () => Assert.Equal(ExpectedClipped(c), core.ClippedAbsences.ToList()));
+            return;
+        }
+
+        // S150 R-5a-144: off the scheme payroll totals nothing and caps nothing; the day keeps its own figures.
+        var day = Assert.Single(core.FlexDays);
         Assert.Multiple(
-            () => Assert.Equal(c.ExpectedCreditedTotal, core.Flex.AbsenceNormCredits),
-            () => Assert.Equal(c.ExpectedDayDifference, core.Flex.Delta),
+            () => Assert.Equal(0m, core.Flex.Delta),
+            () => Assert.Equal(0m, core.Flex.AbsenceNormCredits),
+            () => Assert.False(day.OnFlexScheme),
+            () => Assert.Equal(c.WorkedEntries, day.Worked),
+            () => Assert.Equal(c.ExpectedCreditedTotal, day.Credits),
+            () => Assert.Equal(c.Norm, day.Norm),
             () => Assert.Equal(ExpectedClipped(c), core.ClippedAbsences.ToList()));
     }
 
@@ -213,7 +272,7 @@ public class DayAllocationCaseTableTests
         var c = Case(id);
 
         var result = AbsenceRule.Evaluate(
-            Profile(), Absences(c), Day, Day, ConfigFor(c.Planned), Entries(c), Customs(c)); // S150 R-D64: the row's custom
+            Profile(), Absences(c), Day, Day, ConfigFor(c), Entries(c), Customs(c)); // S150 R-D64: the row's custom; R-5a-144: its configuration
 
         var expected = c.Rows.Where(r => r.Allocated > 0m).Select(r => (r.Type, r.Allocated)).ToList();
         Assert.Equal(expected, result.LineItems.Select(l => (l.TimeType, l.Hours)).ToList());
@@ -234,7 +293,10 @@ public class DayAllocationCaseTableTests
         bool Closure,
         IReadOnlyList<Row> Rows,
         decimal ExpectedCreditedTotal,
-        decimal ExpectedDayDifference)
+        decimal ExpectedDayDifference,
+        decimal Norm,
+        bool OnFlexScheme,
+        decimal? FlexDailyCreditCapHours)
     {
         /// <summary>The rows as the allocation function takes them.</summary>
         public IReadOnlyList<DayAllocationRow> Allocation =>
@@ -266,7 +328,13 @@ public class DayAllocationCaseTableTests
                     r.GetProperty("allocated").GetDecimal()))
                 .ToList(),
             node.GetProperty("expectedCreditedTotal").GetDecimal(),
-            node.GetProperty("expectedDayDifference").GetDecimal());
+            node.GetProperty("expectedDayDifference").GetDecimal(),
+            // S150 R-5a-144: the optional norm (default the planned hours) and cap (default none), and membership.
+            node.TryGetProperty("norm", out var norm) ? norm.GetDecimal() : node.GetProperty("planned").GetDecimal(),
+            node.GetProperty("onFlexScheme").GetBoolean(),
+            node.TryGetProperty("flexDailyCreditCapHours", out var cap) && cap.ValueKind == JsonValueKind.Number
+                ? cap.GetDecimal()
+                : null);
     }
 
     private static List<ClippedAbsence> ExpectedClipped(CaseRow c) =>
@@ -302,8 +370,27 @@ public class DayAllocationCaseTableTests
                 ? [new FrozenCustomaryDay(Day, "PAID_DAY_OFF", "HOURS", null, c.CustomHours, "GIVEN_TO_ALL")]
                 : null;
 
-    private static AgreementRuleConfig ConfigFor(decimal planned) =>
-        EngineConfigRequests.With(EngineConfigRequests.Config("HK", "OK26"), nameof(AgreementRuleConfig.WeeklyNormHours), planned * 5m);
+    /// <summary>
+    /// The row's configuration (the class remark): weekly hours <c>norm</c> x 5 at fraction 1.0; where <c>planned</c> differs
+    /// from <c>norm</c>, the credit basis <c>OFFICE_HOURS</c> with a window on the day's weekday of <c>planned</c> hours
+    /// from 08:00; the row's daily flex credit cap, if any.
+    /// </summary>
+    private static AgreementRuleConfig ConfigFor(CaseRow c)
+    {
+        var config = EngineConfigRequests.With(
+            EngineConfigRequests.Config("HK", "OK26"), nameof(AgreementRuleConfig.WeeklyNormHours), c.Norm * 5m);
+        if (c.Planned != c.Norm)
+        {
+            var start = new TimeOnly(8, 0);
+            config = EngineConfigRequests.With(
+                EngineConfigRequests.With(config, nameof(AgreementRuleConfig.PaidAbsenceCreditBasis), "OFFICE_HOURS"),
+                nameof(AgreementRuleConfig.OfficeHours),
+                new List<OfficeHoursWindow> { new(Day.DayOfWeek, start, start.Add(TimeSpan.FromHours((double)c.Planned))) });
+        }
+        return c.FlexDailyCreditCapHours is { } cap
+            ? EngineConfigRequests.With(config, nameof(AgreementRuleConfig.FlexDailyCreditCapHours), cap)
+            : config;
+    }
 
     private static EmploymentProfile Profile() => new()
     {

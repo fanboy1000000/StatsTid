@@ -711,9 +711,11 @@ public static class SkemaEndpoints
             // (5a ruling T8), which read no record on a day that carries no norm.
             // monthEnd + 1 never fails the month: its next OK version's configuration may not be published
             // yet, so no record or no configuration in force there serves null; an unreadable configuration
-            // still propagates. Configuration values, not registrations: served to a leader too (RES-002).
-            var minimumRest = (await dailyNormCalculator.ResolveConfigsAsync(
-                    employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct))
+            // still propagates. Configuration values, not registrations: served to a leader too (RES-002). The same
+            // per-day configurations give each day's flex daily credit cap below (days[]).
+            var monthConfigs = await dailyNormCalculator.ResolveConfigsAsync(
+                employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct);
+            var minimumRest = monthConfigs
                 .Select(d => new SkemaDayHoursRow(d.Date, d.Config?.MinimumRestHours))
                 .ToList();
             decimal? nextBoundaryMinimumRest;
@@ -740,6 +742,13 @@ public static class SkemaEndpoints
             // from one committed state, never a mix of before and after an HR write (S150 R-5a-142). Each day takes
             // GetCoveringAsync's row: in force on the day (end-exclusive), the latest start winning; the rows come
             // ordered by start, so that is the last one in force.
+            // The day's flex daily credit cap (S150 R-5a-144) is the day's own configuration's, from monthConfigs
+            // above: each day's own dated record, the same full-chain key (organisation, agreement, position, the
+            // day's OK version) and the request's stretches the day's norm and planned hours are resolved from, the
+            // configuration payroll freezes for the day (ADR-043 D12; R-D30). Every day a record covers carries it,
+            // weekend days and søgnehelligdage included, as payroll caps work on them too; null where no cap is
+            // configured or no record covers the day. Display only: the bound, the allocation and creditedHours
+            // never read it.
             var hrFactsRows = await hrFactsRepo.GetOverlappingAsync(employeeId, monthStart, monthEnd, ct);
             var days = new List<SkemaDayRow>(daysInMonth);
             for (var factsDay = monthStart; factsDay <= monthEnd; factsDay = factsDay.AddDays(1))
@@ -753,7 +762,8 @@ public static class SkemaEndpoints
                     ClosureDay: dayBasis.Custom.IsClosureDay,
                     CustomaryDay: dayBasis.Custom.IsPaidDayOff,
                     CustomaryDayHours: dayBasis.Custom.IsPaidDayOff ? dayBasis.Custom.Hours : 0m,
-                    OnFlexScheme: hrFacts?.OnFlexScheme ?? true));
+                    OnFlexScheme: hrFacts?.OnFlexScheme ?? true,
+                    FlexDailyCreditCapHours: monthConfigs[factsDay.DayNumber - monthStart.DayNumber].Config?.FlexDailyCreditCapHours));
             }
 
             SkemaApprovalInfo? approval = period is not null

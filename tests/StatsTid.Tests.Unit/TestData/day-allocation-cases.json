@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "about": "Worked days that the engine (DayAllocationCaseTableTests, DayAllocationRoundingTests), the Backend's vacation counter and the Skema screen (vitest) must each allocate identically. A day's room is its planned hours minus the hours worked (worked rounded to 2 decimals); the day's paid customary day takes it first (its own hours, at most the room), then the day's absences share what is left in a fixed order: paid codes with no quota, then quota codes, then the whole-day codes CARE_DAY and SENIOR_DAY (all the room left), then unpaid leave (at most the room left). Every figure was worked by hand from that rule (QUAL-284, ADR-043 D2, D9), never read back from the code.",
-  "schemaNote": "Per case: planned (the day's planned hours, 2 dp: the DayNorm figure where no office hours are set); workedEntries (hours of saved time entries); workedIntervals (clock periods of the same day, [] when the case does not exercise them; hours = minutes / 60); customHours (the customary day's own hours, before the day's room clips it; 0 where no paid customary day given to everyone applies); closure (true on an empty closure day: it credits nothing and its norm counts) and onFlexScheme (false on a day off the flex scheme: the screen marks the day not flex and leaves it out of its flex total; the C# lanes ignore the flag), both read from W2d; rows (type, stored, fullDayOnlyFlag = the flag an administrator set on that type's entitlement config, no effect on the allocation, expected allocated). Expected: expectedCreditedTotal = the hours the day's paid absences and customary day count for (unpaid leave excluded); expectedDayDifference = workedEntries + expectedCreditedTotal + the hours unpaid leave takes off the norm - planned. The per-row 'use' column (a quota code's days against its year's quota, 4 dp: round(allocated / planned, 4); 0 when allocated is 0; 1.0 for a CARE_DAY or SENIOR_DAY allocated above 0; null for a code that draws no quota) is read by the Backend lane (QuotaUseCaseTableTests), not by the engine lane. A row allocated 0 emits no pay line.",
+  "schemaNote": "Per case: planned (the day's planned hours, 2 dp: the DayNorm figure where no office hours are set); norm (optional; the day's norm, MonthNorm's figure, weekly x fraction / 5; default planned: the two differ only under office hours, where a paid day is credited the window but the norm stays, ADR-043 D1, D2); workedEntries (hours of saved time entries); workedIntervals (clock periods of the same day, [] when the case does not exercise them; hours = minutes / 60); customHours (the customary day's own hours, before the day's room clips it; 0 where no paid customary day given to everyone applies); closure (true on an empty closure day: it credits nothing and its norm counts) and onFlexScheme (false on a day off the flex scheme: the screen marks the day not flex and leaves it out of its flex total, and payroll neither caps nor totals the day), both read from W2d; flexDailyCreditCapHours (optional; the institution's daily flex credit cap in force that day; default none: payroll counts at most this many of a flex-scheme day's worked hours, FlexBalanceRule, ADR-043 D6, R-5a-144); rows (type, stored, fullDayOnlyFlag = the flag an administrator set on that type's entitlement config, no effect on the allocation, expected allocated). Expected: expectedCreditedTotal = the hours the day's paid absences and customary day count for (unpaid leave excluded); expectedDayDifference = min(workedEntries, flexDailyCreditCapHours) + expectedCreditedTotal + the hours unpaid leave takes off the norm - norm on a flex-scheme day, and the same with workedEntries uncapped on a day off the scheme, which payroll does not cap. Neither norm nor the cap touches the room or the credits: the room is planned - round(uncapped worked, 2) - the custom, as payroll's allocation reads it. The per-row 'use' column (a quota code's days against its year's quota, 4 dp: round(allocated / planned, 4); 0 when allocated is 0; 1.0 for a CARE_DAY or SENIOR_DAY allocated above 0; null for a code that draws no quota) is read by the Backend lane (QuotaUseCaseTableTests), not by the engine lane. A row allocated 0 emits no pay line.",
   "cases": [
     {
       "id": "fits-day-unchanged",
@@ -290,7 +290,7 @@
     },
     {
       "id": "off-scheme-day-8h-on-7.4",
-      "source": "REF:184 (S1-6), REF:138-145 (P-3, C3-R4), REF:315 (AC-2.18): a day off the flex scheme keeps its difference, 8.0 (08:00-16:00) - 7.4 = +0.6, and the screen marks it not flex (onFlexScheme false), so the screen's flex total leaves it out; the C# lanes read the day's figures and ignore the flag",
+      "source": "REF:184 (S1-6), REF:138-145 (P-3, C3-R4), REF:315 (AC-2.18): a day off the flex scheme keeps its difference, 8.0 (08:00-16:00) - 7.4 = +0.6, and the screen marks it not flex (onFlexScheme false), so the screen's flex total leaves it out; payroll totals nothing for it",
       "planned": 7.4,
       "workedEntries": 8.0,
       "workedIntervals": [ { "start": "08:00", "end": "16:00" } ],
@@ -315,6 +315,62 @@
       ],
       "expectedCreditedTotal": 7.4,
       "expectedDayDifference": 0
+    },
+    {
+      "id": "office-hours-whole-day-custom-empty",
+      "source": "REF:138-145 (P-3: the custom's credit from live work; a closure day is never skipped) and R-5a-144 item 2 (a day whose known custom hours fill its planned hours is never skipped, nothing typed or not; the send check counts it covered); ADR-043 D2 and provisional item 14 (under office hours a day of paid absence is credited the weekday's window, 08:00-16:00 = 8.00), D1 (paid absence never changes the norm: 37 / 5 = 7.40), D9 (a whole paid custom given to everyone is credited as the day planned, 8.00). Nothing typed: credit min(8.00, 8.00 - 0) = 8.00; difference 0 + 8.00 - 7.40 = +0.60, shown, not blank",
+      "planned": 8.0,
+      "norm": 7.4,
+      "workedEntries": 0,
+      "workedIntervals": [],
+      "customHours": 8.0,
+      "closure": false,
+      "onFlexScheme": true,
+      "rows": [],
+      "expectedCreditedTotal": 8.0,
+      "expectedDayDifference": 0.6
+    },
+    {
+      "id": "office-hours-whole-day-custom-empty-half-time",
+      "source": "The half-time form of office-hours-whole-day-custom-empty (R-5a-144 item 2; ADR-043 provisional item 14, R-D36): a 08:00-15:30 window, 450 min x 0.5 / 60 = 3.75 planned and credited; the norm round(37 x 0.5 / 5, 2) = 3.70. Nothing typed: credit min(3.75, 3.75 - 0) = 3.75; difference 0 + 3.75 - 3.70 = +0.05, shown, not blank",
+      "planned": 3.75,
+      "norm": 3.7,
+      "workedEntries": 0,
+      "workedIntervals": [],
+      "customHours": 3.75,
+      "closure": false,
+      "onFlexScheme": true,
+      "rows": [],
+      "expectedCreditedTotal": 3.75,
+      "expectedDayDifference": 0.05
+    },
+    {
+      "id": "over-the-daily-cap-on-flex-scheme",
+      "source": "R-5a-144 item 3; ADR-043 D6 (an institution's daily flex credit cap; R-D54) and FlexBalanceRule's documented rule (a flex-scheme day counts at most its configuration's daily credit cap of worked hours): 15.0 h worked (06:00-21:00) under a cap of 13 on a 7.4 h day, nothing else on the day; credited 0; difference min(15.0, 13) - 7.4 = +5.6. The room is unchanged by the cap (7.4 - 15.0 < 0, so 0)",
+      "planned": 7.4,
+      "workedEntries": 15.0,
+      "workedIntervals": [ { "start": "06:00", "end": "21:00" } ],
+      "customHours": 0,
+      "closure": false,
+      "onFlexScheme": true,
+      "flexDailyCreditCapHours": 13,
+      "rows": [],
+      "expectedCreditedTotal": 0,
+      "expectedDayDifference": 5.6
+    },
+    {
+      "id": "over-the-daily-cap-off-scheme",
+      "source": "over-the-daily-cap-on-flex-scheme off the flex scheme (REF:184, S1-6; R-5a-144 item 3): payroll neither caps nor totals a day off the scheme (FlexBalanceRule settles flex-scheme days only), so the screen's difference is uncapped, 15.0 - 7.4 = +7.6, marked not flex and left out of its flex total",
+      "planned": 7.4,
+      "workedEntries": 15.0,
+      "workedIntervals": [ { "start": "06:00", "end": "21:00" } ],
+      "customHours": 0,
+      "closure": false,
+      "onFlexScheme": false,
+      "flexDailyCreditCapHours": 13,
+      "rows": [],
+      "expectedCreditedTotal": 0,
+      "expectedDayDifference": 7.6
     }
   ]
 }

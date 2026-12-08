@@ -72,8 +72,9 @@ public sealed class SkemaDayAsPayCountsItTests : IAsyncLifetime
     private static readonly DateOnly Jun30 = new(2026, 6, 30);
     private static readonly DateOnly Dec24 = new(2026, 12, 24);
 
+    // S150 R-5a-144: the seventh member, the day's flex daily credit cap.
     private static readonly string[] DayRowKeys =
-        { "date", "plannedHours", "closureDay", "customaryDay", "customaryDayHours", "onFlexScheme" };
+        { "date", "plannedHours", "closureDay", "customaryDay", "customaryDayHours", "onFlexScheme", "flexDailyCreditCapHours" };
 
     private static readonly string[] AbsenceRowKeys = { "date", "absenceType", "hours", "feriedage", "creditedHours" };
 
@@ -342,7 +343,7 @@ public sealed class SkemaDayAsPayCountsItTests : IAsyncLifetime
 
     /// <summary>
     /// S150 R-5a-142 item 1 (Codex Step 5a BLOCKER; S1-5 "the bound covers unpaid leave too", RQ-f; ADR-043 D2), kind
-    /// <b>F-pending-fix</b>: the save may not accept unpaid leave that pay then allocates 0. An HK person at fraction 0.5
+    /// <b>F</b>: the save may not accept unpaid leave that pay then allocates 0. An HK person at fraction 0.5
     /// saves a whole <c>CARE_DAY</c> of 3.70 h on Wednesday 10 June 2026; HR then back-dates the fraction to 1.0 from Monday
     /// 1 June through the profile writer (<c>PUT /api/admin/employee-profiles/{id}</c>, the real writer, which re-derives the
     /// day's quota use); the person posts <c>LEAVE_WITHOUT_PAY</c> 3.70 h on 10 June without re-posting the care day. That
@@ -363,12 +364,12 @@ public sealed class SkemaDayAsPayCountsItTests : IAsyncLifetime
     ///   3.70, its stored hours, so it is accepted.</description></item>
     /// </list></para>
     ///
-    /// <para><b>Red conditions.</b> At the tip <c>d1c709ff</c> the bound sums the day's stored hours (3.70 kept + 3.70
-    /// posted = 7.40 against 7.40) and answers 200, so the 422 assertion fails; the fix (R-5a-142, TASK-15050's role) judges
-    /// each touched day against the allocation the derivation makes.</para>
+    /// <para><b>Red conditions.</b> A bound that only sums the day's stored hours (3.70 kept + 3.70 posted = 7.40 against
+    /// 7.40) answers 200, so the 422 assertion fails; the bound must also judge the day as the allocation sets it
+    /// (15050-T/L-12 removes that check and turns this fact red).</para>
     /// </summary>
     [Fact]
-    public async Task UnpaidLeaveBesideAKeptCareDay_AfterTheFractionIsRaised_Refused_MaxHoursZero() // S150 R-5a-142: red first, the fix follows
+    public async Task UnpaidLeaveBesideAKeptCareDay_AfterTheFractionIsRaised_Refused_MaxHoursZero() // S150 R-5a-142
     {
         var p = await NewPersonAsync(fraction: 0.500m);
         await AssertOkAsync(await SaveAsync(p, Jun10, absences: [("CARE_DAY", 3.70m, Jun10)]), "the whole care day at 0.5");
@@ -395,7 +396,7 @@ public sealed class SkemaDayAsPayCountsItTests : IAsyncLifetime
     /// Fact 12, the planned hours and the new members' shape (P-3; S1-5; ADR-040 D7; R-D64 "consumptionBasis equals
     /// days[].plannedHours"), kind <b>N</b> (<c>days</c>) with F parts. May 2026 for an HK full-timer whose
     /// <c>employment_start_date</c> is Monday 2 March 2020 (set by SQL: no writer in this host's scope sets it): 31
-    /// <c>days</c> rows, each with exactly the six members; on Thursday 14 and Monday 25 May (weekday søgnehelligdage)
+    /// <c>days</c> rows, each with exactly the seven members; on Thursday 14 and Monday 25 May (weekday søgnehelligdage)
     /// <c>plannedHours</c>, <c>dailyNorm</c> and <c>consumptionBasis</c> are <b>0</b>; on Wednesday 13 May they are
     /// <b>7.40</b>; on every day of the month <c>consumptionBasis</c> equals <c>days[].plannedHours</c>; with no custom and
     /// no HR facts every day has no closure, no custom (hours 0) and is on the scheme; and no employment date appears in
@@ -659,6 +660,145 @@ public sealed class SkemaDayAsPayCountsItTests : IAsyncLifetime
     }
 
     // ═════════════════════════════════════════════════════════════════════
+    // The day's flex daily credit cap (S150 R-5a-144 items 3 and 6)
+    // ═════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// S150 R-5a-144 item 3, kind <b>N</b> (<c>days[].flexDailyCreditCapHours</c>, which the fix creates). The person's
+    /// organisation's HK OK26 local profile sets a daily flex credit cap of 13 h from Wednesday 1 April 2026 (through the
+    /// profile writer). The month read for May 2026 serves <b>13.00</b> on every one of its 31 days: working days, the weekend
+    /// (Saturday 16 May) and the søgnehelligdage (Thursday 14 May) alike.
+    ///
+    /// <para><b>Expected, derived from the spec.</b> R-5a-144 item 3: the cap comes from the day's own dated configuration
+    /// (central, position, local; ADR-043 D12), the one payroll freezes for the day; payroll caps work on every flex-scheme
+    /// day (FlexBalanceRule), weekend days and holidays included, so a day a record covers carries it.</para>
+    ///
+    /// <para><b>Red conditions.</b> N: 15050-T/L-14 (the cap always served null) fails every day's 13.00.</para>
+    /// </summary>
+    [Fact]
+    public async Task MonthRead_DailyCreditCap13_ServedOnEveryCoveredDay_WeekendAndHolidayIncluded()
+    {
+        var p = await NewPersonAsync();
+        await SaveProfileAsync(p, new Dictionary<string, object?>
+        {
+            ["effectiveFrom"] = "2026-04-01",
+            ["flexDailyCreditCapHours"] = 13m,
+        });
+
+        var month = await MonthAsync(p, 2026, 5);
+
+        var caps = CapsByDay(month);
+        Assert.Multiple(
+            () => Assert.Equal(31, caps.Count),
+            () => Assert.All(caps, c => Assert.Equal(13.00m, c.Value)),
+            () => Assert.Equal(13.00m, caps[May14]),                  // a søgnehelligdag
+            () => Assert.Equal(13.00m, caps[new DateOnly(2026, 5, 16)])); // a Saturday
+    }
+
+    /// <summary>
+    /// S150 R-5a-144 item 3, kind <b>N</b>. The same cap of 13 from Wednesday 1 April 2026, then a dated change through the
+    /// profile writer (a later version, <c>If-Match</c> the first): a cap of 11 h from Wednesday 17 June 2026. The month read
+    /// for June 2026 serves <b>13.00</b> on 1-16 June and <b>11.00</b> on 17-30 June.
+    ///
+    /// <para><b>Expected, derived from the spec.</b> Each day reads its own dated configuration (R-5a-144 item 3; ADR-043 D12;
+    /// R-D30's keys), never the month-end one: the version in force on 16 June is the first (13), from 17 June the second
+    /// (11). Both are at or above the 7.40 floor (R-D54).</para>
+    ///
+    /// <para><b>Red conditions.</b> N: 15050-T/L-13 (each day's cap taken from the month-end configuration) serves 11.00 on
+    /// 1-16 June; 15050-T/L-14 (always null) serves null throughout.</para>
+    /// </summary>
+    [Fact]
+    public async Task MonthRead_DailyCreditCapChangedMidMonth_OldBeforeNewFromItsDay()
+    {
+        var p = await NewPersonAsync();
+        var version = await SaveProfileAsync(p, new Dictionary<string, object?>
+        {
+            ["effectiveFrom"] = "2026-04-01",
+            ["flexDailyCreditCapHours"] = 13m,
+        });
+        await SupersedeProfileAsync(p, version, new Dictionary<string, object?>
+        {
+            ["effectiveFrom"] = "2026-06-17",
+            ["flexDailyCreditCapHours"] = 11m,
+        });
+
+        var caps = CapsByDay(await MonthAsync(p, 2026, 6));
+
+        Assert.Multiple(
+            () => Assert.Equal(30, caps.Count),
+            () => Assert.All(caps.Where(c => c.Key < new DateOnly(2026, 6, 17)), c => Assert.Equal(13.00m, c.Value)),
+            () => Assert.All(caps.Where(c => c.Key >= new DateOnly(2026, 6, 17)), c => Assert.Equal(11.00m, c.Value)),
+            () => Assert.Equal(13.00m, caps[new DateOnly(2026, 6, 16)]),
+            () => Assert.Equal(11.00m, caps[new DateOnly(2026, 6, 17)]));
+    }
+
+    /// <summary>
+    /// S150 R-5a-144 item 3, kind <b>N</b>. A person whose organisation has no local profile: no configured cap, so every day
+    /// of June 2026 serves <c>flexDailyCreditCapHours</c> <b>null</b> (the member present, its value null).
+    ///
+    /// <para><b>Expected, derived from the spec.</b> R-5a-144 item 3: null when no cap is configured; the cap is a local
+    /// profile setting (ADR-043 D6, the institution's own flex rules), and the central configuration sets none.</para>
+    ///
+    /// <para><b>Red conditions.</b> N: a read that served a figure where none is configured (0, or a default) fails the null
+    /// assertion; the member missing fails the key lookup.</para>
+    /// </summary>
+    [Fact]
+    public async Task MonthRead_NoDailyCreditCap_ServedNull()
+    {
+        var p = await NewPersonAsync();
+
+        var month = await MonthAsync(p, 2026, 6);
+
+        var rows = month.GetProperty("days").EnumerateArray().ToList();
+        Assert.Equal(30, rows.Count);
+        Assert.All(rows, r => Assert.Equal(JsonValueKind.Null, r.GetProperty("flexDailyCreditCapHours").ValueKind));
+    }
+
+    /// <summary>
+    /// S150 R-5a-144 item 3, kind <b>N</b>. The cap of 13 from Wednesday 1 April 2026 (through the profile writer); the
+    /// person's dated profile ends on Friday 19 June 2026 (its <c>effective_to</c> is Saturday 20 June, end-exclusive), seeded
+    /// by SQL: the profile writer supersedes a record and never ends one alone, so a record that stops covering days can only
+    /// be seeded (the <c>ScreenMonthNormTests</c> precedent). The month read for June 2026 answers 200 and serves
+    /// <b>13.00</b> on Friday 19 June and <b>null</b> on Saturday 20 and Monday 22 June, where the planned hours are null too.
+    ///
+    /// <para><b>Expected, derived from the spec.</b> R-5a-144 item 3: null where no dated profile covers the day; a day no
+    /// record covers has no configuration of its own (ADR-023 D3: the screen renders, blank).</para>
+    ///
+    /// <para><b>Red conditions.</b> N: 15050-T/L-13 (the month-end configuration, which no record covers) serves null on 19
+    /// June; 15050-T/L-14 (always null) too.</para>
+    /// </summary>
+    [Fact]
+    public async Task MonthRead_DailyCreditCap_NullOnADayNoRecordCovers()
+    {
+        var p = await NewPersonAsync();
+        await SaveProfileAsync(p, new Dictionary<string, object?>
+        {
+            ["effectiveFrom"] = "2026-04-01",
+            ["flexDailyCreditCapHours"] = 13m,
+        });
+        await ExecAsync(
+            "UPDATE employee_profiles SET effective_to = DATE '2026-06-20' WHERE employee_id = @e AND effective_to IS NULL",
+            ("e", p.EmployeeId));
+
+        var month = await MonthAsync(p, 2026, 6);
+
+        var caps = CapsByDay(month);
+        Assert.Multiple(
+            () => Assert.Equal(13.00m, caps[new DateOnly(2026, 6, 19)]),
+            () => Assert.Null(caps[Jun20]),
+            () => Assert.Null(caps[new DateOnly(2026, 6, 22)]),
+            () => Assert.Equal(JsonValueKind.Null, DayRow(month, new DateOnly(2026, 6, 22)).GetProperty("plannedHours").ValueKind));
+    }
+
+    /// <summary>Each day's served cap, by date (null where the member is null).</summary>
+    private static Dictionary<DateOnly, decimal?> CapsByDay(JsonElement month) =>
+        month.GetProperty("days").EnumerateArray().ToDictionary(
+            d => DateOnly.Parse(d.GetProperty("date").GetString()!, CultureInfo.InvariantCulture),
+            d => d.GetProperty("flexDailyCreditCapHours").ValueKind == JsonValueKind.Null
+                ? (decimal?)null
+                : d.GetProperty("flexDailyCreditCapHours").GetDecimal());
+
+    // ═════════════════════════════════════════════════════════════════════
     // The world
     // ═════════════════════════════════════════════════════════════════════
 
@@ -688,16 +828,28 @@ public sealed class SkemaDayAsPayCountsItTests : IAsyncLifetime
     }
 
     /// <summary>The first save of the person's organisation's HK OK26 local profile through the profile writer; asserts 200.</summary>
-    private async Task SaveProfileAsync(Person person, IDictionary<string, object?> body)
+    private Task<long> SaveProfileAsync(Person person, IDictionary<string, object?> body) =>
+        PutProfileAsync(person, body, ifMatchVersion: null);
+
+    /// <summary>A later dated version of the person's organisation's HK OK26 local profile through the profile writer
+    /// (<c>If-Match</c> the current version); asserts 200 and returns the new version.</summary>
+    private Task<long> SupersedeProfileAsync(Person person, long currentVersion, IDictionary<string, object?> body) =>
+        PutProfileAsync(person, body, currentVersion);
+
+    private async Task<long> PutProfileAsync(Person person, IDictionary<string, object?> body, long? ifMatchVersion)
     {
         using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/config/{person.OrgId}/profile/HK/OK26")
         {
             Content = JsonContent.Create(body),
         };
-        request.Headers.TryAddWithoutValidation("If-None-Match", "*");
+        if (ifMatchVersion is { } version)
+            request.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");
+        else
+            request.Headers.TryAddWithoutValidation("If-None-Match", "*");
         using var rsp = await _admin.SendAsync(request);
         var text = await rsp.Content.ReadAsStringAsync();
         Assert.True(rsp.StatusCode == HttpStatusCode.OK, $"profile save: expected 200, got {(int)rsp.StatusCode}: {text}");
+        return long.Parse(rsp.Headers.ETag!.Tag.Trim('"'), CultureInfo.InvariantCulture);
     }
 
     /// <summary>One HR-facts save of the person's flex membership from <paramref name="from"/>; the first with
