@@ -17,12 +17,13 @@ Read this with TASK-15051's brief at dispatch. It extends RQ-h's change to the s
   - **Unchanged:**
     - a whole-day custom stays covered;
     - a part day that leaves room stays uncovered (the employee registers the rest);
-    - a custom whose hours cannot be computed stays uncovered (payroll refuses it until repaired; W2d-4);
+    - a custom whose hours cannot be computed stays uncovered (payroll refuses it until repaired; W2d-4). **It must never become a 500** (Fable c3 NOTE, R-5a-147): `CustomaryDayHours.ForDay` throws `ArgumentException` for a `FROM_TIME` custom on a weekday with no office-hours window (`CustomaryDayHours.cs:97-100`), and the coverage block's own contract is "never a 500" (`ApprovalEndpoints.cs:2229-2231`). Catch that refusal and leave the day uncovered, so the 422 names it;
     - a closure day follows RQ-h as ruled.
 - **Facts (`test-qa`, Docker):**
   - an `HOURS` custom that fills the day → covered;
   - an `HOURS` custom that leaves room → uncovered, named in the 422;
   - a `FROM_TIME` custom at the window's start → covered;
-  - a half-timer whose scaled `HOURS` custom does not fill the day → uncovered.
+  - a half-timer whose scaled `HOURS` custom does not fill the day → uncovered;
+  - a `FROM_TIME` custom on a weekday with no office-hours window → uncovered, a 422 naming the day, never a 500.
 - **Screen.** Nothing changes. `customFillsDay` (`frontend/src/hooks/useSkema.ts`) already tests the same condition on the served figures. After this change, update its remark: the send check then agrees.
 - **Why it is not an owner question.** It follows ADR-043 D2 (a paid day off is credited as the day planned) and D-12.P5 (one credit per day). The send check's purpose is to catch a forgotten registration, and a fully credited day has none to forget.

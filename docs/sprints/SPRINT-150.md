@@ -6655,3 +6655,26 @@ The rest of the record:
   - events, dependencies and no rule logic copied into the Backend;
   - goldens, shortcuts, D7 and the contract's three copies;
   - Danish copy, test labels, secrets and stray files.
+
+**The TASK-15050 stack's Step 5a, Fable cycle 3** (`.claude/reviews/S150-TASK-15050-5a-fable-c3.raw.md`, at `94517b88`). **Verdict: APPROVED-WITH-WARNINGS.** The second fix cycle does what R-5a-146 ordered, and nothing broke.
+- **What holds:**
+  - The `customFillsDay` remark is true.
+  - R-5a-146's disposition is sound. Payroll fully credits the day, so the send's refusal catches no forgotten registration. The carried rule (hours from `CustomaryDayHours` ≥ planned > 0) is the same condition `customFillsDay` tests, so screen and send will agree by construction.
+  - The panel's "ikke flex" hint is right, and the Orchestrator's two comment edits are accurate.
+- **One WARNING, on a test, not the product.** The new page fact pins the panel's served day but not its cells, although its remark claims both. Handing the panel empty cells, stale saved cells or another day's cells leaves it green: on 5 March the custom takes all the room, and on 2 March the room is 0.
+- **NOTEs:**
+  1. the table row `office-hours-whole-day-custom-empty`'s `source` still says the send check counts such a day covered;
+  2. the TASK-15051 carry should say that uncomputable hours must not become a 500 (`CustomaryDayHours.ForDay` throws for a `FROM_TIME` custom with no window);
+  3. the hint's test name says "under it", though the hint sits beside the figure.
+- **Cycle-2 findings:**
+  - the WARNING is carried to TASK-15051 (C-1), with its remark resolved here;
+  - NOTE 1 is accepted;
+  - NOTE 2 is resolved for the served day and open for the cells (the WARNING);
+  - NOTEs 3, 4 and 5 are resolved.
+
+**Ruled: R-5a-147.** All are fixed now, because each is cheap and the owner prefers complete fixes.
+- **The WARNING (`ux`, fix cycle 3):** the page fact gains 4 March (3,7 h vacation, no work, −3,7 t) and a stale-cells case (an absence typed in the grid, then the panel opened). Each of the three cell mutations must be shown red.
+- **NOTE 1:** the Orchestrator narrowed the row's string (`d131aa35` on `w2d-15052`, a test-data string only). The send counts this row's whole-day custom covered, and an hours custom that fills the day only from TASK-15051.
+- **NOTE 2:** the carry (`.claude/plans/s150/rulings/w2d-carry-to-15051.md`) now says that uncomputable hours stay uncovered, caught and never a 500, with a Docker fact.
+- **NOTE 3:** `ux` renames the test.
+- Fable cycle 4 follows, on the small diff. This is cycle 4 of 5.
