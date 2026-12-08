@@ -6564,3 +6564,23 @@ The rest of the record:
 - `min(worked, cap)` on flex-scheme days, with the credit's room on uncapped worked;
 - a note per capped day;
 - the vitest lane reading `norm` and the cap over all 25 rows.
+
+**R-5a-144 item 6, the C# side, returned** (`test-qa`, TASK-15050-T's agent on Opus by R-5a-138; `1ac4b35b`, `497cc357`; report `.claude/plans/s150/reports/TASK-15050-T-fix-report.md`; nothing outside `tests/**`).
+- **The table:** optional `norm` and `flexDailyCreditCapHours`, and four rows each worked by hand:
+  - an office-hours whole-day custom with nothing typed, 8.00 against 7.40 → **+0.60**;
+  - its half-time form, 3.75 against 3.70 → **+0.05**;
+  - 15 h under a 13 h cap on the flex scheme → **+5.6**;
+  - the same day off the scheme → **+7.6**, the screen's figure, uncapped and not totalled.
+- **The engine lane:** it builds each row's configuration from its norm, planned hours (an office-hours window where they differ) and cap, and lets the engine settle the day, so payroll's own cap rule decides. Off the scheme, the engine forms no difference and the lane invents none: it checks that nothing is totalled and that the day's own figures stay uncapped.
+  - One existing expectation in its own lane changed: `off-scheme-day-8h-on-7.4` now checks delta 0 plus the day's figures, which is what payroll does, instead of +0.6.
+  - `QuotaUseCaseTableTests` reads the rows but forms no difference, so the new fields do not apply to it.
+- **Docker, four facts on the served cap,** seeded through the local-profile writer: 13 on every covered day of May, including a Saturday and a holiday; a change from 13 to 11 on 17 June; null with no cap; null on a day no record covers (the record ended by SQL, as `ScreenMonthNormTests` does, because the writer never ends a record).
+- **The edits:** the day row's two key lists gain the seventh member, and the R-5a-142 pin is now a plain Kind F fact.
+- **Mutations:**
+  - `15050-T/L-13`, the cap from the month-end configuration: red;
+  - `L-14`, the cap always null: red;
+  - `L-15`, the lane feeding planned as the norm: rows (a) and (b) red;
+  - `L-16`, the engine ignoring the cap: row (c) red.
+- **The local cluster** (port 55650, deleted afterwards): `S120SkemaSpecRuntimeTests` 4, `SkemaDayAsPayCountsItTests` 19 and `TeamOverviewAggregateTests` 28: 51/51 green.
+- **Gate:** build 0 / 145; Unit **2312** (2293 + 19); Regression `Category!=Docker` 220; GOLDEN-CHECK silent.
+- **Found, not fixed:** none. The vitest lane's reading is the `ux` agent's, in flight.
