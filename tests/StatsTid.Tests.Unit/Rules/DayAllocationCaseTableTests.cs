@@ -131,7 +131,7 @@ public class DayAllocationCaseTableTests
     };
 
     public static IEnumerable<object[]> CaseIds() =>
-        W0Ids.Concat(W2dIds).Concat(CapAndNormIds).Select(id => new object[] { id }); // S150 R-5a-144: and the four norm and cap rows
+        W0Ids.Concat(W2dIds).Concat(CapAndNormIds).Select(id => new object[] { id }); // S150 R-5a-144: and the six norm and cap rows
 
     /// <summary>
     /// Kind N. Red conditions: the table missing, not schema 1, or short of a W0 row (including a

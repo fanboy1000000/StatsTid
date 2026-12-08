@@ -756,9 +756,10 @@ public sealed class SkemaDayAsPayCountsItTests : IAsyncLifetime
 
     /// <summary>
     /// S150 R-5a-144 item 3, kind <b>N</b>. The cap of 13 from Wednesday 1 April 2026 (through the profile writer); the
-    /// person's dated profile ends on Friday 19 June 2026 (its <c>effective_to</c> is Saturday 20 June, end-exclusive), seeded
-    /// by SQL: the profile writer supersedes a record and never ends one alone, so a record that stops covering days can only
-    /// be seeded (the <c>ScreenMonthNormTests</c> precedent). The month read for June 2026 answers 200 and serves
+    /// person's dated profile ends on Friday 19 June 2026 (its <c>effective_to</c> is Saturday 20 June, end-exclusive), set
+    /// by SQL only to choose the date: the state is reachable, because HR's soft-delete closes a record at today
+    /// (<c>EmployeeProfileRepository</c>'s close step) and a record starting mid-month leaves the days before it uncovered
+    /// (the <c>ScreenMonthNormTests</c> precedent). The month read for June 2026 answers 200 and serves
     /// <b>13.00</b> on Friday 19 June and <b>null</b> on Saturday 20 and Monday 22 June, where the planned hours are null too.
     ///
     /// <para><b>Expected, derived from the spec.</b> R-5a-144 item 3: null where no dated profile covers the day; a day no
