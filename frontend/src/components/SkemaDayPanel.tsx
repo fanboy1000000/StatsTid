@@ -293,6 +293,9 @@ export function SkemaDayPanel({
         >
           {dayDiff !== null ? `${formatSignedHours1(dayDiff.diff)} t` : '—'}
         </span>
+        {/* A day off the flex scheme: the figure is shown, uncoloured, and does not count toward flex,
+            as the grid marks it (C3-R4; R-5a-146 NOTE 5). */}
+        {dayDiff !== null && !dayDiff.flex && <span className={styles.metaHint}>ikke flex</span>}
         <span className={styles.metaHint}>
           norm {dailyNorm !== null ? `${formatDanishNumber(dailyNorm, 1)} t` : '—'}
         </span>
