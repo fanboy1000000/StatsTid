@@ -95,6 +95,13 @@ public sealed record SkemaDayHoursRow(
 ///   payroll refuses until it is repaired (S150 W2d-4).</description></item>
 ///   <item><description><paramref name="OnFlexScheme"/>: the person is on the flex scheme that day, from HR's dated
 ///   record (no record, or no value, is on; C3-R4).</description></item>
+///   <item><description><paramref name="FlexDailyCreditCapHours"/>: the institution's daily flex credit cap in force
+///   that day, from the day's own dated configuration, the one its norm and planned hours come from and payroll
+///   freezes for the day (S150 R-5a-144). On a flex-scheme day payroll counts at most this many worked hours toward
+///   flex; the hours above it are the day's excess, kept out of flex (<c>FlexBalanceRule</c>). Served on every day a
+///   dated record covers, weekend days and søgnehelligdage included, since work on them is capped too; null when no
+///   cap is configured or no dated record covers the day. A configuration value, not an employment date (ADR-040
+///   D7). It does not enter the day bound, the allocation or <c>creditedHours</c>.</description></item>
 /// </list>
 /// A weekend day or a søgnehelligdag carries no customary day. Configuration, membership and credit figures only: no
 /// employment date (ADR-040 D7).
@@ -105,7 +112,8 @@ public sealed record SkemaDayRow(
     bool ClosureDay,
     bool CustomaryDay,
     decimal? CustomaryDayHours,
-    bool OnFlexScheme);
+    bool OnFlexScheme,
+    decimal? FlexDailyCreditCapHours);
 
 /// <summary>The month GET's <c>approval</c> member — the 6-key approval-period projection.
 /// CLR-nullable on the parent (null when no approval period exists for the month) — the S117
