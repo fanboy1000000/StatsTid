@@ -6736,3 +6736,20 @@ The rest of the record:
 - **The hint's test name** now says the hint sits beside the figure.
 - **Gate at `7259aafb`:** vitest **1595 / 1595**; tsc, lint, typecheck:e2e and build exit 0; nothing outside `frontend/`.
 - The agent did not find the cycle-3 review at its gitignored path from its own worktree and worked from the Orchestrator's summary of the WARNING, which quoted the review's case in full.
+
+**R-5a-148 returned** (`test-qa`, TASK-15050-T's agent on Opus by R-5a-138; `43ac757b` on the stack's branch; report `.claude/plans/s150/reports/TASK-15050-T-fix3-report.md`; one new test file).
+- **`CustomOfTheDayParityTests`:** 120 theory cases plus one non-vacuity fact (kind P). They ask the Backend's `CustomOfTheDay.ValueOn` and payroll's engine about the same day, and require the same answer.
+  - **The engine is reached through `WeeklyTimelineCore.Evaluate`** over a one-day timeline, because `AbsenceRule.CustomHours` is private and the engine gives tests no `InternalsVisibleTo`.
+  - **The matrix:**
+    - kind and mode: a paid day off given to everyone or on request; a closure day given to everyone, on request, or with no mode (the stored shape);
+    - part: whole day, `HOURS` 3.70, `FROM_TIME` 12:00 with a window, `FROM_TIME` without one;
+    - day: a working day, a Saturday, and Kristi himmelfartsdag;
+    - fraction: 1.0 and 0.5.
+  - **The answers agree on every case:**
+    - a paid custom given to everyone credits the same hours on a working day (7.40 / 3.70; 3.70 / 1.85; 4.00 / 2.00);
+    - on request, a closure day, a weekend and a holiday credit 0, and the closure day's norm still counts in the engine;
+    - `FROM_TIME` with no window is credited by neither side: the Backend serves hours null and credit 0, and the engine refuses the day by name.
+- **Mutations:** 15050-T/L-18 (on request credited) turns 8 cases red; L-19 (a closure day credited) turns 25 red.
+- **Gate at `43ac757b`:** build 0 / 145; Unit **2443** (2322 + 121); GOLDEN-CHECK silent.
+
+**Merged:** `w2d-15052` (`d131aa35`, `7259aafb`) merged into the stack as `b759a0df`. **Fable cycle 4 dispatched** on `94517b88..b759a0df` (4 files): the page fact's cells, the customs parity theory's fidelity, the narrowed string and the carry's added rule. This is cycle 4 of 5. `merge15050-docs.js` dry-runs clean at `b759a0df`.
