@@ -340,6 +340,53 @@ public sealed class SkemaDayAsPayCountsItTests : IAsyncLifetime
         Assert.Equal([("CHILD_SICK_DAY_3", 7.40m)], await ReadCurrentAbsencesAsync(p, Jun11));
     }
 
+    /// <summary>
+    /// S150 R-5a-142 item 1 (Codex Step 5a BLOCKER; S1-5 "the bound covers unpaid leave too", RQ-f; ADR-043 D2), kind
+    /// <b>F-pending-fix</b>: the save may not accept unpaid leave that pay then allocates 0. An HK person at fraction 0.5
+    /// saves a whole <c>CARE_DAY</c> of 3.70 h on Wednesday 10 June 2026; HR then back-dates the fraction to 1.0 from Monday
+    /// 1 June through the profile writer (<c>PUT /api/admin/employee-profiles/{id}</c>, the real writer, which re-derives the
+    /// day's quota use); the person posts <c>LEAVE_WITHOUT_PAY</c> 3.70 h on 10 June without re-posting the care day. That
+    /// save is refused 422 <c>paid-absence-day-bound</c> with <c>maxHours</c> <b>0</b>, and nothing is written. The same
+    /// leave on Thursday 11 June, a day with no care day, is accepted.
+    ///
+    /// <para><b>Expected, derived by hand from <c>DayAllocation</c>'s order</b> (paid codes with no quota, then quota codes,
+    /// then the whole-day codes, which take all the room left, then unpaid leave, at most the room left):
+    /// <list type="bullet">
+    ///   <item><description><b>Step 1.</b> At 0.5 the day plans round(37 x 0.5 / 5, 2) = 3.70; the care day posted at
+    ///   3.70 is the whole day (the full-day guard) and fits the room 3.70, so it is accepted.</description></item>
+    ///   <item><description><b>Step 2.</b> From 1 June the fraction is 1.0: 10 June plans 37 / 5 = 7.40.</description></item>
+    ///   <item><description><b>Step 3, 10 June.</b> Worked 0, no custom, room 7.40. The kept care day is a whole-day code,
+    ///   so pay allocates it all the room, 7.40; unpaid leave comes last and gets min(3.70, 7.40 - 7.40) = 0. A posted row
+    ///   pay would allocate below its stored hours breaches the bound: 422, and the room the leave has is <b>0</b>.
+    ///   Summing stored hours instead (3.70 + 3.70 = 7.40 fits 7.40) would accept it.</description></item>
+    ///   <item><description><b>11 June.</b> Room 7.40, nothing else on the day: the leave is allocated min(3.70, 7.40) =
+    ///   3.70, its stored hours, so it is accepted.</description></item>
+    /// </list></para>
+    ///
+    /// <para><b>Red conditions.</b> At the tip <c>d1c709ff</c> the bound sums the day's stored hours (3.70 kept + 3.70
+    /// posted = 7.40 against 7.40) and answers 200, so the 422 assertion fails; the fix (R-5a-142, TASK-15050's role) judges
+    /// each touched day against the allocation the derivation makes.</para>
+    /// </summary>
+    [Fact]
+    public async Task UnpaidLeaveBesideAKeptCareDay_AfterTheFractionIsRaised_Refused_MaxHoursZero() // S150 R-5a-142: red first, the fix follows
+    {
+        var p = await NewPersonAsync(fraction: 0.500m);
+        await AssertOkAsync(await SaveAsync(p, Jun10, absences: [("CARE_DAY", 3.70m, Jun10)]), "the whole care day at 0.5");
+
+        await BackdateFractionAsync(p, Jun1, 1.000m);
+        Assert.Equal(7.40m, DayRow(await MonthAsync(p, 2026, 6), Jun10).GetProperty("plannedHours").GetDecimal()); // the raise is in force
+
+        await AssertOkAsync(await SaveAsync(p, Jun11, absences: [("LEAVE_WITHOUT_PAY", 3.70m, Jun11)]), "unpaid leave on a day with no care day");
+        Assert.Equal([("LEAVE_WITHOUT_PAY", 3.70m)], await ReadCurrentAbsencesAsync(p, Jun11));
+
+        using var beside = await SaveAsync(p, Jun10, absences: [("LEAVE_WITHOUT_PAY", 3.70m, Jun10)]);
+        var body = await AssertBoundRefusalAsync(beside);
+        Assert.Multiple(
+            () => Assert.Equal(7.40m, body.GetProperty("plannedHours").GetDecimal()),
+            () => Assert.Equal(0m, body.GetProperty("maxHours").GetDecimal()));
+        Assert.Equal([("CARE_DAY", 3.70m)], await ReadCurrentAbsencesAsync(p, Jun10));
+    }
+
     // ═════════════════════════════════════════════════════════════════════
     // The month read's served fields (fact 12; TASK-15050 contract 6; P-3)
     // ═════════════════════════════════════════════════════════════════════
@@ -669,6 +716,30 @@ public sealed class SkemaDayAsPayCountsItTests : IAsyncLifetime
         var text = await rsp.Content.ReadAsStringAsync();
         Assert.True(rsp.StatusCode == HttpStatusCode.OK, $"HR facts from {Iso(from)}: expected 200, got {(int)rsp.StatusCode}: {text}");
         _factsVersion[person.EmployeeId] = long.Parse(rsp.Headers.ETag!.Tag.Trim('"'), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// A back-dated change of the person's part-time fraction from <paramref name="from"/> through the employee-profile writer
+    /// (<c>PUT /api/admin/employee-profiles/{id}</c>, <c>If-Match</c> the profile's current version); asserts 200.
+    /// </summary>
+    private async Task BackdateFractionAsync(Person person, DateOnly from, decimal fraction)
+    {
+        using var current = await _admin.GetAsync($"/api/admin/employee-profiles/{person.EmployeeId}");
+        var currentText = await current.Content.ReadAsStringAsync();
+        Assert.True(current.StatusCode == HttpStatusCode.OK, $"profile read: expected 200, got {(int)current.StatusCode}: {currentText}");
+        var version = JsonDocument.Parse(currentText).RootElement.GetProperty("version").GetInt64();
+
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/admin/employee-profiles/{person.EmployeeId}")
+        {
+            Content = JsonContent.Create(new
+            {
+                effectiveFrom = Iso(from), partTimeFraction = fraction, position = (string?)null, employmentCategory = (string?)null,
+            }),
+        };
+        request.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");
+        using var rsp = await _admin.SendAsync(request);
+        var text = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.OK, $"profile back-date from {Iso(from)}: expected 200, got {(int)rsp.StatusCode}: {text}");
     }
 
     /// <summary>A time-entry projection row of <paramref name="hours"/> on <paramref name="date"/> (the payroll host facts' seed).</summary>
