@@ -6774,3 +6774,15 @@ The rest of the record:
 - **NOTE 3:** corrected above.
 - **Fable's pointer for TASK-15051** (the send check should reuse `CustomOfTheDay.ValueOn`, which already catches a missing or malformed window) is added to `.claude/plans/s150/rulings/w2d-carry-to-15051.md`.
 - **Fable cycle 5 follows, the cap's last cycle.** A finding there that needs another cycle halts and goes to the owner (the review-cycle cap).
+
+**R-5a-149 returned** (`test-qa`, TASK-15050-T's agent on Opus by R-5a-138; `a0b83606` on the stack's branch; report `.claude/plans/s150/reports/TASK-15050-T-fix4-report.md`; one test file).
+- **The credit basis is now a dimension of `CustomOfTheDayParityTests`:** the default (§ 7 nr. 2), or `OFFICE_HOURS` with 08:00-16:00. That adds 90 cases, for 210 theory cases plus 1 fact.
+- **A whole paid day given to everyone** must credit **8.00 / 4.00** under office hours, against 7.40 / 3.70 on the default basis. `HOURS` (3.70 / 1.85) and `FROM_TIME` 12:00 (4.00 / 2.00) do not depend on the basis.
+- **A declared addition:** hand values for these working-day credits, so they are no longer checked against the engine alone; every other combination must credit 0.
+- **The closure check is now two-way:** a closure day on a working day must be flagged, and nothing else may be.
+- **Mutations:**
+  - 15050-T/L-20, the basis passed as null: 3 red (`Expected: 8 Actual: 7,4`);
+  - L-21, the stored no-mode closure dropped: 14 red, where the old one-way check let all 14 pass.
+- **Gate:** build 0 / 145; Unit **2533** (2443 + 90); GOLDEN-CHECK silent.
+
+**Fable cycle 5 dispatched, the cap's last,** on `b759a0df..a0b83606` (one test file).
