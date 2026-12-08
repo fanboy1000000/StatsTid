@@ -6584,3 +6584,17 @@ The rest of the record:
 - **The local cluster** (port 55650, deleted afterwards): `S120SkemaSpecRuntimeTests` 4, `SkemaDayAsPayCountsItTests` 19 and `TeamOverviewAggregateTests` 28: 51/51 green.
 - **Gate:** build 0 / 145; Unit **2312** (2293 + 19); Regression `Category!=Docker` 220; GOLDEN-CHECK silent.
 - **Found, not fixed:** none. The vitest lane's reading is the `ux` agent's, in flight.
+
+**R-5a-144 item 3, the frontend part, returned** (`ux`, TASK-15052's agent on Opus by R-5a-138; `eddc2932` gen:api, `f41b009c`, `9965d073` on `w2d-15052`; report `.claude/plans/s150/reports/TASK-15052-fix-c1b-report.md`).
+- **What changed on screen:**
+  - On a flex-scheme day the screen counts at most the cap's hours of work (`flexCountedWorked`, `useSkema.ts:1277-1288`): 15 h under a 13 h cap shows +5,6, with a note under the grid saying 2 t do not count.
+  - The same day off the scheme is not capped (+7,6, "ikke flex", not totalled). A null cap means no cap.
+  - The custom's credit and the absence room keep reading uncapped worked, as payroll's allocation does.
+  - The cap reaches the grid's cells, its total, "Denne måned" and the day panel through the one-day calculation.
+- **The vitest lane** reads `norm` and the cap; all 25 rows are green.
+- **13 new facts.** Mutations 15052/L-20 (cap ignored), L-21 (cap off the scheme) and L-22 (cap applied to the credit's room) are red and reverted.
+- **Gate at `9965d073`:** vitest **1591 / 1591**; tsc, lint, typecheck:e2e and build exit 0; nothing outside `frontend/`.
+- **Found, not fixed:** no table row combines the cap with a credit, so L-22 stayed green in the parity lane and only two hook facts caught it. The case needs planned hours above the cap, which only office hours give, because the cap's floor is 7.4.
+  - **Acted on now:** `test-qa` adds two rows (office hours planned 8.00, norm 7.40, cap 7.40, 7.80 worked, a 3.70 custom or a 0.50 vacation → credit 0.20, +0.20). It works in `w2d-15052`, which has node_modules, with a grant to add the two ids to the vitest lane's list.
+
+**The stack's branch** was fast-forwarded to `9965d073`, so it and `w2d-15052` hold the same tree. Next: `test-qa`'s two rows, then Fable's cycle 2 on the whole fix diff (`2cdc1fb7..` tip).
