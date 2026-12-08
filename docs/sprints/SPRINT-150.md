@@ -129,12 +129,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-08, W2d: the TASK-15050 stack (with TASK-15052 merged on, `2cdc1fb7`) in Step 5a: Codex closed (c2 APPROVED, R-5a-143); Fable c1 on the whole stack running |
+| **As of** | 2026-12-08, W2d: the TASK-15050 stack (`2cdc1fb7`) in Step 5a: Fable c1 APPROVED-WITH-WARNINGS, ruled R-5a-144 (four WARNINGs fixed in the stack); fix cycle Phase A running |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** briefs adjudicated (R-D63; plan "Final + 2"); TASK-15050 `f19b55ee`, TASK-15050-T `c60a41d2`, REGEN `d1c709ff`, TASK-15052 `a3fdcc52`, TASK-15050-T's addendum `2d4e56be` / `f603ee22`, R-5a-142's fix `ad2ab6b5` (pin green on a local cluster); merged as `2cdc1fb7`. |
 | **Pending gates** | **W2d:** the briefs (`planner`), then 15050 + -T → REGEN → 15052 → 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout; the stack's worktree (`.claude/worktrees/agent-aa59245cabc2be51b`, branch `worktree-agent-aa59245cabc2be51b`, at `2cdc1fb7`); TASK-15052's worktree (`.claude/worktrees/w2d-15052`, branch `w2d-15052` at `a3fdcc52`, merged; `frontend/node_modules` is a junction, unlink before pruning); the review worktree `.claude/worktrees/codex-15050` (detached at `2cdc1fb7`). |
-| **Next action** | Await Fable's Step 5a cycle 1 on the stack (`2cdc1fb7`). Fix cycles as needed (cap 5), then 5α (the union), then merge to master and run `scratchpad/merge15050-docs.js` on the merged tree (dry-run clean at `ad2ab6b5`): `ConsumptionCalculator.cs:274` as `shortcut(F12)`, F12's row and section aligned (W2d-10), `IPartTimeFractionBatchReader.cs`'s remarks. GATE with vitest (1567), tsc, lint, typecheck:e2e, build and the four docs gates. Then prune the three worktrees, register the leaver flake as a CI watch item, and carry `fullDayNormAtMonthEnd` under office hours to TASK-15053. O-7: QUAL-226's residual widened (R-5a-142 item 3). Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Worktrees** | The main checkout; the stack's worktree (`.claude/worktrees/agent-aa59245cabc2be51b`, branch `worktree-agent-aa59245cabc2be51b`, at `2cdc1fb7`; TASK-15050's agent serving the cap there); TASK-15052's worktree (`.claude/worktrees/w2d-15052`, branch `w2d-15052` fast-forwarded to `2cdc1fb7`; the `ux` agent fixing items 1, 2, 4, 5 and 7; `frontend/node_modules` is a junction, unlink before pruning); the review worktree `.claude/worktrees/codex-15050` (detached at `2cdc1fb7`). |
+| **Next action** | R-5a-144 (`.claude/plans/s150/rulings/r5a144.md`). Phase A: await TASK-15050's agent (`SkemaDayRow.FlexDailyCreditCapHours`; report `scratchpad/reports/TASK-15050-fix-c2-report.md`) and TASK-15052's agent (items 1, 2, 4, 5, 7; `scratchpad/reports/TASK-15052-fix-c1-report.md`). Phase B: REGEN on the stack, merge it into `w2d-15052`, resume `ux` for gen:api and the cap's frontend part. Phase C: merge `w2d-15052` into the stack; `test-qa` (item 6: the table's `norm` and cap fields with spec rows in all three lanes, the Docker fact for the served cap, the pin's docstring). Then Fable c2 on the fix diff and Codex c3 on the new Backend diff, 5α, merge with `scratchpad/merge15050-docs.js` (dry-run clean at `2cdc1fb7`), GATE with vitest and the four docs gates; prune; the leaver flake as a CI watch item; `fullDayNormAtMonthEnd` to TASK-15053. O-7: QUAL-226's residual widened (R-5a-142 item 3). Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -6480,3 +6480,28 @@ The rest of the record:
 **Merged onto the stack:** `w2d-15052` merged onto `ad2ab6b5` as `2cdc1fb7` (frontend only, no file overlap; made in the review worktree, then fast-forwarded onto the stack's branch).
 
 **The TASK-15050 stack's Step 5a, Fable cycle 1, dispatched** (`reviewer`) on `2cdc1fb7`, the whole stack. Its weight is TASK-15052 and the seam between the screen and the Backend, which no external lens has seen (the plan gives TASK-15052 no Codex row; the stack's Codex lens closed at R-5a-143). It checks the screen's day against pay's allocation for every mix of absence types, the advisory flag and the refusal alert against the save's new allocation check, the clipped-row display, the four declared choices, the day panel's disagreement, and the Backend parts Codex did not centre on.
+
+**The TASK-15050 stack's Step 5a, Fable cycle 1** (`.claude/reviews/S150-TASK-15050-5a-fable-c1.raw.md`, at `2cdc1fb7`). **Verdict: APPROVED-WITH-WARNINGS**, with no BLOCKER, four WARNINGs and four NOTEs.
+- **What holds.** On every day Fable traced, the screen's day difference equals payroll's for each mix of absence types. The red outline judges the same room as the save. The clipped-row display shows no stale figure. No employment date reaches the response. `ad2ab6b5` changed no contract file, so the REGEN still matches.
+- **W1, the refusal alert.** When the save refuses unpaid leave beside a kept whole care day (R-5a-142's case), the alert says "Dagen er allerede fyldt" while showing 7,4 free hours, and calls the leave "betalt fravær". The outline gave no warning beforehand.
+- **W2, an empty paid custom under office hours.** The send check counts a whole-day custom as covered, so nobody types on it, and the screen leaves it blank. Payroll settles planned − norm for it, for example +0,60 for 8,00 against 7,40.
+- **W3, the institution's daily flex credit cap.** Payroll counts at most the cap's hours of a flex-scheme day's work, and the screen counts all of it. Example: 15 h under a 13 h cap shows +7,6 where payroll settles +5,6.
+- **W4, the day panel.** Its "Diff. fra normtid" is worked − norm, so on a custom day with 3 h typed it shows −4,4 where the grid shows 0,0. The kind is older than the stack; the stack widens it to every custom day with work.
+- **NOTEs:**
+  - the R-5a-142 pin's docstring is stale;
+  - the parity table cannot catch a planned-versus-norm mix-up (it has no norm field);
+  - the saved-row mark says "godskrevet" for unpaid leave and does not mark a kept whole-day row allocated above its stored hours;
+  - TASK-15052's stale texts.
+
+**Ruled: R-5a-144** (`.claude/plans/s150/rulings/r5a144.md`). All four WARNINGs are verified against the code and fixed in this stack before it merges, because W2d's contract is screen = payroll and the owner prefers complete fixes. No owner question arises: W2 changes a rule the Orchestrator wrote into TASK-15052's brief (`TASK-15052.md:38`), not r3.1 or an owner ruling.
+- **W1:** "fravær" instead of "betalt fravær"; a fourth sentence for the whole-day case; the flag mirrors the allocation (a whole-day cell beside an unpaid-leave cell).
+- **W2:** a day whose known custom hours fill its planned hours is never skipped. Under the norm basis a whole custom day now shows 0,0 where it was blank: the one visible change, given up knowingly, because the day is settled.
+- **W3:** `SkemaDayRow` gains `FlexDailyCreditCapHours`, from the day's own dated configuration (configuration, not D7 data). The screen counts `min(worked, cap)` on flex-scheme days only, and a note names each capped day.
+- **W4:** the panel uses one shared one-day form of the grid's arithmetic.
+- **The NOTEs:** the saved-row mark becomes neutral ("medregnet") and also marks the upward case. The parity table gains optional `norm` and cap fields with spec-derived rows (office-hours custom +0,60 and +0,05; over the cap +5,6; off the scheme). There is a Docker fact for the served cap. The pin's docstring is updated, and the stale texts are fixed.
+- **Not acted on:** the untyped month fixtures (they assert no difference).
+- **The order:**
+  - Phase A, now: TASK-15050's agent serves the cap (stack worktree) ∥ TASK-15052's agent does items 1, 2, 4, 5 and 7 (`w2d-15052`, fast-forwarded to `2cdc1fb7`).
+  - Phase B: the REGEN, then `ux` takes the cap.
+  - Phase C: `test-qa` (item 6).
+  - Then: Fable cycle 2 on the fix diff, and Codex cycle 3 on the new Backend diff (the Codex lens reopens for the new `SkemaDayRow` member).
