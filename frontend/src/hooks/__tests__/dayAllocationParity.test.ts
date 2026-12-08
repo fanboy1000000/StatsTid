@@ -13,11 +13,13 @@
 // its closure flag and its flex membership. The screen's day total is worked + the custom's credit +
 // the credited absence, so `difference + planned - worked` must equal `expectedCreditedTotal`; a row
 // with unpaid leave is judged on the difference only, because the table's credited total leaves
-// unpaid leave out. A day with no registration and no closure is blank on screen (it adds nothing to
-// the flex total); such a row must expect difference 0, and its credited total is the custom's credit.
+// unpaid leave out. A day with no registration is blank on screen (it adds nothing to the flex total),
+// except a closure day and a day whose paid custom fills its planned hours, which payroll settles empty
+// (R-5a-144 item 2): `whole-day-custom-work-cleared` is shown, at 0. A blank row must expect
+// difference 0, and its credited total is the custom's credit.
 // A day off the flex scheme keeps its difference but adds nothing to the flex total.
 // Kinds: N (names `computeDayDiffs`' bounded total and the served day rows; red under M-14, M-15,
-// M-31, M-32, M-33).
+// M-31, M-32, M-33, 15052/L-14).
 import { describe, it, expect } from 'vitest'
 import { computeCustomCredits, computeDayDiffs, computeMonthDiffTotal, type SkemaDayRow } from '../useSkema'
 
@@ -146,8 +148,10 @@ describe('day-allocation table — the screen totals every row as the engine all
       expect(c, `case ${id} missing from the table`).toBeDefined()
       const { dayDiff, flexTotal, customCredit } = screen(c!)
       if (dayDiff === undefined) {
-        // Blank on screen: only a day with no registration and no closure, worth 0 to the total.
-        expect(c!.rows.length + workedOf(c!) + (c!.closure ? 1 : 0), `${id} is blank on screen but registered`).toBe(0)
+        // Blank on screen: only a day with no registration, no closure and no custom that fills the
+        // planned hours, worth 0 to the total.
+        const fills = c!.planned > 0 && c!.customHours >= c!.planned
+        expect(c!.rows.length + workedOf(c!) + (c!.closure || fills ? 1 : 0), `${id} is blank on screen but registered or settled`).toBe(0)
         expect(c!.expectedDayDifference + 0).toBe(0)
         expect(customCredit).toBe(c!.expectedCreditedTotal)
         expect(flexTotal + 0).toBe(0)

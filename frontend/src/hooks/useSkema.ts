@@ -1154,6 +1154,24 @@ export function deriveSkemaRowBasis(data: SkemaRowBasisInput): SkemaRowBasis {
     as in payroll. */
 const WHOLE_DAY_ABSENCE_TYPES: readonly string[] = ['CARE_DAY', 'SENIOR_DAY']
 
+/** Unpaid leave: the one code payroll's allocation places after the whole-day codes (DayAllocation's
+    reduction class). */
+const UNPAID_LEAVE = 'LEAVE_WITHOUT_PAY'
+
+/**
+ * True when a CARE_DAY or SENIOR_DAY cell and an unpaid-leave cell are both above 0 on the day. The
+ * whole-day code takes all the room the paid codes leave, so payroll allocates the unpaid leave nothing
+ * and the save refuses it (the day bound's allocation check, R-5a-142), even when the stored hours fit
+ * the room. It is the only mix that check adds: the paid codes come before the whole-day codes, so only
+ * unpaid leave is clipped by them (R-5a-144 item 1).
+ */
+export function unpaidLeaveCrowdedOut(cellValues: ReadonlyMap<string, number>, dateKey: string): boolean {
+  return (
+    (cellValues.get(`${UNPAID_LEAVE}:${dateKey}`) ?? 0) > 0 &&
+    WHOLE_DAY_ABSENCE_TYPES.some((t) => (cellValues.get(`${t}:${dateKey}`) ?? 0) > 0)
+  )
+}
+
 /** Inputs for the R2 month diff arithmetic (W1 — the ONE computation). */
 export interface MonthDiffInputs {
   year: number
@@ -1215,42 +1233,86 @@ function workedOn(inputs: Pick<MonthDiffInputs, 'workIntervals'>, dateKey: strin
   return periodsTotalHours(intervals.map((iv) => ({ from: iv.start, to: iv.end })))
 }
 
+/** One day's cells as the arithmetic reads them, each sum at 2 decimals: the absence cells, whether a
+    CARE_DAY or SENIOR_DAY cell is above 0, and the project cells. */
+export interface DayCells {
+  absence: number
+  wholeDay: boolean
+  allocated: number
+}
+
+/** The day's `DayCells` over all served absence and project keys (R3: visibility-independent). */
+export function dayCellsOf(
+  cellValues: ReadonlyMap<string, number>,
+  absenceKeys: ReadonlySet<string>,
+  projectKeys: ReadonlySet<string>,
+  dateKey: string,
+): DayCells {
+  let absence = 0
+  for (const key of absenceKeys) absence += cellValues.get(`${key}:${dateKey}`) ?? 0
+  let allocated = 0
+  for (const key of projectKeys) allocated += cellValues.get(`${key}:${dateKey}`) ?? 0
+  return {
+    absence: round2(absence),
+    wholeDay: WHOLE_DAY_ABSENCE_TYPES.some((t) => (cellValues.get(`${t}:${dateKey}`) ?? 0) > 0),
+    allocated: round2(allocated),
+  }
+}
+
+/** True when the day's paid customary day has known hours that fill its planned hours
+    (`customaryDayHours ≥ plannedHours > 0`): payroll settles such a day whether or not anything is
+    typed, and the send check counts it as covered (R-5a-144 item 2). */
+function customFillsDay(day: SkemaDayRow): boolean {
+  return (
+    day.customaryDay &&
+    day.customaryDayHours !== null &&
+    day.plannedHours !== null &&
+    day.plannedHours > 0 &&
+    day.customaryDayHours >= day.plannedHours
+  )
+}
+
 /**
- * R2's single computation owner (r3.1 P-3): for each day, worked (clock periods) + the paid custom's
- * credit + the absence the day has room for − the served norm. The custom is credited first, from
- * the work on screen (`dayRoom`), so typing stays live; the absences then count for at most the room
- * left, and a CARE_DAY or SENIOR_DAY cell takes all of it. That equals the engine's day allocation,
- * so the figure matches payroll (ADR-043 D2), and a public holiday's served norm of 0 needs no
- * special case. A day is absent from the result (blank) when its norm or its planned hours are
- * unknown, or when it carries no registration at all (no work time, absence or allocation), except a
- * closure day: empty, it shows −norm, the debit payroll records. Each day carries its flex
- * membership. The grid's Diff row, its trailing total and the Flex card's "Denne måned"
- * (useBalanceSummary.computeMonthFlexDelta) all read this computation.
+ * The one-day form of R2's arithmetic (r3.1 P-3): worked (clock periods, 2 dp) + the paid custom's
+ * credit + the absence the day has room for − the served norm. The custom is credited first, from the
+ * work on screen (`dayRoom`), so typing stays live; the absences then count for at most the room left,
+ * and a CARE_DAY or SENIOR_DAY cell takes all of it. That is the engine's day allocation (ADR-043 D2),
+ * and a public holiday's served norm of 0 needs no special case; the institution's daily flex credit
+ * cap is not applied yet (R-5a-144 item 3). Null (blank) when the norm or the planned hours are
+ * unknown, or when the day carries no registration at all (no work time, absence or allocation),
+ * except two days payroll settles empty: a closure day (−norm, the debit payroll records) and a day
+ * whose paid custom fills the planned hours (its credit − norm). The day carries its flex membership.
+ * `computeDayDiffs` calls it for every day and the day panel for the open day, so both show one figure.
+ */
+export function computeDayDiff(
+  norm: number | null | undefined,
+  day: SkemaDayRow | undefined,
+  worked: number,
+  cells: DayCells,
+): DayDiff | null {
+  const planned = day?.plannedHours
+  if (norm === null || norm === undefined || day === undefined || planned === null || planned === undefined) return null
+  const { customCredit, room } = dayRoom(planned, worked, customHoursOf(day))
+  const credited = cells.wholeDay ? room : Math.min(cells.absence, room)
+  if (!day.closureDay && !customFillsDay(day) && worked === 0 && cells.absence === 0 && cells.allocated === 0) return null
+  return { diff: round2(worked + customCredit + credited - norm), flex: day.onFlexScheme }
+}
+
+/**
+ * R2's single computation owner over a month: `computeDayDiff` for each day, from the cells and work
+ * intervals on screen. A blank day is absent from the result. The grid's Diff row, its trailing total
+ * and the Flex card's "Denne måned" (useBalanceSummary.computeMonthFlexDelta) all read this.
  */
 export function computeDayDiffs(inputs: MonthDiffInputs): Map<string, DayDiff> {
   const diffs = new Map<string, DayDiff>()
   for (const dateKey of monthDateKeys(inputs.year, inputs.month)) {
-    const norm = inputs.dailyNorm.get(dateKey)
-    const day = inputs.days.get(dateKey)
-    const planned = day?.plannedHours
-    if (norm === null || norm === undefined || day === undefined || planned === null || planned === undefined) continue
-    const worked = workedOn(inputs, dateKey)
-    let absence = 0
-    for (const key of inputs.absenceKeys) {
-      absence += inputs.cellValues.get(`${key}:${dateKey}`) ?? 0
-    }
-    absence = round2(absence)
-    // The room needs no ordering of the absences, so the total stays live while typing.
-    const { customCredit, room } = dayRoom(planned, worked, customHoursOf(day))
-    const wholeDay = WHOLE_DAY_ABSENCE_TYPES.some((t) => (inputs.cellValues.get(`${t}:${dateKey}`) ?? 0) > 0)
-    const credited = wholeDay ? room : Math.min(absence, room)
-    let allocated = 0
-    for (const key of inputs.projectKeys) {
-      allocated += inputs.cellValues.get(`${key}:${dateKey}`) ?? 0
-    }
-    allocated = round2(allocated)
-    if (!day.closureDay && worked === 0 && absence === 0 && allocated === 0) continue
-    diffs.set(dateKey, { diff: round2(worked + customCredit + credited - norm), flex: day.onFlexScheme })
+    const dayDiff = computeDayDiff(
+      inputs.dailyNorm.get(dateKey),
+      inputs.days.get(dateKey),
+      workedOn(inputs, dateKey),
+      dayCellsOf(inputs.cellValues, inputs.absenceKeys, inputs.projectKeys, dateKey),
+    )
+    if (dayDiff) diffs.set(dateKey, dayDiff)
   }
   return diffs
 }
@@ -1301,21 +1363,23 @@ function cellSignature(cells: ReadonlyMap<string, number>, dateKey: string): str
 }
 
 /**
- * DV-9 (r3.1 P-3, C3-R3): the served credited hours of each SAVED absence row the day's room clips
- * (credited below stored), keyed `${absenceType}:${date}` as the grid's cells. A row is listed only
- * while the day's cells and work intervals on screen equal the served ones: the served figure was
- * computed for the served day, so an unsaved edit of the day hides it. A row served with no credited
- * figure (null: no dated profile) is never listed.
+ * DV-9 (r3.1 P-3, C3-R3; R-5a-144 item 5): the served credited hours of each SAVED absence row whose
+ * credited figure differs from its stored hours, keyed `${absenceType}:${date}` as the grid's cells.
+ * Below: the day's room clips the row. Above: a kept whole-day row covers all of the day's room (a care
+ * day stored 3,7 on a day now planned 7,4 counts 7,4). A row is listed only while the day's cells and
+ * work intervals on screen equal the served ones: the served figure was computed for the served day, so
+ * an unsaved edit of the day hides it. A row served with no credited figure (null: no dated profile) is
+ * never listed.
  */
-export function clippedAbsenceCredits(
+export function creditedRowMarks(
   absences: readonly { date: string; absenceType: string; hours: number; creditedHours: number | null }[],
   served: { cells: ReadonlyMap<string, number>; workIntervals: ReadonlyMap<string, readonly WorkTimeInterval[]> },
   onScreen: { cells: ReadonlyMap<string, number>; workIntervals: ReadonlyMap<string, readonly WorkTimeInterval[]> },
 ): Map<string, number> {
-  const clipped = new Map<string, number>()
+  const marks = new Map<string, number>()
   const unchanged = new Map<string, boolean>()
   for (const a of absences) {
-    if (typeof a.creditedHours !== 'number' || round2(a.creditedHours) >= round2(a.hours)) continue
+    if (typeof a.creditedHours !== 'number' || round2(a.creditedHours) === round2(a.hours)) continue
     let same = unchanged.get(a.date)
     if (same === undefined) {
       same =
@@ -1323,9 +1387,9 @@ export function clippedAbsenceCredits(
         intervalSignature(served.workIntervals.get(a.date)) === intervalSignature(onScreen.workIntervals.get(a.date))
       unchanged.set(a.date, same)
     }
-    if (same) clipped.set(`${a.absenceType}:${a.date}`, a.creditedHours)
+    if (same) marks.set(`${a.absenceType}:${a.date}`, a.creditedHours)
   }
-  return clipped
+  return marks
 }
 
 /** The one flex total (r3.1 P-3, C3-R4): the grid's trailing Diff total and the Flex card's

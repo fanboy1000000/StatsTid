@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest'
 import {
   analyzeRestPeriods,
   buildWorkTimePayload,
-  clippedAbsenceCredits,
+  creditedRowMarks,
   computeCustomCredits,
   computeDayDiffs,
   computeMonthDiffTotal,
@@ -503,6 +503,32 @@ describe('computeDayDiffs / computeMonthDiffTotal — the R2 single computation 
       expect(computeMonthDiffTotal(diffs)).toBe(-7.4)
     })
 
+    // R-5a-144 item 2 — an empty day whose paid custom fills its planned hours is settled by payroll, so
+    // it is never skipped: it shows credit − norm. Kind N (red under 15052/L-14: the exemption removed).
+    it('an empty office-hours day whose whole-day custom fills its 8,00 planned hours shows +0,60 against the 7,40 norm', () => {
+      const diffs = computeDayDiffs({
+        ...base,
+        dailyNorm: new Map([[DAY, 7.4]]),
+        days: daysOf(new Map([[DAY, 8.0]]), { customaryDay: true, customaryDayHours: 8.0 }),
+        cellValues: new Map(),
+      })
+      expect(diffs.get(DAY)).toEqual({ diff: 0.6, flex: true })
+      expect(computeMonthDiffTotal(diffs)).toBe(0.6)
+    })
+
+    // R-5a-144 item 2, kind N (red under 15052/L-14): under the norm basis the same day shows 0,0, no longer blank.
+    it('an empty day whose whole-day custom fills the 7,40 planned hours shows 0,0 (shown, not blank)', () => {
+      const diffs = computeDayDiffs({ ...base, days: custom(7.4), cellValues: new Map() })
+      expect(diffs.get(DAY)).toEqual({ diff: 0, flex: true })
+    })
+
+    // R-5a-144 item 2, kind R: a part-day custom does not fill the day, so with nothing typed the day is
+    // still to be registered and stays blank, as any empty day.
+    it('an empty day with a part-day custom (3,7 of 7,4) stays blank', () => {
+      const diffs = computeDayDiffs({ ...base, days: custom(3.7), cellValues: new Map() })
+      expect(diffs.has(DAY)).toBe(false)
+    })
+
     // N (AC-2.18, C3-R4; red under M-32: the flagged total sums every day).
     it('a wholly off-scheme month: every day keeps its difference, flagged not flex, and the flex total is 0', () => {
       const off = daysOf(dailyNorm, { onFlexScheme: false })
@@ -545,9 +571,10 @@ describe('computeDayDiffs / computeMonthDiffTotal — the R2 single computation 
     })
   })
 
-  // S150 / TASK-15052 (DV-9, C3-R3; N, red under 15052/L-4: the guard ignores the work intervals) — a saved
-  // clipped row's credited hours are listed only while the day on screen equals the served day.
-  describe('clippedAbsenceCredits — the served credited hours, guarded by the day as saved', () => {
+  // S150 / TASK-15052 (DV-9, C3-R3; R-5a-144 item 5; N, red under 15052/L-4: the guard ignores the work
+  // intervals) — a saved row's credited hours are listed when they differ from its stored hours, in either
+  // direction, and only while the day on screen equals the served day.
+  describe('creditedRowMarks — the served credited hours, guarded by the day as saved', () => {
     const DAY = '2026-03-02'
     const absences = [
       { date: DAY, absenceType: 'VACATION', hours: 7.4, creditedHours: 7.0 }, // clipped
@@ -564,17 +591,26 @@ describe('computeDayDiffs / computeMonthDiffTotal — the R2 single computation 
 
     it('lists only the clipped row while the day is as saved ("08:00" on screen equals the served "08:00:00")', () => {
       const onScreen = { cells: new Map(cells), workIntervals: new Map([[DAY, [{ start: '08:00', end: '08:30' }]]]) }
-      expect([...clippedAbsenceCredits(absences, served, onScreen)]).toEqual([[`VACATION:${DAY}`, 7.0]])
+      expect([...creditedRowMarks(absences, served, onScreen)]).toEqual([[`VACATION:${DAY}`, 7.0]])
     })
 
     it('hides it once a cell of the day changes (an unsaved edit)', () => {
       const onScreen = { cells: new Map(cells).set(`DRIFT:${DAY}`, 0.5), workIntervals: intervals }
-      expect(clippedAbsenceCredits(absences, served, onScreen).size).toBe(0)
+      expect(creditedRowMarks(absences, served, onScreen).size).toBe(0)
     })
 
     it("hides it once the day's work intervals change", () => {
       const onScreen = { cells, workIntervals: new Map([[DAY, [{ start: '08:00', end: '09:00' }]]]) }
-      expect(clippedAbsenceCredits(absences, served, onScreen).size).toBe(0)
+      expect(creditedRowMarks(absences, served, onScreen).size).toBe(0)
+    })
+
+    // R-5a-144 item 5, kind N (red under 15052/L-13: only rows credited below their stored hours are
+    // listed). A kept care day stored 3,7 on a day now planned 7,4 is allocated the whole room, 7,4.
+    it('lists a kept whole-day row credited above its stored hours (a care day stored 3,7, counted 7,4)', () => {
+      const upward = [{ date: '2026-03-05', absenceType: 'CARE_DAY', hours: 3.7, creditedHours: 7.4 }]
+      const careCells = new Map([['CARE_DAY:2026-03-05', 3.7]])
+      const day = { cells: careCells, workIntervals: new Map() }
+      expect([...creditedRowMarks(upward, day, day)]).toEqual([['CARE_DAY:2026-03-05', 7.4]])
     })
   })
 })
