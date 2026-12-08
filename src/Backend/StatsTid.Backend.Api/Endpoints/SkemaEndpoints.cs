@@ -127,17 +127,17 @@ public static class SkemaEndpoints
     // ── S73 / TASK-7301 — the full-day-only basis projection (R2 + R3) ──
 
     /// <summary>
-    /// S73 / TASK-7301 — the ONE 2-decimal projection of the ADR-032 consumption basis
-    /// (<see cref="StatsTid.Backend.Api.Services.ConsumptionCalculator"/> <c>fullDayHours</c>),
+    /// S73 / TASK-7301 — the ONE 2-decimal projection of the day's planned hours
+    /// (<see cref="StatsTid.Backend.Api.Services.ConsumptionCalculator"/> <c>fullDayHours</c>; ADR-043 D2),
     /// shared by the full-day-only guard's <c>requiredHours</c>, the all-types cap and the paid-absence
-    /// day bound (pre-tx + in-lock sites) and the month GET's served <c>consumptionBasis</c> array — the
-    /// SPRINT-73 R3 served==guard IDENTITY holds by construction because every surface routes the same
-    /// calculator value through this single rounding site. Half to even, <c>DayNorm</c>'s convention
-    /// (<c>ConsumptionCalculator.RoundBasisTwoDp</c>; S150 R-5a-7), and every basis the calculator forms
-    /// is already at 2 decimals that way (the weekday norm and the academic day are both
-    /// <c>DayNorm.ForWeekday</c>), so the guards, the quota divisor and the Rule Engine's pay read one
-    /// figure per day (REF:132 item 7). Null (no dated profile) passes through — the guard skips it (the
-    /// anchor-422 family owns it) and the GET serves null per R3.
+    /// day bound (pre-tx + in-lock sites) and the month GET's served <c>consumptionBasis</c> array and
+    /// planned hours — the SPRINT-73 R3 served==guard IDENTITY holds by construction because every surface
+    /// routes the same calculator value through this single rounding site. Half to even, <c>DayNorm</c>'s
+    /// convention (<c>ConsumptionCalculator.RoundBasisTwoDp</c>; S150 R-5a-7), and every basis the calculator
+    /// forms is already at 2 decimals that way (<c>PlannedHours.ForDay</c>, the engine's call for every norm
+    /// model), so the guards, the quota divisor and the Rule Engine's pay read one figure per day (REF:132
+    /// item 7). Null (no dated profile) passes through — the guard skips it (the anchor-422 family owns it)
+    /// and the GET serves null per R3.
     /// </summary>
     private static decimal? RoundBasis(decimal? fullDayHours)
         // ONE rounding convention shared with the consumption divisor and the quota derivation: delegate
@@ -263,8 +263,11 @@ public static class SkemaEndpoints
             StatsTid.Backend.Api.Services.DailyNormCalculator dailyNormCalculator,
             // S73 / TASK-7301 (R3) — the served per-day consumptionBasis array is derived from
             // THE SAME ConsumptionCalculator path the full-day-only save guard uses (the
-            // served==guard identity; never a second copy of the ADR-032 formula).
+            // served==guard identity; never a second copy of the ADR-032 formula). S150 P-3: the
+            // same path serves each day's planned hours and customary day.
             StatsTid.Backend.Api.Services.ConsumptionCalculator consumptionCalculator,
+            // S150 P-3 (C3-R4) — the person's dated flex membership, served per day.
+            EmployeeHrFactsRepository hrFactsRepo,
             OrgScopeValidator scopeValidator,
             DesignatedApproverAuthorizer designatedAuthorizer,
             // S140 / TASK-14001 — the server-"today" seam (TimeProvider.System in production); it
@@ -434,19 +437,10 @@ public static class SkemaEndpoints
                     Hours: e.Hours))
                 .ToList();
 
+            // The rows are served below, after the day's planned hours and customary day, which their
+            // credited hours read.
             var absencesRows = await absenceProjectionRepo.GetByEmployeeAndDateRangeAsync(
                 employeeId, monthStart, monthEnd, ct);
-            var absences = absencesRows
-                .Select(e => new SkemaAbsenceRow(
-                    Date: e.Date,
-                    AbsenceType: e.AbsenceType,
-                    Hours: e.Hours,
-                    // S72 / TASK-7201 (R10) — the ADR-032 recorded per-absence feriedage,
-                    // served verbatim from absences_projection (nullable passthrough: ADR-032
-                    // persists null on zero-norm days / non-entitlement rows; the FE skips
-                    // null-valued rows when summing — SPRINT-72 R10 / Reviewer N4).
-                    Feriedage: e.Feriedage))
-                .ToList();
 
             // ── TASK-5603 self-recorded work time ("Arbejdstid") ──
             // Latest-wins per-day rows from work_time_projection (read-your-write
@@ -460,13 +454,14 @@ public static class SkemaEndpoints
                     Intervals: w.Intervals.Select(i => new SkemaWorkIntervalRow(i.Start, i.End)).ToList()))
                 .ToList();
 
-            // ── TASK-5603 per-day norm (dailyNorm) — S65 / TASK-6502 extraction ──
-            // PURE READ — no rule-engine HTTP call, no rule logic (P2). The per-day norm
-            // resolution (dated profile per day + merged config + per-day OkVersion +
-            // weekends 0 + ANNUAL_ACTIVITY/no-profile → null + WeeklyNorm × fraction / 5
-            // rounded to 2dp) now lives in the shared DailyNormCalculator so the Skema month
-            // read and the Balance year-overview read agree by construction. Behavior is
-            // byte-for-byte preserved; the response projection shape ({ date, hours }) is kept.
+            // ── TASK-5603 per-day norm (dailyNorm) ──
+            // PURE READ — no rule-engine HTTP call, no rule logic (P2). Each day's share of the month norm
+            // (DailyNormCalculator: MonthNorm.ForDay under the day's dated record, configuration and OK version):
+            // 0 on a weekend day or a søgnehelligdag, null on a working day no dated profile covers, the
+            // configured weekly norm × the fraction ÷ 5 otherwise, for every norm model. The function the
+            // engine settles flex with (ADR-043 D1; QUAL-226), so the screen and the payslip agree day by day on every
+            // day of employment a record covers; outside the employment window they can differ (DailyNormCalculator's
+            // remark; S150 R-5a-142).
             var dailyNormEntries = await dailyNormCalculator.ComputeRangeAsync(
                 employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct);
             var dailyNorm = dailyNormEntries
@@ -568,33 +563,82 @@ public static class SkemaEndpoints
             var fullDayNormAtMonthEnd = await dailyNormCalculator.ComputeWeekdayNormAtAsync(
                 employeeId, monthEnd, user.PrimaryOrgId, ct);
 
-            // ── S73 / TASK-7301 — the R3 per-day dated consumptionBasis array ──
-            // One entry per day of the viewed month: { date, hours|null } where hours is the
-            // ADR-032 consumption basis from THE SAME ConsumptionCalculator path the full-day
-            // save guard demands (weekday norm / weekend 0 / the academic day, DayNorm.ForWeekday(37, fraction) /
-            // null where no dated profile covers the day), rounded through the SHARED
-            // RoundBasis site — the served value IS the guard's requiredHours (the R3
-            // served==guard identity). The FE snap reads consumptionBasis[date]; it never does
-            // client norm math. Neither dailyNorm (display basis, null for academics) nor the
-            // fullDayNormAtMonthEnd scalar is overloaded for this (R3). Fail-soft like the R10
+            // ── S73 / TASK-7301 — the R3 per-day dated consumptionBasis array; S150 P-3 the day's custom ──
+            // One entry per day of the viewed month: { date, hours|null } where hours is the day's
+            // planned hours (ADR-043 D2) from THE SAME ConsumptionCalculator path the full-day save
+            // guard, the day bound and the vacation divisor read (0 on a weekend day or a søgnehelligdag,
+            // null where no dated profile covers a working day, PlannedHours.ForDay otherwise, for every
+            // norm model), rounded through the SHARED RoundBasis site — the served value IS the guard's
+            // requiredHours (the R3 served==guard identity). The FE snap reads consumptionBasis[date]; it
+            // never does client norm math. Neither dailyNorm (the norm share) nor the
+            // fullDayNormAtMonthEnd scalar is overloaded for this (R3). The same read gives the day's
+            // customary day (CustomOfTheDay: payroll's keys, each organisation's customs read once), which
+            // the days member and the absences' credited hours serve below. Fail-soft like the R10
             // scalar above: the S34 data-integrity fail-loud (profile row without a covering
-            // agreement row) must never 500 a read — that day serves null and the save-path
-            // guards keep fail-louding.
+            // agreement row) must never 500 a read — that day serves null and no custom, and the
+            // save-path guards keep fail-louding.
+            var customs = consumptionCalculator.CustomReader();
+            var basisByDate = new Dictionary<DateOnly, StatsTid.Backend.Api.Services.ConsumptionCalculator.DayBasis>();
             var consumptionBasis = new List<SkemaDayHoursRow>(daysInMonth);
             for (var basisDay = monthStart; basisDay <= monthEnd; basisDay = basisDay.AddDays(1))
             {
-                decimal? basis;
+                StatsTid.Backend.Api.Services.ConsumptionCalculator.DayBasis basis;
                 try
                 {
-                    basis = await consumptionCalculator.FullDayHoursAsync(
-                        employeeId, basisDay, user.PrimaryOrgId, ct);
+                    basis = await consumptionCalculator.DayBasisAsync(
+                        employeeId, basisDay, user.PrimaryOrgId, customs, ct);
                 }
                 catch (EmployeeProfileNotFoundException)
                 {
-                    basis = null;
+                    basis = default;
                 }
-                consumptionBasis.Add(new SkemaDayHoursRow(basisDay, RoundBasis(basis)));
+                basisByDate[basisDay] = basis;
+                consumptionBasis.Add(new SkemaDayHoursRow(basisDay, RoundBasis(basis.Planned)));
             }
+
+            // ── The saved absence rows, each with the hours its day credits it (S150 DV-9) ──
+            // Per day: DayAllocation over the day's stored rows in event-id order (QuotaUseDeriver.AllocateDay,
+            // the call the recorded use is derived with), the day's planned hours, the worked figure the
+            // stored-day derivation reads (the larger of the day's project hours and its interval hours,
+            // QuotaUseDeriver's) and the customary day's claim (a custom whose hours cannot be computed claims 0,
+            // W2d-4). A day no dated profile covers serves null.
+            var creditedByEventId = new Dictionary<Guid, decimal?>();
+            foreach (var absenceDay in absencesRows.GroupBy(r => r.Date))
+            {
+                var dayRows = absenceDay.ToList();
+                var dayBasis = basisByDate.GetValueOrDefault(absenceDay.Key);
+                if (dayBasis.Planned is not { } planned)
+                {
+                    foreach (var row in dayRows)
+                        creditedByEventId[row.EventId] = null;
+                    continue;
+                }
+
+                var worked = Math.Max(
+                    entriesRows.Where(e => e.Date == absenceDay.Key).Sum(e => e.Hours),
+                    workTimeRows.Where(w => w.Date == absenceDay.Key).Sum(w =>
+                        StatsTid.Backend.Api.Services.QuotaUseDeriver.WorkTimeDayHours(
+                            w.Intervals.Select(i => (i.Start, i.End)))));
+                var allocated = StatsTid.Backend.Api.Services.QuotaUseDeriver.AllocateDay(
+                    RoundBasis(planned)!.Value, worked, dayBasis.Custom.Credit,
+                    dayRows.Select(r => new StatsTid.Backend.Api.Services.QuotaUseRow(r.EventId, r.AbsenceType, r.Hours, r.Feriedage))
+                        .ToList()).Allocated;
+                for (var k = 0; k < dayRows.Count; k++)
+                    creditedByEventId[dayRows[k].EventId] = allocated[k];
+            }
+
+            var absences = absencesRows
+                .Select(e => new SkemaAbsenceRow(
+                    Date: e.Date,
+                    AbsenceType: e.AbsenceType,
+                    Hours: e.Hours,
+                    // S72 / TASK-7201 (R10) — the ADR-032 recorded per-absence feriedage,
+                    // served verbatim from absences_projection (nullable passthrough: ADR-032
+                    // persists null on zero-norm days / non-entitlement rows; the FE skips
+                    // null-valued rows when summing — SPRINT-72 R10 / Reviewer N4).
+                    Feriedage: e.Feriedage,
+                    CreditedHours: creditedByEventId.GetValueOrDefault(e.EventId)))
+                .ToList();
 
             // Get approval period for this month. S120 / TASK-12000 — the nullable-complex
             // member (the S117 allOf wrapper's application #4); minted new after the
@@ -662,13 +706,16 @@ public static class SkemaEndpoints
             // month's last day) and never before the month (ruling 17). The month's days use the daily-norm
             // rows' resolution (each day's own dated record, the full chain; null where no dated record covers
             // the day), so a lookup refusal fails the month through the Backend's one mapping (B4). A record gap
-            // (a profile row without its agreement-code or organisation row) serves null on weekend days only: a
-            // weekday gap already fails the month through the daily-norm rows above (5a ruling T8).
+            // (a profile row without its agreement-code or organisation row) serves null on a weekend day or a
+            // søgnehelligdag only: a working-day gap already fails the month through the daily-norm rows above
+            // (5a ruling T8), which read no record on a day that carries no norm.
             // monthEnd + 1 never fails the month: its next OK version's configuration may not be published
             // yet, so no record or no configuration in force there serves null; an unreadable configuration
-            // still propagates. Configuration values, not registrations: served to a leader too (RES-002).
-            var minimumRest = (await dailyNormCalculator.ResolveConfigsAsync(
-                    employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct))
+            // still propagates. Configuration values, not registrations: served to a leader too (RES-002). The same
+            // per-day configurations give each day's flex daily credit cap below (days[]).
+            var monthConfigs = await dailyNormCalculator.ResolveConfigsAsync(
+                employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct);
+            var minimumRest = monthConfigs
                 .Select(d => new SkemaDayHoursRow(d.Date, d.Config?.MinimumRestHours))
                 .ToList();
             decimal? nextBoundaryMinimumRest;
@@ -684,6 +731,40 @@ public static class SkemaEndpoints
                 nextBoundaryMinimumRest = null;
             }
             minimumRest.Add(new SkemaDayHoursRow(nextBoundaryDay, nextBoundaryMinimumRest));
+
+            // ── S150 P-3 — what the screen needs to count each day as payroll does (C3-R3, C3-R4) ──
+            // Per day: the planned hours (the consumptionBasis figure), the customary day read above (a closure
+            // day; a paid day off given to everyone with its hours unclipped, null when they cannot be computed,
+            // W2d-4) and the flex membership of HR's dated record (null, or no record, is on; the resolution
+            // payroll freezes). Read after the month gate, so a leader refused there costs none of these reads;
+            // configuration, membership and credit figures of the month only, no employment date (ADR-040 D7).
+            // The person's HR-facts rows overlapping the month are read in one statement, so every day is resolved
+            // from one committed state, never a mix of before and after an HR write (S150 R-5a-142). Each day takes
+            // GetCoveringAsync's row: in force on the day (end-exclusive), the latest start winning; the rows come
+            // ordered by start, so that is the last one in force.
+            // The day's flex daily credit cap (S150 R-5a-144) is the day's own configuration's, from monthConfigs
+            // above: each day's own dated record, the same full-chain key (organisation, agreement, position, the
+            // day's OK version) and the request's stretches the day's norm and planned hours are resolved from, the
+            // configuration payroll freezes for the day (ADR-043 D12; R-D30). Every day a record covers carries it,
+            // weekend days and søgnehelligdage included, as payroll caps work on them too; null where no cap is
+            // configured or no record covers the day. Display only: the bound, the allocation and creditedHours
+            // never read it.
+            var hrFactsRows = await hrFactsRepo.GetOverlappingAsync(employeeId, monthStart, monthEnd, ct);
+            var days = new List<SkemaDayRow>(daysInMonth);
+            for (var factsDay = monthStart; factsDay <= monthEnd; factsDay = factsDay.AddDays(1))
+            {
+                var dayBasis = basisByDate[factsDay];
+                var hrFacts = hrFactsRows.LastOrDefault(row =>
+                    row.EffectiveFrom <= factsDay && (row.EffectiveTo is null || row.EffectiveTo > factsDay));
+                days.Add(new SkemaDayRow(
+                    Date: factsDay,
+                    PlannedHours: RoundBasis(dayBasis.Planned),
+                    ClosureDay: dayBasis.Custom.IsClosureDay,
+                    CustomaryDay: dayBasis.Custom.IsPaidDayOff,
+                    CustomaryDayHours: dayBasis.Custom.IsPaidDayOff ? dayBasis.Custom.Hours : 0m,
+                    OnFlexScheme: hrFacts?.OnFlexScheme ?? true,
+                    FlexDailyCreditCapHours: monthConfigs[factsDay.DayNumber - monthStart.DayNumber].Config?.FlexDailyCreditCapHours));
+            }
 
             SkemaApprovalInfo? approval = period is not null
                 ? new SkemaApprovalInfo(
@@ -731,7 +812,9 @@ public static class SkemaEndpoints
                 // ── S73 / TASK-7301 additive field (SPRINT-73 R3) ──
                 ConsumptionBasis: consumptionBasis,
                 // ── S0-4 — the minimum rest in force per day (RR-7, ruling 17) ──
-                MinimumRest: minimumRest));
+                MinimumRest: minimumRest,
+                // ── S150 P-3 — each day's planned hours, customary day and flex membership ──
+                Days: days));
         }).RequireAuthorization("EmployeeOrAbove")
         .Produces<SkemaMonthResponse>(StatusCodes.Status200OK); // S120 / TASK-12000
 
@@ -1261,19 +1344,17 @@ public static class SkemaEndpoints
                     }
                 }
 
-                // ── S66 / TASK-6603 — ADR-032 D3 per-day norm cap (replaces the flat 7.4 cap) ──
+                // ── S66 / TASK-6603 — ADR-032 D3 per-day cap (replaces the flat 7.4 cap) ──
                 // The day's total absence hours (all types — today's grouping) is capped at the
-                // employee's REAL per-day norm (fullDayHours), not the flat 7.4h. A half-time
-                // employee's day caps at 3.7h; a full-time 5-day employee still caps at 7.4h
-                // (byte-identical). fullDayHours resolution (ADR-032 D3):
-                //   • weekday WEEKLY_HOURS norm > 0 ⇒ that norm is the cap;
-                //   • ANNUAL_ACTIVITY (academic) ⇒ the engine's academic day, DayNorm.ForWeekday(37,
-                //     fraction) (the calculator's fallback) — vacation stays bookable;
-                //   • weekend (norm == 0) ⇒ entitlement-consuming rows are rejected (you cannot
-                //     consume a feriedag on a non-working day); NON-entitlement rows are capped here
-                //     at the legacy flat 7.4 only (a sick/leave hour on a Saturday is not gated by an
-                //     entitlement) — the paid-absence day bound below then refuses every credit-class
-                //     hour on a zero-norm day (QUAL-240), so of these only unpaid leave is saved;
+                // employee's planned hours for the day (fullDayHours; ADR-043 D2, PlannedHours.ForDay for
+                // every norm model), not the flat 7.4h. A half-time employee's day caps at 3.7h; a full-time
+                // 5-day employee at 7.4h where no office hours are set. fullDayHours resolution:
+                //   • a working day with planned hours > 0 ⇒ that figure is the cap;
+                //   • a weekend day or a søgnehelligdag (planned 0) ⇒ entitlement-consuming rows are
+                //     rejected (you cannot consume a feriedag on a non-working day); NON-entitlement rows
+                //     are capped here at the legacy flat 7.4 only (a sick/leave hour on a Saturday is not
+                //     gated by an entitlement) — the paid-absence day bound below then refuses every hour
+                //     of absence on a zero-planned day (QUAL-240, RQ-f), so none of these is saved;
                 //   • no dated profile covering the day (null) ⇒ NOT enforced here — the existing
                 //     anchor-422 family below (employment_profile_missing) owns that rejection;
                 //     do NOT relax it.
@@ -1286,10 +1367,11 @@ public static class SkemaEndpoints
                 // BESIDE this cap, not inside it, sits the paid-absence day bound (ADR-043 D2;
                 // FindPaidAbsenceDayBoundBreachAsync, after the quota pre-check): this cap sums only
                 // the request's own absences, of every type; the bound judges the day as it will
-                // stand after the save (stored rows plus posted ones) for credit-class absence
-                // against planned minus worked, on every date the save touches, absences or not.
-                // Both stay: the cap still guards the types the bound does not cover. The bound runs
-                // after every refusal here, so on a date both refuse this cap's body answers first.
+                // stand after the save (stored rows plus posted ones), every absence class that takes
+                // room, against planned minus worked minus the customary day's credit, on every date
+                // the save touches, absences or not. Both stay: this cap keeps its weekend answers and
+                // its cheap 422 before the quota check. The bound runs after every refusal here, so on a
+                // date both refuse this cap's body answers first.
                 {
                     var absencesByDate = request.Absences.GroupBy(a => a.Date);
                     foreach (var dayGroup in absencesByDate)
@@ -1304,11 +1386,11 @@ public static class SkemaEndpoints
 
                         if (fullDayHours.Value > 0m)
                         {
-                            // Working day: total hours (all types) capped at the day's real norm.
+                            // Working day: total hours (all types) capped at the day's planned hours.
                             // S73 / TASK-7301 (H1) — cap against the SAME RoundBasis-rounded basis
                             // the full-day rule + served consumptionBasis use (one rounding site, no
                             // second convention), so the exact full omsorgsdag is bookable. Every
-                            // basis is already at 2 decimals half to even (the academic day included,
+                            // basis is already at 2 decimals half to even (PlannedHours.ForDay,
                             // S150 R-5a-7), so the projection keeps it unchanged.
                             var cappedHours = RoundBasis(fullDayHours)!.Value;
                             var totalHours = dayGroup.Sum(a => a.Hours);
@@ -1323,9 +1405,10 @@ public static class SkemaEndpoints
                         }
                         else
                         {
-                            // Zero-norm (weekend) day: entitlement-consuming rows cannot be booked
-                            // (no feriedag is consumable on a non-working day). Non-entitlement
-                            // rows keep today's behavior under the legacy flat-7.4 cap.
+                            // Zero-planned day (a weekend day or a søgnehelligdag): entitlement-consuming
+                            // rows cannot be booked (no feriedag is consumable on a non-working day, RQ-f).
+                            // Non-entitlement rows keep the legacy flat-7.4 cap here; the day bound
+                            // refuses them after it.
                             var offendingRows = dayGroup
                                 .Where(a => GetEntitlementType(a.AbsenceType) is not null)
                                 .ToList();
@@ -1358,9 +1441,9 @@ public static class SkemaEndpoints
                 // SENIOR_DAY GetByTypeAtAsync anchor precedent — NOT the quota read's year-start
                 // anchor — OR a whole-day code by D-A even where no config covers the date, S150
                 // R-5a-35), the row's hours
-                // must equal the day's ADR-032 consumption basis EXACTLY (2-dec via the shared
+                // must equal the day's planned hours EXACTLY (2-dec via the shared
                 // RoundBasis site; the SAME ConsumptionCalculator path as the D3 cap above,
-                // the academic day included). Otherwise: typed 422
+                // for every norm model). Otherwise: typed 422
                 // `absence_full_day_only` carrying requiredHours (== the month GET's served
                 // consumptionBasis value for the day — the R3 identity).
                 //
@@ -1370,8 +1453,8 @@ public static class SkemaEndpoints
                 // absence; same-day WORK hours remain legal — work entries are not absences
                 // and never enter this guard). Skips what the sibling guards own: a null basis
                 // (no dated profile) → the anchor-422 employment_profile_missing family below;
-                // a zero-norm (weekend) basis → the D3 non-working-day 422 above already
-                // rejected every entitlement row. Like its D3 sibling this pre-tx site is the
+                // a zero basis (a weekend day or a søgnehelligdag) → the D3 non-working-day 422
+                // above already rejected every entitlement row. Like its D3 sibling this pre-tx site is the
                 // cheap advisory mirror; the in-lock B3 re-check inside the save tx is the
                 // AUTHORITATIVE enforcement point (the S70 B1 in-lock re-evaluation lesson).
                 {
@@ -1406,7 +1489,7 @@ public static class SkemaEndpoints
                             fullDayBasisCache[absence.Date] = basis;
                         }
                         if (basis is null || basis.Value <= 0m)
-                            continue; // null → anchor-422 family; zero-norm → D3 weekend 422 above.
+                            continue; // null → anchor-422 family; zero → D3 non-working-day 422 above.
 
                         var requiredHours = RoundBasis(basis)!.Value;
                         if (absence.Hours != requiredHours)
@@ -2105,17 +2188,25 @@ public static class SkemaEndpoints
                 }
             }
 
-            // ── The paid-absence day bound (ADR-043 D2; QUAL-237, QUAL-240, QUAL-231's residual) ──
+            // ── The paid-absence day bound (ADR-043 D2, D9; S1-5, RQ-f; QUAL-237, QUAL-240, QUAL-231's residual) ──
             // A day of paid absence is worth the hours the person would have worked that day, and
             // payroll credits paid absence as worked time; a day holding more would add flex hours
             // nobody worked. So for EVERY date this save posts a cell on (a date of any posted entry,
             // absence or work-time day) the day as it will stand after the save must hold
-            //     credit-class paid-absence hours <= max(0, planned - round(worked, 2)),
-            // the room DayAllocation hands the day's absences (S150 R-5a-24). So on a day the bound and
-            // the full-day guard accept, every POSTED paid row is allocated its stored hours and the quota
-            // check before the lock reads the days the lock records: an ordinary row because the paid
-            // hours fit the room; a posted whole-day row because the full-day guard makes it the day's
-            // planned hours (R-5a-35). A KEPT whole-day row may be allocated more or less than it is
+            //     absence hours of every class that takes room <= max(0, planned - round(worked, 2) - custom),
+            // custom = min(the day's paid customary-day hours, max(0, planned - round(worked, 2))): the room
+            // DayAllocation hands the day's absences after the custom, its first claimant (S150 R-5a-24,
+            // RQ-f). So paid absence on a søgnehelligdag (planned 0) or on a whole paid customary day (room 0)
+            // is refused, like a weekend. A second check then allocates the day as pay does (DayAllocation over
+            // the kept and posted rows) and refuses when an absence code the save posts gets less than its stored
+            // hours (S150 R-5a-142): a kept whole-day row takes all the room the credits leave, which the
+            // stored-hours sum cannot see after a back-dated raise, so unpaid leave beside it would be cut to 0.
+            // The first check stays as it is: it keeps a kept whole-day row at its stored hours, so work typed
+            // onto a stored care or senior day is still refused (ADR-043 D2's S148 note, owner Q1). On a day both
+            // checks and the full-day guard accept, every POSTED row is allocated its stored hours and the quota
+            // check before the lock reads the days the lock records: an ordinary row because the day's absence
+            // hours fit the room and the allocation; a posted whole-day row because the full-day guard makes it
+            // the day's planned hours (R-5a-35). A KEPT whole-day row may be allocated more or less than it is
             // stored at; its use is 1.0 when it is allocated above 0, otherwise 0, and kept rows are outside the
             // judged change J.
             // "As it will stand" = the day's stored current rows that the save neither replaces nor
@@ -2131,18 +2222,24 @@ public static class SkemaEndpoints
             // the day (it removes paid absence, or worked time, which only raises the room), so it can
             // never create or worsen a breach, and judging it could only lock a day already over the
             // bound, the day a person most needs to repair.
-            //   • Credit class: AbsenceClassification.IsCredit. Unpaid leave reduces the norm instead;
-            //     it is outside the bound and stays under the all-types cap above.
+            //   • The classes that take room (DayAllocation's): the credit class (AbsenceClassification.IsCredit)
+            //     and unpaid leave (IsReduction), which pay allocates last, so a day may not hold more of it
+            //     than the room the credits leave. A code outside the classification takes no room.
             //   • Worked: the larger of the day's project hours (entries) and its interval hours, so
             //     the check holds whichever of the two the employee fills in first, rounded to 2 dp half
             //     to even (AllocationBalance.Round, the send gate's rule and DayAllocation's twin), since
             //     entry hours arrive and are stored as typed, not at 2 dp. Interval hours follow the work-time check
             //     above (positive-duration intervals, seconds to hours at 2 dp); a day's clock periods
             //     are its only work-time record (ADR-043 D10, D-2.4).
-            //   • Planned: the per-day amount the all-types cap uses (FullDayHoursAsync; 0 on a
-            //     zero-norm day), compared through RoundBasis like both caps, so an exact rounded full
-            //     day stays bookable. A null basis (no dated profile covers the day) is not bounded,
-            //     as both caps skip it.
+            //   • Planned: the day's planned hours, the figure the all-types cap uses (PlannedHours.ForDay
+            //     through the ConsumptionCalculator; 0 on a weekend day or a søgnehelligdag), compared through
+            //     RoundBasis like both caps, so an exact rounded full day stays bookable. A null basis (no
+            //     dated profile covers the day) is not bounded, as both caps skip it.
+            //   • The custom: the day's paid customary day given to everyone (CustomOfTheDay, payroll's keys),
+            //     read before the transaction on pooled connections, inside the lock on this save's (conn, tx)
+            //     through a reader made inside this call, so the in-lock check never reuses the advisory read
+            //     and sees a customs write it waited for. A clock-time custom whose hours cannot be computed (no
+            //     office-hours window) claims 0 (W2d-4); a closure day and an on-request entry claim nothing.
             // Why at the save rather than in payroll: the employee is told at once, before anything is
             // saved, and no engine arithmetic changes (ADR-043 D2). A mistaken cell that blocks the
             // day's work, a full-day care or senior day included, is emptied with a clear, alone or in
@@ -2157,10 +2254,12 @@ public static class SkemaEndpoints
             // date. Then AUTHORITATIVELY inside the per-employee lock, before any write, where two
             // concurrent saves can no longer each judge the day without the other. The refusal keeps
             // the all-types cap's error string and shape, so the grid still shows its absence alert,
-            // and adds kind = "paid-absence-day-bound", plannedHours and workedHours; its date is the
-            // request's own registration date (ADR-040 D7). Returns null when every touched date
-            // holds, else that 422 body. `basisAlreadyRead` lets the in-lock call reuse the per-date
-            // basis its authoritative consumption read under the same lock, instead of reading it twice.
+            // and adds kind = "paid-absence-day-bound", plannedHours, workedHours and customaryDayCredit
+            // (the custom's claim on the day, so the alert can say why a customary day has no room); its
+            // date is the request's own registration date (ADR-040 D7). Returns null when every touched
+            // date holds, else that 422 body. `basisAlreadyRead` lets the in-lock call reuse the per-date
+            // basis and custom its authoritative consumption read under the same lock, instead of reading
+            // them twice.
             async Task<object?> FindPaidAbsenceDayBoundBreachAsync(
                 NpgsqlConnection? conn, NpgsqlTransaction? tx,
                 IReadOnlyList<StatsTid.Backend.Api.Services.ConsumptionCalculator.Consumption> basisAlreadyRead)
@@ -2186,60 +2285,98 @@ public static class SkemaEndpoints
                 var (storedEntries, storedWorkTime) = await ReadStoredWorkAsync(
                     conn, tx, touchedDates.Min, touchedDates.Max);
 
-                var basisByDate = new Dictionary<DateOnly, decimal?>();
+                var basisByDate = new Dictionary<DateOnly, StatsTid.Backend.Api.Services.ConsumptionCalculator.DayBasis>();
                 foreach (var consumption in basisAlreadyRead)
-                    basisByDate[consumption.Date] = consumption.FullDayHours;
+                    basisByDate[consumption.Date] = new(consumption.FullDayHours, consumption.Custom);
+
+                // Inside the lock on this save's (conn, tx), made here, after the lock (Block C, R14); before the
+                // transaction on pooled connections (advisory).
+                var customs = conn is not null
+                    ? consumptionCalculator.CustomReader(conn, tx!)
+                    : consumptionCalculator.CustomReader();
 
                 foreach (var date in touchedDates)
                 {
                     var postedAbsencesOfDay = postedAbsences.Where(a => a.Date == date).ToList();
-                    var paidAbsenceHours =
-                        postedAbsencesOfDay.Where(a => AbsenceClassification.IsCredit(a.AbsenceType)).Sum(a => a.Hours)
-                        + storedAbsences
-                            .Where(r => r.Date == date && AbsenceClassification.IsCredit(r.AbsenceType))
-                            .Where(r => !(r.Source == HoursSource.Skema
-                                && (postedAbsencesOfDay.Any(a => a.AbsenceType == r.AbsenceType)
-                                    || clearedAbsenceCells.Contains((r.Date, r.AbsenceType)))))
-                            .Sum(r => r.Hours);
-                    if (paidAbsenceHours <= 0m)
-                        continue; // no paid absence on the day: nothing to bound.
+                    var keptAbsencesOfDay = storedAbsences
+                        .Where(r => r.Date == date)
+                        .Where(r => !(r.Source == HoursSource.Skema
+                            && (postedAbsencesOfDay.Any(a => a.AbsenceType == r.AbsenceType)
+                                || clearedAbsenceCells.Contains((r.Date, r.AbsenceType)))))
+                        .ToList();
+                    var absenceHours =
+                        postedAbsencesOfDay.Where(a => TakesRoom(a.AbsenceType)).Sum(a => a.Hours)
+                        + keptAbsencesOfDay.Where(r => TakesRoom(r.AbsenceType)).Sum(r => r.Hours);
+                    if (absenceHours <= 0m)
+                        continue; // no absence on the day: nothing to bound.
 
                     // Worked at the send gate's 2 decimals, half to even, exactly as DayAllocation rounds it
-                    // (S150 R-5a-24; RQ-c): the bound's room is the allocation's room, so every posted paid
+                    // (S150 R-5a-24, R-5a-33; RQ-c): the bound's room is the allocation's room, so every posted
                     // row of a day it accepts is allocated its stored hours (a posted whole-day row because
                     // the full-day guard makes it the planned day; a kept whole-day row may differ, its use
                     // being 1.0 when allocated above 0, otherwise 0).
                     var workedHours = AllocationBalance.Round(WorkedHoursOnDay(date, storedEntries, storedWorkTime));
 
-                    // shortcut(QUAL-BF-001): the paid-absence bound reads the § 7 nr. 2 per-day norm
-                    // (FullDayHoursAsync), not the configured credit basis; upgrade when stage 1 serves
-                    // the one planned-hours figure (ADR-043 D2, S1-5)
                     // Inside the lock on this save's (conn, tx) through the transactional entry (S150 R19);
                     // before the transaction on the request path (advisory).
-                    if (!basisByDate.TryGetValue(date, out var fullDayHours))
-                        fullDayHours = conn is not null
-                            ? await consumptionCalculator.FullDayHoursAsync(
-                                conn, tx!, employeeId, date, user.PrimaryOrgId, ct)
-                            : await consumptionCalculator.FullDayHoursAsync(
-                                employeeId, date, user.PrimaryOrgId, ct);
-                    if (fullDayHours is null)
+                    if (!basisByDate.TryGetValue(date, out var basis))
+                        basis = conn is not null
+                            ? await consumptionCalculator.DayBasisAsync(
+                                conn, tx!, employeeId, date, user.PrimaryOrgId, customs, ct)
+                            : await consumptionCalculator.DayBasisAsync(
+                                employeeId, date, user.PrimaryOrgId, customs, ct);
+                    if (basis.Planned is null)
                         continue; // no dated profile covers the day: not bounded, as both caps skip it.
 
-                    var plannedHours = RoundBasis(fullDayHours)!.Value;
-                    var maxHours = Math.Max(0m, plannedHours - workedHours);
-                    if (paidAbsenceHours > maxHours)
-                        return new
-                        {
-                            error = "Total absence hours exceed norm day",
-                            date,
-                            totalHours = paidAbsenceHours,
-                            maxHours,
-                            kind = "paid-absence-day-bound",
-                            plannedHours,
-                            workedHours,
-                        };
+                    var plannedHours = RoundBasis(basis.Planned)!.Value;
+                    var roomBeforeCustom = Math.Max(0m, plannedHours - workedHours);
+                    var customaryDayCredit = Math.Min(basis.Custom.Credit, roomBeforeCustom);
+                    var maxHours = roomBeforeCustom - customaryDayCredit;
+                    if (absenceHours > maxHours)
+                        return BoundBreach(date, absenceHours, maxHours, plannedHours, workedHours, customaryDayCredit);
+
+                    // Second check (S150 R-5a-142): the day as pay allocates it. DayAllocation hands a whole-day code
+                    // (care or senior day) all the room the credit rows leave, so a KEPT whole-day row the stored-hours
+                    // sum above counts at its stored figure can claim more after a back-dated raise, and unpaid leave,
+                    // allocated last, then gets nothing. So each absence code this save posts on the day must be
+                    // allocated its stored hours; a code below them is refused, its stored hours as totalHours and
+                    // what the allocation gives it as maxHours. Per code, because a code's total does not depend on
+                    // the order of its rows (posted rows have no event id yet). On a day the first check accepts, only
+                    // unpaid leave beside a kept whole-day row can fail it: credit rows are allocated before whole-day
+                    // rows, and without a whole-day row every row fits whenever the stored hours fit the room.
+                    var dayRows = keptAbsencesOfDay.Select(r => new DayAllocationRow(r.AbsenceType, r.Hours))
+                        .Concat(postedAbsencesOfDay.Select(a => new DayAllocationRow(a.AbsenceType, a.Hours)))
+                        .ToList();
+                    var allocated = DayAllocation.Allocate(plannedHours, workedHours, basis.Custom.Credit, dayRows).Allocated;
+                    foreach (var code in postedAbsencesOfDay.Where(a => TakesRoom(a.AbsenceType)).Select(a => a.AbsenceType).Distinct())
+                    {
+                        var codeRows = Enumerable.Range(0, dayRows.Count).Where(i => dayRows[i].AbsenceType == code).ToList();
+                        var codeHours = codeRows.Sum(i => dayRows[i].Stored);
+                        var codeAllocated = codeRows.Sum(i => allocated[i]);
+                        if (codeAllocated < codeHours)
+                            return BoundBreach(date, codeHours, codeAllocated, plannedHours, workedHours, customaryDayCredit);
+                    }
                 }
                 return null;
+
+                static object BoundBreach(
+                    DateOnly date, decimal totalHours, decimal maxHours, decimal plannedHours, decimal workedHours,
+                    decimal customaryDayCredit) => new
+                    {
+                        error = "Total absence hours exceed norm day",
+                        date,
+                        totalHours,
+                        maxHours,
+                        kind = "paid-absence-day-bound",
+                        plannedHours,
+                        workedHours,
+                        customaryDayCredit,
+                    };
+
+                // DayAllocation's classes: a credit row and unpaid leave take room; a code outside the
+                // classification takes none.
+                static bool TakesRoom(string absenceType) =>
+                    AbsenceClassification.IsCredit(absenceType) || AbsenceClassification.IsReduction(absenceType);
             }
 
             // One work-time day's hours by the work-time check's convention above (positive-duration
@@ -2338,10 +2475,12 @@ public static class SkemaEndpoints
             // day: day 2 is the calendar day after day 1 and day 3 the one after day 2, working day or
             // not (021-26, 020-26 and 027-26 § 14 remarks). So a CHILD_SICK_DAY_n on date x (n = 2, 3)
             // needs, for each k < n, the day-k code on x − (n − k) in the resulting state, OR that day
-            // to have zero planned hours (a weekend: the day is used up and no row can be credited
-            // there, the paid-absence bound refuses one). A day whose planned hours are unknown (no
-            // dated profile, FullDayHoursAsync null) is not zero: it needs its row (fail-closed). A
-            // weekday public holiday keeps its norm until stage 1 (QUAL-222), so it needs its row too.
+            // to have no room for paid absence before work: zero planned hours (a weekend day or a
+            // søgnehelligdag), or a paid customary day given to everyone whose hours fill the planned
+            // day. Such a day is used up: no row can be credited there, and the paid-absence bound
+            // refuses one (RQ-f). A day whose planned hours are unknown (no dated profile, a null
+            // basis) is not used up: it needs its row (fail-closed); so does a custom whose hours
+            // cannot be computed, which claims 0 (W2d-4).
             // The illness also keeps the OK version of its first whole sick day x − (n − 1): when the
             // list as of that day (ChildSickCodesOfferedAsync, the save's agreement) does not offer
             // day n, the row is refused even where its own date offers it (an illness from 30 March
@@ -2405,9 +2544,14 @@ public static class SkemaEndpoints
                 var judgedDates = new SortedSet<DateOnly>(
                     absenceDates.SelectMany(d => new[] { d, d.AddDays(1), d.AddDays(2) }));
 
-                var plannedByDate = new Dictionary<DateOnly, decimal?>();
+                var basisByDate = new Dictionary<DateOnly, StatsTid.Backend.Api.Services.ConsumptionCalculator.DayBasis>();
                 foreach (var consumption in basisAlreadyRead)
-                    plannedByDate[consumption.Date] = consumption.FullDayHours;
+                    basisByDate[consumption.Date] = new(consumption.FullDayHours, consumption.Custom);
+                // Inside the lock on this save's (conn, tx), made here, after the lock (Block C, R14); before the
+                // transaction on pooled connections (advisory).
+                var customs = conn is not null
+                    ? consumptionCalculator.CustomReader(conn, tx!)
+                    : consumptionCalculator.CustomReader();
 
                 string[] dayCodes = [AbsenceTypes.ChildSick1, AbsenceTypes.ChildSick2, AbsenceTypes.ChildSick3];
                 foreach (var date in judgedDates)
@@ -2424,19 +2568,19 @@ public static class SkemaEndpoints
                             var dayK = date.AddDays(k - n);
                             if (held.Contains((dayK, dayCodes[k - 1])))
                                 continue;
-                            if (!plannedByDate.TryGetValue(dayK, out var planned))
+                            if (!basisByDate.TryGetValue(dayK, out var basis))
                             {
                                 // In-lock on this save's (conn, tx), the transactional entry (S150 R19);
                                 // before the transaction on the request path (advisory).
-                                planned = conn is not null
-                                    ? await consumptionCalculator.FullDayHoursAsync(
-                                        conn, tx!, employeeId, dayK, user.PrimaryOrgId, ct)
-                                    : await consumptionCalculator.FullDayHoursAsync(
-                                        employeeId, dayK, user.PrimaryOrgId, ct);
-                                plannedByDate[dayK] = planned;
+                                basis = conn is not null
+                                    ? await consumptionCalculator.DayBasisAsync(
+                                        conn, tx!, employeeId, dayK, user.PrimaryOrgId, customs, ct)
+                                    : await consumptionCalculator.DayBasisAsync(
+                                        employeeId, dayK, user.PrimaryOrgId, customs, ct);
+                                basisByDate[dayK] = basis;
                             }
-                            if (planned == 0m)
-                                continue; // no planned hours: the day is used up and needs no row.
+                            if (basis.Planned is { } planned && planned - basis.Custom.Credit <= 0m)
+                                continue; // no room for paid absence before work: the day is used up and needs no row.
                             return new
                             {
                                 error = "absence_type_not_eligible",
@@ -2843,8 +2987,8 @@ public static class SkemaEndpoints
                         // B2 — re-check the D3 all-types daily-hours cap against the AUTHORITATIVE
                         // fullDayHours (a racing PUT may have lowered the norm since the pre-tx check, which
                         // would persist a per-row dayEquivalent > 1.0). Per date, mirroring the pre-tx D3
-                        // guard's branches: positive-norm ⇒ Σ all-types hours ≤ fullDayHours; zero-norm
-                        // (weekend) ⇒ entitlement rows already rejected by B1's sibling pre-tx weekend guard
+                        // guard's branches: positive planned hours ⇒ Σ all-types hours ≤ fullDayHours; zero
+                        // (a weekend day or a søgnehelligdag) ⇒ entitlement rows already rejected by B1's sibling pre-tx weekend guard
                         // path, but a racing norm→0 is re-caught here (entitlement rows ⇒ 422; non-entitlement
                         // rows keep the legacy flat-7.4 cap); null fullDayHours for entitlement rows is owned
                         // by B1 above, and a null on a purely non-entitlement date defers to the pre-tx
@@ -2852,9 +2996,9 @@ public static class SkemaEndpoints
                         // in ComputeAsync), so the first row's value represents the date.
                         // The in-lock paid-absence day bound (ADR-043 D2) runs after this block, outside
                         // it, so it also judges saves with no absences; on a date both refuse, this cap's
-                        // body answers first. Of the non-entitlement rows the weekend branch admits up to
-                        // the flat 7.4, only unpaid leave is then saved: the bound refuses every
-                        // credit-class hour on a zero-norm day.
+                        // body answers first. Of the non-entitlement rows the zero-planned branch admits up
+                        // to the flat 7.4, none is then saved: the bound refuses every hour of absence on a
+                        // zero-planned day (RQ-f).
                         var authByDate = request.Absences
                             .Select((a, i) => (a.Date, a.AbsenceType, a.Hours, authoritativeConsumption[i].FullDayHours))
                             .GroupBy(r => r.Date);
@@ -2993,9 +3137,10 @@ public static class SkemaEndpoints
                     // of nothing touches nothing, so every touched day has an event to name as the trigger.
                     // Read before any write, on this (conn, tx) under the lock: the stored absences and entries
                     // (the work time on its own connection, see ReadStoredWorkAsync), the dated record through
-                    // the resolver (committed state, obligation 6), and the configuration through the
-                    // transactional entry (R19), reusing the basis the authoritative read above took for the
-                    // posted days. The day's absences are the bound's: the stored current rows the save neither
+                    // the resolver (committed state, obligation 6), the configuration through the
+                    // transactional entry (R19) and the day's custom on this (conn, tx), reusing the basis and
+                    // custom the authoritative read above took for the posted days; the custom is allocated
+                    // first (RQ-f). The day's absences are the bound's: the stored current rows the save neither
                     // replaces nor clears, then the posted rows; worked is the save's one worked figure
                     // (WorkedHoursOnDay). A day with no quota row derives nothing; a day no dated profile
                     // covers keeps every row as recorded.
@@ -3012,9 +3157,11 @@ public static class SkemaEndpoints
                             .Concat(absenceRowsToClear.Keys.Select(k => k.Date)));
                     if (touchedDates.Count > 0)
                     {
-                        var touchedBasis = new Dictionary<DateOnly, decimal?>();
+                        var touchedBasis = new Dictionary<DateOnly, StatsTid.Backend.Api.Services.ConsumptionCalculator.DayBasis>();
                         foreach (var consumption in authoritativeConsumption)
-                            touchedBasis[consumption.Date] = consumption.FullDayHours;
+                            touchedBasis[consumption.Date] = new(consumption.FullDayHours, consumption.Custom);
+                        // The day's custom, its first claimant (RQ-f), read on this (conn, tx) after the lock.
+                        var touchedCustoms = consumptionCalculator.CustomReader(conn, tx);
                         var storedDayAbsences = await absenceProjectionRepo.GetByEmployeeAndDateRangeAsync(
                             conn, tx, employeeId, touchedDates.Min, touchedDates.Max, ct);
                         var (storedDayEntries, storedDayWork) = await ReadStoredWorkAsync(
@@ -3035,10 +3182,10 @@ public static class SkemaEndpoints
                                 continue;
 
                             var datedProfile = await profileResolver.GetByEmployeeIdAtAsync(employeeId, date, ct);
-                            decimal? dayBasis = null;
+                            StatsTid.Backend.Api.Services.ConsumptionCalculator.DayBasis dayBasis = default;
                             if (datedProfile is not null && !touchedBasis.TryGetValue(date, out dayBasis))
-                                dayBasis = await consumptionCalculator.FullDayHoursForProfileAsync(
-                                    conn, tx, datedProfile, date, user.PrimaryOrgId, ct);
+                                dayBasis = await consumptionCalculator.DayBasisForProfileAsync(
+                                    conn, tx, datedProfile, date, user.PrimaryOrgId, touchedCustoms, ct);
 
                             var dayRows = keptRows
                                 .Select(r => new StatsTid.Backend.Api.Services.QuotaUseRow(r.EventId, r.AbsenceType, r.Hours, r.Feriedage))
@@ -3046,8 +3193,9 @@ public static class SkemaEndpoints
                                     postedAbsenceEventIds[i], postedForWrite[i].AbsenceType, postedForWrite[i].Hours, null)))
                                 .ToList();
                             var uses = StatsTid.Backend.Api.Services.QuotaUseDeriver.DeriveDay(
-                                datedProfile is null ? null : dayBasis,
-                                WorkedHoursOnDay(date, storedDayEntries, storedDayWork), dayRows);
+                                datedProfile is null ? null : dayBasis.Planned,
+                                WorkedHoursOnDay(date, storedDayEntries, storedDayWork), dayRows,
+                                dayBasis.Custom.Credit);
                             for (var k = 0; k < keptRows.Count; k++)
                             {
                                 if (uses[k] is { } use

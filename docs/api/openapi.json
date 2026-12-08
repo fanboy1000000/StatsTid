@@ -10550,6 +10550,7 @@
       "StatsTid.Backend.Api.Contracts.SkemaAbsenceRow": {
         "required": [
           "absenceType",
+          "creditedHours",
           "date",
           "feriedage",
           "hours"
@@ -10568,6 +10569,11 @@
             "format": "double"
           },
           "feriedage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "creditedHours": {
             "type": "number",
             "format": "double",
             "nullable": true
@@ -10683,6 +10689,49 @@
         },
         "additionalProperties": false
       },
+      "StatsTid.Backend.Api.Contracts.SkemaDayRow": {
+        "required": [
+          "closureDay",
+          "customaryDay",
+          "customaryDayHours",
+          "date",
+          "flexDailyCreditCapHours",
+          "onFlexScheme",
+          "plannedHours"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "plannedHours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "closureDay": {
+            "type": "boolean"
+          },
+          "customaryDay": {
+            "type": "boolean"
+          },
+          "customaryDayHours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "onFlexScheme": {
+            "type": "boolean"
+          },
+          "flexDailyCreditCapHours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "StatsTid.Backend.Api.Contracts.SkemaEntryRow": {
         "required": [
           "date",
@@ -10715,6 +10764,7 @@
           "catalogs",
           "consumptionBasis",
           "dailyNorm",
+          "days",
           "daysInMonth",
           "employeeDeadline",
           "entries",
@@ -10821,6 +10871,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.SkemaDayHoursRow"
+            }
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.SkemaDayRow"
             }
           }
         },

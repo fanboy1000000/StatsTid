@@ -111,8 +111,8 @@ export type WorkTimeInterval = Schemas['StatsTid.Backend.Api.Contracts.SkemaWork
 
 export type WorkTimeDay = Schemas['StatsTid.Backend.Api.Contracts.SkemaWorkTimeDayRow']
 
-/** Per-day norm row: 0 on weekends; null for academic ANNUAL_ACTIVITY (render
-    blank). Same spec record as the consumption basis rows. */
+/** Per-day norm row: 0 on a weekend day and on a weekday public holiday; null where no dated
+    profile covers a working day (render blank). Same spec record as the consumption basis rows. */
 export type DailyNormDay = Schemas['StatsTid.Backend.Api.Contracts.SkemaDayHoursRow']
 
 /** GET /api/skema/{employeeId}/month — THE skema composite, now the GENERATED

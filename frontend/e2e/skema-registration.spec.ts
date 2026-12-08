@@ -41,10 +41,9 @@ import { runNonce, targetMonth, nonBoundaryWeekday, nonceWeekdayIndex } from './
  */
 
 const ABSENCE_LABEL = 'Sygedag' // SICK_DAY — the cell aria-label is `${label} dag ${dayOfMonth}`
-// A half-day SICK_DAY value (valid: SICK_DAY is not fullDayOnly, partial-day legal).
-// Deliberately NOT the weekday norm (7,4): the empty absence cell's focus-prefill
-// seeds the norm, so a distinct value guarantees our typed entry is a REAL change
-// (a fresh onChange → a scheduled debounced save) instead of a no-op over the prefill.
+// A half-day SICK_DAY value (valid: SICK_DAY is not fullDayOnly, partial-day legal). An empty
+// absence cell stays empty on focus, so typing it is a real change (a fresh onChange → a
+// scheduled debounced save).
 const HOURS_DISPLAY = '3,7'
 
 // Per-SPEC month offset. The skema + approval journeys both mutate emp001 and run in
@@ -61,6 +60,48 @@ const HOURS_DISPLAY = '3,7'
 // from its OWN window starting 19 months out and never re-enters `targetMonth`'s [1, 18]
 // slots, which this spec keeps to itself. See approval.spec.ts's MONTH_WINDOW_START.
 const SKEMA_MONTH_OFFSET = 0
+
+/**
+ * True when `iso` (YYYY-MM-DD) is a Danish public holiday: the list of `DanishCalendar.HolidaysIn`
+ * (src/SharedKernel/StatsTid.SharedKernel/Calendar/DanishCalendar.cs; ADR-043 D9): New Year's Day,
+ * Maundy Thursday, Good Friday, Easter Sunday, Easter Monday, Ascension Day, Whit Sunday, Whit Monday,
+ * Christmas Day, Boxing Day, and Store Bededag (Easter + 26) before 2024. Grundlovsdag, 24 and 31
+ * December and 1 May are not holidays. A public holiday plans 0 hours, so the save refuses paid absence
+ * on it (422 paid-absence-day-bound): the journey must register on a working day.
+ */
+function isDanishPublicHoliday(iso: string): boolean {
+  const year = Number(iso.slice(0, 4))
+  // Easter Sunday, the Gregorian computus (anonymous algorithm), as DanishCalendar.ComputeEasterSunday.
+  const a = year % 19
+  const b = Math.floor(year / 100)
+  const c = year % 100
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7
+  const m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const easter = Date.UTC(year, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1)
+  const fromEaster = (days: number) => new Date(easter + days * 86_400_000).toISOString().slice(0, 10)
+  const holidays = [
+    `${year}-01-01`,
+    ...[-3, -2, 0, 1, 39, 49, 50].map(fromEaster),
+    `${year}-12-25`,
+    `${year}-12-26`,
+    ...(year < 2024 ? [fromEaster(26)] : []),
+  ]
+  return holidays.includes(iso)
+}
+
+/**
+ * The journey's day: the nonce-rotated mid-month weekday, stepping on through the band past any public
+ * holiday. The band holds at least 9 weekdays and at most 3 holidays in any month (Easter week), so a
+ * working day is always found.
+ */
+function registrationDay(nonce: number, year: number, month: number): string {
+  for (let step = 0; step < 31; step++) {
+    const iso = nonBoundaryWeekday(year, month, nonceWeekdayIndex(nonce, year, month, step))
+    if (!isDanishPublicHoliday(iso)) return iso
+  }
+  throw new Error(`no working day in the mid-month band of ${year}-${month}`)
+}
 
 /** Wait for the Skema month GET for exactly this (year, month). `useSkema` keeps the
  *  PREVIOUS month's data on screen while the next one is in flight, so probing the
@@ -100,7 +141,8 @@ test('emp001 registers a Sygedag absence on a non-boundary weekday and it persis
   // Nonce-rotated mid-month weekday: re-runs land on a fresh (month, day) slot, so
   // even when the bounded month window recycles, this never reuses a day a prior run
   // already wrote (idempotent registration would still pass, but this keeps it clean).
-  const isoDay = nonBoundaryWeekday(year, month, nonceWeekdayIndex(nonce, year, month))
+  // A public holiday is stepped past: it plans 0 hours, so the save would refuse the absence.
+  const isoDay = registrationDay(nonce, year, month)
   const dayOfMonth = Number(isoDay.slice(-2))
   // The SkemaGrid month title is `${DANISH_MONTHS[month-1]} ${year}` (formatMonthLabel).
   const DANISH_MONTHS = [
@@ -133,8 +175,7 @@ test('emp001 registers a Sygedag absence on a non-boundary weekday and it persis
       resp.url().includes('/api/skema/emp001/save') && resp.request().method() === 'POST',
   )
 
-  // Register the absence DETERMINISTICALLY. Focusing an empty absence cell prefills
-  // the served norm (onCellChange only — NOT the debounced save). To guarantee a real
+  // Register the absence DETERMINISTICALLY. To guarantee a real
   // change event (→ a scheduled debounced save, 1s) regardless of any pre-existing
   // value, we drive the controlled input via keyboard: focus, select-all + delete to
   // clear, then type the distinct half-day value character-by-character. Web-first

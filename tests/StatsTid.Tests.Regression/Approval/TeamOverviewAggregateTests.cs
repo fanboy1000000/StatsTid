@@ -533,9 +533,10 @@ public sealed class TeamOverviewAggregateTests : IAsyncLifetime
         Assert.Equal("withheld", row.GetProperty("flexBalanceState").GetString());   // S146 OQ-5 (F: member new)
         Assert.Equal(JsonValueKind.Null, row.GetProperty("flexBalanceMonth").ValueKind);
 
-        // STILL VISIBLE — the DENOMINATORS, which no registration can move: normExpected is
-        // weekdays x DayNorm.ForWeekday(the agreement's weekly norm, the employee's fraction at month
-        // end) (S146 / QUAL-198); ferieTotal is the standing annual quota.
+        // STILL VISIBLE — the DENOMINATORS, which no registration can move: normExpected is the
+        // month's working days, each at MonthNorm.ForDay(the agreement's weekly norm, that day's own
+        // fraction), 0 on a weekday søgnehelligdag (ADR-043 D1; S150 W2d-3); ferieTotal is the standing
+        // annual quota.
         Assert.True(row.GetProperty("normExpected").GetDecimal() > 0m);
         Assert.Equal(25m, row.GetProperty("ferieTotal").GetDecimal());
     }
@@ -1135,20 +1136,25 @@ public sealed class TeamOverviewAggregateTests : IAsyncLifetime
         Assert.Equal(162.80m, byId[EmpNoPeriod].GetProperty("normExpected").GetDecimal());
     }
 
-    /// <summary><b>Kind N</b> (R-38; unconditional). The part-time fraction read is best-effort,
-    /// like <c>awayToday</c>: when it throws, the overview still answers 200, every row falls back to
-    /// fraction 1.0 (the part-time row shows 162.80 again) and no row is dropped.
+    /// <summary>
+    /// The part-time fraction read is best-effort, like <c>awayToday</c>: when it throws, the overview still answers 200,
+    /// no row is dropped, and each row whose dated records cover the month keeps its own norm. Under S150 W2d-3 the month
+    /// figure takes each day's fraction from that day's own dated record (ApprovalEndpoints (2h)); the month-end batch
+    /// read (2h1) is only the stand-in for a day no record covers, so its failure reaches only such a day
+    /// (<see cref="TeamOverview_FractionReadFails_OnlyTheDayNoRecordCoversFallsBackToFullTime_13340"/>). March 2026
+    /// (22 weekdays, no søgnehelligdag): the 0.811 row is 22 x round(37 x 0.811 / 5, 2) = 22 x 6.00 = <b>132.00</b> and
+    /// the full-timer's 22 x 7.40 = <b>162.80</b>, the healthy host's values (<see cref="TeamOverview_PartTime0811_NormExpected132"/>).
     ///
-    /// <para><b>Red conditions (argued; no assertion fails on today's code).</b> The fact names
-    /// <see cref="IPartTimeFractionBatchReader"/>, which TASK-14602 creates, and before that task the
-    /// overview answered 200 and 162.80, so no assertion of this fact fails on that code. Its RED is
-    /// the named MUTATION: remove the <c>try/catch (Exception) when (!ct.IsCancellationRequested)</c>
-    /// around <c>partTimeFractionReader.GetFractionsAtAsync</c> in <c>ApprovalEndpoints.cs</c> (the
-    /// (2h1) block, ~:1071) so the failure propagates. The throwing reader then makes the endpoint
-    /// answer 500 and the <c>HttpStatusCode.OK</c> assertion trips. Docker-gated: CI-pending, not run
-    /// locally.</para></summary>
+    /// <para><b>Kinds and red conditions.</b> The 200 and the roster are <b>Kind N</b> (R-38): the fact names
+    /// <see cref="IPartTimeFractionBatchReader"/>, which TASK-14602 creates, and its red is the named MUTATION: remove the
+    /// <c>try/catch (Exception) when (!ct.IsCancellationRequested)</c> around
+    /// <c>partTimeFractionReader.GetFractionsAtAsync</c> in <c>ApprovalEndpoints.cs</c> (the (2h1) block), so the throwing
+    /// reader makes the endpoint answer 500 and the <c>HttpStatusCode.OK</c> assertion trips. The two norm values are
+    /// <b>Kind R</b> (S150 R-D65): they equal the healthy host's; a fallback that reached a covered day (the behaviour before
+    /// W2d-3, master <c>800dbf99</c>, where every row fell back to fraction 1.0) gives the 0.811 row 162.80 and fails the
+    /// 132.00 assertion. Docker-gated: CI-pending.</para></summary>
     [Fact]
-    public async Task TeamOverview_ProfileReadFails_FallsBackToFullTime_No500()
+    public async Task TeamOverview_ProfileReadFails_RowsKeepTheirOwnNorm_No500() // S150 R-D65: renamed from TeamOverview_ProfileReadFails_FallsBackToFullTime_No500
     {
         await UpsertFractionAsync(Emp, 0.811m);
         await UpsertFractionAsync(EmpNoPeriod, 1.000m);
@@ -1159,24 +1165,101 @@ public sealed class TeamOverviewAggregateTests : IAsyncLifetime
         Assert.Contains(Emp, healthyIds);
         Assert.Contains(EmpNoPeriod, healthyIds);
 
+        var (status, rows) = await GetTeamOverviewWithFailingFractionReadAsync(2026, 3);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(healthyIds, rows.Select(EmployeeId).OrderBy(i => i).ToList());
+        // S150 R-D65 (W2d-3): each row keeps its own norm; the failed read reaches no covered day (was 162.80 on both rows).
+        Assert.Equal(132.00m, rows.Single(r => EmployeeId(r) == Emp).GetProperty("normExpected").GetDecimal());
+        Assert.Equal(162.80m, rows.Single(r => EmployeeId(r) == EmpNoPeriod).GetProperty("normExpected").GetDecimal());
+    }
+
+    /// <summary>
+    /// S150 R-D65, <b>Kind R</b>: a failed part-time fraction read reaches only a day no dated record covers. The 0.811
+    /// employee's agreement-code row starts on Tuesday 3 March 2026, so Monday 2 March has a profile and an organisation
+    /// row but no agreement code: a day no record covers (ApprovalEndpoints (2h2)), valued with the month-end record and
+    /// the month-end fraction (2h1). The row is seeded by SQL before the host first boots, as this fixture seeds every
+    /// user, profile and organisation row; the boot seeder then adds no row from 0001-01-01, because the user already has
+    /// an open one (the fact asserts the stored row). No writer is this fact's subject: the screen reads the stored rows.
+    ///
+    /// <para><b>Expected, derived by hand.</b> March 2026 has 22 weekdays (2-6, 9-13, 16-20, 23-27, 30, 31) and no
+    /// søgnehelligdag; HK OK24's weekly norm is 37. The 21 covered weekdays carry the record's own fraction, 0.811:
+    /// round(37 x 0.811 / 5, 2) = round(6.0014, 2) = 6.00 each, 21 x 6.00 = 126.00.
+    /// <list type="bullet">
+    ///   <item><description><b>Healthy host.</b> The batch read answers 0.811 at month end, so 2 March is also 6.00: 126.00 +
+    ///   6.00 = <b>132.00</b>.</description></item>
+    ///   <item><description><b>Failing host.</b> The read throws and the stand-in fraction is 1.0, so 2 March is
+    ///   37 x 1.0 / 5 = 7.40: 126.00 + 7.40 = <b>133.40</b>.</description></item>
+    /// </list>
+    /// The full-time teammate is 22 x 7.40 = 162.80 on both hosts.</para>
+    ///
+    /// <para><b>Red conditions.</b> 15050-T/L-11 (the failed read's stand-in becomes the month-end record's own fraction,
+    /// 0.811, instead of 1.0) gives the failing host 132.00, so the 133.40 assertion fails. A fallback that reached every
+    /// day (master <c>800dbf99</c>) gives 162.80 on the failing host. Docker-gated: CI-pending.</para>
+    /// </summary>
+    [Fact]
+    public async Task TeamOverview_FractionReadFails_OnlyTheDayNoRecordCoversFallsBackToFullTime_13340()
+    {
+        await UpsertFractionAsync(Emp, 0.811m);
+        await UpsertFractionAsync(EmpNoPeriod, 1.000m);
+        await InsertPeriodAsync(Emp, "STY02", "SUBMITTED", new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31));
+        await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                """
+                INSERT INTO user_agreement_codes (assignment_id, user_id, agreement_code, effective_from, effective_to, version)
+                VALUES (gen_random_uuid(), @emp, 'HK', DATE '2026-03-03', NULL, 1)
+                """, conn);
+            cmd.Parameters.AddWithValue("emp", Emp);
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+
+        var healthy = (await GetTeamOverviewAsync(Mgr, 2026, 3)).ToDictionary(EmployeeId);
+        var (status, failingRows) = await GetTeamOverviewWithFailingFractionReadAsync(2026, 3);
+        var failing = failingRows.ToDictionary(EmployeeId);
+
+        // The fixture holds: one agreement-code row for Emp, from Tuesday 3 March (the boot seeders added none), so Monday
+        // 2 March is the one day no record covers.
+        await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "SELECT effective_from FROM user_agreement_codes WHERE user_id = @emp ORDER BY effective_from", conn);
+            cmd.Parameters.AddWithValue("emp", Emp);
+            var starts = new List<DateOnly>();
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                starts.Add(reader.GetFieldValue<DateOnly>(0));
+            Assert.Equal([new DateOnly(2026, 3, 3)], starts);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Multiple(
+            () => Assert.Equal(132.00m, healthy[Emp].GetProperty("normExpected").GetDecimal()),
+            () => Assert.Equal(162.80m, healthy[EmpNoPeriod].GetProperty("normExpected").GetDecimal()),
+            () => Assert.Equal(133.40m, failing[Emp].GetProperty("normExpected").GetDecimal()),
+            () => Assert.Equal(162.80m, failing[EmpNoPeriod].GetProperty("normExpected").GetDecimal()));
+    }
+
+    /// <summary>The team overview as <see cref="Mgr"/> on a host whose part-time fraction read throws.</summary>
+    private async Task<(HttpStatusCode Status, List<JsonElement> Rows)> GetTeamOverviewWithFailingFractionReadAsync(int year, int month)
+    {
         using var failingHost = _factory.WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IPartTimeFractionBatchReader>();
                 services.AddSingleton<IPartTimeFractionBatchReader>(new ThrowingPartTimeFractionReader());
             }));
-        var client = failingHost.CreateClient();
+        using var client = failingHost.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", MintLeaderToken(Mgr, "STY02"));
 
-        var rsp = await client.GetAsync("/api/approval/team-overview?year=2026&month=3");
-
-        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        using var rsp = await client.GetAsync($"/api/approval/team-overview?year={year}&month={month}");
+        if (rsp.StatusCode != HttpStatusCode.OK)
+            return (rsp.StatusCode, []);
         var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
-        var rows = body.GetProperty("employees").EnumerateArray().ToList();
-        Assert.Equal(healthyIds, rows.Select(EmployeeId).OrderBy(i => i).ToList());
-        Assert.Equal(162.80m, rows.Single(r => EmployeeId(r) == Emp).GetProperty("normExpected").GetDecimal());
-        Assert.Equal(162.80m, rows.Single(r => EmployeeId(r) == EmpNoPeriod).GetProperty("normExpected").GetDecimal());
+        return (rsp.StatusCode, body.GetProperty("employees").EnumerateArray().Select(e => e.Clone()).ToList());
     }
 
     /// <summary>The live-profile fraction for a seeded user: updates the open row when a boot seeder

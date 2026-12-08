@@ -161,16 +161,19 @@ public static class BalanceEndpoints
             var hasMerarbejde = (await dailyNormCalculator.ResolveCentralConfigAsync(
                 agreementCode, monthEnd, monthEnd, ct)).HasMerarbejde;
 
-            // The employee's OWN monthly norm (S146 / TASK-14602, QUAL-198, owner Q-1 2026-10-14; B-9,
-            // NR-20 (b)): over the month's weekdays d, the sum of DayNorm.ForWeekday(W_d, f), each day
-            // rounded by the per-day helper the Rule Engine uses (ADR-002 S145 amendment). W_d is the
-            // weekly norm the dated lookup gives for d with d's own dated record at d's OK version (the
-            // month-end record on a day none covers); f is the part-time fraction at MONTH END read
-            // above, never each day's own (the ruling; QUAL-226 keeps the difference from payroll). No
-            // record at month end: the agreement above, central only, f = 1.0 (N-2). The same function as
-            // Teamoversigt's normExpected, so the two screens agree; the records are read once for the
-            // month and each configuration once per stretch (N-3). Public holidays do not reduce the norm
-            // here or in the engine.
+            // The employee's OWN monthly norm (ADR-043 D1, QUAL-226; B-9, NR-20 (b)): over the month's days d,
+            // the sum of MonthNorm.ForDay(d, W_d, f_d), the function the Rule Engine settles flex with, each day
+            // rounded by the per-day helper (ADR-002 S145 amendment), so a weekday søgnehelligdag counts 0 here as
+            // on the payslip. W_d is the weekly norm the dated lookup gives for d with d's own dated record at d's
+            // OK version (the month-end record on a day none covers); f_d is d's own record's part-time fraction
+            // (S150 W2d-3), and the fraction at MONTH END read above only on a day no record covers. It agrees with
+            // payroll on every day of employment that a record covers. Outside the employment window it can exceed
+            // payroll's figure (S150 R-5a-142; QUAL-226's residual): a day no record covers before a mid-month hire
+            // is a stand-in, and after an exit a record can still cover a day that payroll skips as not employed,
+            // since hiding that day's norm would reveal the exit day (ADR-040 D7; W2d-14). No record at month end:
+            // the agreement above, central only, f = 1.0 (N-2). The same function as Teamoversigt's normExpected, so
+            // the two screens agree; the records are read once for the month and each configuration once per
+            // stretch (N-3).
             StatsTid.Backend.Api.Services.DatedRecordTimeline datedRecords;
             await using (var recordConn = connectionFactory.Create())
             {
@@ -881,8 +884,8 @@ public static class BalanceEndpoints
 
                 var normEntries = await dailyNormCalculator.ComputeRangeAsync(
                     employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct);
-                // null if ANY norm-bearing day (weekday) resolves null — ANNUAL_ACTIVITY or no
-                // dated profile (e.g. months before employment_start_date). Weekends contribute 0.
+                // null if ANY working day resolves null — no dated profile covers it (e.g. months
+                // before employment_start_date). Weekend days and søgnehelligdage contribute 0.
                 decimal? normHours = normEntries.Any(n => n.Hours is null)
                     ? null
                     : Math.Round(normEntries.Sum(n => n.Hours ?? 0m), 2);

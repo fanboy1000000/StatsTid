@@ -301,17 +301,34 @@ public sealed class SkemaMonthlyAccrualGuardTests : IAsyncLifetime
     /// <summary>
     /// CARE_DAY beyond its annual 2-day quota is rejected 422 — IMMEDIATE rejection path is
     /// unchanged (cap = effectiveQuota + carryover, no bookableLimit override).
+    ///
+    /// <para>S150 R-D64 re-pin. Three whole care days, 7,4 h each, on three working days (Tuesday 7, Wednesday 8 and
+    /// Thursday 9 April 2026, OK26), one save: 3 days requested against the calendar year's 2 (AC's CARE_DAY, annual 2,
+    /// nothing used), so the save is refused for the quota alone: 422 <c>Entitlement quota exceeded</c> for CARE_DAY,
+    /// requested 3, remaining 2, and no row is written. Each day passes the other gates: a whole care day equals the day's
+    /// planned 7,4 h (the full-day guard) and fits the day's room (the all-types cap and the day bound). Before, the fact
+    /// posted 22,2 h on Monday 6 April 2026, Easter Monday: since W2d a søgnehelligdag plans 0 h, so it was refused as a
+    /// non-working day (and before that, for exceeding the day), never for the quota. Red conditions: a quota gate that
+    /// admitted the third day answers 200; a refusal from any other gate fails the error and type assertions.</para>
     /// </summary>
     [Fact]
     public async Task ImmediateCareDay_BeyondQuota_Rejected422()
     {
         var client = CreateEmployeeClient(CreateRuleStubbedClient());
-        var date = new DateOnly(2026, 4, 6);
+        // S150 R-D64: three working days (was one 22,2 h row on Easter Monday 6 April 2026, refused as a non-working day).
+        var dates = new[] { new DateOnly(2026, 4, 7), new DateOnly(2026, 4, 8), new DateOnly(2026, 4, 9) };
 
-        var rsp = await PostAbsencesAsync(client, 2026, 4, new[] { (date, "CARE_DAY", 3 * 7.4m) });
+        var rsp = await PostAbsencesAsync(client, 2026, 4, dates.Select(d => (d, "CARE_DAY", 7.4m)).ToArray());
 
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, rsp.StatusCode);
-        Assert.Equal(0, await CountAbsenceRowsAsync(Emp001, date));
+        var text = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.UnprocessableEntity, $"expected the quota 422, got {(int)rsp.StatusCode}: {text}");
+        var body = JsonDocument.Parse(text).RootElement;
+        Assert.Equal("Entitlement quota exceeded", body.GetProperty("error").GetString()); // S150 R-D64: the quota reason only
+        Assert.Equal("CARE_DAY", body.GetProperty("absenceType").GetString());
+        Assert.Equal(3m, body.GetProperty("requested").GetDecimal());
+        Assert.Equal(2m, body.GetProperty("remaining").GetDecimal());
+        foreach (var date in dates)
+            Assert.Equal(0, await CountAbsenceRowsAsync(Emp001, date));
     }
 
     // ── HTTP helpers ──

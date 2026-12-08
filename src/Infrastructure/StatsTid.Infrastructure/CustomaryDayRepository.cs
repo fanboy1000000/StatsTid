@@ -6,7 +6,8 @@ namespace StatsTid.Infrastructure;
 
 /// <summary>
 /// An institution's customary days (ADR-043 D9): the table <c>customary_days</c> and its
-/// <c>customary_days_audit</c>. The two reads open their own connection; every write and lock runs
+/// <c>customary_days_audit</c>. The two reads open their own connection, and <see cref="GetByOrgAsync(NpgsqlConnection, NpgsqlTransaction, string, CancellationToken)"/>
+/// reads the organisation's rows on the caller's; every write and lock runs
 /// on the caller's connection and transaction, so the endpoint commits the row, its audit row, the
 /// <c>CustomaryDayChanged</c> outbox event and the audit-projection row together (ADR-018 D3,
 /// ADR-026 D2). Withdrawal, reinstatement and voiding are dated facts, never deletions: nothing here
@@ -26,6 +27,14 @@ public sealed class CustomaryDayRepository
         _connectionFactory = connectionFactory;
     }
 
+    // The one statement of both GetByOrgAsync overloads.
+    private const string ByOrgSql =
+        """
+        SELECT * FROM customary_days
+        WHERE org_id = @orgId
+        ORDER BY valid_from, recurring_month, recurring_day, single_date, custom_id
+        """;
+
     /// <summary>Every row of the organisation, withdrawn and voided ones included (each row carries its
     /// <see cref="CustomaryDayRow.Status"/>; the editor shows the history), ordered by
     /// <c>valid_from</c>, then the day (recurring days by month and day, then single dates).</summary>
@@ -33,12 +42,20 @@ public sealed class CustomaryDayRepository
     {
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);
-        await using var cmd = new NpgsqlCommand(
-            """
-            SELECT * FROM customary_days
-            WHERE org_id = @orgId
-            ORDER BY valid_from, recurring_month, recurring_day, single_date, custom_id
-            """, conn);
+        return await ReadByOrgAsync(new NpgsqlCommand(ByOrgSql, conn), orgId, ct);
+    }
+
+    /// <summary><see cref="GetByOrgAsync(string, CancellationToken)"/> on the caller's connection and
+    /// transaction, the same statement: a transaction that writes a custom, or waited for one, reads it
+    /// here (S150 R14; W2d-1).</summary>
+    public Task<IReadOnlyList<CustomaryDayRow>> GetByOrgAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string orgId, CancellationToken ct = default) =>
+        ReadByOrgAsync(new NpgsqlCommand(ByOrgSql, conn, tx), orgId, ct);
+
+    private static async Task<IReadOnlyList<CustomaryDayRow>> ReadByOrgAsync(
+        NpgsqlCommand command, string orgId, CancellationToken ct)
+    {
+        await using var cmd = command;
         cmd.Parameters.AddWithValue("orgId", orgId);
 
         var rows = new List<CustomaryDayRow>();

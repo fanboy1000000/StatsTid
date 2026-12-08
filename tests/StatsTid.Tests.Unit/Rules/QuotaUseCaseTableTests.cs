@@ -31,6 +31,12 @@ namespace StatsTid.Tests.Unit.Rules;
 ///
 /// <para>Red conditions: for each row, the derived use (index for index, null for a non-quota code) must equal the
 /// table's <c>use</c>; a table with a row lacking <c>use</c> fails the non-vacuity fact.</para>
+///
+/// <para><b>The custom (S150 TASK-15050-T; P-2's W2d rows; RQ-f).</b> The derivation is handed each row's
+/// <c>customHours</c>, the day's paid customary day given to everyone, which takes the day's room before any absence
+/// (<see cref="QuotaUseDeriver.DeriveDay"/>'s <c>customHours</c>, which TASK-15050 creates; W2d-1). A closure day's credit
+/// is 0, so its row passes 0. Kind <b>N</b> for the custom: <c>vacation-under-whole-day-custom</c> is red under
+/// 15050-T/L-4 (the derivation passes no custom: the vacation takes the room and uses 7.4 / 7.4 = 1.0 instead of 0).</para>
 /// </summary>
 public class QuotaUseCaseTableTests
 {
@@ -40,7 +46,7 @@ public class QuotaUseCaseTableTests
 
     private sealed record TableCase(
         string Id, decimal Planned, decimal WorkedEntries, IReadOnlyList<(string Start, string End)> Intervals,
-        IReadOnlyList<TableRow> Rows);
+        decimal CustomHours, IReadOnlyList<TableRow> Rows);
 
     private static IReadOnlyList<TableCase> Cases() =>
         DayAllocationCaseTableTests.ReadTable().GetProperty("cases").EnumerateArray()
@@ -50,6 +56,7 @@ public class QuotaUseCaseTableTests
                 c.GetProperty("workedEntries").GetDecimal(),
                 c.GetProperty("workedIntervals").EnumerateArray()
                     .Select(i => (i.GetProperty("start").GetString()!, i.GetProperty("end").GetString()!)).ToList(),
+                c.GetProperty("customHours").GetDecimal(),
                 c.GetProperty("rows").EnumerateArray()
                     .Select(r => new TableRow(
                         r.GetProperty("type").GetString()!,
@@ -81,8 +88,8 @@ public class QuotaUseCaseTableTests
     {
         var cases = Cases();
         Assert.True(cases.Count >= DayAllocationCaseTableTests.W0Ids.Length);
-        foreach (var id in DayAllocationCaseTableTests.W0Ids)
-            Assert.Contains(cases, c => c.Id == id);
+        foreach (var id in DayAllocationCaseTableTests.W0Ids.Concat(DayAllocationCaseTableTests.W2dIds))
+            Assert.Contains(cases, c => c.Id == id); // S150 R-D64: and the W2d rows
 
         foreach (var c in cases)
             foreach (var r in c.Rows)
@@ -103,7 +110,7 @@ public class QuotaUseCaseTableTests
     {
         var c = Case(id);
 
-        var uses = QuotaUseDeriver.DeriveDay(c.Planned, c.WorkedEntries, UseRows(c));
+        var uses = QuotaUseDeriver.DeriveDay(c.Planned, c.WorkedEntries, UseRows(c), c.CustomHours); // S150 R-D64: the row's custom
 
         Assert.Equal(c.Rows.Select(r => r.Use).ToList(), uses.ToList());
     }
@@ -123,7 +130,7 @@ public class QuotaUseCaseTableTests
         var c = Case(id);
         var worked = QuotaUseDeriver.WorkTimeDayHours(c.Intervals);
 
-        var uses = QuotaUseDeriver.DeriveDay(c.Planned, worked, UseRows(c));
+        var uses = QuotaUseDeriver.DeriveDay(c.Planned, worked, UseRows(c), c.CustomHours); // S150 R-D64: the row's custom
 
         Assert.Equal(c.WorkedEntries, worked);
         Assert.Equal(c.Rows.Select(r => r.Use).ToList(), uses.ToList());

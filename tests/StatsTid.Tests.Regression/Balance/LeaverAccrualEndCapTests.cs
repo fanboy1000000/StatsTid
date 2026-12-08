@@ -188,6 +188,11 @@ public sealed class LeaverAccrualEndCapTests : IAsyncLifetime
     /// the AC/OK24 agreement config (mutated to 36.0 h/week for this test), NOT from the live-OK26
     /// config (37.0). April 2026 (OK26) reads 37.0. Pre-S137 both months used the live OK26 row —
     /// March would have read <c>weekdays/5 × 37.0</c>.
+    ///
+    /// <para>S150 R-D64 (ADR-043 D1; W2d's month norm): a weekday søgnehelligdag counts 0. March 2026 has none, so it stays
+    /// 22 × 7.20 = 158.40; April 2026 has 22 weekdays of which three are søgnehelligdage (Thursday 2 April skærtorsdag, Friday
+    /// 3 April langfredag, Monday 6 April 2. påskedag), so it reads 19 × 7.40 = <b>140.60</b>, not 22 × 7.40 = 162.80. Red
+    /// conditions: F on master <c>800dbf99</c> (162.80, the holidays counted).</para>
     /// </summary>
     [Fact]
     public async Task Summary_NormHours_UseTheOkVersionOfTheMonthRead_NotTheLiveUsersColumn()
@@ -206,7 +211,8 @@ public sealed class LeaverAccrualEndCapTests : IAsyncLifetime
             Assert.NotEqual((CountWeekdays(2026, 3) / 5.0m) * 37.0m, march.GetProperty("normHoursExpected").GetDecimal());
 
             var april = await GetJsonAsync(client, $"/api/balance/{employeeId}/summary?year=2026&month=4");
-            Assert.Equal((CountWeekdays(2026, 4) / 5.0m) * 37.0m, april.GetProperty("normHoursExpected").GetDecimal());
+            // S150 R-D64 (ADR-043 D1): 22 weekdays less 2, 3 and 6 April (søgnehelligdage) = 19 x 7.40 (was 22 x 7.40 = 162.80).
+            Assert.Equal(140.60m, april.GetProperty("normHoursExpected").GetDecimal());
         }
         finally
         {

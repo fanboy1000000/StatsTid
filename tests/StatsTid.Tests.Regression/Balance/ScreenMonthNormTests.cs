@@ -90,15 +90,16 @@ public abstract class ScreenNormFixture : DatedConfigDockerFixture
 }
 
 /// <summary>
-/// S148 / TASK-14828-T (AC-C1n) - the two month figures add up each day's own configured norm, keep the month-end
-/// fraction, and fall back to the central 37 hours for a person with no record at the month's end.
+/// S148 / TASK-14828-T (AC-C1n) - the two month figures add up each day's own configured norm at each day's own fraction,
+/// and fall back to the central 37 hours for a person with no record at the month's end.
 ///
 /// <para>
 /// <b>In plain language.</b> "Hours expected this month" on Teamoversigt and on the balance page must agree with what
 /// payroll judges. When an administrator changes a weekly norm in the middle of a month the figure must follow it day by day
 /// (150.80 h, not 140.80 h, when 37 h becomes 32 h on Monday 16 March 2026); a part-time change in the middle of a month
-/// is valued at the fraction at the month's end (81.40 h, the owner's ruling, QUAL-226 stays open); and someone with no
-/// record at the month's end (a profile that closed on Friday 20 March, or none at all) still sees today's 162.80 h.
+/// is valued day by day at each day's own fraction, as the payslip sums it (118.40 h; ADR-043 D1's one month-norm
+/// function, S150 W2d-3, which closes QUAL-226); and someone with no record at the month's end (a profile that closed on
+/// Friday 20 March, or none at all) still sees today's 162.80 h.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -134,20 +135,21 @@ public sealed class ScreenMonthNormTests : ScreenNormFixture
     }
 
     /// <summary>
-    /// <b>Kind N (CI; mutation M-12 at CI-M5).</b> AC-C1n (2). A constant 37-hour HK/OK24 agreement; the employee's part-time
-    /// fraction is 1.0 until Sunday 15 March 2026 and 0.5 from Monday 16 March (two <c>employee_profiles</c> rows); no
-    /// configuration change. Both screens show <b>81.40</b> for March 2026: 22 weekdays at the month-end fraction, round(37 x 0.5
-    /// / 5, 2) = 3.70 each.
+    /// <b>Kind F (CI).</b> AC-C1n (2), re-pinned by S150 R-D64 under W2d-3 (each day at its own fraction; ADR-043 D1).
+    /// A constant 37-hour HK/OK24 agreement; the employee's part-time fraction is 1.0 until Sunday 15 March 2026 and 0.5 from
+    /// Monday 16 March (two <c>employee_profiles</c> rows); no configuration change. Both screens show <b>118.40</b> for March
+    /// 2026 (22 weekdays, no søgnehelligdag): 2-6 and 9-13 March = 10 days at round(37 x 1.0 / 5, 2) = 7.40, plus 16-20,
+    /// 23-27, 30 and 31 March = 12 days at round(37 x 0.5 / 5, 2) = 3.70: 74.00 + 44.40 = 118.40, the figure payroll sums.
     ///
     /// <para>
-    /// <b>Red conditions</b> (argued; Docker; run at CI-M5). N: the code before the stack also gives 81.40 (it used the fraction at
-    /// the month's end), so no assertion fails there. <b>M-12</b> (the screens use each day's own fraction) gives 10 x 7.40 + 12
-    /// x 3.70 = 118.40 on each screen, so both assertions fail. Facts expected red under M-12 besides these two: none
-    /// (the other screen facts have a constant fraction).
+    /// <b>Red conditions</b> (Docker; CI-pending; run on the local cluster). F: master <c>800dbf99</c> values every day at the
+    /// month-end fraction, 22 x 3.70 = 81.40 on each screen, so both assertions fail. (Before W2d this fact pinned 81.40 as N under
+    /// the plan's M-12, "the screens use each day's own fraction"; that mutation is now the production rule, so M-12 no longer
+    /// names this fact.)
     /// </para>
     /// </summary>
     [Fact]
-    public async Task FractionChange16March2026_Shows81Point40()
+    public async Task FractionChange16March2026_Shows118Point40() // S150 R-D64: renamed from FractionChange16March2026_Shows81Point40
     {
         var host = ScreenHost();
         var leader = await SeedLeaderAsync(host, "t828sf_lead", Org);
@@ -164,8 +166,9 @@ public sealed class ScreenMonthNormTests : ScreenNormFixture
         var rows = await TeamRowsAsync(leader, 2026, 3);
         var balance = await BalanceNormAsync(host, "t828sf_e1", Org, 2026, 3);
 
-        Assert.Equal(81.40m, rows["t828sf_e1"].GetProperty("normExpected").GetDecimal());
-        Assert.Equal(81.40m, balance);
+        // S150 R-D64 (W2d-3): each day at its own fraction, 10 x 7.40 + 12 x 3.70 (was 81.40, the month-end fraction).
+        Assert.Equal(118.40m, rows["t828sf_e1"].GetProperty("normExpected").GetDecimal());
+        Assert.Equal(118.40m, balance);
     }
 
     /// <summary>

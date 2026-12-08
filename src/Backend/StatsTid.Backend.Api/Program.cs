@@ -470,9 +470,13 @@ builder.Services.AddSingleton<StatsTid.Infrastructure.SettlementReversalService>
 // HttpContext's Items reached through IHttpContextAccessor, so nothing outlives or crosses
 // a request, and that is why a singleton is safe.
 builder.Services.AddSingleton<StatsTid.Backend.Api.Services.DailyNormCalculator>();
-// S66 / TASK-6603 — vacation-consumption (feriedage) calculator (ADR-032 D1/D3). Composes the
-// shared DailyNormCalculator (one norm impl, no drift) + the dated profile resolver for the
-// ANNUAL_ACTIVITY fallback discriminator. Stateless (per-call caches) ⇒ singleton-safe.
+// S150 W2d-1 — the customary day that counts on a day for an employee, read by payroll's keys (ADR-043 D9). It
+// keeps no state on the instance: each caller's reader memoizes one request or one transaction. Singleton-safe.
+builder.Services.AddSingleton<StatsTid.Backend.Api.Services.CustomOfTheDay>();
+// S66 / TASK-6603 — vacation-consumption (feriedage) calculator (ADR-032 D1/D3) and the day's planned hours
+// (ADR-043 D2): the shared DailyNormCalculator's configuration (one resolution, no drift), the dated profile
+// resolver for the day's record, and the custom above for the day's first claimant. Stateless (per-call caches) ⇒
+// singleton-safe.
 builder.Services.AddSingleton<StatsTid.Backend.Api.Services.ConsumptionCalculator>();
 // S150 P-4 — the quota use derived from the day's state: the rule, the dated writers' re-derivation and the
 // open / settled-year apply steps (QuotaUseDeriver). Stateless over DI'd singletons ⇒ singleton-safe.

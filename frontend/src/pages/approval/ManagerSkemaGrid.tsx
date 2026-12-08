@@ -22,7 +22,7 @@
 // but the discipline is kept as the inner layer rather than relying on the outer one.
 import { useMemo } from 'react'
 import { SkemaGrid } from '../../components/SkemaGrid'
-import { useSkema, deriveSkemaRowBasis } from '../../hooks/useSkema'
+import { useSkema, deriveSkemaRowBasis, creditedRowMarks } from '../../hooks/useSkema'
 import styles from './ManagerSkemaGrid.module.css'
 
 interface ManagerSkemaGridProps {
@@ -79,6 +79,22 @@ export function ManagerSkemaGrid({ employeeId, year, month }: ManagerSkemaGridPr
     return map
   }, [data])
 
+  // The served day rows (`days[]`): planned hours, closure, the paid custom, flex membership — the
+  // same inputs the employee's own grid reads, so the leader sees the same differences.
+  const servedDays = useMemo(() => new Map((data?.days ?? []).map((d) => [d.date, d])), [data])
+
+  // DV-9 — the saved absence rows whose credited hours differ from their stored hours. This surface
+  // shows the served month only, so every day equals the served day and each such row is shown.
+  const creditedMarks = useMemo(
+    () =>
+      creditedRowMarks(
+        data?.absences ?? [],
+        { cells: cellValues, workIntervals },
+        { cells: cellValues, workIntervals },
+      ),
+    [data, cellValues, workIntervals],
+  )
+
   return (
     // S125 / TASK-12500 — no heading or top border here: the panel renders the collapsible
     // "Skema" section header around this component, so owning one too would double the chrome.
@@ -104,6 +120,8 @@ export function ManagerSkemaGrid({ employeeId, year, month }: ManagerSkemaGridPr
             onCellChange={NO_EDITS}
             workIntervals={workIntervals}
             dailyNorm={dailyNorm}
+            servedDays={servedDays}
+            creditedMarks={creditedMarks}
             // The Arbejdstid row must show HOURS WORKED, not the allocation glyph. Without this a
             // correctly-allocated month renders `✓` on every day and the registered work time is
             // invisible — on the one surface whose purpose is to show it.

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Config;
 
 namespace StatsTid.Tests.Smoke;
@@ -136,7 +137,7 @@ public class SmokeTests
         // approves emp001's February/March 2026, so a save there would answer 409 (period lock), and a
         // fresh far-future month never carries a lock or a quota from another run.
         var (year, month, ferieDay, _) = PickUniqueFutureWeekdays();
-        var entryDate = AddWeekdays(new DateOnly(year, month, ferieDay), 3); // distinct from the ferie/care days; stays in the month
+        var entryDate = AddWorkingDays(new DateOnly(year, month, ferieDay), 3); // distinct from the ferie/care days; stays in the month (S150 R-D64: the helper counts working days)
         var entryDateText = entryDate.ToString("yyyy-MM-dd");
 
         var saveRequest = new HttpRequestMessage(HttpMethod.Post, $"{BackendUrl}/api/skema/{seededEmployeeId}/save")
@@ -428,10 +429,11 @@ public class SmokeTests
     /// <summary>
     /// Picks a UNIQUE-per-run far-future YEAR (so every run hits a distinct VACATION ferieår whose
     /// 25-day quota is fresh — no cross-run accumulation, no same-minute date collision; the R6/B3
-    /// self-isolation contract) and two distinct WEEKDAYS in the SAME early month of that year (the
-    /// ferie + care-day legs, retrievable via one month GET). Both days are guaranteed Mon–Fri
-    /// (VACATION on a weekend would be a non-working-day 422, and a weekend's 0h norm would not
-    /// trigger the full-day rule).
+    /// self-isolation contract) and two distinct WORKING DAYS in the SAME early month of that year (the
+    /// ferie + care-day legs, retrievable via one month GET). Both days are guaranteed working days
+    /// (<see cref="DanishCalendar.IsWorkingDay"/>: Mon–Fri and not a søgnehelligdag; S150 R-D64): a
+    /// VACATION on a weekend or on Nytårsdag would be a non-working-day 422, since a weekday
+    /// søgnehelligdag plans 0 hours (ADR-043 D1, S1-5), and a 0 h day would not trigger the full-day rule.
     /// </summary>
     private static (int Year, int Month, int FerieDay, int CareDay) PickUniqueFutureWeekdays()
     {
@@ -450,27 +452,29 @@ public class SmokeTests
         var dayTick = DateTime.UtcNow.Ticks / TimeSpan.TicksPerDay;
         var year = WindowStart + (int)((ulong)dayTick % (ulong)WindowSpan);
 
-        // Anchor on the 1st of January of that year, then advance to the first weekday. January 1
-        // sits early enough that +0..+1 weekdays stay inside January (same month — one GET).
+        // Anchor on the 1st of January of that year, then advance to the first working day. January 1
+        // (Nytårsdag) is never one, and January holds no other søgnehelligdag (the movable ones follow
+        // Easter, at the earliest 22 March), so +0..+1 working days stay inside January (same month — one GET).
         var anchor = new DateOnly(year, 1, 1);
-        var ferie = AddWeekdays(anchor, 0); // first weekday on/after Jan 1
-        var care = AddWeekdays(ferie, 1);   // the next weekday (distinct date, same month)
+        var ferie = AddWorkingDays(anchor, 0); // first working day on/after Jan 1
+        var care = AddWorkingDays(ferie, 1);   // the next working day (distinct date, same month)
 
         return (ferie.Year, ferie.Month, ferie.Day, care.Day);
     }
 
-    private static DateOnly AddWeekdays(DateOnly start, int weekdays)
+    // S150 R-D64: working days (DanishCalendar), not weekdays — the run no longer depends on the weekday 1 January falls on.
+    private static DateOnly AddWorkingDays(DateOnly start, int workingDays)
     {
         var d = start;
         var added = 0;
-        while (added < weekdays)
+        while (added < workingDays)
         {
             d = d.AddDays(1);
-            if (d.DayOfWeek != DayOfWeek.Saturday && d.DayOfWeek != DayOfWeek.Sunday)
+            if (DanishCalendar.IsWorkingDay(d))
                 added++;
         }
-        // Ensure the start itself is a weekday (the anchor is, but a +0 caller relies on it).
-        while (d.DayOfWeek == DayOfWeek.Saturday || d.DayOfWeek == DayOfWeek.Sunday)
+        // Ensure the start itself is a working day (a +0 caller relies on it; the anchor, 1 January, never is).
+        while (!DanishCalendar.IsWorkingDay(d))
             d = d.AddDays(1);
         return d;
     }

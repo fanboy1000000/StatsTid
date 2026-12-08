@@ -6978,6 +6978,8 @@ export interface components {
             hours: number;
             /** Format: double */
             feriedage: number | null;
+            /** Format: double */
+            creditedHours: number | null;
         };
         "StatsTid.Backend.Api.Contracts.SkemaAbsenceTypeRow": {
             type: string;
@@ -7006,6 +7008,19 @@ export interface components {
             date: string;
             /** Format: double */
             hours: number | null;
+        };
+        "StatsTid.Backend.Api.Contracts.SkemaDayRow": {
+            /** Format: date */
+            date: string;
+            /** Format: double */
+            plannedHours: number | null;
+            closureDay: boolean;
+            customaryDay: boolean;
+            /** Format: double */
+            customaryDayHours: number | null;
+            onFlexScheme: boolean;
+            /** Format: double */
+            flexDailyCreditCapHours: number | null;
         };
         "StatsTid.Backend.Api.Contracts.SkemaEntryRow": {
             /** Format: date */
@@ -7039,6 +7054,7 @@ export interface components {
             fullDayNormAtMonthEnd: number | null;
             consumptionBasis: components["schemas"]["StatsTid.Backend.Api.Contracts.SkemaDayHoursRow"][];
             minimumRest: components["schemas"]["StatsTid.Backend.Api.Contracts.SkemaDayHoursRow"][];
+            days: components["schemas"]["StatsTid.Backend.Api.Contracts.SkemaDayRow"][];
         };
         "StatsTid.Backend.Api.Contracts.SkemaRowPreferenceAbsenceRow": {
             type: string;

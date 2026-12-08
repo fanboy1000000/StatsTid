@@ -18,8 +18,9 @@ namespace StatsTid.Tests.Regression.Balance;
 /// <b>Plain language.</b> "Hours expected this month" used to be (weekdays / 5) x the agreement's
 /// weekly norm for everyone. An employee on 30 h a week (stored as the fraction 0.811) therefore saw
 /// 162.80 where the Rule Engine judges the month as 22 weekdays x 6.00 = 132.00. The spec (register
-/// QUAL-198, owner Q-1 2026-10-14): <c>weekdays x DayNorm.ForWeekday(weekly norm, fraction at month
-/// end)</c>.
+/// QUAL-198; ADR-043 D1's one month-norm function, S150 W2d-3): the sum over the month's working days of
+/// <c>MonthNorm.ForDay(weekly norm, that day's own fraction)</c>, 0 on a weekday søgnehelligdag (this
+/// class's months hold no søgnehelligdag and no fraction change, so its figures are unchanged).
 /// </para>
 ///
 /// <para>
