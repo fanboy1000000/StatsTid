@@ -38,7 +38,7 @@ import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } fr
 import { useSearchParams } from 'react-router'
 import { useAuth } from '../contexts/AuthContext'
 import { useCalendarToday } from '../contexts/CalendarContext'
-import { useSkema, buildWorkTimePayload, deriveSkemaRowBasis, periodHours } from '../hooks/useSkema'
+import { useSkema, buildWorkTimePayload, deriveSkemaRowBasis, periodHours, clippedAbsenceCredits } from '../hooks/useSkema'
 import type { QuotaError, AbsenceRuleError, AbsenceCapError, ApprovalValidationError, SkemaRowBasis, SaveBatch, SkemaActionError } from '../hooks/useSkema'
 import {
   SkemaGrid,
@@ -46,6 +46,7 @@ import {
   type WorkIntervalsMap,
   type DailyNormMap,
   type ConsumptionBasisMap,
+  type SkemaDaysMap,
 } from '../components/SkemaGrid'
 import { SkemaDayPanel, type DayPanelPeriod, type DayPanelProjectRow } from '../components/SkemaDayPanel'
 import { SkemaProjectManager } from '../components/SkemaProjectManager'
@@ -112,8 +113,9 @@ function formatAbsenceRuleError(e: AbsenceRuleError, labelFor: (absenceType: str
 
 /** S123 / TASK-12303 — the daily-norm ABSENCE cap 422 (a day's summed absence
     hours exceed the norm) → a comprehensible Danish alert. A body with
-    `kind: 'paid-absence-day-bound'` (planned minus worked leaves no or too little room) names
-    the planned and worked hours instead of the norm (ADR-043; three fixed sentences). */
+    `kind: 'paid-absence-day-bound'` (planned minus worked minus the paid customary day's credit
+    leaves no or too little room) names the planned and worked hours, and the customary day's
+    credit when it is above 0, instead of the norm (ADR-043 D2, D9; three fixed sentences). */
 function formatAbsenceCapError(e: AbsenceCapError): string {
   const fmt = (h: number) => h.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')
   const total = fmt(e.totalHours)
@@ -121,12 +123,14 @@ function formatAbsenceCapError(e: AbsenceCapError): string {
   if (e.kind === 'paid-absence-day-bound' && e.plannedHours !== undefined && e.workedHours !== undefined) {
     const planned = fmt(e.plannedHours)
     const worked = fmt(e.workedHours)
+    const custom =
+      e.customaryDayCredit !== undefined && e.customaryDayCredit > 0 ? `, kutymefridag ${fmt(e.customaryDayCredit)} t` : ''
     const tail = 'Registreringen blev derfor sat tilbage.'
     if (e.plannedHours === 0)
       return `Der er ingen planlagte timer denne dag, så der kan ikke registreres betalt fravær (${total} t). ${tail}`
     if (e.maxHours === 0)
-      return `Dagen er allerede fyldt: planlagt ${planned} t, registreret arbejde ${worked} t, så der er ikke plads til betalt fravær (${total} t). ${tail}`
-    return `Dagens betalte fravær (${total} t) er mere end dagen kan rumme: planlagt ${planned} t, registreret arbejde ${worked} t, så der er plads til højst ${max} t. ${tail}`
+      return `Dagen er allerede fyldt: planlagt ${planned} t, registreret arbejde ${worked} t${custom}, så der er ikke plads til betalt fravær (${total} t). ${tail}`
+    return `Dagens betalte fravær (${total} t) er mere end dagen kan rumme: planlagt ${planned} t, registreret arbejde ${worked} t${custom}, så der er plads til højst ${max} t. ${tail}`
   }
   return `Det samlede fravær for dagen (${total} t) overstiger normtiden (${max} t). Registreringen blev derfor sat tilbage.`
 }
@@ -433,6 +437,9 @@ export function SkemaPage() {
     }
     return map
   }, [data])
+
+  // The served day rows (`days[]`): planned hours, closure, the paid custom, flex membership.
+  const servedDays = useMemo<SkemaDaysMap>(() => new Map((data?.days ?? []).map((d) => [d.date, d])), [data])
 
   // Local editable work-time state (clock intervals only; manual hours are retired, ADR-043 D10)
   const [localWorkIntervals, setLocalWorkIntervals] = useState<WorkIntervalsMap>(new Map())
@@ -1374,8 +1381,21 @@ export function SkemaPage() {
       absenceKeys,
       workIntervals: localWorkIntervals,
       dailyNorm,
+      days: servedDays,
     })
-  }, [data, year, month, localCells, projectKeys, absenceKeys, localWorkIntervals, dailyNorm])
+  }, [data, year, month, localCells, projectKeys, absenceKeys, localWorkIntervals, dailyNorm, servedDays])
+
+  // DV-9 — the saved absence rows the day's room clips, listed only while the day on screen equals
+  // the served day (an unsaved edit hides the served credited figure).
+  const clippedCredits = useMemo(
+    () =>
+      clippedAbsenceCredits(
+        data?.absences ?? [],
+        { cells: cellsFromData, workIntervals: workIntervalsFromData },
+        { cells: localCells, workIntervals: localWorkIntervals },
+      ),
+    [data, cellsFromData, workIntervalsFromData, localCells, localWorkIntervals],
+  )
 
   const monthAbsenceUsage = useMemo(() => deriveMonthAbsenceUsage(data?.absences), [data])
 
@@ -1601,6 +1621,8 @@ export function SkemaPage() {
         workIntervals={localWorkIntervals}
         dailyNorm={dailyNorm}
         consumptionBasis={consumptionBasis}
+        servedDays={servedDays}
+        clippedCredits={clippedCredits}
         rowPreferences={effectivePrefs}
         onOpenDay={handleOpenDay}
         onOpenManager={openManager}
