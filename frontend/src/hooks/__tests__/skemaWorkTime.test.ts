@@ -325,7 +325,7 @@ describe('computeDayDiffs / computeMonthDiffTotal — the R2 single computation 
     new Map<string, SkemaDayRow>(
       [...norms].map(([date, hours]) => [
         date,
-        { date, plannedHours: hours, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, ...over },
+        { date, plannedHours: hours, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, flexDailyCreditCapHours: null, ...over },
       ]),
     )
   const dailyNorm = new Map<string, number | null>([
@@ -527,6 +527,63 @@ describe('computeDayDiffs / computeMonthDiffTotal — the R2 single computation 
     it('an empty day with a part-day custom (3,7 of 7,4) stays blank', () => {
       const diffs = computeDayDiffs({ ...base, days: custom(3.7), cellValues: new Map() })
       expect(diffs.has(DAY)).toBe(false)
+    })
+
+    // R-5a-144 item 3 — the daily flex credit cap: on a flex-scheme day payroll counts at most the cap's hours
+    // of work (FlexBalanceRule); a day off the scheme is not capped, a null cap is no cap, and the custom's
+    // credit and the absence room read the uncapped worked hours, as payroll's allocation does.
+    describe('the daily flex credit cap', () => {
+      const capDay = (cap: number | null, over: Partial<SkemaDayRow> = {}) =>
+        daysOf(new Map([[DAY, 7.4]]), { flexDailyCreditCapHours: cap, ...over })
+      const day15 = new Map([[DAY, [{ start: '06:00', end: '21:00' }]]]) // 15 h
+
+      // N (red under 15052/L-20: the cap ignored).
+      it('15 h worked under a 13 h cap on the flex scheme counts 13: the day shows +5,6 and the total +5,6', () => {
+        const diffs = computeDayDiffs({ ...base, days: capDay(13), cellValues: new Map(), workIntervals: day15 })
+        expect(diffs.get(DAY)).toEqual({ diff: 5.6, flex: true })
+        expect(computeMonthDiffTotal(diffs)).toBe(5.6)
+      })
+
+      // N (red under 15052/L-21: the cap also applied off the scheme).
+      it('the same day off the flex scheme is not capped: +7,6, marked not flex and left out of the total', () => {
+        const diffs = computeDayDiffs({ ...base, days: capDay(13, { onFlexScheme: false }), cellValues: new Map(), workIntervals: day15 })
+        expect(diffs.get(DAY)).toEqual({ diff: 7.6, flex: false })
+        expect(computeMonthDiffTotal(diffs)).toBe(0)
+      })
+
+      // R (a null cap is no cap; the served value is read as is).
+      it('a null cap is no cap: 15 h worked shows +7,6', () => {
+        const diffs = computeDayDiffs({ ...base, days: capDay(null), cellValues: new Map(), workIntervals: day15 })
+        expect(diffs.get(DAY)?.diff).toBe(7.6)
+      })
+
+      // N (red under 15052/L-22: the cap applied to the credit's room). Office hours plan 8,00 against a
+      // 7,40 norm, the cap is 7,40, 7,80 h are worked and a 3,70 h custom falls on the day: the custom is
+      // credited from the uncapped room, 8,00 − 7,80 = 0,20, and the work counts 7,40: 7,40 + 0,20 − 7,40.
+      it('a custom on a capped day is credited from the uncapped worked hours: +0,2, not +0,6', () => {
+        const inputs = {
+          ...base,
+          dailyNorm: new Map([[DAY, 7.4]]),
+          days: daysOf(new Map([[DAY, 8.0]]), { flexDailyCreditCapHours: 7.4, customaryDay: true, customaryDayHours: 3.7 }),
+          cellValues: new Map(),
+          workIntervals: worked('15:48'),
+        }
+        expect(computeCustomCredits(inputs).get(DAY)).toBe(0.2)
+        expect(computeDayDiffs(inputs).get(DAY)?.diff).toBe(0.2)
+      })
+
+      // N (red under 15052/L-22). The same day with a 0,50 h vacation instead of the custom: the vacation
+      // counts for the uncapped room, 0,20, so 7,40 + 0,20 − 7,40.
+      it('an absence on a capped day counts for the uncapped room: +0,2, not +0,5', () => {
+        const diffs = computeDayDiffs({
+          ...base,
+          dailyNorm: new Map([[DAY, 7.4]]),
+          days: daysOf(new Map([[DAY, 8.0]]), { flexDailyCreditCapHours: 7.4 }),
+          cellValues: new Map([[`VACATION:${DAY}`, 0.5]]),
+          workIntervals: worked('15:48'),
+        })
+        expect(diffs.get(DAY)?.diff).toBe(0.2)
+      })
     })
 
     // N (AC-2.18, C3-R4; red under M-32: the flagged total sums every day).

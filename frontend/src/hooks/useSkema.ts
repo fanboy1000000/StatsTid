@@ -5,8 +5,9 @@ import type { SkemaMonthData, SkemaRow, WorkTimeDay, WorkTimeInterval } from '..
 
 /** One served day of the Skema month (`days[]`): the planned hours (null where no dated profile
     covers a working day), the closure flag, the paid customary day and its own hours (unclipped;
-    0 when none counts; null when one counts but its hours cannot be computed, W2d-4) and the flex
-    membership (no HR record means on). */
+    0 when none counts; null when one counts but its hours cannot be computed, W2d-4), the flex
+    membership (no HR record means on) and the daily flex credit cap (null when none is configured or
+    no dated record covers the day). */
 export type SkemaDayRow = components['schemas']['StatsTid.Backend.Api.Contracts.SkemaDayRow']
 
 /** S147 / QUAL-241 fix-up 2 — a failed ACTION (save / approve-send / reopen), as opposed to a
@@ -1187,7 +1188,7 @@ export interface MonthDiffInputs {
       where no dated profile covers a working day (the day is skipped, R1). */
   dailyNorm: ReadonlyMap<string, number | null>
   /** The served day rows (`days[]`), keyed by date: planned hours, closure, the paid custom's own
-      hours and flex membership. A day with no row, or with planned hours null, has an unknown
+      hours, flex membership and the daily flex credit cap. A day with no row, or with planned hours null, has an unknown
       room and gets no difference (never a guessed one). */
   days: ReadonlyMap<string, SkemaDayRow>
 }
@@ -1273,12 +1274,24 @@ function customFillsDay(day: SkemaDayRow): boolean {
 }
 
 /**
- * The one-day form of R2's arithmetic (r3.1 P-3): worked (clock periods, 2 dp) + the paid custom's
- * credit + the absence the day has room for − the served norm. The custom is credited first, from the
- * work on screen (`dayRoom`), so typing stays live; the absences then count for at most the room left,
- * and a CARE_DAY or SENIOR_DAY cell takes all of it. That is the engine's day allocation (ADR-043 D2),
- * and a public holiday's served norm of 0 needs no special case; the institution's daily flex credit
- * cap is not applied yet (R-5a-144 item 3). Null (blank) when the norm or the planned hours are
+ * The worked hours a day counts toward flex: on a flex-scheme day whose served daily flex credit cap is
+ * a number, at most the cap; otherwise all of them (a day off the scheme is not capped, and a null cap
+ * is no cap). This is payroll's rule (FlexBalanceRule; ADR-043 D6; R-5a-144 item 3). The cap touches only
+ * this term: the custom's credit and the absence room read the uncapped worked hours, as payroll's
+ * allocation does.
+ */
+export function flexCountedWorked(day: SkemaDayRow, worked: number): number {
+  const cap = day.flexDailyCreditCapHours
+  return day.onFlexScheme && cap !== null ? Math.min(worked, cap) : worked
+}
+
+/**
+ * The one-day form of R2's arithmetic (r3.1 P-3), payroll's day (FlexBalanceRule over DayAllocation):
+ * the worked hours counted toward flex (`flexCountedWorked`, the daily cap) + the paid custom's credit
+ * + the absence the day has room for − the served norm. The custom is credited first, from the work on
+ * screen (`dayRoom`, uncapped worked), so typing stays live; the absences then count for at most the
+ * room left, and a CARE_DAY or SENIOR_DAY cell takes all of it (DayAllocation, ADR-043 D2). A public
+ * holiday's served norm of 0 needs no special case. Null (blank) when the norm or the planned hours are
  * unknown, or when the day carries no registration at all (no work time, absence or allocation),
  * except two days payroll settles empty: a closure day (−norm, the debit payroll records) and a day
  * whose paid custom fills the planned hours (its credit − norm). The day carries its flex membership.
@@ -1295,7 +1308,7 @@ export function computeDayDiff(
   const { customCredit, room } = dayRoom(planned, worked, customHoursOf(day))
   const credited = cells.wholeDay ? room : Math.min(cells.absence, room)
   if (!day.closureDay && !customFillsDay(day) && worked === 0 && cells.absence === 0 && cells.allocated === 0) return null
-  return { diff: round2(worked + customCredit + credited - norm), flex: day.onFlexScheme }
+  return { diff: round2(flexCountedWorked(day, worked) + customCredit + credited - norm), flex: day.onFlexScheme }
 }
 
 /**
