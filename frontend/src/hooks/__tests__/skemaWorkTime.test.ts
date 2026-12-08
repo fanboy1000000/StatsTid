@@ -14,9 +14,13 @@ import { describe, it, expect } from 'vitest'
 import {
   analyzeRestPeriods,
   buildWorkTimePayload,
+  clippedAbsenceCredits,
+  computeCustomCredits,
   computeDayDiffs,
   computeMonthDiffTotal,
   deriveSkemaRowBasis,
+  isMonthOffFlexScheme,
+  type SkemaDayRow,
   overlappingPeriodIndices,
   periodHours,
   periodsTotalHours,
@@ -316,17 +320,27 @@ describe('deriveSkemaRowBasis — the R3/R12 union basis (Step-7a B1)', () => {
 })
 
 describe('computeDayDiffs / computeMonthDiffTotal — the R2 single computation (W1)', () => {
+  /** The served day rows for a set of norms: planned = the norm, no custom, on the flex scheme. */
+  const daysOf = (norms: ReadonlyMap<string, number | null>, over: Partial<SkemaDayRow> = {}) =>
+    new Map<string, SkemaDayRow>(
+      [...norms].map(([date, hours]) => [
+        date,
+        { date, plannedHours: hours, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, ...over },
+      ]),
+    )
+  const dailyNorm = new Map<string, number | null>([
+    ['2026-03-02', 7.4],
+    ['2026-03-03', 7.4],
+    ['2026-03-04', null], // no dated profile covers the day
+  ])
   const base = {
     year: 2026,
     month: 3,
     projectKeys: new Set(['DRIFT']),
     absenceKeys: new Set(['VACATION']),
     workIntervals: new Map(),
-    dailyNorm: new Map<string, number | null>([
-      ['2026-03-02', 7.4],
-      ['2026-03-03', 7.4],
-      ['2026-03-04', null], // academic ANNUAL_ACTIVITY
-    ]),
+    dailyNorm,
+    days: daysOf(dailyNorm),
   }
 
   it('R2: full-absence day → 0; no-registration day → ABSENT; null-norm day → ABSENT even with data; the total sums the rendered values only', () => {
@@ -338,7 +352,7 @@ describe('computeDayDiffs / computeMonthDiffTotal — the R2 single computation 
         // 2026-03-03 has NO registration → absent (NOT −7,4)
       ]),
     })
-    expect(diffs.get('2026-03-02')).toBe(0)
+    expect(diffs.get('2026-03-02')?.diff).toBe(0)
     expect(diffs.has('2026-03-03')).toBe(false)
     expect(diffs.has('2026-03-04')).toBe(false)
     expect(computeMonthDiffTotal(diffs)).toBe(0)
@@ -350,21 +364,24 @@ describe('computeDayDiffs / computeMonthDiffTotal — the R2 single computation 
       cellValues: new Map(),
       workIntervals: new Map([['2026-03-02', [{ start: '08:00', end: '16:00' }]]]), // worked 8.0 vs 7.4 → +0.6
     })
-    expect(diffs.get('2026-03-02')).toBe(0.6)
+    expect(diffs.get('2026-03-02')?.diff).toBe(0.6)
     expect(computeMonthDiffTotal(diffs)).toBe(0.6)
   })
 
   // S150 / TASK-15005 (AC-0.10, kind N: red under M-14 / M-15) — the day's absences count for at most
   // the day's room (planned - worked at 2 dp); a care or senior day takes the whole room; the whole-day
-  // test is the two-type constant, never the served flag.
+  // test is the two-type constant, never the served flag. Each case's planned hours equal its norm.
   describe('the bounded day total (P-3)', () => {
-    const one = (cells: [string, number][], over: Partial<Parameters<typeof computeDayDiffs>[0]> = {}) =>
-      computeDayDiffs({
+    const one = (cells: [string, number][], over: Partial<Parameters<typeof computeDayDiffs>[0]> = {}) => {
+      const norms = over.dailyNorm ?? base.dailyNorm
+      return computeDayDiffs({
         ...base,
         absenceKeys: new Set(['VACATION', 'CARE_DAY', 'SENIOR_DAY', 'SICK_DAY']),
         cellValues: new Map(cells.map(([k, v]) => [`${k}:2026-03-02`, v])),
         ...over,
-      }).get('2026-03-02')
+        days: over.days ?? daysOf(norms),
+      }).get('2026-03-02')?.diff
+    }
 
     it('an over-bound day: 7.4 stored against a 7.0 planned day shows 0, not +0.4', () => {
       expect(one([['VACATION', 7.4]], { dailyNorm: new Map([['2026-03-02', 7.0]]) })).toBe(0)
@@ -383,7 +400,7 @@ describe('computeDayDiffs / computeMonthDiffTotal — the R2 single computation 
         workIntervals: new Map([['2026-03-02', [{ start: '08:00', end: '11:42:22' }]]]),
       })
       // worked = round2(3.7061) = 3.71, room = round2(7.4 - 3.71) = 3.69 < 3.694 -> credited 3.69; diff = 3.71 + 3.69 - 7.4 = 0
-      expect(diffs.get('2026-03-02')).toBe(0)
+      expect(diffs.get('2026-03-02')?.diff).toBe(0)
     })
 
     it('a care day takes the whole room: 7.4 stored after a raise to 8.0 h shows 0', () => {
@@ -401,6 +418,163 @@ describe('computeDayDiffs / computeMonthDiffTotal — the R2 single computation 
       expect(
         one([['VACATION', 7.4]], { absenceKeys: basis.absenceKeys, dailyNorm: new Map([['2026-03-02', 8.0]]) }),
       ).toBe(-0.6)
+    })
+  })
+
+  // S150 / TASK-15052 (r3.1 P-3, W2d) — the served day rows: planned hours apart from the norm, the
+  // paid custom credited first from the work on screen (C3-R3), the closure flag, and flex membership
+  // with one flagged total (C3-R4). Expected values are r3.1's and AC-2.16..2.18's, worked by hand.
+  describe('the served day rows (W2d)', () => {
+    const DAY = '2026-03-02'
+    const custom = (customaryDayHours: number | null) => daysOf(new Map([[DAY, 7.4]]), { customaryDay: true, customaryDayHours })
+    const worked = (end: string) => new Map([[DAY, [{ start: '08:00', end }]]])
+
+    // N (names `days`; red under 15052/L-5: the room taken from the norm instead of the planned hours).
+    it('the room comes from the planned hours, the difference from the norm: office hours plan 3,75 on a 3,70 norm, so a 3,75 h vacation shows +0,05', () => {
+      const diffs = computeDayDiffs({
+        ...base,
+        dailyNorm: new Map([[DAY, 3.7]]),
+        days: daysOf(new Map([[DAY, 3.75]])),
+        cellValues: new Map([[`VACATION:${DAY}`, 3.75]]),
+      })
+      expect(diffs.get(DAY)?.diff).toBe(0.05)
+    })
+
+    // N (R-D66: a null planned figure; red under 15052/L-2: the planned figure falls back to the norm).
+    it('a day whose planned hours are unknown (null) shows no difference, even with work typed', () => {
+      const diffs = computeDayDiffs({
+        ...base,
+        dailyNorm: new Map([[DAY, 7.4]]),
+        days: daysOf(new Map([[DAY, null]])),
+        cellValues: new Map(),
+        workIntervals: worked('16:00'),
+      })
+      expect(diffs.has(DAY)).toBe(false)
+    })
+
+    // R (a weekday public holiday is served with norm 0 and planned 0; nothing on screen special-cases it).
+    it('a weekday public holiday (norm 0, planned 0): 3 h worked shows +3,0; a vacation cell there is credited nothing and shows 0,0', () => {
+      const holiday = { ...base, dailyNorm: new Map([[DAY, 0]]), days: daysOf(new Map([[DAY, 0]])) }
+      expect(computeDayDiffs({ ...holiday, cellValues: new Map(), workIntervals: worked('11:00') }).get(DAY)?.diff).toBe(3)
+      expect(computeDayDiffs({ ...holiday, cellValues: new Map([[`VACATION:${DAY}`, 7.4]]) }).get(DAY)?.diff).toBe(0)
+    })
+
+    // N (AC-2.17, C3-R3; red under M-31: the custom's credit taken from its served figure, not clipped by live work).
+    it('a whole-day custom (7,4) with 3 h typed is credited 4,4 and the day shows 0,0', () => {
+      const inputs = { ...base, days: custom(7.4), cellValues: new Map(), workIntervals: worked('11:00') }
+      expect(computeCustomCredits(inputs).get(DAY)).toBe(4.4)
+      expect(computeDayDiffs(inputs).get(DAY)?.diff).toBe(0)
+    })
+
+    // N (AC-2.17, C3-R3; red under M-31).
+    it('a 3,7 h custom with 5 h typed is credited 2,4 and the day shows 0,0', () => {
+      const inputs = { ...base, days: custom(3.7), cellValues: new Map(), workIntervals: worked('13:00') }
+      expect(computeCustomCredits(inputs).get(DAY)).toBe(2.4)
+      expect(computeDayDiffs(inputs).get(DAY)?.diff).toBe(0)
+    })
+
+    // N (AC-2.17, C3-R3; red under M-31): the credit is live, so clearing the work raises it.
+    it('clearing the work on a whole-day custom raises its credit from 4,4 to 7,4', () => {
+      const typed = { ...base, days: custom(7.4), cellValues: new Map(), workIntervals: worked('11:00') }
+      expect(computeCustomCredits(typed).get(DAY)).toBe(4.4)
+      expect(computeCustomCredits({ ...typed, workIntervals: new Map() }).get(DAY)).toBe(7.4)
+    })
+
+    // N (RQ-f: the custom is the day's first claimant): a vacation under a whole-day custom is credited nothing.
+    it('a vacation typed under a whole-day custom is credited nothing: the custom takes the day, which shows 0,0', () => {
+      const inputs = { ...base, days: custom(7.4), cellValues: new Map([[`VACATION:${DAY}`, 7.4]]) }
+      expect(computeDayDiffs(inputs).get(DAY)?.diff).toBe(0)
+    })
+
+    // N (W2d-4; red under 15052/L-3: an unknown custom credited the whole room).
+    it('a custom whose hours are unknown (null) gives no credit: 3 h typed on a 7,4 h day shows -4,4, and its credit is unknown', () => {
+      const inputs = { ...base, days: custom(null), cellValues: new Map(), workIntervals: worked('11:00') }
+      expect(computeCustomCredits(inputs).get(DAY)).toBeNull()
+      expect(computeDayDiffs(inputs).get(DAY)?.diff).toBe(-4.4)
+    })
+
+    // N (AC-2.16; red under M-33: an empty closure day skipped).
+    it('an empty closure day is never skipped: it shows -7,4 and counts in the flex total', () => {
+      const closed = daysOf(dailyNorm)
+      closed.set(DAY, { ...closed.get(DAY)!, closureDay: true })
+      const diffs = computeDayDiffs({ ...base, days: closed, cellValues: new Map() })
+      expect(diffs.get(DAY)).toEqual({ diff: -7.4, flex: true })
+      expect(diffs.has('2026-03-03')).toBe(false) // an ordinary empty day stays blank
+      expect(computeMonthDiffTotal(diffs)).toBe(-7.4)
+    })
+
+    // N (AC-2.18, C3-R4; red under M-32: the flagged total sums every day).
+    it('a wholly off-scheme month: every day keeps its difference, flagged not flex, and the flex total is 0', () => {
+      const off = daysOf(dailyNorm, { onFlexScheme: false })
+      const diffs = computeDayDiffs({
+        ...base,
+        days: off,
+        cellValues: new Map(),
+        workIntervals: new Map([
+          ['2026-03-02', [{ start: '08:00', end: '16:00' }]], // +0,6
+          ['2026-03-03', [{ start: '08:00', end: '12:00' }]], // -3,4
+        ]),
+      })
+      expect(diffs.get('2026-03-02')).toEqual({ diff: 0.6, flex: false })
+      expect(diffs.get('2026-03-03')).toEqual({ diff: -3.4, flex: false })
+      expect(computeMonthDiffTotal(diffs)).toBe(0)
+      expect(isMonthOffFlexScheme(off)).toBe(true)
+      expect(isMonthOffFlexScheme(daysOf(dailyNorm))).toBe(false)
+    })
+
+    // N (AC-2.18's intra-month case, C3-R4; red under M-32): off from the 10th, on from the 20th.
+    it('off the scheme from the 10th, on again from the 20th: the flex total counts only the days on the scheme', () => {
+      const norms = new Map<string, number | null>()
+      for (let d = 1; d <= 31; d++) {
+        const date = `2026-03-${String(d).padStart(2, '0')}`
+        const dow = new Date(Date.UTC(2026, 2, d)).getUTCDay()
+        norms.set(date, dow === 0 || dow === 6 ? 0 : 7.4)
+      }
+      const days = daysOf(norms)
+      for (let d = 10; d <= 19; d++) {
+        const date = `2026-03-${String(d).padStart(2, '0')}`
+        days.set(date, { ...days.get(date)!, onFlexScheme: false })
+      }
+      // 8 h (+0,6) on every weekday of March 2026: 22 weekdays, 8 of them (10-13, 16-19) off the scheme.
+      const work = new Map<string, { start: string; end: string }[]>()
+      for (const [date, norm] of norms) if (norm) work.set(date, [{ start: '08:00', end: '16:00' }])
+      const diffs = computeDayDiffs({ ...base, dailyNorm: norms, days, cellValues: new Map(), workIntervals: work })
+      expect(diffs.get('2026-03-10')).toEqual({ diff: 0.6, flex: false })
+      expect(diffs.get('2026-03-20')).toEqual({ diff: 0.6, flex: true })
+      expect(computeMonthDiffTotal(diffs)).toBe(8.4) // 14 days on the scheme x 0,6
+    })
+  })
+
+  // S150 / TASK-15052 (DV-9, C3-R3; N, red under 15052/L-4: the guard ignores the work intervals) — a saved
+  // clipped row's credited hours are listed only while the day on screen equals the served day.
+  describe('clippedAbsenceCredits — the served credited hours, guarded by the day as saved', () => {
+    const DAY = '2026-03-02'
+    const absences = [
+      { date: DAY, absenceType: 'VACATION', hours: 7.4, creditedHours: 7.0 }, // clipped
+      { date: '2026-03-03', absenceType: 'VACATION', hours: 7.4, creditedHours: 7.4 }, // fits
+      { date: '2026-03-04', absenceType: 'VACATION', hours: 7.4, creditedHours: null }, // no dated profile
+    ]
+    const cells = new Map([
+      [`VACATION:${DAY}`, 7.4],
+      ['VACATION:2026-03-03', 7.4],
+      ['VACATION:2026-03-04', 7.4],
+    ])
+    const intervals = new Map([[DAY, [{ start: '08:00:00', end: '08:30:00' }]]])
+    const served = { cells, workIntervals: intervals }
+
+    it('lists only the clipped row while the day is as saved ("08:00" on screen equals the served "08:00:00")', () => {
+      const onScreen = { cells: new Map(cells), workIntervals: new Map([[DAY, [{ start: '08:00', end: '08:30' }]]]) }
+      expect([...clippedAbsenceCredits(absences, served, onScreen)]).toEqual([[`VACATION:${DAY}`, 7.0]])
+    })
+
+    it('hides it once a cell of the day changes (an unsaved edit)', () => {
+      const onScreen = { cells: new Map(cells).set(`DRIFT:${DAY}`, 0.5), workIntervals: intervals }
+      expect(clippedAbsenceCredits(absences, served, onScreen).size).toBe(0)
+    })
+
+    it("hides it once the day's work intervals change", () => {
+      const onScreen = { cells, workIntervals: new Map([[DAY, [{ start: '08:00', end: '09:00' }]]]) }
+      expect(clippedAbsenceCredits(absences, served, onScreen).size).toBe(0)
     })
   })
 })

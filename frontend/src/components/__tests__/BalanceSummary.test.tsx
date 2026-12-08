@@ -13,6 +13,7 @@ import {
   type BalanceSummary as BalanceSummaryData,
   type MonthAbsenceUsage,
 } from '../../hooks/useBalanceSummary'
+import type { SkemaDayRow } from '../../hooks/useSkema'
 
 // S120 / TASK-12001 mock re-anchoring — the fixture mirrors the SPEC
 // `BalanceSummaryResponse`: the served scalars the deleted hand-written type
@@ -220,18 +221,27 @@ describe('deriveMonthAbsenceUsage (R10)', () => {
 })
 
 describe('computeMonthFlexDelta (R2 arithmetic — the grid Diff total mirror)', () => {
+  const dailyNorm = new Map<string, number | null>([
+    ['2026-03-02', 7.4], // Monday
+    ['2026-03-03', 7.4],
+    ['2026-03-04', 7.4],
+    ['2026-03-07', 0], // Saturday
+  ])
+  // The served day rows: planned = the norm, no custom, on the flex scheme.
+  const days = new Map<string, SkemaDayRow>(
+    [...dailyNorm].map(([date, hours]) => [
+      date,
+      { date, plannedHours: hours, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true },
+    ]),
+  )
   const base = {
     year: 2026,
     month: 3,
     projectKeys: new Set(['DRIFT']),
     absenceKeys: new Set(['VACATION']),
     workIntervals: new Map(),
-    dailyNorm: new Map<string, number | null>([
-      ['2026-03-02', 7.4], // Monday
-      ['2026-03-03', 7.4],
-      ['2026-03-04', 7.4],
-      ['2026-03-07', 0], // Saturday
-    ]),
+    dailyNorm,
+    days,
   }
 
   it('a full-absence day contributes 0,0 and a no-registration day contributes NOTHING (the two R2 pins)', () => {

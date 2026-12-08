@@ -85,11 +85,11 @@ function round2(n: number): number {
 export type MonthFlexDeltaInputs = MonthDiffInputs
 
 /**
- * R2 — the month flex delta ("Denne måned"). S72 Step-7a W1: this is a pure
- * DELEGATION to useSkema's single R2 computation owner (computeDayDiffs +
- * computeMonthDiffTotal) — the same helpers the grid's Diff row and trailing
- * total consume, so the Flex card reconciles with the grid BY CONSTRUCTION
- * (there is no second implementation to drift). `/summary.flexDelta` is the
+ * R2 — the month flex delta ("Denne måned"): a pure delegation to useSkema's
+ * single computation owner (computeDayDiffs + computeMonthDiffTotal, the one
+ * flex total, which sums only the days on the flex scheme: r3.1 P-3, C3-R4) —
+ * the same helpers the grid's Diff row and trailing total read, so the Flex
+ * card reconciles with the grid by construction. `/summary.flexDelta` is the
  * LAST event's delta — never a month aggregate — so this value can NOT come
  * from `/summary` (Reviewer W3, R10).
  */
