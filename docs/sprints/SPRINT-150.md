@@ -121,6 +121,9 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15043-T | DONE | `468929b0` | W2c paired pass, on Opus by R-5a-138 (`570fb595`, `dc19caf4`, `d8685eae`, `cb4bd76b`, `225ac6fa`; c2 `a202af1a`, `d99a6546`, `16668329`): the stub engines answer like the real one (`StubFlexSettlement`, self-checked identity), closing the R-D53 window; AC-2.2, AC-2.5 to AC-2.9, AC-2.12 as Docker facts by hand values; the re-export compare red-first; the builder and request facts; M-41, M-29 and the L-series red; four leaver facts re-pinned to closing 0 (R-D50). Stack: Step 5a c1 Codex BLOCKED, Fable APPROVED-WITH-WARNINGS (R-5a-139); c2 both APPROVED (R-5a-140); 5α PASS. Merge GATE: build 0 / 145, Unit 2247, DemoSeed 203, Regression non-Docker 220, `init.sql` twice and the demo seed on local PostgreSQL, the four docs gates, GOLDEN-CHECK silent |
 | TASK-15044 | DONE | `370f1b9a` | W2c, the stale-month refusal (`588cc5a0`; R-5a-141 `2ab5ccec`): the walk compares every recorded month's membership stretches, S included, with today's history cut to that month's days and the day after, before the link, and names the earliest that differs `payroll-prior-month-stale` (C3-R1); no-employed-day, raw and unrecorded months skipped; admission's timeline built from the rows it holds and carried on the opening into the recheck on both routes; a ledger start that appeared since admission answers `payroll-ledger-changed`; the body fixed and value-free; the links-only `Derive` internal, for tests only |
 | TASK-15044-T | DONE | `370f1b9a` | W2c paired pass, on Opus by R-5a-138 (`efde53b6`, `6bc4ad77`, `80c4265a`, `3c9c5cc4`, `d40909df`): the fifteen reds repaired (the seeds carry their month's stretches); `StaleMonthComparisonTests` (12 Unit) and `StaleMonthWalkTests` (14 Docker: AC-2.10, AC-2.11, REF:301-308, R4, R5, the R5 trace, both R-5a-139 carries); M-26 (`InteriorOld`), M-27, M-28 and M-42 unique reds and L-1 to L-8 on a local cluster. Stack: Step 5a c1 both APPROVED (R-5a-141); 5α PASS. Merge GATE: see the merge record |
+| TASK-15050 | DONE | `a435935f` | W2d, the Backend counts a day as pay does (`f19b55ee`; R-5a-142 `ad2ab6b5`; R-5a-144 `15e583f2`): the month read serves `days[]` (planned hours, closure, the custom of the day, its hours unclipped, flex membership in one range read, the day's daily flex credit cap) and each absence row's `creditedHours`; `MonthNorm.ForDay` / `PlannedHours.ForDay` on each day's own dated record; the custom of the day credited first (`CustomOfTheDay`); the day bound keeps its stored-hours check and refuses what `DayAllocation` would clip; the parity remarks name the employment window; REGENs `d1c709ff`, `68e6a3bf`; Step 5a Codex c1 BLOCKED → c2, c3 APPROVED, Fable c1-c5 (R-5a-142 … R-5a-150) APPROVED; 5α PASS (R-5a-148); merge items `6084a369` (F12); GATE: build 0 / 145, Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220, docs gates 4/4, GOLDEN-CHECK silent |
+| TASK-15050-T | DONE | `a435935f` | W2d paired pass, on Opus by R-5a-138 (`3dbd315d`, `5158274d`, `c60a41d2`; R-D65 `2d4e56be`; R-5a-142 `f603ee22`; R-5a-144 `1ac4b35b`, `497cc357`, `f980acd8`; R-5a-148 `43ac757b`; R-5a-149 `a0b83606`): screen = payroll pinned (`ScreenParityTests`, the shared table's W2d, norm and cap rows read by both C# lanes and vitest), `SkemaDayAsPayCountsItTests` (19 Docker, CI-pending; local clusters green), the team-overview fallback re-pinned from the spec, `CustomOfTheDayParityTests` (210 + 1: the Backend's custom of the day equals the engine's for every kind, mode, part, basis, day and fraction); mutations 15050-T/L-1 … L-21 red |
+| TASK-15052 | DONE | `a435935f` | W2d, the screens count a day as pay does, on Opus by R-5a-138 (`49c32dd8` … `a3fdcc52`; R-5a-144 `ec04d25b`, `1832af1b`, `82fb5e40`, `eddc2932`, `f41b009c`, `9965d073`; R-5a-146 `14afb835`, `a0a60c41`, `e3743091`; R-5a-147 `7259aafb`): `computeDayDiff` (the custom first from live work, an empty closure day −norm, an empty custom that fills the day shown, the daily flex cap on flex days, one flex total over on-scheme days); the custom's row; "ikke flex" and "Ikke på flexordning"; the saved-row mark ("medregnet", both directions); the flag and the 422 alert on the save's room and allocation; the day panel on the grid's arithmetic; the e2e journey past holidays; GATE: tsc, lint, typecheck:e2e, build 0, vitest 1595 / 1595 |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -129,12 +132,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-08, W2d: the TASK-15050 stack (`f980acd8`, TASK-15052 merged in) in Step 5a: R-5a-144's fixes complete; Codex c3 APPROVED (R-5a-145); Fable c2 running |
-| **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** briefs adjudicated (R-D63; plan "Final + 2"); TASK-15050 `f19b55ee`, TASK-15050-T `c60a41d2`, REGEN `d1c709ff`, TASK-15052 `a3fdcc52`, TASK-15050-T's addendum `2d4e56be` / `f603ee22`, R-5a-142's fix `ad2ab6b5` (pin green on a local cluster); merged as `2cdc1fb7`. |
-| **Pending gates** | **W2d:** the briefs (`planner`), then 15050 + -T → REGEN → 15052 → 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
+| **As of** | 2026-12-08, W2d: the TASK-15050 stack merged (`a435935f`, merge items `6084a369`, GATE green); next TASK-15051 + -T |
+| **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. |
+| **Pending gates** | **W2d:** 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout; the stack's worktree (`.claude/worktrees/agent-aa59245cabc2be51b`, branch `worktree-agent-aa59245cabc2be51b`, at `f980acd8`); TASK-15052's worktree (`.claude/worktrees/w2d-15052`, branch `w2d-15052` at `f980acd8`; `frontend/node_modules` is a junction, unlink before pruning); the review worktree `.claude/worktrees/codex-15050` (detached at `68e6a3bf`). |
-| **Next action** | Await Fable's Step 5a cycle 2 on the fix diff `2cdc1fb7..f980acd8`. Fix cycles as needed (cap 5), then 5α (the union `800dbf99..`tip), then merge the stack's branch to master and run `scratchpad/merge15050-docs.js` on the merged tree (dry-run clean at `2cdc1fb7`; re-check at the tip): `ConsumptionCalculator.cs:274` as `shortcut(F12)`, F12's row and section aligned (W2d-10), `IPartTimeFractionBatchReader.cs`'s remarks. GATE with vitest (1593), tsc, lint, typecheck:e2e, build, Unit (2322), Regression, GOLDEN-CHECK and the four docs gates. Then prune the three worktrees (unlink `w2d-15052`'s node_modules junction first), register the leaver flake as a CI watch item, and carry `fullDayNormAtMonthEnd` under office hours to TASK-15053. O-7: QUAL-226's residual widened (R-5a-142 item 3). Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Worktrees** | The main checkout only (the TASK-15050 stack's three worktrees pruned after its merge). |
+| **Next action** | Dispatch TASK-15051 (`backend-infrastructure`) and TASK-15051-T (`test-qa`) from master `a435935f`+, with the dispatch ruling naming the carry `.claude/plans/s150/rulings/w2d-carry-to-15051.md` (C-1: the send covers a day a given-to-all custom's hours fill, via `CustomOfTheDay.ValueOn`; never a 500). From 2026-12-08 12:00 Europe/Copenhagen the Sonnet roles run on Sonnet again (R-5a-138 ends); record the substitution in the model-routing register at close. Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -6704,7 +6707,7 @@ The rest of the record:
 **Ruled: R-5a-148.**
 - **FLAG A:**
   - **(i) The first check's formula** is the brief's (TASK-15050 contract 3). The second check calls `DayAllocation.Allocate`, and the bound facts pin both. Accepted.
-  - **(ii) `CustomOfTheDay`'s mirrored dispatch** is architecturally forced: the Backend may not reference the engine (PAT-005), and the engine's function is internal. Accepted with a drift control: `test-qa` adds a Unit parity theory comparing `CustomOfTheDay.ValueOn` with the engine for every kind, mode and part, on a working day, a weekend and a holiday, at fractions 1.0 and 0.5, with two mutations. `ScreenParityTests` pinned only the closure day.
+  - **(ii) `CustomOfTheDay`'s mirrored dispatch** is architecturally forced: the Backend may not reference the engine (PAT-005), and the engine's function is private (corrected at R-5a-149). Accepted with a drift control: `test-qa` adds a Unit parity theory comparing `CustomOfTheDay.ValueOn` with the engine for every kind, mode and part, on a working day, a weekend and a holiday, at fractions 1.0 and 0.5, with two mutations. `ScreenParityTests` pinned only the closure day.
   - **(iii) The child's-sick room** was accepted by R-D64.
   - **(iv) The one-line `CreditBasisOf`** is accepted.
 - **FLAG B:** accepted. Each edit is comment-only, declared, and makes a remark true.
@@ -6786,3 +6789,37 @@ The rest of the record:
 - **Gate:** build 0 / 145; Unit **2533** (2443 + 90); GOLDEN-CHECK silent.
 
 **Fable cycle 5 dispatched, the cap's last,** on `b759a0df..a0b83606` (one test file).
+
+**The TASK-15050 stack's Step 5a, Fable cycle 5** (`.claude/reviews/S150-TASK-15050-5a-fable-c5.raw.md`, at `a0b83606`). **Verdict: APPROVED.** There is no BLOCKER or WARNING.
+- **What holds:**
+  - The customs parity theory now pins the credit basis the Backend passes: L-20 reddens for the right reason, and an engine that dropped the basis would redden too.
+  - The closure check is right on every day kind.
+  - The hand values are derived.
+  - The cycle-4 findings are resolved or recorded as ruled.
+- **NOTEs:**
+  1. The theory's remarks said a windowless clock-time custom "cannot arise" under office hours. It can: an office closed on Fridays is a valid profile. The skip is still sound, because that case behaves as the default-basis no-window case, but the sentence was false.
+  2. An empty-string basis is outside the matrix. The database CHECK forbids it, and both sides read it as unset.
+
+**Ruled: R-5a-150.**
+- **NOTE 1:** fixed by the Orchestrator, comments only, `1c777825`. No further cycle is needed (Fable: "a comment-sized edit that needs no further review cycle").
+- **NOTE 2:** recorded.
+- **Step 5a closes at cycle 5 of 5.**
+  - Codex: three cycles (c1 BLOCKED, c2 and c3 APPROVED).
+  - Fable: five cycles, ending APPROVED.
+- **5α:** PASS stands for the union (R-5a-148). The delta since 5α was checked by the Orchestrator: four test files and one test-data string, every commit carrying the Opus trailer, GOLDEN-CHECK silent.
+
+**The TASK-15050 stack merged to master: `a435935f`** (TASK-15050, TASK-15050-T, two REGENs, TASK-15052, and the Step 5a fix cycles; master had moved by records only since `800dbf99`).
+- **Merge items, `6084a369`:**
+  - `ConsumptionCalculator.cs:274`'s per-day customs read is registered as `shortcut(F12)`, and F12's register row and section are aligned (W2d-10);
+  - `IPartTimeFractionBatchReader.cs`'s remarks say the month-end fraction is only the stand-in for a day no record covers (W2d-3);
+  - the stack's CI-W2 and CI-M2 reads are appended to `.claude/plans/s150/rulings/ci-w2-m2-carry.md`, with the leaver flake (`LeaverAccrualEndCapTests…(2026, 2, "12.50")`) as a watch item.
+- **GATE on merged master:**
+  - build 0 errors / 145 warnings;
+  - Unit **2533**; DemoSeed 203; Regression `Category!=Docker` 220;
+  - `check_docs`, `check_endpoint_contracts`, `check_openapi_convention`, `check_openapi_sync` all exit 0;
+  - GOLDEN-CHECK against `800dbf99` silent;
+  - frontend: tsc, lint, typecheck:e2e and build exit 0; vitest **1595 / 1595**.
+- **Carries:**
+  - to TASK-15051: `.claude/plans/s150/rulings/w2d-carry-to-15051.md` (C-1, the send covers a day a given-to-all custom's hours fill; never a 500; reuse `CustomOfTheDay.ValueOn`);
+  - to TASK-15053: `.claude/plans/s150/rulings/w2d-carry-to-15053.md` (C-1, `fullDayNormAtMonthEnd` under office hours; C-2, the day panel already on the grid's arithmetic).
+- **O-7 (after W2):** QUAL-226's residual widens to the employment window (R-5a-142 item 3).
