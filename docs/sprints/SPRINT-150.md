@@ -129,12 +129,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-07, W2d: TASK-15050 returned, TASK-15050-T in flight |
-| **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the eight briefs drafted and adjudicated (R-D63, `rulings/d63.md`; plan "Final + 2"); TASK-15050 dispatched from `800dbf99`. |
+| **As of** | 2026-12-08, W2d: TASK-15050-T returned (STOP ruled, R-D65); REGEN `d1c709ff`; TASK-15052 and TASK-15050-T's addendum in flight |
+| **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** briefs adjudicated (R-D63; plan "Final + 2"); TASK-15050 `f19b55ee` and TASK-15050-T `c60a41d2` returned; REGEN `d1c709ff`; TASK-15052 dispatched (R-D66). |
 | **Pending gates** | **W2d:** the briefs (`planner`), then 15050 + -T → REGEN → 15052 → 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout, plus TASK-15050's worktree (`.claude/worktrees/agent-aa59245cabc2be51b`, branch `worktree-agent-aa59245cabc2be51b`, TASK-15050 at `f19b55ee`; TASK-15050-T commits on top). |
-| **Next action** | Await TASK-15050-T's report (`scratchpad/reports/TASK-15050-T-report.md`). Then REGEN on the stack's branch and dispatch TASK-15052 (`ux`; Sonnet after the reset at 2026-12-08 12:00 Europe/Copenhagen) with its carries: the parity test's new ids, the Flex card's flagged-VACATION case, and `frontend/e2e/skema-registration.spec.ts`'s date band skipping public holidays. Then Step 5a on the stack (15050 + -T + REGEN + 15052), 5α, merge, GATE with vitest. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Worktrees** | The main checkout; the stack's worktree (`.claude/worktrees/agent-aa59245cabc2be51b`, branch `worktree-agent-aa59245cabc2be51b`: TASK-15050 `f19b55ee`, TASK-15050-T to `c60a41d2`, REGEN `d1c709ff`, TASK-15050-T's R-D65 addendum committing on top); TASK-15052's worktree (`.claude/worktrees/w2d-15052`, branch `w2d-15052` from `d1c709ff`; `frontend/node_modules` is a junction, unlink before pruning). |
+| **Next action** | Await TASK-15050-T's R-D65 addendum (the renamed team-overview fact, the fallback fact, S120 after the REGEN, the leaver flake's name) and TASK-15052's report (`scratchpad/reports/TASK-15052-report.md`). Then merge `w2d-15052` into the stack's branch, and run Step 5a on the stack (15050 + -T + REGEN + 15052): Codex on 15050's part and Fable on all of it. Then 5α, merge, GATE with vitest. Merge items: register the two `shortcut(pending)` markers; `IPartTimeFractionBatchReader.cs:7`; M-12 off the M-list; the leaver flake as a CI watch item; carry `fullDayNormAtMonthEnd` under office hours to TASK-15053. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -6286,3 +6286,82 @@ Both are Low, and registered at the merge.
 - M-34 runs on a local cluster.
 
 **TASK-15050-T dispatched** (`test-qa`, on Opus by R-5a-138; the reset is 2026-12-08 12:00) on `f19b55ee`.
+
+### Wave 2d — TASK-15050-T, the tests (test-qa, on Opus by R-5a-138)
+
+**TASK-15050-T returned** (`c60a41d2`, three commits on `f19b55ee`: `3dbd315d`, `5158274d`, `c60a41d2`; report `.claude/plans/s150/reports/TASK-15050-T-report.md`). Only files under `tests/` changed, 16 of them.
+
+**In plain words:** the tests check that the screen and the payslip now agree, day by day.
+- **A May with two public holidays and a part-time change on the 18th:** 107.30 h on both sides.
+- **An empty closure day:** −7.40 on both sides.
+- **Ten days off the flex scheme:** +8.40 on both sides.
+- **An academic on a 30 h week:** 6.00 h planned per day.
+- **An office-hours half-timer:** 3.75 h planned, with the norm staying 3.70.
+
+They also check that the save refuses what pay would clip: paid absence on a public holiday, paid absence on a fully credited customary day, and unpaid leave beyond the day's room.
+
+**As built:**
+- **Unit:** `ScreenParityTests` (6 new facts). The shared table grows from 15 to 21 rows (the six W2d rows), read by both C# lanes (+19 and +9 facts).
+- **Docker:** `SkemaDayAsPayCountsItTests`, 14 new facts, all red on master `800dbf99`, CI-pending. The real Backend runs with its clock fixed at 31 December 2026.
+- **Re-pins under R-D64,** each derived from the spec:
+  - March's mid-month fraction: 81.40 becomes 118.40, and the fact is renamed;
+  - April 2026: 162.80 becomes 140.60;
+  - the year overview's straddle months and its academic months, which now have a figure every month (renamed);
+  - the month read's `days` member;
+  - the dated record's fraction;
+  - the care-day quota fact, moved off Easter Monday;
+  - the smoke picker, on working days only.
+- **Mutations:** M-34 gave exactly one red across 85 facts on the local cluster. The ten task-local mutations `15050-T/L-1` … `L-10` gave one red each.
+
+**Gate:** build 0 / 145; Unit 2293 (2259 + 34); DemoSeed 203; Regression `Category!=Docker` 220; lock census 21 / 3; GOLDEN-CHECK silent; nothing outside `tests/`.
+
+**Local PostgreSQL evidence:**
+- the 14 new facts: 14/14 green at the tip;
+- the six listed reds: red at `f19b55ee`;
+- a wide run over 12 classes: 138 of 140 green;
+- a sweep of 16 more classes: 66/66 green.
+
+**The browser's parity test is red by design** until TASK-15052 adds the six ids.
+
+**Brief contradictions:**
+1. TASK-15050's census missed one red, the STOP below.
+2. `DayAllocationCaseTableTests` passed `customHours` only to `Allocate`, not to the core or the absence route. Now wired.
+3. `AbsenceRule.DayInputsFor` is internal, so the planned day is read through `Evaluate`.
+4. Fact 1's master value is 77.70 for the month figure and 118.40 for the per-day path. No spec value changes.
+
+**Found, not fixed:**
+- **A possible flake:** one leaver theory case answered 404 once under parallel load on the local cluster. It is named in the addendum and registered as a CI watch item.
+- **M-12 is now production behaviour,** so it can no longer be shown red. It comes off the M-list (a plan item at the stack's merge).
+
+**W2d-18:** 0 rows. The committed `99-demo-seed.sql` holds no absence rows. The Orchestrator settles the loaded demo: the generator moves every absence off a day the demo does not work (`DemoGenerator.cs:197-217`), so there is no quota absence on a public holiday by construction.
+
+**The STOP:** `TeamOverviewAggregateTests.TeamOverview_ProfileReadFails_FallsBackToFullTime_No500` is red at `f19b55ee` (`Expected 162,80 Actual 132,00`).
+- **Why:** under W2d-3 each day takes its part-time fraction from its own dated record. The month-end batch read, whose failure the fact simulates, is now only the stand-in for a day no record covers.
+- **So, by design:** when that read fails, a person whose records cover the month still gets their own norm. The screen stays right, rather than dropping everyone to full time.
+
+**R-D65** (`.claude/plans/s150/rulings/d65.md`):
+- re-pin from the spec, as TASK-15050-T proposes: 132.00 for the 0.811 row, 162.80 for the full-timer;
+- rename the fact; the 200 and no-row-dropped halves stay Kind N by the named mutation;
+- **add one fact keeping the fallback observable:** a day no record covers gives 6.00 on the healthy host and 7.40 on the failing host, so 132.00 against 133.40;
+- run the S120 fact again after the REGEN;
+- name the leaver flake.
+
+Sent to TASK-15050-T as an addendum, in the same worktree.
+
+**REGEN `d1c709ff`,** by the Orchestrator on the stack's branch (`dotnet run --project src/Backend/StatsTid.Backend.Api -- --openapi`).
+- The Skema month read gains `days[]` (`SkemaDayRow`: `date`, `plannedHours`, `closureDay`, `customaryDay`, `customaryDayHours`, `onFlexScheme`) and each absence row's `creditedHours`. That is 50 lines added.
+- The four docs gates at `d1c709ff`: `check_endpoint_contracts`, `check_openapi_convention` and `check_openapi_sync` pass. `check_docs` fails only on the two `shortcut(pending)` markers, which are registered at the merge.
+
+**R-D66, TASK-15052's dispatch** (`.claude/plans/s150/rulings/d66.md`, appended to its brief after R-D63):
+- **its own worktree** `.claude/worktrees/w2d-15052` (branch `w2d-15052`, from `d1c709ff`), so it runs beside the TASK-15050-T addendum. The Orchestrator merges it into the stack's branch. `frontend/node_modules` is a junction, to be unlinked at prune;
+- **the served members,** exact, with their null meanings;
+- **a null custom's hours:** no credit, and the day says why (W2d-4);
+- **a null planned figure:** no difference shown, never a guess;
+- **the refusal alert** names `customaryDayCredit`;
+- **the parity table's six ids;**
+- **a file grant:** `frontend/e2e/skema-registration.spec.ts`, its date choice only, which must skip `DanishCalendar`'s holidays;
+- **`SkemaDayPanel.tsx`:** reported, not edited;
+- **`fullDayNormAtMonthEnd` under office hours** goes to TASK-15053 (it is `BalanceSummary.tsx`'s);
+- the vitest baseline is 1532.
+
+**TASK-15052 dispatched** (`ux`, on Opus by R-5a-138) on `d1c709ff`.
