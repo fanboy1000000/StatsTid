@@ -6635,3 +6635,23 @@ The rest of the record:
   - NOTEs 2, 3 and 5: `ux`. A page fact for the panel's wiring if the mutation stays green; the frontend planned-versus-norm mutation run; the panel's "ikke flex" hint.
   - NOTE 4: fixed by the Orchestrator, comments only, `753325dd` on the stack's branch. The no-record cap fact's state is reachable (soft-delete closes a record at today; a mid-month start), and the id remark counts six rows.
 - **No Backend change this cycle,** so no Codex cycle. The `ux` agent is resumed on `w2d-15052` (fix cycle 2); Fable cycle 3 follows.
+
+**R-5a-146 NOTEs 2, 3 and 5 returned** (`ux`, TASK-15052's agent on Opus by R-5a-138; `14afb835`, `a0a60c41`, `e3743091` on `w2d-15052`; report `.claude/plans/s150/reports/TASK-15052-fix-c2-report.md`).
+- **The WARNING's remark:** `customFillsDay`'s remark (`useSkema.ts:1264-1267`) now says the true thing. Payroll settles the day with nothing typed; the send check today counts only a whole-day custom as covered; TASK-15051 aligns it. Comment only.
+- **NOTE 2, the page hands the panel its day:**
+  - Mutation W-1 (`servedDay={undefined}`) left 164/164 page facts green, so nothing pinned the wiring.
+  - A new page fact (`SkemaPage.test.tsx:561-588`) opens the panel on a whole-day custom with 3 h worked (0,0 t) and on a capped day (+1,6 t). W-1 now reddens it.
+- **NOTE 3, planned fed as the norm** in `computeDayDiff`: 9 existing facts red (5 parity rows, 4 hook facts), so no code was added.
+- **NOTE 5:** the panel shows "ikke flex" under the figure of a day off the scheme. A new panel fact covers it; mutation 15052/L-23 is red.
+- **Gate at `e3743091`:** vitest **1595 / 1595**; tsc, lint, typecheck:e2e and build exit 0; nothing outside `frontend/`.
+
+**Merged:** `w2d-15052` merged into the stack's branch (which carries the Orchestrator's `753325dd`) as `94517b88`.
+
+**Dispatched in parallel:**
+- **Fable cycle 3** (`reviewer`) on the cycle-3 diff `f980acd8..94517b88` (6 files). It checks the remark, R-5a-146's disposition and carry, the page fact, the panel hint and the Orchestrator's comments.
+- **5α** (`constraint-validator`, on Opus by R-5a-138) on the union `800dbf99...94517b88` (53 files). It checks:
+  - files against the plan's table, the W2d rulings, the briefs, R-D63 to R-D66 and R-5a-142 / -144 / -146;
+  - the trailers, with the stand-in;
+  - events, dependencies and no rule logic copied into the Backend;
+  - goldens, shortcuts, D7 and the contract's three copies;
+  - Danish copy, test labels, secrets and stray files.
