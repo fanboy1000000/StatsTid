@@ -1,18 +1,25 @@
 /// <reference types="vite/client" />
-// S150 / TASK-15005 — AC-0.10: one shared table of worked days,
+// S150 / TASK-15005, TASK-15052 — AC-0.10, AC-2.16, AC-2.17, AC-2.18: one shared table of worked days,
 // `tests/StatsTid.Tests.Unit/TestData/day-allocation-cases.json` (schema 1), is allocated by the
 // engine (DayAllocationCaseTableTests), by the Backend's vacation counter (QuotaUseCaseTableTests)
-// and, here, by the Skema screen's day total (`computeDayDiffs`). Each row must give the same day
-// difference on all three sides, so a change to one side and not the other turns a test red.
+// and, here, by the Skema screen's day total (`computeDayDiffs`, with the paid custom's credit from
+// `computeCustomCredits`). Each row must give the same day difference on all three sides, so a change
+// to one side and not the other turns a test red.
 //
 // The screen reads the day's worked hours from clock periods only. A row with `workedIntervals`
 // feeds them as given; a row with only `workedEntries` feeds one period from 00:00 of the same
-// length (every such row today is a whole number of hours). The screen's day total is
-// worked + credited, so `difference + planned - worked` must equal `expectedCreditedTotal`; a row
+// length (every such row today is a whole number of hours). A row's served day is its planned hours
+// (also its norm: the table's difference is taken against the planned day), its custom's own hours,
+// its closure flag and its flex membership. The screen's day total is worked + the custom's credit +
+// the credited absence, so `difference + planned - worked` must equal `expectedCreditedTotal`; a row
 // with unpaid leave is judged on the difference only, because the table's credited total leaves
-// unpaid leave out. Kinds: N (names `computeDayDiffs`' bounded total; red under mutation M-14, M-15).
+// unpaid leave out. A day with no registration and no closure is blank on screen (it adds nothing to
+// the flex total); such a row must expect difference 0, and its credited total is the custom's credit.
+// A day off the flex scheme keeps its difference but adds nothing to the flex total.
+// Kinds: N (names `computeDayDiffs`' bounded total and the served day rows; red under M-14, M-15,
+// M-31, M-32, M-33).
 import { describe, it, expect } from 'vitest'
-import { computeDayDiffs } from '../useSkema'
+import { computeCustomCredits, computeDayDiffs, computeMonthDiffTotal, type SkemaDayRow } from '../useSkema'
 
 interface Row {
   type: string
@@ -27,6 +34,7 @@ interface Case {
   workedIntervals: { start: string; end: string }[]
   customHours: number
   closure: boolean
+  onFlexScheme: boolean
   rows: Row[]
   expectedCreditedTotal: number
   expectedDayDifference: number
@@ -65,61 +73,97 @@ function workedOf(c: Case): number {
   }, 0)
 }
 
-function screenDiff(c: Case): number | undefined {
-  return computeDayDiffs({
+function screen(c: Case) {
+  const day: SkemaDayRow = {
+    date: DATE,
+    plannedHours: c.planned,
+    closureDay: c.closure,
+    customaryDay: c.customHours > 0,
+    customaryDayHours: c.customHours,
+    onFlexScheme: c.onFlexScheme,
+  }
+  const inputs = {
     year: 2026,
     month: 3,
     cellValues: new Map(c.rows.map((r) => [`${r.type}:${DATE}`, r.stored])),
-    projectKeys: new Set(),
+    projectKeys: new Set<string>(),
     absenceKeys: new Set(c.rows.map((r) => r.type)),
     workIntervals: new Map([[DATE, intervalsOf(c)]]),
     dailyNorm: new Map([[DATE, c.planned]]),
-  }).get(DATE)
+    days: new Map([[DATE, day]]),
+  }
+  const diffs = computeDayDiffs(inputs)
+  return { dayDiff: diffs.get(DATE), flexTotal: computeMonthDiffTotal(diffs), customCredit: computeCustomCredits(inputs).get(DATE) ?? 0 }
 }
 
+const IDS = [
+  'fits-day-unchanged',
+  'register-day-7.4-on-7.0',
+  'vacation-and-special-holiday-on-3.7',
+  'sick-then-vacation-on-7.0',
+  'vacation-listed-before-sick-on-7.0',
+  'unpaid-leave-bounded-after-credits',
+  'care-day-after-raise-to-40h',
+  'zero-use-day',
+  'entries-3.33-against-intervals-3.3333',
+  'flagged-other-type-after-raise',
+  'senior-day-after-raise-to-40h',
+  'weekend-planned-0',
+  'care-day-shares-day-with-work',
+  'care-day-after-sick-on-7.4',
+  'senior-day-crowded-out-by-sick',
+  'whole-day-custom-3h-typed',
+  'custom-3.7-with-5h-typed',
+  'whole-day-custom-work-cleared',
+  'closure-day-empty',
+  'off-scheme-day-8h-on-7.4',
+  'vacation-under-whole-day-custom',
+]
+
 describe('day-allocation table — the screen totals every row as the engine allocates it', () => {
-  it('the table was read: schema 1 and fifteen cases (non-vacuity)', () => {
+  it('the table was read: schema 1 and twenty-one cases (non-vacuity)', () => {
     expect(table, 'day-allocation-cases.json was not found by import.meta.glob').toBeDefined()
     expect(table!.schema).toBe(1)
-    expect(table!.cases.length).toBeGreaterThanOrEqual(15)
+    expect(table!.cases.length).toBeGreaterThanOrEqual(21)
   })
 
-  it('no row exercises a W2d input (custom credit, closure) this screen does not yet read', () => {
-    for (const c of table?.cases ?? []) {
-      expect(c.customHours, `${c.id} customHours`).toBe(0)
-      expect(c.closure, `${c.id} closure`).toBe(false)
-    }
+  it('the W2d inputs are read: rows carry a paid custom, a closure day and a day off the flex scheme, and each reaches the screen', () => {
+    const cases = table?.cases ?? []
+    const withCustom = cases.filter((c) => c.customHours > 0)
+    const closures = cases.filter((c) => c.closure)
+    const offScheme = cases.filter((c) => !c.onFlexScheme)
+    expect(withCustom.length, 'rows with a paid custom').toBeGreaterThan(0)
+    expect(closures.length, 'rows with a closure day').toBeGreaterThan(0)
+    expect(offScheme.length, 'rows off the flex scheme').toBeGreaterThan(0)
+    for (const c of withCustom) expect(screen(c).customCredit, `${c.id} custom credit`).toBeGreaterThan(0)
+    for (const c of closures) expect(screen(c).dayDiff, `${c.id} closure day shown`).toBeDefined()
+    for (const c of offScheme) expect(screen(c).dayDiff?.flex, `${c.id} flex flag`).toBe(false)
   })
 
-  for (const id of [
-    'fits-day-unchanged',
-    'register-day-7.4-on-7.0',
-    'vacation-and-special-holiday-on-3.7',
-    'sick-then-vacation-on-7.0',
-    'vacation-listed-before-sick-on-7.0',
-    'unpaid-leave-bounded-after-credits',
-    'care-day-after-raise-to-40h',
-    'zero-use-day',
-    'entries-3.33-against-intervals-3.3333',
-    'flagged-other-type-after-raise',
-    'senior-day-after-raise-to-40h',
-    'weekend-planned-0',
-    'care-day-shares-day-with-work',
-    'care-day-after-sick-on-7.4',
-    'senior-day-crowded-out-by-sick',
-  ]) {
-    it(`${id}: the screen's day difference and credited total equal the table's`, () => {
+  for (const id of IDS) {
+    it(`${id}: the screen's day difference, credited total and flex total equal the table's`, () => {
       const c = table?.cases.find((x) => x.id === id)
       expect(c, `case ${id} missing from the table`).toBeDefined()
-      const diff = screenDiff(c!)
-      expect(diff! + 0).toBe(c!.expectedDayDifference + 0) // + 0 turns a -0 into +0
+      const { dayDiff, flexTotal, customCredit } = screen(c!)
+      if (dayDiff === undefined) {
+        // Blank on screen: only a day with no registration and no closure, worth 0 to the total.
+        expect(c!.rows.length + workedOf(c!) + (c!.closure ? 1 : 0), `${id} is blank on screen but registered`).toBe(0)
+        expect(c!.expectedDayDifference + 0).toBe(0)
+        expect(customCredit).toBe(c!.expectedCreditedTotal)
+        expect(flexTotal + 0).toBe(0)
+        return
+      }
+      expect(dayDiff.diff + 0).toBe(c!.expectedDayDifference + 0) // + 0 turns a -0 into +0
+      expect(dayDiff.flex).toBe(c!.onFlexScheme)
+      expect(flexTotal + 0).toBe(c!.onFlexScheme ? c!.expectedDayDifference + 0 : 0)
       if (!c!.rows.some((r) => r.type === 'LEAVE_WITHOUT_PAY')) {
-        expect(round2(diff! + c!.planned - round2(workedOf(c!))) + 0).toBe(c!.expectedCreditedTotal + 0)
+        expect(round2(dayDiff.diff + c!.planned - round2(workedOf(c!))) + 0).toBe(c!.expectedCreditedTotal + 0)
       }
     })
   }
 
   it('every case in the table is covered by the list above', () => {
-    expect(table!.cases.length).toBe(15)
+    expect(table!.cases.length).toBe(21)
+    expect(table!.cases.map((c) => c.id).sort()).toEqual([...IDS].sort())
   })
 })

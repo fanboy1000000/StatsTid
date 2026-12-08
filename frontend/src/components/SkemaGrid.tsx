@@ -6,21 +6,21 @@
 // the day panel opens via `onOpenDay(date)`, the manager modal via `onOpenManager`.
 //
 // Pinned rules implemented here:
-//   R1  — norms are SERVED, never constant (no 7,4 literal anywhere); null norm →
-//         blank rendering. S123/TASK-12303 REMOVED the ADR-032 D3 absence-cell
-//         prefill: an empty absence cell now stays EMPTY on focus (the user types
-//         the hours). full_day_only rows instead fill-to-norm ON INPUT (see the
-//         handleCellInput snap below); a day whose summed ABSENCE hours exceed the
-//         served daily norm is flagged inline (aria-invalid) as the client mirror
-//         of the backend's absence-only cap (SkemaEndpoints.cs:740 — advisory; the
-//         backend 422 stays authoritative).
-//   R2  — Diff(day) = (workTime clock periods + the absence hours the day has room for) − served
-//         norm. Since S150 (QUAL-284, TASK-15005) the absences count for at most the day's room,
-//         norm − round(worked, 2); a CARE_DAY or SENIOR_DAY cell takes the whole room. That is the
-//         engine's day allocation (computeDayDiffs in useSkema.ts).
-//         A full-absence day shows 0,0 GREEN (the shipped grid showed −7,4 red); a day
-//         with NO registration at all is BLANK (the shipped grid deliberately showed
-//         −norm). Trailing total sums rendered values.
+//   R1  — norms and planned hours are SERVED, never constant (no 7,4 literal anywhere); a public
+//         holiday's norm is 0; a null norm or planned figure (no dated profile) → blank rendering.
+//         An empty absence cell stays EMPTY on focus (the user types the hours); full_day_only
+//         rows fill-to-norm ON INPUT (see the handleCellInput snap below). A day whose summed
+//         ABSENCE hours exceed the room the save judges (planned − worked − the paid custom's
+//         credit, the paid-absence day bound, ADR-043 D2) is flagged inline (aria-invalid) —
+//         advisory; the backend 422 stays authoritative.
+//   R2  — Diff(day) = worked (clock periods) + the paid custom's credit + the absence hours the
+//         day has room for − served norm (r3.1 P-3; computeDayDiffs in useSkema.ts, the engine's
+//         day allocation). A full-absence day shows 0,0 GREEN; a day with NO registration at all is
+//         BLANK, except an empty closure day, which shows −norm. The trailing total is the one flex
+//         total: the rendered values of the days ON the flex scheme (computeMonthDiffTotal); a day
+//         off the scheme keeps its value, marked "ikke flex".
+//   Customs — a month with a paid customary day or a closure day gets a read-only row first in the
+//         absence band: each custom's live credit (computeCustomCredits), "lukket" on a closure day.
 //   R3  — ALL arithmetic (Diff, unallocated remainder, I alt, Sum, ✓/amber) computes
 //         over ALL served data INCLUDING rows hidden by preferences; `rowPreferences`
 //         filters RENDERING only. Hidden rows carrying hours surface the
@@ -33,16 +33,25 @@
 //         leader-sees-the-full-record contract).
 //   Clearing — an emptied or 0 cell propagates null; the page posts it as a removal
 //         (`cleared`, ADR-043 cell clearing), so the grid itself adds no delete semantics.
-import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
+import { useState, useMemo, useCallback, useRef, useEffect, type ReactNode } from 'react'
 import { useCalendarToday } from '../contexts/CalendarContext'
 import type { SkemaRow, SkemaRowPreferences } from '../types'
-import { parseDanishNumber, formatDanishNumber } from '../lib/locale'
+import { parseDanishNumber, formatDanishNumber, DANISH_MONTHS } from '../lib/locale'
 import { classifyAllocation, unallocated } from '../lib/allocation'
-import { computeDayDiffs, computeMonthDiffTotal } from '../hooks/useSkema'
+import {
+  computeDayDiffs,
+  computeMonthDiffTotal,
+  computeCustomCredits,
+  dayRoom,
+  isMonthOffFlexScheme,
+  type SkemaDayRow,
+} from '../hooks/useSkema'
 import styles from './SkemaGrid.module.css'
 
 const NEGATIVE_HOURS_MESSAGE = 'Timer kan ikke være negative'
 const NEGATIVE_NOTE_ID = 'skema-negative-hours-note'
+const CUSTOM_ROW_LABEL = 'Kutymefridag / lukkedag'
+const NOT_FLEX_MARK = 'ikke flex'
 
 export interface WorkInterval {
   start: string  // "HH:mm" or "HH:mm:ss"
@@ -55,6 +64,8 @@ export type DailyNormMap = Map<string, number | null>       // dateKey -> norm h
 // `null` = no dated profile covers the day → NO full-day snap (the typed value
 // stands; the server rejects via the anchor-422 family — fail-closed).
 export type ConsumptionBasisMap = Map<string, number | null>
+/** dateKey -> the served day row (`days[]`: planned hours, closure, the paid custom, flex membership). */
+export type SkemaDaysMap = Map<string, SkemaDayRow>
 
 interface SkemaGridProps {
   year: number
@@ -79,6 +90,12 @@ interface SkemaGridProps {
       422) and the cell is flagged inline (S123 — was previously left to stand for
       the server to fail-close). */
   consumptionBasis?: ConsumptionBasisMap
+  /** The served day rows (`days[]`). Absent → every day's room is unknown: no difference renders. */
+  servedDays?: SkemaDaysMap
+  /** DV-9 — the served credited hours of the saved absence rows the day's room clips, keyed like
+      `cellValues`; the page lists a row only while its day on screen equals the served day
+      (useSkema.clippedAbsenceCredits). Each is shown beside the row's stored hours. */
+  clippedCredits?: ReadonlyMap<string, number>
   /** S72 R4/R12 — the VISIBLE row sets + order. Absent → ALL served rows render
       (the approval surface / pre-S72 fallback). */
   rowPreferences?: SkemaRowPreferences
@@ -157,6 +174,11 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100
 }
 
+/** The id of the note under the grid that explains a clipped row's credited hours. */
+function clippedNoteId(cellKey: string): string {
+  return `skema-clipped-${cellKey.replace(':', '-')}`
+}
+
 /** Cell/total display: 1 decimal, Danish comma, trailing ",0" trimmed ("7,4" / "7"). */
 function formatCell(v: number): string {
   return formatDanishNumber(v, 1)
@@ -183,6 +205,8 @@ export function SkemaGrid({
   workIntervals,
   dailyNorm,
   consumptionBasis,
+  servedDays,
+  clippedCredits,
   rowPreferences,
   onOpenDay,
   onOpenManager,
@@ -338,11 +362,9 @@ export function SkemaGrid({
     return map
   }, [dateKeys, projectRowsAll, cellValues])
 
-  // S123 — per-day summed ABSENCE hours over ALL served absence rows (R3 basis):
-  // the client mirror of the backend's absence-only daily-norm cap
-  // (SkemaEndpoints.cs:740 — SUM(absence.Hours) ≤ RoundBasis(norm)). WORK time is
-  // SEPARATE (its own ≤24h cap) and MUST NOT enter this sum, so the check reads
-  // only absence cells — 4h work + 4h ferie on a 7,4 day is legal, not over-cap.
+  // Per-day summed ABSENCE hours over ALL served absence rows (R3 basis), the left side of the
+  // advisory flag below. Work time never enters this sum: it narrows the room instead, so 4 h of
+  // work and 4 h of ferie on a 7,4 h day is over the room (3,4 h), as the save's day bound judges it.
   const absencePerDay = useMemo(() => {
     const map = new Map<string, number>()
     for (const dateKey of dateKeys) {
@@ -355,58 +377,83 @@ export function SkemaGrid({
     return map
   }, [dateKeys, absenceRowsAll, cellValues])
 
-  // Advisory: a day's summed absence hours exceed the served daily norm. Null/0
-  // norm days impose no cap here (they can't resolve one — the backend's own
-  // sibling guards own weekend/no-profile rejections). Tolerance mirrors the
-  // allocation gate (|Δ| < 0,005) so an exact full day (7,4 == 7,4) never flags.
-  const absenceOverNorm = useCallback(
-    (dateKey: string): boolean => {
-      const norm = dailyNorm?.get(dateKey)
-      if (norm === null || norm === undefined || norm <= 0) return false
-      return (absencePerDay.get(dateKey) ?? 0) - norm > 0.005
+  // Advisory: a day's summed absence hours exceed the room the save judges (the paid-absence day
+  // bound, ADR-043 D2): planned − worked − the paid custom's credit, worked being the larger of the
+  // day's interval and project hours at 2 decimals, as the save reads it. A day with no served row or
+  // no planned hours (no dated profile) is not flagged: the backend's anchor-422 family owns it. A
+  // zero-planned day (a weekend day or a public holiday) has no room, as at the save. Tolerance mirrors
+  // the allocation gate (|Δ| < 0,005) so an exact full day (7,4 == 7,4) never flags. Returns the room
+  // when the day is over it, else null.
+  const absenceOverRoom = useCallback(
+    (dateKey: string): number | null => {
+      const day = servedDays?.get(dateKey)
+      if (!day || day.plannedHours === null) return null
+      const worked = round2(Math.max(workedPerDay.get(dateKey) ?? 0, allocatedPerDay.get(dateKey) ?? 0))
+      const { room } = dayRoom(day.plannedHours, worked, day.customaryDay ? day.customaryDayHours : 0)
+      return (absencePerDay.get(dateKey) ?? 0) - room > 0.005 ? room : null
     },
-    [dailyNorm, absencePerDay],
+    [servedDays, workedPerDay, allocatedPerDay, absencePerDay],
   )
 
   // ── Diff. fra normtid (R2) ──
-  // S72 Step-7a W1: the diff arithmetic lives in useSkema's computeDayDiffs —
-  // the ONE R2 computation owner shared with the Flex card's "Denne måned"
-  // (useBalanceSummary.computeMonthFlexDelta delegates to the same helpers), so
-  // the two surfaces reconcile BY CONSTRUCTION. Semantics (pinned):
-  //   • norm null/missing (academic ANNUAL_ACTIVITY) → BLANK (R1), even with data;
-  //   • a day with NO registration at all (no workTime, no absence, no allocation)
-  //     → BLANK — the R2 pinned pro-handoff change (the shipped grid surfaced the
-  //     full −norm shortfall on every empty norm-day);
-  //   • a full-absence day → 0,0 GREEN (the shipped grid showed −7,4 red because
-  //     absence hours were excluded from the diff basis).
-  const diffPerDay = useMemo(
-    () =>
-      computeDayDiffs({
-        year,
-        month,
-        cellValues,
-        projectKeys: new Set(projectRowsAll.map((r) => r.key)),
-        absenceKeys: new Set(absenceRowsAll.map((r) => r.key)),
-        workIntervals: workIntervals ?? new Map(),
-        dailyNorm: dailyNorm ?? new Map(),
-      }),
-    [year, month, cellValues, projectRowsAll, absenceRowsAll, workIntervals, dailyNorm],
+  // The diff arithmetic lives in useSkema's computeDayDiffs, the one computation shared with the
+  // Flex card's "Denne måned" (useBalanceSummary.computeMonthFlexDelta delegates to the same
+  // helpers), so the two surfaces reconcile by construction. Semantics (pinned):
+  //   • norm or planned hours null/missing (no dated profile) → BLANK (R1), even with data;
+  //   • a day with NO registration at all (no workTime, no absence, no allocation) → BLANK — the R2
+  //     pinned pro-handoff change — except an empty closure day, which shows −norm (r3.1 P-3);
+  //   • a full-absence day → 0,0 GREEN;
+  //   • a day off the flex scheme keeps its value, uncoloured and marked "ikke flex".
+  const diffInputs = useMemo(
+    () => ({
+      year,
+      month,
+      cellValues,
+      projectKeys: new Set(projectRowsAll.map((r) => r.key)),
+      absenceKeys: new Set(absenceRowsAll.map((r) => r.key)),
+      workIntervals: workIntervals ?? new Map(),
+      dailyNorm: dailyNorm ?? new Map(),
+      days: servedDays ?? new Map(),
+    }),
+    [year, month, cellValues, projectRowsAll, absenceRowsAll, workIntervals, dailyNorm, servedDays],
+  )
+  const diffPerDay = useMemo(() => computeDayDiffs(diffInputs), [diffInputs])
+
+  // Trailing Diff total = the one flex total (the days on the flex scheme) — same single owner.
+  const diffSum = useMemo(() => computeMonthDiffTotal(diffPerDay), [diffPerDay])
+  const monthOffFlexScheme = useMemo(() => isMonthOffFlexScheme(servedDays ?? new Map()), [servedDays])
+  const anyDayOffFlexScheme = useMemo(
+    () => [...(servedDays?.values() ?? [])].some((d) => !d.onFlexScheme),
+    [servedDays],
   )
 
-  // Trailing Diff total = Σ of RENDERED values (R2) — same single owner.
-  const diffSum = useMemo(() => computeMonthDiffTotal(diffPerDay), [diffPerDay])
+  // ── The paid customary day's row (r3.1 P-3): its live credit per day, null = hours unknown ──
+  const customCredits = useMemo(() => computeCustomCredits(diffInputs), [diffInputs])
+  const hasCustomRow = useMemo(
+    () => [...(servedDays?.values() ?? [])].some((d) => d.customaryDay || d.closureDay),
+    [servedDays],
+  )
+  const customSum = useMemo(() => {
+    let sum = 0
+    for (const c of customCredits.values()) sum += c ?? 0
+    return round2(sum)
+  }, [customCredits])
 
   // ── I alt: Σ ALL served cells per day (R3 — keys outside the served row list
-  // still count; the served data is authoritative, not the rendering). ──
+  // still count; the served data is authoritative, not the rendering), plus the
+  // custom row's credit, so the column adds up the rows it shows. ──
   const dayTotals = useMemo(() => {
     const map = new Map<string, number>()
     for (const [key, value] of cellValues) {
       const dateKey = key.slice(-10)
       map.set(dateKey, (map.get(dateKey) ?? 0) + value)
     }
+    for (const [dateKey, credit] of customCredits) {
+      if (credit) map.set(dateKey, (map.get(dateKey) ?? 0) + credit)
+    }
     for (const [k, v] of map) map.set(k, round2(v))
     return map
-  }, [cellValues])
+  }, [cellValues, customCredits])
 
   const grandTotal = useMemo(() => {
     let sum = 0
@@ -595,31 +642,38 @@ export function SkemaGrid({
           const tdClasses = [styles.cell]
           if (isWeekend(day)) tdClasses.push(styles.weekend)
           if (recentKey === cellKey) tdClasses.push(styles.recent)
+          // DV-9 — a saved row the day's room clips: its credited hours beside the stored hours,
+          // explained by the note under the grid (clippedNoteId), which the input names.
+          const credited = row.type === 'absence' ? clippedCredits?.get(cellKey) : undefined
+          const clippedMark =
+            credited !== undefined ? <span className={styles.addHint}>({formatCell(credited)})</span> : null
           if (readOnly) {
             return (
               <td key={dateKey} className={tdClasses.join(' ')}>
                 <span className={styles.cellDisplay}>{val != null ? formatCell(val) : ''}</span>
+                {clippedMark}
               </td>
             )
           }
           const fmt = val != null ? formatCell(val) : ''
           const display = editing && editing.key === cellKey ? editing.raw : fmt
-          // S123 — inline cap/no-basis flag (aria-invalid + title). Absence cells on
-          // a day whose SUMMED absence hours exceed the daily norm are flagged
-          // (absence-only cap mirror); a full-day cell with no resolvable basis is
-          // flagged while the user is mid-entry (the blocked partial).
-          const overCapAbsence =
-            row.type === 'absence' && val != null && val !== 0 && absenceOverNorm(dateKey)
+          // Inline cap/no-basis flag (aria-invalid + title). Absence cells on a day whose SUMMED
+          // absence hours exceed the room the save judges are flagged; a full-day cell with no
+          // resolvable basis is flagged while the user is mid-entry (the blocked partial).
+          const overRoom = row.type === 'absence' && val != null && val !== 0 ? absenceOverRoom(dateKey) : null
           const noBasis = noBasisCell === cellKey
           const negative = negativeCell === cellKey
-          const invalid = overCapAbsence || noBasis || negative
+          const invalid = overRoom !== null || noBasis || negative
           const invalidTitle = negative
             ? NEGATIVE_HOURS_MESSAGE
             : noBasis
             ? 'Fuld-dags fravær: dagens normtid kan ikke findes — kan ikke registreres'
-            : overCapAbsence
-              ? `Samlet fravær ${formatCell(absencePerDay.get(dateKey) ?? 0)} t overstiger dagsnormen`
+            : overRoom !== null
+              ? `Samlet fravær ${formatCell(absencePerDay.get(dateKey) ?? 0)} t er mere end dagen har plads til (højst ${formatCell(overRoom)} t)`
               : undefined
+          const describedBy = [negative ? NEGATIVE_NOTE_ID : null, credited !== undefined ? clippedNoteId(cellKey) : null]
+            .filter((id) => id !== null)
+            .join(' ')
           return (
             <td key={dateKey} className={tdClasses.join(' ')}>
               <input
@@ -632,9 +686,10 @@ export function SkemaGrid({
                 onBlur={() => handleCellBlur(row, dateKey)}
                 aria-label={`${row.label} dag ${day.getDate()}`}
                 aria-invalid={invalid || undefined}
-                aria-describedby={negative ? NEGATIVE_NOTE_ID : undefined}
+                aria-describedby={describedBy || undefined}
                 title={invalidTitle}
               />
+              {clippedMark}
             </td>
           )
         })}
@@ -642,6 +697,40 @@ export function SkemaGrid({
       </tr>
     )
   }
+
+  // The paid customary day as the day's first row (r3.1 P-3): read-only, its live credit per day
+  // ("—" when its hours are unknown, explained under the grid), "lukket" on a closure day.
+  const renderCustomRow = () => (
+    <tr key="customary-day" className={styles.absenceRow}>
+      <td className={styles.rowLabel} title={CUSTOM_ROW_LABEL}>
+        {CUSTOM_ROW_LABEL}
+      </td>
+      {days.map((day) => {
+        const dateKey = formatDateKey(day)
+        const served = servedDays?.get(dateKey)
+        const tdClasses = [styles.cell]
+        if (isWeekend(day)) tdClasses.push(styles.weekend)
+        let content: ReactNode = ''
+        let title: string | undefined
+        if (served?.closureDay) {
+          content = <span className={styles.addHint}>lukket</span>
+          title = 'Lukkedag'
+        } else if (customCredits.has(dateKey)) {
+          const credit = customCredits.get(dateKey) ?? null
+          content = credit === null ? '—' : formatCell(credit)
+          title = credit === null ? 'Kutymefridag: timerne kan ikke beregnes' : `Kutymefridag: ${formatCell(credit)} t godskrevet`
+        }
+        return (
+          <td key={dateKey} className={tdClasses.join(' ')}>
+            <span className={styles.cellDisplay} title={title}>
+              {content}
+            </span>
+          </td>
+        )
+      })}
+      <td className={styles.sumCell}>{customSum !== 0 ? formatCell(customSum) : ''}</td>
+    </tr>
+  )
 
   const renderBand = (id: 'projects' | 'absences', label: string, count: number) => {
     const isCollapsed = collapsedGroups[id]
@@ -666,6 +755,15 @@ export function SkemaGrid({
   }
 
   const hiddenNoteText = `${hiddenRowsWithHours} skjulte rækker har timer i denne måned`
+
+  // "2. marts" — a day of the viewed month in running Danish text.
+  const dayText = (dateKey: string) => `${Number(dateKey.slice(8, 10))}. ${DANISH_MONTHS[month - 1].toLowerCase()}`
+  const rowLabelOf = (key: string) => rows.find((r) => r.key === key)?.label ?? key
+  const unknownCustomDays = dateKeys.filter((dateKey) => {
+    const served = servedDays?.get(dateKey)
+    return served?.customaryDay === true && served.customaryDayHours === null
+  })
+  const clippedRows = [...(clippedCredits ?? [])].filter(([cellKey]) => dateKeys.includes(cellKey.slice(-10)))
 
   return (
     <div className={styles.gridWrapper}>
@@ -693,13 +791,22 @@ export function SkemaGrid({
             <td className={styles.rowLabel}>Diff. fra normtid</td>
             {days.map((day) => {
               const dateKey = formatDateKey(day)
-              const diff = diffPerDay.get(dateKey)
+              const dayDiff = diffPerDay.get(dateKey)
+              if (dayDiff === undefined) return <td key={dateKey} />
+              // A day off the flex scheme keeps its difference, uncoloured and marked: it is not a
+              // flex gain or loss, and the trailing total leaves it out (C3-R4).
               return (
                 <td key={dateKey}>
-                  {diff !== undefined && (
-                    <span className={diff < 0 ? styles.diffNeg : styles.diffPos}>
-                      {formatSignedDiff(diff)}
+                  {dayDiff.flex ? (
+                    <span className={dayDiff.diff < 0 ? styles.diffNeg : styles.diffPos}>
+                      {formatSignedDiff(dayDiff.diff)}
                     </span>
+                  ) : (
+                    <>
+                      <span>{formatSignedDiff(dayDiff.diff)}</span>
+                      <br />
+                      <span className={styles.addHint}>{NOT_FLEX_MARK}</span>
+                    </>
                   )}
                 </td>
               )
@@ -779,7 +886,8 @@ export function SkemaGrid({
           {!collapsedGroups.projects && visibleProjectRows.map(renderEditableRow)}
 
           {/* 5 — ▾ Ferie og fravær band + visible absence rows */}
-          {renderBand('absences', 'Ferie og fravær', visibleAbsenceRows.length)}
+          {renderBand('absences', 'Ferie og fravær', visibleAbsenceRows.length + (hasCustomRow ? 1 : 0))}
+          {!collapsedGroups.absences && hasCustomRow && renderCustomRow()}
           {!collapsedGroups.absences && visibleAbsenceRows.map(renderEditableRow)}
 
           {/* 6 — I alt (read-only bottom total, grey; R3 over ALL served data) */}
@@ -801,6 +909,33 @@ export function SkemaGrid({
           {NEGATIVE_HOURS_MESSAGE}
         </p>
       )}
+
+      {/* Flex membership (C3-R4): a wholly off month, or days marked "ikke flex" */}
+      {monthOffFlexScheme ? (
+        <div className={styles.hiddenNote}>
+          Ikke på flexordning i denne måned: dagenes forskelle vises, men tæller ikke med i flexsaldoen.
+        </div>
+      ) : (
+        anyDayOffFlexScheme && (
+          <div className={styles.hiddenNote}>
+            Dage markeret &quot;{NOT_FLEX_MARK}&quot; er ikke på flexordning og tæller ikke med i flexsaldoen.
+          </div>
+        )
+      )}
+
+      {/* DV-9 — each saved absence row the day's room clips, while the day is as saved */}
+      {clippedRows.map(([cellKey, credited]) => (
+        <div key={cellKey} id={clippedNoteId(cellKey)} className={styles.hiddenNote}>
+          {`${rowLabelOf(cellKey.slice(0, -11))} ${dayText(cellKey.slice(-10))}: gemt ${formatCell(cellValues.get(cellKey) ?? 0)} t, godskrevet ${formatCell(credited)} t, fordi dagen ikke har plads til mere.`}
+        </div>
+      ))}
+
+      {/* W2d-4 — a paid customary day whose hours cannot be computed gives no credit; say why */}
+      {unknownCustomDays.map((dateKey) => (
+        <div key={dateKey} className={styles.hiddenNote}>
+          {`Kutymefridagen ${dayText(dateKey)} godskrives ikke, fordi dens timer ikke kan beregnes: der er ikke angivet kontortid for dagen.`}
+        </div>
+      ))}
 
       {/* Hidden-rows affordance (R3): only meaningful under preference filtering */}
       {hiddenRowsWithHours > 0 && (

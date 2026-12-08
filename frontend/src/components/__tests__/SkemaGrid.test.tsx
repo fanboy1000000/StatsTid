@@ -9,10 +9,11 @@
 import { render as rtlRender, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState, type ReactElement } from 'react'
-import { SkemaGrid } from '../SkemaGrid'
+import { SkemaGrid, type SkemaDaysMap } from '../SkemaGrid'
 import { CalendarTestProvider } from '../../test/renderWithCalendar'
 import { forceTestTimeZone, restoreTestTimeZone } from '../../lib/__tests__/testTimeZone'
 import type { SkemaRow, SkemaRowPreferences } from '../../types'
+import type { SkemaDayRow } from '../../hooks/useSkema'
 
 // S143 / TASK-14303 — SkemaGrid now reads "today" via `useCalendarToday()` (the shared calendar
 // seam, `contexts/CalendarContext.tsx`), never `new Date()`, so every render in this file needs a
@@ -52,6 +53,18 @@ const prefsHideDrift: SkemaRowPreferences = {
   absenceTypes: [{ type: 'VACATION', label: 'Ferie', fullDayOnly: false, sortOrder: 0 }],
 }
 
+/** The served day rows for a set of norms, as a day before W2d reads: planned hours = the norm, no
+    paid custom, no closure, on the flex scheme. `over` changes every row. */
+function daysFor(norms: ReadonlyMap<string, number | null>, over: Partial<SkemaDayRow> = {}): SkemaDaysMap {
+  return new Map(
+    [...norms].map(([date, hours]) => [
+      date,
+      { date, plannedHours: hours, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, ...over },
+    ]),
+  )
+}
+
+/** Renders the grid; a test that passes `dailyNorm` and no `servedDays` gets `daysFor(dailyNorm)`. */
 function renderGrid(
   overrides: Partial<Parameters<typeof SkemaGrid>[0]> = {},
   today: string = DEFAULT_TODAY,
@@ -64,6 +77,7 @@ function renderGrid(
       cellValues={new Map()}
       readOnly={false}
       onCellChange={vi.fn()}
+      servedDays={overrides.dailyNorm ? daysFor(overrides.dailyNorm) : undefined}
       {...overrides}
     />,
     today,
@@ -173,7 +187,7 @@ describe('SkemaGrid — Diff. fra normtid (R2/R1 pins)', () => {
     expect(dayCell(rowByLabel(container, 'Diff. fra normtid'), 2).textContent).toBe('')
   })
 
-  it('R1/R15 pin: a null-norm day (academic ANNUAL_ACTIVITY) renders blank even when work time is registered', () => {
+  it('R1/R15 pin: a null-norm day (no dated profile covers it) renders blank even when work time is registered', () => {
     const { container } = renderGrid({
       dailyNorm: new Map([['2026-03-02', null]]),
       workIntervals: new Map([['2026-03-02', [{ start: '08:00', end: '14:00' }]]]),
@@ -930,16 +944,33 @@ describe('SkemaGrid — absence daily-norm cap (S123)', () => {
     expect(screen.getByLabelText('Ferie dag 2').getAttribute('aria-invalid')).toBeNull()
   })
 
-  it("is ABSENCE-ONLY: the grid's advisory cap counts absence alone; the server's paid-absence bound (planned − worked) is not mirrored here", () => {
+  // S150 / TASK-15052, kind F (contract 2: the advisory flag reads the room the save judges, the
+  // paid-absence day bound, ADR-043 D2). Red condition: before the change the flag compared the absence
+  // alone with the norm (4 ≤ 7,4), so the cell was not flagged though the save refuses the day
+  // (4 > 7,4 − 4 = 3,4).
+  it('reads the room the save judges: 4 h of work leave room for 3,4 h, so a 4 h vacation is flagged before the save', () => {
     renderGrid({
       rows: twoAbsenceRows,
-      cellValues: new Map([['VACATION:2026-03-02', 4]]), // 4h absence
-      workIntervals: new Map([['2026-03-02', [{ start: '08:00', end: '12:00' }]]]), // 4h WORK — separate, must NOT trip the advisory flag
+      cellValues: new Map([['VACATION:2026-03-02', 4]]),
+      workIntervals: new Map([['2026-03-02', [{ start: '08:00', end: '12:00' }]]]),
       dailyNorm: new Map([['2026-03-02', 7.4]]),
     })
-    // Absence alone (4) ≤ norm (7,4) → NOT flagged, even though absence+work = 8 > 7,4
-    // (the server refuses that day, 4 > 7,4 − 4; the grid does not warn before the save).
-    expect(screen.getByLabelText('Ferie dag 2').getAttribute('aria-invalid')).toBeNull()
+    const input = screen.getByLabelText('Ferie dag 2')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    expect(input.getAttribute('title')).toBe('Samlet fravær 4 t er mere end dagen har plads til (højst 3,4 t)')
+  })
+
+  // S150 / TASK-15052, kind F (contract 2). Red condition: before the change a whole-day paid custom
+  // did not narrow the flag's room (7,4 ≤ the norm 7,4 → not flagged), though the save refuses any
+  // paid absence on that day.
+  it("reads the paid customary day's claim: a whole-day custom leaves no room, so a 7,4 h vacation is flagged", () => {
+    renderGrid({
+      rows: twoAbsenceRows,
+      cellValues: new Map([['VACATION:2026-03-02', 7.4]]),
+      dailyNorm: new Map([['2026-03-02', 7.4]]),
+      servedDays: daysFor(new Map([['2026-03-02', 7.4]]), { customaryDay: true, customaryDayHours: 7.4 }),
+    })
+    expect(screen.getByLabelText('Ferie dag 2').getAttribute('aria-invalid')).toBe('true')
   })
 })
 
@@ -1214,5 +1245,130 @@ describe('SkemaGrid — keyboard operability (R15)', () => {
     expect((screen.getByLabelText('Ferie dag 2') as HTMLInputElement).className).toContain(
       'cellInput'
     )
+  })
+})
+
+// ── S150 / TASK-15052 (r3.1 P-3, W2d) — the served day rows on the grid ──
+// Expected values are r3.1's and AC-2.16..2.18's, worked by hand: the paid custom credited first
+// from the work on screen (C3-R3), the closure debit, flex membership with one flagged total (C3-R4),
+// an unknown custom (W2d-4) and a saved clipped row's credited hours (DV-9).
+describe('SkemaGrid — the served day rows (W2d)', () => {
+  const MAR2 = '2026-03-02'
+  const norm74 = new Map<string, number | null>([
+    [MAR2, 7.4],
+    ['2026-03-03', 7.4],
+  ])
+
+  // N (AC-2.17; red under M-31: the custom's credit taken from its served figure, not clipped by live work).
+  it('a whole-day paid custom is the day\'s first row: 3 h typed credits 4,4 and the day shows 0,0; clearing the work raises the credit to 7,4', () => {
+    const servedDays = daysFor(norm74, {}).set(MAR2, {
+      date: MAR2, plannedHours: 7.4, closureDay: false, customaryDay: true, customaryDayHours: 7.4, onFlexScheme: true,
+    })
+    const props = { dailyNorm: norm74, servedDays, readOnly: true }
+    const { container, rerender } = renderGrid({ ...props, workIntervals: new Map([[MAR2, [{ start: '08:00', end: '11:00' }]]]) })
+    const customRow = () => rowByLabel(container, 'Kutymefridag / lukkedag')
+    expect(dayCell(customRow(), 2).textContent).toBe('4,4')
+    expect(dayCell(rowByLabel(container, 'Diff. fra normtid'), 2).textContent).toBe('0,0')
+    expect(dayCell(rowByLabel(container, 'I alt'), 2).textContent).toBe('4,4') // the column adds up the custom row
+    rerender(
+      <CalendarTestProvider today={DEFAULT_TODAY}>
+        <SkemaGrid year={2026} month={3} rows={mockRows} cellValues={new Map()} onCellChange={vi.fn()} {...props} workIntervals={new Map()} />
+      </CalendarTestProvider>,
+    )
+    expect(dayCell(customRow(), 2).textContent).toBe('7,4')
+    // Nothing registered: the day is blank, as any unregistered day.
+    expect(dayCell(rowByLabel(container, 'Diff. fra normtid'), 2).textContent).toBe('')
+  })
+
+  // N (AC-2.16; red under M-33: an empty closure day skipped).
+  it('an empty closure day shows -7,4, counts in the trailing total and is marked "lukket"', () => {
+    const servedDays = daysFor(norm74).set('2026-03-03', {
+      date: '2026-03-03', plannedHours: 7.4, closureDay: true, customaryDay: false, customaryDayHours: 0, onFlexScheme: true,
+    })
+    const { container } = renderGrid({
+      dailyNorm: norm74,
+      servedDays,
+      workIntervals: new Map([[MAR2, [{ start: '08:00', end: '16:00' }]]]), // +0,6
+    })
+    const diffRow = rowByLabel(container, 'Diff. fra normtid')
+    expect(dayCell(diffRow, 3).textContent).toBe('-7,4')
+    expect(sumCell(diffRow).textContent).toBe('-6,8') // 0,6 - 7,4
+    expect(dayCell(rowByLabel(container, 'Kutymefridag / lukkedag'), 3).textContent).toBe('lukket')
+  })
+
+  // N (AC-2.18, C3-R4; red under M-32: the flagged total sums every day).
+  it('a day off the flex scheme keeps its difference, uncoloured and marked "ikke flex", and the trailing total leaves it out', () => {
+    const servedDays = daysFor(norm74).set('2026-03-03', {
+      date: '2026-03-03', plannedHours: 7.4, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: false,
+    })
+    const { container } = renderGrid({
+      dailyNorm: norm74,
+      servedDays,
+      workIntervals: new Map([
+        [MAR2, [{ start: '08:00', end: '16:00' }]], // +0,6, on the scheme
+        ['2026-03-03', [{ start: '08:00', end: '12:00' }]], // -3,4, off the scheme
+      ]),
+    })
+    const diffRow = rowByLabel(container, 'Diff. fra normtid')
+    expect(dayCell(diffRow, 3).textContent).toBe('-3,4ikke flex')
+    expect(dayCell(diffRow, 3).querySelector('.diffNeg')).toBeNull()
+    expect(sumCell(diffRow).textContent).toBe('+0,6')
+    expect(
+      screen.getByText('Dage markeret "ikke flex" er ikke på flexordning og tæller ikke med i flexsaldoen.', { exact: true }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/^Ikke på flexordning/)).toBeNull()
+  })
+
+  // N (AC-2.18, C3-R4; red under M-32).
+  it('a wholly off-scheme month says "Ikke på flexordning" and its trailing total is 0,0', () => {
+    const { container } = renderGrid({
+      dailyNorm: norm74,
+      servedDays: daysFor(norm74, { onFlexScheme: false }),
+      workIntervals: new Map([[MAR2, [{ start: '08:00', end: '16:00' }]]]),
+    })
+    const diffRow = rowByLabel(container, 'Diff. fra normtid')
+    expect(dayCell(diffRow, 2).textContent).toBe('+0,6ikke flex')
+    expect(sumCell(diffRow).textContent).toBe('0,0')
+    expect(
+      screen.getByText('Ikke på flexordning i denne måned: dagenes forskelle vises, men tæller ikke med i flexsaldoen.', { exact: true }),
+    ).toBeInTheDocument()
+  })
+
+  // N (W2d-4; red under 15052/L-3: an unknown custom credited the whole room).
+  it('a paid custom whose hours are unknown gives no credit: its cell shows "—", the day shows -4,4 with 3 h typed, and a note says why', () => {
+    const servedDays = daysFor(norm74).set(MAR2, {
+      date: MAR2, plannedHours: 7.4, closureDay: false, customaryDay: true, customaryDayHours: null, onFlexScheme: true,
+    })
+    const { container } = renderGrid({
+      dailyNorm: norm74,
+      servedDays,
+      workIntervals: new Map([[MAR2, [{ start: '08:00', end: '11:00' }]]]),
+    })
+    expect(dayCell(rowByLabel(container, 'Kutymefridag / lukkedag'), 2).textContent).toBe('—')
+    expect(dayCell(rowByLabel(container, 'Diff. fra normtid'), 2).textContent).toBe('-4,4')
+    expect(
+      screen.getByText(
+        'Kutymefridagen 2. marts godskrives ikke, fordi dens timer ikke kan beregnes: der er ikke angivet kontortid for dagen.',
+        { exact: true },
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('a month with no paid custom and no closure day has no custom row', () => {
+    const { container } = renderGrid({ dailyNorm: norm74 })
+    expect(Array.from(container.querySelectorAll('tbody tr')).some((r) => r.textContent?.startsWith('Kutymefridag'))).toBe(false)
+  })
+
+  // N (DV-9; red under 15052/L-8: the grid ignores the clipped credits).
+  it("a saved clipped row shows its credited hours beside its stored hours, and the input names the note that explains them", () => {
+    renderGrid({
+      dailyNorm: new Map([[MAR2, 7.0]]),
+      cellValues: new Map([[`VACATION:${MAR2}`, 7.4]]),
+      clippedCredits: new Map([[`VACATION:${MAR2}`, 7.0]]),
+    })
+    const input = screen.getByLabelText('Ferie dag 2')
+    expect(input.parentElement?.textContent).toBe('(7)')
+    const note = screen.getByText('Ferie 2. marts: gemt 7,4 t, godskrevet 7 t, fordi dagen ikke har plads til mere.', { exact: true })
+    expect(input.getAttribute('aria-describedby')).toBe(note.id)
   })
 })

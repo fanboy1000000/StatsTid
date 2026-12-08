@@ -50,7 +50,7 @@ function makeMonth(over: Partial<SkemaMonthData> = {}): SkemaMonthData {
     projects: [drift],
     absenceTypes: [VACATION],
     entries: [{ date: '2026-03-05', projectCode: 'DRIFT', hours: 3 }],
-    absences: [{ date: '2026-03-06', absenceType: 'VACATION', hours: 7.4, feriedage: 1 }],
+    absences: [{ date: '2026-03-06', absenceType: 'VACATION', hours: 7.4, feriedage: 1, creditedHours: 7.4 }],
     approval: null,
     employeeDeadline: '2026-04-05',
     managerDeadline: '2026-04-10',
@@ -62,6 +62,7 @@ function makeMonth(over: Partial<SkemaMonthData> = {}): SkemaMonthData {
     fullDayNormAtMonthEnd: 7.4,
     consumptionBasis: [],
     minimumRest: [],
+    days: dailyNorm().map(({ date, hours }) => ({ date, plannedHours: hours, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true })),
     ...over,
   }
 }
