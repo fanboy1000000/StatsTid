@@ -41,10 +41,9 @@ import { runNonce, targetMonth, nonBoundaryWeekday, nonceWeekdayIndex } from './
  */
 
 const ABSENCE_LABEL = 'Sygedag' // SICK_DAY — the cell aria-label is `${label} dag ${dayOfMonth}`
-// A half-day SICK_DAY value (valid: SICK_DAY is not fullDayOnly, partial-day legal).
-// Deliberately NOT the weekday norm (7,4): the empty absence cell's focus-prefill
-// seeds the norm, so a distinct value guarantees our typed entry is a REAL change
-// (a fresh onChange → a scheduled debounced save) instead of a no-op over the prefill.
+// A half-day SICK_DAY value (valid: SICK_DAY is not fullDayOnly, partial-day legal). An empty
+// absence cell stays empty on focus, so typing it is a real change (a fresh onChange → a
+// scheduled debounced save).
 const HOURS_DISPLAY = '3,7'
 
 // Per-SPEC month offset. The skema + approval journeys both mutate emp001 and run in
@@ -176,8 +175,7 @@ test('emp001 registers a Sygedag absence on a non-boundary weekday and it persis
       resp.url().includes('/api/skema/emp001/save') && resp.request().method() === 'POST',
   )
 
-  // Register the absence DETERMINISTICALLY. Focusing an empty absence cell prefills
-  // the served norm (onCellChange only — NOT the debounced save). To guarantee a real
+  // Register the absence DETERMINISTICALLY. To guarantee a real
   // change event (→ a scheduled debounced save, 1s) regardless of any pre-existing
   // value, we drive the controlled input via keyboard: focus, select-all + delete to
   // clear, then type the distinct half-day value character-by-character. Web-first
