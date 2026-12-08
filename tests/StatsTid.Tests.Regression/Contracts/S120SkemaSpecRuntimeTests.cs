@@ -53,9 +53,10 @@ public sealed class S120SkemaSpecRuntimeTests : IAsyncLifetime
         "days",
     };
 
-    /// <summary>S150 R-D64: the EXACT 6 members of a <c>SkemaDayRow</c> (no employment date, ADR-040 D7).</summary>
+    /// <summary>S150 R-D64: the EXACT 7 members of a <c>SkemaDayRow</c> (no employment date, ADR-040 D7); S150 R-5a-144:
+    /// the seventh, the day's flex daily credit cap.</summary>
     private static readonly string[] DayRowKeys =
-        { "date", "plannedHours", "closureDay", "customaryDay", "customaryDayHours", "onFlexScheme" };
+        { "date", "plannedHours", "closureDay", "customaryDay", "customaryDayHours", "onFlexScheme", "flexDailyCreditCapHours" };
 
     /// <summary>The EXACT 6 members of <c>SkemaApprovalInfo</c> (the wrapper's 4th member).</summary>
     private static readonly string[] ApprovalKeys =
@@ -166,7 +167,7 @@ public sealed class S120SkemaSpecRuntimeTests : IAsyncLifetime
         Assert.Equal(11m, FindDay(minimumRest, "2026-03-02").GetProperty("hours").GetDecimal());
         Assert.Equal(11m, FindDay(minimumRest, "2026-04-01").GetProperty("hours").GetDecimal());
 
-        // S150 R-D64 (TASK-15050, r3.1 P-3): one days row per day of the month, the six members each; March 2026 has no
+        // S150 R-D64 (TASK-15050, r3.1 P-3): one days row per day of the month, the seven members each (R-5a-144); March 2026 has no
         // søgnehelligdag, no custom and no HR facts here, so a weekday plans 7.4, a weekend day 0, and every day is on the scheme.
         var days = root.GetProperty("days").EnumerateArray().ToList();
         Assert.Equal(31, days.Count);
