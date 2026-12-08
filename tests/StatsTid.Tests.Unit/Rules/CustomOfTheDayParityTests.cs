@@ -57,8 +57,10 @@ namespace StatsTid.Tests.Unit.Rules;
 /// <para>
 /// <b>The office-hours credit basis</b> (S150 R-5a-149): the same kinds, modes, days and fractions again under
 /// <c>PaidAbsenceCreditBasis = OFFICE_HOURS</c> with a Monday-Friday window of 08:00-16:00, over the three computable parts
-/// (<c>WHOLE_DAY</c>, <c>HOURS</c>, <c>FROM_TIME</c> 12:00); a clock-time custom with no window cannot arise under that
-/// basis, whose profile needs a window. Every part still fits the day's room (8.00 x fraction), so the engine's credit stays
+/// (<c>WHOLE_DAY</c>, <c>HOURS</c>, <c>FROM_TIME</c> 12:00). Under office hours a weekday may lack a window (an office
+/// closed on Fridays is a valid profile, <c>PlannedHours</c>); a clock-time custom on such a day behaves as the default-basis
+/// no-window case, because the hours function never reads the basis on that path, so it is not repeated here (Fable c5
+/// NOTE, R-5a-150). Every part still fits the day's room (8.00 x fraction), so the engine's credit stays
 /// the custom's own hours.
 /// </para>
 ///
@@ -108,7 +110,7 @@ public sealed class CustomOfTheDayParityTests
         from basis in Bases
         from km in KindsAndModes
         from part in Parts
-        where basis == "DEFAULT" || part != "FROM_TIME_NO_WINDOW" // the office-hours basis implies a window
+        where basis == "DEFAULT" || part != "FROM_TIME_NO_WINDOW" // a windowless weekday under office hours behaves as the default-basis no-window case
         from day in Days
         from fraction in Fractions
         select new object?[] { km.Kind, km.Mode, part, day, fraction, basis };
