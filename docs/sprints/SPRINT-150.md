@@ -6529,3 +6529,12 @@ The rest of the record:
 **Refinement of item 6:** the vitest lane's reading of the two fields moves to the `ux` agent with the cap's frontend part, because the file is TASK-15052's and lands with the cap.
 
 **Codex cycle 3 running** on the new Backend diff `2cdc1fb7..68e6a3bf` (detached at `68e6a3bf` in the review worktree).
+
+**The TASK-15050 stack's Step 5a, Codex cycle 3** (`.claude/reviews/S150-TASK-15050-5a-codex-c3.raw.md`, at `68e6a3bf`). **Verdict: APPROVED**, with no BLOCKER or WARNING and five NOTEs, each confirming a point:
+- **The served cap is payroll's for every day:** the dated organisation, agreement and position, the day's own OK version, and the request cache bounded by activation all hold across a mid-month change. The organisation fallback never substitutes another organisation.
+- **Null and the weekend or holiday caps** match the ruled contract; payroll skips off-scheme days.
+- **The minimum-rest read is unchanged**, and so are the bound, the allocation, `creditedHours` and every refusal.
+- **Only the cap scalar is added,** under the month read's existing access and month gates; no employment date reaches the response.
+- **The REGEN matches the record.**
+
+**R-5a-145:** the cycle is accepted, and Codex's lens on the stack's Backend part closes again, now at `68e6a3bf`. Fable's cycle 2 reviews the whole fix diff after Phases B and C.
