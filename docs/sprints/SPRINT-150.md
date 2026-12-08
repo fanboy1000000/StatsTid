@@ -6433,3 +6433,14 @@ Sent to TASK-15050-T as an addendum, in the same worktree.
 **Next:**
 - `test-qa` shows the pin green on a local cluster, re-runs the bound and month-read classes, and runs mutation `15050-T/L-12` (the new check removed);
 - **Codex cycle 2** is running on `ad2ab6b5` (`.claude/reviews/S150-TASK-15050-5a-codex-c2.raw.md`).
+
+**The TASK-15050 stack's Step 5a, Codex cycle 2** (`.claude/reviews/S150-TASK-15050-5a-codex-c2.raw.md`, at `ad2ab6b5`). **Verdict: APPROVED.**
+- **All three cycle-1 findings resolved:**
+  - the BLOCKER case now answers 422 with `maxHours` 0;
+  - membership comes from one statement, with `GetCoveringAsync`'s rule and no employment date;
+  - the parity remarks are qualified by the employment window.
+- **Three NOTEs, no action:**
+  - no further accepted-but-clipped row and no new false refusal; the per-code comparison is safe;
+  - **the stored-hours check is stricter than pay in one pre-existing case:** a kept care day of 7.40 after the norm is lowered to 3.70 refuses a posted sick hour that pay would allocate in full. It predates the stack, keeps the ruled clear-before-work behaviour, and the employee can clear the cell. Recorded here; below the register's Medium floor;
+  - the R-D65 values follow the spec, and the seeded gap is reachable.
+- **R-5a-143:** the cycle is accepted. Codex's lens on the Backend part is closed. Fable's cycle 1 on the whole stack follows TASK-15052's return.
