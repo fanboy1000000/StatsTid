@@ -6613,3 +6613,25 @@ The rest of the record:
 **The stack's branch** fast-forwarded to `f980acd8` (the same tree as `w2d-15052`).
 
 **The TASK-15050 stack's Step 5a, Fable cycle 2, dispatched** (`reviewer`) on the fix diff `2cdc1fb7..f980acd8` (29 files), against R-5a-144 as its spec. For each fix it checks whether the fix closes the finding, introduces a regression, or rests on tests that prove less than they claim. It also says, for each cycle-1 finding, whether it is resolved.
+
+**The TASK-15050 stack's Step 5a, Fable cycle 2** (`.claude/reviews/S150-TASK-15050-5a-fable-c2.raw.md`, at `f980acd8`). **Verdict: APPROVED-WITH-WARNINGS.** All four cycle-1 WARNINGs and its four NOTEs are resolved, and there is no regression in the save, the leader grid or the totals. On every day Fable constructed, the grid, its total, "Denne måned" and the day panel show one figure, payroll's. It found one new WARNING and five NOTEs.
+- **WARNING: a custom entered as hours that fill the day reads as settled on screen, but the send still refuses the day.** The screen's new rule tests the custom's hours, and the send check tests its kind (whole day only, `ApprovalEndpoints.cs:2283-2285`).
+  - **The case:** a 7.40 h `HOURS` custom for a full-timer shows 0,0, payroll's figure. The send names the day as uncovered, and absence on it is refused because the custom leaves no room.
+- **NOTEs:**
+  1. a half-typed period makes the panel and the grid differ for a moment;
+  2. nothing pins the page handing the panel its day;
+  3. the frontend planned-versus-norm mutation was not run;
+  4. two test remarks are inaccurate;
+  5. the panel has no "ikke flex" hint.
+
+**Ruled: R-5a-146** (`.claude/plans/s150/rulings/r5a146.md`).
+- **Where the WARNING's defect lies.** It is the send check's, not the screen's: payroll fully credits the day, so no registration is missing. Making the screen blank again would hide payroll's figure to match a check that is itself wrong, so that is rejected.
+  - The whole-day-only coverage is TASK-15023's implementation, noted in ADR-043 D9, not an owner ruling on part days.
+  - **In this stack:** the screen's remark states the truth.
+  - **Carried to TASK-15051,** the next W2d stack, which already changes this coverage block for closure days (RQ-h): the send counts as covered a day a given-to-all paid custom fills, measured with payroll's own `CustomaryDayHours`, with Docker facts. The carry is `.claude/plans/s150/rulings/w2d-carry-to-15051.md`.
+  - **No owner question:** the rule follows ADR-043 D2 (a paid day off is credited as the day planned) and D-12.P5. The demo seed sets only whole-day customs.
+- **The NOTEs:**
+  - NOTE 1: accepted, no action.
+  - NOTEs 2, 3 and 5: `ux`. A page fact for the panel's wiring if the mutation stays green; the frontend planned-versus-norm mutation run; the panel's "ikke flex" hint.
+  - NOTE 4: fixed by the Orchestrator, comments only, `753325dd` on the stack's branch. The no-record cap fact's state is reachable (soft-delete closes a record at today; a mid-month start), and the id remark counts six rows.
+- **No Backend change this cycle,** so no Codex cycle. The `ux` agent is resumed on `w2d-15052` (fix cycle 2); Fable cycle 3 follows.
