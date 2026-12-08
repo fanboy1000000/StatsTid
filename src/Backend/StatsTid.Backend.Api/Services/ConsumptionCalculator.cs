@@ -271,7 +271,7 @@ public sealed class ConsumptionCalculator
         IReadOnlyList<QuotaUseRow> rows,
         CancellationToken ct = default)
     {
-        // shortcut(pending): a re-deriving writer calls this once per day, and each call reads the organisation's
+        // shortcut(F12): a re-deriving writer calls this once per day, and each call reads the organisation's
         // customs again on (conn, tx) (one read per working day re-derived, beside F12's three layer reads); upgrade
         // with F12's upgrade, by a transaction-scoped read set handed in by the caller
         var basis = await DayBasisForProfileAsync(conn, tx, profile, date, fallbackOrgId, CustomReader(conn, tx), ct);
