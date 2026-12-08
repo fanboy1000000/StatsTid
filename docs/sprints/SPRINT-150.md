@@ -132,12 +132,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-08, W2d: the TASK-15050 stack merged (`a435935f`, merge items `6084a369`, GATE green); next TASK-15051 + -T |
+| **As of** | 2026-12-08, W2d: the TASK-15050 stack merged (`a435935f`); TASK-15051 dispatched (R-D67) |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. |
 | **Pending gates** | **W2d:** 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout only (the TASK-15050 stack's three worktrees pruned after its merge). |
-| **Next action** | Dispatch TASK-15051 (`backend-infrastructure`) and TASK-15051-T (`test-qa`) from master `a435935f`+, with the dispatch ruling naming the carry `.claude/plans/s150/rulings/w2d-carry-to-15051.md` (C-1: the send covers a day a given-to-all custom's hours fill, via `CustomOfTheDay.ValueOn`; never a 500). From 2026-12-08 12:00 Europe/Copenhagen the Sonnet roles run on Sonnet again (R-5a-138 ends); record the substitution in the model-routing register at close. Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Worktrees** | The main checkout; TASK-15051's agent worktree (created by the dispatch). |
+| **Next action** | Await TASK-15051's report (`scratchpad/reports/TASK-15051-report.md`). Then dispatch TASK-15051-T on its branch with its dispatch ruling (R-D63 appended to `TASK-15051-T.md`, plus C-1's Docker facts from `.claude/plans/s150/rulings/w2d-carry-to-15051.md`). From 2026-12-08 12:00 Europe/Copenhagen the Sonnet roles run on Sonnet again (R-5a-138 ends). Then Step 5a (Codex row: 15051's, legal rule logic), 5α, merge, GATE. Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). Route TASK-15051's out-of-file reports (the frontend `customFillsDay` remark, ADR-043 D9's note). O-7: QUAL-226's residual widened (R-5a-142 item 3). Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -6823,3 +6823,24 @@ The rest of the record:
   - to TASK-15051: `.claude/plans/s150/rulings/w2d-carry-to-15051.md` (C-1, the send covers a day a given-to-all custom's hours fill; never a 500; reuse `CustomOfTheDay.ValueOn`);
   - to TASK-15053: `.claude/plans/s150/rulings/w2d-carry-to-15053.md` (C-1, `fullDayNormAtMonthEnd` under office hours; C-2, the day panel already on the grid's arithmetic).
 - **O-7 (after W2):** QUAL-226's residual widens to the employment window (R-5a-142 item 3).
+
+**R-D67, TASK-15051 dispatch ruling** (`.claude/plans/s150/rulings/d67.md`; appended to `.claude/plans/s150/TASK-15051.md` after R-D63, which the brief lacked until now, together with the carry `w2d-carry-to-15051.md`).
+- **The base:** master `cb5eebc0` or later, with the TASK-15050 stack merged. The brief predates it, so the agent reconciles every moved citation (Block A).
+- **What TASK-15050 gives it:**
+  - `CustomOfTheDay.ValueOn`, pinned against the engine, which catches a missing or malformed window;
+  - the `(conn, tx)` customs read;
+  - `DeriveDay` with the custom.
+- **The open points are settled by R-D63:**
+  - W2d-5: the three narrow file grants;
+  - W2d-6: QUAL-BF-013 upgraded;
+  - W2d-7: the window scope;
+  - W2d-8: a whole-day closure only;
+  - W2d-15: no open reach enumerated; the measurement covers the whole write;
+  - W2d-16: the send check goes through `CustomOfTheDay`;
+  - R-5a-94 judged, not cured.
+- **The carry C-1 extends contract 7:** the send also covers a day a given-to-all paid custom's hours fill, measured against the day's planned hours from payroll's keys; never a 500.
+- **Outside its files** (reported, routed by the Orchestrator): the frontend `customFillsDay` remark and ADR-043 D9's note.
+- **F14's measurement** runs on a throwaway local PostgreSQL 16 cluster (port 55651).
+- **Baselines:** Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220, vitest 1595.
+
+**TASK-15051 dispatched** (`backend-infrastructure`, Opus) from master, in its own worktree. TASK-15051-T follows on its branch.
