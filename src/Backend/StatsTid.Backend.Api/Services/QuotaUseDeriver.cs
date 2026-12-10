@@ -330,8 +330,9 @@ public sealed class QuotaUseDeriver
 
     /// <summary>
     /// A dated writer's re-derivation (r3.1 REF:151): the profile PUT, the user edit, the agreement-code PUT, the
-    /// agreement-config publish, the local profile and the four position-override writes. Every quota row of the
-    /// employee dated in <c>[from, toExclusive)</c> (null = open) is re-derived
+    /// agreement-config publish, the local profile, the four position-override writes and the four customary-day
+    /// writes. Every quota row of the employee dated in <c>[from, toExclusive)</c> (null = open) on a day
+    /// <paramref name="dayFilter"/> admits is re-derived
     /// under the writer's own change, and each (type, year) group whose use moved is applied in the caller's
     /// transaction, with one <see cref="EntitlementBalanceRevalued"/> and its ADR-026 audit row per group.
     ///
@@ -365,6 +366,9 @@ public sealed class QuotaUseDeriver
     /// <param name="agreementInHand">The agreement code the writer's own change gives a day, or null where its change
     /// does not cover the day: for a writer of the employee's agreement code, whose row the seed's year-start read
     /// would otherwise read committed (<see cref="GroupAsync"/>; S150 R-5a-16).</param>
+    /// <param name="dayFilter">The days of the stretch to re-derive, or null for every day. A customary-day write passes the
+    /// custom's days whose resolved custom it changes for the employee (S150 W2d-6, W2d-15): the filter is asked only of the
+    /// days that hold a quota row, so an open recurring reach costs this call's one row read, never a loop over its days.</param>
     /// <returns>The settled (type, year) groups whose counted use was withheld; empty when none.</returns>
     public async Task<IReadOnlyList<(string EntitlementType, int EntitlementYear)>> RederiveIntervalAsync(
         NpgsqlConnection conn,
@@ -380,7 +384,8 @@ public sealed class QuotaUseDeriver
         ActorContext actor,
         AuditProjectionContext auditCtx,
         CancellationToken ct,
-        Func<DateOnly, string?>? agreementInHand = null)
+        Func<DateOnly, string?>? agreementInHand = null,
+        Func<DateOnly, bool>? dayFilter = null)
     {
         // The interval is end-EXCLUSIVE (ADR-018 D8); the row read is inclusive on both ends.
         var lastDay = toExclusive is { } upper ? upper.AddDays(-1) : DateOnly.MaxValue;
@@ -389,7 +394,9 @@ public sealed class QuotaUseDeriver
 
         var rows = await _absenceProjectionRepo.GetByEmployeeAndDateRangeAsync(conn, tx, employeeId, from, lastDay, ct);
         var quotaDates = rows.Where(r => AbsenceClassification.QuotaTypes.Contains(r.AbsenceType))
-            .Select(r => r.Date).Distinct().OrderBy(d => d).ToList();
+            .Select(r => r.Date).Distinct()
+            .Where(d => dayFilter is null || dayFilter(d))
+            .OrderBy(d => d).ToList();
         if (quotaDates.Count == 0)
             return Array.Empty<(string, int)>();
 

@@ -125,6 +125,39 @@ public sealed class LocalAgreementProfileRepository
           AND (effective_to IS NULL OR effective_to > @day)
         """;
 
+    /// <summary>
+    /// S150 RQ-g (W2d-5, W2d-7) — every profile row of <paramref name="orgId"/> still in force on or after
+    /// <paramref name="from"/> (<c>effective_to</c> null or later, end-exclusive, ADR-018 D8), of every OK version, for
+    /// <paramref name="agreementCode"/> or, when it is null, for every agreement: the profiles whose office-hours windows a
+    /// clock-time customary day from that date depends on. Read on the caller's <paramref name="conn"/>/<paramref name="tx"/>,
+    /// under the pay-inputs lock the customs writer and the profile PUT both take first, so no profile changes under it.
+    /// Ordered by agreement, OK version and start.
+    /// </summary>
+    public async Task<IReadOnlyList<LocalAgreementProfile>> GetInForceFromAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string orgId, string? agreementCode, DateOnly from,
+        CancellationToken ct = default)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT * FROM local_agreement_profiles
+            WHERE org_id = @orgId
+              AND (@agreementCode IS NULL OR agreement_code = @agreementCode)
+              AND (effective_to IS NULL OR effective_to > @from)
+            ORDER BY agreement_code, ok_version, effective_from
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("orgId", orgId);
+        cmd.Parameters.Add(new NpgsqlParameter("agreementCode", NpgsqlTypes.NpgsqlDbType.Text)
+        {
+            Value = (object?)agreementCode ?? DBNull.Value,
+        });
+        cmd.Parameters.AddWithValue("from", from);
+        var profiles = new List<LocalAgreementProfile>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            profiles.Add(MapReader(reader));
+        return profiles;
+    }
+
     private static async Task<LocalAgreementProfile?> ReadInForceAsync(
         NpgsqlCommand command, string orgId, string agreementCode, string okVersion, DateOnly day,
         CancellationToken ct)
