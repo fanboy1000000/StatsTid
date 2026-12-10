@@ -132,12 +132,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-10, W2d: the first TASK-15051 agent stopped on an API timeout; its partial edits saved as `9a984ca9`; a fresh agent resumed from them (R-D67 unchanged) |
+| **As of** | 2026-12-10, W2d: TASK-15051 returned (`cc602a52`, on the WIP `9a984ca9`); TASK-15051-T dispatched (R-D68); NU1903 pinned on master |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. |
 | **Pending gates** | **W2d:** 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout; the first TASK-15051 agent's worktree (branch `worktree-agent-a6401b388da1fc048`, at `9a984ca9`; prune after the resumed agent has fast-forwarded past it); the resumed agent's worktree. |
-| **Next action** | Await the resumed TASK-15051 agent's report (`scratchpad/reports/TASK-15051-report.md`, in the 2026-12-02 session's scratchpad). Then dispatch TASK-15051-T on its branch with its dispatch ruling (R-D63 appended to `TASK-15051-T.md`, plus C-1's Docker facts from `.claude/plans/s150/rulings/w2d-carry-to-15051.md`). From 2026-12-08 12:00 Europe/Copenhagen the Sonnet roles run on Sonnet again (R-5a-138 ends). Then Step 5a (Codex row: 15051's, legal rule logic), 5α, merge, GATE. Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). Route TASK-15051's out-of-file reports (the frontend `customFillsDay` remark, ADR-043 D9's note). O-7: QUAL-226's residual widened (R-5a-142 item 3). Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Worktrees** | The main checkout; TASK-15051's worktree (`.claude/worktrees/agent-a2f0eb360e7d369fa`, branch `worktree-agent-a2f0eb360e7d369fa`), where TASK-15051-T works. The first agent's worktree and branch were removed (its `9a984ca9` is an ancestor of `cc602a52`). |
+| **Next action** | Await TASK-15051-T's report (`scratchpad/reports/TASK-15051-T-report.md`, in the 2026-12-02 session's scratchpad). Then the stack's Step 5a: Fable, plus Codex (legal rule logic), on `3f166866..<-T tip>`; then 5α, merge (master now carries the NU1903 pin), GATE. At the merge: register `CustomaryDayEndpoints.cs:706`'s `shortcut(pending)`; update F14's row with TASK-15051's figures; route the out-of-file reports (the `customFillsDay` remark in `useSkema.ts:1263-1267`; `CustomaryDayHours.cs:33-37`; ADR-043 `:472` and `:495`; `HrBackdateWorklistRepository.cs:1140-1142`). Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -6856,3 +6856,49 @@ The rest of the record:
   - check three points: the removal above, any edit to `GetCoveredEmployeesAsync`, and the hunks in the shared `WorklistTriggerKinds` and `WorklistKinds`;
   - commit on top of the WIP; the gate's diff base stays master `3f166866`;
   - write progress notes into the report after each step.
+
+**TASK-15051 returned** (2026-12-10; the resumed `backend-infrastructure` agent, Opus 5.5). Commit `cc602a52`, on the first agent's WIP `9a984ca9`, which it reviewed and kept whole. The report is `.claude/plans/s150/reports/TASK-15051-report.md`.
+- **What it built, in plain words:**
+  - a customary-day write recounts vacation use on every day whose custom changes, for every employee it covers, under the standard lock order;
+  - a clock-time ("off from 12:00") custom cannot be saved where an office-hours window it needs is missing, and the window cannot be removed afterwards (RQ-g, both directions);
+  - the send covers a whole-day closure day, and a day a given-to-all paid custom fills (RQ-h, W2d-8, C-1).
+- **Gate:** 0 errors; Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220; GOLDEN-CHECK and the source check print nothing. Lock census: 21 exclusive and 3 shared, with `employee-` call sites 13 → 14 (one helper serves the four routes).
+- **Three Docker reds, by design,** for TASK-15051-T:
+  - `CustomaryDaysTests.CreateWithdrawReinstate_EachAudited` (RQ-g);
+  - `ClockTimeCustomRefusalTests`' Friday fact (RQ-g);
+  - `SendCheckCalendarTests.December24_ClosureDay_NotCovered` (RQ-h).
+- **Nine declared deviations.** Among them:
+  - the event is enqueued before the re-derivation, so the revaluation names it as trigger;
+  - `ReadExportedMonthSpanAsync` was removed as dead;
+  - RQ-g is read as a profile on every occurrence of a recurring custom, plus all five windows;
+  - the profile PUT's refusal also refuses a no-op save.
+  - Step 5a judges them.
+- **F14 measured** on a local PostgreSQL 16 cluster:
+  - the demo world (1,925 covered employees): about 1.0-1.5 s per write;
+  - a constructed 3,251-employee case with 6,459 booking days re-derived: 60 s for the create, under the exclusive pay-inputs lock.
+  - The remaining cost is a new `shortcut(pending)` at `CustomaryDayEndpoints.cs:706`, registered at the merge.
+- **R-5a-85** is closed by the lock order. **R-5a-94** was judged, not reached; no cure built.
+
+**R-D68, TASK-15051-T's dispatch ruling** (`.claude/plans/s150/rulings/d68.md`; appended, with R-D63 and the carry C-1, to `.claude/plans/s150/TASK-15051-T.md`). It settles:
+- fact 3 on TASK-15051's RQ-g scope and codes, plus two added cases;
+- fact 4: a part-day closure answers 422, plus C-1's five facts;
+- fact 9 on W2d-6's "upgraded" branch, with the positive case;
+- fact 7 pins both QUAL-289 triggers in order;
+- the three reds re-pinned from the spec;
+- deviations 3, 5, 6 and 7 pinned as built;
+- M-39 for CI-M2, and at least four local mutations.
+
+**TASK-15051-T dispatched** (`test-qa`, Sonnet; R-5a-138 has ended) on `cc602a52`, in TASK-15051's worktree.
+
+**NU1903 pinned on master** (Orchestrator, small task, 2026-12-10).
+- **The cause:** an advisory published that day, CVE-2026-128145 (GHSA-jhxf-6qff-p2jg), a .NET denial-of-service bug fixed in 10.0.16. It flags `Microsoft.Bcl.Cryptography` 10.0.2, which `Microsoft.IdentityModel.Tokens` 8.23.0 pulls in; 8.25.0 still asks for 10.0.2. With warnings as errors, the plain build failed at restore, on master too.
+- **The fix:** a direct `Microsoft.Bcl.Cryptography` 10.0.16 reference in `StatsTid.Auth.csproj`, which every project referencing Auth inherits, and in `StatsTid.Tests.Smoke.csproj`, which does not reference Auth. Each carries a comment naming its removal trigger.
+- **Verified:** all 11 projects that resolve the package now resolve 10.0.16. Build 0 errors, 145 warnings, with no flag. Unit 2533 and Regression `Category!=Docker` 220 pass.
+- **Not covered by this pin:** the advisory also names the .NET runtime itself (10.0.0-10.0.15). The local runtime and the Docker images take 10.0.16 when updated or rebuilt. The pin covers only the NuGet package.
+- TASK-15051-T builds with `-p:WarningsNotAsErrors=NU1903` until its stack merges over this commit.
+
+**Owner request, out of sprint (2026-12-10):** "I want to implement gemini into our review proces like we use codex."
+- **The refinement** is in progress (`.claude/refinements/REFINEMENT-gemini-review-lens.md`, gitignored; revision 2). Cycle 1 ran with Codex and Fable, both APPROVED-WITH-WARNINGS or FINDINGS with no BLOCKER. The adjudicator ruled (`.claude/reviews/REFINEMENT-gemini-lens-rulings-c1.md`, R1-R18).
+- **The tool:** the Gemini models now run through Google's Antigravity CLI (`agy`), not the Gemini CLI.
+- **The adjudicator's timing ruling (R5):** the lens joins live checkpoints from S151's open, and nothing tracked changes before S150's close. The reason is that S150 is the Ponytail trial's last measured sprint.
+- **The owner's first answer:** Q1 = (a), all four checkpoints, like Codex. Q2-Q4 are open: whether it gates the close or is trialled first, the outage rule, and the account.
