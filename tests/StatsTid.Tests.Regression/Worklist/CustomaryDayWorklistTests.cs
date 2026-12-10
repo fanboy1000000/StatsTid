@@ -29,7 +29,8 @@ namespace StatsTid.Tests.Regression.Worklist;
 /// write's first reached day, one value on every row the write lands; a withdrawal reaches the days from its new end on, a
 /// creation or reinstatement the days from its start. The accepted limit (customs precedence and the employment window are
 /// not applied, so the list may carry a line HR then dismisses) is not pinned: no fact below asserts a missing row where
-/// precedence or employment would exclude one.
+/// precedence or employment would exclude one. <b>S150 R-D68:</b> W2d-6 reversed that limit (QUAL-BF-013 is upgraded); the exclusions and their
+/// matching inclusions are pinned in <c>CustomaryDayWorklistNarrowingTests</c>, and every fact below is unchanged and still holds.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]

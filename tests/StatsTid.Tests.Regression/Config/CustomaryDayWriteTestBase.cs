@@ -224,7 +224,9 @@ public abstract class CustomaryDayWriteTestBase : IAsyncLifetime
     /// <summary>
     /// Asserts the row's <paramref name="index"/>-th trigger (zero-based) is a customary-day change of the given write: the literal kind, the
     /// write's own <c>CustomaryDayChanged</c> event id, the date <paramref name="effectiveFrom"/> and the actor; and that it is the
-    /// date-path trigger only, with no <c>storedUse</c> or <c>wouldBeUse</c> figures (the customs writer reports no skip-path figures).
+    /// date-path trigger only, with no <c>storedUse</c> or <c>wouldBeUse</c> figures. S150 R-D68: that holds where the write withheld no counted use (no
+    /// booking of the changed days in a settled year, which is every caller's world); a write that did withhold one appends the skip-path report with
+    /// its figures first (<c>CustomaryDaySettledYearReportTests</c>).
     /// </summary>
     protected static void AssertTrigger(WorklistRow row, int index, Guid eventId, string effectiveFrom)
     {

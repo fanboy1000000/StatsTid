@@ -1208,8 +1208,8 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
 /// S150 TASK-15011-T (P-9, REF:170) added the <c>CustomaryDayEndpoints.cs</c> row. Against <c>f717007d</c>, where the customs routes
 /// take no lock, the same table is red the other way round ("In the table but not found: [CustomaryDayEndpoints.cs Exclusive x4
 /// (found 0)]"; total 14, not 18). On <c>cfa87b44</c> with the old table it was "Without a disposition: [CustomaryDayEndpoints.cs
-/// Exclusive x4 (table: 0)]". The row's disposition avoids the word REDERIVES on purpose: that word makes the test require the
-/// literal <c>Rederive</c> in the endpoint file, which says "re-derives".</para>
+/// Exclusive x4 (table: 0)]". S150 R-D68: from W2d (TASK-15051) the customs row is a re-deriving one and says REDERIVES, so the
+/// test requires the literal <c>Rederive</c> in the endpoint file (<c>RederiveAndListAsync</c>); until then it avoided the word on purpose, the file saying only "re-derives".</para>
 /// </summary>
 public sealed class PayInputsLockCallSiteCensusTests
 {
@@ -1226,9 +1226,12 @@ public sealed class PayInputsLockCallSiteCensusTests
         new("src/Backend/StatsTid.Backend.Api/Endpoints/AgreementConfigEndpoints.cs", "Exclusive", 1, Rederives + " (publish)"),
         new("src/Backend/StatsTid.Backend.Api/Endpoints/ConfigEndpoints.cs", "Exclusive", 1, Rederives + " (local profile)"),
         // S150 P-9 (REF:170): the customs writer (create, withdraw, reinstate, void: one site each) takes the lock first and
-        // lists the paid months and settled years it reaches (REF:151: it re-derives from W2d, TASK-15051, not before).
+        // lists the paid months and settled years it reaches.
+        // S150 R-D68: from W2d (TASK-15051) it also re-derives the quota use of the days it changes (REF:151: "the customs writer re-derives quota
+        // use for its scope"), so the row is no longer EXCLUDED (R-D24's text, which named the interim) but a re-deriving one: its disposition carries
+        // the word REDERIVES, and the test then requires the literal Rederive in the endpoint file. The counts stay 21 exclusive and 3 shared.
         new("src/Backend/StatsTid.Backend.Api/Endpoints/CustomaryDayEndpoints.cs", "Exclusive", 4,
-            "EXCLUDED: customs re-derive quota use from W2d (TASK-15051)"),
+            Rederives + " (customs: create, withdraw, reinstate, void)"),
         // S150 P-9 (REF:170): the HR-facts writer (PUT, void, replace: one site each) takes the lock first and lists the paid months
         // a membership change reaches; REF:151: "membership is not allocation", so it re-derives nothing.
         new("src/Backend/StatsTid.Backend.Api/Endpoints/EmployeeHrFactsEndpoints.cs", "Exclusive", 3,
