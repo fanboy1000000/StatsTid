@@ -132,12 +132,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-08, W2d: the TASK-15050 stack merged (`a435935f`); TASK-15051 dispatched (R-D67) |
+| **As of** | 2026-12-10, W2d: the first TASK-15051 agent stopped on an API timeout; its partial edits saved as `9a984ca9`; a fresh agent resumed from them (R-D67 unchanged) |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. |
 | **Pending gates** | **W2d:** 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout; TASK-15051's agent worktree (created by the dispatch). |
-| **Next action** | Await TASK-15051's report (`scratchpad/reports/TASK-15051-report.md`). Then dispatch TASK-15051-T on its branch with its dispatch ruling (R-D63 appended to `TASK-15051-T.md`, plus C-1's Docker facts from `.claude/plans/s150/rulings/w2d-carry-to-15051.md`). From 2026-12-08 12:00 Europe/Copenhagen the Sonnet roles run on Sonnet again (R-5a-138 ends). Then Step 5a (Codex row: 15051's, legal rule logic), 5α, merge, GATE. Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). Route TASK-15051's out-of-file reports (the frontend `customFillsDay` remark, ADR-043 D9's note). O-7: QUAL-226's residual widened (R-5a-142 item 3). Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Worktrees** | The main checkout; the first TASK-15051 agent's worktree (branch `worktree-agent-a6401b388da1fc048`, at `9a984ca9`; prune after the resumed agent has fast-forwarded past it); the resumed agent's worktree. |
+| **Next action** | Await the resumed TASK-15051 agent's report (`scratchpad/reports/TASK-15051-report.md`, in the 2026-12-02 session's scratchpad). Then dispatch TASK-15051-T on its branch with its dispatch ruling (R-D63 appended to `TASK-15051-T.md`, plus C-1's Docker facts from `.claude/plans/s150/rulings/w2d-carry-to-15051.md`). From 2026-12-08 12:00 Europe/Copenhagen the Sonnet roles run on Sonnet again (R-5a-138 ends). Then Step 5a (Codex row: 15051's, legal rule logic), 5α, merge, GATE. Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). Route TASK-15051's out-of-file reports (the frontend `customFillsDay` remark, ADR-043 D9's note). O-7: QUAL-226's residual widened (R-5a-142 item 3). Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -6844,3 +6844,15 @@ The rest of the record:
 - **Baselines:** Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220, vitest 1595.
 
 **TASK-15051 dispatched** (`backend-infrastructure`, Opus) from master, in its own worktree. TASK-15051-T follows on its branch.
+
+**TASK-15051 resumed** (2026-12-10). The first agent stopped on an API timeout at 09:38 on 2026-12-08, about 25 minutes in, before any build, commit or report.
+- **What it left:** unbuilt edits to the three files W2d-5 grants. The Orchestrator saved them as found, as `9a984ca9` on the agent's branch (`worktree-agent-a6401b388da1fc048`):
+  - `QuotaUseDeriver.cs`: the day filter on `RederiveIntervalAsync`;
+  - `LocalAgreementProfileRepository.cs`: the one read-only method;
+  - `HrBackdateWorklistRepository.cs`: the customs hand-off's rewrite, part done. It includes the removal of `ReadExportedMonthSpanAsync` and its SQL, which the agent found had no other caller, although W2d-5 calls it shared.
+- **Its reasoning was lost:** it had written no design and no progress notes. Its transcript holds only its short running notes.
+- **A fresh `backend-infrastructure` agent (Opus)** was dispatched on the same brief and rulings (R-D67), plus a resume section:
+  - fast-forward to `9a984ca9`, and treat it as a draft to review, not as settled;
+  - check three points: the removal above, any edit to `GetCoveredEmployeesAsync`, and the hunks in the shared `WorklistTriggerKinds` and `WorklistKinds`;
+  - commit on top of the WIP; the gate's diff base stays master `3f166866`;
+  - write progress notes into the report after each step.
