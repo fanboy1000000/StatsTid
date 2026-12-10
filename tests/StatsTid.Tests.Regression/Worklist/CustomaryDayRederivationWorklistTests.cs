@@ -55,7 +55,7 @@ public sealed class CustomaryDaySettledYearReportTests : CustomaryDayWriteTestBa
         var month = Assert.Single(rows, r => r.Kind == "EXPORTED_MONTH");
         var year = Assert.Single(rows, r => r.Kind == "SETTLED_YEAR");
         Assert.Equal(2, rows.Count);
-        Assert.Equal(1, month.Triggers.Count);
+        Assert.Single(month.Triggers);
         Assert.Equal(2, year.Triggers.Count);
         var skip = year.Triggers[0];
         var date = year.Triggers[1];
@@ -228,7 +228,7 @@ public sealed class CustomaryDayWorklistNarrowingTests : CustomaryDayWriteTestBa
         Assert.Equal(("VACATION", 2025), (year.EntitlementType, year.EntitlementYear));
         foreach (var row in new[] { month, year })
         {
-            Assert.Equal(1, row.Triggers.Count);
+            Assert.Single(row.Triggers);
             AssertTrigger(row, 0, trigger.EventId, trigger.EffectiveFrom);
         }
     }
