@@ -118,7 +118,7 @@ public sealed class CustomaryDayFromTimeValidationTests : IClassFixture<FlexLedg
     }
 
     /// <summary>
-    /// <b>Kind R (CI), TASK-15051's declared deviation 6 (R-D68; pinned as built, Step 5a judges it).</b> All five windows exist, in a
+    /// <b>Kind F (CI; red on <c>3f166866</c>, run on a local cluster), TASK-15051's declared deviation 6 (R-D68; pinned as built, Step 5a judges it).</b> All five windows exist, in a
     /// profile in force from Monday 8 June 2026. A recurring <c>FROM_TIME</c> custom on 6 June from Monday 1 June 2026 has a
     /// <i>weekend</i> first occurrence, Saturday 6 June 2026, when no profile is in force: refused <b>400</b> on <c>PartFromTime</c> (a
     /// recurring custom needs a profile on every occurrence). That is the only gap: the same custom starting on Monday 8 June 2026, whose
@@ -294,7 +294,7 @@ public sealed class CustomaryDayFromTimeValidationTests : IClassFixture<FlexLedg
     }
 
     /// <summary>
-    /// <b>Kind R (CI), TASK-15051's declared deviation 5 (R-D68; pinned as built, Step 5a judges it).</b> The profile has windows Monday
+    /// <b>Kind F (CI; the second answer is red on <c>3f166866</c>, which checks nothing), TASK-15051's declared deviation 5 (R-D68; pinned as built, Step 5a judges it).</b> The profile has windows Monday
     /// to Thursday. A save that changes nothing (the same effective date, the same windows, <c>If-Match</c> the current version) is
     /// <b>200</b> while no clock-time custom exists. An ACTIVE <c>FROM_TIME</c> custom on Friday 5 June 2026 is then added <b>by
     /// SQL</b> (the customs writer refuses it: no Friday window; this is the state a profile that already lacks a window is in), and

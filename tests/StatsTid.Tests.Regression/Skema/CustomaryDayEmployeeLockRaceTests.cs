@@ -45,7 +45,9 @@ public sealed class CustomaryDayEmployeeLockRaceTests : QuotaUseWriterTestBase
     /// <c>SETTLED_YEAR</c> row exists exactly once, carrying the customs write's <c>CUSTOMARY_DAY_CHANGE</c> trigger and at least one trigger of the
     /// save (so both writes landed on the one row).
     /// <para><b>Red conditions.</b> A customs writer that took no employee lock is never observed waiting: the poll times out. A save and a write that
-    /// raced into the row without the lock answer a 500 (PostgreSQL's <c>40P01</c> surfaces as an unhandled exception).</para>
+    /// raced into the row without the lock answer a 500 (PostgreSQL's <c>40P01</c> surfaces as an unhandled exception). Mutation <c>15051-T/L-9</c>
+    /// (the customs writer takes no <c>employee-</c> lock) turns this red by that timeout, and so <c>QuotaUseWriterCensusTests.CustomaryDayCreate_Rederives</c>
+    /// (its lock-order half); no other fact.</para>
     /// </summary>
     [Fact]
     public async Task OnBehalfSkemaSave_AndACustomsWriteLandingTheSameNewRow_BothComplete_NoDeadlock()

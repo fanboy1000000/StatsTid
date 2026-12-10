@@ -25,7 +25,7 @@ namespace StatsTid.Tests.Regression.Worklist;
 public sealed class CustomaryDaySettledYearReportTests : CustomaryDayWriteTestBase
 {
     /// <summary>
-    /// <b>Kind R (CI), QUAL-289 as built (TASK-15051's report; R-D68; labelled <c>// S150 R-D68</c>).</b> The create lands on the (VACATION,
+    /// <b>Kind F on <c>3f166866</c> (no customs re-derivation, so no skip-path report: one trigger, not two), pinned as built (kind R once TASK-15051 is in; TASK-15051's report; R-D68; labelled <c>// S150 R-D68</c>); QUAL-289 stays a product question.</b> The create lands on the (VACATION,
     /// 2025) <c>SETTLED_YEAR</c> row exactly <b>two</b> triggers, in this order, both of kind <c>CUSTOMARY_DAY_CHANGE</c>, both pointing at the
     /// write's own <c>CustomaryDayChanged</c> event and dated 2026-03-11, both by the actor: (1) the <b>skip-path report</b>, carrying
     /// <c>storedUse</c> <b>1.0</b> (the frozen counted total) and <c>wouldBeUse</c> <b>0.0</b> (1.0 plus the pending delta, -1.0: the booking is
