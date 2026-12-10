@@ -21,7 +21,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <para>
 /// <b>Inputs.</b> The profile (office hours Monday to Thursday 08:00-16:00, none on Friday) through the profile writer, the
 /// custom (<c>PAID_DAY_OFF</c>, <c>FROM_TIME</c> 12:00, <c>GIVEN_TO_ALL</c>, a single date, valid from 1 January 2026)
-/// through the customs writer; hours and approvals by SQL. June 2026, HK OK26, 7.40 h every weekday. Docker-gated:
+/// through the customs writer (the Friday custom by SQL, S150 R-D68: the writer now refuses it); hours and approvals by SQL. June 2026, HK OK26, 7.40 h every weekday. Docker-gated:
 /// <b>CI-pending</b>.
 /// </para>
 /// </summary>
@@ -52,6 +52,9 @@ public sealed class ClockTimeCustomRefusalTests : IClassFixture<FlexLedgerHostFi
     /// record (so no ledger record and no export line), no manifest, no export event.
     /// <para><b>Red conditions (F).</b> On master payroll sends no customs, so the engine never sees the Friday custom and
     /// pays June (200 with a record; the window aside), failing the 422; an empty-month answer would be a 200 with no lines.</para>
+    /// <para><b>S150 R-D68 (re-pin).</b> The Friday custom is now seeded by SQL: the customs writer refuses it on creation (RQ-g,
+    /// W2d-7), so only a state the editors can no longer make reaches payroll, which keeps its refusal as the backstop. The
+    /// expected answer is unchanged. The Saturday fact below still goes through the writer.</para>
     /// </summary>
     [Fact]
     public async Task FromTimeCustom_OnAFridayWithNoOfficeHours_RefusesTheMonth_422_NothingWritten()
@@ -105,15 +108,30 @@ public sealed class ClockTimeCustomRefusalTests : IClassFixture<FlexLedgerHostFi
             ["officeHoursWedStart"] = "08:00:00", ["officeHoursWedEnd"] = "16:00:00",
             ["officeHoursThuStart"] = "08:00:00", ["officeHoursThuEnd"] = "16:00:00",
         });
-        await _w.AddCustomAsync(p, new
+        if (day.DayOfWeek == DayOfWeek.Saturday)
         {
-            singleDate = Iso(day),
-            kind = "PAID_DAY_OFF",
-            part = "FROM_TIME",
-            partFromTime = "12:00:00",
-            paidMode = "GIVEN_TO_ALL",
-            validFrom = "2026-01-01",
-        });
+            // A Saturday is no working day, so RQ-g does not check it: the writer takes the custom.
+            await _w.AddCustomAsync(p, new
+            {
+                singleDate = Iso(day),
+                kind = "PAID_DAY_OFF",
+                part = "FROM_TIME",
+                partFromTime = "12:00:00",
+                paidMode = "GIVEN_TO_ALL",
+                validFrom = "2026-01-01",
+            });
+        }
+        else
+        {
+            // S150 R-D68: by SQL. The customs writer now refuses this custom on creation (RQ-g, direction 1: no Friday window,
+            // 400 OFFICE_HOURS_WINDOW_MISSING), so the state exists only if a window was removed or a row came in by other
+            // means. Payroll's refusal is the backstop for exactly that state, and this fact pins it.
+            await _w.ExecAsync(
+                """
+                INSERT INTO customary_days (custom_id, org_id, single_date, kind, part, part_from_time, paid_mode, status, valid_from, created_by)
+                VALUES (gen_random_uuid(), @org, @day, 'PAID_DAY_OFF', 'FROM_TIME', TIME '12:00', 'GIVEN_TO_ALL', 'ACTIVE', DATE '2026-01-01', 'S150-TEST')
+                """, ("org", p.OrgId), ("day", day));
+        }
         await _w.ApproveMonthAsync(p, Jun);
         await _w.SeedWeekdaysAsync(p, Jun, Jun30);
         return p;
