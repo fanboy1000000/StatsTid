@@ -2,6 +2,7 @@ using System.Data;
 using Npgsql;
 using StatsTid.Auth;
 using StatsTid.Backend.Api.Contracts;
+using StatsTid.Backend.Api.Services;
 using StatsTid.Backend.Api.Validators;
 using StatsTid.Infrastructure;
 using StatsTid.Infrastructure.Outbox;
@@ -9,6 +10,7 @@ using StatsTid.Infrastructure.Security;
 using StatsTid.SharedKernel.Audit;
 using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Events;
+using StatsTid.SharedKernel.Models;
 using StatsTid.SharedKernel.Security;
 
 namespace StatsTid.Backend.Api.Endpoints;
@@ -27,20 +29,33 @@ namespace StatsTid.Backend.Api.Endpoints;
 ///
 /// <para><b>Each write is one transaction</b> (ADR-018 D3, ADR-026 D2), READ COMMITTED (PAT-015), in
 /// this lock order (the plan's Block C): the pay-inputs lock EXCLUSIVE as the first statement
-/// (<see cref="PayInputsLock"/>), then the organisation's active row <c>FOR NO KEY UPDATE</c>, then
-/// (withdraw, reinstate, void) the custom's row <c>FOR UPDATE</c>; the checks decided under those
-/// locks; the <c>customary_days</c> row, its <c>customary_days_audit</c> row, the
-/// <c>CustomaryDayChanged</c> outbox event on the stream <c>customary-days-{orgId}</c>, the
-/// audit-projection row and HR's worklist rows; commit. Any failure keeps none of them. The locks
-/// serialise the customs writers, so the overlap guard (one active row per day and agreement scope in
-/// force at a time) holds when two administrators save at once.</para>
+/// (<see cref="PayInputsLock"/>); the organisation's customs read without a lock (for withdraw, reinstate
+/// and void the custom's row among them), and from it the employees the write covers
+/// (<see cref="HrBackdateWorklistRepository.GetCoveredEmployeesAsync(NpgsqlConnection, NpgsqlTransaction, CustomaryDayReach, CancellationToken)"/>);
+/// the <c>employee-</c> lock of every one of them in one statement (<see cref="EmployeeConsumptionLock.AcquireManyAsync"/>);
+/// the organisation's active row <c>FOR NO KEY UPDATE</c>; (withdraw, reinstate, void) the custom's row
+/// <c>FOR UPDATE</c>, which must equal the row read before the locks; the checks decided under those locks;
+/// the <c>customary_days</c> row, its <c>customary_days_audit</c> row, the <c>CustomaryDayChanged</c> outbox
+/// event on the stream <c>customary-days-{orgId}</c> and the audit-projection row; the re-derived quota use;
+/// HR's worklist rows; commit. Any failure keeps none of them. The pay-inputs lock serialises the customs
+/// writers, so the overlap guard (one active row per day and agreement scope in force at a time) holds when
+/// two administrators save at once, and the row read before the locks cannot change before its row lock.</para>
 ///
-/// <para><b>Why the pay-inputs lock and the worklist.</b> A custom changes what a day is worth once the
-/// stage-1 reader prices it (W2), so a write is a change to a dated pay input: it takes the lock that
-/// makes it and payroll's recording of a month take turns, and it lists on HR's worklist every month
-/// already sent to payroll and every settled holiday year holding a day it changes, trigger
-/// <c>CUSTOMARY_DAY_CHANGE</c> (<see cref="HrBackdateWorklistRepository.WriteForCustomaryDayChangeAsync"/>).
-/// No <c>employee-</c> lock: the customs writer re-derives no quota use yet.</para>
+/// <para><b>Why the pay-inputs lock, the re-derivation and the worklist.</b> A custom changes what a day is
+/// worth (ADR-043 D9), so a write is a change to a dated pay input: it takes the lock that makes it and
+/// payroll's recording of a month take turns. A paid day off given to everyone is credited before any
+/// absence (RQ-f), so a vacation booked on such a day costs no vacation day: the write re-derives the quota
+/// use of every covered employee on the days whose custom it changes (S1-9; <see cref="QuotaUseDeriver.RederiveIntervalAsync"/>,
+/// trigger kind <c>CUSTOMARY_DAY_CHANGE</c>), under their <c>employee-</c> locks, which also makes it and a
+/// Skema save of the same person take turns (R-5a-85). It lists on HR's worklist every month already sent to
+/// payroll and every settled holiday year holding such a day (<see cref="HrBackdateWorklistRepository.WriteForCustomaryDayChangeAsync"/>),
+/// and every settled year whose counted use the re-derivation withheld (<see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>).</para>
+///
+/// <para><b>A clock-time custom needs its office-hours windows</b> (RQ-g; S150 W2d-7). A <c>FROM_TIME</c> custom,
+/// of either kind, is priced from the weekday's office-hours window, so create and reinstate refuse one unless
+/// every local profile in its scope has the window on every weekday it can fall on
+/// (<see cref="ClockTimeCustomWindows"/>); the profile PUT refuses removing such a window
+/// (<see cref="ConfigEndpoints"/>). Both read under the pay-inputs lock, which both writers take first.</para>
 ///
 /// <para><b>ON_REQUEST is refused</b> on create and on reinstate, the two routes that write a paid mode
 /// (cut 3; S150 R7, DV-11): its crediting is not built, so no month may freeze one. The interim is to
@@ -60,6 +75,10 @@ public static class CustomaryDayEndpoints
 
     private static bool IsRefusedPaidMode(string? paidMode) =>
         string.Equals(paidMode, "ON_REQUEST", StringComparison.Ordinal);
+
+    // RQ-g (S150 W2d-7): a FROM_TIME custom whose scope lacks an office-hours window it needs, on create and
+    // reinstate, named on PartFromTime. The code names no date (the body is date-free).
+    private const string OfficeHoursWindowMissing = "OFFICE_HOURS_WINDOW_MISSING";
 
     // part_hours is NUMERIC(4,2): the column's own limit, not a domain ceiling (SEC-033, owner
     // ruling OQ-2: no invented ceiling).
@@ -93,6 +112,9 @@ public static class CustomaryDayEndpoints
             CreateCustomaryDayRequest request,
             CustomaryDayRepository customsRepo,
             HrBackdateWorklistRepository worklistRepo,
+            LocalAgreementProfileRepository profileRepo,
+            UserRepository userRepo,
+            QuotaUseDeriver quotaUseDeriver,
             DbConnectionFactory connectionFactory,
             OrgScopeValidator scopeValidator,
             IOutboxEnqueue outbox,
@@ -138,10 +160,23 @@ public static class CustomaryDayEndpoints
                 // any connection (the scope check and the agreement-code read have finished on their own).
                 await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
 
+                // The organisation's customs before the write, and the employees the new custom's days from its
+                // start cover, locked before any row lock (Block C).
+                var orgRows = await customsRepo.GetByOrgAsync(conn, tx, orgId, ct);
+                var reach = Reach(candidate);
+                var covered = await LockCoveredEmployeesAsync(conn, tx, worklistRepo, reach, ct);
+
                 if (!await customsRepo.LockOrganisationAsync(conn, tx, orgId, ct))
                 {
                     await tx.RollbackAsync(ct);
                     return OrganisationNotFound();
+                }
+
+                if (await LacksOfficeHoursWindowAsync(conn, tx, profileRepo, candidate, ct))
+                {
+                    await tx.RollbackAsync(ct);
+                    return ValidationFailed([new FieldValidationError(
+                        nameof(CreateCustomaryDayRequest.PartFromTime), OfficeHoursWindowMissing, null)]);
                 }
 
                 var conflictingCustomId = await customsRepo.FindOverlapAsync(conn, tx, candidate, ct);
@@ -154,9 +189,10 @@ public static class CustomaryDayEndpoints
                 var created = await customsRepo.InsertAsync(conn, tx, candidate, ct);
                 var eventId = await RecordAsync(conn, tx, customsRepo, outbox, auditMapper, auditRepo, actor, orgId,
                     "CREATED", before: null, created, versionBefore: null, precedingCustomId: null, ct);
-                // The new custom's days from its start.
-                await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx,
-                    Reach(created, created.ValidFrom, toExclusive: null), eventId, actor.ActorId ?? "unknown", ct);
+                // The new custom is in force after the write: the organisation's other customs and it.
+                var written = ToPrecedenceInput(created);
+                await RederiveAndListAsync(conn, tx, worklistRepo, userRepo, quotaUseDeriver, reach, covered,
+                    [.. orgRows.Select(ToPrecedenceInput), written], written, eventId, actor, ct);
                 await tx.CommitAsync(ct);
                 return Results.Json(ToResponse(created), statusCode: StatusCodes.Status201Created);
             }
@@ -176,6 +212,8 @@ public static class CustomaryDayEndpoints
             WithdrawCustomaryDayRequest request,
             CustomaryDayRepository customsRepo,
             HrBackdateWorklistRepository worklistRepo,
+            UserRepository userRepo,
+            QuotaUseDeriver quotaUseDeriver,
             DbConnectionFactory connectionFactory,
             OrgScopeValidator scopeValidator,
             IOutboxEnqueue outbox,
@@ -200,6 +238,13 @@ public static class CustomaryDayEndpoints
                 // The pay-inputs lock exclusive, the first statement (Block C).
                 await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
 
+                // The custom's row read without a lock, and the employees the days it stops covering from the new
+                // end reach, locked before any row lock (Block C).
+                var orgRows = await customsRepo.GetByOrgAsync(conn, tx, orgId, ct);
+                var unlocked = orgRows.FirstOrDefault(r => r.CustomId == customId);
+                var reach = unlocked is null ? null : Reach(unlocked, validTo, toExclusive: null);
+                var covered = await LockCoveredEmployeesAsync(conn, tx, worklistRepo, reach, ct);
+
                 if (!await customsRepo.LockOrganisationAsync(conn, tx, orgId, ct))
                 {
                     await tx.RollbackAsync(ct);
@@ -207,6 +252,7 @@ public static class CustomaryDayEndpoints
                 }
 
                 var current = await customsRepo.LockByIdAsync(conn, tx, orgId, customId, ct);
+                RequireUnchangedSinceRead(current, unlocked, customId);
                 if (current is null)
                 {
                     await tx.RollbackAsync(ct);
@@ -240,9 +286,12 @@ public static class CustomaryDayEndpoints
                     ?? throw new InvalidOperationException($"Customary day {customId} was not open under its row lock.");
                 var eventId = await RecordAsync(conn, tx, customsRepo, outbox, auditMapper, auditRepo, actor, orgId,
                     "WITHDRAWN", before: current, withdrawn, versionBefore: current.Version, precedingCustomId: null, ct);
-                // The days the custom no longer covers: from the new end on (the row was open before).
-                await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx,
-                    Reach(withdrawn, validTo, toExclusive: null), eventId, actor.ActorId ?? "unknown", ct);
+                // The days the custom no longer covers, from the new end on, where it was in force before the
+                // write (the row was open): the organisation's customs as they stood.
+                var written = ToPrecedenceInput(current);
+                await RederiveAndListAsync(conn, tx, worklistRepo, userRepo, quotaUseDeriver, reach!, covered,
+                    [.. orgRows.Select(r => r.CustomId == customId ? written : ToPrecedenceInput(r))], written,
+                    eventId, actor, ct);
                 await tx.CommitAsync(ct);
                 return Results.Ok(ToResponse(withdrawn));
             }
@@ -266,6 +315,9 @@ public static class CustomaryDayEndpoints
             ReinstateCustomaryDayRequest request,
             CustomaryDayRepository customsRepo,
             HrBackdateWorklistRepository worklistRepo,
+            LocalAgreementProfileRepository profileRepo,
+            UserRepository userRepo,
+            QuotaUseDeriver quotaUseDeriver,
             DbConnectionFactory connectionFactory,
             OrgScopeValidator scopeValidator,
             IOutboxEnqueue outbox,
@@ -293,6 +345,13 @@ public static class CustomaryDayEndpoints
                 // The pay-inputs lock exclusive, the first statement (Block C).
                 await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
 
+                // The withdrawn row read without a lock, and the employees its copy's days from the new start
+                // cover, locked before any row lock (Block C).
+                var orgRows = await customsRepo.GetByOrgAsync(conn, tx, orgId, ct);
+                var unlocked = orgRows.FirstOrDefault(r => r.CustomId == customId);
+                var reach = unlocked is null ? null : Reach(unlocked, validFrom, toExclusive: null);
+                var covered = await LockCoveredEmployeesAsync(conn, tx, worklistRepo, reach, ct);
+
                 if (!await customsRepo.LockOrganisationAsync(conn, tx, orgId, ct))
                 {
                     await tx.RollbackAsync(ct);
@@ -300,6 +359,7 @@ public static class CustomaryDayEndpoints
                 }
 
                 var withdrawn = await customsRepo.LockByIdAsync(conn, tx, orgId, customId, ct);
+                RequireUnchangedSinceRead(withdrawn, unlocked, customId);
                 if (withdrawn is null)
                 {
                     await tx.RollbackAsync(ct);
@@ -342,6 +402,14 @@ public static class CustomaryDayEndpoints
                     ValidFrom: validFrom,
                     CreatedBy: actor.ActorId ?? "unknown");
 
+                // RQ-g: the copy's clock time needs its windows from the new start, as a create's does.
+                if (await LacksOfficeHoursWindowAsync(conn, tx, profileRepo, candidate, ct))
+                {
+                    await tx.RollbackAsync(ct);
+                    return ValidationFailed([new FieldValidationError(
+                        nameof(CreateCustomaryDayRequest.PartFromTime), OfficeHoursWindowMissing, null)]);
+                }
+
                 // The withdrawn row itself never matches: it ends on or before validFrom.
                 var conflictingCustomId = await customsRepo.FindOverlapAsync(conn, tx, candidate, ct);
                 if (conflictingCustomId is not null)
@@ -353,9 +421,11 @@ public static class CustomaryDayEndpoints
                 var reinstated = await customsRepo.InsertAsync(conn, tx, candidate, ct);
                 var eventId = await RecordAsync(conn, tx, customsRepo, outbox, auditMapper, auditRepo, actor, orgId,
                     "REINSTATED", before: withdrawn, reinstated, versionBefore: null, precedingCustomId: withdrawn.CustomId, ct);
-                // The new row's days from its start.
-                await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx,
-                    Reach(reinstated, reinstated.ValidFrom, toExclusive: null), eventId, actor.ActorId ?? "unknown", ct);
+                // The new row is in force after the write: the organisation's other customs (the withdrawn row
+                // among them, ended on or before the new start) and it.
+                var written = ToPrecedenceInput(reinstated);
+                await RederiveAndListAsync(conn, tx, worklistRepo, userRepo, quotaUseDeriver, reach!, covered,
+                    [.. orgRows.Select(ToPrecedenceInput), written], written, eventId, actor, ct);
                 await tx.CommitAsync(ct);
                 return Results.Json(ToResponse(reinstated), statusCode: StatusCodes.Status201Created);
             }
@@ -377,6 +447,8 @@ public static class CustomaryDayEndpoints
             Guid customId,
             CustomaryDayRepository customsRepo,
             HrBackdateWorklistRepository worklistRepo,
+            UserRepository userRepo,
+            QuotaUseDeriver quotaUseDeriver,
             DbConnectionFactory connectionFactory,
             OrgScopeValidator scopeValidator,
             IOutboxEnqueue outbox,
@@ -403,6 +475,13 @@ public static class CustomaryDayEndpoints
                 // The pay-inputs lock exclusive, the first statement (Block C).
                 await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
 
+                // The custom's row read without a lock, and the employees every day it would have covered
+                // reaches, locked before any row lock (Block C).
+                var orgRows = await customsRepo.GetByOrgAsync(conn, tx, orgId, ct);
+                var unlocked = orgRows.FirstOrDefault(r => r.CustomId == customId);
+                var reach = unlocked is null ? null : Reach(unlocked, unlocked.ValidFrom, unlocked.ValidTo);
+                var covered = await LockCoveredEmployeesAsync(conn, tx, worklistRepo, reach, ct);
+
                 if (!await customsRepo.LockOrganisationAsync(conn, tx, orgId, ct))
                 {
                     await tx.RollbackAsync(ct);
@@ -410,6 +489,7 @@ public static class CustomaryDayEndpoints
                 }
 
                 var current = await customsRepo.LockByIdAsync(conn, tx, orgId, customId, ct);
+                RequireUnchangedSinceRead(current, unlocked, customId);
                 if (current is null)
                 {
                     await tx.RollbackAsync(ct);
@@ -431,9 +511,12 @@ public static class CustomaryDayEndpoints
                     ?? throw new InvalidOperationException($"Customary day {customId} was not active under its row lock.");
                 var eventId = await RecordAsync(conn, tx, customsRepo, outbox, auditMapper, auditRepo, actor, orgId,
                     "VOIDED", before: current, voided, versionBefore: current.Version, precedingCustomId: null, ct);
-                // Every day the custom would have covered.
-                await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx,
-                    Reach(voided, voided.ValidFrom, voided.ValidTo), eventId, actor.ActorId ?? "unknown", ct);
+                // Every day the custom would have covered, where it was in force before the write: the
+                // organisation's customs as they stood.
+                var written = ToPrecedenceInput(current);
+                await RederiveAndListAsync(conn, tx, worklistRepo, userRepo, quotaUseDeriver, reach!, covered,
+                    [.. orgRows.Select(r => r.CustomId == customId ? written : ToPrecedenceInput(r))], written,
+                    eventId, actor, ct);
                 await tx.CommitAsync(ct);
                 return Results.Ok(ToResponse(voided));
             }
@@ -449,7 +532,7 @@ public static class CustomaryDayEndpoints
         return app;
     }
 
-    /// <summary>The worklist hand-off's view of a write (<see cref="CustomaryDayReach"/>): the row's
+    /// <summary>A write's view of the days it changes (<see cref="CustomaryDayReach"/>): the row's
     /// organisation, agreement scope and day, and the stretch in which the write changes that day.</summary>
     private static CustomaryDayReach Reach(CustomaryDayRow row, DateOnly from, DateOnly? toExclusive) => new(
         OrgId: row.OrgId,
@@ -460,8 +543,210 @@ public static class CustomaryDayEndpoints
         From: from,
         ToExclusive: toExclusive);
 
+    /// <summary>A create's reach: the new custom's days from its start, open.</summary>
+    private static CustomaryDayReach Reach(NewCustomaryDay candidate) => new(
+        OrgId: candidate.OrgId,
+        AgreementCode: candidate.AgreementCode,
+        SingleDate: candidate.SingleDate,
+        RecurringMonth: candidate.RecurringMonth,
+        RecurringDay: candidate.RecurringDay,
+        From: candidate.ValidFrom,
+        ToExclusive: null);
+
     private static bool IsVoided(CustomaryDayRow row) =>
         string.Equals(row.Status, "VOIDED", StringComparison.Ordinal);
+
+    /// <summary>A stored row as <see cref="CustomaryDayPrecedence.Select"/> reads it, the rule of
+    /// <see cref="CustomOfTheDay"/>'s reader: a <c>VOIDED</c> row maps to <see cref="CustomaryDay.IsVoided"/>, so
+    /// the precedence skips it, as payroll's reader, which returns ACTIVE rows only, never offers it.</summary>
+    private static CustomaryDay ToPrecedenceInput(CustomaryDayRow row) => new(
+        AgreementCode: row.AgreementCode,
+        SingleDate: row.SingleDate,
+        RecurringMonth: row.RecurringMonth,
+        RecurringDay: row.RecurringDay,
+        Kind: row.Kind,
+        Part: row.Part,
+        PartFromTime: row.PartFromTime,
+        PartHours: row.PartHours,
+        PaidMode: row.PaidMode,
+        ValidFrom: row.ValidFrom,
+        ValidTo: row.ValidTo,
+        IsVoided: IsVoided(row));
+
+    /// <summary>
+    /// Block C's affected set of a customs write, locked: the employees the write covers
+    /// (<see cref="HrBackdateWorklistRepository.GetCoveredEmployeesAsync(NpgsqlConnection, NpgsqlTransaction, CustomaryDayReach, CancellationToken)"/>:
+    /// the organisation's members, narrowed to the custom's agreement when it has one, on a day of the reach, with
+    /// or without bookings; R17, R22), read without a lock under the pay-inputs lock, which user creation and every
+    /// writer of an organisation or agreement code also take, so the set cannot change under it; then the
+    /// <c>employee-</c> lock of each in one statement (R26), before the organisation's and the custom's row locks.
+    /// No reach (the custom was not found before its lock, so the write answers 404 under it) locks no one.
+    /// </summary>
+    private static async Task<IReadOnlyList<CoveredEmployee>> LockCoveredEmployeesAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, HrBackdateWorklistRepository worklistRepo, CustomaryDayReach? reach,
+        CancellationToken ct)
+    {
+        if (reach is null)
+            return Array.Empty<CoveredEmployee>();
+
+        // shortcut(F13): a customary-day write holds one employee- lock per covered employee for its whole transaction, as the local profile and the publish do, so a Skema save of any of them waits for it, and the locks fill PostgreSQL's shared lock table, which caps how many one transaction can hold (default PostgreSQL 16: 12,000 taken, 30,000 failed "out of shared memory"), so a write covering more cannot complete (performance register, O-4); upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait
+        var covered = await worklistRepo.GetCoveredEmployeesAsync(conn, tx, reach, ct);
+        await EmployeeConsumptionLock.AcquireManyAsync(conn, tx, covered.Select(c => c.EmployeeId).ToList(), ct);
+        return covered;
+    }
+
+    /// <summary>
+    /// The custom's row under its lock must be the row read before the locks: the set the write locked was derived
+    /// from that read. Every customs writer takes the pay-inputs lock exclusively first, so nothing can change the row
+    /// in between; a difference is a broken invariant, and the write fails (500) and rolls back rather than re-derive
+    /// and list for a set it did not lock (Block C).
+    /// </summary>
+    private static void RequireUnchangedSinceRead(CustomaryDayRow? locked, CustomaryDayRow? read, Guid customId)
+    {
+        if (locked != read)
+            throw new InvalidOperationException(
+                $"Customary day {customId} changed between its read under the pay-inputs lock and its row lock.");
+    }
+
+    /// <summary>
+    /// S1-9's re-derivation and the hand-off of a customs write, after the row and its record (Block C: the write → the
+    /// re-derivation → the worklist rows), all on the write's <paramref name="conn"/>/<paramref name="tx"/>.
+    ///
+    /// <para><b>Which employee-days</b> (S150 W2d-6). A day counts for a covered employee when it is a day of the reach
+    /// inside the employee's matching stretch, the employee is employed on it (<c>users</c>' start and end dates, the
+    /// end inclusive, ADR-040 D1), and <see cref="CustomaryDayPrecedence.Select"/> picks <paramref name="written"/> for the
+    /// agreement the employee carries that day among <paramref name="inForce"/>, the organisation's customs in the
+    /// state in which the written custom is in force (payroll's keys, R-D30): then the write changes which custom
+    /// counts that day, and otherwise it does not. The agreement is the custom's own when it names one (the stretch
+    /// guarantees it); for a custom that names none, it matters only against an agreement-scoped custom of the
+    /// organisation, so the employees carrying each such agreement on the reach are read in one statement pair per
+    /// agreement, and an employee carrying none of them is judged among the customs for every agreement. The same
+    /// answer drives the re-derivation's day filter and the hand-off, so the bookings rewritten and the periods listed
+    /// are one set; the lock set stays the full coverage set.</para>
+    ///
+    /// <para><b>The re-derivation</b> (W2d-15): one <see cref="QuotaUseDeriver.RederiveIntervalAsync"/> per covered
+    /// employee over the hull of their matching stretches, the filter restricting it to those days among the ones
+    /// that hold a quota row, so an open recurring reach is never enumerated. It reads the day's custom on this
+    /// transaction (<see cref="ConsumptionCalculator.DeriveUseAsync"/> → <see cref="CustomOfTheDay.On"/>), so it sees
+    /// the row this write just wrote. Each moved (type, year) gets one <c>EntitlementBalanceRevalued</c> under
+    /// <c>CUSTOMARY_DAY_CHANGE</c>, pointing at <paramref name="eventId"/>. A settled year's rows get their own days
+    /// while its counted use stays frozen (owner Q3 = A), and the year is reported on the skip path; the hand-off's
+    /// date path then appends its own trigger to the same row when a changed day threatens the settlement, so such a
+    /// year can carry two triggers of one write (QUAL-289, a product question; the eight other dated writers do the
+    /// same).</para>
+    /// </summary>
+    private static async Task RederiveAndListAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        HrBackdateWorklistRepository worklistRepo,
+        UserRepository userRepo,
+        QuotaUseDeriver quotaUseDeriver,
+        CustomaryDayReach reach,
+        IReadOnlyList<CoveredEmployee> covered,
+        IReadOnlyList<CustomaryDay> inForce,
+        CustomaryDay written,
+        Guid eventId,
+        ActorContext actor,
+        CancellationToken ct)
+    {
+        if (covered.Count == 0)
+            return;
+
+        // Every covered employee has a day of the reach in their stretch, so the reach has a first day: the trigger's
+        // date on every row of this write (R-D24), as the hand-off's own.
+        var actorId = actor.ActorId ?? "unknown";
+        var trigger = new WorklistTrigger(
+            WorklistTriggerKinds.CustomaryDayChange, eventId,
+            BackdateWorklistDerivation.CustomaryDayDays(reach, reach.From, reach.ToExclusive).First(), actorId);
+
+        var carriers = new List<(string AgreementCode, Dictionary<string, IReadOnlyList<(DateOnly From, DateOnly? ToExclusive)>> Stretches)>();
+        if (written.AgreementCode is null)
+        {
+            foreach (var code in inForce.Where(c => !c.IsVoided && c.AgreementCode is not null)
+                         .Select(c => c.AgreementCode!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+            {
+                var onCode = await worklistRepo.GetCoveredEmployeesAsync(conn, tx, reach with { AgreementCode = code }, ct);
+                carriers.Add((code, onCode.ToDictionary(c => c.EmployeeId, c => c.Intervals, StringComparer.Ordinal)));
+            }
+        }
+        var forEveryAgreement = inForce.Where(c => c.AgreementCode is null).ToList();
+        var stretchesOf = covered.ToDictionary(c => c.EmployeeId, c => c.Intervals, StringComparer.Ordinal);
+        var employment = new Dictionary<string, (DateOnly? Start, DateOnly? End)>(StringComparer.Ordinal);
+
+        static bool Within(IReadOnlyList<(DateOnly From, DateOnly? ToExclusive)> stretches, DateOnly day) =>
+            stretches.Any(s => s.From <= day && (s.ToExclusive is not { } end || day < end));
+
+        bool ChangesDay(string employeeId, DateOnly day)
+        {
+            if (!BackdateWorklistDerivation.CustomaryDayDays(reach, day, day.AddDays(1)).Any()
+                || !stretchesOf.TryGetValue(employeeId, out var stretches) || !Within(stretches, day))
+                return false;
+
+            var (start, end) = employment[employeeId];
+            if ((start is { } first && day < first) || (end is { } last && day > last))
+                return false;
+
+            var agreement = written.AgreementCode;
+            foreach (var (code, byEmployee) in carriers)
+            {
+                if (byEmployee.TryGetValue(employeeId, out var onCode) && Within(onCode, day))
+                {
+                    agreement = code;
+                    break;
+                }
+            }
+            // An employee carrying none of the agreements a custom here names meets only the customs for every
+            // agreement; the code passed is then compared with no candidate.
+            var winner = agreement is null
+                ? CustomaryDayPrecedence.Select(forEveryAgreement, string.Empty, day)
+                : CustomaryDayPrecedence.Select(inForce, agreement, day);
+            return ReferenceEquals(winner, written);
+        }
+
+        // shortcut(pending): the re-derivation reads each covered employee's users row and absence rows one employee at a time and makes about thirty statements per re-derived booking day (F12's per-day reads and the apply writes), all under the exclusive pay-inputs lock: measured 1.0 to 1.5 s for the demo world's 1,925 covered employees with no booking on the custom's days, and 60 s for 3,251 employees with 6,502 booking days (F14's measurement); upgrade with F12's upgrade and a set-based read of the covered employees holding a quota row on the custom's days, or when a customs write's lock span is measured as a problem
+        foreach (var (employeeId, stretches) in covered)
+        {
+            var holder = await userRepo.GetByIdIncludingTerminatedAsync(conn, tx, employeeId, ct)
+                ?? throw new InvalidOperationException($"Covered employee '{employeeId}' has no users row.");
+            employment[employeeId] = (holder.EmploymentStartDate, holder.EmploymentEndDate);
+
+            var settledGroups = await quotaUseDeriver.RederiveIntervalAsync(
+                conn, tx, employeeId,
+                stretches.Min(s => s.From),
+                stretches.Any(s => s.ToExclusive is null) ? null : stretches.Max(s => s.ToExclusive),
+                inHand: null, fallbackOrgId: holder.PrimaryOrgId, liveAgreementCode: holder.AgreementCode,
+                WorklistTriggerKinds.CustomaryDayChange, eventId, actor,
+                new AuditProjectionContext(
+                    actor.ActorId, actor.OrgId, actor.CorrelationId, DateTimeOffset.UtcNow, holder.PrimaryOrgId),
+                ct,
+                dayFilter: day => ChangesDay(employeeId, day));
+            await worklistRepo.WriteForSkippedSettledYearsAsync(conn, tx, employeeId, trigger, settledGroups, ct);
+        }
+
+        // The date path, last before the commit: the exported months and threatened settled years of the same
+        // employee-days (flag only for pay).
+        await worklistRepo.WriteForCustomaryDayChangeAsync(conn, tx, reach, covered, ChangesDay, eventId, actorId, ct);
+    }
+
+    /// <summary>
+    /// RQ-g, direction 1 (S150 W2d-7): true when <paramref name="custom"/> is a <c>FROM_TIME</c> custom, of either kind,
+    /// whose scope lacks an office-hours window it needs (<see cref="ClockTimeCustomWindows.ProfilesHaveEveryWindow"/>).
+    /// The profiles are read on the write's transaction, under the pay-inputs lock the profile PUT also takes first,
+    /// so the answer stands until the commit.
+    /// </summary>
+    private static async Task<bool> LacksOfficeHoursWindowAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, LocalAgreementProfileRepository profileRepo, NewCustomaryDay custom,
+        CancellationToken ct)
+    {
+        if (!ClockTimeCustomWindows.IsClockTime(custom.Part))
+            return false;
+        var profiles = await profileRepo.GetInForceFromAsync(
+            conn, tx, custom.OrgId, custom.AgreementCode, custom.ValidFrom, ct);
+        return !ClockTimeCustomWindows.ProfilesHaveEveryWindow(
+            new CustomaryDayReach(custom.OrgId, custom.AgreementCode, custom.SingleDate, custom.RecurringMonth,
+                custom.RecurringDay, custom.ValidFrom, ToExclusive: null),
+            profiles);
+    }
 
     /// <summary>
     /// The write's record, on the caller's connection and transaction, after the row is written: the
@@ -530,10 +815,11 @@ public static class CustomaryDayEndpoints
     /// (its first failure), named by the request member. The rules that depend on <c>Part</c> or
     /// <c>Kind</c> are skipped when that field is itself refused. <c>PaidMode</c> ON_REQUEST, a value of
     /// the vocabulary, is refused with <c>NOT_SUPPORTED</c> (cut 3), after the presence rule, so a closure
-    /// day that names a mode still answers <c>NOT_ALLOWED</c>. Not refused: a past or future date
-    /// (except a start on 9999-12-31, below), 29 February in a recurring custom (a real day in leap
-    /// years), and <c>FROM_TIME</c> where no office hours are set (office hours live on the profile
-    /// per agreement and OK version; the stage-1 reader combines the two).
+    /// day that names a mode still answers <c>NOT_ALLOWED</c>. Not refused here: a past or future date
+    /// (except a start on 9999-12-31, below) and 29 February in a recurring custom (a real day in leap
+    /// years). A <c>FROM_TIME</c> custom's office-hours windows live on the local profiles per agreement
+    /// and OK version, so they are checked in the transaction, under the pay-inputs lock
+    /// (<c>OFFICE_HOURS_WINDOW_MISSING</c>; RQ-g, <see cref="ClockTimeCustomWindows"/>).
     /// </summary>
     private static List<FieldValidationError> ValidateCreate(CreateCustomaryDayRequest r, bool agreementCodeKnown)
     {
@@ -711,4 +997,160 @@ public static class CustomaryDayEndpoints
     {
         public DateOnly? ValidFrom { get; init; }
     }
+}
+
+/// <summary>
+/// RQ-g (S150 W2d-7): the office-hours windows a clock-time (<c>FROM_TIME</c>) customary day needs, read one way in
+/// both directions. The customs writer refuses such a custom unless its scope has them
+/// (<see cref="ProfilesHaveEveryWindow"/>, create and reinstate), and the local-profile PUT refuses a profile that
+/// lacks one a custom needs (<see cref="WeekdaysNeeded"/>). A <c>FROM_TIME</c> custom of either kind is priced from
+/// the weekday's window (<see cref="CustomaryDayHours.ForDay"/>; ADR-043 D9 allows a clock-time part only where
+/// office hours are set), and without one payroll refuses the month (S150 R-D53 Ruling 6), which stays the
+/// calculation's backstop.
+///
+/// <para><b>The rule.</b> The scope is the organisation's local profiles for the custom's agreement, or for every
+/// agreement when it names none. The profiles checked are those in force on one of the custom's days from its start,
+/// each at the day's own OK version (<see cref="OkVersionResolver"/>). The weekdays checked are a single date's own
+/// weekday when it is a working day (another day is never priced, so it is not checked), and Monday to Friday for a
+/// recurring custom, which can fall on any of them. No profile is no window: a day on which an agreement of the scope
+/// has no profile in force is refused. A window is one <see cref="CustomaryDayHours.ForDay"/> prices from: both times
+/// set, on whole minutes, the end after the start.</para>
+///
+/// <para><b>Given up</b> (W2d-7): an institution with no Friday window cannot record a recurring clock-time custom;
+/// it uses the hours part or single dates. An employee on an agreement that has no local profile in the organisation,
+/// under a custom that names no agreement, is not seen here and stays with payroll's refusal.</para>
+/// </summary>
+internal static class ClockTimeCustomWindows
+{
+    private const string FromTimePart = "FROM_TIME";
+
+    private static readonly DayOfWeek[] Weekdays =
+        [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
+
+    /// <summary>True for the clock-time part, of either kind.</summary>
+    public static bool IsClockTime(string? part) => string.Equals(part, FromTimePart, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Direction 1: true when every profile of the scope that a day of <paramref name="custom"/> (its days from
+    /// <see cref="CustomaryDayReach.From"/>, the custom's start) reads has the window of every weekday the day needs,
+    /// and every agreement of the scope has a profile in force on each such day. <paramref name="profiles"/> are the
+    /// organisation's profiles for the custom's agreement, or for every agreement, in force on or after its start
+    /// (<see cref="LocalAgreementProfileRepository.GetInForceFromAsync"/>). Pure.
+    /// </summary>
+    public static bool ProfilesHaveEveryWindow(CustomaryDayReach custom, IReadOnlyList<LocalAgreementProfile> profiles)
+    {
+        ArgumentNullException.ThrowIfNull(custom);
+        ArgumentNullException.ThrowIfNull(profiles);
+
+        string[] agreements = custom.AgreementCode is { } code
+            ? [code]
+            : profiles.Select(p => p.AgreementCode).Distinct(StringComparer.Ordinal).ToArray();
+        // After the last profile boundary every later day reads the same profiles (Days stops there).
+        var horizon = profiles.Count == 0
+            ? custom.From
+            : profiles.Max(p => p.EffectiveTo is { } to && to > p.EffectiveFrom ? to : p.EffectiveFrom);
+
+        foreach (var day in Days(custom, horizon))
+        {
+            if (agreements.Length == 0)
+                return false; // no profile is no window
+            var okVersion = OkVersionResolver.ResolveVersion(day);
+            foreach (var agreementCode in agreements)
+            {
+                var profile = profiles.FirstOrDefault(p =>
+                    string.Equals(p.AgreementCode, agreementCode, StringComparison.Ordinal)
+                    && string.Equals(p.OkVersion, okVersion, StringComparison.Ordinal)
+                    && p.EffectiveFrom <= day && (p.EffectiveTo is not { } end || day < end));
+                if (profile is null || WeekdaysOf(custom, day).Any(weekday => !HasWindow(profile, weekday)))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Direction 2: the weekdays a profile of <paramref name="agreementCode"/> at <paramref name="okVersion"/> in force
+    /// from <paramref name="from"/>, open-ended, must have a window on, for the organisation's
+    /// <paramref name="customs"/>: those of every ACTIVE clock-time custom for that agreement or for every agreement
+    /// that has a day on or after <paramref name="from"/> at that OK version. Empty when none needs one. Pure.
+    /// </summary>
+    public static IReadOnlyList<DayOfWeek> WeekdaysNeeded(
+        IEnumerable<CustomaryDayRow> customs, string agreementCode, string okVersion, DateOnly from)
+    {
+        ArgumentNullException.ThrowIfNull(customs);
+        var needed = new SortedSet<DayOfWeek>();
+        foreach (var row in customs)
+        {
+            if (!IsClockTime(row.Part)
+                || string.Equals(row.Status, "VOIDED", StringComparison.Ordinal)
+                || (row.AgreementCode is not null && !string.Equals(row.AgreementCode, agreementCode, StringComparison.Ordinal)))
+                continue;
+
+            var start = from > row.ValidFrom ? from : row.ValidFrom;
+            var custom = new CustomaryDayReach(
+                row.OrgId, row.AgreementCode, row.SingleDate, row.RecurringMonth, row.RecurringDay, start, row.ValidTo);
+            foreach (var day in Days(custom, horizon: start))
+            {
+                if (!string.Equals(OkVersionResolver.ResolveVersion(day), okVersion, StringComparison.Ordinal))
+                    continue;
+                needed.UnionWith(WeekdaysOf(custom, day));
+                break;
+            }
+        }
+        return needed.ToList();
+    }
+
+    /// <summary>True when <paramref name="profile"/> has a window on <paramref name="weekday"/> that
+    /// <see cref="CustomaryDayHours.ForDay"/> prices from: both times set, on whole minutes, the end after the start
+    /// (<c>ConfigResolutionService</c> keeps a weekday's window when both times are set).</summary>
+    public static bool HasWindow(LocalAgreementProfile profile, DayOfWeek weekday)
+    {
+        var (start, end) = weekday switch
+        {
+            DayOfWeek.Monday => (profile.OfficeHoursMonStart, profile.OfficeHoursMonEnd),
+            DayOfWeek.Tuesday => (profile.OfficeHoursTueStart, profile.OfficeHoursTueEnd),
+            DayOfWeek.Wednesday => (profile.OfficeHoursWedStart, profile.OfficeHoursWedEnd),
+            DayOfWeek.Thursday => (profile.OfficeHoursThuStart, profile.OfficeHoursThuEnd),
+            DayOfWeek.Friday => (profile.OfficeHoursFriStart, profile.OfficeHoursFriEnd),
+            _ => ((TimeOnly?)null, (TimeOnly?)null),
+        };
+        return start is { } s && end is { } e
+            && s.Ticks % TimeSpan.TicksPerMinute == 0 && e.Ticks % TimeSpan.TicksPerMinute == 0
+            && e > s;
+    }
+
+    /// <summary>The profile member that holds <paramref name="weekday"/>'s window start, the field a refusal names
+    /// (the profile PUT's request carries the same names).</summary>
+    public static string WindowStartField(DayOfWeek weekday) => weekday switch
+    {
+        DayOfWeek.Monday => nameof(LocalAgreementProfile.OfficeHoursMonStart),
+        DayOfWeek.Tuesday => nameof(LocalAgreementProfile.OfficeHoursTueStart),
+        DayOfWeek.Wednesday => nameof(LocalAgreementProfile.OfficeHoursWedStart),
+        DayOfWeek.Thursday => nameof(LocalAgreementProfile.OfficeHoursThuStart),
+        DayOfWeek.Friday => nameof(LocalAgreementProfile.OfficeHoursFriStart),
+        _ => throw new ArgumentOutOfRangeException(nameof(weekday), weekday, "A weekend day has no office-hours window."),
+    };
+
+    /// <summary>
+    /// The custom's days in <c>[From, ToExclusive)</c> that need a window, in date order
+    /// (<see cref="BackdateWorklistDerivation.CustomaryDayDays"/>): a single date when it is a working day; every day of
+    /// a recurring custom, up to the first one after <paramref name="horizon"/> in the last OK version, after which
+    /// every later day is judged alike (the profiles' dates and the OK versions no longer change). A recurring custom
+    /// is checked on all five weekdays whatever day it falls on, so its days are not filtered by weekday.
+    /// </summary>
+    private static IEnumerable<DateOnly> Days(CustomaryDayReach custom, DateOnly horizon)
+    {
+        var lastVersion = OkVersionResolver.ResolveVersion(DateOnly.MaxValue);
+        foreach (var day in BackdateWorklistDerivation.CustomaryDayDays(custom, custom.From, custom.ToExclusive))
+        {
+            if (custom.SingleDate is not null && !DanishCalendar.IsWorkingDay(day))
+                yield break;
+            yield return day;
+            if (day > horizon && string.Equals(OkVersionResolver.ResolveVersion(day), lastVersion, StringComparison.Ordinal))
+                yield break;
+        }
+    }
+
+    private static IEnumerable<DayOfWeek> WeekdaysOf(CustomaryDayReach custom, DateOnly day) =>
+        custom.SingleDate is not null ? [day.DayOfWeek] : Weekdays;
 }
