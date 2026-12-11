@@ -470,7 +470,8 @@ Each item says what the model does, the verdict it rests on and the register row
   (`tools/StatsTid.DemoSeed/Generation/DanishHolidays.cs:68`). All three carry Grundlovsdag. *S150 note (2026-12-03):
   built. `DanishCalendar` (TASK-15021) is the one authority and the C# list is retired; the send-month check reads
   the calendar and the table is dropped (TASK-15023, which also counts a whole paid given-to-all custom as covered);
-  the demo list delegates to it in TASK-15022.*
+  the demo list delegates to it in TASK-15022. Since TASK-15051 (2026-12-11) the check also covers a whole-day closure
+  day (RQ-h, W2d-8) and a day a given-to-all paid custom's hours fill (C-1); see D-12.P6 below.*
 - **Order (C1's trap; fixed, not a question):** the split lands *before* the norm subtracts holidays. Otherwise every
   June with a weekday 5 June loses 7.4 h: June 2026 (5 June a Friday) would fall from 162.80 to 155.40.
 - A vacation day booked on a søgnehelligdag consumes nothing, ending ADR-032 D7's accepted limitation (`ADR-032:47`); so
@@ -492,7 +493,11 @@ Each item says what the model does, the verdict it rests on and the register row
     the worked-day case.
   - *A closure day earns nothing (D-12.P6).* Skema shows it, and the employee covers it with leave, time off in lieu or
     flex; nothing is booked automatically, and the send-month check (`ApprovalEndpoints.cs:2116-2127`) keeps it a working day
-    *(S150: the check's coverage block counts a whole paid given-to-all custom as covered since TASK-15023, never a closure day)*.
+    *(S150 as built, TASK-15051, 2026-12-11: superseded for the send by RQ-h, which lets an empty **whole-day** closure day be sent. Pay counts the day's
+    norm against nothing worked, so the flex debit stands and the screen shows it (P-3). A part-day closure still needs a
+    registration on an empty day (W2d-8), because its open part is a working part-day. The send check's coverage block
+    (`ApprovalEndpoints.cs`, `WithoutCustomCoveredDaysAsync`) also counts a given-to-all paid day off as covered when it is
+    whole-day (since TASK-15023) or when its hours fill the day's planned hours (C-1)).*
   - Recording a custom is configuration, not an HR hand-off, so it has no HRP row (D-12.P8). The demo seed sets example
     customs (D-12.P9).
 - **Closes** QUAL-222 (with D1) and QUAL-227's calendar half.

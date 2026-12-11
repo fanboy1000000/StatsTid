@@ -84,8 +84,8 @@ public sealed class CustomaryDayRepository
 
     /// <summary>
     /// Locks the organisation's own row <c>FOR NO KEY UPDATE</c> while it is active, the first row
-    /// lock of every customs write, taken right after the exclusive pay-inputs lock the route takes
-    /// first (S150 P-9); false when there is no active row to lock, and the caller then refuses the
+    /// lock of every customs write, taken after the exclusive pay-inputs lock the route takes first
+    /// (S150 P-9) and the covered employees' <c>employee-</c> locks (S150 TASK-15051); false when there is no active row to lock, and the caller then refuses the
     /// write. Two customs writers already take turns at the pay-inputs lock, and both locks come before
     /// the overlap check, so that check (READ COMMITTED) sees what the earlier writer committed.
     /// <c>NO KEY UPDATE</c> does not conflict with the <c>FOR KEY SHARE</c> a foreign-key check takes,

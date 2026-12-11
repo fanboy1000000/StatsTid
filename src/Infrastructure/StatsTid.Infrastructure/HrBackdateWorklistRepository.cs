@@ -1137,9 +1137,11 @@ public static class BackdateWorklistDerivation
 ///     deliberately unconditional where the date path is conjoined (that path predicts; this one
 ///     reports).</item>
 /// </list>
-/// Only re-deriving callers (the profile correction of a fraction or position, and the Skema save) use
-/// the second path; an agreement-code correction re-derives nothing today, so it uses the date path
-/// alone — the asymmetry is spelled out on <see cref="WriteForSkippedSettledYearsAsync"/>.
+/// Only re-deriving callers use the second path: the Skema save, the profile correction, the
+/// agreement-code and users writers in <c>AdminEndpoints</c>, the agreement-config publish, the local
+/// profile, the position overrides and, since S150 TASK-15051, the customs writer. A caller that
+/// re-derives nothing uses the date path alone — the asymmetry is spelled out on
+/// <see cref="WriteForSkippedSettledYearsAsync"/>.
 /// </para>
 ///
 /// <para>

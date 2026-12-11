@@ -1262,9 +1262,8 @@ export function dayCellsOf(
 
 /** True when the day's paid customary day has known hours that fill its planned hours
     (`customaryDayHours ≥ plannedHours > 0`): payroll settles such a day with nothing typed, so the
-    screen shows it (R-5a-144 item 2). Today the send check counts only a whole-day custom as covered,
-    so a custom entered as hours that fill the day is still refused there; TASK-15051 aligns the send
-    check (R-5a-146, `.claude/plans/s150/rulings/w2d-carry-to-15051.md`). */
+    screen shows it (R-5a-144 item 2). The send check counts the same day as covered since TASK-15051
+    (C-1), so the screen and the send agree. */
 function customFillsDay(day: SkemaDayRow): boolean {
   return (
     day.customaryDay &&

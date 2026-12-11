@@ -263,7 +263,7 @@ public sealed class CustomaryDayWorklistNarrowingTests : CustomaryDayWriteTestBa
     /// nothing has recounted yet and the fact can tell a recount from a no-op. Mutation <c>15051-T/L-10</c> alone (the stretch test removed from <c>ChangesDay</c>) turns it
     /// red (observed: the 2026 booking is recounted, so the employee's event count reads 2 where 1 was expected). Without the seed, L-10 alone, L-11 alone and
     /// L-10 + L-11 together left it green (observed on the first pass); L-11 and L-12 were not run alone with the seed. Three guards touch the 2026 booking: the stretch test
-    /// of <c>ChangesDay</c> (<c>15051-T/L-10</c>), the organisation of the dated record in of <c>ChangesDay</c> (<c>15051-T/L-10</c>), the organisation of the dated record in
+    /// of <c>ChangesDay</c> (<c>15051-T/L-10</c>), the organisation of the dated record in
     /// <c>ConsumptionCalculator.BasisAsync</c> (<c>L-11</c>: <c>profile.OrgId ?? fallbackOrgId</c> becomes <c>fallbackOrgId</c>) and the same expression
     /// in <c>QuotaUseDeriver.RederiveIntervalAsync</c> (<c>L-12</c>). <b>L-10 + L-11 + L-12 together</b> turned it red on the first pass, without the seed (the 2026 booking is recounted, a second
     /// <c>EntitlementBalanceRevalued</c> is written).</para>

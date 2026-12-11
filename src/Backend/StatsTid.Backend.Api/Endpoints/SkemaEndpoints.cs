@@ -2809,10 +2809,11 @@ public static class SkemaEndpoints
                     // then the D3 subject-state re-check above, then this window gate, then the
                     // approval-period status check; the worklist rows come last, appended in
                     // WorklistRowOrder's canonical order (the settled years by entitlement type,
-                    // ordinal, then year; this save writes no EXPORTED_MONTH row), because a
-                    // customary-day write appends to the same rows without this lock and two
-                    // transactions taking those row locks in different orders deadlock (R-5a-72; F3,
-                    // PAT-015). WITHIN THIS TRANSACTION the window outranks the approval status
+                    // ordinal, then year; this save writes no EXPORTED_MONTH row), because other
+                    // writers append to the same rows and two transactions taking those row locks
+                    // in different orders deadlock (R-5a-72; F3, PAT-015). A customary-day write
+                    // takes this employee lock too, before any row lock (S150 TASK-15051, R-5a-85),
+                    // so it and this save take turns. WITHIN THIS TRANSACTION the window outranks the approval status
                     // deliberately — non-employment is the strongest fact about a date (the ADR-040
                     // D5 tie-break spirit).
                     //

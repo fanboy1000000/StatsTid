@@ -703,7 +703,7 @@ public static class CustomaryDayEndpoints
             return ReferenceEquals(winner, written);
         }
 
-        // shortcut(pending): the re-derivation reads each covered employee's users row and absence rows one employee at a time and makes about thirty statements per re-derived booking day (F12's per-day reads and the apply writes), all under the exclusive pay-inputs lock: measured 1.0 to 1.5 s for the demo world's 1,925 covered employees with no booking on the custom's days, and 60 s for 3,251 employees with 6,502 booking days (F14's measurement); upgrade with F12's upgrade and a set-based read of the covered employees holding a quota row on the custom's days, or when a customs write's lock span is measured as a problem
+        // shortcut(F14): the re-derivation reads each covered employee's users row and absence rows one employee at a time and makes about thirty statements per re-derived booking day (F12's per-day reads and the apply writes), all under the exclusive pay-inputs lock: measured 1.0 to 1.5 s for the demo world's 1,925 covered employees with no booking on the custom's days, and 60 s for 3,251 employees with 6,459 booking days re-derived. Every waiting pay-input writer fails after 30 s (F9), which one write reaches at about 3,000 re-derived booking days; the demo world's largest organisation stays under it (about 19 s even if all 1,925 had booked the day). Upgrade before one write can re-derive about 3,000 booking days, or with F12's upgrade: a set-based read of the covered employees holding a quota row on the custom's days
         foreach (var (employeeId, stretches) in covered)
         {
             var holder = await userRepo.GetByIdIncludingTerminatedAsync(conn, tx, employeeId, ct)

@@ -37,3 +37,21 @@
 - **CI-M2:**
   - **M-34:** the day bound reads the § 7 nr. 2 day on a holiday, which must turn `PaidAbsenceOnHoliday_Refused` (RQ-f) red. Plan `:402`.
   - The stack's local mutations (15050-T/L-1 … L-21; 15052/L-1 … L-23, W-1 … W-4; M-31 … M-33) are recorded in the reports under `.claude/plans/s150/reports/TASK-15050*` and `TASK-15052*`. None is a CI-M2 item.
+
+## From the TASK-15051 stack (W2d; merged `f97432fd`; Step 5a R-5a-151 … R-5a-153)
+- **CI-W2:**
+  - **Every Docker fact the stack adds or re-pins**, all run so far only on local PostgreSQL 16 clusters (the reports: `.claude/plans/s150/reports/TASK-15051-T-report.md`, `-fix-c1-report.md`, `-fix-c2-report.md`):
+    - `Approval/SendCheckClosureDayTests` (11) and the renamed re-pin `SendCheckCalendarTests.December24_WholeDayClosureDay_Covers_Sent`;
+    - `Config/CustomaryDayFromTimeValidationTests` (13) and the re-pin `CustomaryDaysTests.CreateWithdrawReinstate_EachAudited`;
+    - `Payroll/CustomaryDayRederivationTests` (5, with R-5a-151's reinstate fact);
+    - `Payroll/ReplayAfterLiveEditsTests` (4; R-5a-151 renamed `NonVacuity_ThePaidDayOffRecordedBeforeTheMonth_MovesTheClosingToMinus340`);
+    - `Payroll/ClockTimeCustomRefusalTests.FromTimeCustom_OnAFridayWithNoOfficeHours_RefusesTheMonth_422_NothingWritten` (re-pinned, the custom seeded by SQL);
+    - `Worklist/CustomaryDayRederivationWorklistTests.cs`: `CustomaryDaySettledYearReportTests` and `CustomaryDayWorklistNarrowingTests` (with R-5a-151's outranked-booking and transfer facts);
+    - `Skema/CustomaryDayEmployeeLockRaceTests` (kind F; it can take up to 30 s);
+    - `QuotaUseWriterCensusTests.CustomaryDayCreate_Rederives`;
+    - the 17 existing customs hand-off facts (`CustomaryDayWorklistTests`, `CustomaryDayVoidTests`, `CustomaryDayOnRequestTests`), which must stay green unedited.
+- **CI-M2:**
+  - **M-39** (replay re-reads live customs instead of the frozen list; the patch is TASK-15051-T's `M39.patch`): **four expected reds** (R-5a-151 item 5):
+    - the Docker headline fact `ReplayAfterLiveEditsTests.ReplayOfARecordedMonth_AfterLiveEditsToCustomsMembershipAndOfficeHours_ReproducesIt`, its unique Docker red (closing −3.40 against the recorded −10.80);
+    - three Unit facts: `MembershipBoundaryFreezeTests.W0Manifest_WithoutTheWaveOneMembers_Replays_OnAServiceWithNeitherReader`, `PayrollFlexInputsRequestTests.Replay_SendsTheFrozenValues_NotTheLiveOnes`, and `PayrollFlexInputsRequestTests.Replay_OfAProofWithoutCustoms_SendsAnEmptyCustomsList_AndNoMembership`.
+  - The stack's local mutations (`15051-T/L-1` … `L-12`) are recorded in the reports. None is a CI-M2 item.
