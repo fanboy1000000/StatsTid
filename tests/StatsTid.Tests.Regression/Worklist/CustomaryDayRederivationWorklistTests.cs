@@ -144,6 +144,38 @@ public sealed class CustomaryDayWorklistNarrowingTests : CustomaryDayWriteTestBa
     }
 
     /// <summary>
+    /// <b>Kind F (CI), precedence, the booking half; W2d-6; R-5a-151 item 7.</b> An HK-scoped whole-day custom for Wednesday 11 March 2026 is in
+    /// force (seeded by SQL, so nothing has recounted anything yet: that is the state a custom written before this re-derivation existed leaves, and it is
+    /// what lets the fact tell a recount from a no-op). An HK employee and an AC employee of STY01 each have a 7.40 h <c>VACATION</c> stored on that day
+    /// (1.0000, the row the product stores at the 37-hour norm) and holiday year 2025's <c>used</c> at 1.0 (unsettled). A custom for <i>every</i>
+    /// agreement on the same day is then created (201). For the HK employee the agreement-scoped custom outranks it, so the write changes nothing for
+    /// them: the booking keeps its stored use <b>1.0000</b>, the year's <c>used</c> stays <b>1.0</b> and <b>no</b> <c>EntitlementBalanceRevalued</c> is
+    /// written. For the AC employee the new custom is the one that counts, so their booking <b>is</b> recounted: use <b>0</b>, <c>used</c> <b>0</b>, one
+    /// <c>EntitlementBalanceRevalued</c> (<c>CUSTOMARY_DAY_CHANGE</c>, <c>usedDelta</c> -1.0).
+    /// <para><b>Red conditions (F).</b> Mutation <c>15051-T/L-7</c> (the precedence half of the day decision removed) recounts the HK booking to 0: the
+    /// 1.0000 assertion fails (observed). On <c>3f166866</c>, which recounts nothing, the fact fails earlier, at the AC control (the winner's booking stays 1.0000); the outranked half is what <c>L-7</c> guards.</para>
+    /// </summary>
+    [Fact]
+    public async Task BookingUnderACustomAnotherOutranks_IsLeftUntouched_WhileTheOneItWinsIsRecounted()
+    {
+        var hk = await SeedPersonAsync("STY01", "HK");
+        var ac = await SeedPersonAsync("STY01", "AC");
+        await SeedCustomAsync("STY01", new DateOnly(2026, 3, 11), null, new DateOnly(2026, 1, 1), null, agreementCode: "HK");
+        await SeedVacationAsync(hk, "HK", new DateOnly(2026, 3, 11), 2025);
+        await SeedVacationAsync(ac, "AC", new DateOnly(2026, 3, 11), 2025);
+        Assert.Equal((1.0000m, 1.0m, 0L), await VacationStateAsync(hk, new DateOnly(2026, 3, 11), 2025)); // premises
+        Assert.Equal((1.0000m, 1.0m, 0L), await VacationStateAsync(ac, new DateOnly(2026, 3, 11), 2025));
+
+        await CreateAsync(LocalAdmin(), "STY01", SingleDateBody("2026-03-11", validFrom: "2026-01-01"));
+
+        Assert.Equal((1.0000m, 1.0m, 0L), await VacationStateAsync(hk, new DateOnly(2026, 3, 11), 2025)); // outranked: untouched
+        Assert.Equal((0m, 0m, 1L), await VacationStateAsync(ac, new DateOnly(2026, 3, 11), 2025)); // the winner: recounted, one event
+        Assert.Equal(-1.0m, await DecimalAsync(
+            "SELECT (event_payload->'usedDelta')::text::numeric FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'",
+            ("s", $"employee-{ac}")));
+    }
+
+    /// <summary>
     /// <b>Kind F (CI), employment; W2d-6.</b> The employee's last day of employment is Tuesday 10 March 2026 (<c>users.employment_end_date</c>). A
     /// whole-day custom for Wednesday 11 March, one day past the end date, lists <b>no</b> row: they were not employed that day.
     /// <para><b>Red conditions (F).</b> Before W2d-6 the custom lists the exported month and the settled year (employment was not applied).
@@ -209,6 +241,90 @@ public sealed class CustomaryDayWorklistNarrowingTests : CustomaryDayWriteTestBa
         var eventId = await CustomEventIdAsync("STY01", customId, "CREATED");
 
         await AssertMarchAndSettledYearAsync(employee, (eventId, "2026-03-12"));
+    }
+
+    /// <summary>
+    /// <b>Kind F (CI), a transfer inside the reach; R-5a-151 item 7.</b> An HK employee of STY01 is in STY01 until Thursday 1 January 2026 (the day
+    /// itself is the first day elsewhere), in STY02 from then to Monday 1 June 2026, and back in STY01 from that day; the two transfers are
+    /// made by the transfer route (<c>PUT /api/admin/users/{id}</c>, dated in the past against the host's clock of 30 June 2026), before anything
+    /// else is seeded, so the route's own re-derivation and worklist reach have nothing to find. The route is used, and no SQL: the return to STY01 is what
+    /// puts the B day <i>inside</i> the span the re-derivation reads (a person who left for good would have no later stretch). Two 7.40 h
+    /// <c>VACATION</c> bookings are stored by SQL (1.0000 each): Tuesday 11 March 2025, a day in STY01 (holiday year 2024), and Wednesday 11 March
+    /// 2026, a day in STY02 (holiday year 2025); each year's <c>used</c> is 1.0 and March of each year is exported. A custom is then created in STY01,
+    /// recurring on 11 March every year, valid from Wednesday 1 January 2025 (201). Expected, from the spec (a custom belongs to the organisation
+    /// that wrote it and counts for the people in it that day): the 2025 booking, in STY01, <b>is recounted</b> (use 0, 2024's <c>used</c> 0, one
+    /// <c>EntitlementBalanceRevalued</c>, <c>usedDelta</c> -1.0, year 2024) and March 2025 is listed with one trigger dated 2025-03-11; the 2026 booking,
+    /// in STY02 that day, is <b>untouched</b> (use 1.0000, 2025's <c>used</c> 1.0, no event for 2025) and March 2026 is <b>not</b> listed.
+    /// <para><b>Red conditions (F).</b> On the base before TASK-15051 the customs writer re-derives nothing, so the 2025 booking stays 1.0000.
+    /// A writer that took the custom for everyone it names by agreement alone, ignoring where the person was that day, recounts the 2026 booking to 0
+    /// and lists March 2026. Three independent guards hold the 2026 booking, so no mutation of the first two turns this red (observed: L-10 alone, L-11 alone and L-10 + L-11 together
+    /// leaves it green): the stretch test of <c>ChangesDay</c> (<c>15051-T/L-10</c>), the organisation of the dated record in
+    /// <c>ConsumptionCalculator.BasisAsync</c> (<c>L-11</c>: <c>profile.OrgId ?? fallbackOrgId</c> becomes <c>fallbackOrgId</c>) and the same expression
+    /// in <c>QuotaUseDeriver.RederiveIntervalAsync</c> (<c>L-12</c>). <b>L-10 + L-11 + L-12 together</b> turn it red (the 2026 booking is recounted, a second
+    /// <c>EntitlementBalanceRevalued</c> is written).</para>
+    /// </summary>
+    [Fact]
+    public async Task TransferToAnotherOrganisationAndBack_BookingOnADayInTheOtherOrganisation_IsUntouched_TheOneStillInTheWritersIsRecounted()
+    {
+        var employee = await SeedPersonAsync("STY01", "HK");
+        using var globalAdmin = Organisation.TransferWriteTests.GlobalAdminClient(Host);
+        foreach (var (target, from) in new[] { ("STY02", "2026-01-01"), ("STY01", "2026-06-01") })
+        {
+            using var transfer = await Organisation.TransferWriteTests.PutUserAsync(globalAdmin, Cs, employee, new { primaryOrgId = target, effectiveFrom = from });
+            Assert.True(transfer.StatusCode == HttpStatusCode.OK, $"set-up: the transfer to {target} should answer 200, got {(int)transfer.StatusCode}: {await transfer.Content.ReadAsStringAsync()}");
+        }
+        var aDay = new DateOnly(2025, 3, 11);
+        var bDay = new DateOnly(2026, 3, 11);
+        await SeedVacationAsync(employee, "HK", aDay, 2024);
+        await SeedVacationAsync(employee, "HK", bDay, 2025);
+        await SeedExportAsync(employee, 2025, 3);
+        await SeedExportAsync(employee, 2026, 3);
+        Assert.Equal((1.0000m, 1.0m, 0L), await VacationStateAsync(employee, aDay, 2024)); // premises
+        Assert.Equal((1.0000m, 1.0m, 0L), await VacationStateAsync(employee, bDay, 2025));
+
+        var (customId, _) = await CreateAsync(LocalAdmin(), "STY01", RecurringBody(3, 11, validFrom: "2025-01-01"));
+        var eventId = await CustomEventIdAsync("STY01", customId, "CREATED");
+
+        Assert.Equal((0m, 0m, 1L), await VacationStateAsync(employee, aDay, 2024)); // in STY01 that day: recounted
+        Assert.Equal((1.0000m, 1.0m, 1L), await VacationStateAsync(employee, bDay, 2025)); // in STY02 that day: untouched; the one event of the employee is the 2024 year's (next line)
+        Assert.Equal(1L, (long)await DecimalAsync(
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued' AND event_payload->>'entitlementYear' = '2024'", ("s", $"employee-{employee}")));
+        var rows = await WorklistAsync(employee);
+        var march2025 = Assert.Single(rows);
+        Assert.Equal(("EXPORTED_MONTH", 2025, 3), (march2025.Kind, march2025.Year, march2025.Month));
+        Assert.Single(march2025.Triggers);
+        AssertTrigger(march2025, 0, eventId, "2025-03-11");
+    }
+
+    /// <summary>A 7.40 h <c>VACATION</c> stored on <paramref name="day"/> (1.0000, the row a save at the 37-hour norm writes) and the holiday year's <c>used</c> at 1.0, by SQL (the host has no rule-engine stub for a Skema save).</summary>
+    private async Task SeedVacationAsync(string employee, string agreementCode, DateOnly day, int holidayYear)
+    {
+        await ExecAsync(
+            """
+            INSERT INTO absences_projection (event_id, employee_id, date, absence_type, hours, feriedage, agreement_code, ok_version, occurred_at, outbox_id)
+            VALUES (gen_random_uuid(), @e, @d, 'VACATION', 7.4, 1.0000, @a, 'OK24', NOW(), 0)
+            """, ("e", employee), ("d", day), ("a", agreementCode));
+        await ExecAsync(
+            "INSERT INTO entitlement_balances (employee_id, entitlement_type, entitlement_year, total_quota, used) VALUES (@e, 'VACATION', @y, 25, 1.0)",
+            ("e", employee), ("y", holidayYear));
+    }
+
+    /// <summary>The stored use of the vacation on <paramref name="day"/>, the holiday year's <c>used</c>, and the count of the employee's <c>EntitlementBalanceRevalued</c> events.</summary>
+    private async Task<(decimal Use, decimal Used, long Events)> VacationStateAsync(string employee, DateOnly day, int holidayYear) => (
+        await DecimalAsync("SELECT feriedage FROM absences_projection WHERE employee_id = @e AND date = @d", ("e", employee), ("d", day)),
+        await DecimalAsync("SELECT used FROM entitlement_balances WHERE employee_id = @e AND entitlement_type = 'VACATION' AND entitlement_year = @y", ("e", employee), ("y", holidayYear)),
+        (long)await DecimalAsync("SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'", ("s", $"employee-{employee}")));
+
+    private async Task<decimal> DecimalAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var conn = new Npgsql.NpgsqlConnection(Cs);
+        await conn.OpenAsync();
+#pragma warning disable CA2100 // each sql is a literal at its call site; values flow through parameters (QUAL-073).
+        await using var cmd = new Npgsql.NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
+        foreach (var (name, value) in parameters)
+            cmd.Parameters.AddWithValue(name, value);
+        return Convert.ToDecimal(await cmd.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private Task SetEmploymentAsync(string employee, string? start, string? end) => ExecAsync(
