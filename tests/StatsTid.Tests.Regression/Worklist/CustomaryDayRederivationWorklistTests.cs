@@ -173,6 +173,8 @@ public sealed class CustomaryDayWorklistNarrowingTests : CustomaryDayWriteTestBa
         Assert.Equal(-1.0m, await DecimalAsync(
             "SELECT (event_payload->'usedDelta')::text::numeric FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'",
             ("s", $"employee-{ac}")));
+        Assert.Equal("CUSTOMARY_DAY_CHANGE", await CustomaryDaysTests.ScalarStringAsync(Cs,
+            "SELECT event_payload->>'triggerKind' FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'", ("s", $"employee-{ac}")));
     }
 
     /// <summary>
@@ -257,10 +259,13 @@ public sealed class CustomaryDayWorklistNarrowingTests : CustomaryDayWriteTestBa
     /// in STY02 that day, is <b>untouched</b> (use 1.0000, 2025's <c>used</c> 1.0, no event for 2025) and March 2026 is <b>not</b> listed.
     /// <para><b>Red conditions (F).</b> On the base before TASK-15051 the customs writer re-derives nothing, so the 2025 booking stays 1.0000.
     /// A writer that took the custom for everyone it names by agreement alone, ignoring where the person was that day, recounts the 2026 booking to 0
-    /// and lists March 2026. Three independent guards hold the 2026 booking, so no mutation of the first two turns this red (observed: L-10 alone, L-11 alone and L-10 + L-11 together
-    /// leaves it green): the stretch test of <c>ChangesDay</c> (<c>15051-T/L-10</c>), the organisation of the dated record in
+    /// and lists March 2026. An STY02 custom for the same day (given to all, valid from 1 January 2026) is seeded by SQL before the STY01 create, so that, as in the precedence fact,
+    /// nothing has recounted yet and the fact can tell a recount from a no-op. Mutation <c>15051-T/L-10</c> alone (the stretch test removed from <c>ChangesDay</c>) turns it
+    /// red (observed: the 2026 booking is recounted, so the employee's event count reads 2 where 1 was expected). Without the seed, L-10 alone, L-11 alone and
+    /// L-10 + L-11 together left it green (observed on the first pass); L-11 and L-12 were not run alone with the seed. Three guards touch the 2026 booking: the stretch test
+    /// of <c>ChangesDay</c> (<c>15051-T/L-10</c>), the organisation of the dated record in of <c>ChangesDay</c> (<c>15051-T/L-10</c>), the organisation of the dated record in
     /// <c>ConsumptionCalculator.BasisAsync</c> (<c>L-11</c>: <c>profile.OrgId ?? fallbackOrgId</c> becomes <c>fallbackOrgId</c>) and the same expression
-    /// in <c>QuotaUseDeriver.RederiveIntervalAsync</c> (<c>L-12</c>). <b>L-10 + L-11 + L-12 together</b> turn it red (the 2026 booking is recounted, a second
+    /// in <c>QuotaUseDeriver.RederiveIntervalAsync</c> (<c>L-12</c>). <b>L-10 + L-11 + L-12 together</b> turned it red on the first pass, without the seed (the 2026 booking is recounted, a second
     /// <c>EntitlementBalanceRevalued</c> is written).</para>
     /// </summary>
     [Fact]
@@ -279,6 +284,7 @@ public sealed class CustomaryDayWorklistNarrowingTests : CustomaryDayWriteTestBa
         await SeedVacationAsync(employee, "HK", bDay, 2025);
         await SeedExportAsync(employee, 2025, 3);
         await SeedExportAsync(employee, 2026, 3);
+        await SeedCustomAsync("STY02", new DateOnly(2026, 3, 11), null, new DateOnly(2026, 1, 1), null); // the day's own custom in STY02, seeded so nothing has recounted
         Assert.Equal((1.0000m, 1.0m, 0L), await VacationStateAsync(employee, aDay, 2024)); // premises
         Assert.Equal((1.0000m, 1.0m, 0L), await VacationStateAsync(employee, bDay, 2025));
 
@@ -289,6 +295,8 @@ public sealed class CustomaryDayWorklistNarrowingTests : CustomaryDayWriteTestBa
         Assert.Equal((1.0000m, 1.0m, 1L), await VacationStateAsync(employee, bDay, 2025)); // in STY02 that day: untouched; the one event of the employee is the 2024 year's (next line)
         Assert.Equal(1L, (long)await DecimalAsync(
             "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued' AND event_payload->>'entitlementYear' = '2024'", ("s", $"employee-{employee}")));
+        Assert.Equal(-1.0m, await DecimalAsync(
+            "SELECT (event_payload->'usedDelta')::text::numeric FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued' AND event_payload->>'entitlementYear' = '2024'", ("s", $"employee-{employee}")));
         var rows = await WorklistAsync(employee);
         var march2025 = Assert.Single(rows);
         Assert.Equal(("EXPORTED_MONTH", 2025, 3), (march2025.Kind, march2025.Year, march2025.Month));
