@@ -134,12 +134,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-11, W2d: the TASK-15051 stack merged (`f97432fd`, merge items `bc450a65`, GATE green); R-D69 written; TASK-15054 dispatched |
+| **As of** | 2026-12-11, W2d: TASK-15054 returned (`83b94355`); R-D70 accepts its nested `flexOutcome`; TASK-15054-T dispatched |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. |
 | **Pending gates** | **W2d:** 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout; TASK-15054's worktree `.claude/worktrees/w2d-15054` (branch `s150-15054`, from `50565d6c`). The TASK-15051 stack's worktree and Codex's review worktree were removed, and the merged branch deleted (5.1 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await TASK-15054's report (the 2026-12-02 scratchpad's `reports/TASK-15054-report.md`; worktree `.claude/worktrees/w2d-15054`). Then TASK-15054-T's dispatch ruling (R-D70: R-D63 and the W2d adjudication appended to `.claude/plans/s150/TASK-15054-T.md`, W2d-12's three 403/row facts, W2d-14's null exit date, TASK-15054's deviations and reds) and its dispatch on the same branch. Then the stack's Step 5a, Fable only (no Codex row, `PLAN-s150.md:466`), 5α, merge, GATE. Then REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the install is paused because the machine's security software removed the installer, and the owner decides whether `agy` may be installed here. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Next action** | Await TASK-15054-T's report (the 2026-12-02 scratchpad's `reports/TASK-15054-T-report.md`; worktree `.claude/worktrees/w2d-15054`, branch `s150-15054`, TASK-15054 at `83b94355`). Then the stack's Step 5a on `50565d6c..<-T tip>`, Fable only (no Codex row, `PLAN-s150.md:466`), 5α, merge, GATE. Then REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the install is paused because the machine's security software removed the installer, and the owner decides whether `agy` may be installed here. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -7099,3 +7099,37 @@ The stack's worktree and Codex's review worktree were removed, and the merged br
 - **Baselines:** build 0 / 145, Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220, lock census 21 / 3.
 
 **TASK-15054 dispatched** (`backend-infrastructure`, Opus) in the worktree `.claude/worktrees/w2d-15054` (branch `s150-15054`), created by the Orchestrator from local master `50565d6c`. TASK-15054-T follows on its branch with its own dispatch ruling. The report is written as it goes to the 2026-12-02 scratchpad's `reports/TASK-15054-report.md`.
+
+**TASK-15054 returned** (2026-12-11; `backend-infrastructure`, Opus 5.5). Commit `83b94355` on `s150-15054`, 5 files (+207 / −29), nothing under `tests`, `frontend`, `docs`, `docker` or `tools`. The report is `.claude/plans/s150/reports/TASK-15054-report.md`.
+- **What it built, in plain words.** The balance summary and the leader's team overview now serve the latest recorded month's flex outcome beside the balance:
+  - whether the cap was hit, and the hours it removed;
+  - the month's exit, as the last exit's kind plus the sums over every exit;
+  - the minus-cap breach, where null (not measured) and 0 (within the cap) are distinct answers;
+  - the hours a daily cap left out.
+  - **Who sees what is unchanged.** The figures ride the two existing reads under their existing checks, and the team overview withholds them exactly as it withholds the balance (OQ-5).
+  - **A leaver's exit date is blanked inside the query** (W2d-14), so no caller can get it.
+- **The R11 section** names each endpoint and every scope check by line; none changed.
+  - The team overview also answers 403 "No actor identity", which the brief had missed.
+  - The pre-save balance is the balance summary (W2d-11); nothing was built for it.
+- **The carry:** the `(2h1)` remark and its log line now say a failed fraction read affects only the days no dated record covers.
+- **Gate:** build 0 / 145; Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220; lock census 21 / 3; GOLDEN-CHECK and the source check print nothing; `check_docs` and `check_endpoint_contracts` pass.
+  - The query was checked on a local PostgreSQL 16 cluster (port 55653) against rows seeded through the real CHECK; the cluster was then deleted.
+- **One Docker red, by design:** `S120BalanceSpecRuntimeTests.Summary_Get200_Composite_…`, whose exact key set meets the 16th key.
+  - `check_openapi_sync` will show drift until the REGEN (+82 lines).
+  - TASK-15053's typed mocks will need the member after `gen:api`.
+- **Six declared deviations.** The first needed a ruling: **one nested member `flexOutcome`** (`FlexOutcomeInfo`), not eight flat members.
+- **Found, not fixed (Low):** stale history comments at `BalanceResponses.cs:5-11` and `SkemaResponses.cs:25`.
+
+**R-D70, TASK-15054-T's dispatch ruling** (`.claude/plans/s150/rulings/d70.md`), appended to `.claude/plans/s150/TASK-15054-T.md` with R-D63 and the W2d adjudication.
+- **TASK-15054's deviation 1 is accepted by the Orchestrator.** The nested `flexOutcome` gives one withholding gate instead of eight, types the three CHECK-guaranteed members non-null, and lets one record serve both endpoints (PAT-012). Deviations 2 to 6 are accepted too.
+- **The facts settled:**
+  - W2d-14: a `LEAVER` exit date is null, and a `LEFT_SCHEME` date is served;
+  - the breach's null and 0 stay distinct;
+  - `flexOutcome` is present on the team overview exactly when the state is `recorded`;
+  - W2d-11: an HR caller reads the summary, exempt from the month gate;
+  - W2d-12: an Employee gets 403; a non-approver leader with organisation scope gets no row; an unsent month's row carries null;
+  - the summary's three 403s keep their bodies free of the outcome.
+- **The re-pin:** the one red is re-pinned from the spec.
+- **Mutations:** at least four, run on a local cluster (port 55654), one probe at a time, because about 5 GB is free.
+
+**TASK-15054-T dispatched** (`test-qa`, Sonnet) on `83b94355`, in the worktree `.claude/worktrees/w2d-15054`.
