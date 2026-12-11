@@ -132,12 +132,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-10, W2d: TASK-15051 returned (`cc602a52`, on the WIP `9a984ca9`); TASK-15051-T dispatched (R-D68); NU1903 pinned on master |
+| **As of** | 2026-12-11, W2d: after a machine restart, TASK-15051-T's report was recovered from its transcript (tip `ecfeebe3`); the TASK-15051 stack's Step 5a cycle 1 dispatched (Fable and Codex) |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. |
 | **Pending gates** | **W2d:** 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout; TASK-15051's worktree (`.claude/worktrees/agent-a2f0eb360e7d369fa`, branch `worktree-agent-a2f0eb360e7d369fa`), where TASK-15051-T works. The first agent's worktree and branch were removed (its `9a984ca9` is an ancestor of `cc602a52`). |
-| **Next action** | Await TASK-15051-T's report (`scratchpad/reports/TASK-15051-T-report.md`, in the 2026-12-02 session's scratchpad). Then the stack's Step 5a: Fable, plus Codex (legal rule logic), on `3f166866..<-T tip>`; then 5α, merge (master now carries the NU1903 pin), GATE. At the merge: register `CustomaryDayEndpoints.cs:706`'s `shortcut(pending)`; update F14's row with TASK-15051's figures; route the out-of-file reports (the `customFillsDay` remark in `useSkema.ts:1263-1267`; `CustomaryDayHours.cs:33-37`; ADR-043 `:472` and `:495`; `HrBackdateWorklistRepository.cs:1140-1142`). Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Worktrees** | The main checkout; the TASK-15051 stack's worktree (`.claude/worktrees/agent-a2f0eb360e7d369fa`, branch `worktree-agent-a2f0eb360e7d369fa`, tip `ecfeebe3`); Codex's detached review worktree `.claude/worktrees/codex-15051` at `ecfeebe3`, removed when Step 5a closes. Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
+| **Next action** | Await Step 5a cycle 1 on `3f166866..ecfeebe3`: Fable (`.claude/reviews/S150-TASK-15051-5a-fable-c1.raw.md`, saved verbatim from the agent's final message) and Codex (`.claude/reviews/S150-TASK-15051-5a-codex-c1.raw.md`; `.exit` marks the end). Rule on both, fix and re-review up to cycle 5; then 5α, merge (master now carries the NU1903 pin), GATE. At the merge: register `CustomaryDayEndpoints.cs:706`'s `shortcut(pending)`; update F14's row with TASK-15051's figures; route the out-of-file reports (the `customFillsDay` remark in `useSkema.ts:1263-1267`; `CustomaryDayHours.cs:33-37`; ADR-043 `:472` and `:495`; `HrBackdateWorklistRepository.cs:1140-1142`). Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1 and Q2 answered, Q3 (the outage rule) and Q4 (the account) open. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -6902,3 +6902,32 @@ The rest of the record:
 - **The tool:** the Gemini models now run through Google's Antigravity CLI (`agy`), not the Gemini CLI.
 - **The adjudicator's timing ruling (R5):** the lens joins live checkpoints from S151's open, and nothing tracked changes before S150's close. The reason is that S150 is the Ponytail trial's last measured sprint.
 - **The owner's first answer:** Q1 = (a), all four checkpoints, like Codex. Q2-Q4 are open: whether it gates the close or is trialled first, the outage rule, and the account.
+- **The owner's second answer (2026-12-10):** Q2 = required from S151. The lens gates the sprint close, like Codex; no three-sprint trial first. The close-guard change (R6) and a narrow Gemini-only waiver file (R7) are therefore in scope. Both land after S150's close commit, with their own dual-lens review. The keep-or-drop rule is still written in advance and read at S153's close; a "drop" outcome would remove the gate too.
+- **Q3 (the outage rule)** was put to the owner at 22:10 UTC and was unanswered when the machine restarted. It was asked again on 2026-12-11. Q4 (the Google account) is still open.
+
+**The machine restarted** (between 2026-12-10 23:34 UTC and 2026-12-11). Nothing was lost:
+- TASK-15051-T had finished at 23:34 UTC, before the restart. Its completion notice was queued but never read, because the session was waiting on Q3.
+- Its final report existed only in its transcript. The Orchestrator recovered it from the subagent transcript to `.claude/plans/s150/reports/TASK-15051-T-report.md`. The scratchpad copy had stopped at progress note [10]; it is kept beside the report as the progress log.
+- No build, test or cluster was left running. The agent had stopped and deleted its PostgreSQL cluster and removed its two probe worktrees.
+
+**TASK-15051-T returned** (`test-qa`, Sonnet 5.5). Tip `ecfeebe3` on `worktree-agent-a2f0eb360e7d369fa`, 7 commits on `cc602a52` (`4fd5868e` … `ecfeebe3`), 15 files, all under `tests/**`. The report is `.claude/plans/s150/reports/TASK-15051-T-report.md`.
+- **What it pins, in plain words:**
+  - a whole-day custom over a booked vacation recounts that day to 0 vacation days, and withdrawing or voiding it brings the day back (AC-2.13);
+  - replaying a recorded month after later edits to customs, flex membership and office hours reproduces the month exactly (AC-2.14, M-39's fact);
+  - a clock-time custom is refused without its window, and the window cannot be removed under it (RQ-g, 13 facts, deviations 5 and 6 pinned as built);
+  - the send covers an empty whole-day closure day and a day a given-to-all paid custom fills, and still refuses part days that leave room (RQ-h, C-1);
+  - the customs write and HR's on-behalf Skema save queue behind the same employee lock instead of deadlocking (R-5a-85, kind R);
+  - the narrowing of the worklist to the days whose custom changes (W2d-6, which reverses R-D24's instruction) and QUAL-289's two triggers in order.
+- **Docker facts:** 40 new, 1 renamed re-pin, 2 edited re-pins, all CI-pending. On a local PostgreSQL 16 cluster: 162 of 162 green at the tip; at the merge base `3f166866`, 23 of its 67 facts red, exactly the F-labelled ones.
+- **The three reds re-pinned** (`// S150 R-D68:`):
+  - `CreateWithdrawReinstate_EachAudited` gets its windows through the profile writer first;
+  - the Friday clock-time fact seeds its custom by SQL, so payroll's backstop stays pinned;
+  - `December24_ClosureDay_NotCovered` became `December24_WholeDayClosureDay_Covers_Sent` (200).
+- **Mutations** on a local probe: `15051-T/L-1` … `L-9`, each red as predicted. M-39's unique red is the replay headline (closing −3.40 against the recorded −10.80). M-39 also reddens three Unit facts outside its files, listed in the report for CI-M2.
+- **Gate:** build 0 errors (145 warnings + 21 NU1903); Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220; lock census 21 / 3; GOLDEN-CHECK and the source check print nothing.
+- **Four brief contradictions,** each argued in the report. Among them: R-D68's "a window ending before it starts" cannot exist, because `init.sql`'s CHECKs forbid it, so only the off-whole-minute half is pinned.
+- **Found, not fixed,** already on the merge's routing list: `useSkema.ts:1263-1267`, `CustomaryDayHours.cs:33-37`, ADR-043 `:472` and `:495`.
+
+**Step 5a, cycle 1, dispatched** (2026-12-11) on `3f166866..ecfeebe3`, both lenses in parallel:
+- **Fable `reviewer`:** the brief is the invariant review (re-derivation, lock order, auditability, RQ-g, the send, replay, security, the tests, false remarks). Its review is saved verbatim to `.claude/reviews/S150-TASK-15051-5a-fable-c1.raw.md`.
+- **Codex** (legal rule logic, the high-risk override), in a detached review worktree `.claude/worktrees/codex-15051` at `ecfeebe3`. Output: `.claude/reviews/S150-TASK-15051-5a-codex-c1.raw.md`.
