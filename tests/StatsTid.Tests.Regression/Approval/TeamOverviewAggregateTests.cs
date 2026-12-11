@@ -852,6 +852,178 @@ public sealed class TeamOverviewAggregateTests : IAsyncLifetime
     }
 
     // ════════════════════════════════════════════════════════════════════════════════
+    //  S150 / TASK-15054-T (R-D70) — the served flex outcome (`flexOutcome`) on each row
+    //
+    //  Plain language: beside flexBalance the leader's row carries why the balance moved (the cap's outcome, the
+    //  hours removed, an exit, a minus-cap breach, the daily excess), read from the month's payroll record. It is
+    //  withheld EXACTLY as flexBalance is (OQ-5): a month not submitted to the manager shows nothing of it. Kind F
+    //  throughout: on 50565d6c the row has no `flexOutcome` member (GetProperty throws). Docker-gated: CI-pending.
+    // ════════════════════════════════════════════════════════════════════════════════
+
+    private const string SentinelRemoved = "12.37"; // a figure no other value in these fixtures spells
+
+    private Task SeedOutcomeRecordAsync(string employeeId, DateOnly month, decimal closing, decimal opening = 0m,
+        string capState = "FORFEITED", decimal removed = 12.37m, decimal excess = 0m, decimal? breach = null,
+        string? exitKind = null, DateOnly? exitDate = null, decimal? forfeited = null, decimal? deficit = null)
+        => TestSupport.FlexLedgerSeed.SeedAsync(_harness.ConnectionString, employeeId, month, closing, opening,
+            capState: capState, capRemovedHours: removed, dailyCapExcessHours: excess, minusCapBreachHours: breach,
+            exitKind: exitKind, exitDate: exitDate, exitForfeitedHours: forfeited, exitDeficitHours: deficit);
+
+    private async Task<string> GetTeamOverviewRawAsync(string actorId, int year, int month)
+    {
+        var client = LeaderClient(actorId, ActorOrg(actorId));
+        var rsp = await client.GetAsync($"/api/approval/team-overview?year={year}&month={month}");
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        return await rsp.Content.ReadAsStringAsync();
+    }
+
+    /// <summary>
+    /// <b>Kind F.</b> A SUBMITTED month with a recorded outcome carries every figure exactly as the NEWEST ledger record
+    /// holds it: April FORFEITED, 12.37 removed, breach 0 (the test ran, within the cap), excess 0.75, no exit; the state is
+    /// <c>recorded</c>. March (PAID_1_1, 4.5 removed) is seeded so a first-record reading cannot pass.
+    /// <para><b>Red conditions:</b> no <c>flexOutcome</c> member on the row at <c>50565d6c</c>.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexOutcome_SubmittedRecorded_ServesEveryFigureAsRecorded()
+    {
+        await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
+        await SeedOutcomeRecordAsync(Emp, LedgerMar, closing: 6m, capState: "PAID_1_1", removed: 4.5m);
+        await SeedOutcomeRecordAsync(Emp, LedgerApr, closing: 20m, opening: 6m, excess: 0.75m, breach: 0m);
+
+        var row = (await GetTeamOverviewAsync(Mgr, 2026, 5)).Single(r => EmployeeId(r) == Emp);
+
+        Assert.Equal("recorded", row.GetProperty("flexBalanceState").GetString());
+        Assert.Equal("2026-04", row.GetProperty("flexBalanceMonth").GetString());
+        FlexOutcomeAssert.Equal(row.GetProperty("flexOutcome"), "FORFEITED", 12.37m,
+            exitKind: null, exitDate: null, exitForfeited: null, exitDeficit: null, minusCapBreach: 0m, dailyCapExcess: 0.75m);
+    }
+
+    /// <summary>
+    /// <b>Kind F.</b> OQ-5 unchanged: a month NOT submitted to the manager shows no outcome. A DRAFT month (Emp), a REJECTED
+    /// month (EmpIm, reached through the inactive-manager escalation) and a roster employee with NO period (EmpNoPeriod) each
+    /// have a recorded FORFEITED 12.37 outcome seeded; each row carries <c>flexOutcome</c> null and state <c>withheld</c>,
+    /// and the figure never appears anywhere in the response.
+    /// <para><b>Red conditions:</b> no <c>flexOutcome</c> member on the row at <c>50565d6c</c>; a row that serves the outcome
+    /// without the submitted gate fails the null assertion with the seeded figure.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexOutcome_DraftRejectedAndNoPeriod_AreWithheld_AsFlexBalanceIs()
+    {
+        await InsertPeriodAsync(Emp, "STY02", "DRAFT");
+        await InsertPeriodAsync(EmpIm, "STY02", "REJECTED", rejectionReason: "rettelser nødvendige");
+        foreach (var e in new[] { Emp, EmpIm, EmpNoPeriod })
+            await SeedOutcomeRecordAsync(e, LedgerApr, closing: 20m);
+
+        var raw = await GetTeamOverviewRawAsync(Mgr, 2026, 5);
+        var rows = JsonDocument.Parse(raw).RootElement.GetProperty("employees").EnumerateArray().ToList();
+
+        foreach (var e in new[] { Emp, EmpIm, EmpNoPeriod })
+        {
+            var row = rows.Single(r => EmployeeId(r) == e);
+            Assert.Equal(JsonValueKind.Null, row.GetProperty("flexOutcome").ValueKind);
+            Assert.Equal(JsonValueKind.Null, row.GetProperty("flexBalance").ValueKind);
+            Assert.Equal("withheld", row.GetProperty("flexBalanceState").GetString());
+        }
+        Assert.DoesNotContain(SentinelRemoved, raw);
+    }
+
+    /// <summary>
+    /// <b>Kind F.</b> A SUBMITTED month with no recorded month: <c>flexOutcome</c> null and state <c>none</c>. A raw record
+    /// (null ledger columns) is not a recorded month either.
+    /// <para><b>Red conditions:</b> no <c>flexOutcome</c> member on the row at <c>50565d6c</c>; an empty outcome object for
+    /// "none" fails the null assertion.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexOutcome_SubmittedWithNoRecordedMonth_IsNull_StateNone()
+    {
+        await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
+        await InsertPayrollExportRecordAsync(Emp, 2026, 4); // a raw record: not a recorded month
+
+        var row = (await GetTeamOverviewAsync(Mgr, 2026, 5)).Single(r => EmployeeId(r) == Emp);
+
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("flexOutcome").ValueKind);
+        Assert.Equal("none", row.GetProperty("flexBalanceState").GetString());
+    }
+
+    /// <summary>
+    /// <b>Kind F.</b> The figures are per row, and an exit follows ruling W2d-14 on this endpoint too. Emp's April record is a
+    /// LEAVER exit (stored date 2026-04-17; closing 0; forfeited 5.5, deficit 0): kind and sums are served, the date is null
+    /// and appears nowhere in the response (ADR-040 D7). EmpIm's April record is a LEFT_SCHEME exit dated 2026-04-09
+    /// (forfeited 1.5, deficit 2.25): its date is served. Both months are submitted.
+    /// <para><b>Red conditions:</b> no <c>flexOutcome</c> member on the row at <c>50565d6c</c>; a query that stops blanking a
+    /// LEAVER's date serves "2026-04-17"; one that blanks every exit date loses EmpIm's.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexOutcome_PerRow_LeaverDateIsNull_LeftSchemeDateIsServed()
+    {
+        await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
+        await InsertPeriodAsync(EmpIm, "STY02", "SUBMITTED");
+        await SeedOutcomeRecordAsync(Emp, LedgerApr, closing: 0m, opening: 5.5m, capState: "WITHIN_CAP", removed: 0m,
+            exitKind: "LEAVER", exitDate: new DateOnly(2026, 4, 17), forfeited: 5.5m, deficit: 0m);
+        await SeedOutcomeRecordAsync(EmpIm, LedgerApr, closing: 4.5m, capState: "WITHIN_CAP", removed: 0m,
+            exitKind: "LEFT_SCHEME", exitDate: new DateOnly(2026, 4, 9), forfeited: 1.5m, deficit: 2.25m);
+
+        var raw = await GetTeamOverviewRawAsync(Mgr, 2026, 5);
+        var rows = JsonDocument.Parse(raw).RootElement.GetProperty("employees").EnumerateArray().ToList();
+
+        FlexOutcomeAssert.Equal(rows.Single(r => EmployeeId(r) == Emp).GetProperty("flexOutcome"), "WITHIN_CAP", 0m,
+            exitKind: "LEAVER", exitDate: null, exitForfeited: 5.5m, exitDeficit: 0m, minusCapBreach: null, dailyCapExcess: 0m);
+        FlexOutcomeAssert.Equal(rows.Single(r => EmployeeId(r) == EmpIm).GetProperty("flexOutcome"), "WITHIN_CAP", 0m,
+            exitKind: "LEFT_SCHEME", exitDate: "2026-04-09", exitForfeited: 1.5m, exitDeficit: 2.25m, minusCapBreach: null, dailyCapExcess: 0m);
+        Assert.DoesNotContain("2026-04-17", raw);
+    }
+
+    /// <summary>
+    /// <b>Kind R + F (R11, W2d-12).</b> An Employee-role caller is refused by the endpoint's <c>LeaderOrAbove</c> policy (403,
+    /// the policy's own refusal: no body of figures), with a SUBMITTED, recorded outcome seeded so a 200 would carry it. The
+    /// body holds no <c>flexOutcome</c>, no figure and no date.
+    /// <para><b>Red conditions:</b> none on the 403 itself (R: holds at <c>50565d6c</c>); it goes red if the new member is
+    /// served around the policy.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexOutcome_EmployeeCaller_Is403_NoFigureInTheBody()
+    {
+        await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
+        await SeedOutcomeRecordAsync(Emp, LedgerApr, closing: 20m);
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", MintEmployeeToken(Emp, "STY02"));
+
+        var rsp = await client.GetAsync("/api/approval/team-overview?year=2026&month=5");
+        var body = await rsp.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
+        Assert.DoesNotContain("flexOutcome", body);
+        Assert.DoesNotContain(SentinelRemoved, body);
+        Assert.DoesNotMatch(@"\d{4}-\d{2}-\d{2}", body);
+    }
+
+    /// <summary>
+    /// <b>Kind R + F (R11, W2d-12).</b> The roster is the scope: EmpActing's PRIMARY edge is Mgr's but an ACTING edge makes
+    /// Other the designated approver, so Mgr (who has organisation scope over STY02) gets NO row for EmpActing and no trace
+    /// of the recorded outcome seeded for them, while Other's own overview carries the row WITH the outcome (so the
+    /// absence is not an empty fixture).
+    /// <para><b>Red conditions:</b> the absence holds at <c>50565d6c</c> (R); Other's row has no <c>flexOutcome</c> there (F).
+    /// A flex read that took org scope instead of the roster would serve EmpActing's row to Mgr.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexOutcome_LeaderWhoIsNotTheDesignatedApprover_GetsNoRow_AndNoFigure()
+    {
+        await InsertPeriodAsync(EmpActing, "STY02", "SUBMITTED");
+        await SeedOutcomeRecordAsync(EmpActing, LedgerApr, closing: 20m);
+
+        var mgrRaw = await GetTeamOverviewRawAsync(Mgr, 2026, 5);
+        Assert.DoesNotContain(EmpActing, JsonDocument.Parse(mgrRaw).RootElement.GetProperty("employees")
+            .EnumerateArray().Select(EmployeeId));
+        Assert.DoesNotContain(EmpActing, mgrRaw);
+        Assert.DoesNotContain(SentinelRemoved, mgrRaw);
+
+        var otherRow = (await GetTeamOverviewAsync(Other, 2026, 5)).Single(r => EmployeeId(r) == EmpActing);
+        FlexOutcomeAssert.Equal(otherRow.GetProperty("flexOutcome"), "FORFEITED", 12.37m,
+            exitKind: null, exitDate: null, exitForfeited: null, exitDeficit: null, minusCapBreach: null, dailyCapExcess: 0m);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════════
     //  S90 / TASK-9005 — payrollExported (the cross-context payroll-export lock flag)
     // ════════════════════════════════════════════════════════════════════════════════
 

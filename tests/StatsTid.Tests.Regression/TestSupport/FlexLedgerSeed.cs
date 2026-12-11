@@ -51,7 +51,12 @@ internal static class FlexLedgerSeed
         decimal opening = 0m, string provenance = FlexLedgerOpening.LedgerStart, CancellationToken ct = default,
         string? contentHash = null,
         // S150 TASK-15040 (REF:187): the cap state and the stretches text the CHECK requires on a ledger record.
-        string capState = NoCapConfigured, string? stretches = null)
+        string capState = NoCapConfigured, string? stretches = null,
+        // S150 TASK-15054-T: the month's recorded flex outcome beyond the cap state (init.sql, payroll_export_records_balances_paired).
+        // The caller supplies values the CHECK accepts (the exit columns all set or all null, a LEAVER closing at 0, a breach null
+        // after an exit that ends the month); the CHECK refuses the rest, so a seed that breaks it fails loudly.
+        decimal capRemovedHours = 0m, decimal dailyCapExcessHours = 0m, string? exitKind = null, DateOnly? exitDate = null,
+        decimal? exitForfeitedHours = null, decimal? exitDeficitHours = null, decimal? minusCapBreachHours = null)
     {
         // S146 TASK-14606: <paramref name="contentHash"/> lets a fact seed a record whose lines hash equals what a
         // calculation of the same (empty) line set computes, so a re-run reaches the triple compare instead of the
@@ -64,12 +69,14 @@ internal static class FlexLedgerSeed
                 export_id, period_id, employee_id, year, month, exported_at,
                 original_lines, current_effective_lines, content_hash, source,
                 opening_balance, closing_balance, balance_provenance,
-                flex_cap_state, flex_cap_removed_hours, flex_daily_cap_excess_hours, flex_membership_stretches
+                flex_cap_state, flex_cap_removed_hours, flex_daily_cap_excess_hours, flex_membership_stretches,
+                flex_exit_kind, flex_exit_date, flex_exit_forfeited_hours, flex_exit_deficit_hours, flex_minus_cap_breach_hours
             ) VALUES (
                 @id, NULL, @emp, @year, @month, NOW(),
                 '[]'::jsonb, '[]'::jsonb, @hash, 'CALCULATE_AND_EXPORT',
                 @opening, @closing, @prov,
-                @capState, 0, 0, @stretches
+                @capState, @removed, @excess, @stretches,
+                @exitKind, @exitDate, @exitForfeited, @exitDeficit, @breach
             )
             ON CONFLICT (employee_id, year, month) DO NOTHING
             """, conn);
@@ -83,6 +90,13 @@ internal static class FlexLedgerSeed
         cmd.Parameters.AddWithValue("prov", provenance);
         cmd.Parameters.AddWithValue("capState", capState);
         cmd.Parameters.AddWithValue("stretches", stretches ?? DefaultStretches(month));
+        cmd.Parameters.Add(new NpgsqlParameter("removed", NpgsqlDbType.Numeric) { Value = capRemovedHours });
+        cmd.Parameters.Add(new NpgsqlParameter("excess", NpgsqlDbType.Numeric) { Value = dailyCapExcessHours });
+        cmd.Parameters.Add(new NpgsqlParameter("exitKind", NpgsqlDbType.Text) { Value = (object?)exitKind ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("exitDate", NpgsqlDbType.Date) { Value = exitDate.HasValue ? exitDate.Value : DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("exitForfeited", NpgsqlDbType.Numeric) { Value = (object?)exitForfeitedHours ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("exitDeficit", NpgsqlDbType.Numeric) { Value = (object?)exitDeficitHours ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("breach", NpgsqlDbType.Numeric) { Value = (object?)minusCapBreachHours ?? DBNull.Value });
         // S146 TASK-14606 (Step 5a N4): a conflicting seed must be LOUD. ON CONFLICT DO NOTHING alone would leave the
         // earlier row in place and let the fact run on a ledger it did not write.
         var rows = await cmd.ExecuteNonQueryAsync(ct);

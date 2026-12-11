@@ -53,12 +53,14 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
     private static readonly DateOnly Clock = new(2026, 3, 5);
     private const int ClosedYear = 2021;
 
-    /// <summary>The EXACT 15 top-level members of <c>BalanceSummaryResponse</c> (S146 R-7: +<c>flexBalanceMonth</c>, the month the recorded balance closes).</summary>
+    /// <summary>The EXACT 16 top-level members of <c>BalanceSummaryResponse</c> (S146 R-7: +<c>flexBalanceMonth</c>, the month the recorded balance closes).
+    /// S150 R-D70: +<c>flexOutcome</c>, the recorded month's flex outcome, one nested member (null when no month is recorded).</summary>
     private static readonly string[] SummaryKeys =
     {
         "employeeId", "year", "month", "flexBalance", "flexBalanceMonth", "flexDelta", "vacationDaysUsed",
         "vacationDaysEntitlement", "normHoursExpected", "normHoursActual", "overtimeHours",
         "agreementCode", "hasMerarbejde", "entitlements", "overtimeBalance",
+        "flexOutcome", // S150 R-D70: TASK-15054's nested member; the fixture has no ledger record, so it is null here
     };
 
     /// <summary>The EXACT 10 members of a <c>BalanceEntitlementRow</c>.</summary>
@@ -123,7 +125,7 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
     //  Op 1 — GET /summary: the composite; overtimeBalance BOTH branches; settlement null.
     // ════════════════════════════════════════════════════════════════════════════════
 
-    /// <summary>The 15-member composite through the matcher; the 5 AC/OK24 entitlement rows each
+    /// <summary>The 16-member composite through the matcher; the 5 AC/OK24 entitlement rows each
     /// the exact 10-member shape with <c>settlement</c> served NULL (the list-nested wrapper's
     /// null branch, application #1); <c>overtimeBalance</c> NULL (no overtime_balances row —
     /// wrapper application #2's null branch), then POPULATED (exact 5-member, values verbatim
@@ -159,6 +161,7 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
         Assert.Equal(2025, vacation.GetProperty("entitlementYear").GetInt32()); // ferieår at 2026-03-31 (reset 9)
 
         Assert.Equal(JsonValueKind.Null, root.GetProperty("overtimeBalance").ValueKind); // wrapper #2 NULL branch
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("flexOutcome").ValueKind); // S150 R-D70: no ledger record, so no outcome (as flexBalance)
 
         // The POPULATED overtimeBalance branch: one INPUT row → the exact 5-member sub-object.
         await SeedOvertimeBalanceAsync(emp, 2026, accumulated: 10.5m, paidOut: 2m, afspadseringUsed: 1.25m);

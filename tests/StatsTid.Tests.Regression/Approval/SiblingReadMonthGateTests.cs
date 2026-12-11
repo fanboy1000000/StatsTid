@@ -248,6 +248,111 @@ public sealed class SiblingReadMonthGateTests : IAsyncLifetime
     }
 
     // ════════════════════════════════════════════════════════════════════════════════
+    //  S150 / TASK-15054-T (R11, R-D70) — the balance summary's new `flexOutcome` stays behind this endpoint's checks
+    //
+    //  Plain language: the summary now also serves the latest recorded month's flex outcome (why the balance moved). Nobody
+    //  who could not read the summary before may read it now: another employee, a leader outside the person's scope and a
+    //  leader reading a month not sent to the manager are each refused with a body that holds no figure and no date. HR in
+    //  scope reads it for any month (W2d-11: the HR-facts editor's pre-save balance IS this summary). A recorded FORFEITED
+    //  12.37 outcome is seeded so a 200 would carry it. Kind R for the 403s (they hold at 50565d6c: R-26 boundary pins) and
+    //  kind F for the 200 arms (no `flexOutcome` member there). Docker-gated: CI-pending.
+    // ════════════════════════════════════════════════════════════════════════════════
+
+    private Task SeedForfeitedOutcomeAsync() => TestSupport.FlexLedgerSeed.SeedAsync(
+        _harness.ConnectionString, Emp, new DateOnly(2026, 4, 1), closing: 20m, opening: 6m, provenance: "CHAINED",
+        capState: "FORFEITED", capRemovedHours: 12.37m);
+
+    private static void AssertNoOutcomeNoDateIn403(string body)
+    {
+        Assert.DoesNotContain("flexOutcome", body);
+        Assert.DoesNotContain("FORFEITED", body);
+        Assert.DoesNotContain("12.37", body);
+        Assert.DoesNotMatch(@"\d{4}-\d{2}-\d{2}", body); // ADR-040 D7: no employment date in a denial
+    }
+
+    /// <summary><b>Kind R.</b> A leader in scope reading a REJECTED month and a month with NO period row (fail-closed) is
+    /// refused by the month gate (403, <see cref="MonthGateReason"/>), and the body carries no outcome figure and no date.
+    /// <para><b>Red conditions:</b> none at <c>50565d6c</c> (a boundary pin); red if the outcome is served around the month
+    /// gate.</para></summary>
+    [Fact]
+    public async Task Balance_LeaderInScope_UnsentMonth_Is403_NoOutcomeFigure()
+    {
+        await SeedForfeitedOutcomeAsync();
+        foreach (var month in new[] { RejMonth, NoRowMonth })
+        {
+            var rsp = await GetAsync(Mgr, StatsTidRoles.LocalLeader, SummaryUrl(Emp, month));
+            await AssertMonthGate403Async(rsp);
+            AssertNoOutcomeNoDateIn403(await rsp.Content.ReadAsStringAsync());
+        }
+    }
+
+    /// <summary><b>Kind F.</b> The same leader reading the SUBMITTED month gets 200, and the outcome is served (the figure the
+    /// two 403 arms withhold is real).
+    /// <para><b>Red conditions:</b> no <c>flexOutcome</c> member at <c>50565d6c</c>.</para></summary>
+    [Fact]
+    public async Task Balance_LeaderInScope_SubmittedMonth_ServesFlexOutcome()
+    {
+        await SeedForfeitedOutcomeAsync();
+
+        var rsp = await GetAsync(Mgr, StatsTidRoles.LocalLeader, SummaryUrl(Emp, SentMonth));
+
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
+        TestSupport.FlexOutcomeAssert.Equal(body.GetProperty("flexOutcome"), "FORFEITED", 12.37m,
+            exitKind: null, exitDate: null, exitForfeited: null, exitDeficit: null, minusCapBreach: null, dailyCapExcess: 0m);
+    }
+
+    /// <summary><b>Kind R.</b> An Employee reading ANOTHER person's summary is 403 ("Employee can only access own data"),
+    /// with no outcome figure and no date in the body.
+    /// <para><b>Red conditions:</b> none at <c>50565d6c</c>; red if the outcome is served around the employee-self gate.</para></summary>
+    [Fact]
+    public async Task Balance_EmployeeReadingAnotherPerson_Is403_NoOutcomeFigure()
+    {
+        await SeedForfeitedOutcomeAsync();
+
+        var rsp = await GetAsync(EmpHr, StatsTidRoles.Employee, SummaryUrl(Emp, SentMonth));
+
+        Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
+        AssertNoOutcomeNoDateIn403(await rsp.Content.ReadAsStringAsync());
+    }
+
+    /// <summary><b>Kind R.</b> A leader scoped to a DISJOINT organisation (STY05) reading the person's SUBMITTED month is 403
+    /// (the scope validator's refusal, not the month gate: the month is sent), with no outcome figure and no date.
+    /// <para><b>Red conditions:</b> none at <c>50565d6c</c>; red if the outcome is served around the scope check.</para></summary>
+    [Fact]
+    public async Task Balance_LeaderOutsideTheScope_Is403_NoOutcomeFigure()
+    {
+        await SeedForfeitedOutcomeAsync();
+        using var outsider = Contracts.S120ContractAssert.LeaderClient(_factory, "t128g_mgr_oos", "STY05");
+
+        var rsp = await outsider.GetAsync(SummaryUrl(Emp, SentMonth));
+        var body = await rsp.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
+        Assert.DoesNotContain(MonthGateReason, body); // the denial is the scope check's, not the month gate's
+        AssertNoOutcomeNoDateIn403(body);
+    }
+
+    /// <summary><b>Kind F (W2d-11).</b> HR in scope reads the person's summary for a month with NO period (the leader month
+    /// gate does not apply to HR) and gets <c>flexBalance</c> 20, <c>flexBalanceMonth</c> "2026-04" and the
+    /// <c>flexOutcome</c>: the HR-facts editor's pre-save balance, with no HR-facts route involved.
+    /// <para><b>Red conditions:</b> no <c>flexOutcome</c> member at <c>50565d6c</c> (the other two are served there).</para></summary>
+    [Fact]
+    public async Task Balance_HrInScope_ReadsBalanceMonthAndOutcome_ForAnUnsentMonth()
+    {
+        await SeedForfeitedOutcomeAsync();
+
+        var rsp = await GetAsync(Hr, StatsTidRoles.LocalHR, SummaryUrl(Emp, NoRowMonth));
+
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(20m, body.GetProperty("flexBalance").GetDecimal());
+        Assert.Equal("2026-04", body.GetProperty("flexBalanceMonth").GetString());
+        TestSupport.FlexOutcomeAssert.Equal(body.GetProperty("flexOutcome"), "FORFEITED", 12.37m,
+            exitKind: null, exitDate: null, exitForfeited: null, exitDeficit: null, minusCapBreach: null, dailyCapExcess: 0m);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════════
     //  Assert / URL / client helpers
     // ════════════════════════════════════════════════════════════════════════════════
 
