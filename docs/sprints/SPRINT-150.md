@@ -137,7 +137,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | **Pending gates** | **W2d:** 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout; the TASK-15051 stack's worktree (`.claude/worktrees/agent-a2f0eb360e7d369fa`, branch `worktree-agent-a2f0eb360e7d369fa`, tip `ecfeebe3`); Codex's detached review worktree `.claude/worktrees/codex-15051` at `ecfeebe3`, removed when Step 5a closes. Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Step 5a cycle 1 on `3f166866..ecfeebe3` is in: both lenses APPROVED-WITH-WARNINGS (Fable `.claude/reviews/S150-TASK-15051-5a-fable-c1.raw.md`; Codex `.claude/reviews/S150-TASK-15051-5a-codex-c1.raw.md`). Await the `trace` on the two contested states (an agreement gap on a booked day; a malformed office-hours window at the send). Then rule R-5a-151 on every finding, dispatch the fix pass on the stack's branch, and run cycle 2 on both lenses (cap 5). Then 5α, merge (master now carries the NU1903 pin), GATE. At the merge: register `CustomaryDayEndpoints.cs:706`'s `shortcut(pending)`; update F14's row with TASK-15051's figures; route the out-of-file reports (the `customFillsDay` remark in `useSkema.ts:1263-1267`; `CustomaryDayHours.cs:33-37`; ADR-043 `:472` and `:495`; `HrBackdateWorklistRepository.cs:1140-1142`). Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1 and Q2 answered, Q3 (the outage rule) and Q4 (the account) open. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Next action** | Await TASK-15051-T fix c1 (R-5a-151 items 3, 4, 5, 7; tests only; report `reports/TASK-15051-T-fix-c1-report.md` in the 2026-12-02 scratchpad). Then Step 5a cycle 2 on both lenses over the fix commits (move `.claude/worktrees/codex-15051` to the fix tip; cap 5). Then 5α, merge (master now carries the NU1903 pin), GATE. At the merge (R-5a-151 items 1, 2, 5):<br>- `shortcut(pending)` at `CustomaryDayEndpoints.cs:706` becomes `shortcut(F14)`, with the numeric trigger (about 3,000 booking-days, about 30 s, F9's limit; or F12's upgrade); F14's row rewritten with TASK-15051's figures;<br>- the remarks `SkemaEndpoints.cs:2811-2815` and `CustomaryDayRepository.cs:86-88`;<br>- register rows QUAL-BF-013 (closed), QUAL-BF-017 (restated), F13 (gains the customs writer);<br>- CI-M2's expected list for M-39 (one Docker red, three Unit reds);<br>- the out-of-file reports: the `customFillsDay` remark in `useSkema.ts:1263-1267`; `CustomaryDayHours.cs:33-37`; ADR-043 `:472` and `:495`; `HrBackdateWorklistRepository.cs:1140-1142`. Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1 and Q2 answered, Q3 (the outage rule) and Q4 (the account) open. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -6958,3 +6958,40 @@ The rest of the record:
   - **W:** an agreement gap aborts the organisation's whole customs write (`CustomaryDayEndpoints.cs:713`, `QuotaUseDeriver.cs:414`), missing W2d-6's "where it cannot be decided, list the day". This is Fable's first unproven NOTE.
   - **N:** the replay class's "closure" wording.
 - **The two lenses agree** on the two contested states. They differ on whether either can be reached through the system's own writers. Under the no-concrete-case rule, a read-only **`trace` agent** was dispatched (2026-12-11) to settle reachability of both, with cited writer paths and the smallest fix line. The rulings on those two wait for it.
+
+**The trace returned (2026-12-11): both states can be made only by direct SQL.**
+- **An agreement gap under a booked day.**
+  - No writer ever ends, shortens or deletes an agreement record: the temporal router only creates or fills coverage, and no DELETE path exists.
+  - The only uncovered stretch is before the first record. No booking can be made there, because the save needs profile resolution to succeed on the day.
+  - Every re-deriving writer would fail closed the same way on such a state.
+- **A malformed office-hours window at the send.**
+  - The throw is real.
+  - But the profile writer refuses both malformed shapes with a 400, no seed or migrator writes the columns, and `init.sql`'s CHECK blocks the inverted shape. An off-minute window is storable only by SQL.
+  - Every other reader of that day fails on it too.
+- **Found on the way, pre-existing:** a user created through the admin route has an organisation record from the beginning of time but an agreement record only from the day of creation. If HR backdates the profile to before that day, a timesheet save there answers a plain 500, where a day with no profile gets a named 422. Nothing is written or miscounted.
+
+**R-5a-151, the Orchestrator's rulings on cycle 1** (`.claude/plans/s150/rulings/r5a151.md`). In plain words: the change is right; what remains is one registration that understates a measured limit, and test texts and labels that say slightly less than the truth.
+- **1. The lock span (Fable W):** a registration at the merge, not a code change.
+  - The class is already registered for the configuration publish (F9), and its cure is F12's set-based upgrade.
+  - `shortcut(pending)` at `CustomaryDayEndpoints.cs:706` becomes `shortcut(F14)`. F14's row is rewritten: the hand-off's cost is retired, and the remaining cost is the whole write.
+  - The marker and the row state the trigger in numbers: about 3,000 re-derived booking-days in one write, about 30 s (F9's wait limit), or F12's upgrade.
+  - It stays Medium: the demo world's largest organisation stays under the threshold, about 19 s even if everyone had booked. Told to the owner.
+- **2. Two remarks false at merge (Fable N):** merge items, with three register rows (QUAL-BF-013 closed, QUAL-BF-017 restated, F13's writer list).
+- **3-5. Test fixes (Fable N, Codex N):**
+  - the race fact relabelled F, with the observed message and its reason;
+  - the replay class's "closure" renamed to a paid day off;
+  - M-39's docstring names one Docker red and three Unit reds. CI-M2's expected list gets the same four.
+- **6. Deviation 6's over-strictness (Fable N):** accepted as built. A recurring clock-time custom over a weekend gap, or before another agreement's first profile, is refused although payroll would not refuse it. Each has a way out, and nothing is miscounted. Told to the owner.
+- **7. Coverage (Fable N):** three Docker facts are added:
+  - a booking under an outranked custom stays untouched;
+  - reinstate's recount;
+  - a transfer between organisations inside the reach.
+- **8, 9. The two contested states:** no change, recorded as reachable only by direct SQL.
+  - The trace's catch-and-skip at the deriver is not taken: it would hide a data gap no worklist row reports, against the fail-closed rule.
+  - A catch at the send alone would make one reader tolerant while every other reader of the day fails closed.
+  - Codex's two WARNINGs are recorded as NOTEs refuted for reachability: a concrete state, but no path to it.
+- **10. The trace's pre-existing find:** registered as **QUAL-292** (M, D-usability), with three remedies for later choice, recorded neutrally.
+
+**TASK-15051-T fix c1 dispatched** (`test-qa`, Sonnet; tests only) on `ecfeebe3`, in the stack's worktree, for items 3, 4, 5 and 7.
+- It reuses the first T pass's cluster scripts and shim, in one probe worktree at a time, because only about 4.9 GB is free.
+- The report is written as it goes to the 2026-12-02 scratchpad's `reports/TASK-15051-T-fix-c1-report.md`.
