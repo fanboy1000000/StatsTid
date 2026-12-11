@@ -118,6 +118,44 @@ public sealed class CustomaryDayRederivationTests : Qual284PayrollFixture
         AssertRevalued(revalued[1], year: 2026, usedDelta: 1.0m, newFeriedage: 1.0000m, triggerEventId: withdrawn);
     }
 
+    // ─── (b2) reinstated ───────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// <b>Kind F (CI), AC-2.13; R-5a-151 item 7 (the recount of the reinstate route).</b> The custom of fact (a) is created for Thursday 24 December
+    /// 2026 and withdrawn from that day (200): the day is an ordinary working day again, so the use is back at <b>1.0000</b> and the year's
+    /// <c>used</c> at <b>1.0</b> (the premise). The custom is then reinstated from Thursday 24 December 2026 (201, a new row, the same whole-day paid
+    /// day off given to all): the day is a paid day off again, so the vacation has nothing left to take. Expected, from the spec: the use re-derives
+    /// <b>1.0000 to 0</b>, <c>used</c> falls by 1.0 to <b>0</b>, through <b>one more</b> <c>EntitlementBalanceRevalued</c> (three in all: the create's,
+    /// the withdraw's, this one) with <c>TriggerKind</c> <c>CUSTOMARY_DAY_CHANGE</c>, <c>usedDelta</c> <b>-1.0</b>, the one replacement 0, and
+    /// <c>TriggeringProfileEventId</c> the id of the reinstate's own <c>REINSTATED</c> <c>CustomaryDayChanged</c> event (carried by the new row's id).
+    /// <para><b>Red conditions (F).</b> A reinstate that re-derives nothing leaves 1.0000 and 1.0 and writes no third event: mutation
+    /// <c>15051-T/L-1</c> (the customs writer skips the re-derivation) and the base before TASK-15051 give that. A reinstate that re-derived the day
+    /// but named the wrong event fails the trigger assertion.</para>
+    /// </summary>
+    [Fact]
+    public async Task ReinstatingTheWithdrawnCustom_TakesTheUseBackToZero()
+    {
+        using var admin = AdminAt(PublishClock);
+        await ArrangeVacationOn24DecemberAsync();
+        var (customId, _) = await CreateWholeDayCustomAsync(admin, Dec24.ToString("yyyy-MM-dd"), "2026-01-01");
+        using var withdraw = await admin.PostAsJsonAsync($"/api/config/{OrgId}/customary-days/{customId}/withdraw", new { validTo = "2026-12-24" });
+        await AssertStatusAsync(withdraw, HttpStatusCode.OK, "the withdraw");
+        Assert.Equal(new[] { (Dec24, (decimal?)1.0000m) }, (await StoredUseAsync(Employee, AbsenceTypes.Vacation)).ToArray()); // premise: counted 1.0000 again
+        Assert.Equal(1.0m, await UsedAsync(2026));
+
+        using var rsp = await admin.PostAsJsonAsync($"/api/config/{OrgId}/customary-days/{customId}/reinstate", new { validFrom = "2026-12-24" });
+        var text = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.Created, $"the reinstate should answer 201, got {(int)rsp.StatusCode}: {text}");
+        var reinstatedId = JsonSerializer.Deserialize<JsonElement>(text).GetProperty("customId").GetGuid();
+
+        var reinstated = await CustomEventIdAsync(reinstatedId, "REINSTATED");
+        Assert.Equal(new[] { (Dec24, (decimal?)0m) }, (await StoredUseAsync(Employee, AbsenceTypes.Vacation)).ToArray());
+        Assert.Equal(0m, await UsedAsync(2026));
+        var revalued = await RevaluedAsync();
+        Assert.Equal(3, revalued.Count);
+        AssertRevalued(revalued[2], year: 2026, usedDelta: -1.0m, newFeriedage: 0m, triggerEventId: reinstated);
+    }
+
     // ─── (c) voided ────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
