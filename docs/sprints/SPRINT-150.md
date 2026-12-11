@@ -132,12 +132,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-11, W2d: the TASK-15051 stack at `7c50ba69` after TASK-15051-T fix c1 (R-5a-151); Step 5a cycle 2 dispatched (Fable and Codex) |
+| **As of** | 2026-12-11, W2d: the TASK-15051 stack's Step 5a cycle 2 APPROVED by both lenses at `7c50ba69`; R-5a-152 adopts Fable's three optional NOTEs; TASK-15051-T fix c2 dispatched |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. |
 | **Pending gates** | **W2d:** 15051 + -T → 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout; the TASK-15051 stack's worktree (`.claude/worktrees/agent-a2f0eb360e7d369fa`, branch `worktree-agent-a2f0eb360e7d369fa`, tip `7c50ba69`); Codex's detached review worktree `.claude/worktrees/codex-15051` at `7c50ba69`, removed when Step 5a closes. Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await Step 5a cycle 2 on `ecfeebe3..7c50ba69` (the stack's tip after TASK-15051-T fix c1): Fable (save verbatim to `.claude/reviews/S150-TASK-15051-5a-fable-c2.raw.md`) and Codex (`.claude/reviews/S150-TASK-15051-5a-codex-c2.raw.md`; `.exit` marks the end). Cap 5. Then 5α, merge (master now carries the NU1903 pin), GATE. At the merge (R-5a-151 items 1, 2, 5):<br>- `shortcut(pending)` at `CustomaryDayEndpoints.cs:706` becomes `shortcut(F14)`, with the numeric trigger (about 3,000 booking-days, about 30 s, F9's limit; or F12's upgrade); F14's row rewritten with TASK-15051's figures;<br>- the remarks `SkemaEndpoints.cs:2811-2815` and `CustomaryDayRepository.cs:86-88`;<br>- register rows QUAL-BF-013 (closed), QUAL-BF-017 (restated), F13 (gains the customs writer);<br>- CI-M2's expected list for M-39 (one Docker red, three Unit reds);<br>- the out-of-file reports: the `customFillsDay` remark in `useSkema.ts:1263-1267`; `CustomaryDayHours.cs:33-37`; ADR-043 `:472` and `:495`; `HrBackdateWorklistRepository.cs:1140-1142`. Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1 and Q2 answered, Q3 (the outage rule) and Q4 (the account) open. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Next action** | Await TASK-15051-T fix c2 (R-5a-152; tests only; report `reports/TASK-15051-T-fix-c2-report.md` in the 2026-12-02 scratchpad). Then Step 5a cycle 3 on both lenses over its commits (move `.claude/worktrees/codex-15051` to its tip; cap 5). Then 5α, merge (master now carries the NU1903 pin), GATE. At the merge (R-5a-151 items 1, 2, 5):<br>- `shortcut(pending)` at `CustomaryDayEndpoints.cs:706` becomes `shortcut(F14)`, with the numeric trigger (about 3,000 booking-days, about 30 s, F9's limit; or F12's upgrade); F14's row rewritten with TASK-15051's figures;<br>- the remarks `SkemaEndpoints.cs:2811-2815` and `CustomaryDayRepository.cs:86-88`;<br>- register rows QUAL-BF-013 (closed), QUAL-BF-017 (restated), F13 (gains the customs writer);<br>- CI-M2's expected list for M-39 (one Docker red, three Unit reds);<br>- the out-of-file reports: the `customFillsDay` remark in `useSkema.ts:1263-1267`; `CustomaryDayHours.cs:33-37`; ADR-043 `:472` and `:495`; `HrBackdateWorklistRepository.cs:1140-1142`. Then 15054 + -T, REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the install is paused because the machine's security software removed the installer, and the owner decides whether `agy` may be installed here. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -7010,3 +7010,23 @@ The rest of the record:
 - **Gate:** 0 errors; Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220; lock census 21 / 3; GOLDEN-CHECK and the source check print nothing. The probes were removed and the cluster deleted; 4.9 GB free.
 
 **Step 5a, cycle 2, dispatched** (2026-12-11) on `ecfeebe3..7c50ba69`, both lenses in parallel. Codex's review worktree was moved to `7c50ba69`. Codex is asked to contest rulings 8 and 9 only with a writer path. Both are asked whether the transfer fact's redundant guards are harmless.
+
+**Step 5a, cycle 2: both lenses APPROVED.**
+- **Codex** (`.claude/reviews/S150-TASK-15051-5a-codex-c2.raw.md`, exit 0): no findings.
+  - Its cycle-1 NOTE is resolved, and the new facts' values are right.
+  - The transfer fact earns its place, and the redundant guards are harmless.
+  - The race fact's kind F is honest.
+  - It did not contest rulings 8 and 9.
+- **Fable `reviewer`** (`.claude/reviews/S150-TASK-15051-5a-fable-c2.raw.md`, `reviewed-by-model: claude-fable-5-2`, against `7c50ba69`): three optional NOTEs. Every cycle-1 finding is RESOLVED, ROUTED to the merge, or closed by ruling; none is OPEN.
+  - **N (unproven):** the race docstring states an inferred cause ("the save's clock started first") as observed.
+  - **N (unproven):** the transfer fact could catch the stretch guard alone. If the other organisation had a custom on that day, seeded by SQL so nothing had recounted (fact (a)'s method), removing the guard alone would recount the booking and turn the fact red.
+  - **N:** two docstrings promise a detail the body does not assert: the AC event's trigger kind, and `usedDelta` −1.0 for 2024.
+
+**R-5a-152, the Orchestrator's rulings on cycle 2** (`.claude/plans/s150/rulings/r5a152.md`). All three NOTEs are adopted, although Fable calls them optional. Each is a few lines, the owner has repeatedly preferred the complete fix, and the second closes a real gap: a guard no fact catches alone.
+- **1:** the race docstring says what was observed, and marks the cause as inferred.
+- **2:** the transfer fact gains the seeded STY02 custom, with its reason, and the expected values are unchanged.
+  - It must be proven on the local cluster: red under L-10 alone, red on the base, green at the tip.
+  - If L-10 alone stays green, the seed is removed and the observed values reported.
+- **3:** two assertions are added instead of the text being trimmed.
+
+**TASK-15051-T fix c2 dispatched** (`test-qa`, Sonnet; tests only) on `7c50ba69`, in the stack's worktree. Cycle 3 on both lenses follows (cap 5). R-5a-151's merge items stand.
