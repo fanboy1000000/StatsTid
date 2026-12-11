@@ -7054,3 +7054,46 @@ The rest of the record:
   - no action on the third NOTE.
 
 **Step 5α** (the Constraint Validator) was dispatched in parallel with cycle 3, on `3f166866..5bf1c3fd`, commit by commit against each agent's declared scope.
+
+**Step 5α: PASS** (`constraint-validator`; `.claude/plans/s150/reports/S150-TASK-15051-stack-5alpha.md`). All nine checks pass.
+- Every commit stays in its agent's declared scope.
+- Trailers: Opus on TASK-15051's two commits, Sonnet on the 13 test commits.
+- No golden, seed, fingerprint, project or build file changed.
+- No local-cluster shim was committed.
+- **Three FLAGs, all accepted by the Orchestrator:**
+  - `ReadExportedMonthSpanAsync` was removed. Its one caller was the customs hand-off this task rewrote; W2d-5's premise "another writer calls it" was wrong.
+  - Remark-only hunks sit outside the granted methods in `HrBackdateWorklistRepository.cs`. Each remark became false with the change (PAT-032).
+  - The send adapters inject `CustomOfTheDay` and `DailyNormCalculator`. This is a necessary consequence of W2d-16 and C-1; no route or authorisation changed.
+  - Both Step 5a lenses had read the three deviations without objection.
+
+**The TASK-15051 stack merged** (2026-12-11): `f97432fd`, a `--no-ff` merge of `5bf1c3fd`, with no conflict. Master's only changes since the base `3f166866` were records and the NU1903 pin.
+
+**Merge items** `bc450a65` (Orchestrator; comments and records only):
+- the marker `shortcut(pending)` → `shortcut(F14)` with its numeric trigger;
+- five remarks made true (the Skema save's lock-order remark, the customs repository's lock order, `CustomaryDayHours`, the skip path's callers, `useSkema.ts`'s `customFillsDay`);
+- the transfer fact's duplicated clause;
+- ADR-043's two as-built notes (the decision text kept as written);
+- F14 re-scoped with TASK-15051's measurements, and F13 gains the customs writer;
+- QUAL-BF-013 closed, QUAL-BF-017 restated;
+- the CI-W2 and CI-M2 carry for this stack, with M-39's four expected reds.
+
+**GATE on master `bc450a65`: green.**
+- build 0 errors, 145 warnings (no NU1903 flag; the pin holds);
+- Unit **2533**, DemoSeed **203**, Regression `Category!=Docker` **220**;
+- `check_docs`, `check_endpoint_contracts`, `check_openapi_convention` and `check_openapi_sync` all pass their hard checks;
+- GOLDEN-CHECK against `3f166866` prints nothing;
+- eslint and `tsc` on the one frontend file edited (a comment).
+
+The stack's worktree and Codex's review worktree were removed, and the merged branch was deleted.
+
+**R-D69, TASK-15054's dispatch ruling** (`.claude/plans/s150/rulings/d69.md`). It is appended to `.claude/plans/s150/TASK-15054.md` together with R-D63 and the W2d adjudication, which the brief lacked until now.
+- **The base:** local master, carrying both merged W2d stacks and the NU1903 pin. The worktree is created by the Orchestrator from local master, so it does not start from the lagging `origin/master`.
+- **The settled points:**
+  - W2d-9: the norm remarks were TASK-15050's, so contract 6's remark duty is struck.
+  - W2d-11: no HR-facts change; the HR editor reads the balance summary.
+  - W2d-14: a `LEAVER` exit date is served null.
+  - W2d-18: contract 2 is accepted.
+- **The carry** (R-5a-142 item 3): the team overview's stale `(2h1)` remark and its log line, which still say a failed fraction read degrades every row. Since W2d-3, only the days no dated record covers fall back. The log string is the one non-comment line granted, and no test asserts it.
+- **The tests stay compiling:** new response members must keep every existing construction compiling, or the agent stops and reports.
+- **REGEN** is the Orchestrator's after the merge. Step 5a is Fable only (`PLAN-s150.md:466`); Codex reads this code at Step 7a.
+- **Baselines:** build 0 / 145, Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220, lock census 21 / 3.
