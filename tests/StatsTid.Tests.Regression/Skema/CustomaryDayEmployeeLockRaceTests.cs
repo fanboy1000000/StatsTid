@@ -26,10 +26,9 @@ namespace StatsTid.Tests.Regression.Skema;
 /// itself is <b>not reproduced</b>: no interleaving can be forced through HTTP that makes master's customs write (which took no employee lock) wait
 /// at the right statement, so no assertion here fails on master <i>because of</i> a deadlock. What fails on master is the lock-order half: the customs
 /// write is never observed waiting on the employee's key (it takes none), so only the HR save queues and <c>WaitForWaitersAsync</c> times out
-/// after 30 s with "Only N advisory-lock waiter(s) ... expected 2". N is <b>0 or 1</b>, by a race between two 30 s clocks: the HR save does wait on the
-/// held lock (a diagnostic run on the base saw one waiter from the start to the last poll, at 30.0 s), but the save's own command timeout is also 30 s
-/// and started a moment before the poll's, so when it fires first the last poll finds no waiter at all. The first base run read "Only 0
-/// advisory-lock waiter(s)", the diagnostic run "Only 1". Either text is the same failure. The class is Docker-gated: <b>CI-pending</b>.</para>
+/// after 30 s with "Only N advisory-lock waiter(s) ... expected 2". N is <b>0 or 1</b>. Observed: a diagnostic run on the base saw one waiter from the start to the last poll, at 30.0 s ("Only 1"), and the
+/// first base run read "Only 0". Inferred, not observed: the save's own command timeout is also 30 s, and the two clocks start within milliseconds of
+/// each other; when the save's fires first, the last poll finds no waiter. Either text is the same failure. The class is Docker-gated: <b>CI-pending</b>.</para>
 ///
 /// <para><b>Fixture.</b> <see cref="QuotaUseWriterTestBase"/> (Backend host at Monday 1 June 2026, the entitlement-validation stub behind the Skema
 /// save): an HK employee of STY01 whose holiday year 2025 is settled <c>YEAR_END</c> (boundary 31 December 2026) with bookings already saved
