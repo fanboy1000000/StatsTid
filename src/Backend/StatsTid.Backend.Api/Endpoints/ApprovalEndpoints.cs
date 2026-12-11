@@ -302,10 +302,11 @@ public static class ApprovalEndpoints
             // (read once inside the command, PAT-028) and its refusal log.
             TimeProvider timeProvider,
             ILoggerFactory loggerFactory,
-            // The coverage step's customary days (ExecuteSendAsync, (5d)): the dated profile and the
-            // organisation's customs (ADR-043 D9).
+            // The coverage step's customary days (ExecuteSendAsync, (5d)): the dated profile, the
+            // organisation's custom of the day (ADR-043 D9) and a part day's configuration.
             IEmploymentProfileResolver profileResolver,
-            CustomaryDayRepository customaryDayRepo,
+            CustomOfTheDay customOfTheDay,
+            DailyNormCalculator dailyNormCalculator,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -327,7 +328,7 @@ public static class ApprovalEndpoints
                 new SendCommandServices(
                     approvalRepo, userRepo, userAgreementCodeRepo, scopeValidator, connectionFactory,
                     timeEntryRepo, absenceRepo, workTimeRepo, outbox, auditMapper, auditRepo,
-                    timeProvider, loggerFactory, profileResolver, customaryDayRepo),
+                    timeProvider, loggerFactory, profileResolver, customOfTheDay, dailyNormCalculator),
                 ct);
         }).RequireAuthorization("EmployeeOrAbove")
         .Produces<PeriodActionResponse>(StatusCodes.Status200OK); // S116 / TASK-11600
@@ -1804,7 +1805,8 @@ public static class ApprovalEndpoints
             ILoggerFactory loggerFactory,
             // See the /send adapter: the coverage step's customary days.
             IEmploymentProfileResolver profileResolver,
-            CustomaryDayRepository customaryDayRepo,
+            CustomOfTheDay customOfTheDay,
+            DailyNormCalculator dailyNormCalculator,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -1853,7 +1855,7 @@ public static class ApprovalEndpoints
                 new SendCommandServices(
                     approvalRepo, userRepo, userAgreementCodeRepo, scopeValidator, connectionFactory,
                     timeEntryRepo, absenceRepo, workTimeRepo, outbox, auditMapper, auditRepo,
-                    timeProvider, loggerFactory, profileResolver, customaryDayRepo),
+                    timeProvider, loggerFactory, profileResolver, customOfTheDay, dailyNormCalculator),
                 ct);
         }).RequireAuthorization("EmployeeOrAbove")
         .Produces<PeriodActionResponse>(StatusCodes.Status200OK); // S116 / TASK-11600
@@ -2216,30 +2218,43 @@ public static class ApprovalEndpoints
 
     /// <summary>
     /// The send check's step (5d) 4b: <paramref name="days"/>, expected workdays no registration
-    /// covers, less those a whole paid customary day off given to everyone covers for the employee
-    /// (<c>Kind</c> <c>PAID_DAY_OFF</c>, <c>Part</c> <c>WHOLE_DAY</c>, <c>PaidMode</c> <c>GIVEN_TO_ALL</c>;
-    /// ADR-043 D9, D-12.P4). A closure day, a part day and an <c>ON_REQUEST</c> custom cover nothing.
+    /// covers, less those the employee's customary day of the day covers (ADR-043 D9). A day is covered
+    /// when the custom that counts is:
+    /// <list type="bullet">
+    ///   <item><description>a whole-day closure day (RQ-h; S150 W2d-8): the institution is closed, flex covers
+    ///   the day and its norm still counts (D-12.P6), so an empty day is no forgotten registration. A part-day
+    ///   closure covers nothing: the open part of the day is an ordinary working morning;</description></item>
+    ///   <item><description>a paid day off given to everyone whose hours on the day fill the day's planned hours
+    ///   (D-12.P4, P5; S150 C-1): a whole-day one always, and an <c>HOURS</c> or <c>FROM_TIME</c> one when
+    ///   <see cref="CustomOfTheDay.ValueOn"/>'s hours are at least the day's planned hours
+    ///   (<see cref="ConsumptionCalculator.PlannedHoursOn"/>, the figure the Skema save's day bound and the month read
+    ///   use) and those are above 0. Payroll credits such a day whole, so it leaves nothing to register. Hours that
+    ///   cannot be computed (a <c>FROM_TIME</c> custom on a weekday with no office-hours window) cover nothing, and
+    ///   payroll refuses the month until it is repaired (W2d-4).</description></item>
+    /// </list>
+    /// A part day that leaves room and an <c>ON_REQUEST</c> custom cover nothing.
     /// <para><b>The keys are payroll's</b> (S150 R-D30): each day's organisation and agreement come from
     /// the dated profile in force on it (ADR-040 D4), and the custom that counts is
-    /// <see cref="CustomaryDayPrecedence.Select"/>'s over that exact organisation's rows (R-D22: a
-    /// custom stored on a MAO reaches no one), voided rows skipped. Payroll freezes a piece's customs
-    /// under the same keys with the same function (<c>PeriodCalculationService.ResolvePieceCustomsAsync</c>),
-    /// so the send check and pay pick the same custom for every day, across a transfer or an
-    /// agreement change.</para>
+    /// <see cref="CustomOfTheDay"/>'s, the Backend's one custom of the day (W2d-16): that exact
+    /// organisation's rows (R-D22: a custom stored on a MAO reaches no one), voided rows skipped,
+    /// <see cref="CustomaryDayPrecedence.Select"/>. Payroll freezes a piece's customs under the same keys
+    /// with the same function (<c>PeriodCalculationService.ResolvePieceCustomsAsync</c>), so the send check,
+    /// the Skema screen and pay pick the same custom for every day, across a transfer or an agreement
+    /// change. A part day's hours are read under the day's own dated configuration, through the profile in
+    /// hand: one configuration resolution per such day, none for any other.</para>
     /// <para><b>No record, no cover.</b> A day with no profile (the resolver's null), or a record gap
     /// (its <see cref="EmployeeProfileNotFoundException"/>), stays uncovered, so the 422 names it;
     /// never a 500.</para>
-    /// <para><b>No lock.</b> The resolver and the repository read on their own pooled connections, as
-    /// the projection reads at step 3 do, and take no lock. The profile, agreement-code and
-    /// organisation writers take this employee's <c>employee-</c> lock, so the send's lock (step (3))
-    /// holds them off. The customs writers take only the pay-inputs lock, which the send does not
-    /// take (Block C's order: pay inputs before <c>employee-</c>), so a customs write may commit
-    /// between this read and the send's commit. One customs read per organisation.</para>
+    /// <para><b>No lock of its own.</b> The resolver, the customs and the configuration read on their own
+    /// pooled connections, as the projection reads at step 3 do. The profile, agreement-code, organisation and
+    /// customs writers take this employee's <c>employee-</c> lock (a customs write takes it for every employee
+    /// it covers), so the send's lock (step (3)) holds them off until the send commits. One customs read per
+    /// organisation.</para>
     /// </summary>
-    private static async Task<List<DateOnly>> WithoutGivenToAllDaysOffAsync(
+    private static async Task<List<DateOnly>> WithoutCustomCoveredDaysAsync(
         string employeeId, IReadOnlyList<DateOnly> days, SendCommandServices svc, CancellationToken ct)
     {
-        var customsByOrg = new Dictionary<string, List<CustomaryDay>>(StringComparer.Ordinal);
+        var customs = svc.Customs.OnPool();
         var uncovered = new List<DateOnly>();
         // shortcut(QUAL-BF-016): one dated-profile resolution (two reads) per uncovered day, on pooled
         // connections while the send holds its employee- lock; upgrade when a month's send latency is
@@ -2264,44 +2279,34 @@ public static class ApprovalEndpoints
                 continue;
             }
 
-            if (!customsByOrg.TryGetValue(orgId, out var candidates))
+            // shortcut(QUAL-BF-017): a month already sent is not re-checked when a custom it relied on changes
+            // afterwards (the customs write takes the employee- lock, so the two no longer overlap, but a later
+            // withdrawal leaves the sent month as sent, and HR's worklist names only an exported month); upgrade when
+            // such a month is flagged or re-checked on a customs change.
+            var custom = await customs.SelectAsync(orgId, profile.AgreementCode, day, ct);
+            bool covered;
+            switch (custom)
             {
-                // The repository's order is payroll's reader's (PostgresCustomaryDayReader), so the
-                // precedence function's tie rule sees the same input.
-                // shortcut(QUAL-BF-017): not serialized with the customs writers (pay-inputs lock only),
-                // so a custom withdrawn while a send is in flight can still cover that send's day. A lock
-                // would only order the two writes: a withdrawal committed just after the send leaves the
-                // same state. The open question is a sent month whose custom changes afterwards; upgrade
-                // when such a month is flagged or re-checked on a customs change.
-                candidates = (await svc.CustomaryDayRepo.GetByOrgAsync(orgId, ct))
-                    .Select(ToPrecedenceInput)
-                    .ToList();
-                customsByOrg[orgId] = candidates;
+                case { Kind: "CLOSURE_DAY", Part: "WHOLE_DAY" }:
+                case { Kind: "PAID_DAY_OFF", PaidMode: "GIVEN_TO_ALL", Part: "WHOLE_DAY" }:
+                    covered = true;
+                    break;
+                case { Kind: "PAID_DAY_OFF", PaidMode: "GIVEN_TO_ALL" }:
+                    var config = await svc.DailyNormCalculator.ResolveConfigForProfileAsync(profile, day, orgId, ct);
+                    var planned = ConsumptionCalculator.PlannedHoursOn(day, config, profile.PartTimeFraction);
+                    covered = planned > 0m
+                        && CustomOfTheDay.ValueOn(day, custom, config, profile.PartTimeFraction).Hours is { } hours
+                        && hours >= planned;
+                    break;
+                default:
+                    covered = false;
+                    break;
             }
-
-            if (CustomaryDayPrecedence.Select(candidates, profile.AgreementCode, day)
-                is not { Kind: "PAID_DAY_OFF", Part: "WHOLE_DAY", PaidMode: "GIVEN_TO_ALL" })
+            if (!covered)
                 uncovered.Add(day);
         }
         return uncovered;
     }
-
-    /// <summary>A stored customs row as <see cref="CustomaryDayPrecedence.Select"/> reads it. A
-    /// <c>VOIDED</c> row maps to <see cref="CustomaryDay.IsVoided"/>, so the precedence skips it, as
-    /// payroll's reader, which returns ACTIVE rows only, never offers it.</summary>
-    private static CustomaryDay ToPrecedenceInput(CustomaryDayRow row) => new(
-        AgreementCode: row.AgreementCode,
-        SingleDate: row.SingleDate,
-        RecurringMonth: row.RecurringMonth,
-        RecurringDay: row.RecurringDay,
-        Kind: row.Kind,
-        Part: row.Part,
-        PartFromTime: row.PartFromTime,
-        PartHours: row.PartHours,
-        PaidMode: row.PaidMode,
-        ValidFrom: row.ValidFrom,
-        ValidTo: row.ValidTo,
-        IsVoided: string.Equals(row.Status, "VOIDED", StringComparison.Ordinal));
 
     /// <summary>
     /// The services <see cref="ExecuteSendAsync"/> needs, bundled so the two adapters can hand the
@@ -2325,9 +2330,11 @@ public static class ApprovalEndpoints
         TimeProvider TimeProvider,
         ILoggerFactory LoggerFactory,
         // The coverage step (5d): a day's organisation and agreement from the dated profile (ADR-040
-        // D4), and that organisation's customary days (ADR-043 D9). Both read on their own connections.
+        // D4), that organisation's custom of the day (ADR-043 D9; W2d-16), and for a part day the day's
+        // configuration. All read on their own connections.
         IEmploymentProfileResolver ProfileResolver,
-        CustomaryDayRepository CustomaryDayRepo);
+        CustomOfTheDay Customs,
+        DailyNormCalculator DailyNormCalculator);
 
     /// <summary>
     /// S127 / TASK-12703 — THE send command. Both routes end here: <c>POST /api/approval/send</c>
@@ -2592,8 +2599,9 @@ public static class ApprovalEndpoints
 
         // ── (5d) WORKDAY COVERAGE VALIDATION — WINDOW-AWARE (ADR-040 D6), ON THE ONE CALENDAR (ADR-043 D9) ──
         // Every expected workday in the month must be covered: by at least one time entry or absence
-        // registration, or by a whole paid customary day off given to everyone that counts for the
-        // subject on that day (step 4b; ADR-043 D9, D-12.P4: such a day is credited automatically, so
+        // registration, or by the customary day that counts for the subject on that day when it is a
+        // whole-day closure day (flex covers it, RQ-h) or a paid day off given to everyone that fills the
+        // day's planned hours (step 4b; ADR-043 D9, D-12.P4: such a day is credited automatically, so
         // nothing need be registered on it). A day is EXPECTED when it is a weekday, not a holiday in
         // DanishCalendar, and the subject is EMPLOYED on it. Without the window intersection at step 2,
         // a mid-month hire could never cover their pre-hire weekdays once the D3 registration gates
@@ -2681,13 +2689,14 @@ public static class ApprovalEndpoints
             .Where(d => !entryDates.Contains(d) && !absenceDates.Contains(d))
             .ToList();
 
-        // 4b. A whole paid customary day off given to everyone covers the day (ADR-043 D9, D-12.P4;
-        //     S150 R-D30, R-D22). Asked only of the days registrations leave uncovered, which are all
+        // 4b. The day's customary day covers it when it is a whole-day closure day or a paid day off
+        //     given to everyone that fills the day's planned hours (ADR-043 D9, D-12.P4, P6; S150 R-D30,
+        //     R-D22, RQ-h, W2d-8, C-1). Asked only of the days registrations leave uncovered, which are all
         //     inside the employment window (ADR-040 D10: "employed?" before "what profile?"). See
-        //     WithoutGivenToAllDaysOffAsync for the keys. A covered day still counts in totalWorkdays
-        //     and coveredDays below; only missingDays loses it.
+        //     WithoutCustomCoveredDaysAsync for the rule and the keys. A covered day still counts in
+        //     totalWorkdays and coveredDays below; only missingDays loses it.
         if (uncoveredDays.Count > 0)
-            uncoveredDays = await WithoutGivenToAllDaysOffAsync(employeeId, uncoveredDays, svc, ct);
+            uncoveredDays = await WithoutCustomCoveredDaysAsync(employeeId, uncoveredDays, svc, ct);
 
         // 5. Reject if any workday is uncovered.
         if (uncoveredDays.Count > 0)

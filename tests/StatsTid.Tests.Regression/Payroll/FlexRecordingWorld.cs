@@ -130,6 +130,59 @@ internal sealed class FlexRecordingWorld : IAsyncDisposable
         Assert.True(response.StatusCode == HttpStatusCode.Created, $"customary day: expected 201, got {(int)response.StatusCode}: {text}");
     }
 
+    // S150 R-D68 (TASK-15051-T): the customs and profile writers' answers as they are, for the facts that pin a refusal
+    // (RQ-g) or that change a profile that already exists. Each helper only sends; the fact judges the answer.
+
+    /// <summary>A customary day of the person's organisation through the customs writer; the answer, whatever it is.</summary>
+    internal async Task<(HttpStatusCode Status, string Body)> TryAddCustomAsync(Person person, object body)
+    {
+        using var response = await _admin.PostAsJsonAsync($"/api/config/{person.OrgId}/customary-days", body);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>One of the customs writer's lifecycle routes (<c>withdraw</c>, <c>reinstate</c>) for one custom; the answer, whatever it is.</summary>
+    internal async Task<(HttpStatusCode Status, string Body)> PostCustomRouteAsync(Person person, Guid customId, string route, object body)
+    {
+        using var response = await _admin.PostAsJsonAsync($"/api/config/{person.OrgId}/customary-days/{customId}/{route}", body);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>
+    /// The person's organisation's HK local profile for <paramref name="okVersion"/> saved again, <c>If-Match</c> the version the
+    /// last save answered (<paramref name="ifMatchVersion"/>); the answer and, on a 200, the version it answered.
+    /// </summary>
+    internal async Task<(HttpStatusCode Status, string Body, long? Version)> TrySaveProfileAsync(
+        Person person, string okVersion, DateOnly effectiveFrom, IDictionary<string, object?> settings, long? ifMatchVersion)
+    {
+        var body = new Dictionary<string, object?>(settings) { ["effectiveFrom"] = Iso(effectiveFrom) };
+        var request = new HttpRequestMessage(HttpMethod.Put, $"/api/config/{person.OrgId}/profile/HK/{okVersion}")
+        {
+            Content = JsonContent.Create(body),
+        };
+        if (ifMatchVersion is { } v)
+            request.Headers.TryAddWithoutValidation("If-Match", $"\"{v}\"");
+        else
+            request.Headers.TryAddWithoutValidation("If-None-Match", "*");
+        using var response = await _admin.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        long? version = response.StatusCode == HttpStatusCode.OK && response.Headers.ETag is { } etag
+            ? long.Parse(etag.Tag.Trim('"'), CultureInfo.InvariantCulture)
+            : null;
+        return (response.StatusCode, text, version);
+    }
+
+    /// <summary>The version of the person's organisation's open HK profile for <paramref name="okVersion"/>, read by SQL.</summary>
+    internal async Task<long> OpenProfileVersionAsync(Person person, string okVersion)
+    {
+        await using var conn = _fx.Db.Create();
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT version FROM local_agreement_profiles WHERE org_id = @o AND agreement_code = 'HK' AND ok_version = @ok AND effective_to IS NULL", conn);
+        cmd.Parameters.AddWithValue("o", person.OrgId);
+        cmd.Parameters.AddWithValue("ok", okVersion);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
+    }
+
     /// <summary>
     /// One HR-facts save of the person's flex membership from <paramref name="from"/> through the HR-facts writer: the
     /// first with <c>If-None-Match: *</c>, each later one with <c>If-Match</c> the version the previous answered; asserts
@@ -455,7 +508,8 @@ internal sealed class FlexRecordingWorld : IAsyncDisposable
         return payloads;
     }
 
-    private async Task ExecAsync(string sql, params (string Name, object Value)[] parameters)
+    // S150 R-D68: internal, so a fact can seed a state no writer reaches any more (a clock-time custom RQ-g now refuses) by SQL.
+    internal async Task ExecAsync(string sql, params (string Name, object Value)[] parameters)
     {
         await using var conn = _fx.Db.Create();
         await conn.OpenAsync();

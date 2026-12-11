@@ -133,6 +133,8 @@ public static class ConfigEndpoints
             IAuditProjectionMapper<LocalAgreementProfileChanged> auditMapper,
             AuditProjectionRepository auditRepo,
             HrBackdateWorklistRepository worklistRepo,
+            // S150 RQ-g (W2d-7) — the organisation's clock-time customs, whose office-hours windows the profile must keep.
+            CustomaryDayRepository customsRepo,
             // S150 P-4 (TASK-15004) — every covered employee's quota use re-derived under the new profile.
             UserRepository userRepo,
             StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
@@ -269,9 +271,10 @@ public static class ConfigEndpoints
             }
 
             // 6. Single-transaction profile + audit + outbox + quota-use re-derivation + worklist write
-            //    (ADR-018 D3). Lock order (Block C): the pay-inputs lock (0) → the covered employees'
-            //    employee- locks (0b) → the open profile row FOR UPDATE → the re-derived quota rows and
-            //    balances → the worklist rows. The repo's in-transaction overload performs the row lock +
+            //    (ADR-018 D3). Lock order (Block C): the pay-inputs lock (0) → the clock-time customs'
+            //    window check, a read that takes no lock (0a) → the covered employees' employee- locks (0b)
+            //    → the open profile row FOR UPDATE → the re-derived quota rows and balances → the worklist
+            //    rows. The repo's in-transaction overload performs the row lock +
             //    the check that the locked row is the one step 4 read (6a) + (close+insert |
             //    update-in-place | no-op short-circuit) + (route same-day-vs-supersession). The
             //    route then repeats that check with the version (6b), inserts the audit row,
@@ -305,6 +308,32 @@ public static class ConfigEndpoints
                     // → employee- × n → the open profile row FOR UPDATE → the quota rows and balances →
                     // the worklist rows.
                     await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
+                    // (0a) S150 RQ-g, direction 2 (W2d-7): the profile may not lack an office-hours window that an
+                    // ACTIVE clock-time (FROM_TIME) custom of the organisation, for this agreement or for every
+                    // agreement, needs on a day on or after the profile's start at its OK version (the weekday of a
+                    // single date, Monday to Friday for a recurring custom); without it payroll refuses the month.
+                    // Read under the pay-inputs lock, which every customs writer takes first, so no custom changes
+                    // before the commit. Refused before any other lock, also on a save that would be a no-op: the
+                    // profile as it stands then lacks the window too, and the 400 names it. The house 400, one entry
+                    // per missing weekday, naming its start field; date-free.
+                    var neededWindows = ClockTimeCustomWindows.WeekdaysNeeded(
+                        await customsRepo.GetByOrgAsync(conn, tx, orgId, ct), agreementCode, okVersion, candidate.EffectiveFrom);
+                    var missingWindows = neededWindows.Where(w => !ClockTimeCustomWindows.HasWindow(candidate, w)).ToList();
+                    if (missingWindows.Count > 0)
+                    {
+                        await tx.RollbackAsync(ct);
+                        return Results.BadRequest(new
+                        {
+                            error = "Profile validation failed",
+                            fields = missingWindows.Select(w => new
+                            {
+                                field = ClockTimeCustomWindows.WindowStartField(w),
+                                code = "REQUIRED_BY_CUSTOMARY_DAY",
+                                nearestValid = (string[]?)null,
+                            }),
+                        });
+                    }
 
                     // (0b) S150 R17, R22, R26 (Block C) — the employee- lock of every employee of the
                     // organisation on the agreement code on a day in the profile's reach, with or without

@@ -381,6 +381,35 @@ public sealed class QuotaUseWriterCensusTests : QuotaUseWriterTestBase
     }
 
     /// <summary>
+    /// <b>F (S150 R-D68, TASK-15051-T; the customs writer joins the census).</b> The customs CREATE: a whole-day paid day off given to all on
+    /// Wednesday 10 June 2026 (every agreement, STY01), where the employee has the 3.7 h vacation row, 0.5000. The day is now paid as the day off
+    /// first (RQ-f), so the booking has nothing left to take: the stored row re-derives to <b>0</b>, <c>used</c> falls from 0.5000 to 0 (a
+    /// <c>usedDelta</c> of <b>-0.5000</b>), through exactly one <c>EntitlementBalanceRevalued</c> with trigger <c>CUSTOMARY_DAY_CHANGE</c>; and the lock
+    /// order, from <c>pg_locks</c>, is the pay-inputs lock first holding nothing, then the employee's lock while holding the pay-inputs lock (the
+    /// organisation row and the custom's row come after, under the employee locks: <see cref="CustomaryDayEmployeeLockRaceTests"/>). Statuses: 201.
+    /// <para><b>Red conditions (F).</b> On the base before TASK-15051 the customs writer takes the pay-inputs lock but never the employee's, so the second
+    /// phase of <c>SendUnderLockOrderAsync</c> never sees it waiting (a timeout) and nothing re-derives (the row stays 0.5000, no event). Mutation
+    /// <c>15051-T/L-1</c> (the re-derivation skipped, the lock kept) leaves the order half green and fails <c>AssertRederivedAsync</c>.</para>
+    /// </summary>
+    [Fact]
+    public async Task CustomaryDayCreate_Rederives()
+    {
+        var emp = await SeedBookedAsync();
+        var admin = Admin();
+        var before = await RevaluedCountAsync(emp);
+
+        using var rsp = await SendUnderLockOrderAsync(emp,
+            () => admin.PostAsJsonAsync("/api/config/STY01/customary-days", new
+            {
+                singleDate = "2026-06-10", kind = "PAID_DAY_OFF", part = "WHOLE_DAY", paidMode = "GIVEN_TO_ALL", validFrom = "2026-01-01",
+            }),
+            "the customs create");
+
+        await AssertStatusAsync(rsp, HttpStatusCode.Created, "the customs create");
+        await AssertRederivedAsync(emp, 0m, -0.5000m, "CUSTOMARY_DAY_CHANGE", before);
+    }
+
+    /// <summary>
     /// <b>N; mutation M-11/M-40's neighbour (the reversal's step, every mode).</b> HK, YEAR_END-settled year 2025 with a
     /// booking saved into it (frozen <c>used</c> 1.0, rows 2.0, pending 1.0; <see cref="QuotaUseWriterTestBase.SeedSettledWithPendingAsync"/>).
     /// A bare reversal waits for the pay-inputs lock SHARED first, then the employee's lock (the order from <c>pg_locks</c>),
