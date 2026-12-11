@@ -14,7 +14,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 ///
 /// <para><b>In plain language.</b> A payslip must be provable after the fact. "Replay" re-runs a past month from the inputs that month
 /// recorded about itself, never from today's customs, membership or office hours. June 2026 is calculated and recorded. Afterwards an
-/// administrator records a whole-day closure for 12 June (a day nobody worked), HR takes the person off the flex scheme from 22 June,
+/// administrator records a whole-day paid day off, given to all, for 12 June (a day nobody worked), HR takes the person off the flex scheme from 22 June,
 /// and the Friday office hours are cut from 08:00-16:00 to 08:00-14:00. Replaying June must still give the month that was recorded, the
 /// evaluation marker <c>monthly-norm-v1</c> included. If the replay peeked at today's customs, the 12th would suddenly be a paid day.</para>
 ///
@@ -61,16 +61,19 @@ public sealed class ReplayAfterLiveEditsTests : IClassFixture<FlexLedgerHostFixt
     /// <b>Kind N (CI) under <b>M-39</b> for the customs edit; kind R for the membership and office-hours edits. AC-2.14, REF:311.</b>
     /// June 2026 is calculated and recorded through the real Payroll host (premises asserted from the class remark: closing
     /// <b>-10.80</b>, stretches <c>2026-06-01..2026-07-01 ON</c>, no exit, the marker <c>monthly-norm-v1</c> on the stored manifest). Then,
-    /// through the writers: (1) a whole-day paid <c>GIVEN_TO_ALL</c> custom for the empty Friday 12 June (customs route), (2) HR takes the person
+    /// through the writers: (1) a whole-day paid day off (<c>GIVEN_TO_ALL</c>, not a closure day, which credits nothing) for the empty Friday 12 June (customs route), (2) HR takes the person
     /// off the flex scheme from Monday 22 June (HR-facts route), (3) the Friday window is cut to 08:00-14:00 from 1 June (profile PUT). The
     /// replay by manifest id succeeds and equals the recorded month <b>byte for byte</b> (the whole result as canonical JSON, manifest ids
     /// included), and the stored marker is unchanged.
     /// <para><b>Red conditions.</b> <b>M-39</b> (<c>PeriodCalculationService.ReplayAsync</c>: after <c>FrozenEvaluationInputs</c>,
     /// <c>inputs = inputs with { CustomaryDays = await ResolvePieceCustomsAsync(frozen.Pieces, ct) };</c>) sends the live customs, so the
-    /// 12th is credited 7.40 h: the canonical comparison fails and the closing reads -3.40, not -10.80. The unique red in CI-M2 is this
-    /// class's headline fact (the closing and the line items it asserts are the customs list's alone). Facts in other suites that could
-    /// also read live customs on a replay: the Unit twin <c>MembershipBoundaryFreezeTests.W0Manifest_WithoutTheWaveOneMembers_Replays_OnAServiceWithNeitherReader</c>
-    /// (a replay service with no customs reader) would throw under M-39.</para>
+    /// 12th is credited 7.40 h: the canonical comparison fails and the closing reads -3.40, not -10.80.</para>
+    /// <para><b>Expected reds under M-39: four, one Docker and three Unit.</b> The one Docker red is this class's headline fact (the only red among the 30 replay facts of six classes run
+    /// under M-39). The three Unit reds sit outside this file, because each builds a replay service that has no
+    /// customs reader or compares what the replay sends, and M-39 makes the replay read or send the live customs:
+    /// <c>MembershipBoundaryFreezeTests.W0Manifest_WithoutTheWaveOneMembers_Replays_OnAServiceWithNeitherReader</c>,
+    /// <c>PayrollFlexInputsRequestTests.Replay_SendsTheFrozenValues_NotTheLiveOnes</c> and
+    /// <c>PayrollFlexInputsRequestTests.Replay_OfAProofWithoutCustoms_SendsAnEmptyCustomsList_AndNoMembership</c>.</para>
     /// </summary>
     [Fact]
     public async Task ReplayOfARecordedMonth_AfterLiveEditsToCustomsMembershipAndOfficeHours_ReproducesIt()
@@ -84,7 +87,7 @@ public sealed class ReplayAfterLiveEditsTests : IClassFixture<FlexLedgerHostFixt
             () => Assert.Null(recorded.LastExitKind));
         Assert.Equal(Marker, await MarkerOfAsync(manifestId));
 
-        await _w.AddCustomAsync(p, WholeDayClosureBody("2026-06-12"));
+        await _w.AddCustomAsync(p, WholeDayPaidDayOffBody("2026-06-12"));
         await _w.SaveMembershipAsync(p, new DateOnly(2026, 6, 22), onFlexScheme: false);
         var cut = await _w.TrySaveProfileAsync(p, "OK26", Jun, Windows(end: "14:00:00"), await _w.OpenProfileVersionAsync(p, "OK26"));
         Assert.True(cut.Status == System.Net.HttpStatusCode.OK, $"set-up: the office-hours change should answer 200, got {(int)cut.Status}: {cut.Body}");
@@ -100,18 +103,18 @@ public sealed class ReplayAfterLiveEditsTests : IClassFixture<FlexLedgerHostFixt
     // ─── non-vacuity: each edit, made BEFORE the recording, would have moved the month ─────────────────────────
 
     /// <summary>
-    /// <b>Kind R (CI), the non-vacuity of the customs edit.</b> The same world, but the whole-day closure for 12 June is recorded
+    /// <b>Kind R (CI), the non-vacuity of the customs edit.</b> The same world, but the whole-day paid day off (given to all) for 12 June is recorded
     /// <i>before</i> June is calculated: the 12th is credited 7.40 h, so the month's flex is 148.00 + 7.40 + 4.00 - 162.80 =
     /// <b>-3.40</b>, not -10.80. This is the difference M-39 would introduce into a replay.
-    /// <para><b>Red conditions (R).</b> A customs reader or a payroll that ignored a whole-day custom on an empty day keeps -10.80.</para>
+    /// <para><b>Red conditions (R).</b> A customs reader or a payroll that ignored a whole-day paid day off on an empty day keeps -10.80.</para>
     /// </summary>
     [Fact]
-    public async Task NonVacuity_TheClosureRecordedBeforeTheMonth_MovesTheClosingToMinus340()
+    public async Task NonVacuity_ThePaidDayOffRecordedBeforeTheMonth_MovesTheClosingToMinus340()
     {
         var p = await WorldAsync();
-        await _w.AddCustomAsync(p, WholeDayClosureBody("2026-06-12"));
+        await _w.AddCustomAsync(p, WholeDayPaidDayOffBody("2026-06-12"));
 
-        var recorded = Ok(await _w.ExportAsync(p, Jun), "June, recorded with the closure");
+        var recorded = Ok(await _w.ExportAsync(p, Jun), "June, recorded with the paid day off");
 
         Assert.Equal(-3.40m, recorded.ClosingFlexBalance);
     }
@@ -183,7 +186,7 @@ public sealed class ReplayAfterLiveEditsTests : IClassFixture<FlexLedgerHostFixt
         return settings;
     }
 
-    private static object WholeDayClosureBody(string singleDate) => new
+    private static object WholeDayPaidDayOffBody(string singleDate) => new
     {
         singleDate, kind = "PAID_DAY_OFF", part = "WHOLE_DAY", paidMode = "GIVEN_TO_ALL", validFrom = "2026-01-01",
     };
