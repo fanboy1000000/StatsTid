@@ -134,12 +134,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-13, W2d: TASK-15054-T returned (`384b7cb5`); the TASK-15054 stack's Step 5a cycle 1 (Fable) and 5α dispatched |
+| **As of** | 2026-12-13, W2d: the TASK-15054 stack's 5α PASS and Step 5a cycle 1 APPROVED-WITH-WARNINGS (R-5a-154); comments fixed `3232ee3f`; TASK-15054-T fix c1 dispatched |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. |
 | **Pending gates** | **W2d:** 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout; TASK-15054's worktree `.claude/worktrees/w2d-15054` (branch `s150-15054`, from `50565d6c`). The TASK-15051 stack's worktree and Codex's review worktree were removed, and the merged branch deleted (5.1 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await the TASK-15054 stack's Step 5a cycle 1 (Fable; save verbatim to `.claude/reviews/S150-TASK-15054-5a-fable-c1.raw.md`) and 5α, on `50565d6c..384b7cb5`. Fable only (no Codex row, `PLAN-s150.md:466`), 5α, merge, GATE. Then REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Next action** | Await TASK-15054-T fix c1 (R-5a-154 items 1(c), 2, 4; report `reports/TASK-15054-T-fix-c1-report.md` in the 2026-12-02 scratchpad). Then Step 5a cycle 2, Fable, over `384b7cb5..<fix tip>` (cap 5); then merge with the merge items (the stale comments `BalanceResponses.cs:5-11`, `SkemaResponses.cs:25`), GATE. Then REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -7157,3 +7157,42 @@ The stack's worktree and Codex's review worktree were removed, and the merged br
 - **A spec note:** the CHECK also allows a null breach on a `LEFT_SCHEME` exit that is not on the month's last day. It is pinned only as stored.
 
 **Step 5a, cycle 1, dispatched** on `50565d6c..384b7cb5`, Fable alone (no Codex row, `PLAN-s150.md:466`). The brief asks Fable to weigh access control and the payroll-context boundary, since it is the only lens. **5α** was dispatched in parallel.
+
+**Step 5α on the TASK-15054 stack: PASS** (`.claude/plans/s150/reports/S150-TASK-15054-stack-5alpha.md`). All nine checks pass.
+- Both commits stay in scope: Opus on `83b94355`, Sonnet on `384b7cb5`.
+- No Payroll or RuleEngine code is referenced.
+- No route or authorisation changed; no frozen file changed; no shim was committed.
+- Its two FLAGs, the helper `FlexOutcomeOf` and the comment-only edits, are deviations R-D70 had already accepted by name.
+
+**Step 5a, cycle 1 (Fable alone): APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15054-5a-fable-c1.raw.md`, `reviewed-by-model: claude-fable-5-2`). 2 WARNINGs and 4 NOTEs; no BLOCKER.
+- **Verified sound:**
+  - the outcome is always the balance's own month (one query, ledger rows only, no tie);
+  - every access check precedes the read;
+  - the team overview gates the outcome with the same two inputs as the balance;
+  - a `LEAVER` date never leaves the database;
+  - the payroll boundary holds;
+  - `[AllowedValues]` equal the CHECK;
+  - the tests' values are literals and their mutations hit the right lines.
+- **W1:** the restated cap state reads as "nothing was removed". The engine overwrites the state at every stretch's cap test but sums the removed hours, so `WITHIN_CAP` with removed hours above 0 is reachable when an earlier stretch was capped. A screen keyed on the state would hide forfeited hours.
+- **W2:** no fact sends a populated `flexOutcome` through the spec-runtime matcher. A later `EXCEPTION` state could drift from the published enum unnoticed.
+- **NOTEs:**
+  - the breach's null reasons were incomplete;
+  - the out-of-scope leader fact uses an unseeded actor (unproven);
+  - the Employee-caller fact's body checks are vacuous;
+  - merge items (two stale history comments, `EXCEPTION`'s carry, deviations 4 and 5).
+
+**R-5a-154, the Orchestrator's rulings** (`.claude/plans/s150/rulings/r5a154.md`). The Orchestrator verified W1's case in `FlexBalanceRule`.
+- **1. W1, in three parts:**
+  - **(a)** the comments rewritten, comment only (Small Tasks Exception), at `3232ee3f`;
+  - **(b)** the carry C-3 and C-4 to TASK-15053: the nested `flexOutcome`, and removed hours shown whenever above 0, never keyed on the state, worded as removed at the cap;
+  - **(c)** a `WITHIN_CAP`-with-removed-hours fact.
+- **2. W2:** a populated outcome through the matcher on both endpoints, with the post-REGEN behaviour proven in a probe.
+- **3. NOTE 1:** done in `3232ee3f`.
+- **4. NOTE 2:** a real leader seeded in a disjoint organisation, with the scope validator's refusal asserted, or the docstring softened to what is proven.
+- **5. NOTE 3:** no action.
+- **6. NOTE 4:**
+  - the stale history comments are fixed at the merge;
+  - `EXCEPTION` is carried to TASK-15060 (`.claude/plans/s150/rulings/w2e-carry-to-15060.md`);
+  - deviations 4 and 5 stand accepted by R-D70.
+
+**TASK-15054-T fix c1 dispatched** (`test-qa`, Sonnet; tests only) on `3232ee3f`, for items 1(c), 2 and 4. Cycle 2, Fable, follows.
