@@ -136,12 +136,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-13, W2d: TASK-15053's 5α PASS and Step 5a cycle 1 APPROVED-WITH-WARNINGS (R-5a-156); TASK-15053 fix c1 dispatched |
+| **As of** | 2026-12-13, W2d: TASK-15053 fix c1 returned (`18431d82`, vitest 1630); its Step 5a cycle 2 (Fable) dispatched |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. The TASK-15054 stack (TASK-15054, TASK-15054-T) merged `1f91306d`; Step 5a closed at cycle 2 (R-5a-154, R-5a-155; Fable alone); 5α PASS; REGEN `93741633`. |
 | **Pending gates** | **W2d:** 15053 (`ux`, the last W2d task), with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout; TASK-15053's worktree `.claude/worktrees/w2d-15053` (branch `s150-15053`, from `5be8cc99`; `frontend/node_modules` is a junction: unlink it before removing the worktree). TASK-15054's worktree was removed (3.6 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await TASK-15053 fix c1 (R-5a-156; report `reports/TASK-15053-fix-c1-report.md` in the 2026-12-02 scratchpad). Then Step 5a cycle 2, Fable, over `f7997a61..<fix tip>` (cap 5). Then merge, GATE with the frontend checks (vitest baseline 1595 + its tests); unlink the `node_modules` junction before removing the worktree. Then CI-W2 and CI-M2. O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Next action** | Await TASK-15053's Step 5a cycle 2 (Fable; save verbatim to `.claude/reviews/S150-TASK-15053-5a-fable-c2.raw.md`) over `f7997a61..18431d82` (cap 5). Then merge, GATE with the frontend checks (vitest baseline 1595 + its tests); unlink the `node_modules` junction before removing the worktree. Then CI-W2 and CI-M2. O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -7319,3 +7319,20 @@ Its FLAG is the declared `SkemaPage.test.tsx:636` assertion.
 - **The three deviations are accepted.** The `SkemaPage.test.tsx:636` assertion is recorded as a grant.
 
 **TASK-15053 fix c1 dispatched** (`ux`) on `f7997a61`. Cycle 2, Fable, follows.
+
+**TASK-15053 fix c1 returned** (`ux`). Commits `5512e285` and `18431d82` on `f7997a61`: 7 files, frontend only. The report was saved from its final message to `.claude/plans/s150/reports/TASK-15053-fix-c1-report.md`.
+- **The fixes:**
+  - **The payroll sentence** is keyed on the last day on the scheme, with the "from the 1st" case spelled out. Old and new text are in the report.
+  - **The warning** compares "Nej" with the membership on the form's date (`asOf.onFlex`); replace mode keeps today's facts. L-19 and L-20 pin the missing and the spurious case.
+  - **Two openable rows** pin the withheld and malformed guards (`TeamRowDetail.test.tsx`), and M1 turns both red.
+  - **The warning** is `role="status"`, with its id in "Nej"'s `aria-describedby` (L-21).
+  - **A `shows()` gate** suppresses lines that round to 0, and `shownBalance` never shows "-0" (L-12, L-12b, L-22).
+  - **The leaver list** says "registreres".
+  - **Drift:** titles, four tests, the header line.
+- **Gate:** tsc, lint, `typecheck:e2e`, build, vitest **1630 / 1630** (+12). Mutations M1, M2, M4a, M4b, M5a and M5b are red.
+- **Process slips, recorded:**
+  - the agent did not write its report file as it went, though its final message holds the full report;
+  - one early targeted vitest run was started outside the shared lock, while no other agent was building.
+- **Found, not fixed:** the `today == null` branch in `OffSchemeWarning` is unreachable, and L-23 pins the reachable behaviour.
+
+**Step 5a, cycle 2 (Fable) dispatched** over `f7997a61..18431d82`.
