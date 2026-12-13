@@ -27,6 +27,7 @@ const summaryData: BalanceSummaryData = {
   month: 3,
   flexBalance: 4.2,
   flexBalanceMonth: '2026-02', // S146: the month the headline is as-of (latest settled)
+  flexOutcome: null,
   // Deliberately DIFFERENT from any month aggregate: /summary's flexDelta is the
   // LAST event's delta (R10/Reviewer W3) — the component must NEVER render it on
   // the "Denne måned" sub-line.

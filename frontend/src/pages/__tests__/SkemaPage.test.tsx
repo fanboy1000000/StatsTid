@@ -183,6 +183,7 @@ function makeSummaryData(): BalanceSummaryData {
     month: 3,
     flexBalance: 4.2,
     flexBalanceMonth: '2026-02',
+    flexOutcome: null,
     flexDelta: 99.9, // the LAST-event delta — must never reach the strip (R10)
     vacationDaysUsed: 8,
     vacationDaysEntitlement: 25,

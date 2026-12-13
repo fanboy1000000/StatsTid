@@ -40,6 +40,64 @@ interface BalanceSummaryProps {
 
 const EM_DASH = '—'
 
+/** The recorded month's flex outcome as the server serves it (`flexOutcome`; null = nothing recorded). */
+export type FlexOutcomeData = NonNullable<BalanceSummaryData['flexOutcome']>
+
+function danishLongDate(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('da-DK', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+/** Why the recorded month's balance moved, one Danish sentence per fact, shared by the employee's
+    balance card and the leader's team overview (the server serves the same `flexOutcome` to both).
+    Every figure shows only when it is a number above 0: the removed hours key on `capRemovedHours`
+    alone, never on `capState`, which names the month's LAST cap test (a month can hold removed hours
+    and still end `WITHIN_CAP`). "Ingen flexgrænse" stands only where no hours were removed. A null
+    breach is "not measured" and a 0 breach is within the minus cap: neither renders. A leaver's exit
+    names the month, never the day (`exitDate` is null for a leaver). */
+export function flexOutcomeLines(o: FlexOutcomeData): string[] {
+  const lines: string[] = []
+  if (o.capState === 'OFF_SCHEME') lines.push('Ikke på flexordning i den afregnede måned')
+  if (o.capRemovedHours > 0) {
+    lines.push(
+      `Fjernet ved flexgrænsen: ${formatDanishNumber(o.capRemovedHours, 1)} t` +
+        (o.capState === 'PAID_1_1' ? ' (flexgrænsen udbetaler timerne 1:1)' : ''),
+    )
+  } else if (o.capState === 'NO_CAP_CONFIGURED') {
+    lines.push('Ingen flexgrænse')
+  }
+  if (o.exitKind === 'LEAVER') {
+    lines.push('Fratrådt: flexsaldoen er gjort op i måneden')
+  } else if (o.exitKind === 'LEFT_SCHEME') {
+    lines.push(
+      o.exitDate !== null
+        ? `Udtrådt af flexordningen den ${danishLongDate(o.exitDate)}: flexsaldoen er gjort op`
+        : 'Udtrådt af flexordningen i måneden: flexsaldoen er gjort op',
+    )
+  }
+  if (o.exitForfeitedHours !== null && o.exitForfeitedHours > 0) {
+    lines.push(`Bortfaldet ved afregningen: ${formatDanishNumber(o.exitForfeitedHours, 1)} t`)
+  }
+  if (o.exitDeficitHours !== null && o.exitDeficitHours > 0) {
+    lines.push(
+      `Minus ved afregningen: ${formatDanishNumber(o.exitDeficitHours, 1)} t (noteret, ikke trukket)`,
+    )
+  }
+  if (o.minusCapBreachHours !== null && o.minusCapBreachHours > 0) {
+    lines.push(`Under minusgrænsen med ${formatDanishNumber(o.minusCapBreachHours, 1)} t`)
+  }
+  if (o.dailyCapExcessHours > 0) {
+    lines.push(
+      `Timer over den daglige grænse, ikke talt med: ${formatDanishNumber(o.dailyCapExcessHours, 1)} t`,
+    )
+  }
+  return lines
+}
+
 
 /** Signed 1-decimal Danish hours value ("+4,2" / "-0,1" / "0,0") — matches the
     grid Diff row's formatSignedDiff so the R2 reconciliation is textual too. */
@@ -126,6 +184,11 @@ export function BalanceSummary({
   const monthName = DANISH_MONTHS[month - 1].toLowerCase()
   // A malformed month (contract slip) is null -> the empty state, never a number without its month.
   const settledMonth = formatYearMonthWord(data.flexBalanceMonth)
+  // The outcome belongs to the settled month the headline names: shown only beside a shown balance.
+  const outcomeLines =
+    data.flexBalance !== null && settledMonth !== null && data.flexOutcome
+      ? flexOutcomeLines(data.flexOutcome)
+      : []
 
   const remainingFor = (type: string): number | null => {
     const entitlement = data.entitlements?.find((e) => e.type === type)
@@ -167,6 +230,15 @@ export function BalanceSummary({
             {NO_SETTLED_MONTH}
           </p>
         )}
+        {outcomeLines.length > 0 && (
+          <div data-testid="flex-outcome">
+            {outcomeLines.map((line) => (
+              <p key={line} className={styles.sub}>
+                {line}
+              </p>
+            ))}
+          </div>
+        )}
         <p className={`${styles.month} ${styles.monthRow}`}>
           <span>
             Denne måned{' '}
@@ -178,8 +250,13 @@ export function BalanceSummary({
               {monthFlexDelta !== null ? `${formatSigned1(monthFlexDelta)} t` : EM_DASH}
             </b>
           </span>
-          <span className={styles.norm}>
-            Norm{' '}
+          {/* C-1 (R-D64): the served month-end norm share, labelled as such. A day's own planned hours
+              and norm are per day (the grid); this scalar only converts the cards' days into hours. */}
+          <span
+            className={styles.norm}
+            title="Normen for en hel dag ved månedens udgang; bruges til at omregne dage til timer"
+          >
+            Dagsnorm ultimo{' '}
             <b>
               {fullDayNormAtMonthEnd !== null
                 ? `${formatDanishNumber(fullDayNormAtMonthEnd, 1)} t`

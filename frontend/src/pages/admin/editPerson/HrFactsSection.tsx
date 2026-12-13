@@ -4,7 +4,8 @@
 // never reach the drawer's error area. The server is the authority on the values (the allowed set
 // per agreement, read for the form's date) and on the dates; this screen only offers what the server
 // serves and shows each refusal in Danish. Payroll reads flex membership (it cuts the month and is frozen
-// into each month's record; no amount changes yet); no calculation reads the overtime regime; the
+// into each month's record; leaving the scheme settles the flex balance, and the section warns before that
+// is saved: OffSchemeWarning); no calculation reads the overtime regime; the
 // section's own note says so (HR_FACTS_NOTE). The seeded "since always" row (0001-01-01) is never shown
 // and sets no earliest date.
 // A change may be dated in the future; the open row may then be scheduled (starts after today) and is
@@ -19,6 +20,8 @@ import type { components } from '../../../lib/api-types'
 import { formatVersionAsIfMatch, parseVersionFromETag } from '../../../lib/etag'
 import { CODE_MESSAGES, UNPLACEABLE_REFUSAL } from '../../../components/config/profileSettingsCopy'
 import { Badge } from '../../../components/ui'
+import { useBalanceSummary } from '../../../hooks/useBalanceSummary'
+import { formatDanishNumber, formatYearMonthWord } from '../../../lib/locale'
 import styles from '../EditPersonDrawer.module.css'
 
 type HrFacts = components['schemas']['StatsTid.Backend.Api.Contracts.EmployeeHrFactsResponse']
@@ -33,8 +36,17 @@ interface HrFactsSectionProps {
 }
 
 const SEEDED_ANCHOR = '0001-01-01'
+const OFF_SCHEME_SETTLES =
+  'Når en medarbejder tages ud af flexordningen, gøres flexsaldoen op på den sidste dag i ordningen: en positiv saldo bortfalder, og en negativ saldo noteres til HR og trækkes ikke.'
+const OFF_SCHEME_PAYROLL =
+  'Dateres ændringen ind i en måned, der allerede er sendt til løn, kommer måneden på HR’s opfølgningsliste, og medarbejderens senere måneder kan først betales, når den tidligst oplistede måned er genberegnet (det gør en GlobalAdmin).'
+const OFF_SCHEME_NOT_BLOCKED = 'Du kan stadig gemme ændringen.'
+const BALANCE_LOADING = 'Henter seneste flexsaldo …'
+const BALANCE_FAILED = 'Flexsaldoen kunne ikke hentes.'
+const BALANCE_NONE = 'Der er endnu ingen afregnet måned.'
+const BALANCE_NOT_THE_DAY = 'Det er månedens afregnede slutsaldo, ikke saldoen på den dag, ændringen træder i kraft.'
 const HR_FACTS_NOTE =
-  'Gemmes nu. Ordningen for over- og merarbejde bruges endnu ikke i nogen beregning. Om medarbejderen er omfattet af flexordningen, gemmes i hver måneds lønopgørelse, og et skift midt i en måned deler måneden i to perioder. Ingen beløb ændres endnu.'
+  'Gemmes nu. Ordningen for over- og merarbejde bruges endnu ikke i nogen beregning. Om medarbejderen er omfattet af flexordningen, gemmes i hver måneds lønopgørelse, og et skift midt i en måned deler måneden i to perioder. Når en medarbejder tages ud af flexordningen, gøres flexsaldoen op på den sidste dag i ordningen.'
 const DRIFT_ERROR = "The user's organisation changed while this request was being processed; refresh and retry."
 const ONLY_OPEN_ERROR = 'Only the open HR facts row can be voided or replaced'
 const STARTED_ERROR = 'HR facts row has already started'
@@ -162,6 +174,30 @@ function fieldKeyOf(field: string): FieldKey | null {
   if (f.includes('flex')) return 'flex'
   if (f.includes('effective')) return 'date'
   return null
+}
+
+/** Shown while the form would take a person off the flex scheme (today: on; form: off). It informs and blocks
+    nothing. It reads the latest settled closing from the balance summary for the current Copenhagen month
+    (W2d-11); mounted only while the warning shows, so no balance is fetched otherwise. A failed read is said
+    so and the warning still shows. */
+function OffSchemeWarning({ employeeId, today }: { employeeId: string; today: string | null }) {
+  // No resolved today: no read (the hook skips an empty id) and the failure line stands.
+  const { data, error } = useBalanceSummary(today == null ? '' : employeeId, Number(today?.slice(0, 4) ?? 0), Number(today?.slice(5, 7) ?? 0))
+  const month = data ? formatYearMonthWord(data.flexBalanceMonth) : null
+  let balance: string
+  if (today == null || error) balance = BALANCE_FAILED
+  else if (!data) balance = BALANCE_LOADING
+  else if (data.flexBalance === null || month === null) balance = BALANCE_NONE
+  else
+    balance = `Seneste afregnede flexsaldo: ${data.flexBalance > 0 ? '+' : ''}${formatDanishNumber(data.flexBalance, 1)} t pr. ${month}. ${BALANCE_NOT_THE_DAY}`
+  return (
+    <div className={styles.helperText} role="note" data-testid="pd-hrf-offwarning">
+      <p>{OFF_SCHEME_SETTLES}</p>
+      <p data-testid="pd-hrf-offwarning-balance">{balance}</p>
+      <p>{OFF_SCHEME_PAYROLL}</p>
+      <p>{OFF_SCHEME_NOT_BLOCKED}</p>
+    </div>
+  )
 }
 
 const describedBy = (...ids: (string | undefined | false)[]) => ids.filter(Boolean).join(' ') || undefined
@@ -889,6 +925,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
               </div>
             )}
           </fieldset>
+          {current?.onFlexScheme === true && flex === 'false' && <OffSchemeWarning employeeId={employeeId} today={today} />}
 
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="pd-hrf-date">
