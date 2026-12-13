@@ -128,6 +128,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15051-T | DONE | `f97432fd` | W2d paired pass, on Sonnet (`4fd5868e` … `ecfeebe3`; R-5a-151 `33318e20`, `d0fd36e8`, `3e6d8c21`, `7c50ba69`; R-5a-152 `7e840929`, `5bf1c3fd`): the custom over a vacation recounted, withdrawn, reinstated and voided (AC-2.13); replay after live edits reproduces the month (AC-2.14, M-39); RQ-g's 13 facts; the send's closure-day and filling-custom facts; the employee-lock race (kind F); QUAL-289's two triggers; the narrowing, outranked-booking and transfer facts; three reds re-pinned from the spec. 43 new Docker facts, CI-pending (local PostgreSQL 16 clusters green; F facts red on the base); mutations 15051-T/L-1 … L-12 red as recorded, M-39 for CI-M2 (four expected reds) |
 | TASK-15054 | DONE | `1f91306d` | W2d, the flex screens read the month's recorded outcome, on Opus (`83b94355`; R-5a-154 comment fix `3232ee3f`, Orchestrator): the balance summary and the team overview serve the latest recorded month's flex outcome as one nested `flexOutcome` (`FlexOutcomeInfo`: the cap state, the hours removed at the cap, the last exit's kind and date with the sums over every exit, the minus-cap breach with null and 0 distinct, the daily-cap excess); one query, ledger rows only, so the outcome is always the balance's own month; withheld on the team overview exactly as the balance (OQ-5); a `LEAVER` exit date blanked inside the query (W2d-14); no scope check changed (R11 section); the `(2h1)` remark and log line made true; Step 5a Fable c1 APPROVED-WITH-WARNINGS, c2 APPROVED (R-5a-154, R-5a-155; no Codex row, PLAN :466); 5α PASS; merge items `8b80c56b`; GATE: build 0 / 145, Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220, docs gates 4/4, GOLDEN-CHECK silent; REGEN `93741633` (openapi.json +82; `api-types.ts` by TASK-15053) |
 | TASK-15054-T | DONE | `1f91306d` | W2d paired pass, on Sonnet (`384b7cb5`; R-5a-154 `b5f6ebb9`): `FlexOutcomeSummaryTests` (10: each cap state, `WITHIN_CAP` with removed hours, the exits with the `LEAVER` date null, the breach's null and 0, no record), the team overview's recorded, withheld and none states and its per-row `LEAVER` null, the R11 refusals (the summary's three 403s on a real out-of-scope leader, the overview's Employee 403 and a non-approver's missing row), HR reading an unsent month (W2d-11), a populated `flexOutcome` through both spec-runtime matchers (live after the REGEN, proven in a probe), the key-set re-pin; 23 Docker facts, CI-pending (local clusters green; F facts red on the base); mutations 15054-T/L-1 … L-4 red |
+| TASK-15053 | DONE | `495705c8` | W2d, the flex screens say why a balance moved, the last W2d task (`39c5fbf0` … `f7997a61`; R-5a-156 `5512e285`, `18431d82`): the balance card and the team overview's expanded row show the recorded month's outcome in Danish ("Fjernet ved flexgrænsen: X t" whenever removed hours show, whatever the state; "Ingen flexgrænse" only with no cap and nothing removed; a leaver by month, never the day; a scheme exit with its date; the exit sums, the breach and the daily excess when they show; nothing on a withheld, none or malformed row); HR's off-scheme warning, compared with the membership on the form's date, with the settlement, the latest settled balance, the payroll consequence keyed on the last day on the scheme, and "you can still save", announced as a live region, failing softly; the HR-facts note rewritten; the leaver list's settlement note; the card's norm relabelled "Dagsnorm ultimo" (C-1); Step 5a Fable c1 APPROVED-WITH-WARNINGS, c2 APPROVED (R-5a-156, R-5a-157; no Codex row); 5α PASS; merge items (the failed re-read clears the form-date membership; three comments); GATE: tsc, lint, typecheck:e2e, build, vitest |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -136,12 +137,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-13, W2d: TASK-15053 fix c1 returned (`18431d82`, vitest 1630); its Step 5a cycle 2 (Fable) dispatched |
-| **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. The TASK-15054 stack (TASK-15054, TASK-15054-T) merged `1f91306d`; Step 5a closed at cycle 2 (R-5a-154, R-5a-155; Fable alone); 5α PASS; REGEN `93741633`. |
-| **Pending gates** | **W2d:** 15053 (`ux`, the last W2d task), with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
+| **As of** | 2026-12-13: **W2d complete** (TASK-15053 merged `495705c8`, merge items `14067774`, GATE green: vitest 1630); next W2e (briefs not yet drafted) |
+| **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. The TASK-15054 stack (TASK-15054, TASK-15054-T) merged `1f91306d`; Step 5a closed at cycle 2 (R-5a-154, R-5a-155; Fable alone); 5α PASS; REGEN `93741633`. TASK-15053 merged `495705c8`; Step 5a closed at cycle 2 (R-5a-156, R-5a-157); 5α PASS. **W2d is complete.** |
+| **Pending gates** | **W2e** (cuttable; built, `PLAN-s150.md:125`): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout; TASK-15053's worktree `.claude/worktrees/w2d-15053` (branch `s150-15053`, from `5be8cc99`; `frontend/node_modules` is a junction: unlink it before removing the worktree). TASK-15054's worktree was removed (3.6 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await TASK-15053's Step 5a cycle 2 (Fable; save verbatim to `.claude/reviews/S150-TASK-15053-5a-fable-c2.raw.md`) over `f7997a61..18431d82` (cap 5). Then merge, GATE with the frontend checks (vitest baseline 1595 + its tests); unlink the `node_modules` junction before removing the worktree. Then CI-W2 and CI-M2. O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Worktrees** | The main checkout only (3.6 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
+| **Next action** | W2e's briefs. Dispatch the `planner` to draft TASK-15060, -T, 15061, -T and 15062 from master `14067774`, by W2c's and W2d's method. Name every W2e carry: `.claude/plans/s150/rulings/w2e-carry-to-15060.md` (`EXCEPTION` in `FlexOutcomeInfo` and the restated meanings); TASK-15040-T's "`EXCEPTION` is refused" fact to reverse (TASK-15061-T); the W2c adjudication's Ruling 1. Then the `adjudicator` on the briefs, the owner's questions one at a time, and each dispatch ruling. Then CI-W2 (with W2e merged) and CI-M2. Baselines: build 0 / 145, Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220, vitest 1630. O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -7336,3 +7337,44 @@ Its FLAG is the declared `SkemaPage.test.tsx:636` assertion.
 - **Found, not fixed:** the `today == null` branch in `OffSchemeWarning` is unreachable, and L-23 pins the reachable behaviour.
 
 **Step 5a, cycle 2 (Fable) dispatched** over `f7997a61..18431d82`.
+
+**Step 5a, cycle 2 (Fable): APPROVED** (`.claude/reviews/S150-TASK-15053-5a-fable-c2.raw.md`, `reviewed-by-model: claude-fable-5-2`, against `18431d82`). There is no WARNING, and every cycle-1 finding is RESOLVED or ROUTED.
+- **Verified:**
+  - the payroll sentence against the HR-facts reach (`EmployeeHrFactsEndpoints.cs:56-58`; the worklist with no upper bound);
+  - `asOf.onFlex`'s lifecycle. While a date read is in flight, Save is disabled, so no off-change can be saved against a stale warning;
+  - the two openable rows and M1's reds;
+  - the live-region markup;
+  - the rounding gate at its edges.
+- **Seven NOTEs:**
+  - how a screen reader voices the warning (unproven);
+  - "Ingen flexgrænse" beside a removal that rounds to 0,0;
+  - a failed re-read that does not clear `asOf.onFlex`;
+  - three drifted comments;
+  - a same-day "Nej" on the open row's start (unproven);
+  - a later month sent first (unproven);
+  - test detail.
+
+**R-5a-157** (`.claude/plans/s150/rulings/r5a157.md`): **Step 5a closes at cycle 2.**
+- **The screen-reader check** is recorded as open, for a manual pass.
+- **Merge items:**
+  - the comment on "Ingen flexgrænse" is made true at one decimal;
+  - a one-line state reset (`onFlex: null` on a failed re-read), under the Small Tasks Exception and covered by Step 7a;
+  - three comments.
+- **The two unproven edge cases** are recorded with what would prove them.
+
+**TASK-15053 merged** (2026-12-13): `495705c8`, a `--no-ff` merge of `18431d82`, with no conflict. Merge items `14067774`.
+- **GATE on master: green.** tsc, lint, `typecheck:e2e` and build exit 0; vitest **1630 / 1630**; `check_docs`, `check_endpoint_contracts` and `check_openapi_convention` pass; GOLDEN-CHECK against `50565d6c` prints nothing; `openapi.json` is unchanged since the REGEN.
+  - The backend is unchanged since the TASK-15054 stack's GATE.
+- The `node_modules` junction was unlinked first, then the worktree removed and the branch deleted.
+
+**Wave 2d is complete:**
+- the TASK-15050 stack (`a435935f`);
+- the TASK-15051 stack (`f97432fd`);
+- the TASK-15054 stack (`1f91306d`, REGEN `93741633`);
+- TASK-15053 (`495705c8`).
+
+**Next: W2e,** the manager's flex-cap exception (HRP-029): TASK-15060, -T, TASK-15061, -T, REGEN, TASK-15062.
+- The plan builds it unless time runs short (`PLAN-s150.md:125`, the cut order's first item). No deadline makes time short in this project, so it is built.
+- It merges before CI-W2 (`:216`).
+- Its five briefs are not yet drafted. The `planner` drafts them from master, by W2c's and W2d's method. Then come the adjudication and each dispatch ruling.
+- The carry to TASK-15060 (`.claude/plans/s150/rulings/w2e-carry-to-15060.md`, `EXCEPTION` in the served outcome) goes into the request.
