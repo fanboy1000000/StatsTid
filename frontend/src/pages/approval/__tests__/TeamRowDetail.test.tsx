@@ -810,3 +810,47 @@ describe('TeamRowDetail — collapsible Overblik / Skema sections (S125 / TASK-1
     expect(head).toHaveAttribute('aria-expanded', 'false')
   })
 })
+
+// S150 R-5a-156 / TASK-15053 - the flex outcome line is shown only where the flex cell itself shows a
+// recorded balance. These rows can open their panel (normRegistered is set), so the guard is what
+// keeps the outcome off them, not the missing expander.
+describe('TeamRowDetail - the flex outcome line follows the flex cell (S150 R-5a-156)', () => {
+  const OUT = {
+    capState: 'FORFEITED' as const,
+    capRemovedHours: 12,
+    exitKind: null,
+    exitDate: null,
+    exitForfeitedHours: null,
+    exitDeficitHours: null,
+    minusCapBreachHours: null,
+    dailyCapExcessHours: 0,
+  }
+
+  it('control: a recorded row with a valid month shows the outcome line', async () => {
+    const user = userEvent.setup()
+    mockRoutes({ overview: [row({ flexOutcome: OUT })] })
+    renderPage()
+    await expandFirstRow(user)
+    expect(screen.getByTestId('flex-outcome-emp001').textContent).toBe('Fjernet ved flexgrænsen: 12 t')
+  })
+
+  it('a withheld row whose panel opens shows no outcome line, whatever flexOutcome holds', async () => {
+    const user = userEvent.setup()
+    mockRoutes({ overview: [row({ flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', flexOutcome: OUT })] })
+    renderPage()
+    await expandFirstRow(user)
+    await screen.findByTestId('flex-state-emp001')
+    expect(screen.queryByTestId('flex-outcome-emp001')).toBeNull()
+    expect(screen.queryByText(/Fjernet ved flexgrænsen/)).toBeNull()
+  })
+
+  it('a recorded row with a malformed flexBalanceMonth shows no outcome line', async () => {
+    const user = userEvent.setup()
+    mockRoutes({ overview: [row({ flexBalanceMonth: '2026-13', flexOutcome: OUT })] })
+    renderPage()
+    await expandFirstRow(user)
+    await screen.findByTestId('flex-state-emp001')
+    expect(screen.queryByTestId('flex-outcome-emp001')).toBeNull()
+    expect(screen.queryByText(/Fjernet ved flexgrænsen/)).toBeNull()
+  })
+})

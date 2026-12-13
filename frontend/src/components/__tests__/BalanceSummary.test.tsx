@@ -310,7 +310,7 @@ describe('BalanceSummary — the recorded month\'s flex outcome (S150 TASK-15053
     expect(t).not.toContain('Ingen flexgrænse')
   })
 
-  it('L-2 (N) removed hours show whatever the last cap test says: WITHIN_CAP and NO_CAP_CONFIGURED with 10 h removed', () => {
+  it('L-2 (N) removed hours show whatever the last cap test says: WITHIN_CAP with 10 h removed', () => {
     expect(shown({ capState: 'WITHIN_CAP', capRemovedHours: 10 })).toContain('Fjernet ved flexgrænsen: 10 t')
   })
 
@@ -330,7 +330,7 @@ describe('BalanceSummary — the recorded month\'s flex outcome (S150 TASK-15053
     expect(shown({ capState: 'NO_CAP_CONFIGURED' })).toBe('Ingen flexgrænse')
   })
 
-  it('L-5 (N) OFF_SCHEME says "Ikke på flexordning"; WITHIN_CAP with nothing to say renders nothing', () => {
+  it('L-5 (N) OFF_SCHEME says "Ikke på flexordning"', () => {
     expect(shown({ capState: 'OFF_SCHEME' })).toBe('Ikke på flexordning i den afregnede måned')
   })
 
@@ -370,6 +370,37 @@ describe('BalanceSummary — the recorded month\'s flex outcome (S150 TASK-15053
 
   it('L-9 (N) hours a daily cap left out show', () => {
     expect(shown({ dailyCapExcessHours: 0.75 })).toContain('Timer over den daglige grænse, ikke talt med: 0,8 t')
+  })
+
+  it('L-11 (N) LEFT_SCHEME with no date names the month, not a day', () => {
+    const t = shown({ exitKind: 'LEFT_SCHEME', exitDate: null })
+    expect(t).toBe('Udtrådt af flexordningen i måneden: flexsaldoen er gjort op')
+  })
+
+  it('L-12 (N) a figure that rounds to 0,0 is not a line: removed hours, both exit sums, the breach and the daily excess', () => {
+    renderStrip({
+      data: {
+        ...summaryData,
+        flexOutcome: outcome({
+          capRemovedHours: 0.04,
+          exitForfeitedHours: 0.04,
+          exitDeficitHours: 0.03,
+          minusCapBreachHours: 0.04,
+          dailyCapExcessHours: 0.04,
+        }),
+      },
+    })
+    expect(screen.queryByTestId('flex-outcome')).toBeNull()
+  })
+
+  it('L-12b (N) a figure that rounds to 0,1 still shows', () => {
+    expect(shown({ capRemovedHours: 0.05 })).toContain('Fjernet ved flexgrænsen: 0,1 t')
+  })
+
+  it('L-13 (R) flexOutcome set but no flexBalance: the card says no settled month and shows no outcome lines', () => {
+    renderStrip({ data: { ...summaryData, flexBalance: null, flexOutcome: outcome({ capState: 'OFF_SCHEME', capRemovedHours: 3 }) } })
+    expect(screen.getByTestId('flex-balance-none')).toBeInTheDocument()
+    expect(screen.queryByTestId('flex-outcome')).toBeNull()
   })
 
   it('L-10 (R) no recorded month (flexOutcome null) shows no outcome and the "ingen afregnet måned" text', () => {

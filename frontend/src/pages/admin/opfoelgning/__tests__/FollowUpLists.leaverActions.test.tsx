@@ -242,7 +242,8 @@ describe('LeaverFinalMonthList flex note', () => {
   it('L-19 (N) says how the leaving month settles flex and that no figure is shown yet', () => {
     renderList([item()])
     const note = screen.getByTestId('list-leaver-final-month-flex-note')
-    expect(note.textContent).toContain('en positiv saldo bortfalder, og en negativ saldo noteres til HR og trækkes ikke')
+    expect(note.textContent).toContain('en positiv saldo bortfalder, og en negativ saldo registreres og trækkes ikke')
+    expect(note.textContent).not.toContain('noteres til HR')
     expect(note.textContent).toContain('Resultatet gemmes i månedens lønopgørelse')
     expect(note.textContent).toContain('Her vises intet tal')
   })

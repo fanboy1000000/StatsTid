@@ -411,7 +411,7 @@ export function LeaverFinalMonthList({
       </p>
       <p className={styles.caveat} data-testid="list-leaver-final-month-flex-note">
         Flexsaldoen gøres op i fratrædelsesmåneden: en positiv saldo bortfalder, og en negativ saldo
-        noteres til HR og trækkes ikke. Resultatet gemmes i månedens lønopgørelse, når måneden er sendt
+        registreres og trækkes ikke. Resultatet gemmes i månedens lønopgørelse, når måneden er sendt
         til løn. Her vises intet tal, for der er endnu ikke gemt noget for disse måneder.
       </p>
     </ListShell>

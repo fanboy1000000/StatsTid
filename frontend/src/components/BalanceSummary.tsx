@@ -7,7 +7,7 @@
 //
 // Sourcing is HYBRID (R10 / Reviewer W3): the headline saldi come from
 // `/summary` (the `data` prop); everything month-scoped — the Flex card's
-// "Denne måned", the norm scalar, and the "Afholdt i <måned>" usage — arrives
+// "Denne måned", the day-norm scalar ("Dagsnorm ultimo"), and the "Afholdt i <måned>" usage — arrives
 // as props the PAGE derives from the month GET (one source; the Flex value uses
 // the R2 arithmetic so it reconciles with the grid's Diff total by
 // construction). This component performs NO fetching and NO norm math beyond
@@ -52,9 +52,11 @@ function danishLongDate(iso: string): string {
   })
 }
 
+const shows = (n: number | null): n is number => n !== null && Math.round(n * 10) / 10 > 0
+
 /** Why the recorded month's balance moved, one Danish sentence per fact, shared by the employee's
     balance card and the leader's team overview (the server serves the same `flexOutcome` to both).
-    Every figure shows only when it is a number above 0: the removed hours key on `capRemovedHours`
+    Every figure shows only when it is a number above 0 at the screen's one decimal (a figure that rounds to 0,0 is not a line): the removed hours key on `capRemovedHours`
     alone, never on `capState`, which names the month's LAST cap test (a month can hold removed hours
     and still end `WITHIN_CAP`). "Ingen flexgrænse" stands only where no hours were removed. A null
     breach is "not measured" and a 0 breach is within the minus cap: neither renders. A leaver's exit
@@ -62,7 +64,7 @@ function danishLongDate(iso: string): string {
 export function flexOutcomeLines(o: FlexOutcomeData): string[] {
   const lines: string[] = []
   if (o.capState === 'OFF_SCHEME') lines.push('Ikke på flexordning i den afregnede måned')
-  if (o.capRemovedHours > 0) {
+  if (shows(o.capRemovedHours)) {
     lines.push(
       `Fjernet ved flexgrænsen: ${formatDanishNumber(o.capRemovedHours, 1)} t` +
         (o.capState === 'PAID_1_1' ? ' (flexgrænsen udbetaler timerne 1:1)' : ''),
@@ -79,18 +81,18 @@ export function flexOutcomeLines(o: FlexOutcomeData): string[] {
         : 'Udtrådt af flexordningen i måneden: flexsaldoen er gjort op',
     )
   }
-  if (o.exitForfeitedHours !== null && o.exitForfeitedHours > 0) {
+  if (shows(o.exitForfeitedHours)) {
     lines.push(`Bortfaldet ved afregningen: ${formatDanishNumber(o.exitForfeitedHours, 1)} t`)
   }
-  if (o.exitDeficitHours !== null && o.exitDeficitHours > 0) {
+  if (shows(o.exitDeficitHours)) {
     lines.push(
       `Minus ved afregningen: ${formatDanishNumber(o.exitDeficitHours, 1)} t (noteret, ikke trukket)`,
     )
   }
-  if (o.minusCapBreachHours !== null && o.minusCapBreachHours > 0) {
+  if (shows(o.minusCapBreachHours)) {
     lines.push(`Under minusgrænsen med ${formatDanishNumber(o.minusCapBreachHours, 1)} t`)
   }
-  if (o.dailyCapExcessHours > 0) {
+  if (shows(o.dailyCapExcessHours)) {
     lines.push(
       `Timer over den daglige grænse, ikke talt med: ${formatDanishNumber(o.dailyCapExcessHours, 1)} t`,
     )

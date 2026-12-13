@@ -2267,6 +2267,9 @@ describe('PersonDrawer — the off-change warning (S150 TASK-15053)', () => {
     expect(w.textContent).toContain('en positiv saldo bortfalder, og en negativ saldo noteres til HR og trækkes ikke')
     expect(w.textContent).toContain('allerede er sendt til løn')
     expect(w.textContent).toContain('tidligst oplistede måned er genberegnet')
+    // R-5a-156: keyed on the last day on the scheme, with the 1st-of-the-month example.
+    expect(w.textContent).toContain('Ligger den sidste dag i ordningen i en måned, der allerede er sendt til løn')
+    expect(w.textContent).toContain('Er medarbejderen ude af ordningen fra den 1. i en måned, ligger den sidste dag i ordningen i måneden før')
     expect(w.textContent).toContain('Du kan stadig gemme ændringen.')
   })
 
@@ -2323,6 +2326,68 @@ describe('PersonDrawer — the off-change warning (S150 TASK-15053)', () => {
     fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
     expect(warning()).toBeNull()
     fireEvent.click(screen.getByTestId('pd-hrf-flex-yes'))
+    expect(warning()).toBeNull()
+    expect(balanceCalls()).toHaveLength(0)
+  })
+  // R-5a-156 item 2: the comparison is with the membership that would hold on the form's date without this save.
+  it('L-19 (N) off today, on from 1 January, "Nej" from 1 February: the warning shows (a real settlement follows)', async () => {
+    facts = { ...JONAS, onFlexScheme: false, liveVersion: 4, liveEffectiveFrom: '2027-01-01' }
+    factsForDate['2027-02-01'] = { ...JONAS, onFlexScheme: true, asOf: '2027-02-01' }
+    renderEdit()
+    await waitForSection()
+    expect(warning()).toBeNull()
+    fireEvent.change(screen.getByTestId('pd-hrf-date'), { target: { value: '2027-02-01' } })
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-flex-yes')).toBeChecked())
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    expect(await screen.findByTestId('pd-hrf-offwarning')).toBeInTheDocument()
+  })
+
+  it('L-20 (N) on today, off from 1 January, a regime-only edit dated 1 February: no warning, no balance read', async () => {
+    facts = { ...JONAS, onFlexScheme: true, liveVersion: 4, liveEffectiveFrom: '2027-01-01' }
+    factsForDate['2027-02-01'] = { ...JONAS, onFlexScheme: false, asOf: '2027-02-01' }
+    renderEdit()
+    await waitForSection()
+    fireEvent.change(screen.getByTestId('pd-hrf-date'), { target: { value: '2027-02-01' } })
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-flex-no')).toBeChecked())
+    fireEvent.change(screen.getByTestId('pd-hrf-regime'), { target: { value: 'EXEMPT' } })
+    expect(warning()).toBeNull()
+    expect(balanceCalls()).toHaveLength(0)
+  })
+
+  // R-5a-156 item 4.
+  it('L-21 (N) the warning is a polite live region and the "Nej" radio is described by it while it shows', async () => {
+    renderEdit()
+    await waitForSection()
+    expect(screen.getByTestId('pd-hrf-flex-no').getAttribute('aria-describedby') ?? '').not.toContain('pd-hrf-offwarning')
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    const w = await screen.findByTestId('pd-hrf-offwarning')
+    expect(w).toHaveAttribute('role', 'status')
+    expect(w).toHaveAttribute('id', 'pd-hrf-offwarning')
+    expect(screen.getByTestId('pd-hrf-flex-no').getAttribute('aria-describedby')).toContain('pd-hrf-offwarning')
+    expect(screen.getByTestId('pd-hrf-flex-yes').getAttribute('aria-describedby') ?? '').not.toContain('pd-hrf-offwarning')
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-yes'))
+    expect(screen.getByTestId('pd-hrf-flex-no').getAttribute('aria-describedby') ?? '').not.toContain('pd-hrf-offwarning')
+  })
+
+  // R-5a-156 items 5 and 8.
+  it('L-22 (N) a negative balance shows its sign; a balance that rounds to 0,0 never shows "-0"', async () => {
+    balanceResult = res(200, { employeeId: 'EMP1', flexBalance: -3.5, flexBalanceMonth: '2026-10', flexOutcome: null })
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-offwarning-balance').textContent).toContain('Seneste afregnede flexsaldo: -3,5 t pr. oktober 2026.'))
+    cleanup()
+    balanceResult = res(200, { employeeId: 'EMP1', flexBalance: -0.04, flexBalanceMonth: '2026-10', flexOutcome: null })
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-offwarning-balance').textContent).toContain('Seneste afregnede flexsaldo: 0 t pr. oktober 2026.'))
+    expect(screen.getByTestId('pd-hrf-offwarning-balance').textContent).not.toContain('-0')
+  })
+
+  it('L-23 (R) with no resolved today the section is off: no warning and no balance read', async () => {
+    render(<HrFactsSection employeeId="EMP1" today={null} />)
+    await screen.findByRole('heading', { name: HEADING })
     expect(warning()).toBeNull()
     expect(balanceCalls()).toHaveLength(0)
   })
