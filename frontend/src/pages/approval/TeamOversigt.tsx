@@ -10,6 +10,7 @@ import { useAllocationBreakdown } from '../../hooks/useAllocationBreakdown'
 import { useCompliance } from '../../hooks/useCompliance'
 import { restNotCheckedNotice } from '../../components/ComplianceWarnings'
 import { BALANCE_LABELS } from '../../lib/entitlementConstants'
+import { flexOutcomeLines } from '../../components/BalanceSummary'
 import styles from './TeamOversigt.module.css'
 
 // ── Status mapping (the 4 display statuses) ──────────────────────────────────
@@ -228,6 +229,14 @@ function TeamRowDetail({
                   {flex.text}
                 </div>
                 {flex.month && <div className={styles.saldiCellLabel}>{flex.month}</div>}
+                {/* Why the balance moved: the server's `flexOutcome`, shown only where the flex cell itself shows a recorded balance (state recorded, valid month). A
+                    withheld or `none` row shows nothing of it, whatever the member holds. */}
+                {flex.month && row.flexOutcome &&
+                  flexOutcomeLines(row.flexOutcome).map((line) => (
+                    <div key={line} className={styles.saldiCellLabel} data-testid={`flex-outcome-${row.employeeId}`}>
+                      {line}
+                    </div>
+                  ))}
               </div>
               <div className={styles.saldiCell}>
                 <div className={styles.saldiCellLabel}>{BALANCE_LABELS.VACATION}</div>

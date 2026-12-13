@@ -409,6 +409,11 @@ export function LeaverFinalMonthList({
         En fratrådt medarbejders sidste måned kan optræde her OG under "Forbi frist" — de to lister
         hører til forskellige roller, og tallene må ikke lægges sammen.
       </p>
+      <p className={styles.caveat} data-testid="list-leaver-final-month-flex-note">
+        Flexsaldoen gøres op i fratrædelsesmåneden: en positiv saldo bortfalder, og en negativ saldo
+        registreres og trækkes ikke. Resultatet gemmes i månedens lønopgørelse, når måneden er sendt
+        til løn. Her vises intet tal, for der er endnu ikke gemt noget for disse måneder.
+      </p>
     </ListShell>
   )
 }

@@ -4,7 +4,8 @@
 // never reach the drawer's error area. The server is the authority on the values (the allowed set
 // per agreement, read for the form's date) and on the dates; this screen only offers what the server
 // serves and shows each refusal in Danish. Payroll reads flex membership (it cuts the month and is frozen
-// into each month's record; no amount changes yet); no calculation reads the overtime regime; the
+// into each month's record; leaving the scheme settles the flex balance, and the section warns before that
+// is saved: OffSchemeWarning); no calculation reads the overtime regime; the
 // section's own note says so (HR_FACTS_NOTE). The seeded "since always" row (0001-01-01) is never shown
 // and sets no earliest date.
 // A change may be dated in the future; the open row may then be scheduled (starts after today) and is
@@ -19,6 +20,8 @@ import type { components } from '../../../lib/api-types'
 import { formatVersionAsIfMatch, parseVersionFromETag } from '../../../lib/etag'
 import { CODE_MESSAGES, UNPLACEABLE_REFUSAL } from '../../../components/config/profileSettingsCopy'
 import { Badge } from '../../../components/ui'
+import { useBalanceSummary } from '../../../hooks/useBalanceSummary'
+import { formatDanishNumber, formatYearMonthWord } from '../../../lib/locale'
 import styles from '../EditPersonDrawer.module.css'
 
 type HrFacts = components['schemas']['StatsTid.Backend.Api.Contracts.EmployeeHrFactsResponse']
@@ -33,8 +36,17 @@ interface HrFactsSectionProps {
 }
 
 const SEEDED_ANCHOR = '0001-01-01'
+const OFF_SCHEME_SETTLES =
+  'Når en medarbejder tages ud af flexordningen, gøres flexsaldoen op på den sidste dag i ordningen: en positiv saldo bortfalder, og en negativ saldo noteres til HR og trækkes ikke.'
+const OFF_SCHEME_PAYROLL =
+  'Ligger den sidste dag i ordningen i en måned, der allerede er sendt til løn, kommer den måned og de sendte måneder efter den på HR’s opfølgningsliste, og medarbejderens senere måneder kan først betales, når den tidligst oplistede måned er genberegnet (det gør en GlobalAdmin). Er medarbejderen ude af ordningen fra den 1. i en måned, ligger den sidste dag i ordningen i måneden før: er den måned allerede sendt til løn, gælder det altså også her.'
+const OFF_SCHEME_NOT_BLOCKED = 'Du kan stadig gemme ændringen.'
+const BALANCE_LOADING = 'Henter seneste flexsaldo …'
+const BALANCE_FAILED = 'Flexsaldoen kunne ikke hentes.'
+const BALANCE_NONE = 'Der er endnu ingen afregnet måned.'
+const BALANCE_NOT_THE_DAY = 'Det er månedens afregnede slutsaldo, ikke saldoen på den dag, ændringen træder i kraft.'
 const HR_FACTS_NOTE =
-  'Gemmes nu. Ordningen for over- og merarbejde bruges endnu ikke i nogen beregning. Om medarbejderen er omfattet af flexordningen, gemmes i hver måneds lønopgørelse, og et skift midt i en måned deler måneden i to perioder. Ingen beløb ændres endnu.'
+  'Gemmes nu. Ordningen for over- og merarbejde bruges endnu ikke i nogen beregning. Om medarbejderen er omfattet af flexordningen, gemmes i hver måneds lønopgørelse, og et skift midt i en måned deler måneden i to perioder. Når en medarbejder tages ud af flexordningen, gøres flexsaldoen op på den sidste dag i ordningen.'
 const DRIFT_ERROR = "The user's organisation changed while this request was being processed; refresh and retry."
 const ONLY_OPEN_ERROR = 'Only the open HR facts row can be voided or replaced'
 const STARTED_ERROR = 'HR facts row has already started'
@@ -72,7 +84,7 @@ function isUsableDate(date: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === date
 }
 
-type AsOf = { status: 'pending' | 'ready' | 'failed'; agreementCode: string | null; allowed: string[]; regime: string | null }
+type AsOf = { status: 'pending' | 'ready' | 'failed'; agreementCode: string | null; allowed: string[]; regime: string | null; onFlex: boolean | null }
 
 const REGIME_LABELS: Record<string, string> = {
   OVERTIME: 'Overarbejde: ret til overarbejdsbetaling',
@@ -164,6 +176,37 @@ function fieldKeyOf(field: string): FieldKey | null {
   return null
 }
 
+/** Shown while the form would take a person off the flex scheme (today: on; form: off). It informs and blocks
+    nothing. It reads the latest settled closing from the balance summary for the current Copenhagen month
+    (W2d-11); mounted only while the warning shows, so no balance is fetched otherwise. A failed read is said
+    so and the warning still shows. */
+const OFF_WARNING_ID = 'pd-hrf-offwarning'
+// One decimal as the screen shows it, signed for a positive value; a value that rounds to 0 is "0,0", never "-0,0".
+const shownBalance = (v: number) => {
+  const r = Math.round(v * 10) / 10
+  return `${r > 0 ? '+' : ''}${formatDanishNumber(r === 0 ? 0 : r, 1)}`
+}
+
+function OffSchemeWarning({ employeeId, today, id }: { employeeId: string; today: string | null; id: string }) {
+  // No resolved today: no read (the hook skips an empty id) and the failure line stands.
+  const { data, error } = useBalanceSummary(today == null ? '' : employeeId, Number(today?.slice(0, 4) ?? 0), Number(today?.slice(5, 7) ?? 0))
+  const month = data ? formatYearMonthWord(data.flexBalanceMonth) : null
+  let balance: string
+  if (today == null || error) balance = BALANCE_FAILED
+  else if (!data) balance = BALANCE_LOADING
+  else if (data.flexBalance === null || month === null) balance = BALANCE_NONE
+  else
+    balance = `Seneste afregnede flexsaldo: ${shownBalance(data.flexBalance)} t pr. ${month}. ${BALANCE_NOT_THE_DAY}`
+  return (
+    <div className={styles.helperText} role="status" id={id} data-testid="pd-hrf-offwarning">
+      <p>{OFF_SCHEME_SETTLES}</p>
+      <p data-testid="pd-hrf-offwarning-balance">{balance}</p>
+      <p>{OFF_SCHEME_PAYROLL}</p>
+      <p>{OFF_SCHEME_NOT_BLOCKED}</p>
+    </div>
+  )
+}
+
 const describedBy = (...ids: (string | undefined | false)[]) => ids.filter(Boolean).join(' ') || undefined
 
 export function HrFactsSection({ employeeId, today, disabled = false, selfLockNoteId }: HrFactsSectionProps) {
@@ -171,7 +214,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   const [etag, setEtag] = useState<string | null>(null)
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed' | 'noAccess'>('loading')
   // What the server serves for the form's date: the agreement, the allowed set and the regime recorded then.
-  const [asOf, setAsOf] = useState<AsOf>({ status: 'pending', agreementCode: null, allowed: [], regime: null })
+  const [asOf, setAsOf] = useState<AsOf>({ status: 'pending', agreementCode: null, allowed: [], regime: null, onFlex: null })
   const [regime, setRegime] = useState('')
   const [flex, setFlex] = useState<FlexChoice>('')
   const [date, setDate] = useState(today ?? '')
@@ -301,6 +344,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
         agreementCode: facts.agreementCode ?? null,
         allowed: facts.allowedOvertimeRegimes,
         regime: facts.overtimeRegime ?? null,
+        onFlex: facts.onFlexScheme ?? null,
       })
       setRegime(facts.overtimeRegime ?? '')
       setFlex(flexChoiceOf(facts.onFlexScheme))
@@ -317,7 +361,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
 
   useEffect(() => {
     setLoadState('loading')
-    setAsOf({ status: 'pending', agreementCode: null, allowed: [], regime: null })
+    setAsOf({ status: 'pending', agreementCode: null, allowed: [], regime: null, onFlex: null })
     setSaving(false)
     setReplacing(false)
     setMessage(null)
@@ -373,7 +417,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     const result = await readFacts(next)
     if (issuedFor !== generation.current) return 'stale'
     if (!result.ok) {
-      setAsOf((a) => ({ ...a, status: 'failed' }))
+      setAsOf((a) => ({ ...a, status: 'failed', onFlex: null }))
       // The server's access check does not depend on the date: a 403 here is the section-wide no-access state.
       if (result.status === 403) {
         setMessage(null)
@@ -385,7 +429,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
     const facts = result.data.data
     const allowed = facts.allowedOvertimeRegimes
     const recordedThen = facts.overtimeRegime ?? null
-    setAsOf({ status: 'ready', agreementCode: facts.agreementCode ?? null, allowed, regime: recordedThen })
+    setAsOf({ status: 'ready', agreementCode: facts.agreementCode ?? null, allowed, regime: recordedThen, onFlex: facts.onFlexScheme ?? null })
     const values = formValuesForDate({
       replacing,
       ...held.current,
@@ -552,6 +596,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
       agreementCode: planned.agreementCode ?? null,
       allowed: planned.allowedOvertimeRegimes,
       regime: planned.overtimeRegime ?? null,
+      onFlex: planned.onFlexScheme ?? null,
     })
     setRegime(planned.overtimeRegime ?? '')
     setFlex(flexChoiceOf(planned.onFlexScheme))
@@ -676,6 +721,10 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
   const scheduledId = !seeded && today != null && current?.liveFactsId && min != null && min > today ? current.liveFactsId : null
   const startedRow = !seeded && min != null && today != null && scheduledId == null
   const optionsReady = asOf.status === 'ready'
+  // The form takes the person off the scheme: the membership that would hold on the form's date without this save
+  // (a replace compares with today's facts; otherwise with the read for the date, which sees a scheduled change) is
+  // "on" and the form says "Nej".
+  const offSchemeChange = flex === 'false' && (replacing ? current?.onFlexScheme === true : asOf.onFlex === true)
   const noAgreement = optionsReady && asOf.agreementCode == null
   const noRegimes = optionsReady && asOf.agreementCode != null && asOf.allowed.length === 0
   // "Mangler" is offered only where nothing is recorded at the form's date AND none today: the server
@@ -877,7 +926,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
                   }}
                   disabled={inputsOff}
                   aria-invalid={fieldErrors.flex ? true : undefined}
-                  aria-describedby={describedBy(fieldErrors.flex && 'pd-hrf-flex-error', selfLockNoteId)}
+                  aria-describedby={describedBy(fieldErrors.flex && 'pd-hrf-flex-error', v === 'false' && offSchemeChange && OFF_WARNING_ID, selfLockNoteId)}
                   data-testid={`pd-hrf-flex-${v === 'true' ? 'yes' : 'no'}`}
                 />
                 <span>{v === 'true' ? 'Ja' : 'Nej'}</span>
@@ -889,6 +938,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
               </div>
             )}
           </fieldset>
+          {offSchemeChange && <OffSchemeWarning employeeId={employeeId} today={today} id={OFF_WARNING_ID} />}
 
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="pd-hrf-date">
