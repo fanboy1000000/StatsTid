@@ -26,14 +26,19 @@ namespace StatsTid.Infrastructure;
 /// <param name="OpeningBalance">The flex balance the month opened at (<c>opening_balance</c>).</param>
 /// <param name="ClosingBalance">The flex balance the month closed at (<c>closing_balance</c>) — the
 /// figure the screens show.</param>
-/// <param name="CapState">The outcome of the month's last cap test (<c>flex_cap_state</c>), never null
-/// on a ledger record: <c>NO_CAP_CONFIGURED</c> (no plus cap in force, nothing removed),
-/// <c>WITHIN_CAP</c>, <c>FORFEITED</c> (the hours above the plus cap were removed),
-/// <c>PAID_1_1</c> (they were removed and paid out 1:1) or <c>OFF_SCHEME</c> (no day of the month
-/// on the flex scheme; no test ran).</param>
+/// <param name="CapState">The outcome of the month's LAST cap test alone (<c>flex_cap_state</c>), never
+/// null on a ledger record: <c>NO_CAP_CONFIGURED</c> (no plus cap in force at that test),
+/// <c>WITHIN_CAP</c>, <c>FORFEITED</c> (that test removed the hours above the plus cap),
+/// <c>PAID_1_1</c> (it removed them and paid them out 1:1) or <c>OFF_SCHEME</c> (no day of the month
+/// on the flex scheme; no test ran). Each stretch on the scheme has its own cap test and the engine
+/// keeps the last one's state (<c>FlexBalanceRule</c>), so the state does not say whether hours were
+/// removed this month: read <paramref name="CapRemovedHours"/> for that.</param>
 /// <param name="CapRemovedHours">The hours removed above the plus cap, summed over every cap test of
 /// the month, forfeited or paid (<c>flex_cap_removed_hours</c>); 0, never null, when nothing was
-/// removed, and above 0 for <c>FORFEITED</c> and <c>PAID_1_1</c>.</param>
+/// removed. It is above 0 for <c>FORFEITED</c> and <c>PAID_1_1</c>, and can also be above 0 under
+/// <c>WITHIN_CAP</c> or <c>NO_CAP_CONFIGURED</c> (never <c>OFF_SCHEME</c>) when an earlier stretch of
+/// the month was capped: off and back on the scheme in one month, or a cap that changes mid-month
+/// (S150 Step 5a, R-5a-154).</param>
 /// <param name="ExitKind">The month's LAST exit's kind (<c>flex_exit_kind</c>): <c>LEAVER</c> (the
 /// person's employment ended) or <c>LEFT_SCHEME</c> (they left the flex scheme); null when the month
 /// had no exit.</param>
@@ -48,8 +53,9 @@ namespace StatsTid.Infrastructure;
 /// exit.</param>
 /// <param name="MinusCapBreachHours">How far the balance at the month-end cap test lay below the minus
 /// cap, recorded and never deducted (<c>flex_minus_cap_breach_hours</c>): 0 when the test ran within
-/// the cap, null when no month-end test ran (the month ended in an exit, or no day was on the scheme)
-/// or no minus cap was in force. Null and 0 are two different answers.</param>
+/// the cap, null when no month-end test ran (the month's last stretch on the scheme ended in an exit,
+/// mid-month or on its last day, or no day was on the scheme) or no minus cap was in force. Null and 0
+/// are two different answers.</param>
 /// <param name="DailyCapExcessHours">The hours worked on the scheme above each day's daily credit cap,
 /// summed: work that counted toward no flex (<c>flex_daily_cap_excess_hours</c>); 0, never null,
 /// when nothing was left out.</param>

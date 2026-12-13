@@ -85,12 +85,16 @@ public sealed record BalanceSummaryOvertimeInfo(
 /// <paramref name="CapRemovedHours"/> and <paramref name="DailyCapExcessHours"/> are set, so they
 /// are non-null here. The exit members are all set or all null.</para>
 /// </summary>
-/// <param name="CapState">The outcome of the month's last cap test: <c>NO_CAP_CONFIGURED</c> (no plus
-/// cap in force, nothing removed: the screen's "Ingen flexgrænse"), <c>WITHIN_CAP</c>,
-/// <c>FORFEITED</c> (the hours above the plus cap were removed), <c>PAID_1_1</c> (removed and paid
-/// out 1:1), or <c>OFF_SCHEME</c> (no day of the month on the flex scheme; no test ran).</param>
+/// <param name="CapState">The outcome of the month's LAST cap test alone: <c>NO_CAP_CONFIGURED</c> (no
+/// plus cap in force at that test), <c>WITHIN_CAP</c>, <c>FORFEITED</c> (that test removed the hours
+/// above the plus cap), <c>PAID_1_1</c> (removed and paid out 1:1), or <c>OFF_SCHEME</c> (no day of
+/// the month on the flex scheme; no test ran). It does not say whether hours were removed this month:
+/// read <paramref name="CapRemovedHours"/>.</param>
 /// <param name="CapRemovedHours">The hours removed above the plus cap, summed over every cap test of
-/// the month; 0 when nothing was removed, above 0 for <c>FORFEITED</c> and <c>PAID_1_1</c>.</param>
+/// the month; 0 when nothing was removed. Above 0 for <c>FORFEITED</c> and <c>PAID_1_1</c>, and also
+/// possible under <c>WITHIN_CAP</c> or <c>NO_CAP_CONFIGURED</c> (never <c>OFF_SCHEME</c>) when an
+/// earlier stretch of the month was capped. A screen shows removed hours whenever this is above 0,
+/// never keyed on <paramref name="CapState"/> (S150 Step 5a, R-5a-154).</param>
 /// <param name="ExitKind">The month's LAST exit's kind: <c>LEAVER</c> (employment ended) or
 /// <c>LEFT_SCHEME</c> (left the flex scheme); null when the month had no exit.</param>
 /// <param name="ExitDate">The last exit's date, only for <c>LEFT_SCHEME</c>: the last day on the
@@ -103,7 +107,8 @@ public sealed record BalanceSummaryOvertimeInfo(
 /// owed, never deducted; null when the month had no exit.</param>
 /// <param name="MinusCapBreachHours">How far the balance at the month-end cap test lay below the minus
 /// cap, recorded and never deducted. 0 means the test ran within the cap; null means no month-end
-/// test ran (the month ended in an exit, or no day was on the scheme) or no minus cap was in force.
+/// test ran (the month's last stretch on the scheme ended in an exit, mid-month or on its last day,
+/// or no day was on the scheme) or no minus cap was in force.
 /// The two are different answers (R-D46 ruling 2).</param>
 /// <param name="DailyCapExcessHours">The hours worked on the scheme above each day's daily credit cap,
 /// summed: work that counted toward no flex; 0 when nothing was left out.</param>
