@@ -134,12 +134,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-13, W2d: the TASK-15054 stack's 5α PASS and Step 5a cycle 1 APPROVED-WITH-WARNINGS (R-5a-154); comments fixed `3232ee3f`; TASK-15054-T fix c1 dispatched |
+| **As of** | 2026-12-13, W2d: TASK-15054-T fix c1 returned (`b5f6ebb9`); the TASK-15054 stack's Step 5a cycle 2 (Fable) dispatched |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. |
 | **Pending gates** | **W2d:** 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout; TASK-15054's worktree `.claude/worktrees/w2d-15054` (branch `s150-15054`, from `50565d6c`). The TASK-15051 stack's worktree and Codex's review worktree were removed, and the merged branch deleted (5.1 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await TASK-15054-T fix c1 (R-5a-154 items 1(c), 2, 4; report `reports/TASK-15054-T-fix-c1-report.md` in the 2026-12-02 scratchpad). Then Step 5a cycle 2, Fable, over `384b7cb5..<fix tip>` (cap 5); then merge with the merge items (the stale comments `BalanceResponses.cs:5-11`, `SkemaResponses.cs:25`), GATE. Then REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Next action** | Await Step 5a cycle 2, Fable, over `384b7cb5..b5f6ebb9` (save verbatim to `.claude/reviews/S150-TASK-15054-5a-fable-c2.raw.md`; cap 5); then merge with the merge items (the stale comments `BalanceResponses.cs:5-11`, `SkemaResponses.cs:25`), GATE. Then REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -7196,3 +7196,15 @@ The stack's worktree and Codex's review worktree were removed, and the merged br
   - deviations 4 and 5 stand accepted by R-D70.
 
 **TASK-15054-T fix c1 dispatched** (`test-qa`, Sonnet; tests only) on `3232ee3f`, for items 1(c), 2 and 4. Cycle 2, Fable, follows.
+
+**TASK-15054-T fix c1 returned** (`test-qa`, Sonnet 5.5). Commit `b5f6ebb9` on `3232ee3f`: 4 test files (+108 / −4), tests only. The report is `.claude/plans/s150/reports/TASK-15054-T-fix-c1-report.md`.
+- **Item 1(c):** `Summary_WithinCap_WithRemovedHours_ServedAsRecorded` (F). It is the engine's off-and-back-on month: the first stretch settles at 47, its cap test removes 10, the exit forfeits 37, and the last stretch closes 6.5 within the cap. A mutation serving removed hours only under `FORFEITED` or `PAID_1_1` turns it red (10 against 0).
+- **Item 2:** a populated `flexOutcome` goes through the spec-runtime matcher on the summary (S120) and on a team-overview row (S116), both F.
+  - **The probe proof:** the spec was regenerated into a probe only (+82 lines), and both facts pass against it.
+  - A bogus `capState` turns them red: on their own assertions with the committed spec, and from the matcher itself with the regenerated spec ("NOT in the schema's enum set").
+- **Item 4:** the out-of-scope leader fact now uses the real leader `mgr02` (STY05, disjoint) and asserts the scope validator's reason, "Actor scope does not cover target organization".
+  - The validator reads the token's scopes, so the response cannot tell a real leader from an unknown actor. The docstring now says so.
+- **Gate:** build 0 / 145; Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220; GOLDEN-CHECK and the source check print nothing.
+  - The local cluster was stopped and deleted, and the probe was removed; no listener was left (the Orchestrator checked).
+
+**Step 5a, cycle 2, dispatched** (Fable) over `384b7cb5..b5f6ebb9`: the Orchestrator's comment fix `3232ee3f` and the test fix.
