@@ -37,8 +37,9 @@ namespace StatsTid.Infrastructure;
 /// the month, forfeited or paid (<c>flex_cap_removed_hours</c>); 0, never null, when nothing was
 /// removed. It is above 0 for <c>FORFEITED</c> and <c>PAID_1_1</c>, and can also be above 0 under
 /// <c>WITHIN_CAP</c> or <c>NO_CAP_CONFIGURED</c> (never <c>OFF_SCHEME</c>) when an earlier stretch of
-/// the month was capped: off and back on the scheme in one month, or a cap that changes mid-month
-/// (S150 Step 5a, R-5a-154).</param>
+/// the month was capped: off and back on the scheme in one month (with a cap that changes in between,
+/// also under <c>NO_CAP_CONFIGURED</c>). With one stretch there is one cap test, so removed hours above
+/// 0 then always carry <c>FORFEITED</c> or <c>PAID_1_1</c> (S150 Step 5a, R-5a-154, R-5a-155).</param>
 /// <param name="ExitKind">The month's LAST exit's kind (<c>flex_exit_kind</c>): <c>LEAVER</c> (the
 /// person's employment ended) or <c>LEFT_SCHEME</c> (they left the flex scheme); null when the month
 /// had no exit.</param>

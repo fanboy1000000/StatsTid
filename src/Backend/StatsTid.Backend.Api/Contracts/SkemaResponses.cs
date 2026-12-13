@@ -22,7 +22,8 @@ namespace StatsTid.Backend.Api.Contracts;
 //     is a SEPARATE sibling (never extends — the S115 lie-amplifier lesson).
 //   • The `approval` member was sibling-CHECKED against the S116 ApprovalResponses.cs family:
 //     no existing record matches its 6-key shape (PeriodActionResponse has 2 keys,
-//     EmployeePeriodItem 14, TeamOverviewEmployeeRow 18) — minted new (SkemaApprovalInfo).
+//     EmployeePeriodItem 14, TeamOverviewEmployeeRow 18, the counts at that check) — minted new
+//     (SkemaApprovalInfo).
 //   • The row-preferences PUT 200 body is the month GET's `rowPreferences` member shape —
 //     ONE record (SkemaRowPreferencesResponse) serves both surfaces.
 //

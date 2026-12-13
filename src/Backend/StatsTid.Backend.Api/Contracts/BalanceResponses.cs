@@ -3,12 +3,13 @@ using System.ComponentModel.DataAnnotations;
 namespace StatsTid.Backend.Api.Contracts;
 
 // S120 / TASK-12000 (Fork B retrofit Pass 7, PAT-010/PAT-012) — named response records for the
-// balance family (BalanceEndpoints: /summary, /series, /year-overview). Each record is an EXACT
-// shape-copy of the anonymous object its handler previously returned: same member NAMES, same
+// balance family (BalanceEndpoints: /summary, /series, /year-overview). At S120 each record was an
+// EXACT shape-copy of the anonymous object its handler had returned: same member NAMES, same
 // ORDER, same nullability — serialized camelCase via the minimal-API
-// JsonSerializerDefaults.Web default, NO [JsonPropertyName]. BYTE-IDENTICAL wire JSON except the
+// JsonSerializerDefaults.Web default, NO [JsonPropertyName] — byte-identical on the wire except the
 // ONE owner-ruled delta (ruling #2: the year-overview empty-config category row gains
-// settlement: null — see YearOverviewCategory).
+// settlement: null — see YearOverviewCategory). The family has grown since, by named members
+// (S146: flexBalanceMonth; S150 TASK-15054: flexOutcome); this paragraph is the S120 history.
 //
 // SIBLING RULE: the /summary settled-year reader (both branches) and the /year-overview
 // closed-ferieår disposition emit the IDENTICAL 7-key shape (BalanceEndpoints.cs settled/pending

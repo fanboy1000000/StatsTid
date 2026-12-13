@@ -329,7 +329,7 @@ public sealed class S116ApprovalSpecRuntimeTests : IAsyncLifetime
     /// <para>Before the REGEN the committed <c>docs/api/openapi.json</c> does not declare <c>flexOutcome</c> on the row, so the
     /// matcher has no schema to hold it to; once the REGEN adds it, the matcher also checks the object's required members,
     /// types and enums on live bytes.</para>
-    /// <para><b>Red conditions:</b> no <c>flexOutcome</c> on the row at <c>50565d6c</c> (the key-set assertion fails). A served
+    /// <para><b>Red conditions:</b> no <c>flexOutcome</c> on the row at <c>50565d6c</c> (reading it throws <c>KeyNotFoundException</c>). A served
     /// value outside the declared enum, or a dropped required member, fails the matcher once the spec declares it.</para></summary>
     [Fact]
     public async Task TeamOverview_SubmittedRecordedRow_FlexOutcomePopulatedThroughTheMatcher()
