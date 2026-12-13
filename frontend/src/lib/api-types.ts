@@ -5924,6 +5924,7 @@ export interface components {
             hasMerarbejde: boolean;
             entitlements: components["schemas"]["StatsTid.Backend.Api.Contracts.BalanceEntitlementRow"][];
             overtimeBalance: components["schemas"]["StatsTid.Backend.Api.Contracts.BalanceSummaryOvertimeInfo"] | null;
+            flexOutcome: components["schemas"]["StatsTid.Backend.Api.Contracts.FlexOutcomeInfo"] | null;
         };
         "StatsTid.Backend.Api.Contracts.BirthDateResponse": {
             employeeId: string;
@@ -6236,6 +6237,24 @@ export interface components {
             effectiveFrom: string;
             /** Format: int64 */
             version: number;
+        };
+        "StatsTid.Backend.Api.Contracts.FlexOutcomeInfo": {
+            /** @enum {string} */
+            capState: "NO_CAP_CONFIGURED" | "WITHIN_CAP" | "FORFEITED" | "PAID_1_1" | "OFF_SCHEME";
+            /** Format: double */
+            capRemovedHours: number;
+            /** @enum {string|null} */
+            exitKind: "LEAVER" | "LEFT_SCHEME" | null;
+            /** Format: date */
+            exitDate: string | null;
+            /** Format: double */
+            exitForfeitedHours: number | null;
+            /** Format: double */
+            exitDeficitHours: number | null;
+            /** Format: double */
+            minusCapBreachHours: number | null;
+            /** Format: double */
+            dailyCapExcessHours: number;
         };
         "StatsTid.Backend.Api.Contracts.ForestMaoNode": {
             orgId: string;
@@ -7114,6 +7133,7 @@ export interface components {
             payrollExported: boolean;
             /** Format: date-time */
             payrollExportedAt: string | null;
+            flexOutcome: components["schemas"]["StatsTid.Backend.Api.Contracts.FlexOutcomeInfo"] | null;
         };
         "StatsTid.Backend.Api.Contracts.TeamOverviewResponse": {
             employees: components["schemas"]["StatsTid.Backend.Api.Contracts.TeamOverviewEmployeeRow"][];
