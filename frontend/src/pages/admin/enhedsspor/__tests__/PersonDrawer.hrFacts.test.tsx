@@ -37,7 +37,7 @@
 // Every case first waits until `ep-email` is enabled (each input is disabled while the drawer loads).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen, fireEvent, waitFor, within, render, act } from '@testing-library/react'
+import { screen, fireEvent, waitFor, within, render, act, cleanup } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { ToastProvider } from '../../../../components/ui/Toast'
 import type { ForestMaoNode } from '../../../../hooks/useForest'
@@ -101,7 +101,7 @@ function res(status: number, json: unknown, etag?: string) {
 const TODAY = '2026-11-10'
 const MISSING = 'Mangler – ikke registreret'
 const PAY_NOTE =
-  'Gemmes nu. Ordningen for over- og merarbejde bruges endnu ikke i nogen beregning. Om medarbejderen er omfattet af flexordningen, gemmes i hver måneds lønopgørelse, og et skift midt i en måned deler måneden i to perioder. Ingen beløb ændres endnu.'
+  'Gemmes nu. Ordningen for over- og merarbejde bruges endnu ikke i nogen beregning. Om medarbejderen er omfattet af flexordningen, gemmes i hver måneds lønopgørelse, og et skift midt i en måned deler måneden i to perioder. Når en medarbejder tages ud af flexordningen, gøres flexsaldoen op på den sidste dag i ordningen.'
 const HEADING = 'Overarbejde, merarbejde og flex'
 const NO_AGREEMENT = 'Medarbejderen har ingen overenskomst på den valgte dato, så en ordning kan ikke vælges.'
 
@@ -138,6 +138,8 @@ let failAsOf: string | null
 let forbidAsOf: string | null
 let seqForDate: Record<string, Record<string, unknown>[]>
 let readOverride: Response | null
+// The balance summary the off-change warning reads (S150 TASK-15053); null answers the default recorded month.
+let balanceResult: Response | null
 let gates: Record<string, Promise<void> | undefined>
 
 function setupRouter() {
@@ -148,6 +150,7 @@ function setupRouter() {
   forbidAsOf = null
   seqForDate = {}
   readOverride = null
+  balanceResult = null
   gates = {}
   factsForDate = {}
   mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -172,6 +175,7 @@ function setupRouter() {
       if (readOverride) return readOverride
       return res(200, factsForDate[asOf] ?? facts, facts.liveVersion != null ? `"${facts.liveVersion}"` : undefined)
     }
+    if (url.includes('/api/balance/')) return balanceResult ?? res(200, { employeeId: 'EMP1', flexBalance: 4.2, flexBalanceMonth: '2026-10', flexOutcome: null })
     if (url.includes('/employee-profiles/') && method === 'GET') {
       return res(
         200,
@@ -2244,5 +2248,82 @@ describe('PersonDrawer — TASK-15014 scheduled HR facts: void, replace and the 
     fireEvent.click(screen.getByTestId('pd-hrf-retry'))
     await waitFor(() => expect(screen.getByTestId('pd-hrf-regime')).toBeEnabled())
     expect(screen.queryByTestId('pd-hrf-retry')).toBeNull()
+  })
+})
+
+// S150 / TASK-15053 — the warning before a person is taken off the flex scheme. Kind N (the warning
+// and its balance read are new). It informs and blocks nothing; the balance is the latest settled
+// closing from the balance summary for the current Copenhagen month (R-D63 W2d-11).
+describe('PersonDrawer — the off-change warning (S150 TASK-15053)', () => {
+  const warning = () => screen.queryByTestId('pd-hrf-offwarning')
+  const balanceCalls = () => calls.filter((c) => c.url.includes('/api/balance/'))
+
+  it('L-13 (N) on the scheme and the form says "Nej": the warning shows what settling means and the payroll consequence', async () => {
+    renderEdit()
+    await waitForSection()
+    expect(warning()).toBeNull()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    const w = await screen.findByTestId('pd-hrf-offwarning')
+    expect(w.textContent).toContain('en positiv saldo bortfalder, og en negativ saldo noteres til HR og trækkes ikke')
+    expect(w.textContent).toContain('allerede er sendt til løn')
+    expect(w.textContent).toContain('tidligst oplistede måned er genberegnet')
+    expect(w.textContent).toContain('Du kan stadig gemme ændringen.')
+  })
+
+  it('L-14 (N) the warning names the latest settled closing and its month, and says it is not the balance on the day', async () => {
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('pd-hrf-offwarning-balance').textContent).toBe(
+        'Seneste afregnede flexsaldo: +4,2 t pr. oktober 2026. Det er månedens afregnede slutsaldo, ikke saldoen på den dag, ændringen træder i kraft.',
+      ),
+    )
+    expect(balanceCalls()).toHaveLength(1)
+    expect(balanceCalls()[0].url).toContain('/api/balance/EMP1/summary?year=2026&month=11')
+  })
+
+  it('L-15 (N) the warning blocks nothing: Save stays enabled and sends the off-change', async () => {
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    await screen.findByTestId('pd-hrf-offwarning')
+    expect(screen.getByTestId('pd-hrf-save')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('pd-hrf-save'))
+    await waitFor(() => expect(hrCalls('PUT')).toHaveLength(1))
+  })
+
+  it('L-16 (N) a failed balance read says so, and the warning still shows with Save enabled', async () => {
+    balanceResult = res(500, { error: 'boom' })
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-offwarning-balance').textContent).toBe('Flexsaldoen kunne ikke hentes.'))
+    expect(warning()).not.toBeNull()
+    expect(screen.getByTestId('pd-hrf-save')).toBeEnabled()
+  })
+
+  it('L-17 (N) no settled month yet: says so instead of a number', async () => {
+    balanceResult = res(200, { employeeId: 'EMP1', flexBalance: null, flexBalanceMonth: null, flexOutcome: null })
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    await waitFor(() => expect(screen.getByTestId('pd-hrf-offwarning-balance').textContent).toBe('Der er endnu ingen afregnet måned.'))
+  })
+
+  it('L-18 (R) no warning, and no balance read, for an on-change, for choosing "Ja", or for a person not on the scheme', async () => {
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-yes'))
+    expect(warning()).toBeNull()
+    cleanup()
+    facts = { ...JONAS, onFlexScheme: false }
+    renderEdit()
+    await waitForSection()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
+    expect(warning()).toBeNull()
+    fireEvent.click(screen.getByTestId('pd-hrf-flex-yes'))
+    expect(warning()).toBeNull()
+    expect(balanceCalls()).toHaveLength(0)
   })
 })
