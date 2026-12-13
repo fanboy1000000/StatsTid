@@ -137,12 +137,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-13: **W2d complete** (TASK-15053 merged `495705c8`, merge items `14067774`, GATE green: vitest 1630); next W2e (briefs not yet drafted) |
+| **As of** | 2026-12-13: **W2d complete** (TASK-15053 merged `495705c8`, merge items `14067774`, GATE green: vitest 1630); the `planner` drafting W2e's five briefs |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. The TASK-15054 stack (TASK-15054, TASK-15054-T) merged `1f91306d`; Step 5a closed at cycle 2 (R-5a-154, R-5a-155; Fable alone); 5α PASS; REGEN `93741633`. TASK-15053 merged `495705c8`; Step 5a closed at cycle 2 (R-5a-156, R-5a-157); 5α PASS. **W2d is complete.** |
 | **Pending gates** | **W2e** (cuttable; built, `PLAN-s150.md:125`): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout only (3.6 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | W2e's briefs. Dispatch the `planner` to draft TASK-15060, -T, 15061, -T and 15062 from master `14067774`, by W2c's and W2d's method. Name every W2e carry: `.claude/plans/s150/rulings/w2e-carry-to-15060.md` (`EXCEPTION` in `FlexOutcomeInfo` and the restated meanings); TASK-15040-T's "`EXCEPTION` is refused" fact to reverse (TASK-15061-T); the W2c adjudication's Ruling 1. Then the `adjudicator` on the briefs, the owner's questions one at a time, and each dispatch ruling. Then CI-W2 (with W2e merged) and CI-M2. Baselines: build 0 / 145, Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220, vitest 1630. O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Next action** | Await the `planner`'s W2e briefs (TASK-15060, -T, 15061, -T, 15062; report `w2ebriefs\REPORT.md` in the 2026-12-02 scratchpad; request `planner-w2e-body.md` in this session's scratchpad), drafted from master `d6187692`. Name every W2e carry: `.claude/plans/s150/rulings/w2e-carry-to-15060.md` (`EXCEPTION` in `FlexOutcomeInfo` and the restated meanings); TASK-15040-T's "`EXCEPTION` is refused" fact to reverse (TASK-15061-T); the W2c adjudication's Ruling 1. Then the `adjudicator` on the briefs, the owner's questions one at a time, and each dispatch ruling. Then CI-W2 (with W2e merged) and CI-M2. Baselines: build 0 / 145, Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220, vitest 1630. O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -7378,3 +7378,13 @@ Its FLAG is the declared `SkemaPage.test.tsx:636` assertion.
 - It merges before CI-W2 (`:216`).
 - Its five briefs are not yet drafted. The `planner` drafts them from master, by W2c's and W2d's method. Then come the adjudication and each dispatch ruling.
 - The carry to TASK-15060 (`.claude/plans/s150/rulings/w2e-carry-to-15060.md`, `EXCEPTION` in the served outcome) goes into the request.
+
+**W2e briefs: the `planner` dispatched** (Opus, 2026-12-13) for TASK-15060, -T, TASK-15061, -T and TASK-15062, from master `d6187692`, by W2d's method: templates and an assembler in the 2026-12-02 scratchpad's `w2ebriefs\`, with the briefs landing in `.claude/plans/s150/`.
+- **The request** is `planner-w2e-body.md`, in this session's scratchpad. It names the carries:
+  - R-D53 Ruling 1 (`EXCEPTION` added to the CHECK by TASK-15060);
+  - TASK-15040-T's "`EXCEPTION` is refused" fact, for TASK-15061-T to reverse;
+  - ruling G1-R for TASK-15061-T;
+  - the CI-M2 note on M-19;
+  - the carry `w2e-carry-to-15060.md`;
+  - where an `EXCEPTION` month renders on the W2d screens.
+- The report is written as it goes to `w2ebriefs\REPORT.md`.
