@@ -6,6 +6,7 @@ using StatsTid.Auth;
 using StatsTid.SharedKernel.Security;
 using StatsTid.Tests.Regression.Hosting;
 using StatsTid.Tests.Regression.Segmentation;
+using StatsTid.Tests.Regression.TestSupport;
 using Xunit.Sdk;
 
 namespace StatsTid.Tests.Regression.Contracts;
@@ -319,6 +320,38 @@ public sealed class S116ApprovalSpecRuntimeTests : IAsyncLifetime
         Assert.Equal("APPROVED", approvedRow.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.String, approvedRow.GetProperty("decisionAt").ValueKind);
         Assert.Equal(JsonValueKind.Null, approvedRow.GetProperty("rejectionReason").ValueKind);
+    }
+
+    /// <summary>S150 R-5a-154 (WARNING 2): one team-overview row whose month is submitted (e4, EMPLOYEE_APPROVED) AND recorded
+    /// carries a POPULATED <c>flexOutcome</c> through the matcher. A ledger record for 2026-02 (LEFT_SCHEME exit on 2026-02-12,
+    /// forfeited 1.5, deficit 2.25; closing 4.5) is seeded through <c>FlexLedgerSeed</c>; the row is read back at month 3 as
+    /// the manager and its outcome is asserted exactly, so the fact bites on its own before the spec declares the member.
+    /// <para>Before the REGEN the committed <c>docs/api/openapi.json</c> does not declare <c>flexOutcome</c> on the row, so the
+    /// matcher has no schema to hold it to; once the REGEN adds it, the matcher also checks the object's required members,
+    /// types and enums on live bytes.</para>
+    /// <para><b>Red conditions:</b> no <c>flexOutcome</c> on the row at <c>50565d6c</c> (the key-set assertion fails). A served
+    /// value outside the declared enum, or a dropped required member, fails the matcher once the spec declares it.</para></summary>
+    [Fact]
+    public async Task TeamOverview_SubmittedRecordedRow_FlexOutcomePopulatedThroughTheMatcher()
+    {
+        await FlexLedgerSeed.SeedAsync(_harness.ConnectionString, "s116a_e4", new DateOnly(2026, 2, 1), closing: 4.5m,
+            capState: "WITHIN_CAP", exitKind: "LEFT_SCHEME", exitDate: new DateOnly(2026, 2, 12),
+            exitForfeitedHours: 1.5m, exitDeficitHours: 2.25m);
+
+        using var mgr = CreateActorClient(ManagerId, StatsTidRoles.LocalLeader, RosterOrg,
+            new RoleScope(StatsTidRoles.LocalLeader, RosterOrg, "ORG_ONLY"));
+        var body = await SpecRuntimeTestSupport.AssertOperationMatchesRuntimeAsync(
+            _spec, mgr,
+            SpecRuntimeTestSupport.JsonRequest(HttpMethod.Get, "/api/approval/team-overview?year=2026&month=3"),
+            "/api/approval/team-overview", "get");
+
+        var row = FindByEmployeeId(JsonDocument.Parse(body).RootElement.GetProperty("employees"), "s116a_e4");
+        Assert.Equal("EMPLOYEE_APPROVED", row.GetProperty("status").GetString());
+        Assert.Equal("recorded", row.GetProperty("flexBalanceState").GetString());
+        Assert.Equal("2026-02", row.GetProperty("flexBalanceMonth").GetString());
+        FlexOutcomeAssert.Equal(row.GetProperty("flexOutcome"), "WITHIN_CAP", 0m,
+            exitKind: "LEFT_SCHEME", exitDate: "2026-02-12", exitForfeited: 1.5m, exitDeficit: 2.25m,
+            minusCapBreach: null, dailyCapExcess: 0m);
     }
 
     // ════════════════════════════════════════════════════════════════════════════════

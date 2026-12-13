@@ -112,7 +112,8 @@ public static class TeamOverviewFlexBalanceState
 
 /// <summary>One row of the <c>GET /api/approval/team-overview</c> envelope — the S87 handler-
 /// assembled Teamoversigt row (18 fields; 20 since S146 added <paramref name="FlexBalanceMonth"/>
-/// and <paramref name="FlexBalanceState"/>). <paramref name="PeriodId"/> is null on a zero-period
+/// and <paramref name="FlexBalanceState"/>; 21 since S150 added <paramref name="FlexOutcome"/>).
+/// <paramref name="PeriodId"/> is null on a zero-period
 /// DRAFT row (the roster LEFT JOIN); <paramref name="SubmittedAt"/>/<paramref name="DecisionAt"/>/
 /// <paramref name="RejectionReason"/>/<paramref name="PayrollExportedAt"/> are state-dependent
 /// nullable scalars. <paramref name="Status"/> includes the SYNTHETIC "DRAFT" the handler emits
@@ -123,6 +124,9 @@ public static class TeamOverviewFlexBalanceState
 /// <para>S146 / TASK-14607 (OQ-5): <paramref name="FlexBalance"/> and
 /// <paramref name="FlexBalanceMonth"/> are null on a non-submitted row too, and on a submitted row
 /// with no recorded month; <paramref name="FlexBalanceState"/> says which (see the inline note).</para>
+/// <para>S150 / TASK-15054: <paramref name="FlexOutcome"/> is the recorded month's flex outcome
+/// (<see cref="FlexOutcomeInfo"/>), withheld exactly as <paramref name="FlexBalance"/> is: it is
+/// non-null exactly when <paramref name="FlexBalanceState"/> is <c>recorded</c>.</para>
 /// </summary>
 public sealed record TeamOverviewEmployeeRow(
     Guid? PeriodId,
@@ -147,10 +151,12 @@ public sealed record TeamOverviewEmployeeRow(
     // something false is the exact failure class PAT-012 exists to prevent.
     //
     // What deliberately STAYS visible, and why it cannot leak the month:
-    //   • NormExpected  — weekdays × the employee's own per-day norm (agreement weekly norm ×
-    //                     part-time fraction at month end ÷ 5) (S146 / QUAL-198). A CONTRACT fact;
-    //                     no projection or registration input. It is the honest denominator that
-    //                     makes "— / 155,4 t" readable.
+    //   • NormExpected  — the employee's own monthly norm: the sum over the month's days of each
+    //                     day's norm at that day's own dated record (weekly norm × that record's
+    //                     part-time fraction ÷ 5; a weekday public holiday 0), the function payroll
+    //                     settles flex with (ADR-043 D1; S150 W2d-3). A CONTRACT fact; no projection
+    //                     or registration input. It is the honest denominator that makes
+    //                     "— / 155,4 t" readable.
     //   • FerieTotal    — entitlement_balances.total_quota, the standing annual quota. Only
     //                     `used` moves when the employee registers absence, so only `used` is
     //                     withheld; the quota is the denominator, same shape as NormExpected.
@@ -195,7 +201,14 @@ public sealed record TeamOverviewEmployeeRow(
     bool AwayToday,
     bool? HasWarning,
     bool PayrollExported,
-    DateTime? PayrollExportedAt);
+    DateTime? PayrollExportedAt,
+    // The recorded month's flex outcome (the cap state and the hours removed at the cap, the
+    // month's exits, the minus-cap breach, the daily excess): the same record, and the same month,
+    // as FlexBalance and FlexBalanceMonth. WITHHELD EXACTLY AS FlexBalance IS (OQ-5): null on an
+    // unsubmitted month (withheld) and on a submitted month with nothing recorded (none); set
+    // exactly when FlexBalanceState is recorded. Last and optional so an existing construction
+    // compiles unchanged (R-D69); the handler sets it.
+    FlexOutcomeInfo? FlexOutcome = null);
 
 /// <summary>The <c>GET /api/approval/team-overview</c> 200 envelope — <c>{ employees: [...] }</c>
 /// (NOT a bare array). Serialized by BOTH return sites: the empty-roster early return

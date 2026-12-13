@@ -219,10 +219,15 @@ public static class BalanceEndpoints
             // the requested month; 0 when nothing is recorded. (It was the event's Delta, NewBalance
             // − PreviousBalance; this is its ledger counterpart, so flexBalance − flexDelta is still
             // the balance before the shown change.)
+            //
+            // flexOutcome is the same record's flex outcome (FlexOutcomeOf), null exactly when
+            // flexBalance is. It rides the checks above unchanged: the role policy, self-or-scope, the
+            // active-only subject and the leader month gate are all decided before this read (R11).
             var recordedFlex = await flexLedgerRepo.GetLatestClosingAsync(employeeId, ct);
             decimal? flexBalance = recordedFlex?.ClosingBalance;
             var flexBalanceMonth = recordedFlex?.MonthLabel;
             var flexDelta = recordedFlex?.Delta ?? 0m;
+            var flexOutcome = recordedFlex is null ? null : FlexOutcomeOf(recordedFlex);
 
             // Overtime: max(0, actual - expected)
             var overtimeHours = Math.Max(0m, normHoursActual - normHoursExpected);
@@ -469,7 +474,8 @@ public static class BalanceEndpoints
                         AfspadseringUsed: overtimeBalance.AfspadseringUsed,
                         Remaining: overtimeBalance.Remaining,
                         CompensationModel: overtimeBalance.CompensationModel)
-                    : null));
+                    : null,
+                FlexOutcome: flexOutcome));
         }).RequireAuthorization("EmployeeOrAbove")
         .Produces<BalanceSummaryResponse>(StatusCodes.Status200OK) // S120 / TASK-12000
         .Produces(StatusCodes.Status403Forbidden); // S128 / TASK-12804 — the leader-tier month gate
@@ -1468,6 +1474,23 @@ public static class BalanceEndpoints
     // S80 / TASK-8001 (R10) — the BalanceEndpoints-local ResolveEntitlementYear helper was removed;
     // the entitlement (accrual) year + accrual start now come from the shared
     // StatsTid.SharedKernel.Calendar.EntitlementPeriodResolver (the SPECIAL_HOLIDAY third-geometry hoist).
+
+    /// <summary>
+    /// The recorded month's flex outcome as the screens serve it: the ONE mapping from the flex
+    /// ledger's read (<see cref="RecordedFlexClosing"/>) to <see cref="FlexOutcomeInfo"/>, used by the
+    /// balance summary and by the team overview's rows, so the two cannot serve it differently. Every
+    /// figure is the recorded column as read; a <c>LEAVER</c> exit's date is already null (the read
+    /// withholds it, ADR-040 D7; S150 ruling W2d-14). Who may see it is the caller's decision.
+    /// </summary>
+    internal static FlexOutcomeInfo FlexOutcomeOf(RecordedFlexClosing recorded) => new(
+        CapState: recorded.CapState,
+        CapRemovedHours: recorded.CapRemovedHours,
+        ExitKind: recorded.ExitKind,
+        ExitDate: recorded.ExitDate,
+        ExitForfeitedHours: recorded.ExitForfeitedHours,
+        ExitDeficitHours: recorded.ExitDeficitHours,
+        MinusCapBreachHours: recorded.MinusCapBreachHours,
+        DailyCapExcessHours: recorded.DailyCapExcessHours);
 
     /// <summary>
     /// Pure integer-age computation as-of a date (mirrors the SkemaEndpoints senior-gate

@@ -53,12 +53,14 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
     private static readonly DateOnly Clock = new(2026, 3, 5);
     private const int ClosedYear = 2021;
 
-    /// <summary>The EXACT 15 top-level members of <c>BalanceSummaryResponse</c> (S146 R-7: +<c>flexBalanceMonth</c>, the month the recorded balance closes).</summary>
+    /// <summary>The EXACT 16 top-level members of <c>BalanceSummaryResponse</c> (S146 R-7: +<c>flexBalanceMonth</c>, the month the recorded balance closes).
+    /// S150 R-D70: +<c>flexOutcome</c>, the recorded month's flex outcome, one nested member (null when no month is recorded).</summary>
     private static readonly string[] SummaryKeys =
     {
         "employeeId", "year", "month", "flexBalance", "flexBalanceMonth", "flexDelta", "vacationDaysUsed",
         "vacationDaysEntitlement", "normHoursExpected", "normHoursActual", "overtimeHours",
         "agreementCode", "hasMerarbejde", "entitlements", "overtimeBalance",
+        "flexOutcome", // S150 R-D70: TASK-15054's nested member; the fixture has no ledger record, so it is null here
     };
 
     /// <summary>The EXACT 10 members of a <c>BalanceEntitlementRow</c>.</summary>
@@ -123,7 +125,7 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
     //  Op 1 — GET /summary: the composite; overtimeBalance BOTH branches; settlement null.
     // ════════════════════════════════════════════════════════════════════════════════
 
-    /// <summary>The 15-member composite through the matcher; the 5 AC/OK24 entitlement rows each
+    /// <summary>The 16-member composite through the matcher; the 5 AC/OK24 entitlement rows each
     /// the exact 10-member shape with <c>settlement</c> served NULL (the list-nested wrapper's
     /// null branch, application #1); <c>overtimeBalance</c> NULL (no overtime_balances row —
     /// wrapper application #2's null branch), then POPULATED (exact 5-member, values verbatim
@@ -159,6 +161,7 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
         Assert.Equal(2025, vacation.GetProperty("entitlementYear").GetInt32()); // ferieår at 2026-03-31 (reset 9)
 
         Assert.Equal(JsonValueKind.Null, root.GetProperty("overtimeBalance").ValueKind); // wrapper #2 NULL branch
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("flexOutcome").ValueKind); // S150 R-D70: no ledger record, so no outcome (as flexBalance)
 
         // The POPULATED overtimeBalance branch: one INPUT row → the exact 5-member sub-object.
         await SeedOvertimeBalanceAsync(emp, 2026, accumulated: 10.5m, paidOut: 2m, afspadseringUsed: 1.25m);
@@ -217,6 +220,37 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
         // The other rows stay on the NULL branch in the SAME response.
         foreach (var other in rows.Where(r => r.GetProperty("type").GetString() != VacationType))
             Assert.Equal(JsonValueKind.Null, other.GetProperty("settlement").ValueKind);
+    }
+
+    /// <summary>S150 R-5a-154 (WARNING 2): the POPULATED <c>flexOutcome</c> through the matcher. One ledger record with a
+    /// LEFT_SCHEME exit (2026-03-12, forfeited 1.5, deficit 2.25; closing 4.5) is seeded through <c>FlexLedgerSeed</c> (the
+    /// table's CHECK still applies), and the summary response is matched against the committed spec. The nested member's
+    /// values are asserted exactly, so the fact bites on its own before the spec declares the member.
+    /// <para>Before the REGEN the committed <c>docs/api/openapi.json</c> does not declare <c>flexOutcome</c>, so the matcher
+    /// has no schema to hold the member to and this passes on the runtime assertions alone; once the REGEN adds it, the
+    /// matcher also checks the object's required members, types and the <c>capState</c>/<c>exitKind</c> enums on live bytes.</para>
+    /// <para><b>Red conditions:</b> no <c>flexOutcome</c> object on <c>50565d6c</c> (<c>GetProperty</c> on a missing key
+    /// throws; the key-set assertion fails). A served value outside the declared enum, or a dropped required member, fails
+    /// the matcher once the spec declares it.</para></summary>
+    [Fact]
+    public async Task Summary_Get200_RecordedMonth_FlexOutcomePopulatedThroughTheMatcher()
+    {
+        var emp = await SeedEmployeeAsync("sum3");
+        await FlexLedgerSeed.SeedAsync(_harness.ConnectionString, emp, new DateOnly(2026, 3, 1), closing: 4.5m,
+            capState: "WITHIN_CAP", exitKind: "LEFT_SCHEME", exitDate: new DateOnly(2026, 3, 12),
+            exitForfeitedHours: 1.5m, exitDeficitHours: 2.25m);
+
+        using var employee = S120ContractAssert.EmployeeClient(_fixedHost, emp, Org);
+        var body = await SpecRuntimeTestSupport.AssertOperationMatchesRuntimeAsync(
+            _spec, employee,
+            SpecRuntimeTestSupport.JsonRequest(HttpMethod.Get, $"/api/balance/{emp}/summary?year=2026&month=3"),
+            "/api/balance/{employeeId}/summary", "get");
+
+        var root = JsonDocument.Parse(body).RootElement;
+        Assert.Equal(4.5m, root.GetProperty("flexBalance").GetDecimal());
+        FlexOutcomeAssert.Equal(root.GetProperty("flexOutcome"), "WITHIN_CAP", 0m,
+            exitKind: "LEFT_SCHEME", exitDate: "2026-03-12", exitForfeited: 1.5m, exitDeficit: 2.25m,
+            minusCapBreach: null, dailyCapExcess: 0m);
     }
 
     // ════════════════════════════════════════════════════════════════════════════════

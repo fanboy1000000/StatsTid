@@ -1286,9 +1286,12 @@ public static class ApprovalEndpoints
             //      screen can never pick a different "latest" month. An employee with no ledger record
             //      is absent from the map ⇒ "none" below, never a made-up 0. Before S146 this read the
             //      latest flex-balance event per stream, which nothing ever wrote, so every row read 0.
+            //      The same row also carries that month's recorded flex outcome (the cap state and the
+            //      hours removed at the cap, the exits, the minus-cap breach, the daily excess; S150
+            //      TASK-15054), with no further statement.
             //
             //      Read for every roster employee; the OQ-5 withholding happens at row assembly (3),
-            //      server-side, exactly like the other withheld figures.
+            //      server-side, exactly like the other withheld figures, the outcome included.
             var recordedFlexByEmployee = await FlexLedgerReadRepository
                 .GetLatestClosingsAsync(conn, employeeIds, ct);
 
@@ -1358,12 +1361,14 @@ public static class ApprovalEndpoints
             //      Backend's one mapping (B4): never a compiled value or a floor.
 
             // (2h1) Each roster employee's part-time fraction at MONTH END (the dated profile, the same
-            //       as-of /summary uses). PER-ROSTER FAULT-ISOLATED, the awayToday idiom (2g): a failure
-            //       of THIS read degrades EVERY row to fraction 1.0 — the full-time norm the screen
-            //       showed before QUAL-198 — and is logged, never a whole-table 500. A successful read
-            //       with no covering row for an employee is the same graceful 1.0 as /summary's
-            //       `?? 1.0m` (ADR-023 D3). The one thing NOT swallowed is the request's own
-            //       cancellation: a client that has gone away gets no degraded answer to discard.
+            //       as-of /summary uses). It is only the stand-in for a day no dated record covers (2h):
+            //       every day a record covers uses that record's own fraction (W2d-3). PER-ROSTER
+            //       FAULT-ISOLATED, the awayToday idiom (2g): a failure of THIS read degrades only the
+            //       days no record covers to fraction 1.0 (the full-time norm), on every row, and is
+            //       logged, never a whole-table 500. A successful read with no covering row for an
+            //       employee is the same graceful 1.0 as /summary's `?? 1.0m` (ADR-023 D3). The one
+            //       thing NOT swallowed is the request's own cancellation: a client that has gone away
+            //       gets no degraded answer to discard.
             IReadOnlyDictionary<string, decimal> fractionByEmployee;
             try
             {
@@ -1375,7 +1380,7 @@ public static class ApprovalEndpoints
                 loggerFactory.CreateLogger(teamOverviewLogCategory).LogWarning(
                     ex,
                     "Team overview {Year}-{Month}: the part-time fraction read failed for {RosterCount} roster employees; " +
-                    "normExpected falls back to fraction 1.0 (the full-time norm) on every row.",
+                    "normExpected falls back to fraction 1.0 (the full-time norm) on the days no dated record covers.",
                     year, month, employeeIds.Length);
                 fractionByEmployee = new Dictionary<string, decimal>(StringComparer.Ordinal);
             }
@@ -1456,7 +1461,8 @@ public static class ApprovalEndpoints
                 // it WITHHELD (the `submittedToManager ? … : null` gate at the row below, unchanged);
                 // a submitted month shows the latest recorded closing with its month, or "none" when
                 // nothing is recorded. The state is computed from the SAME two inputs as the gated
-                // balance and month (submittedToManager, recordedFlex), so the three members agree.
+                // balance, month and outcome (submittedToManager, recordedFlex), so the four members
+                // agree.
                 var recordedFlex = recordedFlexByEmployee.GetValueOrDefault(r.EmployeeId);
                 var flexBalanceState = !submittedToManager
                     ? TeamOverviewFlexBalanceState.Withheld
@@ -1503,7 +1509,8 @@ public static class ApprovalEndpoints
                 }
 
                 // S116 / TASK-11600 — named record (the handler-assembled Teamoversigt row; 18 fields
-                // until S146 / TASK-14607 added flexBalanceMonth and flexBalanceState).
+                // until S146 / TASK-14607 added flexBalanceMonth and flexBalanceState, 21 since S150 /
+                // TASK-15054 added flexOutcome).
                 employees.Add(new TeamOverviewEmployeeRow(
                     PeriodId: r.PeriodId,
                     EmployeeId: r.EmployeeId,
@@ -1530,7 +1537,12 @@ public static class ApprovalEndpoints
                     AwayToday: awayToday,
                     HasWarning: submittedToManager ? hasWarning : null,
                     PayrollExported: payrollExported,
-                    PayrollExportedAt: payrollExported ? exportedAt : (DateTime?)null));
+                    PayrollExportedAt: payrollExported ? exportedAt : (DateTime?)null,
+                    // OQ-5: withheld exactly as FlexBalance, from the same two inputs, so it is set
+                    // exactly when flexBalanceState is "recorded".
+                    FlexOutcome: submittedToManager && recordedFlex is not null
+                        ? BalanceEndpoints.FlexOutcomeOf(recordedFlex)
+                        : null));
             }
 
             return Results.Ok(new TeamOverviewResponse(employees));
