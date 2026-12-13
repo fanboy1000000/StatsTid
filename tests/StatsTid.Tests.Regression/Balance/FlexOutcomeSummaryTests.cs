@@ -143,6 +143,35 @@ public sealed class FlexOutcomeSummaryTests : IAsyncLifetime
             minusCapBreach: null, dailyCapExcess: 0m);
     }
 
+    /// <summary><b>Kind F.</b> The cap state is the month's LAST cap test alone, so a month can be served <c>WITHIN_CAP</c> and
+    /// still have removed hours (R-5a-154 WARNING 1). The shape is the engine's off-and-back-on month (FlexBalanceRule): the
+    /// person opens April at 40 and is on the scheme to 2026-04-09; that first stretch settles to 47 and the cap test removes
+    /// 10 (balance 37), then the exit forfeits the 37 (a LEFT_SCHEME exit, deficit 0); they return on 2026-04-20 and the
+    /// second stretch, the month's last, ends within the cap at 6.5. The record is WITHIN_CAP with 10 removed, the sum of
+    /// every cap test of the month, while the state names only the last. The summary serves exactly that, as recorded.
+    /// <para>Why the state alone does not tell whether hours were removed: <c>FORFEITED</c> and <c>PAID_1_1</c> force removed
+    /// above 0 (the CHECK), but the reverse does not hold: an earlier stretch's cap test is overwritten by the last one's
+    /// state while its removed hours stay in the sum. A screen that showed removed hours only under FORFEITED or PAID_1_1
+    /// would hide these 10 hours.</para>
+    /// <para><b>Red conditions:</b> no <c>flexOutcome</c> member on <c>50565d6c</c> (<c>GetProperty</c> throws). A read that
+    /// served 0 removed hours unless the state is FORFEITED or PAID_1_1, or one that derived the state from the removed hours,
+    /// fails the state or the 10 assertion.</para></summary>
+    [Fact]
+    public async Task Summary_WithinCap_WithRemovedHours_ServedAsRecorded()
+    {
+        await FlexLedgerSeed.SeedAsync(_harness.ConnectionString, Emp, Apr, closing: 6.5m, opening: 40m, provenance: "CHAINED",
+            capState: "WITHIN_CAP", capRemovedHours: 10m,
+            stretches: "2026-04-01..2026-04-09 ON; 2026-04-10..2026-04-19 OFF; 2026-04-20..2026-05-01 ON",
+            exitKind: "LEFT_SCHEME", exitDate: new DateOnly(2026, 4, 9), exitForfeitedHours: 37m, exitDeficitHours: 0m);
+
+        var root = (await GetSummaryAsync(Emp, EmpOrg)).Root;
+
+        Assert.Equal(6.5m, root.GetProperty("flexBalance").GetDecimal());
+        FlexOutcomeAssert.Equal(root.GetProperty("flexOutcome"), "WITHIN_CAP", 10m,
+            exitKind: "LEFT_SCHEME", exitDate: "2026-04-09", exitForfeited: 37m, exitDeficit: 0m,
+            minusCapBreach: null, dailyCapExcess: 0m);
+    }
+
     /// <summary><b>Kind F.</b> A LEAVER exit (the person left the job; closing 0, forfeited 5.5, deficit 0), whose stored date
     /// 2026-04-17 is the last employed day. Ruling W2d-14 (ADR-040 D7): the kind and the two sums are served, the date is
     /// <b>null</b> for every caller (the employee reads this), and the date text does not appear anywhere in the response.

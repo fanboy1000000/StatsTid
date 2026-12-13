@@ -57,6 +57,7 @@ public sealed class SiblingReadMonthGateTests : IAsyncLifetime
     private const string Hr = "t128g_hr";         // STY02 — LOCAL_HR covering scope (+ edge over EmpHr)
     private const string EmpHr = "t128g_emp_hr";  // STY02 — reports PRIMARY to Hr (HR-edge population proof)
     private const string Org = "STY02";
+    private const string OutsideLeader = "mgr02"; // the baseline LOCAL_LEADER of STY05 (init.sql), disjoint from STY02
 
     private const string SentinelTask = "T128G-TASK";
     private const string MonthGateReason = "The month has not been submitted for approval";
@@ -316,19 +317,29 @@ public sealed class SiblingReadMonthGateTests : IAsyncLifetime
         AssertNoOutcomeNoDateIn403(await rsp.Content.ReadAsStringAsync());
     }
 
-    /// <summary><b>Kind R.</b> A leader scoped to a DISJOINT organisation (STY05) reading the person's SUBMITTED month is 403
-    /// (the scope validator's refusal, not the month gate: the month is sent), with no outcome figure and no date.
-    /// <para><b>Red conditions:</b> none at <c>50565d6c</c>; red if the outcome is served around the scope check.</para></summary>
+    /// <summary><b>Kind R.</b> A real, seeded leader of a DISJOINT organisation reading the person's SUBMITTED month is 403
+    /// by the scope validator, with no outcome figure and no date. The actor is the baseline user <c>mgr02</c>, a LOCAL_LEADER
+    /// of STY05 (init.sql: the user row, its role assignment and its reporting lines); the person is <c>t128g_emp</c> of STY02
+    /// and July is sent, so the leader month gate (which would answer with <see cref="MonthGateReason"/>) is passed first.
+    /// <para>What the body proves: the refusal carries the scope validator's own reason, "Actor scope does not cover target
+    /// organization" (OrgScopeValidator, the end of <c>CheckEmployeeAccessAsync</c>), which is neither the month gate's text nor
+    /// "Target employee not found" nor "No scopes assigned". What it does NOT prove: that a real user differs from an unknown
+    /// one. The validator reads the actor's scopes from the token and never the actor's own row, so an unknown id with the same
+    /// token is refused with the same text; seeding a real leader makes the fact say what it names, it does not change the
+    /// path.</para>
+    /// <para><b>Red conditions:</b> none at <c>50565d6c</c> (R: the scope check is untouched there); red if the outcome is served
+    /// around the scope check (a 200), or if the refusal came from another clause (the reason text differs).</para></summary>
     [Fact]
     public async Task Balance_LeaderOutsideTheScope_Is403_NoOutcomeFigure()
     {
         await SeedForfeitedOutcomeAsync();
-        using var outsider = Contracts.S120ContractAssert.LeaderClient(_factory, "t128g_mgr_oos", "STY05");
+        using var outsider = Contracts.S120ContractAssert.LeaderClient(_factory, OutsideLeader, "STY05");
 
         var rsp = await outsider.GetAsync(SummaryUrl(Emp, SentMonth));
         var body = await rsp.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
+        Assert.Contains("Actor scope does not cover target organization", body); // the scope validator's reason
         Assert.DoesNotContain(MonthGateReason, body); // the denial is the scope check's, not the month gate's
         AssertNoOutcomeNoDateIn403(body);
     }

@@ -222,6 +222,37 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
             Assert.Equal(JsonValueKind.Null, other.GetProperty("settlement").ValueKind);
     }
 
+    /// <summary>S150 R-5a-154 (WARNING 2): the POPULATED <c>flexOutcome</c> through the matcher. One ledger record with a
+    /// LEFT_SCHEME exit (2026-03-12, forfeited 1.5, deficit 2.25; closing 4.5) is seeded through <c>FlexLedgerSeed</c> (the
+    /// table's CHECK still applies), and the summary response is matched against the committed spec. The nested member's
+    /// values are asserted exactly, so the fact bites on its own before the spec declares the member.
+    /// <para>Before the REGEN the committed <c>docs/api/openapi.json</c> does not declare <c>flexOutcome</c>, so the matcher
+    /// has no schema to hold the member to and this passes on the runtime assertions alone; once the REGEN adds it, the
+    /// matcher also checks the object's required members, types and the <c>capState</c>/<c>exitKind</c> enums on live bytes.</para>
+    /// <para><b>Red conditions:</b> no <c>flexOutcome</c> object on <c>50565d6c</c> (<c>GetProperty</c> on a missing key
+    /// throws; the key-set assertion fails). A served value outside the declared enum, or a dropped required member, fails
+    /// the matcher once the spec declares it.</para></summary>
+    [Fact]
+    public async Task Summary_Get200_RecordedMonth_FlexOutcomePopulatedThroughTheMatcher()
+    {
+        var emp = await SeedEmployeeAsync("sum3");
+        await FlexLedgerSeed.SeedAsync(_harness.ConnectionString, emp, new DateOnly(2026, 3, 1), closing: 4.5m,
+            capState: "WITHIN_CAP", exitKind: "LEFT_SCHEME", exitDate: new DateOnly(2026, 3, 12),
+            exitForfeitedHours: 1.5m, exitDeficitHours: 2.25m);
+
+        using var employee = S120ContractAssert.EmployeeClient(_fixedHost, emp, Org);
+        var body = await SpecRuntimeTestSupport.AssertOperationMatchesRuntimeAsync(
+            _spec, employee,
+            SpecRuntimeTestSupport.JsonRequest(HttpMethod.Get, $"/api/balance/{emp}/summary?year=2026&month=3"),
+            "/api/balance/{employeeId}/summary", "get");
+
+        var root = JsonDocument.Parse(body).RootElement;
+        Assert.Equal(4.5m, root.GetProperty("flexBalance").GetDecimal());
+        FlexOutcomeAssert.Equal(root.GetProperty("flexOutcome"), "WITHIN_CAP", 0m,
+            exitKind: "LEFT_SCHEME", exitDate: "2026-03-12", exitForfeited: 1.5m, exitDeficit: 2.25m,
+            minusCapBreach: null, dailyCapExcess: 0m);
+    }
+
     // ════════════════════════════════════════════════════════════════════════════════
     //  Op 2 — GET /series: the nested points envelope.
     // ════════════════════════════════════════════════════════════════════════════════
