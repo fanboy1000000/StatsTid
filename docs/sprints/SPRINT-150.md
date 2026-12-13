@@ -136,12 +136,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-13, W2d: the TASK-15054 stack merged `1f91306d` (merge items `8b80c56b`, GATE green); REGEN `93741633` |
+| **As of** | 2026-12-13, W2d: the TASK-15054 stack merged (`1f91306d`, merge items `8b80c56b`, GATE green, REGEN `93741633`); R-D71 written; TASK-15053 dispatched |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. The TASK-15054 stack (TASK-15054, TASK-15054-T) merged `1f91306d`; Step 5a closed at cycle 2 (R-5a-154, R-5a-155; Fable alone); 5α PASS; REGEN `93741633`. |
 | **Pending gates** | **W2d:** 15053 (`ux`, the last W2d task), with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout only. TASK-15054's worktree was removed and its merged branch deleted (3.7 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | TASK-15053's dispatch (`ux`, the last W2d task). Write R-D71: append R-D63 and the W2d adjudication to `.claude/plans/s150/TASK-15053.md`, with the carry `.claude/plans/s150/rulings/w2d-carry-to-15053.md` (C-1 `fullDayNormAtMonthEnd`; C-2 done; C-3 the nested `flexOutcome`; C-4 removed hours shown whenever above 0, never keyed on the state). Its base is master `93741633`; its first action is `npm run gen:api`, committed alone, then the typed mocks. Its Step 5a per `PLAN-s150.md:466`. Then CI-W2 and CI-M2. O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Worktrees** | The main checkout; TASK-15053's worktree `.claude/worktrees/w2d-15053` (branch `s150-15053`, from `5be8cc99`; `frontend/node_modules` is a junction: unlink it before removing the worktree). TASK-15054's worktree was removed (3.6 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
+| **Next action** | Await TASK-15053's report (the 2026-12-02 scratchpad's `reports/TASK-15053-report.md`; worktree `.claude/worktrees/w2d-15053`). Then its Step 5a (Fable alone, `PLAN-s150.md:466`), 5α, merge, GATE with the frontend checks (vitest baseline 1595 + its tests); unlink the `node_modules` junction before removing the worktree. Then CI-W2 and CI-M2. O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -7237,3 +7237,20 @@ The stack's worktree and Codex's review worktree were removed, and the merged br
   - `frontend/src/lib/api-types.ts` was regenerated and then left unchanged on master (+20 lines when generated). With `flexOutcome` required, the frontend's typed mocks would stop compiling until updated.
   - So TASK-15053 runs `gen:api` in its worktree as its first action, with the mocks, as TASK-15052 did after the TASK-15050 stack's REGEN.
 - The worktree was removed and the branch deleted.
+
+**R-D71, TASK-15053's dispatch ruling** (`.claude/plans/s150/rulings/d71.md`). It is appended to `.claude/plans/s150/TASK-15053.md` with R-D63, the W2d adjudication, and the carry `w2d-carry-to-15053.md` (C-1, C-3, C-4).
+- **The base:** master after the REGEN. The worktree `.claude/worktrees/w2d-15053` (branch `s150-15053`, at `5be8cc99`) was created by the Orchestrator, with a `node_modules` junction.
+- **The first action:** `npm run gen:api`, committed alone. Then a data-only grant to add `flexOutcome` to any typed test mock that stops compiling, each file listed.
+- **The settled points:**
+  - the nested `flexOutcome`;
+  - W2d-14: a leaver's month, never the day;
+  - C-4: removed hours shown whenever above 0, never keyed on the state, and "Ingen flexgrænse" only for `NO_CAP_CONFIGURED` with 0 removed;
+  - W2d-11: the pre-save balance from the summary, failing softly;
+  - W2d-17 item 9: the HR-facts note rewritten;
+  - W2d-13: the leaver list's note, with no figure;
+  - C-1: the card's "full day" decided and reported.
+- **Step 5a:** Fable alone (`PLAN-s150.md:466`).
+- **The gate:** tsc, lint, `typecheck:e2e`, build, and vitest at 1595 plus the new tests.
+- **Mutations:** at least three, with `VITEST_FS_MODULE_CACHE=false`.
+
+**TASK-15053 dispatched** (`ux`) in `.claude/worktrees/w2d-15053`. The report is written as it goes to the 2026-12-02 scratchpad's `reports/TASK-15053-report.md`.
