@@ -633,7 +633,7 @@ describe('SkemaPage — R10 / D-A balance cards', () => {
     // hours sum BOTH served rows (7,4 + 3,7 = 11,1); days skip the null row → 1
     expect(ferie.textContent).toContain('Afholdt i marts 11,1 t · 1 dage')
     expect(balanceCard('Omsorgsdage').textContent).toContain('14,8') // 2 × 7,4
-    expect(balanceCard('Flex saldo').textContent).toContain('Norm 7,4 t')
+    expect(balanceCard('Flex saldo').textContent).toContain('Dagsnorm ultimo 7,4 t')
   })
 
   it('R10 fail-soft: a null fullDayNormAtMonthEnd em-dashes the hours headline while the days value still shows', async () => {
