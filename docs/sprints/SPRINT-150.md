@@ -134,12 +134,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-11, W2d: TASK-15054 returned (`83b94355`); R-D70 accepts its nested `flexOutcome`; TASK-15054-T dispatched |
+| **As of** | 2026-12-13, W2d: TASK-15054-T returned (`384b7cb5`); the TASK-15054 stack's Step 5a cycle 1 (Fable) and 5α dispatched |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. |
 | **Pending gates** | **W2d:** 15054 + -T → REGEN → 15053 (R10), each stack with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout; TASK-15054's worktree `.claude/worktrees/w2d-15054` (branch `s150-15054`, from `50565d6c`). The TASK-15051 stack's worktree and Codex's review worktree were removed, and the merged branch deleted (5.1 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await TASK-15054-T's report (the 2026-12-02 scratchpad's `reports/TASK-15054-T-report.md`; worktree `.claude/worktrees/w2d-15054`, branch `s150-15054`, TASK-15054 at `83b94355`). Then the stack's Step 5a on `50565d6c..<-T tip>`, Fable only (no Codex row, `PLAN-s150.md:466`), 5α, merge, GATE. Then REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the install is paused because the machine's security software removed the installer, and the owner decides whether `agy` may be installed here. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Next action** | Await the TASK-15054 stack's Step 5a cycle 1 (Fable; save verbatim to `.claude/reviews/S150-TASK-15054-5a-fable-c1.raw.md`) and 5α, on `50565d6c..384b7cb5`. Fable only (no Codex row, `PLAN-s150.md:466`), 5α, merge, GATE. Then REGEN, 15053 (with `.claude/plans/s150/rulings/w2d-carry-to-15053.md`). O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -7133,3 +7133,27 @@ The stack's worktree and Codex's review worktree were removed, and the merged br
 - **Mutations:** at least four, run on a local cluster (port 55654), one probe at a time, because about 5 GB is free.
 
 **TASK-15054-T dispatched** (`test-qa`, Sonnet) on `83b94355`, in the worktree `.claude/worktrees/w2d-15054`.
+
+**Gemini lens, out of sprint (2026-12-11 to 2026-12-13).**
+- **The owner allowed the install** on this machine ("yes it may").
+- **The official command could not run.** `irm https://antigravity.google/cli/install.ps1 | iex`, after the installer's text was read without saving it, failed: Windows PowerShell cannot reach any internet address, `microsoft.com` included, while Git's `curl` reaches Google's addresses directly with no proxy configured.
+- **Two separate controls on this managed machine** target the installer's pattern: a downloaded `.ps1` is removed from disk, and PowerShell has no internet access.
+- **Asked how to proceed** (check with IT, repeat the installer's steps with `curl`, or park), the owner answered "Retry now". The retry failed the same way.
+- **The `curl` route was not taken.** It would go around both controls, so it waits for an explicit owner choice.
+- **Recorded in** `.claude/refinements/REFINEMENT-gemini-review-lens.md`.
+
+**TASK-15054-T returned** (`test-qa`, Sonnet 5.5). Commit `384b7cb5` on `s150-15054`: 6 test files (+599 / −5), nothing outside `tests/**`. The full report was saved from its final message to `.claude/plans/s150/reports/TASK-15054-T-report.md`; the scratchpad file held only its progress log, saved beside it.
+- **The facts:** 20 new Docker facts plus the re-pin. 21 of 21 green at the tip on a local PostgreSQL 16 cluster (port 55654); at the base `50565d6c`, 17 red (F) and 4 green (R).
+  - `FlexOutcomeSummaryTests` (9): each cap state; a `LEFT_SCHEME` exit with its date; a `LEAVER` exit with its date null and absent from the body; the breach's null and 0 as distinct answers; no record gives a null outcome, as the balance is.
+  - `TeamOverviewAggregateTests` (+6): recorded, withheld (DRAFT, REJECTED, no period) and none; the per-row `LEAVER` null; the Employee caller's 403; a non-approver leader with organisation scope gets no row.
+  - `SiblingReadMonthGateTests` (+5): the summary's three 403s with bodies free of any figure or date; a submitted month served; HR reads an unsent month's outcome (W2d-11).
+- **The re-pin:** `S120BalanceSpecRuntimeTests`' key set goes from 15 to 16 (`// S150 R-D70:`), and asserts `flexOutcome` null for a no-record employee.
+- **Mutations** `15054-T/L-1` … `L-4`, each red as predicted:
+  - the withholding gate dropped;
+  - a null breach mapped to 0;
+  - the `LEAVER` `CASE` removed;
+  - an outcome served with no recorded month.
+- **Gate:** build 0 / 145; Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220; lock census 21 / 3; GOLDEN-CHECK and the source check print nothing.
+- **A spec note:** the CHECK also allows a null breach on a `LEFT_SCHEME` exit that is not on the month's last day. It is pinned only as stored.
+
+**Step 5a, cycle 1, dispatched** on `50565d6c..384b7cb5`, Fable alone (no Codex row, `PLAN-s150.md:466`). The brief asks Fable to weigh access control and the payroll-context boundary, since it is the only lens. **5α** was dispatched in parallel.
