@@ -229,9 +229,9 @@ function TeamRowDetail({
                   {flex.text}
                 </div>
                 {flex.month && <div className={styles.saldiCellLabel}>{flex.month}</div>}
-                {/* Why the balance moved: the server's `flexOutcome`, shown only on a `recorded` row. A
+                {/* Why the balance moved: the server's `flexOutcome`, shown only where the flex cell itself shows a recorded balance (state recorded, valid month). A
                     withheld or `none` row shows nothing of it, whatever the member holds. */}
-                {row.flexBalanceState === 'recorded' && row.flexOutcome &&
+                {flex.month && row.flexOutcome &&
                   flexOutcomeLines(row.flexOutcome).map((line) => (
                     <div key={line} className={styles.saldiCellLabel} data-testid={`flex-outcome-${row.employeeId}`}>
                       {line}

@@ -131,10 +131,10 @@ describe('BalanceSummary — Flex card (R10 HYBRID sourcing)', () => {
     expect(flexCard.textContent).not.toContain('99,9')
   })
 
-  it('"Norm" sub-line renders the served fullDayNormAtMonthEnd', () => {
+  it('"Dagsnorm ultimo" sub-line renders the served fullDayNormAtMonthEnd (C-1: labelled as the month-end share)', () => {
     renderStrip()
     const flexCard = screen.getByText('Flex saldo').closest('div') as HTMLElement
-    expect(flexCard.textContent).toContain('Norm 7,4 t')
+    expect(flexCard.textContent).toContain('Dagsnorm ultimo 7,4 t')
   })
 
   it('"Denne måned" em-dashes when month data is unavailable (null prop)', () => {
@@ -279,5 +279,102 @@ describe('computeMonthFlexDelta (R2 arithmetic — the grid Diff total mirror)',
     })
     // has registration (allocated 5) but worked 0 + absence 0 − 7.4 = −7.4
     expect(delta).toBe(-7.4)
+  })
+})
+
+// S150 / TASK-15053 — why the balance moved: the recorded month's `flexOutcome`. Kind N (names the
+// member this sprint's contract adds). Expected wording is the brief's (R-D63, C-4); the removed
+// hours key on `capRemovedHours` alone, never on `capState`.
+describe('BalanceSummary — the recorded month\'s flex outcome (S150 TASK-15053)', () => {
+  type Outcome = NonNullable<BalanceSummaryData['flexOutcome']>
+  const outcome = (over: Partial<Outcome> = {}): Outcome => ({
+    capState: 'WITHIN_CAP',
+    capRemovedHours: 0,
+    exitKind: null,
+    exitDate: null,
+    exitForfeitedHours: null,
+    exitDeficitHours: null,
+    minusCapBreachHours: null,
+    dailyCapExcessHours: 0,
+    ...over,
+  })
+  const shown = (over: Partial<Outcome>) => {
+    renderStrip({ data: { ...summaryData, flexOutcome: outcome(over) } })
+    return screen.queryByTestId('flex-outcome')?.textContent ?? ''
+  }
+
+  it('L-1 (N) FORFEITED: names the hours removed at the cap, not "forfeited" and no raw enum', () => {
+    const t = shown({ capState: 'FORFEITED', capRemovedHours: 12 })
+    expect(t).toContain('Fjernet ved flexgrænsen: 12 t')
+    expect(t).not.toContain('FORFEITED')
+    expect(t).not.toContain('Ingen flexgrænse')
+  })
+
+  it('L-2 (N) removed hours show whatever the last cap test says: WITHIN_CAP and NO_CAP_CONFIGURED with 10 h removed', () => {
+    expect(shown({ capState: 'WITHIN_CAP', capRemovedHours: 10 })).toContain('Fjernet ved flexgrænsen: 10 t')
+  })
+
+  it('L-2b (N) NO_CAP_CONFIGURED with removed hours never says "Ingen flexgrænse"', () => {
+    const t = shown({ capState: 'NO_CAP_CONFIGURED', capRemovedHours: 10 })
+    expect(t).toContain('Fjernet ved flexgrænsen: 10 t')
+    expect(t).not.toContain('Ingen flexgrænse')
+  })
+
+  it('L-3 (N) PAID_1_1 says the cap pays the hours out 1:1', () => {
+    expect(shown({ capState: 'PAID_1_1', capRemovedHours: 4 })).toContain(
+      'Fjernet ved flexgrænsen: 4 t (flexgrænsen udbetaler timerne 1:1)',
+    )
+  })
+
+  it('L-4 (N) NO_CAP_CONFIGURED with nothing removed says "Ingen flexgrænse"', () => {
+    expect(shown({ capState: 'NO_CAP_CONFIGURED' })).toBe('Ingen flexgrænse')
+  })
+
+  it('L-5 (N) OFF_SCHEME says "Ikke på flexordning"; WITHIN_CAP with nothing to say renders nothing', () => {
+    expect(shown({ capState: 'OFF_SCHEME' })).toBe('Ikke på flexordning i den afregnede måned')
+  })
+
+  it('L-5b (R) a WITHIN_CAP month with nothing removed renders no outcome block', () => {
+    renderStrip({ data: { ...summaryData, flexOutcome: outcome() } })
+    expect(screen.queryByTestId('flex-outcome')).toBeNull()
+  })
+
+  it('L-6 (N) a leaver\'s exit names the month, never a day; the two sums show when above 0', () => {
+    const t = shown({ exitKind: 'LEAVER', exitDate: null, exitForfeitedHours: 5.5, exitDeficitHours: 0 })
+    expect(t).toContain('Fratrådt: flexsaldoen er gjort op i måneden')
+    expect(t).toContain('Bortfaldet ved afregningen: 5,5 t')
+    expect(t).not.toContain('Minus ved afregningen')
+    expect(t).not.toContain('LEAVER')
+  })
+
+  it('L-7 (N) leaving the scheme shows its date; a deficit is noted and not deducted', () => {
+    const t = shown({ exitKind: 'LEFT_SCHEME', exitDate: '2026-02-09', exitForfeitedHours: 0, exitDeficitHours: 3 })
+    expect(t).toContain('Udtrådt af flexordningen den 9. februar 2026: flexsaldoen er gjort op')
+    expect(t).toContain('Minus ved afregningen: 3 t (noteret, ikke trukket)')
+    expect(t).not.toContain('LEFT_SCHEME')
+  })
+
+  it('L-8 (N) the minus-cap breach shows as a number above 0', () => {
+    expect(shown({ minusCapBreachHours: 2.5 })).toContain('Under minusgrænsen med 2,5 t')
+  })
+
+  it('L-8a (N) a null breach is "not measured" and renders nothing, not 0', () => {
+    renderStrip({ data: { ...summaryData, flexOutcome: outcome({ minusCapBreachHours: null }) } })
+    expect(screen.queryByTestId('flex-outcome')).toBeNull()
+  })
+
+  it('L-8b (N) a breach of 0 renders nothing', () => {
+    renderStrip({ data: { ...summaryData, flexOutcome: outcome({ minusCapBreachHours: 0 }) } })
+    expect(screen.queryByTestId('flex-outcome')).toBeNull()
+  })
+
+  it('L-9 (N) hours a daily cap left out show', () => {
+    expect(shown({ dailyCapExcessHours: 0.75 })).toContain('Timer over den daglige grænse, ikke talt med: 0,8 t')
+  })
+
+  it('L-10 (R) no recorded month (flexOutcome null) shows no outcome and the "ingen afregnet måned" text', () => {
+    renderStrip({ data: { ...summaryData, flexBalance: null, flexBalanceMonth: null, flexOutcome: null } })
+    expect(screen.queryByTestId('flex-outcome')).toBeNull()
+    expect(screen.getByTestId('flex-balance-none')).toBeInTheDocument()
   })
 })

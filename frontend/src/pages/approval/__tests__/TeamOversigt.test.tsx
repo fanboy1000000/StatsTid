@@ -1065,3 +1065,51 @@ describe('TeamOversigt — month stepper is pure under StrictMode (S149 / TASK-1
     await awaitMonthFetch(2025, 12)
   })
 })
+
+// S150 / TASK-15053 — the team overview's per-row flex outcome (`flexOutcome`), read through the
+// same three states as the balance. Kind N. A withheld or none row shows nothing of it, even when the
+// member holds a value (the screen never re-derives the state).
+describe('TeamOversigt — the recorded month\'s flex outcome (S150 TASK-15053)', () => {
+  const OUT = {
+    capState: 'FORFEITED' as const,
+    capRemovedHours: 12,
+    exitKind: null,
+    exitDate: null,
+    exitForfeitedHours: null,
+    exitDeficitHours: null,
+    minusCapBreachHours: null,
+    dailyCapExcessHours: 0,
+  }
+  const recorded = row({ periodId: 'p-1', employeeId: 'emp001', displayName: 'Anna Berg', flexBalanceState: 'recorded', flexOutcome: OUT })
+  const withheld = row({
+    periodId: null, employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT',
+    normRegistered: null, overtime: null, hasWarning: null, ferieUsed: null,
+    flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', flexOutcome: OUT,
+  })
+  const none = row({
+    periodId: 'p-2', employeeId: 'emp002', displayName: 'Bo Dahl',
+    flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'none', flexOutcome: OUT,
+  })
+
+  it('L-11 (N) a recorded row shows why the balance moved, in its expanded Overblik panel', async () => {
+    mockOverview([recorded])
+    renderPage()
+    await waitFor(() => expect(screen.getByText('Anna Berg')).toBeInTheDocument())
+    await userEvent.setup().click(screen.getByTestId('team-row-emp001'))
+    const line = await screen.findByTestId('flex-outcome-emp001')
+    expect(line.textContent).toBe('Fjernet ved flexgrænsen: 12 t')
+  })
+
+  it('L-12 (N) a withheld row and a none row show nothing of the outcome, even if the member is set', async () => {
+    mockOverview([withheld, none])
+    renderPage()
+    await waitFor(() => expect(screen.getByText('David Friis')).toBeInTheDocument())
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('team-row-emp004'))
+    await user.click(screen.getByTestId('team-row-emp002'))
+    await screen.findByTestId('flex-state-emp002')
+    expect(screen.queryByTestId('flex-outcome-emp004')).toBeNull()
+    expect(screen.queryByTestId('flex-outcome-emp002')).toBeNull()
+    expect(screen.queryByText(/Fjernet ved flexgrænsen/)).toBeNull()
+  })
+})
