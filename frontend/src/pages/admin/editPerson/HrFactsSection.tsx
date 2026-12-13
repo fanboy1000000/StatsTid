@@ -176,19 +176,23 @@ function fieldKeyOf(field: string): FieldKey | null {
   return null
 }
 
-/** Shown while the form would take a person off the flex scheme (today: on; form: off). It informs and blocks
-    nothing. It reads the latest settled closing from the balance summary for the current Copenhagen month
-    (W2d-11); mounted only while the warning shows, so no balance is fetched otherwise. A failed read is said
-    so and the warning still shows. */
 const OFF_WARNING_ID = 'pd-hrf-offwarning'
-// One decimal as the screen shows it, signed for a positive value; a value that rounds to 0 is "0,0", never "-0,0".
+// One decimal as the screen shows it, signed for a positive value; a value that rounds to 0 shows as "0",
+// never "-0".
 const shownBalance = (v: number) => {
   const r = Math.round(v * 10) / 10
   return `${r > 0 ? '+' : ''}${formatDanishNumber(r === 0 ? 0 : r, 1)}`
 }
 
+/** Shown while the form would take a person off the flex scheme: the membership that would hold on the
+    form's date without this save is "on" and the form says "Nej" (in replace mode, today's facts; S150
+    R-5a-156). It informs and blocks nothing. It reads the latest settled closing from the balance summary
+    for the current Copenhagen month (W2d-11); mounted only while the warning shows, so no balance is
+    fetched otherwise. A failed read is said so and the warning still shows. */
 function OffSchemeWarning({ employeeId, today, id }: { employeeId: string; today: string | null; id: string }) {
-  // No resolved today: no read (the hook skips an empty id) and the failure line stands.
+  // Defensive: with no resolved today the section is disabled and the warning cannot mount as built
+  // (L-23 pins that). Were it ever mounted, no read happens (the hook skips an empty id) and the failure
+  // line stands.
   const { data, error } = useBalanceSummary(today == null ? '' : employeeId, Number(today?.slice(0, 4) ?? 0), Number(today?.slice(5, 7) ?? 0))
   const month = data ? formatYearMonthWord(data.flexBalanceMonth) : null
   let balance: string
@@ -298,7 +302,7 @@ export function HrFactsSection({ employeeId, today, disabled = false, selfLockNo
         const result = await readFacts(today)
         if (issuedFor !== generation.current) return 'stale'
         if (!result.ok) {
-          setAsOf((x) => ({ ...x, status: 'failed' }))
+          setAsOf((x) => ({ ...x, status: 'failed', onFlex: null }))
           noAccessRef.current = result.status === 403
           setLoadState(result.status === 403 ? 'noAccess' : 'failed')
           return result.status === 403 ? 'forbidden' : 'failed'

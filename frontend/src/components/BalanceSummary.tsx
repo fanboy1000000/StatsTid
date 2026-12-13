@@ -58,7 +58,9 @@ const shows = (n: number | null): n is number => n !== null && Math.round(n * 10
     balance card and the leader's team overview (the server serves the same `flexOutcome` to both).
     Every figure shows only when it is a number above 0 at the screen's one decimal (a figure that rounds to 0,0 is not a line): the removed hours key on `capRemovedHours`
     alone, never on `capState`, which names the month's LAST cap test (a month can hold removed hours
-    and still end `WITHIN_CAP`). "Ingen flexgrænse" stands only where no hours were removed. A null
+    and still end `WITHIN_CAP`). "Ingen flexgrænse" stands only where no removal shows at the screen's
+    one decimal: a removal that rounds to 0,0 is below what the screen can show, and "no cap at the
+    month's last test" is still true (S150 R-5a-157). A null
     breach is "not measured" and a 0 breach is within the minus cap: neither renders. A leaver's exit
     names the month, never the day (`exitDate` is null for a leaver). */
 export function flexOutcomeLines(o: FlexOutcomeData): string[] {
