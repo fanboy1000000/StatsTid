@@ -2363,7 +2363,7 @@ describe('PersonDrawer — the off-change warning (S150 TASK-15053)', () => {
     const w = await screen.findByTestId('pd-hrf-offwarning')
     expect(w).toHaveAttribute('role', 'status')
     expect(w).toHaveAttribute('id', 'pd-hrf-offwarning')
-    expect(screen.getByTestId('pd-hrf-flex-no').getAttribute('aria-describedby')).toContain('pd-hrf-offwarning')
+    expect(screen.getByTestId('pd-hrf-flex-no').getAttribute('aria-describedby') ?? '').toContain('pd-hrf-offwarning')
     expect(screen.getByTestId('pd-hrf-flex-yes').getAttribute('aria-describedby') ?? '').not.toContain('pd-hrf-offwarning')
     fireEvent.click(screen.getByTestId('pd-hrf-flex-yes'))
     expect(screen.getByTestId('pd-hrf-flex-no').getAttribute('aria-describedby') ?? '').not.toContain('pd-hrf-offwarning')
