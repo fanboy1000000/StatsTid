@@ -136,12 +136,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-13, W2d: TASK-15053 returned (`f7997a61`, vitest 1618); its Step 5a cycle 1 (Fable) and 5α dispatched |
+| **As of** | 2026-12-13, W2d: TASK-15053's 5α PASS and Step 5a cycle 1 APPROVED-WITH-WARNINGS (R-5a-156); TASK-15053 fix c1 dispatched |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. The TASK-15054 stack (TASK-15054, TASK-15054-T) merged `1f91306d`; Step 5a closed at cycle 2 (R-5a-154, R-5a-155; Fable alone); 5α PASS; REGEN `93741633`. |
 | **Pending gates** | **W2d:** 15053 (`ux`, the last W2d task), with Step 5a, 5α and a merge GATE. **W2e** (cuttable): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout; TASK-15053's worktree `.claude/worktrees/w2d-15053` (branch `s150-15053`, from `5be8cc99`; `frontend/node_modules` is a junction: unlink it before removing the worktree). TASK-15054's worktree was removed (3.6 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await TASK-15053's Step 5a cycle 1 (Fable; save verbatim to `.claude/reviews/S150-TASK-15053-5a-fable-c1.raw.md`) and 5α on `5be8cc99..f7997a61`. Then merge, GATE with the frontend checks (vitest baseline 1595 + its tests); unlink the `node_modules` junction before removing the worktree. Then CI-W2 and CI-M2. O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Next action** | Await TASK-15053 fix c1 (R-5a-156; report `reports/TASK-15053-fix-c1-report.md` in the 2026-12-02 scratchpad). Then Step 5a cycle 2, Fable, over `f7997a61..<fix tip>` (cap 5). Then merge, GATE with the frontend checks (vitest baseline 1595 + its tests); unlink the `node_modules` junction before removing the worktree. Then CI-W2 and CI-M2. O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
 
 ## Refinement record (Step 4)
 
@@ -7275,3 +7275,47 @@ The stack's worktree and Codex's review worktree were removed, and the merged br
   - HR's balance shows only inside the warning, not on every visit.
 
 **Step 5a, cycle 1 (Fable alone, `PLAN-s150.md:466`) and 5α dispatched** on `5be8cc99..f7997a61`.
+
+**5α on TASK-15053: PASS** (`.claude/plans/s150/reports/S150-TASK-15053-5alpha.md`). All eight checks pass:
+- frontend only;
+- `api-types.ts` generator-shaped (+20);
+- no hardcoded host;
+- `useBalanceSummary.ts` unchanged;
+- the typed mocks data only;
+- no raw enum rendered.
+
+Its FLAG is the declared `SkemaPage.test.tsx:636` assertion.
+
+**Step 5a, cycle 1 (Fable alone): APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-TASK-15053-5a-fable-c1.raw.md`, `reviewed-by-model: claude-fable-5-2`). 4 WARNINGs and 4 NOTEs; no BLOCKER; all three deviations ruled acceptable.
+- **Verified:**
+  - removed hours show whenever above 0;
+  - "Ingen flexgrænse" appears only when true;
+  - a leaver is shown by month;
+  - a null breach renders nothing;
+  - no raw enum reaches the screen;
+  - a withheld row shows nothing;
+  - the warning never blocks the save and fails softly;
+  - both notes are true.
+- **W1:** the warning's payroll sentence says "dated into a month already sent". But "off from the 1st", saved after the previous month was paid, lists that month and holds later pay, because the reach starts one day before the change. The Orchestrator verified this at `EmployeeHrFactsEndpoints.cs:57`. The imprecise wording came from the brief's contract 3.
+- **W2:** the warning compares today's membership, not the membership on the form's date. With a scheduled change it is missing before a real settlement in one reachable case, and spurious in another.
+- **W3:** L-12's withheld half cannot fail, because a withheld row's panel never opens. The panel's withheld guard is pinned nowhere.
+- **W4:** the warning is not announced to a screen-reader user.
+- **NOTEs:**
+  - tiny figures render "0 t" and "-0 t";
+  - "noteres til HR" on the leaver list promises a screen that does not exist;
+  - the 1:1 parenthesis in a mixed month (unproven);
+  - test and comment drift.
+
+**R-5a-156** (`.claude/plans/s150/rulings/r5a156.md`):
+- **W1–W4:** all adopted.
+  - The payroll sentence is keyed on the last day on the scheme.
+  - The warning compares the membership on the form's date in normal mode, with two tests.
+  - Two openable rows pin the withheld and malformed guards, with the mutation demonstrated.
+  - The warning gets `role="status"` and `aria-describedby`.
+- **NOTE 1:** lines that round to 0 are suppressed, and "-0" never shows.
+- **NOTE 2:** "registreres" on the leaver list only.
+- **NOTE 3:** no action.
+- **NOTE 4:** the titles, four tests and the header line are fixed; the tooltip needs no action.
+- **The three deviations are accepted.** The `SkemaPage.test.tsx:636` assertion is recorded as a grant.
+
+**TASK-15053 fix c1 dispatched** (`ux`) on `f7997a61`. Cycle 2, Fable, follows.
