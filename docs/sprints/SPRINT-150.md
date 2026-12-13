@@ -7418,3 +7418,35 @@ Its FLAG is the declared `SkemaPage.test.tsx:636` assertion.
 - plan amendments ("Final + 3");
 - the file ownership by merge order;
 - owner questions written to be asked one at a time, and a told-not-asked list.
+
+**The W2e adjudication** (`adjudicator`, Fable 5.2, against `cbf09d17`; `.claude/reviews/S150-W2e-adjudication.md`; verdict **RULED-WITH-OWNER-QUESTIONS**).
+- **The planner's ten leans:** six stand, two are amended (3 and 9, files) and two are reversed (1 and 8).
+
+**R-D72: the adjudication is adopted** (`.claude/plans/s150/rulings/d72.md`, which pastes it in full because the adjudication file is gitignored). Rulings W2e-1 to W2e-17 bind the briefs they name. **In plain words:**
+- **The engine half is its own task** (W2e-1): TASK-15090 (`rule-engine`) and TASK-15090-T. It runs beside the TASK-15060 stack and has the "legal rule logic" lens. TASK-15061 keeps the payroll half only.
+- **The payroll record says `EXCEPTION` only where the exception kept hours** (W2e-8). A month within the cap, or with no cap, keeps its true state, and "Ingen flexgrænse" stays.
+- **The exception's authority holds until the commit** by the approve route's locks, in a fixed order (W2e-6). Nobody decides on their own balance, and the self check runs first (W2e-11). The record keeps which authority admitted the decider (W2e-12).
+- **The engine refuses a month whose pieces disagree** about the exception (W2e-13). The correction route and the unused exception are pinned (W2e-14).
+- **The rest:**
+  - the REGEN runs on TASK-15060's branch (W2e-2);
+  - TASK-15060's and TASK-15061's extra files are granted (W2e-3, W2e-9);
+  - there is no separate audit table (W2e-4);
+  - a CHECK clause says an exception removes nothing (W2e-5);
+  - R-D53 Ruling 1's reversed fact moves to TASK-15060-T (W2e-7);
+  - the manager's action lives in the team overview's expanded row, as a reusable component, with an `EXCEPTION` line on the balance card (W2e-10);
+  - a bounded window between stacks is told (W2e-15);
+  - all eight drafted proposals are accepted (W2e-16).
+- **The plan is to be amended to "Final + 3"** (W2e-17): W2e becomes 4 tasks and 3 test passes, with new TASK-15090 rows, the lens table and the shared-file table.
+- **Stacks:** A (15060, -T, REGEN, 15062) ∥ B (15090, -T) → C (15061, -T).
+
+**Owner questions:**
+- **OQ-W2e-1:** what an exception does just before someone leaves, where hours above the cap are paid as cash. Options: (a) every cap test, the refinement's reading and the briefs' default; (b) the month-end test only, the lean; (c) forfeiture only. Ask before TASK-15090's dispatch.
+- **OQ-W2e-2:** an HR screen for the exception now, (a) the lean, for people still employed; or registered with OQ-W2d-1. Not blocking.
+
+**Told, not asked:** eleven items, in the adjudication's list.
+
+**Findings not acted on:**
+- a later month can be exported on a stale closing after a grant (a candidate QUAL row at close);
+- W3's TASK-15073 row deletes `WeeklyTimelineCore.cs`, the live core, which W3's planner reconciles.
+
+**The `planner` dispatched** to assemble `TASK-15090.md` and `TASK-15090-T.md` from W2e-1's text.
