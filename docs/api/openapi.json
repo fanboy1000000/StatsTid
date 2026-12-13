@@ -6778,6 +6778,7 @@
           "flexBalance",
           "flexBalanceMonth",
           "flexDelta",
+          "flexOutcome",
           "hasMerarbejde",
           "month",
           "normHoursActual",
@@ -6851,6 +6852,15 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.BalanceSummaryOvertimeInfo"
+              }
+            ],
+            "nullable": true
+          },
+          "flexOutcome": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.FlexOutcomeInfo"
               }
             ],
             "nullable": true
@@ -7941,6 +7951,68 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Contracts.FlexOutcomeInfo": {
+        "required": [
+          "capRemovedHours",
+          "capState",
+          "dailyCapExcessHours",
+          "exitDate",
+          "exitDeficitHours",
+          "exitForfeitedHours",
+          "exitKind",
+          "minusCapBreachHours"
+        ],
+        "type": "object",
+        "properties": {
+          "capState": {
+            "enum": [
+              "NO_CAP_CONFIGURED",
+              "WITHIN_CAP",
+              "FORFEITED",
+              "PAID_1_1",
+              "OFF_SCHEME"
+            ],
+            "type": "string"
+          },
+          "capRemovedHours": {
+            "type": "number",
+            "format": "double"
+          },
+          "exitKind": {
+            "enum": [
+              "LEAVER",
+              "LEFT_SCHEME"
+            ],
+            "type": "string",
+            "nullable": true
+          },
+          "exitDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "exitForfeitedHours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "exitDeficitHours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "minusCapBreachHours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "dailyCapExcessHours": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -10994,6 +11066,7 @@
           "flexBalance",
           "flexBalanceMonth",
           "flexBalanceState",
+          "flexOutcome",
           "hasWarning",
           "normExpected",
           "normRegistered",
@@ -11098,6 +11171,15 @@
           "payrollExportedAt": {
             "type": "string",
             "format": "date-time",
+            "nullable": true
+          },
+          "flexOutcome": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.FlexOutcomeInfo"
+              }
+            ],
             "nullable": true
           }
         },
