@@ -432,19 +432,19 @@ describe('BalanceSummary - the EXCEPTION month (S150 TASK-15062)', () => {
   }
   const LINE = 'Undtagelse fra flexgrænsen: timerne over grænsen blev ikke fjernet ved månedens udgang'
 
-  it('L-1 EXCEPTION shows its line, with no raw enum', () => {
+  it('exception line: EXCEPTION shows its line, with no raw enum', () => {
     const t = shown({})
     expect(t).toContain(LINE)
     expect(t).not.toContain('EXCEPTION')
   })
 
-  it('L-2 EXCEPTION with earlier removed hours shows both lines (the line is not keyed on the removed hours)', () => {
+  it('exception line: EXCEPTION with earlier removed hours shows both lines (the line is not keyed on the removed hours)', () => {
     const t = shown({ capRemovedHours: 3 })
     expect(t).toContain(LINE)
     expect(t).toContain('Fjernet ved flexgrænsen: 3 t')
   })
 
-  it('L-3 the line does not show under FORFEITED', () => {
+  it('exception line: the line does not show under FORFEITED', () => {
     expect(shown({ capState: 'FORFEITED', capRemovedHours: 3 })).not.toContain('Undtagelse fra flexgrænsen')
   })
 })

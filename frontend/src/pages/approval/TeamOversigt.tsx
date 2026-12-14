@@ -314,8 +314,10 @@ function TeamRowDetail({
         </DetailSection>
 
         {/* S150 / TASK-15062 — the manager's flex cap exception for the month on screen (ADR-043 D6).
-            Not behind `flexBalanceState`: it is a decision, not a figure, and shows no balance. The
-            component offers nothing on the leader's own row; the server decides everyone else. */}
+            This panel opens only for a submitted month (`canExpand`), so the action is offered only
+            there (R-5a-160 item 1; HR's screen reaches any month). Inside the panel it does not
+            depend on `flexBalanceState`: it is a decision, not a figure. The component offers
+            nothing on the leader's own row; the server decides everyone else. */}
         <FlexCapExceptionAction employeeId={row.employeeId} year={year} month={month} />
 
         {/* Alerts — both allocation alerts gated behind hasAllocationImbalance so

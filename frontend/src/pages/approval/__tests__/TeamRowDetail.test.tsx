@@ -935,6 +935,10 @@ describe('TeamRowDetail - the flex cap exception action (S150 TASK-15062)', () =
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/fjerner flexgrænsen ikke timer over grænsen/)).toBeInTheDocument()
     expect(within(dialog).getByText(/opfølgningsliste/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Opgørelsen ved fratrædelse eller udtrædelse af flexordningen ændres ikke af undtagelsen\./)).toBeInTheDocument()
+    expect(within(dialog).getByText(/udbetaler timerne 1:1, udbetales timerne over grænsen heller ikke ved månedens udgang/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/sendt til løn, kommer/)).toBeInTheDocument()
+    expect(dialog.textContent).not.toMatch(/lønsystemet|gælder undtagelsen ikke/)
     expect(post(w)).toHaveLength(0)
 
     await user.click(within(dialog).getByRole('button', { name: 'Giv undtagelse' }))
@@ -974,19 +978,27 @@ describe('TeamRowDetail - the flex cap exception action (S150 TASK-15062)', () =
     expect(w.calls).toHaveLength(0)
   })
 
-  it('a withheld flex balance still shows the action (it is a decision, not a figure)', async () => {
+  it('an unsubmitted month (the served withheld shape) cannot be opened, so no action and no exception read (R-5a-160 item 1)', async () => {
     const user = userEvent.setup()
     const w: ExcWorld = { held: [], calls: [] }
-    excRoutes(w, [row({ flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld' })])
+    excRoutes(w, [row({
+      status: 'DRAFT', normRegistered: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld',
+    })])
     renderPage()
-    await expandFirstRow(user)
-    expect(await screen.findByRole('button', { name: 'Giv undtagelse fra flexgrænsen' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Anna Berg')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: /detaljer for Anna Berg/ })).toBeNull()
+    await user.click(screen.getByTestId('team-row-emp001'))
+    expect(screen.queryByTestId('flex-cap-exception-emp001')).toBeNull()
+    expect(screen.queryByRole('button', { name: /undtagelse/i })).toBeNull()
+    expect(w.calls).toHaveLength(0)
   })
 
   it.each([
     [403, /Du har ikke adgang til at bestemme undtagelser/],
-    [409, /forholdene er ændret/],
+    [409, /Undtagelsen kunne ikke gives: der findes allerede en undtagelse for måneden, eller medarbejderen er flyttet til en anden organisation\. Visningen er opdateret – prøv igen\./],
     [404, /findes ikke længere/],
+    [428, /Undtagelsen er ændret, siden du åbnede den\. Visningen er opdateret – prøv igen\./],
+    [400, /Måneden kan ikke bruges til en undtagelse\./],
     [500, /Kunne ikke gemme undtagelsen/],
   ])('a %s on grant is shown in Danish, never the server body, and the view is re-read', async (status, text) => {
     const user = userEvent.setup()
@@ -1028,6 +1040,80 @@ describe('TeamRowDetail - the flex cap exception action (S150 TASK-15062)', () =
     expect(alert.textContent).toContain('Undtagelsen er ændret, siden du åbnede den')
     expect(alert.textContent).not.toMatch(/precondition|expectedVersion/i)
     expect(reads(w).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('a 409 on revoke names the revoke causes, not the grant ones', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = {
+      held: [ACTIVE], calls: [],
+      postAnswer: () => errResponse(409) as unknown as ReturnType<typeof jsonResponse>,
+    }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    await user.click(await screen.findByRole('button', { name: 'Tilbagekald undtagelsen' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Tilbagekald' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe('Undtagelsen kunne ikke tilbagekaldes: den er allerede tilbagekaldt, eller medarbejderen er flyttet til en anden organisation. Visningen er opdateret – prøv igen.')
+  })
+
+  it('the revoke dialog says what revoking does', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = { held: [ACTIVE], calls: [] }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    await user.click(await screen.findByRole('button', { name: 'Tilbagekald undtagelsen' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent).toContain('Flexgrænsen kan herefter fjerne timer over grænsen ved udgangen af marts 2026. Er måneden allerede sendt til løn, kommer den på HR\'s opfølgningsliste.')
+  })
+
+  it('after a refusal the dialog is closed and focus returns to the action', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = { held: [], calls: [], postAnswer: () => errResponse(403) as unknown as ReturnType<typeof jsonResponse> }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    await user.click(await screen.findByRole('button', { name: 'Giv undtagelse fra flexgrænsen' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Giv undtagelse' }))
+    await screen.findByRole('alert')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Giv undtagelse fra flexgrænsen' })).toHaveFocus())
+  })
+
+  it('the dialog cannot be closed while the write is in flight', async () => {
+    const user = userEvent.setup()
+    let release: (r: ReturnType<typeof jsonResponse>) => void = () => {}
+    const w: ExcWorld = {
+      held: [], calls: [],
+      postAnswer: () => new Promise(res => { release = res }) as unknown as ReturnType<typeof jsonResponse>,
+    }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    await user.click(await screen.findByRole('button', { name: 'Giv undtagelse fra flexgrænsen' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Giv undtagelse' }))
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Gemmer…' })).toBeDisabled())
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Annullér' })).toBeDisabled()
+    release(jsonResponse(ACTIVE, 201))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('a failed re-read after a successful write shows the soft read message, not a stale state', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = { held: [], calls: [] }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    await user.click(await screen.findByRole('button', { name: 'Giv undtagelse fra flexgrænsen' }))
+    w.readStatus = 500
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Giv undtagelse' }))
+    expect(await screen.findByText('Kunne ikke hente undtagelsen')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('button', { name: /undtagelse/i })).toBeNull()
   })
 
   it('a failed read is a soft message and the rest of the row still renders', async () => {

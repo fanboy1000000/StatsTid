@@ -33,7 +33,7 @@ export function useFlexCapException(
   month: number,
 ): UseFlexCapExceptionResult {
   const [active, setActive] = useState<FlexCapExceptionRecord | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const latestRequestId = useRef(0)
 

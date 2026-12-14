@@ -18,12 +18,14 @@ import styles from './FlexCapExceptionAction.module.css'
  * own row: the server refuses a decision on one's own balance (W2e-11), so the screen does not
  * invite it.
  */
-export function flexCapExceptionErrorText(status: number): string {
+export function flexCapExceptionErrorText(status: number, action: 'grant' | 'revoke'): string {
   switch (status) {
     case 403: return 'Du har ikke adgang til at bestemme undtagelser for denne medarbejder.'
     case 404: return 'Undtagelsen findes ikke længere. Visningen er opdateret.'
     case 409:
-      return 'Handlingen kunne ikke gennemføres, fordi forholdene er ændret: undtagelsen findes allerede eller er allerede tilbagekaldt, eller medarbejderen er flyttet til en anden enhed. Visningen er opdateret.'
+      return action === 'grant'
+        ? 'Undtagelsen kunne ikke gives: der findes allerede en undtagelse for måneden, eller medarbejderen er flyttet til en anden organisation. Visningen er opdateret – prøv igen.'
+        : 'Undtagelsen kunne ikke tilbagekaldes: den er allerede tilbagekaldt, eller medarbejderen er flyttet til en anden organisation. Visningen er opdateret – prøv igen.'
     case 412:
     case 428:
       return 'Undtagelsen er ændret, siden du åbnede den. Visningen er opdateret – prøv igen.'
@@ -66,10 +68,11 @@ function ExceptionPanel({ employeeId, year, month }: { employeeId: string; year:
 
   const confirm = async () => {
     setSaving(true)
+    const action = active ? 'revoke' : 'grant'
     const result = await (active ? revoke() : grant())
     setSaving(false)
     setConfirming(false)
-    setRefusal(result.ok ? null : flexCapExceptionErrorText(result.status))
+    setRefusal(result.ok ? null : flexCapExceptionErrorText(result.status, action))
   }
 
   return (
@@ -104,8 +107,8 @@ function ExceptionPanel({ employeeId, year, month }: { employeeId: string; year:
         title={active ? 'Tilbagekald undtagelsen' : 'Giv undtagelse fra flexgrænsen'}
         description={
           active
-            ? `Flexgrænsen kan herefter fjerne timer over grænsen ved udgangen af ${monthLabel}. Er måneden allerede sendt til lønsystemet, kommer den på HR's opfølgningsliste.`
-            : `Undtagelsen gælder kun ${monthLabel}. Ved månedens udgang fjerner flexgrænsen ikke timer over grænsen, så saldoen kan blive stående over grænsen. Ved fratrædelse eller udtrædelse af flexordningen i måneden gælder undtagelsen ikke. Er måneden allerede sendt til lønsystemet, kommer den på HR's opfølgningsliste.`
+            ? `Flexgrænsen kan herefter fjerne timer over grænsen ved udgangen af ${monthLabel}. Er måneden allerede sendt til løn, kommer den på HR's opfølgningsliste.`
+            : `Undtagelsen gælder kun ${monthLabel}. Ved månedens udgang fjerner flexgrænsen ikke timer over grænsen, så saldoen kan blive stående over grænsen. I en institution, hvor flexgrænsen udbetaler timerne 1:1, udbetales timerne over grænsen heller ikke ved månedens udgang. Opgørelsen ved fratrædelse eller udtrædelse af flexordningen ændres ikke af undtagelsen. Er måneden allerede sendt til løn, kommer den på HR's opfølgningsliste.`
         }
       >
         <div className={styles.actions}>
