@@ -1426,7 +1426,7 @@ public sealed class PeriodCalculationService
     /// <see cref="MembershipWindow"/> gives; the pay-inputs recheck passes the frozen timeline's own start
     /// (<see cref="RecheckPayInputsUnderLockAsync"/>). First of all, before anything else is read, whether the person
     /// holds an ACTIVE flex-cap exception for the month (ADR-043 D6; <see cref="IFlexCapExceptionReader"/>, never silent,
-    /// <see cref="RequireFlexCapExceptionReader"/>), set on every segment's piece (true, or null when there is none;
+    /// <see cref="RequireFlexCapExceptionReader"/>), set on every EMPLOYED segment's piece (true, or null when there is none;
     /// <see cref="FrozenPiece.FlexCapException"/>) and on no context piece. Evaluation sends the customs, the membership
     /// and the exception to the engine (<see cref="EvaluateAsync"/>); this method only derives them.
     /// </summary>
@@ -1438,10 +1438,10 @@ public sealed class PeriodCalculationService
         CancellationToken ct)
     {
         // ADR-043 D6 (HRP-029): the month's flex-cap exception. M is the calendar month of the period start (the month the
-        // export record is keyed by, as in FlexLedgerOpening). The value goes on every segment's piece below: the segments
-        // partition the period, so those are exactly the pieces holding a day of it, which the engine requires to agree
-        // (true on all, or on none). True or omitted, never false (W2e-13), so a month without an exception freezes the
-        // bytes it always froze. Context pieces lie before the month and carry none.
+        // export record is keyed by, as in FlexLedgerOpening). The value goes on every EMPLOYED segment's piece below: those
+        // are exactly the pieces holding a day of the period (a NOT_EMPLOYED segment has no piece, and the context pieces end
+        // the day before the period), which the engine requires to agree (true on all, or on none). True or omitted, never
+        // false (W2e-13), so a month without an exception freezes the bytes it always froze. Context pieces carry none.
         var exceptionMonth = FlexLedgerOpening.MonthStart(plan.PeriodStart);
         bool? flexCapException = await RequireFlexCapExceptionReader().HasActiveAsync(
             plan.EmployeeId, exceptionMonth.Year, exceptionMonth.Month, ct)
@@ -2159,7 +2159,7 @@ public sealed class PeriodCalculationService
     /// the opening week, then one per EMPLOYED segment, each with its fraction, agreement, position,
     /// organisation and resolved flex-scheme membership (<see cref="FrozenPiece.OnFlexScheme"/>), and the last one
     /// with the resolved membership on the month's last day plus one (<see cref="FrozenPiece.OnFlexSchemeDayAfter"/>;
-    /// ADR-043 D2, R-D20); every segment's piece also carries the month's flex-cap exception when there is one
+    /// ADR-043 D2, R-D20); every EMPLOYED segment's piece also carries the month's flex-cap exception when there is one
     /// (<see cref="FrozenPiece.FlexCapException"/>; ADR-043 D6);</item>
     /// <item><see cref="PlanInputs.ConfigRuns"/> — one entry per piece, in the pieces' order: the piece's run key
     /// (its dates, agreement, the OK version of its days, position and organisation) and the very configuration
@@ -2455,7 +2455,7 @@ public sealed class PeriodCalculationService
     /// membership timeline row by row (a plan-level member: it also covers days outside employment and before the month,
     /// inside the window, which no piece covers). Equal pieces mean the same runs and edges, the same agreement, fraction,
     /// position, organisation, membership and exception on every day, and the same EMPLOYED days, which are the days the
-    /// pieces cover; so an exception granted or revoked since the calculation is a difference in every segment's piece,
+    /// pieces cover; so an exception granted or revoked since the calculation is a difference in every EMPLOYED segment's piece,
     /// while a month with no EMPLOYED day has no piece for it to change. A timeline on one
     /// side only, or of another length, is a difference too. Throws <see cref="PayInputsChangedException"/> at the first
     /// difference; its message names the member and the piece or row for the server log, never a value.
