@@ -1422,7 +1422,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
 /// routes of the flex-cap exception writer, one site each; at the pre-W0 head it was 13 and 2: <c>git grep -n "PayInputsLock.Acquire" -- src</c>).</para>
 ///
 /// <para><b>Kind F</b> on <c>43228bf7</c>, where the user creation and the shared reversal take are absent (13 and 2).
-/// Red conditions: a site added or removed without its row here, a changed mode, or a total other than 21 and 3.
+/// Red conditions: a site added or removed without its row here, a changed mode, or a total other than 23 and 3.
 /// S150 TASK-15012-T (P-9, REF:170) added the <c>EmployeeHrFactsEndpoints.cs</c> row (Exclusive x3: PUT, void, replace); on <c>93e09b43</c>
 /// without it the table is red with "Without a disposition: [EmployeeHrFactsEndpoints.cs Exclusive x3 (table: 0)]", and on <c>19cf6280</c>,
 /// where the HR-facts routes take no lock, with it the table is red the other way round ("In the table but not found").
