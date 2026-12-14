@@ -137,12 +137,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-14: TASK-15060 returned (`1ca3cb07`); R-D75 written; **TASK-15060-T dispatched**; TASK-15091 waits for disk |
+| **As of** | 2026-12-14: stack A: TASK-15060 + -T + REGEN at `bdd79c33`, Step 5a c1 running (Fable, Codex, security); stack B: TASK-15091 dispatched |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. The TASK-15054 stack (TASK-15054, TASK-15054-T) merged `1f91306d`; Step 5a closed at cycle 2 (R-5a-154, R-5a-155; Fable alone); 5α PASS; REGEN `93741633`. TASK-15053 merged `495705c8`; Step 5a closed at cycle 2 (R-5a-156, R-5a-157); 5α PASS. **W2d is complete.** |
 | **Pending gates** | **W2e** (cuttable; built, `PLAN-s150.md:125`): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout only (3.6 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await TASK-15060-T's report (the 2026-12-02 scratchpad's `reports/TASK-15060-T-report.md`; worktree `.claude/worktrees/w2e-15060`). After the -T pass's builds, clear that worktree's `bin/obj` and dispatch TASK-15091 (stack B; its dispatch ruling to write) if C: has room for a build (about 1.5 GB). Stack A's Step 5a: Fable, Codex (auth; schema), the `security` consult. Then REGEN on 15060's branch, TASK-15062, TASK-15095; stack C (TASK-15061) after A and B. The Gemini install waits for the owner (curl, IT, or park). |
+| **Next action** | Await stack A's Step 5a c1: Fable (save verbatim to `.claude/reviews/S150-TASK-15060-5a-fable-c1.raw.md`), Codex (`…-codex-c1.raw.md`, `.exit`), security (`…-security-c1.md`). Await TASK-15091's report (`reports/TASK-15091-report.md`). Write R-D77 and dispatch TASK-15062 (`ux`) on the REGEN `bdd79c33`, in its own worktree with a `node_modules` junction. After the -T pass's builds, clear that worktree's `bin/obj` and dispatch TASK-15091 (stack B; its dispatch ruling to write) if C: has room for a build (about 1.5 GB). Stack A's Step 5a: Fable, Codex (auth; schema), the `security` consult. Then REGEN on 15060's branch, TASK-15062, TASK-15095; stack C (TASK-15061) after A and B. The Gemini install waits for the owner (curl, IT, or park). |
 
 ## Refinement record (Step 4)
 
@@ -7558,3 +7558,39 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
 - **Local cluster:** port 55656, one probe at a time, STOP below 1 GB.
 
 **TASK-15060-T dispatched** (`test-qa`, Sonnet) on `1ca3cb07`.
+
+**TASK-15060-T returned** (`test-qa`, Sonnet 5.5). Tip `9060cb21` on `s150-15060`, tests only. The report is `.claude/plans/s150/reports/TASK-15060-T-report.md`.
+- **The facts:** 45 new Docker facts, every one F (no route or table at `bac5e7bb`), plus 3 Unit mapper facts.
+  - own balance: 403 for every role, nothing written, refused without waiting for the lock;
+  - the stand-in;
+  - the role floor;
+  - who may decide, with both arms and `MANAGER_PATH` when both admit;
+  - the record and the revoke's refusal order;
+  - the departed person at day 5 and day 6;
+  - five worklist facts;
+  - the event and the audit row;
+  - the lock order from `pg_locks`, with the census at 23 / 3;
+  - six race facts, each an interleaving forced over HTTP: authority lost while waiting, an organisation move, two grants, two revokes.
+- **The re-pins:**
+  - the G1 re-capture (2 lines);
+  - the census row;
+  - `ExceptionCapState_IsRefused_…` reversed to `…_IsAccepted`, plus `…_WithRemovedHoursAboveZero_IsAccepted`;
+  - the harness copy at six states.
+- **Mutations:** `15060-T/L-1` … `L-19`, each red as reported.
+- **Gate:** build 0 / 145; Unit **2536** (+3); DemoSeed 203; Regression non-Docker 220; GOLDEN-CHECK shows only G1's 2 lines.
+  - Locally the two spec-runtime facts are red by design until the REGEN, proven green in a probe with the regenerated spec.
+
+**REGEN on TASK-15060's branch** (W2e-2), commit `bdd79c33` (Orchestrator):
+- `docs/api/openapi.json` gains the three operations and `EXCEPTION` (+217 lines; 121 paths, 231 schemas);
+- the revoke is declared body-less in `tools/openapi-bodyless-declared.txt`;
+- `docs/generated/db-schema.md` is regenerated for `flex_cap_exceptions`.
+- `check_openapi_sync`, `check_openapi_convention`, `check_endpoint_contracts` and `check_docs` pass in the worktree.
+- The worktree's `bin/obj` was then cleared; Step 5a reads sources only. **C: has 5.4 GB free.**
+
+**TASK-15091 dispatched** (`rule-engine`, stack B) in `.claude/worktrees/w2e-15091` (branch `s150-15091`, at `b251e5fa`), with R-D72, R-D73 and R-D76. Its rule 2 is the month-end-only rule.
+
+**Stack A's Step 5a, cycle 1, dispatched** on `bac5e7bb..bdd79c33`, three lenses in parallel:
+- Fable `reviewer` (the whole invariant review);
+- Codex, on authorisation and schema, in `.claude/worktrees/codex-15060` at `bdd79c33`;
+- the `security` agent's consult on the authority shape (four-eyes, the role floor, authority held to the commit, the recorded arm, disclosure).
+- The shared brief is `review-15060-common.md`, in this session's scratchpad.
