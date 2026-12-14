@@ -155,6 +155,11 @@ builder.Services.AddSingleton<IOrganisationHistoryReader, PostgresOrganisationHi
 // registration every planning or calculating call that needs it throws, naming these lines.
 builder.Services.AddSingleton<IEmployeeHrFactsReader, PostgresEmployeeHrFactsReader>();
 builder.Services.AddSingleton<ICustomaryDayReader, PostgresCustomaryDayReader>();
+// ADR-043 D6 (HRP-029): whether a manager granted the person a flex-cap exception for the calculated month (an ACTIVE
+// flex_cap_exceptions row), frozen on every piece of the month and sent to the rule engine, whose month-end cap test then
+// removes nothing. A read-only cross-context read of a Backend-owned table. Optional in PCS's constructor but never silent:
+// without this registration every calculation and every pay-inputs recheck throws, naming this line.
+builder.Services.AddSingleton<IFlexCapExceptionReader, PostgresFlexCapExceptionReader>();
 builder.Services.AddSingleton<LocalConfigurationRepository>();
 // S21 TASK-2108 (ADR-017 D9c): hydrates BoundarySources.LocalProfileActivations on
 // the legacy [Obsolete] CalculateAsync(profile, …) shim path. Optional dependency on
