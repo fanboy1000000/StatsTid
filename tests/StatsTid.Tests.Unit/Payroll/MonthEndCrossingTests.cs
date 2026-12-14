@@ -245,6 +245,8 @@ public sealed class MonthEndCrossingTests
                 organisationHistoryReader: new NoTransferDates(),
                 // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
                 employeeHrFactsReader: new NoHrFactsRows(),
+                // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
+                flexCapExceptionReader: new NoFlexCapException(),
                 customaryDayReader: new NoCustoms(),
                 // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
                 configLookup: new FakeConfigLookup(),
