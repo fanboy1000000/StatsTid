@@ -88,14 +88,18 @@ public sealed record BalanceSummaryOvertimeInfo(
 /// </summary>
 /// <param name="CapState">The outcome of the month's LAST cap test alone: <c>NO_CAP_CONFIGURED</c> (no
 /// plus cap in force at that test), <c>WITHIN_CAP</c>, <c>FORFEITED</c> (that test removed the hours
-/// above the plus cap), <c>PAID_1_1</c> (removed and paid out 1:1), or <c>OFF_SCHEME</c> (no day of
-/// the month on the flex scheme; no test ran). It does not say whether hours were removed this month:
-/// read <paramref name="CapRemovedHours"/>.</param>
+/// above the plus cap), <c>PAID_1_1</c> (removed and paid out 1:1), <c>EXCEPTION</c> (the month-end
+/// test of a month holding a manager's exception, ADR-043 D6: it would have removed hours above the
+/// plus cap and kept them), or <c>OFF_SCHEME</c> (no day of the month on the flex scheme; no test
+/// ran). It does not say whether hours were removed this month: read
+/// <paramref name="CapRemovedHours"/>.</param>
 /// <param name="CapRemovedHours">The hours removed above the plus cap, summed over every cap test of
 /// the month; 0 when nothing was removed. Above 0 for <c>FORFEITED</c> and <c>PAID_1_1</c>, and also
-/// possible under <c>WITHIN_CAP</c> or <c>NO_CAP_CONFIGURED</c> (never <c>OFF_SCHEME</c>) when an
-/// earlier stretch of the month was capped. A screen shows removed hours whenever this is above 0,
-/// never keyed on <paramref name="CapState"/> (S150 Step 5a, R-5a-154).</param>
+/// possible under <c>WITHIN_CAP</c>, <c>NO_CAP_CONFIGURED</c> or <c>EXCEPTION</c> (never
+/// <c>OFF_SCHEME</c>) when an earlier stretch of the month was capped; under <c>EXCEPTION</c> that is
+/// a test just before an exit, which the exception does not change (owner answer OQ-W2e-1 = (b)). A
+/// screen shows removed hours whenever this is above 0, never keyed on <paramref name="CapState"/>
+/// (S150 Step 5a, R-5a-154).</param>
 /// <param name="ExitKind">The month's LAST exit's kind: <c>LEAVER</c> (employment ended) or
 /// <c>LEFT_SCHEME</c> (left the flex scheme); null when the month had no exit.</param>
 /// <param name="ExitDate">The last exit's date, only for <c>LEFT_SCHEME</c>: the last day on the
@@ -114,9 +118,9 @@ public sealed record BalanceSummaryOvertimeInfo(
 /// <param name="DailyCapExcessHours">The hours worked on the scheme above each day's daily credit cap,
 /// summed: work that counted toward no flex; 0 when nothing was left out.</param>
 public sealed record FlexOutcomeInfo(
-    // Authority: the CHECK payroll_export_records_balances_paired (init.sql, payroll_export_records;
-    // the engine's five states, FlexBalanceRule). EXCEPTION is not built and not admitted there.
-    [property: AllowedValues("NO_CAP_CONFIGURED", "WITHIN_CAP", "FORFEITED", "PAID_1_1", "OFF_SCHEME")]
+    // Authority: the CHECK payroll_export_records_balances_paired (init.sql, payroll_export_records),
+    // which admits these six states; EXCEPTION is the manager's exception's (ADR-043 D6).
+    [property: AllowedValues("NO_CAP_CONFIGURED", "WITHIN_CAP", "FORFEITED", "PAID_1_1", "EXCEPTION", "OFF_SCHEME")]
     string CapState,
     decimal CapRemovedHours,
     // Authority: the same CHECK (flex_exit_kind IN ('LEAVER', 'LEFT_SCHEME'); nullable).
