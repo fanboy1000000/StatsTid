@@ -32,3 +32,5 @@ The file was restored from a copy afterwards; the guard is at line 584 and the t
 - Nothing new.
 
 **Item 14: the four item 2-5 mutations.** They were run and quoted in the first-pass report, which is superseded and now complete. I did not re-run them in this pass.
+
+**Addendum (Orchestrator, 2026-12-14, from fix c2):** the restore copy was committed as `frontend/bak.tsx` in `30d16c64` and removed in `f6544985`; the tree was clean only because the copy was committed.
