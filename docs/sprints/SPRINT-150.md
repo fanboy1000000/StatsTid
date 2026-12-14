@@ -7711,3 +7711,32 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
   - **Q3 = (b), "Stop and ask me":** when Fable is at its limit, the Orchestrator asks the owner about the lens's run.
 - **Cycle 2:** Codex 1 WARNING; Fable 3 WARNINGs and 5 NOTEs. The findings: the keep-or-drop rule's KEEP and MIXED overlapped, and "run" was undefined; a sentence credited Gemini with a KEEP its own thresholds do not give; git history could leak answers into calibration.
 - **Revision 3** folds in the answers and fixes these. **Cycle 3 is running** on both lenses.
+
+**Step 5a, cycle 1, on the TASK-15091 stack: R-5a-159** (`.claude/plans/s150/rulings/r5a159.md`).
+- **The lenses:** Fable APPROVED-WITH-WARNINGS (1 WARNING, 6 NOTEs); Codex APPROVED.
+- **No production defect.** Fable worked ten cases by hand, two of its own, and every figure and the balance identity held.
+- **The rulings:**
+  - **TASK-15091-T fix c1:** two facts that would notice a break (a piece wholly after the period is not compared; the minus-cap breach is 0, not null, in an `EXCEPTION` month); the "null or false = today" facts compared field by field against the member-absent run, null kept distinct from 0; the inexact remarks corrected.
+  - **Merge items:** `Program.cs:115-117`'s remark; ADR-043 D6's as-built note on OQ-W2e-1 = (b).
+  - **Carried to TASK-15061** (`w2e-carry-to-15061.md`): the member is set on every piece of the month, never filtered by the cutoff; and one Docker fact for the JSON-absent form.
+- **TASK-15091-T fix c1 dispatched.**
+
+**Step 5a, cycle 1, on TASK-15062: Fable BLOCKED; R-5a-160** (`.claude/plans/s150/rulings/r5a160.md`).
+- **The BLOCKER is a claim the code does not support.** The report and one test said the action shows in a withheld month. But a withheld row (an unsubmitted month) cannot be opened, so the action never mounts, and the test used a row shape the server never sends.
+- **Orchestrator ruling (item 1, told to the owner, revisitable): the limit is accepted.** The manager acts on a month the employee has submitted.
+  - **Why:** before submission the balance is withheld (OQ-5), so the decision would be blind. After submission the manager can still act before payroll, and after payroll HR's follow-up list takes the month.
+  - **The alternative weighed:** a row-level action, as S127 R7 did for a rejection reason, would put a panel and a server read on nearly every row mid-month. It was not taken.
+  - **HR's screen (TASK-15095) reaches any month:** carry `w2e-carry-to-15095.md`.
+- **The WARNING:** the grant dialog's "gælder undtagelsen ikke" at an exit is false for someone who rejoins before month end. It is corrected to say the settlement at the exit is unchanged.
+- **Also adopted:**
+  - two 409 texts keyed on the action, with "organisation" for "enhed";
+  - no first frame of "Ingen undtagelse";
+  - "sendt til løn";
+  - the 1:1 sentence;
+  - six more pins.
+- **Merge items:** the two new files join `frontend/package.json`'s lint list, and the fixed-list lint becomes a QUAL candidate; the earlier-removal-paid-1:1 display becomes a QUAL candidate.
+- **TASK-15062 fix c1 dispatched** (`ux`).
+
+**The business-analyst lens refinement (out of sprint), cycle 3:** Codex clean (APPROVED); Fable APPROVED-WITH-WARNINGS (2 WARNINGs, 3 NOTEs).
+- The fixes: rule 2 needs a *unique* wrong-figure finding; the "÷ 5" test case is split into norm and overtime threshold; any git command voids a calibration run; the late-run rule for an uncommitted refinement is added.
+- **Revision 3.1** applies them. Fable's cycle 4 is verifying.
