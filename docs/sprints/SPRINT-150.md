@@ -7450,3 +7450,25 @@ Its FLAG is the declared `SkemaPage.test.tsx:636` assertion.
 - W3's TASK-15073 row deletes `WeeklyTimelineCore.cs`, the live core, which W3's planner reconciles.
 
 **The `planner` dispatched** to assemble `TASK-15090.md` and `TASK-15090-T.md` from W2e-1's text.
+
+**The owner's answer to OQ-W2e-1 (2026-12-14): (b), the month-end test only.**
+- The owner was told first, in plain words: an exception applied to "every cap test" withholds a 1:1 cash payment at the test just before an exit, and the exit then forfeits those hours. In the fixture, opening 50, cap 37, cash, leaving on 9 June, the payout falls from 13 h to 0 and the forfeit rises from 37 to 50.
+- Under (b), an exception never changes what happens at an exit.
+
+**The engine briefs returned** (`planner`). It raised two points, both ruled in R-D73:
+- **The id TASK-15090 is already held** by the W1 `ux` fallout (DONE `a7f0c2a9`, R-5a-114), which W2e-1 missed because the plan's reserved list was never updated.
+- **Fact 1f's state** does not fit its fixture.
+
+Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. The Orchestrator deleted the two uncommitted TASK-15090 files and re-ran the planner's assembler with the id `15091`: `TASK-15091.md` (562 lines) and `TASK-15091-T.md` (573).
+
+**R-D73, the Orchestrator's W2e rulings after R-D72** (`.claude/plans/s150/rulings/d73.md`):
+1. **The engine task is TASK-15091 and TASK-15091-T.** Wherever R-D72 says TASK-15090, read TASK-15091.
+2. **Fact 1f expects `NO_CAP_CONFIGURED`.**
+3. **OQ-W2e-1 = (b), and its consequences:**
+   - TASK-15091's rule 2 is replaced: only the month-end cap test honours the exception, and a test just before an exit runs as without one;
+   - W2e-5's CHECK clause is struck, because `EXCEPTION` may carry removed hours from an earlier, pre-exit test;
+   - TASK-15060's remarks say so;
+   - TASK-15062's `EXCEPTION` line shows independently of the removed-hours line, worded so it stays true;
+   - r3.1 REF:205 is amended to "its month's month-end cap test only".
+4. **The planner's proposals are accepted.**
+5. **The plan's "Final + 3"** is made before TASK-15060's dispatch.
