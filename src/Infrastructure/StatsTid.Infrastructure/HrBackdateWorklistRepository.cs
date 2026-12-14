@@ -148,8 +148,9 @@ public sealed record CoveredEmployee(
 /// (refinement rev 4, TASK-13803), the reopen of the month before an exported month (S145,
 /// refinement A6, R5(c)), a transfer to another organisation (S148 C-13, P-24), a change of an
 /// employment date (S148 P-27), a dated configuration write (S148 T19), a Skema save into a settled
-/// year (S150), a customary-day write (S150 P-9) and an HR-facts write that changes a person's flex-scheme
-/// membership (S150 P-9). A profile close lands its rows as a <see cref="ProfileChange"/> (S148 B-4).
+/// year (S150), a customary-day write (S150 P-9), an HR-facts write that changes a person's flex-scheme
+/// membership (S150 P-9) and a manager's flex-cap exception granted or revoked (ADR-043 D6). A profile close
+/// lands its rows as a <see cref="ProfileChange"/> (S148 B-4).
 /// </summary>
 public static class WorklistTriggerKinds
 {
@@ -246,6 +247,18 @@ public static class WorklistTriggerKinds
     /// </summary>
     public const string HrFactsChange = "HR_FACTS_CHANGE";
 
+    /// <summary>
+    /// ADR-043 D6 (HRP-029) — a manager's flex-cap exception for a person and a month was granted or revoked. The
+    /// exception decides whether that month's month-end cap test removes the hours above the plus cap, so it can change
+    /// the month's flex closing, and every later month opens on that closing. Raised for that person's exported months
+    /// only, every one from the exception's month on, open-ended
+    /// (<see cref="HrBackdateWorklistRepository.WriteForFlexCapExceptionChangeAsync"/>), pointing at the write's own
+    /// <c>FlexCapExceptionChanged</c>; no settled year, because an exception is not quota allocation. Flag only for
+    /// pay; nothing is recalculated. NON-BLOCKING: an exception changes no wage-type key, so
+    /// <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/> derives no block.
+    /// </summary>
+    public const string FlexCapExceptionChange = "FLEX_CAP_EXCEPTION_CHANGE";
+
     public static bool IsKnown(string? kind) =>
         string.Equals(kind, ProfileChange, StringComparison.Ordinal)
         || string.Equals(kind, AgreementCodeChange, StringComparison.Ordinal)
@@ -256,7 +269,8 @@ public static class WorklistTriggerKinds
         || string.Equals(kind, ConfigPublished, StringComparison.Ordinal)
         || string.Equals(kind, SkemaSave, StringComparison.Ordinal)
         || string.Equals(kind, CustomaryDayChange, StringComparison.Ordinal)
-        || string.Equals(kind, HrFactsChange, StringComparison.Ordinal);
+        || string.Equals(kind, HrFactsChange, StringComparison.Ordinal)
+        || string.Equals(kind, FlexCapExceptionChange, StringComparison.Ordinal);
 }
 
 /// <summary>The two row kinds of <c>hr_backdate_worklist</c> (the <c>kind</c> CHECK).</summary>
@@ -542,6 +556,8 @@ public static class BackdateWorklistDerivation
             WorklistTriggerKinds.CustomaryDayChange => null,
             // S150 P-9: flex-scheme membership changes no wage-type key, so it never blocks the re-plan.
             WorklistTriggerKinds.HrFactsChange => null,
+            // ADR-043 D6: a flex-cap exception changes no wage-type key, so it never blocks the re-plan.
+            WorklistTriggerKinds.FlexCapExceptionChange => null,
             _ => null,
         };
 
@@ -2453,6 +2469,46 @@ public sealed class HrBackdateWorklistRepository
             return Array.Empty<Guid>();
 
         var trigger = new WorklistTrigger(WorklistTriggerKinds.HrFactsChange, eventId, from, actorId);
+        return await WriteForExportedMonthsAsync(conn, tx, employeeId, trigger, from, toExclusive: null, ct);
+    }
+
+    // ── The flex-cap exception hand-off (ADR-043 D6, HRP-029) ───────────────────────────────
+
+    /// <summary>
+    /// The hand-off of a flex-cap exception's grant or revoke. Called once per write, last in the write's transaction,
+    /// after the route has taken the pay-inputs lock (<see cref="PayInputsLock"/>) at its head.
+    ///
+    /// <para>
+    /// <b>Plain language.</b> An exception decides whether the month-end cap test of (<paramref name="year"/>,
+    /// <paramref name="month"/>) removes the hours above the plus cap, so it can change that month's flex closing, and
+    /// every later month opens on it. Nothing recalculates by itself (ADR-013), so every month of the person's already
+    /// sent to payroll, from the exception's month on, open-ended, is listed on HR's worklist under
+    /// <see cref="WorklistTriggerKinds.FlexCapExceptionChange"/>, pointing at the write's own
+    /// <c>FlexCapExceptionChanged</c>. The trigger's <see cref="WorklistTrigger.EffectiveFrom"/> is the month's first day.
+    /// Exported months only, by <see cref="WriteForExportedMonthsAsync"/>'s open-ended rule (R-5a-80): an exception is
+    /// not quota allocation, so no settled year is listed.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>One connection.</b> Every read and write runs on the caller's <paramref name="conn"/>/<paramref name="tx"/>
+    /// (PAT-015: the caller's transaction is READ COMMITTED). It opens no other connection and takes no lock of its own.
+    /// </para>
+    /// </summary>
+    /// <param name="eventId">The write's own <c>FlexCapExceptionChanged</c> (the trigger's causal link).</param>
+    /// <param name="actorId">Who made the write.</param>
+    /// <returns>The affected row ids (new or appended), in month order.</returns>
+    public async Task<IReadOnlyList<Guid>> WriteForFlexCapExceptionChangeAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        string employeeId,
+        int year,
+        int month,
+        Guid eventId,
+        string actorId,
+        CancellationToken ct)
+    {
+        var from = new DateOnly(year, month, 1);
+        var trigger = new WorklistTrigger(WorklistTriggerKinds.FlexCapExceptionChange, eventId, from, actorId);
         return await WriteForExportedMonthsAsync(conn, tx, employeeId, trigger, from, toExclusive: null, ct);
     }
 

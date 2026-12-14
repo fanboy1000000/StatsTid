@@ -5,7 +5,7 @@
 > Update the schema in `init.sql`, then run `python tools/generate_db_schema.py`.
 > CI fails (`tools/check_docs.py`) if this file drifts from init.sql.
 
-**Total: 73 tables** (53 primary, 20 audit).
+**Total: 74 tables** (54 primary, 20 audit).
 
 ---
 
@@ -633,6 +633,33 @@
 **Indexes:**
 - `idx_employee_hr_facts_audit_facts` on (facts_id)
 - `idx_employee_hr_facts_audit_employee` on (employee_id)
+
+## flex_cap_exceptions
+
+| Column | Type | Null | Key | Default |
+|--------|------|------|-----|---------|
+| exception_id | UUID | No | PK | gen_random_uuid() |
+| employee_id | TEXT | No | FK→users |  |
+| year | INT | No |  |  |
+| month | INT | No |  |  |
+| status | TEXT | No |  | 'ACTIVE' |
+| decided_by | TEXT | No |  |  |
+| decided_via | TEXT | No |  |  |
+| decided_at | TIMESTAMPTZ | No |  | NOW() |
+| revoked_by | TEXT | Yes |  |  |
+| revoked_via | TEXT | Yes |  |  |
+| revoked_at | TIMESTAMPTZ | Yes |  |  |
+| version | BIGINT | No |  | 1 |
+
+**Table constraints:**
+- CONSTRAINT flex_cap_exceptions_status_check CHECK (status IN ('ACTIVE', 'REVOKED'))
+- CONSTRAINT flex_cap_exceptions_decided_via_check CHECK (decided_via IN ('HR_SCOPE', 'MANAGER_PATH'))
+- CONSTRAINT flex_cap_exceptions_revoked_via_check CHECK (revoked_via IN ('HR_SCOPE', 'MANAGER_PATH'))
+- CONSTRAINT flex_cap_exceptions_month_range CHECK (year BETWEEN 1 AND 9999 AND month BETWEEN 1 AND 12)
+- CONSTRAINT flex_cap_exceptions_revoke_paired CHECK ( (status = 'ACTIVE' AND revoked_by IS NULL AND revoked_via IS NULL AND revoked_at IS NULL) OR (status = 'REVOKED' AND revoked_by IS NOT NULL AND revoked_via IS NOT NULL AND revoked_at IS NOT NULL))
+
+**Indexes:**
+- `idx_flex_cap_exceptions_active` (UNIQUE) on (employee_id, year, month) WHERE status = 'ACTIVE'
 
 ## approval_periods
 
@@ -1551,7 +1578,7 @@
 
 **Table constraints:**
 - CONSTRAINT uq_payroll_export_employee_month UNIQUE (employee_id, year, month)
-- CONSTRAINT payroll_export_records_balances_paired CHECK ( (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL AND flex_cap_state IS NULL AND flex_cap_removed_hours IS NULL AND flex_exit_kind IS NULL AND flex_exit_date IS NULL AND flex_exit_forfeited_hours IS NULL AND flex_exit_deficit_hours IS NULL AND flex_minus_cap_breach_hours IS NULL AND flex_daily_cap_excess_hours IS NULL AND flex_membership_stretches IS NULL) OR (opening_balance IS NOT NULL AND closing_balance IS NOT NULL AND balance_provenance IS NOT NULL AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE') AND flex_cap_state IS NOT NULL AND flex_cap_state IN ('NO_CAP_CONFIGURED', 'WITHIN_CAP', 'FORFEITED', 'PAID_1_1', 'OFF_SCHEME') AND flex_cap_removed_hours IS NOT NULL AND flex_daily_cap_excess_hours IS NOT NULL AND (flex_cap_state NOT IN ('FORFEITED', 'PAID_1_1') OR flex_cap_removed_hours > 0) AND flex_membership_stretches IS NOT NULL AND flex_membership_stretches ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON\|OFF)(; [0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON\|OFF))*$' AND num_nonnulls(flex_exit_kind, flex_exit_date, flex_exit_forfeited_hours, flex_exit_deficit_hours) IN (0, 4) AND (flex_exit_kind IS NULL OR flex_exit_kind IN ('LEAVER', 'LEFT_SCHEME')) AND (flex_exit_date IS NULL OR flex_exit_date BETWEEN make_date(year, month, 1) AND ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)) AND (flex_exit_kind IS DISTINCT FROM 'LEAVER' OR closing_balance = 0) AND (flex_exit_kind IS DISTINCT FROM 'LEFT_SCHEME' OR flex_exit_date <> ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1) OR closing_balance = 0) AND (flex_cap_state <> 'OFF_SCHEME' OR (opening_balance = 0 AND closing_balance = 0 AND flex_cap_removed_hours = 0 AND flex_daily_cap_excess_hours = 0 AND flex_exit_kind IS NULL)) AND (flex_minus_cap_breach_hours IS NULL OR (flex_exit_kind IS DISTINCT FROM 'LEAVER' AND flex_exit_date IS DISTINCT FROM ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)))) )
+- CONSTRAINT payroll_export_records_balances_paired CHECK ( (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL AND flex_cap_state IS NULL AND flex_cap_removed_hours IS NULL AND flex_exit_kind IS NULL AND flex_exit_date IS NULL AND flex_exit_forfeited_hours IS NULL AND flex_exit_deficit_hours IS NULL AND flex_minus_cap_breach_hours IS NULL AND flex_daily_cap_excess_hours IS NULL AND flex_membership_stretches IS NULL) OR (opening_balance IS NOT NULL AND closing_balance IS NOT NULL AND balance_provenance IS NOT NULL AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE') AND flex_cap_state IS NOT NULL AND flex_cap_state IN ('NO_CAP_CONFIGURED', 'WITHIN_CAP', 'FORFEITED', 'PAID_1_1', 'EXCEPTION', 'OFF_SCHEME') AND flex_cap_removed_hours IS NOT NULL AND flex_daily_cap_excess_hours IS NOT NULL AND (flex_cap_state NOT IN ('FORFEITED', 'PAID_1_1') OR flex_cap_removed_hours > 0) AND flex_membership_stretches IS NOT NULL AND flex_membership_stretches ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON\|OFF)(; [0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON\|OFF))*$' AND num_nonnulls(flex_exit_kind, flex_exit_date, flex_exit_forfeited_hours, flex_exit_deficit_hours) IN (0, 4) AND (flex_exit_kind IS NULL OR flex_exit_kind IN ('LEAVER', 'LEFT_SCHEME')) AND (flex_exit_date IS NULL OR flex_exit_date BETWEEN make_date(year, month, 1) AND ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)) AND (flex_exit_kind IS DISTINCT FROM 'LEAVER' OR closing_balance = 0) AND (flex_exit_kind IS DISTINCT FROM 'LEFT_SCHEME' OR flex_exit_date <> ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1) OR closing_balance = 0) AND (flex_cap_state <> 'OFF_SCHEME' OR (opening_balance = 0 AND closing_balance = 0 AND flex_cap_removed_hours = 0 AND flex_daily_cap_excess_hours = 0 AND flex_exit_kind IS NULL)) AND (flex_minus_cap_breach_hours IS NULL OR (flex_exit_kind IS DISTINCT FROM 'LEAVER' AND flex_exit_date IS DISTINCT FROM ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)))) )
 
 **Indexes:**
 - `idx_payroll_export_records_period` on (period_id)
@@ -1627,46 +1654,47 @@
 | 29 | customary_days_audit | audit |
 | 30 | employee_hr_facts | -- |
 | 31 | employee_hr_facts_audit | audit |
-| 32 | approval_periods | -- |
-| 33 | approval_audit | audit |
-| 34 | projects | -- |
-| 35 | user_project_selections | -- |
-| 36 | absence_type_visibility | -- |
-| 37 | positions | -- |
-| 38 | agreement_configs | -- |
-| 39 | agreement_config_audit | audit |
-| 40 | compensatory_rest | -- |
-| 41 | position_override_configs | -- |
-| 42 | position_override_config_audit | audit |
-| 43 | position_override_config_versions | -- |
-| 44 | wage_type_mapping_audit | audit |
-| 45 | entitlement_configs | -- |
-| 46 | entitlement_config_audit | audit |
-| 47 | entitlement_balances | -- |
-| 48 | time_entries_projection | -- |
-| 49 | absences_projection | -- |
-| 50 | work_time_projection | -- |
-| 51 | overtime_balances | -- |
-| 52 | overtime_pre_approvals | -- |
-| 53 | segment_manifests | -- |
-| 54 | role_config_overrides | -- |
-| 55 | role_config_override_audit | audit |
-| 56 | overtime_authorization_audit | audit |
-| 57 | audit_projection | -- |
-| 58 | reporting_lines | -- |
-| 59 | reporting_line_audit | audit |
-| 60 | employee_entitlement_eligibility | -- |
-| 61 | employee_entitlement_eligibility_audit | audit |
-| 62 | vacation_settlements | -- |
-| 63 | vacation_transfer_agreements | -- |
-| 64 | vacation_settlement_audit | audit |
-| 65 | vacation_transfer_agreement_audit | audit |
-| 66 | settlement_payroll_inbox | -- |
-| 67 | settlement_export_lines | -- |
-| 68 | termination_payout_requests | -- |
-| 69 | user_skema_preferences | -- |
-| 70 | user_absence_selections | -- |
-| 71 | manager_vikar | -- |
-| 72 | payroll_export_records | -- |
-| 73 | hr_backdate_worklist | -- |
+| 32 | flex_cap_exceptions | -- |
+| 33 | approval_periods | -- |
+| 34 | approval_audit | audit |
+| 35 | projects | -- |
+| 36 | user_project_selections | -- |
+| 37 | absence_type_visibility | -- |
+| 38 | positions | -- |
+| 39 | agreement_configs | -- |
+| 40 | agreement_config_audit | audit |
+| 41 | compensatory_rest | -- |
+| 42 | position_override_configs | -- |
+| 43 | position_override_config_audit | audit |
+| 44 | position_override_config_versions | -- |
+| 45 | wage_type_mapping_audit | audit |
+| 46 | entitlement_configs | -- |
+| 47 | entitlement_config_audit | audit |
+| 48 | entitlement_balances | -- |
+| 49 | time_entries_projection | -- |
+| 50 | absences_projection | -- |
+| 51 | work_time_projection | -- |
+| 52 | overtime_balances | -- |
+| 53 | overtime_pre_approvals | -- |
+| 54 | segment_manifests | -- |
+| 55 | role_config_overrides | -- |
+| 56 | role_config_override_audit | audit |
+| 57 | overtime_authorization_audit | audit |
+| 58 | audit_projection | -- |
+| 59 | reporting_lines | -- |
+| 60 | reporting_line_audit | audit |
+| 61 | employee_entitlement_eligibility | -- |
+| 62 | employee_entitlement_eligibility_audit | audit |
+| 63 | vacation_settlements | -- |
+| 64 | vacation_transfer_agreements | -- |
+| 65 | vacation_settlement_audit | audit |
+| 66 | vacation_transfer_agreement_audit | audit |
+| 67 | settlement_payroll_inbox | -- |
+| 68 | settlement_export_lines | -- |
+| 69 | termination_payout_requests | -- |
+| 70 | user_skema_preferences | -- |
+| 71 | user_absence_selections | -- |
+| 72 | manager_vikar | -- |
+| 73 | payroll_export_records | -- |
+| 74 | hr_backdate_worklist | -- |
 

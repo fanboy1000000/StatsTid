@@ -29,17 +29,21 @@ namespace StatsTid.Infrastructure;
 /// <param name="CapState">The outcome of the month's LAST cap test alone (<c>flex_cap_state</c>), never
 /// null on a ledger record: <c>NO_CAP_CONFIGURED</c> (no plus cap in force at that test),
 /// <c>WITHIN_CAP</c>, <c>FORFEITED</c> (that test removed the hours above the plus cap),
-/// <c>PAID_1_1</c> (it removed them and paid them out 1:1) or <c>OFF_SCHEME</c> (no day of the month
-/// on the flex scheme; no test ran). Each stretch on the scheme has its own cap test and the engine
-/// keeps the last one's state (<c>FlexBalanceRule</c>), so the state does not say whether hours were
-/// removed this month: read <paramref name="CapRemovedHours"/> for that.</param>
+/// <c>PAID_1_1</c> (it removed them and paid them out 1:1), <c>EXCEPTION</c> (the month-end test of a
+/// month holding a manager's exception, ADR-043 D6: it would have removed hours above the plus cap and
+/// kept them) or <c>OFF_SCHEME</c> (no day of the month on the flex scheme; no test ran). Each stretch
+/// on the scheme has its own cap test and the engine keeps the last one's state
+/// (<c>FlexBalanceRule</c>), so the state does not say whether hours were removed this month: read
+/// <paramref name="CapRemovedHours"/> for that.</param>
 /// <param name="CapRemovedHours">The hours removed above the plus cap, summed over every cap test of
 /// the month, forfeited or paid (<c>flex_cap_removed_hours</c>); 0, never null, when nothing was
 /// removed. It is above 0 for <c>FORFEITED</c> and <c>PAID_1_1</c>, and can also be above 0 under
-/// <c>WITHIN_CAP</c> or <c>NO_CAP_CONFIGURED</c> (never <c>OFF_SCHEME</c>) when an earlier stretch of
-/// the month was capped: off and back on the scheme in one month (with a cap that changes in between,
-/// also under <c>NO_CAP_CONFIGURED</c>). With one stretch there is one cap test, so removed hours above
-/// 0 then always carry <c>FORFEITED</c> or <c>PAID_1_1</c> (S150 Step 5a, R-5a-154, R-5a-155).</param>
+/// <c>WITHIN_CAP</c>, <c>NO_CAP_CONFIGURED</c> or <c>EXCEPTION</c> (never <c>OFF_SCHEME</c>) when an
+/// earlier stretch of the month was capped: off and back on the scheme in one month (with a cap that
+/// changes in between, also under <c>NO_CAP_CONFIGURED</c>). Under <c>EXCEPTION</c> that earlier test
+/// is the one just before the exit, which the exception does not change (owner answer OQ-W2e-1 =
+/// (b)). With one stretch there is one cap test, so removed hours above 0 then always carry
+/// <c>FORFEITED</c> or <c>PAID_1_1</c> (S150 Step 5a, R-5a-154, R-5a-155).</param>
 /// <param name="ExitKind">The month's LAST exit's kind (<c>flex_exit_kind</c>): <c>LEAVER</c> (the
 /// person's employment ended) or <c>LEFT_SCHEME</c> (they left the flex scheme); null when the month
 /// had no exit.</param>

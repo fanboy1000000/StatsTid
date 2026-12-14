@@ -234,6 +234,7 @@ public static class EventSerializer
         ["EmployeeEmploymentStartDateSet"] = typeof(EmployeeEmploymentStartDateSet),
         ["CustomaryDayChanged"] = typeof(CustomaryDayChanged),
         ["EmployeeHrFactsChanged"] = typeof(EmployeeHrFactsChanged),
+        ["FlexCapExceptionChanged"] = typeof(FlexCapExceptionChanged), // ADR-043 D6 (HRP-029): a flex-cap exception granted or revoked
     };
 
     public static string Serialize(IDomainEvent @event)

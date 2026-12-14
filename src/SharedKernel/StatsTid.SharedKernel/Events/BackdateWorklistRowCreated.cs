@@ -48,7 +48,7 @@ public sealed class BackdateWorklistRowCreated : DomainEventBase
     public string? EntitlementType { get; init; }
     public int? EntitlementYear { get; init; }
 
-    /// <summary><c>PROFILE_CHANGE</c> | <c>AGREEMENT_CODE_CHANGE</c> | <c>EMPLOYMENT_CATEGORY_CHANGE</c> | <c>PRIOR_MONTH_REOPENED</c> (S145) | <c>ORGANISATION_TRANSFER</c> (S148) | <c>EMPLOYMENT_WINDOW_CHANGE</c> (S148) | <c>CONFIG_PUBLISHED</c> (S148) | <c>SKEMA_SAVE</c> (a Skema save into a settled holiday year) | <c>CUSTOMARY_DAY_CHANGE</c> (a customary-day write) | <c>HR_FACTS_CHANGE</c> (an HR-facts write).</summary>
+    /// <summary><c>PROFILE_CHANGE</c> | <c>AGREEMENT_CODE_CHANGE</c> | <c>EMPLOYMENT_CATEGORY_CHANGE</c> | <c>PRIOR_MONTH_REOPENED</c> (S145) | <c>ORGANISATION_TRANSFER</c> (S148) | <c>EMPLOYMENT_WINDOW_CHANGE</c> (S148) | <c>CONFIG_PUBLISHED</c> (S148) | <c>SKEMA_SAVE</c> (a Skema save into a settled holiday year) | <c>CUSTOMARY_DAY_CHANGE</c> (a customary-day write) | <c>HR_FACTS_CHANGE</c> (an HR-facts write) | <c>FLEX_CAP_EXCEPTION_CHANGE</c> (a flex-cap exception granted or revoked).</summary>
     public required string TriggerKind { get; init; }
     /// <summary>The event that caused this trigger: the correction event for the three correction kinds (the causal
     /// link into dated history), the <c>PeriodReopened</c> event for <c>PRIOR_MONTH_REOPENED</c>, the
@@ -59,7 +59,8 @@ public sealed class BackdateWorklistRowCreated : DomainEventBase
     /// <c>PositionOverrideCreated</c> / <c>Updated</c> / <c>Deactivated</c> / <c>Activated</c>, or
     /// <c>LocalAgreementProfileChanged</c>, for <c>CUSTOMARY_DAY_CHANGE</c> the write's own
     /// <c>CustomaryDayChanged</c>, for <c>SKEMA_SAVE</c> the settled year's <c>EntitlementBalanceRevalued</c>,
-    /// and for <c>HR_FACTS_CHANGE</c> the write's own <c>EmployeeHrFactsChanged</c>.</summary>
+    /// for <c>HR_FACTS_CHANGE</c> the write's own <c>EmployeeHrFactsChanged</c>, and for
+    /// <c>FLEX_CAP_EXCEPTION_CHANGE</c> the grant's or revoke's own <c>FlexCapExceptionChanged</c>.</summary>
     public required Guid TriggerEventId { get; init; }
     /// <summary>
     /// The EARLIEST DAY whose change can alter the flagged period — the date HR should start
@@ -87,6 +88,8 @@ public sealed class BackdateWorklistRowCreated : DomainEventBase
     ///   <item><c>HR_FACTS_CHANGE</c>: the day before the earliest day whose resolved flex-scheme membership the
     ///     write changed (an exit settles on the last day on the scheme), one value for every row the write
     ///     lands.</item>
+    ///   <item><c>FLEX_CAP_EXCEPTION_CHANGE</c>: the first day of the exception's month, one value for every row
+    ///     the write lands.</item>
     /// </list>
     /// </summary>
     public required DateOnly TriggerEffectiveFrom { get; init; }

@@ -888,6 +888,227 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         return (Guid)(await cmd.ExecuteScalarAsync())!;
     }
 
+    // ─── S150 TASK-15060-T (W2e-6, R-D75; ADR-043 D6): the two cap-exception write routes wait first, hold nothing else, and take their locks in order ───
+    //
+    // The cap-exception writer (grant, revoke) takes the pay-inputs lock exclusive as the first statement of each route's transaction, then
+    // the person's reporting-tree advisory (hashtext('reporting-org-' || organisation)), then the person's unit-org advisory
+    // (hashtext('unit-org-' || organisation)) (W2e-6's order). The read route takes none. Every request is a LocalHR of STY01 and STY02
+    // who is not the subject (the org-scope arm admits them). The exception the revoke acts on is seeded by SQL BEFORE the test takes the
+    // lock, so the request's only wait is the lock. The class clock is Thursday 5 March 2026; the month is March 2026.
+
+    private const string CapExceptionActorId = "hr_s150_pil_capexc";
+
+    private static HttpRequestMessage CapExceptionGrantRequest(string person) =>
+        new(HttpMethod.Post, $"/api/flex-cap-exceptions/{person}") { Content = JsonContent.Create(new { year = 2026, month = 3 }) };
+
+    private static HttpRequestMessage CapExceptionRevokeRequest(string person, Guid exceptionId)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, $"/api/flex-cap-exceptions/{person}/{exceptionId}/revoke");
+        req.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
+        return req;
+    }
+
+    /// <summary>An ACTIVE exception of the person for March 2026 at version 1, by SQL; its id.</summary>
+    private async Task<Guid> SeedCapExceptionAsync(string person)
+    {
+        var exceptionId = Guid.NewGuid();
+        await ExecProfileSqlAsync(
+            "INSERT INTO flex_cap_exceptions (exception_id, employee_id, year, month, decided_by, decided_via) VALUES (@id, @e, 2026, 3, 'S150-TEST', 'HR_SCOPE')",
+            ("id", exceptionId), ("e", person));
+        return exceptionId;
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> W2e-6, R-D75 departure 3. <c>POST /api/flex-cap-exceptions/{id}</c> (March 2026) waits on <c>(148, 1)</c> as the
+    /// transaction's first statement, holds only its virtual transaction id while it waits, and answers 201 once the lock is released.
+    /// <para><b>Red conditions (on <c>bac5e7bb</c> the route does not exist).</b> The request answers 404 at once and
+    /// <c>Assert.True(observed)</c> in <see cref="AssertWaitsFirstAsync"/> fails ("The request already answered 404"). A route that took
+    /// the person's tree lock first would fail the granted-locks assertion.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexCapExceptionGrant_WaitsFirst_HoldsNothingElse()
+    {
+        var client = LocalHrClient(_host, CapExceptionActorId, "STY01", "STY02");
+        var person = await SeedPersonAsync(Cs, "STY01");
+
+        await AssertWaitsFirstAsync(() => client.SendAsync(CapExceptionGrantRequest(person)), HttpStatusCode.Created, "the cap exception grant");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> W2e-6, R-D75 departure 3. <c>POST …/{exceptionId}/revoke</c> (<c>If-Match</c> "1") on an ACTIVE exception waits on
+    /// the lock first, holds only its virtual transaction id, and answers 200 after the release.
+    /// <para><b>Red conditions.</b> As the grant: 404 at once on <c>bac5e7bb</c>; completes before it is observed waiting once the route
+    /// exists without the lock.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexCapExceptionRevoke_WaitsFirst_HoldsNothingElse()
+    {
+        var client = LocalHrClient(_host, CapExceptionActorId, "STY01", "STY02");
+        var person = await SeedPersonAsync(Cs, "STY01");
+        var exceptionId = await SeedCapExceptionAsync(person);
+
+        await AssertWaitsFirstAsync(() => client.SendAsync(CapExceptionRevokeRequest(person, exceptionId)), HttpStatusCode.OK, "the cap exception revoke");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> W2e-6's order, as far as <c>pg_locks</c> shows it: the grant takes the pay-inputs lock, THEN the person's
+    /// reporting-tree advisory, THEN the person's unit-org advisory. The test holds the tree key and the unit key (and not the pay-inputs
+    /// key), starts the request, and observes: first the request holds exactly the pay-inputs key among advisory locks and waits on the
+    /// tree key; after the tree key is released it holds the pay-inputs key and the tree key and waits on the unit key; after the unit key
+    /// is released it answers 201. The keys are read from the holders' own <c>pg_locks</c> rows, so no hash is recomputed here.
+    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404 at once, so the first observation fails. A writer that took the tree lock
+    /// before the pay-inputs lock (<c>15060-T/L-19</c>) waits on the tree key while holding no advisory lock: the "holds exactly the
+    /// pay-inputs key" assertion fails. One that took the unit key before the tree key fails the second observation.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexCapExceptionGrant_TakesPayInputs_ThenTree_ThenUnitOrg()
+    {
+        var client = LocalHrClient(_host, CapExceptionActorId, "STY01", "STY02");
+        var person = await SeedPersonAsync(Cs, "STY01");
+
+        await AssertLockOrderAsync(() => client.SendAsync(CapExceptionGrantRequest(person)), HttpStatusCode.Created, "the cap exception grant");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> The revoke takes the same order (<see cref="FlexCapExceptionGrant_TakesPayInputs_ThenTree_ThenUnitOrg"/>), on its own
+    /// call of the shared helper.
+    /// <para><b>Red conditions (F).</b> As the grant's: 404 on <c>bac5e7bb</c>; <c>15060-T/L-19</c> applied to the revoke's lock sequence.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexCapExceptionRevoke_TakesPayInputs_ThenTree_ThenUnitOrg()
+    {
+        var client = LocalHrClient(_host, CapExceptionActorId, "STY01", "STY02");
+        var person = await SeedPersonAsync(Cs, "STY01");
+        var exceptionId = await SeedCapExceptionAsync(person);
+
+        await AssertLockOrderAsync(() => client.SendAsync(CapExceptionRevokeRequest(person, exceptionId)), HttpStatusCode.OK, "the cap exception revoke");
+    }
+
+    private async Task AssertLockOrderAsync(Func<Task<HttpResponseMessage>> send, HttpStatusCode success, string who)
+    {
+        await using var tree = await HeldKeyLock.AcquireAsync(Cs, "reporting-org-STY01");
+        await using var unit = await HeldKeyLock.AcquireAsync(Cs, "unit-org-STY01");
+        var request = send();
+
+        // Step 1: the request holds the pay-inputs key and waits on the tree key.
+        var pid = await WaitForSingleKeyWaiterAsync(request, tree.Key, who);
+        Assert.Equal(new[] { "148/1/2" }, await GrantedAdvisoryKeysAsync(pid));
+        Assert.Equal(tree.Key, Assert.Single(await WaitingAdvisoryKeysAsync(pid)));
+
+        // Step 2: the tree key released, the request holds the pay-inputs and tree keys and waits on the unit key.
+        await tree.ReleaseAsync();
+        Assert.True(await PriorMonthExportRaceTests.WaitUntilAsync(
+                async () => (await WaitingAdvisoryKeysAsync(pid)).SequenceEqual(new[] { unit.Key }), TimeSpan.FromSeconds(30), () => request.IsCompleted),
+            $"{who} never waited on the unit-org key after the tree key was released (request status: {request.Status})");
+        Assert.Equal(new[] { "148/1/2", tree.Key }.OrderBy(k => k, StringComparer.Ordinal), await GrantedAdvisoryKeysAsync(pid));
+
+        // Step 3: the unit key released, the request finishes.
+        await unit.ReleaseAsync();
+        var rsp = await request;
+        Assert.True(rsp.StatusCode == success,
+            $"{who} should answer {(int)success} once every lock is released, got {(int)rsp.StatusCode}: {await rsp.Content.ReadAsStringAsync()}");
+    }
+
+    /// <summary>Waits until a backend waits on the single-key advisory lock <paramref name="key"/> and returns its pid.</summary>
+    private async Task<int> WaitForSingleKeyWaiterAsync(Task<HttpResponseMessage> request, string key, string who)
+    {
+        int found = 0;
+        var observed = await PriorMonthExportRaceTests.WaitUntilAsync(async () =>
+        {
+            foreach (var pid in await PayInputsLockTestKit.PidsAsync(Cs, PayInputsLockTestKit.WaitingOnSingleKeySql))
+                if ((await WaitingAdvisoryKeysAsync(pid)).SequenceEqual(new[] { key }))
+                {
+                    found = pid;
+                    return true;
+                }
+            return false;
+        }, TimeSpan.FromSeconds(30), () => request.IsCompleted);
+        var early = request.IsCompletedSuccessfully
+            ? $" The request already answered {(int)request.Result.StatusCode}: {await request.Result.Content.ReadAsStringAsync()}"
+            : string.Empty;
+        Assert.True(observed,
+            $"{who} was never observed waiting on the tree key {key} (request status: {request.Status}).{early}" + PriorMonthExportRaceTests.DescribeFault(request));
+        return found;
+    }
+
+    private Task<string[]> GrantedAdvisoryKeysAsync(int pid) => AdvisoryKeysAsync(pid, granted: true);
+
+    private Task<string[]> WaitingAdvisoryKeysAsync(int pid) => AdvisoryKeysAsync(pid, granted: false);
+
+    /// <summary>The advisory locks one backend holds (or waits for), as <c>classid/objid/objsubid</c>, ordinal order. Relation and
+    /// transaction-id locks are not listed: a read inside the transaction legitimately holds relation locks.</summary>
+    private async Task<string[]> AdvisoryKeysAsync(int pid, bool granted)
+    {
+        await using var conn = new NpgsqlConnection(Cs);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT COALESCE(classid::bigint, -1) || '/' || COALESCE(objid::bigint, -1) || '/' || COALESCE(objsubid::int, -1) FROM pg_locks WHERE pid = @pid AND locktype = 'advisory' AND granted = @g",
+            conn);
+        cmd.Parameters.AddWithValue("pid", pid);
+        cmd.Parameters.AddWithValue("g", granted);
+        var keys = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            keys.Add(reader.GetString(0));
+        keys.Sort(StringComparer.Ordinal);
+        return keys.ToArray();
+    }
+
+    /// <summary>One single-key advisory lock <c>pg_advisory_xact_lock(hashtext(key))</c>, held on its own connection and transaction, released by
+    /// commit and always rolled back on dispose. <see cref="Key"/> is the lock's own <c>classid/objid/objsubid</c> as <c>pg_locks</c> reports it
+    /// for the holder, so a waiter's row is compared with it and no hash is recomputed in the test.</summary>
+    private sealed class HeldKeyLock : IAsyncDisposable
+    {
+        private readonly NpgsqlConnection _conn;
+        private readonly NpgsqlTransaction _tx;
+        private bool _released;
+
+        private HeldKeyLock(NpgsqlConnection conn, NpgsqlTransaction tx, string key)
+        {
+            _conn = conn;
+            _tx = tx;
+            Key = key;
+        }
+
+        public string Key { get; }
+
+        public static async Task<HeldKeyLock> AcquireAsync(string connectionString, string name)
+        {
+            var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+            await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext(@k))", conn, tx))
+            {
+                lockCmd.Parameters.AddWithValue("k", name);
+                await lockCmd.ExecuteNonQueryAsync();
+            }
+            await using var keyCmd = new NpgsqlCommand(
+                "SELECT classid::bigint || '/' || objid::bigint || '/' || objsubid::int FROM pg_locks WHERE pid = pg_backend_pid() AND locktype = 'advisory' AND objsubid = 1 AND granted",
+                conn, tx);
+            var key = (string)(await keyCmd.ExecuteScalarAsync())!;
+            return new HeldKeyLock(conn, tx, key);
+        }
+
+        public async Task ReleaseAsync()
+        {
+            if (_released)
+                return;
+            _released = true;
+            await _tx.CommitAsync();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (!_released)
+            {
+                _released = true;
+                await _tx.RollbackAsync();
+            }
+            await _tx.DisposeAsync();
+            await _conn.DisposeAsync();
+        }
+    }
+
     /// <summary>One whole-day paid day off of STY01 on Thursday 24 December 2026, given to all, by SQL; its id.</summary>
     private async Task<Guid> SeedCustomAsync(DateOnly validFrom, DateOnly? validTo)
     {
@@ -1196,12 +1417,12 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
 /// start with <c>//</c>. That one rule excludes every doc-comment <c>&lt;see cref&gt;</c> hit (they sit on <c>///</c> lines:
 /// <c>EmployeeConsumptionLock.cs</c>, <c>PayrollExportRecordRepository.cs</c>, <c>PeriodCalculationService.cs</c>). The
 /// declaring file <c>PayInputsLock.cs</c> is skipped. A line naming some other <c>PayInputsLock.Acquire*</c> method is an
-/// unclassified site and fails the test. The expected result after S150 W1 is <b>21 exclusive and 3 shared</b>
-/// (S150 P-9, REF:170: the 14 of W0 plus the four customary-day routes and the three HR-facts routes; at the pre-W0 head it was 13 and 2:
-/// <c>git grep -n "PayInputsLock.Acquire" -- src</c>).</para>
+/// unclassified site and fails the test. The expected result after S150 W2e is <b>23 exclusive and 3 shared</b>
+/// (S150 P-9, REF:170: the 14 of W0 plus the four customary-day routes and the three HR-facts routes; S150 W2e-6, R-D75: plus the two write
+/// routes of the flex-cap exception writer, one site each; at the pre-W0 head it was 13 and 2: <c>git grep -n "PayInputsLock.Acquire" -- src</c>).</para>
 ///
 /// <para><b>Kind F</b> on <c>43228bf7</c>, where the user creation and the shared reversal take are absent (13 and 2).
-/// Red conditions: a site added or removed without its row here, a changed mode, or a total other than 21 and 3.
+/// Red conditions: a site added or removed without its row here, a changed mode, or a total other than 23 and 3.
 /// S150 TASK-15012-T (P-9, REF:170) added the <c>EmployeeHrFactsEndpoints.cs</c> row (Exclusive x3: PUT, void, replace); on <c>93e09b43</c>
 /// without it the table is red with "Without a disposition: [EmployeeHrFactsEndpoints.cs Exclusive x3 (table: 0)]", and on <c>19cf6280</c>,
 /// where the HR-facts routes take no lock, with it the table is red the other way round ("In the table but not found").
@@ -1220,7 +1441,8 @@ public sealed class PayInputsLockCallSiteCensusTests
     /// <summary>The dispositions, from the spec (REF:151, the per-writer table of the plan, R3, R23); never from a run.</summary>
     private static readonly Site[] Expected =
     {
-        // Exclusive, 21. // S150 P-9 (REF:170): the four customary-day routes and the three HR-facts routes are the seven new exclusive sites.
+        // Exclusive, 23. // S150 P-9 (REF:170): the four customary-day routes and the three HR-facts routes are seven new exclusive sites;
+        // S150 W2e-6, R-D75: the flex-cap exception writer's two write routes (grant, revoke) are two more.
         new("src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs", "Exclusive", 3,
             "user creation (R23): EXCLUDED, no rows to re-derive, the lock keeps coverage stable; user edit and agreement-code route: REDERIVES"),
         new("src/Backend/StatsTid.Backend.Api/Endpoints/AgreementConfigEndpoints.cs", "Exclusive", 1, Rederives + " (publish)"),
@@ -1232,6 +1454,11 @@ public sealed class PayInputsLockCallSiteCensusTests
         // the word REDERIVES, and the test then requires the literal Rederive in the endpoint file. The counts stay 21 exclusive and 3 shared.
         new("src/Backend/StatsTid.Backend.Api/Endpoints/CustomaryDayEndpoints.cs", "Exclusive", 4,
             Rederives + " (customs: create, withdraw, reinstate, void)"),
+        // S150 W2e-6, R-D75 (REF:151, ADR-043 D6): the cap exception writer (grant, revoke: one site each, each the transaction's first
+        // statement; the read route takes no lock) lists the paid months it reaches and re-derives nothing, because a cap exception is
+        // not allocation.
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/FlexCapExceptionEndpoints.cs", "Exclusive", 2,
+            "EXCLUDED: a cap exception is not allocation"),
         // S150 P-9 (REF:170): the HR-facts writer (PUT, void, replace: one site each) takes the lock first and lists the paid months
         // a membership change reaches; REF:151: "membership is not allocation", so it re-derives nothing.
         new("src/Backend/StatsTid.Backend.Api/Endpoints/EmployeeHrFactsEndpoints.cs", "Exclusive", 3,
@@ -1293,8 +1520,8 @@ public sealed class PayInputsLockCallSiteCensusTests
             + "]. In the table but not found: [" + string.Join("; ", stale) + "].");
 
         Assert.Multiple(
-            // S150 P-9 (REF:170): 14 + the four customary-day routes + the three HR-facts routes.
-            () => Assert.Equal(21, found.Where(f => f.Key.Mode == "Exclusive").Sum(f => f.Value)),
+            // S150 P-9 (REF:170): 14 + the four customary-day routes + the three HR-facts routes; S150 W2e-6, R-D75: + the cap exception's two write routes.
+            () => Assert.Equal(23, found.Where(f => f.Key.Mode == "Exclusive").Sum(f => f.Value)),
             () => Assert.Equal(3, found.Where(f => f.Key.Mode == "Shared").Sum(f => f.Value)));
 
         // A REDERIVES disposition is evidence-checked: its file names a re-derivation. (The excluded files need none;
