@@ -140,6 +140,9 @@ public static class FlexCapExceptionEndpoints
                 await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
                 try
                 {
+                    // (1) The pay-inputs lock exclusive, the first statement (Block C).
+                    await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
                     var held = await LockAndAuthoriseAsync(conn, tx, reportingLineRepo, designatedAuthorizer,
                         loggerFactory, actor, employeeId, admission, today, GrantRoute, ct);
                     if (held.Refusal is not null)
@@ -220,6 +223,9 @@ public static class FlexCapExceptionEndpoints
                 await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
                 try
                 {
+                    // (1) The pay-inputs lock exclusive, the first statement (Block C).
+                    await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
                     var held = await LockAndAuthoriseAsync(conn, tx, reportingLineRepo, designatedAuthorizer,
                         loggerFactory, actor, employeeId, admission, today, RevokeRoute, ct);
                     if (held.Refusal is not null)
@@ -313,9 +319,11 @@ public static class FlexCapExceptionEndpoints
     }
 
     /// <summary>
-    /// Steps (1) to (5) of a write's transaction (S150 W2e-6), on <paramref name="conn"/>/<paramref name="tx"/>: the
-    /// pay-inputs lock exclusive as the first statement; the person's reporting-tree advisory, terminated-inclusive (a
-    /// drift throws <see cref="TreeRootDriftException"/>, which the caller's retry re-runs); for an actor the org-scope
+    /// Steps (2) to (5) of a write's transaction (S150 W2e-6), on <paramref name="conn"/>/<paramref name="tx"/>, after
+    /// the route has taken step (1), the pay-inputs lock exclusive, as the transaction's first statement (each route
+    /// takes it itself, at its own transaction head, so the lock census sees one call site per route): the person's
+    /// reporting-tree advisory, terminated-inclusive (a drift throws <see cref="TreeRootDriftException"/>, which the
+    /// caller's retry re-runs); for an actor the org-scope
     /// arm admitted, the organisation-drift guard (SEC-062; 409); the person's <c>unit-org-</c> advisory; the combined
     /// predicate evaluated once under those locks, on the transaction, refusing an actor the org-scope arm did not admit
     /// (403). Returns the person's organisation as the tree lock found it (the audit row's target) and the authority arm
@@ -327,9 +335,6 @@ public static class FlexCapExceptionEndpoints
         DesignatedApproverAuthorizer designatedAuthorizer, ILoggerFactory loggerFactory, ActorContext actor,
         string employeeId, Admission admission, DateOnly today, string route, CancellationToken ct)
     {
-        // (1) The pay-inputs lock exclusive, the first statement (Block C).
-        await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
-
         // (2) The person's reporting-tree advisory: a transfer or a reporting-line change of the person waits for us.
         var employeeOrgId = await reportingLineRepo.AcquireTreeLockForEmployeeIncludingTerminatedAsync(conn, tx, employeeId, ct);
 
