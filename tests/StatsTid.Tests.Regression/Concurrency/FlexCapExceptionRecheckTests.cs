@@ -202,7 +202,8 @@ public sealed class FlexCapExceptionRecheckTests : DatedConfigDockerFixture, IDi
     /// <b>N (CI; carry C-2, R-D82).</b> A month without an exception posts NO <c>flexCapException</c> key in any piece of the timeline
     /// body (the JSON-absent form, so every month and every frozen proof of before the exception sends the bytes it always sent), and
     /// the export answers 200 and records the month. Non-vacuity: the body does have pieces, each with the member <c>onFlexScheme</c>, so
-    /// the absence is of the one key. (The engine's unit facts prove only a null on the object.)
+    /// the absence is of the one key. This runs on a stub engine, so it proves PAYROLL's half of carry C-2 only: what payroll posts. The engine's half (a body
+    /// with no key gives today's result) is fact 4's July leg in <c>FlexCapExceptionPayTests</c>, which runs the real engine on a month without an exception.
     /// <para><b>Red conditions (N).</b> <c>15061-T/L-3</c> (the member sent as <c>false</c> instead of omitted) puts
     /// <c>"flexCapException":false</c> on every piece, failing both the key-set and the raw-text assertions.</para>
     /// </summary>

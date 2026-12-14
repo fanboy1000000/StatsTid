@@ -95,7 +95,7 @@ public sealed class FlexCapExceptionFreezeTests
     /// context piece); the reader was asked for (person, 2026, 3) and nothing else.
     /// <para><b>Red conditions (N).</b> <c>15061-T/L-2</c> (the member set on the first segment's piece only) leaves the second piece
     /// null, failing the frozen and the sent assertions; <c>15061-T/L-1</c> is the recheck's (see
-    /// <c>FlexCapExceptionTests</c>' recheck facts).</para>
+    /// <c>FlexCapExceptionRecheckTests</c>' facts).</para>
     /// </summary>
     [Fact]
     public async Task ActiveException_CutMonth_FreezesTrueOnBothPieces_NeverOnTheContextPiece()
@@ -231,19 +231,69 @@ public sealed class FlexCapExceptionFreezeTests
     }
 
     // ═════════════════════════════════════════════════════════════════════
+    // The wire: the pieces of the timeline request, byte for byte
+    // ═════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// <b>N (Unit; carry C-2's payroll half; R-5a-170 item 6).</b> June 2026 (Monday 1 June; one piece, 1-30 June; HK, fraction 1.0, no
+    /// position, on the scheme) is calculated twice and the timeline request's body is read as text. Expected, member by member and in
+    /// this order: the body's own members are <c>employeeId, periodStart, periodEnd, settlementCutoff, pieces, entries, absences,
+    /// previousFlexBalance, customaryDays, onFlexSchemeDayAfter</c>. The piece with NO exception begins
+    /// <c>{"from":"2026-06-01","to":"2026-06-30","partTimeFraction":1.0,"agreementCode":"HK","position":null,"config":{</c> and ends
+    /// <c>,"onFlexScheme":true}</c> (the bytes the piece had before the member existed: the probe of TASK-15061 compared them with the
+    /// old anonymous body); the same month WITH an exception ends <c>,"onFlexScheme":true,"flexCapException":true}</c>: the key is
+    /// appended last and nothing else of the piece differs. The configuration object between the two is not pinned here (this task
+    /// does not touch it).
+    /// <para><b>Red conditions (N).</b> <c>15061-T/L-3</c> (frozen false) ends the no-exception piece
+    /// <c>,"flexCapException":false}</c>; a body that wrote the key as null on every piece ends it <c>,"flexCapException":null}</c>.</para>
+    /// </summary>
+    [Fact]
+    public async Task TimelineRequestBody_PieceBytes_WithoutAndWithTheException()
+    {
+        const string Start = """{"from":"2026-06-01","to":"2026-06-30","partTimeFraction":1.0,"agreementCode":"HK","position":null,"config":{""";
+        var plain = await JuneBodyAsync(new ExceptionFor(2026, 7)); // an exception, but for July
+        var excepted = await JuneBodyAsync(new ExceptionFor(2026, 6));
+
+        var members = new[] { "employeeId", "periodStart", "periodEnd", "settlementCutoff", "pieces", "entries", "absences", "previousFlexBalance", "customaryDays", "onFlexSchemeDayAfter" };
+        Assert.Equal(members, plain.Members);
+        Assert.Equal(members, excepted.Members);
+        var plainPiece = Assert.Single(plain.Pieces);
+        var exceptedPiece = Assert.Single(excepted.Pieces);
+        Assert.StartsWith(Start, plainPiece);
+        Assert.EndsWith(""","onFlexScheme":true}""", plainPiece);
+        Assert.StartsWith(Start, exceptedPiece);
+        Assert.EndsWith(""","onFlexScheme":true,"flexCapException":true}""", exceptedPiece);
+        Assert.Equal(plainPiece[..^1] + ""","flexCapException":true}""", exceptedPiece);
+    }
+
+    private static async Task<(IReadOnlyList<string> Members, IReadOnlyList<string> Pieces)> JuneBodyAsync(IFlexCapExceptionReader reader)
+    {
+        var engine = new RecordingRuleEngine();
+        var pcs = BuildPcs(engine, hoursReader: WeekdayHours(Emp, D(2026, 6, 1), D(2026, 6, 30)), flexCapExceptionReader: reader);
+#pragma warning disable CS0618 // The planless shim IS the surviving production path (/calculate-and-export).
+        var outcome = await pcs.CalculateWithOutcomeAsync(Profile(Emp), D(2026, 6, 1), D(2026, 6, 30));
+#pragma warning restore CS0618
+        Assert.True(outcome.Result.Success, outcome.Result.ErrorMessage);
+        using var body = JsonDocument.Parse(Assert.Single(engine.TimelineCalls).Body!);
+        return (body.RootElement.EnumerateObject().Select(p => p.Name).ToList(),
+            body.RootElement.GetProperty("pieces").EnumerateArray().Select(p => p.GetRawText()).ToList());
+    }
+
+    // ═════════════════════════════════════════════════════════════════════
     // Never silent
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
     /// <b>N (Unit; the precedent <c>PcsNeverSilentTests.NoHoursReader_Calculation_Throws_NamesRegistration</c>).</b> A forward calculation on a
     /// service built WITHOUT <see cref="IFlexCapExceptionReader"/> throws <see cref="InvalidOperationException"/> naming
-    /// <c>IFlexCapExceptionReader</c> and the registration file, and it does so before the derivation reads anything of its own: the customs
-    /// reader was never asked, the engine received no call and no manifest was stored.
+    /// <c>IFlexCapExceptionReader</c> and the registration file, and it observes exactly three things: the customs reader (the derivation's own read, which comes
+    /// after the refusal) was never asked, the engine received no call and no manifest was stored. It does NOT prove that admission's
+    /// earlier reads (HR facts, approval, hours) did not run; the refusal is the first statement of the derivation, not of the call.
     /// <para><b>Red conditions (N).</b> <c>15061-T/L-5</c> (the refusal moved after the customs read) asks the customs reader once; with the
     /// refusal removed the calculation would succeed and freeze the month as having no exception.</para>
     /// </summary>
     [Fact]
-    public async Task NoExceptionReader_Calculation_Throws_NamesRegistration_BeforeTheDerivationReadsAnything()
+    public async Task NoExceptionReader_Calculation_Throws_NamesRegistration_ReadsNoCustoms_CallsNoEngine_StoresNothing()
     {
         var engine = new RecordingRuleEngine();
         var store = new InMemorySegmentManifestStore();

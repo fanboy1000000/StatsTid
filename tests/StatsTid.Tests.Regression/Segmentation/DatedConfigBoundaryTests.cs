@@ -214,8 +214,8 @@ public sealed class DatedConfigBoundaryTests : IAsyncLifetime
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
             employeeHrFactsReader: new TestFixtures.NoHrFactsRows(),
-            // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
-            flexCapExceptionReader: new TestFixtures.NoFlexCapException(),
+            // S150 TASK-15061-T (R-D82): a full-schema Docker fixture: the production reader over the fixture's own database (no row means no exception).
+            flexCapExceptionReader: new PostgresFlexCapExceptionReader(_harness.Factory),
             customaryDayReader: new TestFixtures.NoCustoms());
     }
 

@@ -38,10 +38,9 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <para>
 /// <b>Inputs.</b> The institution's flex settings through the profile writer, the exception through TASK-15060's route (the GlobalAdmin
 /// caller), the hours, approvals and the seeded May record by SQL (<see cref="FlexRecordingWorld"/>). Docker-gated: <b>CI-pending</b>.
-/// Every fact is kind F: on master no route or table for the exception exists, so the grant answers 404 and the first assertion fails;
-/// on a base where the exception exists but pay ignores it (no reader, or the member never set), the June record says <c>FORFEITED</c> / 3.00 / 37.00.
-/// No task-local mutation targets these facts (the frozen-member mutations are the unit facts' and the recheck facts'); the CI-M
-/// candidate is "pay ignores the exception", which turns the first and third fact red.
+/// Every fact is kind F: at the base before pay read the exception (<c>d4bd9613</c>) the grant route and the table exist but pay ignores the
+/// exception, so each fact fails there (named per fact). Observed on the local cluster with the mutation "pay ignores the exception" (the
+/// derivation freezes null; <c>15061-T/L-6</c>): all three facts turn red, as quoted in each fact's red conditions.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -75,9 +74,8 @@ public sealed class FlexCapExceptionPayTests : IClassFixture<FlexLedgerHostFixtu
     /// removed 0, closing 40.00, stretches <c>2026-06-01..2026-07-01 ON</c>, no <c>FLEX_PAYOUT</c> line, and June's pieces in the stored proof
     /// carry <c>flexCapException</c> true. July 2026, no exception, 7.40 h on each of its 23 weekdays: opens <c>CHAINED</c> 40.00, delta 0,
     /// its cap test forfeits 3.00: <c>FORFEITED</c>, closing 37.00; July's stored pieces carry no member.
-    /// <para><b>Red conditions (F).</b> On master the grant route does not exist (404), so the grant's 201 assertion fails; on a base where
-    /// pay ignores the exception, June records <c>FORFEITED</c> / 3.00 / 37.00 and July opens at 37.00 with nothing to forfeit, failing the
-    /// <c>EXCEPTION</c>, closing 40.00 and July's opening assertions.</para>
+    /// <para><b>Red conditions (F).</b> Where pay ignores the exception (the base <c>d4bd9613</c>, and <c>15061-T/L-6</c>, observed) June records <c>FORFEITED</c> / 3.00 / 37.00 and the
+    /// first <c>Assert.Multiple</c> fails (Expected <c>CapState = EXCEPTION, Closing = 40.00</c>, Actual <c>CapState = FORFEITED, Removed = 3.00, Closing = 37.00</c>).</para>
     /// </summary>
     [Fact]
     public async Task Exception_CoversItsMonthOnly_JuneKeepsTheHours_JulyForfeitsAsOrdinary()
@@ -120,9 +118,9 @@ public sealed class FlexCapExceptionPayTests : IClassFixture<FlexLedgerHostFixtu
     /// <b>F (CI; R-D72 W2e-14, fact 4b; W2e-8).</b> An ACTIVE exception on a month whose balance is within the cap: plus cap 50, May at +30.00,
     /// +10.00 in June, so 40.00 (within 50). The record and the event say <c>WITHIN_CAP</c> (the engine never says <c>EXCEPTION</c> where the
     /// exception kept nothing), removed 0, closing 40.00; June's stored pieces carry <c>flexCapException</c> true all the same.
-    /// <para><b>Red conditions (F).</b> On master the grant route does not exist (404). A pay that took the exception as "always
-    /// <c>EXCEPTION</c>" records <c>EXCEPTION</c>, failing the cap-state assertion; a pay that dropped the frozen member leaves the pieces
-    /// null, failing the last.</para>
+    /// <para><b>Red conditions (F).</b> Where pay ignores the exception (the base, and <c>15061-T/L-6</c>, observed) the record is right already (<c>WITHIN_CAP</c> / 40.00) and the
+    /// stored pieces carry no member: <c>Assert.All</c> fails (Expected <c>"true"</c>, Actual <c>null</c>). A pay that took the exception as
+    /// "always <c>EXCEPTION</c>" records <c>EXCEPTION</c>, failing the cap-state assertion.</para>
     /// </summary>
     [Fact]
     public async Task ExceptionWithinTheCap_RecordsWithinCap_AndTheStoredPiecesCarryTheMember()
@@ -150,8 +148,8 @@ public sealed class FlexCapExceptionPayTests : IClassFixture<FlexLedgerHostFixtu
     /// exception for June is then granted through the route, and June's correction (<c>/recalculate</c>) records <c>EXCEPTION</c>, removed 0,
     /// closing 40.00, with the correction's before 37.00 and after 40.00 on the result and on <c>RetroactiveCorrectionRequested</c>, which
     /// carries the state <c>EXCEPTION</c> and mirrors the record. The export event keeps saying what June was paid as (<c>FORFEITED</c>).
-    /// <para><b>Red conditions (F).</b> On master the grant route does not exist (404). A correction that did not freeze or send the
-    /// exception records <c>FORFEITED</c> / 3.00 / 37.00 again, failing the record and the event.</para>
+    /// <para><b>Red conditions (F).</b> Where pay ignores the exception (the base, and <c>15061-T/L-6</c>, observed) the correction records <c>FORFEITED</c> / 3.00 / 37.00 again:
+    /// Expected <c>EXCEPTION</c> / 40.00 and (37.00, 40.00), Actual <c>FORFEITED</c> / 37.00 and (37.00, 37.00), on the record, the result and the event.</para>
     /// </summary>
     [Fact]
     public async Task Correction_AfterAGrant_RecordsException_AndTheCorrectionEventCarriesTheState()
