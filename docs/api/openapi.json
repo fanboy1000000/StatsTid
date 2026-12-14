@@ -3483,6 +3483,129 @@
         }
       }
     },
+    "/api/flex-cap-exceptions/{employeeId}": {
+      "get": {
+        "tags": [
+          "StatsTid.Backend.Api"
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.FlexCapExceptionResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "StatsTid.Backend.Api"
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatsTid.Backend.Api.Endpoints.FlexCapExceptionEndpoints.GrantFlexCapExceptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.FlexCapExceptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/flex-cap-exceptions/{employeeId}/{exceptionId}/revoke": {
+      "post": {
+        "tags": [
+          "StatsTid.Backend.Api"
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exceptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.FlexCapExceptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/employees/{employeeId}/employment-start-date": {
       "get": {
         "tags": [
@@ -7955,6 +8078,83 @@
         },
         "additionalProperties": false
       },
+      "StatsTid.Backend.Api.Contracts.FlexCapExceptionResponse": {
+        "required": [
+          "decidedAt",
+          "decidedBy",
+          "decidedVia",
+          "employeeId",
+          "exceptionId",
+          "month",
+          "revokedAt",
+          "revokedBy",
+          "revokedVia",
+          "status",
+          "version",
+          "year"
+        ],
+        "type": "object",
+        "properties": {
+          "exceptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeId": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "month": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "REVOKED"
+            ],
+            "type": "string"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decidedVia": {
+            "enum": [
+              "HR_SCOPE",
+              "MANAGER_PATH"
+            ],
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "revokedVia": {
+            "enum": [
+              "HR_SCOPE",
+              "MANAGER_PATH"
+            ],
+            "type": "string",
+            "nullable": true
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
       "StatsTid.Backend.Api.Contracts.FlexOutcomeInfo": {
         "required": [
           "capRemovedHours",
@@ -7974,6 +8174,7 @@
               "WITHIN_CAP",
               "FORFEITED",
               "PAID_1_1",
+              "EXCEPTION",
               "OFF_SCHEME"
             ],
             "type": "string"
@@ -13324,6 +13525,22 @@
         "properties": {
           "eligible": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Endpoints.FlexCapExceptionEndpoints.GrantFlexCapExceptionRequest": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "month": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         },
         "additionalProperties": false

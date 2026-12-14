@@ -28,3 +28,6 @@ POST /api/admin/employees/{employeeId}/hr-facts/{factsId}/void
 # S150 / TASK-15011 — the customary-day void is a route-param-only action on a custom not yet
 # started (no request DTO). Response: declared 204, no content.
 POST /api/config/{orgId}/customary-days/{customId}/void
+# S150 / TASK-15060 — the flex-cap exception revoke is a route-param-only action (the version comes in
+# If-Match; no request DTO; ADR-043 D6, HRP-029). Response typed (the exception row).
+POST /api/flex-cap-exceptions/{employeeId}/{exceptionId}/revoke
