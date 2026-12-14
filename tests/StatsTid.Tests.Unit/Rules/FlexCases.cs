@@ -43,7 +43,8 @@ internal static class FlexCases
     public const string Emp = "EMP-15031T";
 
     /// <summary>A piece over June days [From, To] (day 0 is 31 May), on or off the scheme, with the config it carries.</summary>
-    public sealed record P(int From, int To, bool On = true, AgreementRuleConfig? Config = null);
+    // S150 R-D72 W2e-1: FlexCapException is the manager's exception on the piece (null = absent); no existing call names it.
+    public sealed record P(int From, int To, bool On = true, AgreementRuleConfig? Config = null, bool? FlexCapException = null);
 
     public static DateOnly D(int juneDay) => new DateOnly(2026, 6, 1).AddDays(juneDay - 1);
 
@@ -126,6 +127,7 @@ internal static class FlexCases
                 AgreementCode = "HK",
                 Config = p.Config ?? defaultConfig,
                 OnFlexScheme = p.On,
+                FlexCapException = p.FlexCapException, // S150 R-D72 W2e-1
             }).ToList(),
             Entries = entries,
             Absences = [],
