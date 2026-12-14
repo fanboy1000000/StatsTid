@@ -351,6 +351,12 @@ Each item says what the model does, the verdict it rests on and the register row
 
 - **A manager's exception (R-2's amendment (v)).** A dated record for one person, decided by someone with approval
   authority over that person, never on the decider's own balance (D3's condition (b)), with an HRP row.
+  *S150 note (2026-12-14; the owner's OQ-W2e-1 = (b); R-5a-159).* As built (the writer TASK-15060, merged `d290595e`;
+  the engine TASK-15091, merged `d046e348`): the exception covers one person and one month, and **only the month-end cap
+  test honours it**. There it removes nothing, and the month's state is `EXCEPTION` where hours would otherwise have been
+  removed (today's state where none would). A cap test just before an exit, leaving the job or the flex scheme, runs as
+  without it, so an exception never holds back a 1:1 payment that the exit would then forfeit (provisional item 8). The
+  alternative given up, (a), honoured it at every cap test of the month. Payroll sends it from TASK-15061 (W2e stack C).
 - **A leaver's balance is settled in the leaving month (R-4; this ADR's F-5 sub-question, option (a)).** The leaving
   action settles the balance as a dated, recorded movement in the leaving month, never carried to a rehire (a rehire
   opens at 0, `REHIRE`, `FlexLedgerOpening.cs:44`). Where no local value is set, the labelled defaults are: a positive

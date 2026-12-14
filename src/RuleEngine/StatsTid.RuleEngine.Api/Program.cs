@@ -113,7 +113,8 @@ app.MapPost("/api/rules/evaluate-flex", (EvaluateFlexRequest request, RuleRegist
 // norm for the days on the flex scheme, settled one stretch on the scheme at a time at the
 // institution's own caps, with an exit closing a leaver's or scheme-leaver's balance to 0 (ADR-043 D6).
 // Each piece carries its own config, which must name the piece's agreement code and the OK version of
-// its days (ADR-043 D12, A-10), and its flex membership; the request carries the period's customary
+// its days (ADR-043 D12, A-10), its flex membership, and whether a manager's flex-cap exception covers
+// its month (honoured at the month-end cap test only, ADR-043 D6); the request carries the period's customary
 // days, the leaver's settlement cutoff and the membership on the day after the period.
 // Payroll freezes what it sent, and the response carries the evaluation-model marker, which payroll
 // records for replay (ADR-016 D10). Pure apart from HTTP: the registry and the core do no I/O (ADR-002).
