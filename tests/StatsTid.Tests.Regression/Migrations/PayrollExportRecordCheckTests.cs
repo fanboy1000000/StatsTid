@@ -26,7 +26,7 @@ namespace StatsTid.Tests.Regression.Migrations;
 /// (29 February 2028, 31 December 2026).</para>
 ///
 /// <para><b>Spec.</b> REF:186-187 (the columns and the CHECK), AC-2.4, the brief's contract list, ruling R-D53 Ruling 1
-/// (<c>EXCEPTION</c> is not in the vocabulary until TASK-15060), TASK-15040's declared deviations accepted at R-D56
+/// (<c>EXCEPTION</c> joined the vocabulary with TASK-15060; S150 W2e-7, R-D73), TASK-15040's declared deviations accepted at R-D56
 /// (the five non-negative hour columns, the <c>IS NOT NULL</c> guards inside the paired CHECK, the
 /// month's last day computed as the first of the next month minus one day).</para>
 ///
@@ -392,16 +392,29 @@ public sealed class PayrollExportRecordCheckTests : IClassFixture<PayrollExportR
         await AssertRefusedAsync(new Row(State: state, Removed: 3.00m));
 
     /// <summary>
-    /// <b>Kind F, CI-pending. R-D53 Ruling 1, the fact TASK-15061-T reverses.</b> A ledger record with
-    /// <c>flex_cap_state = 'EXCEPTION'</c>, otherwise valid, is refused: the state arrives with the local-exception
-    /// work (TASK-15060), which adds it to the vocabulary. When that task does, THIS FACT is reversed to "accepted"
-    /// (search for its name); it is not deleted silently.
-    /// <para><b>Red conditions.</b> Master: <c>42703</c>. After: <c>EXCEPTION</c> added to the vocabulary list (the row is
-    /// accepted).</para>
+    /// <b>Kind F, CI-pending. S150 R-D53 Ruling 1, W2e-7, R-D73: the reversal of the fact once named
+    /// <c>ExceptionCapState_IsRefused_UntilTheExceptionWorkAddsIt</c>.</b> A ledger record with
+    /// <c>flex_cap_state = 'EXCEPTION'</c>, otherwise valid (removed hours 0), is accepted: the manager's flex-cap exception
+    /// (ADR-043 D6) adds the sixth state to the vocabulary, in both places the CHECK is written.
+    /// <para><b>Red conditions.</b> At <c>bac5e7bb</c> the vocabulary lists five states, so the insert is refused with 23514 on
+    /// <c>payroll_export_records_balances_paired</c> and the row count assertion never runs. A vocabulary that lost the state
+    /// again fails the same way.</para>
     /// </summary>
     [Fact]
-    public async Task ExceptionCapState_IsRefused_UntilTheExceptionWorkAddsIt() =>
-        await AssertRefusedAsync(new Row(State: "EXCEPTION"));
+    public async Task ExceptionCapState_IsAccepted() =>
+        await AssertAcceptedAsync(new Row(State: "EXCEPTION"));
+
+    /// <summary>
+    /// <b>Kind F, CI-pending. S150 R-D53 Ruling 1, W2e-7, R-D73 (owner answer OQ-W2e-1 = (b)).</b> A record with
+    /// <c>flex_cap_state = 'EXCEPTION'</c> and removed hours <b>3.00</b> is accepted: only the month-end test honours an
+    /// exception, so an earlier test of the month, just before an exit, may have removed hours while the month-end test
+    /// says <c>EXCEPTION</c>. There is no "an exception removes nothing" clause.
+    /// <para><b>Red conditions.</b> At <c>bac5e7bb</c> the state is outside the vocabulary (23514). A clause forcing removed
+    /// hours to 0 under <c>EXCEPTION</c> (the struck W2e-5) fails the acceptance.</para>
+    /// </summary>
+    [Fact]
+    public async Task ExceptionCapState_WithRemovedHoursAboveZero_IsAccepted() =>
+        await AssertAcceptedAsync(new Row(State: "EXCEPTION", Removed: 3.00m));
 
     /// <summary>
     /// <b>Kind F, CI-pending.</b> An exit kind outside the vocabulary is refused (<c>QUIT</c>), with the quartet complete.
