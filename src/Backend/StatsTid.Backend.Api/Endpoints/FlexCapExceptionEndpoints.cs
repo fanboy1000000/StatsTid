@@ -21,11 +21,13 @@ namespace StatsTid.Backend.Api.Endpoints;
 /// not changed (owner answer OQ-W2e-1 = (b)). Three routes: the read of a person's exceptions, the grant and the
 /// revoke. A revoke never deletes: the row stays REVOKED, so the table is its own history.
 ///
-/// <para><b>Who decides (ADR-043 D3 (b) and (d); RES-003).</b> Every route is <c>LeaderOrAbove</c>. First, before
-/// anything is read, nobody decides on their own balance: a request on the actor's own id answers 403 with one fixed,
-/// date-free reason, for every role, GlobalAdmin included, with a WARNING log line (S150 W2e-11, the approve route's
-/// placement). Then the authority to approve the person's month, exactly as the approve route decides it: the
-/// terminated-inclusive org-scope check at the LocalHR floor, else the combined predicate (the designated approver, a
+/// <para><b>Who decides (ADR-043 D3 (b) and (d); RES-003).</b> Every route is <c>LeaderOrAbove</c>. First, a token
+/// with no actor id is refused, 403 with the fixed reason <see cref="NoIdentityReason"/> (the approval routes' answer),
+/// so <c>decided_by</c> and <c>revoked_by</c> always name a person and the self check below always has an id to compare
+/// (R-5a-158). Then, before anything is read, nobody decides on their own balance: a request on the actor's own id
+/// answers 403 with one fixed, date-free reason, for every role, GlobalAdmin included, with a WARNING log line (S150
+/// W2e-11, the approve route's placement). Then the authority to approve the person's month, exactly as the approve
+/// route decides it: the terminated-inclusive org-scope check at the LocalHR floor, else the combined predicate (the designated approver, a
 /// stand-in or a unit leader) at today, never bare organisation scope. The read admits exactly whom the writes admit
 /// (ADR-027 D13). A departed person inherits the approve route's rule unchanged: their manager until five days after the
 /// last day, HR from the sixth. Every 403 is date-free (ADR-040 D7).</para>
@@ -58,11 +60,16 @@ public static class FlexCapExceptionEndpoints
     private const string SelfReason =
         "A flex cap exception cannot be decided on one's own balance; another approver must decide it";
 
+    /// <summary>The one date-free reason every route answers a token with no actor id with, before the self check: the
+    /// approval routes' answer to a missing identity (<c>ApprovalEndpoints</c>, the team overview and the allocation
+    /// breakdown), in this file's 403 shape.</summary>
+    private const string NoIdentityReason = "No actor identity";
+
     public static WebApplication MapFlexCapExceptionEndpoints(this WebApplication app)
     {
         // GET /api/flex-cap-exceptions/{employeeId}?year=YYYY&month=M — the person's exceptions, ACTIVE and REVOKED,
         //   ordered by month; only one month's when year and month are both given.
-        //   200 a bare array · 403 self or not admitted · 400 a month half given or out of range.
+        //   200 a bare array · 403 no actor id, self or not admitted · 400 a month half given or out of range.
         app.MapGet("/api/flex-cap-exceptions/{employeeId}", async (
             string employeeId,
             int? year,
@@ -76,6 +83,8 @@ public static class FlexCapExceptionEndpoints
             CancellationToken ct) =>
         {
             var actor = context.GetActorContext();
+            if (string.IsNullOrEmpty(actor.ActorId))
+                return Forbidden(NoIdentityReason);
             if (RefuseSelf(loggerFactory, actor, employeeId, ReadRoute) is { } self)
                 return self;
 
@@ -95,8 +104,9 @@ public static class FlexCapExceptionEndpoints
 
         // POST /api/flex-cap-exceptions/{employeeId} — grant an exception for one month. Body { year, month }. Any month,
         //   past, current or future; a month already sent to payroll, or a later one, goes on HR's worklist.
-        //   201 the exception (ETag its version) · 403 self or not admitted · 400 a month missing or out of range ·
-        //   409 an ACTIVE exception exists for the month (named by exceptionId), or organisation drift (SEC-062).
+        //   201 the exception (ETag its version) · 403 no actor id, self or not admitted · 400 a month missing or out
+        //   of range · 409 an ACTIVE exception exists for the month (named by exceptionId), or organisation drift
+        //   (SEC-062).
         app.MapPost("/api/flex-cap-exceptions/{employeeId}", async (
             string employeeId,
             GrantFlexCapExceptionRequest request,
@@ -115,6 +125,8 @@ public static class FlexCapExceptionEndpoints
             CancellationToken ct) =>
         {
             var actor = context.GetActorContext();
+            if (string.IsNullOrEmpty(actor.ActorId))
+                return Forbidden(NoIdentityReason);
             if (RefuseSelf(loggerFactory, actor, employeeId, GrantRoute) is { } self)
                 return self;
 
@@ -161,9 +173,9 @@ public static class FlexCapExceptionEndpoints
                     }
 
                     var written = await exceptionRepo.InsertAsync(
-                        conn, tx, employeeId, year, month, actor.ActorId ?? "unknown", held.Via, ct);
-                    await RecordAsync(conn, tx, worklistRepo, outbox, auditMapper, auditRepo, actor, held.EmployeeOrgId,
-                        "GRANTED", versionBefore: null, written, ct);
+                        conn, tx, employeeId, year, month, actor.ActorId, held.Via, ct);
+                    await RecordAsync(conn, tx, worklistRepo, outbox, auditMapper, auditRepo, actor, actor.ActorId,
+                        held.EmployeeOrgId, "GRANTED", versionBefore: null, written, ct);
                     await tx.CommitAsync(ct);
 
                     context.Response.Headers.ETag = $"\"{written.Version}\"";
@@ -182,8 +194,9 @@ public static class FlexCapExceptionEndpoints
         // POST /api/flex-cap-exceptions/{employeeId}/{exceptionId}/revoke — revoke an ACTIVE exception. No body;
         //   If-Match: "<version>" (the grant's or the read's version). Whoever holds the authority today may revoke, not
         //   only the decider. The row stays, REVOKED.
-        //   200 the exception (ETag its version) · 403 self or not admitted · 428 precondition · 404 no exception of the
-        //   person with this id · 409 already revoked, or organisation drift (SEC-062) · 412 stale If-Match.
+        //   200 the exception (ETag its version) · 403 no actor id, self or not admitted · 428 precondition · 404 no
+        //   exception of the person with this id · 409 already revoked, or organisation drift (SEC-062) · 412 stale
+        //   If-Match.
         app.MapPost("/api/flex-cap-exceptions/{employeeId}/{exceptionId:guid}/revoke", async (
             string employeeId,
             Guid exceptionId,
@@ -202,6 +215,8 @@ public static class FlexCapExceptionEndpoints
             CancellationToken ct) =>
         {
             var actor = context.GetActorContext();
+            if (string.IsNullOrEmpty(actor.ActorId))
+                return Forbidden(NoIdentityReason);
             if (RefuseSelf(loggerFactory, actor, employeeId, RevokeRoute) is { } self)
                 return self;
 
@@ -252,9 +267,9 @@ public static class FlexCapExceptionEndpoints
                     }
 
                     var written = await exceptionRepo.RevokeAsync(
-                        conn, tx, exceptionId, actor.ActorId ?? "unknown", held.Via, ct);
-                    await RecordAsync(conn, tx, worklistRepo, outbox, auditMapper, auditRepo, actor, held.EmployeeOrgId,
-                        "REVOKED", versionBefore: row!.Version, written, ct);
+                        conn, tx, exceptionId, actor.ActorId, held.Via, ct);
+                    await RecordAsync(conn, tx, worklistRepo, outbox, auditMapper, auditRepo, actor, actor.ActorId,
+                        held.EmployeeOrgId, "REVOKED", versionBefore: row!.Version, written, ct);
                     await tx.CommitAsync(ct);
 
                     context.Response.Headers.ETag = $"\"{written.Version}\"";
@@ -274,10 +289,10 @@ public static class FlexCapExceptionEndpoints
     }
 
     /// <summary>
-    /// Four-eyes, first on every route (RES-003; ADR-043 D3 (b); S150 W2e-11): a request on the actor's own id is
-    /// refused with 403 and <see cref="SelfReason"/>, for every role, GlobalAdmin included, before the scope check and
-    /// before anything is read, with one WARNING log line naming the clause. It compares the caller's own id with the
-    /// route's, so it reveals nothing. Null when the actor is someone else.
+    /// Four-eyes, on every route right after the missing-id refusal (RES-003; ADR-043 D3 (b); S150 W2e-11): a request
+    /// on the actor's own id is refused with 403 and <see cref="SelfReason"/>, for every role, GlobalAdmin included,
+    /// before the scope check and before anything is read, with one WARNING log line naming the clause. It compares the
+    /// caller's own id with the route's, so it reveals nothing. Null when the actor is someone else.
     /// </summary>
     private static IResult? RefuseSelf(ILoggerFactory loggerFactory, ActorContext actor, string employeeId, string route)
     {
@@ -365,13 +380,14 @@ public static class FlexCapExceptionEndpoints
     /// The tail of every write, on its transaction after the row change: the <c>FlexCapExceptionChanged</c> outbox
     /// event on <c>flex-cap-exception-{employeeId}</c> with the row after the write, its audit-projection row targeting
     /// the person's organisation as the tree lock found it, and the worklist hand-off (every exported month from the
-    /// exception's month on).
+    /// exception's month on). <paramref name="actorId"/> is the actor's id, which the route has already refused to be
+    /// missing, so the worklist names a person.
     /// </summary>
     private static async Task RecordAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, HrBackdateWorklistRepository worklistRepo, IOutboxEnqueue outbox,
         IAuditProjectionMapper<FlexCapExceptionChanged> auditMapper, AuditProjectionRepository auditRepo,
-        ActorContext actor, string employeeOrgId, string action, long? versionBefore, FlexCapExceptionRow written,
-        CancellationToken ct)
+        ActorContext actor, string actorId, string employeeOrgId, string action, long? versionBefore,
+        FlexCapExceptionRow written, CancellationToken ct)
     {
         var @event = new FlexCapExceptionChanged
         {
@@ -405,7 +421,7 @@ public static class FlexCapExceptionEndpoints
         await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
 
         await worklistRepo.WriteForFlexCapExceptionChangeAsync(conn, tx, written.EmployeeId, written.Year, written.Month,
-            @event.EventId, actor.ActorId ?? "unknown", ct);
+            @event.EventId, actorId, ct);
     }
 
     /// <summary>
