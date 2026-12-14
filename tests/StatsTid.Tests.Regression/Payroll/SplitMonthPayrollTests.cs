@@ -554,6 +554,8 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
             organisationHistoryReader: new Segmentation.TestFixtures.NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
             employeeHrFactsReader: new Segmentation.TestFixtures.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): a Docker fixture: the production reader over the fixture's database (the table is in init.sql; no row means no exception).
+            flexCapExceptionReader: new PostgresFlexCapExceptionReader(_db),
             customaryDayReader: new Segmentation.TestFixtures.NoCustoms(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),

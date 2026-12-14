@@ -290,6 +290,39 @@ internal sealed class FlexRecordingWorld : IAsyncDisposable
             stretches: FlexLedgerSeed.DefaultStretches(month));
 
     // ═════════════════════════════════════════════════════════════════════
+    // The manager's flex-cap exception (TASK-15060's route; TASK-15061-T)
+    // ═════════════════════════════════════════════════════════════════════
+
+    /// <summary>An ACTIVE exception for the person and calendar month through the production route (<c>POST /api/flex-cap-exceptions/{id}</c>,
+    /// the GlobalAdmin caller); asserts 201.</summary>
+    internal async Task GrantExceptionAsync(Person person, DateOnly month)
+    {
+        using var response = await _admin.PostAsJsonAsync(
+            $"/api/flex-cap-exceptions/{person.EmployeeId}", new { year = month.Year, month = month.Month });
+        Assert.True(response.StatusCode == HttpStatusCode.Created,
+            $"the exception for {month:yyyy-MM}: expected 201, got {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+    }
+
+    /// <summary>The newest stored proof of the person's month as (piece from, piece to, the piece's <c>flexCapException</c> JSON text or null when
+    /// the key is absent), in stored order: <c>segment_manifests.plan_inputs_jsonb.pieces</c>.</summary>
+    internal async Task<IReadOnlyList<(string From, string To, string? Exception)>> FrozenPiecesAsync(Person person, DateOnly month)
+    {
+        await using var conn = _fx.Db.Create();
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT plan_inputs_jsonb::text FROM segment_manifests WHERE employee_id = @e AND period_start = @s ORDER BY created_at DESC LIMIT 1", conn);
+        cmd.Parameters.AddWithValue("e", person.EmployeeId);
+        cmd.Parameters.AddWithValue("s", MonthStart(month));
+        var json = (string?)await cmd.ExecuteScalarAsync();
+        Assert.NotNull(json);
+        using var doc = JsonDocument.Parse(json!);
+        return doc.RootElement.GetProperty("pieces").EnumerateArray()
+            .Select(p => (p.GetProperty("from").GetString()!, p.GetProperty("to").GetString()!,
+                p.TryGetProperty("flexCapException", out var e) ? e.GetRawText() : null))
+            .ToList();
+    }
+
+    // ═════════════════════════════════════════════════════════════════════
     // Payroll (Payroll host, the real Rule Engine)
     // ═════════════════════════════════════════════════════════════════════
 

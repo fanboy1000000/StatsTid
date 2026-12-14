@@ -150,6 +150,8 @@ public sealed class PayrollSegmentRequestWithoutConfigTests : IDisposable
         organisationHistoryReader: new NoTransferDates(),
         // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
         employeeHrFactsReader: new Segmentation.TestFixtures.NoHrFactsRows(),
+        // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
+        flexCapExceptionReader: new Segmentation.TestFixtures.NoFlexCapException(),
         customaryDayReader: new Segmentation.TestFixtures.NoCustoms(),
         flexLedgerReader: new InMemoryFlexLedgerReader(),
         // Not about configurations: the fake answers the compiled configuration of the key it is asked (the helper's).

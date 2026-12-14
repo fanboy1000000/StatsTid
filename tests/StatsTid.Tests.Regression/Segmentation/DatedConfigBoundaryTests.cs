@@ -214,6 +214,8 @@ public sealed class DatedConfigBoundaryTests : IAsyncLifetime
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
             employeeHrFactsReader: new TestFixtures.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
+            flexCapExceptionReader: new TestFixtures.NoFlexCapException(),
             customaryDayReader: new TestFixtures.NoCustoms());
     }
 

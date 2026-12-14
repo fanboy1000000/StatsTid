@@ -290,6 +290,8 @@ internal static class TestFixtures
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
             employeeHrFactsReader: new TestFixtures.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): a Docker fixture: the production reader over the fixture's database (the table is in init.sql; no row means no exception).
+            flexCapExceptionReader: new PostgresFlexCapExceptionReader(factory),
             customaryDayReader: new TestFixtures.NoCustoms(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),
@@ -532,6 +534,18 @@ internal static class TestFixtures
     {
         public Task<IReadOnlyList<CustomaryDay>> GetByOrgAsync(string orgId, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<CustomaryDay>>(Array.Empty<CustomaryDay>());
+    }
+
+    /// <summary>
+    /// The fake flex-cap-exception reader for every PCS-level fact that is not ABOUT the manager's exception: it answers "no
+    /// exception" for every person and month, so every piece freezes without the member and the engine's body carries no
+    /// <c>flexCapException</c> key. The service refuses a calculation without a reader (<see cref="IFlexCapExceptionReader"/>,
+    /// ADR-043 D6, R-D82), so a fixture passes this one and says so in a comment.
+    /// </summary>
+    public sealed class NoFlexCapException : IFlexCapExceptionReader
+    {
+        public Task<bool> HasActiveAsync(string employeeId, int year, int month, CancellationToken ct = default)
+            => Task.FromResult(false);
     }
 
     public sealed class StubHandler : HttpMessageHandler
