@@ -35,6 +35,9 @@ internal static class FlexCapExceptionWorld
     internal const string DriftError =
         "The user's organisation changed while this request was being processed; refresh and retry.";
 
+    /// <summary>The one date-free reason of the refusal of a token that carries no actor id, on every route and before the self check, as a literal (R-5a-158 item 1; the approval routes' answer to a missing identity).</summary>
+    internal const string NoIdentityReason = "No actor identity";
+
     internal static string NewId(string prefix) => prefix + "_" + Guid.NewGuid().ToString("N")[..8];
 
     // ─── people ───
@@ -156,19 +159,28 @@ internal static class FlexCapExceptionWorld
         return (rsp.StatusCode, await rsp.Content.ReadAsStringAsync());
     }
 
-    /// <summary>The refusal 403 of every route, date-free (ADR-040 D7): status 403, a body of exactly the members <c>error</c> and <c>reason</c>
-    /// (the handler's own refusal) or an empty body (the role policy's), and no calendar date anywhere in it.</summary>
-    internal static void AssertForbiddenDateFree(HttpStatusCode status, string body, string who, string? expectedReason = null)
+    /// <summary>The refusal 403 of every route, date-free (ADR-040 D7), in one of the two shapes a refusal can have. The handler's own
+    /// refusal (the default): a body of exactly the members <c>error</c> ("Access denied") and <c>reason</c>, both strings, so no person's
+    /// data (no <c>employeeId</c>, no <c>decidedBy</c>) can ride on a refusal. The role policy's (<paramref name="policyRefusal"/>): an empty
+    /// body, which no handler code can have produced. No calendar date anywhere in either. <paramref name="expectedReason"/>, when given,
+    /// is the exact <c>reason</c>.</summary>
+    internal static void AssertForbiddenDateFree(
+        HttpStatusCode status, string body, string who, string? expectedReason = null, bool policyRefusal = false)
     {
         Assert.True(status == HttpStatusCode.Forbidden, $"{who}: expected 403, got {(int)status}: {body}");
         Assert.DoesNotMatch(@"\d{4}-\d{2}-\d{2}", body);
-        if (expectedReason is not null)
+        if (policyRefusal)
         {
-            using var json = JsonDocument.Parse(body);
-            Assert.Equal(new[] { "error", "reason" }, json.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
-            Assert.Equal("Access denied", json.RootElement.GetProperty("error").GetString());
-            Assert.Equal(expectedReason, json.RootElement.GetProperty("reason").GetString());
+            Assert.True(body.Length == 0, $"{who}: the role policy's refusal has an empty body, got: {body}");
+            return;
         }
+
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal(new[] { "error", "reason" }, json.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal("Access denied", json.RootElement.GetProperty("error").GetString());
+        Assert.Equal(JsonValueKind.String, json.RootElement.GetProperty("reason").ValueKind);
+        if (expectedReason is not null)
+            Assert.Equal(expectedReason, json.RootElement.GetProperty("reason").GetString());
     }
 
     // ─── the record ───

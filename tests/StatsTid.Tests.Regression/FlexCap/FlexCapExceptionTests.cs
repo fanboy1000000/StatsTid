@@ -36,7 +36,7 @@ namespace StatsTid.Tests.Regression.FlexCap;
 ///
 /// <para><b>Kind.</b> Every fact fails at <c>bac5e7bb</c>, where no exception route or table exists (the requests answer 404 and the
 /// reads of the table throw), so each is <b>F</b>. Their reds are named per fact; the task-local mutations are <c>15060-T/L-3</c> to
-/// <c>15060-T/L-12</c> in the report.</para>
+/// <c>15060-T/L-5</c> and <c>L-7</c> to <c>L-24</c> in the reports (there is no <c>L-6</c>: it was a second label of L-5).</para>
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixture>, IAsyncLifetime
@@ -70,7 +70,7 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
     // ═════════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// <b>F (CI)</b> (AC-2.20; ADR-043 D3 (b); RES-003; W2e-11). An actor acting on their OWN id, on the grant and on the revoke, is
+    /// <b>F (CI)</b> (AC-2.20; ADR-043 D3 (b); RES-003; W2e-11). An actor acting on their OWN id, on the read, the grant and the revoke, is
     /// refused 403 with the one date-free reason <c>A flex cap exception cannot be decided on one's own balance; another approver must
     /// decide it</c> (the body is exactly <c>error</c> and <c>reason</c>), and nothing is written: the exception rows, the events, the
     /// audit rows, the worklist rows and the users row's version are as before, and no row lock or advisory lock is left behind. Three
@@ -81,9 +81,13 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
     /// self guard dropped from the revoke (<c>15060-T/L-3</c>) the three revoke rows answer 200 (the exception is revoked) or a scope
     /// refusal with another reason; with the guard dropped from the grant (<c>15060-T/L-4</c>) the LocalHR and GlobalAdmin grant rows
     /// answer 201 through the org-scope arm; with the guard moved to after the pay-inputs lock (<c>15060-T/L-5</c>, the guard dropped from both routes and taken inside the transaction) the
-    /// leader's rows answer 403 with the scope's reason, not the self reason.</para>
+    /// leader's rows answer 403 with the scope's reason, not the self reason; with the self guard dropped from the read (<c>15060-T/L-21</c>) the LocalHR and GlobalAdmin read rows answer 200 through the
+    /// org-scope arm and the leader's read row answers 403 with the scope's reason, not the self reason.</para>
     /// </summary>
     [Theory]
+    [InlineData("Leader", "read")]
+    [InlineData("LocalHR", "read")]
+    [InlineData("GlobalAdmin", "read")]
     [InlineData("Leader", "grant")]
     [InlineData("Leader", "revoke")]
     [InlineData("LocalHR", "grant")]
@@ -97,7 +101,12 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
         var existing = route == "revoke" ? await GrantOkAsync(Hr(), person, 2026, 3, "set-up: another person's grant") : null;
         var before = await TrailAsync(Cs, person);
 
-        var request = route == "grant" ? GrantReq(person, 2026, 3) : RevokeReq(person, existing!.ExceptionId, existing.Version.ToString());
+        var request = route switch
+        {
+            "read" => ReadReq(person),
+            "grant" => GrantReq(person, 2026, 3),
+            _ => RevokeReq(person, existing!.ExceptionId, existing.Version.ToString()),
+        };
         var (status, body) = await SendAsync(actor, request);
 
         AssertForbiddenDateFree(status, body, $"{role} on their own balance ({route})", SelfReason);
@@ -193,20 +202,24 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
     // ═════════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// <b>F (CI)</b> (the security consult's role floor; <c>LeaderOrAbove</c>). An Employee-role caller (not the subject) is refused 403 on
-    /// all three routes (read, grant, revoke), date-free, with the person's exception rows, events, audit rows, worklist rows and users
-    /// version unchanged.
-    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c> the routes do not exist: 404. A route registered without the policy would
-    /// answer the employee 200/201 (or a scope refusal).</para>
+    /// <b>F (CI)</b> (the security consult's role floor; <c>LeaderOrAbove</c>; R-5a-158 item 4). The caller's TOKEN says Employee, but in the
+    /// database they are a LocalLeader of the person's organisation and the person's designated approver (a <c>role_assignments</c> row and
+    /// the primary edge), so the handler's own authority check would admit them. They are refused 403 on all three routes (read, grant,
+    /// revoke) with the role policy's own answer, an EMPTY body (no handler code ran), and the person's exception rows, events, audit rows,
+    /// worklist rows and users version are unchanged. The policy is the only thing that can refuse them.
+    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c> the routes do not exist: 404. With <c>.RequireAuthorization("LeaderOrAbove")</c> removed
+    /// from the routes (<c>15060-T/L-20</c>) the handler admits the caller: the read answers 200 and the grant 201.</para>
     /// </summary>
     [Fact]
     public async Task Employee_IsRefused403_OnAllThreeRoutes()
     {
         var person = await SeedHkPersonAsync(Cs);
         var granted = await GrantOkAsync(Hr(), person, 2026, 3, "set-up grant");
-        using var employee = EmployeeClient(_host, await SeedHkPersonAsync(Cs));
+        var caller = await SeedLeaderAsync(Cs, "fx_emp_tok"); // LOCAL_LEADER in the database ...
+        await SeedEdgeAsync(Cs, person, caller);              // ... with the primary edge over the person
+        using var employee = EmployeeClient(_host, caller);   // ... but an Employee-role token
 
-        await AssertRefusedOnAllThreeRoutesAsync(employee, person, granted, "an Employee");
+        await AssertRefusedOnAllThreeRoutesAsync(employee, person, granted, "an Employee-token caller who is the person's approver", policyRefusal: true);
     }
 
     /// <summary>
@@ -242,18 +255,19 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
         await AssertRefusedOnAllThreeRoutesAsync(client, person, granted, "a LocalHR of another organisation");
     }
 
-    private async Task AssertRefusedOnAllThreeRoutesAsync(HttpClient client, string person, Granted granted, string who)
+    private async Task AssertRefusedOnAllThreeRoutesAsync(
+        HttpClient client, string person, Granted granted, string who, bool policyRefusal = false)
     {
         var before = await TrailAsync(Cs, person);
 
         var (readStatus, readBody) = await SendAsync(client, ReadReq(person));
-        AssertForbiddenDateFree(readStatus, readBody, $"{who}: the read");
+        AssertForbiddenDateFree(readStatus, readBody, $"{who}: the read", policyRefusal: policyRefusal);
 
         var (grantStatus, grantBody) = await SendAsync(client, GrantReq(person, 2026, 4));
-        AssertForbiddenDateFree(grantStatus, grantBody, $"{who}: the grant");
+        AssertForbiddenDateFree(grantStatus, grantBody, $"{who}: the grant", policyRefusal: policyRefusal);
 
         var (revokeStatus, revokeBody) = await SendAsync(client, RevokeReq(person, granted.ExceptionId, granted.Version.ToString()));
-        AssertForbiddenDateFree(revokeStatus, revokeBody, $"{who}: the revoke");
+        AssertForbiddenDateFree(revokeStatus, revokeBody, $"{who}: the revoke", policyRefusal: policyRefusal);
 
         Assert.Equal(before, await TrailAsync(Cs, person));
         Assert.Equal("ACTIVE", Assert.Single(await ReadRowsAsync(Cs, person)).Status);
@@ -387,10 +401,10 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
         using var employee = EmployeeClient(_host, await SeedHkPersonAsync(Cs));
         using var leaderNoEdge = LeaderClient(_host, noEdge);
         using var hrOther = LocalHrClient(_host, "hr_s150_flexcap_other", OtherOrg);
-        foreach (var (refused, who) in new[] { (employee, "an Employee"), (leaderNoEdge, "a LocalLeader without an edge"), (hrOther, "a LocalHR of another organisation") })
+        foreach (var (refused, who, byPolicy) in new[] { (employee, "an Employee", true), (leaderNoEdge, "a LocalLeader without an edge", false), (hrOther, "a LocalHR of another organisation", false) })
         {
             var (status, body) = await SendAsync(refused, ReadReq(person));
-            AssertForbiddenDateFree(status, body, $"the read by {who}");
+            AssertForbiddenDateFree(status, body, $"the read by {who}", policyRefusal: byPolicy);
         }
 
         await AssertValidationAsync(hr, ReadReq(person, 2026, null), "Month", "REQUIRED");
@@ -577,6 +591,124 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
     }
 
     // ═════════════════════════════════════════════════════════════════════════════════════
+    //  Fix c1 (R-5a-158 item 8) - a person who has been switched off
+    // ═════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// <b>F (CI)</b> (R-5a-158 item 8; the R9c extension: the writer locks the person's reporting tree TERMINATED-INCLUSIVE; HRP-029: HR may
+    /// decide). The person's last day was Wednesday 4 March 2026, far past the five days' grace on the clock (Tuesday 30 June 2026), and the
+    /// leaver job has switched them off (<c>is_active = FALSE</c>). A LocalHR of the person's organisation grants March 2026: 201, <c>decidedVia</c>
+    /// <c>HR_SCOPE</c>, one exception row, and the audit row is filed under the person's organisation, STY01, which the tree lock found.
+    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404. With the tree lock swapped for the active-only one (<c>15060-T/L-23</c>:
+    /// <c>AcquireTreeLockForEmployeeAsync</c> in place of <c>AcquireTreeLockForEmployeeIncludingTerminatedAsync</c>) the lock does not find a switched-off
+    /// person and the grant answers 500 ("not found, inactive") instead of 201.</para>
+    /// </summary>
+    [Fact]
+    public async Task SwitchedOffPerson_HrInScopeGrants201_ViaHrScope()
+    {
+        var person = await SeedHkPersonAsync(Cs);
+        await SeedLastDayAsync(Cs, person, new DateOnly(2026, 3, 4));
+        await ExecAsync(Cs, "UPDATE users SET is_active = FALSE WHERE user_id = @u", ("u", person));
+
+        await GrantOkAsync(Hr(), person, 2026, 3, "HR's grant for a switched-off person");
+
+        var row = Assert.Single(await ReadRowsAsync(Cs, person));
+        Assert.Equal((2026, 3, "ACTIVE", HrActor, "HR_SCOPE", 1L), (row.Year, row.Month, row.Status, row.DecidedBy, row.DecidedVia, row.Version));
+        var audit = Assert.Single(await ReadAuditAsync(Cs, Assert.Single(await ReadEventsAsync(Cs, person)).EventId));
+        Assert.Equal((HomeOrg, person), (audit.TargetOrgId, audit.TargetResourceId));
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════════════════
+    //  Fix c1 (R-5a-158 item 9) - an id that differs from the actor's only in case or whitespace is not the actor's
+    // ═════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// <b>F (CI)</b> (R-5a-158 item 9; the security consult's negative-test gap; four-eyes, RES-003). A LocalHR of the person's organisation, who
+    /// is also a real person with their own exception, names in the route an id that differs from their own only in case (<c>upper</c>) or by
+    /// a leading or trailing space (<c>leading</c>, <c>trailing</c>). User ids are exact text, so that id names nobody: every route refuses
+    /// 403 (the handler's refusal: <c>error</c> and <c>reason</c> only, date-free) and writes nothing, for the actor's own record or for the
+    /// look-alike. As the control, the exact id answers the self refusal, with its fixed reason.
+    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404 on the control. Were the look-alike resolved to the actor's own record (a
+    /// case-folding or trimming lookup) while the self check stays exact, the request would be admitted by HR scope and answer 200/201.</para>
+    /// </summary>
+    [Theory]
+    [InlineData("upper", "read")]
+    [InlineData("upper", "grant")]
+    [InlineData("upper", "revoke")]
+    [InlineData("leading", "read")]
+    [InlineData("leading", "grant")]
+    [InlineData("leading", "revoke")]
+    [InlineData("trailing", "read")]
+    [InlineData("trailing", "grant")]
+    [InlineData("trailing", "revoke")]
+    public async Task AnIdDifferingOnlyInCaseOrWhitespace_IsRefused403_NothingWritten(string variant, string route)
+    {
+        var actorId = await SeedUserWithRoleAsync(Cs, "fx_lookalike", "LOCAL_HR");
+        using var actor = LocalHrClient(_host, actorId, HomeOrg);
+        var existing = await GrantOkAsync(Hr(), actorId, 2026, 3, "set-up: another person's grant for the actor");
+        var lookAlike = variant switch
+        {
+            "upper" => actorId.ToUpperInvariant(),
+            "leading" => "%20" + actorId,
+            _ => actorId + "%20",
+        };
+        Assert.NotEqual(actorId, Uri.UnescapeDataString(lookAlike));
+        HttpRequestMessage Request(string id) => route switch
+        {
+            "read" => ReadReq(id),
+            "grant" => GrantReq(id, 2026, 4),
+            _ => RevokeReq(id, existing.ExceptionId, existing.Version.ToString()),
+        };
+
+        var (controlStatus, controlBody) = await SendAsync(actor, Request(actorId));
+        AssertForbiddenDateFree(controlStatus, controlBody, $"the exact id ({route})", SelfReason);
+        var before = await TrailAsync(Cs, actorId);
+
+        var (status, body) = await SendAsync(actor, Request(lookAlike));
+
+        AssertForbiddenDateFree(status, body, $"the {variant} look-alike of the actor's own id ({route})");
+        Assert.Equal(before, await TrailAsync(Cs, actorId));
+        Assert.Empty(await ReadRowsAsync(Cs, Uri.UnescapeDataString(lookAlike)));
+        Assert.Equal("ACTIVE", Assert.Single(await ReadRowsAsync(Cs, actorId)).Status);
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════════════════
+    //  Fix c1 (R-5a-158 items 1, 10) - a token with no actor id
+    // ═════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// <b>F (CI)</b> (R-5a-158 items 1 and 10; the approval routes' answer to a missing identity). A caller whose signed token carries an EMPTY
+    /// actor id (a LocalHR of the person's organisation, so the role policy and the organisation scope would admit them) is refused on all
+    /// three routes with 403 and the body exactly <c>{"error":"Access denied","reason":"No actor identity"}</c>, before the self check, and
+    /// nothing is written: no row, event, audit row or worklist row, so no <c>decided_by</c> or <c>revoked_by</c> can name nobody.
+    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404. With the check removed from a route (<c>15060-T/L-24</c>, one route at a time) that
+    /// route's row stops answering 403: the self check cannot match an empty id, so the org-scope arm admits the caller; the read answers 200
+    /// and the grant and the revoke answer 500 (the worklist hand-off refuses an empty actor, after the row was changed in the transaction).</para>
+    /// </summary>
+    [Theory]
+    [InlineData("read")]
+    [InlineData("grant")]
+    [InlineData("revoke")]
+    public async Task AToken_WithNoActorId_IsRefused403_NothingWritten(string route)
+    {
+        var person = await SeedHkPersonAsync(Cs);
+        var existing = await GrantOkAsync(Hr(), person, 2026, 3, "set-up grant");
+        using var noId = ClientFor(_host, "", StatsTidRoles.LocalHR, HomeOrg);
+        var before = await TrailAsync(Cs, person);
+
+        var (status, body) = await SendAsync(noId, route switch
+        {
+            "read" => ReadReq(person),
+            "grant" => GrantReq(person, 2026, 4),
+            _ => RevokeReq(person, existing.ExceptionId, existing.Version.ToString()),
+        });
+
+        AssertForbiddenDateFree(status, body, $"a token with no actor id ({route})", NoIdentityReason);
+        Assert.Equal(before, await TrailAsync(Cs, person));
+        Assert.Equal("ACTIVE", Assert.Single(await ReadRowsAsync(Cs, person)).Status);
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════════════════
     //  Fact 7 - HR's worklist
     // ═════════════════════════════════════════════════════════════════════════════════════
 
@@ -710,16 +842,18 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
     /// the person, the month, the decider, <c>decidedVia</c> <c>HR_SCOPE</c>, no revoke member, version before absent and after 1; the
     /// revoke's has action <c>REVOKED</c>, status REVOKED, the revoker and <c>revokedVia</c> <c>HR_SCOPE</c>, version before 1 and after 2; both
     /// name the actor. Each event has exactly ONE audit-projection row, TENANT_TARGETED, filed under the person's organisation (STY01),
-    /// with the person's id as the target, the actor, and details carrying the action, the month and the authority arms.
+    /// with the person's id as the target, the actor, and details carrying the action, the month and the authority arms. The actor is a LocalHR
+    /// HOMED in STY02 with scope over both STY02 and STY01 (not the person's organisation), so the person's organisation, STY01, is told apart
+    /// from the actor's.
     /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404. A writer that emitted no event, a second event, or no audit row fails the
-    /// counts; one that filed the audit row under the actor's organisation (a LocalHR of two organisations) or without the arm fails the
-    /// row assertions.</para>
+    /// counts; one that filed the audit row under the actor's organisation (<c>15060-T/L-22</c>: <c>ResolvedTargetOrgId: actor.OrgId</c>) files it
+    /// under STY02 and fails the target-organisation assertion; one without the arm fails the details assertions.</para>
     /// </summary>
     [Fact]
     public async Task EachWrite_AppendsOneEvent_AndOneAuditRow_OfTheHrScope()
     {
         var person = await SeedHkPersonAsync(Cs);
-        using var hr = Hr();
+        using var hr = LocalHrClient(_host, HrActor, OtherOrg, HomeOrg); // home STY02, scope over STY02 and STY01
         var granted = await GrantOkAsync(hr, person, 2026, 3);
         var afterGrant = await ReadEventsAsync(Cs, person);
         await RevokeOkAsync(hr, person, granted);
