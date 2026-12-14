@@ -7740,3 +7740,14 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
 **The business-analyst lens refinement (out of sprint), cycle 3:** Codex clean (APPROVED); Fable APPROVED-WITH-WARNINGS (2 WARNINGs, 3 NOTEs).
 - The fixes: rule 2 needs a *unique* wrong-figure finding; the "÷ 5" test case is split into norm and overtime threshold; any git command voids a calibration run; the late-run rule for an uncommitted refinement is added.
 - **Revision 3.1** applies them. Fable's cycle 4 is verifying.
+
+**The business-analyst lens refinement (out of sprint): READY.**
+- **The reviews:** Codex APPROVED at cycle 3 (clean); Fable APPROVED at cycle 4 (no BLOCKER or WARNING; 3 one-sentence NOTEs, applied as revision 3.2).
+- **The decision, with the owner's answers Q1 = (a), Q2 = (a) and Q3 = (b):**
+  - **The form:** for a three-sprint trial (S151-S153), a second `reviewer` run with a business-analyst brief: user journeys, a standing edge-case list, a claims ledger (VERIFIED, DECIDED, PROVISIONAL, SUPERSEDED or a question), and Danish wording flags.
+  - **Where it runs:** refinement Step 4, plan review Step 0b, and, blind, beside a wave's brief adjudication.
+  - **Its limits:** it never answers agreement law, and it never gates the close.
+  - **The decision rule at S153's close,** applied in order: under 4 runs MIXED; 1 unique wrong-figure finding or 3 unique findings KEEP; exactly 2 MIXED; otherwise DROP. Unique means Codex and the standard reviewer did not raise it.
+  - **Calibration:** on three S150 pre-ruling snapshots (in-sample; 4 of the 5 examples reachable), plus an S148 held-out run if one qualifies, before live use.
+- **Tracked edits** (`docs/AGENTS.md`, `docs/WORKFLOW.md`, `SKILL.md`, `adjudicator.md:11`, `ROADMAP.md`, the routing register, `CLAUDE.md`, and Gemini's counting set) follow S150's close commit, with their own dual-lens review.
+- **The record:** `.claude/refinements/REFINEMENT-ba-review-lens.md`, with revisions r1, r2, r3 and r3.1 beside it; the reviews and rulings in `.claude/reviews/REFINEMENT-ba-lens-*`.
