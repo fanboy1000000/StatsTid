@@ -13,13 +13,17 @@
 //  (7) F  A stepper button never submits the drawer's form.
 //  (8) F  Escape with the confirm dialog open closes only the dialog (red on the plain reuse: the Drawer closes too).
 //  (9) F  Escape during a write in flight, pressed on an enabled element inside the dialog, changes nothing.
-//  (9b) F  Red on the Drawer without the nested-dialog check: a toast mounted after the confirm dialog opens does not let Escape close the drawer (R-5a-166 item 2).
+//  (9b) F Red on the Drawer without the nested-dialog check: a toast mounted after the confirm dialog opens does not let Escape close the drawer.
 //  (14) F The month label announces itself (aria-live polite).
-//  (15) F The helper line names the drawer's save button (R-5a-166 item 6).
-//  (10) R A non-HR actor, and create mode, see no section and send no exception read.
+//  (15) F The helper line names the drawer's save button.
+//  (10) R A non-HR actor sees no section and sends no exception read.
+//  (10b) R Create mode shows no section and sends no exception read.
 //  (11) R No resolved today: no section content and no read.
 //  (12) R A failed read says so and the drawer's other sections still render.
-//  (13) R The revoke sends If-Match with the version read.
+//  (13) R The revoke sends If-Match "3", the version read.
+//  (16) F Escape in the removal panel's confirm step closes the panel and leaves the drawer open (DangerSection).
+//  (17) F The same for the reassign step.
+//  (18) F Escape in the removal panel while a request is in flight changes nothing (red when the busy guard is removed).
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { screen, fireEvent, waitFor, render, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -318,7 +322,7 @@ describe('PersonDrawer - the HR flex cap exception section (S150 TASK-15095)', (
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('(9b) a toast that mounts after the confirm dialog opens does not let Escape close the drawer', async () => {
+  it('(9b) F: a toast that mounts after the confirm dialog opens does not let Escape close the drawer', async () => {
     const user = userEvent.setup()
     const { onClose } = renderEdit()
     await waitForLoaded()
@@ -389,5 +393,49 @@ describe('PersonDrawer - the HR flex cap exception section (S150 TASK-15095)', (
     await waitFor(() => expect(excCalls('POST')).toHaveLength(1))
     expect(excCalls('POST')[0].url).toContain('/revoke')
     expect(excCalls('POST')[0].headers['If-Match']).toBe('"3"')
+  })
+
+  describe('the removal panel (DangerSection) handles its own Escape', () => {
+    const escapeIn = (testId: string) => fireEvent.keyDown(screen.getByTestId(testId), { key: 'Escape' })
+
+    it('(16) F: Escape in the confirm step closes the panel; the drawer stays open', async () => {
+      const { onClose } = renderEdit()
+      await waitForLoaded()
+      fireEvent.click(screen.getByTestId('danger-open'))
+      escapeIn('danger-confirm')
+      expect(screen.queryByTestId('danger-confirm')).toBeNull()
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('(17) F: Escape in the reassign step closes the panel; the drawer stays open', async () => {
+      rlMock.deletePersonWithReassignment.mockResolvedValue({
+        ok: false, status: 409, gap: { reportsNeedingReassignment: ['CHILD1'], message: 'Vælg en erstatning.' },
+      })
+      const { onClose } = renderEdit()
+      await waitForLoaded()
+      fireEvent.click(screen.getByTestId('danger-open'))
+      fireEvent.click(screen.getByTestId('danger-confirm-submit'))
+      await screen.findByTestId('danger-reassign')
+      escapeIn('danger-reassign')
+      expect(screen.queryByTestId('danger-reassign')).toBeNull()
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('(18) F: Escape while the removal request is in flight changes nothing', async () => {
+      let release!: () => void
+      rlMock.deletePersonWithReassignment.mockReturnValue(
+        new Promise((resolve) => { release = () => resolve({ ok: false, status: 403 }) }),
+      )
+      const { onClose } = renderEdit()
+      await waitForLoaded()
+      fireEvent.click(screen.getByTestId('danger-open'))
+      fireEvent.click(screen.getByTestId('danger-confirm-submit'))
+      await screen.findByText('Fjerner…')
+      escapeIn('danger-confirm')
+      expect(screen.getByTestId('danger-confirm')).toBeInTheDocument()
+      expect(onClose).not.toHaveBeenCalled()
+      release()
+      await screen.findByText('Fjernelse mislykkedes')
+    })
   })
 })

@@ -53,7 +53,7 @@ describe('Drawer — R8 overlay a11y (named pins)', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('F (S150 TASK-15095): an Escape another layer already handled (preventDefault, as a dialog inside does) does not close the drawer', () => {
+  it('F (S150 TASK-15095, Drawer-D1: the defaultPrevented check): an Escape another layer already handled (preventDefault, as a dialog inside does) does not close the drawer', () => {
     // Red on the Drawer without the guard: it closes on any Escape that reaches it.
     const { onClose } = renderDrawer()
     const handled = (e: Event) => e.preventDefault()
@@ -66,7 +66,7 @@ describe('Drawer — R8 overlay a11y (named pins)', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('F (S150 TASK-15095): an Escape from inside a nested dialog, left unmarked, does not close the drawer', () => {
+  it('F (S150 TASK-15095, Drawer-D2: the nested-dialog check): an Escape from inside a nested dialog, left unmarked, does not close the drawer', () => {
     // Red without the nested-dialog check: only the defaultPrevented half would apply, and it is unset here.
     const onClose = vi.fn()
     render(
