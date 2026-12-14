@@ -137,12 +137,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-14: W2e ruled (R-D72, R-D73, plan Final + 3, both owner answers); TASK-15060's dispatch ruling R-D74 written; **dispatch HELD: C: at 1.1 GB free** |
+| **As of** | 2026-12-14: W2e ruled (R-D72, R-D73, plan Final + 3); disk freed to 3.0 GB with the owner's permission; **TASK-15060 dispatched** (R-D74) |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. The TASK-15054 stack (TASK-15054, TASK-15054-T) merged `1f91306d`; Step 5a closed at cycle 2 (R-5a-154, R-5a-155; Fable alone); 5α PASS; REGEN `93741633`. TASK-15053 merged `495705c8`; Step 5a closed at cycle 2 (R-5a-156, R-5a-157); 5α PASS. **W2d is complete.** |
 | **Pending gates** | **W2e** (cuttable; built, `PLAN-s150.md:125`): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout only (3.6 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Free disk (the owner: may the closed-sprint temp folders `389c418e-…` (1.2 GB) and `0175149f-…` (352 MB) under `…\Temp\claude\8450206f0fca5a30\` be deleted; what else grew 2.5 GB overnight). Then dispatch TASK-15060 (`backend-infrastructure`, worktree `.claude/worktrees/w2e-15060`, brief `.claude/plans/s150/TASK-15060.md` with R-D72, R-D73, R-D74) and, room permitting, TASK-15091 (`rule-engine`, stack B, in parallel; its dispatch ruling still to write). Stack C (TASK-15061) after both; TASK-15095 after TASK-15062. The Gemini install waits for the owner (curl, IT, or park). |
+| **Next action** | Await TASK-15060's report (the 2026-12-02 scratchpad's `reports/TASK-15060-report.md`; worktree `.claude/worktrees/w2e-15060`). Then TASK-15060-T's dispatch ruling (R-D75) and dispatch on the same branch. After the -T pass's builds, clear that worktree's `bin/obj` and dispatch TASK-15091 (stack B; its dispatch ruling to write) if C: has room for a build (about 1.5 GB). Stack A's Step 5a: Fable, Codex (auth; schema), the `security` consult. Then REGEN on 15060's branch, TASK-15062, TASK-15095; stack C (TASK-15061) after A and B. The Gemini install waits for the owner (curl, IT, or park). |
 
 ## Refinement record (Step 4)
 
@@ -7511,3 +7511,11 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
   - whether the two closed-sprint temp folders may be deleted (`…\Temp\claude\8450206f0fca5a30\389c418e-…`, S149-era, 1.2 GB, last written 2026-11-25; `…\0175149f-…`, S148-era, 352 MB, last written 2026-11-18). Neither sprint log references them;
   - whether the owner can see what else grew.
 - **The main checkout's build output** (643 MB) can be cleaned and rebuilt at the next GATE.
+
+**Disk freed (2026-12-14, the owner's permission).**
+- **Before deleting,** the two closed-sprint temp folders were checked for junctions. One was found: `389c418e-…\scratchpad\redbase\frontend\node_modules`, **pointing at the main checkout's `frontend/node_modules`**. A recursive delete would have emptied the project's frontend packages. It was unlinked alone, and the main packages were confirmed intact.
+- **Then deleted:** `389c418e-…` (1.2 GB) and `0175149f-…` (352 MB), plus the main checkout's `bin/obj` (643 MB, rebuilt at the next GATE).
+- **C: now has 3.0 GB free:** room for one .NET worktree build at a time.
+
+**TASK-15060 dispatched** (`backend-infrastructure`) in `.claude/worktrees/w2e-15060` at `bac5e7bb`, with R-D72, R-D73 and R-D74. Its disk stop line is 1 GB for this dispatch.
+- **Stack B (TASK-15091) waits for room.** After TASK-15060-T's builds, the stack's `bin/obj` are cleared (Step 5a reads sources only) before TASK-15091 is dispatched.
