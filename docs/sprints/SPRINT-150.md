@@ -137,12 +137,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-14: stack A: TASK-15060 + -T + REGEN at `bdd79c33`, Step 5a c1 running (Fable, Codex, security); stack B: TASK-15091 dispatched |
+| **As of** | 2026-12-14: stack A Step 5a c1 APPROVED-WITH-WARNINGS on all three lenses (R-5a-158); TASK-15060 fix c1 running; stack B: TASK-15091 running; TASK-15062 running |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. The TASK-15054 stack (TASK-15054, TASK-15054-T) merged `1f91306d`; Step 5a closed at cycle 2 (R-5a-154, R-5a-155; Fable alone); 5α PASS; REGEN `93741633`. TASK-15053 merged `495705c8`; Step 5a closed at cycle 2 (R-5a-156, R-5a-157); 5α PASS. **W2d is complete.** |
 | **Pending gates** | **W2e** (cuttable; built, `PLAN-s150.md:125`): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout only (3.6 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await stack A's Step 5a c1: Fable (save verbatim to `.claude/reviews/S150-TASK-15060-5a-fable-c1.raw.md`), Codex (`…-codex-c1.raw.md`, `.exit`), security (`…-security-c1.md`). Await TASK-15091's report (`reports/TASK-15091-report.md`). Write R-D77 and dispatch TASK-15062 (`ux`) on the REGEN `bdd79c33`, in its own worktree with a `node_modules` junction. After the -T pass's builds, clear that worktree's `bin/obj` and dispatch TASK-15091 (stack B; its dispatch ruling to write) if C: has room for a build (about 1.5 GB). Stack A's Step 5a: Fable, Codex (auth; schema), the `security` consult. Then REGEN on 15060's branch, TASK-15062, TASK-15095; stack C (TASK-15061) after A and B. The Gemini install waits for the owner (curl, IT, or park). |
+| **Next action** | Await TASK-15060 fix c1 (`reports/TASK-15060-fix-c1-report.md`), then dispatch TASK-15060-T fix c1 (R-5a-158 items 4-12), then stack A cycle 2 (Fable, Codex). Await TASK-15091 (`reports/TASK-15091-report.md`) and TASK-15062 (`reports/TASK-15062-report.md`). Merge items for stack A are R-5a-158 items 13-15. The Gemini install waits for the owner. |
 
 ## Refinement record (Step 4)
 
@@ -7594,3 +7594,48 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
 - Codex, on authorisation and schema, in `.claude/worktrees/codex-15060` at `bdd79c33`;
 - the `security` agent's consult on the authority shape (four-eyes, the role floor, authority held to the commit, the recorded arm, disclosure).
 - The shared brief is `review-15060-common.md`, in this session's scratchpad.
+
+**R-D77, TASK-15062's dispatch ruling** (`.claude/plans/s150/rulings/d77.md`), appended to its brief with R-D72 and R-D73.
+- **The base:** the REGEN `bdd79c33`. The worktree `.claude/worktrees/w2e-15062` (branch `s150-15062`) has a `node_modules` junction. `gen:api` comes first.
+- **The action:** one reusable component in `TeamRowDetail`, offered on no leader's own row. The server's answers render in Danish.
+- **The `EXCEPTION` line** shows independently of the removed-hours line (R-D73).
+- **Also:** the worklist's Danish label; Fable alone at Step 5a.
+
+**TASK-15062 dispatched** (`ux`).
+
+**Stack A's Step 5a, cycle 1: all three lenses APPROVED-WITH-WARNINGS, no BLOCKER, no production defect.**
+- **Fable `reviewer`** (`.claude/reviews/S150-TASK-15060-5a-fable-c1.raw.md`, `reviewed-by-model: claude-fable-5-2`): 3 WARNINGs, each a fact that stays green when its rule is removed:
+  - the `LeaderOrAbove` policy;
+  - the read route's self check;
+  - the audit row's organisation.
+  - 7 NOTEs; all eight departures ruled sound.
+- **Codex**, authorisation and schema (`.claude/reviews/S150-TASK-15060-5a-codex-c1.raw.md`): 2 WARNINGs, the role-floor fact and the refusal-body shape.
+- **The `security` consult** (`.claude/reviews/S150-TASK-15060-5a-security-c1.md`): notes only. Four-eyes, the role floor and the authority held to the commit all hold. Its notes:
+  - an existence answer in the shared validator (pre-existing);
+  - the JWT-held HR scope until token expiry (SEC-003);
+  - a missing case-differing-id negative test;
+  - an actor with no id writing "unknown".
+
+**R-5a-158** (`.claude/plans/s150/rulings/r5a158.md`):
+- **TASK-15060 fix c1 (production):**
+  - an actor with no id is refused first, and the "unknown" fallbacks are removed;
+  - the three CHECKs are declared at table level, so the schema document shows them;
+  - the recorded-authority remark is worded exactly.
+- **TASK-15060-T fix c1 (tests):**
+  - the role floor as the only refusal;
+  - the read's self check;
+  - the audit organisation;
+  - the refusal-body shape;
+  - a switched-off person (the R9c lock);
+  - a case-differing token id (STOP if not refused);
+  - a no-id caller;
+  - the three operations through the spec-runtime matcher;
+  - stale remarks.
+  - The new facts are F by construction. Mutations run in the stack's own worktree, with the shim excluded.
+- **Merge items:**
+  - `SECURITY.md`, RES-003, the audit-projection catalog and the db-schema regeneration;
+  - three remarks;
+  - two dated notes in the security register (SEC-072/073, SEC-003).
+- **Recorded:** five accepted residuals.
+
+**TASK-15060 fix c1 dispatched** (`backend-infrastructure`) on `bdd79c33`.
