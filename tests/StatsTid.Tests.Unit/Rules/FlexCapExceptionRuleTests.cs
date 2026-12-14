@@ -48,9 +48,9 @@ public sealed class FlexCapExceptionRuleTests
     /// the month, no exit. By hand, with the exception on every piece, for both an institution that forfeits and one that pays
     /// 1:1: the test would have removed 3.00, so it removes <b>0</b>; state <c>EXCEPTION</c>; <b>no</b> <c>FLEX_PAYOUT</c>
     /// line, <c>ExcessForPayout</c> 0; closing <b>40.00</b>. Identity: 30 + 10 - 0 - 0 + 0 = 40. (Without the exception:
-    /// <c>FORFEITED</c> or <c>PAID_1_1</c>, removed 3.00, closing 37.00.) Red conditions: 15091-T/L-3 (the exception ignored
-    /// at the month-end test) reads removed 3.00 and closing 37.00; L-1 (every test honours it) leaves these rows unchanged,
-    /// they are the shared ground, so L-1 is caught by the exit facts.
+    /// <c>FORFEITED</c> or <c>PAID_1_1</c>, removed 3.00, closing 37.00.) Red conditions: 15091-T/L-3 (the exception never honoured)
+    /// reads <c>FORFEITED</c>, removed 3.00 and closing 37.00; L-11 (hours removed under the state) reads removed 3.00; L-2 reads
+    /// <c>FORFEITED</c>. L-1 leaves these rows unchanged (the exit facts catch it).
     /// </summary>
     [Theory]
     [InlineData(null)]
@@ -182,8 +182,8 @@ public sealed class FlexCapExceptionRuleTests
     /// closing <b>40.00</b>, one exit (9 June, LEFT_SCHEME, +37.00). Forfeit institution: no line. <c>PAY_1_1</c>: <b>one</b>
     /// line, 13.00 h dated 9 June (none at 30 June), <c>ExcessForPayout</c> 13.00. Identity: 50 + 40 - 13 - 37 + 0 = 40.
     /// (Without the exception, <c>TwoPayingTests</c>: removed 16.00, closing 37.00.) Red conditions: 15091-T/L-2 (the
-    /// exception at no test but the exit's) and L-3 read removed 16.00 and closing 37.00; L-1 reads removed 0 and
-    /// forfeited 50.00.
+    /// exception at the exit test only) reads removed 0 and forfeited 50.00 (the exit test is excepted); L-3 (never honoured) and
+    /// L-11 (hours removed under the state) read removed 16.00 and closing 37.00; L-1 and L-12 fail the exit rows.
     /// </summary>
     [Theory]
     [InlineData(null)]
