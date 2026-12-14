@@ -13,7 +13,7 @@
 //  (7) F  A stepper button never submits the drawer's form.
 //  (8) F  Escape with the confirm dialog open closes only the dialog (red on the plain reuse: the Drawer closes too).
 //  (9) F  Escape during a write in flight, pressed on an enabled element inside the dialog, changes nothing.
-/  (9b) skipped, red: A toast mounted after the confirm dialog opens does not let Escape close the drawer (R-5a-166 item 2).
+//  (9b) skipped, red: A toast mounted after the confirm dialog opens does not let Escape close the drawer (R-5a-166 item 2).
 //  (14) F The month label announces itself (aria-live polite).
 //  (15) F The helper line names the drawer's save button (R-5a-166 item 6).
 //  (10) R A non-HR actor, and create mode, see no section and send no exception read.
