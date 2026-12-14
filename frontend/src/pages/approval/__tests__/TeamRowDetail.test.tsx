@@ -1116,6 +1116,43 @@ describe('TeamRowDetail - the flex cap exception action (S150 TASK-15062)', () =
     expect(screen.queryByRole('button', { name: /undtagelse/i })).toBeNull()
   })
 
+  it('Escape with the confirm dialog open closes only the dialog; the row stays open with the action', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = { held: [], calls: [] }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    await user.click(await screen.findByRole('button', { name: 'Giv undtagelse fra flexgrænsen' }))
+    await screen.findByRole('dialog')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByTestId('team-detail-row-emp001')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Giv undtagelse fra flexgrænsen' })).toBeInTheDocument()
+    expect(post(w)).toHaveLength(0)
+  })
+
+  it('Escape during a write in flight changes nothing; the write\'s answer is then shown', async () => {
+    const user = userEvent.setup()
+    let release: (r: ReturnType<typeof jsonResponse>) => void = () => {}
+    const w: ExcWorld = {
+      held: [], calls: [],
+      postAnswer: () => new Promise(res => { release = res }) as unknown as ReturnType<typeof jsonResponse>,
+    }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    await user.click(await screen.findByRole('button', { name: 'Giv undtagelse fra flexgrænsen' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Giv undtagelse' }))
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Gemmer…' })).toBeDisabled())
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByTestId('team-detail-row-emp001')).toBeInTheDocument()
+    release(errResponse(403) as unknown as ReturnType<typeof jsonResponse>)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Du har ikke adgang til at bestemme undtagelser')
+    expect(screen.getByTestId('team-detail-row-emp001')).toBeInTheDocument()
+  })
+
   it('a failed read is a soft message and the rest of the row still renders', async () => {
     const user = userEvent.setup()
     const w: ExcWorld = { held: [], calls: [], readStatus: 500 }
