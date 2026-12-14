@@ -231,6 +231,16 @@ internal static class PayInputsLockTestKit
                 _timelineBodies.Clear();
         }
 
+        /// <summary>The body of the latest <c>evaluate-timeline</c> call, as sent (the raw JSON text).</summary>
+        public string LatestTimelineBody()
+        {
+            lock (_timelineBodies)
+            {
+                Assert.True(_timelineBodies.Count > 0, "the calculation made no evaluate-timeline call.");
+                return _timelineBodies[^1];
+            }
+        }
+
         /// <summary>The pieces of the latest timeline call: (from, to, the <c>weeklyNormHours</c> of the configuration it was sent with).</summary>
         public IReadOnlyList<(DateOnly From, DateOnly To, decimal WeeklyNormHours)> LatestTimelinePieces()
         {

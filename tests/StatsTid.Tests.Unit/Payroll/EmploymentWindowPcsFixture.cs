@@ -250,7 +250,8 @@ internal static class EmploymentWindowPcsFixture
         PositionOverrideRepository? positionOverrideRepo = null,
         LocalAgreementProfileRepository? localAgreementProfileRepo = null,
         IEmployeeHrFactsReader? employeeHrFactsReader = null,
-        ICustomaryDayReader? customaryDayReader = null)
+        ICustomaryDayReader? customaryDayReader = null,
+        IFlexCapExceptionReader? flexCapExceptionReader = null)
     {
         // S137 Step-5a (Reviewer WARNING 1): PCS REFUSES a profile resolver without a window
         // resolver — that pairing is the dropped-DI shape that would silently pay a leaver all
@@ -285,6 +286,8 @@ internal static class EmploymentWindowPcsFixture
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
             employeeHrFactsReader: employeeHrFactsReader ?? new NoHrFactsRows(),
             customaryDayReader: customaryDayReader ?? new NoCustoms(),
+            // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
+            flexCapExceptionReader: flexCapExceptionReader ?? new NoFlexCapException(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: configLookup ?? new FakeConfigLookup(),
             // S146 R-14: the opening comes from the recorded ledger now, never from the caller. A fact that is
@@ -345,6 +348,18 @@ internal static class EmploymentWindowPcsFixture
     {
         public Task<IReadOnlyList<CustomaryDay>> GetByOrgAsync(string orgId, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<CustomaryDay>>(Array.Empty<CustomaryDay>());
+    }
+
+    /// <summary>
+    /// The fake flex-cap-exception reader for every PCS-level fact that is not ABOUT the manager's exception: it answers "no
+    /// exception" for every person and month, so every piece freezes without the member and the engine's body carries no
+    /// <c>flexCapException</c> key. The service refuses a calculation without a reader (<see cref="IFlexCapExceptionReader"/>,
+    /// ADR-043 D6, R-D82), so a fixture passes this one and says so in a comment.
+    /// </summary>
+    public sealed class NoFlexCapException : IFlexCapExceptionReader
+    {
+        public Task<bool> HasActiveAsync(string employeeId, int year, int month, CancellationToken ct = default)
+            => Task.FromResult(false);
     }
 
     /// <summary>

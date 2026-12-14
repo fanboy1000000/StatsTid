@@ -83,7 +83,7 @@ public sealed class PayrollExportGenerated : DomainEventBase
     // result and the record's columns. All optional and NOT required, left out of the JSON when null: null on an
     // export that settled no flex (an UNTRACKED month, a month with no employed day) and on every earlier event.
 
-    /// <summary>The outcome of the month's last cap test: <c>NO_CAP_CONFIGURED</c>, <c>WITHIN_CAP</c>, <c>FORFEITED</c>, <c>PAID_1_1</c> or <c>OFF_SCHEME</c>.</summary>
+    /// <summary>The outcome of the month's last cap test: <c>NO_CAP_CONFIGURED</c>, <c>WITHIN_CAP</c>, <c>FORFEITED</c>, <c>PAID_1_1</c>, <c>EXCEPTION</c> (the month-end test kept hours above the plus cap under a manager's exception, ADR-043 D6; an earlier test before an exit may still have removed hours) or <c>OFF_SCHEME</c>.</summary>
     public string? CapState { get; init; }
 
     /// <summary>The hours removed above the plus cap, summed over every cap test, forfeited or paid 1:1. 0, not null, whenever <see cref="CapState"/> is set.</summary>

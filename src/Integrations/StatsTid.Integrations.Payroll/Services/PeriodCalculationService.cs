@@ -262,6 +262,13 @@ public sealed class PeriodCalculationService
     // registration when it is absent (RequireCustomaryDayReader), before any rule-engine call or write. Replay never reads
     // it: it reads the customs frozen on its manifest (ADR-016 D10, R42).
     private readonly ICustomaryDayReader? _customaryDayReader;
+    // ADR-043 D6 (HRP-029): whether a manager's flex-cap exception holds for the calculated month, read once per
+    // derivation of the month's evaluation inputs and frozen on every piece holding a day of the month
+    // (FrozenPiece.FlexCapException). Optional in the constructor, but NEVER SILENT and with no mode: every derivation
+    // throws InvalidOperationException naming the registration when it is absent (RequireFlexCapExceptionReader), before
+    // anything the derivation reads, any rule-engine call or write. Replay never reads it: it sends the value frozen on its
+    // manifest (ADR-016 D10, R42).
+    private readonly IFlexCapExceptionReader? _flexCapExceptionReader;
     private readonly ILogger<PeriodCalculationService> _logger;
     private readonly string _ruleEngineUrl;
 
@@ -387,7 +394,8 @@ public sealed class PeriodCalculationService
         IOrganisationHistoryReader? organisationHistoryReader = null,
         IAgreementConfigLookup? configLookup = null,
         IEmployeeHrFactsReader? employeeHrFactsReader = null,
-        ICustomaryDayReader? customaryDayReader = null)
+        ICustomaryDayReader? customaryDayReader = null,
+        IFlexCapExceptionReader? flexCapExceptionReader = null)
     {
         _httpClientFactory = httpClientFactory;
         _mappingService = mappingService;
@@ -489,9 +497,11 @@ public sealed class PeriodCalculationService
         _configLookup = configLookup;
         // NOT enforced here, like the organisation reader and the lookup: the refusals run at call time
         // (RequireEmployeeHrFactsReader, beside the organisation check in ReadPlanHistoriesAsync; RequireCustomaryDayReader,
-        // where customs are resolved), so a replay-only instance needs neither. Neither has a "does not apply" case.
+        // where customs are resolved; RequireFlexCapExceptionReader, first in DeriveEvaluationInputsAsync), so a
+        // replay-only instance needs none of the three. None has a "does not apply" case.
         _employeeHrFactsReader = employeeHrFactsReader;
         _customaryDayReader = customaryDayReader;
+        _flexCapExceptionReader = flexCapExceptionReader;
         _ruleEngineUrl = configuration["ServiceUrls:RuleEngine"] ?? "http://rule-engine:8080";
     }
 
@@ -593,6 +603,31 @@ public sealed class PeriodCalculationService
             "src/Integrations/StatsTid.Integrations.Payroll/Program.cs (beside the HR-facts reader). Test fixtures " +
             "that calculate must pass an ICustomaryDayReader as the customaryDayReader constructor argument (a fake " +
             "answering \"no customs\", declared with a comment, when the fixture is not about customary days).");
+
+    /// <summary>
+    /// The never-silent check for the flex-cap exception reader (ADR-043 D6; HRP-029), called FIRST by
+    /// <see cref="DeriveEvaluationInputsAsync"/>, before anything that derivation reads, on every forward calculation and
+    /// every pay-inputs recheck, with no mode (the rule of <see cref="RequireCustomaryDayReader"/>), so it refuses before
+    /// any rule-engine call or write. Replay never reaches it: it sends the exception frozen on its manifest's pieces
+    /// (ADR-016 D10, R42).
+    ///
+    /// <para>
+    /// <b>Why it throws (plain language).</b> A manager may decide that, for one month, the flex cap removes nothing at the
+    /// month's end. A service built without the reader would freeze every month as having no such decision and remove the
+    /// hours the manager decided should stand, silently. The refusal, by name, keeps such a month from being frozen.
+    /// </para>
+    /// </summary>
+    private IFlexCapExceptionReader RequireFlexCapExceptionReader() =>
+        _flexCapExceptionReader ?? throw new InvalidOperationException(
+            "PeriodCalculationService was asked to calculate a month, which needs to know whether a manager granted the " +
+            "person a flex-cap exception for it (the flex_cap_exceptions rows), on a service constructed WITHOUT an " +
+            "IFlexCapExceptionReader. Skipping the read would freeze the month as having no exception, and its month-end " +
+            "cap test would remove hours a manager decided should stand (ADR-043 D6); it is refused before any rule-engine " +
+            "call and nothing is written. Fix the wiring: the Payroll host must register " +
+            "IFlexCapExceptionReader -> PostgresFlexCapExceptionReader in " +
+            "src/Integrations/StatsTid.Integrations.Payroll/Program.cs (beside the customary-day reader). Test fixtures " +
+            "that calculate must pass an IFlexCapExceptionReader as the flexCapExceptionReader constructor argument (a " +
+            "fake answering \"no exception\", declared with a comment, when the fixture is not about the exception).");
 
     /// <summary>
     /// S145 / TASK-14508 (ruling R25) — the never-silent check for the hours source. Called FIRST by
@@ -1336,7 +1371,8 @@ public sealed class PeriodCalculationService
     /// customs (<see cref="DeriveEvaluationInputsAsync"/>); a replay builds them from its manifest's frozen
     /// <see cref="PlanInputs"/> alone, configurations, customs and membership included (<see cref="FrozenEvaluationInputs"/>),
     /// and resolves nothing (ADR-016 D10, R42). <see cref="FreezePlanInputs"/> freezes them by value. The engine calls send
-    /// the customs and each piece's membership with the day-after value (R-D43); the membership timeline is cut into the
+    /// the customs and each piece's membership with the day-after value (R-D43), and the timeline call each piece's
+    /// flex-cap exception (<see cref="FrozenPiece.FlexCapException"/>, ADR-043 D6); the membership timeline is cut into the
     /// result's membership stretches (<see cref="FlexMembershipStretches"/>), not sent.
     /// </summary>
     private sealed record EvaluationInputs(
@@ -1388,8 +1424,11 @@ public sealed class PeriodCalculationService
     /// month's last day plus one) on the last piece only, and the membership timeline over
     /// <paramref name="membershipWindow"/> (<see cref="BuildMembershipTimeline"/>). The calculation passes the window
     /// <see cref="MembershipWindow"/> gives; the pay-inputs recheck passes the frozen timeline's own start
-    /// (<see cref="RecheckPayInputsUnderLockAsync"/>). Evaluation sends the customs and the membership to the engine
-    /// (<see cref="EvaluateAsync"/>); this method only derives them.
+    /// (<see cref="RecheckPayInputsUnderLockAsync"/>). First of all, before anything else is read, whether the person
+    /// holds an ACTIVE flex-cap exception for the month (ADR-043 D6; <see cref="IFlexCapExceptionReader"/>, never silent,
+    /// <see cref="RequireFlexCapExceptionReader"/>), set on every EMPLOYED segment's piece (true, or null when there is none;
+    /// <see cref="FrozenPiece.FlexCapException"/>) and on no context piece. Evaluation sends the customs, the membership
+    /// and the exception to the engine (<see cref="EvaluateAsync"/>); this method only derives them.
     /// </summary>
     private async Task<EvaluationInputs> DeriveEvaluationInputsAsync(
         PlannedCalculation plan,
@@ -1398,6 +1437,17 @@ public sealed class PeriodCalculationService
         (DateOnly From, DateOnly To) membershipWindow,
         CancellationToken ct)
     {
+        // ADR-043 D6 (HRP-029): the month's flex-cap exception. M is the calendar month of the period start (the month the
+        // export record is keyed by, as in FlexLedgerOpening). The value goes on every EMPLOYED segment's piece below: those
+        // are exactly the pieces holding a day of the period (a NOT_EMPLOYED segment has no piece, and the context pieces end
+        // the day before the period), which the engine requires to agree (true on all, or on none). True or omitted, never
+        // false (W2e-13), so a month without an exception freezes the bytes it always froze. Context pieces carry none.
+        var exceptionMonth = FlexLedgerOpening.MonthStart(plan.PeriodStart);
+        bool? flexCapException = await RequireFlexCapExceptionReader().HasActiveAsync(
+            plan.EmployeeId, exceptionMonth.Year, exceptionMonth.Month, ct)
+            ? true
+            : null;
+
         var contextPieces = await BuildContextPiecesAsync(plan, histories, profile, ct);
 
         var pieces = new List<FrozenPiece>(contextPieces.Count + plan.Segments.Count);
@@ -1445,11 +1495,16 @@ public sealed class PeriodCalculationService
             await EnsureRecordCoversLastDayAsync(profile, segment.StartDate, segment.EndDate, plan, ct);
             segmentProfiles[s] = segmentProfile;
             // The membership resolved on the segment's first day holds over the whole segment: a change of the resolved
-            // membership is a planner boundary (MembershipChangeDates, merged in BuildPlanWithHistoriesAsync).
+            // membership is a planner boundary (MembershipChangeDates, merged in BuildPlanWithHistoriesAsync). The month's
+            // flex-cap exception holds over every segment, unfiltered.
             pieces.Add(new FrozenPiece(
                 segment.StartDate, segment.EndDate,
                 segmentProfile.PartTimeFraction, segmentProfile.AgreementCode, segmentProfile.Position)
-            { OrgId = segmentProfile.OrgId, OnFlexScheme = IsOnFlexScheme(histories.HrFacts, segment.StartDate) });
+            {
+                OrgId = segmentProfile.OrgId,
+                OnFlexScheme = IsOnFlexScheme(histories.HrFacts, segment.StartDate),
+                FlexCapException = flexCapException,
+            });
         }
 
         // R-D20: the resolved membership on the month's last day plus one, on the LAST piece only (null on every other),
@@ -2104,7 +2159,8 @@ public sealed class PeriodCalculationService
     /// the opening week, then one per EMPLOYED segment, each with its fraction, agreement, position,
     /// organisation and resolved flex-scheme membership (<see cref="FrozenPiece.OnFlexScheme"/>), and the last one
     /// with the resolved membership on the month's last day plus one (<see cref="FrozenPiece.OnFlexSchemeDayAfter"/>;
-    /// ADR-043 D2, R-D20);</item>
+    /// ADR-043 D2, R-D20); every EMPLOYED segment's piece also carries the month's flex-cap exception when there is one
+    /// (<see cref="FrozenPiece.FlexCapException"/>; ADR-043 D6);</item>
     /// <item><see cref="PlanInputs.ConfigRuns"/> — one entry per piece, in the pieces' order: the piece's run key
     /// (its dates, agreement, the OK version of its days, position and organisation) and the very configuration
     /// object the evaluation sent with it (<see cref="EvaluationInputs.Configs"/>, the same instances the call
@@ -2287,8 +2343,9 @@ public sealed class PeriodCalculationService
     /// <para>
     /// <b>Plain language.</b> Payroll calculates a month outside any lock, then records it. A change dated back into the
     /// month (a configuration version, a position override, a local profile, a transfer, a profile or agreement-code
-    /// correction, an employment date, a profile close, a customary day, an HR-facts membership change) that commits
-    /// between the two would otherwise be recorded as if it had not happened, and nobody would be told. Every such writer
+    /// correction, an employment date, a profile close, a customary day, an HR-facts membership change, a flex-cap
+    /// exception granted or revoked for the month) that commits between the two would otherwise be recorded as if it had
+    /// not happened, and nobody would be told. Every such writer
     /// takes the pay-inputs lock exclusive before it changes anything, and the recording holds it shared while this runs,
     /// so what this derives cannot change until the recording commits or rolls back. A change that committed first is
     /// found here; a recording that commits first is found by the change, which lists the month on HR's worklist.
@@ -2297,9 +2354,10 @@ public sealed class PeriodCalculationService
     /// <para>
     /// <b>What runs.</b> The calculation's own derivation, by the same code: planning with its histories
     /// (<see cref="BuildPlanWithHistoriesAsync"/>, the HR-facts rows included), then the evaluation inputs
-    /// (<see cref="DeriveEvaluationInputsAsync"/>: the context pieces, each EMPLOYED segment's dated profile with the
-    /// organisation from the dated record and the membership from the HR facts, each piece's configuration from the
-    /// lookup and customary days from the customs reader, the settlement cutoff and the membership timeline), frozen by
+    /// (<see cref="DeriveEvaluationInputsAsync"/>: the month's flex-cap exception from its reader, the context pieces,
+    /// each EMPLOYED segment's dated profile with the organisation from the dated record, the membership from the HR facts
+    /// and the exception, each piece's configuration from the lookup and customary days from the customs reader, the
+    /// settlement cutoff and the membership timeline), frozen by
     /// <see cref="FreezePlanInputs"/>. Nothing the calculation resolved is reused and nothing is cached, with one
     /// exception: the membership timeline's window start is taken from the first row of <paramref name="used"/>'s timeline
     /// (R-D17), never from the ledger, which this recheck does not read. That start is the ledger start S or the month's
@@ -2360,9 +2418,9 @@ public sealed class PeriodCalculationService
             var membershipWindow = (From: membershipFrom, MembershipWindow(periodStart, periodEnd, ledgerStart: null).To);
             var inputs = await DeriveEvaluationInputsAsync(plan, histories, profile, membershipWindow, ct);
 
-            // Only the pieces (their membership included), their configuration runs (their customs included), the cutoff and
-            // the membership timeline of this form are compared. The hours are not read again (they are pinned by event id
-            // and digest), so the frozen form is built with none.
+            // Only the pieces (their membership and the month's flex-cap exception included), their configuration runs (their
+            // customs included), the cutoff and the membership timeline of this form are compared. The hours are not read
+            // again (they are pinned by event id and digest), so the frozen form is built with none.
             fresh = FreezePlanInputs(inputs, new RecordedHours([], []), 0m, null, null);
         }
         catch (ConfigLookupUnavailableException ex)
@@ -2391,12 +2449,14 @@ public sealed class PeriodCalculationService
     /// The comparison of the pay-inputs recheck (AC-PIL-f's seam). <paramref name="used"/>, what the calculation froze, is
     /// compared with <paramref name="fresh"/>, what the derivation gives now, in the frozen JSON form both serialize to (one
     /// options object for both sides, compared ordinally; never by reference, because <see cref="AgreementRuleConfig"/> is a
-    /// class): the settlement cutoff, then each piece (its edges, fraction, agreement, position, organisation and
-    /// flex-scheme membership, and on the last piece the membership the day after the month), then each piece's
-    /// configuration run (its key, its configuration by value and its customary days), then the membership timeline row
-    /// by row (a plan-level member: it also covers days outside employment and before the month, inside the window, which
-    /// no piece covers). Equal pieces mean the same runs and edges, the same agreement, fraction, position, organisation
-    /// and membership on every day, and the same EMPLOYED days, which are the days the pieces cover. A timeline on one
+    /// class): the settlement cutoff, then each piece (its edges, fraction, agreement, position, organisation,
+    /// flex-scheme membership and the month's flex-cap exception, and on the last piece the membership the day after the
+    /// month), then each piece's configuration run (its key, its configuration by value and its customary days), then the
+    /// membership timeline row by row (a plan-level member: it also covers days outside employment and before the month,
+    /// inside the window, which no piece covers). Equal pieces mean the same runs and edges, the same agreement, fraction,
+    /// position, organisation, membership and exception on every day, and the same EMPLOYED days, which are the days the
+    /// pieces cover; so an exception granted or revoked since the calculation is a difference in every EMPLOYED segment's piece,
+    /// while a month with no EMPLOYED day has no piece for it to change. A timeline on one
     /// side only, or of another length, is a difference too. Throws <see cref="PayInputsChangedException"/> at the first
     /// difference; its message names the member and the piece or row for the server log, never a value.
     /// </summary>
@@ -3535,9 +3595,10 @@ public sealed class PeriodCalculationService
     /// configurations. So a replay never consults the <see cref="IPriorPeriodApprovalReader"/>, the
     /// agreement-code repository, the <see cref="IEmploymentWindowResolver"/>, the
     /// <see cref="IEmploymentProfileResolver"/>, the <see cref="IOrganisationHistoryReader"/>, the
-    /// <see cref="IAgreementConfigLookup"/>, the <see cref="IEmployeeHrFactsReader"/>, the <see cref="ICustomaryDayReader"/>
-    /// or <see cref="IRecordedHoursReader.ReadCurrentAsync"/>, and a replay on a service built without an approval reader,
-    /// a configuration lookup or either of those two readers succeeds. The planner's refusal, the
+    /// <see cref="IAgreementConfigLookup"/>, the <see cref="IEmployeeHrFactsReader"/>, the <see cref="ICustomaryDayReader"/>,
+    /// the <see cref="IFlexCapExceptionReader"/> or <see cref="IRecordedHoursReader.ReadCurrentAsync"/>, and a replay on a
+    /// service built without an approval reader, a configuration lookup or any of those three readers succeeds. The
+    /// planner's refusal, the
     /// week check and the months-in-order check are calculation rules.
     /// </para>
     ///
@@ -5584,6 +5645,23 @@ public sealed class PeriodCalculationService
     }
 
     /// <summary>
+    /// One piece of the timeline call's body (<see cref="CallTimelineAsync"/>), the engine's <c>TimelinePieceRequest</c> on
+    /// the wire, written with <see cref="EngineRequestOptions"/>. A record rather than an anonymous object only so that
+    /// <paramref name="FlexCapException"/> is left out when null (ADR-043 D6): every other member is written in this order,
+    /// null included, exactly as before, so a piece without an exception goes on the wire byte for byte as it did before
+    /// the member existed.
+    /// </summary>
+    private sealed record TimelinePieceBody(
+        DateOnly From,
+        DateOnly To,
+        decimal PartTimeFraction,
+        string AgreementCode,
+        string? Position,
+        AgreementRuleConfig Config,
+        bool? OnFlexScheme,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FlexCapException);
+
+    /// <summary>
     /// S145 / TASK-14511 — the per-plan lane's one rule-engine call:
     /// <c>POST /api/rules/evaluate-timeline</c>, which evaluates the overtime row, the norm check and flex for the
     /// whole plan over the calendar month's norm (<c>monthly-norm-v1</c>; ADR-043 D1, D2), each piece with the
@@ -5631,7 +5709,8 @@ public sealed class PeriodCalculationService
         try
         {
             // The body of EvaluateTimelineRequest (Rule Engine contract, TASK-14505). Each piece is sent as
-            // { from, to, partTimeFraction, agreementCode, position, config, onFlexScheme }: the frozen piece's values,
+            // { from, to, partTimeFraction, agreementCode, position, config, onFlexScheme[, flexCapException] }: the
+            // frozen piece's values,
             // its resolved flex-scheme membership (FrozenPiece.OnFlexScheme) and the configuration of the piece
             // (configs[i] for pieces[i]: resolved on a forward calculation, frozen on the manifest for a replay,
             // ADR-043 D12), which the engine computes with. The piece's organisation is not
@@ -5647,6 +5726,11 @@ public sealed class PeriodCalculationService
             // 5): the engine places the exit at the month's end from it. Both membership values come from the frozen
             // pieces, so they travel together: a manifest frozen before them sends neither (each null, read as on and
             // as no exit at the period's end). A replay sends the frozen values; nothing here is re-read.
+            // ADR-043 D6 (HRP-029): each piece also carries flexCapException, the frozen
+            // FrozenPiece.FlexCapException, sent unchanged: true on every piece holding a day of the month when a
+            // manager's exception holds for it, so the engine's month-end cap test removes nothing (OQ-W2e-1 = (b)); the
+            // key is left out when the frozen value is null (TimelinePieceBody), so every month without an exception, and
+            // every manifest frozen before the member existed, sends exactly the body it sent before.
             // S146 TASK-14605: the engine's wire field keeps its name, previousFlexBalance; its value is the
             // opening derived from the ledger (or frozen on the manifest, for a replay). Written with
             // EngineRequestOptions, so the configuration's enum goes as a number (ruling 15).
@@ -5656,16 +5740,9 @@ public sealed class PeriodCalculationService
                 periodStart,
                 periodEnd,
                 settlementCutoff,
-                pieces = pieces.Select((piece, i) => new
-                {
-                    piece.From,
-                    piece.To,
-                    piece.PartTimeFraction,
-                    piece.AgreementCode,
-                    piece.Position,
-                    Config = configs[i],
-                    piece.OnFlexScheme,
-                }),
+                pieces = pieces.Select((piece, i) => new TimelinePieceBody(
+                    piece.From, piece.To, piece.PartTimeFraction, piece.AgreementCode, piece.Position, configs[i],
+                    piece.OnFlexScheme, piece.FlexCapException)),
                 entries,
                 absences,
                 previousFlexBalance = openingFlexBalance,

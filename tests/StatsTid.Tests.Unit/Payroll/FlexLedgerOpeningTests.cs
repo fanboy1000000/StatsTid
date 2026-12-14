@@ -439,6 +439,8 @@ public class FlexLedgerNeverSilentTests
             organisationHistoryReader: new EmploymentWindowPcsFixture.NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
             employeeHrFactsReader: new EmploymentWindowPcsFixture.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
+            flexCapExceptionReader: new EmploymentWindowPcsFixture.NoFlexCapException(),
             customaryDayReader: new EmploymentWindowPcsFixture.NoCustoms(),
             flexLedgerReader: null);
 

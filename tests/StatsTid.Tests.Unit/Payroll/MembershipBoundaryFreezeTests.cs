@@ -410,6 +410,8 @@ public sealed class MembershipBoundaryFreezeTests
             priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             flexLedgerReader: new InMemoryFlexLedgerReader(),
             organisationHistoryReader: new NoTransferDates(),
+            // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
+            flexCapExceptionReader: new NoFlexCapException(),
             customaryDayReader: new NoCustoms(),
             configLookup: new FakeConfigLookup());
         // employeeHrFactsReader deliberately omitted: this fact is ABOUT the missing registration.
@@ -453,6 +455,8 @@ public sealed class MembershipBoundaryFreezeTests
             flexLedgerReader: new InMemoryFlexLedgerReader(),
             organisationHistoryReader: new NoTransferDates(),
             employeeHrFactsReader: new NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
+            flexCapExceptionReader: new NoFlexCapException(),
             configLookup: new FakeConfigLookup());
         // customaryDayReader deliberately omitted: this fact is ABOUT the missing registration.
 
