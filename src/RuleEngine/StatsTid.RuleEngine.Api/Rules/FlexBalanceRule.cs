@@ -44,6 +44,14 @@ namespace StatsTid.RuleEngine.Api.Rules;
 ///   at rate 1.0 dated that day (<c>PAID_1_1</c>; R-D46 ruling 3). At or below it, <c>WITHIN_CAP</c>; with
 ///   no plus cap, nothing is removed (<c>NO_CAP_CONFIGURED</c>). So a new or lowered cap acts from its date
 ///   on the whole balance (a provisional default).</description></item>
+///   <item><description><b>A manager's exception</b> (ADR-043 D6; HRP-029) is honoured by the month-end cap
+///   test only, when its day carries <see cref="FlexDay.FlexCapException"/>: the test removes nothing.
+///   Where it would have removed hours, its state is <c>EXCEPTION</c> and no <c>FLEX_PAYOUT</c> line is
+///   written; where it would have removed none, its state is <c>WITHIN_CAP</c> or <c>NO_CAP_CONFIGURED</c>
+///   as without one (R-D72 W2e-8). A cap test just before an exit runs exactly as without an exception,
+///   so an exception never changes what an exit settles; a month with an exit and a return can therefore
+///   hold hours removed by the earlier test and end in <c>EXCEPTION</c> (owner's answer to OQ-W2e-1, (b);
+///   R-D73 item 3). The configuration is still checked at every test.</description></item>
 ///   <item><description><b>The minus cap</b> is measured once, at the month-end cap test, with that day's
 ///   <c>FlexMinusCapHours</c>: the breach is <c>max(0, −balance − minus cap)</c>, recorded and never
 ///   deducted. An exit's negative balance is its deficit, never a breach (R-D46 ruling 2).</description></item>
@@ -66,11 +74,13 @@ public static class FlexBalanceRule
     public const string PayoutTimeType = "FLEX_PAYOUT";
 
     // The cap state: the outcome of the period's last cap test, or OFF_SCHEME when the period holds no
-    // evaluated day on the scheme (no test ran). A manager's exception (EXCEPTION, ADR-043 D6) is not built.
+    // evaluated day on the scheme (no test ran). EXCEPTION is a month-end test that kept hours above the plus
+    // cap under a manager's exception (ADR-043 D6; R-D72 W2e-8, R-D73 item 3).
     public const string NoCapConfigured = "NO_CAP_CONFIGURED";
     public const string WithinCap = "WITHIN_CAP";
     public const string Forfeited = "FORFEITED";
     public const string PaidOneToOne = "PAID_1_1";
+    public const string CapException = "EXCEPTION";
     public const string OffScheme = "OFF_SCHEME";
 
     // The exit kinds.
@@ -183,8 +193,10 @@ public static class FlexBalanceRule
             // Settle: the stretch's delta onto the balance it carries in (the opening, or 0 after an exit).
             balance += stretch.Delta;
 
-            // Cap test, at the configuration in force on its day.
-            var (testRemoved, testState) = CapTest(balance, config);
+            // Cap test, at the configuration in force on its day. Only the month-end test honours a manager's
+            // exception; a test before an exit runs as without one (R-D73 item 3).
+            var honoursException = exitKind is null && days[stretch.LastIndex].Day.FlexCapException;
+            var (testRemoved, testState) = CapTest(balance, config, honoursException);
             balance -= testRemoved;
             removed += testRemoved;
             state = testState;
@@ -242,9 +254,11 @@ public static class FlexBalanceRule
 
     /// <summary>
     /// One cap test on <paramref name="balance"/> under <paramref name="config"/>: the hours removed above the
-    /// plus cap and the state it leaves.
+    /// plus cap and the state it leaves. When <paramref name="honoursException"/> is set, hours above the plus
+    /// cap are kept (<c>EXCEPTION</c>); the other states are unchanged.
     /// </summary>
-    private static (decimal Removed, string State) CapTest(decimal balance, AgreementRuleConfig config)
+    private static (decimal Removed, string State) CapTest(
+        decimal balance, AgreementRuleConfig config, bool honoursException)
     {
         CheckFlexSettings(config);
 
@@ -252,6 +266,8 @@ public static class FlexBalanceRule
             return (0m, NoCapConfigured);
         if (balance <= plusCap)
             return (0m, WithinCap);
+        if (honoursException)
+            return (0m, CapException);
 
         return (balance - plusCap, config.FlexAboveCapAction == PayOneToOneAction ? PaidOneToOne : Forfeited);
     }
@@ -326,8 +342,10 @@ public sealed class FlexBalanceResult
 
     /// <summary>
     /// The outcome of the period's last cap test: <c>NO_CAP_CONFIGURED</c>, <c>WITHIN_CAP</c>,
-    /// <c>FORFEITED</c> or <c>PAID_1_1</c>; <c>OFF_SCHEME</c> when the period holds evaluated days but none
-    /// on the scheme. Null when no day was evaluated.
+    /// <c>FORFEITED</c>, <c>PAID_1_1</c> or <c>EXCEPTION</c> (the month-end test kept hours above the plus cap
+    /// under a manager's exception; an earlier test before an exit may still have removed some, so
+    /// <see cref="CapRemovedHours"/> can be above 0); <c>OFF_SCHEME</c> when the period holds evaluated days
+    /// but none on the scheme. Null when no day was evaluated.
     /// </summary>
     public string? CapState { get; init; }
 

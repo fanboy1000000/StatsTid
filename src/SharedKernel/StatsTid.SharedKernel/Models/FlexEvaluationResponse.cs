@@ -55,8 +55,10 @@ public sealed class FlexEvaluationResponse
 
     /// <summary>
     /// The outcome of the period's last cap test: <c>NO_CAP_CONFIGURED</c>, <c>WITHIN_CAP</c>,
-    /// <c>FORFEITED</c> or <c>PAID_1_1</c>; <c>OFF_SCHEME</c> when the period holds evaluated days but none
-    /// on the flex scheme, so no test ran. Null when no day was evaluated.
+    /// <c>FORFEITED</c>, <c>PAID_1_1</c> or <c>EXCEPTION</c> (the month-end test kept hours above the plus
+    /// cap under a manager's exception, ADR-043 D6; a test before an exit runs as without one, so
+    /// <see cref="CapRemovedHours"/> can still be above 0); <c>OFF_SCHEME</c> when the period holds evaluated
+    /// days but none on the flex scheme, so no test ran. Null when no day was evaluated.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CapState { get; init; }

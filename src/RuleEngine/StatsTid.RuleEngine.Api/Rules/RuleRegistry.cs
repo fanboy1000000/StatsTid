@@ -473,15 +473,18 @@ public sealed class RuleRegistry
     }
 
     /// <summary>
-    /// <c>POST /api/rules/evaluate-timeline</c>: takes each request piece's config, fraction and
-    /// flex membership from the piece (ADR-043 D12, R-8; a piece without a membership is on the
-    /// scheme) and the period's customary days, settlement cutoff and day-after membership from the
-    /// request, and runs the core, <see cref="WeeklyTimelineCore"/>, with exactly those; payroll freezes
-    /// what it sent (ADR-016 D10), so nothing about the configs is returned. Throws
+    /// <c>POST /api/rules/evaluate-timeline</c>: takes each request piece's config, fraction, flex
+    /// membership and flex-cap exception from the piece (ADR-043 D12, R-8; a piece without a membership
+    /// is on the scheme, one without an exception has none) and the period's customary days, settlement
+    /// cutoff and day-after membership from the request, and runs the core,
+    /// <see cref="WeeklyTimelineCore"/>, with exactly those; payroll freezes what it sent (ADR-016 D10),
+    /// so nothing about the configs is returned. Throws
     /// <see cref="TimelineInputException"/> for an invalid request, with one fixed, value-free sentence
     /// (SEC-039) that the route answers as 400; across all pieces it checks, in this order: each piece's
     /// shape; that every piece carries a config; that each piece lies inside one OK version; that each
-    /// piece's config names the piece's agreement code and the OK version of its days (A-10). The core
+    /// piece's config names the piece's agreement code and the OK version of its days (A-10); that the
+    /// pieces holding a day of the period agree on the flex-cap exception, true against not true, so no
+    /// month is half excepted (R-D72 W2e-13; context pieces are not compared). The core
     /// then throws <see cref="AgreementConfigRefusedException"/>, answered the same way, for a
     /// customary-days list, a day's configured value or a cap test's flex setting it cannot read
     /// (<see cref="AbsenceRule.CustomsByDate"/>, <see cref="AbsenceRule.DayInputsFor"/>,
@@ -524,7 +527,21 @@ public sealed class RuleRegistry
             resolvedPieces.Add(new ResolvedPiece(piece.From, piece.To, piece.PartTimeFraction, config)
             {
                 OnFlexScheme = piece.OnFlexScheme ?? true,
+                FlexCapException = piece.FlexCapException == true,
             });
+        }
+
+        // One exception value per period (R-D72 W2e-13), compared by meaning: null and false both mean none.
+        // Only pieces sharing a day with the period count; an inverted period, which the core refuses, has none.
+        if (request.Pieces
+                .Where(piece => request.PeriodStart <= request.PeriodEnd
+                    && piece.From <= request.PeriodEnd && piece.To >= request.PeriodStart)
+                .Select(piece => piece.FlexCapException == true)
+                .Distinct()
+                .Count() > 1)
+        {
+            throw new TimelineInputException(
+                "Every piece holding a day of the period must carry the same FlexCapException.");
         }
 
         var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
