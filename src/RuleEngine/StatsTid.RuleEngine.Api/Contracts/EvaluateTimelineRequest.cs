@@ -20,6 +20,15 @@ namespace StatsTid.RuleEngine.Api.Contracts;
 /// across it is refused. Server-to-server only (payroll); the pieces carry no employment dates beyond
 /// what the caller already holds (ADR-040 D7 unaffected).
 /// </para>
+///
+/// <para>
+/// A manager's exception to the flex cap for the month (ADR-043 D6; HRP-029) arrives on the pieces
+/// (<see cref="TimelinePieceRequest.FlexCapException"/>): every piece holding a day of the period must
+/// carry the same value, else the request is refused with the route's fixed sentence. It reaches only
+/// the month-end cap test, which then removes nothing; a cap test just before an exit runs as without
+/// one (R-D73 item 3). A request without it is evaluated with no exception, so a month recorded without
+/// one replays unchanged and the evaluation model stays <c>monthly-norm-v1</c>.
+/// </para>
 /// </summary>
 public sealed class EvaluateTimelineRequest
 {
@@ -58,8 +67,9 @@ public sealed class EvaluateTimelineRequest
 
 /// <summary>
 /// One stretch of the timeline: the days <c>[From, To]</c> (inclusive) under one part-time
-/// fraction, agreement, position, agreement configuration and flex membership. The OK version is
-/// not sent; the engine derives it from the dates, and the piece's days must all fall under one (A-10).
+/// fraction, agreement, position, agreement configuration, flex membership and flex-cap exception. The
+/// OK version is not sent; the engine derives it from the dates, and the piece's days must all fall
+/// under one (A-10).
 /// </summary>
 public sealed class TimelinePieceRequest
 {
@@ -83,4 +93,12 @@ public sealed class TimelinePieceRequest
     /// and its norm, worked hours and credits stay out of flex. Optional: null or absent reads as on.
     /// </summary>
     public bool? OnFlexScheme { get; init; }
+
+    /// <summary>
+    /// Whether a manager's exception to the flex cap holds for the month (ADR-043 D6; HRP-029), as the
+    /// caller resolved and froze it: the month-end cap test then removes nothing. The same on every piece
+    /// holding a day of the period, compared by meaning (true against not true). Optional: null, absent
+    /// or false reads as no exception.
+    /// </summary>
+    public bool? FlexCapException { get; init; }
 }

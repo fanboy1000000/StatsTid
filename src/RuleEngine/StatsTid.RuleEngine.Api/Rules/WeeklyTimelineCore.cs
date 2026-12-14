@@ -23,7 +23,8 @@ public enum TimelineNormMode
 /// <summary>
 /// One stretch of the timeline under one resolved config: the days
 /// <c>[From, To]</c> (inclusive), the part-time fraction in force on them, and the agreement
-/// config already resolved for them (agreement, OK version of those dates, position). The core
+/// config already resolved for them (agreement, OK version of those dates, position), with the
+/// flex membership and the manager's flex-cap exception that hold over them. The core
 /// never resolves config itself; its callers split their pieces at OK-version dates, and the engine
 /// refuses a piece that spans two OK versions (S4, in RuleRegistry.EvaluateTimeline).
 /// </summary>
@@ -39,6 +40,14 @@ public sealed record ResolvedPiece(
     /// the scheme keeps its pay lines but adds nothing to flex. Defaults to on.
     /// </summary>
     public bool OnFlexScheme { get; init; } = true;
+
+    /// <summary>
+    /// Whether a manager's exception to the flex cap holds for the piece's month (ADR-043 D6; HRP-029):
+    /// the month-end cap test then removes nothing (<see cref="FlexBalanceRule"/>). Each in-period day
+    /// carries it to the test (<see cref="FlexDay.FlexCapException"/>); a context day is never read.
+    /// Defaults to none.
+    /// </summary>
+    public bool FlexCapException { get; init; }
 }
 
 /// <summary>
@@ -80,8 +89,8 @@ public sealed record TimelineCoreInput(
 /// One evaluated day's contribution to flex, before the period is settled: its norm
 /// (<see cref="MonthNorm.ForDay"/>), its worked hours (the sum of its entries), its credits (the
 /// customary day's credited hours plus its paid absences' allocated hours) and its reduction (unpaid
-/// leave's allocated hours). A day off the flex scheme carries its figures for the record, and flex
-/// adds none of them.
+/// leave's allocated hours), with its piece's flex membership and flex-cap exception. A day off the
+/// flex scheme carries its figures for the record, and flex adds none of them.
 /// </summary>
 public sealed record FlexDay(
     DateOnly Day,
@@ -89,7 +98,14 @@ public sealed record FlexDay(
     decimal Norm,
     decimal Worked,
     decimal Credits,
-    decimal Reduction);
+    decimal Reduction)
+{
+    /// <summary>
+    /// Its piece's <see cref="ResolvedPiece.FlexCapException"/>: read by the cap test of the stretch this
+    /// day ends, which honours it only at the month end (<see cref="FlexBalanceRule"/>). Defaults to none.
+    /// </summary>
+    public bool FlexCapException { get; init; }
+}
 
 /// <summary>
 /// The core's three results: overtime (<c>OVERTIME_CALC</c>, no lines), the norm check (tagged with
@@ -390,7 +406,10 @@ public static class WeeklyTimelineCore
                 }
             }
 
-            days.Add((new FlexDay(day, piece.OnFlexScheme, dayNorm, dayWorked, dayCredits, dayReduction), piece.Config));
+            days.Add((new FlexDay(day, piece.OnFlexScheme, dayNorm, dayWorked, dayCredits, dayReduction)
+            {
+                FlexCapException = piece.FlexCapException,
+            }, piece.Config));
         }
 
         var (flex, payouts) = FlexBalanceRule.Settle(
