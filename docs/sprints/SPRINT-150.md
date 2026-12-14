@@ -137,12 +137,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-13: **W2d complete**; W2e's five briefs drafted (the `planner`); the W2e adjudication requested (`adjudicator`) |
+| **As of** | 2026-12-14: W2e ruled (R-D72, R-D73, plan Final + 3, both owner answers); TASK-15060's dispatch ruling R-D74 written; **dispatch HELD: C: at 1.1 GB free** |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. The TASK-15054 stack (TASK-15054, TASK-15054-T) merged `1f91306d`; Step 5a closed at cycle 2 (R-5a-154, R-5a-155; Fable alone); 5α PASS; REGEN `93741633`. TASK-15053 merged `495705c8`; Step 5a closed at cycle 2 (R-5a-156, R-5a-157); 5α PASS. **W2d is complete.** |
 | **Pending gates** | **W2e** (cuttable; built, `PLAN-s150.md:125`): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout only (3.6 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await the W2e adjudication (`adjudicator`; save verbatim to `.claude/reviews/S150-W2e-adjudication.md`, then `.claude/plans/s150/rulings/d72.md` as R-D72, appended to the briefs it binds). The briefs are `.claude/plans/s150/TASK-15060.md` … `TASK-15062.md`; the planner's report is `reports/W2e-briefs-planner-report.md`. Then the owner's questions one at a time, then TASK-15060's dispatch. Name every W2e carry: `.claude/plans/s150/rulings/w2e-carry-to-15060.md` (`EXCEPTION` in `FlexOutcomeInfo` and the restated meanings); TASK-15040-T's "`EXCEPTION` is refused" fact to reverse (TASK-15061-T); the W2c adjudication's Ruling 1. Then the `adjudicator` on the briefs, the owner's questions one at a time, and each dispatch ruling. Then CI-W2 (with W2e merged) and CI-M2. Baselines: build 0 / 145, Unit 2533, DemoSeed 203, Regression `Category!=Docker` 220, vitest 1630. O-7: QUAL-226's residual widened (R-5a-142 item 3). The Gemini lens (owner request 2026-12-10) is out of sprint: no tracked change before S150's close; Q1-Q4 answered; the owner allowed the install, but this machine blocks it twice (a downloaded `.ps1` is removed; PowerShell has no internet access), and the retry failed the same way. The `curl` route that would go around both controls waits for an explicit owner choice. Owner questions, open and not blocking: OQ-W2d-1 (lean (b), with QUAL-291); the deadlock-class cure; refusing a future month's send or export; QUAL-291. |
+| **Next action** | Free disk (the owner: may the closed-sprint temp folders `389c418e-…` (1.2 GB) and `0175149f-…` (352 MB) under `…\Temp\claude\8450206f0fca5a30\` be deleted; what else grew 2.5 GB overnight). Then dispatch TASK-15060 (`backend-infrastructure`, worktree `.claude/worktrees/w2e-15060`, brief `.claude/plans/s150/TASK-15060.md` with R-D72, R-D73, R-D74) and, room permitting, TASK-15091 (`rule-engine`, stack B, in parallel; its dispatch ruling still to write). Stack C (TASK-15061) after both; TASK-15095 after TASK-15062. The Gemini install waits for the owner (curl, IT, or park). |
 
 ## Refinement record (Step 4)
 
@@ -7495,3 +7495,19 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
   - the shared-file table orders W2e's files;
   - the size reads W2e 5 (+3), with 44 live ids and 29 passes.
 - **OQ-W2e-1's answer amends r3.1 REF:205** to "applied to its month's month-end cap test only".
+
+**R-D74, TASK-15060's dispatch ruling** (`.claude/plans/s150/rulings/d74.md`), appended to `.claude/plans/s150/TASK-15060.md` with R-D72, R-D73 and the carry C-1.
+- **The settled points:** W2e-3 (files), W2e-4 (no audit table), **no CHECK clause** (R-D73), W2e-6 (the approve route's locks), W2e-11, W2e-12, W2e-15.
+- **The remarks** follow R-D73.
+- **`init.sql`** is reseeded and proven on a local cluster (port 55655).
+- **The lock census** becomes 23 / 3.
+- **Step 5a:** Fable, Codex (auth; schema) and the `security` consult.
+- **The worktree** `.claude/worktrees/w2e-15060` (branch `s150-15060`) was created at `bac5e7bb`.
+
+**TASK-15060's dispatch is HELD: C: has 1.1 GB free** (2026-12-14). It was 3.6 GB on 2026-12-13 after TASK-15053's merge.
+- **The 2.5 GB was not ours:** the temp folder is unchanged (4.0 GB, of which the Claude folders are 2.7 GB), and the repository's worktrees total 61 MB. Something else on the machine grew overnight.
+- **A .NET worktree build needs about 1.5 GB,** and S148 filled C: to 0 bytes. No agent is dispatched until there is room.
+- **Asked of the owner:**
+  - whether the two closed-sprint temp folders may be deleted (`…\Temp\claude\8450206f0fca5a30\389c418e-…`, S149-era, 1.2 GB, last written 2026-11-25; `…\0175149f-…`, S148-era, 352 MB, last written 2026-11-18). Neither sprint log references them;
+  - whether the owner can see what else grew.
+- **The main checkout's build output** (643 MB) can be cleaned and rebuilt at the next GATE.
