@@ -7830,6 +7830,6 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
   - 4c, the correction after a grant.
   - All are green on a local PostgreSQL 16 cluster; they are CI-pending.
 - **The fixtures:** the 101 reds TASK-15061 caused are green again, with a declared fake reader. No expected value changed.
-- **G1/G4:** re-captured with only the new member's keys added. The 164 and 320 value shifts are each explained by the golden factory's counter (R-D82).
+- **G1/G4:** re-captured with only the new member's keys added. The 164 and 314 value shifts (G4: 157 per literal; corrected from 320, R-5a-171) are each explained by the golden factory's counter (R-D82).
 - **Gate:** Unit 2576, DemoSeed 203, Regression non-Docker 220; mutations L-1 to L-5 red.
 - **Step 5a cycle 1:** Codex APPROVED (payroll export and corrections; 3 unproven NOTEs). Fable is reviewing.
