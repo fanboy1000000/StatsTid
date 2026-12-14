@@ -7751,3 +7751,15 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
   - **Calibration:** on three S150 pre-ruling snapshots (in-sample; 4 of the 5 examples reachable), plus an S148 held-out run if one qualifies, before live use.
 - **Tracked edits** (`docs/AGENTS.md`, `docs/WORKFLOW.md`, `SKILL.md`, `adjudicator.md:11`, `ROADMAP.md`, the routing register, `CLAUDE.md`, and Gemini's counting set) follow S150's close commit, with their own dual-lens review.
 - **The record:** `.claude/refinements/REFINEMENT-ba-review-lens.md`, with revisions r1, r2, r3 and r3.1 beside it; the reviews and rulings in `.claude/reviews/REFINEMENT-ba-lens-*`.
+
+**Low memory cut two fix passes short** (2026-12-14, about 14:35Z; the machine has 8 GB). Claude Code stopped agents' background watchers and one gate script. Nothing committed was lost, and nothing was restarted automatically (the memory rule). The Orchestrator then ran the remaining gates one at a time.
+- **TASK-15060-T fix c1** (`7603da05`, `75867cfa`, `3d2627c2`): R-5a-158 items 4-12. The report is `.claude/plans/s150/reports/TASK-15060-T-fix-c1-report.md`.
+  - **What it pinned:** the role floor, the read's self check, the audit organisation, the body shape, a switched-off person, a look-alike id (9 rows, all refused: no four-eyes hole), the missing id (403, exact body), and the three operations through the spec-runtime matcher.
+  - **Mutations L-20 to L-25,** each red.
+  - **On the local cluster,** 58 of 58 `FlexCapException` facts are green; they are CI-pending.
+  - **L-6** was never a mutation: it was a second label of L-5.
+- **The Orchestrator's gate on stack A at `3d2627c2`:** build 0 / 145; Unit 2536, DemoSeed 203, Regression non-Docker 220; `check_docs` and `check_endpoint_contracts` pass. **Stack A's Step 5a cycle 2** (Fable, Codex) is dispatched.
+- **TASK-15062 fix c1, first pass** (`eb89bac0`): R-5a-160 items 1-7 committed. Its gate and mutations were cut short; the agent resumed on its own and is running the mutations.
+  - **Found, not fixed:** Escape inside the confirm dialog collapses the open team-overview row mid-write. **R-5a-160 addendum, items 13-14:** fixed in the same task's second pass, with pins and a mutation.
+- **TASK-15091-T fix c1** (`fbe6d459`): R-5a-159 items 1-4, with mutations M1-M5 each red. Unit 2567, DemoSeed 203, Regression non-Docker 220; GOLDEN-CHECK silent.
+  - **Step 5a cycle 2:** Fable APPROVED-WITH-WARNINGS (the "null" row compares a run with itself); Codex APPROVED-WITH-WARNINGS (`HasExit` infers an exit from the figures, so a zero-balance exit would be misjudged). Ruled in **R-5a-161:** an explicit exit flag, a zero-balance exit fixture, the null row relabelled, L-7 rerun. **TASK-15091-T fix c2 dispatched.**
