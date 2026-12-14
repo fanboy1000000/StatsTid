@@ -1022,8 +1022,10 @@ CREATE INDEX IF NOT EXISTS idx_employee_hr_facts_audit_employee ON employee_hr_f
 -- month. Granted, the month-end cap test of that month removes nothing (the hours above the plus
 -- cap stand; OQ-W2e-1 = (b), so a test just before an exit is not changed). Decided by someone
 -- with approval authority over the person, never on their own balance (the writer's 403).
--- decided_via / revoked_via record which authority admitted the actor: HR_SCOPE (the org-scope
--- arm, LocalHR or above) or MANAGER_PATH (the designated approver, a stand-in or a unit leader).
+-- decided_via / revoked_via record the decider's authority as the writer's in-lock evaluation of
+-- the combined predicate found it: MANAGER_PATH (the designated approver, a stand-in or a unit
+-- leader) when that predicate held under the locks, else HR_SCOPE (the org-scope arm, LocalHR or
+-- above); an actor both arms admit is recorded MANAGER_PATH (the approve route's precedence).
 -- A revoke never deletes: the row stays REVOKED with who, how and when, so the table is its own
 -- history (no _audit table; S150 W2e-4). At most one ACTIVE row per person and month.
 CREATE TABLE IF NOT EXISTS flex_cap_exceptions (
@@ -1031,14 +1033,19 @@ CREATE TABLE IF NOT EXISTS flex_cap_exceptions (
     employee_id     TEXT         NOT NULL REFERENCES users(user_id),
     year            INT          NOT NULL,
     month           INT          NOT NULL,
-    status          TEXT         NOT NULL DEFAULT 'ACTIVE' CONSTRAINT flex_cap_exceptions_status_check CHECK (status IN ('ACTIVE', 'REVOKED')),
+    status          TEXT         NOT NULL DEFAULT 'ACTIVE',
     decided_by      TEXT         NOT NULL,
-    decided_via     TEXT         NOT NULL CONSTRAINT flex_cap_exceptions_decided_via_check CHECK (decided_via IN ('HR_SCOPE', 'MANAGER_PATH')),
+    decided_via     TEXT         NOT NULL,
     decided_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     revoked_by      TEXT         NULL,
-    revoked_via     TEXT         NULL CONSTRAINT flex_cap_exceptions_revoked_via_check CHECK (revoked_via IN ('HR_SCOPE', 'MANAGER_PATH')),
+    revoked_via     TEXT         NULL,
     revoked_at      TIMESTAMPTZ  NULL,
     version         BIGINT       NOT NULL DEFAULT 1,
+    -- The vocabularies, at table level so the generated schema document shows them (R-5a-158).
+    -- revoked_via is null while the row is ACTIVE, which a CHECK lets through.
+    CONSTRAINT flex_cap_exceptions_status_check CHECK (status IN ('ACTIVE', 'REVOKED')),
+    CONSTRAINT flex_cap_exceptions_decided_via_check CHECK (decided_via IN ('HR_SCOPE', 'MANAGER_PATH')),
+    CONSTRAINT flex_cap_exceptions_revoked_via_check CHECK (revoked_via IN ('HR_SCOPE', 'MANAGER_PATH')),
     -- A month the date type can name (its first day is the worklist hand-off's reach).
     CONSTRAINT flex_cap_exceptions_month_range CHECK (year BETWEEN 1 AND 9999 AND month BETWEEN 1 AND 12),
     -- The revoke columns are all set exactly when the row is REVOKED.

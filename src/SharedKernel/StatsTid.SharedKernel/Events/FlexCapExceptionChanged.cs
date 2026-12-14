@@ -26,8 +26,10 @@ public sealed class FlexCapExceptionChanged : DomainEventBase
     public required string Status { get; init; }
 
     public required string DecidedBy { get; init; }
-    /// <summary>Which authority admitted the decider: HR_SCOPE (the org-scope arm, LocalHR or above) or
-    /// MANAGER_PATH (the designated approver, a stand-in or a unit leader), as the grant's in-lock evaluation found it.</summary>
+    /// <summary>The decider's recorded authority, from the grant's in-lock evaluation of the combined predicate:
+    /// MANAGER_PATH (the designated approver, a stand-in or a unit leader) when that predicate held under the locks, else
+    /// HR_SCOPE (the org-scope arm, LocalHR or above). An actor both arms admit is recorded MANAGER_PATH, the approve
+    /// route's precedence.</summary>
     public required string DecidedVia { get; init; }
     public required DateTimeOffset DecidedAt { get; init; }
 
