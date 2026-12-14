@@ -354,6 +354,32 @@ public sealed class S116ApprovalSpecRuntimeTests : IAsyncLifetime
             minusCapBreach: null, dailyCapExcess: 0m);
     }
 
+    /// <summary>S150 R-5a-154 item 2, TASK-15060-T (the carry C-1's guard; ADR-043 D6): the sixth cap state on a team-overview row through
+    /// the matcher. The APPROVED month's person (e1) has one ledger record for 2026-02 in state <c>EXCEPTION</c> with 0 hours removed (closing
+    /// 40.00), seeded through <c>FlexLedgerSeed</c>; the manager's overview of month 3 serves it as the row's recorded outcome and the
+    /// matcher holds the live bytes to the committed spec. The eight values are asserted exactly.
+    /// <para><b>Kind F.</b> Red conditions: on <c>bac5e7bb</c> the CHECK refuses the seed (23514). Before the REGEN the committed spec's
+    /// <c>capState</c> enum lacks <c>EXCEPTION</c>; the post-REGEN behaviour is proved in the report's probe, not here.</para></summary>
+    [Fact]
+    public async Task TeamOverview_RecordedRow_ExceptionCapState_FlexOutcomeThroughTheMatcher()
+    {
+        await FlexLedgerSeed.SeedAsync(_harness.ConnectionString, "s116a_e1", new DateOnly(2026, 2, 1), closing: 40m, capState: "EXCEPTION");
+
+        using var mgr = CreateActorClient(ManagerId, StatsTidRoles.LocalLeader, RosterOrg,
+            new RoleScope(StatsTidRoles.LocalLeader, RosterOrg, "ORG_ONLY"));
+        var body = await SpecRuntimeTestSupport.AssertOperationMatchesRuntimeAsync(
+            _spec, mgr,
+            SpecRuntimeTestSupport.JsonRequest(HttpMethod.Get, "/api/approval/team-overview?year=2026&month=3"),
+            "/api/approval/team-overview", "get");
+
+        var row = FindByEmployeeId(JsonDocument.Parse(body).RootElement.GetProperty("employees"), "s116a_e1");
+        Assert.Equal("recorded", row.GetProperty("flexBalanceState").GetString());
+        Assert.Equal("2026-02", row.GetProperty("flexBalanceMonth").GetString());
+        Assert.Equal(40m, row.GetProperty("flexBalance").GetDecimal());
+        FlexOutcomeAssert.Equal(row.GetProperty("flexOutcome"), "EXCEPTION", 0m,
+            exitKind: null, exitDate: null, exitForfeited: null, exitDeficit: null, minusCapBreach: null, dailyCapExcess: 0m);
+    }
+
     // ════════════════════════════════════════════════════════════════════════════════
     //  GET /api/approval/{employeeId}/allocation-breakdown — nested allocations element.
     // ════════════════════════════════════════════════════════════════════════════════

@@ -253,6 +253,32 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
             minusCapBreach: null, dailyCapExcess: 0m);
     }
 
+    /// <summary>S150 R-5a-154 item 2, TASK-15060-T (the carry C-1's guard; ADR-043 D6): the sixth cap state through the matcher. One ledger
+    /// record for 2026-03 in state <c>EXCEPTION</c> with 0 hours removed (closing 40.00), seeded through <c>FlexLedgerSeed</c> (the table's
+    /// CHECK now admits the state), is served by the balance summary and matched against the committed spec; the nested member's eight values
+    /// are asserted exactly: <c>capState</c> <c>EXCEPTION</c>, removed 0, no exit, no breach, daily excess 0.
+    /// <para><b>Kind F.</b> Red conditions: on <c>bac5e7bb</c> the CHECK refuses the seed (23514 on <c>payroll_export_records_balances_paired</c>).
+    /// Before the REGEN the committed spec's <c>capState</c> enum lacks <c>EXCEPTION</c>, so the matcher refuses the live value once the spec
+    /// declares the member without it; the post-REGEN behaviour is proved in the report's probe (a regenerated spec in a probe copy only), not
+    /// here.</para></summary>
+    [Fact]
+    public async Task Summary_Get200_ExceptionCapState_FlexOutcomePopulatedThroughTheMatcher()
+    {
+        var emp = await SeedEmployeeAsync("sum5");
+        await FlexLedgerSeed.SeedAsync(_harness.ConnectionString, emp, new DateOnly(2026, 3, 1), closing: 40m, capState: "EXCEPTION");
+
+        using var employee = S120ContractAssert.EmployeeClient(_fixedHost, emp, Org);
+        var body = await SpecRuntimeTestSupport.AssertOperationMatchesRuntimeAsync(
+            _spec, employee,
+            SpecRuntimeTestSupport.JsonRequest(HttpMethod.Get, $"/api/balance/{emp}/summary?year=2026&month=3"),
+            "/api/balance/{employeeId}/summary", "get");
+
+        var root = JsonDocument.Parse(body).RootElement;
+        Assert.Equal(40m, root.GetProperty("flexBalance").GetDecimal());
+        FlexOutcomeAssert.Equal(root.GetProperty("flexOutcome"), "EXCEPTION", 0m,
+            exitKind: null, exitDate: null, exitForfeited: null, exitDeficit: null, minusCapBreach: null, dailyCapExcess: 0m);
+    }
+
     // ════════════════════════════════════════════════════════════════════════════════
     //  Op 2 — GET /series: the nested points envelope.
     // ════════════════════════════════════════════════════════════════════════════════
