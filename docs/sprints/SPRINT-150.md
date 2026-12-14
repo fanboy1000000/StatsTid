@@ -7833,3 +7833,24 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
 - **G1/G4:** re-captured with only the new member's keys added. The 164 and 314 value shifts (G4: 157 per literal; corrected from 320, R-5a-171) are each explained by the golden factory's counter (R-D82).
 - **Gate:** Unit 2576, DemoSeed 203, Regression non-Docker 220; mutations L-1 to L-5 red.
 - **Step 5a cycle 1:** Codex APPROVED (payroll export and corrections; 3 unproven NOTEs). Fable is reviewing.
+
+**TASK-15061 stack (stack C): Step 5a closed and merged. W2e is complete.**
+- **Step 5a:** cycle 2 (R-5a-171) was Fable APPROVED (3 unproven NOTEs) and Codex APPROVED (clean).
+  - TASK-15061-T fix c1 (`0064a0cf`, R-5a-170): the three end-to-end facts' red is observed under L-6 ("pay ignores the exception"); the ten full-schema Docker classes are on the production reader; a wire-body fact is added; Unit 2577.
+  - `FlexLedgerReplayTests` keeps the fake reader. It only replays, and a replay never asks the reader. The record's rule: replay-only and harness-DDL fixtures keep the fake.
+- **5α PASS** (`.claude/plans/s150/reports/S150-TASK-15061-stack-5alpha.md`; its FLAG, `PlanInputs.cs` in SharedKernel, is granted by the ledger row).
+- **Merged `aae8c476`.** Merge items `12081f11`:
+  - ADR-016 D10's S150 note (the third read-only Backend table; the piece's frozen exception; the recheck covers it);
+  - AC-2.20's Verified-by names the two new classes;
+  - the sprint log's G4 count corrected to 314.
+- **GATE (master `12081f11`):** build 0 / 145; **Unit 2577**, DemoSeed 203, Regression non-Docker 220; `check_docs`, `check_openapi_sync`, `check_openapi_convention`, `check_endpoint_contracts` and the schema check pass. The frontend is unchanged since `6aa8dfcb` (vitest 1679).
+- **Hygiene:** the last W2e worktree is removed; only the main checkout remains.
+- **W2e merged whole** (W2e-15's window is closed): stack A `d290595e`, stack B `d046e348`, TASK-15062 `3845e354`, TASK-15095 `3e902309`, stack C `aae8c476`.
+
+**CI-W2 pushed:** `ci/s150-w2` at `a41736df`, a draft PR **#87**. The body's first line is "EVIDENCE ONLY — S150 checkpoint CI-W2; never merge". Run `49367114326`, read by hand.
+- **The read-off** follows `PLAN-s150.md`'s CI-W2 row and `.claude/plans/s150/rulings/ci-w2-m2-carry.md`, which now includes the TASK-15054 stack's and W2e's reads (`a41736df`):
+  - every W2 Docker fact executed and green;
+  - PIN-1 red by design, its actual text read against TASK-15080's figures (O-13);
+  - W2e moves no demo month;
+  - Smoke, e2e and vitest green.
+- **CI-M2 follows on a throwaway branch at CI-W2's green sha** (M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading).
