@@ -39,9 +39,9 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <b>Inputs.</b> The institution's flex settings through the profile writer, the exception through TASK-15060's route (the GlobalAdmin
 /// caller), the hours, approvals and the seeded May record by SQL (<see cref="FlexRecordingWorld"/>). Docker-gated: <b>CI-pending</b>.
 /// Every fact is kind F: on master no route or table for the exception exists, so the grant answers 404 and the first assertion fails;
-/// on a base where the exception exists but pay ignores it, the June record says <c>FORFEITED</c> / 3.00 / 37.00. The mutations are
-/// <c>15061-T/L-2</c> (the member on the first piece only, which a single-piece month cannot tell: see the unit facts) and the CI-M
-/// candidates named in the report.
+/// on a base where the exception exists but pay ignores it (no reader, or the member never set), the June record says <c>FORFEITED</c> / 3.00 / 37.00.
+/// No task-local mutation targets these facts (the frozen-member mutations are the unit facts' and the recheck facts'); the CI-M
+/// candidate is "pay ignores the exception", which turns the first and third fact red.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
