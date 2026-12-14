@@ -60,7 +60,10 @@ const shows = (n: number | null): n is number => n !== null && Math.round(n * 10
     alone, never on `capState`, which names the month's LAST cap test (a month can hold removed hours
     and still end `WITHIN_CAP`). "Ingen flexgrænse" stands only where no removal shows at the screen's
     one decimal: a removal that rounds to 0,0 is below what the screen can show, and "no cap at the
-    month's last test" is still true (S150 R-5a-157). A null
+    month's last test" is still true (S150 R-5a-157). `EXCEPTION` (the month-end test kept hours
+    above the cap by a manager's exception, ADR-043 D6) shows its own line whenever that is the
+    state, independent of the removed-hours line: an earlier, pre-exit test of the month may also
+    have removed hours, so the line says nothing about hours removed elsewhere in the month. A null
     breach is "not measured" and a 0 breach is within the minus cap: neither renders. A leaver's exit
     names the month, never the day (`exitDate` is null for a leaver). */
 export function flexOutcomeLines(o: FlexOutcomeData): string[] {
@@ -73,6 +76,9 @@ export function flexOutcomeLines(o: FlexOutcomeData): string[] {
     )
   } else if (o.capState === 'NO_CAP_CONFIGURED') {
     lines.push('Ingen flexgrænse')
+  }
+  if (o.capState === 'EXCEPTION') {
+    lines.push('Undtagelse fra flexgrænsen: timerne over grænsen blev ikke fjernet ved månedens udgang')
   }
   if (o.exitKind === 'LEAVER') {
     lines.push('Fratrådt: flexsaldoen er gjort op i måneden')
