@@ -318,7 +318,8 @@ describe('PersonDrawer - the HR flex cap exception section (S150 TASK-15095)', (
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  // skip: RED, a toast mounted after the dialog is the highest Radix layer and never marks Escape handled, so the drawer closes (R-5a-166 item 2, review NOTE 1); the fix belongs in the kit Drawer/Dialog.\n  it.skip('(9b) a toast that mounts after the confirm dialog opens does not let Escape close the drawer', async () => {
+  // skip: RED, a toast mounted after the dialog is the highest Radix layer and never marks Escape handled, so the drawer closes (R-5a-166 item 2, review NOTE 1); the fix belongs in the kit Drawer/Dialog.
+  it.skip('(9b) a toast that mounts after the confirm dialog opens does not let Escape close the drawer', async () => {
     const user = userEvent.setup()
     const { onClose } = renderEdit()
     await waitForLoaded()
