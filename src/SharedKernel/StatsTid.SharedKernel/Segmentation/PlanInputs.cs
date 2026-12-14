@@ -214,6 +214,20 @@ public sealed record FrozenPiece(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? OnFlexSchemeDayAfter { get; init; }
+
+    /// <summary>
+    /// Whether the person held a manager's flex-cap exception for the calculated month (ADR-043 D6; HRP-029): true on
+    /// EVERY piece holding a day of the month when an ACTIVE exception exists for it, null on every piece otherwise, and
+    /// never false (W2e-13), so a month without an exception freezes exactly the bytes it froze before this member
+    /// existed. A context piece (days before the month) carries none: the engine settles only the period's own days and
+    /// compares only the pieces holding one of them. One value holds over the whole month, so no piece is filtered (not
+    /// by a leaver's cutoff, not by membership). Payroll sends it to the Rule Engine with the piece (the wire key
+    /// <c>flexCapException</c>), whose month-end cap test then removes nothing (OQ-W2e-1 = (b)); the pay-inputs recheck
+    /// compares it with the rest of the piece. Optional, NOT <c>[JsonRequired]</c>, non-positional and omitted when
+    /// null; null is read as no exception, as in a record written before it existed.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? FlexCapException { get; init; }
 }
 
 /// <summary>
