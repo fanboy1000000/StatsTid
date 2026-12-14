@@ -1018,6 +1018,37 @@ CREATE TABLE IF NOT EXISTS employee_hr_facts_audit (
 CREATE INDEX IF NOT EXISTS idx_employee_hr_facts_audit_facts ON employee_hr_facts_audit (facts_id);
 CREATE INDEX IF NOT EXISTS idx_employee_hr_facts_audit_employee ON employee_hr_facts_audit (employee_id);
 
+-- ADR-043 D6 / HRP-029: a manager's exception to the flex cap, for one person and one calendar
+-- month. Granted, the month-end cap test of that month removes nothing (the hours above the plus
+-- cap stand; OQ-W2e-1 = (b), so a test just before an exit is not changed). Decided by someone
+-- with approval authority over the person, never on their own balance (the writer's 403).
+-- decided_via / revoked_via record which authority admitted the actor: HR_SCOPE (the org-scope
+-- arm, LocalHR or above) or MANAGER_PATH (the designated approver, a stand-in or a unit leader).
+-- A revoke never deletes: the row stays REVOKED with who, how and when, so the table is its own
+-- history (no _audit table; S150 W2e-4). At most one ACTIVE row per person and month.
+CREATE TABLE IF NOT EXISTS flex_cap_exceptions (
+    exception_id    UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    employee_id     TEXT         NOT NULL REFERENCES users(user_id),
+    year            INT          NOT NULL,
+    month           INT          NOT NULL,
+    status          TEXT         NOT NULL DEFAULT 'ACTIVE' CONSTRAINT flex_cap_exceptions_status_check CHECK (status IN ('ACTIVE', 'REVOKED')),
+    decided_by      TEXT         NOT NULL,
+    decided_via     TEXT         NOT NULL CONSTRAINT flex_cap_exceptions_decided_via_check CHECK (decided_via IN ('HR_SCOPE', 'MANAGER_PATH')),
+    decided_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    revoked_by      TEXT         NULL,
+    revoked_via     TEXT         NULL CONSTRAINT flex_cap_exceptions_revoked_via_check CHECK (revoked_via IN ('HR_SCOPE', 'MANAGER_PATH')),
+    revoked_at      TIMESTAMPTZ  NULL,
+    version         BIGINT       NOT NULL DEFAULT 1,
+    -- A month the date type can name (its first day is the worklist hand-off's reach).
+    CONSTRAINT flex_cap_exceptions_month_range CHECK (year BETWEEN 1 AND 9999 AND month BETWEEN 1 AND 12),
+    -- The revoke columns are all set exactly when the row is REVOKED.
+    CONSTRAINT flex_cap_exceptions_revoke_paired CHECK (
+        (status = 'ACTIVE' AND revoked_by IS NULL AND revoked_via IS NULL AND revoked_at IS NULL)
+        OR (status = 'REVOKED' AND revoked_by IS NOT NULL AND revoked_via IS NOT NULL AND revoked_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_flex_cap_exceptions_active
+    ON flex_cap_exceptions (employee_id, year, month) WHERE status = 'ACTIVE';
+
 -- Period approval workflow
 CREATE TABLE IF NOT EXISTS approval_periods (
     period_id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -4819,9 +4850,14 @@ $$;
 --     membership stretches. Both are enforced by the named CHECK
 --     payroll_export_records_balances_paired, which also holds these rules:
 --       * flex_cap_state is one of NO_CAP_CONFIGURED, WITHIN_CAP, FORFEITED,
---         PAID_1_1, OFF_SCHEME (the engine's five). EXCEPTION is not listed: it
---         arrives with the local-exception work, which adds it to this CHECK.
---       * FORFEITED and PAID_1_1 mean flex_cap_removed_hours > 0.
+--         PAID_1_1, EXCEPTION, OFF_SCHEME. EXCEPTION (ADR-043 D6) names the
+--         month-end cap test of a month holding a manager's exception
+--         (flex_cap_exceptions) where that test would have removed hours above
+--         the plus cap and removed none.
+--       * FORFEITED and PAID_1_1 mean flex_cap_removed_hours > 0. EXCEPTION may
+--         also carry flex_cap_removed_hours > 0: an earlier cap test of the
+--         month, just before an exit, is not changed by the exception and may
+--         have removed hours (owner answer OQ-W2e-1 = (b)).
 --       * flex_cap_removed_hours and flex_daily_cap_excess_hours are set (0 when
 --         nothing was removed or left out) on every ledger record.
 --       * the four exit columns (kind, date, forfeited hours, deficit hours) are
@@ -4898,7 +4934,7 @@ CREATE TABLE IF NOT EXISTS payroll_export_records (
             AND flex_membership_stretches IS NULL)
         OR (opening_balance IS NOT NULL AND closing_balance IS NOT NULL AND balance_provenance IS NOT NULL
             AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE')
-            AND flex_cap_state IS NOT NULL AND flex_cap_state IN ('NO_CAP_CONFIGURED', 'WITHIN_CAP', 'FORFEITED', 'PAID_1_1', 'OFF_SCHEME')
+            AND flex_cap_state IS NOT NULL AND flex_cap_state IN ('NO_CAP_CONFIGURED', 'WITHIN_CAP', 'FORFEITED', 'PAID_1_1', 'EXCEPTION', 'OFF_SCHEME')
             AND flex_cap_removed_hours IS NOT NULL AND flex_daily_cap_excess_hours IS NOT NULL
             AND (flex_cap_state NOT IN ('FORFEITED', 'PAID_1_1') OR flex_cap_removed_hours > 0)
             AND flex_membership_stretches IS NOT NULL
@@ -5467,7 +5503,7 @@ ALTER TABLE payroll_export_records
             AND flex_membership_stretches IS NULL)
         OR (opening_balance IS NOT NULL AND closing_balance IS NOT NULL AND balance_provenance IS NOT NULL
             AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE')
-            AND flex_cap_state IS NOT NULL AND flex_cap_state IN ('NO_CAP_CONFIGURED', 'WITHIN_CAP', 'FORFEITED', 'PAID_1_1', 'OFF_SCHEME')
+            AND flex_cap_state IS NOT NULL AND flex_cap_state IN ('NO_CAP_CONFIGURED', 'WITHIN_CAP', 'FORFEITED', 'PAID_1_1', 'EXCEPTION', 'OFF_SCHEME')
             AND flex_cap_removed_hours IS NOT NULL AND flex_daily_cap_excess_hours IS NOT NULL
             AND (flex_cap_state NOT IN ('FORFEITED', 'PAID_1_1') OR flex_cap_removed_hours > 0)
             AND flex_membership_stretches IS NOT NULL
