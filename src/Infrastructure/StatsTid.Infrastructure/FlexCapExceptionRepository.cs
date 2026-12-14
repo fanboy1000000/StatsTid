@@ -16,9 +16,9 @@ public sealed class FlexCapExceptionRepository
     public const string Active = "ACTIVE";
     public const string Revoked = "REVOKED";
 
-    /// <summary>The org-scope arm admitted the actor (LocalHR or above over the person).</summary>
+    /// <summary>Recorded when the combined predicate did not hold under the locks, so the org-scope arm (LocalHR or above over the person) was the authority.</summary>
     public const string ViaHrScope = "HR_SCOPE";
-    /// <summary>The combined predicate admitted the actor: the designated approver, a stand-in or a unit leader.</summary>
+    /// <summary>Recorded when the combined predicate held under the locks (the designated approver, a stand-in or a unit leader), including when the org-scope arm also admits the actor.</summary>
     public const string ViaManagerPath = "MANAGER_PATH";
 
     private readonly DbConnectionFactory _connectionFactory;

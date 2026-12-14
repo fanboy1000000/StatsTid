@@ -25,6 +25,12 @@ namespace StatsTid.Backend.Api.Endpoints.Helpers;
 /// its behaviour unchanged. Creating a pre-approval for oneself stays allowed — a request decides
 /// nothing, and someone else then approves it.</para>
 ///
+/// <para><b>S150 / W2e-11 — the flex-cap exception.</b> A manager's flex-cap exception for one person
+/// and month (ADR-043 D6) is a decision about that person's pay, so the same rule covers it: the grant,
+/// the revoke and the read refuse one's own balance through <see cref="IsSelf(ActorContext, string)"/>,
+/// for every role, before any other check except the missing-identity refusal
+/// (<c>FlexCapExceptionEndpoints</c>).</para>
+///
 /// <para><b>Identity model.</b> <see cref="ActorContext.ActorId"/>,
 /// <see cref="ApprovalPeriod.EmployeeId"/> and the overtime rows' employee ids are the same
 /// user/employee id space, so a self-decision is a string-equal id (Ordinal, mirroring the

@@ -6,8 +6,9 @@ namespace StatsTid.Backend.Api.Endpoints.Helpers;
 /// S78 R9 — the BOUNDED drift-retry wrapper shared by every employee-current-root tree-keyed mutator:
 /// in <c>ReportingLineEndpoints</c> the reporting-line assign / remove / acting create / acting delete,
 /// the manager removal, the delegate create / delete and the admin-vikar create / delete; the cross-styrelse
-/// transfer <c>PUT /api/admin/users/{userId}</c> in <c>AdminEndpoints</c>; and, since S78 R1, the
-/// approval approve / reject / reopen in <c>ApprovalEndpoints</c>.
+/// transfer <c>PUT /api/admin/users/{userId}</c> in <c>AdminEndpoints</c>; since S78 R1, the
+/// approval approve / reject / reopen in <c>ApprovalEndpoints</c>; and, since S150 (W2e-6), the flex-cap
+/// exception's grant and revoke in <c>FlexCapExceptionEndpoints</c>.
 ///
 /// <para>
 /// The advisory key those mutators take derives from the mutable <c>users.primary_org_id</c> via an

@@ -773,8 +773,9 @@ public sealed class ReportingLineRepository
     /// switched-off employee, because they move reporting lines and no one should rearrange a
     /// leaver's reporting.</para>
     ///
-    /// <para><b>Allowlist-restricted (R9c).</b> Exactly three callers, all in
-    /// <c>ApprovalEndpoints</c>: approve, reject and the leader arm of reopen. Each has already passed
+    /// <para><b>Allowlist-restricted (R9c).</b> Exactly five callers: approve, reject and the leader arm
+    /// of reopen in <c>ApprovalEndpoints</c>, and, since S150 (W2e-6), the flex-cap exception's grant and
+    /// revoke in <c>FlexCapExceptionEndpoints</c>. Each has already passed
     /// the terminated-inclusive org-scope check at the LocalHR floor (or the designated-approver edge,
     /// which fails closed for a switched-off employee), so reaching this lock for a switched-off
     /// employee already means HR is acting. Do not call it from anywhere else without an explicit

@@ -681,7 +681,7 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
     /// actor id (a LocalHR of the person's organisation, so the role policy and the organisation scope would admit them) is refused on all
     /// three routes with 403 and the body exactly <c>{"error":"Access denied","reason":"No actor identity"}</c>, before the self check, and
     /// nothing is written: no row, event, audit row or worklist row, so no <c>decided_by</c> or <c>revoked_by</c> can name nobody.
-    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404. With the check removed from a route (<c>15060-T/L-24</c>, one route at a time) that
+    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404. With the check removed (<c>15060-T/L-24</c>, the three routes' checks removed together, in one compound group) each
     /// route's row stops answering 403: the self check cannot match an empty id, so the org-scope arm admits the caller; the read answers 200
     /// and the grant and the revoke answer 500 (the worklist hand-off refuses an empty actor, after the row was changed in the transaction).</para>
     /// </summary>
