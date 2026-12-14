@@ -7472,3 +7472,26 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
    - r3.1 REF:205 is amended to "its month's month-end cap test only".
 4. **The planner's proposals are accepted.**
 5. **The plan's "Final + 3"** is made before TASK-15060's dispatch.
+
+**The owner's answer to OQ-W2e-2 (2026-12-14): (a), build HR's exception screen now.**
+- The owner was told first, in plain words: HR is a named decider, but the only screen is the leader's team overview. From six days after someone's last day, HR is the only decider left.
+- It becomes **TASK-15095** (`ux`, the reserved id). It reuses TASK-15062's component on HR's employee page, with a month field, for people in HR's scope who are still employed. It follows TASK-15062's merge.
+- Its brief is drafted after TASK-15062 returns, so it can cite the component.
+- The departed-person half stays with OQ-W2d-1.
+
+**The plan is amended to "Final + 3"** (`.claude/plans/PLAN-s150.md`; the revision log's new row names it).
+- 21 replacements were applied by a script that refuses unless each target text occurs exactly once (`plan-final3.js` in this session's scratchpad; the plan before it is saved beside it).
+- **The W2e rows:**
+  - TASK-15060 gains W2e-3's grants, the self check first, the authority arm, and no CHECK clause;
+  - TASK-15060-T gains W2e-7's reversal and R-D73's acceptance fact;
+  - TASK-15061 loses the engine clause, gains W2e-9's grants and depends on TASK-15091;
+  - TASK-15061-T gains W2e-14's facts;
+  - TASK-15062 gains W2e-10;
+  - new rows TASK-15091, -T and TASK-15095.
+- **The rest:**
+  - the wave row runs stack A ∥ stack B → stack C, then TASK-15095;
+  - the legal-rule lens gains TASK-15091;
+  - the reserved list marks TASK-15090, 15091 and 15095 used;
+  - the shared-file table orders W2e's files;
+  - the size reads W2e 5 (+3), with 44 live ids and 29 passes.
+- **OQ-W2e-1's answer amends r3.1 REF:205** to "applied to its month's month-end cap test only".
