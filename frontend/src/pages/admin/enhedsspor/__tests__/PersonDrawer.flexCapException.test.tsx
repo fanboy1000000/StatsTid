@@ -177,7 +177,7 @@ async function waitForLoaded() {
 }
 const excCalls = (method?: string) =>
   calls.filter((c) => c.url.includes('/api/flex-cap-exceptions/') && (!method || c.method === method))
-const lastRead = () => new URL(excCalls('GET').at(-1)!.url, 'http://x')
+const lastRead = () => { const g = excCalls('GET'); return new URL(g[g.length - 1].url, 'http://x') }
 const monthText = () => screen.getByTestId('pd-fce-month').textContent
 async function openGrantDialog(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: GRANT }))
