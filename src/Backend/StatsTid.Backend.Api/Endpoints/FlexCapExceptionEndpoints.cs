@@ -42,8 +42,8 @@ namespace StatsTid.Backend.Api.Endpoints;
 /// <c>unit-org-</c> is the user edit's. No <c>users</c> row lock. No <c>employee-</c> lock: an exception is not quota
 /// allocation, so nothing is re-derived.</para>
 ///
-/// <para><b>What pay reads.</b> Because both writes take the pay-inputs lock, a write and payroll's recording of a
-/// month take turns. A recording that committed first is listed on HR's worklist by the write: every month of the
+/// <para><b>Payroll's recording and HR's worklist.</b> Because both writes take the pay-inputs lock, a write and
+/// payroll's recording of a month take turns. A recording that committed first is listed on HR's worklist by the write: every month of the
 /// person's already sent to payroll from the exception's month on, open-ended
 /// (<see cref="HrBackdateWorklistRepository.WriteForFlexCapExceptionChangeAsync"/>), because the exception can change
 /// the month's closing and every later month opens on it.</para>
