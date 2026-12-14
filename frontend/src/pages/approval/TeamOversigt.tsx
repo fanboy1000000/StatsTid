@@ -11,6 +11,7 @@ import { useCompliance } from '../../hooks/useCompliance'
 import { restNotCheckedNotice } from '../../components/ComplianceWarnings'
 import { BALANCE_LABELS } from '../../lib/entitlementConstants'
 import { flexOutcomeLines } from '../../components/BalanceSummary'
+import { FlexCapExceptionAction } from '../../components/FlexCapExceptionAction'
 import styles from './TeamOversigt.module.css'
 
 // ── Status mapping (the 4 display statuses) ──────────────────────────────────
@@ -311,6 +312,11 @@ function TeamRowDetail({
           </div>
         </div>
         </DetailSection>
+
+        {/* S150 / TASK-15062 — the manager's flex cap exception for the month on screen (ADR-043 D6).
+            Not behind `flexBalanceState`: it is a decision, not a figure, and shows no balance. The
+            component offers nothing on the leader's own row; the server decides everyone else. */}
+        <FlexCapExceptionAction employeeId={row.employeeId} year={year} month={month} />
 
         {/* Alerts — both allocation alerts gated behind hasAllocationImbalance so
             the detail never contradicts the row chip. */}

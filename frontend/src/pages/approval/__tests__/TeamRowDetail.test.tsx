@@ -854,3 +854,190 @@ describe('TeamRowDetail - the flex outcome line follows the flex cell (S150 R-5a
     expect(screen.queryByText(/Fjernet ved flexgrænsen/)).toBeNull()
   })
 })
+
+// S150 / TASK-15062 — the manager's flex cap exception action in the expanded row (ADR-043 D6,
+// HRP-029). Kind N (names the new component, hook and routes). Expected wording and behaviour are
+// the brief's and R-D77's: a confirm step first, the revoke sends the version it read as
+// If-Match, every server answer is shown in Danish (never a raw code or the server's English
+// body), and the leader's own row offers no action. The server is the authority, so nothing here
+// is greyed by a client-side rule.
+describe('TeamRowDetail - the flex cap exception action (S150 TASK-15062)', () => {
+  const ACTIVE = {
+    exceptionId: '11111111-1111-1111-1111-111111111111',
+    employeeId: 'emp001',
+    year: 2026,
+    month: 3,
+    status: 'ACTIVE',
+    decidedBy: 'MGR03',
+    decidedVia: 'MANAGER_PATH',
+    decidedAt: '2026-03-20T10:00:00Z',
+    revokedBy: null,
+    revokedVia: null,
+    revokedAt: null,
+    version: 3,
+  }
+
+  interface ExcWorld {
+    held: unknown[]
+    calls: { url: string; init?: RequestInit }[]
+    /** Answer for the next POST (grant or revoke); default 201/200 that also updates `held`. */
+    postAnswer?: (url: string) => ReturnType<typeof jsonResponse>
+    readStatus?: number
+  }
+
+  function excRoutes(world: ExcWorld, overview?: TeamOverviewRow[]) {
+    mockRoutes({ overview })
+    const base = mockFetch.getMockImplementation()!
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (typeof url === 'string' && url.includes('/api/flex-cap-exceptions/')) {
+        world.calls.push({ url, init })
+        if (init?.method === 'POST') {
+          const answer = world.postAnswer?.(url)
+          if (answer) return answer
+          if (url.endsWith('/revoke')) {
+            world.held = []
+            return jsonResponse({ ...ACTIVE, status: 'REVOKED', version: 4 })
+          }
+          world.held = [ACTIVE]
+          return jsonResponse(ACTIVE, 201)
+        }
+        if (world.readStatus && world.readStatus >= 400) return errResponse(world.readStatus)
+        return jsonResponse(world.held)
+      }
+      return base(url, init)
+    })
+  }
+
+  const post = (w: ExcWorld) => w.calls.filter(c => c.init?.method === 'POST')
+  const reads = (w: ExcWorld) => w.calls.filter(c => c.init?.method !== 'POST')
+
+  it('with no active exception: says so, offers "Giv undtagelse fra flexgrænsen", and reads this person and month', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = { held: [], calls: [] }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    expect(await screen.findByRole('button', { name: 'Giv undtagelse fra flexgrænsen' })).toBeInTheDocument()
+    expect(screen.getByText(/Ingen undtagelse for/)).toBeInTheDocument()
+    expect(reads(w)[0].url).toContain('/api/flex-cap-exceptions/emp001')
+    expect(reads(w)[0].url).toContain('year=2026')
+    expect(reads(w)[0].url).toContain('month=3')
+  })
+
+  it('grant: the confirm step states the consequence first, then POSTs { year, month }, re-reads and focus stays on the action', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = { held: [], calls: [] }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    const action = await screen.findByRole('button', { name: 'Giv undtagelse fra flexgrænsen' })
+    await user.click(action)
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/fjerner flexgrænsen ikke timer over grænsen/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/opfølgningsliste/)).toBeInTheDocument()
+    expect(post(w)).toHaveLength(0)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Giv undtagelse' }))
+    await waitFor(() => expect(post(w)).toHaveLength(1))
+    expect(post(w)[0].url).toBe('/api/flex-cap-exceptions/emp001')
+    expect(JSON.parse(post(w)[0].init!.body as string)).toEqual({ year: 2026, month: 3 })
+
+    const revoke = await screen.findByRole('button', { name: 'Tilbagekald undtagelsen' })
+    expect(screen.getByText(/Undtagelse givet af MGR03 den/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(revoke).toHaveFocus())
+  })
+
+  it('revoke: sends the version it read as If-Match', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = { held: [ACTIVE], calls: [] }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    await user.click(await screen.findByRole('button', { name: 'Tilbagekald undtagelsen' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Tilbagekald' }))
+    await waitFor(() => expect(post(w)).toHaveLength(1))
+    expect(post(w)[0].url).toBe(`/api/flex-cap-exceptions/emp001/${ACTIVE.exceptionId}/revoke`)
+    expect((post(w)[0].init!.headers as Record<string, string>)['If-Match']).toBe('"3"')
+    expect(await screen.findByRole('button', { name: 'Giv undtagelse fra flexgrænsen' })).toBeInTheDocument()
+  })
+
+  it('the leader\'s own row offers no action and reads nothing', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = { held: [], calls: [] }
+    excRoutes(w, [row({ employeeId: 'MGR03', displayName: 'Mia Leder' })])
+    renderPage()
+    await expandFirstRow(user, 'Mia Leder')
+    await screen.findByTestId('flex-state-MGR03')
+    expect(screen.queryByRole('button', { name: /undtagelse/i })).toBeNull()
+    expect(w.calls).toHaveLength(0)
+  })
+
+  it('a withheld flex balance still shows the action (it is a decision, not a figure)', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = { held: [], calls: [] }
+    excRoutes(w, [row({ flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld' })])
+    renderPage()
+    await expandFirstRow(user)
+    expect(await screen.findByRole('button', { name: 'Giv undtagelse fra flexgrænsen' })).toBeInTheDocument()
+  })
+
+  it.each([
+    [403, /Du har ikke adgang til at bestemme undtagelser/],
+    [409, /forholdene er ændret/],
+    [404, /findes ikke længere/],
+    [500, /Kunne ikke gemme undtagelsen/],
+  ])('a %s on grant is shown in Danish, never the server body, and the view is re-read', async (status, text) => {
+    const user = userEvent.setup()
+    const w: ExcWorld = {
+      held: [], calls: [],
+      postAnswer: () => ({
+        ok: false, status, headers: new Headers(),
+        json: async () => ({ error: 'An active flex cap exception already exists for this month', exceptionId: 'x' }),
+        text: async () => '{"error":"An active flex cap exception already exists for this month","exceptionId":"x"}',
+      }) as unknown as ReturnType<typeof jsonResponse>,
+    }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    await user.click(await screen.findByRole('button', { name: 'Giv undtagelse fra flexgrænsen' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Giv undtagelse' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toMatch(text)
+    expect(alert.textContent).not.toMatch(/exceptionId|An active|already exists/)
+    expect(reads(w).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('a 412 on revoke says the exception changed and re-reads', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = {
+      held: [ACTIVE], calls: [],
+      postAnswer: () => ({
+        ok: false, status: 412, headers: new Headers(),
+        json: async () => ({ error: 'Concurrency precondition failed', expectedVersion: 3, actualVersion: 5 }),
+        text: async () => '{"error":"Concurrency precondition failed"}',
+      }) as unknown as ReturnType<typeof jsonResponse>,
+    }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    await user.click(await screen.findByRole('button', { name: 'Tilbagekald undtagelsen' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Tilbagekald' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Undtagelsen er ændret, siden du åbnede den')
+    expect(alert.textContent).not.toMatch(/precondition|expectedVersion/i)
+    expect(reads(w).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('a failed read is a soft message and the rest of the row still renders', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = { held: [], calls: [], readStatus: 500 }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    expect(await screen.findByText('Kunne ikke hente undtagelsen')).toBeInTheDocument()
+    expect(screen.getByTestId('flex-state-emp001')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /undtagelse/i })).toBeNull()
+  })
+})

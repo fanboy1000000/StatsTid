@@ -490,6 +490,9 @@ describe('S112 typed derivation — real committed spec', () => {
       | '/api/admin/employees/{employeeId}/hr-facts/{factsId}/replace'
       | '/api/skema/{employeeId}/save'
       | '/api/overtime/{employeeId}/compensate'
+      // S150 / TASK-15062 — the flex cap exception's grant (201) and revoke (200).
+      | '/api/flex-cap-exceptions/{employeeId}'
+      | '/api/flex-cap-exceptions/{employeeId}/{exceptionId}/revoke'
     >()
   })
 
