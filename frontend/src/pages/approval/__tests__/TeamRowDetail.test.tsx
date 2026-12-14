@@ -1131,6 +1131,24 @@ describe('TeamRowDetail - the flex cap exception action (S150 TASK-15062)', () =
     expect(post(w)).toHaveLength(0)
   })
 
+  it('an Escape a dialog already handled (default prevented, dialog gone from the DOM) does not collapse the row', async () => {
+    const user = userEvent.setup()
+    const w: ExcWorld = { held: [], calls: [] }
+    excRoutes(w)
+    renderPage()
+    await expandFirstRow(user)
+    await screen.findByRole('button', { name: 'Giv undtagelse fra flexgrænsen' })
+    const prevent = (e: KeyboardEvent) => { if (e.key === 'Escape') e.preventDefault() }
+    document.addEventListener('keydown', prevent, true)
+    try {
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.getByTestId('team-detail-row-emp001')).toBeInTheDocument()
+    } finally {
+      document.removeEventListener('keydown', prevent, true)
+    }
+  })
+
   it('Escape during a write in flight changes nothing; the write\'s answer is then shown', async () => {
     const user = userEvent.setup()
     let release: (r: ReturnType<typeof jsonResponse>) => void = () => {}

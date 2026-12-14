@@ -579,9 +579,12 @@ export function TeamOversigt() {
     if (!expanded) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        // An open dialog (the flex cap exception's confirm step) owns Escape; a focused button that
-        // is disabled mid-write drops focus to <body>, so the open dialog is checked, not e.target.
-        if (document.querySelector('[role="dialog"]')) return
+        // A dialog (the flex cap exception's confirm step) owns Escape. defaultPrevented: Radix
+        // handles Escape in a capture-phase listener and closes the dialog, which React flushes
+        // before this bubble-phase listener runs, so the dialog is already gone from the DOM.
+        // The open-dialog check: mid-write the dialog stays open and a disabled button drops focus
+        // to <body>, so e.target cannot say it is a dialog's Escape.
+        if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return
         const id = expanded
         setExpanded(null)
         // Return focus to the toggle after the row collapses.
