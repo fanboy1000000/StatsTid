@@ -134,6 +134,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15091 | DONE | `d046e348` | W2e, the engine half of the exception, on Opus (`8a989e8c`, `26bca01b`): `TimelinePieceRequest.FlexCapException`, honoured at the month-end cap test only (OQ-W2e-1 = (b)): removes nothing, `EXCEPTION` where hours would have been removed, a test before an exit unchanged; a period whose pieces disagree by meaning refused; no member = today, marker `monthly-norm-v1`. Step 5a three cycles (R-5a-159, R-5a-161, R-5a-163; Fable, Codex legal rule logic), 5α PASS; merge items `50b7eb4d`. |
 | TASK-15091-T | DONE | `d046e348` | W2e paired pass, on Sonnet (`99903782`, `cc124cc4`; fix c1 `fbe6d459`; fix c2 `6157f084`): `FlexCapExceptionRuleTests` (35 cases), an explicit exit flag on `FlexCases` (13 of 25 fixtures) with a zero-balance leaver, null kept distinct from 0, field-by-field null/false checks; mutations L-1 to L-14 and M1-M5. |
 | TASK-15062 | DONE | `3845e354` | W2e, the manager's exception screen, on Sonnet (`14712bde` gen:api, `53dfa06a`, `1083d6c7`; fix c1 `eb89bac0`, `30d16c64`; fix c2 `f6544985`, `390e6ef4`): the grant and revoke action in the team overview's expanded row, offered on a month the employee has submitted (R-5a-160 item 1, Orchestrator ruling told to the owner; HR's screen TASK-15095 reaches any month), a Danish confirm step (the settlement at an exit unchanged; the 1:1 sentence), 409 texts keyed on the action, `If-Match` on revoke, a silent re-read after every write, Escape closing only a dialog; the `EXCEPTION` line on the balance card and team overview; the worklist label. Step 5a three cycles (R-5a-160, R-5a-164, R-5a-165), 5α PASS; merge items `694ffba9` (the lint guard; QUAL-293). |
+| TASK-15095 | DONE | `3e902309` | W2e, HR's exception screen (OQ-W2e-2 = (a)), on Sonnet (`cca36c99`, `7d192b81`, `54b642a0`; fix c1 `190cde2c`, `06444dcb`, `684590d9`; fix c2 `1d148111`, `887a236d`; fix c3 `8466c19e`): a "Flexgrænse" section in HR's person drawer hosting TASK-15062's component with a month stepper reaching any month (carry C-1); the shared `Drawer.tsx` ignores an Escape already handled or from inside a nested dialog (the toast race, found by the T facts and fixed); the removal panel `DangerSection.tsx` handles its own Escape. Brief by the planner; R-D81. Step 5a three cycles (R-5a-166 to R-5a-169), 5α PASS; merge item `6aa8dfcb`. |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -7798,3 +7799,37 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
 - **GATE (frontend, master `694ffba9`):** `tsc`, `typecheck:e2e` and `build` pass; lint passes; vitest **1656** (124 files). `gen:api` produces no drift: the only change was line endings, discarded. The backend is unchanged since the last GATE (Unit 2571, DemoSeed 203, Regression non-Docker 220).
 - **Wave-end hygiene:** worktrees `w2e-15060`, `w2e-15091`, `codex-15060` and `w2e-15062` removed, with `w2e-15062`'s `node_modules` junction unlinked first; their branches deleted.
 - **W2e status:** A, B and TASK-15062 merged. **Stack C** (TASK-15061, `payroll-integration`) is in progress on `w2e-15061`. **TASK-15095** (HR's screen) is being briefed by the planner.
+
+**TASK-15095, HR's exception screen (OQ-W2e-2 = (a)): merged.**
+- **The brief:** drafted by the planner (`.claude/plans/s150/TASK-15095.md`). Its five points were ruled in **R-D81**, all leans upheld:
+  - the files;
+  - the shared `Drawer.tsx` Escape fix granted;
+  - the dialog's 1:1 sentence kept;
+  - TASK-15062's lens row (PLAN-s150 "Final + 4");
+  - no client-side employment check.
+- **Built** (`ux`, Sonnet):
+  - a "Flexgrænse" section in HR's person drawer, hosting TASK-15062's component with a month stepper that reaches any month, past or future, submitted or not;
+  - it never dirties the drawer's form and resets on a change of person.
+- **Step 5a, three cycles** (Fable, the only lens; R-5a-166 to R-5a-169).
+  - **Cycle 1:** fact 9 could not fail; fixed.
+  - **The toast race,** found by the fix's own fact and proved real (it is pre-existing for `PersonPickerDialog` too). A toast mounting while a nested dialog is open let one Escape close the whole drawer. Fixed in the shared `Drawer.tsx`: an Escape from inside a nested dialog never closes the drawer (R-5a-167).
+  - **Cycle 2:** that rule left Escape dead inside the "Fjern medarbejder" panel, which is marked as a dialog. Fixed: the panel handles its own Escape (R-5a-168).
+  - **Cycle 3:** APPROVED.
+- **Recorded below the Medium floor** (R-5a-169, keyboard usability, pre-existing):
+  - after Escape or "Annullér" cancels the removal panel, focus falls to the page, so the next Escape needs a Tab first;
+  - with a toast showing, Escape also cancels the panel and discards picked replacements, as "Annullér" does.
+- **5α PASS.** Merged `3e902309`; merge item `6aa8dfcb`, the reused component's host comment.
+- **GATE (frontend, master `6aa8dfcb`):** lint, `tsc`, `typecheck:e2e` and build pass; vitest **1679** (125 files). Worktree `w2e-15095` removed, its junction unlinked first.
+
+**Stack C, TASK-15061-T returned** (`a816649d`, `41d945c8`, `f9386540`, `17232f99`).
+- **Tests:** 5 unit freeze facts and 7 Docker facts:
+  - the recheck on export and correction for a revoke and a grant;
+  - the no-key wire;
+  - the end-to-end June `EXCEPTION` and July `FORFEITED`;
+  - 4b `WITHIN_CAP`;
+  - 4c, the correction after a grant.
+  - All are green on a local PostgreSQL 16 cluster; they are CI-pending.
+- **The fixtures:** the 101 reds TASK-15061 caused are green again, with a declared fake reader. No expected value changed.
+- **G1/G4:** re-captured with only the new member's keys added. The 164 and 320 value shifts are each explained by the golden factory's counter (R-D82).
+- **Gate:** Unit 2576, DemoSeed 203, Regression non-Docker 220; mutations L-1 to L-5 red.
+- **Step 5a cycle 1:** Codex APPROVED (payroll export and corrections; 3 unproven NOTEs). Fable is reviewing.
