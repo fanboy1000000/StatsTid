@@ -7672,3 +7672,42 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
   - Calibration on two S150 artifacts.
   - No tracked change before S150's close.
 - **Step 4 review:** cycle 1 is running on both lenses.
+
+**TASK-15060 fix c1 returned** (`backend-infrastructure`, Opus; `df87a125`, `ed651edd`). R-5a-158 items 1-3. The report is `.claude/plans/s150/reports/TASK-15060-fix-c1-report.md`.
+- **Item 1:** a token with no actor id is refused first on read, grant and revoke: 403 `{"error":"Access denied","reason":"No actor identity"}`. This follows the approval team-overview's precedent (`ApprovalEndpoints.cs:1143-1144`). The `?? "unknown"` fallbacks are gone.
+- **Item 2:** the three vocabularies are now named table-level CHECKs. Old and new `init.sql` stored identical checks and accepted and refused the same 20 probe rows on a local PostgreSQL 16 cluster.
+- **Item 3:** the recorded authority is worded exactly.
+- **Gate:** build 0 / 145; Unit 2536, DemoSeed 203, Regression non-Docker 220; GOLDEN-CHECK only G1's two lines.
+- **Found, not fixed:** two further remarks with the loose "admitted" wording (`FlexCapExceptionResponses.cs:13-15`, `FlexCapExceptionRepository.cs:19`, `:21`). These become merge items.
+
+**REGEN on TASK-15060's branch** (`e1bf60ee`): `docs/generated/db-schema.md` only. `openapi.json` is unchanged and in sync, and the docs gates pass.
+
+**R-D79, TASK-15060-T fix c1's dispatch** (`.claude/plans/s150/rulings/d79.md`): R-5a-158 items 4-12, on `e1bf60ee`. Item 10 pins the new 403. **Dispatched** (`test-qa`).
+
+**TASK-15091-T returned** (`test-qa`; `99903782`, `cc124cc4`). 31 engine unit facts in `FlexCapExceptionRuleTests`, all passing at the tip.
+- **12 mutations,** each red. They include option (a)'s behaviour, `EXCEPTION` without removal, raw-value comparison, and the exit skipped.
+- **Unit 2564** (2533 + 31); DemoSeed 203; Regression non-Docker 220; GOLDEN-CHECK silent; `tests/**` only.
+- **Brief contradiction 2:** the exit fields are `decimal?` (null without an exit), so they are compared as `?? 0`.
+
+**TASK-15062 returned** (`ux`, Sonnet; `14712bde`, `53dfa06a`, `1083d6c7`).
+- **What it built:** the manager's grant and revoke action in the team overview's expanded row (hook, component, confirm dialog in Danish, re-read after every write, `If-Match` on revoke); the `EXCEPTION` line on the balance card and team overview, independent of the removed-hours line; the worklist label.
+- **Tests:** vitest 1645 (1630 + 15), and five mutations, each red.
+- **Declared deviations:** a 3-line edit to `api-typed-overloads.test.ts`; a CSS module; an explicit focus-return effect.
+- **Found, not fixed:** `frontend/package.json`'s `lint` script is a fixed file list, so the new hook and component are unlinted.
+
+**Step 5a, cycle 1, dispatched:**
+- **the TASK-15091 stack:** Fable, plus Codex on legal rule logic;
+- **TASK-15062:** Fable only, per the lens table.
+
+**Codex on the TASK-15091 stack: APPROVED** (`.claude/reviews/S150-TASK-15091-5a-codex-c1.raw.md`). No BLOCKER or WARNING. The exception is confined to the final stretch without an exit, the exit-and-rejoin identity holds, and the refusal compares by meaning. Two NOTEs:
+- `AssertToday` does not prove complete response equality (null against 0);
+- three test remarks are inexact.
+
+**The business-analyst lens refinement (out of sprint).**
+- **Cycle 1:** Codex and Fable, both APPROVED-WITH-WARNINGS, no BLOCKER (6 and 10 WARNINGs). Adjudicated by the `adjudicator` (Fable) into R1-R14 and three owner questions (`.claude/reviews/REFINEMENT-ba-lens-rulings-c1.md`). Revision 2 applied the rulings.
+- **The owner's answers (2026-12-14):**
+  - **Q1 = (a), "Reviewer mode":** for the trial, the lens is a second `reviewer` run with a business-analyst brief. No new agent and no hook change.
+  - **Q2 = (a), "Vs old lenses":** a finding is unique if Codex and the standard reviewer did not raise it. The thresholds stand as proposed.
+  - **Q3 = (b), "Stop and ask me":** when Fable is at its limit, the Orchestrator asks the owner about the lens's run.
+- **Cycle 2:** Codex 1 WARNING; Fable 3 WARNINGs and 5 NOTEs. The findings: the keep-or-drop rule's KEEP and MIXED overlapped, and "run" was undefined; a sentence credited Gemini with a KEEP its own thresholds do not give; git history could leak answers into calibration.
+- **Revision 3** folds in the answers and fixes these. **Cycle 3 is running** on both lenses.
