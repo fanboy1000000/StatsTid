@@ -642,7 +642,7 @@
 | employee_id | TEXT | No | FK→users |  |
 | year | INT | No |  |  |
 | month | INT | No |  |  |
-| status | TEXT | No |  | 'ACTIVE' CONSTRAINT flex_cap_exceptions_status_check |
+| status | TEXT | No |  | 'ACTIVE' |
 | decided_by | TEXT | No |  |  |
 | decided_via | TEXT | No |  |  |
 | decided_at | TIMESTAMPTZ | No |  | NOW() |
@@ -652,6 +652,9 @@
 | version | BIGINT | No |  | 1 |
 
 **Table constraints:**
+- CONSTRAINT flex_cap_exceptions_status_check CHECK (status IN ('ACTIVE', 'REVOKED'))
+- CONSTRAINT flex_cap_exceptions_decided_via_check CHECK (decided_via IN ('HR_SCOPE', 'MANAGER_PATH'))
+- CONSTRAINT flex_cap_exceptions_revoked_via_check CHECK (revoked_via IN ('HR_SCOPE', 'MANAGER_PATH'))
 - CONSTRAINT flex_cap_exceptions_month_range CHECK (year BETWEEN 1 AND 9999 AND month BETWEEN 1 AND 12)
 - CONSTRAINT flex_cap_exceptions_revoke_paired CHECK ( (status = 'ACTIVE' AND revoked_by IS NULL AND revoked_via IS NULL AND revoked_at IS NULL) OR (status = 'REVOKED' AND revoked_by IS NOT NULL AND revoked_via IS NOT NULL AND revoked_at IS NOT NULL))
 
