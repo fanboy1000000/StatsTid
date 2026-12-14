@@ -55,6 +55,8 @@ export function Drawer({ open, onClose, ariaLabel, children }: DrawerProps) {
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
       if (e.key === 'Escape') {
+        // An Escape a layer inside (a confirm dialog) already handled closes only that layer.
+        if (e.defaultPrevented) return
         e.stopPropagation()
         onClose()
         return

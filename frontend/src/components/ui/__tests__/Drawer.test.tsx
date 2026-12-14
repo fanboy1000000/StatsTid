@@ -53,6 +53,19 @@ describe('Drawer — R8 overlay a11y (named pins)', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('F (S150 TASK-15095): an Escape another layer already handled (preventDefault, as a dialog inside does) does not close the drawer', () => {
+    // Red on the Drawer without the guard: it closes on any Escape that reaches it.
+    const { onClose } = renderDrawer()
+    const handled = (e: Event) => e.preventDefault()
+    document.addEventListener('keydown', handled, true)
+    try {
+      fireEvent.keyDown(screen.getByLabelText('midt'), { key: 'Escape' })
+    } finally {
+      document.removeEventListener('keydown', handled, true)
+    }
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('R8: focus trap — Tab on the last focusable wraps to the first, Shift+Tab on the first wraps to the last', () => {
     renderDrawer()
     const first = screen.getByRole('button', { name: 'først' })
