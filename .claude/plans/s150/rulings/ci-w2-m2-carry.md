@@ -55,3 +55,25 @@
     - the Docker headline fact `ReplayAfterLiveEditsTests.ReplayOfARecordedMonth_AfterLiveEditsToCustomsMembershipAndOfficeHours_ReproducesIt`, its unique Docker red (closing −3.40 against the recorded −10.80);
     - three Unit facts: `MembershipBoundaryFreezeTests.W0Manifest_WithoutTheWaveOneMembers_Replays_OnAServiceWithNeitherReader`, `PayrollFlexInputsRequestTests.Replay_SendsTheFrozenValues_NotTheLiveOnes`, and `PayrollFlexInputsRequestTests.Replay_OfAProofWithoutCustoms_SendsAnEmptyCustomsList_AndNoMembership`.
   - The stack's local mutations (`15051-T/L-1` … `L-12`) are recorded in the reports. None is a CI-M2 item.
+
+## From the TASK-15054 stack (W2d; merged `1f91306d`; R-5a-154, R-5a-155)
+- **CI-W2:** every Docker fact TASK-15054-T added, run so far only on local clusters (`.claude/plans/s150/reports/TASK-15054-T-report.md` and its fix-c1 report): `FlexOutcomeSummaryTests` (each cap state, `WITHIN_CAP` with removed hours, the exits, the breach's null and 0, no record), and the team-overview row facts. None is a CI-M2 item.
+
+## From wave 2e (stacks A, B, C, TASK-15062, TASK-15095; merged `d290595e`, `d046e348`, `3845e354`, `3e902309`, `aae8c476`)
+- **CI-W2: every Docker fact W2e adds or re-pins**, all run so far only on local PostgreSQL 16 clusters:
+  - **Stack A** (TASK-15060-T and its fix c1; `.claude/plans/s150/reports/TASK-15060-T-report.md`, `-fix-c1-report.md`):
+    - `FlexCap/FlexCapExceptionTests` (the four-eyes self check on every role and route, the role floor, the read's self check, the audit organisation, the refusal body shape, the switched-off person, nine look-alike-id rows, the missing actor id) and `FlexCap/FlexCapExceptionRaceTests`;
+    - `Concurrency/PayInputsLockCensusTests` (23 exclusive and 3 shared);
+    - `PayrollExportRecordCheckTests` (the CHECK accepts `EXCEPTION`, with removed hours above 0) and `HarnessDdlMatchesInitSqlTests`;
+    - `Contracts/S150FlexCapExceptionSpecRuntimeTests` (read, grant, revoke through the matcher).
+    - 58 `FlexCapException`-filtered facts were green locally.
+  - **Stack C** (TASK-15061-T and its fix c1; `.claude/plans/s150/reports/TASK-15061-T-report.md`, `-fix-c1-report.md`):
+    - `Concurrency/FlexCapExceptionRecheckTests` (4: a revoke and a grant between calculation and recording answer 409 on export; a grant while a correction waits answers 409; a month without an exception posts no `flexCapException` key);
+    - `Payroll/FlexCapExceptionPayTests` (3: June `EXCEPTION` and July `FORFEITED`; within the cap `WITHIN_CAP` with the member stored; the correction after a grant records `EXCEPTION`);
+    - the ten full-schema classes now on the production reader (`AgreementCodeMarqueeTests`, `EmployeeProfileMarqueeTests`, `EmploymentEdgesTimelineTests`, `EmploymentWindowLiveRulesetTests`, `EmploymentWindowPayrollTests`, `LocalProfileActivationKeyTests`, `RecalcBlockedLiveRulesetTests`, `RetroactiveCorrectionTrailTests`, `RetroactiveCorrectionWindowTests`, `DatedConfigBoundaryTests`), plus `SplitMonthPayrollTests` and `WeeklyPayrollTests`;
+    - every other Docker class that builds `PeriodCalculationService` through the repaired fixtures (the 16 TASK-15061 named).
+    - 36 were green locally after the fix.
+  - **Stack B** (the engine) adds unit facts only: Unit 2577 on master.
+  - **TASK-15062 and TASK-15095** add vitest only (1679). Their e2e reach is the Skema screens' e2e, unchanged.
+- **The golden cells (P-5, Block G; G1-R as refined by R-D82):** G1's `SegmentManifestCreated` line and G4 moved by the piece's new member and the factory counter. **No demo month moves:** PIN-1's text must not change because of W2e (P-5's W2e cell: "W2e … moves no demo month").
+- **CI-M2:** W2e has no CI mutation item (`PLAN-s150.md:420`); its mutations ran locally and are recorded in the reports.
