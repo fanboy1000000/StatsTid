@@ -3502,6 +3502,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/flex-cap-exceptions/{employeeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    year?: number;
+                    month?: number;
+                };
+                header?: never;
+                path: {
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.FlexCapExceptionResponse"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StatsTid.Backend.Api.Endpoints.FlexCapExceptionEndpoints.GrantFlexCapExceptionRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.FlexCapExceptionResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/flex-cap-exceptions/{employeeId}/{exceptionId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    employeeId: string;
+                    exceptionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.FlexCapExceptionResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/employees/{employeeId}/employment-start-date": {
         parameters: {
             query?: never;
@@ -6238,9 +6341,32 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        "StatsTid.Backend.Api.Contracts.FlexCapExceptionResponse": {
+            /** Format: uuid */
+            exceptionId: string;
+            employeeId: string;
+            /** Format: int32 */
+            year: number;
+            /** Format: int32 */
+            month: number;
+            /** @enum {string} */
+            status: "ACTIVE" | "REVOKED";
+            decidedBy: string;
+            /** @enum {string} */
+            decidedVia: "HR_SCOPE" | "MANAGER_PATH";
+            /** Format: date-time */
+            decidedAt: string;
+            revokedBy: string | null;
+            /** @enum {string|null} */
+            revokedVia: "HR_SCOPE" | "MANAGER_PATH" | null;
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** Format: int64 */
+            version: number;
+        };
         "StatsTid.Backend.Api.Contracts.FlexOutcomeInfo": {
             /** @enum {string} */
-            capState: "NO_CAP_CONFIGURED" | "WITHIN_CAP" | "FORFEITED" | "PAID_1_1" | "OFF_SCHEME";
+            capState: "NO_CAP_CONFIGURED" | "WITHIN_CAP" | "FORFEITED" | "PAID_1_1" | "EXCEPTION" | "OFF_SCHEME";
             /** Format: double */
             capRemovedHours: number;
             /** @enum {string|null} */
@@ -7780,6 +7906,12 @@ export interface components {
         };
         "StatsTid.Backend.Api.Endpoints.EntitlementEligibilityEndpoints.SetEntitlementEligibilityRequest": {
             eligible?: boolean;
+        };
+        "StatsTid.Backend.Api.Endpoints.FlexCapExceptionEndpoints.GrantFlexCapExceptionRequest": {
+            /** Format: int32 */
+            year?: number | null;
+            /** Format: int32 */
+            month?: number | null;
         };
         "StatsTid.Backend.Api.Endpoints.MoveUnitRequest": {
             /** Format: uuid */

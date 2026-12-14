@@ -220,6 +220,22 @@ describe('WorklistList — trigger kind labels', () => {
     expect(screen.queryByText(/CUSTOMARY_DAY_CHANGE|HR_FACTS_CHANGE/)).toBeNull()
   })
 
+  // S150 / TASK-15062 — N: before the change the kind renders as its raw id.
+  it('FLEX_CAP_EXCEPTION_CHANGE renders a Danish label, not the raw kind', async () => {
+    const base = exportedMonthRow()
+    const t = base.triggers[0] as object
+    mockFetch.mockImplementationOnce(async () =>
+      jsonResponse([exportedMonthRow({
+        triggers: [{ ...t, eventId: 'e-1', kind: 'FLEX_CAP_EXCEPTION_CHANGE' }],
+      })]),
+    )
+
+    render(<WorklistList onResolved={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByText(/Ændring af undtagelse fra flexgrænsen — effektiv fra/)).toBeDefined())
+    expect(screen.queryByText(/FLEX_CAP_EXCEPTION_CHANGE/)).toBeNull()
+  })
+
   // S150 / TASK-15005 — R: new behaviour on a new kind (a Skema save into a settled year).
   it('a SKEMA_SAVE trigger renders the Danish label and the stored and would-be use of the settled year', async () => {
     const base = settledYearRow()

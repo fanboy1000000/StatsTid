@@ -409,3 +409,42 @@ describe('BalanceSummary — the recorded month\'s flex outcome (S150 TASK-15053
     expect(screen.getByTestId('flex-balance-none')).toBeInTheDocument()
   })
 })
+
+// S150 / TASK-15062 — the EXCEPTION month (ADR-043 D6; OQ-W2e-1 = (b), R-D73 item 3). Kind N.
+// The line shows whenever capState is EXCEPTION, independently of the removed-hours line: under
+// (b) an exception month can also hold hours removed by an earlier, pre-exit test.
+describe('BalanceSummary - the EXCEPTION month (S150 TASK-15062)', () => {
+  type Outcome = NonNullable<BalanceSummaryData['flexOutcome']>
+  const outcome = (over: Partial<Outcome> = {}): Outcome => ({
+    capState: 'EXCEPTION',
+    capRemovedHours: 0,
+    exitKind: null,
+    exitDate: null,
+    exitForfeitedHours: null,
+    exitDeficitHours: null,
+    minusCapBreachHours: null,
+    dailyCapExcessHours: 0,
+    ...over,
+  })
+  const shown = (over: Partial<Outcome>) => {
+    renderStrip({ data: { ...summaryData, flexOutcome: outcome(over) } })
+    return screen.queryByTestId('flex-outcome')?.textContent ?? ''
+  }
+  const LINE = 'Undtagelse fra flexgrænsen: timerne over grænsen blev ikke fjernet ved månedens udgang'
+
+  it('exception line: EXCEPTION shows its line, with no raw enum', () => {
+    const t = shown({})
+    expect(t).toContain(LINE)
+    expect(t).not.toContain('EXCEPTION')
+  })
+
+  it('exception line: EXCEPTION with earlier removed hours shows both lines (the line is not keyed on the removed hours)', () => {
+    const t = shown({ capRemovedHours: 3 })
+    expect(t).toContain(LINE)
+    expect(t).toContain('Fjernet ved flexgrænsen: 3 t')
+  })
+
+  it('exception line: the line does not show under FORFEITED', () => {
+    expect(shown({ capState: 'FORFEITED', capRemovedHours: 3 })).not.toContain('Undtagelse fra flexgrænsen')
+  })
+})

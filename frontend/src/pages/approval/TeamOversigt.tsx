@@ -11,6 +11,7 @@ import { useCompliance } from '../../hooks/useCompliance'
 import { restNotCheckedNotice } from '../../components/ComplianceWarnings'
 import { BALANCE_LABELS } from '../../lib/entitlementConstants'
 import { flexOutcomeLines } from '../../components/BalanceSummary'
+import { FlexCapExceptionAction } from '../../components/FlexCapExceptionAction'
 import styles from './TeamOversigt.module.css'
 
 // ── Status mapping (the 4 display statuses) ──────────────────────────────────
@@ -312,6 +313,13 @@ function TeamRowDetail({
         </div>
         </DetailSection>
 
+        {/* S150 / TASK-15062 — the manager's flex cap exception for the month on screen (ADR-043 D6).
+            This panel opens only for a submitted month (`canExpand`), so the action is offered only
+            there (R-5a-160 item 1; HR's screen reaches any month). Inside the panel it does not
+            depend on `flexBalanceState`: it is a decision, not a figure. The component offers
+            nothing on the leader's own row; the server decides everyone else. */}
+        <FlexCapExceptionAction employeeId={row.employeeId} year={year} month={month} />
+
         {/* Alerts — both allocation alerts gated behind hasAllocationImbalance so
             the detail never contradicts the row chip. */}
         {imbalance && under > 0 && (
@@ -571,6 +579,12 @@ export function TeamOversigt() {
     if (!expanded) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // A dialog (the flex cap exception's confirm step) owns Escape. defaultPrevented: Radix
+        // handles Escape in a capture-phase listener and closes the dialog, which React flushes
+        // before this bubble-phase listener runs, so the dialog is already gone from the DOM.
+        // The open-dialog check: mid-write the dialog stays open and a disabled button drops focus
+        // to <body>, so e.target cannot say it is a dialog's Escape.
+        if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return
         const id = expanded
         setExpanded(null)
         // Return focus to the toggle after the row collapses.

@@ -108,6 +108,7 @@ function triggerKindLabel(kind: string): string {
     case 'SKEMA_SAVE': return 'Skema gemt'
     case 'CUSTOMARY_DAY_CHANGE': return 'Kutymefridag-ændring'
     case 'HR_FACTS_CHANGE': return 'Ændring af flexordning'
+    case 'FLEX_CAP_EXCEPTION_CHANGE': return 'Ændring af undtagelse fra flexgrænsen'
     default: return kind
   }
 }
