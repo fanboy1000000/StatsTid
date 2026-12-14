@@ -46,7 +46,9 @@ public sealed class PeriodCalculationResult
 
     /// <summary>
     /// The outcome of the month's last cap test: <c>NO_CAP_CONFIGURED</c>, <c>WITHIN_CAP</c>, <c>FORFEITED</c>,
-    /// <c>PAID_1_1</c>, or <c>OFF_SCHEME</c> (no day of the month on the scheme).
+    /// <c>PAID_1_1</c>, <c>EXCEPTION</c> (the month-end test kept hours above the plus cap under a manager's exception,
+    /// ADR-043 D6; a test before an exit runs as without one, so <see cref="CapRemovedHours"/> can still be above 0), or
+    /// <c>OFF_SCHEME</c> (no day of the month on the scheme).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CapState { get; init; }
