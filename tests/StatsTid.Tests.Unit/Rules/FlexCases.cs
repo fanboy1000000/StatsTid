@@ -30,16 +30,11 @@ internal sealed record FlexCase(
     decimal Removed,
     decimal Forfeited,
     decimal Deficit,
-    decimal Closing)
+    decimal Closing,
+    bool HasExit) // written by hand per fixture: the month holds an exit (leaving the scheme or the job, a cutoff). The record's exit totals are null without one and 0 or more with one, a balance of exactly 0 included.
 {
     /// <summary>The engine's answer to this fixture through the timeline entry.</summary>
     public TimelineCoreResult Run() => FlexCases.Evaluate(Opening, Pieces, DayAfterOn, Cutoff, Hours, Config);
-
-    /// <summary>
-    /// Whether the fixture's month holds an exit, from the hand figures: every fixture with an exit forfeits or records a
-    /// deficit above zero. The record's exit totals are null without an exit and 0 or more with one.
-    /// </summary>
-    public bool HasExit => Forfeited > 0m || Deficit > 0m;
 
     public override string ToString() => Name;
 }
@@ -155,8 +150,8 @@ internal static class FlexCases
 
     private static FlexCase Case(
         string name, decimal opening, P[] pieces, bool? dayAfterOn, Dictionary<int, decimal> hours, AgreementRuleConfig config,
-        decimal delta, decimal removed, decimal forfeited, decimal deficit, decimal closing, int? cutoff = null) =>
-        new(name, opening, pieces, dayAfterOn, cutoff, hours, config, delta, removed, forfeited, deficit, closing);
+        decimal delta, decimal removed, decimal forfeited, decimal deficit, decimal closing, int? cutoff = null, bool exit = false) =>
+        new(name, opening, pieces, dayAfterOn, cutoff, hours, config, delta, removed, forfeited, deficit, closing, exit);
 
     private static readonly P[] AllOn = [new P(1, 30)];
 
@@ -169,7 +164,7 @@ internal static class FlexCases
     public static FlexCase IntraMonthOffOn(AgreementRuleConfig? config = null) => Case(
         config is null ? "intra-month-off-on" : "intra-month-off-on-with-a-plus-cap-of-37", 10m,
         [new P(1, 9), new P(10, 19, false), new P(20, 30)], true, Hours((12.40m, [22])), config ?? Central,
-        delta: 5m, removed: 0m, forfeited: 10m, deficit: 0m, closing: 5m);
+        delta: 5m, removed: 0m, forfeited: 10m, deficit: 0m, closing: 5m, exit: true);
 
     // ---- fact 3: two exits ----------------------------------------------------------------------
     /// <summary>
@@ -180,31 +175,32 @@ internal static class FlexCases
     public static FlexCase TwoExits() => Case(
         "two-exits", 10m,
         [new P(1, 9), new P(10, 14, false), new P(15, 24), new P(25, 30, false)], false, Hours((10.40m, [23])), Central,
-        delta: 3m, removed: 0m, forfeited: 13m, deficit: 0m, closing: 0m);
+        delta: 3m, removed: 0m, forfeited: 13m, deficit: 0m, closing: 0m, exit: true);
 
     // ---- fact 4: a negative balance at the exit -------------------------------------------------
     /// <summary>Opening -8.00; on 1-9, off from 10 to the month's end, off the day after. One exit on 9 June at -8.00: deficit 8.00, closing 0.</summary>
     public static FlexCase NegativeAtExit() => Case(
         "negative-at-exit", -8m,
         [new P(1, 9), new P(10, 30, false)], false, Hours(), Central,
-        delta: 0m, removed: 0m, forfeited: 0m, deficit: 8m, closing: 0m);
+        delta: 0m, removed: 0m, forfeited: 0m, deficit: 8m, closing: 0m, exit: true);
 
     // ---- fact 5: the leaver ---------------------------------------------------------------------
     /// <summary>
     /// Employed and on the scheme to Wednesday 17 June: one piece 1-17 June, cutoff 17 June (13 weekdays). Opening
-    /// +12.00: one LEAVER exit dated 17 June forfeits 12.00, closing 0; opening -6.00: deficit 6.00, closing 0.
+    /// +12.00: one LEAVER exit dated 17 June forfeits 12.00, closing 0; opening -6.00: deficit 6.00, closing 0; opening 0: the
+    /// exit stands at exactly 0, so forfeited 0 and deficit 0 (served as 0, not null), closing 0.
     /// </summary>
     public static FlexCase Leaver(decimal opening, bool? dayAfterOn = null) => Case(
         $"leaver-opening-{opening}-day-after-{(dayAfterOn?.ToString() ?? "unknown")}", opening,
         [new P(1, 17)], dayAfterOn, Hours(), Central,
-        delta: 0m, removed: 0m, forfeited: Math.Max(0m, opening), deficit: Math.Max(0m, -opening), closing: 0m, cutoff: 17);
+        delta: 0m, removed: 0m, forfeited: Math.Max(0m, opening), deficit: Math.Max(0m, -opening), closing: 0m, cutoff: 17, exit: true);
 
     // ---- fact 6: the month's end ----------------------------------------------------------------
     /// <summary>On the scheme all June, opening +4.00. Day after off: LEFT_SCHEME dated Tuesday 30 June forfeits 4.00, closing 0. Day after on: no exit, closing +4.00.</summary>
     public static FlexCase MonthEnd(bool dayAfterOn) => Case(
         dayAfterOn ? "month-end-day-after-on" : "month-end-day-after-off", 4m,
         AllOn, dayAfterOn, Hours(), Central,
-        delta: 0m, removed: 0m, forfeited: dayAfterOn ? 0m : 4m, deficit: 0m, closing: dayAfterOn ? 4m : 0m);
+        delta: 0m, removed: 0m, forfeited: dayAfterOn ? 0m : 4m, deficit: 0m, closing: dayAfterOn ? 4m : 0m, exit: !dayAfterOn);
 
     // ---- fact 7: the plus cap -------------------------------------------------------------------
     /// <summary>
@@ -223,7 +219,7 @@ internal static class FlexCases
     public static FlexCase CapThenExit() => Case(
         "cap-then-exit", 50m,
         [new P(1, 9), new P(10, 30, false)], false, Hours(), Cfg(plus: 37m),
-        delta: 0m, removed: 13m, forfeited: 37m, deficit: 0m, closing: 0m);
+        delta: 0m, removed: 13m, forfeited: 37m, deficit: 0m, closing: 0m, exit: true);
 
     /// <summary>
     /// Two paying cap tests in one month. Opening +50.00; cap 37 with PAY_1_1; on 1-9, off 10-19, on from 20; 15.40 h
@@ -235,7 +231,7 @@ internal static class FlexCases
     public static FlexCase TwoPayingTests() => Case(
         "two-paying-cap-tests", 50m,
         [new P(1, 9), new P(10, 19, false), new P(20, 30)], true, Hours((15.40m, Jun22To26)), Cfg(plus: 37m, action: "PAY_1_1"),
-        delta: 40m, removed: 16m, forfeited: 37m, deficit: 0m, closing: 37m);
+        delta: 40m, removed: 16m, forfeited: 37m, deficit: 0m, closing: 37m, exit: true);
 
     // ---- fact 9: the minus cap ------------------------------------------------------------------
     /// <summary>Opening -5.00; 5.40 h on Monday 1 - Friday 5 June (-2.00 a day), delta -10.00; closing -15.00, never deducted.</summary>
@@ -248,7 +244,7 @@ internal static class FlexCases
     public static FlexCase ExitIsNotABreach() => Case(
         "exit-is-not-a-breach", -18m,
         [new P(1, 9), new P(10, 30, false)], true, Hours(), Cfg(minus: 10m),
-        delta: 0m, removed: 0m, forfeited: 0m, deficit: 18m, closing: 0m);
+        delta: 0m, removed: 0m, forfeited: 0m, deficit: 18m, closing: 0m, exit: true);
 
     /// <summary>
     /// Opening -18.00, minus cap 10; on 1-9, off 10-19, on from 20; 4.40 h (-3.00 a day) on 22-26 June, so the last
@@ -257,7 +253,7 @@ internal static class FlexCases
     public static FlexCase BreachNotSummed() => Case(
         "breach-not-summed", -18m,
         [new P(1, 9), new P(10, 19, false), new P(20, 30)], true, Hours((4.40m, Jun22To26)), Cfg(minus: 10m),
-        delta: -15m, removed: 0m, forfeited: 0m, deficit: 18m, closing: -15m);
+        delta: -15m, removed: 0m, forfeited: 0m, deficit: 18m, closing: -15m, exit: true);
 
     // ---- fact 10: the daily credit cap ----------------------------------------------------------
     /// <summary>Daily cap 10.00; 12.40 h on Monday 8 June. On the scheme the day counts 10.00 (excess 2.40): delta +2.60, closing +2.60.</summary>
@@ -295,6 +291,7 @@ internal static class FlexCases
         NegativeAtExit(),
         Leaver(12m),
         Leaver(-6m),
+        Leaver(0m),
         Leaver(12m, dayAfterOn: false),
         MonthEnd(false),
         MonthEnd(true),

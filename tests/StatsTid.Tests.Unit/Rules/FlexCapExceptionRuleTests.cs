@@ -336,7 +336,8 @@ public sealed class FlexCapExceptionRuleTests
     /// <b>Kind R</b> (W2e-1 item 4: the marker is unchanged, a request without the member gets exactly today's result). Every
     /// fixture of <see cref="FlexCases.All"/> with no piece naming the member: each case's delta, removed and closing equal its
     /// own hand values (the remarks in <see cref="FlexCases"/>), the exit totals equal them where the fixture has an exit and
-    /// are null where it has none, the state is never <c>EXCEPTION</c>,
+    /// are null where it has none (the exit flag is written by hand per fixture; <c>Leaver(0m)</c> is an exit at a balance of
+    /// exactly 0 and serves forfeited 0 and deficit 0, not null), the state is never <c>EXCEPTION</c>,
     /// and the evaluation model stays <c>monthly-norm-v1</c>. Red conditions: this passes on the stack's base; a core whose
     /// absence of the member changed any figure fails.
     /// </summary>
@@ -355,16 +356,20 @@ public sealed class FlexCapExceptionRuleTests
     }
 
     /// <summary>
-    /// <b>Kind N</b> for the null and false rows (they name the member), the absent run being <see cref="WithoutTheMember_EveryFixtureIsToday_MarkerUnchanged"/>'s
-    /// (Kind R): the same twenty-four fixtures with <c>FlexCapException</c> null on every piece, and with it false. Null and
+    /// <b>Kind N</b> for the false row (it names the member) and <b>Kind R</b> for the null row, the absent run being <see cref="WithoutTheMember_EveryFixtureIsToday_MarkerUnchanged"/>'s
+    /// (Kind R): the same twenty-five fixtures with <c>FlexCapException</c> null on every piece, and with it false. Null and
     /// false both mean no exception, so each run equals the same fixture's run with the member absent, field by field:
     /// <c>CapState</c>, <c>CapRemovedHours</c>, <c>ExitForfeitedHours</c> and <c>ExitDeficitHours</c> (null stays null, not 0),
     /// <c>MinusCapBreachHours</c>, <c>NewBalance</c>, <c>Delta</c>, and every payout line's date and hours. For
     /// <c>plus-cap-37-forfeit</c> that is removed 3.00 and closing 37.00 (not 0 and 40.00). Red conditions: 15091-T/L-8 (false
     /// read as an exception) reads state <c>EXCEPTION</c>, removed 0 and closing 40.00 in the false form of
-    /// <c>plus-cap-37-forfeit</c> and the other month-end cases above their cap. In C# a null member and an absent one are the
-    /// same value, so the null rows guard the route's JSON-absent form only through the mapping; the absent-key request at the
-    /// route is TASK-15061-T's.
+    /// <c>plus-cap-37-forfeit</c> and the other month-end cases above their cap. The payout-line comparison is not
+    /// mutation-proven: L-8 stops the loop at <c>plus-cap-37-forfeit</c>, which has no line, so no mutation reaches
+    /// <c>plus-cap-37-pay-1-1</c> here. <b>The null row (<c>asFalse: false</c>) is Kind R:</b> it builds the same request as the
+    /// member-absent run (a null member and an absent one are the same C# value), so it shows only that the engine is
+    /// deterministic and no change to the engine can turn it red. Null is pinned by hand in
+    /// <see cref="WithoutTheMember_EveryFixtureIsToday_MarkerUnchanged"/> and <see cref="PiecesThatAgreeByMeaning_AreAccepted"/>;
+    /// the absent-key request at the route is TASK-15061-T's.
     /// </summary>
     [Theory]
     [InlineData(false)]
