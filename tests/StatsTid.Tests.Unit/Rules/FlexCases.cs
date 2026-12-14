@@ -35,6 +35,12 @@ internal sealed record FlexCase(
     /// <summary>The engine's answer to this fixture through the timeline entry.</summary>
     public TimelineCoreResult Run() => FlexCases.Evaluate(Opening, Pieces, DayAfterOn, Cutoff, Hours, Config);
 
+    /// <summary>
+    /// Whether the fixture's month holds an exit, from the hand figures: every fixture with an exit forfeits or records a
+    /// deficit above zero. The record's exit totals are null without an exit and 0 or more with one.
+    /// </summary>
+    public bool HasExit => Forfeited > 0m || Deficit > 0m;
+
     public override string ToString() => Name;
 }
 
@@ -43,7 +49,7 @@ internal static class FlexCases
     public const string Emp = "EMP-15031T";
 
     /// <summary>A piece over June days [From, To] (day 0 is 31 May), on or off the scheme, with the config it carries.</summary>
-    // S150 R-D72 W2e-1: FlexCapException is the manager's exception on the piece (null = absent); no existing call names it.
+    // S150 R-D72 W2e-1: FlexCapException is the manager's exception on the piece (null = absent).
     public sealed record P(int From, int To, bool On = true, AgreementRuleConfig? Config = null, bool? FlexCapException = null);
 
     public static DateOnly D(int juneDay) => new DateOnly(2026, 6, 1).AddDays(juneDay - 1);

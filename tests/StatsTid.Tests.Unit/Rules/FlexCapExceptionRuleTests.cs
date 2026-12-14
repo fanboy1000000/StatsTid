@@ -49,8 +49,9 @@ public sealed class FlexCapExceptionRuleTests
     /// 1:1: the test would have removed 3.00, so it removes <b>0</b>; state <c>EXCEPTION</c>; <b>no</b> <c>FLEX_PAYOUT</c>
     /// line, <c>ExcessForPayout</c> 0; closing <b>40.00</b>. Identity: 30 + 10 - 0 - 0 + 0 = 40. (Without the exception:
     /// <c>FORFEITED</c> or <c>PAID_1_1</c>, removed 3.00, closing 37.00.) Red conditions: 15091-T/L-3 (the exception never honoured)
-    /// reads <c>FORFEITED</c>, removed 3.00 and closing 37.00; L-11 (hours removed under the state) reads removed 3.00; L-2 reads
-    /// <c>FORFEITED</c>. L-1 leaves these rows unchanged (the exit facts catch it).
+    /// reads removed 3.00 and closing 37.00, with state <c>FORFEITED</c> (null) or <c>PAID_1_1</c> (<c>PAY_1_1</c>); L-11 (hours
+    /// removed under the state) reads removed 3.00; L-2 reads state <c>FORFEITED</c> or <c>PAID_1_1</c> as L-3 does. L-1 leaves
+    /// these rows unchanged (the exit facts catch it).
     /// </summary>
     [Theory]
     [InlineData(null)]
@@ -66,7 +67,9 @@ public sealed class FlexCapExceptionRuleTests
             () => Assert.Equal(40.00m, core.Flex.NewBalance),
             () => Assert.Equal(0m, core.Flex.ExcessForPayout),
             () => Assert.Empty(core.FlexPayouts),
-            () => Assert.Empty(core.Flex.Exits));
+            () => Assert.Empty(core.Flex.Exits),
+            () => Assert.Null(core.Flex.ExitForfeitedHours),
+            () => Assert.Null(core.Flex.ExitDeficitHours));
         AssertIdentity(30m, core.Flex);
     }
 
@@ -112,6 +115,26 @@ public sealed class FlexCapExceptionRuleTests
         AssertIdentity(-5m, flex);
     }
 
+    /// <summary>
+    /// <b>Kind N</b> (W2e-1 item 2: the breach is still measured; here in a month whose state is <c>EXCEPTION</c>). The
+    /// plus-cap fixture (opening +30.00, delta +10.00, balance 40.00, plus cap 37) with a minus cap of 10 and the exception
+    /// on every piece. By hand: the exception kept 3.00, so state <c>EXCEPTION</c>, removed 0, closing <b>40.00</b>; the
+    /// breach is max(0, -40 - 10) = <b>0, not null</b> (a measured month with nothing over the minus cap reads 0).
+    /// Red conditions: 15091-T/L-14 (the breach skipped when the state is <c>EXCEPTION</c>) reads null.
+    /// </summary>
+    [Fact]
+    public void MinusCapBreach_IsZeroNotNull_InAnExceptionMonthThatKeptHours()
+    {
+        var c = PlusCap("exception-plus-and-minus-cap", 37m);
+        var flex = With(c with { Config = Cfg(plus: 37m, minus: 10m) }, true).Run().Flex;
+
+        Assert.Multiple(
+            () => Assert.Equal("EXCEPTION", flex.CapState),
+            () => Assert.Equal(0m, flex.CapRemovedHours),
+            () => Assert.Equal(40.00m, flex.NewBalance),
+            () => Assert.Equal(0m, flex.MinusCapBreachHours));
+    }
+
     // ===========================================================================================
     // Fact 1c, 1d: a test just before an exit runs as without an exception
     // ===========================================================================================
@@ -119,7 +142,9 @@ public sealed class FlexCapExceptionRuleTests
     /// <summary>
     /// <b>Kind N</b> (R-D73 item 3: a cap test of a stretch that ends in an exit runs exactly as without an exception).
     /// Opening +50.00, plus cap 37, 7.40 h every weekday (delta 0). Three scenarios, each with the exception on every piece
-    /// AND without it, and the same expected values for both: the stretch ends in an exit, so the test at the exit's day
+    /// (six rows); a control row without the exception (member null) exists for four of the six combinations
+    /// (<c>left-scheme-9th</c> with either action, <c>left-scheme-last-day</c> and <c>leaver-17th</c> with <c>PAY_1_1</c>), with
+    /// the same expected values as its exception row: the stretch ends in an exit, so the test at the exit's day
     /// removes 50 - 37 = <b>13.00</b> and the exit forfeits the 37.00 left; closing <b>0</b>, delta 0, deficit 0.
     /// <list type="bullet">
     /// <item><description><c>left-scheme-9th</c>: on 1-9 June, off from the 10th, off the day after: exit LEFT_SCHEME dated 9 June.</description></item>
@@ -182,7 +207,8 @@ public sealed class FlexCapExceptionRuleTests
     /// closing <b>40.00</b>, one exit (9 June, LEFT_SCHEME, +37.00). Forfeit institution: no line. <c>PAY_1_1</c>: <b>one</b>
     /// line, 13.00 h dated 9 June (none at 30 June), <c>ExcessForPayout</c> 13.00. Identity: 50 + 40 - 13 - 37 + 0 = 40.
     /// (Without the exception, <c>TwoPayingTests</c>: removed 16.00, closing 37.00.) Red conditions: 15091-T/L-2 (the
-    /// exception at the exit test only) reads removed 0 and forfeited 50.00 (the exit test is excepted); L-3 (never honoured) and
+    /// exception at the exit test only) reads forfeited 50.00 (the exit test is excepted, removing 0) and a total removed of
+    /// 3.00, not 0 (the month-end test is then not excepted and removes 3.00 from 40.00); L-3 (never honoured) and
     /// L-11 (hours removed under the state) read removed 16.00 and closing 37.00; L-1 and L-12 fail the exit rows.
     /// </summary>
     [Theory]
@@ -227,7 +253,7 @@ public sealed class FlexCapExceptionRuleTests
     /// +30.00, cap 37, balance 40.00) split into two pieces, 1-9 and 10-30 June, both on the scheme. The pieces holding a day
     /// of the period must agree: true on one and null on the other, true and false, and the reverse order, are each
     /// <b>refused</b> with <c>TimelineInputException</c> and the fixed sentence. Red conditions: 15091-T/L-5 (the pieces are
-    /// not compared) returns a result for all three rows.
+    /// not compared) returns a result for all four rows.
     /// </summary>
     [Theory]
     [InlineData(true, null)]
@@ -281,14 +307,36 @@ public sealed class FlexCapExceptionRuleTests
             () => Assert.Equal((decimal)closing, flex.NewBalance));
     }
 
+    /// <summary>
+    /// <b>Kind N</b> (W2e-13: only pieces holding a day of the period are compared). A piece wholly after the period, here
+    /// 1-31 July (<c>P(31, 61)</c>), never decides the month. By hand, the plus-cap fixture (balance 40.00, cap 37): June true
+    /// with the July piece null is accepted and reads the exception (<c>EXCEPTION</c>, removed 0, closing <b>40.00</b>); June
+    /// without the member with the July piece true is accepted and reads no exception (<c>FORFEITED</c>, removed 3.00,
+    /// closing <b>37.00</b>). Red conditions: 15091-T/L-13 (the comparison without <c>piece.From &lt;= request.PeriodEnd</c>)
+    /// refuses both rows; L-7 (neither half of the filter) also does.
+    /// </summary>
+    [Theory]
+    [InlineData(true, null, "EXCEPTION", 0, 40)]
+    [InlineData(null, true, "FORFEITED", 3, 37)]
+    public void APieceWhollyAfterThePeriod_IsNotCompared(bool? june, bool? after, string state, int removed, int closing)
+    {
+        var flex = Run([new P(1, 30, FlexCapException: june), new P(31, 61, FlexCapException: after)]).Core.Flex;
+
+        Assert.Multiple(
+            () => Assert.Equal(state, flex.CapState),
+            () => Assert.Equal((decimal)removed, flex.CapRemovedHours),
+            () => Assert.Equal((decimal)closing, flex.NewBalance));
+    }
+
     // ===========================================================================================
     // Fact 3: a request without the member is today's result
     // ===========================================================================================
 
     /// <summary>
     /// <b>Kind R</b> (W2e-1 item 4: the marker is unchanged, a request without the member gets exactly today's result). Every
-    /// fixture of <see cref="FlexCases.All"/> with no piece naming the member: each case's delta, removed, forfeited, deficit
-    /// and closing equal its own hand values (the remarks in <see cref="FlexCases"/>), the state is never <c>EXCEPTION</c>,
+    /// fixture of <see cref="FlexCases.All"/> with no piece naming the member: each case's delta, removed and closing equal its
+    /// own hand values (the remarks in <see cref="FlexCases"/>), the exit totals equal them where the fixture has an exit and
+    /// are null where it has none, the state is never <c>EXCEPTION</c>,
     /// and the evaluation model stays <c>monthly-norm-v1</c>. Red conditions: this passes on the stack's base; a core whose
     /// absence of the member changed any figure fails.
     /// </summary>
@@ -307,29 +355,58 @@ public sealed class FlexCapExceptionRuleTests
     }
 
     /// <summary>
-    /// <b>Kind N</b> (names the member): the same twenty-four fixtures with <c>FlexCapException</c> null on every piece, and
-    /// with it false. Null and false both mean no exception, so each case's figures are its hand values and the state is never
-    /// <c>EXCEPTION</c>. For <c>plus-cap-37-forfeit</c> that is removed 3.00 and closing 37.00 (not 0 and 40.00). Red
-    /// conditions: 15091-T/L-8 (false read as an exception) reads removed 0 and closing 40.00 in the false form for every
-    /// month-end case above its cap.
+    /// <b>Kind N</b> for the null and false rows (they name the member), the absent run being <see cref="WithoutTheMember_EveryFixtureIsToday_MarkerUnchanged"/>'s
+    /// (Kind R): the same twenty-four fixtures with <c>FlexCapException</c> null on every piece, and with it false. Null and
+    /// false both mean no exception, so each run equals the same fixture's run with the member absent, field by field:
+    /// <c>CapState</c>, <c>CapRemovedHours</c>, <c>ExitForfeitedHours</c> and <c>ExitDeficitHours</c> (null stays null, not 0),
+    /// <c>MinusCapBreachHours</c>, <c>NewBalance</c>, <c>Delta</c>, and every payout line's date and hours. For
+    /// <c>plus-cap-37-forfeit</c> that is removed 3.00 and closing 37.00 (not 0 and 40.00). Red conditions: 15091-T/L-8 (false
+    /// read as an exception) reads state <c>EXCEPTION</c>, removed 0 and closing 40.00 in the false form of
+    /// <c>plus-cap-37-forfeit</c> and the other month-end cases above their cap. In C# a null member and an absent one are the
+    /// same value, so the null rows guard the route's JSON-absent form only through the mapping; the absent-key request at the
+    /// route is TASK-15061-T's.
     /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void NullOrFalse_IsNoException_EveryFixtureIsToday(bool asFalse)
     {
+        var form = asFalse ? "false" : "null";
         foreach (var c in All())
-            AssertToday(c, With(c, asFalse ? false : null).Run().Flex, asFalse ? "false" : "null");
+        {
+            var absent = c.Run();
+            var run = With(c, asFalse ? false : null).Run();
+            var (a, r) = (absent.Flex, run.Flex);
+
+            Assert.Multiple(
+                () => AssertSame(c, form, "state", a.CapState, r.CapState),
+                () => AssertSame(c, form, "removed", a.CapRemovedHours, r.CapRemovedHours),
+                () => AssertSame(c, form, "forfeited", a.ExitForfeitedHours, r.ExitForfeitedHours),
+                () => AssertSame(c, form, "deficit", a.ExitDeficitHours, r.ExitDeficitHours),
+                () => AssertSame(c, form, "breach", a.MinusCapBreachHours, r.MinusCapBreachHours),
+                () => AssertSame(c, form, "closing", a.NewBalance, r.NewBalance),
+                () => AssertSame(c, form, "delta", a.Delta, r.Delta),
+                () => AssertSame(c, form, "lines",
+                    string.Join(";", absent.FlexPayouts.Select(l => $"{l.Date:yyyy-MM-dd}:{l.Hours}")),
+                    string.Join(";", run.FlexPayouts.Select(l => $"{l.Date:yyyy-MM-dd}:{l.Hours}"))));
+        }
     }
 
-    private static void AssertToday(FlexCase c, FlexBalanceResult f, string form = "absent") =>
+    private static void AssertSame<T>(FlexCase c, string form, string field, T absent, T actual) =>
+        Assert.True(EqualityComparer<T>.Default.Equals(absent, actual),
+            $"{c.Name} ({form}): {field} {actual?.ToString() ?? "null"}, with the member absent {absent?.ToString() ?? "null"}");
+
+    private static void AssertToday(FlexCase c, FlexBalanceResult f) =>
         Assert.Multiple(
-            () => Assert.True(f.CapState != "EXCEPTION", $"{c.Name} ({form}): state {f.CapState}"),
-            () => Assert.True(c.Delta == f.Delta, $"{c.Name} ({form}): delta {f.Delta}, hand {c.Delta}"),
-            () => Assert.True(c.Removed == (f.CapRemovedHours ?? 0m), $"{c.Name} ({form}): removed {f.CapRemovedHours}, hand {c.Removed}"),
-            () => Assert.True(c.Forfeited == (f.ExitForfeitedHours ?? 0m), $"{c.Name} ({form}): forfeited {f.ExitForfeitedHours}, hand {c.Forfeited}"),
-            () => Assert.True(c.Deficit == (f.ExitDeficitHours ?? 0m), $"{c.Name} ({form}): deficit {f.ExitDeficitHours}, hand {c.Deficit}"),
-            () => Assert.True(c.Closing == f.NewBalance, $"{c.Name} ({form}): closing {f.NewBalance}, hand {c.Closing}"));
+            () => Assert.True(f.CapState != "EXCEPTION", $"{c.Name}: state {f.CapState}"),
+            () => AssertHand(c, "delta", c.Delta, f.Delta),
+            () => AssertHand(c, "removed", c.Removed, f.CapRemovedHours),
+            () => AssertHand(c, "forfeited", c.HasExit ? c.Forfeited : null, f.ExitForfeitedHours),
+            () => AssertHand(c, "deficit", c.HasExit ? c.Deficit : null, f.ExitDeficitHours),
+            () => AssertHand(c, "closing", c.Closing, f.NewBalance));
+
+    private static void AssertHand(FlexCase c, string field, decimal? hand, decimal? actual) =>
+        Assert.True(hand == actual, $"{c.Name}: {field} {actual?.ToString() ?? "null"}, hand {hand?.ToString() ?? "null"}");
 
     // ===========================================================================================
     // Fact 4: the edges
