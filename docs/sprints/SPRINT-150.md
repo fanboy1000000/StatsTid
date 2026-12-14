@@ -137,12 +137,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-14: W2e ruled (R-D72, R-D73, plan Final + 3); disk freed to 3.0 GB with the owner's permission; **TASK-15060 dispatched** (R-D74) |
+| **As of** | 2026-12-14: TASK-15060 returned (`1ca3cb07`); R-D75 written; **TASK-15060-T dispatched**; TASK-15091 waits for disk |
 | **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. The TASK-15054 stack (TASK-15054, TASK-15054-T) merged `1f91306d`; Step 5a closed at cycle 2 (R-5a-154, R-5a-155; Fable alone); 5α PASS; REGEN `93741633`. TASK-15053 merged `495705c8`; Step 5a closed at cycle 2 (R-5a-156, R-5a-157); 5α PASS. **W2d is complete.** |
 | **Pending gates** | **W2e** (cuttable; built, `PLAN-s150.md:125`): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
 | **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
 | **Worktrees** | The main checkout only (3.6 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await TASK-15060's report (the 2026-12-02 scratchpad's `reports/TASK-15060-report.md`; worktree `.claude/worktrees/w2e-15060`). Then TASK-15060-T's dispatch ruling (R-D75) and dispatch on the same branch. After the -T pass's builds, clear that worktree's `bin/obj` and dispatch TASK-15091 (stack B; its dispatch ruling to write) if C: has room for a build (about 1.5 GB). Stack A's Step 5a: Fable, Codex (auth; schema), the `security` consult. Then REGEN on 15060's branch, TASK-15062, TASK-15095; stack C (TASK-15061) after A and B. The Gemini install waits for the owner (curl, IT, or park). |
+| **Next action** | Await TASK-15060-T's report (the 2026-12-02 scratchpad's `reports/TASK-15060-T-report.md`; worktree `.claude/worktrees/w2e-15060`). After the -T pass's builds, clear that worktree's `bin/obj` and dispatch TASK-15091 (stack B; its dispatch ruling to write) if C: has room for a build (about 1.5 GB). Stack A's Step 5a: Fable, Codex (auth; schema), the `security` consult. Then REGEN on 15060's branch, TASK-15062, TASK-15095; stack C (TASK-15061) after A and B. The Gemini install waits for the owner (curl, IT, or park). |
 
 ## Refinement record (Step 4)
 
@@ -7519,3 +7519,42 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
 
 **TASK-15060 dispatched** (`backend-infrastructure`) in `.claude/worktrees/w2e-15060` at `bac5e7bb`, with R-D72, R-D73 and R-D74. Its disk stop line is 1 GB for this dispatch.
 - **Stack B (TASK-15091) waits for room.** After TASK-15060-T's builds, the stack's `bin/obj` are cleared (Step 5a reads sources only) before TASK-15091 is dispatched.
+
+**TASK-15060 returned** (`backend-infrastructure`, Opus 5.5). Tip `1ca3cb07` on `s150-15060`: five commits, 13 files (+890 / −27). The report is `.claude/plans/s150/reports/TASK-15060-report.md`.
+- **What it built, in plain words:**
+  - the `flex_cap_exceptions` table: one person, one month, ACTIVE or REVOKED, `decided_via` and `revoked_via`, at most one active per month;
+  - `EXCEPTION` in the payroll record's cap-state list, in both places, with no "removes nothing" clause;
+  - three `LeaderOrAbove` routes under `/api/flex-cap-exceptions/{employeeId}`: read, grant, revoke;
+  - the self check first (one fixed reason, every role);
+  - the two-arm authority, held to the commit by the pay-inputs, tree and unit locks, with the predicate checked again under them;
+  - `FlexCapExceptionChanged` with its audit mapper;
+  - `FLEX_CAP_EXCEPTION_CHANGE` worklist rows from the month on, open-ended;
+  - `EXCEPTION` admitted in the served outcome.
+- **Gate:** build 0 / 145; Unit 2531 / 2533 and Regression non-Docker 219 / 220. The three reds are by design and are TASK-15060-T's: G1 ×2 and the lock census at 23 / 3.
+  - `init.sql` and the demo seed apply on a local PostgreSQL 16 cluster, and the new CHECKs refuse what they should.
+- **Routes probed live:** the built Backend ran against that cluster, and five seeded users exercised every answer. Self is 403 for a leader and for a GlobalAdmin; the manager's grant records `MANAGER_PATH`, HR's `HR_SCOPE`; the revoke answers 428, 412, 404, 200 and 409; the worklist rows and the audit rows are written; the summary serves `EXCEPTION`.
+- **No lock inversion, and not in R-5a-94's class:** the writer takes only foreign-key locks on `users`.
+- **Eight departures, for Step 5a.** Among them:
+  - the in-lock predicate runs on the write's own transaction;
+  - each route takes the pay-inputs lock itself (two census sites);
+  - when both arms admit, the arm recorded is `MANAGER_PATH`.
+- **Brief contradiction 1:** the tree-lock helper carries an allowlist ("exactly three callers", R9c). W2e-6's explicit naming is taken as the ruling that extends it. The remark is a merge item.
+- **Merge items it reports:**
+  - `tools/openapi-bodyless-declared.txt` (the revoke has no body);
+  - `docs/generated/db-schema.md`;
+  - the audit-projection catalog row (given in the report);
+  - three stale remarks (`ReportingLineRepository.cs:776-781`, `TreeRootDriftRetry.cs:10`, `ApprovalSelfGuard.cs:18`);
+  - a Danish worklist label for TASK-15062.
+
+**R-D75, TASK-15060-T's dispatch ruling** (`.claude/plans/s150/rulings/d75.md`), appended to its brief with R-D72 and R-D73.
+- **The facts:**
+  - the self check with one reason for every role;
+  - both authority arms pinned;
+  - the lock census at 23 / 3, with the lock order from `pg_locks`;
+  - fact 11 replaced: the `EXCEPTION` reversal, CHECK acceptance with removed hours above 0, and the harness copy;
+  - the three reds re-pinned;
+  - TASK-15060's six behavioural departures pinned as built;
+  - the race facts with their kinds stated honestly.
+- **Local cluster:** port 55656, one probe at a time, STOP below 1 GB.
+
+**TASK-15060-T dispatched** (`test-qa`, Sonnet) on `1ca3cb07`.
