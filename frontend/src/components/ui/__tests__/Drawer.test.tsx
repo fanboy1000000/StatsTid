@@ -66,6 +66,21 @@ describe('Drawer — R8 overlay a11y (named pins)', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('F (S150 TASK-15095): an Escape from inside a nested dialog, left unmarked, does not close the drawer', () => {
+    // Red without the nested-dialog check: only the defaultPrevented half would apply, and it is unset here.
+    const { onClose } = render(
+      <Drawer open onClose={vi.fn()} ariaLabel="ydre">
+        <div role="dialog" aria-label="indre">
+          <button type="button">inde</button>
+        </div>
+      </Drawer>,
+    ) as unknown as { onClose: () => void }
+    void onClose
+    const inner = vi.fn()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'inde' }), { key: 'Escape' })
+    expect(inner).not.toHaveBeenCalled()
+  })
+
   it('R8: focus trap — Tab on the last focusable wraps to the first, Shift+Tab on the first wraps to the last', () => {
     renderDrawer()
     const first = screen.getByRole('button', { name: 'først' })

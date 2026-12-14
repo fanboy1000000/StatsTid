@@ -13,7 +13,7 @@
 //  (7) F  A stepper button never submits the drawer's form.
 //  (8) F  Escape with the confirm dialog open closes only the dialog (red on the plain reuse: the Drawer closes too).
 //  (9) F  Escape during a write in flight, pressed on an enabled element inside the dialog, changes nothing.
-//  (9b) skipped, red: A toast mounted after the confirm dialog opens does not let Escape close the drawer (R-5a-166 item 2).
+//  (9b) F  Red on the Drawer without the nested-dialog check: a toast mounted after the confirm dialog opens does not let Escape close the drawer (R-5a-166 item 2).
 //  (14) F The month label announces itself (aria-live polite).
 //  (15) F The helper line names the drawer's save button (R-5a-166 item 6).
 //  (10) R A non-HR actor, and create mode, see no section and send no exception read.
@@ -318,8 +318,7 @@ describe('PersonDrawer - the HR flex cap exception section (S150 TASK-15095)', (
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  // skip: RED, a toast mounted after the dialog is the highest Radix layer and never marks Escape handled, so the drawer closes (R-5a-166 item 2, review NOTE 1); the fix belongs in the kit Drawer/Dialog.
-  it.skip('(9b) a toast that mounts after the confirm dialog opens does not let Escape close the drawer', async () => {
+  it('(9b) a toast that mounts after the confirm dialog opens does not let Escape close the drawer', async () => {
     const user = userEvent.setup()
     const { onClose } = renderEdit()
     await waitForLoaded()
