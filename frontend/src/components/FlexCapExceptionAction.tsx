@@ -10,7 +10,8 @@ import styles from './FlexCapExceptionAction.module.css'
 /**
  * S150 / TASK-15062 — the manager's flex cap exception for one person and one month (ADR-043 D6,
  * HRP-029): grant it, or revoke it, behind a confirm step that says what it does. Takes the person,
- * year and month so any screen can host it (the team overview's expanded row today).
+ * year and month so any screen can host it: the team overview's expanded row (TASK-15062) and HR's
+ * person drawer, through `FlexCapExceptionSection` (TASK-15095).
  *
  * The server decides who may act and answers 403 / 409 / 412 / 428 / 404; this component never
  * hides or greys the action on a client-side authority rule and words each refusal by status in
