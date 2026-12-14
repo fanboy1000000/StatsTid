@@ -37,13 +37,13 @@ function MonthPicker({ employeeId, today }: { employeeId: string; today: string 
         Flexgrænse
       </h3>
       <div className={styles.helperText}>
-        Måneden vælges her og er uafhængig af “Virkning”-datoen. En undtagelse gemmes med det samme.
+        Måneden vælges her og er uafhængig af “Virkning”-datoen. En undtagelse gemmes med det samme, uafhængigt af “Gem ændringer”.
       </div>
       <div role="group" aria-label="Måned" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Button variant="ghost" size="sm" onClick={() => step(-1)} aria-label="Forrige måned">
           &larr; Forrige
         </Button>
-        <span data-testid="pd-fce-month">{label}</span>
+        <span data-testid="pd-fce-month" aria-live="polite">{label}</span>
         <Button variant="ghost" size="sm" onClick={() => step(1)} aria-label="Næste måned">
           Næste &rarr;
         </Button>

@@ -12,16 +12,19 @@
 //  (6) F  A refusal shown for one month is gone after a month change.
 //  (7) F  A stepper button never submits the drawer's form.
 //  (8) F  Escape with the confirm dialog open closes only the dialog (red on the plain reuse: the Drawer closes too).
-//  (9) R  Escape during a write in flight changes nothing (green on the plain reuse, pinned).
-//  (10) R A non-HR actor sees no section and sends no exception read.
+//  (9) F  Escape during a write in flight, pressed on an enabled element inside the dialog, changes nothing.
+/  (9b) skipped, red: A toast mounted after the confirm dialog opens does not let Escape close the drawer (R-5a-166 item 2).
+//  (14) F The month label announces itself (aria-live polite).
+//  (15) F The helper line names the drawer's save button (R-5a-166 item 6).
+//  (10) R A non-HR actor, and create mode, see no section and send no exception read.
 //  (11) R No resolved today: no section content and no read.
 //  (12) R A failed read says so and the drawer's other sections still render.
 //  (13) R The revoke sends If-Match with the version read.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen, fireEvent, waitFor, render, within } from '@testing-library/react'
+import { screen, fireEvent, waitFor, render, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { ToastProvider } from '../../../../components/ui/Toast'
+import { ToastProvider, useToast } from '../../../../components/ui/Toast'
 import type { ForestMaoNode } from '../../../../hooks/useForest'
 import { orgsFromForest } from '../personDrawerData'
 import { PersonDrawer } from '../PersonDrawer'
@@ -132,6 +135,14 @@ function makeForest(): ForestMaoNode[] {
   }]
 }
 
+// Lets a test raise a toast from outside the drawer (fact 9b).
+const raiseToast = { current: null as null | (() => void) }
+function ToastProbe() {
+  const { toast } = useToast()
+  raiseToast.current = () => toast({ title: 'Profilen er oprettet.', variant: 'success' })
+  return null
+}
+
 const person = (userId: string) => ({
   userId, username: userId.toLowerCase(), displayName: 'Karen Nielsen', email: 'k@x.dk', primaryOrgId: 'STY02',
   agreementCode: 'HK', version: 5, etag: '"5"', scheduledAgreementCode: null,
@@ -142,6 +153,7 @@ function drawer(userId = 'EMP1', onClose = vi.fn(), isNew = false) {
   return (
     <MemoryRouter>
       <ToastProvider>
+        <ToastProbe />
         <PersonDrawer
           open
           user={isNew ? null : person(userId)}
@@ -287,7 +299,7 @@ describe('PersonDrawer - the HR flex cap exception section (S150 TASK-15095)', (
     expect(screen.getByTestId('ep-email')).toHaveValue('ny@x.dk')
   })
 
-  it('(9) R: Escape during a write in flight changes nothing, then the held answer shows', async () => {
+  it('(9) F: Escape during a write in flight (pressed inside the dialog) changes nothing, then the held answer shows', async () => {
     const user = userEvent.setup()
     let release!: () => void
     postAnswer = new Promise<Response>((resolve) => { release = () => { held = [ACTIVE]; resolve(res(201, ACTIVE)) } })
@@ -296,6 +308,8 @@ describe('PersonDrawer - the HR flex cap exception section (S150 TASK-15095)', (
     const dialog = await openGrantDialog(user)
     await user.click(within(dialog).getByRole('button', { name: 'Giv undtagelse' }))
     await within(dialog).findByRole('button', { name: 'Gemmer…' })
+    // The saving buttons are disabled, so Escape would go to <body>, outside the drawer; focus an enabled element inside the dialog first.
+    within(dialog).getByRole('button', { name: 'Close' }).focus()
     await user.keyboard('{Escape}')
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog', { name: GRANT })).toBeInTheDocument()
@@ -304,10 +318,46 @@ describe('PersonDrawer - the HR flex cap exception section (S150 TASK-15095)', (
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  // skip: RED, a toast mounted after the dialog is the highest Radix layer and never marks Escape handled, so the drawer closes (R-5a-166 item 2, review NOTE 1); the fix belongs in the kit Drawer/Dialog.\n  it.skip('(9b) a toast that mounts after the confirm dialog opens does not let Escape close the drawer', async () => {
+    const user = userEvent.setup()
+    const { onClose } = renderEdit()
+    await waitForLoaded()
+    const dialog = await openGrantDialog(user)
+    act(() => raiseToast.current!())
+    await screen.findByText('Profilen er oprettet.')
+    within(dialog).getByRole('button', { name: 'Close' }).focus()
+    await user.keyboard('{Escape}')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('(14) F: the month label is a polite live region', async () => {
+    renderEdit()
+    await waitForLoaded()
+    await screen.findByRole('button', { name: GRANT })
+    expect(screen.getByTestId('pd-fce-month')).toHaveAttribute('aria-live', 'polite')
+  })
+
+  it('(15) F: the helper line says the exception is independent of Virkning and of Gem ændringer', async () => {
+    renderEdit()
+    await waitForLoaded()
+    await screen.findByRole('button', { name: GRANT })
+    expect(
+      screen.getByText('Måneden vælges her og er uafhængig af “Virkning”-datoen. En undtagelse gemmes med det samme, uafhængigt af “Gem ændringer”.'),
+    ).toBeInTheDocument()
+  })
+
   it('(10) R: a non-HR actor sees no section and no exception read', async () => {
     auth.role = 'Employee'
     renderEdit()
     await waitForLoaded()
+    expect(screen.queryByRole('heading', { name: HEADING })).toBeNull()
+    expect(excCalls()).toHaveLength(0)
+  })
+
+  it('(10b) R: create mode shows no section and sends no exception read', async () => {
+    renderWithCalendar(TODAY, drawer('EMP1', vi.fn(), true))
+    await screen.findByTestId('person-drawer-title')
+    expect(screen.getByTestId('person-drawer-title')).toHaveTextContent('Opret medarbejder')
     expect(screen.queryByRole('heading', { name: HEADING })).toBeNull()
     expect(excCalls()).toHaveLength(0)
   })
@@ -338,7 +388,6 @@ describe('PersonDrawer - the HR flex cap exception section (S150 TASK-15095)', (
     await user.click(within(dialog).getByRole('button', { name: 'Tilbagekald' }))
     await waitFor(() => expect(excCalls('POST')).toHaveLength(1))
     expect(excCalls('POST')[0].url).toContain('/revoke')
-    expect(JSON.stringify(excCalls('POST')[0].headers)).toMatch(/If-Match/i)
-    expect(JSON.stringify(excCalls('POST')[0].headers)).toContain('3')
+    expect(excCalls('POST')[0].headers['If-Match']).toBe('"3"')
   })
 })
