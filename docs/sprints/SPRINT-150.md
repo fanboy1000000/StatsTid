@@ -7639,3 +7639,36 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
 - **Recorded:** five accepted residuals.
 
 **TASK-15060 fix c1 dispatched** (`backend-infrastructure`) on `bdd79c33`.
+
+**TASK-15091 returned** (`rule-engine`, Opus). Tip `26bca01b` on `s150-15091`: two commits, 5 files (+96 / −22). The report is `.claude/plans/s150/reports/TASK-15091-report.md`.
+- **What it built:**
+  - `TimelinePieceRequest.FlexCapException`, carried onto each in-period `FlexDay`;
+  - **only the month-end cap test honours it** (OQ-W2e-1 = (b)): it removes nothing, `EXCEPTION` where hours would have been removed, today's state where they would not. A test before an exit is unchanged;
+  - a period whose pieces disagree by meaning is refused with one fixed sentence;
+  - the marker stays `monthly-norm-v1`.
+- **The hand-worked figures** for the four cases (with and without removal, before an exit, exit and rejoin) were checked against the built engine by a probe: 25 cases.
+- **Gate:** build 0 / 145; Unit 2533, DemoSeed 203, Regression non-Docker 220; GOLDEN-CHECK silent; no red.
+- **Brief contradiction 2 is accepted:** the refusal precedes the core's structural checks.
+
+**R-D78, TASK-15091-T's dispatch ruling** (`.claude/plans/s150/rulings/d78.md`). **TASK-15091-T dispatched** (`test-qa`): engine unit facts only.
+
+**Owner direction (2026-12-14): "Install gemini with curl."**
+- The official installer's steps were repeated with Git's `curl`: the manifest (version 1.5.30), the binary from `storage.googleapis.com`, **SHA-512 matching the manifest**, and installation to `%LOCALAPPDATA%\agy\bin`. The security software did not remove the binary, and the user PATH gained the folder.
+- **A premise to correct before the probes:** `--mode default` does not exist in 1.5.30. The modes are `accept-edits`, `auto` and `plan`.
+- **Next for the lens (out of sprint):** the owner's sign-in (`agy login`), then the probes, then the refinement's cycle 2. Recorded in `.claude/refinements/REFINEMENT-gemini-review-lens.md`.
+
+**Owner request, out of sprint (2026-12-14): a business-analyst review lens.**
+- **The owner asked whether lacking a BA or SME agent is a gap.** The answer was "partly". The function is spread across the owner, the research dossiers, the planner, the adjudicator and the reviewers. **No lens walks the user journeys early.** S150's examples, all caught late:
+  - OQ-W2e-1;
+  - the hidden "within cap" removal;
+  - the HR warning's sentence;
+  - HR with no screen;
+  - "noteres til HR".
+- **The refinement** is `.claude/refinements/REFINEMENT-ba-review-lens.md` (gitignored; revision 1).
+  - A read-only `business-analyst` agent on the review floor walks journeys, applies a standing edge-case catalogue, keeps a domain-claims ledger (SOURCED, PROVISIONAL, or a question) and flags Danish wording.
+  - It **never answers agreement law**; unsourced claims become questions for the owner or the future human expert.
+  - It runs at refinement, plan review and a wave's brief adjudication, and never gates the close.
+  - A three-sprint trial from S151 beside Gemini, with keep-or-drop counted twice for uniqueness.
+  - Calibration on two S150 artifacts.
+  - No tracked change before S150's close.
+- **Step 4 review:** cycle 1 is running on both lenses.
