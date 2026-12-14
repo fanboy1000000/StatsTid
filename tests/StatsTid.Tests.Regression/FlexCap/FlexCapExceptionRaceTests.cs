@@ -168,8 +168,8 @@ public sealed class FlexCapExceptionRaceTests : IClassFixture<DepartedSelfHostFi
     /// <b>F (CI)</b> (the revoke's status check under the row lock). Two revokes of the same ACTIVE exception, both with the right token
     /// ("1"), are sent at once and wait for the lock; the first to run answers 200 and the second 409 ("already revoked"; the status is
     /// judged before the stale token). The row is REVOKED at version 2, with exactly two events in all (the grant and one revoke).
-    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404 twice. A writer that revoked without its status predicate
-    /// (<c>15060-T/L-18</c>) lets both answer 200 and writes a second revoke event.</para>
+    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404 twice. A writer that revoked without its status check
+    /// (<c>15060-T/L-18</c>) lets the second request reach the update's own predicate and answers 500.</para>
     /// </summary>
     [Fact]
     public async Task TwoRevokesAtOnce_OneLands200_TheOtherIs409_OneRevokeEvent()

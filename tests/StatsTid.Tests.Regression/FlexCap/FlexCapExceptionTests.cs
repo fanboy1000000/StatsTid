@@ -80,8 +80,8 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
     /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c> no route exists: the request answers 404, so the 403 assertion fails. With the
     /// self guard dropped from the revoke (<c>15060-T/L-3</c>) the three revoke rows answer 200 (the exception is revoked) or a scope
     /// refusal with another reason; with the guard dropped from the grant (<c>15060-T/L-4</c>) the LocalHR and GlobalAdmin grant rows
-    /// answer 201 through the org-scope arm; with the guard moved after the scope check (<c>15060-T/L-5</c>) the leader's rows answer 403
-    /// with the scope's reason, not the self reason.</para>
+    /// answer 201 through the org-scope arm; with the guard moved to after the pay-inputs lock (<c>15060-T/L-5</c>, the guard dropped from both routes and taken inside the transaction) the
+    /// leader's rows answer 403 with the scope's reason, not the self reason.</para>
     /// </summary>
     [Theory]
     [InlineData("Leader", "grant")]
@@ -112,7 +112,7 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
     /// acting on their own id answers 403 although the pay-inputs lock (148, 1) is held by the test the whole time: the refusal never
     /// waits for a lock, so it holds none. The request is awaited for at most 30 seconds.
     /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c> the request answers 404. With the self guard moved after the pay-inputs lock
-    /// (<c>15060-T/L-6</c>) the request waits for the held lock and the bounded wait ends with "waited for the lock".</para>
+    /// (<c>15060-T/L-5</c>) the request waits for the held lock and the bounded wait ends with "waited for the lock".</para>
     /// </summary>
     [Theory]
     [InlineData("grant")]
@@ -163,9 +163,9 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
     /// stand-in grants an exception for the leader's report: 201, <c>decidedVia</c> <c>MANAGER_PATH</c>. The same stand-in granting on the
     /// LEADER's own balance is refused 403, date-free, and nothing is written: a vikar inherits the approvals the absent leader owes, never
     /// the approval the leader receives.
-    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c> both requests answer 404. If the authority predicate lost its vikar guard
-    /// (<c>mv.absent_approver_id &lt;&gt; e.user_id</c>) or the writer bypassed the predicate, the second request answers 201
-    /// (<c>15060-T/L-7</c>: the writer's in-lock predicate replaced by "admitted").</para>
+    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c> both requests answer 404. With the authority predicate's vikar guard deleted
+    /// (<c>15060-T/L-7</c>: <c>mv.absent_approver_id &lt;&gt; e.user_id</c> in <c>DesignatedApproverAuthorizer</c> replaced by <c>TRUE</c>) the second
+    /// request answers 201.</para>
     /// </summary>
     [Fact]
     public async Task StandIn_MayDecideForTheLeadersReports_ButNotOnTheLeadersOwnBalance()
@@ -452,7 +452,8 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
     /// stale token, is 404 (the person's own exceptions only, judged before status and token); a revoke naming a random id is 404; a revoke
     /// without <c>If-Match</c> is 428 and leaves the ACTIVE exception ACTIVE. Nothing is written by any refusal.
     /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404 on the second revoke where 409 is expected. A writer that compared the token
-    /// first (<c>15060-T/L-12</c>) answers the stale second revoke 412.</para>
+    /// before the status (<c>15060-T/L-12</c>) answers the stale second revoke 412; one that dropped the status check (<c>15060-T/L-18</c>) answers the
+    /// second revoke 500.</para>
     /// </summary>
     [Fact]
     public async Task Revoke_RefusalOrder_404Then409Then412_AndMissingIfMatchIs428()
@@ -601,8 +602,8 @@ public sealed class FlexCapExceptionTests : IClassFixture<DepartedSelfHostFixtur
     /// <summary>
     /// <b>F (CI)</b> (the reach runs on to later exported months: every later month opens on the changed closing). March and April 2026 are
     /// exported. A grant for March lists both, each with one trigger effective from <c>2026-03-01</c>.
-    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404. A hand-off bounded to the exception month lists March only
-    /// (<c>15060-T/L-13</c>: the reach's upper bound set to the month's end): the two-month assertion fails.</para>
+    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404. A hand-off whose reach is cut at the exception month's start
+    /// (<c>15060-T/L-13</c>: <c>toExclusive</c> set to the month's first day) lists nothing: the two-month assertion fails.</para>
     /// </summary>
     [Fact]
     public async Task Grant_ForMarch_ListsMarchAndTheLaterExportedApril()
