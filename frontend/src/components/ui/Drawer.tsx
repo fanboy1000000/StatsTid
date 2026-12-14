@@ -55,6 +55,11 @@ export function Drawer({ open, onClose, ariaLabel, children }: DrawerProps) {
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLDivElement>) => {
       if (e.key === 'Escape') {
+        // An Escape a layer inside (a confirm dialog) already handled closes only that layer.
+        if (e.defaultPrevented) return
+        // An Escape from inside a nested dialog is that dialog's: a toast above it takes the dismiss, so the press arrives unmarked.
+        // Content portalled out of the drawer without a dialog role is ignored too; Radix menus and selects mark their own Escape.
+        if ((e.target as Element).closest('[role="dialog"]') !== drawerRef.current) return
         e.stopPropagation()
         onClose()
         return

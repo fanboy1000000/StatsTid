@@ -10,7 +10,7 @@
 //      preflight and the commit) MERGE the new gap list into the existing
 //      selections and re-prompt — we do NOT assume a single round.
 // Success → close + signal the caller to refetch.
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type KeyboardEvent } from 'react'
 import { useToast } from '../../../components/ui/Toast'
 import { useReportingLines } from '../../../hooks/useReportingLines'
 import { PersonPickerDialog } from './PersonPickerDialog'
@@ -73,6 +73,17 @@ export function DangerSection({
     setPickerForReport(null)
     setBusy(false)
   }, [])
+
+  // Escape inside either step cancels it, unless a request is in flight; the press is marked handled so the
+  // drawer around this panel stays open (the kit Drawer leaves an Escape from inside a nested dialog alone).
+  const handlePanelKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLDivElement>) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      if (!busy) reset()
+    },
+    [busy, reset],
+  )
 
   // The single submit path — used by the first (empty) submit AND every resubmit.
   // Handles BOTH 409s: a 409 always re-renders the (possibly-merged) gap list so
@@ -147,7 +158,7 @@ export function DangerSection({
 
       {/* Step 1 — confirm. */}
       {phase.kind === 'confirm' && (
-        <div className={styles.dangerDialog} role="dialog" aria-modal="true" data-testid="danger-confirm">
+        <div className={styles.dangerDialog} role="dialog" aria-modal="true" onKeyDown={handlePanelKeyDown} data-testid="danger-confirm">
           {/* S141 / TASK-14107 — B0: shown for AWARENESS, not consequence — this
               action removes the person from the afgrænsning (reporting-line
               scope) and does not touch either dated timeline, so a scheduled
@@ -190,7 +201,7 @@ export function DangerSection({
       {/* Step 2..N — per-report replacement-approver pickers (re-rendered on EACH
           409, so a NEW report from the in-lock census is re-prompted). */}
       {phase.kind === 'reassign' && (
-        <div className={styles.dangerDialog} role="dialog" aria-modal="true" data-testid="danger-reassign">
+        <div className={styles.dangerDialog} role="dialog" aria-modal="true" onKeyDown={handlePanelKeyDown} data-testid="danger-reassign">
           <p className={styles.dangerText} data-testid="danger-reassign-message">
             {phase.message}
           </p>
