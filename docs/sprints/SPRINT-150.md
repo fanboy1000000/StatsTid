@@ -135,6 +135,9 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15091-T | DONE | `d046e348` | W2e paired pass, on Sonnet (`99903782`, `cc124cc4`; fix c1 `fbe6d459`; fix c2 `6157f084`): `FlexCapExceptionRuleTests` (35 cases), an explicit exit flag on `FlexCases` (13 of 25 fixtures) with a zero-balance leaver, null kept distinct from 0, field-by-field null/false checks; mutations L-1 to L-14 and M1-M5. |
 | TASK-15062 | DONE | `3845e354` | W2e, the manager's exception screen, on Sonnet (`14712bde` gen:api, `53dfa06a`, `1083d6c7`; fix c1 `eb89bac0`, `30d16c64`; fix c2 `f6544985`, `390e6ef4`): the grant and revoke action in the team overview's expanded row, offered on a month the employee has submitted (R-5a-160 item 1, Orchestrator ruling told to the owner; HR's screen TASK-15095 reaches any month), a Danish confirm step (the settlement at an exit unchanged; the 1:1 sentence), 409 texts keyed on the action, `If-Match` on revoke, a silent re-read after every write, Escape closing only a dialog; the `EXCEPTION` line on the balance card and team overview; the worklist label. Step 5a three cycles (R-5a-160, R-5a-164, R-5a-165), 5α PASS; merge items `694ffba9` (the lint guard; QUAL-293). |
 | TASK-15095 | DONE | `3e902309` | W2e, HR's exception screen (OQ-W2e-2 = (a)), on Sonnet (`cca36c99`, `7d192b81`, `54b642a0`; fix c1 `190cde2c`, `06444dcb`, `684590d9`; fix c2 `1d148111`, `887a236d`; fix c3 `8466c19e`): a "Flexgrænse" section in HR's person drawer hosting TASK-15062's component with a month stepper reaching any month (carry C-1); the shared `Drawer.tsx` ignores an Escape already handled or from inside a nested dialog (the toast race, found by the T facts and fixed); the removal panel `DangerSection.tsx` handles its own Escape. Brief by the planner; R-D81. Step 5a three cycles (R-5a-166 to R-5a-169), 5α PASS; merge item `6aa8dfcb`. |
+| TASK-15061 | DONE | `aae8c476` | W2e, pay honours the exception, on Opus (`4d7b5292`, `2d73c345`, `90b71447`, `69c646b8`): `IFlexCapExceptionReader` and `PostgresFlexCapExceptionReader` (one read-only EXISTS over an ACTIVE row for the person and month); `FrozenPiece.FlexCapException`, true or omitted (never false), on every employed segment's piece of the month; `flexCapException` sent to the engine, left out when absent; the pay-inputs recheck catches a grant or revoke between calculation and recording, on export and on correction. Step 5a two cycles (R-5a-170, R-5a-171; Codex payroll export and corrections, Fable), 5α PASS; merge items `12081f11` (ADR-016 D10's S150 note, AC-2.20, G4 314). |
+| TASK-15061-T | DONE | `aae8c476` | W2e paired pass, on Sonnet (`a816649d`, `41d945c8`, `f9386540`, `17232f99`; fix c1 `0064a0cf`): 5 unit freeze facts and 7 Docker facts (`FlexCapExceptionRecheckTests` 4, `FlexCapExceptionPayTests` 3; green on a local PostgreSQL 16 cluster, then on CI-W2); the 101 fixture reds green again with a declared fake reader; the ten full-schema classes on the production reader; G1/G4 re-captured (R-D82); the end-to-end red observed under L-6; mutations L-1 to L-6. |
+| TASK-15096 | IN PROGRESS | — | CI-W2 fallout (R-D83), Orchestrator under the Small Tasks Exception: `DatedQuotaAnchorTests.DistinctWeekdays` skips Danish public holidays (`DanishCalendar.IsWorkingDay`), because since TASK-15050 a vacation on a weekday holiday is refused (RQ-f) and R6a / R6e's May 2026 band holds Ascension Day. Test-only; no assertion changes. |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -143,12 +146,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-14: stack A Step 5a c1 APPROVED-WITH-WARNINGS on all three lenses (R-5a-158); TASK-15060 fix c1 running; stack B: TASK-15091 running; TASK-15062 running |
-| **Phase** | **Waves 2a, 2b and 2c merged** (wave 2c complete at the TASK-15044 stack, `370f1b9a`). **W2d:** the TASK-15050 stack (TASK-15050, TASK-15050-T, TASK-15052) merged `a435935f`; Step 5a closed at cycle 5 (R-5a-142 … R-5a-150); 5α PASS. The TASK-15051 stack (TASK-15051, TASK-15051-T) merged `f97432fd`; Step 5a closed at cycle 3 (R-5a-151 … R-5a-153); 5α PASS. The TASK-15054 stack (TASK-15054, TASK-15054-T) merged `1f91306d`; Step 5a closed at cycle 2 (R-5a-154, R-5a-155; Fable alone); 5α PASS; REGEN `93741633`. TASK-15053 merged `495705c8`; Step 5a closed at cycle 2 (R-5a-156, R-5a-157); 5α PASS. **W2d is complete.** |
-| **Pending gates** | **W2e** (cuttable; built, `PLAN-s150.md:125`): 15060 + -T → 15061 + -T → REGEN → 15062. **CI-W2** after W2c-W2d (and W2e, if built): read against CI-W2a's saved text, TASK-15080's figures, and every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on CI-W2's green sha. |
-| **CI** | **CI-W2a GREEN as planned** (run `46997992576`); evidence PR #84 closed and its branch deleted. No run in flight. |
-| **Worktrees** | The main checkout only (3.6 GB free). Four empty, unregistered folders under `.claude/worktrees` (0 MB; one holds a `node_modules` junction) are left as found. |
-| **Next action** | Await TASK-15060 fix c1 (`reports/TASK-15060-fix-c1-report.md`), then dispatch TASK-15060-T fix c1 (R-5a-158 items 4-12), then stack A cycle 2 (Fable, Codex). Await TASK-15091 (`reports/TASK-15091-report.md`) and TASK-15062 (`reports/TASK-15062-report.md`). Merge items for stack A are R-5a-158 items 13-15. The Gemini install waits for the owner. |
+| **As of** | 2026-12-15: CI-W2 read (run `49367114326`): every carried W2 fact green, PIN-1 equals TASK-15080's figures; two unplanned reds in `DatedQuotaAnchorTests` (a vacation band crossing Ascension Day), fixed under R-D83 |
+| **Phase** | **Waves 2a-2e merged** (W2e whole: stack A `d290595e`, stack B `d046e348`, TASK-15062 `3845e354`, TASK-15095 `3e902309`, stack C `aae8c476`; GATE on `12081f11`: Unit 2577, DemoSeed 203, Regression non-Docker 220, vitest 1679). **CI-W2 read; its repeat pending R-D83.** |
+| **Pending gates** | **R-D83** (TASK-15096, the `DatedQuotaAnchorTests` date band): Step 5a (Codex, Fable), merge, then the **CI-W2 repeat** by fast-forwarding `ci/s150-w2` (PR #87): Regression all green but PIN-1, and PIN-1's text byte-identical to `.claude/plans/s150/ci-w2/`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on the repeat's green sha. |
+| **CI** | **CI-W2 NOT green as planned** (run `49367114326` on `a41736df`): two unplanned reds, traced (R-D83). Evidence PR #87 stays open for the repeat. No run in flight. |
+| **Worktrees** | The main checkout only (4.6 GB free). |
+| **Next action** | Land R-D83 (TASK-15096) on a branch, run its Step 5a, merge, then push the CI-W2 repeat. Records: ledger rows for TASK-15061 and TASK-15061-T. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -7854,3 +7857,60 @@ Its report is `.claude/plans/s150/reports/W2e-15091-briefs-planner-report.md`. T
   - W2e moves no demo month;
   - Smoke, e2e and vitest green.
 - **CI-M2 follows on a throwaway branch at CI-W2's green sha** (M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading).
+
+### CI-W2 — the read-off (run `49367114326` on `a41736df`, completed 20:56:37Z): NOT green as planned, two unplanned reds
+
+**In plain words:** this is the first CI run of the new monthly pay model on a real database. The model itself came out exactly right: the demo payslips match, line for line, the figures TASK-15080 worked out by hand without seeing any system output. Every test the waves handed to this run passed. But two old tests failed for a reason nobody predicted: they book vacation on 14 May 2026, which is Ascension Day (Kristi Himmelfartsdag). Since TASK-15050, the system correctly refuses vacation on a public holiday, because a holiday is not a working day and spends no vacation day. The product is right and the tests are out of date, so the tests' date picker gets fixed (R-D83) and CI-W2 is run again.
+
+The background watcher was stopped by the system for low memory and was not restarted; the run was read by hand from the job logs and trx files, not from the job colours.
+
+| Job | Result |
+|---|---|
+| build-and-test | **failure:** PIN-1's two facts (by design) and two `DatedQuotaAnchorTests` facts (**not planned**) |
+| E2E | 7 passed |
+| Smoke | 10 / 10 |
+| frontend-build | vitest 125 files, **1679 / 1679** |
+| Documentation consistency | success; the design-sync drift gate warned (not a failure): `Drawer.tsx` (TASK-15095) beside four files that drifted in S148 (`.design-sync/config.json`, `Checkbox.tsx`, `Radio.tsx`, `Select.tsx`). PAT-011: re-run the design sync when next designing |
+| Secret scan, lizard | success |
+
+| Suite | Result |
+|---|---|
+| Unit | **2577 / 2577** (master's GATE figure) |
+| DemoSeed | **203 / 203** |
+| Regression | **3497 / 3501**: the four failures below; nothing not-executed; 1 h 54 m |
+
+**Every name in `.claude/plans/s150/rulings/ci-w2-m2-carry.md` executed and passed** (read from the trx by class and by fact):
+- **TASK-15043 stack:** every class its two test reports name, all Passed: 61 Regression classes and 3 Unit ones (`FlexMembershipStretchesTests`, `MembershipBoundaryFreezeTests` 14, `PayrollFlexInputsRequestTests` 14). They include `FlexLedgerHostTests` 30, `LeaverHrOnlyFloorTests` 14, `LeaverPastGraceByDateTests` 14, `PayrollExportRecordTests` 14, `SickCodeVocabularyPayrollTests` 15, `PayrollHostWeeklyTests` 13, `PayrollHostRecalcBlockedTests` 11; the R-D53 window (`FlexCapCrossingTests` 2, the R-D48 host facts) green now that TASK-15043 is in.
+- **TASK-15044 stack:** `StaleMonthWalkTests` 14 / 14; the 12 repaired facts (`TwoSpells_FlexDeltaCarriesThroughNotEmployedMiddleSegment`, `Replay_ProjectionRowAbsent_…`, `ReplayFrozenInputsTests` 15 / 15); `FlexLedgerRaceTests.TwoFirstExports_EarlierMonthFirst_…`; R-D48's `Leaver_LastDayWed30Sep_…`.
+- **TASK-15050 stack:** `SkemaDayAsPayCountsItTests` 19 / 19; `TeamOverviewAggregateTests` 34 / 34 (theory rows; R-D65's two facts Passed); `S120SkemaSpecRuntimeTests` 4; `ScreenMonthNormTests` 3; `SkemaMonthRecordGapTests` 2; `YearOverviewTests` 31. **The watch item** `LeaverAccrualEndCapTests.Summary_LeaverVacationEarned_StopsAtLeaveMonth`: 5 / 5 rows Passed, no flake.
+- **TASK-15051 stack:** `SendCheckClosureDayTests` 11; `December24_WholeDayClosureDay_Covers_Sent`; `CustomaryDayFromTimeValidationTests` 13; `CreateWithdrawReinstate_EachAudited`; `CustomaryDayRederivationTests` 5; `ReplayAfterLiveEditsTests` 4; `FromTimeCustom_OnAFridayWithNoOfficeHours_…`; `CustomaryDaySettledYearReportTests` 1; `CustomaryDayWorklistNarrowingTests` 7; `CustomaryDayEmployeeLockRaceTests` 1; `QuotaUseWriterCensusTests.CustomaryDayCreate_Rederives`; **the 17 hand-off facts unedited**: `CustomaryDayWorklistTests` 7 + `CustomaryDayWorklistAheadTests` 2 (same file) + `CustomaryDayVoidTests` 6 + `CustomaryDayOnRequestTests` 2.
+- **TASK-15054 stack:** `FlexOutcomeSummaryTests` 10 / 10.
+- **W2e:** `FlexCapExceptionTests` 45, `FlexCapExceptionRaceTests` 6, `PayInputsLockCensusTests` 34, `PayrollExportRecordCheckTests` 59, `HarnessDdlMatchesInitSqlTests` 6, `S150FlexCapExceptionSpecRuntimeTests` 3 (65 `FlexCapException`-named facts in all); `FlexCapExceptionRecheckTests` 4; `FlexCapExceptionPayTests` 3; the ten full-schema classes on the production reader, `SplitMonthPayrollTests` 8 and `WeeklyPayrollTests` 12, all Passed.
+
+**PIN-1, red by design, read against TASK-15080's hand figures (O-13): every checkable cell matches.** The actual text is saved as `.claude/plans/s150/ci-w2/pin1-demo-2026-01-15.actual.txt` and `pin1-demo-2026-07-15.actual.txt`.
+
+| Person | World | TASK-15080 closing | CI-W2 closing | `NORMAL_HOURS` count / total (oracle = CI) | `ABSENCE_CALC` | Lines | OK |
+|---|---|---|---|---|---|---|---|
+| `0001` | 47 (Dec 2025) | −0.60 | −0.6 | 25 / 140.00 | 1 | 26 | OK24 on all |
+| `0003` | 47 | −3.00 | −3 | 25 / 137.60 | 1 | 26 | OK24 on all |
+| `0016` | 47 | −1.80 | −1.8 | 23 / 124.00 | 3 | 26 | OK24 on all |
+| `0018` | 45 (Jun 2026) | −1.50 | −1.5 | 27 / 146.50 | 1 | 28 | OK26 on all |
+| `0023` | 45 | −0.90 | −0.9 | 27 / 147.10 | 1 | 28 | OK26 on all |
+| `0028` | 45 | −1.50 | −1.5 | 26 / 146.50 | 1 | 27 | OK26 on all |
+
+- No `OVERTIME_*`, `MERARBEJDE`, supplement or `FLEX_PAYOUT` line in either world, as the oracle requires. Openings 0, provenance `LEDGER_START`. Headers: 3 approved months planned, loaded and calculated in each world.
+- **Not checkable from the v1 text:** each absence line's date. The v1 line carries the month, not the day, so TASK-15080's dates (`0016`: 10, 22, 29 Dec; `0023`: 8 Jun) wait for CI-W4's v2 text, with the month norm, the custom's credit and the cap state.
+- **Against CI-W2a's saved text, each changed line's cause (O-10):**
+  - **The six closings** move from the weekly core's figures to the monthly model's: `0001` −22.8 → −0.6, `0003` −25.2 → −3, `0016` −24 → −1.8, `0018` −8.9 → −1.5, `0023` −8.3 → −0.9, `0028` −8.9 → −1.5. The cause is ADR-043 stage 1 (W2b-W2d): the norm is the calendar month (155.40 h in December 2025, 162.80 h in June 2026), and the customary day (24 December; 5 June) is credited at 7.40 h.
+  - **Two lines gone in world 45:** `0018`'s `OVERTIME_50` 0.3 (paid 0.45) and `0023`'s `MERARBEJDE` 0.3. The weekly overtime rule is retired; hours above the norm go to flex unless overtime was ordered. Header 85 → 83.
+  - **Nothing else changed:** no wage type, rule id, OK version or other person.
+- **W2e moves no demo month:** the text equals the oracle, which TASK-15080 derived with no exception, and every one of the six months is `WITHIN_CAP` with no exception granted, so the exception has nothing to act on.
+
+**The two unplanned reds, traced:**
+- `DatedQuotaAnchorTests.R6a_OkVersion_ValidationUsesYearStartOk_NotLiveOk`: the first monthly save answered 422 `Entitlement absence on a non-working day`, date 2026-05-14 (the guard at `SkemaEndpoints.cs:1418`, from S66).
+- `DatedQuotaAnchorTests.R6e_CommonLiveOk26_SuccessPath_Unchanged`: expected 200, got 422, the same refusal.
+- **The cause:** both facts take "the next N weekdays from Monday 4 May 2026" (`DistinctWeekdays`, `DatedQuotaAnchorTests.cs:390`), skipping only weekends. The band holds 14 May (Ascension Day), and R6a's also holds 25 May (Whit Monday). Before TASK-15050 (`f19b55ee`), a weekday holiday had a planned figure above 0, so the guard passed it; CI-W2a (`e69e4012`) predates TASK-15050 and was green on both. TASK-15050 made a søgnehelligdag planned 0 (ADR-043 D2, RQ-f: no feriedag is spent on a non-working day), which is the ruled behaviour.
+- **Why it was missed:** TASK-15050-T's local runs covered the classes the pin run listed, and the class is Docker-only, so the full suite first met the change here. The same kind of slip was ruled for an e2e date band at R-D66 (`nonBoundaryWeekday`).
+- **The other bands in the class are clear:** 3 Feb 2026 + 22 weekdays and 3 Nov 2025 + 10 cross no holiday, and their facts passed.
+
+**R-D83, the fix (Orchestrator, Small Tasks Exception: one test file, a few lines, one domain):** `DistinctWeekdays` skips `DanishCalendar`'s holidays as well as weekends (`IsWorkingDay`), and R6a's comment is made true: 18 days in May, then 9 in June (27 > 25 ⇒ 422), so `dates[20]` is still a June day. No assertion changes. It is reviewed at Step 5a by both lenses, merged, and CI-W2 is repeated by fast-forwarding `ci/s150-w2` (the CI-W1 precedent, PR #83). PR #87 stays open until the repeat is read.
