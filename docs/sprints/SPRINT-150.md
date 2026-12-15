@@ -139,6 +139,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15061-T | DONE | `aae8c476` | W2e paired pass, on Sonnet (`a816649d`, `41d945c8`, `f9386540`, `17232f99`; fix c1 `0064a0cf`): 5 unit freeze facts and 7 Docker facts (`FlexCapExceptionRecheckTests` 4, `FlexCapExceptionPayTests` 3; green on a local PostgreSQL 16 cluster, then on CI-W2); the 101 fixture reds green again with a declared fake reader; the ten full-schema classes on the production reader; G1/G4 re-captured (R-D82); the end-to-end red observed under L-6; mutations L-1 to L-6. |
 | TASK-15096 | DONE | `38018fd1` | CI-W2 fallout (R-D83), Orchestrator under the Small Tasks Exception (`6307644c`): `DatedQuotaAnchorTests.DistinctWeekdays` skips Danish public holidays (`DanishCalendar.IsWorkingDay`), because since TASK-15050 a vacation on a weekday holiday is refused (RQ-f) and R6a / R6e's May 2026 band holds Ascension Day. Test-only; no assertion changes. Locally 7 / 7 with the fix, CI's exact red without it. Step 5a two cycles (R-5a-172, R-5a-173; Codex, Fable APPROVED), 5α PASS with a FLAG (the exception's line count). |
 | TASK-15097 | DONE | `38018fd1` | Codex's 5a NOTE on TASK-15096 (R-D84), Orchestrator under the Small Tasks Exception (`4446b112`): the live-clock child's-sick fact in `SkemaEntitlementEligibilityGuardTests` steps to the next working day, holidays included, so a run on Friday 25 December 2026 or Friday 1 January 2027 cannot fail it. Merge item: two stale comment phrases (R-5a-173 item 1). |
+| TASK-15094 | IN PROGRESS | — | CI-M2's mutation set (R-D85), `test-qa` on Sonnet, the plan's reserved test fallout id; worktree `cim2-15094` on `s150-15094` at `d52c7d71`. 41 mutations and M-38's reading are re-made as patches at the green sha, each observed in Unit, non-Docker and on a local PostgreSQL 16 cluster, with `EXPECTED.md` and `INTERACTIONS.md` for the partition. No product or test change. |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -147,12 +148,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-15: CI-W2 read (run `49367114326`); its two unplanned reds fixed by TASK-15096 and a latent twin by TASK-15097, merged `38018fd1` (Step 5a closed, 5α PASS); GATE green; the CI-W2 repeat is next |
-| **Phase** | **Waves 2a-2e merged**, and the CI-W2 fallout (TASK-15096, TASK-15097, `38018fd1`). GATE on the merged tree: build 0 / 145, Regression non-Docker 220, `check_docs` pass; Unit 2577 and vitest 1679 unchanged (no source or frontend change). |
-| **Pending gates** | **The CI-W2 repeat** (fast-forward `ci/s150-w2`, PR #87): every Regression fact green but PIN-1's two; R6a and R6e Passed by name; PIN-1's text byte-identical to `.claude/plans/s150/ci-w2/`. Then PR #87 closed unmerged and its branch deleted. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on the repeat's green sha. |
-| **CI** | **CI-W2 NOT green as planned** (run `49367114326` on `a41736df`): two unplanned reds, traced and fixed (R-D83). The repeat is pushed next; PR #87 stays open for it. |
-| **Worktrees** | The main checkout only (4.4 GB free), once the review worktree `r15096` is removed. |
-| **Next action** | Push the CI-W2 repeat and read it by hand. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **As of** | 2026-12-15: **the CI-W2 repeat PASS** (run `49524371895` on `d52c7d71`; PR #87 closed unmerged, its branch deleted). CI-M2's census found 41 mutations plus M-38's reading, not 12; R-D85 rules its scope and method; TASK-15094 is re-making the set |
+| **Phase** | **Waves 2a-2e merged and CI-verified** (the CI-W2 repeat), with the CI-W2 fallout (TASK-15096, TASK-15097, `38018fd1`). CI-M2 in preparation; W3 follows it. |
+| **Pending gates** | **CI-M2** (R-D85): TASK-15094's patches, `EXPECTED.md` and `INTERACTIONS.md`; the Orchestrator's partition; a fresh Fable read of it (CI-M0's precedent); each branch compiled locally, with the "EVIDENCE ONLY" `ci.yml` commit (NR-P25); the runs pushed in parallel and read by name, each mutation exactly its frozen list with a red no other in its run produces (R9). |
+| **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. |
+| **Worktrees** | The main checkout and TASK-15094's `.claude/worktrees/cim2-15094` (3.0 GB free; the agent stops below 1 GB). |
+| **Next action** | Wait for TASK-15094's return, then draw CI-M2's runs from its `INTERACTIONS.md` and spawn the Fable partition check. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -7924,3 +7925,40 @@ The background watcher was stopped by the system for low memory and was not rest
 - **5α: PASS with one FLAG.** Counting deleted lines, the two changes are 15 and 11 changed lines, over the Small Tasks Exception's "< 10 lines". Most are comments; each has one or two lines of real code, and both went through both lenses. **Recorded for next time:** when a fix, comments included, reaches ten changed lines, dispatch `test-qa` rather than stretch the exception.
 - **GATE (master `ff3c5927`, the merge and its comment item):** build 0 errors / 145 warnings; Regression non-Docker **220**; `check_docs` passes (hard checks). Unit (2577) and the frontend (vitest 1679) are unchanged: only two Regression test files changed.
 - **Hygiene:** the branch `s150-15096` and the review worktree `r15096` are removed.
+
+### CI-W2 repeat — the read-off (run `49524371895` on `d52c7d71`, completed 13:43:48Z): PASS
+
+- **In plain words:** the re-run confirms the fix. Every database test passed except the two demo-payslip pins, which fail on purpose until CI-W4 captures the new payslip text. The payslips they printed are, byte for byte, the ones CI-W2 printed, so the check against TASK-15080's hand figures still holds.
+- **The jobs:** six green; `build-and-test` red only by PIN-1's design.
+- **Read by name from the trx files** (the `test-results` artifact):
+  - Unit 2577 / 2577, DemoSeed 203 / 203;
+  - Regression: 3,501 executed, the same as CI-W2; 3,499 passed and 2 failed, `DemoPayLinesPinTests.World20260115_December2025_EqualsGolden` and `World20260715_June2026_EqualsGolden` (red by design from CI-W2a to CI-W4);
+  - `DatedQuotaAnchorTests` 7 / 7, with `R6a` and `R6e` Passed by name; `SkemaEntitlementEligibilityGuardTests` 13 / 13; `PaidAbsenceOnHoliday_Refused` passed;
+  - the carried classes again all green: `StaleMonthWalkTests` 14, `ReplayFrozenInputsTests` 15, `SkemaDayAsPayCountsItTests` 19, `TeamOverviewAggregateTests` 34, `YearOverviewTests` 31, `LeaverAccrualEndCapTests` 9 (the watch item's case included), `ReplayAfterLiveEditsTests` 4, `SendCheckClosureDayTests` 11, every `CustomaryDay` fact (115), `FlexCapExceptionTests` 45, `FlexCapExceptionRecheckTests` 4, `FlexCapExceptionPayTests` 3, `PayInputsLockCensusTests` 34, `PayrollExportRecordCheckTests` 59.
+- **PIN-1:** both worlds' printed actual text, cut from the log, equals CI-W2's saved text byte for byte (`.claude/plans/s150/ci-w2/pin1-demo-2026-01-15.actual.txt`, 87 lines, and `…07-15…`, 92 lines; `cmp` silent).
+- **The other jobs:** Smoke 10 / 10; E2E 7 passed; vitest 1679 / 1679 in 125 files; docs: all hard checks pass, with the same advisory design-sync drift as CI-W2 (five files).
+- **A slower run, not a hang:** Regression took 2 h 41 m against CI-W2's 1 h 54 m. The facts' own durations sum to 1,421 s against 1,018 s, and the slowest are the same lock-timing facts (30.9 s and 15.4 s). The extra time is per-class container start-up on a slower runner.
+- **Closed:** PR #87 closed unmerged (`mergedAt` null), and `ci/s150-w2` deleted on the remote (it had no local branch). Wave 2's Docker facts move from CI-pending to CI-verified.
+
+### CI-M2 — the census, R-D85 and TASK-15094 (2026-12-15, while the repeat ran)
+
+- **In plain words:** CI-M2 proves, by breaking the code on purpose, that the new tests catch what they were written to catch. Gathering its contents showed it is much larger than the Handoff's list. At their merges, the sprint log had sent several tasks' own deliberate breaks there too, and many of the saved patches no longer fit today's code.
+- **The census** (a read-only `general-purpose` agent on Sonnet; `.claude/plans/s150/ci-m2/CENSUS.md`):
+  - **41 mutations plus M-38's reading, not 12.** The Handoff, the carry file and `PLAN-s150.md:1107` name the plan's ids only. Also sent there: `15011-T/L-5` … `L-12` and `L-24` … `L-30` (`:3141`), `15023-T/L-1` … `L-8` (`:4054`, `:4177-4179`), M-25's six cycle-2 clause mutations (`:5360`, `:5412`), and TASK-15044-T's probes (`:6043`).
+  - **17 stored patches no longer apply** at `d52c7d71`: ten of `15011-T`'s and seven of `15023-T`'s, whose lines later W2 commits moved.
+  - **Not saved as a patch:** M-25, M-29, M-34 and the six clause mutations exist only as a description; M-26, M-27, M-28, M-30 and M-42 exist only as edit scripts.
+  - **Four sources existed only in an earlier session's scratchpad.** They are now copied to `.claude/plans/s150/ci-m2/sources/`: M-39's patch, the perl edits for M-26 / 27 / 28 / 42 and TASK-15044-T's probes, their run summary, and the node edit for M-30.
+  - **Ten contradictions between sources.** Among them:
+    - M-34's red was measured at `c60a41d2`, before R-5a-142 (`ad2ab6b5`) added a second check to the same function;
+    - `15023-T`'s lists predate TASK-15051's closure-day facts;
+    - every `init.sql` mutation should also redden the harness drift guard `HarnessDdl_Copies_MatchInitSqlSchema("PayrollExportRecordsTestSchema")`, which no list names.
+- **R-D85** (`.claude/plans/s150/rulings/d85.md`):
+  - every send stands;
+  - TASK-15044-T's Unit-only probes (`L-1` … `L-6`, `L-8`) stay out, and `L-7` (its one Docker red) goes in;
+  - **S148's NR-P25 is adopted:** each CI-M2 branch carries an "EVIDENCE ONLY" `ci.yml` commit with `if: ${{ !cancelled() }}` on the DemoSeed, init.sql and Regression steps. Seven mutations redden Unit facts, and `ci.yml` otherwise skips every later step once Unit fails. Master's CI is unchanged;
+  - every patch is re-made at `d52c7d71`;
+  - then the Orchestrator draws the partition, a fresh Fable read checks it, each branch is compiled locally, and the runs are pushed in parallel.
+- **TASK-15094 dispatched** (`test-qa`, Sonnet; the plan's reserved test fallout id). It works in the worktree `.claude/worktrees/cim2-15094` on `s150-15094` at `d52c7d71`, from the brief `scratchpad/dispatch/TASK-15094.md`, which carries R-D85 and CONVENTIONS verbatim.
+  - It commits only under `.claude/plans/s150/ci-m2/`: one patch per mutation, `EXPECTED.md` and `INTERACTIONS.md`.
+  - Each mutation is observed in the full Unit and non-Docker suites, and on a local PostgreSQL 16 cluster (port 55659) for its Docker reach.
+  - A mutation whose original break is no longer reachable is re-made as an `<id>r` variant, for the Orchestrator's ruling.

@@ -1,0 +1,8 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index df0f2d55..d03bde3e 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -3593,2 +3593,3 @@ public sealed class PeriodCalculationService
+         var inputs = FrozenEvaluationInputs(plan, frozen);
++        inputs = inputs with { CustomaryDays = await ResolvePieceCustomsAsync(frozen.Pieces, ct) }; // M-39: the replay re-reads the live customs
+ 
