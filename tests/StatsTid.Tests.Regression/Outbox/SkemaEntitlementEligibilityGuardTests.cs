@@ -157,7 +157,7 @@ public sealed class SkemaEntitlementEligibilityGuardTests : IAsyncLifetime
     /// day since S142 / TASK-14205 — (ADR-023 D8,
     /// forward-only), and both the GET filter (as-of month-end) and the POST gate (as-of
     /// absence.Date) are DATED reads — so the grant only takes effect for dates on/after
-    /// today. This test therefore exercises the CURRENT month (its month-end ≥ today) and a
+    /// today. This test therefore exercises the month of the save date (the current month on a working day; its month-end ≥ today) and a
     /// save date ≥ today, which is the realistic "HR grants, employee registers" flow.
     /// </para>
     /// </summary>
@@ -178,7 +178,7 @@ public sealed class SkemaEntitlementEligibilityGuardTests : IAsyncLifetime
         // ADR-032 D3 (S66): entitlement-consuming absences on zero-norm days (weekends) are
         // now rejected 422 — book the next weekday ON OR AFTER today. Coverage is preserved
         // (eligibility row is effective_from=today, open-ended ⇒ any date ≥ today is covered);
-        // on weekdays this stays the exact as-of == effective_from boundary the test pins.
+        // on working days this stays the exact as-of == effective_from boundary the test pins.
         // S150 R-D84: since ADR-043 D2 a søgnehelligdag is zero-planned too, and the day bound refuses
         // paid absence on it, so on a weekday holiday (e.g. Friday 25 December 2026) step to the next working day.
         var saveDate = today;
