@@ -147,12 +147,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-15: CI-W2 read (run `49367114326`): every carried W2 fact green, PIN-1 equals TASK-15080's figures; two unplanned reds in `DatedQuotaAnchorTests` (a vacation band crossing Ascension Day), fixed under R-D83 |
-| **Phase** | **Waves 2a-2e merged** (W2e whole: stack A `d290595e`, stack B `d046e348`, TASK-15062 `3845e354`, TASK-15095 `3e902309`, stack C `aae8c476`; GATE on `12081f11`: Unit 2577, DemoSeed 203, Regression non-Docker 220, vitest 1679). **CI-W2 read; its repeat pending R-D83.** |
-| **Pending gates** | **R-D83** (TASK-15096, the `DatedQuotaAnchorTests` date band): Step 5a (Codex, Fable), merge, then the **CI-W2 repeat** by fast-forwarding `ci/s150-w2` (PR #87): Regression all green but PIN-1, and PIN-1's text byte-identical to `.claude/plans/s150/ci-w2/`. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on the repeat's green sha. |
-| **CI** | **CI-W2 NOT green as planned** (run `49367114326` on `a41736df`): two unplanned reds, traced (R-D83). Evidence PR #87 stays open for the repeat. No run in flight. |
-| **Worktrees** | The main checkout only (4.6 GB free). |
-| **Next action** | Land R-D83 (TASK-15096) on a branch, run its Step 5a, merge, then push the CI-W2 repeat. Records: ledger rows for TASK-15061 and TASK-15061-T. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **As of** | 2026-12-15: CI-W2 read (run `49367114326`); its two unplanned reds fixed by TASK-15096 and a latent twin by TASK-15097, merged `38018fd1` (Step 5a closed, 5α PASS); GATE green; the CI-W2 repeat is next |
+| **Phase** | **Waves 2a-2e merged**, and the CI-W2 fallout (TASK-15096, TASK-15097, `38018fd1`). GATE on the merged tree: build 0 / 145, Regression non-Docker 220, `check_docs` pass; Unit 2577 and vitest 1679 unchanged (no source or frontend change). |
+| **Pending gates** | **The CI-W2 repeat** (fast-forward `ci/s150-w2`, PR #87): every Regression fact green but PIN-1's two; R6a and R6e Passed by name; PIN-1's text byte-identical to `.claude/plans/s150/ci-w2/`. Then PR #87 closed unmerged and its branch deleted. **CI-M2:** M-16, M-19, M-25 … M-30, M-34, M-39, M-42, plus M-38's extra reading (R-5a-141), each patch re-made on the repeat's green sha. |
+| **CI** | **CI-W2 NOT green as planned** (run `49367114326` on `a41736df`): two unplanned reds, traced and fixed (R-D83). The repeat is pushed next; PR #87 stays open for it. |
+| **Worktrees** | The main checkout only (4.4 GB free), once the review worktree `r15096` is removed. |
+| **Next action** | Push the CI-W2 repeat and read it by hand. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -7922,3 +7922,5 @@ The background watcher was stopped by the system for low memory and was not rest
 - **Cycle 1 (`6307644c`; R-5a-172):** Codex APPROVED with one NOTE, the live-clock fact, upheld as **R-D84 / TASK-15097**. Fable APPROVED with four NOTEs: the June half of R6a unrun (answered by the local run), this record's stale line citation and loose RQ-f citation (both corrected above), and the exception at the edge of its letter.
 - **Cycle 2 (`4446b112`; R-5a-173):** Codex and Fable APPROVED. Both raised two stale comment phrases in the changed test, fixed at merge as a comment-only item. Fable notes that the new holiday path has not executed (today is a working day; the class has no clock seam). Codex notes that the pre-grant save asserts the status only; no action, because the eligibility gate runs before the day checks and the same request answers 200 once the grant is the only change.
 - **5α: PASS with one FLAG.** Counting deleted lines, the two changes are 15 and 11 changed lines, over the Small Tasks Exception's "< 10 lines". Most are comments; each has one or two lines of real code, and both went through both lenses. **Recorded for next time:** when a fix, comments included, reaches ten changed lines, dispatch `test-qa` rather than stretch the exception.
+- **GATE (master `ff3c5927`, the merge and its comment item):** build 0 errors / 145 warnings; Regression non-Docker **220**; `check_docs` passes (hard checks). Unit (2577) and the frontend (vitest 1679) are unchanged: only two Regression test files changed.
+- **Hygiene:** the branch `s150-15096` and the review worktree `r15096` are removed.
