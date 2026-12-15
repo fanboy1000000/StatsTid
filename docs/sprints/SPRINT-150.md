@@ -139,7 +139,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15061-T | DONE | `aae8c476` | W2e paired pass, on Sonnet (`a816649d`, `41d945c8`, `f9386540`, `17232f99`; fix c1 `0064a0cf`): 5 unit freeze facts and 7 Docker facts (`FlexCapExceptionRecheckTests` 4, `FlexCapExceptionPayTests` 3; green on a local PostgreSQL 16 cluster, then on CI-W2); the 101 fixture reds green again with a declared fake reader; the ten full-schema classes on the production reader; G1/G4 re-captured (R-D82); the end-to-end red observed under L-6; mutations L-1 to L-6. |
 | TASK-15096 | DONE | `38018fd1` | CI-W2 fallout (R-D83), Orchestrator under the Small Tasks Exception (`6307644c`): `DatedQuotaAnchorTests.DistinctWeekdays` skips Danish public holidays (`DanishCalendar.IsWorkingDay`), because since TASK-15050 a vacation on a weekday holiday is refused (RQ-f) and R6a / R6e's May 2026 band holds Ascension Day. Test-only; no assertion changes. Locally 7 / 7 with the fix, CI's exact red without it. Step 5a two cycles (R-5a-172, R-5a-173; Codex, Fable APPROVED), 5α PASS with a FLAG (the exception's line count). |
 | TASK-15097 | DONE | `38018fd1` | Codex's 5a NOTE on TASK-15096 (R-D84), Orchestrator under the Small Tasks Exception (`4446b112`): the live-clock child's-sick fact in `SkemaEntitlementEligibilityGuardTests` steps to the next working day, holidays included, so a run on Friday 25 December 2026 or Friday 1 January 2027 cannot fail it. Merge item: two stale comment phrases (R-5a-173 item 1). |
-| TASK-15094 | IN PROGRESS | — | CI-M2's mutation set (R-D85), `test-qa` on Sonnet, the plan's reserved test fallout id; worktree `cim2-15094` on `s150-15094` at `d52c7d71`. 41 mutations and M-38's reading are re-made as patches at the green sha, each observed in Unit, non-Docker and on a local PostgreSQL 16 cluster, with `EXPECTED.md` and `INTERACTIONS.md` for the partition. No product or test change. |
+| TASK-15094 | STOPPED (disk) | — | CI-M2's mutation set (R-D85), `test-qa` on Sonnet, the plan's reserved test fallout id; worktree `cim2-15094` on `s150-15094` at `d52c7d71`. 41 mutations and M-38's reading are re-made as patches at the green sha, each observed in Unit, non-Docker and on a local PostgreSQL 16 cluster, with `EXPECTED.md` and `INTERACTIONS.md` for the partition. No product or test change. **Stopped by the Orchestrator** when C: reached 90 MB free: all 43 patches made (one extra, `15011-T_L-30r`), each applying at `d52c7d71` with no offset; only M-16, M-19 and M-38 observed. See "TASK-15094 stopped for disk". |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -148,12 +148,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-15: **the CI-W2 repeat PASS** (run `49524371895` on `d52c7d71`; PR #87 closed unmerged, its branch deleted). CI-M2's census found 41 mutations plus M-38's reading, not 12; R-D85 rules its scope and method; TASK-15094 is re-making the set |
+| **As of** | 2026-12-15: **the CI-W2 repeat PASS** (run `49524371895` on `d52c7d71`; PR #87 closed unmerged, its branch deleted). CI-M2's census found 41 mutations plus M-38's reading, not 12; R-D85 rules its scope and method. **TASK-15094 stopped for disk** (C: at 90 MB): 43 patches made, 3 observed, 40 to go (about 13 min each locally) |
 | **Phase** | **Waves 2a-2e merged and CI-verified** (the CI-W2 repeat), with the CI-W2 fallout (TASK-15096, TASK-15097, `38018fd1`). CI-M2 in preparation; W3 follows it. |
 | **Pending gates** | **CI-M2** (R-D85): TASK-15094's patches, `EXPECTED.md` and `INTERACTIONS.md`; the Orchestrator's partition; a fresh Fable read of it (CI-M0's precedent); each branch compiled locally, with the "EVIDENCE ONLY" `ci.yml` commit (NR-P25); the runs pushed in parallel and read by name, each mutation exactly its frozen list with a red no other in its run produces (R9). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. |
-| **Worktrees** | The main checkout and TASK-15094's `.claude/worktrees/cim2-15094` (3.0 GB free; the agent stops below 1 GB). |
-| **Next action** | Wait for TASK-15094's return, then draw CI-M2's runs from its `INTERACTIONS.md` and spawn the Fable partition check. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout and TASK-15094's `.claude/worktrees/cim2-15094`. It holds the 43 untracked patches and two uncommitted local-cluster shim edits under `tests/`, which must be restored with `git checkout -- tests` before any commit. Its one commit is `6311b7ed`, the census copy. 1.1 GB free. The local cluster on port 55659 is still up, empty. |
+| **Next action** | Free disk space (the owner), then resume TASK-15094 from its report (`scratchpad\reports\TASK-15094-report.md`, queue `t15094\queue.txt`; copies of both, the run scripts, SP17's lock and cluster scripts and `cim0-branch.sh` are in the gitignored `.claude/sweeps/s150-cim2-tools/`, safe from a Temp clean-up). The run script first checks free space and drops the test databases after every class run. Then draw CI-M2's runs from its `INTERACTIONS.md` and spawn the Fable partition check. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -7962,3 +7962,39 @@ The background watcher was stopped by the system for low memory and was not rest
   - It commits only under `.claude/plans/s150/ci-m2/`: one patch per mutation, `EXPECTED.md` and `INTERACTIONS.md`.
   - Each mutation is observed in the full Unit and non-Docker suites, and on a local PostgreSQL 16 cluster (port 55659) for its Docker reach.
   - A mutation whose original break is no longer reachable is re-made as an `<id>r` variant, for the Orchestrator's ruling.
+
+### TASK-15094 stopped for disk (2026-12-15)
+
+**What happened.** Drive C: fell from 3.0 GB free to 90 MB while TASK-15094 ran, and the Orchestrator stopped the agent.
+- About 1 GB of the fall was the local cluster. The Regression harness makes one database of about 14 MB per test class and never drops it, because CI throws its container away. Seventy of them had built up.
+- The brief's "STOP below 1 GB" was an instruction to the agent, and the agent never checked it.
+- The agent dropped its test databases and killed its queue. The Orchestrator deleted its own downloads of CI-W2's and the repeat's test results (125 MB; both runs are recorded above and still on GitHub).
+- Free space is back to 1.1 GB. The rest of the morning's 3.0 GB is not traced.
+
+**What exists** (the report is `scratchpad\reports\TASK-15094-report.md`).
+- **43 patches**, untracked in the worktree's `.claude/plans/s150/ci-m2/`. Each is made with `git diff -- src docker` and applies at `d52c7d71` with no offset. They are the 41 mutations, M-38, and one extra, `15011-T_L-30r`.
+- **Observed: M-16, M-19 and M-38.** Not yet built or run: the other 40.
+  - **M-16:** 9 Unit reds, all in `HrFactsReachStartTests` (the census's unconfirmed eighth is two facts); non-Docker 0; 8 Docker reds. These are all five `HrFactsReachTests` kinds, not only the plan's two; the two R-D26 facts; and `SchemeExitPlacementTests.Backdated_IntoAnExportedJune_TheWorklistListsJune_JunesCorrectionWritesTheExit`.
+  - **M-19:** 2 Unit reds (`MembershipRecheckTests`); non-Docker 0; Docker `MembershipCustomsRecheckTests.CustomEdit_TripsTheRecheck` ("expected 409 payroll-inputs-changed, got 200"). TASK-15061's comparison does not mask it.
+  - **M-38:** 5 Unit reds; non-Docker 0; 3 Docker reds in `StaleMonthWalkTests` (`NullToExplicitOn_RefusesNothing`, `RegimeOnlyEdit_RefusesNothing`, `Undo_JuneNamesMay`). The census had observed none, and `Undo_JuneNamesMay` is shared with M-28.
+  - At `d52c7d71`, unpatched, the c3 fact `CustomaryDayWorklistTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` is green.
+- **Textual conflicts** (both orders, all same-file pairs):
+  - 15011-T: L-6/L-25, L-11/L-27, L-11/L-29, L-27/L-29;
+  - 15023-T: L-1/L-3, L-1/L-6, L-3/L-4, L-3/L-6, L-2/L-7;
+  - `init.sql`: M-25/M-c2-2a, M-c2-1/M-c2-2d, M-c2-1/M-c2-2d-null, M-c2-2d/M-c2-2d-null, M-c2-2b/M-c2-2c.
+
+**The agent's brief contradictions.** All are open until they are observed; none is ruled yet.
+- **15011-T:** the customs hand-off was restructured. The agent re-made L-11, L-12 and L-26 … L-29 at the new analogue sites. L-30 keeps its old site in `SelectExportedMonthsAsync`, which is no longer the customs path. `L-30r` carries the same rule in `ExportedMonthsSelectedBy`.
+- **15023-T:** the old helper names are gone.
+  - L-2, L-7 and L-8 now edit `CustomOfTheDay.ToPrecedenceInput`, which the Skema screen shares, so they may redden Skema facts too.
+  - L-5 deletes the second PAID_DAY_OFF case outright: dropping `Part` alone is CS8120, a duplicate case. It therefore also removes the planned-hours path.
+- **M-29:** its edit text was never recorded. It is made as `&& flex.FlexOutcome?.CapState != "OFF_SCHEME"` on the balances condition.
+- **M-34:** the inserted line still feeds both day-bound checks after R-5a-142. Whether it keeps a unique red is unobserved.
+- **`init.sql`'s line endings:** the brief said CRLF. It is CRLF only in the working tree (autocrlf); the index holds LF, so the patches are LF.
+
+**Method for the resume.**
+- The local cluster is slow: CREATE DATABASE took 7 to 96 s with the disk full, and the whole Docker category aborted after 10 minutes. So the Docker reach runs class by class.
+- A local shim, never committed, reuses one wiped database for `DockerHarness`. Reuse is unsafe for the `CustomaryDayWriteTestBase` classes: two `CustomaryDayWorklistTests` facts go red unpatched under reuse and green on fresh databases. Those classes run with `STATSTID_LOCAL_PG_FRESH=1`.
+- `DemoPayLinesPinTests` (PIN-1) cannot run locally.
+- The remaining queue is about 13 minutes a mutation, about 8 hours in all.
+- On the resume, the run script checks free space itself before each run, and drops the `t<32 hex>` databases after every class run.
