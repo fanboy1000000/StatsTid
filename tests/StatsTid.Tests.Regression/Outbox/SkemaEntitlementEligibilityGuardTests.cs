@@ -179,12 +179,11 @@ public sealed class SkemaEntitlementEligibilityGuardTests : IAsyncLifetime
         // now rejected 422 — book the next weekday ON OR AFTER today. Coverage is preserved
         // (eligibility row is effective_from=today, open-ended ⇒ any date ≥ today is covered);
         // on weekdays this stays the exact as-of == effective_from boundary the test pins.
-        var saveDate = today.DayOfWeek switch
-        {
-            DayOfWeek.Saturday => today.AddDays(2),
-            DayOfWeek.Sunday => today.AddDays(1),
-            _ => today,
-        };
+        // S150 R-D84: since ADR-043 D2 a søgnehelligdag is zero-planned too, and the day bound refuses
+        // paid absence on it, so on a weekday holiday (e.g. Friday 25 December 2026) step to the next working day.
+        var saveDate = today;
+        while (!DanishCalendar.IsWorkingDay(saveDate))
+            saveDate = saveDate.AddDays(1);
         var year = saveDate.Year;
         var month = saveDate.Month;
 
