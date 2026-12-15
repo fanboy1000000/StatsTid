@@ -1,0 +1,48 @@
+applied L-7
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[L-7 docker] 
+Failed StatsTid.Tests.Regression.Payroll.FlexLedgerRaceTests.TwoFirstExports_EarlierMonthFirst_LaterGetsLedgerChanged_RetryChains [6 s]
+[L-7] src restored: 0 changed
+applied M-26
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[M-26 unit] Failed!  - Failed:     1, Passed:  2258, Skipped:     0, Total:  2259, Duration: 9 s - Sta
+Failed StatsTid.Tests.Unit.Payroll.StaleMonthComparisonTests.EarliestDifferenceWins_TwoMonthsDiffer_TheEarlierIsNamed [3 ms]
+[M-26 reg!=Docker] Passed!  - Failed:     0, Passed:   220, Skipped:     0, Total:   220, Duration: 18 s - St
+[M-26 docker] 
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.Deep_MarchAndAprilExported_OffFromFirstMarch_MayNamesFebruaryThenMarchThenApril [1 s]
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.LateUndo_MayWithTheExit_JuneAndJulyExported_OnSavedAtFirstJune_AugustNamesMay [1 s]
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.InteriorOld_FebruaryMarchAprilAtPlus30_OffTenthToNineteenthFebruary_MayNamesFebruary_ThenInOrder [1 s]
+[M-26] src restored: 0 changed
+applied M-28
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[M-28 unit] Failed!  - Failed:     3, Passed:  2256, Skipped:     0, Total:  2259, Duration: 10 s - St
+Failed StatsTid.Tests.Unit.Payroll.StaleMonthComparisonTests.Admission_BuildsTheTimelineFromTheRowsItHolds_OneMembershipRead_TheTimelineTheMonthFreezes [396 ms]
+Failed StatsTid.Tests.Unit.Payroll.StaleMonthComparisonTests.CorrectionRecheck_ComparesTheStretches_AStaleEarlierMonthIsALedgerChange [1 ms]
+Failed StatsTid.Tests.Unit.Payroll.StaleMonthComparisonTests.SIncluded_ADifferenceOnlyInTheLedgerStartMonth_NamesS_MBeingSPlusOne [1 ms]
+[M-28 reg!=Docker] Passed!  - Failed:     0, Passed:   220, Skipped:     0, Total:   220, Duration: 22 s - St
+[M-28 docker] 
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.MidMonthLeaver_ALaterChangeToItsRecordedMonth_IsNamed_ItsCorrectionClears [2 s]
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.Undo_JuneNamesMay [1 s]
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.OffSchemeMonthChainedFromANonZeroClosing_JulyNamesJune_NothingWritten [1 s]
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.Simple_FebruaryExported_OffFromFirstMarch_MarchNamesFebruary [951 ms]
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.ChangeInsideLedgerStartMonth_NamesS [835 ms]
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.ReExportOfARecordedMonth_WithAStaleEarlierMonth_RefusedStale_NeverTheSameHashNoOp [934 ms]
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.LateUndo_MayWithTheExit_JuneAndJulyExported_OnSavedAtFirstJune_AugustNamesMay [1 s]
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.HireOnTwentiethFebruary_OffTenthToFourteenth_MarchRefusesNothing_ALaterChangeNamesFebruary_ItsCorrectionClears [929 ms]
+[M-28] src restored: 0 changed
+applied M-42
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+[M-42 unit] Failed!  - Failed:     1, Passed:  2258, Skipped:     0, Total:  2259, Duration: 11 s - St
+Failed StatsTid.Tests.Unit.Payroll.StaleMonthComparisonTests.NoEmployedDayMonth_IsSkipped_ItsSuccessorIsCompared [2 ms]
+[M-42 reg!=Docker] Passed!  - Failed:     0, Passed:   220, Skipped:     0, Total:   220, Duration: 18 s - St
+[M-42 docker] 
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.NoEmployedDayMonthWithMembershipChange_NotNamed_SuccessorCase4c [1 s]
+[M-42] src restored: 0 changed
+applied M-27
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[M-27 unit] Passed!  - Failed:     0, Passed:  2259, Skipped:     0, Total:  2259, Duration: 11 s - St
+[M-27 reg!=Docker] Passed!  - Failed:     0, Passed:   220, Skipped:     0, Total:   220, Duration: 17 s - St
+[M-27 docker] 
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.EmploymentDateCorrection_UnchangedMembership_RefusesNothing [895 ms]
+Failed StatsTid.Tests.Regression.Payroll.StaleMonthWalkTests.HireOnTwentiethFebruary_OffTenthToFourteenth_MarchRefusesNothing_ALaterChangeNamesFebruary_ItsCorrectionClears [693 ms]
+[M-27] src restored: 0 changed
