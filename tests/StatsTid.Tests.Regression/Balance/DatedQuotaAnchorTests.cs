@@ -92,7 +92,7 @@ public sealed class DatedQuotaAnchorTests : IAsyncLifetime
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// <b>RED on pre-8102 code.</b> A VACATION batch of 27 days booked in May 2026 (firstAbsenceDate
+    /// <b>RED on pre-8102 code.</b> A VACATION batch of 27 days booked from 4 May 2026 (firstAbsenceDate
     /// 2026-05-xx ⇒ OK26 era) keys to ferieår 2025 (reset_month 9 ⇒ year-start 2025-09-01 ⇒ OK24).
     /// The year-start quota is OK24's 25; the live OK26 quota is 30. The dynamic VACATION forskud cap
     /// equals the (year-start-dated) annual quota for a whole-ferieår full-timer, so:
@@ -113,13 +113,14 @@ public sealed class DatedQuotaAnchorTests : IAsyncLifetime
         await SetVacationQuotaAsync("AC", "OK24", 25m);        // year-start quota (seed value, pinned)
         await SetVacationQuotaAsync("AC", "OK26", 30m);        // live quota (raised) — the pre-fix value
 
-        // 27 distinct VACATION weekdays in May 2026 (OK26 era). firstAbsenceDate ⇒ ferieår 2025.
+        // 27 distinct VACATION working days from 4 May 2026 (OK26 era). firstAbsenceDate ⇒ ferieår 2025.
         var dates = DistinctWeekdays(new DateOnly(2026, 5, 4), 27);
         var absences = dates.Select(d => (d, "VACATION", 7.4m)).ToArray();
 
         var client = CreateEmployeeClient();
-        // S145 R-132: a save is one month, so one save per month in date order: 20 days in May (200,
-        // within the OK24 cap of 25), then 7 days in June (20 + 7 = 27 > 25 ⇒ 422). Same ferieår 2025.
+        // S145 R-132: a save is one month, so one save per month in date order: 18 days in May (200,
+        // within the OK24 cap of 25; 14 and 25 May are holidays, S150 R-D83), then 9 days in June
+        // (18 + 9 = 27 > 25 ⇒ 422). Same ferieår 2025.
         var rsp = await PostAbsencesPerMonthAsync(client, absences);
 
         // POST-fix: rejected against the year-start OK24 quota (25). 27 > 25.
@@ -387,13 +388,17 @@ public sealed class DatedQuotaAnchorTests : IAsyncLifetime
         return client;
     }
 
+    /// <summary>The next <paramref name="count"/> working days from <paramref name="start"/>: weekends and
+    /// søgnehelligdage skipped. S150 R-D83: since ADR-043 D2 a weekday holiday is planned 0, so the save
+    /// refuses vacation on it (RQ-f); a band that holds one (14 May 2026, Ascension Day) fails for a reason
+    /// unrelated to what these facts pin.</summary>
     private static DateOnly[] DistinctWeekdays(DateOnly start, int count)
     {
         var days = new DateOnly[count];
         var d = start;
         for (var i = 0; i < count; i++)
         {
-            while (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+            while (!DanishCalendar.IsWorkingDay(d))
                 d = d.AddDays(1);
             days[i] = d;
             d = d.AddDays(1);
