@@ -2329,6 +2329,8 @@ public static class SkemaEndpoints
                         continue; // no dated profile covers the day: not bounded, as both caps skip it.
 
                     var plannedHours = RoundBasis(basis.Planned)!.Value;
+                    if (plannedHours == 0m && date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && await profileResolver.GetByEmployeeIdAtAsync(employeeId, date, ct) is { } m34Profile)
+                        plannedHours = StatsTid.SharedKernel.Calendar.DayNorm.ForWeekday(37.0m, m34Profile.PartTimeFraction);
                     var roomBeforeCustom = Math.Max(0m, plannedHours - workedHours);
                     var customaryDayCredit = Math.Min(basis.Custom.Credit, roomBeforeCustom);
                     var maxHours = roomBeforeCustom - customaryDayCredit;
