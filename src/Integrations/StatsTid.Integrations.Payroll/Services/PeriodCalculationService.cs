@@ -2279,7 +2279,7 @@ public sealed class PeriodCalculationService
         foreach (var day in candidates)
         {
             var onFlexScheme = IsOnFlexScheme(rows, day);
-            if (onFlexScheme != timeline[^1].OnFlexScheme)
+            if (onFlexScheme != timeline[^1].OnFlexScheme || rows.Any(r => r.EffectiveFrom == day))
                 timeline.Add(new FrozenMembershipRow(day, onFlexScheme));
         }
 
