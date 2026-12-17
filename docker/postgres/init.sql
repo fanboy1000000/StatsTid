@@ -4950,7 +4950,6 @@ CREATE TABLE IF NOT EXISTS payroll_export_records (
             AND (flex_exit_kind IS NULL OR flex_exit_kind IN ('LEAVER', 'LEFT_SCHEME'))
             AND (flex_exit_date IS NULL
                  OR flex_exit_date BETWEEN make_date(year, month, 1) AND ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))
-            AND (flex_exit_kind IS DISTINCT FROM 'LEAVER' OR closing_balance = 0)
             AND (flex_exit_kind IS DISTINCT FROM 'LEFT_SCHEME'
                  OR flex_exit_date <> ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)
                  OR closing_balance = 0)
@@ -5519,7 +5518,6 @@ ALTER TABLE payroll_export_records
             AND (flex_exit_kind IS NULL OR flex_exit_kind IN ('LEAVER', 'LEFT_SCHEME'))
             AND (flex_exit_date IS NULL
                  OR flex_exit_date BETWEEN make_date(year, month, 1) AND ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))
-            AND (flex_exit_kind IS DISTINCT FROM 'LEAVER' OR closing_balance = 0)
             AND (flex_exit_kind IS DISTINCT FROM 'LEFT_SCHEME'
                  OR flex_exit_date <> ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)
                  OR closing_balance = 0)
