@@ -310,7 +310,7 @@ public static class FlexLedgerOpening
         if (index.LedgerStart is { } s && m > s)
         {
             var p = m.AddMonths(-1);
-            for (var x = s; x <= p; x = x.AddMonths(1))
+            for (var x = s.AddMonths(1); x <= p; x = x.AddMonths(1))
             {
                 // R-14: a month with no EMPLOYED day keeps what it was paid at and is compared in neither way; its
                 // successor is (it re-derives REHIRE 0 against its recorded CHAINED and is named). Naming it would be a
