@@ -135,7 +135,6 @@ public sealed class CustomaryDayRepository
             """
             SELECT custom_id FROM customary_days
             WHERE org_id = @orgId
-              AND status = 'ACTIVE'
               AND agreement_code IS NOT DISTINCT FROM @agreementCode
               AND single_date IS NOT DISTINCT FROM @singleDate
               AND recurring_month IS NOT DISTINCT FROM @recurringMonth
