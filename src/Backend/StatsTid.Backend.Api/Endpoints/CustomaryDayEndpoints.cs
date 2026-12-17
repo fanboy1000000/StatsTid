@@ -473,7 +473,6 @@ public static class CustomaryDayEndpoints
             try
             {
                 // The pay-inputs lock exclusive, the first statement (Block C).
-                await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
 
                 // The custom's row read without a lock, and the employees every day it would have covered
                 // reaches, locked before any row lock (Block C).
