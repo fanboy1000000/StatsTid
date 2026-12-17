@@ -2278,7 +2278,7 @@ public sealed class HrBackdateWorklistRepository
                 foreach (var (from, toExclusive) in intervals)
                 {
                     foreach (var day in BackdateWorklistDerivation.CustomaryDayDays(
-                                 reach, Later(from, firstExamined), Earlier(toExclusive, examinedUntil)))
+                                 reach, Later(from, firstExamined), Earlier(toExclusive, FirstDayOfNextMonth(CopenhagenBusinessDate.Today(_timeProvider)))))
                     {
                         if (!Changes(day))
                             continue;
