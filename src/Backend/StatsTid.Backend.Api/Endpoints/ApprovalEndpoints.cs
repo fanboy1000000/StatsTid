@@ -2274,16 +2274,7 @@ public static class ApprovalEndpoints
         foreach (var day in days)
         {
             EmploymentProfile? profile;
-            try
-            {
-                profile = await svc.ProfileResolver.GetByEmployeeIdAtAsync(employeeId, day, ct);
-            }
-            catch (EmployeeProfileNotFoundException)
-            {
-                // Discarded, not logged: its message carries the date, which can be an employment
-                // date (ADR-040 D7; PeriodCalculationService.TryResolveDatedProfileAsync does the same).
-                profile = null;
-            }
+            profile = await svc.ProfileResolver.GetByEmployeeIdAtAsync(employeeId, day, ct);
 
             if (profile?.OrgId is not { } orgId)
             {
