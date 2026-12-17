@@ -2408,7 +2408,7 @@ public sealed class HrBackdateWorklistRepository
     /// </summary>
     private static IEnumerable<ExportedMonth> ExportedMonthsSelectedBy(IReadOnlyList<ExportedMonth> exports, DateOnly day)
     {
-        var lo = new DateOnly(day.Year, day.Month, 1);
+        var lo = new DateOnly(WeeklyContext.WeekStart(day).Year, WeeklyContext.WeekStart(day).Month, 1);
         var hi = BackdateWorklistDerivation.SettlingMondayAfter(day.AddDays(1));
         return exports.Where(e => MonthStart(e) >= lo && MonthStart(e) < hi);
     }
