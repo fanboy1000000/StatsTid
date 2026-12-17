@@ -2248,7 +2248,7 @@ public sealed class HrBackdateWorklistRepository
         var firstDay = BackdateWorklistDerivation.CustomaryDayDays(reach, reach.From, reach.ToExclusive).Take(1).ToList();
         if (firstDay.Count == 0 || covered.Count == 0)
             return Array.Empty<Guid>();
-        var trigger = new WorklistTrigger(WorklistTriggerKinds.CustomaryDayChange, eventId, firstDay[0], actorId);
+        var trigger = new WorklistTrigger(WorklistTriggerKinds.CustomaryDayChange, Guid.NewGuid(), firstDay[0], actorId);
         ValidateTrigger(trigger);
 
         var employeeIds = covered.Select(c => c.EmployeeId).ToArray();
