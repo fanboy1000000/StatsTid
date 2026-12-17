@@ -182,6 +182,6 @@ public sealed class CustomOfTheDay
             PaidMode: row.PaidMode,
             ValidFrom: row.ValidFrom,
             ValidTo: row.ValidTo,
-            IsVoided: string.Equals(row.Status, "VOIDED", StringComparison.Ordinal));
+            IsVoided: false);
     }
 }
