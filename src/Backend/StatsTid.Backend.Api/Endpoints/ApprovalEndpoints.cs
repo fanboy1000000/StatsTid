@@ -2707,8 +2707,8 @@ public static class ApprovalEndpoints
         //     inside the employment window (ADR-040 D10: "employed?" before "what profile?"). See
         //     WithoutCustomCoveredDaysAsync for the rule and the keys. A covered day still counts in
         //     totalWorkdays and coveredDays below; only missingDays loses it.
-        if (uncoveredDays.Count > 0)
-            uncoveredDays = await WithoutCustomCoveredDaysAsync(employeeId, uncoveredDays, svc, ct);
+//        if (uncoveredDays.Count > 0)
+//            uncoveredDays = await WithoutCustomCoveredDaysAsync(employeeId, uncoveredDays, svc, ct);
 
         // 5. Reject if any workday is uncovered.
         if (uncoveredDays.Count > 0)
