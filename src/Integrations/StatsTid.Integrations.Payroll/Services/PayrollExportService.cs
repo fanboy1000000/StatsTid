@@ -371,7 +371,7 @@ public sealed class PayrollExportService
                 // unless flex is not tracked (UNTRACKED is never stored); none when the context carries no flex-ledger
                 // write (a direct service call; the one route always sends one). A tracked month stores its flex
                 // outcome with them (ADR-043 D6), in the same INSERT, so the CHECK judges the whole row.
-                var balances = flex is not null && !flex.IsUntracked
+                var balances = flex is not null && !flex.IsUntracked && flex.FlexOutcome?.CapState != "OFF_SCHEME"
                     ? new RecordedBalances(
                         flex.OpeningBalance ?? throw MissingBalance(flex, "opening"),
                         flex.ClosingBalance ?? throw MissingBalance(flex, "closing"),
