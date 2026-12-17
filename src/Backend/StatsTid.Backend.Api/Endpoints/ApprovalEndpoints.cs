@@ -2264,7 +2264,7 @@ public static class ApprovalEndpoints
     /// organisation.</para>
     /// </summary>
     private static async Task<List<DateOnly>> WithoutCustomCoveredDaysAsync(
-        string employeeId, IReadOnlyList<DateOnly> days, SendCommandServices svc, CancellationToken ct)
+        string employeeId, IReadOnlyList<DateOnly> days, SendCommandServices svc, string monthAgreement, CancellationToken ct)
     {
         var customs = svc.Customs.OnPool();
         var uncovered = new List<DateOnly>();
@@ -2295,7 +2295,7 @@ public static class ApprovalEndpoints
             // afterwards (the customs write takes the employee- lock, so the two no longer overlap, but a later
             // withdrawal leaves the sent month as sent, and HR's worklist names only an exported month); upgrade when
             // such a month is flagged or re-checked on a customs change.
-            var custom = await customs.SelectAsync(orgId, profile.AgreementCode, day, ct);
+            var custom = await customs.SelectAsync(orgId, monthAgreement, day, ct);
             bool covered;
             switch (custom)
             {
@@ -2708,7 +2708,7 @@ public static class ApprovalEndpoints
         //     WithoutCustomCoveredDaysAsync for the rule and the keys. A covered day still counts in
         //     totalWorkdays and coveredDays below; only missingDays loses it.
         if (uncoveredDays.Count > 0)
-            uncoveredDays = await WithoutCustomCoveredDaysAsync(employeeId, uncoveredDays, svc, ct);
+            uncoveredDays = await WithoutCustomCoveredDaysAsync(employeeId, uncoveredDays, svc, agreementCode, ct);
 
         // 5. Reject if any workday is uncovered.
         if (uncoveredDays.Count > 0)
