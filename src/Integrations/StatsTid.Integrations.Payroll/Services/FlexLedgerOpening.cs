@@ -315,8 +315,6 @@ public static class FlexLedgerOpening
                 // R-14: a month with no EMPLOYED day keeps what it was paid at and is compared in neither way; its
                 // successor is (it re-derives REHIRE 0 against its recorded CHAINED and is named). Naming it would be a
                 // dead end, because its correction derives nothing (the R5 trace).
-                if (!EmployedIn(x, windows))
-                    continue;
 
                 // A month with no ledger record has no recorded (opening, provenance) or stretches to compare. An
                 // unrecorded or raw month before P surfaces as the next ledger month's refusing link (its case 4b); P
@@ -342,6 +340,9 @@ public static class FlexLedgerOpening
                             "recalculate it first, then each later month in order (C3-R1, the stretches)."));
                     }
                 }
+
+                if (!EmployedIn(x, windows))
+                    continue;
 
                 // S's link is never re-derived (case 1): only its stretches are compared.
                 if (x == s)
