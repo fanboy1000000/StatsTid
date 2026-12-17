@@ -1076,7 +1076,7 @@ public static class BackdateWorklistDerivation
         foreach (var day in boundaries)
         {
             if (ResolvedOnFlexScheme(before, day) != ResolvedOnFlexScheme(after, day))
-                return day == DateOnly.MinValue ? day : day.AddDays(-1); // one day before: the exit day (O-2)
+                return day == DateOnly.MinValue ? day : day; // one day before: the exit day (O-2)
         }
         return null;
     }
