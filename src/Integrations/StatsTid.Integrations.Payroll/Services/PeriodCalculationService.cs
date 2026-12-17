@@ -1155,7 +1155,7 @@ public sealed class PeriodCalculationService
         // again from the same rows with the opening's LedgerStart (EvaluateAdmittedAsync), which gives this window in
         // every case but one no writer produces: a LEDGER_START record after S (cases 2 and 3 never store one there).
         var membershipWindow = MembershipWindow(plan.PeriodStart, plan.PeriodEnd, ledgerStart);
-        var membershipTimeline = BuildMembershipTimeline(histories.HrFacts, membershipWindow.From, membershipWindow.To);
+        var membershipTimeline = BuildMembershipTimeline(histories.HrFacts.Concat((windows ?? Array.Empty<EmploymentWindow>()).Where(w => w.Start is { } h && h > membershipWindow.From).Select(w => new HrFactsMembershipRow(membershipWindow.From, w.Start, false))).ToList(), membershipWindow.From, membershipWindow.To);
 
         var opening = FlexLedgerOpening.Derive(month, records, windows, membershipTimeline, membershipWindow.To)
             .OpeningOrThrow(plan.EmployeeId);
