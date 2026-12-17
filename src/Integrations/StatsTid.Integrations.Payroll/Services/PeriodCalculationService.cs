@@ -2470,7 +2470,10 @@ public sealed class PeriodCalculationService
                 ? null
                 : "the settlement cutoff differs")
             ?? FirstFrozenDifference("piece", used.Pieces, fresh.Pieces)
-            ?? FirstFrozenDifference("configuration run", used.ConfigRuns, fresh.ConfigRuns)
+            ?? FirstFrozenDifference(
+                "configuration run",
+                used.ConfigRuns?.Select(run => run with { CustomaryDays = null }).ToList(),
+                fresh.ConfigRuns?.Select(run => run with { CustomaryDays = null }).ToList())
             ?? FirstFrozenDifference("membership timeline row", used.MembershipTimeline, fresh.MembershipTimeline);
         if (difference is null)
             return;
