@@ -1242,7 +1242,7 @@ public sealed class PeriodCalculationService
         }
 
         string now;
-        if (ledgerStart is { } s && s < membershipTimeline[0].From)
+        if (ledgerStart is { } s && s < DateOnly.MinValue)
         {
             // The ledger start appeared before M since admission (S never moves once set, case 3), so the timeline does
             // not reach back to it: the ledger changed, and no window is cut outside the timeline.
