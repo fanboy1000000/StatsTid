@@ -327,8 +327,7 @@ public sealed class LocalAgreementProfileMigrator
                         else rowsDroppedDuplicates++;
                     }
                 }
-                else if (LocalAgreementProfileMetadata.LegacyInformationalKeys.Contains(configKey)
-                    || string.Equals(configKey, RetiredFlexCapKey, StringComparison.Ordinal))
+                else if (LocalAgreementProfileMetadata.LegacyInformationalKeys.Contains(configKey))
                 {
                     // Every row of the key, the newest included, is dropped as informational: the key
                     // has no column to win, so no row of it is a duplicate.
