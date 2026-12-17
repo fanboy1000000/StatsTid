@@ -3652,6 +3652,7 @@ public sealed class PeriodCalculationService
         //    read, no configuration lookup (R41, R42; ADR-043 D12).
         var plan = PeriodPlanner.FromManifest(manifest, _classificationProvider.GetClassifications());
         var inputs = FrozenEvaluationInputs(plan, frozen);
+        inputs = inputs with { CustomaryDays = await ResolvePieceCustomsAsync(frozen.Pieces, ct) }; // M-39: the replay re-reads the live customs
 
         // 3. The hours: exactly the recorded rows, re-read by event id (current OR superseded), then verified.
         var recordedHours = await hoursReader.ReadByEventIdsAsync(
