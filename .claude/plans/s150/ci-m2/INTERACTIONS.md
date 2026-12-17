@@ -2,10 +2,12 @@
 
 Source: the authoritative local runs, `t15094/runs/<id>/summary.txt` (never the `*.reuse-1216` or `*.suspect-1216` folders). Base `d52c7d71`; baselines Unit 2577/2577, non-Docker 220/220. Every Docker red is "observed locally" (CI-M2 is the run of record). Reds whose message is an infrastructure fault (23505, 53100, deadlock) are kept apart as "doubtful" and are not counted. Predicted-but-not-observed reds are marked and are not used in the uniqueness arithmetic unless said.
 
-## 0. Three findings that change the data
+15011-T L-25, L-26, L-27, L-29, L-30, L-30r also have a supplementary run (`runs/<id>.r12`, fresh mode, classes `CustomaryDayWorklistAheadTests`, `CustomaryDayWorklistNarrowingTests`, `CustomaryDaySettledYearReportTests`, plus `EmploymentWindowHandOffTests` for L-25; approved R1 and R2). Each red set below is the main run merged with its r12 run; the main run stays authoritative for every other class.
 
-1. **`CustomaryDayWorklistAheadTests`, `CustomaryDayWorklistNarrowingTests` and `CustomaryDaySettledYearReportTests` were in no filter.** The queue lines named `CustomaryDayWorklistTests` (a prefix that matches only that class) and `CustomaryDayRederivationWorklistTests` (a FILE name; the classes in it are the other two). The c3 facts `CustomOnSaturday2January_*` live in `CustomaryDayWorklistAheadTests` (Worklist/CustomaryDayWorklistTests.cs:281). So no 15011-T run could see them, and the resume brief's "c3 fact is GREEN at d52c7d71" (method finding 3) was never observed: the baseline run had 49 facts, none of them these (`runs/baseA/docker.trx`). L-26 and L-30r have no observed red for that reason (section 5 of the report).
-2. **`15011-T_L-25`: three reds are disk-full faults (53100)**, see its row. The 15011-T fresh re-runs otherwise have no 23505 or 53100.
+## 0. Findings that changed the data (status after R1 and R2)
+
+1. **`CustomaryDayWorklistAheadTests`, `CustomaryDayWorklistNarrowingTests` and `CustomaryDaySettledYearReportTests` were in no filter.** The queue lines named `CustomaryDayWorklistTests` (a prefix that matches only that class) and `CustomaryDayRederivationWorklistTests` (a FILE name; the classes in it are the other two). The c3 facts `CustomOnSaturday2January_*` live in `CustomaryDayWorklistAheadTests` (Worklist/CustomaryDayWorklistTests.cs:281). So no main 15011-T run could see them, and the resume brief's "c3 fact is GREEN at d52c7d71" (method finding 3) was never observed (`runs/baseA/docker.trx`). **Resolved by the r12 runs:** the facts now have observed reds under L-26, L-27, L-29 and L-30r; L-30 leaves them green. Still unrun under the other 15011-T mutations (R3, not approved): L-6, L-7, L-11, L-12 and the 15023-T consumers of `CustomOfTheDay`.
+2. **`15011-T_L-25`: the three 53100 reds of the overnight run were a disk fault**; the r12 run (all 12 `EmploymentWindowHandOffTests` green) confirms. They are dropped. The 15011-T fresh runs otherwise have no 23505 or 53100.
 3. **`ReplayAfterLiveEdits`, `PayPin.DemoPayLinesPinTests` (PIN-1)** are not runnable locally (own containers, not shimmed). PIN-1 reds for 15023-T L-1 and L-8 are predicted.
 
 ## 1. Per mutation: where it edits, its observed reds, its unique reds
@@ -230,29 +232,34 @@ Line numbers are `d52c7d71` (the first changed line of each hunk; the member is 
 
 ### 15011-T_L-25
 - Edits: `src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs:2315` in WriteForCustomaryDayChangeAsync (declared at line 2234)
-- Counts: unit 0 red of 2577; regnd 0 red of 220; docker 0 red of 18; dockerfresh 4 red of 109
+- Counts: unit 0 red of 2577; regnd 0 red of 220; docker 0 red of 18; dockerfresh 4 red of 109; supplementary r12 (fresh) 0 red of 22
 - Observed reds (1):
   - Docker: `Regression.Worklist.CustomaryDayWorklistTests.TwoSettledYearsOfDifferentTypes_AreAppendedInCanonicalOrder_AfterTheExportedMonth` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:201) — shared with 15011-T_L-6, 15011-T_L-27
 - Unique reds: **none**
-- Doubtful (infrastructure fault, not counted): `EndMovedFromTue30JunToFri31Jul2026_JuneExported_ListsJune`, `StartSetFromNoneToMon15Jun2026_JuneExported_ListsJune_EffectiveFromMon1June`, `StartSetFromNone_ActiveSettlementNoExportedMonth_OneSettledYearRow_NoExportedMonthRow_NothingRevalued` — Npgsql.PostgresException : 53100: could not extend file "base/1528514/2610_vm": No space l
 
 ### 15011-T_L-26
 - Edits: `src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs:2281` in WriteForCustomaryDayChangeAsync (declared at line 2234)
-- Counts: unit 0 red of 2577; regnd 0 red of 220; docker 0 red of 18; dockerfresh 0 red of 109
-- Observed reds: **none** (predicted: see below)
+- Counts: unit 0 red of 2577; regnd 0 red of 220; docker 0 red of 18; dockerfresh 0 red of 109; supplementary r12 (fresh) 2 red of 10
+- Observed reds (2):
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:327) — shared with 15011-T_L-27, 15011-T_L-29, 15011-T_L-30r
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:297) — shared with 15011-T_L-27, 15011-T_L-29
 - Unique reds: **none**
-- Predicted, not observed: `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary`, `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` — by reading: Jan 2027 lies past `FirstDayOfNextMonth(2 Dec 2026)` = 1 Jan 2027, so the day is never examined; the Ahead class is not in this run's filter.
 
 ### 15011-T_L-27
 - Edits: `src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs:2277` in WriteForCustomaryDayChangeAsync (declared at line 2234)
-- Counts: unit 0 red of 2577; regnd 0 red of 220; docker 0 red of 18; dockerfresh 4 red of 109
-- Observed reds (4):
+- Counts: unit 0 red of 2577; regnd 0 red of 220; docker 0 red of 18; dockerfresh 4 red of 109; supplementary r12 (fresh) 6 red of 10
+- Observed reds (10):
   - Docker: `Regression.Worklist.CustomaryDayWorklistTests.AgreementScopedCustom_ListsOnlyThatAgreementsEmployeesOfTheOrganisation` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:143) — shared with 15011-T_L-6, 15011-T_L-7
   - Docker: `Regression.Worklist.CustomaryDayWorklistTests.CreateWithdrawReinstate_EachWriteListsMarchAndTheSettledYear_OneTriggerEach` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:55) — shared with 15011-T_L-6, 15011-T_L-7
   - Docker: `Regression.Worklist.CustomaryDayWorklistTests.RecurringCustom_ListsEachReachedMonthAndSettledYearOnce_FirstReachedDayOnEveryRow` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:114) — shared with 15011-T_L-6, 15011-T_L-7, 15011-T_L-29
   - Docker: `Regression.Worklist.CustomaryDayWorklistTests.TwoSettledYearsOfDifferentTypes_AreAppendedInCanonicalOrder_AfterTheExportedMonth` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:201) — shared with 15011-T_L-6, 15011-T_L-25
-- Unique reds: **none**
-- Predicted, not observed: `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary`, `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` — by reading: examinedUntil = 1 Jan 2027 (exclusive), the day 2 Jan is dropped.
+  - Docker: `Regression.Worklist.CustomaryDaySettledYearReportTests.CustomOverABookingInASettledYear_LandsTheSkipReportThenTheDatePrediction_NeverMerged` (StatsTid.Tests.Regression/Worklist/CustomaryDayRederivationWorklistTests.cs:39) — UNIQUE
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:327) — shared with 15011-T_L-26, 15011-T_L-29, 15011-T_L-30r
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:297) — shared with 15011-T_L-26, 15011-T_L-29
+  - Docker: `Regression.Worklist.CustomaryDayWorklistNarrowingTests.CustomOutrankedByAnotherOnTheDay_ListsNoRowForThatEmployee_ButListsTheOneItWins` (StatsTid.Tests.Regression/Worklist/CustomaryDayRederivationWorklistTests.cs:129) — UNIQUE
+  - Docker: `Regression.Worklist.CustomaryDayWorklistNarrowingTests.TheEndDateItself_IsListed` (StatsTid.Tests.Regression/Worklist/CustomaryDayRederivationWorklistTests.cs:204) — UNIQUE
+  - Docker: `Regression.Worklist.CustomaryDayWorklistNarrowingTests.TheStartDateItself_IsListed` (StatsTid.Tests.Regression/Worklist/CustomaryDayRederivationWorklistTests.cs:237) — UNIQUE
+- Unique reds: 4 (`CustomOverABookingInASettledYear_LandsTheSkipReportThenTheDatePrediction_NeverMerged`, `CustomOutrankedByAnotherOnTheDay_ListsNoRowForThatEmployee_ButListsTheOneItWins`, `TheEndDateItself_IsListed`, `TheStartDateItself_IsListed`)
 
 ### 15011-T_L-28
 - Edits: `src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs:1486` in SelectExportedMonthsAsync (declared at line 1486); `src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs:1510` in SelectExportedMonthsAsync (declared at line 1486)
@@ -267,15 +274,16 @@ Line numbers are `d52c7d71` (the first changed line of each hunk; the member is 
 
 ### 15011-T_L-29
 - Edits: `src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs:2277` in WriteForCustomaryDayChangeAsync (declared at line 2234)
-- Counts: unit 0 red of 2577; regnd 0 red of 220; docker 0 red of 18; dockerfresh 1 red of 109
-- Observed reds (1):
+- Counts: unit 0 red of 2577; regnd 0 red of 220; docker 0 red of 18; dockerfresh 1 red of 109; supplementary r12 (fresh) 2 red of 10
+- Observed reds (3):
   - Docker: `Regression.Worklist.CustomaryDayWorklistTests.RecurringCustom_ListsEachReachedMonthAndSettledYearOnce_FirstReachedDayOnEveryRow` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:114) — shared with 15011-T_L-6, 15011-T_L-7, 15011-T_L-27
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:327) — shared with 15011-T_L-26, 15011-T_L-27, 15011-T_L-30r
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:297) — shared with 15011-T_L-26, 15011-T_L-27
 - Unique reds: **none**
-- Predicted, not observed: `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary`, `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` — by reading: examinedUntil = 1 Dec 2026 (the earliest export, Nov, plus a month), the day 2 Jan is dropped.
 
 ### 15011-T_L-30
 - Edits: `src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs:1497` in SelectExportedMonthsAsync (declared at line 1486)
-- Counts: unit 0 red of 2577; regnd 0 red of 220; docker 0 red of 18; dockerfresh 3 red of 109
+- Counts: unit 0 red of 2577; regnd 0 red of 220; docker 0 red of 18; dockerfresh 3 red of 109; supplementary r12 (fresh) 0 red of 10
 - Observed reds (3):
   - Docker: `Regression.Worklist.BackdateWorklistEndpointTests.Resolve_ExportedMonth_TriggerOnFirstOfMonth_AsRecalculated_GlobalAdmin200_StampsEmptySet` (StatsTid.Tests.Regression/Worklist/BackdateWorklistEndpointTests.cs:386) — UNIQUE
   - Docker: `Regression.Worklist.HrBackdateWorklistRepositoryTests.WriteForExportedMonths_OpenEnded_From2December_ListsJanuaryExportedAhead_NotNovember` (StatsTid.Tests.Regression/Worklist/HrBackdateWorklistRepositoryTests.cs:1265) — shared with 15011-T_L-28
@@ -284,10 +292,10 @@ Line numbers are `d52c7d71` (the first changed line of each hunk; the member is 
 
 ### 15011-T_L-30r
 - Edits: `src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs:2411` in ExportedMonthsSelectedBy (declared at line 2409)
-- Counts: unit 0 red of 2577; regnd 0 red of 220; docker 0 red of 18; dockerfresh 0 red of 109
-- Observed reds: **none** (predicted: see below)
+- Counts: unit 0 red of 2577; regnd 0 red of 220; docker 0 red of 18; dockerfresh 0 red of 109; supplementary r12 (fresh) 1 red of 10
+- Observed reds (1):
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:327) — shared with 15011-T_L-26, 15011-T_L-27, 15011-T_L-29
 - Unique reds: **none**
-- Predicted, not observed: `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` — by reading: for 2 Jan the lower bound becomes 1 Dec 2026, December is exported, so the list is [Dec, Jan] and `Assert.Single` fails. The first Ahead fact stays green (December not exported there).
 
 ### 15023-T_L-1
 - Edits: `src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs:2710` in ExecuteSendAsync (declared at line 2375)
@@ -453,8 +461,13 @@ Line numbers are `d52c7d71` (the first changed line of each hunk; the member is 
 - 15011-T_L-7 / 15011-T_L-29: 1 shared — `RecurringCustom_ListsEachReachedMonthAndSettledYearOnce_FirstReachedDayOnEveryRow`
 - 15011-T_L-11 / 15011-T_L-12: 1 shared — `BoundaryWeek_31March_IsPaidByApril_ListsAprilWithTheDayAsEffectiveFrom`
 - 15011-T_L-25 / 15011-T_L-27: 1 shared — `TwoSettledYearsOfDifferentTypes_AreAppendedInCanonicalOrder_AfterTheExportedMonth`
-- 15011-T_L-27 / 15011-T_L-29: 1 shared — `RecurringCustom_ListsEachReachedMonthAndSettledYearOnce_FirstReachedDayOnEveryRow`
+- 15011-T_L-26 / 15011-T_L-27: 2 shared — `CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn`, `CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary`
+- 15011-T_L-26 / 15011-T_L-29: 2 shared — `CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn`, `CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary`
+- 15011-T_L-26 / 15011-T_L-30r: 1 shared — `CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn`
+- 15011-T_L-27 / 15011-T_L-29: 3 shared — `RecurringCustom_ListsEachReachedMonthAndSettledYearOnce_FirstReachedDayOnEveryRow`, `CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn`, `CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary`
+- 15011-T_L-27 / 15011-T_L-30r: 1 shared — `CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn`
 - 15011-T_L-28 / 15011-T_L-30: 2 shared — `WriteForExportedMonths_OpenEnded_From2December_ListsJanuaryExportedAhead_NotNovember`, `WriteForExportedMonths_OpenEnded_SelectsEveryExportedMonthFromTheChangesMonth_EvenOneExportedAhead`
+- 15011-T_L-29 / 15011-T_L-30r: 1 shared — `CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn`
 - 15023-T_L-1 / 15023-T_L-3: 1 shared — `Transfer_EachDayUsesTheOrganisationInForceOnIt_Sent`
 - 15023-T_L-1 / 15023-T_L-6: 1 shared — `AgreementChange_EachDayUsesTheAgreementInForceOnIt_Sent`
 - 15023-T_L-1 / 15023-T_L-8: 1 shared — `June5_RecurringWholePaidGivenToAllCustom_Sent`
@@ -499,17 +512,18 @@ A mutation X may sit in a CI run with a set S of others only if X has at least o
 - **15011-T_L-25**: no unique red. Each red and its other producers:
   - `TwoSettledYearsOfDifferentTypes_AreAppendedInCanonicalOrder_AfterTheExportedMonth`: 15011-T_L-6, 15011-T_L-27
   - subset of: 15011-T_L-6, 15011-T_L-27 (cannot share a run with any of these)
-- **15011-T_L-26**: no red observed (see EXPECTED.md). No list is given: there is nothing to share.
-- **15011-T_L-27**: no unique red. Each red and its other producers:
-  - `AgreementScopedCustom_ListsOnlyThatAgreementsEmployeesOfTheOrganisation`: 15011-T_L-6, 15011-T_L-7
-  - `CreateWithdrawReinstate_EachWriteListsMarchAndTheSettledYear_OneTriggerEach`: 15011-T_L-6, 15011-T_L-7
-  - `RecurringCustom_ListsEachReachedMonthAndSettledYearOnce_FirstReachedDayOnEveryRow`: 15011-T_L-6, 15011-T_L-7, 15011-T_L-29
-  - `TwoSettledYearsOfDifferentTypes_AreAppendedInCanonicalOrder_AfterTheExportedMonth`: 15011-T_L-6, 15011-T_L-25
-  - subset of: 15011-T_L-6 (cannot share a run with any of these)
+- **15011-T_L-26**: no unique red. Each red and its other producers:
+  - `CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn`: 15011-T_L-27, 15011-T_L-29, 15011-T_L-30r
+  - `CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary`: 15011-T_L-27, 15011-T_L-29
+  - subset of: 15011-T_L-27, 15011-T_L-29 (cannot share a run with any of these)
 - **15011-T_L-29**: no unique red. Each red and its other producers:
   - `RecurringCustom_ListsEachReachedMonthAndSettledYearOnce_FirstReachedDayOnEveryRow`: 15011-T_L-6, 15011-T_L-7, 15011-T_L-27
-  - subset of: 15011-T_L-6, 15011-T_L-7, 15011-T_L-27 (cannot share a run with any of these)
-- **15011-T_L-30r**: no red observed (see EXPECTED.md). No list is given: there is nothing to share.
+  - `CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn`: 15011-T_L-26, 15011-T_L-27, 15011-T_L-30r
+  - `CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary`: 15011-T_L-26, 15011-T_L-27
+  - subset of: 15011-T_L-27 (cannot share a run with any of these)
+- **15011-T_L-30r**: no unique red. Each red and its other producers:
+  - `CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn`: 15011-T_L-26, 15011-T_L-27, 15011-T_L-29
+  - subset of: 15011-T_L-26, 15011-T_L-27, 15011-T_L-29 (cannot share a run with any of these)
 - **15023-T_L-8**: no unique red. Each red and its other producers:
   - `June5_RecurringWholePaidGivenToAllCustom_Sent`: 15023-T_L-1
   - subset of: 15023-T_L-1 (cannot share a run with any of these)
@@ -526,14 +540,22 @@ A mutation X may sit in a CI run with a set S of others only if X has at least o
 - 15011-T_L-12 is inside 15011-T_L-11
 - 15011-T_L-25 is inside 15011-T_L-6
 - 15011-T_L-25 is inside 15011-T_L-27
-- 15011-T_L-27 is inside 15011-T_L-6
-- 15011-T_L-29 is inside 15011-T_L-6
-- 15011-T_L-29 is inside 15011-T_L-7
+- 15011-T_L-26 is inside 15011-T_L-27
+- 15011-T_L-26 is inside 15011-T_L-29
 - 15011-T_L-29 is inside 15011-T_L-27
+- 15011-T_L-30r is inside 15011-T_L-26
+- 15011-T_L-30r is inside 15011-T_L-27
+- 15011-T_L-30r is inside 15011-T_L-29
 - 15023-T_L-8 is inside 15023-T_L-1
 - M-c2-2d is inside M-c2-2d-null
 
-Reds that exist only by prediction add these shared pairs (not in the arithmetic above): L-26, L-27, L-29 and L-30r all predicted red on `CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn`; L-26, L-27 and L-29 also on `..._WithJanuaryExportedAhead_ListsJanuary`; L-1 and L-8 share the two PIN-1 facts (run apart, SL:4177).
+The only reds left that are predicted, not observed, are the two PIN-1 facts of 15023-T L-1 and L-8 (they share them; run apart, SL:4177). Everything else in this file is observed.
+
+**R9 for the 15011-T set after R1 and R2 (the subset relations are in the list above):**
+- Inside relations among the 15011-T set (inner mutation has no red of its own where the outer is present): L-11 and L-12 each inside the other and both inside L-7; L-25 inside L-6 and L-27; **L-26 inside L-27 and L-29 (both Ahead facts); L-30r inside L-26, L-27 and L-29 (the :327 Ahead fact); L-29 inside L-27 (Recurring and the two Ahead facts)**.
+- 15011-T mutations with NO unique red: L-6, L-7, L-11, L-12, L-25, L-26, L-29, L-30r. With a unique red: L-5, L-8, L-9, L-10, L-24, L-27 (the SettledYearReport fact and three Narrowing facts: `TheEndDateItself_IsListed`, `TheStartDateItself_IsListed`, `CustomOutrankedByAnotherOnTheDay_...`), L-28, L-30 (the endpoint fact `Resolve_ExportedMonth_TriggerOnFirstOfMonth_...StampsEmptySet`).
+- Consequence: L-26, L-29 and L-30r each need L-27 out of their run; L-26 and L-29 never share a run (L-26 is inside L-29); L-30r shares with neither L-26 nor L-29; L-29 may sit with L-26-free runs only. L-30 may sit with any of them.
+- R-D86: CI-M2 carries both L-30 and L-30r. They mutate two live, different paths (`SelectExportedMonthsAsync`, the HR backdate selection; `ExportedMonthsSelectedBy`, the customs path), each with its own observed reds, and they share no red: they may sit in one run.
 
 ## 4. Textual conflicts (`git apply --check` of one after the other, both orders; same-file pairs only)
 
@@ -556,6 +578,10 @@ Pairs that do not apply together (each is conflicting in both orders):
 Every other pair of patches that touch the same file applies in both orders (`t15094/pairs.txt`, 235 lines).
 
 ## 5. Masking, by reading the code
+
+## 4b. R-D86 (the Orchestrator's ruling on 15011-T L-30 and L-30r)
+
+CI-M2 carries both. L-30 (HrBackdateWorklistRepository.cs:1497, `SelectExportedMonthsAsync`) has 3 observed reds on the HR backdate selection and none in the customs classes. L-30r (:2411, `ExportedMonthsSelectedBy`) has one observed red, the c3 fact `CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn`, which L-30 leaves green. No shared red, no textual conflict listed.
 
 - (reasoned) **15023-T L-1 masks L-2..L-7.** L-1 does not call `WithoutCustomCoveredDaysAsync` at all, so no custom covers any day; the facts L-2..L-7 turn red (voided / withdrawn custom not covered, wrong side of a transfer or agreement change, part-day not covered, record gap) all expect a REFUSAL and stay green when nothing is covered. Consistent with the observed sets: none of L-2..L-7's reds is in L-1's set. L-8's one red is inside L-1's. L-1 runs alone (as EXPECTED.md of W2A says).
 - (reasoned) **15011-T L-6 against L-7 (and L-25).** L-6 deletes the settled-year upsert; L-7 changes the trigger's event id; four reds are common (observed). L-6 alone additionally reddens `TwoSettledYearsOfDifferentTypes_...`, L-7 alone `BoundaryWeek_31March_...` (observed). Run together, the shared four are attributable to either; the two single-owner reds still tell them apart. L-6/L-25 conflict textually.

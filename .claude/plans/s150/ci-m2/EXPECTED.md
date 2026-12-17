@@ -2,9 +2,11 @@
 
 One section per mutation, in the shape of `ci-m0/EXPECTED-runs.md`. A run's frozen list is every fact the mutation turns red, in any suite. "Observed locally" = seen red on the local PostgreSQL 16 cluster, fresh database per Docker class where the class needs it (CI-M2 is the run of record). "Predicted, not observed" says why. Reds with an infrastructure message are not frozen: they are listed under "doubtful".
 
-**Class coverage caveat.** The class lists below are `FullyQualifiedName~` prefixes. `CustomaryDayRederivationWorklistTests` is a file name and matched nothing; `CustomaryDayWorklistAheadTests`, `CustomaryDayWorklistNarrowingTests` and `CustomaryDaySettledYearReportTests` were not selected by any 15011-T run, and the customs consumers of `CustomOfTheDay` (`CustomaryDayRederivationTests`, `QuotaUseWriterCensusTests`, `CustomaryDayEmployeeLockRaceTests`) were not run under 15023-T L-2, L-7, L-8. A 15011-T or 15023-T list below is therefore complete only for the classes it names; CI-M2 is the run of record and an unlisted red there is a census miss, not a defect, when the mutation explains it.
+15011-T L-25, L-26, L-27, L-29, L-30, L-30r also have a supplementary run (`runs/<id>.r12`, fresh mode, classes `CustomaryDayWorklistAheadTests`, `CustomaryDayWorklistNarrowingTests`, `CustomaryDaySettledYearReportTests`, plus `EmploymentWindowHandOffTests` for L-25; approved R1 and R2). Each red set below is the main run merged with its r12 run; the main run stays authoritative for every other class.
 
-Baselines at `d52c7d71`: Unit 2577/2577, Regression `Category!=Docker` 220/220. Only the two ids in section "No red observed" have an empty list.
+**Class coverage caveat.** The class lists below are `FullyQualifiedName~` prefixes. `CustomaryDayRederivationWorklistTests` is a file name and matched nothing; `CustomaryDayWorklistAheadTests`, `CustomaryDayWorklistNarrowingTests` and `CustomaryDaySettledYearReportTests` were not selected by any MAIN 15011-T run (the r12 runs cover them for L-25, L-26, L-27, L-29, L-30, L-30r; L-6, L-7, L-11, L-12 are still unrun there), and the customs consumers of `CustomOfTheDay` (`CustomaryDayRederivationTests`, `QuotaUseWriterCensusTests`, `CustomaryDayEmployeeLockRaceTests`) were not run under 15023-T L-2, L-7, L-8. A 15011-T or 15023-T list below is therefore complete only for the classes it names; CI-M2 is the run of record and an unlisted red there is a census miss, not a defect, when the mutation explains it.
+
+Baselines at `d52c7d71`: Unit 2577/2577, Regression `Category!=Docker` 220/220. Every mutation now has an observed red list (no empty list).
 
 ## M-16
 - Patch: `.claude/plans/s150/ci-m2/M-16.patch`
@@ -276,17 +278,17 @@ Baselines at `d52c7d71`: Unit 2577/2577, Regression `Category!=Docker` 220/220. 
 - Frozen red list:
   - Docker: `Regression.Worklist.CustomaryDayWorklistTests.TwoSettledYearsOfDifferentTypes_AreAppendedInCanonicalOrder_AfterTheExportedMonth` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:201) — observed locally
 - Unique red(s): **none** (every red is shared; see INTERACTIONS.md section 3)
-- Doubtful, not frozen: Three `EmploymentWindowHandOffTests` reds of the fresh re-run carry `53100: could not extend file ... No space left on device` (the disk was full during this run, 00:39-01:23 on 2026-12-17): void. They are not counted as L-25 reds. `EndMovedFromTue30JunToFri31Jul2026_JuneExported_ListsJune`, `StartSetFromNoneToMon15Jun2026_JuneExported_ListsJune_EffectiveFromMon1June` and `StartSetFromNone_ActiveSettlementNoExportedMonth_...` need a fresh run (requested). L-25 reorders settled years; the first two facts do not obviously read that order, so the likely truth is "green", but this is not observed.
+- Expected greens worth reading: The supplementary run (r12, 22 facts: all 12 `EmploymentWindowHandOffTests`, Ahead, Narrowing, SettledYearReport) is all green: the three 53100 disk-full reds of the overnight run are dropped, not L-25's. Its one real red stays.
 - Docker classes run: reused-DB `ScheduledProfileChangeEndpointTests, SkemaSaveWorklistOrderTests, ProfileCloseHandOffTests, ProfileRecreateHandOffTests`; fresh-DB `HrBackdateWorklistRepositoryTests, PayInputsLockCensusTests, EmploymentWindowHandOffTests, ConfigPublishHandOffTests, BackdateWorklistEndpointTests, CustomaryDayWorklistTests, CustomaryDayVoidTests, CustomaryDayOnRequestTests, CustomaryDayRederivationWorklistTests, CustomaryDaysTests`
 - Sent to CI-M2: SL:3141
 
 ## 15011-T_L-26
 - Patch: `.claude/plans/s150/ci-m2/15011-T_L-26.patch`
 - Rule it breaks: The examined days are clipped at the end of the current month again (`FirstDayOfNextMonth(Today)`), so a custom day in a month exported ahead is never examined.
-- Frozen red list: **no red observed** (see below).
-  - Docker: `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary` — **predicted, not observed**: by reading: Jan 2027 lies past `FirstDayOfNextMonth(2 Dec 2026)` = 1 Jan 2027, so the day is never examined; the Ahead class is not in this run's filter.
-  - Docker: `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` — **predicted, not observed** (same reason)
-- Unique red(s): none (no red)
+- Frozen red list:
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:327) — observed locally
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:297) — observed locally
+- Unique red(s): **none** (every red is shared; see INTERACTIONS.md section 3)
 - Docker classes run: reused-DB `ScheduledProfileChangeEndpointTests, SkemaSaveWorklistOrderTests, ProfileCloseHandOffTests, ProfileRecreateHandOffTests`; fresh-DB `HrBackdateWorklistRepositoryTests, PayInputsLockCensusTests, EmploymentWindowHandOffTests, ConfigPublishHandOffTests, BackdateWorklistEndpointTests, CustomaryDayWorklistTests, CustomaryDayVoidTests, CustomaryDayOnRequestTests, CustomaryDayRederivationWorklistTests, CustomaryDaysTests`
 - Sent to CI-M2: SL:3141
 
@@ -298,9 +300,13 @@ Baselines at `d52c7d71`: Unit 2577/2577, Regression `Category!=Docker` 220/220. 
   - Docker: `Regression.Worklist.CustomaryDayWorklistTests.CreateWithdrawReinstate_EachWriteListsMarchAndTheSettledYear_OneTriggerEach` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:55) — observed locally
   - Docker: `Regression.Worklist.CustomaryDayWorklistTests.RecurringCustom_ListsEachReachedMonthAndSettledYearOnce_FirstReachedDayOnEveryRow` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:114) — observed locally
   - Docker: `Regression.Worklist.CustomaryDayWorklistTests.TwoSettledYearsOfDifferentTypes_AreAppendedInCanonicalOrder_AfterTheExportedMonth` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:201) — observed locally
-  - Docker: `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary` — **predicted, not observed**: by reading: examinedUntil = 1 Jan 2027 (exclusive), the day 2 Jan is dropped.
-  - Docker: `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` — **predicted, not observed** (same reason)
-- Unique red(s): **none** (every red is shared; see INTERACTIONS.md section 3)
+  - Docker: `Regression.Worklist.CustomaryDaySettledYearReportTests.CustomOverABookingInASettledYear_LandsTheSkipReportThenTheDatePrediction_NeverMerged` (StatsTid.Tests.Regression/Worklist/CustomaryDayRederivationWorklistTests.cs:39) — observed locally
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:327) — observed locally
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:297) — observed locally
+  - Docker: `Regression.Worklist.CustomaryDayWorklistNarrowingTests.CustomOutrankedByAnotherOnTheDay_ListsNoRowForThatEmployee_ButListsTheOneItWins` (StatsTid.Tests.Regression/Worklist/CustomaryDayRederivationWorklistTests.cs:129) — observed locally
+  - Docker: `Regression.Worklist.CustomaryDayWorklistNarrowingTests.TheEndDateItself_IsListed` (StatsTid.Tests.Regression/Worklist/CustomaryDayRederivationWorklistTests.cs:204) — observed locally
+  - Docker: `Regression.Worklist.CustomaryDayWorklistNarrowingTests.TheStartDateItself_IsListed` (StatsTid.Tests.Regression/Worklist/CustomaryDayRederivationWorklistTests.cs:237) — observed locally
+- Unique red(s): `CustomOverABookingInASettledYear_LandsTheSkipReportThenTheDatePrediction_NeverMerged`, `CustomOutrankedByAnotherOnTheDay_ListsNoRowForThatEmployee_ButListsTheOneItWins`, `TheEndDateItself_IsListed`, `TheStartDateItself_IsListed`
 - Docker classes run: reused-DB `ScheduledProfileChangeEndpointTests, SkemaSaveWorklistOrderTests, ProfileCloseHandOffTests, ProfileRecreateHandOffTests`; fresh-DB `HrBackdateWorklistRepositoryTests, PayInputsLockCensusTests, EmploymentWindowHandOffTests, ConfigPublishHandOffTests, BackdateWorklistEndpointTests, CustomaryDayWorklistTests, CustomaryDayVoidTests, CustomaryDayOnRequestTests, CustomaryDayRederivationWorklistTests, CustomaryDaysTests`
 - Sent to CI-M2: SL:3141
 
@@ -322,8 +328,8 @@ Baselines at `d52c7d71`: Unit 2577/2577, Regression `Category!=Docker` 220/220. 
 - Rule it breaks: The examined-until bound is read from the EARLIEST export instead of the latest.
 - Frozen red list:
   - Docker: `Regression.Worklist.CustomaryDayWorklistTests.RecurringCustom_ListsEachReachedMonthAndSettledYearOnce_FirstReachedDayOnEveryRow` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:114) — observed locally
-  - Docker: `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary` — **predicted, not observed**: by reading: examinedUntil = 1 Dec 2026 (the earliest export, Nov, plus a month), the day 2 Jan is dropped.
-  - Docker: `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` — **predicted, not observed** (same reason)
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:327) — observed locally
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_WithJanuaryExportedAhead_ListsJanuary` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:297) — observed locally
 - Unique red(s): **none** (every red is shared; see INTERACTIONS.md section 3)
 - Docker classes run: reused-DB `ScheduledProfileChangeEndpointTests, SkemaSaveWorklistOrderTests, ProfileCloseHandOffTests, ProfileRecreateHandOffTests`; fresh-DB `HrBackdateWorklistRepositoryTests, PayInputsLockCensusTests, EmploymentWindowHandOffTests, ConfigPublishHandOffTests, BackdateWorklistEndpointTests, CustomaryDayWorklistTests, CustomaryDayVoidTests, CustomaryDayOnRequestTests, CustomaryDayRederivationWorklistTests, CustomaryDaysTests`
 - Sent to CI-M2: SL:3141
@@ -336,16 +342,17 @@ Baselines at `d52c7d71`: Unit 2577/2577, Regression `Category!=Docker` 220/220. 
   - Docker: `Regression.Worklist.HrBackdateWorklistRepositoryTests.WriteForExportedMonths_OpenEnded_From2December_ListsJanuaryExportedAhead_NotNovember` (StatsTid.Tests.Regression/Worklist/HrBackdateWorklistRepositoryTests.cs:1265) — observed locally
   - Docker: `Regression.Worklist.HrBackdateWorklistRepositoryTests.WriteForExportedMonths_OpenEnded_SelectsEveryExportedMonthFromTheChangesMonth_EvenOneExportedAhead` (StatsTid.Tests.Regression/Worklist/HrBackdateWorklistRepositoryTests.cs:172) — observed locally
 - Unique red(s): `Resolve_ExportedMonth_TriggerOnFirstOfMonth_AsRecalculated_GlobalAdmin200_StampsEmptySet`
-- Expected greens worth reading: The c3 fact `CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` is predicted GREEN under L-30 (by reading): the customs write no longer calls `SelectExportedMonthsAsync`; it calls `ExportedMonthsSelectedBy` (HrBackdateWorklistRepository.cs:2282). The class was not in any run.
+- Expected greens worth reading: The c3 fact `CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` stays GREEN under L-30 (observed in the supplementary r12 run, 10 of 10 green in the Ahead, Narrowing and SettledYearReport classes): the customs write calls `ExportedMonthsSelectedBy`, not `SelectExportedMonthsAsync`. R-D86: CI-M2 carries L-30 and L-30r, two live code paths.
 - Docker classes run: reused-DB `ScheduledProfileChangeEndpointTests, SkemaSaveWorklistOrderTests, ProfileCloseHandOffTests, ProfileRecreateHandOffTests`; fresh-DB `HrBackdateWorklistRepositoryTests, PayInputsLockCensusTests, EmploymentWindowHandOffTests, ConfigPublishHandOffTests, BackdateWorklistEndpointTests, CustomaryDayWorklistTests, CustomaryDayVoidTests, CustomaryDayOnRequestTests, CustomaryDayRederivationWorklistTests, CustomaryDaysTests`
 - Sent to CI-M2: SL:3141
 
 ## 15011-T_L-30r
 - Patch: `.claude/plans/s150/ci-m2/15011-T_L-30r.patch`
 - Rule it breaks: The same rule at the customs-path site `ExportedMonthsSelectedBy` (lower bound = month of the day's week start).
-- Frozen red list: **no red observed** (see below).
-  - Docker: `Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` — **predicted, not observed**: by reading: for 2 Jan the lower bound becomes 1 Dec 2026, December is exported, so the list is [Dec, Jan] and `Assert.Single` fails. The first Ahead fact stays green (December not exported there).
-- Unique red(s): none (no red)
+- Frozen red list:
+  - Docker: `Regression.Worklist.CustomaryDayWorklistAheadTests.CustomOnSaturday2January_SelectsJanuary_NeverTheDecemberItsWeekStartsIn` (StatsTid.Tests.Regression/Worklist/CustomaryDayWorklistTests.cs:327) — observed locally
+- Unique red(s): **none** (every red is shared; see INTERACTIONS.md section 3)
+- Expected greens worth reading: R-D86: carried beside L-30 (different live path). Its own observed red is the c3 fact; the :297 list-January fact stays green (December not exported there).
 - Docker classes run: reused-DB `ScheduledProfileChangeEndpointTests, SkemaSaveWorklistOrderTests, ProfileCloseHandOffTests, ProfileRecreateHandOffTests`; fresh-DB `HrBackdateWorklistRepositoryTests, PayInputsLockCensusTests, EmploymentWindowHandOffTests, ConfigPublishHandOffTests, BackdateWorklistEndpointTests, CustomaryDayWorklistTests, CustomaryDayVoidTests, CustomaryDayOnRequestTests, CustomaryDayRederivationWorklistTests, CustomaryDaysTests`
 - Sent to CI-M2: SL:3141
 
@@ -525,7 +532,3 @@ Baselines at `d52c7d71`: Unit 2577/2577, Regression `Category!=Docker` 220/220. 
 - Unique red(s): `Recheck_ALedgerStartBeforeTheTimeline_IsALedgerChange_NeverACutOutsideIt`, `TwoFirstExports_EarlierMonthFirst_LaterGetsLedgerChanged_RetryChains`
 - Docker classes run: reused-DB `StaleMonthWalkTests, SchemeExitTests, SchemeExitPlacementTests, FlexLedgerRaceTests, ReplayAfterLiveEditsTests, FlexLedgerHostTests, FlexLedgerStaleChainHostTests, FlexLedgerStaleChainRaceTests, FlexReExportCompareTests, FlexLedgerReplayTests, MembershipCustomsRecheckTests, FlexCapExceptionRecheckTests`
 - Sent to CI-M2: R-D85 item 1; SL:6043
-
-## No red observed
-
-- **15011-T_L-26** and **15011-T_L-30r**: no fact of the 109 fresh-DB or 18 reuse-DB facts, no Unit and no non-Docker fact went red. Reason: the facts that should catch them are in `CustomaryDayWorklistAheadTests`, which no run included (section 0 of INTERACTIONS.md). They are predicted red (by reading) there and are NOT frozen until a run observes them. A run is requested (`queue.txt` lines in the report).
