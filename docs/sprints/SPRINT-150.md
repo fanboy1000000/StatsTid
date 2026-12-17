@@ -148,12 +148,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-17: **CI-M2's partition is ruled (R-D87): 14 runs**, endorsed by a fresh Fable read (APPROVED-WITH-WARNINGS, its fixes applied). The frozen lists are in `.claude/plans/s150/ci-m2/EXPECTED-runs.md`. TASK-15094 is done: all 43 mutations have observed reds, and `INTERACTIONS.md` and `EXPECTED.md` are on `s150-15094` at `20b6f34c`. The local cluster is deleted. **The owner is upgrading the VM** (2 vCPU, 8 GB, 150 GB); until then no new heavy local work without asking. The cut, the local compile and the push wait for the owner's go. |
+| **As of** | 2026-12-17: **CI-M2 is pushed.** Its 14 runs (R-D87) were cut from `d52c7d71` without a local compile (the owner's go) and opened as draft PRs #89–#102; the runs started 09:52 UTC. The frozen lists are in `.claude/plans/s150/ci-m2/EXPECTED-runs.md`. TASK-15094 is done (`s150-15094` at `20b6f34c`). **The owner is upgrading the VM**; until then no new heavy local work without asking. |
 | **Phase** | **Waves 2a-2e merged and CI-verified** (the CI-W2 repeat), with the CI-W2 fallout (TASK-15096, TASK-15097, `38018fd1`). CI-M2 in preparation; W3 follows it. |
-| **Pending gates** | **CI-M2** (R-D85, R-D87): cut `ci/s150-m2a` … `ci/s150-m2n` from `d52c7d71`, one commit per mutation plus the "EVIDENCE ONLY" `ci.yml` commit (NR-P25). Compile each branch locally (the owner's go). Push them in parallel and read each run by name against `EXPECTED-runs.md`: each run exactly its list, with a unique red per mutation (R9). Then W3. |
+| **Pending gates** | **CI-M2** (R-D85, R-D87): read the 14 runs by name against `EXPECTED-runs.md`. Each run must show exactly its list, with a unique red per mutation (R9); a missing or extra red is a STOP, traced first. A run that fails to build is fixed and re-pushed. Then close PRs #89–#102 unmerged and delete the `ci/s150-m2*` branches. Then W3. |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. |
-| **Worktrees** | The main checkout and TASK-15094's `.claude/worktrees/cim2-15094` on `s150-15094`: four commits on `d52c7d71` (`6311b7ed` the census copy, `5f8ce434` the 43 patches and lists, `9507ac98` R1/R2 folded in, `20b6f34c` the partition review applied), only `.claude/plans/s150/ci-m2/` files, status clean, the shim restored. The local cluster is deleted. 5.1 GB free (2026-12-17). |
-| **Next action** | Ask the owner for the go on CI-M2's cut (14 branches, each compiled locally: heavy on the current VM) or wait for the upgrade. The cut takes the patches from `s150-15094` at `20b6f34c` (`cim0-branch.sh`'s method; copy in `.claude/sweeps/s150-cim2-tools/`). Merge `s150-15094` when CI-M2 closes (planning files only). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout; TASK-15094's `.claude/worktrees/cim2-15094` on `s150-15094` at `20b6f34c` (planning files only, clean); and `.claude/worktrees/ci-m2`, reused to cut the 14 `ci/s150-m2*` branches (clean, at `ci/s150-m2n`). The local cluster is deleted. About 5 GB free (2026-12-17). |
+| **Next action** | Check CI-M2's 14 runs by hand (`gh run list`; watchers get reaped), and read each finished run's trx by name against `EXPECTED-runs.md`. The run ids are in "CI-M2 cut and pushed". Merge `s150-15094` when CI-M2 closes (planning files only). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8114,5 +8114,36 @@ The owner also asked about the machine, a VMware VM with 2 vCPU, 8 GB RAM and a 
   - The 14 runs hold 8 to 34 expected reds each, 16 of them predicted.
   - Every member of every run keeps at least one unique observed red. A run-mate's predicted red counts as shared, and the script stops if any member has none.
 - **Next:** the cut needs the owner's go. Fourteen local compiles are heavy on the current VM.
+
+### CI-M2 cut and pushed (2026-12-17)
+
+**The owner chose "Cut and push, no local compile".** R-D85's pending-gate line asked for each branch to be compiled locally first. It is dropped for CI-M2, because each of the 43 patches already built with 0 errors alone (TASK-15094's runs) and R-D87's partition never puts two run-mates that edit the same file in one run. A compile failure would show in CI's Build step within minutes and cost one CI run, not local load. It is recorded in R-D87.
+
+**The cut** (`cim2-branch.sh`, CI-M0's method; copy in `.claude/sweeps/s150-cim2-tools/`). Each branch:
+- starts at `d52c7d71`;
+- has one commit per mutation, each patch read from `s150-15094` at `20b6f34c` with `git show`, never from a working tree;
+- then has the "EVIDENCE ONLY" `ci.yml` commit (NR-P25), which adds `if: ${{ !cancelled() }}` to the DemoSeed, init.sql and Regression steps: three lines, nothing else.
+
+There are 43 mutation commits and 14 evidence commits in all. Every branch touches only its mutated `src/`, `tests/` or `docker/` files and `ci.yml`, which was checked per branch before the push. Master has no code change since `d52c7d71` (7 records commits), so each PR's merge commit tests the same code.
+
+**Pushed together, as draft PRs** titled "EVIDENCE ONLY — S150 CI-M2 run X; never merge". Each body names its mutations and the read-off rule. The runs started 09:52 UTC.
+
+| Run | Branch | Tip | PR | Run id |
+|---|---|---|---|---|
+| A | `ci/s150-m2a` | `9cb345d2` | #89 | `50025102678` |
+| B | `ci/s150-m2b` | `b775ef77` | #90 | `50025122350` |
+| C | `ci/s150-m2c` | `182e8e59` | #91 | `50025139628` |
+| D | `ci/s150-m2d` | `3c82cfef` | #92 | `50025154586` |
+| E | `ci/s150-m2e` | `4bec1ff8` | #93 | `50025177024` |
+| F | `ci/s150-m2f` | `d1adfc89` | #94 | `50025194968` |
+| G | `ci/s150-m2g` | `ec6a06f5` | #95 | `50025212465` |
+| H | `ci/s150-m2h` | `6fb6f72a` | #96 | `50025230943` |
+| I | `ci/s150-m2i` | `39cefd68` | #97 | `50025250371` |
+| J | `ci/s150-m2j` | `eac03b6b` | #98 | `50025266210` |
+| K | `ci/s150-m2k` | `96cbdd2d` | #99 | `50025285848` |
+| L | `ci/s150-m2l` | `0129c45d` | #100 | `50025306341` |
+| M | `ci/s150-m2m` | `12b42372` | #101 | `50025324613` |
+| N | `ci/s150-m2n` | `904d9da1` | #102 | `50025343033` |
+
 
 **Torn down.** The cluster was stopped and deleted (`cluster-down.sh`; port 55659 no longer answers). The shim was restored (`git checkout -- tests`). `git diff --stat d52c7d71 HEAD -- src tests frontend docs docker tools .github` prints nothing, and `git status` is clean. 5.1 GB free. The scripts, including `shim2.js`, which re-makes the shim, and the authoritative summaries are kept in `.claude/sweeps/s150-cim2-tools/`.
