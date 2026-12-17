@@ -2282,7 +2282,7 @@ public sealed class HrBackdateWorklistRepository
                     {
                         if (!Changes(day))
                             continue;
-                        foreach (var export in ExportedMonthsSelectedBy(employeeExports, day))
+                        foreach (var export in ExportedMonthsSelectedBy(employeeExports, day).Where(e => e.Year == day.Year && e.Month == day.Month))
                             exports.TryAdd((export.Year, export.Month), export);
                     }
                 }
