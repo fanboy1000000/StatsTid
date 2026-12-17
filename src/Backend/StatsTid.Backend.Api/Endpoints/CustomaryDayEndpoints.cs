@@ -375,12 +375,6 @@ public static class CustomaryDayEndpoints
                     await tx.RollbackAsync(ct);
                     return Results.Json(new { error = "Customary day is not withdrawn" }, statusCode: 409);
                 }
-                if (IsRefusedPaidMode(withdrawn.PaidMode))
-                {
-                    await tx.RollbackAsync(ct);
-                    return ValidationFailed([new FieldValidationError(
-                        nameof(CreateCustomaryDayRequest.PaidMode), PaidModeNotSupported, null)]);
-                }
                 if (validFrom < withdrawnTo)
                 {
                     await tx.RollbackAsync(ct);
