@@ -2273,7 +2273,7 @@ public sealed class HrBackdateWorklistRepository
                 // A day selects its own month and the month that settled its week (R5(a)), so the first day that
                 // can select one is the Monday of the earliest exported month's opening week, and the last is the
                 // latest exported month's last day. The records are in (year, month) order.
-                var firstExamined = WeeklyContext.WeekStart(MonthStart(employeeExports[0]));
+                var firstExamined = MonthStart(employeeExports[0]);
                 var examinedUntil = FirstDayOfNextMonth(MonthStart(employeeExports[^1]));
                 foreach (var (from, toExclusive) in intervals)
                 {
