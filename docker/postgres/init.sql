@@ -4958,9 +4958,7 @@ CREATE TABLE IF NOT EXISTS payroll_export_records (
                  OR (opening_balance = 0 AND closing_balance = 0
                      AND flex_cap_removed_hours = 0 AND flex_daily_cap_excess_hours = 0
                      AND flex_exit_kind IS NULL))
-            AND (flex_minus_cap_breach_hours IS NULL
-                 OR (flex_exit_kind IS DISTINCT FROM 'LEAVER'
-                     AND flex_exit_date IS DISTINCT FROM ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))))
+            AND TRUE)
     )
 );
 
@@ -5527,9 +5525,7 @@ ALTER TABLE payroll_export_records
                  OR (opening_balance = 0 AND closing_balance = 0
                      AND flex_cap_removed_hours = 0 AND flex_daily_cap_excess_hours = 0
                      AND flex_exit_kind IS NULL))
-            AND (flex_minus_cap_breach_hours IS NULL
-                 OR (flex_exit_kind IS DISTINCT FROM 'LEAVER'
-                     AND flex_exit_date IS DISTINCT FROM ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))))
+            AND TRUE)
     );
 
 DROP TABLE IF EXISTS flex_balance_snapshots;
