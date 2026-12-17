@@ -2314,7 +2314,6 @@ public sealed class HrBackdateWorklistRepository
             var ordered = selected
                 .OrderBy(s => (s.EntitlementType, s.EntitlementYear), WorklistRowOrder.SettledYears)
                 .ToList();
-            ids.AddRange(await UpsertAndEmitSettledYearsAsync(conn, tx, employeeId, subject, trigger, ordered, ct));
         }
 
         return ids;
