@@ -1,0 +1,13 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index b5c95806..933cd25a 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -2278,7 +2278,7 @@ public sealed class HrBackdateWorklistRepository
+                 foreach (var (from, toExclusive) in intervals)
+                 {
+                     foreach (var day in BackdateWorklistDerivation.CustomaryDayDays(
+-                                 reach, Later(from, firstExamined), Earlier(toExclusive, examinedUntil)))
++                                 reach, Later(from, firstExamined), Earlier(toExclusive, FirstDayOfNextMonth(CopenhagenBusinessDate.Today(_timeProvider)))))
+                     {
+                         if (!Changes(day))
+                             continue;

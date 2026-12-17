@@ -1,0 +1,36 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+index b0b3274e..576f44f3 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+@@ -2264,7 +2264,7 @@ public static class ApprovalEndpoints
+     /// organisation.</para>
+     /// </summary>
+     private static async Task<List<DateOnly>> WithoutCustomCoveredDaysAsync(
+-        string employeeId, IReadOnlyList<DateOnly> days, SendCommandServices svc, CancellationToken ct)
++        string employeeId, IReadOnlyList<DateOnly> days, SendCommandServices svc, string primaryOrgId, CancellationToken ct)
+     {
+         var customs = svc.Customs.OnPool();
+         var uncovered = new List<DateOnly>();
+@@ -2285,11 +2285,12 @@ public static class ApprovalEndpoints
+                 profile = null;
+             }
+ 
+-            if (profile?.OrgId is not { } orgId)
++            if (profile is null)
+             {
+                 uncovered.Add(day);
+                 continue;
+             }
++            var orgId = primaryOrgId;
+ 
+             // shortcut(QUAL-BF-017): a month already sent is not re-checked when a custom it relied on changes
+             // afterwards (the customs write takes the employee- lock, so the two no longer overlap, but a later
+@@ -2708,7 +2709,7 @@ public static class ApprovalEndpoints
+         //     WithoutCustomCoveredDaysAsync for the rule and the keys. A covered day still counts in
+         //     totalWorkdays and coveredDays below; only missingDays loses it.
+         if (uncoveredDays.Count > 0)
+-            uncoveredDays = await WithoutCustomCoveredDaysAsync(employeeId, uncoveredDays, svc, ct);
++            uncoveredDays = await WithoutCustomCoveredDaysAsync(employeeId, uncoveredDays, svc, user.PrimaryOrgId, ct);
+ 
+         // 5. Reject if any workday is uncovered.
+         if (uncoveredDays.Count > 0)

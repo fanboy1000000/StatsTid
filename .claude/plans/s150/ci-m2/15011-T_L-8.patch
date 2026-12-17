@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/CustomaryDayEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/CustomaryDayEndpoints.cs
+index 1ea97931..44957a95 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/CustomaryDayEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/CustomaryDayEndpoints.cs
+@@ -242,7 +242,7 @@ public static class CustomaryDayEndpoints
+                 // end reach, locked before any row lock (Block C).
+                 var orgRows = await customsRepo.GetByOrgAsync(conn, tx, orgId, ct);
+                 var unlocked = orgRows.FirstOrDefault(r => r.CustomId == customId);
+-                var reach = unlocked is null ? null : Reach(unlocked, validTo, toExclusive: null);
++                var reach = unlocked is null ? null : Reach(unlocked, unlocked.ValidFrom, toExclusive: null);
+                 var covered = await LockCoveredEmployeesAsync(conn, tx, worklistRepo, reach, ct);
+ 
+                 if (!await customsRepo.LockOrganisationAsync(conn, tx, orgId, ct))

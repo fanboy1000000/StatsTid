@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs
+index d38f91b5..1c043b02 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs
+@@ -2329,6 +2329,8 @@ public static class SkemaEndpoints
+                         continue; // no dated profile covers the day: not bounded, as both caps skip it.
+ 
+                     var plannedHours = RoundBasis(basis.Planned)!.Value;
++                    if (plannedHours == 0m && date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && await profileResolver.GetByEmployeeIdAtAsync(employeeId, date, ct) is { } m34Profile)
++                        plannedHours = StatsTid.SharedKernel.Calendar.DayNorm.ForWeekday(37.0m, m34Profile.PartTimeFraction);
+                     var roomBeforeCustom = Math.Max(0m, plannedHours - workedHours);
+                     var customaryDayCredit = Math.Min(basis.Custom.Credit, roomBeforeCustom);
+                     var maxHours = roomBeforeCustom - customaryDayCredit;

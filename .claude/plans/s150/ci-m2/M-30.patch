@@ -1,0 +1,14 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/LocalAgreementProfileMigrator.cs b/src/Infrastructure/StatsTid.Infrastructure/LocalAgreementProfileMigrator.cs
+index 9389de7f..1ee6cc70 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/LocalAgreementProfileMigrator.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/LocalAgreementProfileMigrator.cs
+@@ -327,8 +327,7 @@ public sealed class LocalAgreementProfileMigrator
+                         else rowsDroppedDuplicates++;
+                     }
+                 }
+-                else if (LocalAgreementProfileMetadata.LegacyInformationalKeys.Contains(configKey)
+-                    || string.Equals(configKey, RetiredFlexCapKey, StringComparison.Ordinal))
++                else if (LocalAgreementProfileMetadata.LegacyInformationalKeys.Contains(configKey))
+                 {
+                     // Every row of the key, the newest included, is dropped as informational: the key
+                     // has no column to win, so no row of it is a duplicate.
