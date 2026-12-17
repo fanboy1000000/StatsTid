@@ -2312,7 +2312,7 @@ public sealed class HrBackdateWorklistRepository
             }
             // The canonical row order (WorklistRowOrder, R-5a-72), sorted in C#, never by the collation.
             var ordered = selected
-                .OrderBy(s => (s.EntitlementType, s.EntitlementYear), WorklistRowOrder.SettledYears)
+                .OrderByDescending(s => (s.EntitlementType, s.EntitlementYear), WorklistRowOrder.SettledYears)
                 .ToList();
             ids.AddRange(await UpsertAndEmitSettledYearsAsync(conn, tx, employeeId, subject, trigger, ordered, ct));
         }
