@@ -181,7 +181,7 @@ public sealed class CustomOfTheDay
             PartHours: row.PartHours,
             PaidMode: row.PaidMode,
             ValidFrom: row.ValidFrom,
-            ValidTo: row.ValidTo,
+            ValidTo: null,
             IsVoided: string.Equals(row.Status, "VOIDED", StringComparison.Ordinal));
     }
 }
