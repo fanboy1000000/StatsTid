@@ -3714,8 +3714,7 @@ public static class SkemaEndpoints
                     // Each settled year this save wrote into is reported on HR's worklist (SKEMA_SAVE),
                     // with the year's stored and would-be use; the trigger points at the year's
                     // EntitlementBalanceRevalued and dates from the group's first changed day.
-                    foreach (var (reportType, reportYear, revaluedEventId, from) in settledReports
-                                 .OrderBy(r => (r.EntitlementType, r.EntitlementYear), WorklistRowOrder.SettledYears))
+                    foreach (var (reportType, reportYear, revaluedEventId, from) in settledReports)
                     {
                         await worklistRepo.WriteForSkippedSettledYearsAsync(
                             conn, tx, employeeId,
