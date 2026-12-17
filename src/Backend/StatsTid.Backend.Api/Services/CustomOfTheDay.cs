@@ -174,7 +174,7 @@ public sealed class CustomOfTheDay
             AgreementCode: row.AgreementCode,
             SingleDate: row.SingleDate,
             RecurringMonth: row.RecurringMonth,
-            RecurringDay: row.RecurringDay,
+            RecurringDay: null,
             Kind: row.Kind,
             Part: row.Part,
             PartFromTime: row.PartFromTime,
