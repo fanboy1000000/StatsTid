@@ -329,7 +329,7 @@ public static class FlexLedgerOpening
                 // ordinally (R-D57: one history has one spelling). Every window from S to P lies inside the timeline:
                 // it starts on S's first day and ends on M's last day plus one, after every such window's end. The two
                 // texts go to the diagnostic only, never to the body.
-                if (membershipTimeline is not null)
+                if (membershipTimeline is not null && x == p)
                 {
                     var today = FlexMembershipStretches.Cut(membershipTimeline, membershipTimelineEnd, x, x.AddMonths(1));
                     if (!string.Equals(recordX.FlexMembershipStretches, today, StringComparison.Ordinal))
