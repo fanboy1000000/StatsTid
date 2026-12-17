@@ -1494,7 +1494,7 @@ public sealed class HrBackdateWorklistRepository
         if (toExclusive is { } upper && upper <= from)
             return Array.Empty<ExportedMonth>();
 
-        var lo = new DateOnly(from.Year, from.Month, 1);
+        var lo = new DateOnly(WeeklyContext.WeekStart(from).Year, WeeklyContext.WeekStart(from).Month, 1);
         // S145 R5(a): a BOUNDED interval reaches the month that SETTLED its last week. Writers pass
         // the written row's own interval, so without this a backdate in a month's closing days
         // would never flag the next month, which paid that week (week-by-week settlement, Q3 = F1).
