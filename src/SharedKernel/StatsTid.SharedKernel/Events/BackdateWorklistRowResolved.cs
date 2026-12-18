@@ -4,8 +4,9 @@ namespace StatsTid.SharedKernel.Events;
 /// S138 / TASK-13803 (ADR-040 D8, Increment 3). Emitted when HR RESOLVES a row on the backdate
 /// diagnostic worklist (<c>POST /api/hr/backdate-worklist/{id}/resolve</c>): the operator's
 /// recorded assertion that the stale exported month / settled year has been dealt with
-/// (<c>RECALCULATED</c> — re-planned through the correction path, or reversed-then-re-settled) or
-/// deliberately left as is (<c>DISMISSED</c>), with the reason given.
+/// (<c>RECALCULATED</c> — re-planned through the correction path, or reversed-then-re-settled),
+/// fixed outside the system (<c>HANDLED_MANUALLY</c>, S144 / QUAL-165), or deliberately left as is
+/// (<c>DISMISSED</c>), with the reason given.
 ///
 /// <para>
 /// <b>This event + its ADR-026 audit-projection row IS the audit record of the resolution</b>

@@ -5777,12 +5777,9 @@
           "nightSupplementEnabled",
           "nonWorkingTravelRate",
           "normModel",
-          "normPeriodWeeks",
           "okVersion",
           "onCallDutyEnabled",
           "onCallDutyRate",
-          "overtimeThreshold100",
-          "overtimeThreshold50",
           "publishedAt",
           "restPeriodDerogationAllowed",
           "status",
@@ -5825,10 +5822,6 @@
             "type": "number",
             "format": "double"
           },
-          "normPeriodWeeks": {
-            "type": "integer",
-            "format": "int32"
-          },
           "normModel": {
             "enum": [
               "WEEKLY_HOURS",
@@ -5845,14 +5838,6 @@
           },
           "hasMerarbejde": {
             "type": "boolean"
-          },
-          "overtimeThreshold50": {
-            "type": "number",
-            "format": "double"
-          },
-          "overtimeThreshold100": {
-            "type": "number",
-            "format": "double"
           },
           "eveningSupplementEnabled": {
             "type": "boolean"
@@ -6019,12 +6004,9 @@
           "nightSupplementEnabled",
           "nonWorkingTravelRate",
           "normModel",
-          "normPeriodWeeks",
           "okVersion",
           "onCallDutyEnabled",
           "onCallDutyRate",
-          "overtimeThreshold100",
-          "overtimeThreshold50",
           "publishedAt",
           "restPeriodDerogationAllowed",
           "status",
@@ -6067,10 +6049,6 @@
             "type": "number",
             "format": "double"
           },
-          "normPeriodWeeks": {
-            "type": "integer",
-            "format": "int32"
-          },
           "normModel": {
             "enum": [
               "WEEKLY_HOURS",
@@ -6087,14 +6065,6 @@
           },
           "hasMerarbejde": {
             "type": "boolean"
-          },
-          "overtimeThreshold50": {
-            "type": "number",
-            "format": "double"
-          },
-          "overtimeThreshold100": {
-            "type": "number",
-            "format": "double"
           },
           "eveningSupplementEnabled": {
             "type": "boolean"
@@ -6484,7 +6454,6 @@
         "required": [
           "employeeId",
           "resolution",
-          "resolutionBlockedBy",
           "resolvedAt",
           "version",
           "worklistId"
@@ -6505,12 +6474,6 @@
             "type": "string",
             "format": "date-time"
           },
-          "resolutionBlockedBy": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "version": {
             "type": "integer",
             "format": "int64"
@@ -6528,10 +6491,8 @@
           "exportId",
           "kind",
           "month",
-          "recalcBlockedBy",
           "recalculatedSince",
           "resolution",
-          "resolutionBlockedBy",
           "resolutionReason",
           "resolvedAt",
           "resolvedBy",
@@ -6583,12 +6544,6 @@
               "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.BackdateWorklistTriggerDto"
             }
           },
-          "recalcBlockedBy": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "recalculatedSince": {
             "type": "boolean",
             "nullable": true
@@ -6621,13 +6576,6 @@
             "type": "string",
             "nullable": true
           },
-          "resolutionBlockedBy": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "nullable": true
-          },
           "version": {
             "type": "integer",
             "format": "int64"
@@ -6645,7 +6593,6 @@
           "effectiveFrom",
           "eventId",
           "kind",
-          "recalcBlockedBy",
           "recalculatedSince",
           "reversedSince",
           "storedUse",
@@ -6690,10 +6637,6 @@
           },
           "reversedSince": {
             "type": "boolean",
-            "nullable": true
-          },
-          "recalcBlockedBy": {
-            "type": "string",
             "nullable": true
           },
           "storedUse": {
@@ -9972,7 +9915,6 @@
           "createdAt",
           "createdBy",
           "description",
-          "normPeriodWeeks",
           "okVersion",
           "overrideId",
           "positionCode",
@@ -10006,11 +9948,6 @@
           "version": {
             "type": "integer",
             "format": "int64"
-          },
-          "normPeriodWeeks": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
           },
           "weeklyNormHours": {
             "type": "number",
@@ -12781,12 +12718,9 @@
           "nightSupplementEnabled",
           "nonWorkingTravelRate",
           "normModel",
-          "normPeriodWeeks",
           "okVersion",
           "onCallDutyEnabled",
           "onCallDutyRate",
-          "overtimeThreshold100",
-          "overtimeThreshold50",
           "travelTimeEnabled",
           "weekendSaturdayRate",
           "weekendSundayRate",
@@ -12813,10 +12747,6 @@
             "type": "number",
             "format": "double"
           },
-          "normPeriodWeeks": {
-            "type": "integer",
-            "format": "int32"
-          },
           "annualNormHours": {
             "type": "number",
             "format": "double"
@@ -12826,14 +12756,6 @@
           },
           "hasMerarbejde": {
             "type": "boolean"
-          },
-          "overtimeThreshold50": {
-            "type": "number",
-            "format": "double"
-          },
-          "overtimeThreshold100": {
-            "type": "number",
-            "format": "double"
           },
           "eveningSupplementEnabled": {
             "type": "boolean"
@@ -13638,11 +13560,6 @@
           "positionCode": {
             "type": "string"
           },
-          "normPeriodWeeks": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
-          },
           "weeklyNormHours": {
             "type": "number",
             "format": "double",
@@ -13687,11 +13604,6 @@
           },
           "positionCode": {
             "type": "string"
-          },
-          "normPeriodWeeks": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
           },
           "weeklyNormHours": {
             "type": "number",

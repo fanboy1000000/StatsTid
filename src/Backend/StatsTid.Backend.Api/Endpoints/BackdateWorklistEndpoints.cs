@@ -38,7 +38,9 @@ namespace StatsTid.Backend.Api.Endpoints;
 ///     missing / malformed, 412 when stale); 404 unknown id; 403 out of scope; 403 when a
 ///     NON-GlobalAdmin resolves an <c>EXPORTED_MONTH</c> row as <c>RECALCULATED</c> or (S144)
 ///     <c>HANDLED_MANUALLY</c> (S140 / TASK-14010, owner ruling OQ-7 (a) — see the in-handler
-///     gate); 409 already resolved; 422 bad verb (verbs: <c>RECALCULATED</c>,
+///     gate); 409 already resolved, or the employee's organisation changed after the scope check
+///     (SEC-062, the organisation-drift guard: the transaction rolls back, nothing is written or
+///     revealed); 422 bad verb (verbs: <c>RECALCULATED</c>,
 ///     <c>DISMISSED</c>, <c>HANDLED_MANUALLY</c>) / blank reason. The resolve writes the row, emits
 ///     <c>BackdateWorklistRowResolved</c> + its ADR-026 row in ONE tx (that pair IS the audit record
 ///     — no <c>*_audit</c> table by design) and returns 200 with the new ETag.
