@@ -186,6 +186,134 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
         AssertErrorMentions(body, expectedErrorFragment);
     }
 
+    // ════════════════════════════════════════════════════════════════════════════════
+    //  UNKNOWN REQUEST MEMBERS ARE IGNORED  (S150 TASK-15072-T fix c1, R-5a-183 item 6)
+    // ════════════════════════════════════════════════════════════════════════════════
+
+    private const string UnknownMember = "someUnknownSetting";
+
+    /// <summary>
+    /// <b>R (CI, Docker).</b> A request that carries a member the API does not have is accepted and the member ignored. This is
+    /// what keeps a client that still sends a removed setting working, pinned here without spelling any removed name. Two
+    /// agreement-config drafts are created, the first with one extra made-up member and the second without; each is then edited
+    /// (PUT, weekly norm 36) the same way, again the first with the extra member. Each pair answers alike (status and body, minus
+    /// the draft's identity and timestamps), and the stored rows are equal.
+    /// <para><b>Red conditions</b> (<c>15072-T/fix-c1/L-12</c>): the Backend's JSON options refuse unmapped members, so the
+    /// first create answers 400 and the first assertion fails.</para>
+    /// </summary>
+    [Fact]
+    public async Task AgreementConfig_UnknownRequestMember_IsIgnored_CreateAndPut()
+    {
+        using var admin = Admin();
+        var (withId, withCreate) = await CreateDraftAsync(admin, "SEC033U1", withUnknown: true);
+        var (plainId, plainCreate) = await CreateDraftAsync(admin, "SEC033U2", withUnknown: false);
+        AssertSameAnswer(withCreate, plainCreate, "create");
+        await AssertSameRowAsync("agreement_configs", "config_id", withId, plainId);
+
+        var withPut = await PutDraftAsync(admin, withId, "SEC033U1", withUnknown: true);
+        var plainPut = await PutDraftAsync(admin, plainId, "SEC033U2", withUnknown: false);
+        AssertSameAnswer(withPut, plainPut, "PUT");
+        await AssertSameRowAsync("agreement_configs", "config_id", withId, plainId);
+        Assert.Equal(36m, await ScalarDecimalAsync("SELECT weekly_norm_hours FROM agreement_configs WHERE config_id = @id", withId));
+    }
+
+    /// <summary>
+    /// <b>R (CI, Docker).</b> The same for a position-override create: one body with an extra made-up member, one without (another
+    /// agreement code, since an ACTIVE override is one per key), each dated Monday 5 January 2026 with a weekly norm of 35. The
+    /// answers are alike and the stored rows are equal. <b>Red conditions</b> (<c>15072-T/fix-c1/L-12</c>): as above, the create answers 400.
+    /// </summary>
+    [Fact]
+    public async Task PositionOverride_UnknownRequestMember_IsIgnored_Create()
+    {
+        using var admin = Admin();
+        var (withId, withAnswer) = await CreateOverrideAsync(admin, "SEC033PU1", withUnknown: true);
+        var (plainId, plainAnswer) = await CreateOverrideAsync(admin, "SEC033PU2", withUnknown: false);
+        AssertSameAnswer(withAnswer, plainAnswer, "override create");
+        await AssertSameRowAsync("position_override_configs", "override_id", withId, plainId);
+        Assert.Equal(35m, await ScalarDecimalAsync("SELECT weekly_norm_hours FROM position_override_configs WHERE override_id = @id", withId));
+    }
+
+    private static string Shaped(string json, string agreementCode, bool withUnknown, string? weeklyNorm = null)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        node["agreementCode"] = agreementCode;
+        if (weeklyNorm is not null) node["weeklyNormHours"] = decimal.Parse(weeklyNorm, System.Globalization.CultureInfo.InvariantCulture);
+        if (withUnknown) node[UnknownMember] = 42;
+        return node.ToJsonString();
+    }
+
+    private async Task<(Guid Id, System.Text.Json.Nodes.JsonObject Answer)> CreateDraftAsync(HttpClient admin, string code, bool withUnknown)
+    {
+        using var rsp = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
+            HttpMethod.Post, "/api/agreement-configs", Shaped(AgreementJson(), code, withUnknown)));
+        var text = await rsp.Content.ReadAsStringAsync();
+        Assert.True((int)rsp.StatusCode == 201, $"create ({(withUnknown ? "with" : "without")} the extra member) expected 201, got {(int)rsp.StatusCode}: {text}");
+        var answer = System.Text.Json.Nodes.JsonNode.Parse(text)!.AsObject();
+        return (answer["configId"]!.GetValue<Guid>(), answer);
+    }
+
+    private async Task<System.Text.Json.Nodes.JsonObject> PutDraftAsync(HttpClient admin, Guid id, string code, bool withUnknown)
+    {
+        long version;
+        await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand("SELECT version FROM agreement_configs WHERE config_id = @id", conn);
+            cmd.Parameters.AddWithValue("id", id);
+            version = (long)(await cmd.ExecuteScalarAsync())!;
+        }
+        using var rsp = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
+            HttpMethod.Put, $"/api/agreement-configs/{id}", Shaped(AgreementJson(), code, withUnknown, weeklyNorm: "36.0"), ifMatchVersion: version));
+        var text = await rsp.Content.ReadAsStringAsync();
+        Assert.True((int)rsp.StatusCode == 200, $"PUT ({(withUnknown ? "with" : "without")} the extra member) expected 200, got {(int)rsp.StatusCode}: {text}");
+        return System.Text.Json.Nodes.JsonNode.Parse(text)!.AsObject();
+    }
+
+    private async Task<(Guid Id, System.Text.Json.Nodes.JsonObject Answer)> CreateOverrideAsync(HttpClient admin, string code, bool withUnknown)
+    {
+        using var rsp = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
+            HttpMethod.Post, "/api/admin/position-overrides",
+            Shaped(PositionOverrideJson(weeklyNormHours: "35.0", appliesFrom: "2026-01-05"), code, withUnknown)));
+        var text = await rsp.Content.ReadAsStringAsync();
+        Assert.True((int)rsp.StatusCode == 201, $"override create ({(withUnknown ? "with" : "without")} the extra member) expected 201, got {(int)rsp.StatusCode}: {text}");
+        var answer = System.Text.Json.Nodes.JsonNode.Parse(text)!.AsObject();
+        return (answer["overrideId"]!.GetValue<Guid>(), answer);
+    }
+
+    private static readonly string[] IdentityAndClock =
+        { "configId", "overrideId", "agreementCode", "createdAt", "updatedAt", "timestamp", "config_id", "override_id", "agreement_code", "created_at", "updated_at" };
+
+    private static void AssertSameAnswer(System.Text.Json.Nodes.JsonObject a, System.Text.Json.Nodes.JsonObject b, string what)
+    {
+        foreach (var k in IdentityAndClock) { a.Remove(k); b.Remove(k); }
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(a, b), $"{what}: the answers differ.\n{a.ToJsonString()}\n{b.ToJsonString()}");
+    }
+
+    private async Task AssertSameRowAsync(string table, string key, Guid a, Guid b)
+    {
+        async Task<System.Text.Json.Nodes.JsonObject> Row(Guid id)
+        {
+            await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand($"SELECT to_jsonb(t)::text FROM {table} t WHERE {key} = @id", conn);
+            cmd.Parameters.AddWithValue("id", id);
+            var row = System.Text.Json.Nodes.JsonNode.Parse((string)(await cmd.ExecuteScalarAsync())!)!.AsObject();
+            foreach (var k in IdentityAndClock) row.Remove(k);
+            return row;
+        }
+        var ra = await Row(a); var rb = await Row(b);
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(ra, rb), $"{table}: the stored rows differ.\n{ra.ToJsonString()}\n{rb.ToJsonString()}");
+    }
+
+    private async Task<decimal> ScalarDecimalAsync(string sql, Guid id)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", id);
+        return (decimal)(await cmd.ExecuteScalarAsync())!;
+    }
+
     // ─────────────────────────────── helpers ───────────────────────────────
 
     private static void AssertErrorMentions(string body, string fragment)

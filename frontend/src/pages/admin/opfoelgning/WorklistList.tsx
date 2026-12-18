@@ -127,8 +127,8 @@ function movedSinceLabel(value: boolean | null): string {
  *
  * DECLARED DEVIATION: the refinement/plan text describes this as a
  * `reversalEndpoint` field the row carries — no such field exists on the
- * generated `BackdateWorklistRow` (verified against both `api-types.ts:5195-
- * 5223` and the C# record in `BackdateWorklistResponses.cs`). The route itself
+ * generated `BackdateWorklistRow` (verified against both `api-types.ts` and
+ * the C# record in `BackdateWorklistResponses.cs`). The route itself
  * is real, static and already shipped (`SettlementReversalEndpoints.cs:91`,
  * the same string `EmploymentDateEndpoints.cs:585` composes for an analogous
  * "where do I go" pointer) — HROrAbove, not Global-Admin-gated — so it is
@@ -248,21 +248,17 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
     if (result.status === 409) {
       if (isOrganisationDrift(result.body)) {
         // Refused, not resolved: the row is still open (the person moved institution while the
-        // request ran). Say so rather than "already resolved"; reload.
-        setRowNotice((prev) => ({
-          ...prev,
-          [row.worklistId]: {
-            kind: 'warning',
-            message: 'Medarbejderen er flyttet til en anden institution i mellemtiden. Genindlæs siden.',
-          },
-        }))
+        // request ran). Say so rather than "already resolved"; reload. Both 409 answers go to a
+        // toast, like the success path: the reload lists open rows only, so a notice hung on the
+        // row would vanish with it.
+        toast({
+          title: 'Medarbejderen er flyttet til en anden institution i mellemtiden. Genindlæs siden.',
+          variant: 'error',
+        })
         await load()
         return
       }
-      setRowNotice((prev) => ({
-        ...prev,
-        [row.worklistId]: { kind: 'warning', message: 'Sagen er allerede løst af en anden. Listen genindlæses.' },
-      }))
+      toast({ title: 'Sagen er allerede løst af en anden. Listen genindlæses.', variant: 'error' })
       await load()
       return
     }
