@@ -156,11 +156,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack:** TASK-15072 returned (`57d851e8`); TASK-15072-T (R-D101) running on the stack's branch. |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack:** TASK-15072 returned (`57d851e8`); TASK-15072-T returned (`08d4f3d7`); TASK-15092 (R-D102) running on the stack's branch. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout; the field stack's worktree `.claude/worktrees/agent-ab57b9dcce2c36a1a` (branch `worktree-agent-ab57b9dcce2c36a1a`, tip `57d851e8`), where TASK-15072-T works. |
-| **Next action** | When TASK-15072-T returns: check its scope, then TASK-15092's dispatch on the same branch (R-D98 appended to its brief, with its dispatch ruling). Then 15092-T → REGEN → 15075; Step 5a on the union; one merge. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When TASK-15092 returns: check its scope, then TASK-15092-T's dispatch on the same branch (R-D98 appended to its brief, with its dispatch ruling). Then REGEN → 15075; Step 5a on the union; one merge. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8705,3 +8705,47 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **A binding local PostgreSQL run** of every Docker class edited or predicted red.
 
 **TASK-15072-T dispatched** (`test-qa`) in the field stack's worktree at `57d851e8`.
+
+**TASK-15072-T returned** (`test-qa`, Sonnet 5.5). Three commits on the field stack's branch: `bbd1bb93` (Unit), `c9497bb6` (Regression), `08d4f3d7` (a census date fix); 36 test files (+392 / −305). Report: `.claude/plans/s150/reports/TASK-15072-T-report.md`.
+- **In plain words:** the tests that leaned on the three removed settings now pin what is left. The override mechanism is tested on overrides each test creates itself, with a distinct weekly norm (for example 32 against the base 37). The four former AC override keys are pinned to give no override. Facts that only checked a removed setting are retired with their reason. Ten deliberate code breaks (L-1 … L-10) each turn a named fact red.
+- **Goldens (AC-3.6, R-D101's reading):** G1 moved one entry (`SegmentManifestCreated`) and G4 its two. A script compared the key sets: in each, exactly `normPeriodWeeks`, `overtimeThreshold50` and `overtimeThreshold100` are gone, and nothing is added. Values renumber because of the golden factory's counter, as ruled.
+- **PIN-2** is set equality between the compiled and seeded override keys, both empty, proven red in each direction (L-8, L-9).
+- **SEC-033's two norm-period facts retire:** the check went with its setting, and no other 400 path takes that body.
+- **The "2026" flake is fixed:** the digit check reads the message with the manifest id removed; the exact-message assertion stays.
+- **Allow-list entry 7 is empty:** the free-text key is renamed to a neutral made-up key (`sampleLocalKey`), as R-D88's W3-14 says.
+- **Local PostgreSQL evidence** (port 55660, fresh database per fact): 35 Docker classes green at the tip, including PIN-2, the lock census (34/34; 23 exclusive / 3 shared) and the quota census (15/15).
+  - The S118 contract pair fails against the committed spec and passes against a regenerated one (a probe, not committed). This clears at the REGEN.
+  - `WageTypeMappingRegressionTests` and `SplitMonthPayrollTests` start their own container and are CI-pending.
+  - The cluster is deleted, and nothing listens on 55660.
+- **Gate:** build 0 / 145; Unit 2518 / 2518; DemoSeed 203; Regression non-Docker 220; RETIRE-CHECK: `src` allow-list entry 4 only, `tests` allow-list entries 1, 2, 3 and 6 only, `frontend/src` 18 files, all TASK-15075's.
+- **Scope, checked by the Orchestrator:** `git diff --stat 57d851e8 HEAD -- . ':!tests'` is empty; `git diff --check` clean; GOLDEN-CHECK against `ed79cd99` lists only G1 (1 line) and G4 (2 lines); no shim committed; nothing on 55660.
+- **Brief contradictions, all accepted.** In two places R-D101 paraphrased R-D88 wrongly, and the agent built R-D88's text, which governs:
+  - W3-14 asks for a neutral made-up key, not a live one;
+  - W3-20's last step is a Wednesday edit that leaves the weekly norm unchanged, accepted, not a Monday control. A Monday after that date would be in the future on the test's clock.
+
+  The third: two facts the brief listed to re-pin had already been deleted whole by TASK-15072. One is re-created under a new name; the other is covered by the four-row `GetConfig` theory.
+- **"Ignored members" fact:** not built (optional under R-D101), so the allow-list gains no entry.
+- **Found, not fixed, read by the Orchestrator.** A deactivate or activate sent with no body defaults its date to today. For an override that sets the weekly norm, the Monday rule then refuses it on any other day.
+  - This is S148's design (TASK-14818, QUAL-182, ADR-043 D12), not a W3 change.
+  - The admin screen always sends an explicit date (`usePositionOverrides.ts:139-175`), so no user path hits it.
+  - It follows QUAL-BF-007's Monday rule, which stays until ADR-043 item 18 is ruled. No action.
+- **For the Orchestrator at the stack's merge:**
+  - the SEC-033 register row: the norm-period-set check, the two retired facts and the "four seeded overrides" wording;
+  - allow-list entry 7 struck;
+  - the REGEN (the probe's spec diff is a 61-line pure deletion).
+- **`init.sql:168`'s "4 rules x 3 agreements"** (the OK24 block seeds 5 × 3) is granted to TASK-15092, comment only (R-D102). It goes through the stack's Step 5a rather than an unreviewed merge edit.
+
+**R-D102, TASK-15092's dispatch ruling** (`rulings/d102.md`), appended with R-D88 and R-D98 to `.claude/plans/s150/TASK-15092.md`.
+- **Base:** `08d4f3d7`. Of TASK-15092's six `src` files, only `BackdateWorklistResponses.cs` changed since the brief's `a6b55408`: the TASK-15071 stack's merge-item sentence, which goes with `ResolutionBlockedBy`.
+- **R-D98 governs:**
+  - the event member goes, and its three files are granted (W3c-1);
+  - the grant's boundary is what the build proves (W3c-4);
+  - `TransferHandOffTests.cs:86-87` re-anchored (W3c-5);
+  - the drafted proposals are upheld (W3c-8);
+  - `init.sql` by its segment markers (W3c-11);
+  - BLOCK-CHECK must print nothing in `src docker tools` after it (W3c-14).
+- **The unknown-kind carry:** nothing TASK-15092 changes may refuse a stored trigger of an unknown kind. TASK-15092-T pins it (W3c-9).
+- **The local cluster gains an upgrade leg** (W3c-8): the parent's `init.sql`, then the new one over it, must leave the three-column paired check, with the old column lingering unread.
+- **Baselines at `08d4f3d7`:** build 0 / 145; Unit 2518; DemoSeed 203; Regression non-Docker 220; lock census 23 / 3.
+
+**TASK-15092 dispatched** (`backend-infrastructure`) in the field stack's worktree at `08d4f3d7`.
