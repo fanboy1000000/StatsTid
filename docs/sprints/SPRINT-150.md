@@ -155,11 +155,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T and 15071 + -T merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98, W3c-1 … W3c-17, no owner question); the plan's "Final + 6" is being applied. Next: TASK-15076. |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T and 15071 + -T merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98, W3c-1 … W3c-17, no owner question); the plan's "Final + 6" is being applied. TASK-15076 dispatched (R-D99). |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only (TASK-15071's worktree and the review worktree removed after the merge; branch deleted). |
-| **Next action** | Commit the plan's "Final + 6" (W3c-16) when the `planner` returns it. Then TASK-15076's dispatch (`rule-engine`): `WeeklyContext.cs` and its tests deleted, `DayNorm.ForDay` and the dead guard at `MonthlyTimelineCore.cs:540-541`, from master after this merge, with R-D88 and its dispatch ruling; its gate is `git grep -n "WeeklyContext\b" -- src tests` printing nothing. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | Commit the plan's "Final + 6" (W3c-16) when the `planner` returns it. When TASK-15076 returns: Step 5a (5α, Fable, Codex: legal rule logic, R-D99), merge, GATE, RETIRE-CHECK (no `WeeklyContext` anywhere). Then the field stack: TASK-15072's dispatch. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8580,3 +8580,14 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - the engine refuses an absence request without configuration in its sibling routes' words;
   - the follow-up screen loses the blocked notice, and nobody's buttons change.
 - **The plan's "Final + 6"** (W3c-16, twelve amendments) is being applied by the `planner` as exact replacements.
+
+**R-D99, TASK-15076's dispatch ruling** (`rulings/d99.md`), appended with R-D88 to `.claude/plans/s150/TASK-15076.md`.
+- **The grep gate holds at master:** `WeeklyContext` is named only by its own file and its own tests. TASK-15073, TASK-15070 and TASK-15071 removed every other caller.
+- **Three carries ruled.** They widen the task beyond the two deletions:
+  - `DayNorm.ForDay` is deleted. It has no production caller, and it gives a public holiday the weekday's norm, the defect TASK-15073 removed. Its two `ForDay`-only facts retire, naming `MonthNormTests`' fact that already pins the weekend, holiday and weekday figures on the holiday-aware `MonthNorm.ForDay`.
+  - The redundant guard in the core's `PieceIndexOn` is deleted, unless the agent's caller census finds a caller it still protects.
+  - `ScreenParityTests`' past-tense remark stays.
+- **Lenses:** 5α, Fable, and **Codex (legal rule logic)**. The plan's lens table has no Codex for TASK-15076, because it was planned as a pure deletion. The ruling adds edits to the engine's core and the calendar's norm helper, so the dual lens applies.
+- **A known flake is named** for its Unit run: the "2026" in a random manifest id.
+
+**TASK-15076 dispatched** (`rule-engine`, its own worktree, from master after this commit): `WeeklyContext` deleted last, with `DayNorm.ForDay` and the guard.
