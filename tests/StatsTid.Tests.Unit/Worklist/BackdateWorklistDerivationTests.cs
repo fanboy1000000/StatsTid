@@ -32,78 +32,6 @@ public sealed class BackdateWorklistDerivationTests
 {
     // ── recalcBlockedBy: interior / edge matrix × trigger kinds ─────────────────────────────
 
-    /// <summary>
-    /// <b>F (Unit).</b> The kind × date matrix for April 2026: no kind blocks on any day, including the agreement-code
-    /// change on Wed 15 Apr and Wed 1 Apr, which the retired week rule blocked (it answered <c>QUAL-209</c>).
-    /// <para><b>Red conditions.</b> On the TASK-15071 base (<c>f31d9397</c>) the day-15 and day-1 agreement rows answer
-    /// <c>QUAL-209</c>, so <c>Assert.Null</c> fails on both. Mutation <c>15071-T/L-3</c> turns the same two red.</para>
-    /// </summary>
-    [Theory]
-    [InlineData(WorklistTriggerKinds.ProfileChange, 15)]
-    [InlineData(WorklistTriggerKinds.EmploymentCategoryChange, 15)]
-    [InlineData(WorklistTriggerKinds.AgreementCodeChange, 15)]
-    [InlineData(WorklistTriggerKinds.ProfileChange, 30)]
-    [InlineData(WorklistTriggerKinds.AgreementCodeChange, 30)]
-    [InlineData(WorklistTriggerKinds.ProfileChange, 1)]
-    [InlineData(WorklistTriggerKinds.EmploymentCategoryChange, 1)]
-    [InlineData(WorklistTriggerKinds.AgreementCodeChange, 1)]
-    public void RecalcBlockedByForTrigger_April2026_KindByDateMatrix(string kind, int day)
-    {
-        Assert.Null(BackdateWorklistDerivation.RecalcBlockedByForTrigger(kind, new DateOnly(2026, 4, day), 2026, 4));
-    }
-
-    [Fact]
-    public void RecalcBlockedByForTrigger_DateBeforeTheMonth_CorrectionCoversWholeMonth_NotBlocked()
-    {
-        // A backdate in February whose interval reaches April covers ALL of April → one segment.
-        Assert.Null(BackdateWorklistDerivation.RecalcBlockedByForTrigger(
-            WorklistTriggerKinds.ProfileChange, new DateOnly(2026, 2, 10), 2026, 4));
-        Assert.Null(BackdateWorklistDerivation.RecalcBlockedByForTrigger(
-            WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 2, 10), 2026, 4));
-    }
-
-    [Fact]
-    public void RecalcBlockedByForTrigger_UnknownKind_Interior_NotBlocked()
-    {
-        Assert.Null(BackdateWorklistDerivation.RecalcBlockedByForTrigger("SOMETHING_ELSE", new DateOnly(2026, 4, 15), 2026, 4));
-    }
-
-    /// <summary>
-    /// <b>F (Unit).</b> The row-level value is empty for a row carrying every kind of trigger on mid-week days: two
-    /// agreement-code changes (Wed 22 Apr and Thu 16 Apr), a profile, a category change and a profile on the 1st. This
-    /// replaces the retired "set, sorted, distinct" fact, whose only subject was the set of ids the week rule produced
-    /// (no trigger kind derives an id now; the mechanism is removed by TASK-15092, R-D91).
-    /// <para><b>Red conditions.</b> On the TASK-15071 base the two agreement triggers derive <c>QUAL-209</c>, so the
-    /// row-level set is <c>["QUAL-209"]</c> and <c>Assert.Empty</c> fails. Mutation <c>15071-T/L-3</c>.</para>
-    /// </summary>
-    [Fact]
-    public void RecalcBlockedBy_Row_EveryKindOnMidWeekDays_Empty()
-    {
-        var row = ExportedMonthRow(2026, 4, "h1", new[]
-        {
-            Trigger(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 4, 22), baselineHash: "h1"),
-            Trigger(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 4, 16), baselineHash: "h1"),
-            Trigger(WorklistTriggerKinds.ProfileChange, new DateOnly(2026, 4, 10), baselineHash: "h1"),
-            Trigger(WorklistTriggerKinds.EmploymentCategoryChange, new DateOnly(2026, 4, 12), baselineHash: "h1"),
-            Trigger(WorklistTriggerKinds.ProfileChange, new DateOnly(2026, 4, 1), baselineHash: "h1"),
-        });
-
-        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(row));
-        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(WorklistKinds.ExportedMonth, 2026, 4, row.Triggers));
-    }
-
-    [Fact]
-    public void RecalcBlockedBy_Row_OnlyEdgeTriggers_Empty()
-    {
-        var row = ExportedMonthRow(2026, 4, "h1", new[]
-        {
-            Trigger(WorklistTriggerKinds.ProfileChange, new DateOnly(2026, 4, 1), baselineHash: "h1"),
-            Trigger(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 3, 20), baselineHash: "h1"),
-        });
-
-        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(row));
-    }
-
     // ── recalculatedSince: per trigger vs row ────────────────────────────────────────────────
 
     [Theory]
@@ -356,31 +284,6 @@ public sealed class BackdateWorklistDerivationTests
         Assert.True(BackdateWorklistDerivation.SettledYearThreatened("VACATION", 9, 2024, from, to, null));
         // …but an unknown boundary does NOT rescue a correction that misses the window entirely.
         Assert.False(BackdateWorklistDerivation.SettledYearThreatened("VACATION", 9, 2030, from, to, null));
-    }
-
-    /// <summary>
-    /// The month fenceposts through the factored core, with a PROFILE_CHANGE trigger in August
-    /// 2026. S145 B3: a PROFILE trigger no longer blocks on ANY day (payroll pays a profile split
-    /// part by part), so the 1st, the 2nd and the LAST day all derive an empty set (they derived
-    /// QUAL-149 on the 2nd and 31st before Stage B).
-    ///
-    /// Red conditions: MB-6p (PROFILE and CATEGORY still return QUAL-149) gives <c>["QUAL-149"]</c>
-    /// on the 2nd and 31st, tripping <c>Assert.Empty</c>.
-    /// </summary>
-    [Theory]
-    [InlineData(1, false)]
-    [InlineData(2, false)]  // S145 B3: was true (QUAL-149)
-    [InlineData(31, false)] // S145 B3: was true (QUAL-149)
-    public void RecalcBlockedBy_FactoredOverload_AugustFenceposts_ProfileChange_NeverBlocks(int day, bool blocked)
-    {
-        var triggers = new[] { Trigger(WorklistTriggerKinds.ProfileChange, new DateOnly(2026, 8, day), baselineHash: "h1") };
-
-        var result = BackdateWorklistDerivation.RecalcBlockedBy(WorklistKinds.ExportedMonth, 2026, 8, triggers);
-
-        if (blocked)
-            Assert.Equal(new[] { "QUAL-149" }, result);
-        else
-            Assert.Empty(result);
     }
 
     // ── builders ─────────────────────────────────────────────────────────────────────────────

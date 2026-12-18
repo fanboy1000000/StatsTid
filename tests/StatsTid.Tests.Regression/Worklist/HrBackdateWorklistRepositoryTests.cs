@@ -280,7 +280,6 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
         Assert.False(BackdateWorklistDerivation.RecalculatedSinceForTrigger(row, row.Triggers[1]));
         Assert.False(BackdateWorklistDerivation.RecalculatedSince(row));
         // No trigger kind blocks: the Wed 20 May agreement trigger is paid part by part like the profile one.
-        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(row));
         Assert.Null(BackdateWorklistDerivation.ReversedSince(row));
 
         // Events: the first Created (appended=false, rowVersion 1) + the appended one (true, 2).
@@ -505,7 +504,6 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
         Assert.False(BackdateWorklistDerivation.ReversedSinceForTrigger(row, row.Triggers[1]));
         Assert.False(BackdateWorklistDerivation.ReversedSince(row));
         Assert.Null(BackdateWorklistDerivation.RecalculatedSince(row));
-        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(row)); // never a re-plan blocker on a settled-year row
 
         var events = await OutboxEventsAsync(empA, "BackdateWorklistRowCreated");
         Assert.Equal(new[] { false, true }, events.Select(e => e.GetProperty("appended").GetBoolean()).ToArray());
@@ -840,7 +838,6 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
         var row = await _repo.GetByIdWithVersionAsync(id);
         Assert.NotNull(row!.ResolvedAt);
         Assert.Equal(WorklistResolutions.Recalculated, row.Resolution);
-        Assert.Empty(row.ResolutionBlockedBy!);
         Assert.Equal(1, await CountAsync(
             "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution_blocked_by = '{}'", id));
         var resolved = Assert.Single(await OutboxEventsAsync(emp, "BackdateWorklistRowResolved"));
@@ -868,8 +865,6 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
         var row = await _repo.GetByIdWithVersionAsync(id);
         Assert.NotNull(row!.ResolvedAt);
         Assert.Equal("HANDLED_MANUALLY", row.Resolution);
-        Assert.NotNull(row.ResolutionBlockedBy);
-        Assert.Empty(row.ResolutionBlockedBy!);
         var resolved = Assert.Single(await OutboxEventsAsync(emp, "BackdateWorklistRowResolved"));
         Assert.Equal("HANDLED_MANUALLY", resolved.GetProperty("resolution").GetString());
         Assert.Empty(resolved.GetProperty("blockedBy").EnumerateArray());

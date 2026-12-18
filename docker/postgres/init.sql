@@ -165,7 +165,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_wtm_natural_key_history
 -- SEED DATA
 -- ============================================================
 
--- Seed OK24 rule versions (4 rules x 3 agreements)
+-- Seed OK24 rule versions (5 rules x 3 agreements)
 INSERT INTO rule_versions (rule_id, ok_version, rule_name, agreement_code, effective_from) VALUES
     ('NORM_CHECK_37H', 'OK24', 'Monthly Norm Check', 'AC', '2024-04-01'),
     ('NORM_CHECK_37H', 'OK24', 'Monthly Norm Check', 'HK', '2024-04-01'),
@@ -5224,9 +5224,6 @@ CREATE TABLE IF NOT EXISTS hr_backdate_worklist (
     resolved_by         TEXT         NULL,
     resolution          TEXT         NULL,
     resolution_reason   TEXT         NULL,
-    -- S144: the lock-time block set (register ids such as QUAL-149) recorded at the
-    -- moment the row was claimed; '{}' when nothing blocked. NULL only while open.
-    resolution_blocked_by TEXT[]     NULL,
     version             BIGINT       NOT NULL DEFAULT 1,
     CONSTRAINT hr_backdate_worklist_kind_keys CHECK (
         (kind = 'EXPORTED_MONTH'
@@ -5250,11 +5247,10 @@ CREATE TABLE IF NOT EXISTS hr_backdate_worklist (
     CONSTRAINT hr_backdate_worklist_resolution_check CHECK (
         resolution IN ('RECALCULATED', 'DISMISSED', 'HANDLED_MANUALLY')
     ),
-    -- S144: every resolution now records its block set, so "a resolved row without a
-    -- stamp" is impossible: the four resolution columns are all NULL or all NOT NULL.
+    -- The three resolution columns are all NULL (the row is open) or all NOT NULL (resolved).
     CONSTRAINT hr_backdate_worklist_resolution_paired CHECK (
-        (resolved_at IS NULL AND resolved_by IS NULL AND resolution IS NULL AND resolution_blocked_by IS NULL)
-        OR (resolved_at IS NOT NULL AND resolved_by IS NOT NULL AND resolution IS NOT NULL AND resolution_blocked_by IS NOT NULL)
+        (resolved_at IS NULL AND resolved_by IS NULL AND resolution IS NULL)
+        OR (resolved_at IS NOT NULL AND resolved_by IS NOT NULL AND resolution IS NOT NULL)
     )
 );
 
@@ -5283,14 +5279,13 @@ $$;
 
 -- =========================================================================
 -- S144 (TASK-14400) - hr_backdate_worklist: the HANDLED_MANUALLY outcome and the
--- lock-time block stamp
+-- resolution pairing
 --
--- WHY (plain language): the worklist gains a third way to close a row -
--- HANDLED_MANUALLY, "HR fixed the month outside the system" - and every
--- resolution from now on records the set of reasons the month was blocked at the
--- moment of the claim (resolution_blocked_by, e.g. {QUAL-149}; '{}' when nothing
--- blocked). The database therefore must (1) accept the new outcome, (2) store the
--- stamp, and (3) make a resolved row without a stamp impossible.
+-- WHY (plain language): the worklist has a third way to close a row -
+-- HANDLED_MANUALLY, "HR fixed the month outside the system" (QUAL-165). The
+-- database therefore must (1) accept that outcome, and (2) keep the three
+-- resolution columns (resolved_at, resolved_by, resolution) all NULL while the row
+-- is open and all NOT NULL once it is resolved.
 --
 -- The base CREATE inside the S138 segment above already carries the final shape
 -- (generate_db_schema.py renders constraints only from CREATE TABLE bodies, ruled
@@ -5299,19 +5294,13 @@ $$;
 -- EXISTS is a no-op: the S122 guarded DROP-then-ADD idiom. The constraint name
 -- hr_backdate_worklist_resolution_check is the name Postgres auto-gave the old
 -- inline column CHECK, so the DROP removes it rather than leaving two CHECKs.
---
--- CAVEAT: the paired ADD CONSTRAINT would FAIL on a database that already holds a
--- resolved pre-S144 row (its stamp is NULL). By the reseed ruling (2026-09-28,
--- ADR-038 D9) no such database exists: pre-S144 databases are reseeded, not
--- upgraded. No backfill is written on purpose.
+-- The pairing CHECK is dropped and re-added the same way, so a rerun database
+-- ends with exactly the pairing the CREATE declares.
 --
 -- No CREATE TABLE here or in the DO block (generate_db_schema.py would
 -- double-count the table). The segment is outside every other marker pair.
 -- =========================================================================
 -- S144-WORKLIST-HANDLED-MANUALLY-SEGMENT-BEGIN
-ALTER TABLE hr_backdate_worklist
-    ADD COLUMN IF NOT EXISTS resolution_blocked_by TEXT[] NULL;
-
 ALTER TABLE hr_backdate_worklist
     DROP CONSTRAINT IF EXISTS hr_backdate_worklist_resolution_check;
 ALTER TABLE hr_backdate_worklist
@@ -5323,14 +5312,14 @@ ALTER TABLE hr_backdate_worklist
 ALTER TABLE hr_backdate_worklist
     ADD CONSTRAINT hr_backdate_worklist_resolution_paired
     CHECK (
-        (resolved_at IS NULL AND resolved_by IS NULL AND resolution IS NULL AND resolution_blocked_by IS NULL)
-        OR (resolved_at IS NOT NULL AND resolved_by IS NOT NULL AND resolution IS NOT NULL AND resolution_blocked_by IS NOT NULL)
+        (resolved_at IS NULL AND resolved_by IS NULL AND resolution IS NULL)
+        OR (resolved_at IS NOT NULL AND resolved_by IS NOT NULL AND resolution IS NOT NULL)
     );
 
 DO $$
 BEGIN
     INSERT INTO schema_migrations (migration_id, notes)
-    VALUES ('s144-worklist-handled-manually', 'S144/TASK-14400: hr_backdate_worklist gains the HANDLED_MANUALLY outcome (HR fixed the month outside the system) and resolution_blocked_by TEXT[] - the lock-time block set stamped on every resolution. Named CHECK hr_backdate_worklist_resolution_check widened to three outcomes; hr_backdate_worklist_resolution_paired widened so a resolved row cannot lack its stamp. Pre-S144 databases are reseeded, not upgraded (ADR-038 D9): the paired ADD would fail on a database holding a resolved pre-S144 row, and none exists.')
+    VALUES ('s144-worklist-handled-manually', 'S144/TASK-14400: hr_backdate_worklist gains the HANDLED_MANUALLY outcome (HR fixed the month outside the system). Named CHECK hr_backdate_worklist_resolution_check widened to three outcomes; hr_backdate_worklist_resolution_paired re-added: resolved_at, resolved_by and resolution are all NULL (open) or all NOT NULL (resolved).')
     ON CONFLICT (migration_id) DO NOTHING;
 END
 $$;

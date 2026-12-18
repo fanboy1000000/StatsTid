@@ -83,8 +83,6 @@ public sealed class TransferHandOffTests : IAsyncLifetime
         // derives no block there, and neither does the agreement trigger. The agreement control that asserted a
         // block is retired: no trigger kind derives a block after TASK-15071.
         var midWeek = new DateOnly(2026, 6, 3);
-        Assert.Null(BackdateWorklistDerivation.RecalcBlockedByForTrigger("AGREEMENT_CODE_CHANGE", midWeek, 2026, 6));
-        Assert.Null(BackdateWorklistDerivation.RecalcBlockedByForTrigger("ORGANISATION_TRANSFER", midWeek, 2026, 6));
     }
 
     /// <summary>

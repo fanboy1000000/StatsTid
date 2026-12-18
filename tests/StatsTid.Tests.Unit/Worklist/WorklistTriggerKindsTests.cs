@@ -39,9 +39,6 @@ public sealed class WorklistTriggerKindsTests
 
         var wednesdayInsideJune = new DateOnly(2026, 6, 3);
         Assert.Equal(DayOfWeek.Wednesday, wednesdayInsideJune.DayOfWeek);
-        Assert.Null(
-            BackdateWorklistDerivation.RecalcBlockedByForTrigger("AGREEMENT_CODE_CHANGE", wednesdayInsideJune, 2026, 6));
-        Assert.Null(BackdateWorklistDerivation.RecalcBlockedByForTrigger("CONFIG_PUBLISHED", wednesdayInsideJune, 2026, 6));
     }
 
     /// <summary>
@@ -76,7 +73,6 @@ public sealed class WorklistTriggerKindsTests
         foreach (var kind in expected)
         {
             Assert.True(WorklistTriggerKinds.IsKnown(kind), kind);
-            Assert.Null(BackdateWorklistDerivation.RecalcBlockedByForTrigger(kind, new DateOnly(2026, 9, 8), 2026, 9));
         }
     }
 }

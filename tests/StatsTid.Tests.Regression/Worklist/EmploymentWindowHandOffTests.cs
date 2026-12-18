@@ -476,7 +476,6 @@ public sealed class EmploymentWindowHandOffTests : IAsyncLifetime
         Assert.Equal(KindLiteral, trigger.Kind);
         Assert.Equal(effectiveFrom, trigger.EffectiveFrom);
         Assert.Equal(eventId, trigger.EventId);
-        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(row.Kind, row.Year, row.Month, row.Triggers));
     }
 
     private async Task<IReadOnlyList<WorklistRow>> ReadRowsAsync(string employeeId)
