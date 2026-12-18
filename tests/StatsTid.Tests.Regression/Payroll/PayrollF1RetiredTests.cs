@@ -70,7 +70,8 @@ public sealed class PayrollF1RetiredTests : IClassFixture<FlexLedgerHostFixture>
     /// <b>Red conditions.</b> On <c>0bd46dfa</c> the month's first week reached September, so the approval check answered 409
     /// <c>payroll-prior-month-not-approved</c> naming September and the status assertion fails; the 200 here also shows the
     /// refusal is not <c>payroll-prior-month-stale</c> (September's record is whole and current). A payroll that again read the
-    /// week 28 September - 4 October as context would freeze a piece before 1 October and fail the last assertion.
+    /// week 28 September - 4 October as context would freeze a piece before 1 October and fail the last assertion (argued, not run).
+    /// A month opening mid-week refused again fails the status assertion (observed under task-local mutation <c>15070-T/L-2</c>).
     /// </para>
     /// </summary>
     [Fact]

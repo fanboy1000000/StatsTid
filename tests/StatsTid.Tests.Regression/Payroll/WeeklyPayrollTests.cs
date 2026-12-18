@@ -505,10 +505,10 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     ///
     /// <para>
     /// Marker decision (W3-8): the marker stays <c>monthly-norm-v1</c> because a month recorded before the retirement replays to
-    /// the same pay. This fact is the condition pinned. Red conditions: a replay that dropped the pre-period piece would send one
-    /// piece and fail the piece assertion; an engine or payroll that counted the 9.00 h on 30 September (+1.60 h) would change the
-    /// norm row's actual hours (164.40) and the flex closing, failing the equality assertions (task-local mutation
-    /// <c>15070-T/L-3</c>).
+    /// the same pay. This fact is the condition pinned. Red conditions: a replay that dropped the pre-period piece sends one
+    /// piece and fails the piece assertion (observed under task-local mutation <c>15070-T/L-3</c>, a replay that skips the pieces
+    /// ending before the period). An engine or payroll that counted the 9.00 h on 30 September (+1.60 h) would change the norm
+    /// row's actual hours (164.40) and the flex closing and fail the equality assertions (argued, not run).
     /// </para>
     /// </summary>
     [Fact]
