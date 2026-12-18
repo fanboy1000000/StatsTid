@@ -153,11 +153,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. Next: 15071 + -T. |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15071 returned (`952174d9`); 15071-T running on its branch. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
-| **Worktrees** | The main checkout only (TASK-15070's worktree and the review worktree removed after the merge). |
-| **Next action** | TASK-15071's dispatch (`backend-infrastructure`): F1 leaves HR's worklist, from master after the TASK-15070 merge, with R-D88, its dispatch ruling and the carries in `w3-carry.md` (the reopen hook's remark at `ApprovalEndpoints.cs:2177-2190`). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout; TASK-15071's worktree `.claude/worktrees/agent-aedc89624cee97f77` (branch `worktree-agent-aedc89624cee97f77`, tip `952174d9`), where TASK-15071-T works. |
+| **Next action** | When TASK-15071-T returns: Step 5a on the stack (5α, Fable, Codex: schema; retroactive corrections), and in parallel the `planner` drafts the briefs for TASK-15092, -T, 15093 and -T from TASK-15071's census and TASK-15071-T's list of retired block facts; then their adjudication. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
