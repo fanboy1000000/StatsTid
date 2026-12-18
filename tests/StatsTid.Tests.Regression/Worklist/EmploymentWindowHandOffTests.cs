@@ -314,7 +314,7 @@ public sealed class EmploymentWindowHandOffTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>F (CI), TASK-15071-T fix cycle 1 (R-5a-179 item 3).</b> The same start date (none to Tuesday 30 June 2026) with
+    /// <b>F (CI), TASK-15071-T fix cycles 1 and 2 (R-5a-179 item 3, R-5a-180 item 2).</b> The same start date (none to Tuesday 30 June 2026) with
     /// ONLY July 2026 exported lists NOTHING: the PUT answers 200, the start-date event is emitted (one new
     /// <c>EmployeeEmploymentStartDateSet</c>), no worklist row exists and no <c>BackdateWorklistRowCreated</c> event was
     /// written, and the stored start date is 2026-06-30 with the event carrying old none and new 2026-06-30. The change touches only days before 30 June; 30 June is employed before and after, and no July day changes.

@@ -242,7 +242,7 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
     /// AC-CL-20 (4), re-pinned by TASK-15071-T. October 2026 exported as the person's first ledger month (a ledger-start
     /// record), September 2026 approved and not exported, September reopened by the leader: a clear of PRJ-1 on Tuesday
     /// 29 September 2026 answers 200 and retires the row; the employee has NO worklist row at any point (a reopen flags
-    /// nothing: AC-3.5); October's export record is untouched (snapshotted whole BEFORE the reopen: export id, content hash, both line sets, export time, opening and closing balance, provenance, cap state, removed and excess hours, membership stretches; compared after the reopen and again after the clear).
+    /// nothing: AC-3.5); October's export record is untouched (the whole row, every column, snapshotted BEFORE the reopen; compared after the reopen and again after the clear).
     ///
     /// <para>This fact was <c>ClearAfterPriorMonthReopen_NextMonthFlagged_ExportUntouched</c> (old: the reopen raised
     /// October's follow-up row, still open after the clear), then <c>ClearAfterReopen_NoWorklistRow_EarlierExportUntouched</c>.
@@ -281,10 +281,7 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
 
     private async Task<string> ExportSnapshotAsync(string emp) => await ScalarTextAsync(
         """
-        SELECT string_agg(concat_ws('|', year, month, export_id, content_hash, original_lines, current_effective_lines,
-                          exported_at, opening_balance, closing_balance, balance_provenance, flex_cap_state,
-                          flex_cap_removed_hours, flex_daily_cap_excess_hours, flex_membership_stretches),
-                          ';' ORDER BY year, month)
-        FROM payroll_export_records WHERE employee_id = @e
+        SELECT string_agg(to_jsonb(r)::text, ';' ORDER BY r.year, r.month)
+        FROM payroll_export_records r WHERE r.employee_id = @e
         """, ("e", emp));
 }

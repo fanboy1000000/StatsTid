@@ -86,7 +86,7 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// and never read: all three parts of the key (organisation, agreement, OK version) come from the record,
     /// whose organisation is the seeded <c>STY_S145_R20</c>.
     ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "the
+    /// Red conditions (Docker-gated; the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T, CI is the run of record): the production mutation "the
     /// activation lookup is keyed on the request body again" (<c>GetActivationsInPeriodAsync(profile.OrgId,
     /// profile.AgreementCode, profile.OkVersion, ...)</c> over the whole period). It asks (ORG, HK, OK24),
     /// finds nothing, the month is one segment, and <c>Assert.Contains("LocalProfileActivation",
@@ -126,7 +126,7 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// <c>LocalProfileActivation</c>. Observation surface: the same manifest row (cause summary, segment
     /// count 1).
     ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "the
+    /// Red conditions (Docker-gated; the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T, CI is the run of record): the production mutation "the
     /// activation lookup is keyed on the request body again". It asks (ORG, HK, OK24), finds the 15 April
     /// row, invents a boundary the employee never had, and <c>Assert.DoesNotContain("LocalProfileActivation",
     /// manifest.BoundaryCauseSummary)</c> trips (as does <c>Assert.Equal(1, manifest.SegmentCount)</c>).
@@ -178,7 +178,7 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// with the same causes and counts. In production such a month is paid part by part (IB1 in
     /// PayrollHostRecalcBlockedTests).
     ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "a single
+    /// Red conditions (Docker-gated; the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T, CI is the run of record): the production mutation "a single
     /// lookup over the whole period" (keyed on the period start's record, or on the body, once). It asks
     /// only (ORG, AC, OK26) and never the HK interval, so the 20 April row is missed; the refusal names
     /// <c>AgreementCodeChange</c> alone and <c>Assert.Equal(new[] { AgreementCodeChange,
@@ -236,7 +236,7 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// with the same causes and counts. In production such a month is paid part by part (IB1 in
     /// PayrollHostRecalcBlockedTests).
     ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "bound each
+    /// Red conditions (Docker-gated; the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T, CI is the run of record): the production mutation "bound each
     /// run from the day before its first day" (the run's exclusive lower bound becomes
     /// <c>first.AddDays(-1)</c> in <c>ReadLocalProfileActivationsAsync</c>). The 16 April row is passed, the
     /// 16th is labelled <c>LocalProfileActivation</c>, and
@@ -283,7 +283,7 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// <c>StraddleSafeRuleSet</c>, so the split is plannable). Observation surface: the
     /// <c>segment_manifests</c> row (cause summary).
     ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "read the
+    /// Red conditions (Docker-gated; the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T, CI is the run of record): the production mutation "read the
     /// key on the interval's first day always" (drop the employment-start fallback in
     /// <c>IntervalActivationKeyAsync</c>). The month is a single interval and the 1st is not employed and
     /// has no profile record (a gap), so no key is built and nothing is asked;
@@ -326,7 +326,7 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// refused any non-Monday agreement-code date (that check retired with TASK-15070); the date is kept.
     /// Observation surface: the persisted manifest's <c>boundary_cause_summary</c>.
     ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "ask each
+    /// Red conditions (Docker-gated; the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T, CI is the run of record): the production mutation "ask each
     /// interval separately" (skip the <c>previousKey == current</c> merge in
     /// <c>ReadLocalProfileActivationsAsync</c>). The first run ends on the 19th and the second begins
     /// exclusive of the 20th, so the activation is never found and the summary names

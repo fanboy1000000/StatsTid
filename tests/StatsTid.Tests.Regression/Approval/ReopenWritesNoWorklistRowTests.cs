@@ -29,7 +29,7 @@ namespace StatsTid.Tests.Regression.Approval;
 /// exported), the October-only fact (October and November exported), and the two guards (October not exported; May reopened
 /// with June exported, June opening on a Monday). Their subject, the row, no longer exists, so the guards have nothing to
 /// guard. The October-and-November fact is kept, re-pinned as the "no row" fact, because it is the strictest: both later
-/// months are exported, and neither is listed. October's and November's whole records (see <see cref="ExportRecordsAsync"/>) are
+/// months are exported, and neither is listed. October's and November's whole rows, every column (see <see cref="ExportRecordsAsync"/>) are
 /// snapshotted before the reopen and equal after it.</para>
 ///
 /// <para>HTTP and SQL only: the reopen is a real <c>POST /api/approval/{id}/reopen</c> by a leader, and the result is read
@@ -134,19 +134,16 @@ public sealed class ReopenWritesNoWorklistRowTests : IAsyncLifetime
         return Assert.Single(ids);
     }
 
-    /// <summary>Every exported month's whole record, taken before the reopen and compared after it: export id, content
-    /// hash, both line sets, export time, opening and closing balance, provenance, cap state, removed and excess hours, and
-    /// membership stretches.</summary>
+    /// <summary>Every exported month's whole row (every column, present and future, NULLs kept: <c>to_jsonb</c> of the row),
+    /// taken before the reopen and compared after it.</summary>
     private async Task<string> ExportRecordsAsync()
     {
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
             """
-            SELECT COALESCE(string_agg(concat_ws('|', year, month, export_id, content_hash, original_lines, current_effective_lines,
-                   exported_at, opening_balance, closing_balance, balance_provenance, flex_cap_state, flex_cap_removed_hours,
-                   flex_daily_cap_excess_hours, flex_membership_stretches), ';' ORDER BY year, month), '')
-            FROM payroll_export_records WHERE employee_id = @e
+            SELECT COALESCE(string_agg(to_jsonb(r)::text, ';' ORDER BY r.year, r.month), '')
+            FROM payroll_export_records r WHERE r.employee_id = @e
             """, conn);
         cmd.Parameters.AddWithValue("e", Emp);
         var snapshot = (string)(await cmd.ExecuteScalarAsync())!;
