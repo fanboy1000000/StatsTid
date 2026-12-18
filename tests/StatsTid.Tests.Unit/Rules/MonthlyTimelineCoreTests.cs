@@ -35,7 +35,7 @@ namespace StatsTid.Tests.Unit.Rules;
 /// ignored) · MU-05 (norm for uncovered weekdays) · MU-07 (one fraction per week, the Sunday's) · MU-08
 /// (NORMAL_HOURS for days before the period) · MU-10 (annual mode through weekday norms) · MU-11 (flex
 /// clamped per week) · MU-12 (cap from the first covered day) · MU-13 (default credit <c>7.4 × fraction</c>,
-/// unrounded) · 15073-T/L-6 (a cutoff past <c>PeriodEnd</c> widens the evaluated range) · MU-42 (default credit takes the settlement
+/// unrounded) · 15073-T/L-6 and 15076/L-1 (days past <c>PeriodEnd</c> evaluated) · MU-42 (default credit takes the settlement
 /// day's fraction, not the absence day's). The norm row's own facts are <c>NormCheckRuleTests.MonthNorm_*</c>.
 /// </para>
 /// </summary>
@@ -522,7 +522,8 @@ public sealed class MonthlyTimelineCoreTests
     /// becomes 183.88493..., observed). <c>PieceIndexOn</c> has no <c>PeriodEnd</c> bound of its own: MU-41 (its
     /// <c>day &gt; _periodEnd → -1</c> guard removed) is the code since R-D99, because the day loop of
     /// <c>InPeriodDays</c> and <c>IsInPeriodAndEvaluated</c> already stop at <c>PeriodEnd</c>. L-6 widens the end
-    /// field both of them read. Leg 1 (no cutoff) has no observed red of its own.
+    /// field both of them read. Leg 1 (no cutoff) is RED by 15076/L-1, the day loop of <c>InPeriodDays</c> run four
+    /// days past <c>PeriodEnd</c> (Expected 162,80, Actual 183,88493..., observed).
     /// S150 TASK-15073-T: re-pinned (the reported norm period and the week's governing piece are gone; the
     /// assertions on the norm period are removed, as is the norm-period setting from the second piece; the
     /// norm total, the actual hours and the lines are unchanged).
