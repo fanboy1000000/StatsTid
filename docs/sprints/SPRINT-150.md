@@ -156,11 +156,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack:** TASK-15072 returned (`57d851e8`); TASK-15072-T returned (`08d4f3d7`); TASK-15092 returned (`d2f6382b`); TASK-15092-T returned (`22649c30`); REGEN `3a97c1d0`; TASK-15075 (R-D104) running on the stack's branch. |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack:** TASK-15072 returned (`57d851e8`); TASK-15072-T returned (`08d4f3d7`); TASK-15092 returned (`d2f6382b`); TASK-15092-T returned (`22649c30`); REGEN `3a97c1d0`; TASK-15075 returned (`f961a193`). **Step 5a cycle 1 on the union** (`ed79cd99..f961a193`): 5α, Fable and Codex running. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout; the field stack's worktree `.claude/worktrees/agent-ab57b9dcce2c36a1a` (branch `worktree-agent-ab57b9dcce2c36a1a`, tip `57d851e8`), where TASK-15072-T works. |
-| **Next action** | When TASK-15075 returns: check its scope, then Step 5a on the field stack's union (`ed79cd99..tip`): 5α, Fable, Codex (schema; retroactive corrections). Then one merge with its merge items, GATE, GOLDEN-CHECK, RETIRE-CHECK (only the allow-list), BLOCK-CHECK. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When the three Step 5a lenses return: adjudicate, fix cycles to the same agents if needed (cap 5). Then one merge with its merge items (`scratchpad/mergefs-items.js`, 28 edits dry-checked, plus `db-schema.md` regenerated and the lenses' items), GATE, GOLDEN-CHECK, RETIRE-CHECK (only the allow-list), BLOCK-CHECK. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8874,3 +8874,31 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **Gate:** `tsc`, lint, `typecheck:e2e`, build and vitest, with the vitest baseline measured at the base first (last recorded 1679 in 125 files, CI-W2a). Mutations run with `VITEST_FS_MODULE_CACHE=false`.
 
 **TASK-15075 dispatched** (`ux`) in the field stack's worktree at `3a97c1d0`.
+
+**TASK-15075 returned** (`ux`, Sonnet 5.5). Two commits on the REGEN: `e49b6abf`, `f961a193`; 22 files, all under `frontend/src` (+173 / −315). Report: `.claude/plans/s150/reports/TASK-15075-report.md`.
+- **In plain words:** the screens no longer send, show or ask for what the API dropped.
+  - The agreement editor loses "Normperiode (uger)" and the two "Overarbejdsgrænse" fields.
+  - The position-override page loses its norm-period column and input; the weekly norm stays.
+  - The local profile's read-only list loses three rows.
+  - HR's follow-up list loses the "Forrige måned genåbnet" label and the blocked notice. A Global Admin may mark any exported month "Genberegnet".
+  - The resolve's two 409s are told apart: the organisation-drift answer shows "Medarbejderen er flyttet til en anden institution i mellemtiden. Genindlæs siden.", and every other 409 still says "Sagen er allerede løst af en anden."
+  - The dead `WeeklyCalculationResult` is deleted.
+- **`api-types.ts`** (by `npm run gen:api`): 28 deletions and no additions, exactly the REGEN's members, by schema.
+- **Tests:**
+  - 7 retired, each with its reason: the reopened label, the blocked notice ×2, two matrix cases, and the two blocked-409 tests.
+  - 5 added: the raw-kind label, a Global Admin marking Recalculated, the save request's exact keys, the override list's columns, and the drift 409.
+  - Mutations 15075/L-1 … L-5 each turn a named test red.
+- **Gate:** `tsc`, lint, `typecheck:e2e` and build exit 0; vitest 1677 / 1677 in 125 files (1679 at the base − 7 + 5).
+- **Scope, checked by the Orchestrator:**
+  - `git diff --stat 3a97c1d0 HEAD -- . ':!frontend/src'` is empty, and `git diff --check` is clean;
+  - `frontend\node_modules` is a junction (unlinked at prune).
+  - Across the whole stack, RETIRE-CHECK prints only allow-list entries 1, 2, 3, 4 and 6, and BLOCK-CHECK only `BackdateWorklistS144SchemaTests.cs:66`.
+- **Found, not fixed (pre-existing, read by the Orchestrator):** the agreement editor saves its whole form, and the form leaves out the five compliance fields on purpose (`AgreementConfigEditor.tsx:19-23`, since S118).
+  - The server fills a missing field with its default (`AgreementConfigEndpoints.cs:1206-1210`: 13, 11, false, 17, true).
+  - So a draft whose compliance values were set through the API would be reset to the defaults by a save from the editor. Seeded configs hold exactly the defaults, a PUT is allowed on drafts only, and a clone copies the values.
+  - It is not in any register. Put to the Step 5a lenses for a severity reading; registered or fixed at the merge as they judge.
+
+**Step 5a cycle 1 on the field stack's union** (`ed79cd99..f961a193`: 103 files, +1336 / −2171; 11 commits), dispatched on a detached worktree `.claude/worktrees/rfs150`:
+- **5α** (`constraint-validator`): scope per commit and the checklist;
+- **Fable** (`reviewer`): the whole stack against the invariants, the briefs and the rulings, with three open points (the editor's save, `L-1`'s reach, the labels-test count);
+- **Codex**: the schema and retroactive corrections.
