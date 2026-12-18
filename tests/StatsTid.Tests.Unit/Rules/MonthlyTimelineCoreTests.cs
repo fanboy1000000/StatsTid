@@ -517,8 +517,11 @@ public sealed class MonthlyTimelineCoreTests
     /// pass with or without the bound, i.e. it would be vacuous. Expected: the same result as the one-piece
     /// reference call (the month norm 162.80 = 22 × 7.40, the same actual hours, the same NORMAL_HOURS
     /// lines). Leg 2: a cutoff of 4 Oct is past <c>PeriodEnd</c> and must not widen evaluation. RED by
-    /// 15073-T/L-6 (a cutoff past <c>PeriodEnd</c> widens the evaluated range to the cutoff: the days 1-4 October
-    /// read the second piece's annual model and the norm becomes 183.88493..., observed). MU-41, the
+    /// 15073-T/L-6 (made at <c>Timeline.Create</c>, where the <c>PeriodEnd</c> handed to the timeline is replaced by
+    /// the cutoff when the cutoff is later: the days 1-4 October read the second piece's annual model and the norm
+    /// becomes 183.88493..., observed). Widening only the day loop stays green while the guard below holds, so the
+    /// mutation widens the timeline's own end field. Leg 1 (no cutoff) has no observed red of its own: the only
+    /// mutation tried for it, removing the guard, is green. MU-41, the
     /// <c>day &gt; _periodEnd → -1</c> guard in <c>PieceIndexOn</c> removed, leaves this fact green: the day loops
     /// and <c>IsInPeriodAndEvaluated</c> already stop at <c>PeriodEnd</c>, so the guard is redundant.
     /// S150 TASK-15073-T: re-pinned (the reported norm period and the week's governing piece are gone; the

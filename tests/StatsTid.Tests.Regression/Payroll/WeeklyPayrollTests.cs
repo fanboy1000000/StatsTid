@@ -43,7 +43,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <b>Written from the spec, before the code existed.</b> These pins use the types TASK-14508 / 14511 / 14512
 /// created (<c>IRecordedHoursReader</c>, <c>ProjectionHoursReader</c>, <c>IPriorPeriodApprovalReader</c>,
 /// <c>ApprovalPeriodPriorPeriodReader</c>) and the PCS signature without hours; re-spawn 1 reconciled the names
-/// with the merged code, and no expected value changed. Docker-gated: CI-verified, never locally green.
+/// with the merged code, and no expected value changed. Docker-gated: CI-verified (WP9 was also run locally on a throwaway PostgreSQL 16 cluster, S150 TASK-15073-T; CI is the run of record).
 /// </para>
 ///
 /// <para>
@@ -95,6 +95,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         await _container.StartAsync();
 
         var cs = _container.GetConnectionString();
+        
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(cs);
         _db = new DbConnectionFactory(cs);
         // S146 R-24: the enqueue-capable store (the manifest moves onto the outbox in S146).
@@ -637,7 +638,12 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// Red condition, observed locally in a detached worktree: mutation MD-39 (the timeline takes one configuration
     /// from its first piece, here <c>pieces[0].Position</c> in <c>ResolvePieceConfigsAsync</c>; the first piece carries
     /// no position) gives the changed employee 162.80, and the assertions fail with <c>Expected: 158,40  Actual: 162,80</c>
-    /// and <c>Expected: 4,40  Actual: 0,00</c>. MD-42 (31 August an in-period day) would also reach it (165.80 and
+    /// and <c>Expected: 4,40  Actual: 0,00</c>. The changed employee's own export lines are asserted part by part:
+    /// 1-15 and 16-30 September each hold 11 weekdays at 7.40 h, so 11 NORMAL_HOURS lines of 7.40 h and 7.40 amount
+    /// (rate 1.0), 81.40 h and 81.40 amount per part, on SLS_0110. Observed red under a one-day shift of the segment
+    /// boundary (the profile change date read one day late): the parts become 1-16 (12 lines, 88.80) and 17-30 (10
+    /// lines, 74.00), Expected: [(1-9, 15-9, ..., 11, 81,40, 81,40), (16-9, 30-9, ..., 11, 81,40, 81,40)]  Actual:
+    /// [(1-9, 16-9, ..., 12, 88,80, 88,80), (17-9, 30-9, ..., 10, 74,00, 74,00)]. MD-42 (31 August an in-period day) would also reach it (165.80 and
     /// 170.20); it was not run. The surviving fact WP5 pins each piece's own configuration by OK version; it was not run
     /// under a mutation.
     /// </summary>
@@ -676,7 +682,19 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
             () => Assert.Equal(4.40m, NormRow(twinRun.Result).NormHoursTotal - NormRow(changedRun.Result).NormHoursTotal),
             () => Assert.Equal(162.80m, NormRow(changedRun.Result).ActualHoursTotal),
             () => Assert.NotEmpty(twinRun.Result.ExportLines),
-            () => Assert.Equal(Exported(twinRun.Result), Exported(changedRun.Result)));
+            () => Assert.Equal(Exported(twinRun.Result), Exported(changedRun.Result)),
+            // The changed employee's own lines, part by part: 1-15 and 16-30 September each hold 11 weekdays at 7.40 h on
+            // the NORMAL_HOURS rate 1.0, so 11 lines of 7.40 h and 7.40 amount, 81.40 h and 81.40 amount in each part, on
+            // the OK26 normal-hours wage type SLS_0110, and nothing else is exported.
+            () => Assert.Equal(
+                [(Sep01, Sep15, "NORMAL_HOURS", "SLS_0110", 11, 81.40m, 81.40m),
+                 (Sep16, Sep30, "NORMAL_HOURS", "SLS_0110", 11, 81.40m, 81.40m)],
+                changedRun.Result.ExportLines
+                    .GroupBy(l => (l.PeriodStart, l.PeriodEnd, l.SourceTimeType, l.WageType))
+                    .OrderBy(g => g.Key.PeriodStart)
+                    .Select(g => (g.Key.PeriodStart, g.Key.PeriodEnd, g.Key.SourceTimeType, g.Key.WageType, g.Count(), g.Sum(l => l.Hours), g.Sum(l => l.Amount)))
+                    .ToList()),
+            () => Assert.All(changedRun.Result.ExportLines, l => Assert.Equal(7.40m, l.Hours)));
     }
 
     /// <summary>
@@ -945,6 +963,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     private static readonly DateOnly Aug31 = new(2026, 8, 31);
     private static readonly DateOnly Sep01 = new(2026, 9, 1);
     private static readonly DateOnly Sep04 = new(2026, 9, 4);
+    private static readonly DateOnly Sep15 = new(2026, 9, 15);
+    private static readonly DateOnly Sep16 = new(2026, 9, 16);
     private static readonly DateOnly Sep06 = new(2026, 9, 6);
     private static readonly DateOnly Sep14 = new(2026, 9, 14);
     private static readonly DateOnly Sep18 = new(2026, 9, 18);

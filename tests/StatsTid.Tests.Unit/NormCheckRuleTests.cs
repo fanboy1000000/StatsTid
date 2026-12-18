@@ -589,23 +589,29 @@ public class NormCheckRuleTests
     }
 
     /// <summary>
-    /// The registry accepts exactly three norm-check ids (<c>NORM_CHECK_37H</c>, its <c>NORM_CHECK_WEEKLY</c> alias and
-    /// <c>NORM_CHECK_ANNUAL</c>), and any other id, here a made-up one, is answered not found: <c>Success</c> false and
-    /// "Rule '...' not found in registry". The retirement is pinned by what remains, never by spelling the retired id.
+    /// The registry accepts and runs exactly three norm-check ids (<c>NORM_CHECK_37H</c>, its <c>NORM_CHECK_WEEKLY</c>
+    /// alias and <c>NORM_CHECK_ANNUAL</c>): the available-rules list the engine answers (<c>GetAvailableRules</c>, the
+    /// accepted set) and the classification table (<c>GetAll</c>) both hold exactly those three. Any other id, here a
+    /// made-up one, is answered not found: <c>Success</c> false and "Rule '...' not found in registry". The retirement
+    /// is pinned by what remains, never by spelling the retired id.
     ///
     /// <para>
-    /// Kind R for the answer (the registry's not-found sentence held before) and F for the id set on the code that
-    /// still registered a fourth id. Red condition: a fourth norm-check id is registered (15073-T/L-5).
+    /// Kind R for the answer (the registry's not-found sentence held before) and F for the id sets on the code that
+    /// still registered a fourth id. Red conditions: a fourth norm-check id is registered with a classification
+    /// (15073-T/L-5: the classification leg and the inventory facts); a fourth id is accepted (added to the accepted
+    /// list with a dispatch arm) with no classification (15073-T/L-5b: the accepted-set leg alone).
     /// </para>
     /// </summary>
     [Fact]
     public void NormIds_AreExactlyTheThree_AndAnyOtherIdIsNotFound()
     {
         var registry = new RuleRegistry();
-        Assert.Equal(
-            new[] { NormCheckRule.AnnualRuleId, NormCheckRule.RuleId, NormCheckRule.WeeklyRuleId }.OrderBy(i => i, StringComparer.Ordinal),
-            registry.GetAll().Select(c => c.RuleId).Where(i => i.StartsWith("NORM_CHECK", StringComparison.Ordinal))
-                .OrderBy(i => i, StringComparer.Ordinal));
+        var three = new[] { NormCheckRule.AnnualRuleId, NormCheckRule.RuleId, NormCheckRule.WeeklyRuleId }
+            .OrderBy(i => i, StringComparer.Ordinal).ToList();
+        static List<string> NormIdsOf(IEnumerable<string> ids) => ids
+            .Where(i => i.StartsWith("NORM_CHECK", StringComparison.Ordinal)).OrderBy(i => i, StringComparer.Ordinal).ToList();
+        Assert.Equal(three, NormIdsOf(registry.GetAvailableRules("OK26")));
+        Assert.Equal(three, NormIdsOf(registry.GetAll().Select(c => c.RuleId)));
 
         var profile = Profile("HK");
         var result = registry.Evaluate("NORM_CHECK_NO_SUCH_ID", profile, [], Apr1, Apr30, EngineConfigRequests.ConfigFor(profile));
