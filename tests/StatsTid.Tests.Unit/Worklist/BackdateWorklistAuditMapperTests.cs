@@ -138,6 +138,44 @@ public sealed class BackdateWorklistAuditMapperTests
         Assert.Equal(3L, root.GetProperty("versionAfter").GetInt64());
     }
 
+    /// <summary>
+    /// <b>F (Unit; AC-3.7, R-D91).</b> The audit row of a resolution holds exactly these keys and no block list. The set
+    /// is the mapper's contract as TASK-15092's report states it (the resolve event's remaining members; the optional
+    /// keys are omitted when null), written as a list, so a member added back under any name fails.
+    /// <para><b>Red conditions.</b> On TASK-15092's parent (<c>08d4f3d7</c>) the details carry the block list, so the
+    /// set comparison fails; a key dropped or renamed fails it too.</para>
+    /// </summary>
+    [Fact]
+    public void RowResolved_DetailsHoldExactlyTheExpectedKeys_AndNoBlockList()
+    {
+        var mapper = new BackdateWorklistRowResolvedAuditMapper();
+        var @event = new BackdateWorklistRowResolved
+        {
+            WorklistId = Guid.NewGuid(),
+            EmployeeId = "emp1",
+            Kind = "EXPORTED_MONTH",
+            Year = 2026,
+            Month = 3,
+            ExportId = Guid.NewGuid(),
+            Resolution = "HANDLED_MANUALLY",
+            Reason = "Paid out by hand",
+            TriggerCount = 2,
+            VersionBefore = 2,
+            VersionAfter = 3,
+        };
+
+        using var details = JsonDocument.Parse(mapper.Map(@event, Context).DetailsJson);
+        var keys = details.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+
+        // S150 R-D91: the keys the resolution's audit row holds, for an exported-month row (the entitlement keys are omitted when null).
+        var expected = new[]
+        {
+            "action", "worklistId", "employeeId", "rowKind", "year", "month", "exportId", "resolution", "reason",
+            "triggerCount", "versionBefore", "versionAfter",
+        }.OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected, keys);
+    }
+
     [Fact]
     public void BothMappers_NullTolerant_OnActivatorBuiltEvents()
     {

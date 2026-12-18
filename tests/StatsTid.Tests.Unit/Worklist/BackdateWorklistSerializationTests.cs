@@ -159,10 +159,4 @@ public sealed class BackdateWorklistSerializationTests
         Assert.Equal(1L, result.VersionBefore);
         Assert.Equal(2L, result.VersionAfter);
     }
-
-    // ── S144 / TASK-14405 — BlockedBy on BackdateWorklistRowResolved ─────────────────────────
-    //
-    // Three states are distinct and must survive the wire: null (a PRE-S144 event, never stamped),
-    // [] (resolved with nothing blocked), and a non-empty set. Collapsing null and [] would make
-    // history say "nothing was blocked" about events that never recorded it.
 }

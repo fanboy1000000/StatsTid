@@ -9,9 +9,6 @@ namespace StatsTid.Tests.Unit.Worklist;
 /// operator's resolution verb.
 ///
 /// <list type="bullet">
-///   <item><b>recalcBlockedBy</b> — the trigger-kind × date matrix. No trigger kind blocks on any date
-///     (S150 TASK-15071: payroll pays a month part by part, ADR-043 stage 1), so the row-level set is
-///     always empty. The mechanism itself stays until TASK-15092 (R-D91).</item>
 ///   <item><b>recalculatedSince</b> — per trigger vs row: exact hash comparison against EACH
 ///     trigger's own baseline; the row is recalculated only when EVERY trigger is.</item>
 ///   <item><b>reversedSince</b> — both legs: a later sequence (reverse-then-re-settle) OR the
@@ -30,8 +27,6 @@ namespace StatsTid.Tests.Unit.Worklist;
 /// </summary>
 public sealed class BackdateWorklistDerivationTests
 {
-    // ── recalcBlockedBy: interior / edge matrix × trigger kinds ─────────────────────────────
-
     // ── recalculatedSince: per trigger vs row ────────────────────────────────────────────────
 
     [Theory]

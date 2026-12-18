@@ -53,15 +53,16 @@ public sealed class TransferHandOffTests : IAsyncLifetime
     /// <summary>
     /// <b>F.</b> June 2026 was exported for the person; a move STY01 → STY02 dated Monday 25 May 2026
     /// lands ONE EXPORTED_MONTH row for (2026, 6) whose single trigger is <c>ORGANISATION_TRANSFER</c>,
-    /// dated 2026-05-25, carrying the transfer event's id; and the row derives no recalculation block.
+    /// dated 2026-05-25, carrying the transfer event's id. Asserted on the stored row and on the row as HR's list
+    /// (<c>GET /api/hr/backdate-worklist</c>) returns it. Was <c>TransferBeforeExportedMonth_RowWithTransferTrigger_NoBlock</c>
+    /// (S150 R-D103: the block no longer exists; the fact keeps the transfer's trigger row).
     /// <para><b>Red conditions.</b> Before C-13 a transfer writes no worklist row: the
     /// <c>Assert.Single</c> on the EXPORTED_MONTH rows fails (and <c>ORGANISATION_TRANSFER</c> is not
-    /// even a known trigger kind). The no-block assertion is red if the transfer kind ever starts to
-    /// block a mid-week date. The agreement-kind control that asserted a block is retired (TASK-15071-T fix c3, R-5a-181 item 3): it
-    /// now asserts null too, red against <c>f31d9397</c> where it answered <c>QUAL-209</c>.</para>
+    /// even a known trigger kind). A transfer that writes the trigger with another kind, date or event id fails the
+    /// trigger assertions, on the stored row and on the list's answer.</para>
     /// </summary>
     [Fact]
-    public async Task TransferBeforeExportedMonth_RowWithTransferTrigger_NoBlock()
+    public async Task TransferBeforeExportedMonth_ListsTheMonthWithTheTransferTrigger()
     {
         var cs = _harness.ConnectionString;
         var userId = await SeedPersonAsync(cs, "STY01");
@@ -78,11 +79,18 @@ public sealed class TransferHandOffTests : IAsyncLifetime
         Assert.Equal("2026-05-25", trigger.GetProperty("effectiveFrom").GetString());
         var evt = Assert.Single(await ReadEventsAsync(cs, userId, "UserOrganisationTransferred"));
         Assert.Equal(evt.EventId, trigger.GetProperty("eventId").GetGuid());
-        // The block is derived per trigger kind, and no kind derives one (payroll pays a month part by part; the
-        // mechanism is removed by TASK-15092, R-D91). Wednesday 3 June is mid-week inside June: the transfer trigger
-        // derives no block there, and neither does the agreement trigger. The agreement control that asserted a
-        // block is retired: no trigger kind derives a block after TASK-15071.
-        var midWeek = new DateOnly(2026, 6, 3);
+
+        // S150 R-D103: the row as HR's list returns it (the read model), not only as stored.
+        using var listed = JsonDocument.Parse(await GlobalAdminClient(_host)
+            .GetStringAsync($"/api/hr/backdate-worklist?employeeId={userId}"));
+        var listedRow = Assert.Single(listed.RootElement.EnumerateArray());
+        Assert.Equal("EXPORTED_MONTH", listedRow.GetProperty("kind").GetString());
+        Assert.Equal(2026, listedRow.GetProperty("year").GetInt32());
+        Assert.Equal(6, listedRow.GetProperty("month").GetInt32());
+        var listedTrigger = Assert.Single(listedRow.GetProperty("triggers").EnumerateArray());
+        Assert.Equal("ORGANISATION_TRANSFER", listedTrigger.GetProperty("kind").GetString());
+        Assert.Equal("2026-05-25", listedTrigger.GetProperty("effectiveFrom").GetString());
+        Assert.Equal(evt.EventId, listedTrigger.GetProperty("eventId").GetGuid());
     }
 
     /// <summary>
