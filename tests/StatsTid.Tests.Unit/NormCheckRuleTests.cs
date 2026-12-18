@@ -23,9 +23,14 @@ namespace StatsTid.Tests.Unit;
 /// F fails on the code before TASK-15073 (the figures quoted in its docstring); N names a member that
 /// TASK-15073 created and is proved red by a named mutation at the wave gate, never by reverting; R keeps
 /// a behaviour that held before. 15073-T/M-35 (the plan's M-35: the row reports the weekly norm, the sum
-/// of every weekday) turns <c>MonthNorm_*</c> a, b, c and g red; 15073-T/L-1 (a day reads its week's
-/// governing piece, not its own) turns f red; 15073-T/L-2 (the weekly alias keeps the weekday sum) turns c
-/// red.
+/// of every weekday, holidays included) turns six <c>MonthNorm_*</c> facts red (full time, part time, the alias,
+/// each day under its own piece's model, parity with the flex days, the piece before the period), with the
+/// older week facts below; 15073-T/L-1 (a day reads the
+/// first piece's norm model, not its own) turns <c>MonthNorm_EachDayUnderItsOwnPiecesModel_*</c> red only;
+/// 15073-T/L-2 (the weekly alias keeps the weekday sum) turns <c>MonthNorm_WeeklyAlias_*</c> red (and the
+/// three holiday-week facts, which run in the forced weekly mode); 15073-T/L-3 (the legacy dispatch passes
+/// no forced mode) turns <c>MonthNorm_AnnualActivity_*</c> red, with the two forced-mode facts of
+/// <c>LegacyDispatchOnCoreTests</c>.
 /// </para>
 /// </summary>
 public class NormCheckRuleTests
@@ -445,8 +450,8 @@ public class NormCheckRuleTests
     /// 1924 x 1.0 x 16 / 365 = 84.339726... The norm is 51.80 + 84.339726 = 136.139726 (six decimals).
     ///
     /// <para>
-    /// Kind N (names <c>MonthlyTimelineCore</c>), proved by 15073-T/L-1. Before TASK-15073 the week Monday 13
-    /// - Sunday 19 April was governed by its Sunday, so 13 and 14 April counted as annual days.
+    /// Kind F (before TASK-15073 the week Monday 13 - Sunday 19 April was governed by its Sunday, so 13 and 14
+    /// April counted as annual days: the same fixture on that code reads 154.082192), proved by 15073-T/L-1.
     /// </para>
     /// </summary>
     [Fact]
@@ -472,8 +477,8 @@ public class NormCheckRuleTests
     /// evaluation: the row reports the figure flex settles on, never a sum of its own.
     ///
     /// <para>
-    /// Kind N (names <c>MonthlyTimelineCore</c>), proved by 15073-T/M-35. Before TASK-15073 the row summed
-    /// the three holidays too, so it was above 96.20 and differed from the flex days' sum.
+    /// Kind F (the same fixture on the code before TASK-15073 reads 118.40: the three holidays counted, so it
+    /// differs from the flex days' sum), proved by 15073-T/M-35.
     /// </para>
     /// </summary>
     [Fact]
@@ -503,8 +508,9 @@ public class NormCheckRuleTests
     /// each of the seven March weekdays 23-27 and 30-31 that would move every figure were they read.
     ///
     /// <para>
-    /// Kind R (the core evaluates no day before the period). Red conditions: a day before the period is read
-    /// into the norm row or into flex.
+    /// Kind R for the equalities (the core evaluates no day before the period) and F for the literal figures
+    /// (the same fixture on the code before TASK-15073 reads a norm of 162.80). Red conditions: a day before the
+    /// period is read into the norm row or into flex; the row reports the weekly norm (M-35).
     /// </para>
     /// </summary>
     [Fact]
