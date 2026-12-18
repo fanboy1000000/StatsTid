@@ -21,7 +21,8 @@ namespace StatsTid.Tests.Regression.Approval;
 /// had been paid for. Payroll now pays each month on its own days (ADR-043 stage 1), so a reopen of September cannot
 /// change October's figures. What a reopen can still do to a later month goes through the flex ledger, which needs the
 /// reopened month's export record, and a month with an export record cannot be reopened (the payroll lock, 409
-/// <c>payroll-locked</c>). So a reopen has no hand-off to HR. The reopen's own steps are unchanged: 200, status
+/// <c>payroll-locked</c>). A later month that opened at 0 as the person's first ledger month (no record before it) is never
+/// re-derived, so a reopen of September has nothing to flag. So a reopen has no hand-off to HR. The reopen's own steps are unchanged: 200, status
 /// <c>DRAFT</c>, one <c>PeriodReopened</c> event.</para>
 ///
 /// <para><b>What was retired.</b> Four facts pinned the old next-month row: the one-row fact (September reopened, October
@@ -35,12 +36,14 @@ namespace StatsTid.Tests.Regression.Approval;
 /// <see cref="ReopenPayrollLockTests"/>: STY02 Organisation, a PRIMARY manager edge granting the leader reopen. Every fact
 /// starts its own container, so no cleanup is needed.</para>
 ///
-/// <para><b>Seeded state.</b> The facts seed an exported October over an unexported September by SQL. The ledger's order
-/// rule (a month is paid only after the previous employed month is recorded) means the product cannot reach that state
-/// today; the seed is the strongest case for "a reopen writes no row" (the state that used to write one) and no more.</para>
+/// <para><b>Seeded state.</b> October is seeded as the product writes the person's first ledger month: a LEDGER_START record,
+/// opened and closed at 0, and November chained from it (CHAINED, 0 to 0). The state is reachable: with no ledger record the
+/// first month exported opens at 0 and is never re-derived (<c>FlexLedgerOpening</c> cases 2 and 1), and case 4b's refusal
+/// applies only after the ledger start, so September stays reopenable. A month that chained from September would need
+/// September's record, and a recorded month cannot be reopened. This fact was <c>ReopenFlagsNextMonthTests</c>.</para>
 /// </summary>
 [Trait("Category", "Docker")]
-public sealed class ReopenFlagsNextMonthTests : IAsyncLifetime
+public sealed class ReopenWritesNoWorklistRowTests : IAsyncLifetime
 {
     private const string DevFallbackSigningKey = "StatsTid_Sprint3_DevKey_MustBeAtLeast32BytesLong!";
 
@@ -98,7 +101,7 @@ public sealed class ReopenFlagsNextMonthTests : IAsyncLifetime
 
         var september = await SeedMonthAsync(2026, 9, exported: false);
         await SeedMonthAsync(2026, 10, exported: true);
-        await SeedMonthAsync(2026, 11, exported: true);
+        await SeedMonthAsync(2026, 11, exported: true, provenance: "CHAINED");
 
         await ReopenAsync(september.PeriodId, september.Start);
 
@@ -160,7 +163,7 @@ public sealed class ReopenFlagsNextMonthTests : IAsyncLifetime
     /// linked to that period with a distinct content hash. The approved-but-not-exported shape is
     /// exactly "September in the fact's story".
     /// </summary>
-    private async Task<SeededMonth> SeedMonthAsync(int year, int month, bool exported)
+    private async Task<SeededMonth> SeedMonthAsync(int year, int month, bool exported, string provenance = "LEDGER_START")
     {
         var start = new DateOnly(year, month, 1);
         var end = start.AddMonths(1).AddDays(-1);
@@ -182,10 +185,13 @@ public sealed class ReopenFlagsNextMonthTests : IAsyncLifetime
                 """
                 INSERT INTO payroll_export_records
                     (export_id, period_id, employee_id, year, month, exported_at,
-                     original_lines, current_effective_lines, content_hash, source)
+                     original_lines, current_effective_lines, content_hash, source,
+                     opening_balance, closing_balance, balance_provenance, flex_cap_state, flex_cap_removed_hours, flex_daily_cap_excess_hours, flex_membership_stretches)
                 VALUES
-                    (@p0, @p1, @p2, @p3, @p4, NOW(), '[]'::jsonb, '[]'::jsonb, @p5, 'CALCULATE_AND_EXPORT')
-                """, exportId, periodId, Emp, year, month, hash);
+                    (@p0, @p1, @p2, @p3, @p4, NOW(), '[]'::jsonb, '[]'::jsonb, @p5, 'CALCULATE_AND_EXPORT',
+                     0, 0, @p7, 'NO_CAP_CONFIGURED', 0, 0, @p6)
+                """, exportId, periodId, Emp, year, month, hash,
+                $"{start:yyyy-MM-dd}..{start.AddMonths(1):yyyy-MM-dd} ON", provenance);
         }
 
         return new SeededMonth(periodId, start, exportId, hash);

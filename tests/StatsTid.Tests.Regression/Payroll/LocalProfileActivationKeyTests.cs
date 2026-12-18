@@ -167,9 +167,8 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// surface: the thrown <see cref="PlannerInvariantViolation"/> (its causes list and message); nothing is
     /// written, so no manifest.
     ///
-    /// The 16th is a Thursday, so the month would also fail the mid-week agreement check; the planner's
-    /// refusal is raised first (the refusal order planner 422, then week check 422, N1; the week check's side
-    /// of that order is pinned in PayrollHostWeeklyTests, IB2 and H10), so this fact rests on that order.
+    /// The 16th is a Thursday. Payroll refuses no mid-week agreement change (it pays each part on its own days), so the
+    /// planner's refusal, raised from the AlignedWindow fixture set, is the only refusal this fact observes.
     ///
     /// <b>S145 B2 — what this fact no longer proves.</b> It no longer proves production wiring. Since Stage B
     /// the production rule set never refuses a split month at the planner: payroll hands the planner only the
@@ -226,9 +225,8 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// and no <see cref="BoundaryCause.LocalProfileActivation"/>. Observation surface: the thrown
     /// <see cref="PlannerInvariantViolation.InteriorBoundaryCauses"/> and message.
     ///
-    /// The 16th is a Thursday, so the month would also fail the mid-week agreement check; the planner's
-    /// refusal is raised first (the refusal order planner 422, then week check 422, N1; the week check's side
-    /// of that order is pinned in PayrollHostWeeklyTests, IB2 and H10), so this fact rests on that order.
+    /// The 16th is a Thursday. Payroll refuses no mid-week agreement change (it pays each part on its own days), so the
+    /// planner's refusal, raised from the AlignedWindow fixture set, is the only refusal this fact observes.
     ///
     /// <b>S145 B2 — what this fact no longer proves.</b> It no longer proves production wiring. Since Stage B
     /// the production rule set never refuses a split month at the planner: payroll hands the planner only the

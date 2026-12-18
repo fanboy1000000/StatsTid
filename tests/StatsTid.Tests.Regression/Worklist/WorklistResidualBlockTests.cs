@@ -65,15 +65,15 @@ public sealed class WorklistResidualBlockTests : IAsyncLifetime
     // =====================================================================
 
     /// <summary>
-    /// WR1 (refinement :702). An exported April 2026 with ONE open row, raised by a trigger that is no longer a
-    /// block: PROFILE_CHANGE on Wed 15 Apr, EMPLOYMENT_CATEGORY_CHANGE on Wed 15 Apr, or AGREEMENT_CODE_CHANGE on
-    /// MONDAY 13 Apr (a Monday starts a clean week). Each case is its own employee and row. A Global Admin
+    /// <b>R (CI), WR1.</b> An exported April 2026 with ONE open row, raised by a trigger that never blocks:
+    /// PROFILE_CHANGE on Wed 15 Apr, EMPLOYMENT_CATEGORY_CHANGE on Wed 15 Apr, or AGREEMENT_CODE_CHANGE on
+    /// Monday 13 Apr. Each case is its own employee and row. A Global Admin
     /// resolving it RECALCULATED gets <b>200</b> (ETag "2"), and the resolution is stamped with the EMPTY set (not
     /// NULL: NULL means open) on the row and on the event's <c>blockedBy</c>.
     ///
-    /// Red conditions: MB-6p (Unit; PROFILE and CATEGORY still return QUAL-149) turns the first two cases into 409;
-    /// MB-6 (Unit; the agreement arm restored to Stage A's interior-day rule) turns the Monday AGREEMENT case into
-    /// 409 (QUAL-150).
+    /// Red conditions: kind R, green on <c>f31d9397</c> and at the tip. Mutation <c>15071-T/L-3</c> (the agreement arm
+    /// blocks a non-Monday) does not turn it red, because its agreement case is a Monday; a derivation that blocked
+    /// a profile or category trigger, or an agreement trigger on a Monday, would turn the case into 409.
     /// </summary>
     [Theory]
     [InlineData(WorklistTriggerKinds.ProfileChange, "2026-04-15")]
@@ -101,7 +101,7 @@ public sealed class WorklistResidualBlockTests : IAsyncLifetime
     }
 
     // =====================================================================
-    // WR2 - the residual: a mid-week agreement change is refused
+    // WR2 - a mid-week agreement change is accepted
     // =====================================================================
 
     /// <summary>
@@ -133,9 +133,8 @@ public sealed class WorklistResidualBlockTests : IAsyncLifetime
             var row = Assert.Single(doc.RootElement.EnumerateArray());
             Assert.Empty(row.GetProperty("recalcBlockedBy").EnumerateArray());
             var trigger = Assert.Single(row.GetProperty("triggers").EnumerateArray());
-            // The trigger's own block is null (the field may be omitted when null).
-            if (trigger.TryGetProperty("recalcBlockedBy", out var triggerBlock))
-                Assert.Equal(JsonValueKind.Null, triggerBlock.ValueKind);
+            // The trigger's own block is null; the field is on the wire, so dropping it fails here.
+            Assert.Equal(JsonValueKind.Null, trigger.GetProperty("recalcBlockedBy").ValueKind);
         }
 
         var rsp = await SendResolveAsync(Client(GlobalAdminToken()), $"/api/hr/backdate-worklist/{rowId}/resolve", "\"1\"",

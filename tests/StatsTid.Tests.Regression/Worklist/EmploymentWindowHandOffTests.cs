@@ -291,7 +291,7 @@ public sealed class EmploymentWindowHandOffTests : IAsyncLifetime
     /// July day is on or after 30 June). Payroll pays each month on its own days (ADR-043 stage 1), so only June is listed.
     /// Under the old week settlement the week 29 June to 5 July was paid with July, which then listed too.</para>
     /// <para>This fact was <c>StartSetFromNoneToTue30Jun2026_JulyExported_ListsJuly_EffectiveFromMon29June</c> (July
-    /// exported alone, listed with 29 June). The July-only case is not pinned here: see the report's "Brief contradictions".</para>
+    /// exported alone, listed with 29 June); the July-only case is <c>…_OnlyJulyExported_ListsNothing</c> below.</para>
     /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the reach is widened to the Monday after the week
     /// holding 29 June, so July is listed beside June: <c>Assert.Single</c> fails with two rows. Mutation
     /// <c>15071-T/L-1</c> (the reach widened to the Monday after its last week) restores that.</para>
@@ -311,6 +311,31 @@ public sealed class EmploymentWindowHandOffTests : IAsyncLifetime
         Assert.Equal("EXPORTED_MONTH", row.Kind);
         Assert.Equal((2026, 6), (row.Year, row.Month));
         AssertSingleTrigger(row, new DateOnly(2026, 6, 1), await EventIdAsync(emp, "EmployeeEmploymentStartDateSet"));
+    }
+
+    /// <summary>
+    /// <b>F (CI), TASK-15071-T fix cycle 1 (R-5a-179 item 3).</b> The same start date (none to Tuesday 30 June 2026) with
+    /// ONLY July 2026 exported lists NOTHING: the PUT answers 200, the start-date event is emitted (one new
+    /// <c>EmployeeEmploymentStartDateSet</c>), no worklist row exists and no <c>BackdateWorklistRowCreated</c> event was
+    /// written. The change touches only days before 30 June; 30 June is employed before and after, and no July day changes.
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the reach starts on Monday 29 June and is widened to
+    /// the Monday after its last week, so July is listed: <c>Assert.Empty</c> on the rows fails. Mutation
+    /// <c>15071-T/L-1</c> does not reach this fact: the interval <c>[1 Jul, 30 Jun)</c> is empty before any bound is
+    /// widened, so its red is the base. The 200 and the event assertions keep it from passing on a failed request.</para>
+    /// </summary>
+    [Fact]
+    public async Task StartSetFromNoneToTue30Jun2026_OnlyJulyExported_ListsNothing()
+    {
+        var emp = await SeedEmployeeWithDatesAsync(start: null, end: null);
+        await SeedExportRecordAsync(emp, 2026, 7);
+        var eventsBefore = await CountEventsAsync(emp, "EmployeeEmploymentStartDateSet");
+
+        var rsp = await PutDateAsync(emp, "employment-start-date", new { employmentStartDate = "2026-06-30" });
+
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        Assert.Equal(eventsBefore + 1, await CountEventsAsync(emp, "EmployeeEmploymentStartDateSet"));
+        Assert.Empty(await ReadRowsAsync(emp));
+        Assert.Equal(0, await CountEventsAsync(emp, "BackdateWorklistRowCreated"));
     }
 
     /// <summary>
