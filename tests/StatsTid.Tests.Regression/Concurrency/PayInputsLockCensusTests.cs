@@ -455,7 +455,8 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
 
     /// <summary>
     /// <b>F (CI).</b> <c>POST /api/admin/position-overrides/{id}/activate</c> on the fact's own (AC, OK24,
-    /// <c>DEPARTMENT_HEAD</c>) override (created in the set-up through the route, setting no weekly norm), deactivated
+    /// <c>DEPARTMENT_HEAD</c>) override (created in the set-up through the route, setting no weekly norm, dated Monday
+    /// 23 February 2026 so the later deactivation does not precede it), deactivated
     /// beforehand (dated Monday 2 March 2026, through the route, before the test takes the lock), its real version, date
     /// omitted, waits on the lock and answers 200 after the release. S150 TASK-15072-T: the fact read the seeded
     /// RESEARCHER override, which no longer exists.
@@ -465,7 +466,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
     public async Task PositionOverrideActivate_WaitsFirst_HoldsNothingElse()
     {
         var client = GlobalAdminClient(_host);
-        var (overrideId, version) = await CreateOwnOverrideAsync(client, "DEPARTMENT_HEAD", null, null);
+        var (overrideId, version) = await CreateOwnOverrideAsync(client, "DEPARTMENT_HEAD", null, "2026-02-23");
         using (var deactivated = await SendAsync(client, HttpMethod.Post, $"/api/admin/position-overrides/{overrideId}/deactivate",
                    new { appliesFrom = "2026-03-02" }, version))
             Assert.True(deactivated.StatusCode == HttpStatusCode.OK, $"the set-up deactivation: {await deactivated.Content.ReadAsStringAsync()}");
