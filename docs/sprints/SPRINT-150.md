@@ -155,11 +155,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T and 15071 + -T merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98, W3c-1 … W3c-17, no owner question); the plan is at "Final + 6". TASK-15076 dispatched (R-D99). |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T and 15071 + -T merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98, W3c-1 … W3c-17, no owner question); the plan is at "Final + 6". TASK-15076 returned (`3421c6e4`); Step 5a cycle 1 ruled (R-5a-182), fix cycle 1 running. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
-| **Worktrees** | The main checkout only (TASK-15071's worktree and the review worktree removed after the merge; branch deleted). |
-| **Next action** | When TASK-15076 returns: Step 5a (5α, Fable, Codex: legal rule logic, R-D99), merge, GATE, RETIRE-CHECK (no `WeeklyContext` anywhere). Then the field stack: TASK-15072's dispatch. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout; TASK-15076's worktree `.claude/worktrees/agent-a6aab46f7a23aa23f` (branch `worktree-agent-a6aab46f7a23aa23f`); the review worktree `.claude/worktrees/r15076` (detached, `3421c6e4`). |
+| **Next action** | When TASK-15076's fix cycle 1 returns: Step 5a cycle 2 (5α, Fable, Codex), then the merge with R-5a-182's merge items (ADR-002, ADR-043's two cites, the ROADMAP note), GATE, RETIRE-CHECK (no `WeeklyContext` anywhere). Then the field stack: TASK-15072's dispatch. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8611,3 +8611,24 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - 15092's contract-notes row gains the event's member.
 - **One contradiction in the planner's brief to it:** the plan file is LF, not CRLF. Its script read the file's own line endings.
 - `check_docs`: all hard checks pass.
+
+**TASK-15076 returned** (`rule-engine`, Opus 5.5). Commits `2c537fba` and `3421c6e4` on `worktree-agent-a6aab46f7a23aa23f`: 6 files (+25 / −327). Report: `.claude/plans/s150/reports/TASK-15076-report.md`.
+- **In plain words:** the old week calendar (`WeeklyContext`) is deleted with its tests, now that nothing calls it. The grep gate showed only its own two files before the deletion, and nothing after.
+  - `DayNorm.ForDay`, which gave a weekday public holiday a full day's norm, is deleted. `MonthNorm.ForDay` is now the only per-date norm.
+  - The engine's redundant "after the period's end" guard is deleted, because both callers bound the day first.
+  - No payslip, golden or suite result changes beyond the 22 retired cases.
+- **Gate:** build 0 / 145; Unit 2526 (2548 − 20 `WeeklyContextTests` cases − 2 `DayNormTests` facts); DemoSeed 203; Regression non-Docker 220; lock census 23 / 3; GOLDEN-CHECK empty.
+- **Its own finding:** with the guard gone, one check alone keeps an entry dated after the month's last day out of the month's worked hours (`MonthlyTimelineCore.cs:515`). No test fails if it is removed (probe P1, observed).
+
+**Step 5a, cycle 1, on `3421c6e4`** (review worktree `.claude/worktrees/r15076`): **Fable APPROVED-WITH-WARNINGS, Codex APPROVED-WITH-WARNINGS (legal rule logic); 5α PASS-WITH-FLAGS** (`.claude/reviews/S150-TASK-15076-5a-fable-c1.raw.md`, `…-codex-c1.raw.md`; `.claude/plans/s150/reports/S150-TASK-15076-5alpha.md`).
+- **In plain words:** no engine or norm result changes, no caller of the deleted members remains, and every property the retired tests pinned is still pinned on `MonthNorm`.
+  - **Both lenses raise the same gap.** The deletion turned a harmless edit into an undetected defect: a one-line change could now inflate a month's worked hours with every suite green.
+  - **Codex corrects the report's scope:** absences are still bounded twice; only entries rely on the one check.
+- **5α's flags:** the new remark on `PieceIndexOn` is accepted; `ScreenParityTests`' past-tense remark is left as history.
+- **R-5a-182** (`rulings/r5a182.md`): fix cycle 1 to TASK-15076.
+  - The entry-boundary fact is built now, shown red under P1.
+  - Three remarks are made true.
+  - **The year-9999 edge** (`InPeriodDays`' `AddDays`; it predates this task) joins the ROADMAP backlog item on a plausible date bound, as a note at the merge.
+  - **Carried to TASK-15072-T:** the overtime-threshold wording and fact name in `DayNormTests`.
+  - **The merge items:** ADR-002's amendment line; ADR-043's two cites.
+- **TASK-15076 resumed.** Cycle 2 of 5 follows.
