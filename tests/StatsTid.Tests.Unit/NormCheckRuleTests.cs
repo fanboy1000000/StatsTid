@@ -22,7 +22,7 @@ namespace StatsTid.Tests.Unit;
 /// <b>Red conditions</b> (docs/AGENTS.md § "RED evidence"). Each <c>MonthNorm_*</c> fact names its kind:
 /// F fails on the code before TASK-15073 (the figures quoted in its docstring); N names a member that
 /// TASK-15073 created and is proved red by a named mutation at the wave gate, never by reverting; R keeps
-/// a behaviour that held before. 15073-T/M-35 (the plan's M-35: the row reports the weekly norm, the sum
+/// a behaviour that held before. M-35 (the plan's: the row reports the weekly norm, the sum
 /// of every weekday, holidays included) turns six <c>MonthNorm_*</c> facts red (full time, part time, the alias,
 /// each day under its own piece's model, parity with the flex days, the piece before the period), with the
 /// older week facts below; 15073-T/L-1 (a day reads the
@@ -478,7 +478,7 @@ public class NormCheckRuleTests
     ///
     /// <para>
     /// Kind F (the same fixture on the code before TASK-15073 reads 118.40: the three holidays counted, so it
-    /// differs from the flex days' sum), proved by 15073-T/M-35.
+    /// differs from the flex days' sum), proved by M-35.
     /// </para>
     /// </summary>
     [Fact]
@@ -533,16 +533,85 @@ public class NormCheckRuleTests
         Assert.Equal(0.60m, baseline.Norm.Deviation);
         Assert.Equal(0.60m, baseline.Flex.Delta);
 
-        Assert.Equal(baseline.Norm.NormHoursTotal, replayed.Norm.NormHoursTotal);
-        Assert.Equal(baseline.Norm.ActualHoursTotal, replayed.Norm.ActualHoursTotal);
-        Assert.Equal(baseline.Norm.Deviation, replayed.Norm.Deviation);
-        Assert.Equal(baseline.Norm.NormFulfilled, replayed.Norm.NormFulfilled);
-        Assert.Equal(baseline.Norm.LineItems.Count, replayed.Norm.LineItems.Count);
-        Assert.Equal(baseline.Flex.PreviousBalance, replayed.Flex.PreviousBalance);
-        Assert.Equal(baseline.Flex.Delta, replayed.Flex.Delta);
-        Assert.Equal(baseline.Flex.NewBalance, replayed.Flex.NewBalance);
-        Assert.Equal(baseline.Flex.NormHours, replayed.Flex.NormHours);
-        Assert.Equal(baseline.Flex.WorkedHours, replayed.Flex.WorkedHours);
-        Assert.Equal(baseline.FlexDays, replayed.FlexDays);
+        void AssertSameAsBaseline(TimelineCoreResult r)
+        {
+            Assert.Equal(baseline.Norm.NormHoursTotal, r.Norm.NormHoursTotal);
+            Assert.Equal(baseline.Norm.ActualHoursTotal, r.Norm.ActualHoursTotal);
+            Assert.Equal(baseline.Norm.Deviation, r.Norm.Deviation);
+            Assert.Equal(baseline.Norm.NormFulfilled, r.Norm.NormFulfilled);
+            Assert.Equal(baseline.Norm.LineItems.Count, r.Norm.LineItems.Count);
+            Assert.Equal(baseline.Flex.PreviousBalance, r.Flex.PreviousBalance);
+            Assert.Equal(baseline.Flex.Delta, r.Flex.Delta);
+            Assert.Equal(baseline.Flex.NewBalance, r.Flex.NewBalance);
+            Assert.Equal(baseline.Flex.NormHours, r.Flex.NormHours);
+            Assert.Equal(baseline.Flex.WorkedHours, r.Flex.WorkedHours);
+            Assert.Equal(baseline.FlexDays, r.FlexDays);
+        }
+
+        AssertSameAsBaseline(replayed);
+
+        // Leg 2, the real pre-W3 shape: a separate earlier piece, each piece within one OK version (the OK24 -> OK26
+        // boundary is 1 April), as payroll froze a month's opening week before W3.
+        var hk24 = EngineConfigRequests.Config("HK", "OK24");
+        var split = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
+            "EMP-MONTH-NORM", Apr1, Apr30, null,
+            [new ResolvedPiece(new DateOnly(2026, 3, 23), new DateOnly(2026, 3, 31), 1.0m, hk24), new ResolvedPiece(Apr1, Apr30, 1.0m, hk)],
+            march.Concat(april).ToList(), [], 0m));
+        AssertSameAsBaseline(split);
+    }
+
+    /// <summary>
+    /// The norm row across a weekly-hours change (the flex loop's twin). HK, June 2026, a 37 h piece for 1-14 June and
+    /// a 35 h piece from Monday 15 June (a dated configuration changes the weekly norm; the part-time fraction is 1.0).
+    /// June 2026 holds no søgnehelligdag (Grundlovsdag, 5 June, is not one). By hand: 1-14 June hold 10 weekdays at
+    /// 37 / 5 = 7.40 = 74.00; 15-30 June hold 12 weekdays (15-19, 22-26, 29-30) at 35 / 5 = 7.00 = 84.00; the norm is
+    /// <b>158.00</b>, and it equals <c>Flex.NormHours</c> of the same evaluation.
+    ///
+    /// <para>
+    /// Kind R (June holds no holiday and the row summed each day under its own piece before TASK-15073 too; observed on
+    /// the base), proved by 15073-T/L-4 (the norm row reads the first piece's <c>WeeklyNormHours</c>: 22 x 7.40 = 162.80).
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void MonthNorm_WeeklyHoursChange_June2026_Is15800_EqualsFlexNorm()
+    {
+        var hk = EngineConfigRequests.ConfigFor(Profile("HK"));
+        var hk35 = EngineConfigRequests.With(hk, nameof(AgreementRuleConfig.WeeklyNormHours), 35.0m);
+
+        var result = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
+            "EMP-MONTH-NORM", new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30), null,
+            [new ResolvedPiece(new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 14), 1.0m, hk),
+             new ResolvedPiece(new DateOnly(2026, 6, 15), new DateOnly(2026, 6, 30), 1.0m, hk35)],
+            [], [], 0m));
+
+        Assert.Equal(158.00m, result.Norm.NormHoursTotal);
+        Assert.Equal(result.Flex.NormHours, result.Norm.NormHoursTotal);
+    }
+
+    /// <summary>
+    /// The registry accepts exactly three norm-check ids (<c>NORM_CHECK_37H</c>, its <c>NORM_CHECK_WEEKLY</c> alias and
+    /// <c>NORM_CHECK_ANNUAL</c>), and any other id, here a made-up one, is answered not found: <c>Success</c> false and
+    /// "Rule '...' not found in registry". The retirement is pinned by what remains, never by spelling the retired id.
+    ///
+    /// <para>
+    /// Kind R for the answer (the registry's not-found sentence held before) and F for the id set on the code that
+    /// still registered a fourth id. Red condition: a fourth norm-check id is registered (15073-T/L-5).
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void NormIds_AreExactlyTheThree_AndAnyOtherIdIsNotFound()
+    {
+        var registry = new RuleRegistry();
+        Assert.Equal(
+            new[] { NormCheckRule.AnnualRuleId, NormCheckRule.RuleId, NormCheckRule.WeeklyRuleId }.OrderBy(i => i, StringComparer.Ordinal),
+            registry.GetAll().Select(c => c.RuleId).Where(i => i.StartsWith("NORM_CHECK", StringComparison.Ordinal))
+                .OrderBy(i => i, StringComparer.Ordinal));
+
+        var profile = Profile("HK");
+        var result = registry.Evaluate("NORM_CHECK_NO_SUCH_ID", profile, [], Apr1, Apr30, EngineConfigRequests.ConfigFor(profile));
+
+        Assert.False(result.Success);
+        Assert.Equal("NORM_CHECK_NO_SUCH_ID", result.RuleId);
+        Assert.Equal("Rule 'NORM_CHECK_NO_SUCH_ID' not found in registry", result.ErrorMessage);
     }
 }

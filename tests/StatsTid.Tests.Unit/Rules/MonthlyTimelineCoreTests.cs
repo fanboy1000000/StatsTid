@@ -362,8 +362,9 @@ public sealed class MonthlyTimelineCoreTests
     // OVERTIME_50 on the excess, is gone: the engine judges the calendar month, and no overtime line exists. A month lies
     // inside one OK version, so the OK boundary is two chained months (r3.1 S1-3: March and April 2026); that is true for OK
     // versions only: a dated configuration or a local profile can change weekly hours mid-month, and the guarantee the fact
-    // also carried, each day reads its own piece's configuration, is pinned by
-    // MonthlyCoreTests.EachDayReadsItsOwnPiecesWeeklyHours_37Then35FromTheFifteenth. Not re-pinned here: the 158.40
+    // also carried, each day reads its own piece's configuration, is pinned for flex by
+    // MonthlyCoreTests.EachDayReadsItsOwnPiecesWeeklyHours_37Then35FromTheFifteenth and for the norm row by
+    // NormCheckRuleTests.MonthNorm_WeeklyHoursChange_June2026_Is15800_EqualsFlexNorm. Not re-pinned here: the 158.40
     // norm-row figure it also asserted was a weekday sum; the row now reports the month norm (NormCheckRuleTests.MonthNorm_*).
 
     /// <summary>
@@ -515,9 +516,11 @@ public sealed class MonthlyTimelineCoreTests
     /// <c>SettlementCutoff</c> null — with a cutoff at 30 Sep the cutoff check fires first and the pin would
     /// pass with or without the bound, i.e. it would be vacuous. Expected: the same result as the one-piece
     /// reference call (the month norm 162.80 = 22 × 7.40, the same actual hours, the same NORMAL_HOURS
-    /// lines). Leg 2: a cutoff of 4 Oct is past <c>PeriodEnd</c> and must not widen evaluation. RED by MU-41
-    /// (the days after <c>PeriodEnd</c> evaluated, the <c>day &gt; _periodEnd → -1</c> bound in
-    /// <c>PieceIndexOn</c> removed and the period bound in the day loops dropped).
+    /// lines). Leg 2: a cutoff of 4 Oct is past <c>PeriodEnd</c> and must not widen evaluation. RED by
+    /// 15073-T/L-6 (a cutoff past <c>PeriodEnd</c> widens the evaluated range to the cutoff: the days 1-4 October
+    /// read the second piece's annual model and the norm becomes 183.88493..., observed). MU-41, the
+    /// <c>day &gt; _periodEnd → -1</c> guard in <c>PieceIndexOn</c> removed, leaves this fact green: the day loops
+    /// and <c>IsInPeriodAndEvaluated</c> already stop at <c>PeriodEnd</c>, so the guard is redundant.
     /// S150 TASK-15073-T: re-pinned (the reported norm period and the week's governing piece are gone; the
     /// assertions on the norm period are removed, as is the norm-period setting from the second piece; the
     /// norm total, the actual hours and the lines are unchanged).
@@ -559,8 +562,8 @@ public sealed class MonthlyTimelineCoreTests
     /// summed: <c>AnnualNormHours</c> 1924 × fraction × days ÷ 365. One piece, September (30 days):
     /// 1924 × 30 ÷ 365 = 158.136986…; two pieces, 15 days at 1.0 and 15 days at 0.5:
     /// 1924 × 15 ÷ 365 + 1924 × 0.5 × 15 ÷ 365 = 118.602739… (compared to 6 decimals — the spec does not
-    /// fix the division order). Overtime (merarbejde) still uses the weekday per-day norms (entries here sit
-    /// exactly at them, so none is paid). RED by MU-10: annual mode through weekday norms gives 162.80 and
+    /// fix the division order). Overtime answers with no lines for every agreement (ADR-043 D2), so
+    /// none is paid whatever the entries. RED by MU-10: annual mode through weekday norms gives 162.80 and
     /// 122.10 instead.
     /// S150 TASK-15073-T: re-pinned (the assertions that the result reports no norm period are removed: the
     /// engine reports none; the norm totals are unchanged).
