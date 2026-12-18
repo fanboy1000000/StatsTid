@@ -53,8 +53,7 @@ public class Sprint11Tests
 
     private static AgreementRuleConfig CreateConfigWithNormModel(
         NormModel normModel = NormModel.WEEKLY_HOURS,
-        decimal annualNormHours = 0m,
-        int normPeriodWeeks = 1) =>
+        decimal annualNormHours = 0m) =>
         new()
         {
             AgreementCode = "AC",
@@ -123,12 +122,9 @@ public class Sprint11Tests
     // 2. Position Override Configs (TASK-1104)
     // ---------------------------------------------------------------
 
-    [Fact]
-    public void PositionOverrideConfigs_TryGetOverride_DepartmentHead_ReturnsOverride()
-    {
-        var result = PositionOverrideConfigs.TryGetOverride("AC", "OK24", "DEPARTMENT_HEAD");
-        Assert.NotNull(result);
-    }
+    // S150 TASK-15072-T (R-D101): PositionOverrideConfigs_TryGetOverride_DepartmentHead_ReturnsOverride retired. The
+    // compiled override it looked up retired with the norm period it set (ADR-043 D1); the four former keys are
+    // pinned to return no override by Sprint14PositionOverrideTests.TryGetOverride_TheFourFormerAcKeys_ReturnNoOverride.
 
     [Fact]
     public void PositionOverrideConfigs_TryGetOverride_UnknownPosition_ReturnsNull()
@@ -144,28 +140,12 @@ public class Sprint11Tests
         Assert.Null(result);
     }
 
-    [Fact]
-    public void PositionOverrideConfigs_ApplyOverride_MergesNonNullFields()
-    {
-        var baseConfig = CentralAgreementConfigs.GetConfig("AC", "OK24");
-        var overrideConfig = PositionOverrideConfigs.TryGetOverride("AC", "OK24", "DEPARTMENT_HEAD");
-        Assert.NotNull(overrideConfig);
-
-        var merged = PositionOverrideConfigs.ApplyOverride(baseConfig, overrideConfig!);
-
-        // The merged config carries the override's 4-week norm period (S150 TASK-15041, RQ-j: was the flex cap 200)
-        // But should retain base values for fields not overridden
-        Assert.Equal(baseConfig.WeeklyNormHours, merged.WeeklyNormHours);
-        Assert.Equal("AC", merged.AgreementCode);
-        Assert.Equal("OK24", merged.OkVersion);
-    }
-
-    [Fact]
-    public void CentralAgreementConfigs_GetConfig_WithPosition_DepartmentHead_NormPeriodWeeks4()
-    {
-        var config = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
-        Assert.Equal(37.0m, config.WeeklyNormHours);
-    }
+    // S150 TASK-15072-T (R-D101): PositionOverrideConfigs_ApplyOverride_MergesNonNullFields retired. It merged the
+    // compiled DEPARTMENT_HEAD override, which no longer exists, and asserted only fields the override left alone.
+    // The merge is pinned on an override the test builds, with a distinct weekly norm, by
+    // Sprint14PositionOverrideTests.ApplyOverride_WithWeeklyNormHours_ChangesTheWeeklyNormOnly.
+    // CentralAgreementConfigs_GetConfig_WithPosition_DepartmentHead_* retired: the setting it asserted is gone and
+    // the weekly norm it was left with is pinned by Sprint14PositionOverrideTests.GetConfig_WithAFormerOverridePosition_EqualsTheBaseConfig.
 
     [Fact]
     public void CentralAgreementConfigs_GetConfig_WithNullPosition_ReturnsBaseConfig()
@@ -318,8 +298,7 @@ public class Sprint11Tests
     {
         var profile = CreateProfile();
         var config = CreateConfigWithNormModel(
-            normModel: NormModel.WEEKLY_HOURS,
-            normPeriodWeeks: 1);
+            normModel: NormModel.WEEKLY_HOURS);
 
         var monday = new DateOnly(2024, 4, 1);
         var entries = new List<TimeEntry>();
@@ -703,12 +682,25 @@ public class Sprint11Tests
         Assert.Equal(result1.LineItems.Count, result2.LineItems.Count);
     }
 
+    /// <summary>
+    /// S150 TASK-15072-T (R-D101): renamed from <c>Determinism_PositionOverride_SameInputsSameConfig</c>, which read the
+    /// compiled DEPARTMENT_HEAD override that no longer exists. Kind R (determinism kept). The same base and the same
+    /// override (a weekly norm of 32, distinct from the base 37) merge twice to equal configs, and the override's
+    /// value is in them. Red conditions: a merge that ignores the override's weekly norm (the merged value would be
+    /// the base 37, not 32), or one that returns a different config on a second call.
+    /// </summary>
     [Fact]
-    public void Determinism_PositionOverride_SameInputsSameConfig()
+    public void Determinism_ApplyOverride_SameInputsSameConfig()
     {
-        var config1 = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
-        var config2 = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
+        var baseConfig = CentralAgreementConfigs.GetConfig("AC", "OK24");
+        var positionOverride = new PositionOverrideConfigs.PositionConfigOverride { WeeklyNormHours = 32.0m };
 
+        var config1 = PositionOverrideConfigs.ApplyOverride(baseConfig, positionOverride);
+        var config2 = PositionOverrideConfigs.ApplyOverride(baseConfig, positionOverride);
+
+        Assert.Equal("AC", config1.AgreementCode);
+        Assert.Equal("OK24", config1.OkVersion);
+        Assert.Equal(32.0m, config1.WeeklyNormHours);
         Assert.Equal(config1.AgreementCode, config2.AgreementCode);
         Assert.Equal(config1.OkVersion, config2.OkVersion);
         Assert.Equal(config1.WeeklyNormHours, config2.WeeklyNormHours);
@@ -718,7 +710,7 @@ public class Sprint11Tests
     public void Determinism_NormCheckRule_WeeklyHours_SameInputsSameOutputs()
     {
         var profile = CreateProfile();
-        var config = CreateConfigWithNormModel(normModel: NormModel.WEEKLY_HOURS, normPeriodWeeks: 1);
+        var config = CreateConfigWithNormModel(normModel: NormModel.WEEKLY_HOURS);
         var monday = new DateOnly(2024, 4, 1);
         var entries = CreateEntries(monday, 5, 7.4m);
 

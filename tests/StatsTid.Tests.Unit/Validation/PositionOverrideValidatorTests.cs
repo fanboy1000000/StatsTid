@@ -3,10 +3,9 @@ using StatsTid.Backend.Api.Validation;
 namespace StatsTid.Tests.Unit.Validation;
 
 /// <summary>
-/// SEC-033 — per-field range validation for the position-override write surfaces. Every field is
-/// NULLABLE; null means "don't override" and is skipped, never rejected. Bounds are non-negativity
-/// + the shared valid norm-period set ONLY — deliberately NO upper ceiling on the weekly norm (the
-/// only other range-checked member since the flex cap was retired). The endpoint 400 wiring is proven by the Docker-backed
+/// SEC-033 — range validation for the position-override write surfaces. The override's one field, the weekly
+/// norm, is NULLABLE; null means "don't override" and is skipped, never rejected. The bound is a positive value
+/// ONLY — deliberately NO upper ceiling on the weekly norm. The endpoint 400 wiring is proven by the Docker-backed
 /// <c>SEC033AdminConfigValidationTests</c>.
 /// </summary>
 public class PositionOverrideValidatorTests
