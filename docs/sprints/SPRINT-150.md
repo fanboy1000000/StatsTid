@@ -8398,3 +8398,19 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 **R-D96, TASK-15071's dispatch ruling** (`rulings/d96.md`), appended with R-D88 to `.claude/plans/s150/TASK-15071.md`. The test grants are W3-2's, the comment grants W3-4's, and QUAL-BF-007 is narrowed, not closed (W3-5). The `QUAL-209` id and its week test go; the block mechanism stays (W3-18; OQ-W3-1 = (b) moves its removal to TASK-15092, R-D91), and the report gives its census for that brief. Carries: the reopen hook's remark (`ApprovalEndpoints.cs:2177-2190`), `AgreementConfigRepository.cs:734`, `EmploymentDateEndpoints.cs:970`. Baselines: `afff4e98`'s GATE. Step 5a: 5α, Fable, Codex (schema; retroactive corrections).
 
 **TASK-15071 dispatched** (`backend-infrastructure`, its own worktree, from master after this commit): F1 leaves HR's worklist. Every exported-month reach returns to the change's own dates; `PRIOR_MONTH_REOPENED` and its reopen hook retire; the `QUAL-209` block id and its week test go; the Monday rule leaves the three central fields. Its merge closes the two windows recorded at `afff4e98`.
+
+**TASK-15071 returned** (`backend-infrastructure`, Opus 5.5). Commit `952174d9` on `worktree-agent-aedc89624cee97f77`: 8 files (+91 / −409), the tests part deletions only. Report: `.claude/plans/s150/reports/TASK-15071-report.md`.
+- **In plain words:** HR's follow-up list no longer follows the weekly settlement. A backdated change lists exactly the exported months its own dates fall in. A change on Tuesday 29 September 2026 bounded at 1 October now lists September only, where it used to list September and October. A reopen writes no row (`PRIOR_MONTH_REOPENED` and its hook retire). No row is blocked as `QUAL-209`. The central `HasOvertime`, `HasMerarbejde` and `NormModel` may change on any day, while the weekly norm keeps its Monday rule until ADR-043 item 18 is ruled (`shortcut(QUAL-BF-007)` narrowed, W3-5). The block mechanism stays, empty, for TASK-15092 (R-D91); the report gives its census (55 hits plus related members).
+- **The reopen and R-5a-94's class:** the reopen no longer writes a worklist row, so it takes no key-share lock on the person's `users` row. The reopen / users-PUT pair leaves the rare-deadlock class; the owner's open question keeps its other members.
+- **Gate:** build 0 / 145; Unit 2536 / 2551 (15 red by design; 15 cases deleted under W3-2); DemoSeed 203; Regression non-Docker 220; lock census 23 / 3; GOLDEN-CHECK empty; `WeeklyContext` gone from `src/Infrastructure` and `src/Backend`.
+- **Scope, checked by the Orchestrator:** the six `src` files of its row and grants, `BackdateWorklistRowCreated.cs` (remarks), and W3-2 deletions in one test file; `git diff --check` clean. **Declared deviation:** the hook's injected `worklistRepo` parameter at `ApprovalEndpoints.cs:1889-1890` is also removed (it existed only for the hook).
+- **Brief contradictions:** the test census missed `ConfigPublishHandOffTests.cs`; W3-22's "reopen-row assertions in the two shared files" are in `ReopenFlagsNextMonthTests` and `SkemaCellClearPayrollTests`. Both are ruled in R-D97.
+- **For the merge (the Orchestrator's):** `BackdateWorklistResponses.cs:48-49` (rows resolved before W3 may carry `QUAL-209`); the registers per O-8 (HRP-001b retires; QUAL-209, -210, -212 close; QUAL-BF-007's row reworded; HRP-001's and HRP-003's R5(a) sentences).
+
+**R-D97, TASK-15071-T's dispatch ruling** (`rulings/d97.md`), appended with R-D88. It covers:
+- the two contradictions;
+- the block mechanism's facts: a fact whose only subject is the block retires, listed for TASK-15092-T; any other is re-pinned on an unblocked row;
+- no fact may stay green on a premise that is gone;
+- the binding local PostgreSQL run of every Docker class edited or predicted red, `PayInputsLockCensusTests` included.
+
+**TASK-15071-T dispatched** (`test-qa`) in TASK-15071's worktree at `952174d9`.
