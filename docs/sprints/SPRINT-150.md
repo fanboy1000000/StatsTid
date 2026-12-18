@@ -8285,3 +8285,5 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **Gate:** build 0 / 144; Unit 2569; DemoSeed 203; Regression non-Docker 220. The cluster was deleted and the shim reverted; the worktree is clean.
 - **Carried:** the dead guard to TASK-15076 (`w3-carry.md`).
 - **Step 5a, cycle 2, dispatched** on `f5c23ac6`: Fable, Codex, and 5α on the fix commit.
+- **5α on `f5c23ac6`: PASS-WITH-FLAGS** (`.claude/plans/s150/reports/S150-TASK-15073-T-fix-c1-5alpha.md`): tests only, no shim residue, no skipped test, the agent's own attribution. Its two flags are evidence a diff cannot show (the local cluster run, the task-local mutations); the fix report records both, with the assertion texts.
+- **Codex, cycle 2: hit its usage limit** at 13:58 (`.claude/reviews/S150-TASK-15073-5a-codex-c2.attempt1-usage-limit.log`: "You've hit your usage limit … try again at 2:40 PM"). Not proceeding single-lens: the same prompt re-runs automatically at 14:42. Fable's cycle 2 continues meanwhile.
