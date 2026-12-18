@@ -48,7 +48,7 @@ public sealed class PayrollFourEyesRefusalTests : IClassFixture<FlexLedgerHostFi
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// AC-12b-a (kind F, Docker). June 2026 (a Monday-opening month, so no previous month must be approved) is APPROVED by
+    /// AC-12b-a (kind F, Docker). June 2026 is APPROVED by
     /// SQL in a shape the endpoints refuse to produce. Row "sender": the legacy shape, <c>submitted_by</c> = X,
     /// <c>employee_approved_by</c> NULL, <c>approved_by</c> = X (X is not the employee). Row "employee": the approver is the
     /// employee, the sender someone else. Each answers 409 with kind <c>payroll-four-eyes</c> and the same fixed body: no

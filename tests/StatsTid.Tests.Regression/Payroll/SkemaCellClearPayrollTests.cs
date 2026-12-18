@@ -164,15 +164,14 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
         await SaveOkAsync(emp, Save(entries: new[] { (Wed10, "PRJ-A", 7.4m) }), "PRJ-A", EmployeeClient(emp, "HK"));
         var harness = Fx.Harness;
         await TestFixtures.SeedWageTypeMappingsAsync(Fx.Db);
-        var approval = new FakeApprovalReader();
-        var pcs = BuildPcs(harness, new ReplayEchoRuleEngine(), approval, RealHoursReader(harness));
+        var pcs = BuildPcs(harness, new ReplayEchoRuleEngine(), RealHoursReader(harness));
         var forward = await ForwardAsync(pcs, emp, Jun1, Jun30);
 
         await AssertStatusAsync(
             await PostSaveAsync(EmployeeClient(emp, "HK"), emp, Save(clearEntries: new[] { (Wed10, "PRJ-A") })), HttpStatusCode.OK, "the clear");
         Assert.NotNull(Assert.Single(await EntriesAsync(emp)).SupersededBy);
 
-        var replayPcs = BuildPcs(harness, new ReplayEchoRuleEngine(), approval, RealHoursReader(harness));
+        var replayPcs = BuildPcs(harness, new ReplayEchoRuleEngine(), RealHoursReader(harness));
         var replay = await replayPcs.ReplayAsync(forward.ManifestId);
         var fresh = await FreshAsync(pcs, emp, Jun1, Jun30);
 

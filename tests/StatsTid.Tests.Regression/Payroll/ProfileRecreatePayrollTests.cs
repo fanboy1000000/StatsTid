@@ -66,8 +66,9 @@ public sealed class ProfileRecreatePayrollTests : DatedConfigDockerFixture, IDis
     /// <b>F (CI).</b> The worked example (AC-Q268h). (1) Close on Monday 16 March 2026 (204). (2) Re-create on Friday 10 April 2026 from Wednesday
     /// 25 March, 0.800 (200). (3) Export March: 422 <c>payroll-employment-record-gap</c>, nothing written (no March record). (4) Export April: 200, one
     /// April record, and the month's frozen inputs (<c>segment_manifests.plan_inputs_jsonb</c>, the manifest of the April calculation) show every piece
-    /// that reaches 25 March or later at fraction 0.800, with a piece inside April; this settles TASK-14851's <c>(unproven)</c> that April's opening-week
-    /// days (Monday 30 and Tuesday 31 March) are covered. (5) The gap filled: an edit at Friday 10 April dated Monday 16 March (<c>If-Match</c>,
+    /// that reaches 25 March or later at fraction 0.800, with a piece inside April, and no piece before 1 April (S150 TASK-15070: a month is
+    /// calculated on its own days, so April's opening-week days, Monday 30 and Tuesday 31 March, are covered by no piece; the assertion
+    /// that one piece covered them at 0.800 retired with the context pieces). (5) The gap filled: an edit at Friday 10 April dated Monday 16 March (<c>If-Match</c>,
     /// fraction 1.000, position null) answers 200 and the rows are <c>[0001-01-01, 03-16)</c>, <c>[03-16, 03-25)</c>, <c>[03-25, open)</c>. (6) Export March:
     /// 200, one March record, with pieces starting on 16 March and on 25 March (<c>Engine.LatestTimelinePieces()</c>).
     /// <para><b>Product code between the readings:</b> the close, the re-create, the edit's gap insert (router case G), payroll's planner and its
@@ -128,8 +129,8 @@ public sealed class ProfileRecreatePayrollTests : DatedConfigDockerFixture, IDis
             var onNewProfile = pieces.Where(p => p.To >= Mar25).ToList();
             Assert.NotEmpty(onNewProfile);
             Assert.All(onNewProfile, p => Assert.Equal(0.800m, p.Fraction));
-            // April's opening week: one piece covers Monday 30 and Tuesday 31 March at 0.800.
-            Assert.Contains(pieces, p => p.From <= Mar30 && p.To >= Mar31 && p.Fraction == 0.800m);
+            // April is calculated on its own days: no piece covers Monday 30 or Tuesday 31 March. // S150 TASK-15070: was one piece covering them at 0.800
+            Assert.DoesNotContain(pieces, p => p.From < Apr01);
         }
 
         // 5. the gap filled by an ordinary edit dated 16 March

@@ -128,7 +128,9 @@ entries cannot cover `periodStart-1`).
 > receives hours in the request: a body that carries them gets 400 `payroll-entries-not-accepted`, and PCS reads
 > the current rows itself through `IRecordedHoursReader` / `ProjectionHoursReader` over
 > `[WeekStart(periodStart) − 1, periodEnd]` (rulings R14, R25, R58; the window reaches back to the day before the
-> opening week's Monday, which is never later than the previous month's last day). So the widen this
+> opening week's Monday, which is never later than the previous month's last day). *(Since 2026-12-18, S150 W3, TASK-15070: the
+> window is `[periodStart − 1, periodEnd]`; the day before the month is still read, so a shift crossing midnight into
+> the 1st keeps counting, W3-6.)* So the widen this
 > paragraph required of "any assembler" is now payroll's own read, and the last-day-of-period drop it warned
 > of no longer exists. The two projection reads share one read-only REPEATABLE READ snapshot (QUAL-200).
 

@@ -24,7 +24,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// S145 Stage B / TASK-14524 - the calculation pins for a month with a mid-month change, at PCS level
 /// (<see cref="PeriodCalculationService"/>) over an IN-PROCESS REAL Rule Engine, a REAL Postgres, the REAL
 /// <see cref="ProjectionHoursReader"/> over seeded projection rows and the REAL
-/// <see cref="ApprovalPeriodPriorPeriodReader"/> with every previous month seeded APPROVED (R26). Every fact
+/// every previous month seeded APPROVED (a seeding no calculation asks for any more). Every fact
 /// plans through the PLANLESS SHIM with the FULL live registry set (C-B6), so the evaluated-set filter
 /// (TASK-14522 contract 1, MB-7) is on the path of each. Eight facts: WS1, WS2, QA1, QP1, FX1, FX2, FX3, RP-B1.
 ///
@@ -53,7 +53,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <b>Fixture conditions.</b> C-B5: FX2 and FX3 assert flex (and, for FX3, the absence line) only, never a
 /// wage type. C-B6: all facts plan through the planless shim with the live set. C-B7: WS1, WS2, FX1, FX3 and
 /// RP-B1 keep one agreement and position across the split, so their key never differs (MB-2 cannot reach
-/// them). C-B8: every weekday not named carries exactly its per-day norm, and every context day too.
+/// them). C-B8: every weekday not named carries exactly its per-day norm, and so does every day before the month that a fact seeds.
 /// </para>
 ///
 /// Docker-gated (Testcontainers Postgres + full init.sql): CI-verified, never locally green.
@@ -181,8 +181,8 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
 
     /// <summary>
     /// QA1 (refinement :693-697, danish-agreements.md:145-147). HK becomes AC effective MONDAY 16 March 2026
-    /// (a Monday change starts a clean week, so the month is payable); February APPROVED. 8 h on 9-13 Mar and
-    /// 16-20 Mar, every other weekday (the context days 23-27 Feb included) at the norm 7.40. The week 9-15
+    /// (a mid-week change is payable too since S150 TASK-15070; the Monday only keeps the dates simple); February APPROVED. 8 h on 9-13 Mar and
+    /// 16-20 Mar, every other weekday (23-27 Feb are seeded too, but the read starts on 28 Feb, so they are not read at all) at the norm 7.40. The week 9-15
     /// Mar is HK's: 40.00 against norm 37.00 and 100% threshold 40.00 pays OVERTIME_50 3.00 dated Sunday 15
     /// Mar, exported under SLS_0210. The week 16-22 Mar is AC's: 40.00 - 37.00 = MERARBEJDE 3.00 dated
     /// Sunday 22 Mar, exported under SLS_0310. The AC base row (MERARBEJDE, OK24, AC, SLS_0310) comes from
@@ -196,7 +196,7 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     /// (SLS_0110_QA1_HK, SLS_0110_QA1_AC; the class applies init.sql, whose two rows are both SLS_0110, so an upsert) and
     /// asserts the March export lines. By hand: HK's part (1-15 March) holds the entries of 2-6 and 9-13 March, 5 x 8.00
     /// + 5 x 7.40 = <b>77.00</b>; AC's part (16-31 March) holds 16-20, 23-27 and 30-31 March, 5 x 8.00 + 7 x 7.40 =
-    /// <b>91.80</b>; the context days 23-27 February are in no line. March has 22 weekdays and no holiday, norm
+    /// <b>91.80</b>; 23-27 February are in no line (they are in no part of March). March has 22 weekdays and no holiday, norm
     /// 22 x 7.40 = 162.80, worked 22 x 7.40 + 10 x 0.60 = 168.80, flex <b>+6.00</b>; no OVERTIME_50 or MERARBEJDE line and
     /// no SLS_0210 / SLS_0310 export. Renamed from AgreementChangeMon16Mar_HkOvertimeThenAcMerarbejde_MapsSls0210ThenSls0310.
     /// </para>
@@ -413,9 +413,9 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     /// timeline endpoint requires an authenticated caller, and PCS sends the header only when it is given
     /// one; without it the engine answers 401 and the fact is red on correct code);</item>
     /// <item>assert: the replayed <c>Result</c> serializes byte-identically to the forward one; the replay's
-    /// timeline request carries the FROZEN pieces (1-15 September at 1.0, 16-30 September at 0.811; the
-    /// month also holds the context piece for Monday 31 August first, so the whole list is compared with the
-    /// forward call's pieces, never with a two-element list); each of the three timeline rows is ONE merged
+    /// timeline request carries the FROZEN pieces (1-15 September at 1.0, 16-30 September at 0.811); the
+    /// replay's pieces are compared as a whole list with the forward call's pieces (this fact replays a manifest it has just made),
+    /// never with a hand-written two-element list; each of the three timeline rows is ONE merged
     /// row; and no new <c>SegmentManifestCreated</c> or <c>PeriodCalculationCompleted</c> event was appended.</item>
     /// </list>
     /// One recorder and ONE PCS serve both steps (R-87), so <c>Timeline[0]</c> is the forward call and
@@ -549,7 +549,6 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
             userAgreementCodeRepo: agreementCodes,
             hoursReader: new ProjectionHoursReader(_db,
                 new TimeEntryProjectionRepository(_db), new AbsenceProjectionRepository(_db)),
-            priorPeriodApprovalReader: new ApprovalPeriodPriorPeriodReader(new ApprovalPeriodRepository(_db)),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new Segmentation.TestFixtures.NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).

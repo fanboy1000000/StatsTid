@@ -53,7 +53,6 @@ public sealed class OrganisationHistoryWiringTests
             NullLogger<PeriodCalculationService>.Instance,
             classificationProvider: new Classifications(),
             hoursReader: new InMemoryRecordedHoursReader(),
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             flexLedgerReader: new InMemoryFlexLedgerReader());
         // organisationHistoryReader deliberately omitted: this fact is ABOUT the missing registration.
 
@@ -65,7 +64,6 @@ public sealed class OrganisationHistoryWiringTests
         Assert.Contains("IOrganisationHistoryReader", ex.Message);
         Assert.Contains("src/Integrations/StatsTid.Integrations.Payroll/Program.cs", ex.Message);
         // Fails only on its own refusal: no other reader's refusal text may satisfy this fact.
-        Assert.DoesNotContain("IPriorPeriodApprovalReader", ex.Message);
         Assert.DoesNotContain("IFlexLedgerReader", ex.Message);
         Assert.DoesNotContain("IRecordedHoursReader", ex.Message);
         Assert.Empty(engine.Calls);

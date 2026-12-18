@@ -78,9 +78,8 @@ public sealed class PayrollCalcAuditSmokeTests
         // ── Seed the calc path's prerequisites (idempotent) ──
         await EnsureEmployeeProvisionedAsync(db, EmployeeId);
         await EnsureApprovedPeriodAsync(db, EmployeeId, OrgId, periodStart, periodEnd);
-        // S145 R26: March 2026 starts on a Sunday, so its opening week (Mon 23 Feb - Sun 1 Mar) holds
-        // February days; payroll calculates March only once February is APPROVED (months in order),
-        // and this smoke test runs the real adapter, so February is seeded APPROVED.
+        // February is seeded APPROVED too: a seeding no calculation asks for any more (S150 TASK-15070: payroll
+        // calculates March on its own days and no longer waits for the previous month's approval).
         await EnsureApprovedPeriodAsync(db, EmployeeId, OrgId, new DateOnly(2026, 2, 1), new DateOnly(2026, 2, 28));
         // S150 TASK-15002-T (QUAL-284, the composed hop): March reaches one absence row, so the per-segment
         // /evaluate-absence call payroll makes has something to bound. Replaced on every run and removed at the end

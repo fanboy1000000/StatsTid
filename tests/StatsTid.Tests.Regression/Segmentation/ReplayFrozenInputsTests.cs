@@ -23,7 +23,7 @@ namespace StatsTid.Tests.Regression.Segmentation;
 /// <para>
 /// <b>How a comparison can fail (C-R4, R60).</b> Both PCS instances of every fact are built with the
 /// test-local <see cref="ReplayEchoRuleEngine"/>, never the real engine and never the default stub.
-/// The echo writes every request entry (context days included), each piece's part-time fraction,
+/// The echo writes every request entry, each piece's part-time fraction,
 /// the settlement cutoff (null encoded as the word NULL) and the per-segment profile into the rule
 /// results. "Byte-identical" and "differs" compare the FULL <see cref="PeriodCalculationResult"/>
 /// (every rule result's line items), not the export lines; "differs" is compared modulo the
@@ -34,17 +34,15 @@ namespace StatsTid.Tests.Regression.Segmentation;
 /// <para>
 /// <b>Conventions.</b> Docker-gated; reported as CI-verified, not locally green. Both PCS instances
 /// of a fact share the same fakes (dated profile history, window), so a replay that wrongly asked
-/// today's world would see the change. <c>// S145 R26:</c> every fact that is not about the
-/// prior-month check treats the previous month as APPROVED through the fake. Each fact asserts
+/// today's world would see the change. Each fact asserts
 /// only what its own mutation can change: extra sensitivity would break the evidence-run partition
 /// (R59).
 /// </para>
 ///
 /// <para>
 /// <b>Calendar used throughout (2026).</b> 31 Aug is a Monday; 1 Sep a Tuesday; 28 Sep a Monday;
-/// 30 Sep a Wednesday; 1 Oct a Thursday; 4 Oct a Sunday. September's opening week is Mon 31 Aug –
-/// Sun 6 Sep (context day: 31 Aug). October's opening week is Mon 28 Sep – Sun 4 Oct (context days:
-/// 28, 29, 30 Sep).
+/// 30 Sep a Wednesday; 1 Oct a Thursday; 4 Oct a Sunday. A month is calculated on its own days: payroll reads the day before the month
+/// (31 Aug for September, 30 Sep for October) and sends it nowhere.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -60,6 +58,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     private static readonly DateOnly Sep29 = new(2026, 9, 29);
     private static readonly DateOnly Sep30 = new(2026, 9, 30);
     private static readonly DateOnly Oct1 = new(2026, 10, 1);
+    private static readonly DateOnly Oct05 = new(2026, 10, 5);
+    private static readonly DateOnly Oct06 = new(2026, 10, 6);
     private static readonly DateOnly Oct31 = new(2026, 10, 31);
 
     private TestFixtures.DockerHarness _harness = null!;
@@ -97,20 +97,20 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
         return new SeptemberRun(forward, ids, absenceId);
     }
 
-    /// <summary>The 7.4 h SKEMA weekday entries 28 Sep – 31 Oct (October's closing-week fixture).</summary>
-    private async Task<Dictionary<DateOnly, Guid>> SeedOctoberAsync(decimal sep28Hours = 7.4m)
+    /// <summary>The 7.4 h SKEMA weekday entries 30 Sep – 31 Oct (October's fixture, from the day payroll starts reading); Monday 5 October is the
+    /// "bound cell", seeded at <paramref name="oct05Hours"/>.</summary>
+    private async Task<Dictionary<DateOnly, Guid>> SeedOctoberAsync(decimal oct05Hours = 7.4m)
     {
-        var ids = await _seed.WeekdaysAsync(Emp, Sep28, Oct31, 7.4m, Sep28);
-        ids[Sep28] = await _seed.EntryAsync(Emp, Sep28, sep28Hours);
+        var ids = await _seed.WeekdaysAsync(Emp, Sep30, Oct31, 7.4m, Oct05);
+        ids[Oct05] = await _seed.EntryAsync(Emp, Oct05, oct05Hours);
         return ids;
     }
 
     private PeriodCalculationService Pcs(
         ReplayEchoRuleEngine engine,
-        FakeApprovalReader approval,
         DatedProfileResolver? dated = null,
         StatsTid.SharedKernel.Interfaces.IEmploymentWindowResolver? window = null) =>
-        BuildPcs(_harness, engine, approval, RealHoursReader(_harness), dated, window);
+        BuildPcs(_harness, engine, RealHoursReader(_harness), dated, window);
 
 
     private async Task AssertSupersededAsync(Guid eventId)
@@ -150,52 +150,12 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     public async Task Replay_AfterBackdateAtFrozenStart1Sep_ByteIdentical()
     {
         var dated = new DatedProfileResolver(fractionFromTheBeginning: 1.0m);
-        var approval = new FakeApprovalReader(); // S145 R26: M-1 is treated as APPROVED
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval, dated);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval, dated);
+        var pcs = Pcs(new ReplayEchoRuleEngine(), dated);
+        var replayPcs = Pcs(new ReplayEchoRuleEngine(), dated);
 
         var run = await CalculateSeptemberAsync(pcs);
 
         dated.AddRow(Sep1, 0.5m); // the backdate: in force from exactly the frozen start
-
-        var replay = await replayPcs.ReplayAsync(run.Forward.ManifestId);
-
-        Assert.True(replay.Success);
-        Assert.Equal(Canonical(run.Forward.Result, withManifestIds: true), Canonical(replay, withManifestIds: true));
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // RP2 — a context day's dated fraction is not re-read
-    // ─────────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// <b>RP2.</b> After the September calculation, 31 August's dated fraction is changed to 0.5
-    /// (a row effective 31 Aug, followed by a row effective 1 Sep that restores 1.0, so 1 September
-    /// and every later day are unchanged). 31 August is a CONTEXT day of September (the Monday of
-    /// its opening week). Replay by manifest id must be byte-identical.
-    ///
-    /// <para><b>Expected, derived from the spec.</b> Refinement A7 table: per-piece inputs are
-    /// frozen for "plan segments <b>and</b> context days", and "both lanes build the profile from the
-    /// piece covering the day" at replay; criterion :661 "change 31 August's dated fraction (a
-    /// context day). Replay is byte-identical." The echo writes each piece's fraction, so the frozen
-    /// 31 August piece (1.0) is visible in the result.</para>
-    ///
-    /// <para><b>Red conditions.</b> MD-36 (replay's per-plan lane re-resolves the context pieces'
-    /// fractions from the dated resolver): the 31 August piece then echoes 0.5. Not MD-31: the
-    /// segment start (1 Sep) resolves to the restoring row, 1.0, as before.</para>
-    /// </summary>
-    [Fact]
-    public async Task Replay_After31AugContextFractionChange_ByteIdentical()
-    {
-        var dated = new DatedProfileResolver(fractionFromTheBeginning: 1.0m);
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval, dated);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval, dated);
-
-        var run = await CalculateSeptemberAsync(pcs);
-
-        dated.AddRow(Aug31, 0.5m);
-        dated.AddRow(Sep1, 1.0m);
 
         var replay = await replayPcs.ReplayAsync(run.Forward.ManifestId);
 
@@ -224,9 +184,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_RecordedEntryIdAbsent_RefusesReplayEntriesMissing()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -261,9 +220,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_SupersededBoundRow_IsNotAbsent_ReplaysByteIdentical()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -295,9 +253,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_TamperedEntryRow_RefusesEntriesDigestMismatch()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -325,9 +282,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_TamperedAbsenceRow_RefusesAbsencesDigestMismatch()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -358,10 +314,9 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_EvaluationModelChanged_RefusesReplayEvaluationModelChanged()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
         // S147 T3 (QUAL-231): the RECORDING engine answers the old v1 marker; the replay engine is today's (default v2).
-        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v1"), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v1"));
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -389,9 +344,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_V3ManifestUnderV1Engine_RefusesReplayEvaluationModelChanged()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v3"), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval); // the live marker, v1
+        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v3"));
+        var replayPcs = Pcs(new ReplayEchoRuleEngine()); // the live marker, v1
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -419,9 +373,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_V4ManifestUnderV1Engine_RefusesReplayEvaluationModelChanged()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v4"), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval); // the live marker, v1
+        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v4"));
+        var replayPcs = Pcs(new ReplayEchoRuleEngine()); // the live marker, v1
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -449,9 +402,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_ManifestWithoutPlanInputs_RefusesManifestWithoutFrozenInputs()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -468,36 +420,33 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <b>RC1.</b> October is calculated (closing-week fixture; September APPROVED through the
-    /// fake). Afterwards a NEW entry is registered on Tue 29 September, a CONTEXT day of October
-    /// (its opening week is Mon 28 Sep – Sun 4 Oct), as a SKEMA row of a different cell (task T2,
-    /// 2.0 h). Replay October BY MANIFEST ID ALONE must be byte-identical to the original; a FRESH
-    /// calculation of October must differ.
+    /// <b>RC1.</b> October is calculated. Afterwards a NEW entry is registered on Tue 6 October, as a SKEMA row of a
+    /// different cell (task T2, 2.0 h). Replay October BY MANIFEST ID ALONE must be byte-identical to the original; a FRESH
+    /// calculation of October must differ. (S150 TASK-15070: the new entry was on Tue 29 September, a context day of
+    /// October's opening week, which is no longer read.)
     ///
     /// <para><b>Expected, derived from the spec.</b> Refinement :666-670 ("Register a new 29
     /// September entry at repository level … Replay October by manifest id alone: byte-identical to
     /// the original. A fresh forward calculation of October gives a different result. This is PCS
     /// <c>CalculateAsync</c>"). The replay reads the recorded id set, which does not contain the new
-    /// row. The fresh read covers the context days, so the echo of its entries holds one more line
+    /// row. The fresh read covers 6 October, so the echo of its entries holds one more line
     /// (the 2.0 h row), and the fresh result differs modulo the manifest id (C-R1, C-R4).</para>
     ///
-    /// <para><b>Red conditions.</b> MD-20 (the hours read starts on the first day of the period's
-    /// month): the forward read and the fresh read both start on 1 October and miss 29 September,
-    /// so the fresh result does not differ. MD-38 (replay reads the current set over the window):
+    /// <para><b>Red conditions.</b> A fresh read that missed 6 October (a window shorter than the period) leaves the fresh result
+    /// equal to the forward one, so the "differs" assertion fails. MD-38 (replay reads the current set over the window):
     /// the new row enters the replay's set and its digest no longer matches the recorded one, so
     /// replay refuses. Not MD-15 (nothing is superseded here).</para>
     /// </summary>
     [Fact]
     public async Task Reconstruction_NewEntryAfterCalc_ReplayByManifestIdOnly_ByteIdentical_FreshCalcDiffers()
     {
-        var approval = new FakeApprovalReader(); // S145 R26: September treated as APPROVED
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         await SeedOctoberAsync();
         var forward = await ForwardAsync(pcs, Emp, Oct1, Oct31);
 
-        await _seed.EntryAsync(Emp, Sep29, 2.0m, taskId: "T2"); // a new cell on a context day
+        await _seed.EntryAsync(Emp, Oct06, 2.0m, taskId: "T2"); // a new cell on a day of the month
 
         var replay = await replayPcs.ReplayAsync(forward.ManifestId);
         var fresh = await FreshAsync(pcs, Emp, Oct1, Oct31);
@@ -509,37 +458,35 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>RC2.</b> October is calculated with the bound cell Mon 28 September at 9.0 h (a context
-    /// day). Afterwards the cell is re-saved at repository level, as a SKEMA row through
+    /// <b>RC2.</b> October is calculated with the bound cell Mon 5 October at 9.0 h. (S150 TASK-15070: the bound cell was Mon
+    /// 28 September, a context day that is no longer read.) Afterwards the cell is re-saved at repository level, as a SKEMA row through
     /// <c>InsertAsync</c> (C-R2), from 9.0 h to 7.4 h, which supersedes the row the manifest
     /// recorded. Replay by manifest id alone must be byte-identical (it reads the superseded 9.0 h
     /// row by id); a FRESH calculation of October must differ (it reads the current 7.4 h row).
     ///
     /// <para><b>Expected, derived from the spec.</b> Refinement :671: "Re-save a <i>bound</i> cell …
-    /// for example 28 September from 9 h to 7.4 h. This supersedes the row the manifest recorded.
+    /// for example 5 October from 9 h to 7.4 h. This supersedes the row the manifest recorded.
     /// Replay is still byte-identical, because it reads the superseded row by id. A fresh
-    /// <c>CalculateAsync</c> differs." The echo encodes the 28 September entry with its hours, so
+    /// <c>CalculateAsync</c> differs." The echo encodes the 5 October entry with its hours, so
     /// 9.0 versus 7.4 is visible in the compared result.</para>
     ///
-    /// <para><b>Red conditions.</b> MD-20 (read starts at 1 October): the forward read and the fresh
-    /// read both miss 28 September, so the fresh result does not differ. MD-15 (the by-id read gains
+    /// <para><b>Red conditions.</b> A fresh read that missed 5 October leaves the fresh result equal to the forward one. MD-15 (the by-id read gains
     /// the current-row predicate) and MD-38 (replay reads the current set): the superseded row is
     /// not found, so replay refuses <c>replay-entries-missing</c>. Not MD-03: under it the fresh
-    /// half encodes both 28 September rows (9.0 and 7.4) and still differs from the frozen 9.0 only
+    /// half encodes both 5 October rows (9.0 and 7.4) and still differs from the frozen 9.0 only
     /// (C-R4).</para>
     /// </summary>
     [Fact]
     public async Task Reconstruction_BoundCellResaved_ReplayByteIdentical_FreshCalcDiffers()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
-        var ids = await SeedOctoberAsync(sep28Hours: 9.0m);
+        var ids = await SeedOctoberAsync(oct05Hours: 9.0m);
         var forward = await ForwardAsync(pcs, Emp, Oct1, Oct31);
 
-        await _seed.EntryAsync(Emp, Sep28, 7.4m); // same cell (T1), SKEMA: supersedes the 9.0 h row
-        await AssertSupersededAsync(ids[Sep28]);
+        await _seed.EntryAsync(Emp, Oct05, 7.4m); // same cell (T1), SKEMA: supersedes the 9.0 h row
+        await AssertSupersededAsync(ids[Oct05]);
 
         var replay = await replayPcs.ReplayAsync(forward.ManifestId);
         var fresh = await FreshAsync(pcs, Emp, Oct1, Oct31);
@@ -581,9 +528,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     public async Task Replay_LeaverEndDateRemovedAfterCalc_ByteIdentical_FreshCalcDiffers()
     {
         var window = new MutableWindowResolver(new EmploymentWindow(null, Sep30));
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval, window: window);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval, window: window);
+        var pcs = Pcs(new ReplayEchoRuleEngine(), window: window);
+        var replayPcs = Pcs(new ReplayEchoRuleEngine(), window: window);
 
         await _seed.WeekdaysAsync(Emp, Aug31, Sep30);
         var forward = await ForwardAsync(pcs, Emp, Sep1, Sep30);
@@ -607,38 +553,26 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     // ─────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <b>RS (R42, R56).</b> October is calculated forward on a FIRST PCS whose approval reader is
-    /// the fake answering APPROVED for September. October is then replayed through a SECOND PCS built
-    /// with SENTINELS, so each of R42's four sources fails at once if consulted: an
-    /// <c>IPriorPeriodApprovalReader</c> that throws; an <c>IEmploymentWindowResolver</c> that
-    /// throws; an <c>IRecordedHoursReader</c> whose <c>ReadCurrentAsync</c> throws while
-    /// <c>ReadByEventIdsAsync</c> delegates to the real <c>ProjectionHoursReader</c>; and a real
-    /// <c>UserAgreementCodeRepository</c> over an unreachable database (port 1, timeout 1 s), since a
-    /// null repository would be silently skipped (<c>PeriodCalculationService.cs:3018</c>) and prove
-    /// nothing. The replay must be byte-identical. RS's replay PCS has no profile resolver; that
-    /// fifth source is covered by RS-P (R-33).
-    /// Then a FRESH calculation of October on the FIRST, non-sentinel PCS, with its fake swapped to
-    /// answer EMPLOYEE_APPROVED (September reopened), must throw
-    /// <see cref="PriorMonthNotApprovedException"/> naming September.
+    /// <b>RS (R42, R56).</b> <b>R (S150 TASK-15070, W3-11: renamed; its old name
+    /// carried two retired terms. The fresh-calculation half, a refusal of an
+    /// unapproved previous month, retired with the rule, and the approval sentinel with the reader).</b> October is calculated
+    /// forward on a FIRST PCS. October is then replayed through a SECOND PCS built with SENTINELS, so each of R42's remaining
+    /// sources fails at once if consulted: an <c>IEmploymentWindowResolver</c> that throws; an <c>IRecordedHoursReader</c> whose
+    /// <c>ReadCurrentAsync</c> throws while <c>ReadByEventIdsAsync</c> delegates to the real <c>ProjectionHoursReader</c>; and a
+    /// real <c>UserAgreementCodeRepository</c> over an unreachable database (port 1, timeout 1 s), since a null repository would
+    /// be silently skipped and prove nothing. The replay must be byte-identical, whatever has happened to September's approval
+    /// since. RS's replay PCS has no profile resolver; that source is covered by RS-P (R-33).
     ///
-    /// <para><b>Expected, derived from the spec.</b> R42: "replay proves what <i>was</i> calculated;
-    /// whether September is approved <i>today</i> cannot change whether October's result then is
-    /// reproducible"; replay enters evaluation only and never consults the four sources. R16/R21:
-    /// the previous month must be APPROVED (EMPLOYEE_APPROVED is not enough), and a refusal is
-    /// <c>PriorMonthNotApprovedException</c> carrying M-1's period (1-30 September). R26: only a
-    /// dependency that fails when consulted proves "not consulted". The fresh half runs on the
-    /// non-sentinel PCS because the window sentinel would otherwise throw before the 409 is reached.</para>
+    /// <para><b>Expected, derived from the spec.</b> R42: "replay proves what <i>was</i> calculated"; replay enters evaluation
+    /// only and never consults the live sources. R26: only a dependency that fails when consulted proves "not consulted".</para>
     ///
-    /// <para><b>Red conditions.</b> MD-45 (replay consults a registered approval reader): the approval
-    /// sentinel throws. MD-44 (replay re-derives the cutoff from the live window): the window sentinel
-    /// throws. MD-38 (replay reads <c>ReadCurrentAsync</c>): the hours sentinel throws. MD-22 (the
-    /// prior-month predicate accepts EMPLOYEE_APPROVED): the fresh calculation no longer throws.</para>
+    /// <para><b>Red conditions.</b> MD-44 (replay re-derives the cutoff from the live window): the window sentinel throws.
+    /// MD-38 (replay reads <c>ReadCurrentAsync</c>): the hours sentinel throws.</para>
     /// </summary>
     [Fact]
-    public async Task Replay_AfterPriorMonthReopened_ByteIdentical_FreshCalcRefused409()
+    public async Task Replay_NeverConsultsTheLiveSources_ByteIdentical()
     {
-        var approval = new FakeApprovalReader("APPROVED"); // S145 R26: September APPROVED at forward time
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
 
         await SeedOctoberAsync();
         var forward = await ForwardAsync(pcs, Emp, Oct1, Oct31);
@@ -646,7 +580,6 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
         var sentinelPcs = BuildPcs(
             _harness,
             new ReplayEchoRuleEngine(),
-            approval: new ThrowingApprovalReader(),
             hours: new CurrentReadSentinelHoursReader(RealHoursReader(_harness)),
             windowResolver: new ThrowingWindowResolver(),
             agreementCodeRepo: new UserAgreementCodeRepository(new DbConnectionFactory(UnreachableConnectionString)));
@@ -655,18 +588,11 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
 
         Assert.True(replay.Success);
         Assert.Equal(Canonical(forward.Result, withManifestIds: true), Canonical(replay, withManifestIds: true));
-
-        approval.Status = "EMPLOYEE_APPROVED"; // September reopened
-        var ex = await Assert.ThrowsAsync<PriorMonthNotApprovedException>(
-            () => FreshAsync(pcs, Emp, Oct1, Oct31));
-        Assert.Equal(new DateOnly(2026, 9, 1), ex.PeriodStart);
-        Assert.Equal(new DateOnly(2026, 9, 30), ex.PeriodEnd);
     }
 
     /// <summary>
-    /// <b>RS-P (R-33).</b> October is calculated forward on a FIRST PCS whose approval reader is the
-    /// fake answering APPROVED. October is then replayed through a SECOND PCS that shares that same
-    /// fake and carries ONE sentinel, an <c>IEmploymentProfileResolver</c> that throws. It has no
+    /// <b>RS-P (R-33).</b> October is calculated forward on a FIRST PCS. October is then replayed through a SECOND PCS
+    /// that carries ONE sentinel, an <c>IEmploymentProfileResolver</c> that throws. It has no
     /// window sentinel (a profile resolver requires a window resolver, so the kit supplies an
     /// unbounded, non-throwing <c>MutableWindowResolver(new EmploymentWindow(null, null))</c>), no
     /// hours sentinel (the real hours reader) and no agreement repository. The replay must be
@@ -682,7 +608,7 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     /// <para><b>Red conditions</b> (the fact errors before its first assertion, as RS's sentinel reds
     /// do). MD-31 (the per-segment lane re-resolves the dated profile at the
     /// segment start, <c>PeriodCalculationService.cs:2182</c>): the profile sentinel throws. MD-36
-    /// (the per-plan lane re-resolves the context pieces' fractions, <c>:2185</c>): the profile
+    /// (the per-plan lane re-resolves the pieces' fractions, <c>:2185</c>): the profile
     /// sentinel throws. Green under every other replay mutation: MD-45's registered fake answers
     /// APPROVED, MD-38 re-reads the same rows through the real reader, MD-22 acts only on the fresh
     /// path, and no other sentinel is present.</para>
@@ -690,8 +616,7 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_NeverConsultsTheProfileResolver_ByteIdentical()
     {
-        var approval = new FakeApprovalReader("APPROVED");
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
 
         await SeedOctoberAsync();
         var forward = await ForwardAsync(pcs, Emp, Oct1, Oct31);
@@ -699,7 +624,6 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
         var profileSentinelPcs = BuildPcs(
             _harness,
             new ReplayEchoRuleEngine(),
-            approval: approval,
             hours: RealHoursReader(_harness),
             profileResolver: new ThrowingProfileResolver());
 

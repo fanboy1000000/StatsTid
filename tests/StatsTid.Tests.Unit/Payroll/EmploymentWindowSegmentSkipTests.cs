@@ -223,40 +223,45 @@ public sealed class EmploymentWindowSegmentSkipTests
     /// <summary>
     /// <b>R-10 (adjudicator, on Codex WARNING 1).</b> A dated <c>employee_profiles</c> row with a null
     /// position means "no position (base config)"; it is never filled in from the request's profile.
-    /// September 2026: the employee becomes DEPARTMENT_HEAD on 1 Sep (the resolver answers null before
-    /// that date). The context piece covering Monday 31 Aug must carry NO position; the pieces covering
-    /// 1-30 Sep carry DEPARTMENT_HEAD. The caller's profile also says DEPARTMENT_HEAD, which must NOT leak
-    /// back onto 31 Aug.
+    /// September 2026: the employee becomes DEPARTMENT_HEAD on Wednesday 16 Sep (the resolver answers null
+    /// before that date). The pieces covering 1-15 Sep must carry NO position; the pieces covering 16-30 Sep
+    /// carry DEPARTMENT_HEAD. The caller's profile also says DEPARTMENT_HEAD, which must NOT leak back
+    /// onto the earlier days.
     ///
-    /// <para>Red conditions: mutation MU-45 ("restore the caller-position fallback" in
-    /// <c>PeriodCalculationService</c>'s profile resolution) puts DEPARTMENT_HEAD on the 31 Aug piece and
-    /// trips the first position assertion. Observed RED on b5f29eb, before the fix-up.</para>
+    /// <para>Kind R (S150 TASK-15070: renamed from
+    /// <c>ContextPiece_PromotedToDepartmentHead1Sep2026_31AugPieceCarriesNoPosition_CallerPositionNotInherited</c>
+    /// and re-pinned on the period's own days: a month no longer carries a context piece before its first
+    /// day, so the null-position days are the month's own days before the promotion). Red conditions:
+    /// mutation MU-45 ("restore the caller-position fallback" in <c>PeriodCalculationService</c>'s profile
+    /// resolution) puts DEPARTMENT_HEAD on the 1-15 Sep pieces and trips the first position assertion.</para>
     /// </summary>
     [Fact]
-    public async Task ContextPiece_PromotedToDepartmentHead1Sep2026_31AugPieceCarriesNoPosition_CallerPositionNotInherited()
+    public async Task InMonthPieces_PromotedToDepartmentHead16Sep2026_EarlierDaysCarryNoPosition_CallerPositionNotInherited()
     {
         var sep01 = new DateOnly(2026, 9, 1);
+        var sep15 = new DateOnly(2026, 9, 15);
+        var sep16 = new DateOnly(2026, 9, 16);
         var sep30 = new DateOnly(2026, 9, 30);
-        var aug31 = new DateOnly(2026, 8, 31);
-        Assert.Equal(DayOfWeek.Monday, aug31.DayOfWeek);
-        Assert.Equal(DayOfWeek.Tuesday, sep01.DayOfWeek);
+        Assert.Equal(DayOfWeek.Wednesday, sep16.DayOfWeek);
 
         var caller = Profile(EmployeeId) with { AgreementCode = "AC", Position = "DEPARTMENT_HEAD", OkVersion = "OK26" };
-        var plan = Plan(EmployeeId, sep01, sep30, windows: null);
+        var plan = Plan(EmployeeId, sep01, sep30, windows: null, profileChangeDates: new[] { sep16 }); // the promotion cuts the month: one piece per part
         var engine = new RecordingRuleEngine();
-        var resolver = new CountingProfileResolver(d => d >= sep01 ? "DEPARTMENT_HEAD" : null, agreementCode: "AC");
-        var pcs = BuildPcs(engine, profileResolver: resolver, hoursReader: WeekdayHours(EmployeeId, aug31, sep30));
+        var resolver = new CountingProfileResolver(d => d >= sep16 ? "DEPARTMENT_HEAD" : null, agreementCode: "AC");
+        var pcs = BuildPcs(engine, profileResolver: resolver, hoursReader: WeekdayHours(EmployeeId, sep01, sep30));
 
         var outcome = await pcs.CalculateWithOutcomeAsync(plan, caller);
         Assert.True(outcome.Result.Success, outcome.Result.ErrorMessage);
 
         var pieces = Assert.Single(engine.TimelineCalls).Pieces!;
-        AssertPiecesRun(pieces, aug31, sep30);
-        var onAug31 = Assert.Single(pieces, p => p.From <= aug31 && aug31 <= p.To);
-        Assert.Null(onAug31.Position);
-        var inSeptember = pieces.Where(p => p.To >= sep01).ToList();
-        Assert.NotEmpty(inSeptember);
-        Assert.All(inSeptember, p => Assert.Equal("DEPARTMENT_HEAD", p.Position));
+        AssertPiecesRun(pieces, sep01, sep30);
+        var before = pieces.Where(p => p.To <= sep15).ToList();
+        Assert.NotEmpty(before);
+        Assert.All(before, p => Assert.Null(p.Position));
+        var from16 = pieces.Where(p => p.From >= sep16).ToList();
+        Assert.NotEmpty(from16);
+        Assert.All(from16, p => Assert.Equal("DEPARTMENT_HEAD", p.Position));
+        Assert.DoesNotContain(pieces, p => p.From < sep16 && p.To >= sep16); // no piece straddles the promotion
     }
 
     /// <summary>
@@ -354,13 +359,13 @@ public sealed class EmploymentWindowSegmentSkipTests
             Assert.Equal(Mar01, c.PeriodStart);
             Assert.Equal(lastDay, c.PeriodEnd); // the last employed day IS inside the evaluated range
         });
-        // S145 F1: the timeline call carries the period's range; its PIECES end on the last employed
-        // day, start on the month's opening Monday (23 Feb: the week holding Sunday 1 Mar is March's)
-        // and leave no day uncovered between; no entry is sent after the last employed day.
+        // The timeline call carries the period's range; its PIECES end on the last employed day, start on
+        // the month's first day (S150 TASK-15070: was 23 Feb, the opening week's context piece) and leave no
+        // day uncovered between; no entry is sent after the last employed day.
         var timeline = Assert.Single(engine.TimelineCalls);
         Assert.Equal(Mar01, timeline.PeriodStart);
         Assert.Equal(Mar31, timeline.PeriodEnd);
-        AssertPiecesRun(timeline.Pieces, new DateOnly(2026, 2, 23), lastDay);
+        AssertPiecesRun(timeline.Pieces, Mar01, lastDay);
         Assert.All(timeline.TimelineEntries!, e => Assert.True(e.Date <= lastDay, $"{e.Date} is after the last employed day"));
         // 10 weekdays (2-6 and 9-13 March) fall in the employed span of the hours read.
         Assert.Equal(10, timeline.TimelineEntries!.Count);
@@ -517,9 +522,9 @@ public sealed class EmploymentWindowSegmentSkipTests
         var timeline = Assert.Single(engine.TimelineCalls);
         Assert.Equal(openingBalance, timeline.TimelinePreviousFlexBalance);
 
-        // Its pieces cover 23 Feb (March's opening Monday) to 10 Mar, then 21 Mar to 31 Mar — and
-        // nothing in between: the NOT_EMPLOYED span is never judged.
-        Assert.Equal(new DateOnly(2026, 2, 23), timeline.Pieces![0].From);
+        // Its pieces cover 1 Mar to 10 Mar, then 21 Mar to 31 Mar — and nothing in between: the
+        // NOT_EMPLOYED span is never judged. S150 TASK-15070: the first piece starts on 1 Mar (was 23 Feb).
+        Assert.Equal(Mar01, timeline.Pieces![0].From);
         Assert.Equal(Mar31, timeline.Pieces[^1].To);
         Assert.Contains(timeline.Pieces, p => p.To == firstSpellEnd);
         Assert.Contains(timeline.Pieces, p => p.From == secondSpellStart);

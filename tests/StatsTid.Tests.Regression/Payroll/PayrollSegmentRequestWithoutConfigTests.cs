@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -39,8 +40,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// lookup answering the compiled configuration of the key it is asked, an empty hours reader, the live
 /// classification set), its HTTP client routed to <see cref="RuleClassificationsLeastPrivilegeAcceptTests.RuleEngineHostFactory"/>
 /// through a delegating handler that records each exchange and, in the refusal arm only, drops the
-/// <c>config</c> member of the per-segment <c>evaluate</c> bodies. June 2026 opens on a Monday, so there are no
-/// context days and no previous month to approve. The employee has no hours: the month then yields no line items,
+/// <c>config</c> member of the per-segment <c>evaluate</c> bodies. June 2026 opens on a Monday. The employee has no hours: the month
+/// then yields no line items,
 /// which keeps the database-backed mapping service out of the path; the norm figure is what the engine computes
 /// from the configuration alone.
 /// </para>
@@ -144,8 +145,6 @@ public sealed class PayrollSegmentRequestWithoutConfigTests : IDisposable
         NullLogger<PeriodCalculationService>.Instance,
         classificationProvider: new LiveClassifications(),
         hoursReader: new InMemoryRecordedHoursReader(),
-        // June 2026 opens on a Monday: there is no previous month to approve; the fake answers APPROVED regardless.
-        priorPeriodApprovalReader: new AlwaysApproved(),
         // Not about transfers: no transfer dates (the service refuses a plan without an organisation reader).
         organisationHistoryReader: new NoTransferDates(),
         // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
@@ -186,11 +185,16 @@ public sealed class PayrollSegmentRequestWithoutConfigTests : IDisposable
 
     private sealed record Exchange(string Path, HttpStatusCode Status, string RequestBody, string ResponseBody);
 
-    /// <summary>Records every engine exchange and, when asked, removes <c>config</c> from the per-segment <c>evaluate</c> bodies.</summary>
+    /// <summary>Records every engine exchange and, when asked, removes <c>config</c> from the per-segment <c>evaluate</c> bodies.
+    /// The per-segment lane sends its three engine calls at once through this one handler (<c>Task.WhenAll</c>), so the record is a
+    /// <see cref="ConcurrentQueue{T}"/>: a plain list could drop an exchange added at the same moment as another.</summary>
     private sealed class RecordingHandler : DelegatingHandler
     {
         private readonly bool _strip;
-        public List<Exchange> Exchanges { get; } = new();
+        private readonly ConcurrentQueue<Exchange> _exchanges = new();
+
+        /// <summary>A snapshot of the exchanges recorded so far, in the order they were added.</summary>
+        public IReadOnlyList<Exchange> Exchanges => _exchanges.ToArray();
 
         public RecordingHandler(HttpMessageHandler engine, bool stripSegmentConfig) : base(engine) => _strip = stripSegmentConfig;
 
@@ -208,7 +212,7 @@ public sealed class PayrollSegmentRequestWithoutConfigTests : IDisposable
 
             var response = await base.SendAsync(request, ct);
             var responseBody = await response.Content.ReadAsStringAsync(ct);
-            Exchanges.Add(new Exchange(path, response.StatusCode, body, responseBody));
+            _exchanges.Enqueue(new Exchange(path, response.StatusCode, body, responseBody));
             return response;
         }
     }
@@ -224,13 +228,6 @@ public sealed class PayrollSegmentRequestWithoutConfigTests : IDisposable
     {
         private readonly IReadOnlyList<RuleClassification> _set = new RuleRegistry().GetAll();
         public IReadOnlyList<RuleClassification> GetClassifications() => _set;
-    }
-
-    private sealed class AlwaysApproved : IPriorPeriodApprovalReader
-    {
-        public Task<string?> GetApprovalStatusAsync(
-            string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct) =>
-            Task.FromResult<string?>("APPROVED");
     }
 
     private sealed class NoTransferDates : IOrganisationHistoryReader

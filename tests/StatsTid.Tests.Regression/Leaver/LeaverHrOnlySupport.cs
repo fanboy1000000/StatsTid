@@ -253,9 +253,9 @@ internal static class LeaverHrOnly
         }
     }
 
-    /// <summary>The two things payroll's chain needs before it will export March for a continuously employed person: February
-    /// APPROVED (March's opening week holds 23-27 February) and February recorded in the flex ledger (closing 1.0), so March
-    /// opens CHAINED at 1.0.</summary>
+    /// <summary>What payroll's chain needs before it will export March for a continuously employed person: February
+    /// recorded in the flex ledger (closing 1.0), so March opens CHAINED at 1.0. February is also seeded APPROVED, which no
+    /// calculation asks for any more.</summary>
     public static async Task SeedPriorMonthAsync(string cs, string employeeId)
     {
         await SeedPeriodAsync(cs, employeeId, "APPROVED", month: 2, approvedBy: "lho_prior_approver");

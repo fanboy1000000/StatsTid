@@ -228,10 +228,9 @@ internal sealed class FlexLedgerStubEngine
 /// </para>
 ///
 /// <para>
-/// <b>Calendar anchors the facts rely on.</b> 1 June 2026 is a Monday (its opening week holds no May day, so June
-/// needs no previous-month approval); 31 May 2026 is a Sunday; 1 July 2026 is a Wednesday (its opening week holds
-/// 29-30 June, so July needs June APPROVED); 1 May 2026 is a Friday (its opening week holds 27-30 April, so May needs
-/// April APPROVED).
+/// <b>Calendar anchors the facts rely on.</b> 1 June 2026 is a Monday; 31 May 2026 is a Sunday; 1 July 2026 is a
+/// Wednesday; 1 May 2026 is a Friday. No calculation waits for the previous month's approval (S150 TASK-15070): only the
+/// flex ledger keeps months in order.
 /// </para>
 /// </summary>
 public sealed class FlexLedgerHostFixture : IAsyncLifetime

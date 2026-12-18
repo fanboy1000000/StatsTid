@@ -137,7 +137,7 @@ public sealed class MembershipRecheckTests
     /// <b>N (Unit; the "compare nothing" mutation M-7's shape).</b> R-D20, O-2: a membership edit dated M's last day plus one
     /// (Wednesday 1 April 2026, the day after March), arriving after the calculation, changes the day-after value (true to
     /// false) that sits on March's last piece, and adds a timeline row. The recheck refuses it: <c>payroll-inputs-changed</c>
-    /// for March, and the detail names the last piece (index <c>Pieces.Count - 1</c>, which R-D20 fixes; the context week is piece 0)
+    /// for March, and the detail names the last piece (index <c>Pieces.Count - 1</c>, which R-D20 fixes; since S150 TASK-15070 a month has no piece before its first day)
     /// and no value.
     /// <para><b>Red conditions.</b> The <c>Contains</c> pins that the last piece's day-after value catches the edit: under L-5
     /// (the day-after value read on M's last day) both sides hold true, the pieces compare equal, the timeline refuses with a
@@ -157,7 +157,7 @@ public sealed class MembershipRecheckTests
                 Profile(Emp), D(2026, 3, 1), D(2026, 3, 31), used, PeriodCalculationService.PayInputsRoute.Export));
 
         AssertRefusedForMarch(ex);
-        // The last piece (R-D20 puts the day-after value there), not a literal index: it does not depend on how many context pieces March has.
+        // The last piece (R-D20 puts the day-after value there), not a literal index: it does not depend on how many pieces March has.
         Assert.Contains($"piece {used.Pieces.Count - 1} differs", ex.Message);
     }
 
@@ -166,7 +166,7 @@ public sealed class MembershipRecheckTests
     /// case no piece comparison can catch, and the timeline alone must name it. February 2026 is calculated with the ledger
     /// started in January (so the window starts on 1 January); the person was off from Monday 12 January to Monday 20
     /// January. After the calculation HR moves the end of that off interval to Thursday 22 January: no February piece
-    /// (nor the context week, 26 to 31 January) changes, no customs change, and only the timeline differs. The recheck
+    /// (and no piece before February) changes, no customs change, and only the timeline differs. The recheck
     /// refuses with <c>payroll-inputs-changed</c>, and the detail names "membership timeline row 2 differs" and neither a
     /// piece nor a configuration run. The recheck reads no ledger record (its window start is the frozen first row).
     /// <para><b>Red conditions.</b> L-3 (the timeline left out of the comparison) lets the month pass: <c>ThrowsAsync</c>

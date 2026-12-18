@@ -284,8 +284,6 @@ internal static class TestFixtures
             // the tests that only plan, or replay without needing hours); a test that calculates
             // passes a reader holding the hours it used to hand to the call as arguments.
             hoursReader: hoursReader ?? new InMemoryRecordedHoursReader(),
-            // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
@@ -387,9 +385,8 @@ internal static class TestFixtures
     /// the full flex block with delta 0 and closing 0, with the flex outcome a tracked month carries
     /// (<see cref="StubFlexSettlement"/>), and
     /// <c>evaluationModel: "monthly-norm-v1"</c>. The norm result carries a <c>NORMAL_HOURS</c> line per
-    /// entry dated INSIDE the month (<c>periodStart</c>..<c>periodEnd</c>) — the request also carries
-    /// the opening week's context days from the previous month, which the previous month settles, so no
-    /// line is emitted for them (mirrors what the old per-segment default produced).
+    /// entry dated INSIDE the month (<c>periodStart</c>..<c>periodEnd</c>); an entry dated outside the month (a request built by hand) yields no line
+    /// (mirrors what the old per-segment default produced).
     /// <paramref name="normRowFactory"/> lets a marquee stub replace the norm result's shape (it receives
     /// the request root and the in-month entries).
     /// </summary>
@@ -485,18 +482,6 @@ internal static class TestFixtures
         {
             Content = new StringContent(json, Encoding.UTF8, "application/json"),
         };
-    }
-
-    /// <summary>
-    /// S145 R26: the fake prior-month approval reader for every PCS-level fact that is not ABOUT the
-    /// prior-month check — it answers APPROVED for any period. (A fact about the check, a host fact,
-    /// <c>WeeklyPayrollTests</c> and the smoke test use the real adapter with M−1 seeded APPROVED.)
-    /// </summary>
-    public sealed class AlwaysApprovedPriorPeriods : IPriorPeriodApprovalReader
-    {
-        public Task<string?> GetApprovalStatusAsync(
-            string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct)
-            => Task.FromResult<string?>("APPROVED");
     }
 
     /// <summary>

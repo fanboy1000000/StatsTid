@@ -65,7 +65,6 @@ internal static class ReplayTestKit
     public static PeriodCalculationService BuildPcs(
         TestFixtures.DockerHarness harness,
         ReplayEchoRuleEngine engine,
-        IPriorPeriodApprovalReader? approval,
         IRecordedHoursReader? hours,
         IEmploymentProfileResolver? profileResolver = null,
         IEmploymentWindowResolver? windowResolver = null,
@@ -103,7 +102,6 @@ internal static class ReplayTestKit
             employmentWindowResolver: windowResolver,
             userAgreementCodeRepo: agreementCodeRepo,
             hoursReader: hours,
-            priorPeriodApprovalReader: approval,
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
@@ -260,36 +258,6 @@ internal static class ReplayTestKit
     }
 
     // ── Fakes and sentinels ──────────────────────────────────────────────────
-
-    /// <summary>
-    /// The "was the previous month approved?" answer, swappable between calls. Records the periods
-    /// asked about. <c>// S145 R26:</c> a fact that is not about the prior-month check treats M-1
-    /// as APPROVED.
-    /// </summary>
-    public sealed class FakeApprovalReader : IPriorPeriodApprovalReader
-    {
-        private readonly List<(DateOnly Start, DateOnly End)> _asked = new();
-        public string? Status { get; set; }
-        public IReadOnlyList<(DateOnly Start, DateOnly End)> Asked => _asked;
-
-        public FakeApprovalReader(string? status = "APPROVED") => Status = status;
-
-        public Task<string?> GetApprovalStatusAsync(
-            string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct)
-        {
-            _asked.Add((periodStart, periodEnd));
-            return Task.FromResult(Status);
-        }
-    }
-
-    /// <summary>R42/R56 sentinel: fails the moment anything consults it.</summary>
-    public sealed class ThrowingApprovalReader : IPriorPeriodApprovalReader
-    {
-        public Task<string?> GetApprovalStatusAsync(
-            string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct) =>
-            throw new InvalidOperationException(
-                "SENTINEL: a replay consulted IPriorPeriodApprovalReader (R42: replay enters evaluation only).");
-    }
 
     /// <summary>
     /// Re-spawn 1 sentinel (14512 Step 5a WARNING 1): since TASK-14513 a replay never reads the dated profile

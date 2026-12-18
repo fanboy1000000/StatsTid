@@ -33,8 +33,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// local agreement profile, so payroll must calculate June in two parts, 1-14 and 15-30 June, and say why it cut
 /// there (the existing "employee record changed" reason, <c>EmployeeProfileChange</c>). Two cuts nobody else would
 /// see are pinned too: STY02's own local profile starting a week after the transfer (a third part), and a transfer
-/// on the last day of June, which splits July's opening-week context days (Monday 29 and Tuesday 30 June) into two
-/// frozen pieces. The other way round, a transfer recorded back to 15 June AFTER June was exported changes nothing
+/// on the last day of June, which (since S150 TASK-15070) cuts nothing in July: July is one part under the new institution. The other way round, a transfer recorded back to 15 June AFTER June was exported changes nothing
 /// that was paid: the export record, its lines and its content hash stay exactly as they were, and nothing
 /// recalculates by itself (ADR-013).
 /// </para>
@@ -290,36 +289,42 @@ public sealed class TransferPayrollBoundaryTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>Kind F (CI).</b> AC-C13t (2). A transfer on Tuesday 30 June 2026 (STY01 to 30 June, STY02 from 30 June).
-    /// July 2026 opens on Wednesday 1 July, so its opening week's context days are Monday 29 and Tuesday 30 June. June
-    /// 2026 is APPROVED (the previous-month check) and so is July; no export record exists, so the flex ledger is empty
-    /// and July opens at 0. <c>calculate-and-export</c> July → 200. The manifest's frozen pieces begin with TWO context
-    /// pieces, [2026-06-29, 2026-06-29] and [2026-06-30, 2026-06-30], then July's own piece (from 1 July).
+    /// <b>Kind F (CI; S150 TASK-15070: renamed from <c>TransferTue30June2026_InJulysOpeningWeek_CutsTheContextPiece</c> and
+    /// re-pinned).</b> A transfer on Tuesday 30 June 2026 (STY01 to 30 June, STY02 from 30 June) falls in the previous month,
+    /// so it cuts nothing in July: July 2026 is calculated on its own days, the whole month under STY02, one segment and ONE
+    /// frozen piece, [2026-07-01, 2026-07-31]. No export record exists, so the flex ledger is empty and July opens at 0.
+    /// <c>calculate-and-export</c> July → 200.
     ///
     /// <para>
-    /// <b>Red conditions</b> (Docker-gated; CI-pending; argued statically). Before TASK-14822 the context days are ONE piece,
-    /// [2026-06-29, 2026-06-30]: the frozen pieces number two (one context piece, then July's own), not three, so the count guard
-    /// (<c>pieces.Count >= 3</c>) fails first; were the count met, the first piece's end date (30 June, not 29 June) is the next to fail.
+    /// <b>Red conditions</b> (Docker-gated; CI-pending). On <c>0bd46dfa</c> July's opening week (Monday 29 June) was read as
+    /// context: the frozen pieces began with TWO context pieces, [2026-06-29, 2026-06-29] and [2026-06-30, 2026-06-30], so the
+    /// piece count was three and <c>Assert.Equal((Jul01, Jul31), Assert.Single(pieces))</c> failed on the count. A piece
+    /// list that still began before 1 July fails it again.
     /// </para>
     /// </summary>
     [Fact]
-    public async Task TransferTue30June2026_InJulysOpeningWeek_CutsTheContextPiece()
+    public async Task TransferTue30June2026_BeforeJuly_CutsNothingInJuly()
     {
         const string employeeId = "EMP-S148-TRANSFER-CONTEXT";
         await SeedTransferredEmployeeAsync(employeeId, Jun30);
         await SeedWeekdayHoursAsync(employeeId, Jun29, Jul31);
-        await SeedApprovedMonthAsync(employeeId, Jun01, Jun30);
         await SeedApprovedMonthAsync(employeeId, Jul01, Jul31);
 
         var response = await CalculateAndExportAsync(employeeId, Jul01, Jul31);
         var json = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.OK, $"expected 200, got {(int)response.StatusCode}: {json}");
 
-        var pieces = (await LoadSingleManifestAsync(employeeId)).Pieces;
-        Assert.True(pieces.Count >= 3, $"expected at least 3 frozen pieces, got {pieces.Count}");
-        Assert.Equal((Jun29, Jun29), pieces[0]);
-        Assert.Equal((Jun30, Jun30), pieces[1]);
-        Assert.Equal(Jul01, pieces[2].From);
+        var manifest = await LoadSingleManifestAsync(employeeId);
+        Assert.Equal((Jul01, Jul31), Assert.Single(manifest.Pieces));
+        Assert.Single(manifest.Segments);
+        // The one piece carries the frozen orgId STY02 (hand-derived: the transfer to STY02 takes effect on 30 June, before July). This proves the
+        // frozen value only: the employee is STY02 today as well, so it does not prove the dated resolution picked it.
+        await using var conn = _db.Create();
+        await conn.OpenAsync();
+        await using var org = new NpgsqlCommand(
+            "SELECT plan_inputs_jsonb->'pieces'->0->>'orgId' FROM segment_manifests WHERE employee_id = @e", conn);
+        org.Parameters.AddWithValue("e", employeeId);
+        Assert.Equal(ToOrg, await org.ExecuteScalarAsync() as string);
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -555,7 +560,7 @@ public sealed class TransferPayrollBoundaryTests : IAsyncLifetime
         IReadOnlyList<(DateOnly From, DateOnly To)> Pieces);
 
     /// <summary>The employee's ONE <c>segment_manifests</c> row (asserts there is exactly one): its segments in order,
-    /// its cause summary and its frozen pieces (<c>plan_inputs_jsonb.pieces</c>, context pieces first).</summary>
+    /// its cause summary and its frozen pieces (<c>plan_inputs_jsonb.pieces</c>, in stored order).</summary>
     private async Task<ManifestRow> LoadSingleManifestAsync(string employeeId)
     {
         await using var conn = _db.Create();

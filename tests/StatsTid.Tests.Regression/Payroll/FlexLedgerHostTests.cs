@@ -682,10 +682,9 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
 
     /// <summary>
     /// AC-C3 (e), a Monday-start month under continuous employment is CHAINED (kind F, Docker; R-28). June 2026 opens on a
-    /// MONDAY, so the previous-month "context days" machinery finds no May day in its opening week; but the employee has been
-    /// employed throughout, so May IS employed and recorded (closing 4): June is <c>CHAINED 4</c>, never <c>REHIRE 0</c>.
+    /// MONDAY; the employee has been employed throughout, so May IS employed and recorded (closing 4): June is <c>CHAINED 4</c>, never <c>REHIRE 0</c>.
     ///
-    /// <para><b>Red conditions.</b> A derivation that read employment through the opening-week context days would take May as
+    /// <para><b>Red conditions.</b> A derivation that read employment through the first week's days only would take May as
     /// "not employed" and answer REHIRE 0: the assertion <c>opening == 4</c> and <c>CHAINED</c> fails (and the engine would be
     /// sent 0). Pre-S146 there is no provenance.</para>
     /// </summary>

@@ -41,8 +41,9 @@ namespace StatsTid.SharedKernel.Segmentation;
 /// </para>
 /// </summary>
 /// <param name="Pieces">
-/// One <see cref="FrozenPiece"/> for every EMPLOYED day the calculation evaluated: the plan's
-/// segments AND the context days the week-by-week evaluation reads around them. A replay builds
+/// One <see cref="FrozenPiece"/> per EMPLOYED segment of the plan, so the pieces cover every EMPLOYED
+/// day the calculation evaluated. A manifest recorded before the opening week's context days retired
+/// (ADR-043) also holds pieces before the period; a replay sends them as recorded. A replay builds
 /// the employment profile from the piece covering each day; it does not ask the dated resolver.
 /// </param>
 /// <param name="SettlementCutoff">
@@ -51,7 +52,7 @@ namespace StatsTid.SharedKernel.Segmentation;
 /// recovered from the plan: the planner turns a window end into a boundary at <c>End + 1</c>, the
 /// boundary detector drops any boundary after the period end, and a planned segment carries no
 /// window end. A leaver whose last day is the 30th and a stayer therefore have identical pieces
-/// and segments for that month, yet the closing week settles in a different month for each.
+/// and segments for that month, yet only the leaver's month ends in the leaver exit (ADR-043 D6).
 /// </param>
 /// <param name="OpeningFlexBalance">
 /// The opening flex balance the calculation used. A replay reads it from here and takes no value
@@ -79,7 +80,7 @@ namespace StatsTid.SharedKernel.Segmentation;
 /// </param>
 /// <param name="EvaluationModel">
 /// The evaluation-model marker the Rule Engine returned (for example
-/// <c>weekly-timeline-v2</c>). A replay is refused when it no longer matches.
+/// <c>monthly-norm-v1</c>). A replay is refused when it no longer matches.
 /// </param>
 public sealed record PlanInputs(
     [property: JsonRequired] IReadOnlyList<FrozenPiece> Pieces,
@@ -219,7 +220,8 @@ public sealed record FrozenPiece(
     /// Whether the person held a manager's flex-cap exception for the calculated month (ADR-043 D6; HRP-029): true on
     /// EVERY piece holding a day of the month when an ACTIVE exception exists for it, null on every piece otherwise, and
     /// never false (W2e-13), so a month without an exception freezes exactly the bytes it froze before this member
-    /// existed. A context piece (days before the month) carries none: the engine settles only the period's own days and
+    /// existed. A context piece (days before the month; only in a manifest stored before S150 W3, TASK-15070) carries
+    /// none: the engine settles only the period's own days and
     /// compares only the pieces holding one of them. One value holds over the whole month, so no piece is filtered (not
     /// by a leaver's cutoff, not by membership). Payroll sends it to the Rule Engine with the piece (the wire key
     /// <c>flexCapException</c>), whose month-end cap test then removes nothing (OQ-W2e-1 = (b)); the pay-inputs recheck

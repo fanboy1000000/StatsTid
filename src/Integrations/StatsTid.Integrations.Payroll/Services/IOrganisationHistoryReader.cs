@@ -26,7 +26,7 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// </para>
 ///
 /// <para>
-/// <b>Why an interface (the <see cref="IPriorPeriodApprovalReader"/> precedent).</b> Many calculation fixtures
+/// <b>Why an interface (the <see cref="IRecordedHoursReader"/> precedent).</b> Many calculation fixtures
 /// run with no database; a fixture not about transfers passes a fake answering "no transfer dates" and says so
 /// in a comment. The dependency is optional in the service's constructor but never silent: a calculation or a
 /// planning call on a service without it throws <see cref="InvalidOperationException"/> naming the missing

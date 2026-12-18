@@ -23,7 +23,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <b>By hand.</b> HK, fraction 1.0, 7.40 h on every working weekday unless named (no hours on a public holiday: 1 January,
 /// 2, 3 and 6 April, 14 and 25 May 2026), no local profile (no cap). Flex settles monthly on 7.40 h per working day
 /// (ADR-043 D1), so a month worked at 7.40 h a day closes where it opened, and an extra hour is +1.00. Months opening on
-/// another day than Monday need the month before APPROVED (the opening week's check), so each fact approves it. 2026
+/// another day than Monday: each fact approves the month before, a seeding no calculation asks for any more. 2026
 /// weekdays used, each checked: Monday 29 December 2025; Monday 2, Tuesday 3, Tuesday 10, Sunday 15, Monday 16, Friday 20,
 /// Monday 23 February; Tuesday 10 March; Monday 27 April; Tuesday 5 May; Monday 1, Tuesday 2, Wednesday 10, Monday 15,
 /// Monday 22 June; Wednesday 1, Tuesday 14, Wednesday 15 July. A stretches text runs over the month's calendar days plus the

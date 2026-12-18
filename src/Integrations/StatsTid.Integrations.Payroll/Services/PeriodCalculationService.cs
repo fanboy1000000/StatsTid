@@ -31,37 +31,29 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// <strong>Payroll reads its own hours (S145 / TASK-14508, rulings R14 and R25).</strong> No entry
 /// point takes time entries or absences any more. The sole logic entry point reads the employee's
 /// CURRENT recorded rows itself, through <see cref="IRecordedHoursReader"/>, over
-/// [the day before the opening week's Monday, period end], and keeps the rows exactly as read. A
+/// [the day before the period's first day, period end], and keeps the rows exactly as read. A
 /// calculation or replay on a service built without a reader throws before it reads anything.
 /// </para>
 ///
 /// <para>
-/// <strong>Two evaluation lanes (S145 / TASK-14511, the QUAL-186 fix).</strong> Overtime /
-/// merarbejde, the norm check and flex are evaluated ONCE per plan, week by week, by one
-/// <c>POST /api/rules/evaluate-timeline</c> call over the plan's EMPLOYED days plus the EMPLOYED
-/// context days of the month's opening week (a week is settled by the month holding its Sunday —
-/// owner ruling Q3 = F1 — and a leaver's last week on their last employed day, R41). Supplement,
-/// on-call and absence stay per segment. Before S145 the three were evaluated per segment, which
-/// judged a whole month as if it were one week.
+/// <strong>Two evaluation lanes (S145 / TASK-14511, the QUAL-186 fix).</strong> The overtime row, the
+/// norm check and flex are evaluated ONCE per plan, against the calendar month's norm (ADR-043 D1), by one
+/// <c>POST /api/rules/evaluate-timeline</c> call over the plan's EMPLOYED days (a leaver's month settles on
+/// their last employed day, R41). Supplement, on-call and absence stay per segment. Before S145 the three
+/// were evaluated per segment, which judged a whole month as if it were one week.
 /// </para>
 ///
 /// <para>
 /// <strong>Admission, then evaluation (S145 / TASK-14512, ruling R42).</strong> A calculation runs in
 /// two steps. <em>Admission</em> decides whether the month may be calculated today and gathers what it
-/// reads: the planner (its split refusal is the first 422), the employee histories, the week check (an
-/// agreement change inside a week the month settles — the second 422,
-/// <see cref="PeriodNotCalculableException"/>), the months-in-order check (the previous month must be
-/// APPROVED when the opening week holds its EMPLOYED days — a 409,
-/// <see cref="PriorMonthNotApprovedException"/>, read through <see cref="IPriorPeriodApprovalReader"/>)
-/// and the hours read. These admission refusals come in exactly that order (N1), and each one writes
-/// nothing. (The export's own race recheck, TASK-14512 Do 7, is different: it refuses after the
-/// calculation completed, so the manifest and the legacy calculation-completed event are kept, as with
-/// the existing B2 recheck; no export record, export event, delivery envelope or export audit row is
-/// written. Pinned by `PriorMonthExportRaceHostTests`.)
+/// reads: the planner (its split refusal is the 422), the employee histories, the opening flex balance
+/// derived from the recorded ledger (whose months-in-order refusals are a 409,
+/// <see cref="FlexLedgerRefusalException"/>) and the hours read. These admission refusals come in exactly
+/// that order (N1), and each one writes nothing.
 /// <em>Evaluation</em> runs the two lanes over a plan, its timeline pieces, the settlement cutoff, the
 /// opening balance and the hours rows, then merges, emits the manifest and maps wage types. Forward
 /// calculation and recalculation run both steps; replay runs evaluation only, because a replay proves
-/// what WAS calculated and today's approval state cannot change that (see
+/// what WAS calculated and what is true today cannot change that (see
 /// <see cref="ReplayAsync(Guid, string?, Guid?, CancellationToken)"/>).
 /// </para>
 ///
@@ -197,9 +189,8 @@ public sealed class PeriodCalculationService
     // S148 TASK-14818 (QUAL-182, ADR-043 D12; ruling B2): optional repositories for the dated agreement
     // configs and position overrides — feed the AgreementConfigPromotion and PositionOverrideEffective
     // boundaries, so a month in which a new version starts splits at that day (ReadConfigVersionDatesAsync),
-    // and cut the opening week's context pieces the same way (ContextVersionDatesAsync), so every part is
-    // priced on the version in force on its own days. Null-tolerant like _userAgreementCodeRepo: when null,
-    // both sources stay empty. The payroll host registers both (QUAL-184).
+    // so every part is priced on the version in force on its own days. Null-tolerant like _userAgreementCodeRepo:
+    // when null, both sources stay empty. The payroll host registers both (QUAL-184).
     private readonly AgreementConfigRepository? _agreementConfigRepo;
     private readonly PositionOverrideRepository? _positionOverrideRepo;
     // S145 TASK-14508 (rulings R14, R25): the ONE source of the hours a calculation consumes —
@@ -209,13 +200,6 @@ public sealed class PeriodCalculationService
     // replay entry point calls RequireHoursReader first, before any read, so a missing reader is a
     // named InvalidOperationException rather than a month paid as if nothing had been worked.
     private readonly IRecordedHoursReader? _hoursReader;
-    // S145 TASK-14512 (rulings R5(b), R16, R21 as amended by R26): the months-in-order check's one read —
-    // the approval status of the previous month. Optional in the constructor (planning-only instances and
-    // fixtures for months that never reach a previous month need none), but NEVER SILENT: when a month's
-    // opening week holds EMPLOYED days of the previous month and no reader is registered, the calculation
-    // throws InvalidOperationException naming the registration (EnsurePriorMonthApprovedAsync). Replay
-    // never consults it (R42).
-    private readonly IPriorPeriodApprovalReader? _priorPeriodApprovalReader;
     // S146 TASK-14605 (QUAL-188; R-14, reviewer c3 W2): the flex ledger's one read — the employee's export records
     // with their balances. Optional in the constructor (plan-only instances, and calculations of a month with no
     // EMPLOYED day, need none), but NEVER SILENT: a calculation that reaches the opening derivation without it
@@ -230,8 +214,8 @@ public sealed class PeriodCalculationService
     private readonly IEmploymentWindowResolverInTx? _employmentWindowResolverInTx;
     // ADR-040 D4, ADR-043 D12: the employee's organisation history read — the user_organisations effective-from
     // dates, read once per calculation with the two date reads above (ReadPlanHistoriesAsync). A transfer date
-    // cuts the month through the existing EmployeeProfileChange boundary, the opening week's context pieces and
-    // the local-profile runs, so each part asks its own institution's local-profile history for activation dates.
+    // cuts the month through the existing EmployeeProfileChange boundary and the local-profile runs, so each part
+    // asks its own institution's local-profile history for activation dates.
     // Optional in the constructor, but NEVER SILENT and with no mode: every planning or calculating call that
     // reads the histories throws InvalidOperationException naming the registration when it is absent
     // (RequireOrganisationHistoryReader). Each part is priced under its own institution's local profile (the
@@ -250,7 +234,7 @@ public sealed class PeriodCalculationService
     private readonly IAgreementConfigLookup? _configLookup;
     // ADR-043 D2, D4: the person's flex-scheme membership, every ACTIVE employee_hr_facts row, read once per planning or
     // calculating call with the histories above (ReadPlanHistoriesAsync). A change of the RESOLVED membership cuts the
-    // month through the existing EmployeeProfileChange boundary and the context pieces; each frozen piece records its
+    // month through the existing EmployeeProfileChange boundary; each frozen piece records its
     // membership, the last piece the day after the month, and the proof freezes the membership timeline. Optional in the
     // constructor, but NEVER SILENT and with no mode, like the organisation reader: every call that reads the histories
     // throws InvalidOperationException naming the registration when it is absent (RequireEmployeeHrFactsReader). Replay
@@ -386,7 +370,6 @@ public sealed class PeriodCalculationService
         EmployeeProfileRepository? employeeProfileRepo = null,
         UserAgreementCodeRepository? userAgreementCodeRepo = null,
         IRecordedHoursReader? hoursReader = null,
-        IPriorPeriodApprovalReader? priorPeriodApprovalReader = null,
         IFlexLedgerReader? flexLedgerReader = null,
         IEmploymentWindowResolverInTx? employmentWindowResolverInTx = null,
         AgreementConfigRepository? agreementConfigRepo = null,
@@ -477,11 +460,6 @@ public sealed class PeriodCalculationService
         // The never-silent check runs at call time instead (RequireHoursReader), on
         // every entry point that calculates or replays, before it reads anything.
         _hoursReader = hoursReader;
-        // S145 TASK-14512 (R21/R26): NOT enforced here either, for the same reason — a plan-only instance,
-        // and a calculation of a month whose opening week reaches no EMPLOYED day of the previous month
-        // (June 2026 starts on a Monday; a starter hired on the 1st), legitimately need no reader. The
-        // never-silent throw runs at call time, exactly when the answer is needed.
-        _priorPeriodApprovalReader = priorPeriodApprovalReader;
         // S146 TASK-14605 (R-14): NOT enforced here either, for the same reason — a plan-only instance, and a
         // calculation of a month with no EMPLOYED day (no flex is settled), legitimately need no reader. The
         // never-silent throw runs at call time (RequireFlexLedgerReader), exactly when an opening is derived.
@@ -549,7 +527,7 @@ public sealed class PeriodCalculationService
             "the institutions' own values reach pay, part of the month would be paid under the wrong institution's " +
             "rules (ADR-040 D4, ADR-043 D12); it is refused before anything is read. Fix the wiring: the Payroll " +
             "host must register IOrganisationHistoryReader -> PostgresOrganisationHistoryReader in " +
-            "src/Integrations/StatsTid.Integrations.Payroll/Program.cs (beside the prior-month approval reader). Test " +
+            "src/Integrations/StatsTid.Integrations.Payroll/Program.cs (beside ApprovalPeriodRepository). Test " +
             "fixtures that plan or calculate must pass an IOrganisationHistoryReader as the " +
             "organisationHistoryReader constructor argument (a fake answering \"no transfer dates\", declared with " +
             "a comment, when the fixture is not about transfers).");
@@ -739,7 +717,7 @@ public sealed class PeriodCalculationService
     /// </para>
     ///
     /// <para>
-    /// <strong>What the week-by-week evaluation ran on (S145 / TASK-14511, TASK-14513).</strong> The
+    /// <strong>What the per-plan evaluation ran on (S145 / TASK-14511, TASK-14513).</strong> The
     /// init-only members below record the per-plan lane's timeline call (the pieces sent, the settlement
     /// cutoff — R41 — and the engine's evaluation-model marker) and, on a successful calculation, the complete
     /// <see cref="PlanInputs"/> frozen onto its manifest, the configuration sent with each piece included. They
@@ -753,8 +731,9 @@ public sealed class PeriodCalculationService
     {
         /// <summary>
         /// The pieces the per-plan lane sent to <c>POST /api/rules/evaluate-timeline</c>: one per
-        /// EMPLOYED segment of the plan, preceded by the pieces for the EMPLOYED context days of the
-        /// month's opening week. Empty when the plan has no EMPLOYED segment (no call was made).
+        /// EMPLOYED segment of the plan on a forward calculation; on a replay, the manifest's frozen pieces
+        /// exactly as recorded (<see cref="FrozenEvaluationInputs"/>). Empty when the plan has no EMPLOYED
+        /// segment (no call was made).
         /// </summary>
         public IReadOnlyList<FrozenPiece> TimelinePieces { get; init; } = Array.Empty<FrozenPiece>();
 
@@ -767,19 +746,9 @@ public sealed class PeriodCalculationService
 
         /// <summary>
         /// The evaluation-model marker the Rule Engine returned for the timeline call (for example
-        /// <c>weekly-timeline-v2</c>). <c>null</c> when no call was made or the call failed.
+        /// <c>monthly-norm-v1</c>). <c>null</c> when no call was made or the call failed.
         /// </summary>
         public string? EvaluationModel { get; init; }
-
-        /// <summary>
-        /// S145 / TASK-14512 (Do 7) — the previous month's pay period that admission required to be
-        /// APPROVED (the month's opening week holds EMPLOYED days of it), or <c>null</c> when the check did
-        /// not apply (a month opening on a Monday, a starter with no earlier EMPLOYED day, and every
-        /// replay). <c>/calculate-and-export</c> hands it to the export, which re-checks that approval
-        /// under a row lock inside its own transaction, so a concurrent reopen of the previous month
-        /// cannot slip between this check and the export's commit.
-        /// </summary>
-        public (DateOnly PeriodStart, DateOnly PeriodEnd)? PriorMonthApprovalRequired { get; init; }
 
         /// <summary>
         /// S145 / TASK-14513 (refinement A7) — the frozen inputs of this calculation: exactly what a forward
@@ -897,32 +866,29 @@ public sealed class PeriodCalculationService
     /// <strong>Admission, then evaluation (S145 / TASK-14512, ruling R42).</strong> A forward calculation
     /// of a caller-built plan. This entry point runs <em>admission</em> first: it reads the employee
     /// histories the plan does not carry (the employment window and the profile and agreement-code change
-    /// dates), runs the week check (<see cref="PeriodNotCalculableException"/>) and the months-in-order check
-    /// (<see cref="PriorMonthNotApprovedException"/>, never silent about a missing
-    /// <see cref="IPriorPeriodApprovalReader"/>), and reads the hours. Then it runs <em>evaluation</em>.
-    /// Replay does not come through here: it enters evaluation directly, so it is never refused for what is
-    /// true today.
+    /// dates), derives the opening flex balance from the recorded ledger, and reads the hours. Then it runs
+    /// <em>evaluation</em>. Replay does not come through here: it enters evaluation directly, so it is never
+    /// refused for what is true today.
     /// </para>
     ///
     /// <para>
     /// <strong>The hours (S145 / TASK-14508, rulings R14 and R25).</strong> Admission reads the
     /// hours the calculation evaluates: the employee's CURRENT time-entry and absence rows dated in
-    /// [the day before the opening week's Monday, <see cref="PlannedCalculation.PeriodEnd"/>], through
-    /// <see cref="IRecordedHoursReader.ReadCurrentAsync"/>. The opening week is the Monday–Sunday week
-    /// holding <see cref="PlannedCalculation.PeriodStart"/>; the extra day before its Monday catches a
-    /// night shift filed on that day whose after-midnight hours land on the Monday (N5, the Compliance
-    /// precedent). The rows are kept exactly as read (evaluation freezes their event ids and lossless
+    /// [<see cref="HoursReadStart"/>, <see cref="PlannedCalculation.PeriodEnd"/>], through
+    /// <see cref="IRecordedHoursReader.ReadCurrentAsync"/>: from the day before
+    /// <see cref="PlannedCalculation.PeriodStart"/>, which catches a night shift filed on that day whose
+    /// after-midnight hours land on the period's first day (ADR-039 D5b; N5, the Compliance precedent).
+    /// The rows are kept exactly as read (evaluation freezes their event ids and lossless
     /// digests into the manifest's <see cref="PlanInputs"/>, TASK-14513) and mapped
     /// once to the <see cref="TimeEntry"/> / <see cref="AbsenceEntry"/> inputs the lanes consume. A
     /// service built without a reader throws <see cref="InvalidOperationException"/> before any read.
     /// </para>
     ///
     /// <para>
-    /// <strong>Two lanes (S145 / TASK-14511, the QUAL-186 fix).</strong> Overtime / merarbejde, the
-    /// norm check and flex are evaluated ONCE for the whole plan, week by week, by one
-    /// <c>POST /api/rules/evaluate-timeline</c> call (the per-plan lane). Its timeline covers every
-    /// EMPLOYED day of the plan plus the EMPLOYED "context days" of the month's opening week (the
-    /// previous month's days of a week this month settles, owner ruling Q3 = F1), and carries the
+    /// <strong>Two lanes (S145 / TASK-14511, the QUAL-186 fix).</strong> The overtime row, the
+    /// norm check and flex are evaluated ONCE for the whole plan, against the calendar month's norm (ADR-043
+    /// D1), by one <c>POST /api/rules/evaluate-timeline</c> call (the per-plan lane). Its timeline covers every
+    /// EMPLOYED day of the plan and carries the
     /// settlement cutoff (R41). Supplement, on-call and absence stay per segment (the per-segment
     /// lane). The per-plan results are joined to the EMPLOYED segment's result list, so the merge and
     /// the wage-type mapping see exactly one result per rule per EMPLOYED segment, as before.
@@ -971,41 +937,34 @@ public sealed class PeriodCalculationService
     // -------------------------------------------------------------------
 
     /// <summary>
-    /// What admission hands to evaluation: the plan; the histories its checks and the timeline pieces are
-    /// built from; the hours rows exactly as read; the previous month's pay period admission required to
-    /// be APPROVED (<c>null</c> when the check did not apply); and the opening flex balance derived from the
-    /// ledger (S146 / TASK-14605; <c>null</c> when the month holds no EMPLOYED day).
+    /// What admission hands to evaluation: the plan; the histories the timeline pieces are built from; the
+    /// hours rows exactly as read; and the opening flex balance derived from the ledger (S146 / TASK-14605;
+    /// <c>null</c> when the month holds no EMPLOYED day).
     /// </summary>
     private sealed record AdmittedCalculation(
         PlannedCalculation Plan,
         PlanHistories Histories,
         RecordedHours Hours,
-        (DateOnly PeriodStart, DateOnly PeriodEnd)? PriorMonthApproved,
         FlexOpening? FlexOpening);
 
     /// <summary>
     /// The admission step that follows planning, in exactly the refusal order N1 requires:
     /// <list type="number">
-    /// <item>the <b>week check</b> (Q5 (c)): an agreement change inside a week the month settles, on a day
-    /// other than its Monday → <see cref="PeriodNotCalculableException"/>, the second 422;</item>
-    /// <item><b>months in order</b> (R5(b), R16, R21/R26): the previous month must be APPROVED when the
-    /// opening week holds its EMPLOYED days → <see cref="PriorMonthNotApprovedException"/>, the 409 (or
-    /// <see cref="InvalidOperationException"/> when no <see cref="IPriorPeriodApprovalReader"/> is
-    /// registered);</item>
     /// <item>the <b>opening flex balance</b> (S146 / TASK-14605, R-14): derived from the recorded ledger by
     /// <see cref="FlexLedgerOpening.Derive"/> for a month holding an EMPLOYED day →
     /// <see cref="FlexLedgerRefusalException"/>, a 409 (<c>payroll-prior-month-not-recorded</c> or
-    /// <c>payroll-prior-month-stale</c>), or <see cref="InvalidOperationException"/> when no
-    /// <see cref="IFlexLedgerReader"/> is registered;</item>
+    /// <c>payroll-prior-month-stale</c>: the ledger's months in order), or <see cref="InvalidOperationException"/>
+    /// when no <see cref="IFlexLedgerReader"/> is registered;</item>
     /// <item>the <b>hours read</b> (<see cref="IRecordedHoursReader.ReadCurrentAsync"/>).</item>
     /// </list>
-    /// The planner's own refusal, the first 422, has already happened: it is raised while the plan is built,
+    /// The planner's own refusal, the 422, has already happened: it is raised while the plan is built,
     /// before this method runs. Nothing here writes anything, so every refusal leaves no trace: no manifest,
-    /// no export record, no lock, no correction event.
+    /// no export record, no lock, no correction event. A month waits for no approval of the month before it:
+    /// the ledger keeps the months in order (ADR-043, which retires the weekly settlement; HRP-024).
     ///
     /// <para>
-    /// <b>Why the 422s come before the 409 (plain language).</b> The 422s describe the month's own data,
-    /// which approving another month cannot fix; the 409 describes a sequencing state the operator can fix.
+    /// <b>Why the 422 comes before the 409 (plain language).</b> The 422 describes the month's own data,
+    /// which recording another month cannot fix; the 409 describes a sequencing state the operator can fix.
     /// Reporting the month's own problem first saves the operator a detour.
     /// </para>
     /// </summary>
@@ -1015,12 +974,8 @@ public sealed class PeriodCalculationService
         IRecordedHoursReader hoursReader,
         CancellationToken ct)
     {
-        EnsureNoMidWeekAgreementChange(plan, histories);
-
-        var priorMonth = await EnsurePriorMonthApprovedAsync(plan, histories, ct);
-
-        // S146 TASK-14605 (QUAL-188; R-14, R-28) — the opening flex balance, after the existing checks and before
-        // the hours read and any rule call. Nobody hands a calculation its opening any more: it is derived from the
+        // S146 TASK-14605 (QUAL-188; R-14, R-28) — the opening flex balance, first, before the hours read and any
+        // rule call. Nobody hands a calculation its opening any more: it is derived from the
         // recorded ledger by the one function, on self-managed reads (no lock is held while the engine is called);
         // the writing transaction re-runs it under the ledger lock. A refusal (409) writes nothing.
         var flexOpening = await DeriveFlexOpeningAtAdmissionAsync(plan, histories, ct);
@@ -1029,11 +984,10 @@ public sealed class PeriodCalculationService
         // S145 TASK-14508 (R14) — payroll reads its own hours. Nobody hands a calculation its
         // hours any more: it reads the employee's CURRENT recorded rows (one current row per Skema
         // cell plus every additive registration; a re-saved cell's earlier row is superseded and
-        // not read) for [the day before the opening week's Monday, period end]. Reading the whole
-        // opening week means the days of the month's first week that lie in the PREVIOUS month
-        // ("context days") are present, so a missing one can no longer be mistaken for a day not
-        // worked; the day before that Monday catches a night shift whose after-midnight hours land
-        // on the Monday (N5 — the same widened read as ComplianceEndpoints, ADR-039 GAP-B).
+        // not read) for [the day before the period's first day, period end] (HoursReadStart). The day
+        // before the period catches a night shift filed on that day whose after-midnight hours land on
+        // the period's first day (ADR-039 D5b; N5 — the same widened read as ComplianceEndpoints, ADR-039
+        // GAP-B).
         //
         // The rows are kept exactly as read: evaluation freezes their event ids, the highest outbox id and
         // their lossless digests into the manifest's PlanInputs (TASK-14513). Since TASK-14512 this is
@@ -1043,15 +997,14 @@ public sealed class PeriodCalculationService
         var recordedHours = await hoursReader.ReadCurrentAsync(
             plan.EmployeeId, HoursReadStart(plan.PeriodStart), plan.PeriodEnd, ct);
 
-        return new AdmittedCalculation(plan, histories, recordedHours, priorMonth, flexOpening);
+        return new AdmittedCalculation(plan, histories, recordedHours, flexOpening);
     }
 
     /// <summary>
     /// Evaluation of an admitted calculation: derives the evaluation inputs from the histories admission
     /// read (<see cref="DeriveEvaluationInputsAsync"/>), runs <see cref="EvaluateAsync"/> on the opening
-    /// admission derived, and records on the outcome the previous month admission required to be APPROVED,
-    /// which <c>/calculate-and-export</c> hands to the export for its row-locked recheck (TASK-14512 Do 7),
-    /// and the derived opening (S146 / TASK-14605), which both writing routes re-check under the ledger lock.
+    /// admission derived, and records on the outcome the derived opening (S146 / TASK-14605), which both
+    /// writing routes re-check under the ledger lock.
     /// </summary>
     private async Task<PeriodCalculationOutcome> EvaluateAdmittedAsync(
         AdmittedCalculation admitted,
@@ -1082,7 +1035,6 @@ public sealed class PeriodCalculationService
 
         return outcome with
         {
-            PriorMonthApprovalRequired = admitted.PriorMonthApproved,
             FlexOpening = opening,
         };
     }
@@ -1352,8 +1304,8 @@ public sealed class PeriodCalculationService
     /// <summary>
     /// What evaluation runs on besides the plan, the opening balance and the hours rows (R42):
     /// <list type="bullet">
-    /// <item><see cref="Pieces"/> — the timeline pieces: the EMPLOYED context days of the opening week,
-    /// then one per EMPLOYED segment, each with one fraction, agreement and position;</item>
+    /// <item><see cref="Pieces"/> — the timeline pieces: one per EMPLOYED segment, each with one fraction,
+    /// agreement and position (a replay's are its manifest's frozen pieces, exactly as recorded);</item>
     /// <item><see cref="SegmentProfiles"/> — each plan segment's dated profile, in segment order
     /// (<c>null</c> for a NOT_EMPLOYED segment, which is skipped), which the per-segment lane and the
     /// wage-type mapping use;</item>
@@ -1412,10 +1364,10 @@ public sealed class PeriodCalculationService
     /// <summary>
     /// Derives the <see cref="EvaluationInputs"/> from the employee histories: "employed?" before "what
     /// profile?" (ADR-040 D10), and every profile BEFORE any rule-engine call, so a missing employment
-    /// record refuses the month (<c>employment_record_gap</c>) before anything is evaluated. The context
-    /// days' pieces come first (they precede the period); then each EMPLOYED segment's dated profile —
-    /// the one planning already resolved for the segment's wage-type key when there is one, so the engine
-    /// and the export see the same record (A4) — which both lanes use. Then, still before any rule-engine call,
+    /// record refuses the month (<c>employment_record_gap</c>) before anything is evaluated. Each EMPLOYED
+    /// segment's dated profile — the one planning already resolved for the segment's wage-type key when there
+    /// is one, so the engine and the export see the same record (A4) — gives the segment's piece, which both
+    /// lanes use. Then, still before any rule-engine call,
     /// the configuration in force over each piece (ADR-043 D12; <see cref="ResolvePieceConfigsAsync"/>), with
     /// the organisation the dated record gave the piece, never the request body's. A piece whose record carries
     /// no organisation is refused as a record gap (<c>user_organisations</c>), on every path (ruling 14). Then the
@@ -1427,8 +1379,10 @@ public sealed class PeriodCalculationService
     /// (<see cref="RecheckPayInputsUnderLockAsync"/>). First of all, before anything else is read, whether the person
     /// holds an ACTIVE flex-cap exception for the month (ADR-043 D6; <see cref="IFlexCapExceptionReader"/>, never silent,
     /// <see cref="RequireFlexCapExceptionReader"/>), set on every EMPLOYED segment's piece (true, or null when there is none;
-    /// <see cref="FrozenPiece.FlexCapException"/>) and on no context piece. Evaluation sends the customs, the membership
-    /// and the exception to the engine (<see cref="EvaluateAsync"/>); this method only derives them.
+    /// <see cref="FrozenPiece.FlexCapException"/>). Evaluation sends the customs, the membership
+    /// and the exception to the engine (<see cref="EvaluateAsync"/>); this method only derives them. No piece covers a
+    /// day before the period: the month is settled against its own norm (ADR-043 D1), so it reads no day of the month
+    /// before.
     /// </summary>
     private async Task<EvaluationInputs> DeriveEvaluationInputsAsync(
         PlannedCalculation plan,
@@ -1439,19 +1393,16 @@ public sealed class PeriodCalculationService
     {
         // ADR-043 D6 (HRP-029): the month's flex-cap exception. M is the calendar month of the period start (the month the
         // export record is keyed by, as in FlexLedgerOpening). The value goes on every EMPLOYED segment's piece below: those
-        // are exactly the pieces holding a day of the period (a NOT_EMPLOYED segment has no piece, and the context pieces end
-        // the day before the period), which the engine requires to agree (true on all, or on none). True or omitted, never
-        // false (W2e-13), so a month without an exception freezes the bytes it always froze. Context pieces carry none.
+        // are exactly the pieces of the month (a NOT_EMPLOYED segment has no piece), which the engine requires to agree (true
+        // on all, or on none). True or omitted, never false (W2e-13), so a month without an exception freezes the bytes it
+        // always froze.
         var exceptionMonth = FlexLedgerOpening.MonthStart(plan.PeriodStart);
         bool? flexCapException = await RequireFlexCapExceptionReader().HasActiveAsync(
             plan.EmployeeId, exceptionMonth.Year, exceptionMonth.Month, ct)
             ? true
             : null;
 
-        var contextPieces = await BuildContextPiecesAsync(plan, histories, profile, ct);
-
-        var pieces = new List<FrozenPiece>(contextPieces.Count + plan.Segments.Count);
-        pieces.AddRange(contextPieces);
+        var pieces = new List<FrozenPiece>(plan.Segments.Count);
         var segmentProfiles = new EmploymentProfile?[plan.Segments.Count];
 
         for (int s = 0; s < plan.Segments.Count; s++)
@@ -1728,9 +1679,8 @@ public sealed class PeriodCalculationService
         AssertPlanMatchesEmployee(plan, employeeId);
 
         // `recordedHours` is kept exactly as read; `entries` / `absences` are the one mapping of it that
-        // BOTH lanes consume. Since TASK-14511 the per-plan lane sends the context days' entries with its
-        // timeline (they count toward the opening week's overtime judgement); the per-segment lane's date
-        // filter still keeps them out of the segment evaluation.
+        // BOTH lanes consume. Each lane sends only the rows dated on a day it evaluates (the date filters below),
+        // so the read's day before the period reaches the engine only as the after-midnight half of a night shift.
         var entries = ToTimeEntries(recordedHours.Entries);
         var absences = ToAbsenceEntries(recordedHours.Absences);
 
@@ -1754,10 +1704,10 @@ public sealed class PeriodCalculationService
         // that runs past midnight yields a post-midnight half dated PeriodEnd + 1. That half belongs
         // to the NEXT month (ADR-039 D3: post-midnight hours are the next calendar day's), and the
         // next month reads it: its hours read starts at HoursReadStart(next.PeriodStart), the day
-        // before its opening Monday, which is never later than this.PeriodEnd. So the half is
+        // before its first day, which is this.PeriodEnd. So the half is
         // dropped HERE and counted THERE — no hours are lost and none are counted twice: the
         // per-segment date filter below drops it, and the per-plan lane sends only entries dated on
-        // a day its timeline covers, which never runs past PeriodEnd (and the engine's weekly core
+        // a day its timeline covers, which never runs past PeriodEnd (and the engine's monthly core
         // never evaluates a day after PeriodEnd either). The fail-closed guard that refused such a
         // month (AssertNoDroppedBoundaryCrossing, ADR-039 BLOCKER-3) was interim until payroll
         // widened its own read (QUAL-144; SPRINT-132); S145 TASK-14508 is that read, and the guard
@@ -1826,9 +1776,9 @@ public sealed class PeriodCalculationService
         }
 
         // ---------------------------------------------------------------
-        // 2. The per-plan lane (S145 TASK-14511, QUAL-186). ONE timeline call evaluates overtime /
-        //    merarbejde, the norm check and flex for the whole plan, week by week:
-        //    - the pieces cover the EMPLOYED context days, then each EMPLOYED segment with its dated
+        // 2. The per-plan lane (S145 TASK-14511, QUAL-186). ONE timeline call evaluates the overtime
+        //    row, the norm check and flex for the whole plan, against the calendar month's norm (ADR-043 D1):
+        //    - the pieces cover each EMPLOYED segment with its dated
         //      profile (a NOT_EMPLOYED day is covered by no piece, so it is not evaluated), each with its frozen
         //      flex-scheme membership; the last piece's membership on the day after the month and the pieces'
         //      customary days go with them (R-D43; ADR-043 D2, D9);
@@ -1837,8 +1787,9 @@ public sealed class PeriodCalculationService
         //    - the opening flex balance goes in as derived (S146 TASK-14605: from the recorded ledger, never from
         //      a caller), and the engine settles flex stretch by stretch over the month (ADR-043 D6), so there is no
         //      per-segment flex carry.
-        //    No call is made for a plan with no EMPLOYED segment: there is nothing to settle (a week
-        //    whose employed days all lie in the previous month was settled by that month).
+        //    No call is made for a plan with no EMPLOYED segment: there is nothing to settle.
+        //    A replay sends its manifest's frozen pieces as recorded; a manifest recorded before the opening week's
+        //    context days retired holds pieces before the period, which the engine reads nothing from (R-D88 W3-8).
         // ---------------------------------------------------------------
 
         // The rule-engine CALLS actually made — the one timeline call plus three per EMPLOYED segment —
@@ -1852,12 +1803,11 @@ public sealed class PeriodCalculationService
         TimelineEvaluationResponse? timeline = null;
         if (employedIndices.Count > 0)
         {
-            // With the timeline go the entries dated on a day it covers (context days included) and
-            // the month's absences on a covered day; nothing outside the evaluated days is sent.
+            // With the timeline go the entries dated on a day it covers and the month's absences on a covered day;
+            // nothing outside the evaluated days is sent. The absences' own period filter keeps a replay of a manifest
+            // with pieces before the period sending exactly what its calculation sent: entries on those pieces' days,
+            // never absences (the engine reads neither before the period).
             var timelineEntries = normalizedEntries.Where(e => IsCovered(pieces, e.Date)).ToList();
-            // Asymmetric on purpose: context-day ENTRIES count toward the opening week's overtime, but
-            // context-day absences would be dead weight — the core reads absences only on in-period
-            // covered days (flex), and overtime reads no absences at all.
             var timelineAbsences = absences
                 .Where(a => a.Date >= plan.PeriodStart && IsCovered(pieces, a.Date))
                 .ToList();
@@ -1897,10 +1847,9 @@ public sealed class PeriodCalculationService
                     $"dated profile in the evaluation inputs. ManifestId={plan.ManifestId}.");
 
             // This date filter is UNCHANGED and load-bearing. `normalizedEntries` / `absences` also
-            // carry the context days before the period's first day (and a month-end crossing's
-            // post-midnight half after its last); segments never reach outside the period, so those
-            // rows stay out of the per-segment evaluation here (the per-plan lane consumes the
-            // context rows).
+            // carry the day before the period's first day (and a month-end crossing's post-midnight half
+            // after its last); segments never reach outside the period, so those rows stay out of the
+            // per-segment evaluation here.
             var segmentEntries = normalizedEntries.Where(e => e.Date >= segment.StartDate && e.Date <= segment.EndDate).ToList();
             var segmentAbsences = absences.Where(a => a.Date >= segment.StartDate && a.Date <= segment.EndDate).ToList();
 
@@ -2155,8 +2104,8 @@ public sealed class PeriodCalculationService
     /// S145 / TASK-14513 (refinement A7; rulings R14, R15, R41) — the <see cref="PlanInputs"/> of one
     /// successful evaluation, each member from what the evaluation actually consumed:
     /// <list type="bullet">
-    /// <item><see cref="PlanInputs.Pieces"/> — the timeline pieces exactly as sent: the EMPLOYED context days of
-    /// the opening week, then one per EMPLOYED segment, each with its fraction, agreement, position,
+    /// <item><see cref="PlanInputs.Pieces"/> — the timeline pieces exactly as sent: one per EMPLOYED segment,
+    /// each with its fraction, agreement, position,
     /// organisation and resolved flex-scheme membership (<see cref="FrozenPiece.OnFlexScheme"/>), and the last one
     /// with the resolved membership on the month's last day plus one (<see cref="FrozenPiece.OnFlexSchemeDayAfter"/>;
     /// ADR-043 D2, R-D20); every EMPLOYED segment's piece also carries the month's flex-cap exception when there is one
@@ -2289,8 +2238,8 @@ public sealed class PeriodCalculationService
     /// <summary>
     /// The days inside <c>(<paramref name="from"/>, <paramref name="to"/>]</c> on which the resolved membership
     /// changes: the starts of <see cref="BuildMembershipTimeline"/>'s rows after its first. They join the planner's
-    /// <c>EmployeeProfileChange</c> source (<see cref="BuildPlanWithHistoriesAsync"/>, over the period) and the context
-    /// pieces' edges (<see cref="BuildContextPiecesAsync"/>, over the context days), so no piece spans a change. Pure.
+    /// <c>EmployeeProfileChange</c> source (<see cref="BuildPlanWithHistoriesAsync"/>, over the period), so no piece
+    /// spans a change. Pure.
     /// </summary>
     private static IReadOnlyList<DateOnly> MembershipChangeDates(
         IReadOnlyList<HrFactsMembershipRow> rows, DateOnly from, DateOnly to) =>
@@ -2354,7 +2303,7 @@ public sealed class PeriodCalculationService
     /// <para>
     /// <b>What runs.</b> The calculation's own derivation, by the same code: planning with its histories
     /// (<see cref="BuildPlanWithHistoriesAsync"/>, the HR-facts rows included), then the evaluation inputs
-    /// (<see cref="DeriveEvaluationInputsAsync"/>: the month's flex-cap exception from its reader, the context pieces,
+    /// (<see cref="DeriveEvaluationInputsAsync"/>: the month's flex-cap exception from its reader,
     /// each EMPLOYED segment's dated profile with the organisation from the dated record, the membership from the HR facts
     /// and the exception, each piece's configuration from the lookup and customary days from the customs reader, the
     /// settlement cutoff and the membership timeline), frozen by
@@ -2364,8 +2313,8 @@ public sealed class PeriodCalculationService
     /// first day (<see cref="MembershipWindow"/>); a change of S is the flex recheck's to catch, and it runs first, under the
     /// ledger lock (<see cref="RecheckFlexOpeningUnderLockAsync"/>), while a month with no EMPLOYED day reads no ledger at
     /// all. A <paramref name="used"/> without a timeline, or with an empty one, is refused, never passed. Admission (the
-    /// approval checks, the week check, the flex opening, the hours read) does not run again: each has its own under-lock
-    /// check, is pinned by event id and digest, or changes a piece here (an agreement code moved inside a settled week).
+    /// flex opening, the hours read) and the export route's approval check do not run again here: the opening and the
+    /// approval have their own under-lock checks, and the hours are pinned by event id and digest.
     /// No Rule Engine call is made: the rule classifications planning asks for were cached by this request's own
     /// calculation (<see cref="HttpRuleClassificationProvider"/>, held by this singleton).
     /// </para>
@@ -2568,7 +2517,7 @@ public sealed class PeriodCalculationService
     // and history reads); the hours themselves are read by admission.
     //
     // S145 TASK-14512 (R42, N1): a forward calc, so both steps run — planning (the planner's 422),
-    // then admission (the week check's 422, the prior-month 409, the hours read), then evaluation.
+    // then admission (the flex opening's 409, the hours read), then evaluation.
     // -------------------------------------------------------------------
     [Obsolete(
         "Use CalculateAsync(PlannedCalculation, …) or CalculateWithOutcomeAsync(PlannedCalculation, …). " +
@@ -2600,9 +2549,9 @@ public sealed class PeriodCalculationService
     /// <summary>
     /// The ONE body of both planless shims (the legacy <c>CalculateAsync</c> and its outcome-returning
     /// sibling), which is what keeps their results bit-identical by construction (QUAL-003): plan through
-    /// <see cref="BuildPlanWithHistoriesAsync"/> (the planner's split refusal is the first 422), admit
-    /// the plan (<see cref="AdmitAsync"/>: the week check's 422, the prior-month 409, the hours read — in
-    /// that order, N1), then evaluate it. A forward calc: <c>emitAuditEvents</c> is true. The histories
+    /// <see cref="BuildPlanWithHistoriesAsync"/> (the planner's split refusal is the 422), admit
+    /// the plan (<see cref="AdmitAsync"/>: the flex opening's 409, then the hours read, N1), then evaluate it.
+    /// A forward calc: <c>emitAuditEvents</c> is true. The histories
     /// planning read are the ones admission and evaluation use (S145 TASK-14511), so nothing is read twice;
     /// the dated profiles planning resolved for the segments' wage-type keys are the ones evaluation uses
     /// (TASK-14512, A4).
@@ -2673,10 +2622,8 @@ public sealed class PeriodCalculationService
     ///
     /// <para>
     /// S145 / TASK-14512: the refusals come in the N1 order — the planner's
-    /// <see cref="PlannerInvariantViolation"/> (split refusal), then <see cref="PeriodNotCalculableException"/>
-    /// (week check), then <see cref="PriorMonthNotApprovedException"/> (months in order) — and the outcome
-    /// carries <see cref="PeriodCalculationOutcome.PriorMonthApprovalRequired"/> for the export's row-locked
-    /// recheck (Do 7).
+    /// <see cref="PlannerInvariantViolation"/> (split refusal), then <see cref="FlexLedgerRefusalException"/>
+    /// (the ledger's months in order).
     /// </para>
     /// </summary>
     [Obsolete(
@@ -2776,13 +2723,11 @@ public sealed class PeriodCalculationService
     ///
     /// <para>
     /// <strong>The histories.</strong> The planless shims hand them to admission and evaluation, so the
-    /// week check, the months-in-order check and the per-plan lane's timeline are built from the SAME read
-    /// that fed the planner: the employment window that typed the segments also gives the context days and
-    /// the settlement cutoff (R41), and the widened profile, agreement-code and organisation date reads (from
-    /// the opening week's Monday) give the context pieces' edges, and the agreement-code dates the week
-    /// check's change dates (a transfer changes no wage-type key, so it is never refused mid-week). The
+    /// per-plan lane's timeline is built from the SAME read that fed the planner: the employment window that
+    /// typed the segments also gives the settlement cutoff (R41). The profile, agreement-code and organisation
+    /// date reads cover the period from its first day (<see cref="ReadPlanHistoriesAsync"/>). The
     /// planner itself ignores every date on or before the period start (<c>BoundaryDetector.IsInsidePeriod</c> keeps only
-    /// <c>periodStart &lt; d &lt;= periodEnd</c>), so the widened reads change no plan.
+    /// <c>periodStart &lt; d &lt;= periodEnd</c>), so a date on the first day changes no plan.
     /// </para>
     ///
     /// <para>
@@ -2829,8 +2774,7 @@ public sealed class PeriodCalculationService
         }
 
         // The employee histories — ONE read each, shared with the calculation's per-plan lane
-        // (S145 TASK-14511; see ReadPlanHistoriesAsync for the ranges and why the date reads start
-        // at the opening week's Monday). Read FIRST: the local-profile activation key below cuts
+        // (S145 TASK-14511; see ReadPlanHistoriesAsync for the ranges). Read FIRST: the local-profile activation key below cuts
         // the period at the agreement-code and organisation dates this read returns. The read refuses a
         // service built without an IOrganisationHistoryReader before reading anything.
         var histories = await ReadPlanHistoriesAsync(profile.EmployeeId, periodStart, periodEnd, ct);
@@ -2863,8 +2807,7 @@ public sealed class PeriodCalculationService
         }
 
         // employee_profiles effective_from dates — ADR-040 D5 activates the ADR-016 D5b-reserved
-        // EmployeeProfileChange cause. Since S145 TASK-14511 the read starts at the opening week's
-        // Monday (the per-plan lane needs the context days' changes); the planner still turns only
+        // EmployeeProfileChange cause. The read covers the period from its first day; the planner turns only
         // the dates STRICTLY inside (periodStart, periodEnd] into boundaries: a row taking effect ON
         // periodStart is not an interior boundary (the segment already starts there), and
         // BoundaryDetector.IsInsidePeriod drops it and every earlier date. No second filter here.
@@ -2891,11 +2834,10 @@ public sealed class PeriodCalculationService
                     .ToList();
 
         // user_agreement_codes effective_from dates — S144 (QUAL-150 groundwork) feeds the
-        // AgreementCodeChange cause. Widened exactly like the profile read above (S145 TASK-14511:
-        // this one read feeds the planner, the timeline's context pieces, TASK-14512's week check and
-        // A4), and planned exactly as before: only the dates inside (periodStart, periodEnd] become
+        // AgreementCodeChange cause. Read over the same days as the profile read above (this one read
+        // feeds the planner and A4): only the dates inside (periodStart, periodEnd] become
         // boundaries. The read applies no effective_to filter and no exclusion (see its XML doc):
-        // over-detecting only refuses a month, under-detecting pays it under the wrong agreement.
+        // over-detecting only adds a split, under-detecting pays part of the month under the wrong agreement.
         var agreementCodeEffectiveDates = histories.AgreementCodeEffectiveDates;
 
         // S145 TASK-14519 — the employee's dated record, resolved at most ONCE per date for this plan:
@@ -3589,17 +3531,16 @@ public sealed class PeriodCalculationService
     /// </para>
     ///
     /// <para>
-    /// <b>Evaluation only, never admission (R42).</b> A replay proves what WAS calculated. Whether the previous
-    /// month is approved TODAY, today's employment window, today's agreement, profile or organisation history and
+    /// <b>Evaluation only, never admission (R42).</b> A replay proves what WAS calculated. Today's employment
+    /// window, today's agreement, profile or organisation history and
     /// today's hours rows cannot change whether that result is reproducible, and neither can today's agreement
-    /// configurations. So a replay never consults the <see cref="IPriorPeriodApprovalReader"/>, the
+    /// configurations. So a replay never consults the
     /// agreement-code repository, the <see cref="IEmploymentWindowResolver"/>, the
     /// <see cref="IEmploymentProfileResolver"/>, the <see cref="IOrganisationHistoryReader"/>, the
     /// <see cref="IAgreementConfigLookup"/>, the <see cref="IEmployeeHrFactsReader"/>, the <see cref="ICustomaryDayReader"/>,
     /// the <see cref="IFlexCapExceptionReader"/> or <see cref="IRecordedHoursReader.ReadCurrentAsync"/>, and a replay on a
-    /// service built without an approval reader, a configuration lookup or any of those three readers succeeds. The
-    /// planner's refusal, the
-    /// week check and the months-in-order check are calculation rules.
+    /// service built without a configuration lookup or any of those three readers succeeds. The planner's refusal and
+    /// the ledger's months-in-order refusals are calculation rules.
     /// </para>
     ///
     /// <para>
@@ -3776,7 +3717,9 @@ public sealed class PeriodCalculationService
     /// <see cref="PlanInputs"/> alone (refinement A7: both lanes build the profile from the piece covering the
     /// day):
     /// <list type="bullet">
-    /// <item>the per-plan lane sends the frozen pieces exactly as recorded, context days included;</item>
+    /// <item>the per-plan lane sends the frozen pieces exactly as recorded, never re-derived or dropped: a manifest
+    /// recorded before the opening week's context days retired holds pieces before the period, which are sent as
+    /// they are and which the engine reads nothing from (ADR-016 D10; R-D88 W3-8);</item>
     /// <item>each piece's agreement configuration is the one frozen with it (<see cref="PlanInputs.ConfigRuns"/>,
     /// entry <c>i</c> for piece <c>i</c>), sent as decoded: no configuration is looked up, resolved or re-read
     /// (ADR-043 D12, ADR-016 D10, R42), so a configuration published since never reaches a replay;</item>
@@ -3855,7 +3798,8 @@ public sealed class PeriodCalculationService
 
     /// <summary>
     /// S145 / TASK-14513 — the frozen piece of the period's first EMPLOYED segment: the first piece starting on
-    /// or after <paramref name="periodStart"/> (the opening week's context pieces all end before it), or
+    /// or after <paramref name="periodStart"/> (the pieces before the period that a manifest recorded before the
+    /// opening week's context days retired holds all end before it), or
     /// <c>null</c> when the plan has no EMPLOYED segment. It is what the period actually ran under (its
     /// agreement, fraction and position), as opposed to what a caller sent. Two readers take their labels from
     /// it and from nowhere else: <see cref="EvaluateAsync"/> reports its agreement on every result and on the
@@ -4098,7 +4042,7 @@ public sealed class PeriodCalculationService
 
             // Per-rule custom merge delegates: the planner's contract is that any rule with
             // SplitBehavior.Mergeable carries MergeStrategy.Custom (or UnionDedupe for
-            // compliance). Multi-week / annual norm sums hours across segments. (Flex left
+            // compliance). The annual norm sums hours across segments. (Flex left
             // this path at S145 B1: it is TimelineAware → SinglePlanEvaluation.) The actual merge arithmetic for these rules is
             // out of S20 wave 1's scope (TASK-2009 wires per-rule delegates as part of
             // RetroactiveCorrectionService cleanup); for now we provide a defensive
@@ -4107,8 +4051,8 @@ public sealed class PeriodCalculationService
             // CalculationResultMerger.Apply() Custom path throws when no delegate is
             // supplied — wrapping that in a fallback keeps single-segment plans working
             // without TASK-2009 landing first. Since S145 Stage B no rule payroll evaluates is
-            // Custom in the live registry (flex is SinglePlanEvaluation; the multi-week and annual
-            // norm ids are not evaluated by payroll), so a split month reaches this fallback only
+            // Custom in the live registry (flex is SinglePlanEvaluation; the annual
+            // norm id is not evaluated by payroll), so a split month reaches this fallback only
             // under a caller's rule set that classifies one of payroll's rules Mergeable (a test
             // fixture).
             CalculationResult mergedResult;
@@ -4154,7 +4098,7 @@ public sealed class PeriodCalculationService
     /// <summary>
     /// Defensive fallback for the Custom merge path: single-segment plans pass through
     /// unchanged; multi-segment plans concatenate with a warning. Real per-rule custom
-    /// delegates (NormCheckRule.MULTI_WEEK / ANNUAL summing; flex left this path at S145 B1) are
+    /// delegates (NormCheckRule's ANNUAL summing; flex left this path at S145 B1) are
     /// wired in TASK-2009 alongside RetroactiveCorrectionService's segmentation migration;
     /// until then, this fallback keeps the dominant single-segment case working.
     /// </summary>
@@ -4294,15 +4238,16 @@ public sealed class PeriodCalculationService
     // -------------------------------------------------------------------
 
     /// <summary>
-    /// The first day of a calculation's hours read: the day BEFORE the Monday of the
-    /// Monday–Sunday week holding <paramref name="periodStart"/> (the opening week). The read runs
-    /// from here to the period end, so every context day of the opening week is present, plus the
-    /// day before it for a night shift whose after-midnight hours land on that Monday (N5 — the
-    /// window mirrors ComplianceEndpoints' widened read). Example: October 2026 starts on a
-    /// Thursday, its opening week starts Monday 28 September, so the read starts Sunday 27 September.
+    /// The first day of a calculation's hours read: the day BEFORE <paramref name="periodStart"/>. The read
+    /// runs from here to the period end. The extra day is the month-end night shift (ADR-039 D5b; R-D88 W3-6):
+    /// a shift filed on the previous month's last day that runs past midnight has its after-midnight hours
+    /// dated the period's first day, and this month counts them, so it must read the row they were filed on
+    /// (N5 — the window mirrors ComplianceEndpoints' widened read). The month reads no other day before it
+    /// (ADR-043 D1). Example: October 2026 starts on Thursday 1 October, so the read starts Wednesday
+    /// 30 September.
     /// </summary>
     internal static DateOnly HoursReadStart(DateOnly periodStart) =>
-        WeeklyContext.WeekStart(periodStart).AddDays(-1);
+        periodStart.AddDays(-1);
 
     /// <summary>
     /// Maps recorded time-entry rows to the <see cref="TimeEntry"/> inputs the lanes consume, one to
@@ -4364,28 +4309,25 @@ public sealed class PeriodCalculationService
     /// What a calculation reads about its employee besides the hours, ONCE: the employment window(s)
     /// (<c>null</c> = no window resolver wired, "windowless"; empty = no employed day in the period),
     /// the <c>employee_profiles</c> / <c>user_agreement_codes</c> effective-from dates from the
-    /// opening week's Monday to the period end (<c>null</c> = that repository is not wired), and the
+    /// period's first day to its end (<c>null</c> = that repository is not wired), and the
     /// <c>user_organisations</c> effective-from dates over the same days (ADR-040 D4: the transfers; never
     /// <c>null</c>, because the read never skips: <see cref="RequireOrganisationHistoryReader"/>), and the person's
     /// HR-facts rows (<see cref="HrFacts"/>, ADR-043 D2; never skipped either). Planning
-    /// feeds them to the planner; admission's checks and the per-plan lane's timeline use the same values.
-    /// A transfer date is cut wherever a profile date is (the <c>EmployeeProfileChange</c> boundary, the
-    /// context pieces) and also cuts the local-profile runs, so each part has one institution.
-    /// <see cref="SameAgreementCodeRowStarts"/> is the subset of the agreement-code dates on which the code
-    /// provably does not change; only the week check reads it (<see cref="EnsureNoMidWeekAgreementChange"/>).
+    /// feeds them to the planner; the per-plan lane's timeline uses the same values.
+    /// A transfer date is cut wherever a profile date is (the <c>EmployeeProfileChange</c> boundary) and also
+    /// cuts the local-profile runs, so each part has one institution.
     /// </summary>
     private sealed record PlanHistories(
         IReadOnlyList<EmploymentWindow>? EmploymentWindows,
         IReadOnlyList<DateOnly>? EmployeeProfileEffectiveDates,
         IReadOnlyList<DateOnly>? AgreementCodeEffectiveDates,
-        IReadOnlyList<DateOnly> OrganisationEffectiveDates,
-        IReadOnlySet<DateOnly> SameAgreementCodeRowStarts)
+        IReadOnlyList<DateOnly> OrganisationEffectiveDates)
     {
         /// <summary>
         /// The person's ACTIVE <c>employee_hr_facts</c> rows, all of them, unclipped by period
         /// (<see cref="IEmployeeHrFactsReader"/>; ADR-043 D2, D4). A change of the resolved membership
-        /// (<see cref="MembershipChangeDates"/>) is cut wherever a transfer is (the <c>EmployeeProfileChange</c> boundary,
-        /// the context pieces); the freeze reads the same rows for each piece's membership, the day after the month and
+        /// (<see cref="MembershipChangeDates"/>) is cut wherever a transfer is (the <c>EmployeeProfileChange</c>
+        /// boundary); the freeze reads the same rows for each piece's membership, the day after the month and
         /// the membership timeline (<see cref="DeriveEvaluationInputsAsync"/>). Required, never defaulted: an unset
         /// value would read as "no rows", which resolves to on. <see cref="ReadPlanHistoriesAsync"/> is its one producer.
         /// </summary>
@@ -4413,22 +4355,14 @@ public sealed class PeriodCalculationService
     /// Reads the <see cref="PlanHistories"/> for one calculation.
     /// <list type="bullet">
     /// <item><b>The employment window</b> — over exactly <c>[periodStart, periodEnd]</c>, server side
-    /// (ADR-040 D7), as before S145. The resolver hands back each overlapping window unclipped, so the
-    /// window covering the period's first day also says which context days of the opening week were
-    /// employed; a window that ended BEFORE the period is (rightly) not returned — its last week was
-    /// settled by its own month, on its own last day (R41).</item>
-    /// <item><b>The profile and agreement-code change dates</b> — widened (S145 TASK-14511) to
-    /// <c>[opening week's Monday, periodEnd]</c>: the per-plan lane needs the changes inside the
-    /// context days, and TASK-14512's week check needs an agreement change on the 1st or in the
-    /// context days. The planner turns only dates inside <c>(periodStart, periodEnd]</c> into
-    /// boundaries (<c>BoundaryDetector.IsInsidePeriod</c>), so the extra dates change no plan and are
-    /// not filtered twice. Both reads skip when their repository is not wired.</item>
-    /// <item><b>The same-code row starts</b> — each agreement-code date <c>d</c> on which the dated agreement-code
-    /// read (<see cref="UserAgreementCodeRepository.GetByUserIdAtAsync"/>, the read the profile resolver builds every
-    /// piece's agreement from) returns a code for <c>d − 1</c> and the same code for <c>d</c>: a second history row
-    /// with the same agreement, which the week check does not count as a change. A date with no code for
-    /// <c>d − 1</c> is not in the set, so it stays a change (the repository's "over-detect is safe" asymmetry).
-    /// The planner's boundary feed, the agreement-code dates themselves, is unchanged.</item>
+    /// (ADR-040 D7), as before S145. The resolver hands back each overlapping window unclipped; a window
+    /// that ended BEFORE the period is (rightly) not returned: its last month was settled by its own
+    /// calculation, on its own last day (R41).</item>
+    /// <item><b>The profile and agreement-code change dates</b> — over <c>[periodStart, periodEnd]</c>: the
+    /// repositories' exclusive lower bound is the day before the period (R-D88 W3-6). The planner turns only
+    /// dates inside <c>(periodStart, periodEnd]</c> into boundaries (<c>BoundaryDetector.IsInsidePeriod</c>), so a
+    /// date on the first day changes no plan and is not filtered twice. Both reads skip when their repository is
+    /// not wired.</item>
     /// <item><b>The organisation change dates</b> (the transfers, ADR-040 D4) — over the same days as the
     /// two reads above, through <see cref="IOrganisationHistoryReader"/>. This read never skips: the method
     /// first refuses a service built without the reader (<see cref="RequireOrganisationHistoryReader"/>),
@@ -4453,8 +4387,8 @@ public sealed class PeriodCalculationService
         }
 
         // The repositories' reads are "effective_from > afterExclusive AND <= toInclusive", so the day
-        // before the opening Monday makes the read START at the Monday (inclusive).
-        var afterExclusive = WeeklyContext.WeekStart(periodStart).AddDays(-1);
+        // before the period makes the read START on the period's first day (inclusive).
+        var afterExclusive = periodStart.AddDays(-1);
 
         IReadOnlyList<DateOnly>? profileDates = null;
         if (_employeeProfileRepo is not null)
@@ -4464,25 +4398,10 @@ public sealed class PeriodCalculationService
         }
 
         IReadOnlyList<DateOnly>? agreementDates = null;
-        var sameCodeRowStarts = new HashSet<DateOnly>();
         if (_userAgreementCodeRepo is not null)
         {
             agreementDates = await _userAgreementCodeRepo.GetEffectiveFromDatesAsync(
                 employeeId, afterExclusive: afterExclusive, toInclusive: periodEnd, ct);
-
-            // The week check's rule is "a week cannot be judged under two agreements" (Q5 (c)), so a row start is a
-            // change only when the code differs across it (QUAL-209). Only an affirmatively equal code clears a date:
-            // no code for d − 1 keeps it a change. The date never resolves at DateOnly.MinValue.
-            foreach (var date in agreementDates)
-            {
-                if (date > DateOnly.MinValue
-                    && await _userAgreementCodeRepo.GetByUserIdAtAsync(employeeId, date.AddDays(-1), ct) is { } before
-                    && string.Equals(
-                        before, await _userAgreementCodeRepo.GetByUserIdAtAsync(employeeId, date, ct), StringComparison.Ordinal))
-                {
-                    sameCodeRowStarts.Add(date);
-                }
-            }
         }
 
         var organisationDates = await organisationHistoryReader.GetEffectiveFromDatesAsync(
@@ -4490,202 +4409,10 @@ public sealed class PeriodCalculationService
 
         var hrFacts = await employeeHrFactsReader.GetMembershipRowsAsync(employeeId, ct);
 
-        return new PlanHistories(windows, profileDates, agreementDates, organisationDates, sameCodeRowStarts)
+        return new PlanHistories(windows, profileDates, agreementDates, organisationDates)
         {
             HrFacts = hrFacts,
         };
-    }
-
-    /// <summary>
-    /// The EMPLOYED <b>context days</b> of the month's opening Monday–Sunday week — the days before the
-    /// period's first day that this month settles (owner ruling Q3 = F1) — as an inclusive range, or
-    /// <c>null</c> when there are none. Shared by the per-plan lane's context pieces
-    /// (<see cref="BuildContextPiecesAsync"/>) and the months-in-order check
-    /// (<see cref="PriorMonthRequiringApproval"/>), so the check applies exactly when the timeline counts
-    /// the previous month's days.
-    /// <list type="bullet">
-    /// <item>A month opening on a Monday has none.</item>
-    /// <item>"Employed?" before "what profile?" (ADR-040 D10): when the period's first segment is not
-    /// EMPLOYED, the context days belong to no employment this month continues — a starter hired inside
-    /// the month has none.</item>
-    /// <item>With employment windows, the days run from the later of the opening Monday and the start of
-    /// the window covering the period's first day (a starter hired inside the opening week has the days
-    /// from the hire on; one hired on the 1st has none). Without a window resolver (windowless), an
-    /// employee employed on the 1st is employed on every context day.</item>
-    /// </list>
-    /// </summary>
-    private static (DateOnly From, DateOnly To)? EmployedContextDays(
-        PlannedCalculation plan, IReadOnlyList<EmploymentWindow>? windows)
-    {
-        var openingMonday = WeeklyContext.WeekStart(plan.PeriodStart);
-        if (openingMonday == plan.PeriodStart)
-            return null; // the month opens on a Monday: its opening week has no context days
-
-        if (plan.Segments[0].EmploymentStatus != EmploymentWindowStatus.EMPLOYED)
-            return null;
-
-        var contextEnd = plan.PeriodStart.AddDays(-1);
-        var contextStart = openingMonday;
-        if (windows is not null)
-        {
-            EmploymentWindow? covering = null;
-            foreach (var window in windows)
-            {
-                if (window.Overlaps(plan.PeriodStart, plan.PeriodStart))
-                {
-                    covering = window;
-                    break;
-                }
-            }
-
-            // ClipTo gives the employed days of [opening Monday, the day before the period], or null.
-            if (covering?.ClipTo(openingMonday, contextEnd)?.Start is not { } employedFrom)
-                return null;
-            contextStart = employedFrom;
-        }
-
-        return (contextStart, contextEnd);
-    }
-
-    /// <summary>
-    /// The timeline pieces for the <b>context days</b>: the days of the month's opening Monday–Sunday
-    /// week that fall before the period (owner ruling Q3 = F1 — this month settles that week, so its
-    /// earlier days count toward the week's overtime judgement; they never enter this month's norm
-    /// total, <c>NORMAL_HOURS</c> lines or flex, which the engine's core enforces, R6).
-    ///
-    /// <para>
-    /// <b>Which context days.</b> Only days in the SAME employment as the period's first day
-    /// (<see cref="EmployedContextDays"/>): the first segment must be EMPLOYED, and the days run from
-    /// the later of the opening Monday and the covering window's start. A starter hired inside the
-    /// month has no context days (their first segment is NOT_EMPLOYED); one hired inside the opening
-    /// week gets the days from the hire on. Without a window resolver (windowless) an employee employed
-    /// on the 1st is employed on every context day. A month opening on a Monday has none.
-    /// </para>
-    ///
-    /// <para>
-    /// <b>Where a piece ends.</b> At every profile, agreement-code or organisation change (a transfer), and every
-    /// change of the resolved flex-scheme membership (<see cref="MembershipChangeDates"/>), inside the context days,
-    /// so each piece carries one fraction, agreement, position and membership and lies in one
-    /// institution, and at every new configuration version or local-profile activation of that key there
-    /// (<see cref="ContextVersionDatesAsync"/>, ruling 13), so each piece is one run with one configuration
-    /// (ADR-043 D12); each piece's profile, organisation included, is resolved at its first day by the same dated
-    /// resolution as a segment's (<see cref="ResolveProfileAtAsync"/>),
-    /// fail-closed on a missing employment record, and its membership from the same HR-facts rows
-    /// (<see cref="IsOnFlexScheme"/>). A change ON the period's first day needs no
-    /// split here: the first segment starts there.
-    /// </para>
-    /// </summary>
-    private async Task<List<FrozenPiece>> BuildContextPiecesAsync(
-        PlannedCalculation plan, PlanHistories histories, EmploymentProfile callerProfile, CancellationToken ct)
-    {
-        var pieces = new List<FrozenPiece>();
-
-        if (EmployedContextDays(plan, histories.EmploymentWindows) is not { } context)
-            return pieces;
-        var (contextStart, contextEnd) = context;
-
-        // Piece edges: every change strictly after the first context day, up to the last; the
-        // period's first day closes the last context piece.
-        var edges = new SortedSet<DateOnly>();
-        foreach (var d in histories.EmployeeProfileEffectiveDates ?? Array.Empty<DateOnly>())
-        {
-            if (d > contextStart && d <= contextEnd)
-                edges.Add(d);
-        }
-        foreach (var d in histories.AgreementCodeEffectiveDates ?? Array.Empty<DateOnly>())
-        {
-            if (d > contextStart && d <= contextEnd)
-                edges.Add(d);
-        }
-        foreach (var d in histories.OrganisationEffectiveDates)
-        {
-            if (d > contextStart && d <= contextEnd)
-                edges.Add(d);
-        }
-        // A change of the resolved flex-scheme membership (ADR-043 D2; R5), so each context piece has one membership.
-        foreach (var d in MembershipChangeDates(histories.HrFacts, contextStart, contextEnd))
-            edges.Add(d);
-        edges.Add(plan.PeriodStart);
-
-        // Wave-5 batch-C ruling 13 (ADR-043 D12): each stretch between the edges above has one key (agreement, OK
-        // version, position, organisation); a new published configuration version, position-override version or
-        // local-profile activation of that key inside the stretch also ends a piece, so every context piece is one
-        // run and is priced on the configuration in force on its own days. The cuts come from the three date reads
-        // only (ContextVersionDatesAsync); the planner reads the same sources for the period itself.
-        var stretchStart = contextStart;
-        foreach (var stretchEnd in edges.ToList())
-        {
-            foreach (var d in await ContextVersionDatesAsync(callerProfile, stretchStart, stretchEnd.AddDays(-1), plan, ct))
-                edges.Add(d);
-            stretchStart = stretchEnd;
-        }
-
-        var from = contextStart;
-        foreach (var edge in edges)
-        {
-            var piecesProfile = await ResolveProfileAtAsync(callerProfile, from, plan, ct);
-            await EnsureRecordCoversLastDayAsync(callerProfile, from, edge.AddDays(-1), plan, ct);
-            pieces.Add(new FrozenPiece(
-                from, edge.AddDays(-1),
-                piecesProfile.PartTimeFraction, piecesProfile.AgreementCode, piecesProfile.Position)
-            { OrgId = piecesProfile.OrgId, OnFlexScheme = IsOnFlexScheme(histories.HrFacts, from) });
-            from = edge;
-        }
-
-        return pieces;
-    }
-
-    /// <summary>
-    /// Ruling 13 — the dates inside <c>(<paramref name="from"/>, <paramref name="to"/>]</c>, a stretch of context
-    /// days with one key, on which a new configuration of that key comes into force: a published agreement-config
-    /// version's applies-from date (<see cref="AgreementConfigRepository.GetPublishedAppliesFromDatesAsync"/>), a
-    /// position-override version's (<see cref="PositionOverrideRepository.GetVersionAppliesFromDatesAsync"/>, when
-    /// the record has a position) and a local-profile activation of the record's organisation
-    /// (<see cref="LocalAgreementProfileRepository.GetActivationsInPeriodAsync"/>, when it has one). The key is the
-    /// employee's dated record on <paramref name="from"/> (<see cref="ResolveProfileAtAsync"/>, the read the piece
-    /// itself is built from) with that day's OK version. The lower bound is strict, as in the planner's reads: a
-    /// version dated the stretch's first day is its starting state. Reads only through the repositories this
-    /// service already holds; with none wired (direct-construction fixtures) it reads nothing, not even the record.
-    /// </summary>
-    private async Task<IReadOnlyList<DateOnly>> ContextVersionDatesAsync(
-        EmploymentProfile callerProfile, DateOnly from, DateOnly to, PlannedCalculation plan, CancellationToken ct)
-    {
-        var dates = new List<DateOnly>();
-        if (to <= from
-            || (_agreementConfigRepo is null && _positionOverrideRepo is null && _localAgreementProfileRepo is null))
-        {
-            return dates;
-        }
-
-        var record = await ResolveProfileAtAsync(callerProfile, from, plan, ct);
-        var okVersion = OkVersionResolver.ResolveVersion(from);
-
-        if (_agreementConfigRepo is not null)
-        {
-            dates.AddRange(await ConfigDatesOrUnavailableAsync(
-                () => _agreementConfigRepo.GetPublishedAppliesFromDatesAsync(
-                    record.AgreementCode, okVersion, from, to, ct),
-                AgreementConfigVersionDates));
-        }
-
-        if (_positionOverrideRepo is not null && !string.IsNullOrEmpty(record.Position))
-        {
-            dates.AddRange(await ConfigDatesOrUnavailableAsync(
-                () => _positionOverrideRepo.GetVersionAppliesFromDatesAsync(
-                    record.AgreementCode, okVersion, record.Position, from, to, ct),
-                PositionOverrideVersionDates));
-        }
-
-        if (_localAgreementProfileRepo is not null && !string.IsNullOrEmpty(record.OrgId))
-        {
-            var activations = await ConfigDatesOrUnavailableAsync(
-                () => _localAgreementProfileRepo.GetActivationsInPeriodAsync(
-                    record.OrgId, record.AgreementCode, okVersion, from, to, ct),
-                LocalProfileActivationDates);
-            dates.AddRange(activations.Select(a => a.EffectiveFrom));
-        }
-
-        return dates;
     }
 
     /// <summary>The three configuration-date sources, named in <see cref="ConfigLookupUnavailableException.Layer"/>
@@ -4697,8 +4424,8 @@ public sealed class PeriodCalculationService
 
     /// <summary>
     /// Runs one configuration-date read: the agreement-config, position-override and local-profile version dates
-    /// that cut the period (<see cref="ReadLocalProfileActivationsAsync"/>, <see cref="ReadConfigVersionDatesAsync"/>)
-    /// and the context days (<see cref="ContextVersionDatesAsync"/>). These reads decide where one configuration
+    /// that cut the period (<see cref="ReadLocalProfileActivationsAsync"/>, <see cref="ReadConfigVersionDatesAsync"/>).
+    /// These reads decide where one configuration
     /// stops and the next starts, so an unreadable configuration database is the lookup's own outcome: a database
     /// error (<see cref="DbException"/>, which <c>NpgsqlException</c> is) becomes
     /// <see cref="ConfigLookupUnavailableException"/> with the original as its inner exception, which both
@@ -4724,15 +4451,12 @@ public sealed class PeriodCalculationService
     }
 
     /// <summary>
-    /// The employment profile in force on <paramref name="asOf"/> — for an EMPLOYED segment (asked at
-    /// its start) and for a context piece (asked at its first day) — or the named
-    /// <c>employment_record_gap</c> refusal. Moved out of the per-segment loop in S145 / TASK-14511 so
-    /// both uses share one resolution and one fail-closed path; split in TASK-14512 into the resolution
-    /// itself (<see cref="TryResolveDatedProfileAsync"/>, which planning also uses for the wage-type key)
-    /// and the refusal (<see cref="RecordGap"/>). One change was made in TASK-14511 (S145 ruling R-10):
-    /// the TASK-1802 caller-position fallback was retired. A dated <c>employee_profiles</c> row with no
+    /// The employment profile in force on <paramref name="asOf"/> — for an EMPLOYED segment, asked at
+    /// its start — or the named <c>employment_record_gap</c> refusal: the resolution itself
+    /// (<see cref="TryResolveDatedProfileAsync"/>, which planning also uses for the wage-type key)
+    /// and the refusal (<see cref="RecordGap"/>). A dated <c>employee_profiles</c> row with no
     /// position means "no position" (the base agreement config) and is never filled in from the request's
-    /// profile — otherwise a context day before a promotion would carry the new position into the
+    /// profile (S145 ruling R-10) — otherwise a segment before a promotion would carry the new position into the
     /// timeline and the frozen record.
     /// </summary>
     private async Task<EmploymentProfile> ResolveProfileAtAsync(
@@ -4749,7 +4473,7 @@ public sealed class PeriodCalculationService
     /// profile, not the employment), so the last days are EMPLOYED with no profile; resolved on the first day alone, they
     /// would be paid on the ended profile, a guessed record. Why the last day is enough: every row start of
     /// <c>employee_profiles</c>, <c>user_agreement_codes</c> and <c>user_organisations</c> inside the evaluated days is a
-    /// piece edge (the planner's boundary sources and the context-piece edges), so no row starts inside a piece, and a gap
+    /// piece edge (the planner's boundary sources), so no row starts inside a piece, and a gap
     /// that begins inside one lasts to its last day. The resolver also reports a profile row with no agreement-code or
     /// organisation row as a gap, so one resolution covers all three tables. A one-day piece was resolved on its first
     /// day and is not read again. It only refuses: the piece keeps its first day's record, so a covered piece is unchanged.
@@ -4890,9 +4614,7 @@ public sealed class PeriodCalculationService
         // figure derived from a guessed agreement code or part-time fraction puts wrong money
         // on a real wage line, which is worse than producing no figure at all. The same
         // EmployeeProfileNotFoundException, anchored on the same caller-supplied
-        // plan.PeriodStart, is still thrown and still reaches the caller. (S145 TASK-14511: a
-        // context day of the opening week is evaluated too, so a gap there refuses the month
-        // the same way — its hours would otherwise be judged under a guessed contract. S145
+        // plan.PeriodStart, is still thrown and still reaches the caller. (S145
         // TASK-14512: a gap planning recorded at a segment start is refused here too, at the same
         // point in the calculation as before — after the planner and admission.)
         //
@@ -4942,11 +4664,8 @@ public sealed class PeriodCalculationService
     }
 
     // -------------------------------------------------------------------
-    // The calculability checks — S145 TASK-14512 (Q5 (c); R5(b), R16, R21/R26, R43)
+    // Day helpers — whether a day is EMPLOYED, and which piece covers it
     // -------------------------------------------------------------------
-
-    /// <summary>The one approval status that lets the next month be calculated (R5(b)).</summary>
-    private const string ApprovedStatus = "APPROVED";
 
     /// <summary>
     /// True when <paramref name="day"/> is an EMPLOYED day of <paramref name="windows"/> — inside one of
@@ -4964,161 +4683,6 @@ public sealed class PeriodCalculationService
                 return true;
         }
         return false;
-    }
-
-    /// <summary>
-    /// The week check (Q5 (c)), run by admission after the planner: throws <see cref="PeriodNotCalculableException"/>
-    /// (<see cref="PeriodNotCalculableException.AgreementChangeMidWeek"/>) when an agreement change falls on a
-    /// day other than a Monday inside any Monday–Sunday week the month settles (context days included).
-    ///
-    /// <para>
-    /// <b>The pieces.</b> The settled weeks are <see cref="WeeklyContext.SettledWeeks"/> of the period with
-    /// the plan's settlement cutoff (R41), so a leaver's last week counts. The change dates are the widened
-    /// agreement-code read (from the opening week's Monday to the period end, TASK-14511) — which is what
-    /// lets the check see a change ON the 1st, or in the previous month's last days, that the planner cannot
-    /// see (neither is inside the period).
-    /// </para>
-    ///
-    /// <para>
-    /// <b>A hire is not a change (R43).</b> Before asking the pure, date-only predicate
-    /// (<see cref="WeeklyContext.MidWeekAgreementChange"/>), every date <c>d</c> whose previous day
-    /// <c>d − 1</c> is not an EMPLOYED day of the employment windows is dropped: that row is the employee's
-    /// first agreement row, dated at the hire, not a change between two agreements. Without a window
-    /// resolver every day is EMPLOYED and nothing is dropped. (The repository read applies no exclusion of
-    /// its own, and its gap-insert path writes a version-1 row at any caller date; the planner has always
-    /// absorbed such a row as one EMPLOYED segment, but a date-only predicate would not.)
-    /// </para>
-    ///
-    /// <para>
-    /// <b>The same agreement is not a change (QUAL-209).</b> A date in
-    /// <see cref="PlanHistories.SameAgreementCodeRowStarts"/> is dropped as well: the dated agreement-code read gives
-    /// the same code for <c>d − 1</c> as for <c>d</c>, so the row starting there continues the agreement (a
-    /// backdated hire's two rows, a gap insert next to a same-code row). Only that affirmative match drops a date; a
-    /// date with no code for <c>d − 1</c> stays a change. The planner's segments are cut at every row start as
-    /// before; only this refusal reads the codes.
-    /// </para>
-    ///
-    /// <para>
-    /// Pure over the histories: it reads nothing and writes nothing. The exception's message names the
-    /// employee, the period and the change date for diagnosis; the host's 422 is built without it.
-    /// </para>
-    /// </summary>
-    private static void EnsureNoMidWeekAgreementChange(PlannedCalculation plan, PlanHistories histories)
-    {
-        if (histories.AgreementCodeEffectiveDates is not { Count: > 0 } dates)
-            return;
-
-        // R43: drop the hire-dated rows — a date whose previous day the employee was not employed on. QUAL-209: drop
-        // the rows that continue the same agreement.
-        var changes = new List<DateOnly>(dates.Count);
-        foreach (var date in dates)
-        {
-            if (date > DateOnly.MinValue
-                && IsEmployedOn(histories.EmploymentWindows, date.AddDays(-1))
-                && !histories.SameAgreementCodeRowStarts.Contains(date))
-            {
-                changes.Add(date);
-            }
-        }
-        if (changes.Count == 0)
-            return;
-
-        var settledWeeks = WeeklyContext.SettledWeeks(
-            plan.PeriodStart, plan.PeriodEnd, SettlementCutoffFrom(histories.EmploymentWindows, plan.PeriodEnd));
-        if (!WeeklyContext.MidWeekAgreementChange(settledWeeks, changes))
-            return;
-
-        // For the diagnostic only: the first change the predicate refuses.
-        var offending = changes
-            .Where(d => d.DayOfWeek != DayOfWeek.Monday && settledWeeks.Any(w => d >= w.Start && d <= w.End))
-            .Min();
-
-        throw new PeriodNotCalculableException(
-            PeriodNotCalculableException.AgreementChangeMidWeek,
-            $"PeriodCalculationService week check: employee '{plan.EmployeeId}' has an agreement change effective " +
-            $"{offending.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)} ({offending.DayOfWeek}), " +
-            "inside a Monday–Sunday week the period " +
-            $"[{plan.PeriodStart.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}.." +
-            $"{plan.PeriodEnd.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}] settles. A week " +
-            "cannot be judged under two agreements (Q5 (c)), so the period cannot be calculated automatically. " +
-            $"ManifestId={plan.ManifestId}.");
-    }
-
-    /// <summary>
-    /// The previous month's pay period (M−1, the calendar month before the period's month) when the
-    /// month's opening week holds EMPLOYED days of it — the context days the per-plan lane counts
-    /// (<see cref="EmployedContextDays"/>) that lie before the period's calendar month — otherwise
-    /// <c>null</c>. Hires on or after the 1st, first months, a month opening on a Monday, and any month
-    /// whose employee was not EMPLOYED in M−1 have no such days and need no earlier approval.
-    /// </summary>
-    private static (DateOnly PeriodStart, DateOnly PeriodEnd)? PriorMonthRequiringApproval(
-        PlannedCalculation plan, IReadOnlyList<EmploymentWindow>? windows)
-    {
-        if (EmployedContextDays(plan, windows) is not { } context)
-            return null;
-
-        // For a month-shaped period (it starts on the 1st) every context day is a day of M−1; the check
-        // stays exact for a period that starts mid-month, whose context days may lie in its own month.
-        var monthStart = new DateOnly(plan.PeriodStart.Year, plan.PeriodStart.Month, 1);
-        if (context.From >= monthStart)
-            return null;
-
-        return (monthStart.AddMonths(-1), monthStart.AddDays(-1));
-    }
-
-    /// <summary>
-    /// Months in order (R5(b), R16, R21 as amended by R26), run by admission after the week check and
-    /// before the hours read and any rule call. When the opening week holds EMPLOYED days of the previous
-    /// month (<see cref="PriorMonthRequiringApproval"/>), that month must be <c>APPROVED</c>:
-    /// <c>EMPLOYEE_APPROVED</c> is not enough (the manager has not decided), and no row at all — for example
-    /// a month exported through the raw routes before S147 TASK-14716 retired them, which wrote no approval
-    /// period (R16) — is not approved either. Otherwise it throws <see cref="PriorMonthNotApprovedException"/>
-    /// carrying M−1's pay period.
-    ///
-    /// <para>
-    /// <b>Optional but never silent (R21/R26).</b> When the check applies and no
-    /// <see cref="IPriorPeriodApprovalReader"/> is registered, it throws
-    /// <see cref="InvalidOperationException"/> naming the registration — skipping the check would let a
-    /// month be paid on the previous month's unapproved hours. When the check does not apply, a missing
-    /// reader is fine. A calculation rule only: replay never comes here (R42).
-    /// </para>
-    ///
-    /// <para>
-    /// Returns the period it required (for the export's row-locked recheck, Do 7), or <c>null</c> when the
-    /// check did not apply.
-    /// </para>
-    /// </summary>
-    private async Task<(DateOnly PeriodStart, DateOnly PeriodEnd)?> EnsurePriorMonthApprovedAsync(
-        PlannedCalculation plan, PlanHistories histories, CancellationToken ct)
-    {
-        if (PriorMonthRequiringApproval(plan, histories.EmploymentWindows) is not { } priorMonth)
-            return null;
-
-        var reader = _priorPeriodApprovalReader ?? throw new InvalidOperationException(
-            "PeriodCalculationService was asked to calculate a month whose opening week holds EMPLOYED days of the " +
-            "previous month, on a service constructed WITHOUT an IPriorPeriodApprovalReader. Such a month may only " +
-            "be calculated once the previous month is APPROVED (S145 R5(b), R21/R26), and that cannot be checked " +
-            "without the reader; skipping the check would pay the month on the previous month's unapproved hours, " +
-            "so it is refused instead. Fix the wiring: the Payroll host must register IPriorPeriodApprovalReader -> " +
-            "ApprovalPeriodPriorPeriodReader in src/Integrations/StatsTid.Integrations.Payroll/Program.cs (beside " +
-            "ApprovalPeriodRepository). Test fixtures that calculate such a month must pass an " +
-            "IPriorPeriodApprovalReader as the priorPeriodApprovalReader constructor argument (a fake answering " +
-            "APPROVED, declared with a comment, when the fixture is not about this check).");
-
-        var status = await reader.GetApprovalStatusAsync(plan.EmployeeId, priorMonth.PeriodStart, priorMonth.PeriodEnd, ct);
-        if (!string.Equals(status, ApprovedStatus, StringComparison.Ordinal))
-        {
-            throw new PriorMonthNotApprovedException(
-                priorMonth.PeriodStart,
-                priorMonth.PeriodEnd,
-                $"PeriodCalculationService months-in-order check: employee '{plan.EmployeeId}' — the period " +
-                $"[{plan.PeriodStart.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}.." +
-                $"{plan.PeriodEnd.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}] opens " +
-                "with EMPLOYED days of the previous month, whose approval status is " +
-                $"'{status ?? "(no approval row)"}', not {ApprovedStatus}. ManifestId={plan.ManifestId}.");
-        }
-
-        return priorMonth;
     }
 
     /// <summary>True when one of the timeline's <paramref name="pieces"/> covers <paramref name="day"/>.</summary>
@@ -5172,8 +4736,8 @@ public sealed class PeriodCalculationService
     /// <b>Several EMPLOYED segments</b> — since S145 Stage B a month the calculating routes pay part by part
     /// (payroll hands the planner only the rules it evaluates, none of which refuses the split): each
     /// EMPLOYED segment receives one row per rule holding the lines dated inside it, so every line is mapped
-    /// under the segment whose OK version and wage-type key govern its date. The period-level figures (norm
-    /// totals, <c>NormPeriodWeeks</c>) are carried on the LAST EMPLOYED segment's row only, so no merge can
+    /// under the segment whose OK version and wage-type key govern its date. The period-level figures (the norm
+    /// totals) are carried on the LAST EMPLOYED segment's row only, so no merge can
     /// count them twice. These per-segment rows serve the mapping; a <c>SinglePlanEvaluation</c> rule's
     /// report row is merged from the timeline's own unsplit row instead (TASK-14522 contract 2), while a
     /// caller's rule set with another strategy for these rules merges the per-segment rows (a
@@ -5268,7 +4832,6 @@ public sealed class PeriodCalculationService
             Success = row.Success,
             LineItems = lines,
             ErrorMessage = row.ErrorMessage,
-            NormPeriodWeeks = carryPeriodFigures ? row.NormPeriodWeeks : null,
             NormHoursTotal = carryPeriodFigures ? row.NormHoursTotal : null,
             ActualHoursTotal = carryPeriodFigures ? row.ActualHoursTotal : null,
             Deviation = carryPeriodFigures ? row.Deviation : null,
@@ -5320,8 +4883,8 @@ public sealed class PeriodCalculationService
     /// The per-segment lane for one EMPLOYED segment: the rules that are judged entry by entry or
     /// day by day, and so stay per segment — supplement and on-call (<c>/api/rules/evaluate</c>) and
     /// absence (<c>/api/rules/evaluate-absence</c>), run in parallel. Since S145 / TASK-14511 the
-    /// norm check, overtime / merarbejde and flex are NOT evaluated here: the per-plan lane evaluates
-    /// them once for the whole plan, week by week, and there is no per-segment flex carry any more.
+    /// norm check, the overtime row and flex are NOT evaluated here: the per-plan lane evaluates
+    /// them once for the whole plan, and there is no per-segment flex carry any more.
     /// All three calls carry <paramref name="segmentConfig"/>, the configuration resolved for the segment's run
     /// (ADR-043 D12). The absence call also carries <paramref name="segmentEntries"/>, so the engine gives each
     /// absence no more than its day's planned hours minus the hours worked, and <c>ABSENCE_CALC</c> pays those
@@ -5476,7 +5039,6 @@ public sealed class PeriodCalculationService
             Success = result.Success,
             LineItems = result.LineItems,
             ErrorMessage = result.ErrorMessage,
-            NormPeriodWeeks = result.NormPeriodWeeks,
             NormHoursTotal = result.NormHoursTotal,
             ActualHoursTotal = result.ActualHoursTotal,
             Deviation = result.Deviation,
@@ -5718,8 +5280,9 @@ public sealed class PeriodCalculationService
             // evaluation-model marker does not move). The OK version is not sent either: the engine derives
             // it from the dates and refuses a piece that spans two OK versions or whose config names another
             // agreement or OK version (its fixed 400); every piece of a calendar month lies in one OK version,
-            // because the plan is cut at 1 April and the month's context days lie in the month before it (both
-            // calculating routes take whole calendar months only, R-47).
+            // because the plan is cut at 1 April (both calculating routes take whole calendar months only, R-47), and
+            // the pieces before the period that a manifest recorded before the opening week's context days retired
+            // holds lie in the month before it.
             // R-D43 (ADR-043 D2, D9): customaryDays is one flat list, the pieces' frozen lists in the pieces' order (at
             // most one entry per date, checked before the call, CustomaryDaysDefect); onFlexSchemeDayAfter is the last
             // piece's frozen membership on the month's last day plus one, sent unchanged, a leaver's too (R-D53 ruling

@@ -99,8 +99,9 @@ internal static class EmploymentWindowPcsFixture
     /// <summary>
     /// S145 F1: the timeline's pieces form one gap-free run: ordered, each starting the day after the
     /// previous one ends, the first starting on <paramref name="firstDay"/> and the last ending on
-    /// <paramref name="lastDay"/>. (Whether the opening-week context days are a separate piece or part
-    /// of the first is the implementation's choice; the covered days are the contract.)
+    /// <paramref name="lastDay"/>. The helper checks a fresh timeline, where the pieces run from the
+    /// period's first day (no context piece precedes it); how the days are split into pieces is the implementation's choice, the
+    /// covered days are the contract.
     /// </summary>
     public static void AssertPiecesRun(
         IReadOnlyList<RecordingRuleEngine.TimelinePiece>? pieces, DateOnly firstDay, DateOnly lastDay)
@@ -279,8 +280,6 @@ internal static class EmploymentWindowPcsFixture
             // reader. Default = an EMPTY in-memory reader (right for the tests that only plan); a test
             // that calculates passes the hours it used to hand to the call (see WeekdayHours).
             hoursReader: hoursReader ?? new InMemoryRecordedHoursReader(),
-            // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
@@ -299,17 +298,6 @@ internal static class EmploymentWindowPcsFixture
             // S148 T14b FU-T: the three configuration-date repositories, for the one fact about a failed date read.
             agreementConfigRepo: agreementConfigRepo,
             positionOverrideRepo: positionOverrideRepo);
-    }
-
-    /// <summary>
-    /// S145 R26: the fake prior-month approval reader for every PCS-level fact that is not ABOUT the
-    /// prior-month check — it answers APPROVED for any period, so the check passes without a database.
-    /// </summary>
-    public sealed class AlwaysApprovedPriorPeriods : IPriorPeriodApprovalReader
-    {
-        public Task<string?> GetApprovalStatusAsync(
-            string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct)
-            => Task.FromResult<string?>("APPROVED");
     }
 
     /// <summary>
@@ -398,7 +386,7 @@ internal static class EmploymentWindowPcsFixture
             decimal? PreviousBalance,
             decimal? ProfilePartTimeFraction,
             // S145 F1: the timeline call's own shape (null on the per-segment calls): the pieces the
-            // per-plan lane sent and the entries it sent with them (context days included).
+            // per-plan lane sent and the entries it sent with them (days outside the pieces are never sent).
             IReadOnlyList<TimelinePiece>? Pieces = null,
             IReadOnlyList<TimelineEntry>? TimelineEntries = null,
             decimal? TimelinePreviousFlexBalance = null,

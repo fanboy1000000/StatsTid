@@ -9,8 +9,8 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// <b>Why it exists (plain language).</b> Until S145 the two calculating routes were handed the month's
 /// hours in the request body. Nobody sent them in practice, and being handed them made two things
 /// impossible: noticing that a caller had left out a day (an absent entry looks exactly like a day not
-/// worked — for example a context day of the month's first week, which lies in the previous month), and
-/// proving a payslip later (a replay that has to be re-fed its inputs proves nothing). Payroll now reads
+/// worked — for example the day before the month, whose night shift's after-midnight hours the month counts),
+/// and proving a payslip later (a replay that has to be re-fed its inputs proves nothing). Payroll now reads
 /// the recorded hours itself, through this seam, and a request that still carries hours is refused.
 /// </para>
 ///

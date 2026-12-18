@@ -773,7 +773,7 @@ ADR's one list of such items.
 | F1's settlement-day machinery | `WeeklyContext.cs:42` (`SettlementDay`), `:57` (`SettledWeeks`), `:91` (`MidWeekAgreementChange`) | 1 |
 | Context days; the prior-month approval wait | `PeriodCalculationService.cs:3313` (`EmployedContextDays`), `:3691`, `:3727` | 1 |
 | Do 7: the export rechecks the previous month under `FOR SHARE` | `PayrollExportService.cs:450-459` | 1 |
-| Q7 (b): a correction names M+1 | `RetroactiveCorrectionRequested.cs:56-63` | 1 |
+| Q7 (b)'s Sunday trigger: a correction names M+1 because M does not end on a Sunday *(narrowed 2026-12-18, S150 W3-7; retired by TASK-15070. The closing test stays: a correction names M+1 when it changed the closing M+1 opened at)* | `RetroactiveCorrectionService.cs` (`NextPeriodToRecalculateAsync`) | 1 |
 | HRP-001b: the `PRIOR_MONTH_REOPENED` worklist row | `HrBackdateWorklistRepository.cs:80`; `ApprovalEndpoints.cs:1810`; HRP register `:98` | 1 |
 | QUAL-209's mid-week refusal | `PeriodCalculationService.cs:3648`; `PeriodNotCalculableException.cs:46` | 1 |
 | Frozen QUAL-209, -210, -212, -213 (closed as obsolete) | `quality-finding-register.md:433`, `:434`, `:436`, `:437` | 1 |

@@ -75,7 +75,6 @@ public sealed class EmployeeProfileForwardCalcAsOfTests : IAsyncLifetime
         var engine = new ReplayEchoRuleEngine();
         var pcs = BuildPcs(
             _harness, engine,
-            approval: new FakeApprovalReader(), // S145 R26: M-1 treated as APPROVED
             hours: RealHoursReader(_harness),
             profileResolver: new EmploymentProfileResolver(_harness.Factory, new UserAgreementCodeRepository(_harness.Factory)),
             windowResolver: new EmploymentWindowResolver(_harness.Factory));

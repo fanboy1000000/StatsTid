@@ -122,13 +122,14 @@ public sealed class RetroactiveCorrectionService
     /// <para>
     /// <strong>S145 / TASK-14512 — admission, and the next month.</strong> A recalculation is a forward
     /// calculation, so <see cref="PeriodCalculationService"/>'s admission runs in full: the planner's
-    /// split refusal, the week check (<see cref="PeriodNotCalculableException"/>) and the months-in-order
-    /// check (<see cref="PriorMonthNotApprovedException"/>) all propagate from the calculation call below,
+    /// split refusal and the ledger's months-in-order refusals (<see cref="FlexLedgerRefusalException"/>) all
+    /// propagate from the calculation call below,
     /// BEFORE the correction transaction opens, so a refused correction writes nothing (no baseline change,
-    /// event, audit row or idempotency marker). And Q7 (b) (R37): when the corrected month does not end on
-    /// a Sunday and the next month has an export record, the result, the event and the audit row name the
-    /// next month's pay period (<see cref="RetroactiveCorrectionResult.NextPeriodToRecalculateStart"/> /
-    /// <c>…End</c>), because the next month already paid this month's closing week.
+    /// event, audit row or idempotency marker). And Q7 (b), as S146 narrowed it (C4, R-48; R-D88 W3-7): when the
+    /// correction leaves the next month's opening stale and the next month has an export record, the result, the
+    /// event and the audit row name the next month's pay period
+    /// (<see cref="RetroactiveCorrectionResult.NextPeriodToRecalculateStart"/> / <c>…End</c>); see the flex ledger
+    /// paragraph below.
     /// </para>
     /// <para>
     /// <strong>S146 / TASK-14604 (QUAL-205) — no correction without its proof.</strong> The correction event links
@@ -147,7 +148,7 @@ public sealed class RetroactiveCorrectionService
     /// otherwise). It records the month's corrected balances and flex outcome (the <c>flex_*</c> columns, ADR-043 D6)
     /// beside <c>current_effective_lines</c>; the event and the result carry the opening used and the closing before and
     /// after, and the event the flex outcome after (R-D53 ruling 2); and the next month is named when the closing
-    /// changed (C4), Sunday or not. Under <c>UNTRACKED</c> (a month
+    /// changed (C4). Under <c>UNTRACKED</c> (a month
     /// before the ledger start, whose record holds no balance: a case-3a calculating export since S147 TASK-14715, or
     /// a month the raw export routes recorded before S147 TASK-14716 retired them) <c>FLEX_PAYOUT</c> is excluded from
     /// both sides of the diff and the flex delta is
@@ -270,7 +271,7 @@ public sealed class RetroactiveCorrectionService
         // suppress at file scope.
         //
         // S145 TASK-14508 (R14): no hours are passed — PCS reads the employee's current recorded
-        // rows itself over [the day before the opening week's Monday, periodEnd]. This call still
+        // rows itself over [the day before periodStart, periodEnd]. This call still
         // runs BEFORE the correction transaction below, so the hours read (like planning) holds no
         // lock and a refusal or failure here leaves the baseline, the event and the marker untouched.
         //
@@ -466,13 +467,13 @@ public sealed class RetroactiveCorrectionService
                 ? closingBefore
                 : untracked ? null : newResult.ClosingFlexBalance;
 
-            // S145 TASK-14512 — Q7 (b), ruling R37: does this correction leave the NEXT month stale? A plain read inside this
-            // tx (READ COMMITTED); it takes no lock and writes nothing to the next month — the response, the event and the
-            // audit row only name it. S146 TASK-14605 (C4, R-10): also when this correction changed M's closing, which M+1
-            // opened at. S146 R-48 (5a: Fable W1 = Codex W2): and when M lost every EMPLOYED day while holding a ledger
-            // triple — M+1 may have CHAINED from that closing, and a fresh derivation of M+1 now gives REHIRE 0 (case 4c),
-            // so M+1 is stale although M's closing did not move. M's triple stays as M was paid at (N7 (a)); only the hint
-            // widens. A raw M (no triple) is not named: M+1 cannot have chained from it (case 4b refuses).
+            // Q7 (b), the closing test (S146 TASK-14605 C4, R-10; R-48; R-D88 W3-7): does this correction leave the NEXT
+            // month's opening stale? A plain read inside this tx (READ COMMITTED); it takes no lock and writes nothing to the
+            // next month — the response, the event and the audit row only name it. Stale when this correction changed M's
+            // closing, which M+1 opened at; and (R-48, 5a: Fable W1 = Codex W2) when M lost every EMPLOYED day while holding
+            // a ledger triple — M+1 may have CHAINED from that closing, and a fresh derivation of M+1 now gives REHIRE 0
+            // (case 4c), so M+1 is stale although M's closing did not move. M's triple stays as M was paid at (N7 (a)). A raw
+            // M (no triple) is not named: M+1 cannot have chained from it (case 4b refuses).
             var nextMonthOpeningStale = closingBefore != closingAfter
                 || (flexOpening is null && lockedRecord.OpeningBalance is not null);
             nextPeriod = await NextPeriodToRecalculateAsync(
@@ -503,7 +504,7 @@ public sealed class RetroactiveCorrectionService
                 PreviousOkVersion = canonicalPreviousOkVersion,
                 Position = ran?.Position,
                 ManifestId = manifestId,
-                // S145 TASK-14512 — Q7 (b), R37: the next month's pay period, when it must be recalculated
+                // Q7 (b)'s closing test: the next month's pay period, when it must be recalculated
                 // too (null otherwise). The audit mapper carries both into the audit row's details.
                 NextPeriodToRecalculateStart = nextPeriod?.Start,
                 NextPeriodToRecalculateEnd = nextPeriod?.End,
@@ -664,50 +665,35 @@ public sealed class RetroactiveCorrectionService
         string.Equals(line.SourceTimeType, FlexLedgerOpening.FlexPayoutTimeType, StringComparison.Ordinal);
 
     /// <summary>
-    /// S145 / TASK-14512 — Q7 (b), owner ruling; R37. The pay period of the month AFTER the corrected one,
-    /// when this correction can have changed a week that month already paid; otherwise <c>null</c>.
+    /// Q7 (b), owner ruling, as narrowed to its closing test (S146 TASK-14605 C4, R-10; R-48; R-D88 W3-7). The pay
+    /// period of the month AFTER the corrected one, when this correction left that month's opening stale and that
+    /// month is exported; otherwise <c>null</c>.
     ///
     /// <para>
-    /// <b>Why (plain language).</b> A week that crosses a month boundary is settled — and its overtime paid
-    /// — by the month holding its Sunday (owner ruling Q3 = F1). So when September does not end on a
-    /// Sunday, its last week (Monday 28 September – Sunday 4 October in 2026) was paid with October.
-    /// Correcting September corrects September only (ADR-034 D5), so October's figure for that shared week
-    /// may now be stale. The system cannot correct October by itself; it tells the admin to recalculate it
-    /// too (the HR follow-up HRP-003 points there).
+    /// <b>Why (plain language).</b> M+1 opened at M's recorded closing flex balance (R-14 case 4a). When this
+    /// correction changed that closing (any difference including a first value where there was none), or when M lost
+    /// every EMPLOYED day while holding a ledger triple (R-48: M+1 may have chained from that closing and would now
+    /// derive <c>REHIRE 0</c>), M+1's opening is stale (<paramref name="nextMonthOpeningStale"/>). Correcting M corrects
+    /// M only (ADR-034 D5), and the system cannot correct M+1 by itself; it tells the admin to recalculate it too (the
+    /// HR follow-up HRP-003 points there). ADR-013 holds: nothing recalculates M+1 automatically.
     /// </para>
     ///
     /// <para>
-    /// <b>The rule (R37).</b> Name M+1 if and only if M's last day is not a Sunday AND a
-    /// <c>payroll_export_records</c> row exists for M+1 (there is nothing to go stale in a month never
-    /// exported). M is the calendar month of the period start, as for the baseline. For a leaver whose last
-    /// week was settled inside M, naming M+1 over-names: it is advisory and harmless, because nothing is
-    /// written to M+1 — the response, the event and the audit row only point at it.
-    /// </para>
-    ///
-    /// <para>
-    /// <b>S146 / TASK-14605 (C4, R-10) — the closing test, in addition.</b> M+1 opened at M's recorded closing
-    /// balance (R-14 case 4a). When this correction changed that closing (any difference including a first value
-    /// where there was none), or when M lost every EMPLOYED day while holding a ledger triple (R-48): M+1 may have
-    /// chained from that closing and would now derive <c>REHIRE 0</c>, M+1's opening is stale
-    /// (<paramref name="nextMonthOpeningStale"/>), so M+1 is named whenever it is exported, even when M ends on a
-    /// Sunday (May 2026 ends on Sunday 31 May). The Sunday test is the F1 trigger the overtime/flex model program
-    /// removes; the closing test is the one that stays. ADR-013 holds: nothing recalculates M+1 automatically.
+    /// <b>The rule.</b> Name M+1 if and only if its opening is stale AND a <c>payroll_export_records</c> row exists for
+    /// M+1 (there is nothing to go stale in a month never exported). M is the calendar month of the period start, as
+    /// for the baseline. Nothing is written to M+1 — the response, the event and the audit row only point at it. A
+    /// month's last weekday plays no part: the month norm settles every month on its own days (ADR-043 D1), so no
+    /// month pays part of another.
     /// </para>
     /// </summary>
     private static async Task<(DateOnly Start, DateOnly End)?> NextPeriodToRecalculateAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
         string employeeId, int year, int month, bool nextMonthOpeningStale, CancellationToken ct)
     {
-        var monthStart = new DateOnly(year, month, 1);
-        var monthEnd = monthStart.AddMonths(1).AddDays(-1);
-
-        // The F1 trigger (owner ruling Q3 = F1; the model program removes it): the closing week ends inside M (M's
-        // last day is a Sunday), so M settled it and M+1 paid none of it. Unless M+1's opening is stale
-        // (nextMonthOpeningStale: M's closing changed, C4, or M lost every EMPLOYED day while holding a ledger triple,
-        // R-48): then M+1 is named whatever weekday M ends on.
-        if (WeeklyContext.WeekEnd(monthEnd) == monthEnd && !nextMonthOpeningStale)
+        if (!nextMonthOpeningStale)
             return null;
 
+        var monthStart = new DateOnly(year, month, 1);
         var nextStart = monthStart.AddMonths(1);
         await using var cmd = new NpgsqlCommand(
             """
@@ -831,16 +817,16 @@ public sealed class RetroactiveCorrectionResult
     public string? ErrorMessage { get; init; }
 
     /// <summary>
-    /// S145 / TASK-14512 — Q7 (b), R37: the first day of the NEXT month's pay period when this correction
-    /// can have changed a week that month already paid (the corrected month does not end on a Sunday, and
-    /// the next month has a payroll export record) — the admin should recalculate that month too.
-    /// <c>null</c> otherwise. A pay-period date, never an employment date. Serialized as
-    /// <c>nextPeriodToRecalculateStart</c>.
+    /// Q7 (b)'s closing test (S146 C4, R-48; R-D88 W3-7): the first day of the NEXT month's pay period when this
+    /// correction left that month's opening flex balance stale (it changed this month's closing, or this month lost
+    /// every employed day while holding a ledger record) and the next month has a payroll export record — the admin
+    /// should recalculate that month too. <c>null</c> otherwise. A pay-period date, never an employment date.
+    /// Serialized as <c>nextPeriodToRecalculateStart</c>.
     /// </summary>
     public DateOnly? NextPeriodToRecalculateStart { get; init; }
 
     /// <summary>
-    /// S145 / TASK-14512 — Q7 (b), R37: the last day of the next month's pay period; set together with
+    /// Q7 (b)'s closing test: the last day of the next month's pay period; set together with
     /// <see cref="NextPeriodToRecalculateStart"/>. Serialized as <c>nextPeriodToRecalculateEnd</c>.
     /// </summary>
     public DateOnly? NextPeriodToRecalculateEnd { get; init; }
