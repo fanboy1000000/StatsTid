@@ -8311,3 +8311,7 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **RETIRE-CHECK (W3-12's per-GATE rule):** the terms TASK-15073 retires (`NORM_CHECK_MULTIWEEK`, `EffectiveNormPeriodWeeks`) have 0 hits. 565 lines in 108 files remain, against 643 in 118 before the merge. No file gained a retired term, and no file's count rose. The 10 files cleared are TASK-15073's and TASK-15073-T's. Every remaining file was assigned to a later W3 task or an allow-list entry in the planners' census at `11b47f84`.
 - **Worktrees removed** (TASK-15073's and the review worktree); branch `worktree-agent-adf6034685b1a4c8b` deleted.
 - **CI-pending:** WP9 and the May 2026 fact run in CI-W3 (both green locally on PostgreSQL 16).
+
+**R-D94, TASK-15070's dispatch ruling** (`rulings/d94.md`), appended with R-D88 to `.claude/plans/s150/TASK-15070.md`. The reader is deleted (W3-3); the comment grants are W3-4's; the test grants are W3-2's. The hours read keeps the day before the month (W3-6); only the Sunday half of Q7 (b) retires (W3-7). The remarks TASK-15073 made false in payroll's files are made true here. Baselines: `fd836574`'s GATE. Step 5a: 5α, Fable, Codex (payroll export / retroactive corrections).
+
+**TASK-15070 dispatched** (`payroll-integration`, its own worktree, from master after this commit): F1's pay path. The mid-week refusal, the prior-month approval rule and its reader, Do 7 and `CalculationResult.NormPeriodWeeks` go; HRP-024 retires.
