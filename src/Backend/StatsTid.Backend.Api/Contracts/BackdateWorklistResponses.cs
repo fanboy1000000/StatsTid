@@ -12,8 +12,8 @@ namespace StatsTid.Backend.Api.Contracts;
 /// <paramref name="BaselineContentHash"/>); <paramref name="ReversedSince"/> only on SETTLED_YEAR
 /// rows (a later settlement sequence exists, or the baseline row is now REVERSED);
 /// <paramref name="RecalcBlockedBy"/> is the register id when THIS trigger blocks the payroll
-/// re-plan today, else null. Since S145 Stage B the only id is <c>QUAL-209</c>: an
-/// AGREEMENT_CODE_CHANGE dated on a non-Monday inside a Monday–Sunday week the month settles.
+/// re-plan today, else null. No trigger kind blocks today (ADR-043 stage 1: payroll pays a month
+/// part by part whatever changed in it), so it is null on every trigger.
 /// <paramref name="StoredUse"/> and <paramref name="WouldBeUse"/> (S150, owner Q3 = A) are a SETTLED_YEAR
 /// trigger's figures when its change was withheld from a settled holiday year (the skip path): the year's
 /// frozen counted use, and the use it would have, counted + pending (the Σ of its bookings' days), both as they

@@ -435,7 +435,7 @@ public sealed class AgreementConfigRepository
     /// of one key take turns; then the draft's status and version (412); then the predecessor, the
     /// latest PUBLISHED version of either status (B-5), read after the lock so it is the committed one;
     /// then the date rules (<see cref="AppliesFromRules"/>): not before the predecessor, and a Monday when
-    /// a Monday-only field changes compared with it (a key's first version changes nothing, B3). Only
+    /// the weekly norm changes compared with it (a key's first version changes nothing, B3). Only
     /// then the two UPDATEs. The activation stamps <c>published_at = clock_timestamp()</c>, the moment it
     /// takes effect, never the transaction's start (NR-P16), so of two versions dated the same day the
     /// one that took effect last is in force (NR-P11).
@@ -452,7 +452,7 @@ public sealed class AgreementConfigRepository
     /// </exception>
     /// <exception cref="AppliesFromRefusedException">
     /// Thrown, before anything is written, when <paramref name="appliesFrom"/> precedes the predecessor's
-    /// date or misses a Monday the changed fields need.
+    /// date or misses the Monday a changed weekly norm needs.
     /// </exception>
     public async Task<SaveAgreementConfigResult> PublishAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
@@ -726,23 +726,18 @@ public sealed class AgreementConfigRepository
 
     /// <summary>
     /// The central config's Monday-only fields that <paramref name="draft"/> changes compared with its
-    /// predecessor: the closed list of TASK-14818 item 4.5 (S148-wave4C-briefs-adjudication, ruling 6).
-    /// <c>HasOvertime</c>, <c>HasMerarbejde</c> and <c>NormModel</c> because the engine judges a whole week by
-    /// its latest evaluated day (<c>WeeklyTimelineCore</c>); <c>WeeklyNormHours</c> on ADR-017 D9a's unretired
-    /// premise (<c>NORM_CHECK_WEEKLY</c> is still an aligned window; ADR-043 provisional item 18 lifts it).
-    /// Every other member may change on any weekday.
+    /// predecessor: <c>WeeklyNormHours</c> alone. Its rule is ADR-017 D9a's, the one the position override
+    /// and the local profile apply to the same field (A-16): <c>NORM_CHECK_WEEKLY</c> is still an aligned
+    /// window, and ADR-043 provisional item 18, which waits for an expert ruling, lifts the rule for all
+    /// three layers. Every other member may change on any day, <c>HasOvertime</c>, <c>HasMerarbejde</c> and
+    /// <c>NormModel</c> included: the engine judges no week, reads <c>NormModel</c> for each day from that
+    /// day's own piece (<c>MonthlyTimelineCore</c>), and reads neither of the other two.
     /// </summary>
     private static List<string> ChangedMondayOnlyFields(AgreementConfigEntity draft, AgreementConfigEntity predecessor)
     {
         var changed = new List<string>();
         if (draft.WeeklyNormHours != predecessor.WeeklyNormHours)
             changed.Add(nameof(AgreementConfigEntity.WeeklyNormHours));
-        if (draft.HasOvertime != predecessor.HasOvertime)
-            changed.Add(nameof(AgreementConfigEntity.HasOvertime));
-        if (draft.HasMerarbejde != predecessor.HasMerarbejde)
-            changed.Add(nameof(AgreementConfigEntity.HasMerarbejde));
-        if (draft.NormModel != predecessor.NormModel)
-            changed.Add(nameof(AgreementConfigEntity.NormModel));
         return changed;
     }
 
@@ -1031,15 +1026,15 @@ internal static class AppliesFromRules
     }
 
     /// <summary>
-    /// The Monday rule (A-16): every field of <paramref name="changedFields"/> (the caller's closed list,
-    /// TASK-14818 item 4.5) changes the weekly basis, so its new value must start on a Monday. Refused per
-    /// field with the local profile's own computation and code (ADR-017 D9a,
+    /// The Monday rule (A-16): every field of <paramref name="changedFields"/> (the caller's list, which today
+    /// holds at most the weekly norm, <c>WeeklyNormHours</c>, in both callers) must start its new value on a
+    /// Monday. Refused per field with the local profile's own computation and code (ADR-017 D9a,
     /// <see cref="LocalAgreementProfileAlignmentPolicies"/>): <c>NOT_MONDAY_ALIGNED</c>, nearest valid
     /// [previous Monday, next Monday].
     /// </summary>
     internal static void RequireMondayForChangedFields(DateOnly appliesFrom, IReadOnlyList<string> changedFields)
     {
-        // shortcut(QUAL-BF-007): the Monday rule for week-read fields (A-16); upgrade when stage 1 removes the weekly basis
+        // shortcut(QUAL-BF-007): the Monday rule for the weekly norm (A-16, ADR-017 D9a); upgrade when ADR-043 provisional item 18 is ruled
         if (changedFields.Count == 0)
             return;
 

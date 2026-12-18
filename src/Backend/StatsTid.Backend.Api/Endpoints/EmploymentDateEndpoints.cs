@@ -966,11 +966,10 @@ public static class EmploymentDateEndpoints
     ///   <item>old = new (both null included): nothing changed, nothing is listed (N-1);</item>
     ///   <item>both dated: <c>[min, max)</c> to both writers, <c>EffectiveFrom</c> = min;</item>
     ///   <item>one side null (set from none, or cleared to none): every day before the dated side
-    ///     changes. The exported-month call runs from the Monday of the employee's earliest exported
-    ///     month's opening week (the first day that month's settlement reads; also its
-    ///     <c>EffectiveFrom</c>), and is skipped when no month is exported. The settled-year call is
-    ///     always made, through the repository's open-towards-the-past overload, which names the
-    ///     earliest look-from day of the settlements it selects.</item>
+    ///     changes. The exported-month call runs from the first day of the employee's earliest
+    ///     exported month (also its <c>EffectiveFrom</c>), and is skipped when no month is exported.
+    ///     The settled-year call is always made, through the repository's open-towards-the-past
+    ///     overload, which names the earliest look-from day of the settlements it selects.</item>
     /// </list>
     /// </summary>
     private static async Task WriteStartDateHandOffAsync(
@@ -998,9 +997,8 @@ public static class EmploymentDateEndpoints
 
         if (await worklistRepo.ReadEarliestExportedMonthStartAsync(conn, tx, employeeId, ct) is { } earliestMonth)
         {
-            var openingMonday = WeeklyContext.WeekStart(earliestMonth);
-            var trigger = new WorklistTrigger(kind, startDateEventId, openingMonday, actorId);
-            await worklistRepo.WriteForExportedMonthsAsync(conn, tx, employeeId, trigger, openingMonday, datedSide, ct);
+            var trigger = new WorklistTrigger(kind, startDateEventId, earliestMonth, actorId);
+            await worklistRepo.WriteForExportedMonthsAsync(conn, tx, employeeId, trigger, earliestMonth, datedSide, ct);
         }
 
         await worklistRepo.WriteForSettledYearsOpenTowardsThePastAsync(
