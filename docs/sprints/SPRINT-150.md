@@ -146,6 +146,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15070-T | DONE | `afff4e98` | W3 paired pass, `test-qa` on Sonnet (`a2727e0b`, `a0d70563`; fix c1 `1fa506e7`, c2 `978cd45e`): `PayrollF1RetiredTests` (1a, 1b), `CalculationResultRetiredMemberTests`, Do 7's re-pin at service and host level, the W3-8 replay fact (exactly one 30 September entry on replay), SP2; 13 Docker and 17 Unit facts re-pinned, the retired ones each with a reason; the recorder race fixed; Docker classes green on a local PostgreSQL 16 cluster (CI-pending). Step 5a three cycles (R-5a-177, -178; Fable APPROVED-WITH-WARNINGS c1, c2 → APPROVED c3; Codex APPROVED c1, c3) |
 | TASK-15071 | DONE | `6a7a7b8c` | W3, `backend-infrastructure` (`952174d9`): HR's follow-up list leaves the weekly settlement. Every exported-month reach returns to the change's own dates (`SettlingMondayAfter` goes); the reopen hook and `PRIOR_MONTH_REOPENED` retire (HRP-001b); the `QUAL-209` block id and its week test retire, the empty mechanism staying until TASK-15092 (R-D91); the Monday rule leaves `HasOvertime`, `HasMerarbejde` and `NormModel` (QUAL-BF-007 narrowed); the hook's `worklistRepo` parameter removed (declared, ratified). Closes the two windows recorded at `afff4e98` |
 | TASK-15071-T | DONE | `6a7a7b8c` | W3 paired pass, `test-qa` on Sonnet (`a6b55408`; fix c1 `6ecf5c88`, c2 `aead15db`, c3 `498a1b44`): AC-3.5 named clause by clause; the block-only facts retired with their reason (listed for TASK-15092-T), the others re-pinned on an unblocked row; `ReopenFlagsNextMonthTests` renamed `ReopenWritesNoWorklistRowTests`; the reopen facts on the reachable ledger-start state, with whole-row export snapshots; the July-only start date pinned ("nothing listed"); `TransferHandOffTests`' control retired (the W3c planner's find); Docker classes green on a local PostgreSQL 16 cluster (CI-pending). Step 5a four cycles (R-5a-179, -180, -181; Fable and Codex APPROVED-WITH-WARNINGS c1–c3 → APPROVED c4) |
+| TASK-15076 | DONE | `295cb04a` | W3, `rule-engine` (`2c537fba`, `3421c6e4`; fix c1 `53f37841`): the week calendar (`WeeklyContext`) deleted with its tests, last, once nothing called it (R1); `DayNorm.ForDay` (holiday-blind) deleted, `MonthNorm.ForDay` the only per-date norm; the core's redundant period-end guard deleted, and the remaining entry bound pinned (`Core_EntryAfterPeriodEnd_InACoveringPiece_IsNotCounted`, red under P1); widened by R-D99. Step 5a two cycles (R-5a-182; Fable and Codex APPROVED-WITH-WARNINGS c1 → APPROVED c2) |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -155,11 +156,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T and 15071 + -T merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98, W3c-1 … W3c-17, no owner question); the plan is at "Final + 6". TASK-15076 returned (`3421c6e4`); Step 5a cycle 1 ruled (R-5a-182), fix cycle 1 running. |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack is dispatched:** TASK-15072 (R-D100) builds first on the stack's branch. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
-| **Worktrees** | The main checkout; TASK-15076's worktree `.claude/worktrees/agent-a6aab46f7a23aa23f` (branch `worktree-agent-a6aab46f7a23aa23f`); the review worktree `.claude/worktrees/r15076` (detached, `3421c6e4`). |
-| **Next action** | When TASK-15076's fix cycle 1 returns: Step 5a cycle 2 (5α, Fable, Codex), then the merge with R-5a-182's merge items (ADR-002, ADR-043's two cites, the ROADMAP note), GATE, RETIRE-CHECK (no `WeeklyContext` anywhere). Then the field stack: TASK-15072's dispatch. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout; the field stack's worktree, created by TASK-15072's dispatch (its path is in TASK-15072's report). |
+| **Next action** | When TASK-15072 returns: check its scope, then TASK-15072-T's dispatch on the same branch (its dispatch ruling carries the `normPeriodWeeks` re-pins, `SplitMonthPcsTests.cs:75`, `DayNormTests`' threshold wording, the "2026" flake and W3c-11's G1 limit). Then 15092 → 15092-T → REGEN → 15075; Step 5a on the union; one merge. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8632,3 +8633,39 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - **Carried to TASK-15072-T:** the overtime-threshold wording and fact name in `DayNormTests`.
   - **The merge items:** ADR-002's amendment line; ADR-043's two cites.
 - **TASK-15076 resumed.** Cycle 2 of 5 follows.
+
+**TASK-15076's fix cycle 1 returned** (`53f37841`, 3 files +48 / −5; report `.claude/plans/s150/reports/TASK-15076-fix-c1-report.md`).
+- **The entry-boundary fact** `Core_EntryAfterPeriodEnd_InACoveringPiece_IsNotCounted`: September 2026, a piece running to 4 October, and an entry on Thursday 1 October. The worked hours stay at 22 × 7.40 = 162.80.
+  - Under P1 (removing the remaining bound) it is red: Expected 162,80, Actual 170,20. It is the only Unit fact P1 turns red.
+- **Three remarks made true.** The report's scope is corrected: absences are bounded twice; only entries rely on the one check.
+- **Gate:** a clean build, 0 / 145; Unit 2527; DemoSeed 203; Regression non-Docker 220.
+
+**Step 5a, cycle 2, on `53f37841`: Fable APPROVED, Codex APPROVED; 5α PASS** (`.claude/reviews/S150-TASK-15076-5a-fable-c2.raw.md`, `…-codex-c2.raw.md`; `.claude/plans/s150/reports/S150-TASK-15076-fix-c1-5alpha.md`). Step 5a closed at cycle 2 of 5.
+- **Fable's five NOTEs concern the Orchestrator's merge documents.** All are folded into the merge script:
+  - ADR-043's citations re-anchored to the lines this fix shifted;
+  - ADR-002's dated line naming the three sentences it replaces;
+  - two ADR-043 lines pointing at deleted code;
+  - the carry's line cites;
+  - the ROADMAP note naming the engine's route, which a bound on admin writes would not reach.
+- **Recorded:** Fable's c2 message lost its `reviewed-by-model` line in extraction. The subagent transcript shows `claude-fable-5-2`, and the line is restored.
+
+**TASK-15076 merged** (`295cb04a`, `--no-ff`, master `8446a625` + `53f37841`).
+- **In plain words:** the last piece of the old weekly settlement's calendar is gone. No code names `WeeklyContext`. The per-day norm that ignored public holidays is gone too, so a future caller cannot bring that bug back. One duplicate check in the engine is gone, and the check that remains now has a test.
+- **The merge items** (`scratchpad/merge15076-items.js`, 6 replacements in 3 files):
+  - ADR-002's S145 amendment gains a dated line;
+  - ADR-043's `DayNorm` citations are re-anchored, and its retired `WeeklyContext` row is annotated;
+  - the ROADMAP backlog item gains the engine loop's year-9999 edge.
+  - `check_docs`: all hard checks pass.
+- **GATE on `295cb04a`** (21:06–21:07, clean build): build 0 errors / 145 warnings; Unit **2527**; DemoSeed 203; Regression non-Docker 220. Unit is the stack's 2548 − 20 `WeeklyContextTests` cases − 2 retired `DayNormTests` facts + 1 new fact.
+- **GOLDEN-CHECK against `8446a625`:** nothing moved.
+- **RETIRE-CHECK:** 410 lines in 80 files, against 432 in 82. The two cleared files are `WeeklyContext.cs` and `WeeklyContextTests.cs`; no other count changed. `git grep -n -i "weeklycontext" -- src frontend/src docker tools tests` prints nothing.
+- **Worktrees removed:** TASK-15076's and the review worktree. Branch deleted; only the main checkout remains.
+- **The carry to TASK-15072-T** (`DayNormTests`' threshold wording) is re-anchored to `:24-26` and `:49`.
+
+**R-D100, TASK-15072's dispatch ruling** (`rulings/d100.md`), appended with R-D88 and R-D98 to `.claude/plans/s150/TASK-15072.md`.
+- **The field stack starts.** Five tasks build in turn on one branch (15072 → 15072-T → 15092 → 15092-T → REGEN → 15075). Step 5a runs once on the union, and the stack merges once.
+- **The carries:**
+  - The norm rule's seed name "Weekly Norm Check 37 Hours" becomes "Monthly Norm Check" in its six rows (reseed). Nothing reads the name.
+  - TASK-15071's rewrite closes the false Monday-rule reason; TASK-15072 confirms it.
+
+**TASK-15072 dispatched** (`backend-infrastructure`, its own worktree, from master after this commit). The week-based settings leave the code and `init.sql`: `NormPeriodWeeks`, `ValidNormPeriodWeeks` and the weekly overtime thresholds.
