@@ -156,11 +156,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack is dispatched:** TASK-15072 (R-D100) builds first on the stack's branch. |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack:** TASK-15072 returned (`57d851e8`); TASK-15072-T (R-D101) running on the stack's branch. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
-| **Worktrees** | The main checkout; the field stack's worktree, created by TASK-15072's dispatch (its path is in TASK-15072's report). |
-| **Next action** | When TASK-15072 returns: check its scope, then TASK-15072-T's dispatch on the same branch (its dispatch ruling carries the `normPeriodWeeks` re-pins, `SplitMonthPcsTests.cs:75`, `DayNormTests`' threshold wording, the "2026" flake and W3c-11's G1 limit). Then 15092 → 15092-T → REGEN → 15075; Step 5a on the union; one merge. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout; the field stack's worktree `.claude/worktrees/agent-ab57b9dcce2c36a1a` (branch `worktree-agent-ab57b9dcce2c36a1a`, tip `57d851e8`), where TASK-15072-T works. |
+| **Next action** | When TASK-15072-T returns: check its scope, then TASK-15092's dispatch on the same branch (R-D98 appended to its brief, with its dispatch ruling). Then 15092-T → REGEN → 15075; Step 5a on the union; one merge. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8669,3 +8669,39 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - TASK-15071's rewrite closes the false Monday-rule reason; TASK-15072 confirms it.
 
 **TASK-15072 dispatched** (`backend-infrastructure`, its own worktree, from master after this commit). The week-based settings leave the code and `init.sql`: `NormPeriodWeeks`, `ValidNormPeriodWeeks` and the weekly overtime thresholds.
+
+**TASK-15072 returned** (`backend-infrastructure`, Opus 5.5). Commit `57d851e8` on `worktree-agent-ab57b9dcce2c36a1a`, the field stack's branch: 32 files (+71 / −342). Report: `.claude/plans/s150/reports/TASK-15072-report.md`.
+- **In plain words:** three settings that nothing read since pay became monthly are gone: the norm period in weeks and the two weekly overtime thresholds (37 h and 40 h). They leave the rule model, the built-in values, the database and its seeds, the repositories, the API and the validators.
+  - AC's four built-in position overrides set only the 4-week period, so they are retired too. The override mechanism stays and can still change the weekly norm.
+  - A request that still sends a removed setting is accepted, and the setting ignored.
+  - The norm rule's seed name is now "Monthly Norm Check".
+  - No payslip moves.
+- **Local PostgreSQL evidence:** `init.sql` and the demo seed apply cleanly. The three columns are gone. Master's seed and the new one agree on all 44 remaining columns of the ten configs.
+- **Gate:**
+  - build 0 / 145;
+  - Unit 2507 / 2515: 8 red by design (G1, G4, and four facts reading the emptied override table), all listed for TASK-15072-T; 12 cases deleted under W3-2;
+  - DemoSeed 203; Regression non-Docker 220; GOLDEN-CHECK empty;
+  - lock census 23 / 3.
+- **Scope, checked by the Orchestrator:**
+  - nothing under `frontend`, `docs`, `tools`, `src/Orchestrator`, `src/RuleEngine` or `src/Integrations`;
+  - only `init.sql` under `docker`;
+  - `git diff --check` clean.
+- **Retirement search:** 212 lines in 54 files, from 410 in 80. The rest are TASK-15072-T's, TASK-15075's and the allow-list's.
+- **For the Orchestrator at the stack's merge:**
+  - the stale documents: `SYSTEM_TARGET.md:234-235`, `:254`; `ROADMAP.md:473`; the SEC-033 row; ADR-043 `:138`, `:248`;
+  - `init.sql:168`'s "4 rules" comment, which is 5;
+  - `db-schema.md` regenerated, and the REGEN.
+
+**R-D101, TASK-15072-T's dispatch ruling** (`rulings/d101.md`), appended with R-D88 and R-D98 to `.claude/plans/s150/TASK-15072-T.md`.
+- **The hollow facts:** none may stay green on a premise that is gone. Where a fact's subject is the override mechanism, it is re-pinned on an override the test creates itself, never on a seeded row.
+- **AC-3.6's "exactly the three keys gone"** is read as follows: only G1's `SegmentManifestCreated` entries and G4's two entries move, and within them the key set loses exactly the three keys. Values may renumber, because of the golden factory's counter.
+- **SEC-033's two facts** retire with their check.
+- **Stale request bodies:** the removed members come out of them.
+- **The carries:**
+  - the `normPeriodWeeks` re-pins;
+  - `SplitMonthPcsTests.cs:75`;
+  - `DayNormTests`' threshold wording and the fact's rename;
+  - the "2026" flake.
+- **A binding local PostgreSQL run** of every Docker class edited or predicted red.
+
+**TASK-15072-T dispatched** (`test-qa`) in the field stack's worktree at `57d851e8`.
