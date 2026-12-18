@@ -374,3 +374,19 @@ Expected red:
 - Docker: `Regression.Worklist.HrBackdateWorklistRepositoryTests.WriteForExportedMonths_OpenEnded_From2November_ListsNovemberAndJanuary_NothingForTheUnexportedDecember` — 15011-T_L-28
 - Docker: `Regression.Worklist.HrBackdateWorklistRepositoryTests.WriteForExportedMonths_OpenEnded_ListsTheNextMonthExportedAhead_WithTheCurrentOnes` — 15011-T_L-28
 - Docker: `Regression.Worklist.HrBackdateWorklistRepositoryTests.WriteForExportedMonths_OpenEnded_SelectsEveryExportedMonthFromTheChangesMonth_EvenOneExportedAhead` — 15011-T_L-28
+
+## Read-off additions (2026-12-17, closed 2026-12-18)
+
+*Added after the runs, as CI-M0 did (SPRINT-150.md, "CI-M0 A — PASS"). The frozen lists above stay as frozen. Each fact below was an extra red, a STOP under the read-off rule, traced to its cause before it was recorded. Traces: `.claude/sweeps/s150-cim2-tools/readoff/TRACES.md`. Each is red under one mutation of its own run, in a class that mutation never ran locally. None is counted as a unique proof: every mutation was already proved by its listed unique reds.*
+
+- **Run A:** Docker: `Regression.Payroll.CustomaryDayRederivationTests.VoidingANotYetStartedCustom_BringsTheUseBackToOne` — 15023-T_L-2 (voids unseen by `CustomOfTheDay`; the rederivation reads the same day custom)
+- **Run B:** Docker: `Regression.Payroll.CustomaryDayRederivationTests.WithdrawingTheCustom_BringsTheUseBackToOne` — 15023-T_L-7 (`valid_to` dropped)
+- **Run B:** Docker: `Regression.Payroll.CustomaryDayRederivationTests.ReinstatingTheWithdrawnCustom_TakesTheUseBackToZero` — 15023-T_L-7 (its withdrawal step)
+- **Run E:** Docker: `Regression.Worklist.CustomaryDayWorklistNarrowingTests.TransferToAnotherOrganisationAndBack_BookingOnADayInTheOtherOrganisation_IsUntouched_TheOneStillInTheWritersIsRecounted` — 15023-T_L-8 (the recurrence dropped)
+- **Run E:** Docker: `Regression.Leaver.LeaverHrOnlyPayrollFloorTests.AdmittedLocalAdmin_MonthWithNoEmployedDay_GetsTheDateFree422_WithSuccessFalse_NothingCalculated_March200` — M-27 (an OFF row to the employment start; March refused as stale)
+- **Run F:** Docker: `Regression.Skema.CustomaryDayEmployeeLockRaceTests.OnBehalfSkemaSave_AndACustomsWriteLandingTheSameNewRow_BothComplete_NoDeadlock` — 15011-T_L-6 (the settled-year upsert removed; a content assertion, not timing)
+- **Run J:** Docker: `Regression.Config.EmployeeHrFactsTests.Edit_MembershipSupersede_CutsThePayrollMonthAt16March` — M-38 (a cut at every HR-facts row's start)
+- **Run J:** Docker: `Regression.Config.EmployeeHrFactsTests.Edit_RegimeOnlySupersede_CreatesNoPayrollBoundary` — M-38 (its docstring names M-38's shape)
+- **Run M:** Docker: `Regression.Payroll.StaleMonthWalkTests.Undo_JuneNamesMay` — M-16 (the reach starts on the differing day, not the day before)
+
+**Not an addition — run H's extra was a flake.** `Regression.Payroll.PayrollSegmentRequestWithoutConfigTests.RefusedByTheFixedSentence_NothingWritten` was red in attempt 1 and green in attempt 2 on the same tip. The cause is a race in the test's own recorder, not either mutation. Run H reads exactly its list on attempt 2.
