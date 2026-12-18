@@ -48,19 +48,20 @@ public sealed class RetroactiveCorrectionRequested : DomainEventBase
     public Guid ManifestId { get; init; } = Guid.Empty;
 
     /// <summary>
-    /// First day of the next pay period whose settled week this recalculation changed (S145,
-    /// Q7 (b)). In plain terms: a week that straddles two months is settled in the later month,
-    /// so correcting the earlier month can change a figure the later month already used, and
-    /// this names that later period so the follow-up recalculation is visible in the audit trail.
-    /// Pay-period dates, never employment dates. Optional and NOT required: null when no such
-    /// period applies, and every earlier event keeps deserializing to null.
+    /// First day of the next pay period whose opening flex balance this recalculation left stale
+    /// (Q7 (b), narrowed to its closing test: S146 C4, R-48; R-D88 W3-7). In plain terms: the next
+    /// month opened at this month's closing flex balance, so a correction that changes that closing
+    /// (or leaves a month that held a ledger record with no employed day) changes a figure the next
+    /// month already used, and this names that later period so the follow-up recalculation is visible
+    /// in the audit trail. Pay-period dates, never employment dates. Optional and NOT required: null
+    /// when no such period applies, and every earlier event keeps deserializing to null.
     /// </summary>
     public DateOnly? NextPeriodToRecalculateStart { get; init; }
 
     /// <summary>
-    /// Last day of the next pay period whose settled week this recalculation changed (S145,
-    /// Q7 (b)); set together with <see cref="NextPeriodToRecalculateStart"/>. Pay-period dates,
-    /// never employment dates. Optional and NOT required.
+    /// Last day of the next pay period whose opening flex balance this recalculation left stale
+    /// (Q7 (b)'s closing test); set together with <see cref="NextPeriodToRecalculateStart"/>.
+    /// Pay-period dates, never employment dates. Optional and NOT required.
     /// </summary>
     public DateOnly? NextPeriodToRecalculateEnd { get; init; }
 

@@ -64,9 +64,8 @@ public sealed class ManifestProjectionRebuildPlanInputsTests : IAsyncLifetime
     [Fact]
     public async Task Rebuild_PreservesPlanInputs_ReplaySucceeds()
     {
-        var approval = new FakeApprovalReader(); // S145 R26: M-1 treated as APPROVED
-        var pcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), approval, RealHoursReader(_harness));
-        var replayPcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), approval, RealHoursReader(_harness));
+        var pcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), RealHoursReader(_harness));
+        var replayPcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), RealHoursReader(_harness));
 
         var seed = new HoursSeeder(_harness);
         await seed.WeekdaysAsync(Emp, new DateOnly(2026, 8, 31), new DateOnly(2026, 9, 30));

@@ -247,7 +247,6 @@ public sealed class RetroactiveCorrectionTrailTests : IAsyncLifetime
             profileResolver: new EmploymentProfileResolver(factory, new UserAgreementCodeRepository(factory)),
             employmentWindowResolver: new EmploymentWindowResolver(factory),
             hoursReader: new InMemoryRecordedHoursReader(entries),
-            priorPeriodApprovalReader: new Segmentation.TestFixtures.AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new Segmentation.TestFixtures.NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).

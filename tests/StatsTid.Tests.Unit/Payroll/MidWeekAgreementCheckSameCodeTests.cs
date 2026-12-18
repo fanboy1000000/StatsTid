@@ -56,19 +56,6 @@ public sealed class MidWeekAgreementCheckSameCodeTests
         Assert.Null(thrown);
     }
 
-    /// <summary>R. The same Tuesday row, where the agreement differs from the day before, is still refused.</summary>
-    [Fact]
-    public void DifferentCodeRowStart_Tuesday10November2026_IsRefusedMidWeek()
-    {
-        var windows = new[] { new EmploymentWindow(Nov02, null) };
-
-        var thrown = Assert.Throws<PeriodNotCalculableException>(
-            () => Check(windows, agreementDates: [Nov02, Nov10], sameCode: []));
-
-        Assert.Equal("agreement-change-mid-week", thrown.Reason);
-        Assert.Contains("2026-11-10", thrown.Message);
-    }
-
     /// <summary>R (R43). A row dated on the hire itself (the day before is not employed) is dropped, not a change.</summary>
     [Fact]
     public void HireDatedRow_Tuesday10November2026_IsStillDropped()

@@ -396,8 +396,6 @@ public sealed class EmploymentWindowLiveRulesetTests : IAsyncLifetime
             employeeProfileRepo: new EmployeeProfileRepository(_harness.Factory),
             // S145 R14: the in-memory hours reader (payroll reads its own hours).
             hoursReader: hoursReader,
-            // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-            priorPeriodApprovalReader: new TestFixtures.AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).

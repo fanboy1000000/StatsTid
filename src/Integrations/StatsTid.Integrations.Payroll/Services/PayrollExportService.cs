@@ -122,10 +122,6 @@ public sealed class PayrollExportService
     /// <item><description>with a pay-inputs recheck (the calculating route), the calculation's derivation run again and
     /// compared with what it froze; a difference refuses with <see cref="PayInputsChangedException"/>
     /// <c>payroll-inputs-changed</c>, a failed configuration read with <see cref="RecordingConfigUnavailableException"/>;</description></item>
-    /// <item><description>(S145 / TASK-14512 Do 7) when the calculation required the PREVIOUS month to be APPROVED
-    /// (<see cref="PayrollExportContext.PriorMonthToRecheck"/>), that is re-asserted under <c>SELECT … FOR SHARE</c>,
-    /// before this month's own row lock; a previous month no longer APPROVED aborts the tx with
-    /// <see cref="PriorMonthNotApprovedException"/>;</description></item>
     /// <item><description>(B2) the period is re-locked <c>FOR UPDATE</c>: it must be this month's own approval (the
     /// same employee and the whole calendar month; R-G2/R-G8), <c>APPROVED</c>, and pass the four-eyes checkpoint
     /// (S147 TASK-14704); otherwise the tx aborts;</description></item>
@@ -154,8 +150,8 @@ public sealed class PayrollExportService
     /// <list type="bullet">
     /// <item><description><b>The ledger lock, second.</b> The second statement of the transaction, right after the
     /// shared pay-inputs lock, takes the employee's ledger lock
-    /// (<see cref="PayrollExportRecordRepository.AcquireFlexLedgerLocksAsync"/>), before the previous month's
-    /// <c>FOR SHARE</c>, the current approval's <c>FOR UPDATE</c> and the record insert. Every export takes it (this
+    /// (<see cref="PayrollExportRecordRepository.AcquireFlexLedgerLocksAsync"/>), before the current approval's
+    /// <c>FOR UPDATE</c> and the record insert. Every export takes it (this
     /// method is a writer of <c>payroll_export_records</c>).</description></item>
     /// <item><description><b>The recheck</b> (calculating route only, <see cref="PayrollExportContext.FlexLedger"/>
     /// set). Right after the lock, the derivation runs again on in-transaction reads
@@ -178,7 +174,7 @@ public sealed class PayrollExportService
     /// is delivered for it (no lines). The exception (S147 TASK-14715, R-17): an <c>UNTRACKED</c> month with no lines
     /// and no record hands off neither lines nor a closing, so no record is written (ADR-034 D3). It still runs every
     /// check above in the same transaction (the shared pay-inputs lock, the ledger lock, the flex-opening recheck, the
-    /// pay-inputs recheck, the previous month's <c>FOR SHARE</c>, the APPROVED <c>FOR UPDATE</c> re-assert with the
+    /// pay-inputs recheck, the APPROVED <c>FOR UPDATE</c> re-assert with the
     /// four-eyes checkpoint), and only then, finding no record under the
     /// lock, skips the insert, the event, the audit row and the delivery; the transaction commits having written
     /// nothing, and the result is <c>Success = true</c> with no export id.</description></item>
@@ -293,8 +289,8 @@ public sealed class PayrollExportService
             await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
 
             // S148 PIL (Block C) — the pay-inputs lock, SHARED, is the FIRST statement; the employee's ledger lock is the
-            // second (ADR-034 D4), then the rechecks (reads), then the previous month's FOR SHARE, this month's approval
-            // FOR UPDATE and the record. Recordings hold it side by side; a writer of a pay input waits for them, and
+            // second (ADR-034 D4), then the rechecks (reads), then this month's approval FOR UPDATE and the record.
+            // Recordings hold it side by side; a writer of a pay input waits for them, and
             // they wait for a writer. No wait cycle can form: every exclusive taker takes it as its first statement and
             // never takes payroll-ledger- (only payroll does), the two shared takers (this export and the correction)
             // take it first and payroll-ledger- second, so a transaction waiting for it holds nothing, and two shared
@@ -303,11 +299,11 @@ public sealed class PayrollExportService
             // before, and the route's own reads finished on their own connections (Block C (1)).
             await PayInputsLock.AcquireSharedAsync(conn, tx, ct);
 
-            // S146 TASK-14605 (R-15; C3) — the ledger lock, second. It precedes every row lock below (the previous
-            // month's FOR SHARE, the current approval's FOR UPDATE, the record insert's UNIQUE key), so payroll
-            // transactions lock in one order: advisory locks (pay inputs, then the ledger), then approval rows, then
-            // records. Every export takes it: this is a writer of payroll_export_records, as is the correction
-            // (RetroactiveCorrectionService), which takes the same two locks in the same order.
+            // S146 TASK-14605 (R-15; C3) — the ledger lock, second. It precedes every row lock below (the current
+            // approval's FOR UPDATE, the record insert's UNIQUE key), so payroll transactions lock in one order:
+            // advisory locks (pay inputs, then the ledger), then the approval row, then records. Every export takes it:
+            // this is a writer of payroll_export_records, as is the correction (RetroactiveCorrectionService), which
+            // takes the same two locks in the same order.
             await PayrollExportRecordRepository.AcquireFlexLedgerLocksAsync(conn, tx, new[] { key.EmployeeId }, ct);
 
             // S146 TASK-14605 (R-14) — the under-lock recheck. The opening the calculation used was derived before
@@ -332,18 +328,6 @@ public sealed class PayrollExportService
                 await payInputsRecheck(ct);
             }
 
-            // S145 TASK-14512 Do 7 — the PREVIOUS month first. When the calculation's admission required the
-            // previous month to be APPROVED (calculate-and-export threads it), re-check that approval here,
-            // under a row lock held to COMMIT, BEFORE the current month's own FOR UPDATE below. Every export
-            // thus locks an earlier month's approval row before a later one's, and a reopen locks exactly one
-            // approval row (its own month's, after advisory locks no export takes), so no wait cycle can form.
-            // When the calculation required no previous month, there is nothing to recheck.
-            if (context.PriorMonthToRecheck is { } priorMonth)
-            {
-                await AssertPriorMonthApprovedForShareAsync(
-                    conn, tx, key.EmployeeId, priorMonth.PeriodStart, priorMonth.PeriodEnd, ct);
-            }
-
             // B2 — re-assert APPROVED under FOR UPDATE, with the four-eyes checkpoint, on the export's approval
             // period, after checking it is this month's own approval (R-G2/R-G8). Unconditional since S147
             // TASK-14716 (SEC-054 step 2): the period is required (checked before the transaction opened), so no
@@ -352,7 +336,7 @@ public sealed class PayrollExportService
 
             // S147 TASK-14715 (R-17; fix-up 1, R-F1) — the record-less UNTRACKED zero-line month. It has passed every
             // check above that any calculating export runs, in the same order and with the same refusals: the
-            // pay-inputs and ledger locks, the two under-lock rechecks, the previous month's FOR SHARE recheck, and
+            // pay-inputs and ledger locks, the two under-lock rechecks, and
             // this month's APPROVED FOR UPDATE re-assert with the four-eyes checkpoint. Only the write is skipped: when
             // the month has no record, nothing is handed off (ADR-034 D3), so no record, event, audit row or envelope.
             // The month stays reopenable, a re-export writes nothing again and /recalculate refuses it as never
@@ -641,70 +625,6 @@ public sealed class PayrollExportService
         $"'{exportEmployeeId}', {year.ToString("D4", CultureInfo.InvariantCulture)}-" +
         $"{month.ToString("D2", CultureInfo.InvariantCulture)}: the period is not the exported month's own approval " +
         "(an export must come from that month's approval); payroll export aborted.";
-
-    /// <summary>
-    /// S145 / TASK-14512 Do 7 — closes the reopen-vs-export race on the PREVIOUS month (adjudicator R-4 on
-    /// TASK-14509). Re-reads the previous month's approval status under <c>SELECT … FOR SHARE</c> inside
-    /// the export transaction and requires <c>APPROVED</c>; a missing row or any other status throws
-    /// <see cref="PriorMonthNotApprovedException"/>, which rolls the whole export back.
-    ///
-    /// <para>
-    /// <b>The race (plain language).</b> October's first week holds September's last days, so October is
-    /// calculated only while September is APPROVED (TASK-14512 Do 2). A reopen of September locks
-    /// September's approval row and, in the same transaction, writes a worklist row for October if October
-    /// is already exported. Without this recheck an October export could read September as APPROVED a
-    /// moment before the reopen committed, the reopen could read "October not exported" a moment before the
-    /// export committed, and both would commit: October paid on a September being withdrawn, and no
-    /// worklist row telling HR.
-    /// </para>
-    ///
-    /// <para>
-    /// <b>Why a row lock, and why it is enough.</b> A plain SELECT under READ COMMITTED would not wait for
-    /// the reopen. <c>FOR SHARE</c> conflicts with the reopen's <c>FOR UPDATE</c> on the same row, so the
-    /// two transactions serialize: if the reopen holds the row, this read waits for its commit and then
-    /// reads the committed status (DRAFT) and refuses; if this export holds the row, the reopen waits until
-    /// the export commits and then — its next statement seeing committed data — finds October's export
-    /// record and writes the worklist row. <c>FOR SHARE</c> rather than <c>FOR UPDATE</c> because the export
-    /// only reads the row: two exports may share it, and nothing here ever upgrades the lock.
-    /// </para>
-    ///
-    /// <para>
-    /// <b>Lock order.</b> This is taken before the current month's row lock
-    /// (<see cref="AssertPeriodApprovedForUpdateAsync"/>), so every export locks an earlier month before a
-    /// later one. The reopen takes its advisory locks (which no export takes) and then exactly one approval
-    /// row lock, its own month's, before it reads the export records (a plain read, no lock). No
-    /// transaction ever holds a later month's approval row while waiting for an earlier one's, so no wait
-    /// cycle can form.
-    /// </para>
-    /// </summary>
-    private static async Task AssertPriorMonthApprovedForShareAsync(
-        NpgsqlConnection conn, NpgsqlTransaction tx,
-        string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct)
-    {
-        await using var cmd = new NpgsqlCommand(
-            """
-            SELECT status FROM approval_periods
-            WHERE employee_id = @employeeId AND period_start = @periodStart AND period_end = @periodEnd
-            FOR SHARE
-            """, conn, tx);
-        cmd.Parameters.AddWithValue("employeeId", employeeId);
-        cmd.Parameters.AddWithValue("periodStart", periodStart);
-        cmd.Parameters.AddWithValue("periodEnd", periodEnd);
-        var status = await cmd.ExecuteScalarAsync(ct) as string;
-
-        if (!string.Equals(status, "APPROVED", StringComparison.Ordinal))
-        {
-            throw new PriorMonthNotApprovedException(
-                periodStart,
-                periodEnd,
-                $"Payroll export aborted: the previous month of employee '{employeeId}' " +
-                $"({periodStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.." +
-                $"{periodEnd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}) is " +
-                $"'{status ?? "(no approval row)"}', not " +
-                "APPROVED, at export time (re-checked under a row lock; it was withdrawn after the calculation " +
-                "read it). Nothing was exported.");
-        }
-    }
 
     /// <summary>
     /// Inserts the lock/manifest record with <c>ON CONFLICT (employee_id, year, month) DO NOTHING
@@ -1017,14 +937,6 @@ public sealed class PayrollExportContext
     /// <see cref="Guid.Empty"/> throws before anything is read or written) rather than a silent default.
     /// </summary>
     public Guid? PeriodId { get; init; }
-
-    /// <summary>
-    /// S145 / TASK-14512 Do 7 — the previous month's pay period the calculation's admission required to be
-    /// APPROVED (calculate-and-export only, from <c>PeriodCalculationOutcome.PriorMonthApprovalRequired</c>);
-    /// <c>null</c> when the check did not apply. When set, the export
-    /// re-checks that approval under a row lock, before the current month's, inside its transaction.
-    /// </summary>
-    public (DateOnly PeriodStart, DateOnly PeriodEnd)? PriorMonthToRecheck { get; init; }
 
     /// <summary>
     /// S146 / TASK-14605 (QUAL-188; R-3, R-14, R-16) — the calculating route's flex-ledger write: the record's

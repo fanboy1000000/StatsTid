@@ -19,7 +19,7 @@ public enum Span
     Window,
 
     /// <summary>The rule operates on the full calculation period as a single unit
-    /// (e.g., multi-week norm, period-level compliance ceilings).</summary>
+    /// (e.g., the annual norm, period-level compliance ceilings).</summary>
     Period,
 
     /// <summary>The rule's state spans multiple calculation periods (e.g.,

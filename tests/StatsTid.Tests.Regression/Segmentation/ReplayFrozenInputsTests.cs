@@ -107,10 +107,9 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
 
     private PeriodCalculationService Pcs(
         ReplayEchoRuleEngine engine,
-        FakeApprovalReader approval,
         DatedProfileResolver? dated = null,
         StatsTid.SharedKernel.Interfaces.IEmploymentWindowResolver? window = null) =>
-        BuildPcs(_harness, engine, approval, RealHoursReader(_harness), dated, window);
+        BuildPcs(_harness, engine, RealHoursReader(_harness), dated, window);
 
 
     private async Task AssertSupersededAsync(Guid eventId)
@@ -150,9 +149,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     public async Task Replay_AfterBackdateAtFrozenStart1Sep_ByteIdentical()
     {
         var dated = new DatedProfileResolver(fractionFromTheBeginning: 1.0m);
-        var approval = new FakeApprovalReader(); // S145 R26: M-1 is treated as APPROVED
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval, dated);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval, dated);
+        var pcs = Pcs(new ReplayEchoRuleEngine(), dated);
+        var replayPcs = Pcs(new ReplayEchoRuleEngine(), dated);
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -188,9 +186,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     public async Task Replay_After31AugContextFractionChange_ByteIdentical()
     {
         var dated = new DatedProfileResolver(fractionFromTheBeginning: 1.0m);
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval, dated);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval, dated);
+        var pcs = Pcs(new ReplayEchoRuleEngine(), dated);
+        var replayPcs = Pcs(new ReplayEchoRuleEngine(), dated);
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -224,9 +221,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_RecordedEntryIdAbsent_RefusesReplayEntriesMissing()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -261,9 +257,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_SupersededBoundRow_IsNotAbsent_ReplaysByteIdentical()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -295,9 +290,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_TamperedEntryRow_RefusesEntriesDigestMismatch()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -325,9 +319,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_TamperedAbsenceRow_RefusesAbsencesDigestMismatch()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -358,10 +351,9 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_EvaluationModelChanged_RefusesReplayEvaluationModelChanged()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
         // S147 T3 (QUAL-231): the RECORDING engine answers the old v1 marker; the replay engine is today's (default v2).
-        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v1"), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v1"));
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -389,9 +381,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_V3ManifestUnderV1Engine_RefusesReplayEvaluationModelChanged()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v3"), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval); // the live marker, v1
+        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v3"));
+        var replayPcs = Pcs(new ReplayEchoRuleEngine()); // the live marker, v1
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -419,9 +410,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_V4ManifestUnderV1Engine_RefusesReplayEvaluationModelChanged()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v4"), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval); // the live marker, v1
+        var pcs = Pcs(new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v4"));
+        var replayPcs = Pcs(new ReplayEchoRuleEngine()); // the live marker, v1
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -449,9 +439,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_ManifestWithoutPlanInputs_RefusesManifestWithoutFrozenInputs()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var run = await CalculateSeptemberAsync(pcs);
 
@@ -490,9 +479,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Reconstruction_NewEntryAfterCalc_ReplayByManifestIdOnly_ByteIdentical_FreshCalcDiffers()
     {
-        var approval = new FakeApprovalReader(); // S145 R26: September treated as APPROVED
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         await SeedOctoberAsync();
         var forward = await ForwardAsync(pcs, Emp, Oct1, Oct31);
@@ -531,9 +519,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Reconstruction_BoundCellResaved_ReplayByteIdentical_FreshCalcDiffers()
     {
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
+        var replayPcs = Pcs(new ReplayEchoRuleEngine());
 
         var ids = await SeedOctoberAsync(sep28Hours: 9.0m);
         var forward = await ForwardAsync(pcs, Emp, Oct1, Oct31);
@@ -581,9 +568,8 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     public async Task Replay_LeaverEndDateRemovedAfterCalc_ByteIdentical_FreshCalcDiffers()
     {
         var window = new MutableWindowResolver(new EmploymentWindow(null, Sep30));
-        var approval = new FakeApprovalReader(); // S145 R26
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval, window: window);
-        var replayPcs = Pcs(new ReplayEchoRuleEngine(), approval, window: window);
+        var pcs = Pcs(new ReplayEchoRuleEngine(), window: window);
+        var replayPcs = Pcs(new ReplayEchoRuleEngine(), window: window);
 
         await _seed.WeekdaysAsync(Emp, Aug31, Sep30);
         var forward = await ForwardAsync(pcs, Emp, Sep1, Sep30);
@@ -637,8 +623,7 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_AfterPriorMonthReopened_ByteIdentical_FreshCalcRefused409()
     {
-        var approval = new FakeApprovalReader("APPROVED"); // S145 R26: September APPROVED at forward time
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
 
         await SeedOctoberAsync();
         var forward = await ForwardAsync(pcs, Emp, Oct1, Oct31);
@@ -646,7 +631,6 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
         var sentinelPcs = BuildPcs(
             _harness,
             new ReplayEchoRuleEngine(),
-            approval: new ThrowingApprovalReader(),
             hours: new CurrentReadSentinelHoursReader(RealHoursReader(_harness)),
             windowResolver: new ThrowingWindowResolver(),
             agreementCodeRepo: new UserAgreementCodeRepository(new DbConnectionFactory(UnreachableConnectionString)));
@@ -655,12 +639,6 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
 
         Assert.True(replay.Success);
         Assert.Equal(Canonical(forward.Result, withManifestIds: true), Canonical(replay, withManifestIds: true));
-
-        approval.Status = "EMPLOYEE_APPROVED"; // September reopened
-        var ex = await Assert.ThrowsAsync<PriorMonthNotApprovedException>(
-            () => FreshAsync(pcs, Emp, Oct1, Oct31));
-        Assert.Equal(new DateOnly(2026, 9, 1), ex.PeriodStart);
-        Assert.Equal(new DateOnly(2026, 9, 30), ex.PeriodEnd);
     }
 
     /// <summary>
@@ -690,8 +668,7 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     [Fact]
     public async Task Replay_NeverConsultsTheProfileResolver_ByteIdentical()
     {
-        var approval = new FakeApprovalReader("APPROVED");
-        var pcs = Pcs(new ReplayEchoRuleEngine(), approval);
+        var pcs = Pcs(new ReplayEchoRuleEngine());
 
         await SeedOctoberAsync();
         var forward = await ForwardAsync(pcs, Emp, Oct1, Oct31);
@@ -699,7 +676,6 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
         var profileSentinelPcs = BuildPcs(
             _harness,
             new ReplayEchoRuleEngine(),
-            approval: approval,
             hours: RealHoursReader(_harness),
             profileResolver: new ThrowingProfileResolver());
 

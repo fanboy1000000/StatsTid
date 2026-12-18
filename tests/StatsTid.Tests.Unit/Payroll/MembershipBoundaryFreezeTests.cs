@@ -407,7 +407,6 @@ public sealed class MembershipBoundaryFreezeTests
             NullLogger<PeriodCalculationService>.Instance,
             classificationProvider: new FixedClassifications(),
             hoursReader: new InMemoryRecordedHoursReader(),
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             flexLedgerReader: new InMemoryFlexLedgerReader(),
             organisationHistoryReader: new NoTransferDates(),
             // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
@@ -451,7 +450,6 @@ public sealed class MembershipBoundaryFreezeTests
             NullLogger<PeriodCalculationService>.Instance,
             classificationProvider: new FixedClassifications(),
             hoursReader: new InMemoryRecordedHoursReader(),
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             flexLedgerReader: new InMemoryFlexLedgerReader(),
             organisationHistoryReader: new NoTransferDates(),
             employeeHrFactsReader: new NoHrFactsRows(),
@@ -528,7 +526,6 @@ public sealed class MembershipBoundaryFreezeTests
             NullLogger<PeriodCalculationService>.Instance,
             classificationProvider: new FixedClassifications(),
             hoursReader: hours,
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             flexLedgerReader: new InMemoryFlexLedgerReader(),
             organisationHistoryReader: new NoTransferDates());
         // employeeHrFactsReader, customaryDayReader and configLookup deliberately omitted: a replay reads only the proof.

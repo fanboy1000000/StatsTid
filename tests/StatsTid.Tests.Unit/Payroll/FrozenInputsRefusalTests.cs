@@ -282,7 +282,6 @@ public sealed class FrozenInputsRefusalTests
             NullLogger<PeriodCalculationService>.Instance,
             classificationProvider: classifications,
             hoursReader: hours,
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             flexLedgerReader: new InMemoryFlexLedgerReader(),
             organisationHistoryReader: new NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).

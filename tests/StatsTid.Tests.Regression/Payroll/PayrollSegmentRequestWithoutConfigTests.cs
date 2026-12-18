@@ -144,8 +144,6 @@ public sealed class PayrollSegmentRequestWithoutConfigTests : IDisposable
         NullLogger<PeriodCalculationService>.Instance,
         classificationProvider: new LiveClassifications(),
         hoursReader: new InMemoryRecordedHoursReader(),
-        // June 2026 opens on a Monday: there is no previous month to approve; the fake answers APPROVED regardless.
-        priorPeriodApprovalReader: new AlwaysApproved(),
         // Not about transfers: no transfer dates (the service refuses a plan without an organisation reader).
         organisationHistoryReader: new NoTransferDates(),
         // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
@@ -224,13 +222,6 @@ public sealed class PayrollSegmentRequestWithoutConfigTests : IDisposable
     {
         private readonly IReadOnlyList<RuleClassification> _set = new RuleRegistry().GetAll();
         public IReadOnlyList<RuleClassification> GetClassifications() => _set;
-    }
-
-    private sealed class AlwaysApproved : IPriorPeriodApprovalReader
-    {
-        public Task<string?> GetApprovalStatusAsync(
-            string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct) =>
-            Task.FromResult<string?>("APPROVED");
     }
 
     private sealed class NoTransferDates : IOrganisationHistoryReader

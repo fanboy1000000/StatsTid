@@ -239,8 +239,6 @@ public sealed class MonthEndCrossingTests
                 employmentWindowResolver: null,
                 employeeProfileRepo: null,
                 hoursReader: reader,
-                // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-                priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
                 // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
                 organisationHistoryReader: new NoTransferDates(),
                 // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).

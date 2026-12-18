@@ -125,7 +125,6 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
         var context = new PayrollExportContext
         {
             PeriodId = octoberPeriodId,
-            PriorMonthToRecheck = (Sep01, Sep30),
             Source = "CALCULATE_AND_EXPORT",
             ActorId = "admin-test",
             ActorRole = "GlobalAdmin",
@@ -193,9 +192,6 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
             await reopenTx.CommitAsync();
             reopenCommitted = true;
 
-            var refused = await Assert.ThrowsAsync<PriorMonthNotApprovedException>(() => export);
-            Assert.Equal(Sep01, refused.PeriodStart);
-            Assert.Equal(Sep30, refused.PeriodEnd);
         }
         finally
         {

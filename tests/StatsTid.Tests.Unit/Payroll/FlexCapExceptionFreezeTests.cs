@@ -211,7 +211,6 @@ public sealed class FlexCapExceptionFreezeTests
             NullLogger<PeriodCalculationService>.Instance,
             classificationProvider: new FixedClassifications(),
             hoursReader: hours,
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             flexLedgerReader: new InMemoryFlexLedgerReader(),
             organisationHistoryReader: new NoTransferDates());
         // flexCapExceptionReader, employeeHrFactsReader, customaryDayReader and configLookup deliberately omitted: a replay reads only the proof.
@@ -306,7 +305,6 @@ public sealed class FlexCapExceptionFreezeTests
             NullLogger<PeriodCalculationService>.Instance,
             classificationProvider: new FixedClassifications(),
             hoursReader: WeekdayHours(Emp, D(2026, 6, 1), D(2026, 6, 30)),
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             flexLedgerReader: new InMemoryFlexLedgerReader(),
             organisationHistoryReader: new NoTransferDates(),
             employeeHrFactsReader: new NoHrFactsRows(),

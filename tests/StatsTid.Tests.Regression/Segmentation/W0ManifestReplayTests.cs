@@ -63,9 +63,8 @@ public sealed class W0ManifestReplayTests : IAsyncLifetime
     [Fact]
     public async Task Replay_OfAManifestStoredBeforeWaveOne_Succeeds_ByteIdentical()
     {
-        var approval = new FakeApprovalReader(); // S145 R26: M-1 is treated as APPROVED
-        var pcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), approval, RealHoursReader(_harness));
-        var replayPcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), approval, RealHoursReader(_harness));
+        var pcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), RealHoursReader(_harness));
+        var replayPcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), RealHoursReader(_harness));
 
         await _seed.WeekdaysAsync(Emp, Aug31, Sep30, 7.4m);
         var forward = await ForwardAsync(pcs, Emp, Sep1, Sep30);

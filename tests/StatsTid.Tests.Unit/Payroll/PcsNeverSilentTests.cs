@@ -74,7 +74,7 @@ public sealed class PcsNeverSilentTests
     public async Task NoApprovalReader_OctoberWithEmployedSeptemberDays_Throws_NamesRegistration()
     {
         var engine = new StubEngine();
-        var pcs = BuildPcs(engine, new InMemorySegmentManifestStore(), hours: new InMemoryHours(), approval: null);
+        var pcs = BuildPcs(engine, new InMemorySegmentManifestStore(), hours: new InMemoryHours());
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => CalculateAsync(pcs, Oct01, Oct31));
 
@@ -98,7 +98,7 @@ public sealed class PcsNeverSilentTests
     public async Task NoApprovalReader_June2026_Succeeds()
     {
         var engine = new StubEngine();
-        var pcs = BuildPcs(engine, new InMemorySegmentManifestStore(), hours: new InMemoryHours(), approval: null);
+        var pcs = BuildPcs(engine, new InMemorySegmentManifestStore(), hours: new InMemoryHours());
 
         var outcome = await CalculateAsync(pcs, Jun01, Jun30);
 
@@ -120,16 +120,14 @@ public sealed class PcsNeverSilentTests
     public async Task NoHoursReader_Calculation_Throws_NamesRegistration()
     {
         var engine = new StubEngine();
-        var approval = new CountingApproval();
         var windows = new FakeWindowResolver(new EmploymentWindow(null, null));
-        var pcs = BuildPcs(engine, new InMemorySegmentManifestStore(), hours: null, approval: approval, windows: windows);
+        var pcs = BuildPcs(engine, new InMemorySegmentManifestStore(), hours: null, windows: windows);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => CalculateAsync(pcs, Jun01, Jun30));
 
         Assert.Contains("IRecordedHoursReader", ex.Message);
         Assert.DoesNotContain("IOrganisationHistoryReader", ex.Message);
         Assert.Empty(engine.Paths);
-        Assert.Equal(0, approval.Calls);
         Assert.Empty(windows.Calls);
     }
 
@@ -158,14 +156,14 @@ public sealed class PcsNeverSilentTests
 
         // The forward calculation: approval answered APPROVED by the fake (R26: not a fact about the check).
         var forwardEngine = new StubEngine();
-        var forwardPcs = BuildPcs(forwardEngine, store, hours, approval: new AlwaysApprovedPriorPeriods());
+        var forwardPcs = BuildPcs(forwardEngine, store, hours);
         var forward = await CalculateAsync(forwardPcs, Oct01, Oct31);
         Assert.True(forward.Result.Success, forward.Result.ErrorMessage);
         Assert.NotNull(store.Manifest);
 
         // The replay: a null approval reader, a fresh engine.
         var replayEngine = new StubEngine();
-        var replayPcs = BuildPcs(replayEngine, store, hours, approval: null);
+        var replayPcs = BuildPcs(replayEngine, store, hours);
         var replay = await replayPcs.ReplayAsync(forward.ManifestId);
 
         Assert.True(replay.Success, replay.ErrorMessage);
@@ -188,7 +186,6 @@ public sealed class PcsNeverSilentTests
         StubEngine engine,
         ISegmentManifestStore store,
         IRecordedHoursReader? hours,
-        IPriorPeriodApprovalReader? approval,
         IEmploymentWindowResolver? windows = null) =>
         new(
             new SingleClientHttpFactory(engine),
@@ -203,7 +200,6 @@ public sealed class PcsNeverSilentTests
             employmentWindowResolver: windows,
             employeeProfileRepo: null,
             hoursReader: hours,
-            priorPeriodApprovalReader: approval,
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
@@ -227,27 +223,6 @@ public sealed class PcsNeverSilentTests
         OccurredAt = new DateTime(2026, 10, 5, 8, 0, 0, DateTimeKind.Utc),
         OutboxId = outboxId,
     };
-
-    // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-    private sealed class AlwaysApprovedPriorPeriods : IPriorPeriodApprovalReader
-    {
-        public Task<string?> GetApprovalStatusAsync(
-            string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct) =>
-            Task.FromResult<string?>("APPROVED");
-    }
-
-    /// <summary>Counts how often PCS asks (the "before any read" assertion).</summary>
-    private sealed class CountingApproval : IPriorPeriodApprovalReader
-    {
-        public int Calls { get; private set; }
-
-        public Task<string?> GetApprovalStatusAsync(
-            string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct)
-        {
-            Calls++;
-            return Task.FromResult<string?>("APPROVED");
-        }
-    }
 
     /// <summary>An in-memory <see cref="IRecordedHoursReader"/> over time-entry rows (no absences).</summary>
     private sealed class InMemoryHours : IRecordedHoursReader

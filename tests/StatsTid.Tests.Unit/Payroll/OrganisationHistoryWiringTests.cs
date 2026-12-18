@@ -53,7 +53,6 @@ public sealed class OrganisationHistoryWiringTests
             NullLogger<PeriodCalculationService>.Instance,
             classificationProvider: new Classifications(),
             hoursReader: new InMemoryRecordedHoursReader(),
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             flexLedgerReader: new InMemoryFlexLedgerReader());
         // organisationHistoryReader deliberately omitted: this fact is ABOUT the missing registration.
 

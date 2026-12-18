@@ -434,7 +434,6 @@ public class FlexLedgerNeverSilentTests
             Microsoft.Extensions.Logging.Abstractions.NullLogger<PeriodCalculationService>.Instance,
             classificationProvider: new Classifications(),
             hoursReader: hours,
-            priorPeriodApprovalReader: new EmploymentWindowPcsFixture.AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new EmploymentWindowPcsFixture.NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).

@@ -57,7 +57,6 @@ public sealed class FlexLedgerReplayTests : IClassFixture<FlexLedgerHostFixture>
             classificationProvider: new InMemoryClassifications(new RuleRegistry().GetAll()),
             hoursReader: new ProjectionHoursReader(
                 factory, new TimeEntryProjectionRepository(factory), new AbsenceProjectionRepository(factory)),
-            priorPeriodApprovalReader: null,
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).

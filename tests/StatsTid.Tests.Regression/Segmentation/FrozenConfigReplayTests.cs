@@ -94,11 +94,10 @@ public sealed class FrozenConfigReplayTests : IAsyncLifetime
     {
         await _seed.WeekdaysAsync(Emp, Jun1, Jun30);
         var lookup = RealLookup();
-        var approval = new FakeApprovalReader();
         var forwardEngine = new ReplayEchoRuleEngine();
         var replayEngine = new ReplayEchoRuleEngine();
-        var pcs = BuildPcs(_harness, forwardEngine, approval, RealHoursReader(_harness), configLookup: lookup);
-        var replayPcs = BuildPcs(_harness, replayEngine, approval, RealHoursReader(_harness), configLookup: lookup);
+        var pcs = BuildPcs(_harness, forwardEngine, RealHoursReader(_harness), configLookup: lookup);
+        var replayPcs = BuildPcs(_harness, replayEngine, RealHoursReader(_harness), configLookup: lookup);
 
         var forward = await ForwardAsync(pcs, Emp, Jun1, Jun30);
         Assert.Equal(new[] { 37m }, PieceWeeklyNorms(forwardEngine)); // non-vacuity: the original was paid on 37
@@ -245,7 +244,7 @@ public sealed class FrozenConfigReplayTests : IAsyncLifetime
     private async Task<(Guid ManifestId, PeriodCalculationResult Forward)> CalculateJuneAsync()
     {
         await _seed.WeekdaysAsync(Emp, Jun1, Jun30);
-        var pcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), new FakeApprovalReader(), RealHoursReader(_harness));
+        var pcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), RealHoursReader(_harness));
         var forward = await ForwardAsync(pcs, Emp, Jun1, Jun30);
         return (forward.ManifestId, forward.Result);
     }
@@ -295,7 +294,7 @@ public sealed class FrozenConfigReplayTests : IAsyncLifetime
     private async Task AssertRefusedBeforeTheEngineWritingNothingAsync(Guid manifestId)
     {
         var replayEngine = new ReplayEchoRuleEngine();
-        var replayPcs = BuildPcs(_harness, replayEngine, new FakeApprovalReader(), RealHoursReader(_harness));
+        var replayPcs = BuildPcs(_harness, replayEngine, RealHoursReader(_harness));
         var before = await CountsAsync(manifestId);
 
         await AssertRefusedAsync("replay-manifest-without-frozen-inputs", () => replayPcs.ReplayAsync(manifestId));

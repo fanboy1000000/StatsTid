@@ -17,7 +17,7 @@ public enum SplitBehavior
 
     /// <summary>The rule produces a correct result when each segment is evaluated
     /// independently and the per-segment results are combined via a per-rule custom
-    /// merger (e.g., multi-week norm sums hours per segment then sums totals).</summary>
+    /// merger (e.g., the annual norm sums hours per segment then sums totals).</summary>
     Mergeable,
 
     /// <summary>The rule cannot be split under any circumstance — period straddle is
@@ -29,7 +29,7 @@ public enum SplitBehavior
     /// Evaluated once across the whole plan with per-day context; never split
     /// (S145 Stage B, B1 — QUAL-149). The rule is not run once per segment: its caller sends the
     /// whole calculation period to the rule engine in one call, and each day is evaluated under
-    /// that day's own contract (the week-by-week timeline). A segment boundary therefore never
+    /// that day's own contract (the monthly timeline). A segment boundary therefore never
     /// cuts the rule's window, so the planner does not refuse on this label (it refuses only on
     /// <see cref="Reject"/> and <see cref="AlignedWindow"/>), and exactly one result per rule
     /// reaches the merge step.

@@ -152,7 +152,6 @@ public sealed class SplitMonthPcsTests
         Assert.Equal(147.40m, norm.NormHoursTotal);
         Assert.Equal(150.00m, norm.ActualHoursTotal);
         Assert.Equal(2.60m, norm.Deviation);
-        Assert.Equal(5, norm.NormPeriodWeeks);
         Assert.Equal(RuleResultsPerPlan, outcome.Result.RuleResults.Count);
 
         // One timeline call for the whole plan: the rows were never evaluated per segment.
@@ -223,7 +222,6 @@ public sealed class SplitMonthPcsTests
             logger,
             classificationProvider: new FixedProvider(live),
             hoursReader: WeekdayHours(EmployeeId, new DateOnly(2026, 2, 23), Mar31),
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
