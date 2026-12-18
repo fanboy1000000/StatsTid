@@ -8214,3 +8214,30 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 **A records gap fixed:** the sprint log (W2c, "Carried") says R-D60's "week by week" remarks went to `w3-carry.md`, but no line was written. Group A found it and drafted them from R-D60. The carry line is now added, with its re-anchored lines.
 
 **The W3 adjudication requested** (`adjudicator`, Fable), against this commit. The request (`adj-w3-body.md` in this session's scratchpad) asks for the 13 rulings, the cross-group ownership by merge order, what the planners did not list (a payslip must not move; stored events and manifests holding retired members must still read; no deletion-only test edit may hollow a fact), the proposals ruled, any plan amendment (Final + 5, with the missing history row for `12081f11`), and owner questions apart from what is only told.
+
+### W3 — the adjudication, R-D88, and TASK-15073 dispatched (2026-12-18)
+
+**The W3 adjudication** (`adjudicator`, Fable 5.2, against `d234cfd3`; `.claude/reviews/S150-W3-adjudication.md`; verdict **RULED-WITH-OWNER-QUESTIONS**).
+- **In plain words:** the twelve briefs are sound in the main. Of the planners' 13 leans, 9 stand and 4 are amended; none is reversed. The adjudicator found eight things neither planner listed, and left two scope questions for the owner. Neither question blocks the first two stacks.
+- **The amendments:**
+  - **PIN-2** is re-pinned as set equality between compiled and seeded overrides, both ways, the per-override loop kept, so it cannot go quiet (W3-13);
+  - **allow-list entry 7's key** becomes a neutral made-up key, not a live setting's name (W3-14);
+  - **`ConfigDateValidationTests` arm 4** keeps its subject: an override edit that leaves the weekly norm unchanged is accepted mid-week (W3-20);
+  - **what only the weekly pipeline used:** two routes stay and are noted on QUAL-262; the engine's unbounded absence path goes to the owner (W3-17, OQ-W3-2).
+- **Not listed by the planners:**
+  - TASK-15070-T's fact 1b expected a refusal the ledger never gives: with no record at all the month opens at 0 (W3-10);
+  - renaming the core breaks CI's docs job unless QUAL-BF-018's register row moves in the same merge (W3-1);
+  - RETIRE-CHECK missed the refusal's wire name `prior-month-not-approved` (W3-12);
+  - WP9 is the only proof that each part of a month is judged under its own position's configuration, so it may not simply be deleted (W3-9);
+  - nothing pinned that Do 7 is gone or that a pre-W3 month still replays (W3-8, W3-11);
+  - CI-W3's read list named no worklist or settings fact: AC-3.5 and AC-3.6 are added (W3-23);
+  - the worklist's block mechanism is left with nothing that can trigger it (OQ-W3-1);
+  - the engine keeps the pre-QUAL-284 absence arithmetic with no caller (OQ-W3-2).
+- **Confirmed:** no payslip moves (CI-W3's PIN-1 diff stays "none"), and the marker stays `monthly-norm-v1` (W3-8).
+- **One unproven finding, evidence ordered:** whether any product route can store an entry with clock times that crosses midnight on a month's last day. A read-only `trace` answers it.
+
+**R-D88: the adjudication is adopted** (`.claude/plans/s150/rulings/d88.md`, which pastes it in full because the adjudication file is gitignored). Rulings W3-1 to W3-24 bind the briefs they name, appended at each dispatch. The plan's "Final + 5" (W3-24) is applied after the owner answers the two questions; the briefs carry the rulings meanwhile.
+
+**R-D89, TASK-15073's dispatch ruling** (`rulings/d89.md`), appended with R-D88 to `.claude/plans/s150/TASK-15073.md` by the W3 dispatch assembler (`s150-w3-assemble.js` in this session's scratchpad, W2d's method). The rename is W3-1 (a), the test grants W3-2, and the comment grant W3-4. Baselines are `ff3c5927`'s. Step 5a: 5α, Fable and Codex (legal rule logic).
+
+**TASK-15073 dispatched** (`rule-engine`, its own worktree, from master after this commit): `NORM_CHECK_37H` reports the month norm; the multi-week mode and `NORM_CHECK_MULTIWEEK` go; `WeeklyTimelineCore.cs` is renamed `MonthlyTimelineCore.cs`.
