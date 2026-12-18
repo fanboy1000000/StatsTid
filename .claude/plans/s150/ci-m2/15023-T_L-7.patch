@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Services/CustomOfTheDay.cs b/src/Backend/StatsTid.Backend.Api/Services/CustomOfTheDay.cs
+index 20383415..c87b7fd5 100644
+--- a/src/Backend/StatsTid.Backend.Api/Services/CustomOfTheDay.cs
++++ b/src/Backend/StatsTid.Backend.Api/Services/CustomOfTheDay.cs
+@@ -181,7 +181,7 @@ public sealed class CustomOfTheDay
+             PartHours: row.PartHours,
+             PaidMode: row.PaidMode,
+             ValidFrom: row.ValidFrom,
+-            ValidTo: row.ValidTo,
++            ValidTo: null,
+             IsVoided: string.Equals(row.Status, "VOIDED", StringComparison.Ordinal));
+     }
+ }
