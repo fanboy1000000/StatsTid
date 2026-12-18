@@ -339,7 +339,7 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
                         lastExitKind = outcome.LastExitKind, lastExitDate = outcome.LastExitDate,
                         minusCapBreachHours = outcome.MinusCapBreachHours, dailyCapExcessHours = outcome.DailyCapExcessHours,
                     },
-                    evaluationModel = WeeklyTimelineCore.EvaluationModel,
+                    evaluationModel = MonthlyTimelineCore.EvaluationModel,
                 });
             }
 

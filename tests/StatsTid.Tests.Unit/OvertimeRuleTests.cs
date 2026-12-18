@@ -41,7 +41,7 @@ public class OvertimeRuleTests
         DateOnly periodStart,
         DateOnly periodEnd,
         AgreementRuleConfig config) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId,
             periodStart,
             periodEnd,
@@ -54,7 +54,7 @@ public class OvertimeRuleTests
     // S150 TASK-15030-T: the same week on the monthly core, whole result, so a re-pinned fact also pins where the hours went.
     private static TimelineCoreResult EvaluateCore(
         EmploymentProfile profile, IReadOnlyList<TimeEntry> entries, DateOnly periodStart, DateOnly periodEnd, AgreementRuleConfig config) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId, periodStart, periodEnd, null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)], entries, [], 0m));
 

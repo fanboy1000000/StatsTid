@@ -29,13 +29,13 @@ public class RegressionTests
     private static readonly DateOnly Sunday = Monday.AddDays(6);
 
     // S145 TASK-14505-T: OvertimeRule.Evaluate, every public NormCheckRule.Evaluate* and
-    // FlexBalanceRule.Evaluate were retired by R8/R34. Each is now one result of the weekly core, run
+    // FlexBalanceRule.Evaluate were retired by R8/R34. Each is now one result of the monthly core, run
     // as a legacy call: a one-piece timeline [periodStart, periodEnd] at the profile's fraction and
     // the given config, with NO settlement cutoff (a cutoff means "this person left on this day" and closes
     // the balance in a LEAVER exit; these are stayers' facts, as RuleRegistry.LegacyTimeline sends them).
     // S150 TASK-15031-T: re-pinned (the helper sent the period end as the cutoff). Every period in this
     // class is exactly one Monday-Sunday week, so the per-day norm and thresholds sum to the old
-    // weekly figures (37.00 / 37.00 / 40.00 full-time) and no expected value below changes.
+    // weekly figures (37.00 / 37.00 / 40.00 full-time; the week of 8 April 2024 holds no public holiday, so the month norm equals the weekday sum) and no expected value below changes.
     private static TimelineCoreResult RunCore(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
@@ -45,7 +45,7 @@ public class RegressionTests
         AgreementRuleConfig config,
         decimal previousFlexBalance,
         TimelineNormMode? forcedNormMode = null) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId,
             periodStart,
             periodEnd,
@@ -64,9 +64,8 @@ public class RegressionTests
         AgreementRuleConfig config) =>
         RunCore(profile, entries, [], periodStart, periodEnd, config, 0m).Overtime;
 
-    // The retired Evaluate(profile, entries, start, end, normPeriodWeeks: 1) took a 1-week norm period
-    // whatever the config said; its equivalent is the weekly mode forced (R34), which reports
-    // NormPeriodWeeks 1. The result keeps the NORM_CHECK_37H id (the core's default NormRuleId).
+    // The weekly mode forced (R34) forces the month norm on every day (S150 TASK-15073-T: re-pinned, the row reports
+    // no norm period). The result keeps the NORM_CHECK_37H id (the core's default NormRuleId).
     private static CalculationResult EvaluateNorm(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,

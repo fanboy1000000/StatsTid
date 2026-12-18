@@ -5,18 +5,19 @@ using StatsTid.SharedKernel.Segmentation;
 namespace StatsTid.RuleEngine.Api.Rules;
 
 /// <summary>
-/// S145 / R34 — the norm mode a legacy caller forces on the core's norm row. <c>null</c> (no force)
-/// dispatches on each covered week's <see cref="NormModel"/>, as <c>NORM_CHECK_37H</c> always has.
+/// The norm mode a legacy caller forces on the core's norm row. <c>null</c> (no force) reads each
+/// evaluated day under its own piece's <see cref="NormModel"/>, as <c>NORM_CHECK_37H</c> does.
 /// </summary>
 public enum TimelineNormMode
 {
-    /// <summary>Per-day norm sum; reports <c>NormPeriodWeeks</c> 1 (<c>NORM_CHECK_WEEKLY</c>).</summary>
+    /// <summary>
+    /// The calendar month's norm, the figure flex settles on: each day's <see cref="MonthNorm.ForDay"/>
+    /// (0 on a weekend day or a søgnehelligdag), summed (<c>NORM_CHECK_WEEKLY</c>, whose id keeps its
+    /// name; ADR-043 D1). An unforced day whose norm model is not annual activity reads it too.
+    /// </summary>
     Weekly,
 
-    /// <summary>Per-day norm sum; reports the config's <c>NormPeriodWeeks</c> (<c>NORM_CHECK_MULTIWEEK</c>).</summary>
-    MultiWeek,
-
-    /// <summary>Annual-activity norm, days ÷ 365 per piece; reports no <c>NormPeriodWeeks</c> (<c>NORM_CHECK_ANNUAL</c>).</summary>
+    /// <summary>Annual-activity norm, days ÷ 365 per piece (<c>NORM_CHECK_ANNUAL</c>; RQ-d).</summary>
     Annual,
 }
 
@@ -44,7 +45,7 @@ public sealed record ResolvedPiece(
     /// <summary>
     /// Whether a manager's exception to the flex cap holds for the piece's month (ADR-043 D6; HRP-029):
     /// the month-end cap test then removes nothing (<see cref="FlexBalanceRule"/>). Each in-period day
-    /// carries it to the test (<see cref="FlexDay.FlexCapException"/>); a context day is never read.
+    /// carries it to the test (<see cref="FlexDay.FlexCapException"/>); a day before the period is never read.
     /// Defaults to none.
     /// </summary>
     public bool FlexCapException { get; init; }
@@ -54,8 +55,9 @@ public sealed record ResolvedPiece(
 /// Everything the core evaluates. <c>PeriodStart..PeriodEnd</c> is the pay period whose flex is
 /// settled; <c>SettlementCutoff</c>, when set, is a leaver's last employed day: no day after it is
 /// evaluated, and the stretch on the flex scheme that ends on it ends in the <c>LEAVER</c> exit
-/// (<see cref="FlexBalanceRule"/>); else null. <c>Pieces</c> cover the days to evaluate; a piece may also
-/// cover context days before the period, which no result reads.
+/// (<see cref="FlexBalanceRule"/>); else null. <c>Pieces</c> cover the days to evaluate. A piece may also
+/// start before the period, because a replay sends a month's pieces exactly as they were frozen (ADR-016
+/// D10); no day before <c>PeriodStart</c> is evaluated, so no result reads one.
 /// </summary>
 public sealed record TimelineCoreInput(
     string EmployeeId,
@@ -143,8 +145,7 @@ public sealed class TimelineInputException : ArgumentException
 /// The Rule Engine's monthly core (ADR-043 stage 1, D1 and D2): one pure function that evaluates a pay
 /// period's flex, its overtime row and its norm check over a timeline of days. Every rule route that
 /// evaluates them runs it: the timeline payroll calls, and the legacy single-period routes (one
-/// arithmetic path, S145 R8). The class keeps its S145 name; its norm row is still the week-based report
-/// described below.
+/// arithmetic path, S145 R8).
 ///
 /// <para>
 /// <b>Why.</b> The state agreements measure the norm over the calendar month: 7.4 h for each working
@@ -177,18 +178,24 @@ public sealed class TimelineInputException : ArgumentException
 ///   line are unchanged. Each day's figures are returned in <c>FlexDays</c>.</description></item>
 ///   <item><description><b><c>OVERTIME_CALC</c> answers with no lines</b>, for every agreement (D2): no
 ///   hour is decided before stage 2 (D3, D4).</description></item>
-///   <item><description><b>The norm row</b> (<c>NORM_CHECK_37H</c> and its aliases) is still S145's
-///   report: the per-day <c>DayNorm</c> sum, which does not subtract holidays, or annual activity (days
-///   ÷ 365 per piece), chosen per week by its governing day (the Sunday, or the latest evaluated day of
-///   the week), over the covered days inside <c>[PeriodStart, PeriodEnd]</c>, with one
-///   <c>NORMAL_HOURS</c> line per in-period entry; <c>NormPeriodWeeks</c> is reported for the last
-///   covered day. Its norm is not flex's.</description></item>
+///   <item><description><b>The norm row</b> (<c>NORM_CHECK_37H</c> and its aliases) reports the
+///   calendar month's norm, the figure flex settles on (D1): the sum of <see cref="MonthNorm.ForDay"/>
+///   over the evaluated days inside <c>[PeriodStart, PeriodEnd]</c>, so a weekday søgnehelligdag carries
+///   0. April 2026 for a full-timer on 37 h: 19 working days × 7.40 = 140.60 h (2, 3 and 6 April are
+///   søgnehelligdage). Every evaluated day counts, on the flex scheme or off it, because the row compares
+///   the norm with the hours worked on the same days and membership is a flex rule (D2), not a norm rule;
+///   a month wholly on the scheme therefore reports flex's norm. Each day is read under its own piece's
+///   <see cref="NormModel"/>: a day under annual activity carries the annual norm instead
+///   (<c>AnnualNormHours</c> × fraction × days ÷ 365 per piece; RQ-d). <c>NORM_CHECK_WEEKLY</c> forces
+///   the month norm on every day, <c>NORM_CHECK_ANNUAL</c> the annual norm. Actual hours are the
+///   in-period entries, one <c>NORMAL_HOURS</c> line each; deviation = actual − norm, fulfilled when
+///   actual ≥ norm.</description></item>
 ///   <item><description><b>Days no piece covers are not evaluated</b>, nor days after the cutoff or
 ///   after <c>PeriodEnd</c>. The cutoff bound holds even when a piece runs past a leaver's last employed
 ///   day, so no day after it counts in any figure and a stretch on the scheme that reaches it ends there,
-///   in the <c>LEAVER</c> exit (R-D50). Context days before the period are read by no result: they add
-///   nothing to flex, and a week's governing day is always its latest evaluated day, which lies in the
-///   period.</description></item>
+///   in the <c>LEAVER</c> exit (R-D50). A piece may start before <c>PeriodStart</c> (a replay sends the
+///   pieces it froze, ADR-016 D10), but no day before <c>PeriodStart</c> is evaluated, so no result reads
+///   one.</description></item>
 /// </list>
 ///
 /// <para>
@@ -196,7 +203,7 @@ public sealed class TimelineInputException : ArgumentException
 /// configs arrive already resolved. Same input, same output, byte for byte.
 /// </para>
 /// </summary>
-public static class WeeklyTimelineCore
+public static class MonthlyTimelineCore
 {
     /// <summary>
     /// The evaluation-model marker recorded with every payroll calculation (replay contract,
@@ -248,7 +255,9 @@ public static class WeeklyTimelineCore
     /// close it, so a manifest recorded under v4 is refused on replay
     /// (<c>replay-evaluation-model-changed</c>, ADR-016 D10). The core is no
     /// longer weekly, so the marker takes a new name rather than a fifth weekly version (ADR-043's
-    /// stage map).
+    /// stage map). From S150 W3 the norm row reports the same calendar-month norm as flex, under this
+    /// same marker, because the marker is unreleased and no pay line or closing reads the row (R-D88
+    /// W3-8; R-5a-139 item 5).
     /// </para>
     /// </summary>
     public const string EvaluationModel = "monthly-norm-v1";
@@ -277,24 +286,24 @@ public static class WeeklyTimelineCore
     }
 
     // -------------------------------------------------------------------------------------
-    // Norm check — the period's own covered days only (R6).
+    // Norm check — the period's own evaluated days only (R6), at the month norm flex settles on.
     // -------------------------------------------------------------------------------------
     private static CalculationResult EvaluateNorm(
         TimelineCoreInput input, Timeline timeline, IReadOnlyList<CoveredDay> inPeriodDays)
     {
-        var perDayNorm = 0m;
+        var monthNorm = 0m;
         var annualDaysByPiece = new int[timeline.PieceCount];
 
         foreach (var covered in inPeriodDays)
         {
-            if (ModeFor(input, timeline, covered.Day) == TimelineNormMode.Annual)
+            if (ModeFor(input, covered.Piece) == TimelineNormMode.Annual)
                 annualDaysByPiece[covered.PieceIndex]++;
             else
-                perDayNorm += DayNorm.ForDay(
+                monthNorm += MonthNorm.ForDay(
                     covered.Day, covered.Piece.Config.WeeklyNormHours, covered.Piece.PartTimeFraction);
         }
 
-        var normHours = perDayNorm;
+        var normHours = monthNorm;
         for (var i = 0; i < annualDaysByPiece.Length; i++)
         {
             if (annualDaysByPiece[i] == 0)
@@ -317,40 +326,23 @@ public static class WeeklyTimelineCore
             input.NormRuleId,
             input.EmployeeId,
             lineItems,
-            ReportedNormPeriodWeeks(input, timeline, inPeriodDays),
             normHours,
             actualHours);
     }
 
     /// <summary>
-    /// The mode a covered day is evaluated under: the forced mode, else its week's governing
-    /// config's <see cref="NormModel"/> (annual activity → annual; weekly hours → per-day sum
-    /// reported with the config's norm-period length).
+    /// The mode an evaluated day is read under: the forced mode, else its own piece's
+    /// <see cref="NormModel"/> (annual activity → the annual norm; otherwise → the month norm), as
+    /// <see cref="MonthNorm"/> takes each day's own inputs.
     /// </summary>
-    private static TimelineNormMode ModeFor(TimelineCoreInput input, Timeline timeline, DateOnly day)
+    private static TimelineNormMode ModeFor(TimelineCoreInput input, ResolvedPiece piece)
     {
         if (input.ForcedNormMode is { } forced)
             return forced;
 
-        return timeline.GoverningPieceOfWeek(day).Config.NormModel == NormModel.ANNUAL_ACTIVITY
+        return piece.Config.NormModel == NormModel.ANNUAL_ACTIVITY
             ? TimelineNormMode.Annual
-            : TimelineNormMode.MultiWeek;
-    }
-
-    private static int? ReportedNormPeriodWeeks(
-        TimelineCoreInput input, Timeline timeline, IReadOnlyList<CoveredDay> inPeriodDays)
-    {
-        if (inPeriodDays.Count == 0)
-            return input.ForcedNormMode == TimelineNormMode.Weekly ? 1 : null;
-
-        var lastDay = inPeriodDays[^1].Day;
-        return ModeFor(input, timeline, lastDay) switch
-        {
-            TimelineNormMode.Annual => null,
-            TimelineNormMode.Weekly => 1,
-            _ => NormCheckRule.EffectiveNormPeriodWeeks(
-                timeline.GoverningPieceOfWeek(lastDay).Config.NormPeriodWeeks),
-        };
+            : TimelineNormMode.Weekly;
     }
 
     // -------------------------------------------------------------------------------------
@@ -432,8 +424,7 @@ public static class WeeklyTimelineCore
     }
 
     // -------------------------------------------------------------------------------------
-    // The timeline: which piece covers a day, the hours and the custom on it, and each week's
-    // governing day.
+    // The timeline: which piece covers a day, and the hours and the custom on it.
     // -------------------------------------------------------------------------------------
     private readonly record struct CoveredDay(DateOnly Day, ResolvedPiece Piece, int PieceIndex);
 
@@ -445,7 +436,6 @@ public static class WeeklyTimelineCore
         private readonly DateOnly? _cutoff;
         private readonly Dictionary<DateOnly, decimal> _hoursByDay;
         private readonly IReadOnlyDictionary<DateOnly, FrozenCustomaryDay> _customsByDay;
-        private readonly Dictionary<DateOnly, ResolvedPiece> _governingByMonday = new();
 
         private Timeline(
             ResolvedPiece[] pieces,
@@ -521,13 +511,6 @@ public static class WeeklyTimelineCore
                 AbsenceRule.CustomsByDate(input.CustomaryDays));
         }
 
-        /// <summary>The piece covering <paramref name="day"/>, or null when no piece covers it or it is after the cutoff or after <c>PeriodEnd</c>.</summary>
-        public ResolvedPiece? PieceOn(DateOnly day)
-        {
-            var index = PieceIndexOn(day);
-            return index < 0 ? null : _pieces[index];
-        }
-
         public bool IsInPeriodAndEvaluated(DateOnly day) =>
             day >= _periodStart && day <= _periodEnd && PieceIndexOn(day) >= 0;
 
@@ -548,31 +531,6 @@ public static class WeeklyTimelineCore
                     days.Add(new CoveredDay(day, _pieces[index], index));
             }
             return days;
-        }
-
-        /// <summary>
-        /// The piece of the governing day of the Monday–Sunday week containing
-        /// <paramref name="dayInWeek"/>: the latest evaluated day of that week (its Sunday when
-        /// the Sunday is evaluated). The caller guarantees <paramref name="dayInWeek"/> is
-        /// evaluated, so the week has at least one evaluated day.
-        /// </summary>
-        public ResolvedPiece GoverningPieceOfWeek(DateOnly dayInWeek)
-        {
-            var monday = WeeklyContext.WeekStart(dayInWeek);
-            if (_governingByMonday.TryGetValue(monday, out var cached))
-                return cached;
-
-            for (var day = monday.AddDays(6); day >= monday; day = day.AddDays(-1))
-            {
-                var piece = PieceOn(day);
-                if (piece is not null)
-                {
-                    _governingByMonday[monday] = piece;
-                    return piece;
-                }
-            }
-
-            throw new InvalidOperationException("A governing day was requested for a week with no evaluated day.");
         }
 
         private int PieceIndexOn(DateOnly day)

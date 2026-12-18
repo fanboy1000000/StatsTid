@@ -301,6 +301,6 @@ public class RestPeriodNotCheckedTests
     [Fact]
     public void ReplayMarker_IsMonthlyNormV1_RestCheckMovedNone()
     {
-        Assert.Equal("monthly-norm-v1", WeeklyTimelineCore.EvaluationModel); // S150 r3.1 S1-2: v4 -> v1
+        Assert.Equal("monthly-norm-v1", MonthlyTimelineCore.EvaluationModel); // S150 r3.1 S1-2: v4 -> v1
     }
 }

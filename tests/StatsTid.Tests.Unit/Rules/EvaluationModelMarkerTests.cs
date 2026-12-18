@@ -41,6 +41,6 @@ public sealed class EvaluationModelMarkerTests
         // weekly-timeline-v4 closes differently and is refused on replay by name (ADR-016 D10; the v4 manifest
         // fact is Replay_V4ManifestUnderV1Engine_RefusesReplayEvaluationModelChanged). Red conditions: any other
         // value of the constant fails the exact-string assertion.
-        Assert.Equal("monthly-norm-v1", WeeklyTimelineCore.EvaluationModel); // S150 r3.1 S1-2: v4 -> v1
+        Assert.Equal("monthly-norm-v1", MonthlyTimelineCore.EvaluationModel); // S150 r3.1 S1-2: v4 -> v1
     }
 }

@@ -824,7 +824,7 @@ EM B1). Every row here waits on those specifications, except the machine login E
   file loaded as CommonJS, which a future major will stop allowing. The preferred fix is renaming it to `.mts`.
 - **Backlog — pin the Rule Engine's "fixed, value-free 400 sentences" (S145 TASK-14511 adjudication, declined NOTE 1).** Payroll now
   logs the timeline endpoint's 400 `error` sentence, capped at 200 characters, with the employee id. That is safe only because
-  every `TimelineInputException` message is a literal with no interpolation (`WeeklyTimelineCore.cs`, `RuleRegistry.cs`), and that
+  every `TimelineInputException` message is a literal with no interpolation (`MonthlyTimelineCore.cs`, named `WeeklyTimelineCore.cs` until S150 W3; `RuleRegistry.cs`), and that
   rests on convention, not a test. A Rule Engine unit guard asserting each message is in the fixed set would make it durable.
 - **Backlog — fold the remaining rule-engine test stubs onto the shared handler (S145 O-10 finding).** S145's O-10 moved four private
   copies of the entitlement-validation stub onto `tests/StatsTid.Tests.Regression/TestSupport/EntitlementValidationStubHandler.cs`.

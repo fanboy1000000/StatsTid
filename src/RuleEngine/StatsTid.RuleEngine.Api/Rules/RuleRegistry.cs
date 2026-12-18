@@ -18,9 +18,9 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// routes still go through the legacy dispatcher methods until TASK-2008 lands.
 ///
 /// <para>
-/// Overtime, the four norm ids and flex dispatch onto one core, <see cref="WeeklyTimelineCore"/>
-/// (one arithmetic path, S145 R8): the monthly core since <c>monthly-norm-v1</c> (ADR-043 stage 1),
-/// whose overtime row has no lines; <see cref="EvaluateTimeline"/> serves
+/// Overtime, the three norm ids and flex dispatch onto one core, <see cref="MonthlyTimelineCore"/>
+/// (one arithmetic path, S145 R8; ADR-043 stage 1), whose overtime row has no lines and whose norm row
+/// reports the calendar month's norm; <see cref="EvaluateTimeline"/> serves
 /// <c>POST /api/rules/evaluate-timeline</c>.
 /// </para>
 ///
@@ -29,11 +29,13 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// timeline call — <c>OVERTIME_CALC</c>, <c>NORM_CHECK_37H</c> and <c>FLEX_BALANCE</c> — are
 /// classified <see cref="SplitBehavior.TimelineAware"/> ("evaluated once across the whole plan with
 /// per-day context; never split"), merging by <see cref="MergeStrategy.SinglePlanEvaluation"/>.
-/// <c>NORM_CHECK_37H</c>, until now only a dispatch alias, is registered for segmentation so its
-/// merge no longer falls back to <c>Concatenate</c> (which nulls the norm totals). Every other rule
-/// keeps its classification: <c>NORM_CHECK_WEEKLY</c> and the two rest rules stay
-/// <see cref="SplitBehavior.AlignedWindow"/>, and <c>NORM_CHECK_WEEKLY</c> is now the first
+/// <c>NORM_CHECK_37H</c> is registered for segmentation so its merge never falls back to
+/// <c>Concatenate</c> (which nulls the norm totals). <c>NORM_CHECK_WEEKLY</c> and the two rest rules
+/// are <see cref="SplitBehavior.AlignedWindow"/>, and <c>NORM_CHECK_WEEKLY</c> is the first
 /// AlignedWindow rule in registration order, so it is the rule a refused split month names.
+/// <c>NORM_CHECK_WEEKLY</c> reports the month norm on every day; its aligned-window
+/// classification stands with ADR-017 D9a's weekly-norm Monday rule until ADR-043 provisional
+/// item 18 is ruled.
 /// </para>
 /// </summary>
 public sealed class RuleRegistry
@@ -58,7 +60,6 @@ public sealed class RuleRegistry
         // S20-decomposed norm ids — accepted by EvaluateTimeRule as aliases that run the
         // core's norm row with the matching forced norm mode (S145 R34).
         NormCheckRule.WeeklyRuleId,
-        NormCheckRule.MultiWeekRuleId,
         NormCheckRule.AnnualRuleId,
     };
 
@@ -84,7 +85,8 @@ public sealed class RuleRegistry
         // /api/rules/evaluate-timeline), each day under its own contract, so a segment boundary
         // never cuts their window: the planner does not refuse on them, and exactly one result
         // per rule reaches the merger (two is a contract violation). The Span stays descriptive
-        // (the planner reads no Span): overtime keeps Window (its week), flex keeps CrossPeriod
+        // (the planner reads no Span): overtime keeps Window (a label only: it has had no week since the
+        // S150 monthly core), flex keeps CrossPeriod
         // (its carried balance), and NORM_CHECK_37H takes Period (its totals cover the period's
         // own days). FLEX_BALANCE's former explicit Custom override is gone — it takes the
         // default, so no Register call here passes a strategy.
@@ -106,8 +108,6 @@ public sealed class RuleRegistry
         // wired in TASK-2005's CalculationResultMerger (the merger throws at apply
         // time if Custom is presented without a per-rule delegate, so registering
         // Custom here is sufficient for TASK-2006).
-        Register(NormCheckRule.MultiWeekRuleId, Span.Period, SplitBehavior.Mergeable, Family.Calculation,
-            mergeStrategy: MergeStrategy.Custom);
         Register(NormCheckRule.AnnualRuleId,    Span.Period, SplitBehavior.Mergeable, Family.Calculation,
             mergeStrategy: MergeStrategy.Custom);
 
@@ -124,7 +124,7 @@ public sealed class RuleRegistry
         // EntitlementValidationRule: explicitly OUT of segmentation scope per ADR-016
         // (request-validator, not period-based, returns ValidateEntitlementResponse —
         // not a CalculationResult or ComplianceCheckResult). Not registered. Total
-        // segmentation-classified rules: 17 (see Get/GetAll) — S145 B1 added NORM_CHECK_37H.
+        // segmentation-classified rules: 16 (see Get/GetAll).
     }
 
     /// <summary>
@@ -238,14 +238,13 @@ public sealed class RuleRegistry
     /// Multi-dispatch for config-aware time rules (supplements, overtime, norm modes).
     ///
     /// <para>
-    /// <b>S145 R8, R34.</b> <c>OVERTIME_CALC</c> and all four norm ids run the core,
-    /// <see cref="WeeklyTimelineCore"/>, on a one-piece timeline built from the request profile
-    /// (<see cref="LegacyTimeline"/>): the period is the window, its last day the cutoff, and the
-    /// request's entries the only facts. <c>OVERTIME_CALC</c> therefore answers with no lines
-    /// (ADR-043 D2, stage 1). The decomposed norm ids force their mode and keep their own
-    /// <c>RuleId</c>: <c>NORM_CHECK_37H</c> → no force (dispatch on NormModel);
-    /// <c>NORM_CHECK_WEEKLY</c> → <see cref="TimelineNormMode.Weekly"/>;
-    /// <c>NORM_CHECK_MULTIWEEK</c> → <see cref="TimelineNormMode.MultiWeek"/>;
+    /// <b>S145 R8, R34.</b> <c>OVERTIME_CALC</c> and all three norm ids run the core,
+    /// <see cref="MonthlyTimelineCore"/>, on a one-piece timeline built from the request profile
+    /// (<see cref="LegacyTimeline"/>): the period is the window, and the request's entries the only
+    /// facts. <c>OVERTIME_CALC</c> therefore answers with no lines (ADR-043 D2, stage 1), and the norm
+    /// row reports the calendar month's norm over the window (D1). The decomposed norm ids force their
+    /// mode and keep their own <c>RuleId</c>: <c>NORM_CHECK_37H</c> → no force (each day's NormModel);
+    /// <c>NORM_CHECK_WEEKLY</c> → <see cref="TimelineNormMode.Weekly"/>, the month norm;
     /// <c>NORM_CHECK_ANNUAL</c> → <see cref="TimelineNormMode.Annual"/>. <c>SUPPLEMENT_CALC</c>
     /// answers with no lines (<see cref="SupplementRule"/>); the on-call, call-in and travel rules
     /// run their own arithmetic.
@@ -271,7 +270,6 @@ public sealed class RuleRegistry
         {
             NormCheckRule.RuleId          => EvaluateNormOnCore(ruleId, null, profile, entries, periodStart, periodEnd, checkedConfig),
             NormCheckRule.WeeklyRuleId    => EvaluateNormOnCore(ruleId, TimelineNormMode.Weekly, profile, entries, periodStart, periodEnd, checkedConfig),
-            NormCheckRule.MultiWeekRuleId => EvaluateNormOnCore(ruleId, TimelineNormMode.MultiWeek, profile, entries, periodStart, periodEnd, checkedConfig),
             NormCheckRule.AnnualRuleId    => EvaluateNormOnCore(ruleId, TimelineNormMode.Annual, profile, entries, periodStart, periodEnd, checkedConfig),
             SupplementRule.RuleId         => SupplementRule.Evaluate(profile, entries, periodStart, periodEnd, checkedConfig),
             OvertimeRule.RuleId           => EvaluateOvertimeOnCore(profile, entries, periodStart, periodEnd, checkedConfig),
@@ -300,7 +298,7 @@ public sealed class RuleRegistry
     {
         try
         {
-            return WeeklyTimelineCore.Evaluate(LegacyTimeline(
+            return MonthlyTimelineCore.Evaluate(LegacyTimeline(
                 profile, entries, [], periodStart, periodEnd, config, 0m, forcedMode, ruleId)).Norm;
         }
         catch (TimelineInputException ex)
@@ -318,7 +316,7 @@ public sealed class RuleRegistry
     {
         try
         {
-            return WeeklyTimelineCore.Evaluate(LegacyTimeline(
+            return MonthlyTimelineCore.Evaluate(LegacyTimeline(
                 profile, entries, [], periodStart, periodEnd, config, 0m, null, NormCheckRule.RuleId)).Overtime;
         }
         catch (TimelineInputException ex)
@@ -451,7 +449,7 @@ public sealed class RuleRegistry
         var checkedConfig = ProfileConfig(profile, config);
         try
         {
-            var core = WeeklyTimelineCore.Evaluate(LegacyTimeline(
+            var core = MonthlyTimelineCore.Evaluate(LegacyTimeline(
                 profile, entries, absences, periodStart, periodEnd, checkedConfig, previousBalance, null, NormCheckRule.RuleId));
             return (core.Flex, core.FlexPayouts, core.ClippedAbsences);
         }
@@ -477,14 +475,14 @@ public sealed class RuleRegistry
     /// membership and flex-cap exception from the piece (ADR-043 D12, R-8; a piece without a membership
     /// is on the scheme, one without an exception has none) and the period's customary days, settlement
     /// cutoff and day-after membership from the request, and runs the core,
-    /// <see cref="WeeklyTimelineCore"/>, with exactly those; payroll freezes what it sent (ADR-016 D10),
+    /// <see cref="MonthlyTimelineCore"/>, with exactly those; payroll freezes what it sent (ADR-016 D10),
     /// so nothing about the configs is returned. Throws
     /// <see cref="TimelineInputException"/> for an invalid request, with one fixed, value-free sentence
     /// (SEC-039) that the route answers as 400; across all pieces it checks, in this order: each piece's
     /// shape; that every piece carries a config; that each piece lies inside one OK version; that each
     /// piece's config names the piece's agreement code and the OK version of its days (A-10); that the
     /// pieces holding a day of the period agree on the flex-cap exception, true against not true, so no
-    /// month is half excepted (R-D72 W2e-13; context pieces are not compared). The core
+    /// month is half excepted (R-D72 W2e-13; pieces wholly before the period are not compared). The core
     /// then throws <see cref="AgreementConfigRefusedException"/>, answered the same way, for a
     /// customary-days list, a day's configured value or a cap test's flex setting it cannot read
     /// (<see cref="AbsenceRule.CustomsByDate"/>, <see cref="AbsenceRule.DayInputsFor"/>,
@@ -544,7 +542,7 @@ public sealed class RuleRegistry
                 "Every piece holding a day of the period must carry the same FlexCapException.");
         }
 
-        var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        var core = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             request.EmployeeId,
             request.PeriodStart,
             request.PeriodEnd,
@@ -558,7 +556,7 @@ public sealed class RuleRegistry
             OnFlexSchemeDayAfter = request.OnFlexSchemeDayAfter,
         });
 
-        return new TimelineEvaluation(core, WeeklyTimelineCore.EvaluationModel);
+        return new TimelineEvaluation(core, MonthlyTimelineCore.EvaluationModel);
     }
 
     /// <summary>

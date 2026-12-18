@@ -43,7 +43,7 @@ public class FlexBalanceRuleTests
         DateOnly periodEnd,
         AgreementRuleConfig config,
         decimal previousBalance) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId,
             periodStart,
             periodEnd,

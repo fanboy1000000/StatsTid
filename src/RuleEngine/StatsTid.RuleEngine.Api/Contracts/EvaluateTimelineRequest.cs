@@ -13,8 +13,9 @@ namespace StatsTid.RuleEngine.Api.Contracts;
 /// last employed day, which payroll freezes as the employment window's end when that is on or before
 /// <c>PeriodEnd</c> (R41): no later day is evaluated, and the stretch on the flex scheme that ends on it
 /// ends in the <c>LEAVER</c> exit, its balance closed to 0 (ADR-043 D6); else null. <c>Pieces</c>
-/// cover every employed day to evaluate; a piece may also cover context days before the period, which
-/// no result reads; days no piece covers are not evaluated. Each piece carries its own agreement
+/// cover every employed day to evaluate; a piece may also start before the period, because a replay
+/// sends a month's pieces exactly as they were frozen (ADR-016 D10), and no result reads a day before
+/// <c>PeriodStart</c>; days no piece covers are not evaluated. Each piece carries its own agreement
 /// configuration, resolved by the caller; the engine reads none of its own (ADR-043 D12, R-8). A config
 /// names one OK version, so a piece lies inside one OK version: the caller cuts at 1 April, and a piece
 /// across it is refused. Server-to-server only (payroll); the pieces carry no employment dates beyond

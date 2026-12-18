@@ -43,14 +43,15 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <b>Written from the spec, before the code existed.</b> These pins use the types TASK-14508 / 14511 / 14512
 /// created (<c>IRecordedHoursReader</c>, <c>ProjectionHoursReader</c>, <c>IPriorPeriodApprovalReader</c>,
 /// <c>ApprovalPeriodPriorPeriodReader</c>) and the PCS signature without hours; re-spawn 1 reconciled the names
-/// with the merged code, and no expected value changed. Docker-gated: CI-verified, never locally green.
+/// with the merged code, and no expected value changed. Docker-gated: CI-verified (all 12 facts of this class were also run locally on a throwaway PostgreSQL 16 cluster, S150 TASK-15073-T; CI is the run of record).
 /// </para>
 ///
 /// <para>
 /// <b>Fixture conditions (plan § "Fixture conditions the table relies on").</b>
-/// C-W1: WP1-WP7 and WP9 assert overtime / merarbejde lines (amount, date, key), pieces, <c>NormPeriodWeeks</c>,
+/// C-W1: WP1-WP7 assert overtime / merarbejde lines (amount, date, key), pieces,
 /// the pieces' configurations and refusals; WP11 asserts flex payouts and balances; none of them asserts a
-/// <c>NORMAL_HOURS</c> line or the norm total (so MD-42 reaches only WP8 and WP10).
+/// <c>NORMAL_HOURS</c> line or the norm total (so MD-42 reaches only WP8 and WP10; S150 TASK-15073-T: and WP9, whose
+/// norm totals it moves).
 /// C-W2: every context day of WP11 (31 August; 28-30 September) carries exactly the day norm.
 /// C-W3: WP8, WP9, WP11 context days carry exactly the day norm.
 /// C-W4: the request profile equals the dated record; only WP12's is stale.
@@ -94,6 +95,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         await _container.StartAsync();
 
         var cs = _container.GetConnectionString();
+
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(cs);
         _db = new DbConnectionFactory(cs);
         // S146 R-24: the enqueue-capable store (the manifest moves onto the outbox in S146).
@@ -607,27 +609,53 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// WP9 (R6 table; refinement :610, :612; N7). The fixture is <b>AC</b>, the only agreement with a
-    /// DEPARTMENT_HEAD override (<c>PositionOverrideConfigs.cs:27-36</c>: <c>NormPeriodWeeks</c> 4,
-    /// weekly norm unchanged). The employee's position becomes DEPARTMENT_HEAD effective Tuesday 1 September (the
-    /// period start, so one segment); the result reports <c>NormPeriodWeeks</c> from the configuration in force
-    /// on the period's last covered day (30 September, DEPARTMENT_HEAD; the week's Sunday 6 September gives the
-    /// same value): <b>4</b>. The no-position-change twin (a second AC
-    /// employee with the same hours, calculated in the same fact, C-W6) reports the base AC value, 1. Every day is
-    /// at exactly the day norm (C-W3), so the figures are comparable, and the export lines of the two employees
-    /// are identical ("no export line change"; wage type, hours and dates, in order).
+    /// WP9 (R6 table; refinement :610, :612; N7), re-pinned. <b>Each part of a month is judged under its own
+    /// position's configuration.</b> The fixture is <b>AC</b> with a position override it creates itself: an AC / OK26
+    /// <c>SPECIALIST</c> override with <c>weekly_norm_hours</c> 35.0, in force from Monday 31 August 2026 (a Monday, on
+    /// or before the change). The employee's position becomes <c>SPECIALIST</c> effective Wednesday 16 September, in
+    /// the middle of the month, so the month has two segments. The twin (a second AC employee with the same hours, no
+    /// position, calculated in the same fact, C-W6) is on the agreement's 37.0 h all month. Every day is worked at
+    /// exactly 7.40 h (C-W3), so the actual hours and each wage type's total exported hours of the two employees are
+    /// identical ("no export line change"; the changed employee's lines carry two period ranges, one per segment).
+    /// <list type="bullet">
+    /// <item>By hand, the norm row of 30 days of September 2026 (22 weekdays, no public holiday): 1-15 September hold 11
+    /// weekdays (1-4, 7-11, 14-15) at 37.0 / 5 = 7.40 = 81.40; 16-30 September hold 11 weekdays (16-18, 21-25, 28-30) at
+    /// 35.0 / 5 = 7.00 = 77.00. The changed employee's norm is 81.40 + 77.00 = <b>158.40</b>; the twin's is 22 x 7.40 =
+    /// <b>162.80</b>; the difference is 11 x 0.40 = <b>4.40</b>.</item>
+    /// </list>
     ///
-    /// Red conditions (Docker-gated, CI-verified): mutation MD-39 (one config for the whole timeline, from the
-    /// first piece, which carries no position): the position-change employee reports <c>NormPeriodWeeks</c> 1 and
-    /// the "4" assertion trips. MD-42 does not reach this fact (C-W1, C-W6).
+    /// <para>
+    /// S150 TASK-15073-T: re-pinned (the engine reports no norm period, so the fact can no longer read a week's
+    /// governing Sunday or the period's reported length; its subject that survives is the per-position configuration).
+    /// The assertions on the reported norm period are removed. Payroll resolves each piece's configuration through
+    /// the production lookup (<c>ConfigResolutionService</c> over the fixture's database), because the compiled
+    /// lookup the other facts use never reads the override row.
+    /// Kind R, observed: on a local PostgreSQL 16 cluster the fact is green at this tip and green on the code before
+    /// TASK-15073 (September 2026 holds no public holiday, so the month norm and the old weekday sum agree: 158.40 and
+    /// 162.80). CI is the run of record.
+    /// </para>
+    ///
+    /// Red condition, observed locally in a detached worktree: mutation MD-39 (the timeline takes one configuration
+    /// from its first piece, here <c>pieces[0].Position</c> in <c>ResolvePieceConfigsAsync</c>; the first piece carries
+    /// no position) gives the changed employee 162.80, and the assertions fail with <c>Expected: 158,40  Actual: 162,80</c>
+    /// and <c>Expected: 4,40  Actual: 0,00</c>. The changed employee's own export lines are asserted part by part:
+    /// 1-15 and 16-30 September each hold 11 weekdays at 7.40 h, so 11 NORMAL_HOURS lines of 7.40 h and 7.40 amount
+    /// (rate 1.0), 81.40 h and 81.40 amount per part, on SLS_0110. Observed red under a one-day shift of the segment
+    /// boundary (the profile change date read one day late): the parts become 1-16 (12 lines, 88.80) and 17-30 (10
+    /// lines, 74.00), Expected: [(1-9, 15-9, ..., 11, 81,40, 81,40), (16-9, 30-9, ..., 11, 81,40, 81,40)]  Actual:
+    /// [(1-9, 16-9, ..., 12, 88,80, 88,80), (17-9, 30-9, ..., 10, 74,00, 74,00)]. MD-42 (31 August an in-period day) would also reach it (165.80 and
+    /// 170.20); it was not run. The surviving fact WP5 pins each piece's own configuration by OK version; it was not run
+    /// under a mutation.
     /// </summary>
     [Fact]
-    public async Task WindowContract_PositionChangeTue1Sep_SundayModeReported_NoExportLineChange()
+    public async Task WindowContract_PositionChangeWed16Sep_EachPartUnderItsOwnPositionsConfig_NoExportLineChange()
     {
         const string changed = "EMP-S145-WP9-CHG";
         const string twin = "EMP-S145-WP9-TWIN";
+        const string position = "SPECIALIST"; // no seeded AC / OK26 override, so the fact owns the key
+        await SeedOwnPositionOverrideAsync(); // AC / OK26 / SPECIALIST, weekly norm 35.0, from Monday 31 August 2026
         await SeedEmployeeAsync(changed, "AC");
-        await SupersedeProfileAsync(changed, fraction: 1.0m, position: "DEPARTMENT_HEAD", effectiveFrom: Sep01);
+        await SupersedeProfileAsync(changed, fraction: 1.0m, position: position, effectiveFrom: new DateOnly(2026, 9, 16));
         await SeedEmployeeAsync(twin, "AC");
         foreach (var emp in new[] { changed, twin })
         {
@@ -635,20 +663,56 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
             await SeedWeekdaysAsync(emp, "AC", Aug31, Sep30, _ => DayNorm);
         }
 
-        var changedRun = await CalculateAsync(changed, ProfileOf(changed, "AC", 1.0m, "DEPARTMENT_HEAD"), Sep01, Sep30);
-        var twinRun = await CalculateAsync(twin, ProfileOf(twin, "AC", 1.0m), Sep01, Sep30);
+        var changedRun = await CalculateAsync(changed, ProfileOf(changed, "AC", 1.0m, position), Sep01, Sep30, productionConfigLookup: true);
+        var twinRun = await CalculateAsync(twin, ProfileOf(twin, "AC", 1.0m), Sep01, Sep30, productionConfigLookup: true);
 
-        static List<(string?, string, decimal, DateOnly, DateOnly)> Exported(PeriodCalculationResult r) =>
+        // A position change splits the month into two segments, so the changed employee's lines carry two period
+        // ranges; what must not change is each wage type's total hours.
+        static List<(string?, string, decimal)> Exported(PeriodCalculationResult r) =>
             r.ExportLines
-                .Select(l => (l.SourceTimeType, l.WageType, l.Hours, l.PeriodStart, l.PeriodEnd))
-                .OrderBy(l => l.Item1, StringComparer.Ordinal).ThenBy(l => l.Item4).ThenBy(l => l.Item2, StringComparer.Ordinal)
+                .GroupBy(l => (l.SourceTimeType, l.WageType))
+                .Select(g => (g.Key.SourceTimeType, g.Key.WageType, g.Sum(l => l.Hours)))
+                .OrderBy(l => l.Item1, StringComparer.Ordinal).ThenBy(l => l.Item2, StringComparer.Ordinal)
                 .ToList();
+        static CalculationResult NormRow(PeriodCalculationResult r) => r.RuleResults.Single(x => x.RuleId == "NORM_CHECK_37H");
 
         Assert.Multiple(
-            () => Assert.Equal(4, changedRun.Result.RuleResults.Single(r => r.RuleId == "NORM_CHECK_37H").NormPeriodWeeks),
-            () => Assert.Equal(1, twinRun.Result.RuleResults.Single(r => r.RuleId == "NORM_CHECK_37H").NormPeriodWeeks),
+            () => Assert.Equal(158.40m, NormRow(changedRun.Result).NormHoursTotal),
+            () => Assert.Equal(162.80m, NormRow(twinRun.Result).NormHoursTotal),
+            () => Assert.Equal(4.40m, NormRow(twinRun.Result).NormHoursTotal - NormRow(changedRun.Result).NormHoursTotal),
+            () => Assert.Equal(162.80m, NormRow(changedRun.Result).ActualHoursTotal),
             () => Assert.NotEmpty(twinRun.Result.ExportLines),
-            () => Assert.Equal(Exported(twinRun.Result), Exported(changedRun.Result)));
+            () => Assert.Equal(Exported(twinRun.Result), Exported(changedRun.Result)),
+            // The changed employee's own lines, part by part: 1-15 and 16-30 September each hold 11 weekdays at 7.40 h on
+            // the NORMAL_HOURS rate 1.0, so 11 lines of 7.40 h and 7.40 amount, 81.40 h and 81.40 amount in each part, on
+            // the OK26 normal-hours wage type SLS_0110, and nothing else is exported.
+            () => Assert.Equal(
+                [(Sep01, Sep15, "NORMAL_HOURS", "SLS_0110", 11, 81.40m, 81.40m),
+                 (Sep16, Sep30, "NORMAL_HOURS", "SLS_0110", 11, 81.40m, 81.40m)],
+                changedRun.Result.ExportLines
+                    .GroupBy(l => (l.PeriodStart, l.PeriodEnd, l.SourceTimeType, l.WageType))
+                    .OrderBy(g => g.Key.PeriodStart)
+                    .Select(g => (g.Key.PeriodStart, g.Key.PeriodEnd, g.Key.SourceTimeType, g.Key.WageType, g.Count(), g.Sum(l => l.Hours), g.Sum(l => l.Amount)))
+                    .ToList()),
+            () => Assert.All(changedRun.Result.ExportLines, l => Assert.Equal(7.40m, l.Hours)),
+            () => Assert.All(changedRun.Result.ExportLines, l => Assert.Equal(7.40m, l.Amount)));
+    }
+
+    /// <summary>
+    /// An ACTIVE AC / OK26 SPECIALIST position override, weekly norm 35.0 from Monday 31 August 2026, created by SQL, head and its dated version (the
+    /// compiled and seeded overrides carry none that the monthly core reads for pay). Both statements are
+    /// compile-time constants with the values inlined, never user input.
+    /// </summary>
+    private async Task SeedOwnPositionOverrideAsync()
+    {
+        Assert.Equal(1, await ExecuteAsync(
+            "INSERT INTO position_override_configs (override_id, agreement_code, ok_version, position_code, status, " +
+            "weekly_norm_hours, created_by, description, applies_from) VALUES " +
+            "('9a4d2b50-0a3e-4b1c-8d6f-5b7c1e2f3a49', 'AC', 'OK26', 'SPECIALIST', 'ACTIVE', 35.0, 'tester', " +
+            "'WP9: the fixture''s own weekly-norm override', '2026-08-31')"));
+        Assert.Equal(1, await ExecuteAsync(
+            "INSERT INTO position_override_config_versions (override_id, applies_from, state, weekly_norm_hours, recorded_by) " +
+            "VALUES ('9a4d2b50-0a3e-4b1c-8d6f-5b7c1e2f3a49', '2026-08-31', 'ACTIVE', 35.0, 'tester')"));
     }
 
     /// <summary>
@@ -788,10 +852,11 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         string employeeId,
         EmploymentProfile profile,
         DateOnly periodStart,
-        DateOnly periodEnd)
+        DateOnly periodEnd,
+        bool productionConfigLookup = false)
     {
         var recorder = new RecordingHandler(_engine.Server.CreateHandler());
-        var pcs = BuildPcs(recorder);
+        var pcs = BuildPcs(recorder, productionConfigLookup);
 #pragma warning disable CS0618 // The planless shim IS the surviving production path (/calculate-and-export).
         var outcome = await pcs.CalculateWithOutcomeAsync(
             profile, periodStart, periodEnd,
@@ -803,7 +868,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
 
     /// <summary>The production DI shape, hand-built: every optional dependency the Payroll host registers, the REAL
     /// hours reader and the REAL approval adapter (R26, R25).</summary>
-    private PeriodCalculationService BuildPcs(HttpMessageHandler engineHandler)
+    private PeriodCalculationService BuildPcs(HttpMessageHandler engineHandler, bool productionConfigLookup = false)
     {
         var wtmRepo = new WageTypeMappingRepository(_db);
         var mappingService = new PayrollMappingService(_db, NullLogger<PayrollMappingService>.Instance, wtmRepo);
@@ -835,7 +900,15 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
             flexCapExceptionReader: new PostgresFlexCapExceptionReader(_db),
             customaryDayReader: new Segmentation.TestFixtures.NoCustoms(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
-            configLookup: new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),
+            // S150 TASK-15073-T: WP9 alone asks for the production lookup (ConfigResolutionService over the fixture's database), because it is about what payroll reads from the database.
+            configLookup: productionConfigLookup
+                ? new ConfigResolutionService(
+                    new AgreementConfigRepository(_db),
+                    new LocalConfigurationRepository(_db),
+                    new PositionOverrideRepository(_db),
+                    new LocalAgreementProfileRepository(_db),
+                    NullLogger<ConfigResolutionService>.Instance)
+                : new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),
             // S146 R-14: the production reader over payroll_export_records (the full schema is applied); a fact that
             // needs a non-zero opening seeds a ledger record with FlexLedgerSeed, the rest read an empty ledger.
             flexLedgerReader: new PostgresFlexLedgerReader(_db));
@@ -891,6 +964,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     private static readonly DateOnly Aug31 = new(2026, 8, 31);
     private static readonly DateOnly Sep01 = new(2026, 9, 1);
     private static readonly DateOnly Sep04 = new(2026, 9, 4);
+    private static readonly DateOnly Sep15 = new(2026, 9, 15);
+    private static readonly DateOnly Sep16 = new(2026, 9, 16);
     private static readonly DateOnly Sep06 = new(2026, 9, 6);
     private static readonly DateOnly Sep14 = new(2026, 9, 14);
     private static readonly DateOnly Sep18 = new(2026, 9, 18);
@@ -1040,8 +1115,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     {
         await using var conn = _db.Create();
         await conn.OpenAsync();
-        // CA2100-justified (QUAL-073 ratchet): both callers pass a compile-time test constant
-        // (WP5's mapping update, WP12's mapping row) — never user input.
+        // CA2100-justified (QUAL-073 ratchet): every caller passes a compile-time test constant
+        // (WP5's mapping update, WP9's two override inserts, WP12's mapping row) — never user input.
 #pragma warning disable CA2100
         await using var cmd = new NpgsqlCommand(sql, conn);
 #pragma warning restore CA2100

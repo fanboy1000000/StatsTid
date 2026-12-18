@@ -28,7 +28,7 @@ namespace StatsTid.Backend.Api.Services;
 ///     <c>year &gt;= 2026</c> — the OK24→OK26 switch is 2026-04-01).</description></item>
 /// </list>
 /// Daily norm = <see cref="MonthNorm.ForDay"/>, the function the Rule Engine's monthly core settles flex with
-/// (<c>WeeklyTimelineCore</c>; ADR-043 D1, QUAL-226): <c>WeeklyNorm × fraction / 5</c>, rounded to 2 decimals
+/// (<c>MonthlyTimelineCore</c>; ADR-043 D1, QUAL-226): <c>WeeklyNorm × fraction / 5</c>, rounded to 2 decimals
 /// half to even, on a working day, and 0 on a weekend day or a søgnehelligdag (<see cref="DanishCalendar.IsWorkingDay"/>),
 /// so the Skema screen and the payslip agree to the cent on every day of employment that a dated record covers. Every
 /// norm model reads it, academic (<c>ANNUAL_ACTIVITY</c>) staff included, as the engine does (S150 W2d-2; RQ-d;

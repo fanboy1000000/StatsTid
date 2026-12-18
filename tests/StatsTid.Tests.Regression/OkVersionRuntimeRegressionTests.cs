@@ -69,7 +69,7 @@ public class OkVersionRuntimeRegressionTests
         DateOnly periodStart,
         DateOnly periodEnd,
         AgreementRuleConfig config) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId,
             periodStart,
             periodEnd,
@@ -86,7 +86,7 @@ public class OkVersionRuntimeRegressionTests
         DateOnly periodStart,
         DateOnly periodEnd,
         AgreementRuleConfig config) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId, periodStart, periodEnd, null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)], entries, [], 0m)).Flex;
 
@@ -240,12 +240,12 @@ public class OkVersionRuntimeRegressionTests
     //    NOTE: We do NOT call RetroactiveCorrectionService.RecalculateAsync
     //    directly because it depends on PeriodCalculationService, which in
     //    turn requires an HTTP rule-engine endpoint. Instead, we exercise the
-    //    same pure weekly core (WeeklyTimelineCore, the successor of the retired
+    //    same pure monthly core (MonthlyTimelineCore, the successor of the retired
     //    OvertimeRule.Evaluate, S145 R8) twice — once per partition — which is
     //    what the split path ultimately invokes per segment.
     //
     //    Red conditions (S145 R8, labelled change 4). The segment-1 assertion
-    //    names a type S145 creates (WeeklyTimelineCore), so its RED is proven by
+    //    names a type S145 creates (the monthly core, MonthlyTimelineCore), so its RED is proven by
     //    MUTATION at the gate in an isolated checkout, never by reverting. Two
     //    named mutations, each keeping the API and breaking one behaviour:
     //      (a) the core judges each settled week against a full week's norm and

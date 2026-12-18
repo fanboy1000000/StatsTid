@@ -29,12 +29,13 @@ public sealed class PlannerPerfBudgetTests
 {
     // 5 cell-test rule shapes (one per populated cell from PlannerCellTests). Realistic
     // ruleSet size for the production registry.
+    // S150 TASK-15073-T: re-pinned (the (period, mergeable, calculation) sample is NORM_CHECK_ANNUAL, the id the registry keeps; the planner's cost does not depend on the rule's name, so no budget changes).
     private static readonly RuleClassification[] RuleSet =
     {
         new("SUPPLEMENT_CALC",       Span.Entry,       SplitBehavior.SegmentSafe,    Family.Calculation, MergeStrategy.Concatenate,             SnapshotContract: null),
         new("REST_PERIOD_MAX_DAILY", Span.Window,      SplitBehavior.SegmentSafe,    Family.Compliance,  MergeStrategy.UnionDedupe,             SnapshotContract: null),
         new("OVERTIME_CALC",         Span.Window,      SplitBehavior.AlignedWindow,  Family.Calculation, MergeStrategy.RejectIfMultipleSegments, SnapshotContract: null),
-        new("NORM_CHECK_MULTIWEEK",  Span.Period,      SplitBehavior.Mergeable,      Family.Calculation, MergeStrategy.Custom,                  SnapshotContract: null),
+        new("NORM_CHECK_ANNUAL",     Span.Period,      SplitBehavior.Mergeable,      Family.Calculation, MergeStrategy.Custom,                  SnapshotContract: null),
         new("FLEX_BALANCE",          Span.CrossPeriod, SplitBehavior.Mergeable,      Family.Calculation, MergeStrategy.Custom,                  SnapshotContract: null),
     };
 
@@ -112,7 +113,7 @@ public sealed class PlannerPerfBudgetTests
         {
             new("SUPPLEMENT_CALC",       Span.Entry,       SplitBehavior.SegmentSafe,    Family.Calculation, MergeStrategy.Concatenate,             SnapshotContract: null),
             new("REST_PERIOD_MAX_DAILY", Span.Window,      SplitBehavior.SegmentSafe,    Family.Compliance,  MergeStrategy.UnionDedupe,             SnapshotContract: null),
-            new("NORM_CHECK_MULTIWEEK",  Span.Period,      SplitBehavior.Mergeable,      Family.Calculation, MergeStrategy.Custom,                  SnapshotContract: new("NORM_CHECK_MULTIWEEK", new[] { "EmployeeProfile.WeeklyNormHours" })),
+            new("NORM_CHECK_ANNUAL",     Span.Period,      SplitBehavior.Mergeable,      Family.Calculation, MergeStrategy.Custom,                  SnapshotContract: new("NORM_CHECK_ANNUAL", new[] { "EmployeeProfile.WeeklyNormHours" })),
             new("FLEX_BALANCE",          Span.CrossPeriod, SplitBehavior.Mergeable,      Family.Calculation, MergeStrategy.Custom,                  SnapshotContract: null),
         };
 

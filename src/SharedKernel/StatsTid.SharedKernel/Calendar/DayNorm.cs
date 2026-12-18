@@ -10,18 +10,17 @@ namespace StatsTid.SharedKernel.Calendar;
 /// <see cref="MidpointRounding.ToEven"/>). Saturdays and Sundays carry 0. Week and month
 /// figures are SUMS of these per-day amounts, never <c>weekly × fraction</c> computed once —
 /// so the payslip equals what the employee sees on the Skema screen, day by day. The same
-/// helper serves the norm (<c>WeeklyNormHours</c>), both overtime thresholds
-/// (<c>OvertimeThreshold50</c> / <c>OvertimeThreshold100</c>) and the 0-hour absence default.
+/// helper serves the month norm (<see cref="MonthNorm"/>, from <c>WeeklyNormHours</c>), the
+/// planned hours of § 7 nr. 2 (<see cref="PlannedHours"/>) and the 0-hour absence default.
 /// Example: the stored 30-hour fraction is 0.811, so a weekday's norm is
-/// <c>round(37 × 0.811 ÷ 5) = round(6.0014) = 6.00</c> and the 100 % threshold is
-/// <c>round(40 × 0.811 ÷ 5) = round(6.488) = 6.49</c>; a full week is 30.00 / 32.45, where the
-/// pre-S145 whole-week formula gave 30.007 / 32.44.
+/// <c>round(37 × 0.811 ÷ 5) = round(6.0014) = 6.00</c>, and five such weekdays sum to 30.00, where
+/// <c>37 × 0.811</c> computed once gives 30.007.
 /// </para>
 ///
 /// <para>
 /// <b>Why it lives in SharedKernel/Calendar (ADR-002 note, R11).</b> The arithmetic is shared
-/// by three bounded contexts — the Rule Engine (overtime, norm, flex), payroll (via the engine)
-/// and the Backend's screen norm (<c>DailyNormCalculator</c>, moved onto this helper by
+/// by three bounded contexts — the Rule Engine (the month norm, flex, the absence credit),
+/// payroll (via the engine) and the Backend's screen norm (<c>DailyNormCalculator</c>, moved onto this helper by
 /// TASK-14509). One implementation means the three can never disagree. The helper is a pure
 /// function of its arguments: no I/O, no clock, no ambient state, so it is safe to call from
 /// the pure rule engine (ADR-002) and deterministic under replay. Weekend detection reads only

@@ -2,7 +2,7 @@ namespace StatsTid.RuleEngine.Api.Rules;
 
 /// <summary>
 /// <c>OVERTIME_CALC</c>: the overtime row of the timeline answer, which has no lines for any agreement
-/// since <c>monthly-norm-v1</c> (ADR-043 D2, stage 1; <see cref="WeeklyTimelineCore"/> builds it).
+/// since <c>monthly-norm-v1</c> (ADR-043 D2, stage 1; <see cref="MonthlyTimelineCore"/> builds it).
 ///
 /// <para>
 /// <b>Why.</b> Overtime (HK, PROSA) and merarbejde (AC) are due only for hours a leader ordered or

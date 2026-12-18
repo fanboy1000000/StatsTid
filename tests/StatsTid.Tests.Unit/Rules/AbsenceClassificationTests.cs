@@ -232,7 +232,7 @@ public class AbsenceClassificationTests
 
 /// <summary>
 /// S147 / TASK-14708-T (QUAL-231, AC-231-1 and AC-231-8 at the engine) — what the REAL weekly core
-/// (<see cref="WeeklyTimelineCore"/>) does with the STORED sick codes. These facts name only the stored spellings as
+/// (<see cref="MonthlyTimelineCore"/>) does with the STORED sick codes. These facts name only the stored spellings as
 /// string literals and types that exist on today's master, so they run against the pre-S147 code too (that is how their
 /// kind-F RED is shown: see each fact).
 ///
@@ -269,7 +269,7 @@ public class SickCodeCreditThroughEngineTests
         AgreementRuleConfig? config = null)
     {
         config ??= EngineConfigRequests.Config(agreement, "OK26");
-        return WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        return MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             "EMP-S147", Monday, Sunday, null,
             [new ResolvedPiece(Monday, Sunday, 1.0m, config)],
             entries, absences, opening));
