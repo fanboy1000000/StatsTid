@@ -153,11 +153,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15071 + -T in Step 5a: cycle 3 ruled (R-5a-181), TASK-15071-T's fix cycle 3 running. The `planner` drafts the briefs for 15092, -T, 15093 and -T. |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15071 + -T in Step 5a: cycle 3 ruled (R-5a-181), TASK-15071-T's fix cycle 3 running. The briefs for 15092, -T, 15093 and -T are drafted; the `adjudicator` rules them. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout; TASK-15071's worktree `.claude/worktrees/agent-aedc89624cee97f77` (branch `worktree-agent-aedc89624cee97f77`, tip `aead15db`), where TASK-15071-T works; the review worktree `.claude/worktrees/r15071` (detached, `aead15db`). |
-| **Next action** | When TASK-15071-T's fix cycle 3 returns: Step 5a cycle 4 on its tip (5α, Fable, Codex), then the merge with the merge items of R-5a-179, -180 and -181 (`scratchpad/merge15071-items.js`, 25 edits in 10 files, dry-run clean). When the `planner` returns: the four briefs' adjudication (`adjudicator`). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When TASK-15071-T's fix cycle 3 returns: Step 5a cycle 4 on its tip (5α, Fable, Codex), then the merge with the merge items of R-5a-179, -180 and -181 (`scratchpad/merge15071-items.js`, 25 edits in 10 files, dry-run clean). When the `adjudicator` returns: its rulings (W3c-n) and any owner questions, one at a time. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8496,3 +8496,21 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - Two remarks are corrected.
   - **The merge script gains four replacements and one wording fix** ("never refused as blocked"): 25 edits in 10 files, dry-run clean.
 - **TASK-15071-T resumed.** Cycle 4 of 5 follows.
+
+**The four last W3 briefs drafted** (`planner`, Opus 5.5): `TASK-15092.md` (718 lines), `TASK-15092-T.md` (530), `TASK-15093.md` (532) and `TASK-15093-T.md` (414). The report is `.claude/plans/s150/reports/W3c-briefs-planner-report.md`. All 71 earlier briefs are byte-identical (`sha256sum -c`, 71 OK).
+- **In plain words:**
+  - TASK-15092 removes HR's empty "recalculation blocked" machinery: the field on the screen's data, the resolve route's 409, the stored column and its CHECK. The data is reseeded, not migrated.
+  - TASK-15093 removes the engine's absence arithmetic that credits stored hours unbounded. Its last caller, the weekly pipeline, goes with TASK-15074. Payroll always sends configuration and worked hours, so no payslip moves.
+- **What the planner found:**
+  - **A red test the TASK-15071 stack missed:** `TransferHandOffTests.cs:83` still asserts that a mid-week agreement change blocks. The class was neither in TASK-15071's census nor run. **Added to TASK-15071-T's running fix cycle 3** (R-5a-181's addendum). The Orchestrator checked the other Docker classes with a block-word hit; none needs a change.
+  - **The ledger's search pattern misses part of the mechanism:** 55 lines against 83 with a wider pattern. One of the misses is the resolve event's `BlockedBy` member.
+  - **AC-3.7's "no blocked refusal" already holds through HTTP since TASK-15071.** The planner drafted one fact that fails today and one proven by a mutation.
+  - **"The dozen older tests" are 11** (22 cases), plus 6 call sites of two unused stored-hours sums.
+- **Six points need a ruling**, each with a lean:
+  - remove the event member;
+  - delete the two unused sums;
+  - a remark grant on the absence route;
+  - W3-2's reading for TASK-15093;
+  - the transfer test (already ruled);
+  - AC-3.7's kind.
+- **Dispatched:** the `adjudicator` (Fable), with the request `scratchpad/adj-w3c-body.md`. Its adjudication is saved as `.claude/reviews/S150-W3c-adjudication.md`.
