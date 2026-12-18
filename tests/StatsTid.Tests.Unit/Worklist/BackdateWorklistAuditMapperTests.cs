@@ -1,5 +1,6 @@
 using System.Text.Json;
 using StatsTid.Backend.Api.AuditMappers;
+using StatsTid.Infrastructure;
 using StatsTid.SharedKernel.Audit;
 using StatsTid.SharedKernel.Events;
 
@@ -139,30 +140,40 @@ public sealed class BackdateWorklistAuditMapperTests
     }
 
     /// <summary>
-    /// <b>F (Unit; AC-3.7, R-D91).</b> The audit row of a resolution holds exactly these keys and no block list. The set
-    /// is the mapper's contract as TASK-15092's report states it (the resolve event's remaining members; the optional
-    /// keys are omitted when null), written as a list, so a member added back under any name fails.
-    /// <para><b>Red conditions.</b> On TASK-15092's parent (<c>08d4f3d7</c>) the details carry the block list, so the
-    /// set comparison fails; a key dropped or renamed fails it too.</para>
+    /// <b>F (Unit; AC-3.7, R-D91).</b> The audit row of a resolution holds exactly these keys and no block list, even
+    /// when the event it projects is a stored one that still carries the retired list (read through the production
+    /// <see cref="EventSerializer"/>, so the fact never names the removed member). The set is the mapper's contract as
+    /// TASK-15092's report states it (the resolve event's remaining members; the optional keys are omitted when null),
+    /// written as a list, so a member added back under any name fails.
+    /// <para><b>Red conditions.</b> On TASK-15092's parent (<c>08d4f3d7</c>) the stored list maps onto the event and the
+    /// details carry it, so the set comparison fails; a key dropped or renamed fails it too (task-local mutation
+    /// <c>15092-T/L-4</c> restores the member on the event).</para>
     /// </summary>
     [Fact]
     public void RowResolved_DetailsHoldExactlyTheExpectedKeys_AndNoBlockList()
     {
         var mapper = new BackdateWorklistRowResolvedAuditMapper();
-        var @event = new BackdateWorklistRowResolved
-        {
-            WorklistId = Guid.NewGuid(),
-            EmployeeId = "emp1",
-            Kind = "EXPORTED_MONTH",
-            Year = 2026,
-            Month = 3,
-            ExportId = Guid.NewGuid(),
-            Resolution = "HANDLED_MANUALLY",
-            Reason = "Paid out by hand",
-            TriggerCount = 2,
-            VersionBefore = 2,
-            VersionAfter = 3,
-        };
+        var @event = Assert.IsType<BackdateWorklistRowResolved>(EventSerializer.Deserialize("BackdateWorklistRowResolved",
+            """
+            {
+              "eventType": "BackdateWorklistRowResolved",
+              "worklistId": "11111111-1111-1111-1111-111111111111",
+              "employeeId": "emp1",
+              "kind": "EXPORTED_MONTH",
+              "year": 2026,
+              "month": 3,
+              "exportId": "22222222-2222-2222-2222-222222222222",
+              "resolution": "HANDLED_MANUALLY",
+              "reason": "Paid out by hand",
+              "blockedBy": ["QUAL-149"],
+              "triggerCount": 2,
+              "versionBefore": 2,
+              "versionAfter": 3,
+              "eventId": "aaaaaaaa-0000-0000-0000-000000000010",
+              "occurredAt": "2026-03-20T08:00:00Z",
+              "version": 1
+            }
+            """));
 
         using var details = JsonDocument.Parse(mapper.Map(@event, Context).DetailsJson);
         var keys = details.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
