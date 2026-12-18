@@ -76,17 +76,17 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
     public async Task AgreementConfig_AnnualNormHoursZero_Returns400()
         => await AssertAgreement400(AgreementJson(annualNormHours: "0"), "AnnualNormHours");
 
-    [Fact]
-    public async Task AgreementConfig_NormPeriodWeeksSeven_Returns400()
-        => await AssertAgreement400(AgreementJson(normPeriodWeeks: "7"), "NormPeriodWeeks");
+    // S150 TASK-15072-T (R-D101): the fact "an agreement config with a norm period of 7 is refused (400)" retired. Its whole subject was the
+    // SEC-033 rule "the norm period is one of the valid set"; the setting and the rule left with TASK-15072, and no other
+    // 400 path takes that body. SEC-033's other rules stay pinned here.
 
-    [Fact] // boundary + positive control: MinimumRestHours = 1 and NormPeriodWeeks = 4 both succeed
+    [Fact] // boundary + positive control: MinimumRestHours = 1 succeeds (S150 TASK-15072-T: the norm-period half retired with its setting)
     public async Task AgreementConfig_FullyValid_BoundaryValues_Succeeds()
     {
         using var admin = Admin();
         using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
             HttpMethod.Post, "/api/agreement-configs",
-            AgreementJson(minimumRestHours: "1", normPeriodWeeks: "4")));
+            AgreementJson(minimumRestHours: "1")));
         var body = await response.Content.ReadAsStringAsync();
         Assert.True((int)response.StatusCode == 201, $"expected 201, got {(int)response.StatusCode}: {body}");
     }
@@ -145,9 +145,8 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
     public async Task PositionOverride_WeeklyNormHoursZero_Returns400()
         => await AssertPositionOverride400(PositionOverrideJson(weeklyNormHours: "0"), "WeeklyNormHours");
 
-    [Fact]
-    public async Task PositionOverride_NormPeriodWeeksSeven_Returns400()
-        => await AssertPositionOverride400(PositionOverrideJson(normPeriodWeeks: "7"), "NormPeriodWeeks");
+    // S150 TASK-15072-T (R-D101): the fact "a position override with a norm period of 7 is refused (400)" retired, for the same reason as the
+    // agreement-config twin above: the setting and its rule are gone and no other 400 path takes that body.
 
     [Fact]
     public async Task PositionOverride_NegativeWeeklyNormHours_Returns400() // S150 TASK-15041 (RQ-j): was NegativeFlexCap; the cap is retired, the SEC-033 range guarantee moves to the one member with a range check left
@@ -159,13 +158,12 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
         using var admin = Admin();
         using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
             HttpMethod.Post, "/api/admin/position-overrides",
-            PositionOverrideJson(
-                normPeriodWeeks: "null", weeklyNormHours: "null")));
+            PositionOverrideJson(weeklyNormHours: "null")));
         var body = await response.Content.ReadAsStringAsync();
         Assert.True((int)response.StatusCode == 201, $"expected 201, got {(int)response.StatusCode}: {body}");
     }
 
-    [Fact] // positive control: the largest valid norm period (12 weeks), a weekly norm and a Monday date (S150 TASK-15041, RQ-j: was flex = 200)
+    [Fact] // positive control: a valid weekly norm and a Monday date (S150 TASK-15072-T: the norm-period half retired with its setting)
     public async Task PositionOverride_FullyValid_Succeeds()
     {
         using var admin = Admin();
@@ -173,8 +171,7 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
             HttpMethod.Post, "/api/admin/position-overrides",
             // S148 C-5 (NR-P14): a weekly norm written from no value is a change; the Monday rule needs a Monday,
             // so the date is explicit (a past Monday) and the fact does not depend on the real clock's weekday.
-            PositionOverrideJson(normPeriodWeeks: "12", weeklyNormHours: "37.0",
-                appliesFrom: "2026-01-05")));
+            PositionOverrideJson(weeklyNormHours: "37.0", appliesFrom: "2026-01-05")));
         var body = await response.Content.ReadAsStringAsync();
         Assert.True((int)response.StatusCode == 201, $"expected 201, got {(int)response.StatusCode}: {body}");
     }
@@ -210,16 +207,15 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
     /// <summary>Full AgreementConfigRequest body; the fields under test are raw JSON tokens so
     /// out-of-range values (e.g. "0", "7") go on the wire verbatim. Unlisted fields are valid.</summary>
     private static string AgreementJson(
-        string weeklyNormHours = "37.0", string normPeriodWeeks = "1", string annualNormHours = "1924.0",
+        string weeklyNormHours = "37.0", string annualNormHours = "1924.0",
         string maxDailyHours = "13.0", string minimumRestHours = "11.0")
         => $$"""
            {
              "agreementCode": "SEC033A", "okVersion": "{{OkVersion}}",
              "description": "SEC-033 validation", "normModel": "WEEKLY_HOURS",
-             "weeklyNormHours": {{weeklyNormHours}}, "normPeriodWeeks": {{normPeriodWeeks}},
+             "weeklyNormHours": {{weeklyNormHours}},
              "annualNormHours": {{annualNormHours}},
              "hasOvertime": true, "hasMerarbejde": false,
-             "overtimeThreshold50": 37.0, "overtimeThreshold100": 44.0,
              "eveningSupplementEnabled": true, "nightSupplementEnabled": true,
              "weekendSupplementEnabled": true, "holidaySupplementEnabled": true,
              "eveningStart": 17, "eveningEnd": 23, "nightStart": 23, "nightEnd": 6,
@@ -243,13 +239,13 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
              "minAge": {{minAge}}, "description": "SEC-033 validation", "fullDayOnly": false }
            """;
 
-    /// <summary>Position-override body; both numeric fields are raw JSON tokens so "null"
+    /// <summary>Position-override body; the weekly norm is a raw JSON token so "null"
     /// (don't-override) and literals both go on the wire verbatim.</summary>
     private static string PositionOverrideJson(
-        string normPeriodWeeks = "4", string weeklyNormHours = "37.0", string? appliesFrom = null)
+        string weeklyNormHours = "37.0", string? appliesFrom = null)
         => $$"""
            { "agreementCode": "SEC033P", "okVersion": "{{OkVersion}}", "positionCode": "{{PositionCode}}",
-             "normPeriodWeeks": {{normPeriodWeeks}}, "weeklyNormHours": {{weeklyNormHours}},
+             "weeklyNormHours": {{weeklyNormHours}},
              "appliesFrom": {{(appliesFrom is null ? "null" : "\"" + appliesFrom + "\"")}},
              "description": "SEC-033 validation" }
            """;

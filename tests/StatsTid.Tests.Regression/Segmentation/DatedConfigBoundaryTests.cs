@@ -321,7 +321,7 @@ public sealed class DatedConfigBoundaryTests : IAsyncLifetime
             OkVersion = Ok24,
             PositionCode = position,
             Status = "ACTIVE",
-            WeeklyNormHours = null,
+            WeeklyNormHours = 36m, // S150 TASK-15072-T: the override sets the weekly norm (its one field; both dates the facts pass are Mondays), as the retired norm period no longer gives it something to set
             CreatedBy = "tester",
             Description = "S148 planner boundary fact",
         }, appliesFrom);

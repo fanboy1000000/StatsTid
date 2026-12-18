@@ -64,8 +64,8 @@ public abstract class Qual284PayrollFixture : DatedPayrollFixture
         await ExecAsync(
             """
             INSERT INTO agreement_configs (
-                agreement_code, ok_version, status, weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours,
-                has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100,
+                agreement_code, ok_version, status, weekly_norm_hours, norm_model, annual_norm_hours,
+                has_overtime, has_merarbejde,
                 evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled,
                 evening_start, evening_end, night_start, night_end, evening_rate, night_rate,
                 weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate,
@@ -75,8 +75,8 @@ public abstract class Qual284PayrollFixture : DatedPayrollFixture
                 employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval,
                 created_by, published_at, applies_from, description)
             SELECT
-                agreement_code, ok_version, 'ACTIVE', @norm, norm_period_weeks, norm_model, annual_norm_hours,
-                has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100,
+                agreement_code, ok_version, 'ACTIVE', @norm, norm_model, annual_norm_hours,
+                has_overtime, has_merarbejde,
                 evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled,
                 evening_start, evening_end, night_start, night_end, evening_rate, night_rate,
                 weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate,

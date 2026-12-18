@@ -309,15 +309,15 @@ public sealed class QuotaUseWriterCensusTests : QuotaUseWriterTestBase
     }
 
     /// <summary>
-    /// <b>F.</b> The override PUT: the seeded (AC, OK26, RESEARCHER) override (no weekly norm) is edited to 35 h from 1 June;
-    /// the employee holds RESEARCHER: 0.5286. Trigger <c>CONFIG_PUBLISHED</c>.
+    /// <b>F.</b> The override PUT: the fact's own (AC, OK26, RESEARCHER) override (no weekly norm; created in the set-up, S150
+    /// TASK-15072-T) is edited to 35 h from 1 June; the employee holds RESEARCHER: 0.5286. Trigger <c>CONFIG_PUBLISHED</c>.
     /// </summary>
     [Fact]
     public async Task PositionOverrideUpdate_Rederives()
     {
-        var emp = await SeedBookedAsync(position: "RESEARCHER");
         var admin = Admin();
-        var (id, version) = await SeededResearcherOverrideAsync();
+        var (id, version) = await CreateOwnResearcherOverrideAsync(admin);
+        var emp = await SeedBookedAsync(position: "RESEARCHER");
         var before = await RevaluedCountAsync(emp);
 
         using var rsp = await SendUnderLockOrderAsync(emp,
@@ -328,7 +328,7 @@ public sealed class QuotaUseWriterCensusTests : QuotaUseWriterTestBase
     }
 
     /// <summary>
-    /// <b>F.</b> The override DEACTIVATE, the other direction: the seeded RESEARCHER override is set to 35 h from Monday
+    /// <b>F.</b> The override DEACTIVATE, the other direction: the fact's own RESEARCHER override (S150 TASK-15072-T: created in the set-up) is set to 35 h from Monday
     /// 4 May 2026 (set-up, before any booking), the employee books 3.7 h on 10 June under it (0.5286), and the override is
     /// then deactivated from 1 June: the day goes back to 7.40 h, the booking to 0.5000, a <c>usedDelta</c> of
     /// <b>-0.0286</b>. Trigger <c>CONFIG_PUBLISHED</c>.
@@ -337,7 +337,7 @@ public sealed class QuotaUseWriterCensusTests : QuotaUseWriterTestBase
     public async Task PositionOverrideDeactivate_Rederives()
     {
         var admin = Admin();
-        var (id, version) = await SeededResearcherOverrideAsync();
+        var (id, version) = await CreateOwnResearcherOverrideAsync(admin);
         using (var set = await EditOverrideAsync(admin, id, version, OverrideBody("RESEARCHER", 35m, "2026-05-04")))
             await AssertStatusAsync(set, HttpStatusCode.OK, "set-up: the 35 h override");
         var emp = await SeedEmployeeAsync("AC", employmentStart: new DateOnly(2024, 1, 1));
@@ -345,7 +345,7 @@ public sealed class QuotaUseWriterCensusTests : QuotaUseWriterTestBase
         await SaveOkAsync(emp, Save(absences: new[] { (Wed10, Vac, 3.7m) }), "VACATION 3.7 h under the 35 h override", EmployeeClient(emp, "AC"));
         Assert.Equal(0.5286m, (await CurrentVacationAsync(emp)).Feriedage); // premise: 3.7 / 7.00
         var before = await RevaluedCountAsync(emp);
-        var (_, current) = await SeededResearcherOverrideAsync();
+        var current = await OverrideVersionAsync(id);
 
         using var rsp = await SendUnderLockOrderAsync(emp,
             () => TransitionOverrideAsync(admin, id, current, "deactivate", From), "the position-override deactivate");
@@ -355,7 +355,7 @@ public sealed class QuotaUseWriterCensusTests : QuotaUseWriterTestBase
     }
 
     /// <summary>
-    /// <b>F.</b> The override ACTIVATE: the RESEARCHER override is set to 35 h from 4 May and deactivated from Monday
+    /// <b>F.</b> The override ACTIVATE: the fact's own RESEARCHER override (S150 TASK-15072-T: created in the set-up) is set to 35 h from 4 May and deactivated from Monday
     /// 11 May (set-up), the employee books 3.7 h on 10 June (0.5000, inactive), and the override is activated from 1 June:
     /// 0.5286. Trigger <c>CONFIG_PUBLISHED</c>.
     /// </summary>
@@ -363,15 +363,15 @@ public sealed class QuotaUseWriterCensusTests : QuotaUseWriterTestBase
     public async Task PositionOverrideActivate_Rederives()
     {
         var admin = Admin();
-        var (id, version) = await SeededResearcherOverrideAsync();
+        var (id, version) = await CreateOwnResearcherOverrideAsync(admin);
         using (var set = await EditOverrideAsync(admin, id, version, OverrideBody("RESEARCHER", 35m, "2026-05-04")))
             await AssertStatusAsync(set, HttpStatusCode.OK, "set-up: the 35 h override");
-        var (_, afterEdit) = await SeededResearcherOverrideAsync();
+        var afterEdit = await OverrideVersionAsync(id);
         using (var off = await TransitionOverrideAsync(admin, id, afterEdit, "deactivate", "2026-05-11"))
             await AssertStatusAsync(off, HttpStatusCode.OK, "set-up: the deactivation");
         var emp = await SeedBookedAsync(position: "RESEARCHER");
         var before = await RevaluedCountAsync(emp);
-        var (_, inactive) = await SeededResearcherOverrideAsync();
+        var inactive = await OverrideVersionAsync(id);
 
         using var rsp = await SendUnderLockOrderAsync(emp,
             () => TransitionOverrideAsync(admin, id, inactive, "activate", From), "the position-override activate");

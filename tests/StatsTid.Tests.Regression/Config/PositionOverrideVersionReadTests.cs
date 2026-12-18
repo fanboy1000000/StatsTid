@@ -33,7 +33,6 @@ public sealed class PositionOverrideVersionReadTests : DatedConfigDockerFixture
             WHERE h.override_id = @id
               AND h.status = n.state
               AND h.applies_from = n.applies_from
-              AND h.norm_period_weeks IS NOT DISTINCT FROM n.norm_period_weeks
               AND h.weekly_norm_hours IS NOT DISTINCT FROM n.weekly_norm_hours
             """, ("id", overrideId));
         Assert.True(equal == 1L, $"after {when}: the head row must equal the key's newest version row");

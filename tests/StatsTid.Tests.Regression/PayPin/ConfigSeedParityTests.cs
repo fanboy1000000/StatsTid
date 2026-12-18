@@ -47,8 +47,18 @@ namespace StatsTid.Tests.Regression.PayPin;
 /// <see cref="AgreementRuleConfig"/>: it pins what payroll will receive; <c>ApplyOverride</c> runs on both sides here,
 /// so QUAL-190's field loss would hide on both. (ii) <i>the record arm</i>: the override record read through
 /// <c>PositionOverrideRepository.GetInForceAsync</c> (the dated read the lookup composes) compared with the compiled
-/// override record, its four members, so neither side of this arm runs <c>ApplyOverride</c> and the pin stays
-/// independent of QUAL-190. One failure message lists every difference.
+/// override record, its one member (<c>WeeklyNormHours</c>), so neither side of this arm runs <c>ApplyOverride</c> and
+/// the pin stays independent of QUAL-190. One failure message lists every difference.
+/// </para>
+///
+/// <para>
+/// <b>The two override sets are equal, both ways (S150 TASK-15072-T, W3-13).</b> AC's four compiled overrides, and the four
+/// seed rows that matched them, retired with the norm period they set (ADR-043 D1), so the compiled table and the seeded
+/// <c>position_override_configs</c> are both empty. A check that said "both are empty" would pass for ever and the per-key
+/// arms above would never run again, so the fact compares the SET of compiled keys with the SET of keys of every row the
+/// fresh database holds, in both directions: a compiled override added without a seed, or a seed row without a compiled
+/// override, fails it, and the per-key arms then compare each override as before. Labelled
+/// <c>15072-T/L-8</c> (a seed row put back in init.sql) and <c>15072-T/L-9</c> (a compiled entry put back): each turns the fact red.
 /// </para>
 ///
 /// <para>
@@ -70,7 +80,8 @@ public sealed class ConfigSeedParityTests
         var agreementKeys = CompiledKeys(typeof(CentralAgreementConfigs), "Configs", 2);
         var overrideKeys = CompiledKeys(typeof(PositionOverrideConfigs), "Overrides", 3);
         Assert.NotEmpty(agreementKeys);
-        Assert.NotEmpty(overrideKeys);
+        // S150 TASK-15072-T (W3-13): no NotEmpty on the override keys (both tables are empty after AC's four retired); the set
+        // equality with the seeded rows below keeps this arm alive instead.
 
         await using var container = new PostgreSqlBuilder("postgres:16-alpine")
             .WithDatabase("statstid_test")
@@ -96,6 +107,23 @@ public sealed class ConfigSeedParityTests
             await using var count = new NpgsqlCommand("SELECT COUNT(*) FROM local_agreement_profiles", conn);
             Assert.Equal(0L, (long)(await count.ExecuteScalarAsync())!);
         }
+
+        // S150 TASK-15072-T (W3-13): the compiled override keys equal the keys of every seeded row, both ways.
+        var seededOverrideKeys = new SortedSet<string>(StringComparer.Ordinal);
+        await using (var conn = new NpgsqlConnection(container.GetConnectionString()))
+        {
+            await conn.OpenAsync();
+            await using var rows = new NpgsqlCommand(
+                "SELECT agreement_code, ok_version, position_code FROM position_override_configs", conn);
+            await using var reader = await rows.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                seededOverrideKeys.Add($"{reader.GetString(0)}/{reader.GetString(1)}/{reader.GetString(2)}");
+        }
+        var compiledOverrideKeys = new SortedSet<string>(overrideKeys.Select(k => string.Join("/", k)), StringComparer.Ordinal);
+        Assert.True(compiledOverrideKeys.SetEquals(seededOverrideKeys),
+            "the compiled position overrides and the seeded position_override_configs rows differ. " +
+            $"Compiled without a seed: [{string.Join(", ", compiledOverrideKeys.Except(seededOverrideKeys))}]. " +
+            $"Seeded without a compiled override: [{string.Join(", ", seededOverrideKeys.Except(compiledOverrideKeys))}].");
 
         var differences = new List<string>();
         var configMembers = typeof(AgreementRuleConfig).GetProperties(BindingFlags.Public | BindingFlags.Instance);
