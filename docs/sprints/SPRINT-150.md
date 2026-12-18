@@ -156,11 +156,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack:** TASK-15072 returned (`57d851e8`); TASK-15072-T returned (`08d4f3d7`); TASK-15092 returned (`d2f6382b`); TASK-15092-T returned (`22649c30`); REGEN `3a97c1d0`; TASK-15075 returned (`f961a193`). **Step 5a cycle 1 on the union** (`ed79cd99..f961a193`): 5α, Fable and Codex running. |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack:** TASK-15072 returned (`57d851e8`); TASK-15072-T returned (`08d4f3d7`); TASK-15092 returned (`d2f6382b`); TASK-15092-T returned (`22649c30`); REGEN `3a97c1d0`; TASK-15075 returned (`f961a193`). **Step 5a cycle 1:** 5α PASS, Fable and Codex APPROVED-WITH-WARNINGS (R-5a-183); fix cycle 1 running (`ux` and `test-qa`); **OQ-FS-1** (the editor's save resets settings, pre-existing) put to the owner. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout; the field stack's worktree `.claude/worktrees/agent-ab57b9dcce2c36a1a` (branch `worktree-agent-ab57b9dcce2c36a1a`, tip `57d851e8`), where TASK-15072-T works. |
-| **Next action** | When the three Step 5a lenses return: adjudicate, fix cycles to the same agents if needed (cap 5). Then one merge with its merge items (`scratchpad/mergefs-items.js`, 28 edits dry-checked, plus `db-schema.md` regenerated and the lenses' items), GATE, GOLDEN-CHECK, RETIRE-CHECK (only the allow-list), BLOCK-CHECK. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When both fix-cycle-1 agents return: check scope, commit R-5a-183 item 7 (comment only), then Step 5a cycle 2 on the fix diffs (5α, Fable, Codex). The owner's answer to OQ-FS-1 decides whether a fix task joins S150. Then one merge with its merge items (`scratchpad/mergefs-items.js`, 28 edits dry-checked, plus `db-schema.md` regenerated and the lenses' items), GATE, GOLDEN-CHECK, RETIRE-CHECK (only the allow-list), BLOCK-CHECK. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8895,10 +8895,31 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - Across the whole stack, RETIRE-CHECK prints only allow-list entries 1, 2, 3, 4 and 6, and BLOCK-CHECK only `BackdateWorklistS144SchemaTests.cs:66`.
 - **Found, not fixed (pre-existing, read by the Orchestrator):** the agreement editor saves its whole form, and the form leaves out the five compliance fields on purpose (`AgreementConfigEditor.tsx:19-23`, since S118).
   - The server fills a missing field with its default (`AgreementConfigEndpoints.cs:1206-1210`: 13, 11, false, 17, true).
-  - So a draft whose compliance values were set through the API would be reset to the defaults by a save from the editor. Seeded configs hold exactly the defaults, a PUT is allowed on drafts only, and a clone copies the values.
+  - So a draft whose compliance values were set through the API would be reset to the defaults by a save from the editor. Seeded configs hold exactly the defaults, a PUT is allowed on drafts only, and a clone copies the values. *(Corrected 2026-12-19, R-5a-183: not true. HK and PROSA seed `rest_period_derogation_allowed` and `employee_compensation_choice` TRUE, so a clone of a live HK or PROSA agreement saved from the editor turns both off; and the request carries none of the four overtime-governance members, so no client can keep them.)*
   - It is not in any register. Put to the Step 5a lenses for a severity reading; registered or fixed at the merge as they judge.
 
 **Step 5a cycle 1 on the field stack's union** (`ed79cd99..f961a193`: 103 files, +1336 / −2171; 11 commits), dispatched on a detached worktree `.claude/worktrees/rfs150`:
 - **5α** (`constraint-validator`): scope per commit and the checklist;
 - **Fable** (`reviewer`): the whole stack against the invariants, the briefs and the rulings, with three open points (the editor's save, `L-1`'s reach, the labels-test count);
 - **Codex**: the schema and retroactive corrections.
+
+**Step 5a cycle 1 on the field stack: results** (against `f961a193`).
+- **5α: PASS, no flag** (`.claude/plans/s150/reports/S150-FIELDSTACK-5alpha.md`). Every commit is within its grants; TASK-15072's six added argument lines each differ only by the removed argument.
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-FIELDSTACK-5a-fable-c1.raw.md`, `reviewed-by-model: claude-fable-5-2`).
+  - No invariant at risk in the stack's change. It re-ran G1's key-set comparison and agrees with the `#nulls` ruling.
+  - **WARNING 1:** the editor's save resets settings, pre-existing, worse than recorded.
+  - **WARNING 2:** the two 409 notices hang on a row the reload removes, so they are rarely seen.
+  - **Seven NOTEs:** `L-1` suffices; two remarks' figures; HRP-001 should say RECALCULATED stays an unchecked assertion by design; replay equivalence is proven by census, not a fact; a vacuous assertion; stale remarks; docs lines on no list.
+- **Codex: APPROVED-WITH-WARNINGS** (`…-codex-c1.raw.md`).
+  - **WARNING:** the same editor reset, with a concrete case (clone HK, edit, save: the rest-period derogation turns off), Medium.
+  - **Five NOTEs, all unproven,** each confirming statically what the local runs showed: the schema, stored payloads and replay, goldens, corrections, and the API ignoring retired members.
+
+**R-5a-183** (`rulings/r5a183.md`).
+- **Fix cycle 1:**
+  - `ux` (TASK-15075's agent): the two 409 notices survive the reload; the save-request test says what it pins; two remarks' figures; the vacuous assertion; a stale line reference.
+  - `test-qa` (TASK-15072-T's agent): two new facts.
+    - **Replay equivalence:** a stored pre-stack payload carrying the retired members gives the same result as after a round trip in the current shape.
+    - **Unknown request members are ignored**, with a made-up name, so the fact names no retired term.
+  - **The Orchestrator:** one stale `src` remark, comment only, after the agents return.
+- **Merge items:** 31, dry-checked. Additions: ADR-043's two inventory rows, the runbook's S144 row, and HRP-001's "assertion by design" sentence.
+- **The editor's save resets settings** (both lenses' WARNING; pre-existing since S118 and S122; Medium). It does not block the stack, and is registered at the merge whatever the answer. The Orchestrator's sentence at "Seeded configs hold exactly the defaults" was wrong, and is corrected above with a dated note. **OQ-FS-1 to the owner:** fix it in S150 or schedule it.
