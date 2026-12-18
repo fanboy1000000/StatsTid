@@ -153,7 +153,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | **Pending gates** | **W3:** the briefs (`planner`), then the adjudication of their questions (`adjudicator`), then dispatch in the plan's order: 15073 + -T → 15070 + -T → 15071 + -T → 15076 → the field stack (15072 → -T → REGEN → 15075) → 15074 + -T. Then GATE + RETIRE-CHECK → **CI-W3**. |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only. Both CI-M2 worktrees are removed and `s150-15094` is deleted (merged). 170 GB free (2026-12-18). |
-| **Next action** | The W3 briefs: the `planner` drafts the twelve briefs (TASK-15073, -T, 15070, -T, 15071, -T, 15076, 15072, -T, 15075, 15074, -T) by W2e's method, with the carries in `rulings/w3-carry.md`; then the adjudication. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | The W3 adjudication (`adjudicator`, Fable) of the twelve briefs and both planner reports (13 points to rule, two sets of cross-group items); then the owner questions it raises, one at a time; then TASK-15073's dispatch. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8192,3 +8192,25 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **The request** is in this session's scratchpad (`C:\Users\b200895\AppData\Local\Temp\claude\s\735570340163\scratchpad\`): `planner-w3-common.md` and `planner-w3a-group.md` / `planner-w3b-group.md`. It names the binding carries: `rulings/w3-carry.md` (including CI-M2's recorder race, for TASK-15070-T), the sprint log's W3 items, the plan's "W3 without a marker bump", the RETIRE-CHECK census with allow-list entries 6 and 7, and the HRP and QUAL rows W3 retires or closes.
 - **Integrity:** the 59 existing briefs were hashed before dispatch (`briefs-before-w3.sha256`); each planner checks them at the end.
 - **Next:** both reports go to the `adjudicator` (Fable) with each brief's questions and contradictions. No W3 task is dispatched before the adjudication is ruled.
+
+**The W3 briefs returned** (both `planner` agents, Opus 5.5; group B first). Twelve briefs in `.claude/plans/s150/`, 5,660 lines:
+- **group A:** TASK-15073 (504), -T (375), 15070 (665), -T (434), 15071 (601), -T (422), 15076 (304);
+- **group B:** TASK-15072 (596), -T (689), 15075 (377), 15074 (360), -T (333).
+- **The reports** were saved verbatim from each agent's final message to `.claude/plans/s150/reports/W3a-briefs-planner-report.md` and `W3b-briefs-planner-report.md`. Neither agent wrote a report file; its standing instructions forbid it.
+- **Integrity, checked by the Orchestrator:** the 59 earlier briefs are byte-identical to their pre-dispatch hashes. Each brief has its `{{CONVENTIONS.md verbatim}}` placeholder, and none names a model in a commit instruction. Group A hashed group B's briefs around its own assembler run: unchanged.
+
+**In plain words.** The plan was written before W2 changed much of the code, so both planners found it out of date in places. Most findings are moved line numbers and changed counts. The ones that change work:
+- **The file the plan says to delete is the live monthly core** (`WeeklyTimelineCore.cs`). TASK-15030 rewrote it in place in W2b and kept its old name. It can be renamed, not deleted.
+- **A new caller of the weekly helper** (`HrBackdateWorklistRepository.cs:2276`, from TASK-15051 in W2d) is on no list. Its Monday rule has six users, not four.
+- **Retiring AC's four position overrides would break PIN-2,** which the plan says stays green throughout.
+- **"Approve last month first" leaves a reader nobody reads** after TASK-15070.
+- **QUAL-BF-007 can only narrow, not close,** because the Monday rule stays for the weekly norm (ADR-043 item 18).
+- **The Orchestrator's weekly pipeline is used in more places** than TASK-15074's row names, and makes seven remarks outside its grant false.
+- **Several tasks remove code that tests still name**, so each needs a deletion-only test grant, as TASK-15041 had.
+- **No payslip moves and no marker bump:** group A found no test that replays a W2-recorded manifest across W3, and both pinned demo months start on a Monday.
+
+**Points needing a ruling: 13** (group A 5, group B 8), each drafted as its lean, plus two lists of cross-group items. The two planners agree on ownership: `AgreementConfigRepository.cs` 15071 then 15072; `CalculationResult.NormPeriodWeeks` 15070; the engine's row 15073; `PRIOR_MONTH_REOPENED` 15071 then the label 15075. One dependency is open between them: 15075's `QUAL-209` text depends on 15071's contract choice for `recalcBlockedBy`.
+
+**A records gap fixed:** the sprint log (W2c, "Carried") says R-D60's "week by week" remarks went to `w3-carry.md`, but no line was written. Group A found it and drafted them from R-D60. The carry line is now added, with its re-anchored lines.
+
+**The W3 adjudication requested** (`adjudicator`, Fable), against this commit. The request (`adj-w3-body.md` in this session's scratchpad) asks for the 13 rulings, the cross-group ownership by merge order, what the planners did not list (a payslip must not move; stored events and manifests holding retired members must still read; no deletion-only test edit may hollow a fact), the proposals ruled, any plan amendment (Final + 5, with the missing history row for `12081f11`), and owner questions apart from what is only told.
