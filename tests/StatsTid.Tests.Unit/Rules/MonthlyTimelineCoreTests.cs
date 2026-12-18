@@ -35,7 +35,8 @@ namespace StatsTid.Tests.Unit.Rules;
 /// ignored) · MU-05 (norm for uncovered weekdays) · MU-07 (one fraction per week, the Sunday's) · MU-08
 /// (NORMAL_HOURS for days before the period) · MU-10 (annual mode through weekday norms) · MU-11 (flex
 /// clamped per week) · MU-12 (cap from the first covered day) · MU-13 (default credit <c>7.4 × fraction</c>,
-/// unrounded) · 15073-T/L-6 and 15076/L-1 (days past <c>PeriodEnd</c> evaluated) · MU-42 (default credit takes the settlement
+/// unrounded) · 15073-T/L-6 and 15076/L-1 (days past <c>PeriodEnd</c> evaluated) · 15076/L-2 (an entry past
+/// <c>PeriodEnd</c> counted) · MU-42 (default credit takes the settlement
 /// day's fraction, not the absence day's). The norm row's own facts are <c>NormCheckRuleTests.MonthNorm_*</c>.
 /// </para>
 /// </summary>
@@ -511,8 +512,9 @@ public sealed class MonthlyTimelineCoreTests
     /// A piece that starts after <c>PeriodEnd</c> is read by no result. September 2026 ends on Wednesday 30
     /// September; a piece covering Thu 1 – Sun 4 Oct under annual activity (<c>NormModel</c>
     /// ANNUAL_ACTIVITY, the field the norm row's mode reads) would move the norm total and the lines if any
-    /// of its days were evaluated. Called directly on the core with two resolved configs (the endpoint
-    /// resolves config from the agreement code and cannot be given such a piece). Leg 1 has
+    /// of its days were evaluated. Called directly on the core with two resolved configs. The endpoint can be
+    /// sent the same shape: it takes each piece's config as given and checks only its agreement code and OK
+    /// version (<c>RuleRegistry.EvaluateTimeline</c>, <c>IsOwnConfig</c>). Leg 1 has
     /// <c>SettlementCutoff</c> null — with a cutoff at 30 Sep the cutoff check fires first and the pin would
     /// pass with or without the bound, i.e. it would be vacuous. Expected: the same result as the one-piece
     /// reference call (the month norm 162.80 = 22 × 7.40, the same actual hours, the same NORMAL_HOURS
@@ -558,6 +560,45 @@ public sealed class MonthlyTimelineCoreTests
                     .Select(l => (l.Date, l.Hours, l.Rate)).OrderBy(l => l.Date).ToList());
             AssertNoOvertimeLinesAndNoFlexPayout(result);
         }
+    }
+
+    /// <summary>
+    /// <b>Kind R</b> (a regression pin: the code already leaves the entry out). An entry dated after
+    /// <c>PeriodEnd</c> does not count in the month's worked hours, even when a piece covers its day. September
+    /// 2026, full-time HK, one piece from Monday 31 August to Sunday 4 October, no cutoff; 7.40 h every weekday
+    /// from 31 August to 30 September, as the September facts seed them, plus 7.40 h on Thursday 1 October. By
+    /// hand: September has 22 working days and no holiday, and 31 August is before the period, so
+    /// <c>ActualHoursTotal</c> = 22 × 7.40 = <b>162.80</b> over 22 <c>NORMAL_HOURS</c> lines, the same as the run
+    /// without the October entry, and no line is dated in October.
+    /// <para><b>Red conditions:</b> 15076/L-2, probe P1 of TASK-15076's report: <c>day &lt;= _periodEnd</c>
+    /// removed from <c>IsInPeriodAndEvaluated</c>, turns the second <c>ActualHoursTotal</c> assertion red (Expected
+    /// 162,80, Actual 170,20, observed; the only Unit fact it turns red). <c>PieceIndexOn</c> has no
+    /// <c>PeriodEnd</c> bound, so that test is the only one an entry meets. No absence leg: flex reads absences
+    /// only for the days <c>InPeriodDays</c> walks, so L-2 changes no figure through an absence dated after
+    /// <c>PeriodEnd</c>.</para>
+    /// </summary>
+    [Fact]
+    public void Core_EntryAfterPeriodEnd_InACoveringPiece_IsNotCounted()
+    {
+        // Premise: 1 October 2026 is a weekday inside the piece and after the period.
+        Assert.Equal(DayOfWeek.Thursday, Oct1.DayOfWeek);
+        var pieces = new[] { Piece(Aug31, Oct4, 1.0m, Hk26) };
+        var september = WeekdayHours(Aug31, Sep30, 7.40m);
+        var withOctober = september.Append(Entry(Oct1, 7.40m)).ToList();
+
+        var reference = Run(Sep1, Sep30, null, pieces, september);
+        var result = Run(Sep1, Sep30, null, pieces, withOctober);
+
+        static List<(DateOnly Date, decimal Hours, decimal Rate)> NormalHours(TimelineCoreResult r) =>
+            r.Norm.LineItems.Where(l => l.TimeType == "NORMAL_HOURS")
+                .Select(l => (l.Date, l.Hours, l.Rate)).OrderBy(l => l.Date).ToList();
+
+        Assert.Equal(162.80m, Val(reference.Norm.ActualHoursTotal));
+        Assert.Equal(22, NormalHours(reference).Count);
+
+        Assert.Equal(162.80m, Val(result.Norm.ActualHoursTotal));
+        Assert.Equal(NormalHours(reference), NormalHours(result));
+        Assert.DoesNotContain(result.Norm.LineItems, l => l.Date >= Oct1 && l.Date <= Oct31);
     }
 
     /// <summary>

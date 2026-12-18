@@ -7,7 +7,8 @@ namespace StatsTid.SharedKernel.Calendar;
 /// <para>
 /// <b>The rule (owner ruling Q2 = A, 2026-10-01).</b> A weekday's amount is
 /// <c>weekly × fraction ÷ 5</c>, rounded to 2 decimals half-to-even (the .NET default,
-/// <see cref="MidpointRounding.ToEven"/>). Saturdays and Sundays carry 0. Week and month
+/// <see cref="MidpointRounding.ToEven"/>). Saturdays and Sundays carry 0 (applied by
+/// <see cref="MonthNorm.ForDay"/>). Week and month
 /// figures are SUMS of these per-day amounts, never <c>weekly × fraction</c> computed once —
 /// so the payslip equals what the employee sees on the Skema screen, day by day. The same
 /// helper serves the month norm (<see cref="MonthNorm"/>, from <c>WeeklyNormHours</c>), the

@@ -8,7 +8,8 @@ namespace StatsTid.Tests.Unit.Calendar;
 /// R40; precision rule at refinement :548; ruling Q2 = A).
 ///
 /// <para>
-/// <b>Plain language.</b> Overtime, norm and flex all need to know what one working day is worth.
+/// <b>Plain language.</b> The month norm, flex and the hours a day of absence is credited all need to know
+/// what one working day is worth; no overtime code reads it.
 /// The screen (<c>DailyNormCalculator</c>) and the payslip rules must agree on it to the hundredth
 /// of an hour, otherwise an employee sees 30.00 h on the screen and is paid against 30.007 h. So
 /// both now call one helper, and this file pins what that helper returns for a weekday:
