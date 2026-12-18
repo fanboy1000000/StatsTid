@@ -533,11 +533,14 @@ public static class MonthlyTimelineCore
             return days;
         }
 
+        /// <summary>
+        /// The index of the piece covering <paramref name="day"/>, or -1 when no piece does or the day
+        /// is after the cutoff. The bound at <c>PeriodEnd</c> is the callers': <see cref="InPeriodDays"/>
+        /// walks only to it and <see cref="IsInPeriodAndEvaluated"/> tests it first (R-D99).
+        /// </summary>
         private int PieceIndexOn(DateOnly day)
         {
             if (_cutoff is { } cutoff && day > cutoff)
-                return -1;
-            if (day > _periodEnd)
                 return -1;
 
             for (var i = 0; i < _pieces.Length; i++)

@@ -37,7 +37,7 @@ employee's registration and a correct payslip (8–10).
 
 1. **The wrong period.** HK and PROSA measure the *norm* (the hours a person owes) over one calendar month: 7.4 h × the
    month's calendar days, minus days off and weekday public holidays (V1: 022-26 § 4 stk. 2). StatsTid judges each
-   Monday–Sunday week (`WeeklyTimelineCore.cs:152-193`), and no public holiday lowers any norm (`DayNorm.cs:28-29`)
+   Monday–Sunday week (`WeeklyTimelineCore.cs:152-193`), and no public holiday lowers any norm (`DayNorm.cs:28-29` at the ADR's date)
    (QUAL-216, QUAL-222). No source makes AC weekly either (V12, C5).
 2. **The wrong trigger.** Overtime requires work that was "beordret eller nødvendigt", ordered or necessary (V3).
    StatsTid pays it on every hour above the week's norm, ordered or not (`OvertimeRule.cs:45-48`; QUAL-217).
@@ -123,7 +123,7 @@ Each item says what the model does, the verdict it rests on and the register row
 - 7.4 h × the month's working days, pro rata for part-timers (§ 5; PAV: 18 × 20/37 × 7.4 = 72 h), minus søgnehelligdage
   (public holidays that fall on a weekday) on a weekday the person would work (V1: *"fratrukket fridage samt eventuelle
   søgnehelligdage"*).
-- Built from today's per-day amount, `DayNorm.ForWeekday` (`DayNorm.cs:44-45`), summed over the month's weekdays that
+- Built from today's per-day amount, `DayNorm.ForWeekday` (`DayNorm.cs:46-47`), summed over the month's weekdays that
   are not norm-lowering days (D9). The block is a day, so split months keep working.
 - The per-day precision rule of S145 Q2 = A stands: the month norm is the sum of `round(weekly × fraction ÷ 5, 2)` over
   the norm-bearing weekdays, so the Skema screen and the payslip agree day by day; the domain expert confirms the rounding
@@ -770,7 +770,7 @@ ADR's one list of such items.
 | Retires (built in S148 onward) | Where it lives today | Stage |
 |---|---|---|
 | Weekly overtime and its tiers | `WeeklyTimelineCore.cs:152-193`; `OvertimeRule.cs:33-95`; `AgreementRuleConfig.cs:43-44` | 1 |
-| F1's settlement-day machinery | `WeeklyContext.cs:42` (`SettlementDay`), `:57` (`SettledWeeks`), `:91` (`MidWeekAgreementChange`) | 1 |
+| F1's settlement-day machinery *(retired 2026-12-18, S150 W3, TASK-15076: `WeeklyContext.cs` is deleted)* | `WeeklyContext.cs:42` (`SettlementDay`), `:57` (`SettledWeeks`), `:91` (`MidWeekAgreementChange`), at the ADR's date | 1 |
 | Context days; the prior-month approval wait | `PeriodCalculationService.cs:3313` (`EmployedContextDays`), `:3691`, `:3727` | 1 |
 | Do 7: the export rechecks the previous month under `FOR SHARE` | `PayrollExportService.cs:450-459` | 1 |
 | Q7 (b)'s Sunday trigger: a correction names M+1 because M does not end on a Sunday *(narrowed 2026-12-18, S150 W3-7; retired by TASK-15070. The closing test stays: a correction names M+1 when it changed the closing M+1 opened at)* | `RetroactiveCorrectionService.cs` (`NextPeriodToRecalculateAsync`) | 1 |
@@ -792,7 +792,7 @@ ADR's one list of such items.
 
 | Survives | Why |
 |---|---|
-| The per-day amount (`DayNorm.cs:44-52`) | The month norm's building block (D1); only the "holidays do NOT reduce the norm" sentence (`:28-29`) goes |
+| The per-day amount (`DayNorm.cs:41-47`) | The month norm's building block (D1); only the "holidays do NOT reduce the norm" sentence (`:28-29`) goes *(2026-12-18, S150 W3: gone with TASK-15073; `DayNorm.cs:27-30` now says the month's norm leaves søgnehelligdage out; the holiday-blind `DayNorm.ForDay` is deleted, TASK-15076)* |
 | Flex settled once over the month's own days (`WeeklyTimelineCore.cs:295-335`) | Already the monthly shape D2 needs |
 | Payroll reading its own hours; split months paid part by part (QUAL-149/150) | Independent of the weekly basis |
 | The frozen-input replay proof and its marker contract (ADR-016 D10; `PeriodCalculationService.cs:2610`, `:2770-2779`) | Decisions, movements, intervals and configs become frozen inputs, so replay keeps proving them |

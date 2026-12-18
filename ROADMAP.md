@@ -580,6 +580,10 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
   week or month arithmetic shares it. The clean fix is one shared bound (e.g. years 1900–2200) checked at the edge of
   every dated admin write, answering 422 with a date-free reason (ADR-040 D7). Below the QUAL register's Medium floor
   and not a security finding, so no register row; `(unproven)` that any such request answered 200 before S148.
+  *(2026-12-18, S150 W3, TASK-15076 Step 5a, R-5a-182: one more site of the class, on the rule engine's calculation
+  route (`POST /api/rules/evaluate-timeline`), not an admin write: `MonthlyTimelineCore.cs:527`'s day loop
+  (`InPeriodDays`, `day.AddDays(1)`) would throw for a period ending 31 December 9999 instead of answering. A bound
+  at the admin writes would not reach it; its own remedy is the day-number loop of `MonthNorm.ForDays` (`MonthNorm.cs:51`).)*
 
 ### HR operations — the follow-up processes (owner-raised 2026-09-03)
 

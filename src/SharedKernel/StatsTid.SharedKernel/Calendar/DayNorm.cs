@@ -7,7 +7,8 @@ namespace StatsTid.SharedKernel.Calendar;
 /// <para>
 /// <b>The rule (owner ruling Q2 = A, 2026-10-01).</b> A weekday's amount is
 /// <c>weekly × fraction ÷ 5</c>, rounded to 2 decimals half-to-even (the .NET default,
-/// <see cref="MidpointRounding.ToEven"/>). Saturdays and Sundays carry 0. Week and month
+/// <see cref="MidpointRounding.ToEven"/>). Saturdays and Sundays carry 0 (applied by
+/// <see cref="MonthNorm.ForDay"/>). Week and month
 /// figures are SUMS of these per-day amounts, never <c>weekly × fraction</c> computed once —
 /// so the payslip equals what the employee sees on the Skema screen, day by day. The same
 /// helper serves the month norm (<see cref="MonthNorm"/>, from <c>WeeklyNormHours</c>), the
@@ -39,17 +40,11 @@ public static class DayNorm
 
     /// <summary>
     /// A weekday's amount: <c>Math.Round(weekly × fraction / 5, 2, MidpointRounding.ToEven)</c>.
-    /// The caller decides that the day IS a weekday; use <see cref="ForDay"/> when the date is known.
+    /// The caller decides that the day IS a weekday; use <see cref="MonthNorm.ForDay"/> when the date
+    /// is known, which gives 0 on a weekend and on a weekday søgnehelligdag (ADR-043 D1).
     /// </summary>
     public static decimal ForWeekday(decimal weeklyHours, decimal partTimeFraction) =>
         Math.Round(weeklyHours * partTimeFraction / WorkingDaysPerWeek, Decimals, MidpointRounding.ToEven);
-
-    /// <summary>
-    /// The amount <paramref name="day"/> carries: <see cref="ForWeekday"/> on Monday–Friday,
-    /// 0 on Saturday and Sunday.
-    /// </summary>
-    public static decimal ForDay(DateOnly day, decimal weeklyHours, decimal partTimeFraction) =>
-        IsWeekday(day) ? ForWeekday(weeklyHours, partTimeFraction) : 0m;
 
     /// <summary>True on Monday–Friday; false on Saturday and Sunday.</summary>
     public static bool IsWeekday(DateOnly day) =>
