@@ -14,29 +14,26 @@ using StatsTid.Tests.Regression.TestSupport;
 namespace StatsTid.Tests.Regression.Worklist;
 
 /// <summary>
-/// S145 Stage B / TASK-14524 (pins for TASK-14521) - the HR worklist's "cannot recalculate" marker follows the
-/// ONE shared week rule, over the real HTTP host (R50: a new file, because the three existing worklist test files
-/// are TASK-14521-T's). Docker-gated: CI-verified, never locally green.
+/// S145 Stage B / TASK-14524 (pins for TASK-14521), re-pinned by S150 TASK-15071-T (AC-3.5, "no row is blocked") - the HR
+/// worklist's "cannot recalculate" marker derives nothing for any trigger, over the real HTTP host (R50: a new file).
+/// Docker-gated: the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T; CI is the run of record.
 ///
 /// <para>
 /// <b>The story, in plain language.</b> When HR corrects someone's history after a month was sent to payroll, the
-/// worklist flags the month and marks it "cannot recalculate in the system" when payroll would refuse it. Before
-/// Stage B any profile, category or agreement change inside the month was marked blocked (QUAL-149 / QUAL-150).
-/// Stage B pays those months part by part, so only ONE case stays blocked: an agreement change dated inside a
-/// Monday-Sunday week the month settles (an agreement change on a day other than a Monday). Its register id is
-/// QUAL-209. A profile change, a category change and a Monday agreement change derive an empty block, so a Global
-/// Admin may record RECALCULATED; the mid-week agreement change derives QUAL-209 and the server refuses
-/// RECALCULATED with 409 <c>worklist-recalc-blocked</c>. A correction in a month's last days also flags the NEXT
-/// month (R5(a)), whose opening week holds those days, so the NEXT month's row shows the block.
+/// worklist flags the month and used to mark it "cannot recalculate in the system" for one case: an agreement change
+/// dated inside a Monday-Sunday week the month settled. Payroll now pays every month part by part, on the days each part
+/// holds (ADR-043 stage 1), so that case is paid like the others: no trigger derives a block, the row shows
+/// <c>recalcBlockedBy: []</c>, and a Global Admin may record RECALCULATED on any exported month. The mechanism (the
+/// field, the 409 refusal, the stamp) stays until TASK-15092 (R-D91); nothing can trigger it. Retired with this pass, as
+/// their only subject was the block: the 409 fact and the context-day fact (a correction near a month's end listing the
+/// NEXT month's row, which the own-dates reach no longer does; the reach is pinned in
+/// <c>HrBackdateWorklistRepositoryTests</c>). Listed for TASK-15092-T.
 /// </para>
 ///
 /// <para>
-/// <b>Red conditions.</b> The block is derived by <c>BackdateWorklistDerivation.RecalcBlockedByForTrigger</c>, a
-/// pure core, so the mutations are Unit mutations by nature (fact 3; ruled R-72): WR1's PROFILE and CATEGORY
-/// cases rest on MB-6p (PROFILE and CATEGORY still return QUAL-149) and its Monday AGREEMENT case on MB-6 (the
-/// agreement arm restored to Stage A's interior-day rule); WR2 rests on MB-6r (the residual arm returns null:
-/// nothing blocks); WR3 rests on MB-6 (Stage A's rule judges 29 Sep outside October, so October's row shows no
-/// block). The Unit pins are <c>BackdateWorklistResidualDerivationTests</c>.
+/// <b>Red conditions.</b> The block is derived by <c>BackdateWorklistDerivation.RecalcBlockedByForTrigger</c>, a pure
+/// core; the Unit pins are <c>BackdateWorklistResidualDerivationTests</c>. WR2 is F against <c>f31d9397</c>, where the
+/// mid-week agreement change answers 409.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -44,7 +41,6 @@ public sealed class WorklistResidualBlockTests : IAsyncLifetime
 {
     private const string DevFallbackSigningKey = "StatsTid_Sprint3_DevKey_MustBeAtLeast32BytesLong!";
     private const string Org = "STY_WL_RESIDUAL";
-    private const string Residual = "QUAL-209";
 
     private TestFixtures.DockerHarness _harness = null!;
     private StatsTidWebApplicationFactory _factory = null!;
@@ -65,19 +61,19 @@ public sealed class WorklistResidualBlockTests : IAsyncLifetime
     }
 
     // =====================================================================
-    // WR1 - the three non-residual triggers: RECALCULATED is accepted
+    // WR1 - the non-agreement triggers and a Monday agreement change: RECALCULATED is accepted
     // =====================================================================
 
     /// <summary>
-    /// WR1 (refinement :702). An exported April 2026 with ONE open row, raised by a trigger that is no longer a
-    /// block: PROFILE_CHANGE on Wed 15 Apr, EMPLOYMENT_CATEGORY_CHANGE on Wed 15 Apr, or AGREEMENT_CODE_CHANGE on
-    /// MONDAY 13 Apr (a Monday starts a clean week). Each case is its own employee and row. A Global Admin
+    /// <b>R (CI), WR1.</b> An exported April 2026 with ONE open row, raised by a trigger that never blocks:
+    /// PROFILE_CHANGE on Wed 15 Apr, EMPLOYMENT_CATEGORY_CHANGE on Wed 15 Apr, or AGREEMENT_CODE_CHANGE on
+    /// Monday 13 Apr. Each case is its own employee and row. A Global Admin
     /// resolving it RECALCULATED gets <b>200</b> (ETag "2"), and the resolution is stamped with the EMPTY set (not
     /// NULL: NULL means open) on the row and on the event's <c>blockedBy</c>.
     ///
-    /// Red conditions: MB-6p (Unit; PROFILE and CATEGORY still return QUAL-149) turns the first two cases into 409;
-    /// MB-6 (Unit; the agreement arm restored to Stage A's interior-day rule) turns the Monday AGREEMENT case into
-    /// 409 (QUAL-150).
+    /// Red conditions: kind R, green on <c>f31d9397</c> and at the tip. Mutation <c>15071-T/L-3</c> (the agreement arm
+    /// blocks a non-Monday) does not turn it red, because its agreement case is a Monday; a derivation that blocked
+    /// a profile or category trigger, or an agreement trigger on a Monday, would turn the case into 409.
     /// </summary>
     [Theory]
     [InlineData(WorklistTriggerKinds.ProfileChange, "2026-04-15")]
@@ -105,84 +101,55 @@ public sealed class WorklistResidualBlockTests : IAsyncLifetime
     }
 
     // =====================================================================
-    // WR2 - the residual: a mid-week agreement change is refused
+    // WR2 - a mid-week agreement change is accepted
     // =====================================================================
 
     /// <summary>
-    /// WR2 (refinement :703). The same exported April 2026, the open row raised by an AGREEMENT_CODE_CHANGE on
-    /// WEDNESDAY 15 Apr (inside the settled week Mon 13 - Sun 19 Apr). A Global Admin resolving it RECALCULATED
-    /// gets <b>409</b> <c>worklist-recalc-blocked</c> with <c>blockedBy: ["QUAL-209"]</c>, and NOTHING is written:
-    /// the row stays open at version 1 with no stamp, no event and no audit row.
+    /// <b>F (CI), TASK-15071-T (AC-3.5).</b> WR2. The same exported April 2026, the open row raised by an
+    /// AGREEMENT_CODE_CHANGE on WEDNESDAY 15 Apr (inside the week Mon 13 - Sun 19 Apr). The list shows the row and its
+    /// trigger unblocked (<c>recalcBlockedBy: []</c> on the row, null on the trigger), and a Global Admin resolving it
+    /// RECALCULATED gets <b>200</b> (ETag "2"), the resolution stamped with the EMPTY set on the row and on the event's
+    /// <c>blockedBy</c> (not NULL: NULL means open), and one audit row.
     ///
-    /// Red conditions: MB-6r (Unit; the residual arm returns null, nothing blocks) turns the 409 into a 200 and
-    /// writes the row, tripping the status assertion.
+    /// <para>This fact was <c>Resolve_Recalculated_MidWeekAgreementChange_GlobalAdmin409_BlockedByResidual</c> (old: 409
+    /// <c>worklist-recalc-blocked</c>, nothing written).</para>
+    ///
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the row's block set is <c>["QUAL-209"]</c> and the
+    /// resolve answers 409: the empty-list assertion on the GET fails first. Mutation <c>15071-T/L-3</c> (the agreement arm
+    /// blocks again) restores that.</para>
     /// </summary>
     [Fact]
-    public async Task Resolve_Recalculated_MidWeekAgreementChange_GlobalAdmin409_BlockedByResidual()
+    public async Task Resolve_Recalculated_MidWeekAgreementChange_GlobalAdmin200_StampsAnEmptyBlockList()
     {
         const string employee = "wl_res_wr2";
         await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, employee, Org);
         await InsertExportRecordAsync(employee, 2026, 4);
+        Assert.Equal(DayOfWeek.Wednesday, new DateOnly(2026, 4, 15).DayOfWeek);
         var rowId = await RaiseRowAsync(employee, WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 4, 15), new DateOnly(2026, 5, 1));
 
-        var rsp = await SendResolveAsync(Client(GlobalAdminToken()), $"/api/hr/backdate-worklist/{rowId}/resolve", "\"1\"",
-            new { resolution = "RECALCULATED", reason = "Claiming a recalculation payroll would refuse" });
-
-        Assert.Equal(HttpStatusCode.Conflict, rsp.StatusCode);
-        using (var doc = JsonDocument.Parse(await rsp.Content.ReadAsStringAsync()))
+        using (var doc = JsonDocument.Parse(
+            await Client(GlobalAdminToken()).GetStringAsync($"/api/hr/backdate-worklist?employeeId={employee}")))
         {
-            Assert.Equal("worklist-recalc-blocked", doc.RootElement.GetProperty("kind").GetString());
-            Assert.Equal(new[] { Residual },
-                doc.RootElement.GetProperty("blockedBy").EnumerateArray().Select(e => e.GetString()).ToArray());
-            Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("error").GetString()));
+            var row = Assert.Single(doc.RootElement.EnumerateArray());
+            Assert.Empty(row.GetProperty("recalcBlockedBy").EnumerateArray());
+            var trigger = Assert.Single(row.GetProperty("triggers").EnumerateArray());
+            // The trigger's own block is null; the field is on the wire, so dropping it fails here.
+            Assert.Equal(JsonValueKind.Null, trigger.GetProperty("recalcBlockedBy").ValueKind);
         }
 
-        // Nothing was written.
+        var rsp = await SendResolveAsync(Client(GlobalAdminToken()), $"/api/hr/backdate-worklist/{rowId}/resolve", "\"1\"",
+            new { resolution = "RECALCULATED", reason = "Re-planned April 2026 via /api/payroll/recalculate" });
+
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        Assert.Equal("\"2\"", rsp.Headers.ETag!.Tag);
         Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolved_at IS NULL AND resolution_blocked_by IS NULL AND version = 1",
+            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution = 'RECALCULATED' AND version = 2 AND resolution_blocked_by = '{}'",
             rowId));
-        Assert.Equal(0, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @p0 AND event_type = 'BackdateWorklistRowResolved'", $"employee-{employee}"));
-        Assert.Equal(0, await CountAsync(
+        Assert.Equal(1, await CountAsync(
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @p0 AND event_type = 'BackdateWorklistRowResolved' AND event_payload ->> 'worklistId' = @p1 AND event_payload -> 'blockedBy' = '[]'::jsonb",
+            $"employee-{employee}", rowId.ToString()));
+        Assert.Equal(1, await CountAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowResolved' AND target_resource_id = @p0", employee));
-    }
-
-    // =====================================================================
-    // WR3 - a context-day correction blocks the NEXT month's row
-    // =====================================================================
-
-    /// <summary>
-    /// WR3 (refinement :699, the context-day case). An agreement correction dated TUESDAY 29 Sep 2026, with
-    /// September AND October exported. R5(a) flags both months, and each row's trigger carries the real backdate.
-    /// 29 September lies in the week Mon 28 Sep - Sun 4 Oct, whose Sunday is in October, so OCTOBER settles that
-    /// week: the OCTOBER row shows <c>recalcBlockedBy: ["QUAL-209"]</c> (on its trigger and on the row), while
-    /// September's row, whose settled weeks do not contain that week, shows none.
-    ///
-    /// Red conditions: MB-6 (Unit; Stage A's rule judges a date strictly inside the month, so 29 Sep is outside
-    /// October) leaves October's row with no block, tripping the array assertion.
-    /// </summary>
-    [Fact]
-    public async Task Get_ContextDayAgreementChange_OnNextMonthsRow_RecalcBlockedByResidual()
-    {
-        const string employee = "wl_res_wr3";
-        await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, employee, Org);
-        await InsertExportRecordAsync(employee, 2026, 9);
-        await InsertExportRecordAsync(employee, 2026, 10);
-        var ids = await RaiseRowsAsync(employee, WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 9, 29), new DateOnly(2026, 10, 1));
-        Assert.Equal(2, ids.Count); // September and October
-
-        using var doc = JsonDocument.Parse(
-            await Client(GlobalAdminToken()).GetStringAsync($"/api/hr/backdate-worklist?employeeId={employee}"));
-        var rows = doc.RootElement.EnumerateArray().ToList();
-        var october = Assert.Single(rows, r => r.GetProperty("month").GetInt32() == 10);
-        var september = Assert.Single(rows, r => r.GetProperty("month").GetInt32() == 9);
-
-        var octoberTrigger = Assert.Single(october.GetProperty("triggers").EnumerateArray());
-        Assert.Equal("2026-09-29", octoberTrigger.GetProperty("effectiveFrom").GetString()); // the real backdate
-        Assert.Equal(Residual, octoberTrigger.GetProperty("recalcBlockedBy").GetString());
-        Assert.Equal(new[] { Residual },
-            october.GetProperty("recalcBlockedBy").EnumerateArray().Select(e => e.GetString()).ToArray());
-        Assert.Empty(september.GetProperty("recalcBlockedBy").EnumerateArray());
     }
 
     // =====================================================================

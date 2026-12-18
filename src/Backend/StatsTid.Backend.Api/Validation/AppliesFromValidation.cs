@@ -12,7 +12,7 @@ namespace StatsTid.Backend.Api.Validation;
 /// Danish time (A-14), never the empty-date trap <c>0001-01-01</c>. It may lie in the past (agreements are
 /// often signed after they take effect) but never in the future (R-18, ADR-017 D2): a future date is
 /// refused with today as the suggestion. The two rules that need the database, "not before the version it
-/// replaces" and "a Monday when a week-read field changes", are decided inside the write's transaction
+/// replaces" and "a Monday when the weekly norm changes", are decided inside the write's transaction
 /// under its key lock (<see cref="AppliesFromRefusedException"/>); this class maps them to the same 400.
 /// </para>
 ///

@@ -22,7 +22,8 @@ namespace StatsTid.Tests.Regression.Organisation;
 /// <para>
 /// <b>Fixture.</b> Fixed clock Tuesday 10 November 2026; a <see cref="TestSupport.RegressionSeed"/> person
 /// in STY01 moved to STY02 by a GlobalAdmin. The month and the settlement are seeded by SQL as
-/// <c>ProfileBackdatingEndpointTests</c> does. Docker-gated and CI-pending.
+/// <c>ProfileBackdatingEndpointTests</c> does. Docker-gated: the class ran green on a throwaway local PostgreSQL 16 cluster in
+/// TASK-15071-T; CI is the run of record.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -56,7 +57,8 @@ public sealed class TransferHandOffTests : IAsyncLifetime
     /// <para><b>Red conditions.</b> Before C-13 a transfer writes no worklist row: the
     /// <c>Assert.Single</c> on the EXPORTED_MONTH rows fails (and <c>ORGANISATION_TRANSFER</c> is not
     /// even a known trigger kind). The no-block assertion is red if the transfer kind ever starts to
-    /// block a mid-week date (the agreement-kind control on the same date shows that date can block).</para>
+    /// block a mid-week date. The agreement-kind control that asserted a block is retired (TASK-15071-T fix c3, R-5a-181 item 3): it
+    /// now asserts null too, red against <c>f31d9397</c> where it answered <c>QUAL-209</c>.</para>
     /// </summary>
     [Fact]
     public async Task TransferBeforeExportedMonth_RowWithTransferTrigger_NoBlock()
@@ -76,11 +78,12 @@ public sealed class TransferHandOffTests : IAsyncLifetime
         Assert.Equal("2026-05-25", trigger.GetProperty("effectiveFrom").GetString());
         var evt = Assert.Single(await ReadEventsAsync(cs, userId, "UserOrganisationTransferred"));
         Assert.Equal(evt.EventId, trigger.GetProperty("eventId").GetGuid());
-        // The block is derived per trigger kind. 25 May is outside June's weeks, so it could not tell a
-        // kind that never blocks from one that does. Wednesday 3 June is mid-week inside June: the
-        // agreement trigger blocks there (the control), the transfer trigger must not.
+        // The block is derived per trigger kind, and no kind derives one (payroll pays a month part by part; the
+        // mechanism is removed by TASK-15092, R-D91). Wednesday 3 June is mid-week inside June: the transfer trigger
+        // derives no block there, and neither does the agreement trigger. The agreement control that asserted a
+        // block is retired: no trigger kind derives a block after TASK-15071.
         var midWeek = new DateOnly(2026, 6, 3);
-        Assert.NotNull(BackdateWorklistDerivation.RecalcBlockedByForTrigger("AGREEMENT_CODE_CHANGE", midWeek, 2026, 6));
+        Assert.Null(BackdateWorklistDerivation.RecalcBlockedByForTrigger("AGREEMENT_CODE_CHANGE", midWeek, 2026, 6));
         Assert.Null(BackdateWorklistDerivation.RecalcBlockedByForTrigger("ORGANISATION_TRANSFER", midWeek, 2026, 6));
     }
 

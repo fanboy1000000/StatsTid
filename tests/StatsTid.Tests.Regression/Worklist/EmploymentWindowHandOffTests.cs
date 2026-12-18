@@ -259,7 +259,9 @@ public sealed class EmploymentWindowHandOffTests : IAsyncLifetime
     /// <summary>
     /// <b>F (CI)</b> (part (8); the worked example). No recorded start; registrations only from 15 June (one time
     /// entry on Monday 15 June 2026); June 2026 exported; the start-date PUT from none to Monday 15 June 2026: June
-    /// listed, <c>effectiveFrom</c> 2026-06-01 (the Monday of June's opening week; June opens on a Monday).
+    /// listed, <c>effectiveFrom</c> 2026-06-01 (the first day of the earliest exported month, a Monday).
+    /// <para><b>R (TASK-15071-T).</b> Kept as it was: the reach starts on the earliest exported month's first day, and
+    /// 1 June 2026 is also a Monday, so the retired week rule and the own-dates rule agree here.</para>
     /// <para><b>Red conditions.</b> The start-date PUT writes no worklist row: the single-row assertion fails.</para>
     /// </summary>
     [Fact]
@@ -279,23 +281,27 @@ public sealed class EmploymentWindowHandOffTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>F (CI)</b> (AC-PIL-h (12); the adjudication's W3). No recorded start and no end, no registrations; July 2026
-    /// exported, June not; the start-date PUT from none to Tuesday 30 June 2026 answers 200: exactly one worklist row,
-    /// EXPORTED_MONTH (2026, 7), one trigger whose <c>effectiveFrom</c> is Monday 29 June 2026 (July opens on a
-    /// Wednesday, so the Monday of its opening week is 29 June, the first day July's settlement reads) and whose event
-    /// is the start-date event.
-    /// <para><b>Mutant it kills.</b> Part (8)'s June opens on a Monday, so it cannot tell "the Monday of the opening
-    /// week" from "the 1st of the month". Here the two differ: a writer that passed "the 1st of the month" (1 July) as the
-    /// look-from day would hand the exported-month writer the interval <c>[1 Jul, 30 Jun)</c>, which is empty, and list
-    /// nothing, so the single-row assertion fails; one that listed July with 1 July would fail the
-    /// <c>effectiveFrom</c> assertion.</para>
-    /// <para><b>Red conditions.</b> On <c>ac47d9f1</c> the start-date PUT writes no worklist row: the single-row
-    /// assertion fails.</para>
+    /// <b>F (CI), TASK-15071-T (AC-3.5, a start date set from none).</b> No recorded start and no end, no registrations;
+    /// June AND July 2026 exported; the start-date PUT from none to Tuesday 30 June 2026 answers 200: exactly one worklist
+    /// row, EXPORTED_MONTH (2026, 6), one trigger whose <c>effectiveFrom</c> is <b>2026-06-01</b> (the first day of the
+    /// earliest exported month, which the open-towards-the-past reach starts on) and whose event is the start-date event.
+    /// July is NOT listed.
+    /// <para><b>Plain language.</b> Before the start date was set the person counted as employed in every exported month;
+    /// from 30 June the days before it are not employed, so June's figure changes (1 to 29 June) and July's does not (every
+    /// July day is on or after 30 June). Payroll pays each month on its own days (ADR-043 stage 1), so only June is listed.
+    /// Under the old week settlement the week 29 June to 5 July was paid with July, which then listed too.</para>
+    /// <para>This fact was <c>StartSetFromNoneToTue30Jun2026_JulyExported_ListsJuly_EffectiveFromMon29June</c> (July
+    /// exported alone, listed with 29 June); the July-only case is <c>…_OnlyJulyExported_ListsNothing</c> below.</para>
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the reach is widened to the Monday after the week
+    /// holding 29 June, so July is listed beside June: <c>Assert.Single</c> fails with two rows. Mutation
+    /// <c>15071-T/L-1</c> (the reach widened to the Monday after its last week) restores that.</para>
     /// </summary>
     [Fact]
-    public async Task StartSetFromNoneToTue30Jun2026_JulyExported_ListsJuly_EffectiveFromMon29June()
+    public async Task StartSetFromNoneToTue30Jun2026_JuneAndJulyExported_ListsJuneOnly_EffectiveFromMon1June()
     {
+        Assert.Equal(DayOfWeek.Tuesday, new DateOnly(2026, 6, 30).DayOfWeek);
         var emp = await SeedEmployeeWithDatesAsync(start: null, end: null);
+        await SeedExportRecordAsync(emp, 2026, 6);
         await SeedExportRecordAsync(emp, 2026, 7);
 
         var rsp = await PutDateAsync(emp, "employment-start-date", new { employmentStartDate = "2026-06-30" });
@@ -303,8 +309,42 @@ public sealed class EmploymentWindowHandOffTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         var row = Assert.Single(await ReadRowsAsync(emp));
         Assert.Equal("EXPORTED_MONTH", row.Kind);
-        Assert.Equal((2026, 7), (row.Year, row.Month));
-        AssertSingleTrigger(row, new DateOnly(2026, 6, 29), await EventIdAsync(emp, "EmployeeEmploymentStartDateSet"));
+        Assert.Equal((2026, 6), (row.Year, row.Month));
+        AssertSingleTrigger(row, new DateOnly(2026, 6, 1), await EventIdAsync(emp, "EmployeeEmploymentStartDateSet"));
+    }
+
+    /// <summary>
+    /// <b>F (CI), TASK-15071-T fix cycles 1 and 2 (R-5a-179 item 3, R-5a-180 item 2).</b> The same start date (none to Tuesday 30 June 2026) with
+    /// ONLY July 2026 exported lists NOTHING: the PUT answers 200, the start-date event is emitted (one new
+    /// <c>EmployeeEmploymentStartDateSet</c>), no worklist row exists and no <c>BackdateWorklistRowCreated</c> event was
+    /// written, and the stored start date is 2026-06-30 with the event carrying old none and new 2026-06-30. The change touches only days before 30 June; 30 June is employed before and after, and no July day changes.
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the reach starts on Monday 29 June and is widened to
+    /// the Monday after its last week, so July is listed: <c>Assert.Empty</c> on the rows fails. Mutation
+    /// <c>15071-T/L-1</c> does not reach this fact: the interval <c>[1 Jul, 30 Jun)</c> is empty before any bound is
+    /// widened, so its red is the base. The 200 and the event assertions keep it from passing on a failed request.</para>
+    /// </summary>
+    [Fact]
+    public async Task StartSetFromNoneToTue30Jun2026_OnlyJulyExported_ListsNothing()
+    {
+        Assert.Equal(DayOfWeek.Tuesday, new DateOnly(2026, 6, 30).DayOfWeek);
+        var emp = await SeedEmployeeWithDatesAsync(start: null, end: null);
+        await SeedExportRecordAsync(emp, 2026, 7);
+        var eventsBefore = await CountEventsAsync(emp, "EmployeeEmploymentStartDateSet");
+
+        var rsp = await PutDateAsync(emp, "employment-start-date", new { employmentStartDate = "2026-06-30" });
+
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        Assert.Equal(eventsBefore + 1, await CountEventsAsync(emp, "EmployeeEmploymentStartDateSet"));
+        Assert.Equal("2026-06-30", await ScalarStringAsync(Cs,
+            "SELECT employment_start_date::text FROM users WHERE user_id = @e", ("e", emp)));
+        Assert.Equal("none>2026-06-30", await ScalarStringAsync(Cs,
+            """
+            SELECT COALESCE(event_payload ->> 'oldStartDate', 'none') || '>' || COALESCE(event_payload ->> 'newStartDate', 'none')
+            FROM outbox_events WHERE stream_id = @s AND event_type = 'EmployeeEmploymentStartDateSet'
+            ORDER BY outbox_id DESC LIMIT 1
+            """, ("s", $"employee-{emp}")));
+        Assert.Empty(await ReadRowsAsync(emp));
+        Assert.Equal(0, await CountEventsAsync(emp, "BackdateWorklistRowCreated"));
     }
 
     /// <summary>

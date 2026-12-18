@@ -100,12 +100,12 @@ public abstract class DatedConfigDockerFixture : IAsyncLifetime
     /// <summary>A validation-passing agreement-config request body; the members a fact varies are parameters.</summary>
     protected static object ConfigBody(
         string agreementCode, string okVersion = Ok26, decimal weeklyNorm = 37m, bool hasOvertime = true,
-        bool hasMerarbejde = false, decimal overtimeThreshold50 = 37m) => new
+        bool hasMerarbejde = false, decimal overtimeThreshold50 = 37m, string normModel = "WEEKLY_HOURS") => new
     {
         agreementCode,
         okVersion,
         description = "S148 dated configuration fact",
-        normModel = "WEEKLY_HOURS",
+        normModel,
         weeklyNormHours = weeklyNorm,
         normPeriodWeeks = 1,
         annualNormHours = 1924m,
@@ -370,9 +370,9 @@ public abstract class DatedConfigDockerFixture : IAsyncLifetime
 /// S148 / TASK-14818-T — the applies-from date as the routes enforce it: AC-C2b (1) (a mid-week date for a
 /// week-read field), AC-C2e (a future date), AC-C2q (a date before the version it replaces) and AC-C2l (an
 /// omitted date means the Copenhagen today). Plain language: an admin may say "from this day", but never a
-/// day still to come, never a day before the version being replaced, and a change to the weekly norm or the
-/// overtime regime must start on a Monday, because those are read week by week; each refusal offers the
-/// nearest valid date. Docker-gated: argued against TASK-14818's base, run in CI (CI-W4a).
+/// day still to come, never a day before the version being replaced, and a change to the weekly norm must start
+/// on a Monday, because the weekly norm check is still an aligned window until ADR-043 provisional item 18 is ruled
+/// (the overtime regime and the norm model may change on any day); each refusal offers the nearest valid date. Docker-gated: argued against TASK-14818's base, run in CI (CI-W4a).
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
@@ -385,9 +385,12 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
     /// AC-C2b (1), seven arms over TASK-14818's closed Monday list. Clock Thursday 12 November 2026; v1 (37 h)
     /// published dated Monday 2 November 2026. Arm 1: a DRAFT at 32 h dated Wednesday 11 November is refused,
     /// field <c>WeeklyNormHours</c>, code <c>NOT_MONDAY_ALIGNED</c>, nearest valid Monday 9 and Monday 16
-    /// November, and stays a DRAFT with no PUBLISHED audit row. Arm 2: a DRAFT equal to v1 except
-    /// <c>HasOvertime</c> (true to false, a value the publish validator accepts) is refused the same way, field
-    /// <c>HasOvertime</c>. Arm 3: a DRAFT equal to v1 except <c>OvertimeThreshold50</c> (37 to 38) dated the same
+    /// November, and stays a DRAFT with no PUBLISHED audit row. Arm 2 (TASK-15071-T): a DRAFT equal to v1 except
+    /// <c>HasOvertime</c> (true to false, a value the publish validator accepts) dated the same Wednesday is
+    /// PUBLISHED (status ACTIVE, one PUBLISHED audit row), and so is a DRAFT equal to v1 except <c>HasMerarbejde</c>
+    /// (false to true) and one equal to v1 except <c>NormModel</c> (<c>WEEKLY_HOURS</c> to <c>ANNUAL_ACTIVITY</c>):
+    /// the weekly core that read these fields a week at a time is gone (ADR-043 stage 1; ADR-043 provisional item 18
+    /// keeps the Monday rule for the weekly norm only). Arm 3: a DRAFT equal to v1 except <c>OvertimeThreshold50</c> (37 to 38) dated the same
     /// Wednesday is accepted (the list is no wider than ruled). Arm 4, the override: weekly norm 37 created
     /// dated Monday 2 November; an edit to 32 and a deactivation, both dated Wednesday 11 November, are refused
     /// (field <c>WeeklyNormHours</c>), and an edit changing <c>NormPeriodWeeks</c> alone (4 to 8, norm still 37) is accepted (S150 TASK-15041, RQ-j: was the flex cap).
@@ -397,15 +400,20 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
     ///
     /// <para>
     /// <b>Kind: F (CI)</b>, a Docker HTTP fact; no local RED. <b>Red conditions</b> (argued against TASK-14818's
-    /// base, <c>e9d09a66</c> plus the schema): the routes ignore the date member and answer 200 for arms 1 and 2
-    /// and for arm 4's edit and deactivation, so the 400 assertions fail first. Arms 3 and 4's last step pass on
+    /// base, <c>e9d09a66</c> plus the schema): the routes ignore the date member and answer 200 for arm 1
+    /// and for arm 4's edit and deactivation, so the 400 assertions fail first. Arm 2 is F against <c>f31d9397</c>:
+    /// there the central list is <c>WeeklyNormHours</c>, <c>HasOvertime</c>, <c>HasMerarbejde</c> and <c>NormModel</c>, so
+    /// each of the three drafts is refused with 400 <c>NOT_MONDAY_ALIGNED</c> and <c>PublishOkAsync</c> fails. Mutation
+    /// <c>15071-T/L-4</c> (<c>HasOvertime</c> back on the Monday list) turns its arm red, <c>L-5</c> (<c>HasMerarbejde</c>)
+    /// and <c>L-6</c> (<c>NormModel</c>) theirs.
+    /// This fact was <c>MidWeekDateForWeekReadField_RefusedWithNearestMondays</c>. Arms 3 and 4's last step pass on
     /// the base too and pin that the closed list is no wider than ruled; arm 7 passes on the base too and guards
     /// the first-version exemption. The ruled <c>field</c> for the date's
     /// own errors is <c>AppliesFrom</c> (TASK-14818's report § 3); a Monday error names the changed field.
     /// </para>
     /// </summary>
     [Fact]
-    public async Task MidWeekDateForWeekReadField_RefusedWithNearestMondays()
+    public async Task MidWeekDate_WeeklyNormRefusedWithNearestMondays_RegimeFieldsAccepted()
     {
         using var admin = AdminAt(Thursday12Nov2026);
         var code = UniqueCode("K_MIDW_");
@@ -421,12 +429,21 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
         Assert.Equal("DRAFT", await StatusOfConfigAsync(norm32));
         Assert.Equal(0L, await PublishedAuditRowsAsync(norm32));
 
-        // Arm 2 — one regime field (HasOvertime), mid-week.
-        var (noOvertime, noOvertimeVersion) = await CreateDraftAsync(admin, ConfigBody(code, hasOvertime: false));
-        using (var refused = await PublishAsync(admin, noOvertime, noOvertimeVersion, "2026-11-11"))
-            await AssertRefusalAsync(refused, "HasOvertime", "NOT_MONDAY_ALIGNED", nearestMondays);
-        Assert.Equal("DRAFT", await StatusOfConfigAsync(noOvertime));
-        Assert.Equal(0L, await PublishedAuditRowsAsync(noOvertime));
+        // Arm 2 — the regime fields and the norm model, mid-week: published. Each arm has its own key (v1 dated Monday
+        // 2 November) and a draft that changes ONE field of it, so the predecessor of each draft is exactly v1.
+        async Task AssertPublishedMidWeekAsync(string prefix, Func<string, object> changed)
+        {
+            var armCode = UniqueCode(prefix);
+            await CreateAndPublishAsync(admin, ConfigBody(armCode), "2026-11-02");
+            var (id, version) = await CreateDraftAsync(admin, changed(armCode));
+            await PublishOkAsync(admin, id, version, "2026-11-11");
+            Assert.Equal("ACTIVE", await StatusOfConfigAsync(id));
+            Assert.Equal(1L, await PublishedAuditRowsAsync(id));
+        }
+
+        await AssertPublishedMidWeekAsync("K_OT_", c => ConfigBody(c, hasOvertime: false));
+        await AssertPublishedMidWeekAsync("K_MER_", c => ConfigBody(c, hasMerarbejde: true));
+        await AssertPublishedMidWeekAsync("K_NM_", c => ConfigBody(c, normModel: "ANNUAL_ACTIVITY"));
 
         // Arm 3 — OvertimeThreshold50 alone, mid-week: accepted.
         var (threshold, thresholdVersion) = await CreateDraftAsync(admin, ConfigBody(code, overtimeThreshold50: 38m));

@@ -29,13 +29,10 @@ namespace StatsTid.Infrastructure;
 /// write endpoints (TASK-13802) construct one of these per dated-history write and hand it to
 /// <see cref="HrBackdateWorklistRepository.WriteForExportedMonthsAsync"/> and
 /// <see cref="HrBackdateWorklistRepository.WriteForSettledYearsAsync"/> in their transaction.
-/// S145 (R5(c)): the period reopen builds one too, inside
-/// <see cref="HrBackdateWorklistRepository.WriteForPriorMonthReopenedAsync"/>.
 /// </summary>
 /// <param name="Kind">One of <see cref="WorklistTriggerKinds"/>.</param>
 /// <param name="EventId">The causing event — the causal link back to what HR must look at: the
 /// correction event (e.g. <c>EmployeeProfileSuperseded</c>) for the three correction kinds, the
-/// <c>PeriodReopened</c> event for <see cref="WorklistTriggerKinds.PriorMonthReopened"/>, the
 /// <c>UserOrganisationTransferred</c> event for <see cref="WorklistTriggerKinds.OrganisationTransfer"/>,
 /// the <c>EmployeeEmploymentStartDateSet</c> or <c>EmployeeEmploymentEndDateSet</c> event for
 /// <see cref="WorklistTriggerKinds.EmploymentWindowChange"/>, the <c>EmployeeProfileSoftDeleted</c>
@@ -55,23 +52,17 @@ namespace StatsTid.Infrastructure;
 ///   <item><b>The three correction kinds</b> (<see cref="WorklistTriggerKinds.ProfileChange"/>,
 ///     <see cref="WorklistTriggerKinds.AgreementCodeChange"/>,
 ///     <see cref="WorklistTriggerKinds.EmploymentCategoryChange"/>): the correction's effective
-///     date — the real backdate, NOT the flagged month's first day. Under R5(a) a backdate in a
-///     month's last days also flags the NEXT month, whose opening week settles those days; that
-///     next month's trigger still carries the real backdate (e.g. Tue 29 Sep 2026 on the
-///     October row).</item>
-///   <item><b><see cref="WorklistTriggerKinds.PriorMonthReopened"/></b>: the earliest day of the
-///     REOPENED month that the flagged next month's settlement reads — the Monday of that next
-///     month's opening week (week-by-week settlement, owner ruling Q3 = F1). September 2026
-///     reopened under an exported October gives Mon 28 Sep 2026: October's first week runs
-///     Mon 28 Sep – Sun 4 Oct, so 28–30 September are the September days October paid.</item>
+///     date — the real backdate, NOT the flagged month's first day. Every month the correction
+///     reaches carries it (e.g. Tue 29 Sep 2026 on the October row of a correction that runs on
+///     into October).</item>
 ///   <item><b><see cref="WorklistTriggerKinds.OrganisationTransfer"/></b> (S148 C-13): the transfer's
 ///     date — the day the new organisation's rules start to apply, dated back when HR records a move
 ///     after the fact.</item>
 ///   <item><b><see cref="WorklistTriggerKinds.EmploymentWindowChange"/></b> (S148 P-27): the first day
 ///     of the changed interval — min(old, new) of the start date, or of the end date, which reaches
 ///     one day further because it is also the settlement cutoff. For a start date set from none or
-///     cleared to none (open towards the past), the exported-month row carries the Monday of the
-///     employee's earliest exported month's opening week, and the settled-year row the earliest day
+///     cleared to none (open towards the past), the exported-month row carries the first day of the
+///     employee's earliest exported month, and the settled-year row the earliest day
 ///     any selected settlement's accrual window opens (1 January of its entitlement year when the
 ///     window cannot be placed) — never <c>0001-01-01</c> (N-1, NR-P2, NR-P12, NR-P20).</item>
 ///   <item><b>The profile close</b> (S148 B-4; kind <see cref="WorklistTriggerKinds.ProfileChange"/>):
@@ -95,7 +86,7 @@ namespace StatsTid.Infrastructure;
 ///     previous month (O-2).</item>
 /// </list>
 /// </param>
-/// <param name="ActorId">Who made the correction or the reopen (becomes <c>created_by</c> on a new row; recorded per trigger).</param>
+/// <param name="ActorId">Who made the change (becomes <c>created_by</c> on a new row; recorded per trigger).</param>
 public sealed record WorklistTrigger(string Kind, Guid EventId, DateOnly EffectiveFrom, string ActorId);
 
 /// <summary>
@@ -145,8 +136,7 @@ public sealed record CoveredEmployee(
 
 /// <summary>
 /// The kinds of change that can land a worklist row: the three corrections of dated history
-/// (refinement rev 4, TASK-13803), the reopen of the month before an exported month (S145,
-/// refinement A6, R5(c)), a transfer to another organisation (S148 C-13, P-24), a change of an
+/// (refinement rev 4, TASK-13803), a transfer to another organisation (S148 C-13, P-24), a change of an
 /// employment date (S148 P-27), a dated configuration write (S148 T19), a Skema save into a settled
 /// year (S150), a customary-day write (S150 P-9), an HR-facts write that changes a person's flex-scheme
 /// membership (S150 P-9) and a manager's flex-cap exception granted or revoked (ADR-043 D6). A profile close
@@ -157,16 +147,6 @@ public static class WorklistTriggerKinds
     public const string ProfileChange = "PROFILE_CHANGE";
     public const string AgreementCodeChange = "AGREEMENT_CODE_CHANGE";
     public const string EmploymentCategoryChange = "EMPLOYMENT_CATEGORY_CHANGE";
-
-    /// <summary>
-    /// S145 / R5(c) — month M was reopened while M+1 was already exported, and M+1's opening week
-    /// holds days of M. Under week-by-week settlement (Q3 = F1) M+1's export paid that week, using
-    /// M's figures as they stood; the reopen lets those figures change, so M+1 may now be stale.
-    /// NON-BLOCKING: nothing about M+1's own data stops its re-plan (the one remaining block,
-    /// QUAL-209, concerns an agreement change inside a week M+1 settles, and a reopen changes no
-    /// agreement row), so <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/> derives no block.
-    /// </summary>
-    public const string PriorMonthReopened = "PRIOR_MONTH_REOPENED";
 
     /// <summary>
     /// S148 C-13 (P-24, A-4, NR-11) — the user edit moved the employee to another organisation from a
@@ -263,7 +243,6 @@ public static class WorklistTriggerKinds
         string.Equals(kind, ProfileChange, StringComparison.Ordinal)
         || string.Equals(kind, AgreementCodeChange, StringComparison.Ordinal)
         || string.Equals(kind, EmploymentCategoryChange, StringComparison.Ordinal)
-        || string.Equals(kind, PriorMonthReopened, StringComparison.Ordinal)
         || string.Equals(kind, OrganisationTransfer, StringComparison.Ordinal)
         || string.Equals(kind, EmploymentWindowChange, StringComparison.Ordinal)
         || string.Equals(kind, ConfigPublished, StringComparison.Ordinal)
@@ -315,8 +294,8 @@ public static class WorklistRowOrder
 /// <summary>
 /// The operator's resolution verbs (the <c>resolution</c> CHECK). S144: <see cref="HandledManually"/>
 /// records "HR fixed this month outside the system" — the honest verb for a row whose payroll
-/// re-plan is BLOCKED (since S145 Stage B: QUAL-209, an agreement change inside a settled week),
-/// where <see cref="Recalculated"/> is refused.
+/// re-plan is BLOCKED (<see cref="BackdateWorklistDerivation.RecalcBlockedBy(HrBackdateWorklistRow)"/>
+/// non-empty; no trigger blocks today), where <see cref="Recalculated"/> is refused.
 /// </summary>
 public static class WorklistResolutions
 {
@@ -428,7 +407,7 @@ public sealed class BackdateWorklistAlreadyResolvedException : Exception
 /// <summary>
 /// S144 — thrown by <see cref="HrBackdateWorklistRepository.ResolveAsync"/> when HR asks to record
 /// <see cref="WorklistResolutions.Recalculated"/> on a row whose payroll re-plan is BLOCKED on the
-/// locked snapshot (<see cref="BlockedBy"/> = the register ids, e.g. <c>["QUAL-209"]</c>). Nothing
+/// locked snapshot (<see cref="BlockedBy"/> = the register ids the derivation names). Nothing
 /// has been written when it is thrown. The endpoint maps it to 409 <c>worklist-recalc-blocked</c>;
 /// the honest verb for such a row is <see cref="WorklistResolutions.HandledManually"/>.
 /// </summary>
@@ -472,22 +451,13 @@ public static class WorklistTriggerJson
 ///
 /// <list type="bullet">
 ///   <item><b>recalcBlockedBy</b> — which known limitation stops the payroll correction re-plan
-///     TODAY for an EXPORTED_MONTH row. Since S145 Stage B there is ONE: <c>QUAL-209</c>, when an
-///     AGREEMENT_CODE trigger's <c>effectiveFrom</c> is a non-Monday inside a Monday–Sunday week
-///     the month settles (context days before the 1st included). A week cannot be judged under
-///     two agreements (Q5 (c)), so payroll refuses that month and HR resolves it by hand. The
-///     test is payroll's own shared week rule (<see cref="WeeklyContext.MidWeekAgreementChange"/>
-///     over <see cref="WeeklyContext.SettledWeeks"/>), so the worklist and payroll agree on each
-///     trigger's own date for an employee employed throughout the month's settled weeks. For
-///     hires and leavers they can differ (QUAL-210), and the worklist judges only the open row's
-///     own triggers, not an agreement change already resolved on an earlier row of the same month
-///     (QUAL-212). A Monday change starts a clean week and never blocks. PROFILE and
-///     EMPLOYMENT_CATEGORY triggers no longer block: payroll pays such a month part by part.
-///     (Before S145 Stage B it derived <c>QUAL-149</c> / <c>QUAL-150</c> for any such change strictly inside
-///     the month; rows resolved then keep those ids in their stamp.) SETTLED_YEAR rows are never
-///     blocked this way — their fix is ADR-033's reverse-then-re-settle, not a re-plan. A
-///     PRIOR_MONTH_REOPENED trigger (S145 R5(c)) never blocks either: it changes no agreement
-///     row.</item>
+///     TODAY for an EXPORTED_MONTH row, as register ids. No trigger kind names one: payroll pays a
+///     month part by part whatever changed in it, on any day, so every row derives <c>[]</c>
+///     (ADR-043 stage 1 retired the last limitation, an agreement change inside a settled week).
+///     The mechanism stays — the set on the read path, the resolve's refusal of RECALCULATED on a
+///     blocked row, and the stamp on every resolution — and a row resolved earlier keeps the ids
+///     stamped then (<c>QUAL-149</c>, <c>QUAL-150</c>, <c>QUAL-209</c>). SETTLED_YEAR rows are never
+///     blocked this way — their fix is ADR-033's reverse-then-re-settle, not a re-plan.</item>
 ///   <item><b>recalculatedSince</b> (EXPORTED_MONTH) — per trigger: the export record's CURRENT
 ///     <c>content_hash</c> differs from the baseline THAT trigger captured (corrections advance
 ///     the hash in place via <c>PayrollExportRecordRepository.UpdateCurrentEffectiveLinesAsync</c>,
@@ -503,49 +473,18 @@ public static class WorklistTriggerJson
 public static class BackdateWorklistDerivation
 {
     /// <summary>
-    /// S145 Stage B — the one register id the derivation still yields: an AGREEMENT_CODE_CHANGE dated
-    /// on a non-Monday inside a Monday–Sunday week the flagged month settles. Such a week would be
-    /// judged under two agreements, which no source rule covers (Q5 (c)), so payroll refuses the
-    /// month and HR resolves the row by hand.
-    /// </summary>
-    public const string RecalcBlockedAgreementMidWeek = "QUAL-209";
-
-    /// <summary>
-    /// True when <paramref name="date"/> is after the 1st and on or before the last day of (year, month).
-    /// Since S145 Stage B the block derivation no longer uses it (the week rule replaced it); it is
-    /// kept as a plain month fencepost.
-    /// <para><b>Kept deliberately; do not delete as dead code.</b> It has no production caller since
-    /// TASK-14521, but it is the substitute of the Unit mutation MB-6 (TASK-14528; run by TASK-14524
-    /// re-spawn 2): MB-6 swaps <see cref="RecalcBlockedByForTrigger"/>'s agreement arm back to this
-    /// Stage A predicate. The facts that rest on MB-6 are verified by that swap, so deleting this
-    /// method would leave the mutation with nothing to substitute.</para>
-    /// </summary>
-    public static bool IsStrictlyInsideMonth(DateOnly date, int year, int month)
-    {
-        var first = new DateOnly(year, month, 1);
-        var last = first.AddMonths(1).AddDays(-1);
-        return date > first && date <= last;
-    }
-
-    /// <summary>
     /// The blocking register id for ONE trigger of an EXPORTED_MONTH row keyed (year, month), or
-    /// null when that trigger does not block the re-plan. Only an AGREEMENT_CODE_CHANGE can block:
-    /// it yields <see cref="RecalcBlockedAgreementMidWeek"/> exactly when payroll's shared week rule
-    /// (<see cref="WeeklyContext.MidWeekAgreementChange"/> over the month's
-    /// <see cref="WeeklyContext.SettledWeeks"/>) calls its date a mid-week change.
+    /// null when that trigger does not block the re-plan. No kind blocks today (the class summary
+    /// says why); each known kind is stated with its reason rather than left to the default arm.
     /// </summary>
     public static string? RecalcBlockedByForTrigger(string triggerKind, DateOnly effectiveFrom, int year, int month) =>
         triggerKind switch
         {
-            WorklistTriggerKinds.AgreementCodeChange =>
-                IsAgreementChangeInsideSettledWeek(effectiveFrom, year, month) ? RecalcBlockedAgreementMidWeek : null,
-            // S145 Stage B (refinement :702): payroll pays a profile or category split part by part,
-            // so neither blocks the re-plan any more (before S145 Stage B: QUAL-149).
+            // ADR-043 stage 1: payroll pays a month part by part whatever dated history changed in it,
+            // on any day, so an agreement, profile or category change never blocks the re-plan.
+            WorklistTriggerKinds.AgreementCodeChange => null,
             WorklistTriggerKinds.ProfileChange => null,
             WorklistTriggerKinds.EmploymentCategoryChange => null,
-            // S145 R5(c): a reopen of the previous month changes no agreement row, so it never
-            // blocks the re-plan. Stated explicitly rather than left to the default arm.
-            WorklistTriggerKinds.PriorMonthReopened => null,
             // S148 C-13: a transfer changes no wage-type key, so it never blocks the re-plan.
             WorklistTriggerKinds.OrganisationTransfer => null,
             // S148 P-27: a date change touches no wage-type key, so it never blocks the re-plan.
@@ -560,29 +499,6 @@ public static class BackdateWorklistDerivation
             WorklistTriggerKinds.FlexCapExceptionChange => null,
             _ => null,
         };
-
-    /// <summary>
-    /// The SAME question payroll asks before it calculates a month (Q5 (c)), for one change date:
-    /// is <paramref name="changeDate"/> a non-Monday inside one of the Monday–Sunday weeks the
-    /// month (year, month) settles? Those weeks include the context days before the 1st, so this
-    /// catches an interior weekday, a weekday 1st, and the previous month's last days on the next
-    /// month's row (R5(a)) — and lets a change in the month's last days pass when its week is
-    /// settled by the next month.
-    ///
-    /// <para>
-    /// <b>No settlement cutoff and no hire filter (QUAL-210, ruled at B.0, R-55).</b> Payroll also
-    /// passes the leaver's last day as the cutoff and drops hire-dated rows (R43); the worklist has
-    /// neither input. So it can under-block a leaver whose last partial week holds the change, and
-    /// over-block a hire-dated agreement row on a non-Monday. Both cases are registered and pinned.
-    /// </para>
-    /// </summary>
-    private static bool IsAgreementChangeInsideSettledWeek(DateOnly changeDate, int year, int month)
-    {
-        var first = new DateOnly(year, month, 1);
-        var last = first.AddMonths(1).AddDays(-1);
-        return WeeklyContext.MidWeekAgreementChange(
-            WeeklyContext.SettledWeeks(first, last, cutoff: null), new[] { changeDate });
-    }
 
     /// <summary>The SET (distinct, stable order) of blocking register ids over all triggers of the row; empty for SETTLED_YEAR rows.</summary>
     public static IReadOnlyList<string> RecalcBlockedBy(HrBackdateWorklistRow row) =>
@@ -702,59 +618,12 @@ public static class BackdateWorklistDerivation
     }
 
     /// <summary>
-    /// S145 / R5(a) — the exclusive upper bound of an exported-month selection, extended to the
-    /// Monday after the week containing <c>toExclusive − 1</c> (the interval's last day).
-    ///
-    /// <para>
-    /// <b>Plain language.</b> Payroll settles each Monday–Sunday week with the month that holds
-    /// its Sunday (owner ruling Q3 = F1). So a backdate on Tuesday 29 September 2026 that stops at
-    /// 1 October still changes the week Mon 28 Sep – Sun 4 Oct, which OCTOBER paid. Rounding the
-    /// bound up to that week's following Monday (5 October) brings October into the selection.
-    /// An interval that already ends on a week boundary (its last day a Sunday, so the bound is a
-    /// Monday) is returned unchanged: no later month settled any of its days.
-    /// </para>
-    ///
-    /// <para>
-    /// Widening from <c>toExclusive − 1</c>, not from <c>toExclusive</c>, is the point: the bound
-    /// is exclusive, so a bound of Monday 28 September means the last corrected day is Sunday 27,
-    /// whose week ends that day — widening from the bound itself would wrongly reach 5 October.
-    /// </para>
-    /// </summary>
-    public static DateOnly SettlingMondayAfter(DateOnly toExclusive) =>
-        WeeklyContext.WeekEnd(toExclusive.AddDays(-1)).AddDays(1);
-
-    /// <summary>
-    /// S145 / R5(c) — what reopening the month that starts at (or contains)
-    /// <paramref name="reopenedPeriodStart"/> can reach in the NEXT month: that next month's key and
-    /// the trigger's <c>EffectiveFrom</c>, or <c>null</c> when the next month opens on a Monday and
-    /// so its settlement reads no day of the reopened month.
-    ///
-    /// <para>
-    /// <b>Plain language.</b> When the next month M+1 starts mid-week, its opening Monday–Sunday
-    /// week begins in M, and M+1 settles that whole week (Q3 = F1): M+1's pay used M's last few
-    /// days. Reopening M lets those days change, so M+1 — if already exported — may be stale.
-    /// <c>EffectiveFrom</c> is the Monday of M+1's opening week: the first day of M that M+1's
-    /// settlement reads, so the earliest day whose change can alter M+1 (Orchestrator ruling at
-    /// TASK-14504's return; the spec was silent). September 2026 → October, Mon 28 Sep 2026.
-    /// May 2026 → <c>null</c> (1 June 2026 is a Monday).
-    /// </para>
-    /// </summary>
-    public static (int Year, int Month, DateOnly EffectiveFrom)? NextMonthReachOfReopen(DateOnly reopenedPeriodStart)
-    {
-        var nextMonthStart = new DateOnly(reopenedPeriodStart.Year, reopenedPeriodStart.Month, 1).AddMonths(1);
-        var openingMonday = WeeklyContext.WeekStart(nextMonthStart);
-        if (openingMonday == nextMonthStart)
-            return null;
-        return (nextMonthStart.Year, nextMonthStart.Month, openingMonday);
-    }
-
-    /// <summary>
     /// S148 P-27 (NR-19 as amended by C-2 (c4); N-1) — the interval an employment END-date change
     /// hands to both worklist writers, or <c>null</c> when the date did not change (both null
     /// included), so nothing is listed. It is <c>[min(old, new), max(old, new) + 1 day)</c>: one day
     /// earlier than the first day whose employed status changes, because the end date is also the
-    /// settlement cutoff that decides which month pays a leaver's last partial week, so the month
-    /// whose last day is the earlier end date can change too. A null side is unbounded (an open end
+    /// settlement cutoff, the day the leaver's flex balance closes (the <c>LEAVER</c> exit, ADR-043 D6),
+    /// so the month whose last day is the earlier end date can change too. A null side is unbounded (an open end
     /// runs into the future): <c>From</c> is then the dated side and <c>ToExclusive</c> is null. The
     /// trigger's <c>EffectiveFrom</c> is <c>From</c>. Shared by the end-date PUT and the settlement
     /// reversal's end-date correction.
@@ -1118,16 +987,8 @@ public static class BackdateWorklistDerivation
 /// selects every exported month from <c>from</c>'s month on, however far ahead of the calendar.
 /// Nothing refuses sending, approving or exporting a month before it has begun, so no clock
 /// bounds a selection here; the employee's export records do (ruling R-5a-80).
-/// S145 (R5(a)): a BOUNDED upper bound is extended to the Monday after the week holding the
-/// interval's last day (<see cref="BackdateWorklistDerivation.SettlingMondayAfter"/>), so the
-/// month that SETTLED that week — the next month, when the week runs into it — is selected too.
-/// </para>
-///
-/// <para>
-/// <b>The reopen hook (S145, R5(c), R36).</b> <see cref="WriteForPriorMonthReopenedAsync"/> is a
-/// separate single-month writer: reopening M flags exactly M+1 (when M+1 is exported and its
-/// opening week holds days of M), never through the widened selection above — widening
-/// <c>[1 Oct, 1 Nov)</c> would reach Monday 2 November 2026 and wrongly flag November too.
+/// A bounded interval selects exactly the months holding one of its days: payroll pays each
+/// month on its own days (ADR-043 stage 1), so a change reaches no month beyond its own dates.
 /// </para>
 ///
 /// <para>
@@ -1452,13 +1313,12 @@ public sealed class HrBackdateWorklistRepository
     /// <summary>
     /// Lands / appends an EXPORTED_MONTH row for every <c>payroll_export_records</c> row of the
     /// employee whose month intersects <c>[from, toExclusive)</c> (null = open-ended: every exported
-    /// month from <c>from</c>'s month on, R-5a-80), with a bounded <paramref name="toExclusive"/> extended to the
-    /// Monday after the week holding the interval's last day (S145 R5(a), <see cref="BackdateWorklistDerivation.SettlingMondayAfter"/>):
-    /// a backdate effective Tuesday 29 September 2026 bounded at 1 October flags September AND
-    /// October, because October settled the week Mon 28 Sep – Sun 4 Oct. Every row's trigger
-    /// carries the real backdate (<see cref="WorklistTrigger.EffectiveFrom"/>), not the flagged
-    /// month's first day. Emits <see cref="BackdateWorklistRowCreated"/> per affected row in the
-    /// caller's tx. Returns the affected row ids (new or appended), in month order.
+    /// month from <c>from</c>'s month on, R-5a-80); a bounded interval selects only the months holding
+    /// one of its days: a backdate effective Tuesday 29 September 2026 bounded at 1 October flags
+    /// September only. Every row's trigger carries the real backdate
+    /// (<see cref="WorklistTrigger.EffectiveFrom"/>), not the flagged month's first day. Emits
+    /// <see cref="BackdateWorklistRowCreated"/> per affected row in the caller's tx. Returns the
+    /// affected row ids (new or appended), in month order.
     /// </summary>
     public async Task<IReadOnlyList<Guid>> WriteForExportedMonthsAsync(
         NpgsqlConnection conn,
@@ -1476,9 +1336,9 @@ public sealed class HrBackdateWorklistRepository
 
     /// <summary>
     /// The exported-month SELECTION of <see cref="WriteForExportedMonthsAsync"/>, read in the caller's
-    /// tx: the employee's export records whose month intersects <c>[from, toExclusive)</c>, a bounded
-    /// interval widened to the Monday after its last week (R5(a)), an open-ended one through the
-    /// employee's latest exported month, whatever the calendar says (R-5a-80). Empty for an empty
+    /// tx: the employee's export records whose month intersects <c>[from, toExclusive)</c>, an
+    /// open-ended interval through the employee's latest exported month, whatever the calendar says
+    /// (R-5a-80). Empty for an empty
     /// interval. Shared with the configuration hand-off, which takes the union of several intervals'
     /// selections (S148 T19, ruling A8). The customary-day hand-off applies the same rule to one day at a time on
     /// the export records it read for every covered employee at once (<see cref="ExportedMonthsSelectedBy"/>, F14).
@@ -1495,73 +1355,22 @@ public sealed class HrBackdateWorklistRepository
             return Array.Empty<ExportedMonth>();
 
         var lo = new DateOnly(from.Year, from.Month, 1);
-        // S145 R5(a): a BOUNDED interval reaches the month that SETTLED its last week. Writers pass
-        // the written row's own interval, so without this a backdate in a month's closing days
-        // would never flag the next month, which paid that week (week-by-week settlement, Q3 = F1).
-        // Only ever widens; an interval whose last day is a Sunday is left as it is.
+        // A BOUNDED interval selects the months whose first day lies before its bound: exactly the
+        // months holding one of its days, since each month pays only its own days (ADR-043 stage 1).
         //
         // An OPEN-ENDED interval has no upper bound: the correction reaches every later month, and a
         // later month can already be exported, because nothing compares a sent, approved or exported
         // month with the calendar. So the employee's export records are the only bound (R-5a-80).
         // DateOnly.MaxValue lies above every month start, whether Npgsql binds it as 'infinity' (its
         // default) or as 9999-12-31.
-        var hi = toExclusive is { } bound
-            ? BackdateWorklistDerivation.SettlingMondayAfter(bound)
-            : DateOnly.MaxValue;
+        var hi = toExclusive ?? DateOnly.MaxValue;
         if (hi <= lo)
             return Array.Empty<ExportedMonth>();
 
         return await ReadExportedMonthsAsync(conn, tx, employeeId, lo, hi, ct);
     }
 
-    /// <summary>
-    /// S145 / R5(c) (refinement A6; R36) — the reopen hook. Called by the period-reopen handler in
-    /// ITS transaction, after the payroll-export lock read and the state transition, with the
-    /// <c>PeriodReopened</c> event's id. When the month after the reopened one (M+1) opens
-    /// mid-week — so its opening Monday–Sunday week holds days of the reopened month M — and M+1
-    /// has a <c>payroll_export_records</c> row, lands (or appends to) exactly M+1's EXPORTED_MONTH
-    /// row, trigger kind <see cref="WorklistTriggerKinds.PriorMonthReopened"/> (non-blocking),
-    /// <c>EffectiveFrom</c> = the Monday of M+1's opening week
-    /// (<see cref="BackdateWorklistDerivation.NextMonthReachOfReopen"/>). Writes nothing when M+1
-    /// opens on a Monday or is not exported. Emits <see cref="BackdateWorklistRowCreated"/> and its
-    /// ADR-026 audit row in the caller's tx, like every other writer here.
-    ///
-    /// <para>
-    /// <b>Why a separate single-month writer (R36).</b> The reopen reaches the very next month
-    /// only. It deliberately does NOT go through <see cref="WriteForExportedMonthsAsync"/>, whose
-    /// R5(a) widening is right for a backdate but wrong here: October 2026 ends on a Saturday, so
-    /// widening October's <c>[1 Oct, 1 Nov)</c> would reach Monday 2 November and flag November,
-    /// which a reopen of September cannot have touched.
-    /// </para>
-    /// </summary>
-    /// <param name="reopenedPeriodStart">The reopened approval period's start; its calendar month is M.</param>
-    /// <param name="periodReopenedEventId">The <c>PeriodReopened</c> event id — the trigger's causal link.</param>
-    /// <param name="actorId">Who reopened the period.</param>
-    /// <returns>The affected row id (new or appended), or an empty list when nothing was flagged.</returns>
-    public async Task<IReadOnlyList<Guid>> WriteForPriorMonthReopenedAsync(
-        NpgsqlConnection conn,
-        NpgsqlTransaction tx,
-        string employeeId,
-        DateOnly reopenedPeriodStart,
-        Guid periodReopenedEventId,
-        string actorId,
-        CancellationToken ct)
-    {
-        if (BackdateWorklistDerivation.NextMonthReachOfReopen(reopenedPeriodStart) is not { } reach)
-            return Array.Empty<Guid>();
-
-        var trigger = new WorklistTrigger(
-            WorklistTriggerKinds.PriorMonthReopened, periodReopenedEventId, reach.EffectiveFrom, actorId);
-        ValidateTrigger(trigger);
-
-        // Exactly M+1: [first of M+1, first of M+2), UNWIDENED (R36).
-        var lo = new DateOnly(reach.Year, reach.Month, 1);
-        var hi = lo.AddMonths(1);
-        var exports = await ReadExportedMonthsAsync(conn, tx, employeeId, lo, hi, ct);
-        return await UpsertAndEmitExportedMonthsAsync(conn, tx, employeeId, trigger, exports, ct);
-    }
-
-    /// <summary>The shared tail of both EXPORTED_MONTH entry points: one upsert + one event (and
+    /// <summary>The shared tail of every EXPORTED_MONTH writer: one upsert + one event (and
     /// its ADR-026 audit row) per selected export record, in the caller's tx. Nothing is read or
     /// written when <paramref name="exports"/> is empty.</summary>
     private async Task<IReadOnlyList<Guid>> UpsertAndEmitExportedMonthsAsync(
@@ -1663,8 +1472,8 @@ public sealed class HrBackdateWorklistRepository
     /// S148 P-27 (N-1 as amended by NR-P2) — the first day of the employee's earliest exported month,
     /// read in the caller's tx, or <c>null</c> when no month is exported. A start date set from none or
     /// cleared to none changes every day before the dated side; this is where its exported-month
-    /// selection begins (the caller takes the Monday of that month's opening week, the first day the
-    /// month's settlement reads), and with no exported month there is no exported-month call.
+    /// selection begins (the caller starts there, and the day is also the trigger's
+    /// <c>EffectiveFrom</c>), and with no exported month there is no exported-month call.
     /// </summary>
     public async Task<DateOnly?> ReadEarliestExportedMonthStartAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, string employeeId, CancellationToken ct)
@@ -1976,9 +1785,9 @@ public sealed class HrBackdateWorklistRepository
     /// reach (<see cref="BackdateWorklistDerivation.MatchingIntervals"/>): the agreement code
     /// (<c>user_agreement_codes</c>); and the position (<c>employee_profiles</c>) for an override, or the
     /// organisation (<c>user_organisations</c>) for a local profile. Each matching interval selects
-    /// exported months by <see cref="WriteForExportedMonthsAsync"/>'s rule (a bounded interval widened
-    /// to the month that settled its last week, an open-ended one through the employee's latest exported
-    /// month, R-5a-80) and threatened settled years by <see cref="WriteForSettledYearsAsync"/>'s date rule.
+    /// exported months by <see cref="WriteForExportedMonthsAsync"/>'s rule (for a bounded interval, the months
+    /// holding one of its days; for an open-ended one, every month through the employee's latest exported month,
+    /// R-5a-80) and threatened settled years by <see cref="WriteForSettledYearsAsync"/>'s date rule.
     /// Every dated write, not only a past-dated one: a write dated today reaches an exported month only when
     /// the current month, or a later one exported ahead of the calendar, is already exported.
     /// </para>
@@ -2188,11 +1997,11 @@ public sealed class HrBackdateWorklistRepository
     /// the one the precedence picks for the employee's agreement that day, and the employee is employed; an undecidable day
     /// counts); the caller's re-derivation reads the same answer, so the bookings rewritten and the periods listed are one
     /// set. Each such day selects exported months by <see cref="WriteForExportedMonthsAsync"/>'s rule for that one day
-    /// (widened to the month that settled its week, S145 R5(a)) and threatened settled years by
+    /// (its own month, when exported) and threatened settled years by
     /// <see cref="WriteForSettledYearsAsync"/>'s date rule for that one day. The days examined are bounded without
-    /// changing the answer: for exported months, from the Monday of the employee's earliest exported month's opening week
-    /// (an earlier day's week ends before any exported month starts) to the last day of the employee's latest exported
-    /// month (a later day's own month starts after every exported month, and a day never selects a month before its own).
+    /// changing the answer: for exported months, from the first day of the employee's earliest exported month (an
+    /// earlier day's own month is not exported) to the last day of the employee's latest exported month (a later
+    /// day's own month starts after every exported month).
     /// No clock bounds them: a month can be exported before it begins (R-5a-80). For a settled year, inside
     /// <see cref="BackdateWorklistDerivation.SettledYearSpan"/>.
     /// </para>
@@ -2270,10 +2079,10 @@ public sealed class HrBackdateWorklistRepository
             var exports = new SortedDictionary<(int Year, int Month), ExportedMonth>();
             if (exportsByEmployee.TryGetValue(employeeId, out var employeeExports))
             {
-                // A day selects its own month and the month that settled its week (R5(a)), so the first day that
-                // can select one is the Monday of the earliest exported month's opening week, and the last is the
-                // latest exported month's last day. The records are in (year, month) order.
-                var firstExamined = WeeklyContext.WeekStart(MonthStart(employeeExports[0]));
+                // A day selects its own month only, so the first day that can select one is the earliest exported
+                // month's first day, and the last is the latest exported month's last day. The records are in
+                // (year, month) order.
+                var firstExamined = MonthStart(employeeExports[0]);
                 var examinedUntil = FirstDayOfNextMonth(MonthStart(employeeExports[^1]));
                 foreach (var (from, toExclusive) in intervals)
                 {
@@ -2403,13 +2212,13 @@ public sealed class HrBackdateWorklistRepository
 
     /// <summary>
     /// <see cref="SelectExportedMonthsAsync"/>'s selection for the one-day interval <c>[day, day + 1)</c>, on one employee's
-    /// export records in hand: the months whose first day lies in <c>[the first of the day's month, the Monday after the
-    /// day's week)</c> (<see cref="BackdateWorklistDerivation.SettlingMondayAfter"/>, S145 R5(a)).
+    /// export records in hand: the months whose first day lies in <c>[the first of the day's month, day + 1)</c>, which is
+    /// the day's own month only.
     /// </summary>
     private static IEnumerable<ExportedMonth> ExportedMonthsSelectedBy(IReadOnlyList<ExportedMonth> exports, DateOnly day)
     {
         var lo = new DateOnly(day.Year, day.Month, 1);
-        var hi = BackdateWorklistDerivation.SettlingMondayAfter(day.AddDays(1));
+        var hi = day.AddDays(1);
         return exports.Where(e => MonthStart(e) >= lo && MonthStart(e) < hi);
     }
 

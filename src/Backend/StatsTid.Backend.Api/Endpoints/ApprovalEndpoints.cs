@@ -1886,8 +1886,6 @@ public static class ApprovalEndpoints
             IAuditProjectionMapper<PeriodReopened> auditMapper,
             AuditProjectionRepository auditRepo,
             UserRepository userRepo,
-            // S145 / TASK-14509 (R5(c)) — the reopen hook that flags an exported next month.
-            HrBackdateWorklistRepository worklistRepo,
             // S147 / TASK-14713 (R-15) — the leader arm's employed-month bound reads the window.
             IEmploymentWindowResolver windowResolver,
             ILoggerFactory loggerFactory,
@@ -2171,28 +2169,6 @@ public static class ApprovalEndpoints
                             $"Audit projection: employee {@event.EmployeeId} not found."));
             var auditRow = auditMapper.Map(@event, auditCtx);
             await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
-
-            // ── S145 / TASK-14509 — R5(c): the reopen keeps the NEXT month honest (refinement A6, R36) ──
-            // Payroll settles each Monday–Sunday week with the month holding its Sunday (Q3 = F1), so
-            // when the next month starts mid-week its export already paid this month's last few days
-            // (October 2026's first week is Mon 28 Sep – Sun 4 Oct). Reopening this month lets those
-            // days change. If the next month is already exported, HR must be told it may be stale:
-            // the repository lands exactly that month's EXPORTED_MONTH row, non-blocking trigger kind
-            // PRIOR_MONTH_REOPENED, linked to the PeriodReopened event above, effective from the
-            // Monday of the next month's opening week. It writes nothing when the next month opens on
-            // a Monday or has no export record. Same transaction as the transition, so a reopen that
-            // sees the next month's export lands its row atomically with the reopen; the export read
-            // sits after the approval-row lock taken above (ADR-034 D4). A CONCURRENT export of the
-            // next month is serialized against this reopen (S145 TASK-14512 Do 7): inside its own
-            // transaction the export takes this month's approval row FOR SHARE, before its own month's
-            // FOR UPDATE, and rechecks APPROVED. If this reopen commits first, the export answers 409
-            // (prior month not approved) and exports nothing; if the export commits first, this reopen
-            // sees its export record and lands the row. Pinned by PriorMonthExportRaceHostTests.
-            // A correction (/recalculate) of the next month is not under that lock (QUAL-201).
-            // Not the widened backdate writer (R36): that would reach a month further.
-            // Placed after the PeriodReopened enqueue, so the outbox order follows the causal order.
-            await worklistRepo.WriteForPriorMonthReopenedAsync(
-                conn, tx, period.EmployeeId, period.PeriodStart, @event.EventId, actor.ActorId!, ct);
 
             await tx.CommitAsync(ct);
 

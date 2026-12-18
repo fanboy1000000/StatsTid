@@ -158,28 +158,51 @@ public sealed class CustomaryDayWorklistTests : CustomaryDayWriteTestBase
     }
 
     /// <summary>
-    /// <b>F (CI), R-5a-74.</b> The boundary week. A week that straddles two months is paid by the later month (S145 R5(a)). A custom for
-    /// Tuesday 31 March 2026 (valid from Thursday 1 January 2026) is created for an employee whose only exported month is April 2026:
-    /// April's opening week, Monday 30 March to Sunday 5 April, holds 31 March, so April is the month that paid that day. The write
-    /// lists exactly one row, <c>EXPORTED_MONTH</c> 2026-4, with one trigger of the write's own event and <c>EffectiveFrom</c>
-    /// 2026-03-31 (the first day reached). No March row (March is not exported) and no settled-year row (none is settled).
-    /// <para><b>Red conditions (F).</b> On <c>f717007d</c> no customs write lists anything, so the row assertion fails with an empty list.
-    /// Under mutation <c>15011-T/L-11</c> (the writer starts examining at the first day of the earliest exported month instead of the
-    /// Monday of its opening week) 31 March is never examined and the list is empty; under <c>L-12</c> (each reached day selects only its
-    /// own month) 31 March selects March, which is not exported, and the list is empty. Both redden only this fact: no other fact has a
-    /// day whose week crosses a month boundary, so L-11 and L-12 share their one red fact and run in separate CI-M runs.</para>
+    /// <b>F (CI), TASK-15071-T (AC-3.5, a customary day).</b> A custom for Tuesday 31 March 2026 (valid from Thursday
+    /// 1 January 2026) is created for an employee whose only exported month is April 2026: the write lists NOTHING, no row and no
+    /// <c>BackdateWorklistRowCreated</c> event. The day belongs to March, and payroll pays each month on its own days (ADR-043
+    /// stage 1), so April's figure does not change.
+    /// <para>This fact was <c>BoundaryWeek_31March_IsPaidByApril_ListsAprilWithTheDayAsEffectiveFrom</c> (old: one row, April,
+    /// because April's opening week held 31 March); it is renamed and its expectation reversed. The mutations
+    /// <c>15011-T/L-11</c> and <c>L-12</c> in its old docstring lose their target (the Monday-of-the-opening-week start and the
+    /// week-settling selection are gone) and are not claimed again.</para>
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There 31 March selects the month that paid its week, April
+    /// (examination began on Monday 30 March), so one row lands and <c>Assert.Empty</c> fails. Mutation <c>15071-T/L-1</c>
+    /// (each day also reaches the month that settles its week) restores that.</para>
     /// </summary>
     [Fact]
-    public async Task BoundaryWeek_31March_IsPaidByApril_ListsAprilWithTheDayAsEffectiveFrom()
+    public async Task Custom31March_OnlyAprilExported_ListsNothing_TheDayIsMarchs()
+    {
+        Assert.Equal(DayOfWeek.Tuesday, new DateOnly(2026, 3, 31).DayOfWeek);
+        var employee = await SeedPersonAsync("STY01", "HK");
+        await SeedExportAsync(employee, 2026, 4);
+
+        await CreateAsync(LocalAdmin(), "STY01", SingleDateBody("2026-03-31", validFrom: "2026-01-01"));
+
+        Assert.Empty(await WorklistAsync(employee));
+        Assert.Equal(0L, await CustomaryDaysTests.ScalarLongAsync(Cs,
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'BackdateWorklistRowCreated'", ("s", $"employee-{employee}")));
+    }
+
+    /// <summary>
+    /// <b>F (CI), TASK-15071-T (AC-3.5, a customary day).</b> The same custom (Tuesday 31 March 2026) for an employee whose
+    /// March AND April 2026 are exported lists exactly one row, <c>EXPORTED_MONTH</c> 2026-3, with one trigger of the write's
+    /// own event and <c>EffectiveFrom</c> 2026-03-31. April is not listed. No settled-year row (none is settled).
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There April is listed beside March (the week holding 31 March
+    /// is paid by April), so <c>Assert.Single</c> fails with two rows. Mutation <c>15071-T/L-1</c> restores that.</para>
+    /// </summary>
+    [Fact]
+    public async Task Custom31March_MarchAndAprilExported_ListsMarchOnly_WithTheDayAsEffectiveFrom()
     {
         var employee = await SeedPersonAsync("STY01", "HK");
+        await SeedExportAsync(employee, 2026, 3);
         await SeedExportAsync(employee, 2026, 4);
 
         var (customId, _) = await CreateAsync(LocalAdmin(), "STY01", SingleDateBody("2026-03-31", validFrom: "2026-01-01"));
 
         var eventId = await CustomEventIdAsync("STY01", customId, "CREATED");
         var row = Assert.Single(await WorklistAsync(employee));
-        Assert.Equal(("EXPORTED_MONTH", 2026, 4), (row.Kind, row.Year, row.Month));
+        Assert.Equal(("EXPORTED_MONTH", 2026, 3), (row.Kind, row.Year, row.Month));
         Assert.Single(row.Triggers);
         AssertTrigger(row, 0, eventId, "2026-03-31");
     }
@@ -273,8 +296,8 @@ public sealed class CustomaryDayWorklistTests : CustomaryDayWriteTestBase
 ///
 /// <para>
 /// <b>Fixture.</b> <see cref="CustomaryDayWriteTestBase"/> with the clock at Wednesday 2 December 2026. Dates checked: Saturday 2 January
-/// 2027 lies in the Monday 28 December 2026 to Sunday 3 January 2027 week, which holds its Sunday in January, so January 2027 settles
-/// it (S145 R5(a)); Thursday 31 December 2026 is December's last day. Docker-gated: <b>CI-pending</b>.
+/// 2027 lies in January 2027, though the Monday 28 December 2026 to Sunday 3 January 2027 week it sits in starts in December;
+/// Thursday 31 December 2026 is December's last day. Docker-gated: <b>CI-pending</b>.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -313,13 +336,13 @@ public sealed class CustomaryDayWorklistAheadTests : CustomaryDayWriteTestBase
     /// <b>F (CI), R-5a-80 (c); R-5a-92.</b> A January day selects January, never the December its week starts in. November, December 2026
     /// and January 2027 are all exported. The custom for Saturday 2 January 2027 (valid from Wednesday 2 December 2026) lists exactly one
     /// row, <c>EXPORTED_MONTH</c> (2027, 1): the day's own month. Its week (Monday 28 December to Sunday 3 January) starts in December,
-    /// which is exported, but a month is selected by the day's own month (and the later month that settled its week), never by the
+    /// which is exported, but a month is selected by the day's own month, never by the
     /// week's first day. This fact was <c>CustomOnSaturday2January_WithNoJanuaryExport_ListsNothing</c> (November and December exported,
     /// no January): there the latest exported month ended on 31 December, so the day was never examined and the per-day selection was
     /// never reached, and no mutation of it could turn the fact red. It is re-seeded here, not kept beside, because its old premise
     /// ("nothing is listed for a month that was never exported") is true by construction and pins nothing.
     /// <para><b>Red conditions.</b> F against <c>3b73556f</c>: January is exported ahead, the old clip (1 January 2027) dropped the day, and
-    /// the list is empty, so <c>Assert.Single</c> fails. And N under mutation <c>15011-T/L-30</c> (the selection's lower bound is the month of
+    /// the list is empty, so <c>Assert.Single</c> fails. And N under mutation <c>15011-T/L-30r</c> (the customs selection's lower bound is the month of
     /// the day's week start): the selection for 2 January reaches back to 1 December, December is exported, and the list is
     /// <c>[(2026, 12), (2027, 1)]</c>, so <c>Assert.Single</c> fails.</para>
     /// </summary>

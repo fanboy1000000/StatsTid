@@ -243,7 +243,8 @@ latent 500 path the moment real windows exist, without touching the profile reso
   Mergeable with a pro-rating merger, and payroll hands the planner only the six rules it evaluates. So a mid-month
   fraction, position, category or Monday agreement change while employed is now paid part by part under the live
   set (QUAL-149 BUILT, evidence: all four Stage B runs matched in CI, S145 C-6/C-7); the one manual case left is an agreement change inside a
-  settled week (QUAL-209). The truncation ruling above is unchanged and still governs any caller whose rule set
+  settled week (QUAL-209; *2026-12-18, S150 W3: gone too: payroll pays such a month part by part, TASK-15070, and the
+  worklist blocks no row, TASK-15071; QUAL-209 closed*). The truncation ruling above is unchanged and still governs any caller whose rule set
   holds an AlignedWindow or Reject rule.
 - **D7 precision note (S137 Reviewer NOTE, 2026-09-02):** the planner's D4 refusal messages carry the
   period, the EMPLOYED-segment count and the interior boundary CAUSE names (e.g. `EmploymentStarted`) — never

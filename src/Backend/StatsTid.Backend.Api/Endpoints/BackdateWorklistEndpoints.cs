@@ -20,10 +20,10 @@ namespace StatsTid.Backend.Api.Endpoints;
 /// correction path and which years to reverse-then-re-settle (ADR-033 D4/D5), together with the
 /// honest derived state: whether the export hash / settlement sequence has ALREADY moved since
 /// each trigger (<c>recalculatedSince</c> / <c>reversedSince</c>), and which known limitation
-/// blocks the re-plan today (<c>recalcBlockedBy</c>). Since S145 Stage B there is one: QUAL-209,
-/// an agreement-code change dated on a non-Monday inside a Monday–Sunday week the month settles
-/// (Q5 (c): a week cannot be judged under two agreements, so that month stays manual). Profile,
-/// category and Monday agreement changes no longer block — payroll pays such a month part by part.
+/// blocks the re-plan today (<c>recalcBlockedBy</c>). None does: payroll pays a month part by part
+/// whatever dated history changed in it, on any day (ADR-043 stage 1 retired the last block, QUAL-209,
+/// an agreement-code change inside a settled week), so every row shows an empty set; a row resolved
+/// earlier keeps the ids stamped on it then.
 /// (Before S145 Stage B it showed QUAL-149 / QUAL-150 for any such change strictly inside the month.)
 /// </para>
 ///
@@ -268,8 +268,8 @@ public static class BackdateWorklistEndpoints
                 }
                 catch (BackdateWorklistRecalcBlockedException ex)
                 {
-                    // S144: the row's month cannot be re-planned today (since S145 Stage B: QUAL-209,
-                    // an agreement change inside a week the month settles), so
+                    // S144: the row's month cannot be re-planned today (no trigger kind derives such
+                    // a block since ADR-043 stage 1, so no row reaches this arm today), so
                     // "recalculated" would record something that could not have happened. The
                     // repository decided this on the LOCKED row, after the version guard (a stale
                     // If-Match is still 412 above), and wrote nothing.

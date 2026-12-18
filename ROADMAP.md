@@ -447,7 +447,8 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
   routes, each part under its own codes. Overtime, the 37-hour norm and flex became timeline-aware (evaluated once
   across the whole month, each day under its own contract), and payroll hands the planner only the rules it runs
   (ADR-016 D2–D4, S145 amendments); none of the fix options below was taken. One case stays manual, an agreement
-  change inside a settled week (QUAL-209), and the raw export routes refuse split months by their own reason *(retired in S147 with that reason: TASK-14716, SEC-054)*.
+  change inside a settled week (QUAL-209; *2026-12-18, S150 W3: gone too: payroll pays such a month part by part,
+  TASK-15070, and the worklist blocks no row, TASK-15071; QUAL-209, -210, -212 and -213 closed*), and the raw export routes refuse split months by their own reason *(retired in S147 with that reason: TASK-14716, SEC-054)*.
   Residuals: QUAL-209..213, and the design questions in the next entry. **S146 OQ-2 (2026-10-23):** QUAL-209, QUAL-210, QUAL-212 and QUAL-213 are frozen (no new work on the weekly settlement machinery); the S147 model program (ADR-043) resolves or retires them. QUAL-149 BUILT (all four Stage B evidence runs matched in CI, S145 C-6/C-7).
   Detail in `docs/sprints/SPRINT-145.md`.
   The entry below is kept as the statement of the problem that was solved.
@@ -573,8 +574,8 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
   stage 2's order half, and E4 (swaps are requests). Ids: VD-G1, VD 25, VD 46–57, VD 59, VD 61.
 - **Backlog — one "plausible date" bound at the request edge for every dated admin write (S148, TASK-14821 Step 5a
   cycle 1, Fable NOTE 5; adjudication `S148-TASK-14821-5a-adjudication-c1.md`, R5).** A start or end date in the
-  last days of year 9999 overflows the worklist's week arithmetic (`SettlingMondayAfter`, and the end-date span's
-  exclusive upper bound) and the request answers 500 with a full rollback: nothing is written and nothing is silent,
+  last days of year 9999 overflows the worklist's date arithmetic (the end-date span's exclusive upper bound;
+  `SettlingMondayAfter`, the other site, retired in S150 W3) and the request answers 500 with a full rollback: nothing is written and nothing is silent,
   but the error is a crash, not a refusal. It is a class, not one line: every route that takes a date and feeds the
   week or month arithmetic shares it. The clean fix is one shared bound (e.g. years 1900–2200) checked at the edge of
   every dated admin write, answering 422 with a date-free reason (ADR-040 D7). Below the QUAL register's Medium floor

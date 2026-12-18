@@ -37,7 +37,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// The planner is the real <see cref="PeriodPlanner"/> through the real
 /// <see cref="PeriodCalculationService"/> with a real <see cref="LocalAgreementProfileRepository"/> and the
 /// dated <see cref="EmploymentProfileResolver"/>; only the Rule Engine HTTP call is stubbed. All facts are
-/// Docker-gated: CI-verified, never locally green.
+/// Docker-gated: the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T; CI is the run of record.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -86,7 +86,7 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// and never read: all three parts of the key (organisation, agreement, OK version) come from the record,
     /// whose organisation is the seeded <c>STY_S145_R20</c>.
     ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "the
+    /// Red conditions (Docker-gated; the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T, CI is the run of record): the production mutation "the
     /// activation lookup is keyed on the request body again" (<c>GetActivationsInPeriodAsync(profile.OrgId,
     /// profile.AgreementCode, profile.OkVersion, ...)</c> over the whole period). It asks (ORG, HK, OK24),
     /// finds nothing, the month is one segment, and <c>Assert.Contains("LocalProfileActivation",
@@ -126,7 +126,7 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// <c>LocalProfileActivation</c>. Observation surface: the same manifest row (cause summary, segment
     /// count 1).
     ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "the
+    /// Red conditions (Docker-gated; the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T, CI is the run of record): the production mutation "the
     /// activation lookup is keyed on the request body again". It asks (ORG, HK, OK24), finds the 15 April
     /// row, invents a boundary the employee never had, and <c>Assert.DoesNotContain("LocalProfileActivation",
     /// manifest.BoundaryCauseSummary)</c> trips (as does <c>Assert.Equal(1, manifest.SegmentCount)</c>).
@@ -167,19 +167,18 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// surface: the thrown <see cref="PlannerInvariantViolation"/> (its causes list and message); nothing is
     /// written, so no manifest.
     ///
-    /// The 16th is a Thursday, so the month would also fail the mid-week agreement check; the planner's
-    /// refusal is raised first (the refusal order planner 422, then week check 422, N1; the week check's side
-    /// of that order is pinned in PayrollHostWeeklyTests, IB2 and H10), so this fact rests on that order.
+    /// The 16th is a Thursday. Payroll refuses no mid-week agreement change (it pays each part on its own days), so the
+    /// planner's refusal, raised from the AlignedWindow fixture set, is the only refusal this fact observes.
     ///
     /// <b>S145 B2 — what this fact no longer proves.</b> It no longer proves production wiring. Since Stage B
     /// the production rule set never refuses a split month at the planner: payroll hands the planner only the
     /// six rules it evaluates, and none of production's six is AlignedWindow. So this fact pins the
     /// local-profile key through a fixture set that still refuses: <c>TestFixtures.RuleSet</c> classifies
     /// <c>OVERTIME_CALC</c> as AlignedWindow and payroll's filter keeps it, so the planner still refuses first,
-    /// with the same causes and counts. The production path for such a month is the week check (IB1 in
-    /// PayrollHostRecalcBlockedTests, IB2 in PayrollHostWeeklyTests).
+    /// with the same causes and counts. In production such a month is paid part by part (IB1 in
+    /// PayrollHostRecalcBlockedTests).
     ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "a single
+    /// Red conditions (Docker-gated; the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T, CI is the run of record): the production mutation "a single
     /// lookup over the whole period" (keyed on the period start's record, or on the body, once). It asks
     /// only (ORG, AC, OK26) and never the HK interval, so the 20 April row is missed; the refusal names
     /// <c>AgreementCodeChange</c> alone and <c>Assert.Equal(new[] { AgreementCodeChange,
@@ -226,19 +225,18 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// and no <see cref="BoundaryCause.LocalProfileActivation"/>. Observation surface: the thrown
     /// <see cref="PlannerInvariantViolation.InteriorBoundaryCauses"/> and message.
     ///
-    /// The 16th is a Thursday, so the month would also fail the mid-week agreement check; the planner's
-    /// refusal is raised first (the refusal order planner 422, then week check 422, N1; the week check's side
-    /// of that order is pinned in PayrollHostWeeklyTests, IB2 and H10), so this fact rests on that order.
+    /// The 16th is a Thursday. Payroll refuses no mid-week agreement change (it pays each part on its own days), so the
+    /// planner's refusal, raised from the AlignedWindow fixture set, is the only refusal this fact observes.
     ///
     /// <b>S145 B2 — what this fact no longer proves.</b> It no longer proves production wiring. Since Stage B
     /// the production rule set never refuses a split month at the planner: payroll hands the planner only the
     /// six rules it evaluates, and none of production's six is AlignedWindow. So this fact pins the
     /// local-profile key through a fixture set that still refuses: <c>TestFixtures.RuleSet</c> classifies
     /// <c>OVERTIME_CALC</c> as AlignedWindow and payroll's filter keeps it, so the planner still refuses first,
-    /// with the same causes and counts. The production path for such a month is the week check (IB1 in
-    /// PayrollHostRecalcBlockedTests, IB2 in PayrollHostWeeklyTests).
+    /// with the same causes and counts. In production such a month is paid part by part (IB1 in
+    /// PayrollHostRecalcBlockedTests).
     ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "bound each
+    /// Red conditions (Docker-gated; the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T, CI is the run of record): the production mutation "bound each
     /// run from the day before its first day" (the run's exclusive lower bound becomes
     /// <c>first.AddDays(-1)</c> in <c>ReadLocalProfileActivationsAsync</c>). The 16 April row is passed, the
     /// 16th is labelled <c>LocalProfileActivation</c>, and
@@ -285,7 +283,7 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// <c>StraddleSafeRuleSet</c>, so the split is plannable). Observation surface: the
     /// <c>segment_manifests</c> row (cause summary).
     ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "read the
+    /// Red conditions (Docker-gated; the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T, CI is the run of record): the production mutation "read the
     /// key on the interval's first day always" (drop the employment-start fallback in
     /// <c>IntervalActivationKeyAsync</c>). The month is a single interval and the 1st is not employed and
     /// has no profile record (a gap), so no key is built and nothing is asked;
@@ -324,11 +322,11 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// The key is (ORG, AC, OK26) on both sides. The organisation switched on its AC / OK26 profile on the
     /// 20th. Same-key intervals are asked as ONE run (1-30 April), so the 20th is inside it and is found; the
     /// date is labelled <c>LocalProfileActivation</c> (it outranks the same-day agreement-code change).
-    /// The seam is a <b>Monday</b> on purpose: the week check that runs after planning is date-only and
-    /// refuses any non-Monday agreement-code date, a same-code re-date included (Step 5a, Fable BLOCKER).
+    /// The seam is a <b>Monday</b>, as it was chosen when a week check after planning was date-only and
+    /// refused any non-Monday agreement-code date (that check retired with TASK-15070); the date is kept.
     /// Observation surface: the persisted manifest's <c>boundary_cause_summary</c>.
     ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "ask each
+    /// Red conditions (Docker-gated; the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T, CI is the run of record): the production mutation "ask each
     /// interval separately" (skip the <c>previousKey == current</c> merge in
     /// <c>ReadLocalProfileActivationsAsync</c>). The first run ends on the 19th and the second begins
     /// exclusive of the 20th, so the activation is never found and the summary names
