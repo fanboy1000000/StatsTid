@@ -1,7 +1,7 @@
-// AC-C2v (N-7). Kind F. S150 TASK-15075: the norm-period and two threshold rows left with the fields (24 → 21 untied labels; 32 → 29 fields).
-// Red conditions: before the change 21 of the editor's labels carry no htmlFor, so
-// getByLabelText cannot find the 21 fields below whose label is untied (the eight checkboxes were
-// already tied); the assertion that each lookup returns a form control fails with "Unable to find a
+// AC-C2v (N-7). Kind F. S150 TASK-15075: the norm-period and two threshold rows left with the fields (32 → 29 rows).
+// Red conditions: before the change 20 of the editor's labels carry no htmlFor, so
+// getByLabelText cannot find the 20 fields below whose label is untied (the nine checkboxes were
+// already tied; 29 rows in all); the assertion that each lookup returns a form control fails with "Unable to find a
 // form control associated with that label". Where a label text repeats (Start, Slut, Sats), each
 // lookup is scoped to its fieldset by the legend, so a tie to the wrong field fails too, and each
 // row names the id its label must reach (S148 T23 FU-1: a label tied to another field's control

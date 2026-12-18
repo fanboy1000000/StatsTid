@@ -174,9 +174,10 @@ describe('AgreementConfigEditor — 412 banner-with-retry', () => {
     })
   })
 
-  // S150 TASK-15075 (F, 15075/L-1): the save request carries exactly the members the API's agreement-config
-  // update still has (the week-based settings are gone from it; a stray member is not ours to send).
-  it('the save request carries exactly the members the API still has', async () => {
+  // S150 TASK-15075 (F, 15075/L-1): pins the editor's CURRENT send set, no more: the week-based settings are
+  // not in it. It is not the API request's member list: the set includes `status`, which the request does not
+  // have, and omits the five compliance members (a known defect, OQ-FS-1, not fixed here).
+  it("the save request carries the editor's current members and none of the retired week-based settings", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,

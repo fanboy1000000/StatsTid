@@ -314,7 +314,7 @@ describe('WorklistList — OQ-7 (a): the Recalculate gate tracks the remedy, not
   })
 
   // S150 TASK-15075 (R, 15075/L-3): with the block gone, nothing but the role and the kind gates the verb.
-  it('a Global Admin CAN mark an EXPORTED_MONTH row Recalculated, and no blocked notice is shown', async () => {
+  it('a Global Admin CAN mark an EXPORTED_MONTH row Recalculated, and sees the instruction card', async () => {
     const user = userEvent.setup()
     auth.role = 'GlobalAdmin'
     mockFetch.mockImplementationOnce(async () => jsonResponse([exportedMonthRow()]))
@@ -325,7 +325,6 @@ describe('WorklistList — OQ-7 (a): the Recalculate gate tracks the remedy, not
     await user.click(screen.getByTestId('worklist-resolve-open-wl-1'))
     expect(screen.getByTestId('worklist-mark-recalculated-wl-1')).toBeDefined()
     expect(screen.getByTestId('worklist-recalc-card-wl-1')).toBeDefined()
-    expect(screen.queryByTestId('worklist-blocked-wl-1')).toBeNull()
   })
 
   it('the SAME HR actor CANNOT mark an EXPORTED_MONTH row Recalculated — its remedy (payroll recalculate) is GlobalAdminOnly', async () => {
@@ -459,20 +458,38 @@ describe('WorklistList — 409 / 403 messages, fed the real server JSON through 
 
   // S150 TASK-15075: the two blocked-409 tests are retired with the mechanism (R-D91).
   // A 409 now means one of two things, told apart by the body's exact `error` sentence.
-  it('409 organisation drift (SEC-062, the exact sentence): says the person moved, not "already resolved", and reloads the list', async () => {
-    const text = await submitFailing(409, {
+  // The reload returns open rows only, so each 409 answer is a toast (it must outlive the row): the
+  // refetch below returns an EMPTY list and the toast is still the only place the user is told.
+  async function submit409(body: unknown): Promise<string> {
+    const user = userEvent.setup()
+    auth.role = 'GlobalAdmin'
+    mockFetch
+      .mockImplementationOnce(async () => jsonResponse([exportedMonthRow()])) // initial GET
+      .mockImplementationOnce(async () => realResponse(body, 409)) // the resolve POST
+      .mockImplementation(async () => jsonResponse([])) // the reload: the row is gone
+    render(<WorklistList onResolved={vi.fn()} />)
+    await waitFor(() => expect(screen.getByTestId('worklist-resolve-open-wl-1')).toBeDefined())
+    await user.click(screen.getByTestId('worklist-resolve-open-wl-1'))
+    await user.type(screen.getByTestId('worklist-reason-wl-1'), 'Testbegrundelse')
+    await user.click(screen.getByTestId('worklist-mark-recalculated-wl-1'))
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByTestId('worklist-empty')).toBeDefined())
+    expect(screen.queryByTestId('worklist-notice-wl-1')).toBeNull()
+    expect(mockFetch.mock.calls.length).toBe(3) // GET, the resolve POST, the reload
+    expect(toastSpy.mock.calls[0][0].variant).toBe('error')
+    return toastSpy.mock.calls[0][0].title as string
+  }
+
+  it('409 organisation drift (SEC-062, the exact sentence): a toast says the person moved, not "already resolved", and survives the reload', async () => {
+    const title = await submit409({
       error: "The user's organisation changed while this request was being processed; refresh and retry.",
     })
-    expect(text).toBe('Medarbejderen er flyttet til en anden institution i mellemtiden. Genindlæs siden.')
-    expect(text).not.toContain('allerede løst')
-    expect(mockFetch.mock.calls.length).toBeGreaterThanOrEqual(3) // GET, the resolve POST, the reload
+    expect(title).toBe('Medarbejderen er flyttet til en anden institution i mellemtiden. Genindlæs siden.')
   })
 
-  it('409 already-resolved (any other { error }): the already-resolved message, and the list reloads', async () => {
-    const text = await submitFailing(409, { error: 'Worklist item is already resolved' })
-    expect(text).toContain('allerede løst af en anden')
-    expect(text).not.toContain('flyttet')
-    expect(mockFetch.mock.calls.length).toBeGreaterThanOrEqual(3)
+  it('409 already-resolved (any other { error }): a toast says so, and survives the reload', async () => {
+    const title = await submit409({ error: 'Worklist item is already resolved' })
+    expect(title).toBe('Sagen er allerede løst af en anden. Listen genindlæses.')
   })
 
   it('403: its own permission message, not the generic "Kunne ikke gemme"', async () => {
