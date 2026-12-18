@@ -22,7 +22,7 @@ namespace StatsTid.Tests.Unit.Rules;
 ///
 /// <para>
 /// <b>How each side is asked.</b> The Backend: <see cref="CustomOfTheDay.ValueOn"/>, which answers the credit, a closure
-/// flag and a paid-day-off flag. The engine: its public path, <see cref="WeeklyTimelineCore.Evaluate"/> over a one-day
+/// flag and a paid-day-off flag. The engine: its public path, <see cref="MonthlyTimelineCore.Evaluate"/> over a one-day
 /// timeline holding the custom and nothing else (no work, no absence), as the case-table lane does; the private
 /// <c>AbsenceRule.CustomHours</c> is not reachable from a test. The engine's answer is the day's credits
 /// (<see cref="FlexDay.Credits"/>), its norm and its flex delta. Its credit is the custom's hours clipped by the day's room;
@@ -240,7 +240,7 @@ public sealed class CustomOfTheDayParityTests
     {
         try
         {
-            var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+            var core = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
                 Emp, day, day, null,
                 [new ResolvedPiece(day, day, fraction, config)],
                 Array.Empty<TimeEntry>(), Array.Empty<AbsenceEntry>(), 0m)

@@ -193,7 +193,7 @@ public class SupplementRuleTests
         };
 
         var supplement = SupplementRule.Evaluate(profile, entries, day, day, config);
-        var flex = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        var flex = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId, new DateOnly(2023, 5, 1), new DateOnly(2023, 5, 31), null,
             [new ResolvedPiece(day, day, 1.0m, config)], entries, [], 0m)).Flex;
 

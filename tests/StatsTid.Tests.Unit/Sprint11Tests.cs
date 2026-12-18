@@ -85,7 +85,7 @@ public class Sprint11Tests
         DateOnly periodStart,
         DateOnly periodEnd,
         AgreementRuleConfig config) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId,
             periodStart,
             periodEnd,

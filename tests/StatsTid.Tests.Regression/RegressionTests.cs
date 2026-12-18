@@ -45,7 +45,7 @@ public class RegressionTests
         AgreementRuleConfig config,
         decimal previousFlexBalance,
         TimelineNormMode? forcedNormMode = null) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId,
             periodStart,
             periodEnd,

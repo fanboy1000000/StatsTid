@@ -140,7 +140,7 @@ public sealed class WeeklyTimelineCoreTests
         IReadOnlyList<TimeEntry> entries,
         IReadOnlyList<AbsenceEntry>? absences = null,
         decimal previousFlexBalance = 0m) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             Emp, periodStart, periodEnd, settlementCutoff, pieces, entries,
             absences ?? Array.Empty<AbsenceEntry>(), previousFlexBalance));
 

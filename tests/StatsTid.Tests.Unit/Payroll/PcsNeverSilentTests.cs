@@ -311,7 +311,7 @@ public sealed class PcsNeverSilentTests
                         previousBalance = 0m, newBalance = 0m, delta = 0m, workedHours = 0m,
                         absenceNormCredits = 0m, effectiveNorm = 0m, excessForPayout = 0m,
                     },
-                    evaluationModel = WeeklyTimelineCore.EvaluationModel,
+                    evaluationModel = MonthlyTimelineCore.EvaluationModel,
                 });
             }
 

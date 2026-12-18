@@ -69,7 +69,7 @@ public class OkVersionRuntimeRegressionTests
         DateOnly periodStart,
         DateOnly periodEnd,
         AgreementRuleConfig config) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId,
             periodStart,
             periodEnd,
@@ -86,7 +86,7 @@ public class OkVersionRuntimeRegressionTests
         DateOnly periodStart,
         DateOnly periodEnd,
         AgreementRuleConfig config) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId, periodStart, periodEnd, null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)], entries, [], 0m)).Flex;
 

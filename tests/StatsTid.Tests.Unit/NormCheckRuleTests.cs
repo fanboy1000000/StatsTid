@@ -55,7 +55,7 @@ public class NormCheckRuleTests
         DateOnly periodEnd,
         AgreementRuleConfig config,
         TimelineNormMode? forcedMode = null) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId,
             periodStart,
             periodEnd,

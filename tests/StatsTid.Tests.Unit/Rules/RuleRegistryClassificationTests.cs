@@ -66,7 +66,6 @@ public sealed class RuleRegistryClassificationTests
         { RestPeriodRule.WeeklyRestRuleId, Span.Window, SplitBehavior.AlignedWindow, Family.Compliance, MergeStrategyKind.RejectIfMultipleSegments },
 
         // (period, mergeable, calculation) -> explicit override Custom
-        { NormCheckRule.MultiWeekRuleId, Span.Period, SplitBehavior.Mergeable, Family.Calculation, MergeStrategyKind.Custom },
         { NormCheckRule.AnnualRuleId,    Span.Period, SplitBehavior.Mergeable, Family.Calculation, MergeStrategyKind.Custom },
 
         // (period, mergeable, compliance) -> explicit override UnionDedupe (ADR-016 D3: compliance always unions)
@@ -119,7 +118,7 @@ public sealed class RuleRegistryClassificationTests
             OvertimeRule.RuleId, NormCheckRule.WeeklyRuleId,
             NormCheckRule.RuleId, // S145 B1: NORM_CHECK_37H is now registered (16 -> 17)
             RestPeriodRule.DailyRestRuleId, RestPeriodRule.WeeklyRestRuleId,
-            NormCheckRule.MultiWeekRuleId, NormCheckRule.AnnualRuleId,
+            NormCheckRule.AnnualRuleId,
             RestPeriodRule.Weekly48HCeilingRuleId,
             OvertimeGovernanceRule.MaxHoursRuleId, OvertimeGovernanceRule.PreApprovalRuleId,
             FlexBalanceRule.RuleId,

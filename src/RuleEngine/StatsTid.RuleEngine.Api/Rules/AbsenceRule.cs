@@ -15,8 +15,8 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// 7.4-hour full-time basis, rounded to 2 decimals — instead of the unrounded
 /// <c>7.4 × fraction</c>. For the exact fractions (1.0, 0.5, 0.8) nothing changes; for the
 /// stored 30-hour fraction 0.811 a day is 6.00 h instead of 6.0014 h, the same figure the
-/// screen and the weekly norm use. It applies in <see cref="Evaluate"/>,
-/// <see cref="GetNormCreditHours"/>, <see cref="GetNormReductionHours"/> and the weekly core.
+/// screen and the month norm use. It applies in <see cref="Evaluate"/>,
+/// <see cref="GetNormCreditHours"/>, <see cref="GetNormReductionHours"/> and the monthly core.
 /// </para>
 ///
 /// <para>
@@ -28,7 +28,7 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// old numbered spelling that nothing stored), and a paid sick day (<c>SICK_DAY</c>) is
 /// credited for every agreement (Statens arbejdstidsaftale § 7 nr. 2; for AC-agreement staff a
 /// labelled default by analogy, owner ruling D-8b = (a)). The evaluation-model marker moved to
-/// <c>weekly-timeline-v2</c> with this change (<see cref="WeeklyTimelineCore.EvaluationModel"/>).
+/// <c>weekly-timeline-v2</c> with this change (<see cref="MonthlyTimelineCore.EvaluationModel"/>).
 /// </para>
 ///
 /// <para>
@@ -39,7 +39,7 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// norm lowered back in time leaves a stored row larger than its day, and the engine then counts only
 /// what fits. <see cref="DayInputsFor"/> reads a day's planned hours and its custom's hours, and
 /// <see cref="AllocateDay"/> does the split, once, for both readers: the core's flex credit
-/// (<see cref="WeeklyTimelineCore"/>) and this rule's pay lines (the configured
+/// (<see cref="MonthlyTimelineCore"/>) and this rule's pay lines (the configured
 /// <see cref="Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly, AgreementRuleConfig, IReadOnlyList{TimeEntry}, IReadOnlyList{FrozenCustomaryDay})"/>),
 /// so payroll pays what flex credits. The four-argument <see cref="Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly)"/>
 /// has no planned or worked hours and still pays stored hours; in production only the

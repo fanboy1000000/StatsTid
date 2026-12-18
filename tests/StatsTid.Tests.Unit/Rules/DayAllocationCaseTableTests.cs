@@ -237,7 +237,7 @@ public class DayAllocationCaseTableTests
     {
         var c = Case(id);
 
-        var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        var core = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             "EMP-S150", Day, Day, null,
             // S150 R-5a-144: the row's norm, planned hours and cap (ConfigFor), and its membership.
             [new ResolvedPiece(Day, Day, 1.0m, ConfigFor(c)) { OnFlexScheme = c.OnFlexScheme }],

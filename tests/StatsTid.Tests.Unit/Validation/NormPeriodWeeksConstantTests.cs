@@ -49,7 +49,7 @@ public class NormPeriodWeeksConstantTests
         DateOnly periodStart,
         DateOnly periodEnd,
         AgreementRuleConfig config) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId,
             periodStart,
             periodEnd,
@@ -57,9 +57,7 @@ public class NormPeriodWeeksConstantTests
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)],
             entries,
             [],
-            0m,
-            TimelineNormMode.MultiWeek,
-            NormCheckRule.MultiWeekRuleId)).Norm;
+            0m)).Norm;
 
     [Fact]
     public void ValidNormPeriodWeeks_IsExactlyTheDomainSet()

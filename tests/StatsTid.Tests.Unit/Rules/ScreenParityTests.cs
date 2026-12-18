@@ -105,7 +105,7 @@ public sealed class ScreenParityTests
             AgreementCode = "HK",
             OkVersion = "OK26",
         }).ToList();
-        var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        var core = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId, Monday, Monday.AddDays(6), null,
             [new ResolvedPiece(Monday, Monday.AddDays(6), 0.811m, hk26)],
             entries, Array.Empty<AbsenceEntry>(), 0m));
@@ -158,7 +158,7 @@ public sealed class ScreenParityTests
         var screenNorm = await CreateScreenCalculator(week35).ComputeNormForProfileAsync(profile, day, "ORG-PARITY");
 
         // Payroll: the weekly core's credit for one vacation day stored at 7.4 on that day.
-        var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        var core = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId, day, day, null,
             [new ResolvedPiece(day, day, 1.0m, week35)],
             Array.Empty<TimeEntry>(),
@@ -211,7 +211,7 @@ public sealed class ScreenParityTests
         var screen = CreateScreenCalculator(resolver: new DatedProfileResolver(MayRecord));
 
         var days = await screen.ComputeRangeAsync(W2dEmployee, May1, May31, W2dOrg);
-        var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        var core = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             W2dEmployee, May1, May31, null,
             [new ResolvedPiece(May1, May17, 1.0m, hk26), new ResolvedPiece(May18, May31, 0.5m, hk26)],
             Array.Empty<TimeEntry>(), Array.Empty<AbsenceEntry>(), 0m));
@@ -252,7 +252,7 @@ public sealed class ScreenParityTests
         var month = await screen.ComputeMonthNormAsync(
             day => new DatedRecord("HK", null, W2dOrg, MayRecord(day)!.PartTimeFraction),
             May1, May31, monthEndFraction: 0.5m, noRecordAgreementCode: "HK");
-        var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        var core = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             W2dEmployee, May1, May31, null,
             [new ResolvedPiece(May1, May17, 1.0m, hk26), new ResolvedPiece(May18, May31, 0.5m, hk26)],
             Array.Empty<TimeEntry>(), Array.Empty<AbsenceEntry>(), 0m));
@@ -294,7 +294,7 @@ public sealed class ScreenParityTests
         var screenCustom = CustomOfTheDay.ValueOn(May15, closure, hk26, profile.PartTimeFraction);
         var screenDifference = 0m + screenCustom.Credit - screenNorm!.Value;
 
-        var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        var core = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             W2dEmployee, May1, May31, null,
             [new ResolvedPiece(May15, May15, 1.0m, hk26)],
             Array.Empty<TimeEntry>(), Array.Empty<AbsenceEntry>(), 0m)
@@ -353,7 +353,7 @@ public sealed class ScreenParityTests
             .Where(n => OnScheme(n.Date))
             .Sum(n => worked.GetValueOrDefault(n.Date) - n.Hours!.Value);
 
-        var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        var core = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             W2dEmployee, Jun1, Jun30, null,
             [
                 new ResolvedPiece(Jun1, Jun10.AddDays(-1), 1.0m, hk26),
