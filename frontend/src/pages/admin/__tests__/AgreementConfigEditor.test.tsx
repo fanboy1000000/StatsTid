@@ -97,6 +97,40 @@ function renderEditor() {
   )
 }
 
+// The editor's form members (the generated AgreementConfigRequest's week-based settings are not among them).
+const EXPECTED_SAVE_KEYS: string[] = [
+  'agreementCode',
+  'annualNormHours',
+  'callInMinimumHours',
+  'callInRate',
+  'callInWorkEnabled',
+  'description',
+  'eveningEnd',
+  'eveningRate',
+  'eveningStart',
+  'eveningSupplementEnabled',
+  'hasMerarbejde',
+  'hasOvertime',
+  'holidayRate',
+  'holidaySupplementEnabled',
+  'nightEnd',
+  'nightRate',
+  'nightStart',
+  'nightSupplementEnabled',
+  'nonWorkingTravelRate',
+  'normModel',
+  'okVersion',
+  'onCallDutyEnabled',
+  'onCallDutyRate',
+  'status',
+  'travelTimeEnabled',
+  'weekendSaturdayRate',
+  'weekendSundayRate',
+  'weekendSupplementEnabled',
+  'weeklyNormHours',
+  'workingTravelRate',
+]
+
 describe('AgreementConfigEditor — 412 banner-with-retry', () => {
   it('renders the stale-conflict banner on 412 with expected/actual version pair', async () => {
     // Initial GET — header + body version 3.
@@ -140,9 +174,9 @@ describe('AgreementConfigEditor — 412 banner-with-retry', () => {
     })
   })
 
-  // S150 TASK-15075 (F, 15075/L-1): the save request carries no norm period and no overtime thresholds
-  // (the API no longer has them; a stray member would be ignored by the server, but it is not ours to send).
-  it('the save request carries none of the retired week-based settings', async () => {
+  // S150 TASK-15075 (F, 15075/L-1): the save request carries exactly the members the API's agreement-config
+  // update still has (the week-based settings are gone from it; a stray member is not ours to send).
+  it('the save request carries exactly the members the API still has', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -162,10 +196,7 @@ describe('AgreementConfigEditor — 412 banner-with-retry', () => {
 
     await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
     const sent = JSON.parse(mockFetch.mock.calls[1][1].body as string) as Record<string, unknown>
-    expect(Object.keys(sent)).toContain('weeklyNormHours')
-    expect(Object.keys(sent)).not.toContain('normPeriodWeeks')
-    expect(Object.keys(sent)).not.toContain('overtimeThreshold50')
-    expect(Object.keys(sent)).not.toContain('overtimeThreshold100')
+    expect(Object.keys(sent).sort()).toEqual(EXPECTED_SAVE_KEYS)
   })
 
   it('refresh button triggers refetch and clears the banner', async () => {

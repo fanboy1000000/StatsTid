@@ -164,8 +164,8 @@ describe('WorklistList — the Recalculate instruction card (OQ-2 (a))', () => {
 })
 
 describe('WorklistList — trigger kind labels', () => {
-  // S150 TASK-15075: the PRIOR_MONTH_REOPENED label test is retired with its arm (the reopen writes
-  // no worklist row any more, HRP-001b; reseed, don't migrate). What stays pinned is the arm a kind
+  // S150 TASK-15075: the label test of the retired month-reopened kind is retired with its arm (the
+  // reopen writes no worklist row any more, HRP-001b; reseed, don't migrate). What stays pinned is the arm a kind
   // without a label takes: the row renders, with the kind as stored.
   it('a trigger kind with no Danish label renders as the raw kind', async () => {
     const base = exportedMonthRow()
@@ -457,7 +457,7 @@ describe('WorklistList — 409 / 403 messages, fed the real server JSON through 
     return screen.getByTestId('worklist-notice-wl-1').textContent ?? ''
   }
 
-  // S150 TASK-15075: the two "409 worklist-recalc-blocked" tests are retired with the mechanism (R-D91).
+  // S150 TASK-15075: the two blocked-409 tests are retired with the mechanism (R-D91).
   // A 409 now means one of two things, told apart by the body's exact `error` sentence.
   it('409 organisation drift (SEC-062, the exact sentence): says the person moved, not "already resolved", and reloads the list', async () => {
     const text = await submitFailing(409, {
