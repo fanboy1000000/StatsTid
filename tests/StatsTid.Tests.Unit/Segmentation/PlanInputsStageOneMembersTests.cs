@@ -380,6 +380,58 @@ public sealed class PlanInputsStageOneMembersTests
         AssertPreWaveOne(JsonSerializer.Deserialize<PlanInputs>(text, PcsJsonOptions.Real)!, JsonNode.Parse(text)!.AsObject());
     }
 
+    /// <summary>
+    /// <b>R (Unit; S150 TASK-15072-T fix c1, R-5a-183 item 5).</b> Replay equivalence for a stored month whose frozen configuration still
+    /// carries three members the model has since dropped (the two PreWaveOne fixtures, which are never edited). A replay reads the
+    /// stored plan inputs (<c>PcsJsonOptions.Real</c>, the projection form; the event form for the manifest event) and sends each
+    /// frozen configuration to the engine with the engine request options. This fact runs that pure path twice: on the stored text,
+    /// and on the same inputs after one round trip in today's shape. The configuration the engine would receive is the same, text for
+    /// text. And the round trip really dropped keys: the stored configuration holds exactly four keys the written one does not
+    /// (this task's three and the flex cap an earlier task retired),
+    /// none of which is a member of the current model (so no retired name is spelt here).
+    /// <para><b>Red conditions</b> (task-local mutation <c>15072-T/fix-c1/L-11</c>): a deserialiser that maps an unknown stored
+    /// member into a live one (a write-only alias onto the weekly norm), so the stored read and the round-tripped read differ and
+    /// the two engine configurations are not equal.</para>
+    /// </summary>
+    [Theory]
+    [InlineData("PreWaveOne-PlanInputs-payroll.json", false)]
+    [InlineData("PreWaveOne-SegmentManifestCreated-event.json", true)]
+    public void StoredConfigWithDroppedMembers_ReplaysAsTheRoundTrippedOne(string fixture, bool isEvent)
+    {
+        var text = PreWaveOneBytes(fixture);
+        var storedNode = isEvent ? JsonNode.Parse(text)!["planInputs"]!.AsObject() : JsonNode.Parse(text)!.AsObject();
+        var stored = isEvent
+            ? Assert.IsType<SegmentManifestCreated>(EventSerializer.Deserialize("SegmentManifestCreated", text)).PlanInputs!
+            : JsonSerializer.Deserialize<PlanInputs>(text, PcsJsonOptions.Real)!;
+
+        var writtenText = JsonSerializer.Serialize(stored, PcsJsonOptions.Real);
+        var roundTripped = JsonSerializer.Deserialize<PlanInputs>(writtenText, PcsJsonOptions.Real)!;
+        var writtenNode = JsonNode.Parse(writtenText)!.AsObject();
+
+        // The configuration the engine receives, run by run.
+        Assert.Equal(stored.ConfigRuns!.Count, roundTripped.ConfigRuns!.Count);
+        for (var i = 0; i < stored.ConfigRuns.Count; i++)
+        {
+            Assert.Equal(
+                JsonSerializer.Serialize(stored.ConfigRuns[i].Config, FrozenConfigRoundTripTests.EngineRequestOptions()),
+                JsonSerializer.Serialize(roundTripped.ConfigRuns[i].Config, FrozenConfigRoundTripTests.EngineRequestOptions()));
+            Assert.Equal(storedNode["configRuns"]![i]!["config"]!["weeklyNormHours"]!.GetValue<decimal>(), roundTripped.ConfigRuns[i].Config.WeeklyNormHours);
+        }
+
+        // The round trip really dropped keys: the stored set is larger, by exactly four, none a member of the current model.
+        var modelMembers = typeof(AgreementRuleConfig).GetProperties().Select(p => p.Name.ToLowerInvariant()).ToHashSet();
+        for (var i = 0; i < stored.ConfigRuns.Count; i++)
+        {
+            var storedKeys = storedNode["configRuns"]![i]!["config"]!.AsObject().Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal);
+            var writtenKeys = writtenNode["configRuns"]![i]!["config"]!.AsObject().Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal);
+            Assert.True(storedKeys.Count > writtenKeys.Count, "the stored configuration must hold more keys than the written one");
+            Assert.True(writtenKeys.IsSubsetOf(storedKeys));
+            var dropped = storedKeys.Except(writtenKeys).ToList();
+            Assert.Equal(4, dropped.Count);
+            Assert.All(dropped, key => Assert.DoesNotContain(key.ToLowerInvariant(), modelMembers));
+        }
+    }
+
     /// <summary>The fixture really is pre-wave-1 (it holds no wave-1 key) and really carries pieces and config runs.</summary>
     private static void AssertIsPreWaveOneText(string text)
     {
