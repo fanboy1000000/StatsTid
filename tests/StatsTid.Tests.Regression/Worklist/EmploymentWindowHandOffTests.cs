@@ -317,7 +317,7 @@ public sealed class EmploymentWindowHandOffTests : IAsyncLifetime
     /// <b>F (CI), TASK-15071-T fix cycle 1 (R-5a-179 item 3).</b> The same start date (none to Tuesday 30 June 2026) with
     /// ONLY July 2026 exported lists NOTHING: the PUT answers 200, the start-date event is emitted (one new
     /// <c>EmployeeEmploymentStartDateSet</c>), no worklist row exists and no <c>BackdateWorklistRowCreated</c> event was
-    /// written. The change touches only days before 30 June; 30 June is employed before and after, and no July day changes.
+    /// written, and the stored start date is 2026-06-30 with the event carrying old none and new 2026-06-30. The change touches only days before 30 June; 30 June is employed before and after, and no July day changes.
     /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the reach starts on Monday 29 June and is widened to
     /// the Monday after its last week, so July is listed: <c>Assert.Empty</c> on the rows fails. Mutation
     /// <c>15071-T/L-1</c> does not reach this fact: the interval <c>[1 Jul, 30 Jun)</c> is empty before any bound is
@@ -326,6 +326,7 @@ public sealed class EmploymentWindowHandOffTests : IAsyncLifetime
     [Fact]
     public async Task StartSetFromNoneToTue30Jun2026_OnlyJulyExported_ListsNothing()
     {
+        Assert.Equal(DayOfWeek.Tuesday, new DateOnly(2026, 6, 30).DayOfWeek);
         var emp = await SeedEmployeeWithDatesAsync(start: null, end: null);
         await SeedExportRecordAsync(emp, 2026, 7);
         var eventsBefore = await CountEventsAsync(emp, "EmployeeEmploymentStartDateSet");
@@ -334,6 +335,14 @@ public sealed class EmploymentWindowHandOffTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal(eventsBefore + 1, await CountEventsAsync(emp, "EmployeeEmploymentStartDateSet"));
+        Assert.Equal("2026-06-30", await ScalarStringAsync(Cs,
+            "SELECT employment_start_date::text FROM users WHERE user_id = @e", ("e", emp)));
+        Assert.Equal("none>2026-06-30", await ScalarStringAsync(Cs,
+            """
+            SELECT COALESCE(event_payload ->> 'oldStartDate', 'none') || '>' || COALESCE(event_payload ->> 'newStartDate', 'none')
+            FROM outbox_events WHERE stream_id = @s AND event_type = 'EmployeeEmploymentStartDateSet'
+            ORDER BY outbox_id DESC LIMIT 1
+            """, ("s", $"employee-{emp}")));
         Assert.Empty(await ReadRowsAsync(emp));
         Assert.Equal(0, await CountEventsAsync(emp, "BackdateWorklistRowCreated"));
     }

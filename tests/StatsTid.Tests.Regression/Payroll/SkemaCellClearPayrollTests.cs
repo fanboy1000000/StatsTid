@@ -242,7 +242,7 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
     /// AC-CL-20 (4), re-pinned by TASK-15071-T. October 2026 exported as the person's first ledger month (a ledger-start
     /// record), September 2026 approved and not exported, September reopened by the leader: a clear of PRJ-1 on Tuesday
     /// 29 September 2026 answers 200 and retires the row; the employee has NO worklist row at any point (a reopen flags
-    /// nothing: AC-3.5); October's export record is untouched (same content hash, lines and export time).
+    /// nothing: AC-3.5); October's export record is untouched (snapshotted whole BEFORE the reopen: export id, content hash, both line sets, export time, opening and closing balance, provenance, cap state, removed and excess hours, membership stretches; compared after the reopen and again after the clear).
     ///
     /// <para>This fact was <c>ClearAfterPriorMonthReopen_NextMonthFlagged_ExportUntouched</c> (old: the reopen raised
     /// October's follow-up row, still open after the clear), then <c>ClearAfterReopen_NoWorklistRow_EarlierExportUntouched</c>.
@@ -264,11 +264,12 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
         await SaveOkAsync(emp, Save(entries: new[] { (Tue29Sep, "PRJ-1", 3.0m) }, month: 9), "PRJ-1 on 29 September", client);
         var (september, _) = await SeedMonthAsync(emp, LeaderOrg, "HK", 2026, 9, "APPROVED", exported: false);
         await SeedMonthAsync(emp, LeaderOrg, "HK", 2026, 10, "APPROVED", exported: true, ledgerStart: true);
+        var exportBefore = await ExportSnapshotAsync(emp);
         var reopen = await ClientFor(leader, StatsTidRoles.LocalLeader, LeaderOrg, "HK")
             .PostAsJsonAsync($"/api/approval/{september}/reopen", new { reason = "S148 pin" });
         await AssertStatusAsync(reopen, HttpStatusCode.OK, "the September reopen");
         Assert.Equal(0L, await ScalarLongAsync("SELECT COUNT(*) FROM hr_backdate_worklist WHERE employee_id = @e", ("e", emp)));
-        var exportBefore = await ExportSnapshotAsync(emp);
+        Assert.Equal(exportBefore, await ExportSnapshotAsync(emp));
 
         await AssertStatusAsync(
             await PostSaveAsync(client, emp, Save(clearEntries: new[] { (Tue29Sep, "PRJ-1") }, month: 9)), HttpStatusCode.OK, "the clear");
@@ -280,8 +281,10 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
 
     private async Task<string> ExportSnapshotAsync(string emp) => await ScalarTextAsync(
         """
-        SELECT string_agg(export_id::text || '|' || content_hash || '|' || original_lines::text || '|'
-                          || current_effective_lines::text || '|' || exported_at::text, ';' ORDER BY year, month)
+        SELECT string_agg(concat_ws('|', year, month, export_id, content_hash, original_lines, current_effective_lines,
+                          exported_at, opening_balance, closing_balance, balance_provenance, flex_cap_state,
+                          flex_cap_removed_hours, flex_daily_cap_excess_hours, flex_membership_stretches),
+                          ';' ORDER BY year, month)
         FROM payroll_export_records WHERE employee_id = @e
         """, ("e", emp));
 }

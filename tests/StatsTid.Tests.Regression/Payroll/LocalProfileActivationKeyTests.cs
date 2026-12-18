@@ -175,8 +175,8 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// six rules it evaluates, and none of production's six is AlignedWindow. So this fact pins the
     /// local-profile key through a fixture set that still refuses: <c>TestFixtures.RuleSet</c> classifies
     /// <c>OVERTIME_CALC</c> as AlignedWindow and payroll's filter keeps it, so the planner still refuses first,
-    /// with the same causes and counts. The production path for such a month is the week check (IB1 in
-    /// PayrollHostRecalcBlockedTests, IB2 in PayrollHostWeeklyTests).
+    /// with the same causes and counts. In production such a month is paid part by part (IB1 in
+    /// PayrollHostRecalcBlockedTests).
     ///
     /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "a single
     /// lookup over the whole period" (keyed on the period start's record, or on the body, once). It asks
@@ -233,8 +233,8 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// six rules it evaluates, and none of production's six is AlignedWindow. So this fact pins the
     /// local-profile key through a fixture set that still refuses: <c>TestFixtures.RuleSet</c> classifies
     /// <c>OVERTIME_CALC</c> as AlignedWindow and payroll's filter keeps it, so the planner still refuses first,
-    /// with the same causes and counts. The production path for such a month is the week check (IB1 in
-    /// PayrollHostRecalcBlockedTests, IB2 in PayrollHostWeeklyTests).
+    /// with the same causes and counts. In production such a month is paid part by part (IB1 in
+    /// PayrollHostRecalcBlockedTests).
     ///
     /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "bound each
     /// run from the day before its first day" (the run's exclusive lower bound becomes
@@ -322,8 +322,8 @@ public sealed class LocalProfileActivationKeyTests : IAsyncLifetime
     /// The key is (ORG, AC, OK26) on both sides. The organisation switched on its AC / OK26 profile on the
     /// 20th. Same-key intervals are asked as ONE run (1-30 April), so the 20th is inside it and is found; the
     /// date is labelled <c>LocalProfileActivation</c> (it outranks the same-day agreement-code change).
-    /// The seam is a <b>Monday</b> on purpose: the week check that runs after planning is date-only and
-    /// refuses any non-Monday agreement-code date, a same-code re-date included (Step 5a, Fable BLOCKER).
+    /// The seam is a <b>Monday</b>, as it was chosen when a week check after planning was date-only and
+    /// refused any non-Monday agreement-code date (that check retired with TASK-15070); the date is kept.
     /// Observation surface: the persisted manifest's <c>boundary_cause_summary</c>.
     ///
     /// Red conditions (Docker-gated — cannot run locally; CI-verified): the production mutation "ask each

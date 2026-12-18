@@ -29,7 +29,8 @@ namespace StatsTid.Tests.Regression.Approval;
 /// exported), the October-only fact (October and November exported), and the two guards (October not exported; May reopened
 /// with June exported, June opening on a Monday). Their subject, the row, no longer exists, so the guards have nothing to
 /// guard. The October-and-November fact is kept, re-pinned as the "no row" fact, because it is the strictest: both later
-/// months are exported, and neither is listed.</para>
+/// months are exported, and neither is listed. October's and November's whole records (see <see cref="ExportRecordsAsync"/>) are
+/// snapshotted before the reopen and equal after it.</para>
 ///
 /// <para>HTTP and SQL only: the reopen is a real <c>POST /api/approval/{id}/reopen</c> by a leader, and the result is read
 /// back through the real <c>GET /api/hr/backdate-worklist</c> and the tables. Topology mirrors
@@ -40,7 +41,7 @@ namespace StatsTid.Tests.Regression.Approval;
 /// opened and closed at 0, and November chained from it (CHAINED, 0 to 0). The state is reachable: with no ledger record the
 /// first month exported opens at 0 and is never re-derived (<c>FlexLedgerOpening</c> cases 2 and 1), and case 4b's refusal
 /// applies only after the ledger start, so September stays reopenable. A month that chained from September would need
-/// September's record, and a recorded month cannot be reopened. This fact was <c>ReopenFlagsNextMonthTests</c>.</para>
+/// September's record, and a recorded month cannot be reopened. This class was <c>ReopenFlagsNextMonthTests</c>.</para>
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class ReopenWritesNoWorklistRowTests : IAsyncLifetime
@@ -103,9 +104,12 @@ public sealed class ReopenWritesNoWorklistRowTests : IAsyncLifetime
         await SeedMonthAsync(2026, 10, exported: true);
         await SeedMonthAsync(2026, 11, exported: true, provenance: "CHAINED");
 
+        var recordsBefore = await ExportRecordsAsync();
+
         await ReopenAsync(september.PeriodId, september.Start);
 
         await AssertNothingWrittenToWorklistAsync();
+        Assert.Equal(recordsBefore, await ExportRecordsAsync());
     }
 
     // ════════════════════════════════════════════════════════════════════════════════
@@ -128,6 +132,26 @@ public sealed class ReopenWritesNoWorklistRowTests : IAsyncLifetime
             "SELECT event_id FROM outbox_events WHERE stream_id = @p0 AND event_type = 'PeriodReopened'",
             $"approval-{Emp}-{periodStart:yyyy-MM-dd}");
         return Assert.Single(ids);
+    }
+
+    /// <summary>Every exported month's whole record, taken before the reopen and compared after it: export id, content
+    /// hash, both line sets, export time, opening and closing balance, provenance, cap state, removed and excess hours, and
+    /// membership stretches.</summary>
+    private async Task<string> ExportRecordsAsync()
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT COALESCE(string_agg(concat_ws('|', year, month, export_id, content_hash, original_lines, current_effective_lines,
+                   exported_at, opening_balance, closing_balance, balance_provenance, flex_cap_state, flex_cap_removed_hours,
+                   flex_daily_cap_excess_hours, flex_membership_stretches), ';' ORDER BY year, month), '')
+            FROM payroll_export_records WHERE employee_id = @e
+            """, conn);
+        cmd.Parameters.AddWithValue("e", Emp);
+        var snapshot = (string)(await cmd.ExecuteScalarAsync())!;
+        Assert.NotEmpty(snapshot);
+        return snapshot;
     }
 
     private async Task AssertNothingWrittenToWorklistAsync()

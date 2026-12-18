@@ -16,7 +16,7 @@ namespace StatsTid.Tests.Regression.Worklist;
 /// <summary>
 /// S145 Stage B / TASK-14524 (pins for TASK-14521), re-pinned by S150 TASK-15071-T (AC-3.5, "no row is blocked") - the HR
 /// worklist's "cannot recalculate" marker derives nothing for any trigger, over the real HTTP host (R50: a new file).
-/// Docker-gated: CI-verified, never locally green.
+/// Docker-gated: the class ran green on a throwaway local PostgreSQL 16 cluster in TASK-15071-T; CI is the run of record.
 ///
 /// <para>
 /// <b>The story, in plain language.</b> When HR corrects someone's history after a month was sent to payroll, the
