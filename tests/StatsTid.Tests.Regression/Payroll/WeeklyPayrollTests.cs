@@ -43,7 +43,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <b>Written from the spec, before the code existed.</b> These pins use the types TASK-14508 / 14511 / 14512
 /// created (<c>IRecordedHoursReader</c>, <c>ProjectionHoursReader</c>, <c>IPriorPeriodApprovalReader</c>,
 /// <c>ApprovalPeriodPriorPeriodReader</c>) and the PCS signature without hours; re-spawn 1 reconciled the names
-/// with the merged code, and no expected value changed. Docker-gated: CI-verified (WP9 was also run locally on a throwaway PostgreSQL 16 cluster, S150 TASK-15073-T; CI is the run of record).
+/// with the merged code, and no expected value changed. Docker-gated: CI-verified (all 12 facts of this class were also run locally on a throwaway PostgreSQL 16 cluster, S150 TASK-15073-T; CI is the run of record).
 /// </para>
 ///
 /// <para>
@@ -95,7 +95,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         await _container.StartAsync();
 
         var cs = _container.GetConnectionString();
-        
+
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(cs);
         _db = new DbConnectionFactory(cs);
         // S146 R-24: the enqueue-capable store (the manifest moves onto the outbox in S146).
@@ -694,7 +694,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
                     .OrderBy(g => g.Key.PeriodStart)
                     .Select(g => (g.Key.PeriodStart, g.Key.PeriodEnd, g.Key.SourceTimeType, g.Key.WageType, g.Count(), g.Sum(l => l.Hours), g.Sum(l => l.Amount)))
                     .ToList()),
-            () => Assert.All(changedRun.Result.ExportLines, l => Assert.Equal(7.40m, l.Hours)));
+            () => Assert.All(changedRun.Result.ExportLines, l => Assert.Equal(7.40m, l.Hours)),
+            () => Assert.All(changedRun.Result.ExportLines, l => Assert.Equal(7.40m, l.Amount)));
     }
 
     /// <summary>

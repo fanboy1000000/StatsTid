@@ -599,7 +599,7 @@ public class NormCheckRuleTests
     /// Kind R for the answer (the registry's not-found sentence held before) and F for the id sets on the code that
     /// still registered a fourth id. Red conditions: a fourth norm-check id is registered with a classification
     /// (15073-T/L-5: the classification leg and the inventory facts); a fourth id is accepted (added to the accepted
-    /// list with a dispatch arm) with no classification (15073-T/L-5b: the accepted-set leg alone).
+    /// list with a dispatch arm) with no classification (15073-T/L-5b: the accepted-set leg alone); the made-up id given a dispatch arm in <c>EvaluateTimeRule</c> (15073-T/L-5c: the direct-entry leg).
     /// </para>
     /// </summary>
     [Fact]
@@ -619,5 +619,10 @@ public class NormCheckRuleTests
         Assert.False(result.Success);
         Assert.Equal("NORM_CHECK_NO_SUCH_ID", result.RuleId);
         Assert.Equal("Rule 'NORM_CHECK_NO_SUCH_ID' not found in registry", result.ErrorMessage);
+
+        // The direct entry point answers the same id with its own sentence.
+        var direct = registry.EvaluateTimeRule("NORM_CHECK_NO_SUCH_ID", profile, [], Apr1, Apr30, EngineConfigRequests.ConfigFor(profile));
+        Assert.False(direct.Success);
+        Assert.Equal("Unknown time rule: NORM_CHECK_NO_SUCH_ID", direct.ErrorMessage);
     }
 }
