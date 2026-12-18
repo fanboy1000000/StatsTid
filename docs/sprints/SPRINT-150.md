@@ -153,11 +153,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15071 + -T in Step 5a: cycle 2 ruled (R-5a-180), TASK-15071-T's fix cycle 2 running. The `planner` drafts the briefs for 15092, -T, 15093 and -T. |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15071 + -T in Step 5a: cycle 3 ruled (R-5a-181), TASK-15071-T's fix cycle 3 running. The `planner` drafts the briefs for 15092, -T, 15093 and -T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
-| **Worktrees** | The main checkout; TASK-15071's worktree `.claude/worktrees/agent-aedc89624cee97f77` (branch `worktree-agent-aedc89624cee97f77`, tip `6ecf5c88`), where TASK-15071-T works; the review worktree `.claude/worktrees/r15071` (detached, `6ecf5c88`). |
-| **Next action** | When TASK-15071-T's fix cycle 2 returns: Step 5a cycle 3 on its tip (5α, Fable, Codex), then the merge with R-5a-179's and R-5a-180's merge items (`scratchpad/merge15071-items.js`, 21 edits, dry-run clean). When the `planner` returns: the four briefs' adjudication (`adjudicator`). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout; TASK-15071's worktree `.claude/worktrees/agent-aedc89624cee97f77` (branch `worktree-agent-aedc89624cee97f77`, tip `aead15db`), where TASK-15071-T works; the review worktree `.claude/worktrees/r15071` (detached, `aead15db`). |
+| **Next action** | When TASK-15071-T's fix cycle 3 returns: Step 5a cycle 4 on its tip (5α, Fable, Codex), then the merge with the merge items of R-5a-179, -180 and -181 (`scratchpad/merge15071-items.js`, 25 edits in 10 files, dry-run clean). When the `planner` returns: the four briefs' adjudication (`adjudicator`). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8474,3 +8474,25 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - Three remarks in `LocalProfileActivationKeyTests` and two small ones elsewhere are fixed.
   - **Added to the merge items:** QUAL-201's "bounded as before" sentence and QUAL-213's file cell, both naming the retired reopen row.
 - **TASK-15071-T resumed.** Cycle 3 of 5 follows.
+
+**TASK-15071-T's fix cycle 2 returned** (`aead15db`, `tests` only, 5 files +50 / −14; report `.claude/plans/s150/reports/TASK-15071-T-fix-c2-report.md`).
+- **Built:**
+  - The exported months' records are snapshotted before the reopen and compared after the reopen and after the clear.
+  - The July-only fact checks the stored date, the event's dates and the weekday.
+  - The remarks are corrected.
+- **Local PostgreSQL 16:** 28 / 28 green at the tip; the same 5 red on `f31d9397`.
+- **Gate:** a clean build, 0 / 145; Unit 2548; DemoSeed 203; Regression non-Docker 220.
+- **Checked by the Orchestrator:** nothing outside `tests`; `git diff --check` clean; nothing on 55660.
+
+**Step 5a, cycle 3, on `aead15db`: Fable APPROVED-WITH-WARNINGS, Codex APPROVED-WITH-WARNINGS; 5α PASS** (`.claude/reviews/S150-TASK-15071-5a-fable-c3.raw.md`, `…-codex-c3.raw.md`; `.claude/plans/s150/reports/S150-TASK-15071-T-fix-c2-5alpha.md`).
+- **In plain words:** the July-only fact now stands alone, and every remark item is closed.
+- **The gap both lenses found:** the "whole record" the reopen tests compare is 14 of the record's 22 columns. A reopen that stamped an exit or breach figure on the sent October would pass unnoticed. No product path does that today, but a test should not claim more than it proves.
+- **Fable also read the merge script:** all 21 replacements are true and match once. It found three document sentences the script missed:
+  - ADR-034's "bounded as before" sentence;
+  - ROADMAP's "one case stays manual";
+  - `danish-agreements.md`'s "until wave 3 retires them".
+- **R-5a-181** (`rulings/r5a181.md`): fix cycle 3 to TASK-15071-T.
+  - The snapshot reads the whole row (`to_jsonb`), proven once by a task-local mutation.
+  - Two remarks are corrected.
+  - **The merge script gains four replacements and one wording fix** ("never refused as blocked"): 25 edits in 10 files, dry-run clean.
+- **TASK-15071-T resumed.** Cycle 4 of 5 follows.
