@@ -151,11 +151,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's first stack merged** (TASK-15073 + -T, `fd836574`; GATE green). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T merged. 15070 + -T returned (tip `a0d70563`); Step 5a cycle 1: Fable APPROVED-WITH-WARNINGS, Codex APPROVED, 5α PASS-WITH-FLAGS; fix cycle 1 (R-5a-177) with TASK-15070-T. |
+| **Phase** | **W3 in progress:** 15073 + -T merged. 15070 + -T returned (tip `a0d70563`); Step 5a cycle 1: Fable APPROVED-WITH-WARNINGS, Codex APPROVED, 5α PASS-WITH-FLAGS; fix cycle 1 (R-5a-177) returned `1fa506e7`; Step 5a cycle 2 running. |
 | **Pending gates** | **W3, in order:** 15070 + -T → 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
-| **Worktrees** | The main checkout; TASK-15070's worktree `.claude/worktrees/agent-aee03c6af31aaf26b` (branch `worktree-agent-aee03c6af31aaf26b`, tip `a0d70563`); the review worktree `.claude/worktrees/r15070` (detached at `a0d70563`). |
-| **Next action** | Read TASK-15070-T's fix cycle 1 (R-5a-177; test comments, at most two assertions); Step 5a cycle 2 (Fable, Codex, 5α on the fix commit); then the merge with its merge items (`BoundaryCause.cs:107-108`, `RetroactiveCorrectionRequestedAuditMapper.cs:24-25`, ADR-016 D4 / D10 / inventory row 6, ADR-034, the audit catalog, the registers per O-8, the two windows) and the GATE. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout; TASK-15070's worktree `.claude/worktrees/agent-aee03c6af31aaf26b` (branch `worktree-agent-aee03c6af31aaf26b`, tip `1fa506e7`); the review worktree `.claude/worktrees/r15070` (detached at `1fa506e7`). |
+| **Next action** | Read Step 5a cycle 2 on `1fa506e7` (Fable, Codex, 5α on the fix commit); then the merge with its merge items (`BoundaryCause.cs:107-108`, `RetroactiveCorrectionRequestedAuditMapper.cs:24-25`, ADR-016 D4 / D10 / inventory row 6, ADR-034, the audit catalog, the registers per O-8, the two windows) and the GATE. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8344,3 +8344,12 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **Not acted on:** Fable NOTE 1 (the next-month hint and a night shift into the 1st) is answered by the W3 trace: no route stores clock times, so nothing can cross; recorded in `w3-carry.md` as a limit to re-read if a clock-time writer returns. Fable NOTE 5 (a misdescribed contradiction) is recorded only. Codex's NOTE (CI parity of the lock facts) is CI-W3's (AC-3.4).
 - **Added to the merge items:** `PlanInputs.cs:223` and ADR-040 `:309` (Fable NOTE 4). **Carried** (`w3-carry.md`): `ApprovalEndpoints.cs:2190` widens TASK-15071's reopen-hook range; `BackdateWorklistResidualDerivationTests.cs:127` to TASK-15071-T.
 - **TASK-15070-T resumed** with the fix list.
+
+**TASK-15070-T's fix cycle 1 returned** (`1fa506e7`, `tests` only, 14 files +75 / −67; report `.claude/plans/s150/reports/TASK-15070-T-fix-c1-report.md`).
+- **Built:** the new file's remarks no longer spell the retired names (the ruling's `git grep` prints nothing in `tests`); WP6 and WP7 say what they pin and name `SplitMonthHostTests.cs:164` as the per-piece pin; the "context day / opening week" census went from 89 hits to 62, the rest history or wording in files this stack did not edit; `SplitMonthPcsTests`' hours reader starts on 1 March (nothing read the earlier rows).
+- **Two assertions added, both argued, not run under a mutation:** `TransferPayrollBoundaryTests`' one July piece carries STY02's `orgId`; the W3-8 replay fact asserts that a fresh calculation sends no entry before 1 October and that the replay sends the 30 September 9.00 h entry as recorded.
+- **The report's two gaps filled:** R-D95's per-line `[V]`/`[A]` audit (each line's fact keeps a subject or was re-pinned or retired, with where) and the recorder census (four of the six handlers are stubs, two are locked).
+- **Local PostgreSQL 16:** the seven edited Docker classes, 43 / 43 green. **Gate:** Unit 2566, DemoSeed 203, Regression non-Docker 220; the clean full build (0 / 145) ran before the last comment edits, and the final build was incremental (143 warnings, not comparable). The merge GATE runs a clean build.
+- **Checked by the Orchestrator:** nothing outside `tests`; `git diff --check` clean; no shim file.
+
+**Step 5a, cycle 2, dispatched** on `1fa506e7` (the review worktree moved there): Fable, Codex (`codex-15070-5a-c2-prompt.txt`) and 5α on the fix commit.
