@@ -47,9 +47,10 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <b>Fixture conditions (plan § "Fixture conditions the table relies on").</b>
 /// C-W1: WP1-WP7 assert overtime / merarbejde lines (amount, date, key), pieces,
 /// the pieces' configurations and refusals; WP11 asserts flex payouts and balances; none of them asserts a
-/// <c>NORMAL_HOURS</c> line or the norm total (so MD-42 reaches only WP8 and WP10; S150 TASK-15073-T: and WP9, whose
-/// norm totals it moves).
-/// C-W2: every day before September's own days that WP11 seeds (31 August; 28-30 September: read or not, never a piece) carries exactly the day norm.
+/// <c>NORMAL_HOURS</c> line or the norm total (WP8, WP9 and WP10 do). Payroll sends no piece before the month, so the S145
+/// mutation MD-42 (the engine starts the month at the first piece payroll sends) changes none of these facts; no MD-42 red is claimed.
+/// C-W2: every day WP11 seeds outside September's own days (31 August) and every September day it does not name carries exactly the day norm;
+/// 28-30 September are September days in September's piece (22.20 h) that October never sends.
 /// C-W3: the same for WP8, WP9 and WP11: the day before the month (31 August) carries exactly the day norm.
 /// C-W4: the request profile equals the dated record; only WP12's is stale.
 /// C-W5: WP6 and WP7's closing week (28 September - 4 October) carries exactly the day norm.
@@ -524,7 +525,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         var freshPieces = fresh.Recorder.Timeline.Single().Pieces();
         Assert.Equal(new[] { (Oct01, Oct31) }, freshPieces.Select(p => (p.From, p.To)).ToArray()); // a fresh month has no piece before it
 
-        // The pre-W3 shape, built by hand: a context piece for 28-30 September in front, with a configuration run of its own. (Only the last piece's membership value is sent to the engine, so the hand-built piece's membership is not what the engine sees.)
+        // The pre-W3 shape, built by hand: a context piece for 28-30 September in front, with a configuration run of its own. (Every piece's <c>OnFlexScheme</c> is sent; only <c>OnFlexSchemeDayAfter</c> comes from the last piece. The hand-built piece is a copy of October's first piece, so its own <c>OnFlexScheme</c> is true like October's; that equal value is why it changes no figure.)
         await using (var conn = _db.Create())
         {
             await conn.OpenAsync();
@@ -563,7 +564,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
             // replay, whose hand-built piece does cover it, sends it exactly as recorded. The engine half (days before the period change
             // no figure) is TASK-15073-T's fact 1h; the equality assertions below show the pay is the same.
             () => Assert.DoesNotContain(fresh.Recorder.Timeline.Single().EntryHours(), e => e.Date < Oct01),
-            () => Assert.Contains((Sep30, 9.0m), replayCall.EntryHours()),
+            () => Assert.Equal(new[] { (Sep30, 9.0m) }, replayCall.EntryHours().Where(e => e.Date < Oct01).ToArray()), // exactly one entry before the month: the one 30 September row seeded
             () => Assert.Equal(new[] { (Sep28, Sep30), (Oct01, Oct31) }, sent.Select(p => (p.From, p.To)).ToArray()),
             () => Assert.Equal(
                 Segmentation.ReplayTestKit.Canonical(fresh.Result, withManifestIds: false),
@@ -621,8 +622,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
 
     /// <summary>
     /// WP7 (refinement :607, "AC: 8.60 merarbejde"). The AC twin of WP6: the same fraction change and hours. AC
-    /// pays the whole excess over the norm as <c>MERARBEJDE</c>: 40.00 - 31.40 = <b>8.60</b>, dated 6 September, and
-    /// nothing else.
+    /// paid the whole excess over the norm as <c>MERARBEJDE</c> (S145: 40.00 - 31.40 = <b>8.60</b>, dated 6 September, and
+    /// nothing else); that week-based figure retired with the week.
     ///
     /// <para>
     /// S150 TASK-15030-T: re-pinned (r3.1 REF:20). Docker-gated, CI-pending. By hand: no merarbejde line; the same month
@@ -660,10 +661,11 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// only: <c>NormHoursTotal</c> and <c>ActualHoursTotal</c> 22 x 7.40 = <b>162.80</b>, one <c>NORMAL_HOURS</c>
     /// line per September entry (the 22 September weekdays) and <b>none for 31 August</b>.
     ///
-    /// Red conditions (Docker-gated, CI-verified): mutation MD-42 (the timeline endpoint hands the core
-    /// <c>PeriodStart = Pieces[0].From</c> instead of the request's period start): 31 August becomes an in-period
-    /// day: a <c>NORMAL_HOURS</c> line dated 31 August appears (23 lines) and both totals become 170.20, so the
-    /// exact-dates, the "none for 31 August" and the 162.80 assertions trip.
+    /// What the fact pins now: payroll sends no piece before September (31 August is read, never sent), so the month's lines and
+    /// totals are its own 22 days. S145's MD-42 (the engine starts the month at the first piece payroll sends) changes nothing here any
+    /// more, so no MD-42 red is claimed. The engine half (days before the period accepted and read by nothing) is TASK-15073-T's fact
+    /// 1h; the replay fact below (a piece before the period, <c>WeeklyPayrollTests.cs:515</c>) is the argued payroll-level candidate
+    /// (argued, not run).
     /// </summary>
     [Fact]
     public async Task WindowContract_September_NormTotal16280_NoNormalHoursFor31Aug()
@@ -722,8 +724,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// (rate 1.0), 81.40 h and 81.40 amount per part, on SLS_0110. Observed red under a one-day shift of the segment
     /// boundary (the profile change date read one day late): the parts become 1-16 (12 lines, 88.80) and 17-30 (10
     /// lines, 74.00), Expected: [(1-9, 15-9, ..., 11, 81,40, 81,40), (16-9, 30-9, ..., 11, 81,40, 81,40)]  Actual:
-    /// [(1-9, 16-9, ..., 12, 88,80, 88,80), (17-9, 30-9, ..., 10, 74,00, 74,00)]. MD-42 (31 August an in-period day) would also reach it (165.80 and
-    /// 170.20); it was not run. The surviving fact WP5 pins April's pieces under the OK26 configuration; it was not run
+    /// [(1-9, 16-9, ..., 12, 88,80, 88,80), (17-9, 30-9, ..., 10, 74,00, 74,00)]. S145's MD-42 changes nothing here any more (payroll sends no
+    /// piece before the month); no MD-42 red is claimed. The surviving fact WP5 pins April's pieces under the OK26 configuration; it was not run
     /// under a mutation.
     /// </summary>
     [Fact]
@@ -796,13 +798,15 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
 
     /// <summary>
     /// WP10 (R6 table; refinement :611). An AC_RESEARCH September keeps its days / 365 total: annual-activity norm
-    /// 1924 h x 30 September days / 365 = 57720 / 365 = <b>158.136986</b> (to six decimals; 31 August is a context
-    /// day and is NOT counted: 31 days would give 163.40). <c>ActualHoursTotal</c> 22 x 7.40 = 162.80, and no
+    /// 1924 h x 30 September days / 365 = 57720 / 365 = <b>158.136986</b> (to six decimals; 31 August is the day before the month:
+    /// read, never sent, and NOT counted: 31 days would give 163.40). <c>ActualHoursTotal</c> 22 x 7.40 = 162.80, and no
     /// overtime or merarbejde line is paid (the annual mode is not judged by weekday norms). August APPROVED; every
     /// weekday at 7.40 h.
     ///
-    /// Red conditions (Docker-gated, CI-verified): mutation MD-42 (the core starts at the first piece, 31 August):
-    /// 31 days / 365 gives 163.40 and the total assertion trips. MU-10 covers the arithmetic at Unit level.
+    /// What the fact pins now: the 30-day total, because payroll sends no piece before September. S145's MD-42 (the core starts at
+    /// the first piece payroll sends) changes nothing here any more, so no MD-42 red is claimed; an engine that counted 31 August would
+    /// need payroll to send it (the replay fact at <c>:515</c> and TASK-15073-T's fact 1h, argued, not run). MU-10 covers the
+    /// arithmetic at Unit level.
     /// </summary>
     [Fact]
     public async Task WindowContract_AcResearch_AnnualTotalKept()
@@ -828,8 +832,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// <summary>
     /// WP11 (refinement "Flex (Stage A part, R9)", :617). Full-time HK, August and September APPROVED. September
     /// is worked at norm + 10 h: 9.0 h per weekday on 14-18 September (+8.00) and 7.8 h per weekday on 21-25
-    /// September (+2.00); every other day, the days before September included (31 August; 28-30 September, C-W2), at
-    /// exactly the day norm 7.40. Opening balance 95.
+    /// September (+2.00); every other day (31 August, the day before the month, and the September days not named; 28-30 September are September
+    /// days in September's piece, C-W2), at exactly the day norm 7.40. Opening balance 95.
     /// <list type="bullet">
     /// <item>September: delta = worked 172.80 - norm 162.80 = +10.00; 95 + 10 = 105 exceeds the HK cap 100, so
     /// <c>NewBalance</c> is <b>100.00</b> and exactly one <c>FLEX_PAYOUT</c> of <b>5.00</b> is paid, dated 30

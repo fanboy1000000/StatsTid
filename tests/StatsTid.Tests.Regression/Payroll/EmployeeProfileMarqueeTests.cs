@@ -441,8 +441,8 @@ public sealed class EmployeeProfileMarqueeTests : IAsyncLifetime
 
         // S145 F1: the norm result (and the fraction-scaled NormHoursTotal) now comes from the plan's
         // ONE timeline call. The fraction is the part-time fraction of the plan's last piece: the piece
-        // of the EMPLOYED segment, resolved from the dated profile row at its start (context pieces,
-        // if any, precede it). Same coupling to the resolver as the old per-segment `profile` field.
+        // of the EMPLOYED segment, resolved from the dated profile row at its start (a manifest recorded before S150 may
+        // begin with context pieces, which precede it). Same coupling to the resolver as the old per-segment `profile` field.
         if (path.EndsWith("/api/rules/evaluate-timeline", StringComparison.Ordinal))
         {
             return TestFixtures.EvaluateTimelineResponse(request, (root, inMonth) =>

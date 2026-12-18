@@ -181,8 +181,8 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
 
     /// <summary>
     /// QA1 (refinement :693-697, danish-agreements.md:145-147). HK becomes AC effective MONDAY 16 March 2026
-    /// (a Monday change starts a clean week, so the month is payable); February APPROVED. 8 h on 9-13 Mar and
-    /// 16-20 Mar, every other weekday (the days 23-27 Feb are seeded too, read for nothing) at the norm 7.40. The week 9-15
+    /// (a mid-week change is payable too since S150 TASK-15070; the Monday only keeps the dates simple); February APPROVED. 8 h on 9-13 Mar and
+    /// 16-20 Mar, every other weekday (23-27 Feb are seeded too, but the read starts on 28 Feb, so they are not read at all) at the norm 7.40. The week 9-15
     /// Mar is HK's: 40.00 against norm 37.00 and 100% threshold 40.00 pays OVERTIME_50 3.00 dated Sunday 15
     /// Mar, exported under SLS_0210. The week 16-22 Mar is AC's: 40.00 - 37.00 = MERARBEJDE 3.00 dated
     /// Sunday 22 Mar, exported under SLS_0310. The AC base row (MERARBEJDE, OK24, AC, SLS_0310) comes from
@@ -414,8 +414,8 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     /// one; without it the engine answers 401 and the fact is red on correct code);</item>
     /// <item>assert: the replayed <c>Result</c> serializes byte-identically to the forward one; the replay's
     /// timeline request carries the FROZEN pieces (1-15 September at 1.0, 16-30 September at 0.811; the
-    /// month's frozen pieces are compared as a whole list with the forward call's pieces, never with a hand-written
-    /// two-element list, so a manifest stored before S150 that begins with a context piece for Monday 31 August still compares); each of the three timeline rows is ONE merged
+    /// replay's pieces are compared as a whole list with the forward call's pieces (this fact replays a manifest it has just made),
+    /// never with a hand-written two-element list; each of the three timeline rows is ONE merged
     /// row; and no new <c>SegmentManifestCreated</c> or <c>PeriodCalculationCompleted</c> event was appended.</item>
     /// </list>
     /// One recorder and ONE PCS serve both steps (R-87), so <c>Timeline[0]</c> is the forward call and

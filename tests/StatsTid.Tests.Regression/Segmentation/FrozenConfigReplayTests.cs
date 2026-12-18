@@ -29,7 +29,7 @@ namespace StatsTid.Tests.Regression.Segmentation;
 /// <para>
 /// <b>Docker-gated: CI-pending, never locally green.</b> The fixture is the replay kit (<see cref="ReplayTestKit"/>)
 /// over the full <c>init.sql</c> schema, so the seeded configurations, the real <see cref="ConfigResolutionService"/>
-/// and <c>audit_log</c> exist. June 2026 opens on a Monday, so it has no context days and needs no previous month.
+/// and <c>audit_log</c> exist. June 2026 opens on a Monday.
 /// Product code runs between the readings: the forward calculation, the dated publish
 /// (<see cref="AgreementConfigRepository.PublishAsync"/>, the repository the publish route calls, over the same
 /// container) and the replay.

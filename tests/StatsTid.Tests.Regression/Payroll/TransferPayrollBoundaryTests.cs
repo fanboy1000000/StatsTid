@@ -317,7 +317,8 @@ public sealed class TransferPayrollBoundaryTests : IAsyncLifetime
         var manifest = await LoadSingleManifestAsync(employeeId);
         Assert.Equal((Jul01, Jul31), Assert.Single(manifest.Pieces));
         Assert.Single(manifest.Segments);
-        // The whole month is under STY02 (hand-derived: the transfer to STY02 takes effect on 30 June, before July): the one piece carries it.
+        // The one piece carries the frozen orgId STY02 (hand-derived: the transfer to STY02 takes effect on 30 June, before July). This proves the
+        // frozen value only: the employee is STY02 today as well, so it does not prove the dated resolution picked it.
         await using var conn = _db.Create();
         await conn.OpenAsync();
         await using var org = new NpgsqlCommand(

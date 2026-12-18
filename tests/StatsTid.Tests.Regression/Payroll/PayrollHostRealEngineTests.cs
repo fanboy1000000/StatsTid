@@ -129,10 +129,9 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
     /// (0) On today's master the host takes its hours from the request body and ignores the seeded rows, so with
     /// empty lists the month has no hours: the 22-date <c>NORMAL_HOURS</c> assertion and the 162.80 sums trip
     /// (0 lines, 0.00 h, <c>NormHoursTotal</c> 37).
-    /// (1) mutation MD-42 — the timeline endpoint handler hands the core <c>PeriodStart = Pieces[0].From</c>
-    /// instead of the request's <c>PeriodStart</c>: Monday 31 August becomes an in-period day, so the response
-    /// carries a <c>NORMAL_HOURS</c> line dated 31 August (23 lines, sum 170.20, <c>NormHoursTotal</c> 170.20):
-    /// the exact-dates assertion, the "none dated 31 August" assertion and the 162.80 sums trip.
+    /// (1) What the fact pins now: payroll sends no piece before September (Monday 31 August is read, never sent), so the lines are
+    /// exactly the 22 September weekdays. S145's MD-42 (the engine starts the month at the first piece payroll sends) changes nothing
+    /// here any more; no MD-42 red is claimed. The engine half is TASK-15073-T's fact 1h.
     /// </summary>
     [Fact]
     public async Task CalculateAndExport_September_FullTimeHK_AtNorm_NoOvertimeNoFlexPayout_RealEngine()
@@ -257,7 +256,7 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
     /// nothing) change none of its figures.
     ///
     /// <para>
-    /// The window contract (R6) at host level, and MD-42's observation point (C-RE2): every
+    /// The window contract (R6) at host level (C-RE2): every
     /// <c>NORMAL_HOURS</c> line is dated in October (22 lines for the 22 October weekdays, sum 162.80), none for
     /// the September days even though they carry 9 h.
     /// </para>
@@ -281,9 +280,8 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
     /// week holds 14.80 h against a 37 h norm, and the exact overtime-lines assertion trips (expected 3.00 + 1.80
     /// dated 4 October, got none). (S145; no longer reached since S150 TASK-15030: the engine settles no week and October's
     /// lines and flex do not depend on 28-30 September; the MD-n are S145's and not in S150's CI-M runs.)
-    /// (2) mutation MD-42 (still reaches this fact, through the 22-line and dated-in-October assertions) — the timeline endpoint handler hands the core <c>PeriodStart = Pieces[0].From</c>:
-    /// 28-30 September become in-period days and the response carries <c>NORMAL_HOURS</c> lines dated in
-    /// September (25 lines): the "every line dated in October" and 22-line assertions trip.
+    /// (2) The 22-line and dated-in-October assertions pin that payroll sends nothing before October. S145's MD-42 changes nothing here
+    /// any more; no MD-42 red is claimed.
     /// </summary>
     [Fact]
     public async Task CalculateAndExport_October_HoursFromProjections_NoOvertime_WindowContractHolds_RealEngine()
@@ -333,7 +331,7 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
             () => Assert.Empty(overtime), // S150 TASK-15030-T: re-pinned (was OVERTIME_50 3.00 + OVERTIME_100 1.80 dated 4 October)
             () => Assert.Equal(1, exportRecords),
             () => Assert.Empty(exportedOvertime), // S150 TASK-15030-T: re-pinned (was SLS_0210 3.00 + SLS_0220 1.80)
-            // Window contract (R6) at host level, and MD-42's observation point (C-RE2): one NORMAL_HOURS line
+            // Window contract (R6) at host level (C-RE2): one NORMAL_HOURS line
             // per October weekday, every one dated in October, none for the September days.
             () => Assert.Equal(octoberWeekdays, normalDates),
             () => Assert.All(normalDates, d => Assert.InRange(d, Oct01, Oct31)),

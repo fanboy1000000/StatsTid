@@ -209,10 +209,10 @@ public class FlexLedgerOpeningTests
     // ---- EmployedIn (R-28) --------------------------------------------------------------------------------------
 
     /// <summary>
-    /// R-28 / AC-C3 (e) — June 2026 opens on a MONDAY, so the F1 "context days" read finds no May day in its opening week;
-    /// but under continuous employment May IS employed, so June is CHAINED, never REHIRE. Kind N. Red conditions:
-    /// EmployedIn(May) is true and June derives CHAINED from May's closing 2; a core that tests only the opening week, or
-    /// that treats "no context days" as "not employed", answers REHIRE.
+    /// R-28 / AC-C3 (e) — June 2026 opens on a MONDAY (before S150 the weekly read found no May day in its opening
+    /// week); under continuous employment May IS employed, so June is CHAINED, never REHIRE. Kind N. Red conditions:
+    /// EmployedIn(May) is true and June derives CHAINED from May's closing 2; a core that tests only the first days of the month, or
+    /// that treats "no days of the previous month read" as "not employed", answers REHIRE.
     /// </summary>
     [Fact]
     public void EmployedIn_MondayStartMonth_UnderContinuousEmployment_IsTrue()

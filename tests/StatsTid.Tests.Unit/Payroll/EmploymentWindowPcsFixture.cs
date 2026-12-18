@@ -99,8 +99,9 @@ internal static class EmploymentWindowPcsFixture
     /// <summary>
     /// S145 F1: the timeline's pieces form one gap-free run: ordered, each starting the day after the
     /// previous one ends, the first starting on <paramref name="firstDay"/> and the last ending on
-    /// <paramref name="lastDay"/>. (Whether a manifest recorded before S150 may begin with a separate context piece or a part
-    /// of the first is the implementation's choice; the covered days are the contract.)
+    /// <paramref name="lastDay"/>. The helper checks a fresh timeline, where the pieces run from the
+    /// period's first day (no context piece precedes it); how the days are split into pieces is the implementation's choice, the
+    /// covered days are the contract.
     /// </summary>
     public static void AssertPiecesRun(
         IReadOnlyList<RecordingRuleEngine.TimelinePiece>? pieces, DateOnly firstDay, DateOnly lastDay)
