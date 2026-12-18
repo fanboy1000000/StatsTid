@@ -8394,3 +8394,7 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - Both close at TASK-15071's merge; no CI run falls in between.
 - **Worktrees removed** (TASK-15070's and the review worktree); branch `worktree-agent-aee03c6af31aaf26b` deleted.
 - **CI-pending:** the stack's Docker facts run in CI-W3 (AC-3.4), all green locally on PostgreSQL 16.
+
+**R-D96, TASK-15071's dispatch ruling** (`rulings/d96.md`), appended with R-D88 to `.claude/plans/s150/TASK-15071.md`. The test grants are W3-2's, the comment grants W3-4's, and QUAL-BF-007 is narrowed, not closed (W3-5). The `QUAL-209` id and its week test go; the block mechanism stays (W3-18; OQ-W3-1 = (b) moves its removal to TASK-15092, R-D91), and the report gives its census for that brief. Carries: the reopen hook's remark (`ApprovalEndpoints.cs:2177-2190`), `AgreementConfigRepository.cs:734`, `EmploymentDateEndpoints.cs:970`. Baselines: `afff4e98`'s GATE. Step 5a: 5α, Fable, Codex (schema; retroactive corrections).
+
+**TASK-15071 dispatched** (`backend-infrastructure`, its own worktree, from master after this commit): F1 leaves HR's worklist. Every exported-month reach returns to the change's own dates; `PRIOR_MONTH_REOPENED` and its reopen hook retire; the `QUAL-209` block id and its week test go; the Monday rule leaves the three central fields. Its merge closes the two windows recorded at `afff4e98`.
