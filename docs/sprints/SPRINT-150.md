@@ -8180,3 +8180,15 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - Both CI-M2 worktrees (`ci-m2`, `cim2-15094`) removed; the main checkout is the only worktree.
 
 **The machine (2026-12-18).** The owner's VM upgrade is in: 8 vCPU, 32 GB RAM, a 300 GB disk with 170 GB free (it was 2 vCPU, 8 GB, about 5 GB free). The "move slow" constraint of 2026-12-16 is lifted.
+
+### W3 — the briefs: two planners dispatched (2026-12-18)
+
+**In plain words.** W3 removes the machinery that settled pay week by week (F1), the "approve last month first" rule it forced, and every setting that only made sense with weeks. Before any agent writes code, each of the twelve W3 tasks needs a brief: an exact work order with file grants, line anchors, the binding carries and the tests that prove it.
+
+- **Two `planner` agents (Opus), in parallel, from master `11b47f84`**, by W2e's method (templates and an assembler, verbatim pastes, both ends of every range checked):
+  - **group A, F1's chain:** TASK-15073, -T, 15070, -T, 15071, -T and 15076 (scratch `w3abriefs\`);
+  - **group B, the week-based fields and the Orchestrator's weekly pipeline:** TASK-15072, -T, 15075, 15074 and -T (scratch `w3bbriefs\`).
+  - Twelve briefs would be too large for one agent's context, so the work is split along the plan's own seam. Group B's tasks dispatch after group A's merge, so each brief re-anchors at its own dispatch master.
+- **The request** is in this session's scratchpad (`C:\Users\b200895\AppData\Local\Temp\claude\s\735570340163\scratchpad\`): `planner-w3-common.md` and `planner-w3a-group.md` / `planner-w3b-group.md`. It names the binding carries: `rulings/w3-carry.md` (including CI-M2's recorder race, for TASK-15070-T), the sprint log's W3 items, the plan's "W3 without a marker bump", the RETIRE-CHECK census with allow-list entries 6 and 7, and the HRP and QUAL rows W3 retires or closes.
+- **Integrity:** the 59 existing briefs were hashed before dispatch (`briefs-before-w3.sha256`); each planner checks them at the end.
+- **Next:** both reports go to the `adjudicator` (Fable) with each brief's questions and contradictions. No W3 task is dispatched before the adjudication is ruled.
