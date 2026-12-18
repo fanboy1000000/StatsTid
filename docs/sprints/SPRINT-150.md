@@ -156,11 +156,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack:** TASK-15072 returned (`57d851e8`); TASK-15072-T returned (`08d4f3d7`); TASK-15092 (R-D102) running on the stack's branch. |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack:** TASK-15072 returned (`57d851e8`); TASK-15072-T returned (`08d4f3d7`); TASK-15092 returned (`d2f6382b`); TASK-15092-T (R-D103) running on the stack's branch. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout; the field stack's worktree `.claude/worktrees/agent-ab57b9dcce2c36a1a` (branch `worktree-agent-ab57b9dcce2c36a1a`, tip `57d851e8`), where TASK-15072-T works. |
-| **Next action** | When TASK-15092 returns: check its scope, then TASK-15092-T's dispatch on the same branch (R-D98 appended to its brief, with its dispatch ruling). Then REGEN → 15075; Step 5a on the union; one merge. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When TASK-15092-T returns: check its scope, then the REGEN commit on the stack's branch (`docs/api/openapi.json`, `frontend/src/lib/api-types.ts` left to TASK-15075's `npm run gen:api`; plus two `src` remark fixes, R-D103), then TASK-15075's dispatch. Then Step 5a on the union; one merge. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8749,3 +8749,58 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **Baselines at `08d4f3d7`:** build 0 / 145; Unit 2518; DemoSeed 203; Regression non-Docker 220; lock census 23 / 3.
 
 **TASK-15092 dispatched** (`backend-infrastructure`) in the field stack's worktree at `08d4f3d7`.
+
+**TASK-15092 returned** (`backend-infrastructure`, Opus 5.5). Commit `d2f6382b` on the field stack's branch: 15 files (+48 / −617), the test part deletions only. Report: `.claude/plans/s150/reports/TASK-15092-report.md`.
+- **In plain words:** HR's follow-up list can no longer mark a month "recalculation blocked", because the mechanism is gone. Since TASK-15071 nothing could switch it on.
+  - **Removed:** the block calculation; the resolve route's 409 that refused "recalculated"; the record of "what was blocking" on each resolved row, in the API answers, the resolve event and its audit row; and the database column.
+  - **Unchanged:** which rows the list holds, the two "has it moved since" flags, the three verbs and who may use them (only a Global Admin may record *recalculated* or *handled manually* on an exported month), the version check, every resolution's event and audit row, and every lock.
+- **The contract:** the trigger record has 12 members, the row 18, and the resolve answer 5. The Orchestrator checked all three lists against the source; they go into TASK-15092-T's reflection fact.
+- **The database:**
+  - The column is gone from the CREATE. The S144 segment's `ADD COLUMN` is removed. The pairing check is three columns in both places, which is exactly S138's original shape.
+  - The S144 WHY comment says only what the segment still lands. The CAVEAT paragraph goes, because the three-column check cannot fail on any database the S138 check admitted.
+  - `init.sql:168` now says "5 rules x 3 agreements" (R-D102's grant).
+  - The Orchestrator read the diff.
+- **Local cluster** (PostgreSQL 16, port 55660):
+  - **Fresh leg:** `init.sql` twice, then the demo seed. No column, and the three-column pairing check. A resolve-shaped update succeeds on a row whose trigger kind is made up, and a half-resolved row is refused.
+  - **Upgrade leg:** the parent's `init.sql`, then the new one. The same check; the old column lingers, nullable and unread.
+  - The cluster is deleted, and nothing listens on 55660.
+- **Gate:**
+  - build 0 / 145, no new warning;
+  - Unit 2481 run (2518 − 37 deleted cases), 2479 pass, 2 red by design (G1's `BackdateWorklistRowResolved` entries);
+  - DemoSeed 203; Regression non-Docker 220; lock census 23 / 3 (the 31 `PayInputsLock.Acquire` lines byte-identical);
+  - GOLDEN-CHECK empty against its base; RETIRE-CHECK byte-identical to its base.
+- **BLOCK-CHECK (W3c-14):** `src docker tools` 52 lines → **nothing**. `tests` has 44 lines in 7 files (TASK-15092-T's), and `frontend/src` 33 lines in 5 files (TASK-15075's).
+- **Scope, checked by the Orchestrator:**
+  - nothing under `frontend`, `docs`, `tools`, `src/Integrations`, `src/RuleEngine` or `src/Orchestrator`;
+  - under `docker` only `init.sql`; under `src/SharedKernel` only the event;
+  - no added test line; `git diff --check` clean.
+- **Declared deviation:** it amended its own unshared commit once, to fix a miscount in the message (13 → 17 whole facts); the tree is unchanged. All of W3c-8's proposals are built as drafted.
+- **Found, not fixed:**
+  - `BackdateWorklistRowResolved.cs:4-8`'s class summary names two of the three verbs;
+  - `BackdateWorklistEndpoints.cs:41-42` omits the drift guard's 409 (SEC-062).
+
+  Both are pre-existing, outside its grant, and comment only. **The Orchestrator takes them in the REGEN commit** (the small-task exception), so Step 5a's lenses read them.
+- **Its doc list for the merge** (W3c-17, now with lines):
+  - `audit-projection-catalog.md:145` (the row as built; the current row was already wrong: `kind` where the mapper writes `rowKind`, and no `action`, `triggerCount`, optional keys or `HANDLED_MANUALLY`);
+  - `db-schema.md` (regenerate);
+  - HRP-001 `:97`, HRP-003 `:100` and the design table `:312`;
+  - `ROADMAP.md:707` and `:614-620` (re-read);
+  - QUAL-165 `:364`; QUAL-149 `:347`, QUAL-150 `:348` and QUAL-181 `:446` (re-read);
+  - `docs/FRONTEND.md:188`;
+  - PAT-026 `:20`;
+  - `docs/AGENTS.md:179` (its example mutation).
+
+**R-D103, TASK-15092-T's dispatch ruling** (`rulings/d103.md`), appended with R-D88 and R-D98 to `.claude/plans/s150/TASK-15092-T.md`.
+- **Base:** `d2f6382b`; "the parent" for F reds is `08d4f3d7`.
+- **R-D98 governs:**
+  - the member is gone, and G1's second capture may move only the two `BackdateWorklistRowResolved` lines (W3c-1);
+  - fact 1b's three exact lists, pasted (W3c-6);
+  - fact 8, the unknown kind (W3c-9);
+  - the three role-gate guards keep every 403 (W3c-10);
+  - BLOCK-CHECK leaves only the schema fact's file in `tests`, so absence is pinned by set equality, not by spelling a removed name (W3c-14).
+- **G1** is read as R-D101 read AC-3.6: key sets by script, values may renumber.
+- **`TransferHandOffTests`' two carries meet:** the fact is renamed after what it pins (the transfer's trigger on the listed row) and asserts on the row as the GET returns it.
+- **TASK-15092's hollow facts and compiling stale remarks** are all TASK-15092-T's.
+- **A binding local cluster run** of every predicted-red class, the edited ones and the lock census.
+
+**TASK-15092-T dispatched** (`test-qa`) in the field stack's worktree at `d2f6382b`.
