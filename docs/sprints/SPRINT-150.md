@@ -156,11 +156,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack:** TASK-15072 returned (`57d851e8`); TASK-15072-T returned (`08d4f3d7`); TASK-15092 returned (`d2f6382b`); TASK-15092-T (R-D103) running on the stack's branch. |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15073 + -T, 15070 + -T, 15071 + -T and 15076 merged. The briefs for 15092, -T, 15093 and -T are ruled (R-D98); the plan is at "Final + 6". **The field stack:** TASK-15072 returned (`57d851e8`); TASK-15072-T returned (`08d4f3d7`); TASK-15092 returned (`d2f6382b`); TASK-15092-T returned (`22649c30`); REGEN `3a97c1d0`; TASK-15075 (R-D104) running on the stack's branch. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout; the field stack's worktree `.claude/worktrees/agent-ab57b9dcce2c36a1a` (branch `worktree-agent-ab57b9dcce2c36a1a`, tip `57d851e8`), where TASK-15072-T works. |
-| **Next action** | When TASK-15092-T returns: check its scope, then the REGEN commit on the stack's branch (`docs/api/openapi.json`, `frontend/src/lib/api-types.ts` left to TASK-15075's `npm run gen:api`; plus two `src` remark fixes, R-D103), then TASK-15075's dispatch. Then Step 5a on the union; one merge. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When TASK-15075 returns: check its scope, then Step 5a on the field stack's union (`ed79cd99..tip`): 5α, Fable, Codex (schema; retroactive corrections). Then one merge with its merge items, GATE, GOLDEN-CHECK, RETIRE-CHECK (only the allow-list), BLOCK-CHECK. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8804,3 +8804,73 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **A binding local cluster run** of every predicted-red class, the edited ones and the lock census.
 
 **TASK-15092-T dispatched** (`test-qa`) in the field stack's worktree at `d2f6382b`.
+
+**TASK-15092-T returned** (`test-qa`, Sonnet 5.5). Three commits on `d2f6382b`: `0b00a278`, `5f7d3bb8`, `22649c30`; 15 test files (+662 / −517). Report: `.claude/plans/s150/reports/TASK-15092-T-report.md`.
+- **In plain words:** the tests now prove the "recalculation blocked" mechanism is gone. They also prove that what stays still works:
+  - no list row, trigger, resolve answer, resolve event or audit row carries a block member;
+  - the column and its check are gone from a fresh database, and a resolved row needs no stamp;
+  - a Global Admin can record "recalculated" on a row carrying every kind of change;
+  - a stored change of an unknown kind still reads and resolves;
+  - the three role-gate tests keep every refusal.
+- **AC-3.7, fact by fact:**
+  - fact 1 (the row's 18 and the trigger's 12 members, by set equality);
+  - fact 1b (Unit, by reflection, all three records; red on the parent with 13, 20 and 6 members);
+  - fact 2a (the resolve answer's 5 members);
+  - fact 2b (every trigger kind, R, red under L-1);
+  - fact 8 (the unknown kind, R, red under L-5);
+  - the retired-member fact (a stored payload with `"blockedBy"` still reads and is written back without it);
+  - the audit fact (exact detail keys);
+  - the column fact, the stampless fact and the pairing fact.
+
+  W3c-10's three guards are kept, with every 403 unchanged.
+- **Retired with reasons:**
+  - `WorklistResidualBlockTests` (the whole class; its only subject left is pinned for every kind by fact 2b);
+  - two S144 schema facts whose subject was the stamp (their pairing subject now lives in the new pairing fact).
+
+  Ten facts are renamed after what they now pin, among them `TransferBeforeExportedMonth_ListsTheMonthWithTheTransferTrigger`, which asserts the row as the list returns it (R-D103).
+- **Mutations L-1 … L-5** each turn named facts red (a refusal put back; the stamp put back; an unmapped-member refusal on the serializer; the event member put back; an unknown kind refused).
+- **Local PostgreSQL evidence** (port 55660, fresh database per fact): 7 classes, 90 / 0 at the tip.
+  - On the parent's source, 12 of the new F facts are red, as they should be.
+  - The lock census is 34 / 34 (23 exclusive / 3 shared).
+  - The cluster is deleted, and nothing listens on 55660.
+- **Gate:** build 0 / 145; Unit 2486 / 2486 (2481 + 5 added); DemoSeed 203; Regression non-Docker 220.
+- **Scope, checked by the Orchestrator:**
+  - `git diff --stat d2f6382b HEAD -- . ':!tests'` is empty, and `git diff --check` is clean;
+  - GOLDEN-CHECK against `d2f6382b` lists only G1 (2 lines);
+  - BLOCK-CHECK prints, in `src docker tools tests`, only `BackdateWorklistS144SchemaTests.cs:66` (the column-absence fact, W3c-14);
+  - no shim file is in a commit; nothing on 55660.
+- **G1's `#nulls` line, ruled by the Orchestrator** (the report's one open item).
+  - **What the agent found:** the all-set line `BackdateWorklistRowResolved` loses exactly `blockedBy`. On the `#nulls` line, four present keys change (`exportId, entitlementType, reason, blockedBy` out; `year, month, entitlementYear, correlationId` in).
+  - **Why:** `GoldenInstanceFactory` visits members in name order and leaves every second nullable member null (`GoldenInstanceFactory.cs:192`).
+  - **The Orchestrator's check:**
+    - Before, the nullable members in order were `ActorId, ActorRole, BlockedBy, CorrelationId, EntitlementType, EntitlementYear, ExportId, Month, Reason, Year`. The odd positions are null, which leaves `actorId, blockedBy, entitlementType, exportId, reason`; that is the old line.
+    - With `BlockedBy` gone, every later member shifts one place. That leaves `actorId, correlationId, entitlementYear, month, year`, which is exactly the new line.
+  - **Ruled:** the event's member set loses only `blockedBy`. The `#nulls` line's pattern is the factory's alternation, not a code change. Accepted, read as R-D101 read AC-3.6.
+- **Brief contradictions, accepted.**
+  - Fact 2b's "version 2": each of the nine trigger appends bumps the row's version, so the fact asserts version 9 and the resolve's ETag "10", per the existing append-bumps-version pin.
+  - The audit fact is built from stored JSON, because naming the removed member would not compile.
+- **Found, not fixed:** the two `src` remarks, taken by the Orchestrator in the REGEN commit (below).
+
+**REGEN `3a97c1d0`** (Orchestrator, on the field stack's branch, from `22649c30`): `dotnet run --project src/Backend/StatsTid.Backend.Api -- --openapi`.
+- **`docs/api/openapi.json`:** 88 lines, deletions only.
+  - `normPeriodWeeks` leaves six schemas (three agreement-config, three position-override), and `overtimeThreshold50` / `overtimeThreshold100` leave three each;
+  - `recalcBlockedBy` leaves the worklist trigger and row, and `resolutionBlockedBy` leaves the row and the resolve answer;
+  - nothing is added.
+- **The contract scripts:** `check_openapi_sync` (121 paths, 231 schemas), `check_endpoint_contracts` and `check_openapi_convention` pass.
+- **Two remarks made true** (TASK-15092's "Found, not fixed"; the small-task exception, comment only, read by Step 5a's lenses):
+  - `BackdateWorklistRowResolved.cs`' summary names all three verbs;
+  - the resolve route's summary names the organisation-drift guard's 409 (SEC-062).
+
+**R-D104, TASK-15075's dispatch ruling** (`rulings/d104.md`), appended with R-D88 and R-D98 to `.claude/plans/s150/TASK-15075.md`.
+- **Where:** on the field stack's branch, at `3a97c1d0`, not a worktree of its own (R-D100, W3c-11). `frontend\node_modules` is linked by a PowerShell junction to the main checkout's copy, with no install.
+- **`api-types.ts`:** exactly the REGEN's members leave it (TASK-15072's and TASK-15092's). Anything else is a STOP.
+- **W3-19:** the dead `WeeklyCalculationResult` is deleted. **W3c-12:** the blocked notice and everything behind it go; "Håndteret manuelt" stays; the role gates keep their assertions.
+- **W3c-12's census, ruled:** it ends with only `EffectiveDatePicker.test.tsx:15` (`blockedReason="Blokeret."`), the date picker's own refusal prop, unrelated to the worklist.
+- **W3c-12 amended: the resolve has two 409s.**
+  - Besides "already resolved", SEC-062's organisation-drift guard answers 409 with a fixed sentence when the person was transferred mid-request. Today the screen calls that "Sagen er allerede løst af en anden", which is wrong: the row is still open.
+  - The screen now tells the two apart by the exact sentence, as S150's HR-facts screen does (TASK-15014). It reuses that screen's Danish text: "Medarbejderen er flyttet til en anden institution i mellemtiden. Genindlæs siden."
+  - Both arms are pinned in vitest.
+- **One comment grant** (`w3-carry.md`): `nearestMondayOffer.ts:4` says the Monday rule covers the weekly norm alone.
+- **Gate:** `tsc`, lint, `typecheck:e2e`, build and vitest, with the vitest baseline measured at the base first (last recorded 1679 in 125 files, CI-W2a). Mutations run with `VITEST_FS_MODULE_CACHE=false`.
+
+**TASK-15075 dispatched** (`ux`) in the field stack's worktree at `3a97c1d0`.
