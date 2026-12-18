@@ -6,45 +6,40 @@ using StatsTid.SharedKernel.Models;
 namespace StatsTid.Tests.Unit.Rules;
 
 /// <summary>
-/// S145 / TASK-14506 — the pure week-by-week core (<c>WeeklyTimelineCore.Evaluate</c>, TASK-14505),
-/// pinned from the SPEC: refinement A2 (:232-272), the precision rule (:548), Q2 and Q3 (:482-502),
-/// the Stage A criteria "Weekly judging" through "Flex" (:581-620).
+/// The pure monthly core (<c>MonthlyTimelineCore.Evaluate</c>), pinned from the SPEC: ADR-043 D1 and D2,
+/// refinement A2, the precision rule and the Stage A criteria "Weekly judging" through "Flex".
 ///
 /// <para>
-/// <b>Plain language — the defect these pins exist for.</b> Before S145 the overtime, norm and flex
+/// <b>Plain language — what these pins exist for.</b> Before S145 the overtime, norm and flex
 /// rules compared a whole <i>period's</i> hours with <i>one week's</i> norm. A month of full-time
 /// hours (22 weekdays × 7.40 = 162.80 h) was judged against 37 h, so every ordinary September
-/// "earned" about 126 h of overtime and flex that nobody worked. The core judges <b>week by week and
-/// day by day</b> instead: each weekday carries its own norm from that day's contract; a Monday–Sunday
-/// week is settled by the month that contains its <b>Sunday</b> and its overtime is dated that
-/// Sunday (a leaver's last week is settled on their last day); a month pays only what is dated
-/// inside it. Days in the month's first week that belong to the previous month ("context days") are
-/// judged but never counted toward the month's own norm, hours or lines.
+/// "earned" about 126 h of overtime and flex that nobody worked. The core judges <b>the calendar month
+/// day by day</b> instead: each evaluated day carries its own month norm from that day's own piece (a
+/// weekend day or a weekday søgnehelligdag carries none), the norm row and flex report the same norm, a
+/// leaver's days after the last employed day are not evaluated, and a month pays only what is dated inside
+/// it. A piece that starts before the month (a replay sends the pieces as frozen) is read by no result: no
+/// day before the period is evaluated.
 /// </para>
 ///
 /// <para>
 /// <b>Calendar facts used throughout</b> (verified, 2026): Tuesday 1 September; Monday 31 August is
-/// the context day of September's opening week; Sundays 6, 13, 20, 27 September and 4 October;
-/// Wednesday 30 September; September has 22 weekdays and no public holiday; 1 April is a Wednesday
-/// (the OK24→OK26 boundary), so the week 30 March – 5 April crosses it. A full-time HK weekday is
-/// 7.40 h (norm), 7.40 h (50% threshold) and 8.00 h (100% threshold); a Monday–Sunday week is
-/// 37.00 / 37.00 / 40.00. Overtime: hours up to the norm pay nothing, hours from the 50% to the
-/// 100% threshold pay OVERTIME_50, hours above pay OVERTIME_100; AC pays the whole excess as
-/// MERARBEJDE. All expected figures below are hand-derived from those rules.
+/// the day before September (a piece may start there; the day is evaluated by no result); Wednesday 30
+/// September; September has 22 weekdays and no public holiday; 1 April is a Wednesday (the OK24→OK26
+/// boundary). A full-time HK weekday carries a norm of 7.40 h. All expected figures below are
+/// hand-derived from the month norm (ADR-043 D1).
 /// </para>
 ///
 /// <para>
-/// <b>Red conditions</b> (RED by MUTATION at the A.1 gate — these pins name types TASK-14505 creates,
-/// so a compile error is not RED; <c>docs/AGENTS.md</c> § "RED evidence"). Each fact names its
-/// mutation: MU-01 (the whole window as one week) · MU-02 (lines dated on the Monday) · MU-03 (week
-/// settled by the month of its Monday) · MU-04 (<c>SettlementCutoff</c> ignored) · MU-05 (norm for
-/// uncovered weekdays) · MU-06 (one config per week, the Sunday's) · MU-07 (one fraction per week,
-/// the Sunday's) · MU-08 (NORMAL_HOURS for context entries) · MU-09 (mode from the week's first
-/// covered day) · MU-10 (annual mode through weekday norms) · MU-11 (flex clamped per week) · MU-12
-/// (cap from the first covered day) · MU-13 (default credit <c>7.4 × fraction</c>, unrounded) · MU-41 (pieces beyond <c>PeriodEnd</c> governing) · MU-42 (default credit takes the settlement day's fraction, not the absence day's).
+/// <b>Red conditions</b> (RED by MUTATION, never by reverting; <c>docs/AGENTS.md</c> § "RED evidence").
+/// Each fact names its mutation: MU-01 (the whole window as one week) · MU-04 (<c>SettlementCutoff</c>
+/// ignored) · MU-05 (norm for uncovered weekdays) · MU-07 (one fraction per week, the Sunday's) · MU-08
+/// (NORMAL_HOURS for days before the period) · MU-10 (annual mode through weekday norms) · MU-11 (flex
+/// clamped per week) · MU-12 (cap from the first covered day) · MU-13 (default credit <c>7.4 × fraction</c>,
+/// unrounded) · MU-41 (pieces beyond <c>PeriodEnd</c> read) · MU-42 (default credit takes the settlement
+/// day's fraction, not the absence day's). The norm row's own facts are <c>NormCheckRuleTests.MonthNorm_*</c>.
 /// </para>
 /// </summary>
-public sealed class WeeklyTimelineCoreTests
+public sealed class MonthlyTimelineCoreTests
 {
     private const string Emp = "EMP-S145";
 
@@ -369,7 +364,7 @@ public sealed class WeeklyTimelineCoreTests
     // versions only: a dated configuration or a local profile can change weekly hours mid-month, and the guarantee the fact
     // also carried, each day reads its own piece's configuration, is pinned by
     // MonthlyCoreTests.EachDayReadsItsOwnPiecesWeeklyHours_37Then35FromTheFifteenth. Not re-pinned here: the 158.40
-    // norm-row figure it also asserted is the norm row's, which TASK-15073 owns.
+    // norm-row figure it also asserted was a weekday sum; the row now reports the month norm (NormCheckRuleTests.MonthNorm_*).
 
     /// <summary>
     /// Opening-week fraction change (Q2 = A): 37 → 30 h effective Tuesday 1 September (stored fraction
@@ -502,79 +497,41 @@ public sealed class WeeklyTimelineCoreTests
             result.Norm.LineItems.Select(l => (l.Date, l.Hours)).OrderBy(x => x.Date).ThenBy(x => x.Hours).ToList());
     }
 
-    /// <summary>
-    /// R6: a week whose norm mode changes mid-week is governed by the mode in force on its SUNDAY (the
-    /// last covered day of the week). Only <c>NormPeriodWeeks</c> can differ inside a week today
-    /// (<c>NormModel</c> is per agreement), so the pin uses it: AC base (1) versus AC
-    /// DEPARTMENT_HEAD (4). Leg A: Monday on the base config, Tuesday–Sunday on DEPARTMENT_HEAD → the
-    /// result reports 4. Leg B (the reverse): Monday–Wednesday on DEPARTMENT_HEAD, Thursday–Sunday on
-    /// the base → 1 (so "always the larger" and "always 4" also fail). Both legs run the week
-    /// 31 Aug – 6 Sep as a one-week period, the only shape in which the opening week IS the last week.
-    /// Leg C is the refinement's whole-month case: a position change effective Tuesday 1 September →
-    /// the opening week reports under the Sunday's mode (4) and the total is unchanged (162.80).
-    /// The total is the per-day sum in every leg (29.60 = 4 × 7.40 for 1–6 Sep). RED by MU-09.
-    /// </summary>
-    [Fact]
-    public void Core_WeekWithNormPeriodWeeksChange_SundayModeGoverns()
-    {
-        // Leg A.
-        var entriesWeek = WeekdayHours(Aug31, Sep4, 7.40m);
-        var legA = Run(
-            Sep1, Sep6, null,
-            [Piece(Aug31, Aug31, 1.0m, Ac26), Piece(Sep1, Sep6, 1.0m, AcDepartmentHead26)],
-            entriesWeek);
-        Assert.Equal(4, legA.Norm.NormPeriodWeeks);
-        Assert.Equal(29.60m, Val(legA.Norm.NormHoursTotal));
-        AssertNoOvertimeLinesAndNoFlexPayout(legA);
-
-        // Leg B.
-        var legB = Run(
-            Sep1, Sep6, null,
-            [Piece(Aug31, Sep2, 1.0m, AcDepartmentHead26), Piece(Sep3, Sep6, 1.0m, Ac26)],
-            entriesWeek);
-        Assert.Equal(1, legB.Norm.NormPeriodWeeks);
-        Assert.Equal(29.60m, Val(legB.Norm.NormHoursTotal));
-        AssertNoOvertimeLinesAndNoFlexPayout(legB);
-
-        // Leg C: the whole month.
-        var legC = Run(
-            Sep1, Sep30, null,
-            [Piece(Aug31, Aug31, 1.0m, Ac26), Piece(Sep1, Sep30, 1.0m, AcDepartmentHead26)],
-            WeekdayHours(Aug31, Sep30, 7.40m));
-        Assert.Equal(4, legC.Norm.NormPeriodWeeks);
-        Assert.Equal(162.80m, Val(legC.Norm.NormHoursTotal));
-        AssertNoOvertimeLinesAndNoFlexPayout(legC);
-    }
+    // S150 TASK-15073-T: retired (Core_WeekWithNormPeriodChange_SundayModeGoverns, the norm-period governing-day fact). Its subject, a week whose
+    // norm mode changes mid-week is governed by the mode in force on its Sunday and the result reports that
+    // week's norm period, is gone: the norm row reads each day under its own piece's NormModel and reports no
+    // norm period (ADR-043 D1). Its three total assertions (29.60 for 1-6 September, 162.80 for the month) are the
+    // month norm of days without a holiday, pinned by Core_September2026_FullTimeHK_AtNorm_With31AugContext_NoOvertime_NormTotal16280_FlexZero
+    // and NormCheckRuleTests.MonthNorm_Hk_October2026_NoHoliday_Is16280; the mid-week change of model is pinned by
+    // NormCheckRuleTests.MonthNorm_EachDayUnderItsOwnPiecesModel_WeeklyThenAnnualFrom15April.
+    // Assertions removed with it: the reported norm period of three legs (4, 1, 4).
 
     /// <summary>
-    /// A piece that starts after <c>PeriodEnd</c> must not govern the closing week (TASK-14505 Step 5a,
-    /// W1). September 2026 ends on Wednesday 30 September, so the closing week Mon 28 Sep – Sun 4 Oct
-    /// runs past the period end; a piece covering Thu 1 – Sun 4 Oct would otherwise be the week's
-    /// Sunday piece and decide its mode and its reported norm-period length. Here that second piece
-    /// differs from September's HK OK26 config in <c>NormPeriodWeeks</c> (4) AND in
-    /// <c>NormModel</c> (ANNUAL_ACTIVITY, the field <c>ModeFor</c> reads), so BOTH the mode and the
-    /// label would move if it governed. Called directly on the core with two resolved configs (the
-    /// endpoint resolves config from the agreement code and cannot be given such a piece). Leg 1 has
-    /// <c>SettlementCutoff</c> null — with a cutoff at 30 Sep the cutoff check fires first and the
-    /// pin would pass with or without the bound, i.e. it would be vacuous. Wed 30 Sep is a weekday, so
-    /// the closing week really does run past the end. Expected: the same result as the one-piece
-    /// reference call (September's <c>NormPeriodWeeks</c> 1, same norm total, same NORMAL_HOURS lines).
-    /// Leg 2: a cutoff of 4 Oct is past <c>PeriodEnd</c> and must not widen evaluation. RED by MU-41
-    /// (the <c>day &gt; _periodEnd → -1</c> bound in <c>PieceIndexOn</c> removed, fix-up 2259cc1).
+    /// A piece that starts after <c>PeriodEnd</c> is read by no result. September 2026 ends on Wednesday 30
+    /// September; a piece covering Thu 1 – Sun 4 Oct under annual activity (<c>NormModel</c>
+    /// ANNUAL_ACTIVITY, the field the norm row's mode reads) would move the norm total and the lines if any
+    /// of its days were evaluated. Called directly on the core with two resolved configs (the endpoint
+    /// resolves config from the agreement code and cannot be given such a piece). Leg 1 has
+    /// <c>SettlementCutoff</c> null — with a cutoff at 30 Sep the cutoff check fires first and the pin would
+    /// pass with or without the bound, i.e. it would be vacuous. Expected: the same result as the one-piece
+    /// reference call (the month norm 162.80 = 22 × 7.40, the same actual hours, the same NORMAL_HOURS
+    /// lines). Leg 2: a cutoff of 4 Oct is past <c>PeriodEnd</c> and must not widen evaluation. RED by MU-41
+    /// (the days after <c>PeriodEnd</c> evaluated, the <c>day &gt; _periodEnd → -1</c> bound in
+    /// <c>PieceIndexOn</c> removed and the period bound in the day loops dropped).
+    /// S150 TASK-15073-T: re-pinned (the reported norm period and the week's governing piece are gone; the
+    /// assertions on the norm period are removed, as is the norm-period setting from the second piece; the
+    /// norm total, the actual hours and the lines are unchanged).
     /// </summary>
     [Fact]
     public void Core_PiecesBeyondPeriodEnd_DoNotGovern()
     {
-        // Premise: the pin is vacuous unless the period end is a weekday (the closing week must run past it).
+        // Premise: the pin is vacuous unless the period end is a weekday (the pieces run on past it).
         Assert.Equal(DayOfWeek.Wednesday, Sep30.DayOfWeek);
         var entries = WeekdayHours(Aug31, Sep30, 7.40m);
-        var october = With(Hk26,
-            (nameof(AgreementRuleConfig.NormPeriodWeeks), 4),
-            (nameof(AgreementRuleConfig.NormModel), NormModel.ANNUAL_ACTIVITY));
+        var october = With(Hk26, (nameof(AgreementRuleConfig.NormModel), NormModel.ANNUAL_ACTIVITY));
 
         // Reference: one piece, to the period end only.
         var reference = Run(Sep1, Sep30, null, [Piece(Aug31, Sep30, 1.0m, Hk26)], entries);
-        Assert.Equal(1, reference.Norm.NormPeriodWeeks);
         Assert.Equal(162.80m, Val(reference.Norm.NormHoursTotal));
         Assert.NotEmpty(reference.Norm.LineItems.Where(l => l.TimeType == "NORMAL_HOURS"));
 
@@ -584,8 +541,8 @@ public sealed class WeeklyTimelineCoreTests
         {
             var result = Run(Sep1, Sep30, cutoff, pieces, entries);
 
-            Assert.Equal(1, result.Norm.NormPeriodWeeks);
             Assert.Equal("NORM_CHECK_37H", result.Norm.RuleId);
+            Assert.Equal(162.80m, Val(result.Norm.NormHoursTotal));
             Assert.Equal(Val(reference.Norm.NormHoursTotal), Val(result.Norm.NormHoursTotal));
             Assert.Equal(Val(reference.Norm.ActualHoursTotal), Val(result.Norm.ActualHoursTotal));
             Assert.Equal(
@@ -602,9 +559,11 @@ public sealed class WeeklyTimelineCoreTests
     /// summed: <c>AnnualNormHours</c> 1924 × fraction × days ÷ 365. One piece, September (30 days):
     /// 1924 × 30 ÷ 365 = 158.136986…; two pieces, 15 days at 1.0 and 15 days at 0.5:
     /// 1924 × 15 ÷ 365 + 1924 × 0.5 × 15 ÷ 365 = 118.602739… (compared to 6 decimals — the spec does not
-    /// fix the division order). The result reports no <c>NormPeriodWeeks</c>. Overtime (merarbejde)
-    /// still uses the weekday per-day norms (entries here sit exactly at them, so none is paid). RED by
-    /// MU-10: annual mode through weekday norms gives 162.80 and 122.10 instead.
+    /// fix the division order). Overtime (merarbejde) still uses the weekday per-day norms (entries here sit
+    /// exactly at them, so none is paid). RED by MU-10: annual mode through weekday norms gives 162.80 and
+    /// 122.10 instead.
+    /// S150 TASK-15073-T: re-pinned (the assertions that the result reports no norm period are removed: the
+    /// engine reports none; the norm totals are unchanged).
     /// </summary>
     [Fact]
     public void Core_AnnualActivity_DaysOver365PerPiece()
@@ -614,7 +573,6 @@ public sealed class WeeklyTimelineCoreTests
             Sep1, Sep30, null,
             [Piece(Sep1, Sep30, 1.0m, AcResearch26)],
             WeekdayHours(Sep1, Sep30, 7.40m));
-        Assert.Null(one.Norm.NormPeriodWeeks);
         Assert.Equal(158.136986m, Math.Round(Val(one.Norm.NormHoursTotal), 6));
         Assert.Equal(162.80m, Val(one.Norm.ActualHoursTotal));
         AssertNoOvertimeLinesAndNoFlexPayout(one);
@@ -626,7 +584,6 @@ public sealed class WeeklyTimelineCoreTests
             Sep1, Sep30, null,
             [Piece(Sep1, Sep15, 1.0m, AcResearch26), Piece(Sep16, Sep30, 0.5m, AcResearch26)],
             entries);
-        Assert.Null(two.Norm.NormPeriodWeeks);
         Assert.Equal(118.602740m, Math.Round(Val(two.Norm.NormHoursTotal), 6));
         Assert.Equal(122.10m, Val(two.Norm.ActualHoursTotal)); // 11 × 7.40 + 11 × 3.70
         AssertNoOvertimeLinesAndNoFlexPayout(two);

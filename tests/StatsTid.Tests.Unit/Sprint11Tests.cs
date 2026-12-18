@@ -314,8 +314,19 @@ public class Sprint11Tests
         Assert.InRange(ratio, 0.49m, 0.51m);
     }
 
+    /// <summary>
+    /// A weekly-hours config, Monday 1 – Sunday 7 April 2024, five entries of 7.40 h (37.00 h). Monday 1 April
+    /// 2024 is 2. påskedag (Easter Sunday was 31 March), a søgnehelligdag, so the norm is the month norm of the
+    /// week's days, 4 × 7.40 = 29.60, and the norm is fulfilled (37.00 ≥ 29.60).
+    ///
+    /// <para>
+    /// S150 TASK-15073-T: re-pinned (renamed from NormCheckRule_WeeklyHours_UnchangedBehavior_Regression; the row
+    /// reports the month norm with holidays out, ADR-043 D1, no longer the weekday sum 37.00). Kind F (before
+    /// TASK-15073 the norm was 37.00). Red conditions: the row sums the holiday as a working day (M-35).
+    /// </para>
+    /// </summary>
     [Fact]
-    public void NormCheckRule_WeeklyHours_UnchangedBehavior_Regression()
+    public void NormCheckRule_WeeklyHours_ReportsTheMonthNorm_HolidayOut_Regression()
     {
         var profile = CreateProfile();
         var config = CreateConfigWithNormModel(
@@ -340,7 +351,7 @@ public class Sprint11Tests
         var result = EvaluateNorm(profile, entries, monday, monday.AddDays(6), config);
 
         Assert.True(result.Success);
-        Assert.Equal(37.0m, result.NormHoursTotal);
+        Assert.Equal(29.60m, result.NormHoursTotal);   // 4 x 7.40: Monday 1 April 2024 is 2. påskedag
         Assert.Equal(37.0m, result.ActualHoursTotal);
         Assert.True(result.NormFulfilled);
     }

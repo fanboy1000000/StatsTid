@@ -48,9 +48,10 @@ namespace StatsTid.Tests.Regression.Payroll;
 ///
 /// <para>
 /// <b>Fixture conditions (plan § "Fixture conditions the table relies on").</b>
-/// C-W1: WP1-WP7 and WP9 assert overtime / merarbejde lines (amount, date, key), pieces, <c>NormPeriodWeeks</c>,
+/// C-W1: WP1-WP7 assert overtime / merarbejde lines (amount, date, key), pieces,
 /// the pieces' configurations and refusals; WP11 asserts flex payouts and balances; none of them asserts a
-/// <c>NORMAL_HOURS</c> line or the norm total (so MD-42 reaches only WP8 and WP10).
+/// <c>NORMAL_HOURS</c> line or the norm total (so MD-42 reaches only WP8 and WP10; S150 TASK-15073-T: and WP9, whose
+/// norm totals it moves).
 /// C-W2: every context day of WP11 (31 August; 28-30 September) carries exactly the day norm.
 /// C-W3: WP8, WP9, WP11 context days carry exactly the day norm.
 /// C-W4: the request profile equals the dated record; only WP12's is stale.
@@ -607,27 +608,44 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// WP9 (R6 table; refinement :610, :612; N7). The fixture is <b>AC</b>, the only agreement with a
-    /// DEPARTMENT_HEAD override (<c>PositionOverrideConfigs.cs:27-36</c>: <c>NormPeriodWeeks</c> 4,
-    /// weekly norm unchanged). The employee's position becomes DEPARTMENT_HEAD effective Tuesday 1 September (the
-    /// period start, so one segment); the result reports <c>NormPeriodWeeks</c> from the configuration in force
-    /// on the period's last covered day (30 September, DEPARTMENT_HEAD; the week's Sunday 6 September gives the
-    /// same value): <b>4</b>. The no-position-change twin (a second AC
-    /// employee with the same hours, calculated in the same fact, C-W6) reports the base AC value, 1. Every day is
-    /// at exactly the day norm (C-W3), so the figures are comparable, and the export lines of the two employees
-    /// are identical ("no export line change"; wage type, hours and dates, in order).
+    /// WP9 (R6 table; refinement :610, :612; N7), re-pinned. <b>Each part of a month is judged under its own
+    /// position's configuration.</b> The fixture is <b>AC</b> with a position override it creates itself: an AC / OK26
+    /// <c>SPECIALIST</c> override with <c>weekly_norm_hours</c> 35.0, in force from Monday 31 August 2026 (a Monday, on
+    /// or before the change). The employee's position becomes <c>SPECIALIST</c> effective Wednesday 16 September, in
+    /// the middle of the month, so the month has two segments. The twin (a second AC employee with the same hours, no
+    /// position, calculated in the same fact, C-W6) is on the agreement's 37.0 h all month. Every day is worked at
+    /// exactly 7.40 h (C-W3), so the actual hours and the export lines of the two employees are identical (wage type,
+    /// hours and dates, in order: "no export line change").
+    /// <list type="bullet">
+    /// <item>By hand, the norm row of 30 days of September 2026 (22 weekdays, no public holiday): 1-15 September hold 11
+    /// weekdays (1-4, 7-11, 14-15) at 37.0 / 5 = 7.40 = 81.40; 16-30 September hold 11 weekdays (16-18, 21-25, 28-30) at
+    /// 35.0 / 5 = 7.00 = 77.00. The changed employee's norm is 81.40 + 77.00 = <b>158.40</b>; the twin's is 22 x 7.40 =
+    /// <b>162.80</b>; the difference is 11 x 0.40 = <b>4.40</b>.</item>
+    /// </list>
     ///
-    /// Red conditions (Docker-gated, CI-verified): mutation MD-39 (one config for the whole timeline, from the
-    /// first piece, which carries no position): the position-change employee reports <c>NormPeriodWeeks</c> 1 and
-    /// the "4" assertion trips. MD-42 does not reach this fact (C-W1, C-W6).
+    /// <para>
+    /// S150 TASK-15073-T: re-pinned (the engine reports no norm period, so the fact can no longer read a week's
+    /// governing Sunday or the period's reported length; its subject that survives is the per-position configuration).
+    /// The assertions on the reported norm period are removed. Kind R, Docker, CI-pending: September 2026 holds no
+    /// public holiday, so the month norm and the old weekday sum agree (158.40 and 162.80 held before TASK-15073); the
+    /// fact stays to pin the property W3-9 names, and its stale citation of the retired governing-day premise is gone.
+    /// </para>
+    ///
+    /// Red conditions (Docker-gated, CI-verified; argued statically): mutation MD-39 (one config for the whole
+    /// timeline, taken from the first piece, which carries no position): the changed employee's norm is 162.80, the
+    /// same as the twin's, and the 4.40 difference and the 158.40 assertions trip. MD-42 (31 August an in-period day)
+    /// also reaches it: 165.80 and 170.20 trip the two totals. The surviving fact WP5 (<c>OkBoundary_April2026_...</c>) also pins each piece's own configuration, by
+    /// OK version; it was not run under a mutation here.
     /// </summary>
     [Fact]
-    public async Task WindowContract_PositionChangeTue1Sep_SundayModeReported_NoExportLineChange()
+    public async Task WindowContract_PositionChangeWed16Sep_EachPartUnderItsOwnPositionsConfig_NoExportLineChange()
     {
         const string changed = "EMP-S145-WP9-CHG";
         const string twin = "EMP-S145-WP9-TWIN";
+        const string position = "SPECIALIST"; // no seeded AC / OK26 override, so the fact owns the key
+        await SeedOwnPositionOverrideAsync(); // AC / OK26 / SPECIALIST, weekly norm 35.0, from Monday 31 August 2026
         await SeedEmployeeAsync(changed, "AC");
-        await SupersedeProfileAsync(changed, fraction: 1.0m, position: "DEPARTMENT_HEAD", effectiveFrom: Sep01);
+        await SupersedeProfileAsync(changed, fraction: 1.0m, position: position, effectiveFrom: new DateOnly(2026, 9, 16));
         await SeedEmployeeAsync(twin, "AC");
         foreach (var emp in new[] { changed, twin })
         {
@@ -635,7 +653,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
             await SeedWeekdaysAsync(emp, "AC", Aug31, Sep30, _ => DayNorm);
         }
 
-        var changedRun = await CalculateAsync(changed, ProfileOf(changed, "AC", 1.0m, "DEPARTMENT_HEAD"), Sep01, Sep30);
+        var changedRun = await CalculateAsync(changed, ProfileOf(changed, "AC", 1.0m, position), Sep01, Sep30);
         var twinRun = await CalculateAsync(twin, ProfileOf(twin, "AC", 1.0m), Sep01, Sep30);
 
         static List<(string?, string, decimal, DateOnly, DateOnly)> Exported(PeriodCalculationResult r) =>
@@ -643,12 +661,32 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
                 .Select(l => (l.SourceTimeType, l.WageType, l.Hours, l.PeriodStart, l.PeriodEnd))
                 .OrderBy(l => l.Item1, StringComparer.Ordinal).ThenBy(l => l.Item4).ThenBy(l => l.Item2, StringComparer.Ordinal)
                 .ToList();
+        static CalculationResult NormRow(PeriodCalculationResult r) => r.RuleResults.Single(x => x.RuleId == "NORM_CHECK_37H");
 
         Assert.Multiple(
-            () => Assert.Equal(4, changedRun.Result.RuleResults.Single(r => r.RuleId == "NORM_CHECK_37H").NormPeriodWeeks),
-            () => Assert.Equal(1, twinRun.Result.RuleResults.Single(r => r.RuleId == "NORM_CHECK_37H").NormPeriodWeeks),
+            () => Assert.Equal(158.40m, NormRow(changedRun.Result).NormHoursTotal),
+            () => Assert.Equal(162.80m, NormRow(twinRun.Result).NormHoursTotal),
+            () => Assert.Equal(4.40m, NormRow(twinRun.Result).NormHoursTotal - NormRow(changedRun.Result).NormHoursTotal),
+            () => Assert.Equal(162.80m, NormRow(changedRun.Result).ActualHoursTotal),
             () => Assert.NotEmpty(twinRun.Result.ExportLines),
             () => Assert.Equal(Exported(twinRun.Result), Exported(changedRun.Result)));
+    }
+
+    /// <summary>
+    /// An ACTIVE AC / OK26 SPECIALIST position override, weekly norm 35.0 from Monday 31 August 2026, created by SQL, head and its dated version (the
+    /// compiled and seeded overrides carry none that the monthly core reads for pay). Both statements are
+    /// compile-time constants with the values inlined, never user input.
+    /// </summary>
+    private async Task SeedOwnPositionOverrideAsync()
+    {
+        Assert.Equal(1, await ExecuteAsync(
+            "INSERT INTO position_override_configs (override_id, agreement_code, ok_version, position_code, status, " +
+            "weekly_norm_hours, created_by, description, applies_from) VALUES " +
+            "('9a4d2b50-0a3e-4b1c-8d6f-5b7c1e2f3a49', 'AC', 'OK26', 'SPECIALIST', 'ACTIVE', 35.0, 'tester', " +
+            "'WP9: the fixture''s own weekly-norm override', '2026-08-31')"));
+        Assert.Equal(1, await ExecuteAsync(
+            "INSERT INTO position_override_config_versions (override_id, applies_from, state, weekly_norm_hours, recorded_by) " +
+            "VALUES ('9a4d2b50-0a3e-4b1c-8d6f-5b7c1e2f3a49', '2026-08-31', 'ACTIVE', 35.0, 'tester')"));
     }
 
     /// <summary>

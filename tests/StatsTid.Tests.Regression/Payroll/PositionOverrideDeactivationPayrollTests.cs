@@ -19,7 +19,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// S150 TASK-15031-T: the fact used to discriminate on the position override's flex cap (200 against
 /// 150) and its <c>FLEX_PAYOUT</c> line. Those are retired (r3.1 S1-7, ADR-043 D6, RQ-j: no central or position-override
 /// cap is read and no payout is automatic). <c>WeeklyNormHours</c> is the one override member the monthly core still reads for pay
-/// (<c>PositionOverrideConfigs.cs</c> to <c>WeeklyTimelineCore.cs</c>'s day norm), so the fact creates its own override with it
+/// (<c>PositionOverrideConfigs.cs</c> to <c>MonthlyTimelineCore.cs</c>'s day norm), so the fact creates its own override with it
 /// (the seeded ones carry none) and discriminates on the closing. Docker, CI-pending.
 /// </para>
 /// </summary>

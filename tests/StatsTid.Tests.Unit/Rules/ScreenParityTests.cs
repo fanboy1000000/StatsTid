@@ -28,7 +28,7 @@ namespace StatsTid.Tests.Unit.Rules;
 /// agreement profile and a fake <c>IAgreementConfigLookup</c> that answers the compiled HK / OK26 configuration for
 /// any day; the real lookup reads the database and refuses rather than fall back, so a Unit fact cannot use it,
 /// S148 TASK-14825, B8). The right
-/// side is the Rule Engine's <c>WeeklyTimelineCore</c>: one piece Monday 7 - Sunday 13 September 2026 (no public
+/// side is the Rule Engine's <c>MonthlyTimelineCore</c>: one piece Monday 7 - Sunday 13 September 2026 (no public
 /// holiday) at fraction 0.811. Both are asserted against the hand-derived 30.00 as well as against each other, so
 /// the two cannot drift together.
 /// </para>
