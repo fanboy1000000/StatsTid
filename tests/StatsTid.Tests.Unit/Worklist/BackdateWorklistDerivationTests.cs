@@ -9,11 +9,9 @@ namespace StatsTid.Tests.Unit.Worklist;
 /// operator's resolution verb.
 ///
 /// <list type="bullet">
-///   <item><b>recalcBlockedBy</b> — the trigger-kind × date matrix. Since S145 Stage B only an
-///     AGREEMENT_CODE change on a non-Monday inside a week the month settles blocks (QUAL-209);
-///     PROFILE / EMPLOYMENT_CATEGORY changes never block. (Before Stage B: QUAL-149 / QUAL-150 for
-///     any such change strictly inside the month.) The row-level value is a SET; SETTLED_YEAR rows
-///     never block.</item>
+///   <item><b>recalcBlockedBy</b> — the trigger-kind × date matrix. No trigger kind blocks on any date
+///     (S150 TASK-15071: payroll pays a month part by part, ADR-043 stage 1), so the row-level set is
+///     always empty. The mechanism itself stays until TASK-15092 (R-D91).</item>
 ///   <item><b>recalculatedSince</b> — per trigger vs row: exact hash comparison against EACH
 ///     trigger's own baseline; the row is recalculated only when EVERY trigger is.</item>
 ///   <item><b>reversedSince</b> — both legs: a later sequence (reverse-then-re-settle) OR the
@@ -34,22 +32,24 @@ public sealed class BackdateWorklistDerivationTests
 {
     // ── recalcBlockedBy: interior / edge matrix × trigger kinds ─────────────────────────────
 
+    /// <summary>
+    /// <b>F (Unit).</b> The kind × date matrix for April 2026: no kind blocks on any day, including the agreement-code
+    /// change on Wed 15 Apr and Wed 1 Apr, which the retired week rule blocked (it answered <c>QUAL-209</c>).
+    /// <para><b>Red conditions.</b> On the TASK-15071 base (<c>f31d9397</c>) the day-15 and day-1 agreement rows answer
+    /// <c>QUAL-209</c>, so <c>Assert.Null</c> fails on both. Mutation <c>15071-T/L-3</c> turns the same two red.</para>
+    /// </summary>
     [Theory]
-    // S145 B3: PROFILE and CATEGORY triggers never block any more (payroll pays such a month part by part) -> null on every day.
-    [InlineData(WorklistTriggerKinds.ProfileChange, 15, null)]
-    [InlineData(WorklistTriggerKinds.EmploymentCategoryChange, 15, null)]
-    // S145 B3: Wed 15 Apr is a non-Monday inside a week April settles -> the residual id (was QUAL-150).
-    [InlineData(WorklistTriggerKinds.AgreementCodeChange, 15, "QUAL-209")]
-    [InlineData(WorklistTriggerKinds.ProfileChange, 30, null)]                 // S145 B3: last day of April; a PROFILE trigger no longer blocks
-    // S145 B3 (R-114): Thu 30 Apr sits in the week Mon 27 Apr - Sun 3 May, which MAY settles (Q3 F1: the month holding the Sunday settles the week), so April is not blocked and May's row would carry it (was QUAL-150).
-    [InlineData(WorklistTriggerKinds.AgreementCodeChange, 30, null)]
-    [InlineData(WorklistTriggerKinds.ProfileChange, 1, null)]                  // S145 B3: PROFILE never blocks (was: on the 1st, no split)
-    [InlineData(WorklistTriggerKinds.EmploymentCategoryChange, 1, null)]
-    // S145 B3: Wed 1 Apr is a weekday 1st inside the week Mon 30 Mar - Sun 5 Apr, which April settles -> the residual id (Stage A's rule missed this: refinement A8).
-    [InlineData(WorklistTriggerKinds.AgreementCodeChange, 1, "QUAL-209")]
-    public void RecalcBlockedByForTrigger_April2026_KindByDateMatrix(string kind, int day, string? expected)
+    [InlineData(WorklistTriggerKinds.ProfileChange, 15)]
+    [InlineData(WorklistTriggerKinds.EmploymentCategoryChange, 15)]
+    [InlineData(WorklistTriggerKinds.AgreementCodeChange, 15)]
+    [InlineData(WorklistTriggerKinds.ProfileChange, 30)]
+    [InlineData(WorklistTriggerKinds.AgreementCodeChange, 30)]
+    [InlineData(WorklistTriggerKinds.ProfileChange, 1)]
+    [InlineData(WorklistTriggerKinds.EmploymentCategoryChange, 1)]
+    [InlineData(WorklistTriggerKinds.AgreementCodeChange, 1)]
+    public void RecalcBlockedByForTrigger_April2026_KindByDateMatrix(string kind, int day)
     {
-        Assert.Equal(expected, BackdateWorklistDerivation.RecalcBlockedByForTrigger(kind, new DateOnly(2026, 4, day), 2026, 4));
+        Assert.Null(BackdateWorklistDerivation.RecalcBlockedByForTrigger(kind, new DateOnly(2026, 4, day), 2026, 4));
     }
 
     [Fact]
@@ -69,20 +69,18 @@ public sealed class BackdateWorklistDerivationTests
     }
 
     /// <summary>
-    /// The row-level value is a SET. After the S145 B3 re-seed, two blocking AGREEMENT triggers
-    /// (Wed 22 Apr and Thu 16 Apr) must collapse to ONE id, so "distinct" bites; "sorted" is
-    /// vacuous (a set of one id is always sorted). PROFILE and CATEGORY triggers contribute nothing.
-    ///
-    /// Red conditions: MB-6r (the residual arm returns null) gives an empty set; a derivation that
-    /// stops de-duplicating gives <c>["QUAL-209","QUAL-209"]</c>; MB-6p (PROFILE/CATEGORY still
-    /// return QUAL-149) adds <c>"QUAL-149"</c>. Each trips the <c>Assert.Equal</c>.
+    /// <b>F (Unit).</b> The row-level value is empty for a row carrying every kind of trigger on mid-week days: two
+    /// agreement-code changes (Wed 22 Apr and Thu 16 Apr), a profile, a category change and a profile on the 1st. This
+    /// replaces the retired "set, sorted, distinct" fact, whose only subject was the set of ids the week rule produced
+    /// (no trigger kind derives an id now; the mechanism is removed by TASK-15092, R-D91).
+    /// <para><b>Red conditions.</b> On the TASK-15071 base the two agreement triggers derive <c>QUAL-209</c>, so the
+    /// row-level set is <c>["QUAL-209"]</c> and <c>Assert.Empty</c> fails. Mutation <c>15071-T/L-3</c>.</para>
     /// </summary>
     [Fact]
-    public void RecalcBlockedBy_Row_IsASet_SortedDistinct()
+    public void RecalcBlockedBy_Row_EveryKindOnMidWeekDays_Empty()
     {
         var row = ExportedMonthRow(2026, 4, "h1", new[]
         {
-            // S145 B3: re-seeded - the old Monday 20 Apr trigger never blocks. Two blocking triggers (Wed 22 Apr, Thu 16 Apr) keep "distinct" biting.
             Trigger(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 4, 22), baselineHash: "h1"),
             Trigger(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 4, 16), baselineHash: "h1"),
             Trigger(WorklistTriggerKinds.ProfileChange, new DateOnly(2026, 4, 10), baselineHash: "h1"),
@@ -90,8 +88,8 @@ public sealed class BackdateWorklistDerivationTests
             Trigger(WorklistTriggerKinds.ProfileChange, new DateOnly(2026, 4, 1), baselineHash: "h1"),
         });
 
-        // S145 B3: [residual] only (was ["QUAL-149", "QUAL-150"]).
-        Assert.Equal(new[] { "QUAL-209" }, BackdateWorklistDerivation.RecalcBlockedBy(row));
+        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(row));
+        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(WorklistKinds.ExportedMonth, 2026, 4, row.Triggers));
     }
 
     [Fact]
@@ -101,21 +99,6 @@ public sealed class BackdateWorklistDerivationTests
         {
             Trigger(WorklistTriggerKinds.ProfileChange, new DateOnly(2026, 4, 1), baselineHash: "h1"),
             Trigger(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 3, 20), baselineHash: "h1"),
-        });
-
-        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(row));
-    }
-
-    [Fact]
-    public void RecalcBlockedBy_SettledYearRow_AlwaysEmpty_EvenWithInteriorTriggers()
-    {
-        var row = SettledYearRow("VACATION", 2024, highest: 1, reversed: Array.Empty<int>(), new[]
-        {
-            // S145 B3 (R-115): re-seeded from a PROFILE trigger to a mid-week AGREEMENT trigger, Wed 12 Mar 2025.
-            // The row overload answers empty for any row without a year and month, which is a
-            // SETTLED_YEAR row's stored shape; so this pins that shape. The kind check itself is
-            // pinned by the factored-overload fact below (M-4).
-            Trigger(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2025, 3, 12), baselineSequence: 1),
         });
 
         Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(row));
@@ -375,38 +358,6 @@ public sealed class BackdateWorklistDerivationTests
         Assert.False(BackdateWorklistDerivation.SettledYearThreatened("VACATION", 9, 2030, from, to, null));
     }
 
-    // ── S144 / TASK-14405 — the factored derivation core (kind, year, month, triggers) ───────
-    //
-    // Spec: the "blocked" set is ONE function of (row kind, year, month, triggers). The read path
-    // calls it with a fully-read row; the resolve path calls it with the LOCKED row's own triggers
-    // (so the verdict binds at the moment of the write, PAT-026). Both must give the same answer.
-
-    /// <summary>
-    /// The factored overload and the row overload are the same function over the same data (the
-    /// read path and the locked-snapshot path cannot drift apart).
-    ///
-    /// Red conditions: no named mutation — this is an equality pin between two entry points; it
-    /// goes red if either overload diverges from the other (e.g. the row overload stops
-    /// delegating), tripping <c>Assert.Equal(viaRow, viaCore)</c>.
-    /// </summary>
-    [Fact]
-    public void RecalcBlockedBy_FactoredOverload_EqualsRowOverload_OnTheSameData()
-    {
-        var triggers = new[]
-        {
-            Trigger(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 4, 22), baselineHash: "h1"), // S145 B3: Wed 22 Apr (was Mon 20 Apr, which never blocks)
-            Trigger(WorklistTriggerKinds.ProfileChange, new DateOnly(2026, 4, 10), baselineHash: "h1"),
-            Trigger(WorklistTriggerKinds.ProfileChange, new DateOnly(2026, 4, 1), baselineHash: "h1"),
-        };
-        var row = ExportedMonthRow(2026, 4, "h1", triggers);
-
-        var viaRow = BackdateWorklistDerivation.RecalcBlockedBy(row);
-        var viaCore = BackdateWorklistDerivation.RecalcBlockedBy(WorklistKinds.ExportedMonth, 2026, 4, triggers);
-
-        Assert.Equal(new[] { "QUAL-209" }, viaCore); // S145 B3: [residual] (was ["QUAL-149", "QUAL-150"])
-        Assert.Equal(viaRow, viaCore);
-    }
-
     /// <summary>
     /// The month fenceposts through the factored core, with a PROFILE_CHANGE trigger in August
     /// 2026. S145 B3: a PROFILE trigger no longer blocks on ANY day (payroll pays a profile split
@@ -430,25 +381,6 @@ public sealed class BackdateWorklistDerivationTests
             Assert.Equal(new[] { "QUAL-149" }, result);
         else
             Assert.Empty(result);
-    }
-
-    /// <summary>
-    /// A SETTLED_YEAR row is never blocked this way (its fix is reverse-then-re-settle, not a
-    /// re-plan) — pinned through the factored core with year AND month supplied and a trigger
-    /// mid-week (S145 B3: an AGREEMENT trigger on Wed 19 Aug 2026), so the KIND check is the only
-    /// thing that can make the answer empty.
-    ///
-    /// Red conditions: mutation M-4 — factored <c>RecalcBlockedBy</c> drops the EXPORTED_MONTH
-    /// kind check. The trigger is then evaluated against 2026-08 and the call returns
-    /// <c>["QUAL-209"]</c>, tripping <c>Assert.Empty</c>.
-    /// </summary>
-    [Fact]
-    public void RecalcBlockedBy_FactoredOverload_SettledYearKind_Empty_EvenWithYearMonthAndInteriorTrigger()
-    {
-        // S145 B3: re-seeded from PROFILE on 15 Aug (never blocks, so the fact proved nothing) to AGREEMENT on Wed 19 Aug 2026.
-        var triggers = new[] { Trigger(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 8, 19), baselineSequence: 1) };
-
-        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(WorklistKinds.SettledYear, 2026, 8, triggers));
     }
 
     // ── builders ─────────────────────────────────────────────────────────────────────────────

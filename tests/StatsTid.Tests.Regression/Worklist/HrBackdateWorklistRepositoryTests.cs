@@ -96,6 +96,17 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
     // EXPORTED_MONTH selection
     // ════════════════════════════════════════════════════════════════════════
 
+    /// <summary>
+    /// <b>F (CI), TASK-15071-T.</b> Exported-month selection is every <c>payroll_export_records</c> row whose month holds a
+    /// day of <c>[from, toExclusive)</c>, one row per month. Interval <c>[10 Feb, 1 Apr)</c> over exports for January to
+    /// April 2026 lists exactly February and March: January lies before <c>from</c>, and April (first day 1 April) is not
+    /// below the exclusive end, so none of its days is changed. The last day, Tuesday 31 March, belongs to March whatever
+    /// week it sits in; payroll pays each month on its own days (ADR-043 stage 1). Expected from the selection rule.
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the bound widens to Monday 6 April (the week holding
+    /// 31 March ended Sunday 5 April and April paid it), so April is listed too: three ids, and
+    /// <c>Assert.Equal(2, ids.Count)</c> fails. Mutation <c>15071-T/L-1</c> (the bound widened to the Monday after the
+    /// week holding the last day) restores that.</para>
+    /// </summary>
     [Fact]
     public async Task WriteForExportedMonths_SelectsMonthsIntersectingInterval_OneRowPerMonth_BaselineHashPerRow()
     {
@@ -106,22 +117,19 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
         var marId = await SeedExportAsync(emp, 2026, 3, "h-2026-03");
         var aprId = await SeedExportAsync(emp, 2026, 4, "h-2026-04");
 
-        // Interval [10 Feb, 1 Apr): Feb (partially covered) + Mar (fully) intersect; Jan is before
-        // `from`.
-        // S145 R5(a): April is now flagged too. The last day, Tue 31 March, sits in a week that ends
-        // Sun 5 April, which payroll settles with April, so `hi` widens from 1 Apr to Mon 6 Apr and
-        // reaches April (it used to stop at 1 Apr, where the half-open interval excluded April).
+        // Interval [10 Feb, 1 Apr): Feb (partially covered) + Mar (fully) intersect; Jan is before `from`, and
+        // April's first day is the exclusive end.
         Assert.Equal(DayOfWeek.Tuesday, new DateOnly(2026, 3, 31).DayOfWeek);
         var trigger = Trigger(WorklistTriggerKinds.ProfileChange, new DateOnly(2026, 2, 10));
         var ids = await RunExportedAsync(emp, trigger, new DateOnly(2026, 2, 10), new DateOnly(2026, 4, 1));
 
-        Assert.Equal(3, ids.Count); // S145 R5(a): was 2
+        Assert.Equal(2, ids.Count);
         var rows = await _repo.GetOpenAsync(emp);
-        Assert.Equal(3, rows.Count); // S145 R5(a): was 2
+        Assert.Equal(2, rows.Count);
         Assert.All(rows, r => Assert.Equal(WorklistKinds.ExportedMonth, r.Kind));
-        Assert.Equal(new[] { (2026, 2), (2026, 3), (2026, 4) }, rows.Select(r => (r.Year!.Value, r.Month!.Value)).ToArray()); // S145 R5(a): April added
-        Assert.Equal(new[] { febId, marId, aprId }, rows.Select(r => r.ExportId!.Value).ToArray()); // S145 R5(a): April added
-        Assert.Equal(new[] { "h-2026-02", "h-2026-03", "h-2026-04" }, rows.Select(r => r.Triggers.Single().BaselineContentHash).ToArray()); // S145 R5(a): April's own baseline hash
+        Assert.Equal(new[] { (2026, 2), (2026, 3) }, rows.Select(r => (r.Year!.Value, r.Month!.Value)).ToArray());
+        Assert.Equal(new[] { febId, marId }, rows.Select(r => r.ExportId!.Value).ToArray());
+        Assert.Equal(new[] { "h-2026-02", "h-2026-03" }, rows.Select(r => r.Triggers.Single().BaselineContentHash).ToArray());
         Assert.All(rows, r =>
         {
             Assert.Equal(1L, r.Version);
@@ -138,16 +146,17 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
             // Current state rides with the row: the export's CURRENT hash == the baseline right now.
             Assert.Equal(t.BaselineContentHash, r.Current.CurrentContentHash);
         });
-        Assert.DoesNotContain(rows, r => r.ExportId == janId); // S145 R5(a): April is no longer excluded
+        Assert.DoesNotContain(rows, r => r.ExportId == janId);
+        Assert.DoesNotContain(rows, r => r.ExportId == aprId);
 
         // ADR-018 D3: one Created event per row on employee-{id}, none appended; ADR-026 rows.
         var events = await OutboxEventsAsync(emp, "BackdateWorklistRowCreated");
-        Assert.Equal(3, events.Count); // S145 R5(a): was 2
+        Assert.Equal(2, events.Count);
         Assert.All(events, e => Assert.False(e.GetProperty("appended").GetBoolean()));
-        Assert.Equal(new[] { 2, 3, 4 }, events.Select(e => e.GetProperty("month").GetInt32()).OrderBy(m => m).ToArray()); // S145 R5(a): April added
-        Assert.Equal(3, await CountAsync( // S145 R5(a): was 2
+        Assert.Equal(new[] { 2, 3 }, events.Select(e => e.GetProperty("month").GetInt32()).OrderBy(m => m).ToArray());
+        Assert.Equal(2, await CountAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowCreated' AND target_resource_id = @p0", emp));
-        Assert.Equal(3, await CountAsync( // S145 R5(a): was 2
+        Assert.Equal(2, await CountAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowCreated' AND target_resource_id = @p0 AND target_org_id = 'STY_WL_A' AND visibility_scope = 'TENANT_TARGETED'", emp));
     }
 
@@ -220,11 +229,12 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
     /// <summary>
     /// Append-on-open: a second trigger on an exported month with an open row joins that row (same id, version 2),
     /// each trigger keeping the baseline hash it saw when appended; the derived flags read the live state.
-    /// <para><b>Red conditions</b> (Docker-gated — cannot run locally; CI-verified). S145 B3 (R-72, R-121): the
-    /// <c>RecalcBlockedBy(row)</c> assertion rests on two Unit mutations of <c>RecalcBlockedByForTrigger</c>.
-    /// MB-6r (the residual arm returns null) leaves the Wed 20 May agreement trigger unblocked: <c>[]</c>. MB-6p
-    /// (PROFILE returns QUAL-149 strictly inside the month, R-117) blocks the Sun 10 May profile trigger:
-    /// <c>["QUAL-149", "QUAL-209"]</c>. MB-6 does not trip it (20 May is strictly inside May).</para>
+    /// <para><b>F (CI), TASK-15071-T (AC-3.5, "no row is blocked").</b> The Wednesday 20 May agreement-code trigger no
+    /// longer blocks the row, so <c>RecalcBlockedBy(row)</c> is empty (expected from ADR-043 stage 1, payroll pays a month
+    /// part by part).</para>
+    /// <para><b>Red conditions</b> (Docker-gated; CI-pending). On the TASK-15071 base (<c>f31d9397</c>) the agreement
+    /// trigger on a non-Monday inside a week May settles derives <c>["QUAL-209"]</c>, so <c>Assert.Empty</c> fails.
+    /// Mutation <c>15071-T/L-3</c> (the agreement arm blocks again) restores that.</para>
     /// </summary>
     [Fact]
     public async Task WriteForExportedMonths_AppendOnOpenRow_CapturesBaselineAtAppendTime_BumpsVersion_EmitsAppended()
@@ -269,8 +279,8 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
         Assert.True(BackdateWorklistDerivation.RecalculatedSinceForTrigger(row, row.Triggers[0]));
         Assert.False(BackdateWorklistDerivation.RecalculatedSinceForTrigger(row, row.Triggers[1]));
         Assert.False(BackdateWorklistDerivation.RecalculatedSince(row));
-        // S145 B3: only the AGREEMENT trigger (Wed 20 May, mid-week in a week May settles) blocks, with the residual id; the PROFILE trigger no longer blocks (was ["QUAL-149", "QUAL-150"], owner ruling OQ-3 (a)).
-        Assert.Equal(new[] { "QUAL-209" }, BackdateWorklistDerivation.RecalcBlockedBy(row));
+        // No trigger kind blocks: the Wed 20 May agreement trigger is paid part by part like the profile one.
+        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(row));
         Assert.Null(BackdateWorklistDerivation.ReversedSince(row));
 
         // Events: the first Created (appended=false, rowVersion 1) + the appended one (true, 2).
@@ -720,11 +730,7 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
     /// resolution on this row must therefore succeed and record an EMPTY block set — this is the pin
     /// that the refusal does not fire on an unblocked row.</para>
     ///
-    /// <para><b>Red conditions.</b> (1) S145 B3 (R-117): no derivation mutation of this sprint trips
-    /// it. MB-6p restores Stage A's profile arm (QUAL-149 only strictly inside the month), and the 1st
-    /// is not strictly inside; MB-6 and MB-6r touch only AGREEMENT triggers; and the old <c>&gt;=</c>
-    /// in <c>IsStrictlyInsideMonth</c> no longer applies, because the derivation does not call that
-    /// method. A derivation that blocked a PROFILE trigger on any date would trip it: the fresh
+    /// <para><b>Red conditions.</b> (1) A derivation that blocked a PROFILE trigger on any date would trip it: the fresh
     /// RECALCULATED call would throw the blocked exception. (2) Stamp a
     /// non-empty or NULL set for an unblocked row → the event's <c>blockedBy</c> is not an empty array
     /// / <c>resolution_blocked_by = '{}'</c> counts 0. (3) Run the already-resolved check AFTER the
@@ -791,133 +797,82 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
             () => RunResolveAsync(id, expectedVersion: 2, "IGNORED", "bad verb"));
     }
 
-    // ── S144 / TASK-14405 — the block is binding for RECALCULATED where the row is LOCKED ───
+    // ── TASK-15071-T (AC-3.5, "no row is blocked") — a mid-week agreement change blocks nothing ───
     //
-    // Plain language: a worklist row whose month contains a mid-week agreement change is "blocked"
-    // (S145 B3: QUAL-209 - a Monday-Sunday week cannot be judged under two agreements, so payroll
-    // refuses to re-plan such a month; before Stage B a mid-month PROFILE change blocked it, as
-    // QUAL-149). Until S144 the endpoint only
-    // showed that as a flag, and the verb RECALCULATED could still be recorded — an HR "I
-    // recalculated it" assertion for a month that could not have been. Now the repository
-    // (which holds the row lock) refuses RECALCULATED on a blocked row, and the new verb
-    // HANDLED_MANUALLY records "paid by hand" together with WHICH blocks were in force.
-    //
-    // Three SEPARATE facts (one mutation each, attributable in the evidence runs): a fact stops
-    // at its first failed assertion, so folding them together would let one mutation mask another.
-    // S145 B3: the blocked row is seeded via an AGREEMENT_CODE_CHANGE trigger on Wed 2026-08-19 (a
-    // non-Monday inside a week August settles, so the residual QUAL-209 applies; the week-rule
-    // matrix is pinned in unit). It was a PROFILE_CHANGE on Sat 2026-08-15, which no longer blocks.
+    // Plain language: HR's follow-up list used to mark a month "blocked" when an agreement change was dated
+    // inside a week it settled, and the repository refused to record RECALCULATED on it. Payroll now pays such a
+    // month part by part (ADR-043 stage 1), so the row is an ordinary one: RECALCULATED is recorded, and HANDLED_MANUALLY
+    // stamps the EMPTY set. The mechanism (the refusal, the stamp) stays until TASK-15092 (R-D91); nothing can reach it.
+    // Retired with this change, because their only subject was a block no trigger derives (listed for TASK-15092-T):
+    // Resolve_Recalculated_OnBlockedRow_ThrowsRecalcBlocked_WritesNothing,
+    // Resolve_Recalculated_OnBlockedRow_StaleVersion_ThrowsConcurrencyBeforeBlock (the stale-token-first order of two
+    // checks, one of which cannot fire; the version guard stays pinned by Resolve_VersionGuard_StaleThrows_...),
+    // Resolve_HandledManually_OnBlockedRow_StampsBlockSetOnRowAndEvent.
 
-    private async Task<Guid> SeedBlockedAugustRowAsync(string employeeId)
+    private async Task<Guid> SeedMidWeekAgreementAugustRowAsync(string employeeId)
     {
         await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, employeeId, "STY_WL_A");
         await SeedExportAsync(employeeId, 2026, 8, "h1");
+        Assert.Equal(DayOfWeek.Wednesday, new DateOnly(2026, 8, 19).DayOfWeek);
         return Assert.Single(await RunExportedAsync(employeeId,
-            Trigger(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 8, 19)), // S145 B3: was PROFILE_CHANGE on 2026-08-15
+            Trigger(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 8, 19)),
             new DateOnly(2026, 8, 19), new DateOnly(2026, 9, 1)));
     }
 
     /// <summary>
-    /// (1a) RECALCULATED on a blocked row, matching version → <see cref="BackdateWorklistRecalcBlockedException"/>
-    /// carrying the worklist id and <c>BlockedBy = ["QUAL-209"]</c> (S145 B3: the residual; was QUAL-149); the fact observes NOTHING
-    /// COMMITTED: the row is still open at version 1, no <c>BackdateWorklistRowResolved</c> event,
-    /// no audit row. Stated plainly, this does NOT prove the refusal precedes any write: the
-    /// helper's transaction is disposed (rolled back) when the exception propagates, so a write
-    /// made before the throw would be undone and the assertions would still pass. It pins the
-    /// outcome (nothing persisted), not the order of the throw relative to the write.
-    ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): mutation M-1 — in
-    /// <c>HrBackdateWorklistRepository.ResolveAsync</c> remove the
-    /// <c>throw new BackdateWorklistRecalcBlockedException(…)</c> branch. The row then resolves
-    /// normally and <c>Assert.ThrowsAsync&lt;BackdateWorklistRecalcBlockedException&gt;</c> trips
-    /// (no exception thrown). Observed in evidence run 1 (E1) at close.
-    /// S145 B3, also: MB-6r (TASK-14521's Unit mutation: the residual arm returns null) leaves the
-    /// seeded Wed 19 Aug agreement trigger unblocked, so the same assertion trips.
+    /// <b>F (CI).</b> RECALCULATED on a row whose only trigger is an agreement-code change dated Wednesday 19 August 2026
+    /// (a non-Monday inside a week August settled) is recorded: the row resolves at version 2, the event and the row carry
+    /// an EMPTY block set (<c>{}</c>, never NULL, which means "still open"), and an audit row is written.
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the trigger derives <c>QUAL-209</c> and the resolve
+    /// throws <see cref="BackdateWorklistRecalcBlockedException"/>, so the call itself fails. Mutation
+    /// <c>15071-T/L-3</c> (the agreement arm blocks again) restores that.</para>
     /// </summary>
     [Fact]
-    public async Task Resolve_Recalculated_OnBlockedRow_ThrowsRecalcBlocked_WritesNothing()
+    public async Task Resolve_Recalculated_OnAMidWeekAgreementChangeRow_Succeeds_StampsAnEmptyBlockSet()
     {
-        const string emp = "wl_emp_blocked_recalc";
-        var id = await SeedBlockedAugustRowAsync(emp);
+        const string emp = "wl_emp_midweek_recalc";
+        var id = await SeedMidWeekAgreementAugustRowAsync(emp);
 
-        var ex = await Assert.ThrowsAsync<BackdateWorklistRecalcBlockedException>(
-            () => RunResolveAsync(id, expectedVersion: 1, WorklistResolutions.Recalculated, "Re-planned"));
-
-        Assert.Equal(id, ex.WorklistId);
-        Assert.Equal(new[] { "QUAL-209" }, ex.BlockedBy); // S145 B3: the residual (was QUAL-149)
-
-        var row = await _repo.GetByIdWithVersionAsync(id);
-        Assert.Null(row!.ResolvedAt);
-        Assert.Null(row.Resolution);
-        Assert.Equal(1L, row.Version);
-        Assert.Single(await _repo.GetOpenAsync(emp));
-        Assert.Empty(await OutboxEventsAsync(emp, "BackdateWorklistRowResolved"));
-        Assert.Equal(0, await CountAsync(
-            "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowResolved' AND target_resource_id = @p0", emp));
-    }
-
-    /// <summary>
-    /// (1b) PRECEDENCE: RECALCULATED with a STALE version on a blocked row → the version guard
-    /// answers first (<see cref="OptimisticConcurrencyException"/>, expected 99 / actual 1), not the
-    /// block. A stale token means the caller is looking at an outdated row — telling them "blocked"
-    /// about data they no longer hold would be a verdict on a snapshot the lock has not confirmed.
-    ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): mutation M-3 — in
-    /// <c>ResolveAsync</c> move the block check BEFORE the version guard. The call then throws
-    /// <see cref="BackdateWorklistRecalcBlockedException"/> and
-    /// <c>Assert.ThrowsAsync&lt;OptimisticConcurrencyException&gt;</c> trips. Observed in evidence
-    /// run 2 (E2, M-3 alone — M-1 and M-3 cancel each other in one build) at close.
-    /// S145 B3: MB-6r does not trip this fact on its own (a stale token is refused before any block
-    /// is derived), so it stays attributable to M-3 only.
-    /// </summary>
-    [Fact]
-    public async Task Resolve_Recalculated_OnBlockedRow_StaleVersion_ThrowsConcurrencyBeforeBlock()
-    {
-        const string emp = "wl_emp_blocked_stale";
-        var id = await SeedBlockedAugustRowAsync(emp);
-
-        var stale = await Assert.ThrowsAsync<OptimisticConcurrencyException>(
-            () => RunResolveAsync(id, expectedVersion: 99, WorklistResolutions.Recalculated, "stale"));
-
-        Assert.Equal(99L, stale.ExpectedVersion);
-        Assert.Equal(1L, stale.ActualVersion);
-        Assert.Null((await _repo.GetByIdWithVersionAsync(id))!.ResolvedAt);
-        Assert.Empty(await OutboxEventsAsync(emp, "BackdateWorklistRowResolved"));
-    }
-
-    /// <summary>
-    /// (1c) HANDLED_MANUALLY on the same blocked row SUCCEEDS (that is the point of the verb) and
-    /// records the block set that was in force — on the ROW (<c>ResolutionBlockedBy</c>) and in the
-    /// EVENT (<c>blockedBy</c>, the audit record) — both exactly <c>["QUAL-209"]</c> (S145 B3: the residual; was QUAL-149).
-    ///
-    /// Red conditions (Docker-gated — cannot run locally; CI-verified): mutation M-2 — in
-    /// <c>ResolveAsync</c> stamp <c>Array.Empty&lt;string&gt;()</c> (<c>{}</c>) on the write and the
-    /// event instead of the derived <c>blockedBy</c>. <c>ResolutionBlockedBy</c> then reads <c>[]</c>
-    /// and <c>Assert.Equal(new[] { "QUAL-209" }, row.ResolutionBlockedBy)</c> trips. Observed in
-    /// evidence run 1 (E1) at close; it also trips TASK-14401's endpoint stamp facts.
-    /// S145 B3, also: MB-6r (the residual arm returns null) stamps an empty set for the seeded Wed
-    /// 19 Aug agreement trigger, so the same assertion trips.
-    /// </summary>
-    [Fact]
-    public async Task Resolve_HandledManually_OnBlockedRow_StampsBlockSetOnRowAndEvent()
-    {
-        const string emp = "wl_emp_blocked_manual";
-        var id = await SeedBlockedAugustRowAsync(emp);
-
-        var result = await RunResolveAsync(id, expectedVersion: 1, WorklistResolutions.HandledManually, "Paid by hand");
+        var result = await RunResolveAsync(id, expectedVersion: 1, WorklistResolutions.Recalculated, "Re-planned");
 
         Assert.Equal(1L, result.VersionBefore);
         Assert.Equal(2L, result.NewVersion);
         var row = await _repo.GetByIdWithVersionAsync(id);
         Assert.NotNull(row!.ResolvedAt);
+        Assert.Equal(WorklistResolutions.Recalculated, row.Resolution);
+        Assert.Empty(row.ResolutionBlockedBy!);
+        Assert.Equal(1, await CountAsync(
+            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution_blocked_by = '{}'", id));
+        var resolved = Assert.Single(await OutboxEventsAsync(emp, "BackdateWorklistRowResolved"));
+        Assert.Equal("RECALCULATED", resolved.GetProperty("resolution").GetString());
+        Assert.Equal(JsonValueKind.Array, resolved.GetProperty("blockedBy").ValueKind);
+        Assert.Empty(resolved.GetProperty("blockedBy").EnumerateArray());
+        Assert.Equal(1, await CountAsync(
+            "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowResolved' AND target_resource_id = @p0", emp));
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> HANDLED_MANUALLY on the same kind of row stamps the EMPTY block set on the row and in the event
+    /// (what was in force at resolution: nothing).
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the stamp is <c>["QUAL-209"]</c>, so
+    /// <c>Assert.Empty(row.ResolutionBlockedBy)</c> fails. Mutation <c>15071-T/L-3</c> restores that.</para>
+    /// </summary>
+    [Fact]
+    public async Task Resolve_HandledManually_OnAMidWeekAgreementChangeRow_StampsAnEmptyBlockSet()
+    {
+        const string emp = "wl_emp_midweek_manual";
+        var id = await SeedMidWeekAgreementAugustRowAsync(emp);
+
+        await RunResolveAsync(id, expectedVersion: 1, WorklistResolutions.HandledManually, "Paid by hand");
+
+        var row = await _repo.GetByIdWithVersionAsync(id);
+        Assert.NotNull(row!.ResolvedAt);
         Assert.Equal("HANDLED_MANUALLY", row.Resolution);
         Assert.NotNull(row.ResolutionBlockedBy);
-        Assert.Equal(new[] { "QUAL-209" }, row.ResolutionBlockedBy); // S145 B3: the residual (was QUAL-149)
-
+        Assert.Empty(row.ResolutionBlockedBy!);
         var resolved = Assert.Single(await OutboxEventsAsync(emp, "BackdateWorklistRowResolved"));
         Assert.Equal("HANDLED_MANUALLY", resolved.GetProperty("resolution").GetString());
-        Assert.Equal(new[] { "QUAL-209" }, // S145 B3: the residual (was QUAL-149)
-            resolved.GetProperty("blockedBy").EnumerateArray().Select(e => e.GetString()).ToArray());
+        Assert.Empty(resolved.GetProperty("blockedBy").EnumerateArray());
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -1112,117 +1067,70 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
     }
 
     // ════════════════════════════════════════════════════════════════════════
-    // S145 / TASK-14504 — A6: a backdate reaches the month that SETTLES it (R5(a))
+    // TASK-15071-T — a backdate reaches only the months its own days fall in
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// S145 / TASK-14504 (refinement A6, R5(a); plan fact W1) — a backdate that ends inside a week
-    /// must also flag the month that SETTLES that week.
+    /// <b>F (CI), TASK-15071-T (AC-3.5, a dated write).</b> A correction effective Tuesday 29 September 2026, on a row
+    /// that ends at Thursday 1 October (<c>[29 Sep, 1 Oct)</c>, the shape the profile and agreement-code endpoints hand the
+    /// writer), flags SEPTEMBER only, with September and October both exported.
     ///
-    /// <para><b>Plain language.</b> A payroll month is paid for whole Monday-to-Sunday weeks, and the
-    /// week that straddles two months is paid with the LATER month. 1 October 2026 is a Thursday, so
-    /// the week Monday 28 September to Sunday 4 October is settled by the October run (the 28th to
-    /// 30th are September days, paid late). A correction effective Tuesday 29 September, written on a
-    /// row that ends at 1 October (a later row already starts there), therefore changes what October
-    /// was paid — but the writer clips at the written row's OWN end, and 1 October is not before
-    /// 1 October, so October was never flagged and HR was never told to re-plan it. R5(a) extends the
-    /// upper bound to the Monday after the week containing the last corrected day (<c>hi − 1</c>), so
-    /// here <c>hi</c> becomes Monday 5 October and October's month start (1 October) falls inside.</para>
+    /// <para><b>Plain language.</b> Payroll pays each month on its own days (ADR-043 stage 1). The change touches the 29th
+    /// and 30th of September and no day of October, so only September was paid on a figure that changed. (Under the old
+    /// week settlement the week 28 September to 4 October was paid with October, and October was flagged too.) The trigger
+    /// keeps the real backdate, 29 September.</para>
     ///
-    /// <para><b>Fixture.</b> August, September, October and November are all exported. The call is
-    /// <c>[29 Sep, 1 Oct)</c> — the exact shape the profile and agreement-code endpoints hand the writer.
-    /// Expected, derived from the spec and not from the code: exactly September and October, in that
-    /// order, one row each. August lies before the interval's first month and stays unflagged;
-    /// November's month start (1 November) lies beyond the Monday the widening stops at (5 October).
-    /// The trigger keeps the REAL backdate (29 September) on both rows — only the SELECTION is widened,
-    /// the recorded cause is not rewritten. No clock is read (the interval is bounded).</para>
+    /// <para><b>Fixture.</b> August, September, October and November are exported. Expected, from the selection rule and
+    /// not from the code: exactly <c>[(2026, 9)]</c>; August lies before the interval, October's first day is the
+    /// exclusive end, November lies beyond.</para>
     ///
-    /// <para><b>Red conditions</b> (Docker-gated — cannot run locally; CI-verified). Mutation
-    /// <b>MD-47</b>: the R5(a) widening removed from
-    /// <c>HrBackdateWorklistRepository.WriteForExportedMonthsAsync</c> (<c>hi</c> stays the written
-    /// row's own bound). This is also TODAY's code, so the fact is red before the implementation
-    /// exists. October's month start is then not below <c>hi</c>, the writer returns one id, and the
-    /// first assertion trips: expected months <c>[(2026, 9), (2026, 10)]</c>, actual
-    /// <c>[(2026, 9)]</c>. A widening that overshoots the settling week (for example to the end of
-    /// October) would instead trip the same assertion from the other side, with November present.</para>
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the bound widens to Monday 5 October and October is
+    /// listed: rows <c>[(2026, 9), (2026, 10)]</c> against the expected <c>[(2026, 9)]</c>. Mutation <c>15071-T/L-1</c>
+    /// (a bounded reach widened to the Monday after its last week) restores that.</para>
     /// </summary>
     [Fact]
-    public async Task WriteForExportedMonths_BackdateTue29Sep_BoundedAt1Oct_FlagsSeptemberAndOctober()
+    public async Task WriteForExportedMonths_BackdateTue29Sep_BoundedAt1Oct_FlagsSeptemberOnly()
     {
-        // The calendar premise the whole fact stands on — stated, so a wrong year cannot hide it.
+        // The calendar premise the whole fact stands on, stated so a wrong year cannot hide it.
         var backdate = new DateOnly(2026, 9, 29);
         var rowEnd = new DateOnly(2026, 10, 1);
         Assert.Equal(DayOfWeek.Tuesday, backdate.DayOfWeek);
-        Assert.Equal(DayOfWeek.Thursday, rowEnd.DayOfWeek); // so 28 Sep – 4 Oct is ONE week, settled in October
+        Assert.Equal(DayOfWeek.Thursday, rowEnd.DayOfWeek);
 
         const string emp = "wl_emp_exp_settle";
         await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, emp, "STY_WL_A");
         await SeedExportAsync(emp, 2026, 8, "h-2026-08");              // before the interval's first month
         var sepId = await SeedExportAsync(emp, 2026, 9, "h-2026-09");  // the month the backdate sits in
-        var octId = await SeedExportAsync(emp, 2026, 10, "h-2026-10"); // the month that settles the week
-        await SeedExportAsync(emp, 2026, 11, "h-2026-11");             // past the settling week
+        await SeedExportAsync(emp, 2026, 10, "h-2026-10");             // the exclusive end: no day of it changes
+        await SeedExportAsync(emp, 2026, 11, "h-2026-11");             // beyond
 
         var trigger = Trigger(WorklistTriggerKinds.ProfileChange, backdate);
         var ids = await RunExportedAsync(emp, trigger, from: backdate, toExclusive: rowEnd);
 
         var rows = (await _repo.GetOpenAsync(emp)).OrderBy(r => r.Year).ThenBy(r => r.Month).ToList();
-        Assert.Equal(new[] { (2026, 9), (2026, 10) }, rows.Select(r => (r.Year!.Value, r.Month!.Value)).ToArray());
+        Assert.Equal(new[] { (2026, 9) }, rows.Select(r => (r.Year!.Value, r.Month!.Value)).ToArray());
 
         // The writer's own contract: the returned ids are the affected rows, in month order.
         Assert.Equal(rows.Select(r => r.WorklistId).ToArray(), ids.ToArray());
-        Assert.Equal(new[] { sepId, octId }, rows.Select(r => r.ExportId!.Value).ToArray());
-        Assert.Equal(new[] { "h-2026-09", "h-2026-10" }, rows.Select(r => r.Triggers.Single().BaselineContentHash).ToArray());
-        Assert.All(rows, r =>
-        {
-            Assert.Equal(WorklistKinds.ExportedMonth, r.Kind);
-            Assert.Equal(1L, r.Version);
-            var t = r.Triggers.Single();
-            Assert.Equal(WorklistTriggerKinds.ProfileChange, t.Kind);
-            Assert.Equal(trigger.EventId, t.EventId);
-            Assert.Equal(backdate, t.EffectiveFrom); // the real backdate, not the widened bound
-        });
+        var row = Assert.Single(rows);
+        Assert.Equal(sepId, row.ExportId!.Value);
+        Assert.Equal("h-2026-09", row.Triggers.Single().BaselineContentHash);
+        Assert.Equal(WorklistKinds.ExportedMonth, row.Kind);
+        Assert.Equal(1L, row.Version);
+        var t = row.Triggers.Single();
+        Assert.Equal(WorklistTriggerKinds.ProfileChange, t.Kind);
+        Assert.Equal(trigger.EventId, t.EventId);
+        Assert.Equal(backdate, t.EffectiveFrom);
 
-        // ADR-018 D3: one Created event per NEW row (none appended) — an unaudited row is not a result.
+        // ADR-018 D3: one Created event per NEW row (none appended); nothing for October.
         var events = await OutboxEventsAsync(emp, "BackdateWorklistRowCreated");
-        Assert.Equal(new[] { 9, 10 }, events.Select(e => e.GetProperty("month").GetInt32()).OrderBy(m => m).ToArray());
+        Assert.Equal(new[] { 9 }, events.Select(e => e.GetProperty("month").GetInt32()).ToArray());
         Assert.All(events, e => Assert.False(e.GetProperty("appended").GetBoolean()));
     }
 
-    /// <summary>
-    /// <b>W1-G (guard).</b> R5(a) widens a bounded <c>hi</c> to the Monday after the week holding the
-    /// interval's LAST day, <c>hi - 1</c>, not the week holding <c>hi</c>. Interval
-    /// <c>[Tue 22 Sep, Mon 28 Sep 2026)</c>: the last day is Sun 27 Sep, which closes its week that
-    /// same day, so <c>hi</c> stays Mon 28 Sep and October (whose export is seeded) must NOT be
-    /// flagged. Only September is.
-    ///
-    /// <para><b>Red conditions</b> (Docker-gated; CI-verified). A guard: green before and after
-    /// TASK-14509. It goes red only under the off-by-one that widens from <c>hi</c> instead of
-    /// <c>hi - 1</c>: Mon 28 Sep opens a week ending Sun 4 Oct, so that wrong widening moves
-    /// <c>hi</c> to Mon 5 Oct, reaches October, and the second (October) row trips the
-    /// exact-September assertion.</para>
-    /// </summary>
-    [Fact]
-    public async Task WriteForExportedMonths_BackdateBoundedAtMonday28Sep_DoesNotFlagOctober()
-    {
-        var from = new DateOnly(2026, 9, 22);
-        var to = new DateOnly(2026, 9, 28);
-        Assert.Equal(DayOfWeek.Tuesday, from.DayOfWeek);
-        Assert.Equal(DayOfWeek.Monday, to.DayOfWeek);
-        Assert.Equal(DayOfWeek.Sunday, to.AddDays(-1).DayOfWeek);
-
-        const string emp = "wl_emp_exp_guard_28sep";
-        await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, emp, "STY_WL_A");
-        var sepId = await SeedExportAsync(emp, 2026, 9, "h-2026-09");
-        await SeedExportAsync(emp, 2026, 10, "h-2026-10");
-
-        var trigger = Trigger(WorklistTriggerKinds.ProfileChange, from);
-        var ids = await RunExportedAsync(emp, trigger, from, to);
-
-        var rows = await _repo.GetOpenAsync(emp);
-        Assert.Equal(new[] { (2026, 9) }, rows.Select(r => (r.Year!.Value, r.Month!.Value)).ToArray());
-        Assert.Equal(new[] { sepId }, rows.Select(r => r.ExportId!.Value).ToArray());
-        Assert.Equal(rows.Select(r => r.WorklistId).ToArray(), ids.ToArray());
-    }
+    // Retired: WriteForExportedMonths_BackdateBoundedAtMonday28Sep_DoesNotFlagOctober guarded an off-by-one of the
+    // week widening (widening from the exclusive end instead of its last day). The widening is gone, so that guard
+    // has no mutation left to catch that the fact above does not.
 
     /// <summary>
     /// // S150 R-5a-80: this fact was <c>WriteForExportedMonths_OpenEnded_ClipIsNotWidenedIntoNextMonth</c> (old: July and

@@ -35,9 +35,9 @@ namespace StatsTid.Tests.Regression.Worklist;
 ///
 /// <para>
 /// <b>Expected values come from the refinement (REF:454, :457-:461) and ADR-043 D12, not from the code.</b> A
-/// bounded stretch selects the months from its first day's month to the month holding the Monday after its last
-/// week, so a stretch ending Monday 30 March 2026 (exclusive end) widens into April, while one ending Sunday
-/// 29 March does not. OK24 governs until 31 March 2026, OK26 from 1 April 2026 (the OK-version resolver).
+/// bounded stretch selects exactly the months holding one of its own days (payroll pays each month on its own days,
+/// ADR-043 stage 1), so a stretch ending Tuesday 31 March 2026 (exclusive end 1 April) lists March and not April. OK24
+/// governs until 31 March 2026, OK26 from 1 April 2026 (the OK-version resolver).
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -55,16 +55,19 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
 
     /// <summary>
     /// <b>F (CI).</b> AC-C2g. A person on HK in STY01, January to May 2026 exported; an HK OK24 draft published
-    /// dated Monday 5 January 2026 lists January, February, March and April 2026 (April because its first week,
-    /// Monday 30 March to Sunday 5 April, settles in April), and not May. Each row carries one
-    /// <c>CONFIG_PUBLISHED</c> trigger dated 2026-01-05, the publish event's id and the admin's id.
-    /// <para><b>Red conditions (before TASK-14823, no publish lands a worklist row, and <c>CONFIG_PUBLISHED</c> is
-    /// not a known kind).</b> The month assertion fails with an empty list. "May not listed" holds today too and
-    /// is the discriminating half once the rows exist (an OK24 reach that ignored the end of OK24 would list
-    /// May). The serial premise is the fixture's: one container per fact.</para>
+    /// dated Monday 5 January 2026 lists January, February and March 2026, and neither April nor May. OK24 governs
+    /// until Tuesday 31 March, so the publish reaches <c>[5 Jan, 1 Apr)</c>, and no day of April is changed. Each row
+    /// carries one <c>CONFIG_PUBLISHED</c> trigger dated 2026-01-05, the publish event's id and the admin's id.
+    /// <para>This fact was <c>Ok24PublishMonday5January2026_ListsJanuaryToApril_NotMay</c> (old: April too, because the
+    /// week Monday 30 March to Sunday 5 April was paid by April); renamed, April's row removed (TASK-15071-T, AC-3.5).</para>
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the bound widens to Monday 6 April and April is
+    /// listed: four rows, so <c>Assert.DoesNotContain</c> on April fails. Mutation <c>15071-T/L-1</c> (a bounded reach
+    /// widened to the Monday after its last week) restores that. "May not listed" holds on the base too (the reach ends
+    /// with OK24); it is the half that catches a reach that ignored the end of OK24. The serial premise is the fixture's:
+    /// one container per fact.</para>
     /// </summary>
     [Fact]
-    public async Task Ok24PublishMonday5January2026_ListsJanuaryToApril_NotMay()
+    public async Task Ok24PublishMonday5January2026_ListsJanuaryToMarch_NotAprilNorMay()
     {
         var admin = AdminAt(Clock);
         var person = await SeedPersonAsync(ConnectionString, "STY01", "HK");
@@ -76,9 +79,10 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
 
         var rows = await ReadRowsAsync(person);
         AssertExportedMonths(rows, "2026-01-05", await EventIdAsync($"agreement-config-{configId}", "AgreementConfigPublished"),
-            (2026, 1), (2026, 2), (2026, 3), (2026, 4));
+            (2026, 1), (2026, 2), (2026, 3));
+        Assert.DoesNotContain(rows, r => r.Month == 4);
         Assert.DoesNotContain(rows, r => r.Month == 5);
-        Assert.Equal(4, rows.Count);
+        Assert.Equal(3, rows.Count);
     }
 
     // ─── AC-C2c (recalculation) ──────────────────────────────────────────────────
@@ -207,21 +211,26 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
     // ─── AC-C2j ──────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <b>F (CI).</b> AC-C2j (1). A person on AC holds <c>SPECIALIST</c> through Sunday 29 March 2026 and
-    /// <c>TEACHING_STAFF</c> from Monday 30 March; January to April 2026 exported. An (AC, OK24, <c>SPECIALIST</c>)
+    /// <b>F (CI).</b> AC-C2j (1). A person on AC holds <c>SPECIALIST</c> through Tuesday 31 March 2026 and
+    /// <c>TEACHING_STAFF</c> from Wednesday 1 April; January to April 2026 exported. An (AC, OK24, <c>SPECIALIST</c>)
     /// override created dated Monday 5 January 2026 lists January, February and March, and not April: the match
-    /// ends on a Sunday, so its last week settles in March.
-    /// <para><b>Red conditions.</b> Before TASK-14823 no row lands: the month assertion fails with an empty list.
-    /// "April not listed" is the discriminating half afterwards (a reach that always widened a bounded stretch
-    /// to the next month, or that treated the 30 March position change as a match, would list April).</para>
+    /// ends on 31 March, a day of March, so no day of April is changed.
+    /// <para>This fact was <c>PositionMatchEndsSunday29March_AprilNotListed</c> (old: a match ending on a Sunday, the
+    /// day the retired week widening stopped at). Re-pinned on a Tuesday, where the widening would have reached April
+    /// (TASK-15071-T, AC-3.5).</para>
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the match's last day, Tuesday 31 March, sits in a
+    /// week April paid, so the bound widens to Monday 6 April and April is listed: <c>Assert.DoesNotContain</c> fails.
+    /// Mutation <c>15071-T/L-1</c> restores that. A reach that treated the 1 April position change as a match would
+    /// list April too.</para>
     /// </summary>
     [Fact]
-    public async Task PositionMatchEndsSunday29March_AprilNotListed()
+    public async Task PositionMatchEndsTuesday31March_AprilNotListed()
     {
         var admin = AdminAt(Clock);
         var person = await SeedHolderAsync("SPECIALIST");
-        await ClosePositionAsync(person, new DateOnly(2026, 3, 30));
-        await InsertProfileRowAsync(person, "TEACHING_STAFF", new DateOnly(2026, 3, 30), to: null);
+        Assert.Equal(DayOfWeek.Tuesday, new DateOnly(2026, 3, 31).DayOfWeek);
+        await ClosePositionAsync(person, new DateOnly(2026, 4, 1));
+        await InsertProfileRowAsync(person, "TEACHING_STAFF", new DateOnly(2026, 4, 1), to: null);
         foreach (var month in new[] { 1, 2, 3, 4 })
             await SeedExportRecordAsync(person, 2026, month);
 
@@ -235,18 +244,20 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
     }
 
     /// <summary>
-    /// <b>F (CI).</b> AC-C2j (2). A person on HK in STY01 moved to STY02 effective Monday 30 March 2026; January to
+    /// <b>F (CI).</b> AC-C2j (2). A person on HK in STY01 moved to STY02 effective Wednesday 1 April 2026; January to
     /// April 2026 exported. STY01's (HK, OK24) local profile written dated Monday 5 January 2026 lists January,
     /// February and March, and not April.
-    /// <para><b>Red conditions.</b> As the position arm: no row lands before TASK-14823; afterwards "April not
-    /// listed" fails if the organisation match is widened past the Sunday.</para>
+    /// <para>This fact was <c>OrganisationMatchEndsSunday29March_AprilNotListed</c> (old: the move on Monday 30 March, the
+    /// match ending on a Sunday); re-pinned on the Tuesday 31 March end (TASK-15071-T, AC-3.5).</para>
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> As the position arm: the match's last day, 31 March, is
+    /// widened to Monday 6 April and April is listed. Mutation <c>15071-T/L-1</c> restores that.</para>
     /// </summary>
     [Fact]
-    public async Task OrganisationMatchEndsSunday29March_AprilNotListed()
+    public async Task OrganisationMatchEndsTuesday31March_AprilNotListed()
     {
         var admin = AdminAt(Clock);
         var person = await SeedPersonAsync(ConnectionString, "STY01", "HK");
-        await MoveOrganisationAsync(person, "STY02", new DateOnly(2026, 3, 30));
+        await MoveOrganisationAsync(person, "STY02", new DateOnly(2026, 4, 1));
         foreach (var month in new[] { 1, 2, 3, 4 })
             await SeedExportRecordAsync(person, 2026, month);
 
@@ -405,8 +416,8 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
     /// <b>F (CI).</b> AC-C2t (once per month; ruling A8). A person on AC holds <c>SPECIALIST</c> until Tuesday
     /// 10 February 2026, <c>TEACHING_STAFF</c> on Wednesday 11 February, and <c>SPECIALIST</c> again from Thursday
     /// 12 February; February 2026 exported. An (AC, OK24, <c>SPECIALIST</c>) override created dated Monday
-    /// 5 January 2026 matches in two separate stretches that both reach February (the first widens to Monday
-    /// 16 February). February's row holds exactly ONE trigger and exactly one <c>BackdateWorklistRowCreated</c>
+    /// 5 January 2026 matches in two separate stretches that both reach February (the first ends on Tuesday
+    /// 10 February, the second starts on Thursday 12 February). February's row holds exactly ONE trigger and exactly one <c>BackdateWorklistRowCreated</c>
     /// was emitted for the person.
     /// <para><b>Red conditions.</b> Before TASK-14823 no row lands: <c>Assert.Single</c> on the rows fails. After
     /// an implementation that lists per stretch, February's row would hold two triggers (and two events), so the

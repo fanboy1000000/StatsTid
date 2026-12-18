@@ -52,9 +52,9 @@ public sealed class BackdateWorklistEndpointTests : IAsyncLifetime
         _ = _factory.CreateClient(); // boots the host (seeders run)
 
         // Subject: an employee in EmployeeOrg with ONE exported month (March 2026) and ONE open
-        // EXPORTED_MONTH worklist row raised by an AGREEMENT_CODE_CHANGE effective Wed 18 Mar
-        // (S145 B3: was a PROFILE_CHANGE on 15 Mar, which no longer blocks; Wed 18 Mar is a
-        // non-Monday inside a week March settles → the residual QUAL-209 visible). Also seed the foreign org so a foreign-HR scope is real.
+        // EXPORTED_MONTH worklist row raised by an AGREEMENT_CODE_CHANGE effective Wed 18 Mar: a mid-week
+        // agreement change, which payroll pays part by part, so the row is UNBLOCKED (recalcBlockedBy []; TASK-15071-T).
+        // Also seed the foreign org so a foreign-HR scope is real.
         await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, Employee, EmployeeOrg);
         await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, "wl_ep_foreign_emp", ForeignOrg);
         await ExecAsync(
@@ -119,11 +119,11 @@ public sealed class BackdateWorklistEndpointTests : IAsyncLifetime
         Assert.Equal("h-mar", trigger.GetProperty("baselineContentHash").GetString());
         Assert.False(trigger.GetProperty("recalculatedSince").GetBoolean());
         Assert.Equal(JsonValueKind.Null, trigger.GetProperty("reversedSince").ValueKind);
-        // S145 B3: MB-6r (TASK-14521's Unit mutation: the residual arm returns null) → the trigger's
-        // recalcBlockedBy is null and the row's set is empty, tripping both QUAL-209 assertions.
-        Assert.Equal("QUAL-209", trigger.GetProperty("recalcBlockedBy").GetString()); // S145 B3: the residual (was QUAL-149)
+        // S150 TASK-15071-T (AC-3.5, F against f31d9397, where both answer QUAL-209; mutation 15071-T/L-3): the mid-week
+        // agreement trigger blocks nothing, so the trigger's block is null and the row's set is empty.
+        Assert.Equal(JsonValueKind.Null, trigger.GetProperty("recalcBlockedBy").ValueKind);
 
-        Assert.Equal(new[] { "QUAL-209" }, row.GetProperty("recalcBlockedBy").EnumerateArray().Select(e => e.GetString()).ToArray()); // S145 B3: the residual (was QUAL-149)
+        Assert.Empty(row.GetProperty("recalcBlockedBy").EnumerateArray());
         Assert.False(row.GetProperty("recalculatedSince").GetBoolean());
         Assert.Equal(JsonValueKind.Null, row.GetProperty("reversedSince").ValueKind);
     }
@@ -213,21 +213,19 @@ public sealed class BackdateWorklistEndpointTests : IAsyncLifetime
         Assert.Equal(1, await CountAsync("SELECT COUNT(*) FROM outbox_events WHERE stream_id = @p0 AND event_type = 'BackdateWorklistRowResolved'", $"employee-{Employee}"));
         Assert.Equal(1, await CountAsync("SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowResolved' AND target_resource_id = @p0", Employee));
 
-        // S144 / TASK-14401 (3a): DISMISSED is stamped too — with the block set that held at the
-        // moment of resolution (the setup row IS blocked by QUAL-209, S145 B3), not merely a non-NULL value.
-        // Red conditions: stamp '{}' (or NULL, which the widened CHECK would also refuse) instead of
-        // the derived set → the row count is 0; drop blockedBy from the event → the payload count is
-        // 0; drop it from the audit mapper's details → the details count is 0; drop
-        // ResolutionBlockedBy from ToDto / the repository read → the open=false GetProperty below
-        // throws or the array differs. S145 B3: MB-6r (the residual arm returns null) → the derived
-        // set is empty and all three counts are 0.
-        // S145 B3: the residual QUAL-209 (was QUAL-149) in the three stamp assertions below.
+        // S144 / TASK-14401 (3a): DISMISSED is stamped too — with the block set that held at the moment of
+        // resolution, which is EMPTY for the setup row (no trigger blocks; F against f31d9397, where it was
+        // {QUAL-209}; mutation 15071-T/L-3), not NULL (NULL means open).
+        // Red conditions: stamp NULL (the widened CHECK refuses it) or a non-empty set → the row count is 0;
+        // drop blockedBy from the event → the payload count is 0; drop it from the audit mapper's details → the
+        // details count is 0; drop ResolutionBlockedBy from ToDto / the repository read → the open=false
+        // GetProperty below throws.
         Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution_blocked_by = '{QUAL-209}'", _openRowId));
+            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution_blocked_by = '{}'", _openRowId));
         Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @p0 AND event_type = 'BackdateWorklistRowResolved' AND event_payload -> 'blockedBy' = '[\"QUAL-209\"]'::jsonb", $"employee-{Employee}"));
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @p0 AND event_type = 'BackdateWorklistRowResolved' AND event_payload -> 'blockedBy' = '[]'::jsonb", $"employee-{Employee}"));
         Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowResolved' AND target_resource_id = @p0 AND details -> 'blockedBy' = '[\"QUAL-209\"]'::jsonb", Employee));
+            "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowResolved' AND target_resource_id = @p0 AND details -> 'blockedBy' = '[]'::jsonb", Employee));
 
         // (4) open=true (default) no longer lists it; open=false does, with the resolution fields.
         using (var openDoc = JsonDocument.Parse(await client.GetStringAsync($"/api/hr/backdate-worklist?employeeId={Employee}")))
@@ -238,7 +236,7 @@ public sealed class BackdateWorklistEndpointTests : IAsyncLifetime
             Assert.Equal("DISMISSED", row.GetProperty("resolution").GetString());
             Assert.Equal(ScopedHrActor, row.GetProperty("resolvedBy").GetString());
             Assert.Equal(2L, row.GetProperty("version").GetInt64());
-            Assert.Equal(new[] { "QUAL-209" }, row.GetProperty("resolutionBlockedBy").EnumerateArray().Select(e => e.GetString()).ToArray()); // S145 B3: the residual (was QUAL-149)
+            Assert.Empty(row.GetProperty("resolutionBlockedBy").EnumerateArray());
         }
 
         // (5) Resolving again with the FRESH token → 409 (already resolved, not a silent re-write).
@@ -293,12 +291,14 @@ public sealed class BackdateWorklistEndpointTests : IAsyncLifetime
     /// unconditional (refuse every actor, or ignore the actor's role) → the Global-Admin leg 403s
     /// and fails. (4) Move the gate BEFORE the org-scope validation → the foreign-HR leg's 403
     /// reason changes from the scope reason to the rule reason and fails, which is the pin that the
-    /// refusal is not an existence/kind oracle for a row the caller may not see. (5) S145 B3: MB-6r
-    /// (the residual arm returns null) → the setup row is unblocked, so the Global-Admin leg returns
-    /// 200 instead of 409 and fails.</para>
+    /// refusal is not an existence/kind oracle for a row the caller may not see. (5) TASK-15071-T (F
+    /// against <c>f31d9397</c>, where the Global-Admin leg answered 409 <c>worklist-recalc-blocked</c>): the
+    /// setup row is unblocked, so the Global-Admin leg is 200 and stamps the EMPTY set; mutation
+    /// <c>15071-T/L-3</c> (the agreement arm blocks again) turns it 409.</para>
+    /// <para>This fact was <c>..._GlobalAdmin409Blocked_ForeignHrStillScope403</c> (old leg (4): 409).</para>
     /// </summary>
     [Fact]
-    public async Task Resolve_ExportedMonth_AsRecalculated_Hr403_LocalAdmin403_GlobalAdmin409Blocked_ForeignHrStillScope403()
+    public async Task Resolve_ExportedMonth_AsRecalculated_Hr403_LocalAdmin403_GlobalAdmin200_ForeignHrStillScope403()
     {
         var url = $"/api/hr/backdate-worklist/{_openRowId}/resolve";
         var recalculated = new { resolution = "RECALCULATED", reason = "Re-planned March 2026 via /api/payroll/recalculate" };
@@ -344,28 +344,17 @@ public sealed class BackdateWorklistEndpointTests : IAsyncLifetime
         Assert.Equal(0, await CountAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowResolved' AND target_resource_id = @p0", Employee));
 
-        // (4) S144 — the SAME request, differing ONLY in the actor's role, now reaches the NEXT
-        // gate for a Global Admin: the setup row is BLOCKED (S145 B3: trigger Wed 18 Mar, mid-week in a week March settles
-        // → QUAL-209), so RECALCULATED is refused with 409 worklist-recalc-blocked and NOTHING
-        // is written. This leg keeps its purpose: a 409-blocked is reachable ONLY past the role
-        // gate (a 403 actor never gets a block verdict), so it still proves the 403s above were
-        // the rule biting and not a malformed request; the gate does not over-block the one role
-        // that CAN act — it lets it through to the block check. (The positive Global-Admin 200 is
-        // the separate fact ..._TriggerOnFirstOfMonth_... below.)
+        // (4) The SAME request, differing ONLY in the actor's role, succeeds for a Global Admin: the setup row is
+        // unblocked (a mid-week agreement change blocks nothing), so RECALCULATED is recorded, with ETag "2" and the
+        // EMPTY set stamped on the row and the event. This proves the 403s above were the role rule biting and not a
+        // malformed request, and that the gate lets the one role that CAN act through.
         var admin = await SendResolveAsync(Client(GlobalAdminToken()), url, "\"1\"", recalculated);
-        Assert.Equal(HttpStatusCode.Conflict, admin.StatusCode);
-        using (var blockedDoc = JsonDocument.Parse(await admin.Content.ReadAsStringAsync()))
-        {
-            Assert.Equal("worklist-recalc-blocked", blockedDoc.RootElement.GetProperty("kind").GetString());
-            Assert.Equal(new[] { "QUAL-209" }, blockedDoc.RootElement.GetProperty("blockedBy").EnumerateArray().Select(e => e.GetString()).ToArray()); // S145 B3: the residual (was QUAL-149)
-            Assert.False(string.IsNullOrWhiteSpace(blockedDoc.RootElement.GetProperty("error").GetString()));
-        }
+        Assert.Equal(HttpStatusCode.OK, admin.StatusCode);
+        Assert.Equal("\"2\"", admin.Headers.ETag!.Tag);
         Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolved_at IS NULL AND resolution_blocked_by IS NULL AND version = 1", _openRowId));
-        Assert.Equal(0, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @p0 AND event_type = 'BackdateWorklistRowResolved'", $"employee-{Employee}"));
-        Assert.Equal(0, await CountAsync(
-            "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowResolved' AND target_resource_id = @p0", Employee));
+            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution = 'RECALCULATED' AND version = 2 AND resolution_blocked_by = '{}'", _openRowId));
+        Assert.Equal(1, await CountAsync(
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @p0 AND event_type = 'BackdateWorklistRowResolved' AND event_payload -> 'blockedBy' = '[]'::jsonb", $"employee-{Employee}"));
     }
 
     /// <summary>
@@ -419,58 +408,31 @@ public sealed class BackdateWorklistEndpointTests : IAsyncLifetime
             $"employee-{Employee}", aprilRowId.ToString()));
     }
 
-    /// <summary>
-    /// S144 / TASK-14401 — precedence: a STALE If-Match outranks the block verdict. A Global Admin
-    /// sends RECALCULATED on the BLOCKED row with the stale token <c>"99"</c>: the answer is 412
-    /// (the caller's copy is out of date, so any block verdict about it would be about a row they
-    /// are not looking at), never 409-blocked. The 412 comes from the repository's version guard via
-    /// the handler's <c>OptimisticConcurrencyException</c> catch.
-    ///
-    /// <para><b>Red conditions.</b> Move the block check before the version guard (in the handler or
-    /// the repository) → the response is 409 <c>worklist-recalc-blocked</c>, not 412, and the status
-    /// assertion fails. Drop the block check's precedence differently — e.g. return 409 for a stale
-    /// token on any blocked row — same failure. (S145 B3: MB-6r, the residual arm returning null,
-    /// does not trip it: the stale token answers 412 whether or not the row is blocked.)</para>
-    /// </summary>
-    [Fact]
-    public async Task Resolve_ExportedMonth_Blocked_AsRecalculated_StaleIfMatch_Is412_Not409()
-    {
-        var rsp = await SendResolveAsync(Client(GlobalAdminToken()),
-            $"/api/hr/backdate-worklist/{_openRowId}/resolve", "\"99\"",
-            new { resolution = "RECALCULATED", reason = "Stale token on a blocked row" });
-        Assert.Equal(HttpStatusCode.PreconditionFailed, rsp.StatusCode);
-        using (var doc = JsonDocument.Parse(await rsp.Content.ReadAsStringAsync()))
-        {
-            Assert.Equal(99L, doc.RootElement.GetProperty("expectedVersion").GetInt64());
-            Assert.Equal(1L, doc.RootElement.GetProperty("actualVersion").GetInt64());
-        }
-        Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolved_at IS NULL AND version = 1", _openRowId));
-        Assert.Equal(0, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @p0 AND event_type = 'BackdateWorklistRowResolved'", $"employee-{Employee}"));
-    }
+    // Retired: Resolve_ExportedMonth_Blocked_AsRecalculated_StaleIfMatch_Is412_Not409 held only the order of two checks, the
+    // version guard and the block refusal; no trigger derives a block, so the order has no case. The 412 itself stays
+    // pinned by the ladder in Resolve_MissingIfMatch_428_Stale_412_... (leg 2). Listed for TASK-15092-T (R-D91).
 
     /// <summary>
     /// S144 / TASK-14401 — the new verb <c>HANDLED_MANUALLY</c> on an EXPORTED_MONTH row is gated
     /// exactly like RECALCULATED (it asserts an act only a Global Admin performs: the payroll
     /// correction was handled outside the tool): HR 403, LocalAdmin 403, Global Admin 200. The 200
-    /// stamps the block set that held at resolution (the setup row is blocked by QUAL-209, S145 B3) on the
-    /// row, the event, the audit row and the wire.
+    /// stamps the block set that held at resolution, which is EMPTY for the setup row (nothing blocks it;
+    /// TASK-15071-T, F against <c>f31d9397</c> where it was <c>["QUAL-209"]</c>), on the row, the event, the audit
+    /// row and the wire.
     ///
     /// <para><b>Red conditions.</b> (1) Leave HANDLED_MANUALLY out of the verb whitelist → the
     /// Global-Admin leg is 422, not 200. (2) Gate it as HR-open (no OQ-7 (a) extension to the new
     /// verb) → the HR leg returns 200 (and the row-untouched counts fail). (3) Gate it as a role
-    /// FLOOR → the LocalAdmin leg is 200. (4) Also block it on QUAL-209 like RECALCULATED → the
-    /// Global-Admin leg is 409 (the whole point of the verb is that it is the way out of a block).
-    /// (5) Stamp <c>{}</c> instead of the derived set → the <c>'{QUAL-209}'</c> and event
-    /// assertions trip. (6) Drop blockedBy from the audit mapper → the <c>details</c> assertion
-    /// trips. (7) Drop ResolutionBlockedBy from <c>ToDto</c> → the read-back <c>GetProperty</c> throws.
-    /// (8) Reword the 403 so it omits <c>GlobalAdmin</c>/<c>RECALCULATED</c> or names the employee →
-    /// the reason assertions trip. (9) S145 B3: MB-6r (the residual arm returns null) → the stamp is
-    /// <c>{}</c>, not <c>{QUAL-209}</c>, and the row, event and audit assertions trip.</para>
+    /// FLOOR → the LocalAdmin leg is 200. (4) Stamp NULL or a non-empty set → the <c>'{}'</c> and
+    /// event assertions trip. (5) Drop blockedBy from the audit mapper → the <c>details</c> assertion
+    /// trips. (6) Drop ResolutionBlockedBy from <c>ToDto</c> → the read-back <c>GetProperty</c> throws.
+    /// (7) Reword the 403 so it omits <c>GlobalAdmin</c>/<c>RECALCULATED</c> or names the employee →
+    /// the reason assertions trip. (8) Mutation <c>15071-T/L-3</c> (the agreement arm blocks again) → the stamp is
+    /// <c>{QUAL-209}</c>, not <c>{}</c>, and the row, event and audit assertions trip.</para>
+    /// <para>This fact was <c>..._GlobalAdmin200_StampsBlockSet</c>.</para>
     /// </summary>
     [Fact]
-    public async Task Resolve_ExportedMonth_AsHandledManually_Hr403_LocalAdmin403_GlobalAdmin200_StampsBlockSet()
+    public async Task Resolve_ExportedMonth_AsHandledManually_Hr403_LocalAdmin403_GlobalAdmin200_StampsEmptyBlockSet()
     {
         var url = $"/api/hr/backdate-worklist/{_openRowId}/resolve";
         var handled = new { resolution = "HANDLED_MANUALLY", reason = "Paid out by hand in the payroll system, March 2026" };
@@ -501,30 +463,29 @@ public sealed class BackdateWorklistEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, admin.StatusCode);
         Assert.Equal("\"2\"", admin.Headers.ETag!.Tag);
 
-        // S145 B3: the residual QUAL-209 (was QUAL-149) in the row, event and audit assertions below.
         Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution = 'HANDLED_MANUALLY' AND resolved_by = 'wl_ep_admin' AND version = 2 AND resolution_blocked_by = '{QUAL-209}'", _openRowId));
+            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution = 'HANDLED_MANUALLY' AND resolved_by = 'wl_ep_admin' AND version = 2 AND resolution_blocked_by = '{}'", _openRowId));
 
         // The event: the resolution and the block set; and the row's stamp equals the event's.
         Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @p0 AND event_type = 'BackdateWorklistRowResolved' AND event_payload ->> 'resolution' = 'HANDLED_MANUALLY' AND event_payload -> 'blockedBy' = '[\"QUAL-209\"]'::jsonb", $"employee-{Employee}"));
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @p0 AND event_type = 'BackdateWorklistRowResolved' AND event_payload ->> 'resolution' = 'HANDLED_MANUALLY' AND event_payload -> 'blockedBy' = '[]'::jsonb", $"employee-{Employee}"));
 
         // The audit row: resolution, reason and blockedBy in details.
         Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowResolved' AND target_resource_id = @p0 AND details ->> 'resolution' = 'HANDLED_MANUALLY' AND details ->> 'reason' = 'Paid out by hand in the payroll system, March 2026' AND details -> 'blockedBy' = '[\"QUAL-209\"]'::jsonb", Employee));
+            "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowResolved' AND target_resource_id = @p0 AND details ->> 'resolution' = 'HANDLED_MANUALLY' AND details ->> 'reason' = 'Paid out by hand in the payroll system, March 2026' AND details -> 'blockedBy' = '[]'::jsonb", Employee));
 
         // The wire: a resolved row's resolutionBlockedBy is the array.
         using var allDoc = JsonDocument.Parse(await Client(GlobalAdminToken()).GetStringAsync($"/api/hr/backdate-worklist?employeeId={Employee}&open=false"));
         var row = Assert.Single(allDoc.RootElement.EnumerateArray());
         Assert.Equal("HANDLED_MANUALLY", row.GetProperty("resolution").GetString());
-        Assert.Equal(new[] { "QUAL-209" }, row.GetProperty("resolutionBlockedBy").EnumerateArray().Select(e => e.GetString()).ToArray()); // S145 B3: the residual (was QUAL-149)
+        Assert.Empty(row.GetProperty("resolutionBlockedBy").EnumerateArray());
     }
 
     /// <summary>
     /// S144 / TASK-14401 — the OQ-7 (a) gate is about the EXPORTED_MONTH remedy; a SETTLED_YEAR row
     /// stays HR-open for every verb, including the new one. An in-scope HR actor records
     /// HANDLED_MANUALLY on a SETTLED_YEAR row → 200, stamped with the EMPTY set (a settled-year row
-    /// is never blocked; the QUAL-209 block is an EXPORTED_MONTH-only concept).
+    /// is never blocked).
     ///
     /// <para><b>Red conditions.</b> (1) Apply the Global-Admin gate to HANDLED_MANUALLY regardless
     /// of <c>row.Kind</c> → the HR call is 403, not 200. (2) Stamp NULL → the widened CHECK refuses
@@ -584,10 +545,9 @@ public sealed class BackdateWorklistEndpointTests : IAsyncLifetime
     /// leg (a) goes 200 as well.</para>
     ///
     /// <para><b>S144 red conditions.</b> Let HANDLED_MANUALLY on an EXPORTED_MONTH row through for a
-    /// non-GlobalAdmin → leg (a2) returns 200 instead of 403. Stamp <c>{}</c> instead of the derived
-    /// set on the DISMISSED → the <c>'{QUAL-209}'</c> row assertion and the event <c>blockedBy</c>
-    /// assertion in leg (b) trip. S145 B3: MB-6r (the residual arm returns null) → the stamp is
-    /// <c>{}</c> and the same two assertions trip.</para>
+    /// non-GlobalAdmin → leg (a2) returns 200 instead of 403. Stamp NULL or a non-empty set on the DISMISSED →
+    /// the <c>'{}'</c> row assertion and the event <c>blockedBy</c> assertion in leg (b) trip (F against
+    /// <c>f31d9397</c>, where the stamp was <c>{QUAL-209}</c>; mutation <c>15071-T/L-3</c>).</para>
     /// </summary>
     [Fact]
     public async Task Resolve_ExportedMonth_AsRecalculated_MixedRoleHrWithGlobalAdminScope_Is403_ButMayStillDismiss()
@@ -640,12 +600,11 @@ public sealed class BackdateWorklistEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, dismiss.StatusCode);
         Assert.Equal(1, await CountAsync(
             "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution = 'DISMISSED' AND resolved_by = 'wl_ep_hr_globalscope' AND version = 2", _openRowId));
-        // S144: the DISMISSED is stamped with the derived block set.
-        // S145 B3: the residual QUAL-209 (was QUAL-149) in the two stamp assertions below.
+        // S144: the DISMISSED is stamped with the derived block set, which is empty.
         Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution_blocked_by = '{QUAL-209}'", _openRowId));
+            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution_blocked_by = '{}'", _openRowId));
         Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @p0 AND event_type = 'BackdateWorklistRowResolved' AND event_payload -> 'blockedBy' = '[\"QUAL-209\"]'::jsonb", $"employee-{Employee}"));
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @p0 AND event_type = 'BackdateWorklistRowResolved' AND event_payload -> 'blockedBy' = '[]'::jsonb", $"employee-{Employee}"));
     }
 
     /// <summary>

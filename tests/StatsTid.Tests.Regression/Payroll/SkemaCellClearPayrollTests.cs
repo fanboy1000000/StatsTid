@@ -17,8 +17,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// reopen case). In plain terms: payroll reads the hours an employee has registered, and a cell the employee emptied must
 /// not be paid and must not show up as a zero-hour line; a calculation made BEFORE a clear must still reproduce exactly
 /// (it reads the rows it recorded by id, retired or not); a month already sent to payroll cannot be changed by a clear or
-/// reopened; and a clear in a month that was reopened after the next month was exported is allowed, with the next month's
-/// follow-up flag already raised and its export record left alone.
+/// reopened; and a clear in a reopened month is allowed, raises no follow-up row and leaves every export record alone.
 ///
 /// <para>Each fact has its own Postgres (the real Backend host for the saves, the clear and the reopen; the real Payroll
 /// host with the real Rule Engine for fact (1); the replay kit's calculation service for fact (2)). The clock is the real
@@ -228,47 +227,44 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
     // ── AC-CL-20 (4) ──
 
     /// <summary>
-    /// AC-CL-20 (4). September 2026 approved and not exported, October 2026 exported, September reopened by the leader
-    /// (which raises October's non-blocking <c>PRIOR_MONTH_REOPENED</c> follow-up row, October's opening payroll week
-    /// being Monday 28 September to Sunday 4 October): a clear of PRJ-1 on Tuesday 29 September 2026 answers 200 and
-    /// retires the row; October's follow-up row is still open (one <c>EXPORTED_MONTH</c> row for October, unresolved,
-    /// carrying the trigger); October's export record is untouched (same content hash, lines and export time).
+    /// AC-CL-20 (4), re-pinned by TASK-15071-T. August 2026 exported (the ledger's first recorded month), September 2026
+    /// approved and not exported, September reopened by the leader: a clear of PRJ-1 on Tuesday 29 September 2026 answers 200 and
+    /// retires the row; the employee has NO worklist row at any point (a reopen flags nothing: AC-3.5); August's export record
+    /// is untouched (same content hash, lines and export time).
     ///
-    /// <para>Kind F, by the retire assertion. Red conditions: on base the <c>cleared</c> member is ignored, so the entry
-    /// stays current and <c>Assert.NotNull</c> on its retire marker trips.</para>
+    /// <para>This fact was <c>ClearAfterPriorMonthReopen_NextMonthFlagged_ExportUntouched</c> (old: October exported over the
+    /// unexported September, October's follow-up row raised by the reopen and still open after the clear). Its seeded state, an
+    /// exported month after an unrecorded one, is one the ledger's order rule (a month is paid only after the previous
+    /// employed month is recorded) no longer lets the product reach, and the follow-up row it asserted is retired. The reopen
+    /// half is re-pinned on a reachable state (the exported month comes BEFORE the reopened one); the cell-clear half
+    /// (the 200, the retire, the export record untouched) is unchanged.</para>
+    ///
+    /// <para>Kind R: the clear is honoured on <c>728f4702</c>'s successors and on <c>f31d9397</c> alike (a reopen with no
+    /// exported next month wrote no row there either). The facts that fail without TASK-15071 are the reopen fact in
+    /// <c>ReopenFlagsNextMonthTests</c> and the clear fact above. Red conditions: a clear that ignored <c>cleared</c> leaves
+    /// the entry current and <c>Assert.NotNull</c> on its retire marker trips; a reopen that wrote a row trips the
+    /// zero-row assertions.</para>
     /// </summary>
     [Fact]
-    public async Task ClearAfterPriorMonthReopen_NextMonthFlagged_ExportUntouched()
+    public async Task ClearAfterReopen_NoWorklistRow_EarlierExportUntouched()
     {
         Assert.Equal(DayOfWeek.Tuesday, Tue29Sep.DayOfWeek);
         var (emp, leader) = await SeedEmployeeUnderLeaderAsync();
         var client = ClientFor(emp, StatsTidRoles.Employee, LeaderOrg, "HK");
         await SaveOkAsync(emp, Save(entries: new[] { (Tue29Sep, "PRJ-1", 3.0m) }, month: 9), "PRJ-1 on 29 September", client);
+        await SeedMonthAsync(emp, LeaderOrg, "HK", 2026, 8, "APPROVED", exported: true);
         var (september, _) = await SeedMonthAsync(emp, LeaderOrg, "HK", 2026, 9, "APPROVED", exported: false);
-        await SeedMonthAsync(emp, LeaderOrg, "HK", 2026, 10, "APPROVED", exported: true);
         var reopen = await ClientFor(leader, StatsTidRoles.LocalLeader, LeaderOrg, "HK")
             .PostAsJsonAsync($"/api/approval/{september}/reopen", new { reason = "S148 pin" });
         await AssertStatusAsync(reopen, HttpStatusCode.OK, "the September reopen");
-        Assert.Equal(
-            1L, await ScalarLongAsync(
-                """
-                SELECT COUNT(*) FROM hr_backdate_worklist
-                WHERE employee_id = @e AND kind = 'EXPORTED_MONTH' AND year = 2026 AND month = 10 AND resolved_at IS NULL
-                  AND strpos(triggers::text, 'PRIOR_MONTH_REOPENED') > 0
-                """, ("e", emp)));
+        Assert.Equal(0L, await ScalarLongAsync("SELECT COUNT(*) FROM hr_backdate_worklist WHERE employee_id = @e", ("e", emp)));
         var exportBefore = await ExportSnapshotAsync(emp);
 
         await AssertStatusAsync(
             await PostSaveAsync(client, emp, Save(clearEntries: new[] { (Tue29Sep, "PRJ-1") }, month: 9)), HttpStatusCode.OK, "the clear");
 
         Assert.NotNull(Assert.Single(await EntriesAsync(emp)).SupersededBy);
-        Assert.Equal(
-            1L, await ScalarLongAsync(
-                """
-                SELECT COUNT(*) FROM hr_backdate_worklist
-                WHERE employee_id = @e AND kind = 'EXPORTED_MONTH' AND year = 2026 AND month = 10 AND resolved_at IS NULL
-                  AND strpos(triggers::text, 'PRIOR_MONTH_REOPENED') > 0
-                """, ("e", emp)));
+        Assert.Equal(0L, await ScalarLongAsync("SELECT COUNT(*) FROM hr_backdate_worklist WHERE employee_id = @e", ("e", emp)));
         Assert.Equal(exportBefore, await ExportSnapshotAsync(emp));
     }
 

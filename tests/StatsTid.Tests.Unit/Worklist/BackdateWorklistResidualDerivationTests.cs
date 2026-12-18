@@ -1,146 +1,112 @@
 using StatsTid.Infrastructure;
-using StatsTid.SharedKernel.Calendar;
 
 namespace StatsTid.Tests.Unit.Worklist;
 
 /// <summary>
-/// S145 Stage B / TASK-14524 (pins for TASK-14521) - the worklist's "cannot recalculate" marker
-/// follows the ONE shared week rule (<see cref="WeeklyContext.MidWeekAgreementChange"/>), under
-/// the single Stage B register id <c>QUAL-209</c> (an agreement change dated inside a settled
-/// Monday-Sunday week). Profile, category and Monday agreement changes are payable per part
-/// (refinement :702) and derive NO block.
+/// S150 / TASK-15071-T (AC-3.5, "no row is blocked") - the worklist's "cannot recalculate" marker derives NOTHING for
+/// any trigger kind on any date, including the agreement-code change that the retired week rule blocked.
 ///
 /// <para>
-/// COMPILE-TODAY pins: they use today's signature and the residual id as a string literal, so
-/// they are observed RED against master before TASK-14521 lands (constraint (a)). Expected
-/// values come from the specification (Q5 (c), refinement :699-:705), never from the code.
+/// <b>In plain language.</b> Payroll pays a month part by part, on the days each part holds, so an agreement change
+/// dated in the middle of a week no longer makes the month impossible to recalculate (ADR-043 stage 1, the pay path
+/// of ADR-043 D1). HR's follow-up list therefore never shows a month as blocked. Expected values come from that rule,
+/// derived by hand per date below, never from a run of the code.
+/// </para>
+///
+/// <para>
+/// The mechanism itself (the field, the refusal of RECALCULATED on a blocked row, the stamp) stays until TASK-15092
+/// (R-D91); these facts pin only that no trigger can switch it on. The facts that exercised the week test, the
+/// predicate comparison and the two registered drifts between the worklist's week test and payroll's are retired:
+/// there is no week test left to compare, so the drifts (the worklist knew no employment window; a hire's first
+/// agreement row looked like a change) have nothing to disagree about.
 /// </para>
 /// </summary>
 public sealed class BackdateWorklistResidualDerivationTests
 {
-    private const string Residual = "QUAL-209";
-
     private static string? Derive(string kind, DateOnly effectiveFrom, int year, int month) =>
         BackdateWorklistDerivation.RecalcBlockedByForTrigger(kind, effectiveFrom, year, month);
 
-    // -- Non-residual triggers derive no block (refinement :702) ------------------------------
+    // -- Non-agreement triggers derive no block ------------------------------------------------
 
     [Theory]
     [InlineData(WorklistTriggerKinds.ProfileChange)]
     [InlineData(WorklistTriggerKinds.EmploymentCategoryChange)]
     public void ProfileAndCategoryChangeInsideExportedMonth_DeriveNoBlock(string kind)
     {
-        // Wed 15 Apr 2026 is strictly inside April; today the derivation answers QUAL-149.
+        // R (kept): Wed 15 Apr 2026 is strictly inside April.
         Assert.Null(Derive(kind, new DateOnly(2026, 4, 15), 2026, 4));
     }
 
     [Fact]
     public void AgreementChange_MondayInsideMonth_DerivesNoBlock()
     {
-        // Mon 13 Apr 2026 starts a clean week: never a mid-week change. Today: QUAL-150.
+        // R (kept): Mon 13 Apr 2026 starts a clean week.
         Assert.Null(Derive(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 4, 13), 2026, 4));
     }
 
-    // -- The residual: an agreement change inside a settled week ------------------------------
+    // -- The agreement change on the days the retired week rule blocked -------------------------
 
+    /// <summary><b>F (Unit).</b> Wed 15 Apr 2026, inside April's week Mon 13 - Sun 19 Apr: no block.
+    /// <para><b>Red conditions.</b> On the TASK-15071 base (<c>f31d9397</c>) the agreement arm answers <c>QUAL-209</c>
+    /// for a non-Monday inside a week the month settled, so <c>Assert.Null</c> fails. Mutation <c>15071-T/L-3</c>.</para></summary>
     [Fact]
-    public void AgreementChange_MidWeekInsideMonth_DerivesResidual()
+    public void AgreementChange_MidWeekInsideMonth_DerivesNoBlock()
     {
-        // Wed 15 Apr 2026 is inside the settled week Mon 13 - Sun 19 Apr. Today: QUAL-150.
-        Assert.Equal(Residual, Derive(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 4, 15), 2026, 4));
+        Assert.Null(Derive(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 4, 15), 2026, 4));
     }
 
+    /// <summary><b>F (Unit).</b> Tuesday 8 September 2026 on September's row (the brief's date; ADR-043 stage 1): no block.
+    /// <para><b>Red conditions.</b> Base: <c>QUAL-209</c>. Mutation <c>15071-T/L-3</c>.</para></summary>
     [Fact]
-    public void AgreementChange_WeekdayFirst_DerivesResidual()
+    public void AgreementChange_Tue8September2026_OnSeptembersRow_DerivesNoBlock()
     {
-        // Wed 1 Apr 2026 is a weekday 1st: it sits INSIDE April's opening week (Mon 30 Mar - Sun 5 Apr,
-        // settled by Sunday 5 Apr in April), so it is a mid-week change. Today null (A8 drift).
-        Assert.Equal(Residual, Derive(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 4, 1), 2026, 4));
+        var change = new DateOnly(2026, 9, 8);
+        Assert.Equal(DayOfWeek.Tuesday, change.DayOfWeek);
+        Assert.Null(Derive(WorklistTriggerKinds.AgreementCodeChange, change, 2026, 9));
     }
 
+    /// <summary><b>F (Unit).</b> Wed 1 Apr 2026, a weekday 1st inside April's opening week: no block.
+    /// <para><b>Red conditions.</b> Base: <c>QUAL-209</c>. Mutation <c>15071-T/L-3</c>.</para></summary>
     [Fact]
-    public void AgreementChange_ContextDayOnNextMonthsRow_DerivesResidual()
+    public void AgreementChange_WeekdayFirst_DerivesNoBlock()
     {
-        // Tue 29 Sep 2026 lies in the week Mon 28 Sep - Sun 4 Oct, which October settles (its Sunday
-        // is 4 Oct). October's row carries the real backdate (R5(a)). Today null (A8 drift).
-        Assert.Equal(Residual, Derive(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 9, 29), 2026, 10));
+        var change = new DateOnly(2026, 4, 1);
+        Assert.Equal(DayOfWeek.Wednesday, change.DayOfWeek);
+        Assert.Null(Derive(WorklistTriggerKinds.AgreementCodeChange, change, 2026, 4));
     }
 
-    // -- "One predicate, three consumers": the worklist matrix (:699 as amended) --------------
-    // For an employee employed throughout the month's settled weeks. The literal expectation is
-    // derived by hand from Q5 (c) (a non-Monday date inside a week whose Sunday lies in the
-    // month); the derivation is then also compared with the shared predicate itself.
-
-    [Theory]
-    // April 2026 (1 Apr = Wed; opening week Mon 30 Mar - Sun 5 Apr; last week Mon 27 Apr - Sun 3 May settles in May)
-    [InlineData(2026, 4, 2026, 4, 13, false)] // Monday
-    [InlineData(2026, 4, 2026, 4, 15, true)]  // mid-week
-    [InlineData(2026, 4, 2026, 4, 1, true)]   // weekday 1st (Wed)
-    [InlineData(2026, 4, 2026, 3, 31, true)]  // context day (Tue) on April's row
-    [InlineData(2026, 4, 2026, 3, 30, false)] // context Monday
-    [InlineData(2026, 4, 2026, 4, 30, false)] // Thu 30 Apr: its week settles in May, so not April's
-    // September 2026 (1 Sep = Tue; opening week Mon 31 Aug - Sun 6 Sep)
-    [InlineData(2026, 9, 2026, 9, 14, false)] // Monday
-    [InlineData(2026, 9, 2026, 9, 16, true)]  // mid-week
-    [InlineData(2026, 9, 2026, 9, 1, true)]   // weekday 1st (Tue)
-    [InlineData(2026, 9, 2026, 8, 31, false)] // context Monday
-    [InlineData(2026, 10, 2026, 9, 29, true)] // context day on October's row
-    public void ResidualMatrix_AgreesWithTheSharedWeekPredicate(
-        int year, int month, int dateYear, int dateMonth, int dateDay, bool expectedBlocks)
-    {
-        var date = new DateOnly(dateYear, dateMonth, dateDay);
-        var first = new DateOnly(year, month, 1);
-        var last = first.AddMonths(1).AddDays(-1);
-
-        var predicate = WeeklyContext.MidWeekAgreementChange(WeeklyContext.SettledWeeks(first, last, null), new[] { date });
-        var derived = Derive(WorklistTriggerKinds.AgreementCodeChange, date, year, month);
-
-        Assert.Equal(expectedBlocks, predicate);       // the hand-derived spec value
-        Assert.Equal(predicate, derived is not null);  // one predicate, two consumers
-        if (expectedBlocks) Assert.Equal(Residual, derived);
-        else Assert.Null(derived);
-    }
-
-    // -- QUAL-210: where the worklist and payroll DISAGREE (registered residual, R-55) --------
-
-    /// <summary>
-    /// QUAL-210 - LEAVER. The worklist has no employment window (<c>WeeklyContext.cs:84-88</c>), so
-    /// it judges Mon 28 Sep - Sun 4 Oct as OCTOBER's week and derives null for September. Payroll
-    /// passes the leaver's last employed day (Wed 30 Sep) as the settlement cutoff, settles that
-    /// week in SEPTEMBER, and refuses it. The first assertion (the worklist half) flips when the
-    /// derivation is given the employment window; a fix that moves the derivation behind a
-    /// payroll-owned query retires this fact instead.
-    /// </summary>
+    /// <summary><b>F (Unit).</b> Tue 29 Sep 2026 (a day of the week Mon 28 Sep - Sun 4 Oct) carried on OCTOBER's row,
+    /// which only the retired reach put it on: no block.
+    /// <para><b>Red conditions.</b> Base: <c>QUAL-209</c>. Mutation <c>15071-T/L-3</c>.</para></summary>
     [Fact]
-    public void KnownDrift_QUAL210_LeaverLastDayWed30Sep_ChangeTue29Sep_WorklistDerivesNull_PayrollPredicateRefuses()
+    public void AgreementChange_Tue29September_OnOctobersRow_DerivesNoBlock()
     {
         var change = new DateOnly(2026, 9, 29);
-
-        Assert.Null(Derive(WorklistTriggerKinds.AgreementCodeChange, change, 2026, 9));
-
-        var payrollWeeks = WeeklyContext.SettledWeeks(new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 30), cutoff: new DateOnly(2026, 9, 30));
-        Assert.True(WeeklyContext.MidWeekAgreementChange(payrollWeeks, new[] { change }));
+        Assert.Equal(DayOfWeek.Tuesday, change.DayOfWeek);
+        Assert.Null(Derive(WorklistTriggerKinds.AgreementCodeChange, change, 2026, 10));
     }
 
     /// <summary>
-    /// QUAL-210 - HIRE. A hire's first agreement row is not a change; payroll drops hire-dated rows
-    /// (R43, <c>PeriodCalculationService.EnsureNoMidWeekAgreementChange</c>) so it pays the month. The worklist cannot
-    /// tell a hire row from a change and derives the residual (over-blocks). The first assertion
-    /// repeats <c>AgreementChange_MidWeekInsideMonth_DerivesResidual</c> on purpose: this fact names
-    /// the drift for the register and adds no coverage. It flips when the derivation gets the
-    /// window; a payroll-owned-query fix retires it.
-    /// <para>
-    /// The payroll half is ILLUSTRATIVE (R-89): payroll's R43 filter is private, so the empty list
-    /// stands for what it leaves and that assertion cannot fail. The executable proof is the Stage A
-    /// pin <c>PayrollHostWeeklyTests.CalculateAndExport_StarterThursday3Sep_NoAugustApprovalNeeded_200</c> (H8).
-    /// </para>
+    /// <b>F (Unit).</b> The old matrix of dates (April and September 2026, Mondays, mid-week days, weekday 1sts, context
+    /// days of the neighbouring months, the last day of a month) for the agreement-code change: every row answers null,
+    /// by hand, because no date blocks any more.
+    /// <para><b>Red conditions.</b> Base: the six rows that were <c>true</c> in the retired matrix answer <c>QUAL-209</c>
+    /// and fail <c>Assert.Null</c>. Mutation <c>15071-T/L-3</c> turns the same six red.</para>
     /// </summary>
-    [Fact]
-    public void KnownDrift_QUAL210_HireDatedAgreementRowWed15Apr_WorklistBlocks_PayrollDropsItByR43()
+    [Theory]
+    [InlineData(2026, 4, 2026, 4, 13)]
+    [InlineData(2026, 4, 2026, 4, 15)]
+    [InlineData(2026, 4, 2026, 4, 1)]
+    [InlineData(2026, 4, 2026, 3, 31)]
+    [InlineData(2026, 4, 2026, 3, 30)]
+    [InlineData(2026, 4, 2026, 4, 30)]
+    [InlineData(2026, 9, 2026, 9, 14)]
+    [InlineData(2026, 9, 2026, 9, 16)]
+    [InlineData(2026, 9, 2026, 9, 1)]
+    [InlineData(2026, 9, 2026, 8, 31)]
+    [InlineData(2026, 10, 2026, 9, 29)]
+    public void AgreementChange_AnyDate_DerivesNoBlock(int year, int month, int dateYear, int dateMonth, int dateDay)
     {
-        Assert.Equal(Residual, Derive(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(2026, 4, 15), 2026, 4));
-
-        var payrollWeeks = WeeklyContext.SettledWeeks(new DateOnly(2026, 4, 1), new DateOnly(2026, 4, 30), cutoff: null);
-        Assert.False(WeeklyContext.MidWeekAgreementChange(payrollWeeks, Array.Empty<DateOnly>()));
+        Assert.Null(Derive(WorklistTriggerKinds.AgreementCodeChange, new DateOnly(dateYear, dateMonth, dateDay), year, month));
     }
 }
