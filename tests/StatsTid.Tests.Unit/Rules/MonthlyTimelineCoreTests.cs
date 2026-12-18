@@ -35,7 +35,7 @@ namespace StatsTid.Tests.Unit.Rules;
 /// ignored) · MU-05 (norm for uncovered weekdays) · MU-07 (one fraction per week, the Sunday's) · MU-08
 /// (NORMAL_HOURS for days before the period) · MU-10 (annual mode through weekday norms) · MU-11 (flex
 /// clamped per week) · MU-12 (cap from the first covered day) · MU-13 (default credit <c>7.4 × fraction</c>,
-/// unrounded) · MU-41 (pieces beyond <c>PeriodEnd</c> read) · MU-42 (default credit takes the settlement
+/// unrounded) · 15073-T/L-6 (a cutoff past <c>PeriodEnd</c> widens the evaluated range) · MU-42 (default credit takes the settlement
 /// day's fraction, not the absence day's). The norm row's own facts are <c>NormCheckRuleTests.MonthNorm_*</c>.
 /// </para>
 /// </summary>
@@ -519,11 +519,10 @@ public sealed class MonthlyTimelineCoreTests
     /// lines). Leg 2: a cutoff of 4 Oct is past <c>PeriodEnd</c> and must not widen evaluation. RED by
     /// 15073-T/L-6 (made at <c>Timeline.Create</c>, where the <c>PeriodEnd</c> handed to the timeline is replaced by
     /// the cutoff when the cutoff is later: the days 1-4 October read the second piece's annual model and the norm
-    /// becomes 183.88493..., observed). Widening only the day loop stays green while the guard below holds, so the
-    /// mutation widens the timeline's own end field. Leg 1 (no cutoff) has no observed red of its own: the only
-    /// mutation tried for it, removing the guard, is green. MU-41, the
-    /// <c>day &gt; _periodEnd → -1</c> guard in <c>PieceIndexOn</c> removed, leaves this fact green: the day loops
-    /// and <c>IsInPeriodAndEvaluated</c> already stop at <c>PeriodEnd</c>, so the guard is redundant.
+    /// becomes 183.88493..., observed). <c>PieceIndexOn</c> has no <c>PeriodEnd</c> bound of its own: MU-41 (its
+    /// <c>day &gt; _periodEnd → -1</c> guard removed) is the code since R-D99, because the day loop of
+    /// <c>InPeriodDays</c> and <c>IsInPeriodAndEvaluated</c> already stop at <c>PeriodEnd</c>. L-6 widens the end
+    /// field both of them read. Leg 1 (no cutoff) has no observed red of its own.
     /// S150 TASK-15073-T: re-pinned (the reported norm period and the week's governing piece are gone; the
     /// assertions on the norm period are removed, as is the norm-period setting from the second piece; the
     /// norm total, the actual hours and the lines are unchanged).
