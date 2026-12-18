@@ -153,11 +153,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15071 returned (`952174d9`); 15071-T running on its branch. |
+| **Phase** | **W3 in progress:** 15073 + -T and 15070 + -T merged. 15071 + -T in Step 5a: cycle 1 ruled (R-5a-179), TASK-15071-T's fix cycle 1 running. The `planner` drafts the briefs for 15092, -T, 15093 and -T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
-| **Worktrees** | The main checkout; TASK-15071's worktree `.claude/worktrees/agent-aedc89624cee97f77` (branch `worktree-agent-aedc89624cee97f77`, tip `952174d9`), where TASK-15071-T works. |
-| **Next action** | When TASK-15071-T returns: Step 5a on the stack (5α, Fable, Codex: schema; retroactive corrections), and in parallel the `planner` drafts the briefs for TASK-15092, -T, 15093 and -T from TASK-15071's census and TASK-15071-T's list of retired block facts; then their adjudication. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout; TASK-15071's worktree `.claude/worktrees/agent-aedc89624cee97f77` (branch `worktree-agent-aedc89624cee97f77`, tip `a6b55408`), where TASK-15071-T works; the review worktree `.claude/worktrees/r15071` (detached, `a6b55408`). |
+| **Next action** | When TASK-15071-T's fix cycle 1 returns: Step 5a cycle 2 on its tip (5α, Fable, Codex), then the merge with R-5a-179's merge items. When the `planner` returns: the four briefs' adjudication (`adjudicator`). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8414,3 +8414,40 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - the binding local PostgreSQL run of every Docker class edited or predicted red, `PayInputsLockCensusTests` included.
 
 **TASK-15071-T dispatched** (`test-qa`) in TASK-15071's worktree at `952174d9`.
+
+**TASK-15071-T returned** (`test-qa`, Sonnet 5.5). Commit `a6b55408` on `worktree-agent-aedc89624cee97f77`, on `952174d9`: 12 test files (+546 / −900). Report: `.claude/plans/s150/reports/TASK-15071-T-report.md`.
+- **In plain words:** the tests now say what HR's follow-up list does after TASK-15071. A change lists only the exported months its own dates fall in, a reopen lists nothing, and no row is blocked. The weekly norm keeps its Monday rule; the other three central fields may change on any weekday. Each clause of AC-3.5 is named against its facts.
+- **Retired, each with its reason:**
+  - the facts whose only subject was the block (listed with master lines for TASK-15092-T);
+  - the guards of the week rule, which no mutation could turn red;
+  - the four W3-2 deletions, audited: none kept a subject.
+  - Facts with another subject (the typed row, If-Match, the role checks, the append) were re-pinned on an unblocked row.
+- **Local PostgreSQL 16 evidence:** 15 Docker classes, 122 facts, all green at the tip, `PayInputsLockCensusTests` (34) among them. On `f31d9397` with the new tests: 15 Unit and 19 Docker facts red, each for its named reason. Task-local mutations `L-1` and `L-3` to `L-6` reddened their facts.
+- **Gate:** build 0 / 145; Unit 2548 (2551 − 3); DemoSeed 203; Regression non-Docker 220; GOLDEN-CHECK empty.
+- **Scope, checked by the Orchestrator:** `tests` only; `git diff --check` clean; no shim.
+- **Its open points:** the July-only start date (the brief said July is listed, the code lists nothing) and the class name `ReopenFlagsNextMonthTests`. Both are ruled in R-5a-179.
+
+**Step 5a, cycle 1, dispatched** on `a6b55408` (review worktree `.claude/worktrees/r15071`): Fable, Codex (`codex-15071-5a-c1-prompt.txt`: schema; retroactive corrections) and 5α on the union diff `f31d9397..a6b55408`.
+
+**Step 5a, cycle 1: Fable APPROVED-WITH-WARNINGS, Codex APPROVED-WITH-WARNINGS; 5α PASS-WITH-FLAGS** (`.claude/reviews/S150-TASK-15071-5a-fable-c1.raw.md`, `…-codex-c1.raw.md`; `.claude/plans/s150/reports/S150-TASK-15071-stack-5alpha.md`).
+- **In plain words:** neither lens found a wrong result. Both confirm the reach as built, the reopen, the empty block and the Monday list, and that both windows recorded at `afff4e98` are closed.
+  - The two warnings that matter come from one premise that was wrong, in R-D97 and TASK-15071's report: "an exported October over an unexported September cannot be reached". It can. A person's first paid month opens at 0 as the ledger start, whatever the month before holds. So one fact was moved off a real scenario, and two test remarks state a false rule.
+  - The reopen is still right not to write a row: that month opened at 0 and is never re-derived.
+- **Codex's other warning:** a mid-week `NormModel` publish and the Orchestrator's weekly pipeline. **Not changed:** the pipeline evaluates with the compiled configuration, not the published one (QUAL-262), so the Monday rule never protected it. Fable's check 3 says the same.
+- **5α's flags:** (1) whole facts deleted under W3-2 and (2) a comment reflow beside arm 3: ratified. (3) A possibly unused `using`: the Orchestrator checked it, and it is still used (`CopenhagenBusinessDate`).
+- **R-5a-179** (`rulings/r5a179.md`): fix cycle 1 to TASK-15071-T. Six items:
+  - the reopen's reachable state restored (October as the ledger-start month), with both docstrings corrected;
+  - two remarks in `WorklistResidualBlockTests`;
+  - the July-only start date, ruled "nothing listed", with its fact added;
+  - `ReopenFlagsNextMonthTests` renamed `ReopenWritesNoWorklistRowTests`;
+  - one assertion made unconditional;
+  - two remarks in `LocalProfileActivationKeyTests` (left over from TASK-15070).
+  - The night-shift read stays a recorded limit.
+  - **Carried to TASK-15092-T:** the dead `if (blocked)` branch and retired mutation ids in `BackdateWorklistDerivationTests`, and a unit fact for a stored trigger of an unknown kind.
+  - **Added to the merge items:** `AppliesFromValidation.cs:15`; the plan's ledger row for the rename; HRP-001's sentence that a change in M reaches M+1 only through M's recalculation; `ROADMAP.md:576`; ADR-040 `:245-246`; `danish-agreements.md:92`, `:113`; ADR-034 `:152`.
+- **TASK-15071-T resumed** with the fix list. Cycle 2 of 5 follows.
+
+**The `planner` dispatched for the last four W3 briefs** (TASK-15092, -T, 15093, -T; R-D91, R-D92, R-D93). Request: `scratchpad/planner-w3c-request.md`.
+- **Sources:** TASK-15071's census of the block mechanism and TASK-15071-T's list of retired block facts.
+- **Where it reads:** the worklist files at `a6b55408`, everything else at master.
+- **Check:** the 71 existing briefs must stay byte-identical, verified against a hash list.
