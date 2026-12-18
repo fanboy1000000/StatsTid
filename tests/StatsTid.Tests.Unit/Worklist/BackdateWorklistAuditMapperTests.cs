@@ -146,8 +146,8 @@ public sealed class BackdateWorklistAuditMapperTests
     /// TASK-15092's report states it (the resolve event's remaining members; the optional keys are omitted when null),
     /// written as a list, so a member added back under any name fails.
     /// <para><b>Red conditions.</b> On TASK-15092's parent (<c>08d4f3d7</c>) the stored list maps onto the event and the
-    /// details carry it, so the set comparison fails; a key dropped or renamed fails it too (task-local mutation
-    /// <c>15092-T/L-4</c> restores the member on the event).</para>
+    /// details carry it, so the set comparison fails; a key dropped or renamed fails it too. (Mutation <c>15092-T/L-4</c>,
+    /// the member restored on the event, does not trip it: the mapper's own line stays removed.)</para>
     /// </summary>
     [Fact]
     public void RowResolved_DetailsHoldExactlyTheExpectedKeys_AndNoBlockList()
