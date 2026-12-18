@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -184,11 +185,16 @@ public sealed class PayrollSegmentRequestWithoutConfigTests : IDisposable
 
     private sealed record Exchange(string Path, HttpStatusCode Status, string RequestBody, string ResponseBody);
 
-    /// <summary>Records every engine exchange and, when asked, removes <c>config</c> from the per-segment <c>evaluate</c> bodies.</summary>
+    /// <summary>Records every engine exchange and, when asked, removes <c>config</c> from the per-segment <c>evaluate</c> bodies.
+    /// The per-segment lane sends its three engine calls at once through this one handler (<c>Task.WhenAll</c>), so the record is a
+    /// <see cref="ConcurrentQueue{T}"/>: a plain list could drop an exchange added at the same moment as another.</summary>
     private sealed class RecordingHandler : DelegatingHandler
     {
         private readonly bool _strip;
-        public List<Exchange> Exchanges { get; } = new();
+        private readonly ConcurrentQueue<Exchange> _exchanges = new();
+
+        /// <summary>A snapshot of the exchanges recorded so far, in the order they were added.</summary>
+        public IReadOnlyList<Exchange> Exchanges => _exchanges.ToArray();
 
         public RecordingHandler(HttpMessageHandler engine, bool stripSegmentConfig) : base(engine) => _strip = stripSegmentConfig;
 
@@ -206,7 +212,7 @@ public sealed class PayrollSegmentRequestWithoutConfigTests : IDisposable
 
             var response = await base.SendAsync(request, ct);
             var responseBody = await response.Content.ReadAsStringAsync(ct);
-            Exchanges.Add(new Exchange(path, response.StatusCode, body, responseBody));
+            _exchanges.Enqueue(new Exchange(path, response.StatusCode, body, responseBody));
             return response;
         }
     }

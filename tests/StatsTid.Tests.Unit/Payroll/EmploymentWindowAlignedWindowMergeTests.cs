@@ -58,7 +58,7 @@ public sealed class EmploymentWindowAlignedWindowMergeTests
         // the employed span only). The per-segment lane makes no OVERTIME_CALC call at all.
         Assert.DoesNotContain(engine.PerSegmentCalls, c => c.RuleId == AlignedRuleId);
         var timeline = Assert.Single(engine.TimelineCalls);
-        AssertPiecesRun(timeline.Pieces, new DateOnly(2026, 2, 23), lastDay);
+        AssertPiecesRun(timeline.Pieces, Mar01, lastDay); // S150 TASK-15070: was 23 Feb (the opening week's context piece); a month is calculated on its own days
     }
 
     /// <summary>(ii) Two EMPLOYED segments (a profile change while employed — a genuine

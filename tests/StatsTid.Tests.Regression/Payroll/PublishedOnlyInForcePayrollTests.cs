@@ -26,7 +26,7 @@ public sealed class PublishedOnlyInForcePayrollTests : DatedPayrollFixture
     /// <summary>
     /// <b>Kind N (CI; mutation M-9 at CI-M5).</b> AC-C2m, pay half. An HK/OK26 DRAFT with a weekly norm of 32 h is
     /// dated Monday 4 May 2026 and archived without being published. An HK full-timer with 7.4 h on every weekday from
-    /// 27 April (May's opening week reaches April) to 31 May, April and May APPROVED. <c>calculate-and-export</c> May 2026
+    /// 27 April to 31 May, April and May APPROVED (April's approval is a seeding no calculation asks for any more). <c>calculate-and-export</c> May 2026
     /// answers 200 and the norm figure is <b>140.60</b> h: May's 21 weekdays less Thursday 14 May (Kristi himmelfartsdag) and
     /// Monday 25 May (2. pinsedag), which are søgnehelligdage, are 19 working days at the published 37 h (7.40), which is
     /// the seeded version, not the draft's 6.40. 19 x 7.40 = 140.60.

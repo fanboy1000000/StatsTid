@@ -24,7 +24,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// S145 Stage B / TASK-14524 - the calculation pins for a month with a mid-month change, at PCS level
 /// (<see cref="PeriodCalculationService"/>) over an IN-PROCESS REAL Rule Engine, a REAL Postgres, the REAL
 /// <see cref="ProjectionHoursReader"/> over seeded projection rows and the REAL
-/// <see cref="ApprovalPeriodPriorPeriodReader"/> with every previous month seeded APPROVED (R26). Every fact
+/// every previous month seeded APPROVED (a seeding no calculation asks for any more). Every fact
 /// plans through the PLANLESS SHIM with the FULL live registry set (C-B6), so the evaluated-set filter
 /// (TASK-14522 contract 1, MB-7) is on the path of each. Eight facts: WS1, WS2, QA1, QP1, FX1, FX2, FX3, RP-B1.
 ///

@@ -133,7 +133,7 @@ public sealed class RetroactiveCorrectionWindowTests : IAsyncLifetime
             Assert.Equal(Apr01, c.PeriodStart);
             Assert.Equal(Apr30, c.PeriodEnd);
         });
-        // S145 F1: the windowless export's timeline pieces are [30 Mar, 31 Mar] (context) + [1 Apr, 30 Apr].
+        // The windowless export's timeline pieces are [1 Apr, 30 Apr] (S150 TASK-15070: no context piece before the month).
         Assert.Equal((Apr01, Apr30), Assert.Single(exportEngine.TimelineCalls).Pieces![^1]);
 
         // The windowless manifest: one segment, no employment cause (the byte-identity shape).
@@ -163,9 +163,9 @@ public sealed class RetroactiveCorrectionWindowTests : IAsyncLifetime
         // (1) The re-run evaluated ONLY the employed span: every rule-engine call covers
         //     [04-01 .. 04-15] — none for the post-end days, and the 15th is inside.
         //     S145 F1: the per-segment calls end on the leaver's last day; the timeline call carries the
-        //     period end (30 Apr), so what ends on the last day is its PIECES: 1 Apr 2026 is a Wednesday, so
-        //     they are the context piece [30 Mar, 31 Mar] and [1 Apr, 15 Apr]. Asserted as "the last piece is
-        //     [Apr01, lastDay] and no piece's To exceeds lastDay" (the context split is not the contract).
+        //     period end (30 Apr), so what ends on the last day is its PIECES: the one piece [1 Apr, 15 Apr]
+        //     (S150 TASK-15070: there is no context piece before the month). Asserted as "the first piece starts on
+        //     Apr01, the last is [Apr01, lastDay] and no piece's To exceeds lastDay".
         //     The request's SettlementCutoff is deliberately not asserted (C-T1).
         Assert.NotEmpty(correctionEngine.PerSegmentCalls);
         Assert.All(correctionEngine.PerSegmentCalls, c =>
@@ -178,7 +178,7 @@ public sealed class RetroactiveCorrectionWindowTests : IAsyncLifetime
         Assert.Equal(Apr30, correctionTimeline.PeriodEnd);
         Assert.Equal((Apr01, lastDay), correctionTimeline.Pieces![^1]);
         Assert.All(correctionTimeline.Pieces, p => Assert.True(p.To <= lastDay, $"a piece ends on {p.To}, after the last employed day"));
-        Assert.Equal(new DateOnly(2026, 3, 30), correctionTimeline.Pieces[0].From);
+        Assert.Equal(Apr01, correctionTimeline.Pieces[0].From); // S150 TASK-15070: was 30 Mar (the context piece)
 
         // (2) Deltas are NEGATIVE and equal exactly the post-end days; the pre-end days are
         //     unchanged (CorrectedHours == the pre-end sum, the last employed day INCLUDED).

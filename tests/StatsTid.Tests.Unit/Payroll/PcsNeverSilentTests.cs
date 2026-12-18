@@ -12,42 +12,33 @@ using static StatsTid.Tests.Unit.Payroll.EmploymentWindowPcsFixture;
 namespace StatsTid.Tests.Unit.Payroll;
 
 /// <summary>
-/// S145 / TASK-14514 (rulings R21, R25, R26, R42) — "optional but never silent". Payroll's calculation core
-/// (<see cref="PeriodCalculationService"/>) takes two new dependencies as OPTIONAL constructor parameters, because
-/// many fixtures build it by hand; but an absent dependency must never quietly change what is paid.
+/// S145 / TASK-14514 (rulings R21, R25, R42) — "optional but never silent". Payroll's calculation core
+/// (<see cref="PeriodCalculationService"/>) takes its readers as OPTIONAL constructor parameters, because many
+/// fixtures build it by hand; but an absent dependency must never quietly change what is paid.
 ///
 /// <para>
 /// <b>Plain language.</b>
 /// <list type="bullet">
-/// <item><b>The approval reader</b> answers "was last month approved?". A month whose opening week reaches days of
-/// the previous month may only be calculated once that month is APPROVED. If the host forgot to register the
-/// reader, skipping the check would let an unapproved month's neighbour be paid, silently, so PCS throws an
-/// <see cref="InvalidOperationException"/> naming the missing registration. When the previous month has no
-/// employed day in the opening week (June 2026 starts on a Monday), there is nothing to check and no reader is
-/// needed.</item>
+/// <item><b>No previous-month registration exists any more.</b> A month that opens in the middle of a week is
+/// calculated on its own days; it no longer waits for the previous month's approval (S150 TASK-15070), so a
+/// service needs no reader for it. A month opening mid-week calculates whatever the previous month's state.</item>
 /// <item><b>The hours reader</b> is payroll's own read of the recorded hours. Without it a calculation would see
 /// no hours at all: a month "paid" as zero. So any calculation without it throws, naming the registration, BEFORE
 /// any read (the classification fetch, the history and window reads, the hours read).</item>
-/// <item><b>Replay is different (R42).</b> A replay proves what WAS calculated, from frozen inputs. Whether last
-/// month is approved TODAY cannot change whether this month's result is reproducible, so replay enters evaluation
-/// only and never consults the approval reader: a replay with no approval reader succeeds.</item>
+/// <item><b>Replay (R42)</b> proves what WAS calculated, from frozen inputs, and enters evaluation only.</item>
 /// </list>
 /// </para>
 ///
 /// <para>
 /// <b>Fixture.</b> A DB-free PCS (the <see cref="EmploymentWindowPcsFixture"/> idiom: a recording stub engine, an
-/// in-memory event store, no mapping service because the stub returns no line items). The windowless PCS treats
-/// every day as EMPLOYED, so October's opening week (Monday 28 September) reaches EMPLOYED September days. The
-/// hours reader is an in-memory fake over <see cref="TimeEntryProjectionRow"/> lists. Per R26 the approval fake
-/// answers APPROVED where the fact is not about the check.
+/// in-memory event store, no mapping service because the stub returns no line items). The hours reader is an
+/// in-memory fake over <see cref="TimeEntryProjectionRow"/> lists.
 /// </para>
 ///
 /// <para>
-/// <b>Red conditions</b> (these pins name types TASK-14508 / 14512 create, so RED by MUTATION at the A.4 gate,
-/// never by reverting; <c>docs/AGENTS.md</c> § "RED evidence"): MU-28 (a null approval reader skips the check)
-/// trips fact 1 (no exception); MU-29 (throw whenever the reader is null) trips fact 2 (an exception in June);
-/// MU-30 (a null hours reader yields empty hours) trips fact 3 (no exception); MU-38 (replay throws on a null
-/// approval reader, because it runs the calculation rule) trips fact 4.
+/// <b>Red conditions.</b> Fact 1 is F: on <c>0bd46dfa</c> the calculation threw naming the approval reader's missing
+/// registration. Fact 2: MU-30 (a null hours reader yields empty hours) trips it (no exception). Fact 3 is R: a replay
+/// that required a registration a replay never reads (MU-38's shape) throws.
 /// </para>
 /// </summary>
 public sealed class PcsNeverSilentTests
@@ -60,61 +51,39 @@ public sealed class PcsNeverSilentTests
     private static readonly DateOnly Oct31 = new(2026, 10, 31);
 
     // ═════════════════════════════════════════════════════════════════════
-    // 1. October, September days in the opening week, no approval reader
+    // 1. October opens mid-week: it calculates with no previous-month registration
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// October 2026's opening week is Monday 28 September - Sunday 4 October, so it holds EMPLOYED September days
-    /// (a windowless PCS treats every day as EMPLOYED). With NO approval reader registered, the calculation throws
-    /// <see cref="InvalidOperationException"/> naming <c>IPriorPeriodApprovalReader</c>, and it does so before any
-    /// rule call (nothing was sent to the engine). The hours reader IS registered, so the only missing registration
-    /// is the one named.
+    /// <b>F (S150 TASK-15070; replaces <c>NoApprovalReader_OctoberWithEmployedSeptemberDays_Throws_NamesRegistration</c> and
+    /// <c>NoApprovalReader_June2026_Succeeds</c>).</b> October 2026 opens on a Thursday, in the week of Monday 28 September, and
+    /// the service has only the registrations a month needs (the hours reader and the fakes below): nothing for the previous
+    /// month. The calculation SUCCEEDS and really ran (the engine received the per-plan timeline call).
+    /// <para><b>Red conditions (F).</b> On <c>0bd46dfa</c> the calculation threw <see cref="InvalidOperationException"/>
+    /// naming the previous-month approval reader's missing registration before any rule call, so the success assertion was never reached. A
+    /// calculation that again refused a month opening mid-week fails it.</para>
     /// </summary>
     [Fact]
-    public async Task NoApprovalReader_OctoberWithEmployedSeptemberDays_Throws_NamesRegistration()
+    public async Task October2026_OpensMidWeek_CalculatesWithNoPreviousMonthRegistration()
     {
+        Assert.Equal(DayOfWeek.Thursday, Oct01.DayOfWeek);
         var engine = new StubEngine();
         var pcs = BuildPcs(engine, new InMemorySegmentManifestStore(), hours: new InMemoryHours());
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => CalculateAsync(pcs, Oct01, Oct31));
-
-        Assert.Contains("IPriorPeriodApprovalReader", ex.Message);
-        // Fails only on its own refusal: the organisation reader is present, and its text must not satisfy this fact.
-        Assert.DoesNotContain("IOrganisationHistoryReader", ex.Message);
-        Assert.Empty(engine.Paths);
-    }
-
-    // ═════════════════════════════════════════════════════════════════════
-    // 2. June 2026 starts on a Monday: nothing to check, no reader needed
-    // ═════════════════════════════════════════════════════════════════════
-
-    /// <summary>
-    /// June 2026 starts on a Monday (1 June), so its opening week holds no day of May: no EMPLOYED previous-month
-    /// day exists and no approval is needed. With no approval reader registered the calculation SUCCEEDS, and it
-    /// really ran (the engine received the per-plan timeline call), so the success is not the trivial result of a
-    /// skipped calculation.
-    /// </summary>
-    [Fact]
-    public async Task NoApprovalReader_June2026_Succeeds()
-    {
-        var engine = new StubEngine();
-        var pcs = BuildPcs(engine, new InMemorySegmentManifestStore(), hours: new InMemoryHours());
-
-        var outcome = await CalculateAsync(pcs, Jun01, Jun30);
+        var outcome = await CalculateAsync(pcs, Oct01, Oct31);
 
         Assert.True(outcome.Result.Success, outcome.Result.ErrorMessage);
         Assert.Contains("/api/rules/evaluate-timeline", engine.Paths);
     }
 
     // ═════════════════════════════════════════════════════════════════════
-    // 3. No hours reader: never calculate on no hours
+    // 2. No hours reader: never calculate on no hours
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
     /// With NO hours reader registered, any calculation throws <see cref="InvalidOperationException"/> naming
-    /// <c>IRecordedHoursReader</c>, BEFORE any read (R25): the engine received no call, the approval fake was never
-    /// asked, and the employment-window resolver was never consulted. June 2026 is used so the approval reader
-    /// would not be needed anyway: the only missing registration is the hours reader.
+    /// <c>IRecordedHoursReader</c>, BEFORE any read (R25): the engine received no call and the employment-window
+    /// resolver was never consulted. The only missing registration is the hours reader.
     /// </summary>
     [Fact]
     public async Task NoHoursReader_Calculation_Throws_NamesRegistration()
@@ -132,36 +101,35 @@ public sealed class PcsNeverSilentTests
     }
 
     // ═════════════════════════════════════════════════════════════════════
-    // 4. Replay enters evaluation only (R42)
+    // 3. Replay enters evaluation only (R42)
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// R42. A fresh calculation of October runs on a PCS with an APPROVED fake and an in-memory hours reader; its
+    /// R42. <b>R (S150 TASK-15070: renamed from <c>NoApprovalReader_Replay_Succeeds</c>; the approval reader it did
+    /// not need no longer exists).</b> A fresh calculation of October runs on a PCS with an in-memory hours reader; its
     /// manifest is persisted into the in-memory manifest store (the audit state is Complete, S146 R-22). A SECOND PCS
-    /// over the same manifest store and the same hours, but with a NULL approval reader,
-    /// then replays that manifest by id and SUCCEEDS: replay enters evaluation only (TASK-14512 Do 2) and never
-    /// consults the approval reader, because "is September approved today" cannot change whether October's result is
-    /// reproducible. Replay really evaluated (the engine received the timeline call), so the success is not
+    /// over the same manifest store and the same hours then replays that manifest by id and SUCCEEDS: replay enters
+    /// evaluation only (TASK-14512 Do 2). Replay really evaluated (the engine received the timeline call), so the success is not
     /// vacuous. (The replay loads the manifest through <c>ISegmentManifestStore.TryLoadAsync</c>, which the in-memory
     /// store answers without a database, which is what lets a unit fixture replay. S146 TASK-14604-T: this cite
     /// replaces the pre-S146 pointer into <c>PeriodCalculationService.LoadManifestAsync</c>.)
     /// </summary>
     [Fact]
-    public async Task NoApprovalReader_Replay_Succeeds()
+    public async Task Replay_OfAMonthOpeningMidWeek_Succeeds()
     {
         var store = new InMemorySegmentManifestStore();
         var hours = new InMemoryHours(
             Row(new DateOnly(2026, 9, 28), 9.0m, 1), Row(new DateOnly(2026, 9, 29), 9.0m, 2),
             Row(new DateOnly(2026, 9, 30), 9.0m, 3), Row(Oct01, 7.4m, 4), Row(new DateOnly(2026, 10, 2), 7.4m, 5));
 
-        // The forward calculation: approval answered APPROVED by the fake (R26: not a fact about the check).
+        // The forward calculation.
         var forwardEngine = new StubEngine();
         var forwardPcs = BuildPcs(forwardEngine, store, hours);
         var forward = await CalculateAsync(forwardPcs, Oct01, Oct31);
         Assert.True(forward.Result.Success, forward.Result.ErrorMessage);
         Assert.NotNull(store.Manifest);
 
-        // The replay: a null approval reader, a fresh engine.
+        // The replay: a fresh engine.
         var replayEngine = new StubEngine();
         var replayPcs = BuildPcs(replayEngine, store, hours);
         var replay = await replayPcs.ReplayAsync(forward.ManifestId);

@@ -28,7 +28,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 ///
 /// <para>
 /// <b>Inputs.</b> Both profiles through the profile writer; hours, approvals by SQL (<see cref="FlexRecordingWorld"/>).
-/// March's opening week reaches back to Monday 23 February, so February is APPROVED; April's reaches 30-31 March.
+/// Each month's own approval is seeded, and the month before it too (a seeding no calculation asks for any more).
 /// Docker-gated: <b>CI-pending</b>.
 /// </para>
 /// </summary>

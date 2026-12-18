@@ -119,8 +119,9 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
         Assert.Equal(PeriodCalculationService.AuditState.Complete, outcome.AuditState);
 
         // Zero rule-engine calls for the not-employed span: every per-segment call covers [04-01 .. 04-15].
-        // S145 F1: the timeline call carries the period's range (04-01 .. 04-30); its PIECES run from
-        // April's opening Monday (30 Mar) and end on the last employed day, and no entry after it is sent.
+        // The timeline call carries the period's range (04-01 .. 04-30); its PIECES run from the period's first
+        // day (S150 TASK-15070: was 30 Mar, April's opening Monday) and end on the last employed day, and no entry
+        // after it is sent.
         Assert.NotEmpty(engine.PerSegmentCalls);
         Assert.All(engine.PerSegmentCalls, c =>
         {
@@ -129,7 +130,7 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
         });
         var timeline = Assert.Single(engine.TimelineCalls);
         Assert.Equal(Apr30, timeline.PeriodEnd);
-        Assert.Equal(new DateOnly(2026, 3, 30), timeline.Pieces![0].From);
+        Assert.Equal(Apr01, timeline.Pieces![0].From);
         Assert.Equal(lastDay, timeline.Pieces[^1].To);
         Assert.All(timeline.EntryDates!, d => Assert.True(d <= lastDay, $"{d} is after the last employed day"));
 
@@ -267,13 +268,13 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
         // Each span resolved ITS OWN dated profile (D10 ordering, per-segment resolver read):
         // the rule engine saw fraction 1.0 for [04-01..04-15] and 0.8 for [04-16..04-30].
         // S145 F1: the per-segment calls (supplement, on-call, absence) still carry the profile; the
-        // timeline carries it as PIECES with their own fractions (30 Mar .. 15 Apr at 1.0, 16 Apr .. 30 Apr at 0.8).
+        // timeline carries it as PIECES with their own fractions (1 Apr .. 15 Apr at 1.0, 16 Apr .. 30 Apr at 0.8).
         Assert.All(engine.PerSegmentCalls.Where(c => c.PeriodStart == Apr01), c => Assert.Equal(1.0m, c.ProfilePartTimeFraction));
         Assert.All(engine.PerSegmentCalls.Where(c => c.PeriodStart == changeDate), c => Assert.Equal(0.8m, c.ProfilePartTimeFraction));
         Assert.Contains(engine.PerSegmentCalls, c => c.PeriodStart == Apr01);
         Assert.Contains(engine.PerSegmentCalls, c => c.PeriodStart == changeDate);
         var timeline = Assert.Single(engine.TimelineCalls);
-        Assert.Equal(new DateOnly(2026, 3, 30), timeline.Pieces![0].From);
+        Assert.Equal(Apr01, timeline.Pieces![0].From); // S150 TASK-15070: was 30 Mar (the context piece)
         Assert.Equal(Apr30, timeline.Pieces[^1].To);
         Assert.Contains(timeline.Pieces, p => p.To == changeDate.AddDays(-1) && p.Fraction == 1.0m);
         Assert.Contains(timeline.Pieces, p => p.From == changeDate && p.To == Apr30 && p.Fraction == 0.8m);

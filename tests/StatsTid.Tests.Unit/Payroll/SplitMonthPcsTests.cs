@@ -163,7 +163,7 @@ public sealed class SplitMonthPcsTests
 
     /// <summary>
     /// One timeline call; one piece ends Sun 15 Mar, the next starts Mon 16 Mar, the last ends Tue 31 Mar,
-    /// and the pieces run gap-free from the opening Monday (23 Feb). Beside the existing
+    /// and the pieces run gap-free from the month's first day (1 Mar). Beside the existing
     /// <c>EmploymentWindowAlignedWindowMergeTests</c> assertions (:98-100), now for the Stage B rule set.
     ///
     /// Red conditions: MB-3 (Unit mutation; the per-plan lane covers only the first EMPLOYED segment,
@@ -185,7 +185,7 @@ public sealed class SplitMonthPcsTests
         Assert.Contains(timeline.Pieces!, p => p.To == new DateOnly(2026, 3, 15));
         Assert.Contains(timeline.Pieces!, p => p.From == profileChange);
         Assert.Equal(Mar31, timeline.Pieces![^1].To);
-        AssertPiecesRun(timeline.Pieces, new DateOnly(2026, 2, 23), Mar31);
+        AssertPiecesRun(timeline.Pieces, Mar01, Mar31); // S150 TASK-15070: was 23 Feb, the opening week's context piece
     }
 
     // -- MB-10c pin: the live registry set, a leaver month --------------------------------------

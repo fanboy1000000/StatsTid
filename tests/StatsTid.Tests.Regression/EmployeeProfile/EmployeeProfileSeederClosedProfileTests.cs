@@ -187,7 +187,7 @@ public sealed class EmployeeProfileSeederClosedProfileTests : DatedConfigDockerF
         var payroll = PayrollHost.Start(ConnectionString);
         _payrolls.Add(payroll);
         var employee = await CreateUserAsync(adminA, "HK");
-        // February too: payroll refuses March until the previous month is approved (409 payroll-prior-month-not-approved).
+        // February too: a seeding no calculation asks for any more (S150 TASK-15070).
         foreach (var (start, end) in new[] { (Feb01, Feb28), (Mar01, Mar31) })
         {
             await SeedApprovedMonthAsync(ConnectionString, employee, Org, start, end, "HK");

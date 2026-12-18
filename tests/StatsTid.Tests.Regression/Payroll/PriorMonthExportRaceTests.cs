@@ -27,46 +27,35 @@ using StatsTid.Tests.Regression.PhaseE;
 namespace StatsTid.Tests.Regression.Payroll;
 
 /// <summary>
-/// S145 / TASK-14512-T (14512 brief Do 7) — the reopen-versus-export race on the PREVIOUS month,
-/// pinned deterministically against a real Postgres.
+/// S145 / TASK-14512-T (14512 brief Do 7), re-pinned at S150 TASK-15070 (W3-11) — the export of a month does not wait on
+/// the PREVIOUS month's approval row, pinned deterministically against a real Postgres.
 ///
 /// <para>
-/// <b>Plain language.</b> October's first week holds September's last days, so payroll calculates
-/// October only while September is APPROVED. Between the moment the calculation read September as
-/// APPROVED and the moment the export commits, an admin could reopen September (back to DRAFT). Without
-/// protection October would then be paid on a September that is being withdrawn. The export therefore
-/// re-reads September's approval row <i>under a row lock</i> inside its own transaction; if a reopen
-/// holds that row, the export waits for it, then sees the committed DRAFT and refuses — writing nothing.
+/// <b>Plain language.</b> Payroll used to calculate October only while September was APPROVED, because October's first week held
+/// September's last days. To keep October from being paid on a September that was being withdrawn, the export re-read
+/// September's approval row <i>under a row lock</i> inside its own transaction, so a reopen of September in flight made the export
+/// wait and then refuse (that was "Do 7"). A month is now calculated on its own days, so nothing about October depends on September's
+/// approval and the export takes no lock on it: it completes while another transaction holds September's row.
 /// </para>
 ///
 /// <para>
-/// <b>Scope of this fact.</b> It pins the export SERVICE's recheck <i>given the context</i>: it hands
-/// <c>ExportAsync</c> a <c>PriorMonthToRecheck</c> directly. That the payroll host actually sets that
-/// field on <c>/calculate-and-export</c> is pinned by the endpoint-level fact
-/// <see cref="PriorMonthExportRaceHostTests"/> (<c>CalculateAndExport_PriorMonthReopenedWhileExportWaits_Returns409_CalculationKept_NoExportRecord</c>).
+/// <b>Scope of this fact (kind R).</b> It pins the export SERVICE: handed October's lines and context, <c>ExportAsync</c> does not
+/// block on September's approval row. Before TASK-15070 the service rechecked September only when the context carried
+/// <c>PriorMonthToRecheck</c>, which the host set; so the F evidence is the endpoint-level twin
+/// <see cref="PriorMonthExportRaceHostTests"/>, which fails on <c>0bd46dfa</c>. This fact stays to guard the service itself against
+/// taking such a lock.
 /// </para>
 ///
 /// <para>
-/// <b>Why this is deterministic (no hooks; a bounded condition wait, no outcome-deciding sleep).</b> Connection A takes <c>FOR UPDATE</c> on
-/// September's approval row and keeps its transaction open. The export for October is started on a
-/// task; its <c>FOR SHARE</c> read of that row cannot complete until A ends its transaction, whatever
-/// the scheduling. The test then waits on a <i>condition</i>, not a duration: a backend whose current
-/// statement is the export's <c>FOR SHARE</c> read and whose wait is a lock wait
-/// (<c>pg_stat_activity.wait_event_type = 'Lock'</c>) — a bounded wait that fails loudly if the export
-/// never blocks. Only then does A set September to DRAFT and commit; the export can only proceed
-/// afterwards and must read the committed DRAFT. No production hook is needed.
+/// <b>Why this is deterministic.</b> Connection A takes <c>FOR UPDATE</c> on September's approval row and keeps its transaction
+/// open. The export for October is started on a task and the test waits, bounded, for it to <i>complete</i> while A still holds the
+/// row: a positive event that only happens when the export does not read September's row. (A condition wait on the export's own
+/// lock, <c>pg_stat_activity</c>, is the retired shape: nothing waits any more; the shared <see cref="WaitUntilAsync"/> stays for the
+/// lock-order facts of other suites.)
 /// </para>
 ///
-/// Red conditions (Docker-gated — cannot run locally; CI-verified):
-/// (1) mutation: the prior-month recheck in <c>PayrollExportService.ExportAsync</c> is removed (or
-/// <c>ExportAsync</c> ignores the context's <c>PriorMonthToRecheck</c>) → the export does not block on September's row, the
-/// "export is waiting on the lock" condition never holds and the fact fails with that message (and the
-/// export would commit October).
-/// (2) mutation: the recheck reads September with a plain <c>SELECT</c> (no <c>FOR SHARE</c>) → same as
-/// (1): nothing waits for the reopen, the blocked-backend condition never holds.
-/// (3) mutation: the recheck takes the lock but accepts any status (the status comparison dropped) →
-/// the export completes after A commits; <c>Assert.ThrowsAsync&lt;PriorMonthNotApprovedException&gt;</c>
-/// trips.
+/// Red conditions (Docker-gated, CI-pending): a mutation that makes <c>ExportAsync</c> read September's approval row <c>FOR SHARE</c>
+/// (the retired recheck) blocks the export behind A, the bounded wait ends without a completion and the fact fails with that message.
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class PriorMonthExportRaceTests : IAsyncLifetime
@@ -116,9 +105,9 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
     public async Task DisposeAsync() => await _harness.DisposeAsync();
 
     [Fact]
-    public async Task Export_PriorMonthReopenedWhileExportWaits_RefusedPriorMonthNotApproved_NothingWritten()
+    public async Task Export_OfNextMonth_CompletesWhileAnotherTransactionHoldsThePreviousMonthsApprovalRow()
     {
-        // September and October both APPROVED: the calculation's admission would have passed.
+        // September and October both APPROVED; September's row is held FOR UPDATE by connection A (a reopen in flight).
         await SeedApprovalAsync(Sep01, Sep30);
         var octoberPeriodId = await SeedApprovalAsync(new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31));
 
@@ -145,12 +134,10 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
             },
         };
 
-        // Connection A plays the reopen: it holds September's approval row FOR UPDATE.
         await using var reopen = new NpgsqlConnection(_harness.ConnectionString);
         await reopen.OpenAsync();
         await using var reopenTx = await reopen.BeginTransactionAsync();
         Task<ExportResult>? export = null;
-        var reopenCommitted = false;
         try
         {
             await using (var lockCmd = new NpgsqlCommand(
@@ -166,79 +153,49 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
                 Assert.Equal("APPROVED", (string?)await lockCmd.ExecuteScalarAsync());
             }
 
-            // The export for October starts; its FOR SHARE read of September cannot complete until A ends.
+            // The export for October starts; A still holds September's row and has not ended its transaction.
             export = Task.Run(() => _service.ExportAsync(octoberLines, context));
+            var finished = await Task.WhenAny(export, Task.Delay(TimeSpan.FromSeconds(30))) == export;
+            Assert.True(finished,
+                "the export did not complete while a transaction held the previous month's approval row: the export still takes a " +
+                $"lock on it (export task status: {export.Status}).{DescribeFault(export)}");
+            var result = await export;
+            Assert.True(result.Success);
 
-            // Wait on the CONDITION "the export is blocked on that lock" (bounded; fails loudly).
-            var blocked = await WaitUntilAsync(
-                IsExportBlockedOnApprovalRowAsync, TimeSpan.FromSeconds(30), () => export.IsCompleted);
-            Assert.True(blocked,
-                "the export never blocked on September's approval row: the prior-month recheck does not take a " +
-                $"row lock (export task status: {export.Status}).{DescribeFault(export)}");
-            Assert.False(export.IsCompleted, "the export finished while the reopen still held September's row.");
-
-            // The reopen: September back to DRAFT, committed. Only now can the export's read proceed.
-            await using (var reopenCmd = new NpgsqlCommand(
-                """
-                UPDATE approval_periods SET status = 'DRAFT'
-                WHERE employee_id = @e AND period_start = @s AND period_end = @p
-                """, reopen, reopenTx))
-            {
-                reopenCmd.Parameters.AddWithValue("e", EmployeeId);
-                reopenCmd.Parameters.AddWithValue("s", Sep01);
-                reopenCmd.Parameters.AddWithValue("p", Sep30);
-                Assert.Equal(1, await reopenCmd.ExecuteNonQueryAsync());
-            }
-            await reopenTx.CommitAsync();
-            reopenCommitted = true;
-
+            // A is still open here: it never ended, so the export did not need it to.
+            Assert.Equal("APPROVED", (string?)await ReadStatusInTxAsync(reopen, reopenTx));
         }
         finally
         {
             // Never leave the lock held (a failed assertion above must not hang the container teardown).
-            if (!reopenCommitted)
-                await reopenTx.RollbackAsync();
+            await reopenTx.RollbackAsync();
             if (export is not null)
             {
                 try { await export; } catch { /* the assertion above reports the outcome */ }
             }
         }
 
-        // Nothing was written: no export record, no event, no outbox envelope, no audit row.
-        Assert.Equal(0, await CountAsync(
-            "SELECT COUNT(*) FROM payroll_export_records WHERE employee_id = @e", ("e", EmployeeId)));
-        Assert.Equal(0, await CountAsync(
+        // October's export is recorded: one record, one event; September is untouched, October APPROVED.
+        Assert.Equal(1, await CountAsync(
+            "SELECT COUNT(*) FROM payroll_export_records WHERE employee_id = @e AND year = 2026 AND month = 10", ("e", EmployeeId)));
+        Assert.Equal(1, await CountAsync(
             "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'PayrollExportGenerated'",
             ("s", $"employee-{EmployeeId}")));
-        Assert.Equal(0, await CountAsync("SELECT COUNT(*) FROM outbox_messages WHERE destination = 'payroll'"));
-        Assert.Equal(0, await CountAsync(
-            "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'PayrollExportGenerated'"));
-        // The reopen itself stands: September is DRAFT, October untouched.
-        Assert.Equal("DRAFT", await StatusAsync(Sep01, Sep30));
+        Assert.Equal("APPROVED", await StatusAsync(Sep01, Sep30));
         Assert.Equal("APPROVED", await StatusAsync(new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31)));
     }
 
-    // ─── Helpers ─────────────────────────────────────────────────────────
-
-    /// <summary>True when some backend is waiting on a lock while running the export's
-    /// <c>FOR SHARE</c> read of an approval row.</summary>
-    private Task<bool> IsExportBlockedOnApprovalRowAsync() => IsExportBlockedOnApprovalRowAsync(_harness.ConnectionString);
-
-    internal static async Task<bool> IsExportBlockedOnApprovalRowAsync(string connectionString)
+    private async Task<string?> ReadStatusInTxAsync(NpgsqlConnection conn, NpgsqlTransaction tx)
     {
-        await using var conn = new NpgsqlConnection(connectionString);
-        await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
-            """
-            SELECT COUNT(*) FROM pg_stat_activity
-            WHERE datname = current_database()
-              AND pid <> pg_backend_pid()
-              AND wait_event_type = 'Lock'
-              AND query LIKE '%approval_periods%'
-              AND query LIKE '%FOR SHARE%'
-            """, conn);
-        return Convert.ToInt32(await cmd.ExecuteScalarAsync()) >= 1;
+            "SELECT status FROM approval_periods WHERE employee_id = @e AND period_start = @s AND period_end = @p", conn, tx);
+        cmd.Parameters.AddWithValue("e", EmployeeId);
+        cmd.Parameters.AddWithValue("s", Sep01);
+        cmd.Parameters.AddWithValue("p", Sep30);
+        return (string?)await cmd.ExecuteScalarAsync();
     }
+
+    // ─── Helpers ─────────────────────────────────────────────────────────
 
     /// <summary>When the export task already FAULTED, its real exception: a wiring slip must not read as
     /// "the recheck takes no row lock".</summary>
@@ -246,7 +203,8 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
         task.IsFaulted ? $" The export faulted instead: {task.Exception?.GetBaseException()}" : string.Empty;
 
     /// <summary>A condition wait, not a sleep: re-evaluates <paramref name="condition"/> (each evaluation
-    /// is a database round trip) until it holds, <paramref name="giveUp"/> says stop, or the timeout ends.</summary>
+    /// is a database round trip) until it holds, <paramref name="giveUp"/> says stop, or the timeout ends. Shared by the
+    /// lock-order facts of the Concurrency, Config, Overtime and Security suites.</summary>
     internal static async Task<bool> WaitUntilAsync(Func<Task<bool>> condition, TimeSpan timeout, Func<bool> giveUp)
     {
         var clock = Stopwatch.StartNew();
@@ -317,48 +275,35 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
 }
 
 /// <summary>
-/// S145 / TASK-14512-T (Step 5a, Codex WARNING) — the ENDPOINT-level twin of
-/// <see cref="PriorMonthExportRaceTests"/>: the same reopen-versus-export race, driven through the REAL
-/// Payroll host (<c>POST /api/payroll/calculate-and-export</c>), so it also pins that the host threads the
-/// calculation's previous-month requirement into the export context (<c>PriorMonthToRecheck =
-/// outcome.PriorMonthApprovalRequired</c>, <c>Payroll/Program.cs</c>). The service-level fact hands the
-/// context in by hand and would still pass if the host stopped setting it.
+/// S145 / TASK-14512-T (Step 5a, Codex WARNING), re-pinned at S150 TASK-15070 (W3-11) — the ENDPOINT-level twin of
+/// <see cref="PriorMonthExportRaceTests"/>, driven through the REAL Payroll host (<c>POST /api/payroll/calculate-and-export</c>):
+/// an export of October completes while another transaction holds September's approval row locked. This is the observable proof
+/// that "Do 7", the previous-month lock the host used to thread into the export, is gone.
 ///
 /// <para>
-/// <b>Harness.</b> The house host harness (<c>PayrollHostFactory</c> over a Testcontainers Postgres with the
-/// full <c>init.sql</c>, exactly as <c>PayrollHostWeeklyTests</c> sets it up), with the shared Rule Engine
-/// STUB behind it plus the delivery-POST-answers-200 swap. The stub satisfies the engine: its default
-/// handler returns a <c>NORMAL_HOURS</c> line item per recorded entry, so seeding October's weekdays as
-/// <c>time_entries_projection</c> rows (payroll reads its own hours; the body carries none) gives the
-/// calculation export lines — without lines the host skips the export and there would be nothing to
-/// race. No real engine is needed: no figure is asserted, only the status and what was written.
+/// <b>Plain language.</b> The host used to hand the export "re-check September under a row lock", so a reopen of September in flight
+/// made the request wait, then refuse with a 409. October no longer depends on September's approval, so the request is answered
+/// without waiting: 200, and October's export is recorded.
 /// </para>
 ///
 /// <para>
-/// <b>Why it is deterministic.</b> The calculation's own prior-month check is a plain read, which a row
-/// lock does not block, so it passes (September is APPROVED when it reads). The export's
-/// <c>FOR SHARE</c> recheck of the same row then blocks behind connection A's <c>FOR UPDATE</c>. The test
-/// waits on that condition (<c>pg_stat_activity</c>: a lock wait on a query naming <c>approval_periods</c>
-/// and <c>FOR SHARE</c>; bounded, fails loudly), then sets September to DRAFT and commits A. The export can
-/// only then proceed, reads DRAFT, and the host answers 409.
+/// <b>Harness.</b> The house host harness (<c>PayrollHostFactory</c> over a Testcontainers Postgres with the full <c>init.sql</c>,
+/// exactly as <c>PayrollHostWeeklyTests</c> sets it up), with the shared Rule Engine STUB behind it plus the
+/// delivery-POST-answers-200 swap. The stub's default handler returns a <c>NORMAL_HOURS</c> line item per recorded entry, so
+/// seeding October's weekdays as <c>time_entries_projection</c> rows (payroll reads its own hours; the body carries none) gives the
+/// calculation export lines. No real engine is needed: no figure is asserted, only the status and what was written.
 /// </para>
 ///
 /// <para>
-/// <b>What is kept.</b> As with the existing B2 recheck of this month's approval, the calculation's own
-/// artifacts are written BEFORE the export and stay: the segment manifest (<c>segment_manifests</c> row)
-/// and the legacy <c>PeriodCalculationCompleted</c> event (stream <c>period-calc-{employee}-2026-10-01</c>,
-/// on <c>outbox_events</c> since S146 R-22: this host runs no publisher). Both are observable from the test, by SQL. Not asserted separately: the manifest
-/// event's own stream (<c>segment-manifest-{manifestId}</c>), which is the same fact as the manifest row.
+/// <b>Why it is deterministic.</b> Connection A holds September's approval row <c>FOR UPDATE</c> for the whole fact. The request
+/// is started and the test waits, bounded, for it to <i>complete</i> while A still holds the row: a positive event that only
+/// happens when no step of the request reads that row under a lock.
 /// </para>
 ///
-/// Red conditions (Docker-gated — cannot run locally; CI-verified):
-/// (1) mutation: the host's <c>PriorMonthToRecheck = outcome.PriorMonthApprovalRequired</c> assignment
-/// removed (<c>Payroll/Program.cs</c>, the <c>/calculate-and-export</c> export context) → the export takes
-/// no previous-month lock and never blocks; the blocked-wait assertion trips (the request instead finishes
-/// 200 and exports October on a withdrawn September).
-/// (2) mutation: the recheck in <c>ExportAsync</c> removed or reading with a plain <c>SELECT</c> → the same.
-/// (3) mutation: the host drops its catch of the export's <c>PriorMonthNotApprovedException</c> → the 409
-/// assertion trips (the in-process host has no exception middleware, so the request task faults rather than answering 500; the fact goes red either way).
+/// Kind F (Docker, CI-pending). Red conditions: on <c>0bd46dfa</c> the export's <c>FOR SHARE</c> recheck of September blocked behind
+/// A, the request did not complete within the bound, and the fact failed on its first assertion (after A's rollback the request
+/// answered 409 naming September, or 200, by timing). A host that again threads the previous month into the
+/// export context fails it the same way.
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class PriorMonthExportRaceHostTests : IAsyncLifetime
@@ -406,9 +351,9 @@ public sealed class PriorMonthExportRaceHostTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CalculateAndExport_PriorMonthReopenedWhileExportWaits_Returns409_CalculationKept_NoExportRecord()
+    public async Task CalculateAndExport_October_CompletesWhileAnotherTransactionHoldsSeptembersApprovalRow_RecordsTheExport()
     {
-        Assert.Equal(DayOfWeek.Thursday, Oct01.DayOfWeek); // October's opening week reaches September
+        Assert.Equal(DayOfWeek.Thursday, Oct01.DayOfWeek); // October opens mid-week
         await using (var conn = _db.Create())
         {
             await conn.OpenAsync();
@@ -429,12 +374,11 @@ public sealed class PriorMonthExportRaceHostTests : IAsyncLifetime
             services.AddSingleton<IHttpClientFactory>(new DeliveringClientFactory());
         }));
 
-        // Connection A plays the reopen of September: it holds that approval row FOR UPDATE.
+        // Connection A plays a reopen of September in flight: it holds that approval row FOR UPDATE and never ends its transaction here.
         await using var reopen = new NpgsqlConnection(_connectionString);
         await reopen.OpenAsync();
         await using var reopenTx = await reopen.BeginTransactionAsync();
         Task<(HttpStatusCode Status, string Json)>? response = null;
-        var reopenCommitted = false;
         try
         {
             await using (var lockCmd = new NpgsqlCommand(
@@ -450,79 +394,41 @@ public sealed class PriorMonthExportRaceHostTests : IAsyncLifetime
                 Assert.Equal("APPROVED", (string?)await lockCmd.ExecuteScalarAsync());
             }
 
-            // The calculation's check (a plain read) passes; the export's FOR SHARE recheck then blocks.
             response = Task.Run(() => PostCalculateAndExportAsync(host));
-
-            var blocked = await PriorMonthExportRaceTests.WaitUntilAsync(
-                () => PriorMonthExportRaceTests.IsExportBlockedOnApprovalRowAsync(_connectionString),
-                TimeSpan.FromSeconds(30), () => response.IsCompleted);
-            var early = string.Empty;
-            if (response.IsCompletedSuccessfully)
-            {
-                var (earlyStatus, earlyJson) = await response; // already complete: no blocking
-                early = $" The request already answered {(int)earlyStatus}: {earlyJson}";
-            }
-            Assert.True(blocked,
-                "the export never blocked on September's approval row: the host did not thread the previous " +
-                "month into the export context, or the recheck takes no row lock " +
-                $"(request task status: {response.Status}).{early}{PriorMonthExportRaceTests.DescribeFault(response)}");
-            Assert.False(response.IsCompleted, "the request finished while the reopen still held September's row.");
-
-            // The reopen: September back to DRAFT, committed. Only now can the export's read proceed.
-            await using (var reopenCmd = new NpgsqlCommand(
-                """
-                UPDATE approval_periods SET status = 'DRAFT'
-                WHERE employee_id = @e AND period_start = @s AND period_end = @p
-                """, reopen, reopenTx))
-            {
-                reopenCmd.Parameters.AddWithValue("e", EmployeeId);
-                reopenCmd.Parameters.AddWithValue("s", Sep01);
-                reopenCmd.Parameters.AddWithValue("p", Sep30);
-                Assert.Equal(1, await reopenCmd.ExecuteNonQueryAsync());
-            }
-            await reopenTx.CommitAsync();
-            reopenCommitted = true;
+            var finished = await Task.WhenAny(response, Task.Delay(TimeSpan.FromSeconds(60))) == response;
+            Assert.True(finished,
+                "the request did not complete while a transaction held September's approval row: the host or the export still " +
+                $"takes a lock on the previous month (request task status: {response.Status}).{PriorMonthExportRaceTests.DescribeFault(response)}");
 
             var (status, json) = await response;
-            Assert.True(status == HttpStatusCode.Conflict, $"expected 409, got {(int)status}: {json}");
+            Assert.True(status == HttpStatusCode.OK, $"expected 200, got {(int)status}: {json}");
             using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            Assert.Equal("payroll-prior-month-not-approved", root.GetProperty("kind").GetString());
-            Assert.False(root.GetProperty("success").GetBoolean());
-            Assert.Equal("2026-09-01", root.GetProperty("periodStart").GetString());
-            Assert.Equal("2026-09-30", root.GetProperty("periodEnd").GetString());
+            Assert.True(doc.RootElement.GetProperty("success").GetBoolean(), json);
         }
         finally
         {
-            if (!reopenCommitted)
-                await reopenTx.RollbackAsync();
+            // Never leave the lock held (a failed assertion above must not hang the container teardown).
+            await reopenTx.RollbackAsync();
             if (response is not null)
             {
                 try { await response; } catch { /* the assertions above report the outcome */ }
             }
         }
 
-        // The export wrote nothing: no record (so no lock), no event, no delivery envelope, no audit row.
-        Assert.Equal(0, await CountAsync(
-            "SELECT COUNT(*) FROM payroll_export_records WHERE employee_id = @e", ("e", EmployeeId)));
-        Assert.Equal(0, await CountAsync(
+        // October's export is recorded (the record IS the export lock, ADR-034), with its event, manifest and legacy completion event.
+        Assert.Equal(1, await CountAsync(
+            "SELECT COUNT(*) FROM payroll_export_records WHERE employee_id = @e AND year = 2026 AND month = 10", ("e", EmployeeId)));
+        Assert.Equal(1, await CountAsync(
             "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'PayrollExportGenerated'",
             ("s", $"employee-{EmployeeId}")));
-        Assert.Equal(0, await CountAsync("SELECT COUNT(*) FROM outbox_messages WHERE destination = 'payroll'"));
-        Assert.Equal(0, await CountAsync(
-            "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'PayrollExportGenerated'"));
-
-        // The calculation's artifacts are KEPT (written before the export, as with the B2 recheck).
         Assert.Equal(1, await CountAsync(
             "SELECT COUNT(*) FROM segment_manifests WHERE employee_id = @e", ("e", EmployeeId)));
-        // S146 R-22: the legacy PeriodCalculationCompleted now rides the Payroll outbox in the manifest's own
-        // transaction (this host runs no publisher, so it is on outbox_events, not yet on events).
         Assert.Equal(1, await CountAsync(
             "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'PeriodCalculationCompleted'",
             ("s", $"period-calc-{EmployeeId}-2026-10-01")));
 
-        // The reopen itself stands.
-        Assert.Equal("DRAFT", await StatusAsync(Sep01, Sep30));
+        // September stands as it was, October APPROVED.
+        Assert.Equal("APPROVED", await StatusAsync(Sep01, Sep30));
         Assert.Equal("APPROVED", await StatusAsync(Oct01, Oct31));
     }
 

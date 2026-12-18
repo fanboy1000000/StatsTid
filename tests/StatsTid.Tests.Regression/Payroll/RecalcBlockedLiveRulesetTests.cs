@@ -32,8 +32,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// week or period are timeline-aware, so the month plans into two parts and every line is mapped under
 /// the wage-type codes of the part it falls in — 1–15 March under HK's mapping, 16–31 March under AC's
 /// (QUAL-150). The correction commits, and its audit event links the new manifest, which carries both parts.
-/// (An agreement change in the MIDDLE of a week, say on a Wednesday, still refuses — the week check, pinned
-/// in the host suites.)
+/// (An agreement change in the middle of a week, say on a Wednesday, is paid the same way: no week is settled,
+/// so nothing refuses it, S150 TASK-15070.)
 /// </para>
 ///
 /// <para>
@@ -98,21 +98,26 @@ public sealed class RecalcBlockedLiveRulesetTests : IAsyncLifetime
     }
 
     // ═════════════════════════════════════════════════════════════════════
-    // 7a. /recalculate path, live set, Monday agreement-code change → recalculates per part
+    // 7a. /recalculate path, live set, agreement-code change on a Monday or a Wednesday → recalculates per part
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
     /// <b>S145 B2: was <c>Recalculate_MidMonthAgreementCodeChange_LiveSet_RefusesWithAgreementCodeCause_WritesNothing</c></b>
     /// (S144 refused the month; Stage B pays it). (7a) The correction service (<c>RecalculateAsync</c>, as
     /// <c>/api/payroll/recalculate</c> drives it) recalculates a month with an agreement-code change on
-    /// Monday 16 March: the correction COMMITS; the lines dated 1–15 March map under HK's mapping
+    /// Monday 16 March or Wednesday 18 March: the correction COMMITS; the lines dated 1–15 March map under HK's mapping
     /// (<see cref="HkNormalHoursWageType"/>) and those dated 16–31 March under AC's
     /// (<see cref="AcNormalHoursWageType"/>, a distinct test-only code). One <c>RetroactiveCorrectionRequested</c>
     /// event is written and it LINKS the new manifest (R-57): a second manifest, with two EMPLOYED segments and
-    /// <c>AgreementCodeChange</c>, whose frozen pieces hold both agreements, HK then AC. March 2026 opens on a
-    /// Sunday, so its opening week starts on Mon 23 Feb and the frozen pieces ALSO hold the context piece for
-    /// 23–28 Feb (HK), which comes first: three pieces, the context piece first, then 1–15 March (HK) and
-    /// 16–31 March (AC).
+    /// <c>AgreementCodeChange</c>, whose frozen pieces hold both agreements, HK then AC: two pieces, 1 March to the day
+    /// before the change (HK) and the change date to 31 March (AC), and none before 1 March.
+    ///
+    /// <para>S150 TASK-15070: renamed from <c>Recalculate_MondayAgreementCodeChange_LiveSet_RecalculatesWithPerSegmentCodes</c>
+    /// and widened to a Theory. <b>Kind R for Monday 16 March</b> (paid part by part since S145 Stage B), <b>kind F for
+    /// Wednesday 18 March</b>: on <c>0bd46dfa</c> payroll refused an agreement change in the middle of a week
+    /// (422), so <c>RecalculateAsync</c> threw before the first assertion; the frozen pieces also began with a
+    /// context piece (23 February) on both rows. Expected values by hand: the entries are one per weekday of March
+    /// 2026; HK's lines are dated before the change date, AC's from it, whatever the weekday of the change.</para>
     ///
     /// <para>
     /// The event's <c>AgreementCode</c> names the FIRST part of a split month (HK), by design (R-11 / R-12): the
@@ -130,9 +135,13 @@ public sealed class RecalcBlockedLiveRulesetTests : IAsyncLifetime
     /// segment, so the two-segment and AC-code assertions trip.
     /// </para>
     /// </summary>
-    [Fact]
-    public async Task Recalculate_MondayAgreementCodeChange_LiveSet_RecalculatesWithPerSegmentCodes() // S145 B2: was Recalculate_MidMonthAgreementCodeChange_LiveSet_RefusesWithAgreementCodeCause_WritesNothing
+    [Theory]
+    [InlineData("2026-03-16", DayOfWeek.Monday)]
+    [InlineData("2026-03-18", DayOfWeek.Wednesday)]
+    public async Task Recalculate_AgreementCodeChange_LiveSet_RecalculatesWithPerSegmentCodes(string changeText, DayOfWeek weekday)
     {
+        var changeDate = DateOnly.Parse(changeText, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(weekday, changeDate.DayOfWeek);
         const string employeeId = "EMP-S144-LIVE-AGR-RECALC";
         await SeedEmployeeAsync(employeeId);
         // S145 B2: AC's NORMAL_HOURS maps to a distinct test-only code, so the per-part key is observable.
@@ -145,8 +154,8 @@ public sealed class RecalcBlockedLiveRulesetTests : IAsyncLifetime
         await PersistFirstExportRecordAsync(employeeId, first.Result.ExportLines);
         Assert.Equal(1, await CountManifestsAsync(employeeId));
 
-        // HR records an agreement change effective Monday 16 March, afterwards.
-        await SupersedeAgreementCodeAsync(employeeId, SuccessorAgreementCode, Mar16);
+        // HR records an agreement change effective on the change date, afterwards.
+        await SupersedeAgreementCodeAsync(employeeId, SuccessorAgreementCode, changeDate);
 
         var service = BuildCorrectionService(BuildPcs(HoursOf(entries)));
         var result = await service.RecalculateAsync(
@@ -158,17 +167,17 @@ public sealed class RecalcBlockedLiveRulesetTests : IAsyncLifetime
         Assert.Equal(1, await CountOutboxAsync("RetroactiveCorrectionRequested", employeeId));
         Assert.Equal(2, await CountManifestsAsync(employeeId));
 
-        // S145 B2: the exported lines map per part — 1–15 March under HK's code, 16–31 March under AC's.
+        // S145 B2: the exported lines map per part — 1 March to the day before the change under HK's code, the change date to 31 March under AC's.
         var linesAfterJson = await ReadCurrentEffectiveLinesAsync(employeeId);
         var lines = PayrollExportManifest.Deserialize(linesAfterJson);
         Assert.Equal(entries.Count, lines.Count);
         var hkLines = lines.Where(l => l.PeriodStart == Mar01).ToList();
-        var acLines = lines.Where(l => l.PeriodStart == Mar16).ToList();
+        var acLines = lines.Where(l => l.PeriodStart == changeDate).ToList();
         Assert.Equal(entries.Count, hkLines.Count + acLines.Count);
-        Assert.Equal(entries.Count(e => e.Date < Mar16), hkLines.Count);
-        Assert.Equal(entries.Count(e => e.Date >= Mar16), acLines.Count);
+        Assert.Equal(entries.Count(e => e.Date < changeDate), hkLines.Count);
+        Assert.Equal(entries.Count(e => e.Date >= changeDate), acLines.Count);
         Assert.All(hkLines, l => Assert.Equal(HkNormalHoursWageType, l.WageType));
-        Assert.All(hkLines, l => Assert.Equal(Mar16.AddDays(-1), l.PeriodEnd));
+        Assert.All(hkLines, l => Assert.Equal(changeDate.AddDays(-1), l.PeriodEnd));
         Assert.All(acLines, l => Assert.Equal(AcNormalHoursWageType, l.WageType));
         Assert.All(acLines, l => Assert.Equal(Mar31, l.PeriodEnd));
 
@@ -185,12 +194,12 @@ public sealed class RecalcBlockedLiveRulesetTests : IAsyncLifetime
         Assert.All(manifest.Segments, s => Assert.False(s.TryGetProperty("employmentStatus", out _)));
         Assert.Contains("AgreementCodeChange", manifest.BoundaryCauseSummary);
 
-        // Three frozen pieces: the context piece (23–28 Feb, HK) first, then the two in-period parts, HK then AC.
+        // Two frozen pieces, the two parts of the month, HK then AC, and none before 1 March (S150 TASK-15070: was three,
+        // the first a context piece 23–28 Feb).
         var pieces = await ReadFrozenPiecesAsync(linked);
-        Assert.Equal(3, pieces.Count);
-        Assert.Equal((new DateOnly(2026, 2, 23), new DateOnly(2026, 2, 28), InitialAgreementCode), pieces[0]);
-        Assert.Equal((Mar01, Mar16.AddDays(-1), InitialAgreementCode), pieces[1]);
-        Assert.Equal((Mar16, Mar31, SuccessorAgreementCode), pieces[2]);
+        Assert.Equal(2, pieces.Count);
+        Assert.Equal((Mar01, changeDate.AddDays(-1), InitialAgreementCode), pieces[0]);
+        Assert.Equal((changeDate, Mar31, SuccessorAgreementCode), pieces[1]);
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -537,7 +546,7 @@ public sealed class RecalcBlockedLiveRulesetTests : IAsyncLifetime
     }
 
     /// <summary>S145 B2: the manifest's frozen pieces (<c>plan_inputs_jsonb.pieces</c>), in stored order:
-    /// the context pieces first, then each EMPLOYED segment's piece.</summary>
+    /// each EMPLOYED segment's piece.</summary>
     private async Task<IReadOnlyList<(DateOnly From, DateOnly To, string AgreementCode)>> ReadFrozenPiecesAsync(Guid manifestId)
     {
         await using var conn = _harness.Factory.Create();

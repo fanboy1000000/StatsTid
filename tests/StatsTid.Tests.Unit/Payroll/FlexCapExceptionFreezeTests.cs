@@ -14,15 +14,14 @@ namespace StatsTid.Tests.Unit.Payroll;
 ///
 /// <para>
 /// <b>In plain language.</b> A manager can decide that, for one person and one month, the flex cap removes nothing at the month's
-/// end. Payroll must carry that decision into the month's proof: "exception: yes" on every piece of the month (never on the week
-/// before it), and nothing at all on a month without one, so an ordinary month's stored proof is exactly what it was before. A replay
+/// end. Payroll must carry that decision into the month's proof: "exception: yes" on every piece of the month (a month has no piece
+/// before its first day), and nothing at all on a month without one, so an ordinary month's stored proof is exactly what it was before. A replay
 /// proves the month from the proof and never asks the table again; and a service built without the reader refuses to calculate by
 /// name rather than freeze every month as having no exception.
 /// </para>
 ///
 /// <para>
-/// <b>Dates, each weekday checked.</b> March 2026 opens on a Sunday, so its first week holds Monday 23 to Saturday 28 February (the
-/// context piece); 16 March is a Monday; Monday 1 June 2026 opens June. The month is cut in two by a membership change (off from
+/// <b>Dates, each weekday checked.</b> 16 March 2026 is a Monday; Monday 1 June 2026 opens June. The month is cut in two by a membership change (off from
 /// Monday 16 March), so it has two pieces holding a day of it. Expected values come from the spec (r3.1 REF:205, ADR-043 D6, the
 /// W2e rulings), never from a run. Kind <b>N</b> throughout: every fact names <c>FrozenPiece.FlexCapException</c> or
 /// <c>IFlexCapExceptionReader</c>, which the sprint created; the mutations are TASK-15061-T's <c>15061-T/L-1</c> to <c>L-5</c>.
@@ -48,7 +47,7 @@ public sealed class FlexCapExceptionFreezeTests
         }
     }
 
-    /// <summary>March 2026: on the scheme until 15 March, off from Monday 16 March (two pieces of the month, one context piece).</summary>
+    /// <summary>March 2026: on the scheme until 15 March, off from Monday 16 March (two pieces of the month).</summary>
     private static (PeriodCalculationService Pcs, InMemoryRecordedHoursReader Hours, RecordingRuleEngine Engine, InMemorySegmentManifestStore Store)
         MarchService(IFlexCapExceptionReader reader)
     {
@@ -90,15 +89,16 @@ public sealed class FlexCapExceptionFreezeTests
 
     /// <summary>
     /// <b>N (Unit; AC-2.20; r3.1 REF:205).</b> March 2026 holds an ACTIVE exception and is cut in two by a membership change. Expected:
-    /// <b>both</b> pieces holding a day of March (1-15 and 16-31 March) freeze <c>flexCapException</c> true, the context piece (23-28
-    /// February) freezes none (null, never false); the request to the engine says the same (<c>true</c> on the two, no key on the
-    /// context piece); the reader was asked for (person, 2026, 3) and nothing else.
+    /// <b>both</b> pieces (1-15 and 16-31 March) freeze <c>flexCapException</c> true, and there is no piece before March (S150
+    /// TASK-15070: renamed from <c>ActiveException_CutMonth_FreezesTrueOnBothPieces_NeverOnTheContextPiece</c>; the context piece
+    /// no longer exists); the request to the engine says the same (<c>true</c> on the two); the reader was asked for (person, 2026, 3)
+    /// and nothing else.
     /// <para><b>Red conditions (N).</b> <c>15061-T/L-2</c> (the member set on the first segment's piece only) leaves the second piece
     /// null, failing the frozen and the sent assertions; <c>15061-T/L-1</c> is the recheck's (see
-    /// <c>FlexCapExceptionRecheckTests</c>' facts).</para>
+    /// <c>FlexCapExceptionRecheckTests</c>' facts). A piece list that still began on 23 February adds a first piece.</para>
     /// </summary>
     [Fact]
-    public async Task ActiveException_CutMonth_FreezesTrueOnBothPieces_NeverOnTheContextPiece()
+    public async Task ActiveException_CutMonth_FreezesTrueOnBothPieces_NoPieceBeforeTheMonth()
     {
         var reader = new ExceptionFor(2026, 3);
         var (pcs, _, engine, store) = MarchService(reader);
@@ -107,10 +107,10 @@ public sealed class FlexCapExceptionFreezeTests
 
         var manifest = store.Manifests[outcome.ManifestId];
         Assert.Equal(
-            new (string, string, bool?)[] { ("2026-02-23", "2026-02-28", null), ("2026-03-01", "2026-03-15", true), ("2026-03-16", "2026-03-31", true) },
+            new (string, string, bool?)[] { ("2026-03-01", "2026-03-15", true), ("2026-03-16", "2026-03-31", true) },
             Frozen(manifest));
         Assert.Equal(
-            new (string, string, string?)[] { ("2026-02-23", "2026-02-28", null), ("2026-03-01", "2026-03-15", "true"), ("2026-03-16", "2026-03-31", "true") },
+            new (string, string, string?)[] { ("2026-03-01", "2026-03-15", "true"), ("2026-03-16", "2026-03-31", "true") },
             Sent(engine));
         Assert.Equal(new[] { (Emp, 2026, 3) }, reader.Asked.Distinct().ToArray());
     }
@@ -219,7 +219,7 @@ public sealed class FlexCapExceptionFreezeTests
         Assert.True(first.Success, first.ErrorMessage);
         Assert.True(second.Success, second.ErrorMessage);
         Assert.Empty(live.Asked);
-        var expected = new (string, string, string?)[] { ("2026-02-23", "2026-02-28", null), ("2026-03-01", "2026-03-15", "true"), ("2026-03-16", "2026-03-31", "true") };
+        var expected = new (string, string, string?)[] { ("2026-03-01", "2026-03-15", "true"), ("2026-03-16", "2026-03-31", "true") };
         Assert.Equal(expected, Sent(withReaderEngine));
         Assert.Equal(expected, Sent(withoutEngine));
     }

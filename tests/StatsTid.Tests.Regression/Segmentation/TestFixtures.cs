@@ -385,9 +385,8 @@ internal static class TestFixtures
     /// the full flex block with delta 0 and closing 0, with the flex outcome a tracked month carries
     /// (<see cref="StubFlexSettlement"/>), and
     /// <c>evaluationModel: "monthly-norm-v1"</c>. The norm result carries a <c>NORMAL_HOURS</c> line per
-    /// entry dated INSIDE the month (<c>periodStart</c>..<c>periodEnd</c>) — the request also carries
-    /// the opening week's context days from the previous month, which the previous month settles, so no
-    /// line is emitted for them (mirrors what the old per-segment default produced).
+    /// entry dated INSIDE the month (<c>periodStart</c>..<c>periodEnd</c>); an entry dated outside the month (a request built by hand) yields no line
+    /// (mirrors what the old per-segment default produced).
     /// <paramref name="normRowFactory"/> lets a marquee stub replace the norm result's shape (it receives
     /// the request root and the in-month entries).
     /// </summary>

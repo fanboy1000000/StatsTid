@@ -128,7 +128,7 @@ public sealed class FlexReExportCompareTests : IClassFixture<FlexLedgerHostFixtu
     public async Task ReExport_AfterAWeekendIsMovedOffTheScheme_Answers409_TheMembershipTextUnchanged()
     {
         var p = await _w.NewPersonAsync();
-        await _w.ApproveMonthAsync(p, Jul); // August's opening week (Monday 27 July to Sunday 2 August) reaches July
+        await _w.ApproveMonthAsync(p, Jul); // July's approval is a seeding no calculation asks for any more
         await _w.ApproveMonthAsync(p, Aug);
         Ok(await _w.ExportAsync(p, Aug), "August");
         var exported = new Flex(

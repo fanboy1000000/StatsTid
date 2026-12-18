@@ -28,8 +28,7 @@ namespace StatsTid.Tests.Unit.Payroll;
 /// <b>Harness and precedent.</b> The real <see cref="PeriodCalculationService"/> over the DB-free fixture
 /// (<see cref="EmploymentWindowPcsFixture"/>): the recording rule-engine stub captures each request body, and a damaged
 /// proof is replayed from a fixed store, the method of <c>FrozenInputsRefusalTests.ReplayDamagedAsync</c> (S148
-/// TASK-14830 FU-T). Dates were checked: 1 March 2026 is a Sunday, so March's opening week holds Monday 23 to Saturday 28
-/// February; 25 February is a Wednesday, 16 March a Monday, 17 March a Tuesday; 1 June 2026 is a Monday.
+/// TASK-14830 FU-T). Dates were checked: 25 February 2026 is a Wednesday (before March: no piece covers it), 16 March a Monday, 17 March a Tuesday; 1 June 2026 is a Monday.
 /// </para>
 /// </summary>
 public sealed class PayrollFlexInputsRequestTests
@@ -50,13 +49,13 @@ public sealed class PayrollFlexInputsRequestTests
     /// <summary>
     /// <b>F (Unit).</b> R-D43 (ADR-043 D2, D9). March 2026 for a person on the scheme until Sunday 15 March, off from
     /// Monday 16 March and on again from Wednesday 1 April, at an institution (STY01) with a paid day off given to all on
-    /// Wednesday 25 February (a context day of March's opening week) and a closure day on Tuesday 17 March. Expected:
+    /// Wednesday 25 February (a day before March, which no piece covers) and a closure day on Tuesday 17 March. Expected:
     /// <list type="bullet">
-    ///   <item>the timeline request's pieces are 23 to 28 February, 1 to 15 March and 16 to 31 March, with
-    ///   <c>onFlexScheme</c> true, true, false;</item>
+    ///   <item>the timeline request's pieces are 1 to 15 March and 16 to 31 March (S150 TASK-15070: no piece before the
+    ///   month), with <c>onFlexScheme</c> true, false;</item>
     ///   <item>its <c>onFlexSchemeDayAfter</c> is true, the membership on 1 April (not the last piece's false);</item>
-    ///   <item>its <c>customaryDays</c> is ONE flat list in piece order: 25 February (PAID_DAY_OFF, WHOLE_DAY,
-    ///   GIVEN_TO_ALL), then 17 March (CLOSURE_DAY, WHOLE_DAY, no paid mode);</item>
+    ///   <item>its <c>customaryDays</c> is ONE flat list in piece order: 17 March (CLOSURE_DAY, WHOLE_DAY, no paid mode)
+    ///   alone: the 25 February custom lies before the month and is sent nowhere;</item>
     ///   <item>the two per-segment absence requests carry their own piece's customs: 1 to 15 March an empty list, 16 to 31
     ///   March the 17 March closure day.</item>
     /// </list>
@@ -328,11 +327,11 @@ public sealed class PayrollFlexInputsRequestTests
     {
         var pieces = root.GetProperty("pieces").EnumerateArray().ToList();
         Assert.Equal(
-            new (string?, string?, bool)[] { ("2026-02-23", "2026-02-28", true), ("2026-03-01", "2026-03-15", true), ("2026-03-16", "2026-03-31", false) },
+            new (string?, string?, bool)[] { ("2026-03-01", "2026-03-15", true), ("2026-03-16", "2026-03-31", false) },
             pieces.Select(p => (p.GetProperty("from").GetString(), p.GetProperty("to").GetString(), p.GetProperty("onFlexScheme").GetBoolean())).ToArray());
         Assert.True(root.GetProperty("onFlexSchemeDayAfter").GetBoolean());
         Assert.Equal(
-            new (string?, string?, string?, string?)[] { ("2026-02-25", "PAID_DAY_OFF", "WHOLE_DAY", "GIVEN_TO_ALL"), ("2026-03-17", "CLOSURE_DAY", "WHOLE_DAY", null) },
+            new (string?, string?, string?, string?)[] { ("2026-03-17", "CLOSURE_DAY", "WHOLE_DAY", null) },
             root.GetProperty("customaryDays").EnumerateArray().Select(CustomTuple).ToArray());
     }
 

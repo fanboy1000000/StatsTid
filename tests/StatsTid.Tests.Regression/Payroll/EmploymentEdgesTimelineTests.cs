@@ -17,26 +17,25 @@ using StatsTid.Tests.Regression.TestSupport;
 namespace StatsTid.Tests.Regression.Payroll;
 
 /// <summary>
-/// S145 / TASK-14514 (R50: a NEW file) — what payroll SENDS the week-by-week engine for an employee who starts or
+/// S145 / TASK-14514 (R50: a NEW file) — what payroll SENDS the monthly engine for an employee who starts or
 /// leaves inside the month: which days the timeline covers, and the settlement cutoff. The engine is a FAKE that
 /// records the request (the house idiom: <c>EmploymentWindowLiveRulesetTests</c>), so these facts pin the
 /// request PCS builds, not any arithmetic.
 ///
 /// <para>
-/// <b>Plain language.</b> A starter hired on Thursday 3 September has no norm for 31 August - 2 September: the
+/// <b>Plain language.</b> A starter hired on Thursday 3 September has no norm for 1 - 2 September: the
 /// timeline must cover 3 September onward only. A leaver whose last day is Tuesday 29 September: the request must
-/// carry that last day as its <b>settlement cutoff</b> (R41), and October evaluates nothing for them. (S150: since
-/// the monthly core (TASK-15030) no week is settled; the cutoff is a second bound on the days the pieces already
-/// end on, and R-D50 gives TASK-15031 the choice to keep or remove it.)
+/// carry that last day as its <b>settlement cutoff</b> (R41), and October evaluates nothing for them. (S150: the
+/// monthly core settles no week; the cutoff marks the leaver's exit date, a second bound on the days the pieces already
+/// end on.)
 /// </para>
 ///
 /// <para>
 /// <b>Fixture conditions.</b> C-E1: EE1 asserts the pieces only; EE2 asserts the pieces and the cutoff; neither
 /// asserts the entries (the hours reader is an empty fake). These fixtures carry NO hire-dated agreement row (the
 /// profile and agreement-code history cover from '0001-01-01', and PCS has no agreement-code repository), so
-/// MD-46 cannot reach them. Per R26 the fixture is not about the prior-month check, so M-1 is answered APPROVED
-/// by a fake. The pieces are asserted as the SET OF DAYS they cover (their union), so the facts hold whether PCS
-/// emits one piece per run of days or one per segment plus one for the context days.
+/// MD-46 cannot reach them. The pieces are asserted as the SET OF DAYS they cover (their union), so the facts hold
+/// whether PCS emits one piece per run of days or one per segment.
 /// </para>
 ///
 /// Docker-gated (Postgres for the employment-window resolver): CI-verified, never locally green.
@@ -76,8 +75,8 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// EE1 (refinement "Employment edges", :598). A starter hired <b>Thursday 3 September</b>: the week 31 August -
-    /// 6 September counts norm only for 3-4 September (14.80 h). The timeline PCS sends for September covers
+    /// EE1 (refinement "Employment edges", :598). A starter hired <b>Thursday 3 September</b>: the month counts norm
+    /// only from 3 September. The timeline PCS sends for September covers
     /// exactly the EMPLOYED days 3-30 September: no piece covers 31 August, 1 or 2 September, and every piece
     /// carries the employee's HK agreement at fraction 1.0. Pieces only (C-E1).
     ///
@@ -116,25 +115,27 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
 
     /// <summary>
     /// EE2 (refinement "Employment edges", :599; ruling R41). A leaver whose last day is <b>Tuesday 29
-    /// September</b>.
+    /// September</b>. (S150 TASK-15070: renamed from
+    /// <c>EmploymentEdges_LeaverTue29Sep_SeptemberSettlesWeek_OctoberEvaluatesNothing</c>; no week is settled, and the
+    /// September timeline starts on 1 September, not on the opening week's Monday 31 August.)
     /// <list type="bullet">
-    /// <item><b>September settles the week.</b> The September timeline covers exactly the EMPLOYED days 31
-    /// August - 29 September (31 August is the opening-week context day; nothing for 30 September) and its
-    /// <c>SettlementCutoff</c> is <b>2026-09-29</b>, the window's inclusive last day, which is not the period's
-    /// last day (30 September): the cutoff is what lets the engine settle the leaver's last week on 29
-    /// September.</item>
+    /// <item><b>September covers its own employed days.</b> The September timeline covers exactly the EMPLOYED days 1 -
+    /// 29 September (nothing for 30 September) and its <c>SettlementCutoff</c> is <b>2026-09-29</b>, the window's
+    /// inclusive last day, which is not the period's last day (30 September): the cutoff carries the leaver's exit
+    /// date to the engine.</item>
     /// <item><b>October evaluates nothing.</b> Every October timeline call (PCS may make none, because the plan
     /// has no EMPLOYED October segment) carries the same cutoff, 29 September, which precedes October, and covers
-    /// no October day, so no week can be settled by October for this employee, and the calculation succeeds.</item>
+    /// no October day, so October evaluates no day for this employee, and the calculation succeeds.</item>
     /// </list>
     /// Pieces and cutoff only; the entries are not asserted (C-E1).
     ///
     /// Red conditions (Docker-gated, CI-verified): mutation MD-52 (the cutoff derivation is always null, even for a
     /// leaver): the September request carries no cutoff and the "2026-09-29" assertion trips. MD-43 does not reach
-    /// this fact (for a leaver the last piece day is the window end).
+    /// this fact (for a leaver the last piece day is the window end). On <c>0bd46dfa</c> (kind F for the covered days)
+    /// the September timeline began on 31 August, the opening week's Monday, so the covered-days assertion failed.
     /// </summary>
     [Fact]
-    public async Task EmploymentEdges_LeaverTue29Sep_SeptemberSettlesWeek_OctoberEvaluatesNothing()
+    public async Task EmploymentEdges_LeaverTue29Sep_SeptemberEndsOnLastDay_OctoberEvaluatesNothing()
     {
         const string emp = "EMP-S145-EE2";
         await SeedEmployeeAsync(emp);
@@ -150,7 +151,7 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
         var septemberCall = Assert.Single(septemberEngine.TimelineCalls);
 
         Assert.Multiple(
-            () => Assert.Equal(DaysBetween(Aug31, Sep29), septemberCall.CoveredDays()),
+            () => Assert.Equal(DaysBetween(Sep01, Sep29), septemberCall.CoveredDays()), // S150 TASK-15070: was from 31 Aug, the context day
             () => Assert.Equal(Sep29, septemberCall.SettlementCutoff),
             () => Assert.All(octoberEngine.TimelineCalls, c => Assert.Equal(Sep29, c.SettlementCutoff)),
             () => Assert.All(octoberEngine.TimelineCalls, c => Assert.DoesNotContain(c.CoveredDays(), d => d >= Oct01)));
