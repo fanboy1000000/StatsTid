@@ -16,7 +16,6 @@ public class Sprint14PositionOverrideTests
         var result = PositionOverrideConfigs.TryGetOverride("AC", "OK24", "DEPARTMENT_HEAD");
 
         Assert.NotNull(result);
-        Assert.Equal(4, result.NormPeriodWeeks);
         Assert.Null(result.WeeklyNormHours);
     }
 
@@ -26,7 +25,6 @@ public class Sprint14PositionOverrideTests
         var result = PositionOverrideConfigs.TryGetOverride("AC", "OK24", "RESEARCHER");
 
         Assert.NotNull(result);
-        Assert.Equal(4, result!.NormPeriodWeeks);
         Assert.Null(result.WeeklyNormHours);
     }
 
@@ -59,22 +57,6 @@ public class Sprint14PositionOverrideTests
         Assert.Equal(baseConfig.HasMerarbejde, result.HasMerarbejde);
     }
 
-    [Fact]
-    public void ApplyOverride_WithNormPeriodWeeks4_ChangesConfigNormPeriodWeeks()
-    {
-        var baseConfig = CentralAgreementConfigs.GetConfig("AC", "OK24");
-        Assert.Equal(1, baseConfig.NormPeriodWeeks); // precondition
-
-        var posOverride = new PositionOverrideConfigs.PositionConfigOverride
-        {
-            NormPeriodWeeks = 4,
-        };
-
-        var result = PositionOverrideConfigs.ApplyOverride(baseConfig, posOverride);
-
-        Assert.Equal(4, result.NormPeriodWeeks);
-    }
-
     // ========================================================================
     // 4. CentralAgreementConfigs.GetConfig with position — end-to-end
     // ========================================================================
@@ -84,7 +66,6 @@ public class Sprint14PositionOverrideTests
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
 
-        Assert.Equal(4, config.NormPeriodWeeks);
         Assert.Equal("AC", config.AgreementCode);
     }
 
@@ -94,7 +75,6 @@ public class Sprint14PositionOverrideTests
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", null);
         var baseConfig = CentralAgreementConfigs.GetConfig("AC", "OK24");
 
-        Assert.Equal(baseConfig.NormPeriodWeeks, config.NormPeriodWeeks);
     }
 
     // ========================================================================

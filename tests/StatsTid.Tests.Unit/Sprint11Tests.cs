@@ -68,7 +68,6 @@ public class Sprint11Tests
             HolidaySupplementEnabled = false,
             NormModel = normModel,
             AnnualNormHours = annualNormHours,
-            NormPeriodWeeks = normPeriodWeeks,
         };
 
     // S145 TASK-14505-T: the config-aware NormCheckRule.Evaluate was retired by R8/R34. The norm check
@@ -155,7 +154,6 @@ public class Sprint11Tests
         var merged = PositionOverrideConfigs.ApplyOverride(baseConfig, overrideConfig!);
 
         // The merged config carries the override's 4-week norm period (S150 TASK-15041, RQ-j: was the flex cap 200)
-        Assert.Equal(4, merged.NormPeriodWeeks);
         // But should retain base values for fields not overridden
         Assert.Equal(baseConfig.WeeklyNormHours, merged.WeeklyNormHours);
         Assert.Equal("AC", merged.AgreementCode);
@@ -166,7 +164,6 @@ public class Sprint11Tests
     public void CentralAgreementConfigs_GetConfig_WithPosition_DepartmentHead_NormPeriodWeeks4()
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", "DEPARTMENT_HEAD");
-        Assert.Equal(4, config.NormPeriodWeeks); // S150 TASK-15041 (RQ-j): was the flex cap 200
         Assert.Equal(37.0m, config.WeeklyNormHours);
     }
 
@@ -174,7 +171,6 @@ public class Sprint11Tests
     public void CentralAgreementConfigs_GetConfig_WithNullPosition_ReturnsBaseConfig()
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", null);
-        Assert.Equal(1, config.NormPeriodWeeks); // S150 TASK-15041 (RQ-j): was the flex cap 150
         Assert.Equal(37.0m, config.WeeklyNormHours);
     }
 
@@ -182,15 +178,7 @@ public class Sprint11Tests
     public void CentralAgreementConfigs_GetConfig_WithUnknownPosition_ReturnsBaseConfig()
     {
         var config = CentralAgreementConfigs.GetConfig("AC", "OK24", "UNKNOWN_POSITION");
-        Assert.Equal(1, config.NormPeriodWeeks); // S150 TASK-15041 (RQ-j): was the flex cap 150
         Assert.Equal(37.0m, config.WeeklyNormHours);
-    }
-
-    [Fact]
-    public void CentralAgreementConfigs_GetConfig_Researcher_NormPeriodWeeks4()
-    {
-        var config = CentralAgreementConfigs.GetConfig("AC", "OK24", "RESEARCHER");
-        Assert.Equal(4, config.NormPeriodWeeks);
     }
 
     // ---------------------------------------------------------------
@@ -724,7 +712,6 @@ public class Sprint11Tests
         Assert.Equal(config1.AgreementCode, config2.AgreementCode);
         Assert.Equal(config1.OkVersion, config2.OkVersion);
         Assert.Equal(config1.WeeklyNormHours, config2.WeeklyNormHours);
-        Assert.Equal(config1.NormPeriodWeeks, config2.NormPeriodWeeks);
     }
 
     [Fact]

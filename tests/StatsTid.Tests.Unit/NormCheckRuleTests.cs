@@ -66,7 +66,6 @@ public class NormCheckRuleTests
             NightSupplementEnabled = true,
             WeekendSupplementEnabled = true,
             HolidaySupplementEnabled = true,
-            NormPeriodWeeks = normPeriodWeeks,
         };
 
     // A norm check is the Norm result of the monthly core, run as a legacy call: a one-piece timeline

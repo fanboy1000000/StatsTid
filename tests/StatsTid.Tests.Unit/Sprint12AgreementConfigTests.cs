@@ -19,13 +19,10 @@ public class Sprint12AgreementConfigTests
         Assert.Equal("AC", config.AgreementCode);
         Assert.Equal("OK24", config.OkVersion);
         Assert.Equal(37.0m, config.WeeklyNormHours);
-        Assert.Equal(1, config.NormPeriodWeeks);
         Assert.Equal(NormModel.WEEKLY_HOURS, config.NormModel);
         Assert.Equal(1924m, config.AnnualNormHours);
         Assert.False(config.HasOvertime);
         Assert.True(config.HasMerarbejde);
-        Assert.Equal(37.0m, config.OvertimeThreshold50);
-        Assert.Equal(40.0m, config.OvertimeThreshold100);
         Assert.False(config.EveningSupplementEnabled);
         Assert.False(config.NightSupplementEnabled);
         Assert.False(config.WeekendSupplementEnabled);
@@ -165,13 +162,10 @@ public class Sprint12AgreementConfigTests
         OkVersion = "OK24",
         Status = AgreementConfigStatus.ACTIVE,
         WeeklyNormHours = 37.0m,
-        NormPeriodWeeks = 1,
         NormModel = NormModel.WEEKLY_HOURS,
         AnnualNormHours = 1924m,
         HasOvertime = false,
         HasMerarbejde = true,
-        OvertimeThreshold50 = 37.0m,
-        OvertimeThreshold100 = 40.0m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,
@@ -205,13 +199,10 @@ public class Sprint12AgreementConfigTests
         OkVersion = "OK24",
         Status = AgreementConfigStatus.ACTIVE,
         WeeklyNormHours = 37.0m,
-        NormPeriodWeeks = 1,
         NormModel = NormModel.ANNUAL_ACTIVITY,
         AnnualNormHours = 1924m,
         HasOvertime = false,
         HasMerarbejde = true,
-        OvertimeThreshold50 = 37.0m,
-        OvertimeThreshold100 = 40.0m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,
@@ -245,13 +236,10 @@ public class Sprint12AgreementConfigTests
         OkVersion = "OK24",
         Status = AgreementConfigStatus.ACTIVE,
         WeeklyNormHours = 37.0m,
-        NormPeriodWeeks = 1,
         NormModel = NormModel.WEEKLY_HOURS,
         AnnualNormHours = 1924m,
         HasOvertime = true,
         HasMerarbejde = false,
-        OvertimeThreshold50 = 37.0m,
-        OvertimeThreshold100 = 40.0m,
         EveningSupplementEnabled = true,
         NightSupplementEnabled = true,
         WeekendSupplementEnabled = true,

@@ -19,7 +19,6 @@ public class PositionOverrideMergeCompletenessTests
     private static readonly string[] OverriddenMembers =
     [
         nameof(AgreementRuleConfig.WeeklyNormHours),
-        nameof(AgreementRuleConfig.NormPeriodWeeks),
     ];
 
     // S150 TASK-15010-T: the nine flex-settlement, office-hours and credit-basis members are set by the
@@ -119,7 +118,6 @@ public class PositionOverrideMergeCompletenessTests
         var full = PositionOverrideConfigs.ApplyOverride(baseConfig, new PositionOverrideConfigs.PositionConfigOverride
         {
             WeeklyNormHours = baseConfig.WeeklyNormHours + 1m,
-            NormPeriodWeeks = baseConfig.NormPeriodWeeks + 1,
         });
         var changed = Members()
             .Where(p => !Equals(p.GetValue(baseConfig), p.GetValue(full)))

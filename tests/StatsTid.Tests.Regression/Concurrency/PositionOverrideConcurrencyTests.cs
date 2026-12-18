@@ -275,7 +275,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
         var aEntity = new PositionOverrideConfigEntity
         {
             OverrideId = Guid.Empty, AgreementCode = AgreementCode, OkVersion = OkVersion,
-            PositionCode = position, Status = "ACTIVE", NormPeriodWeeks = 4,
+            PositionCode = position, Status = "ACTIVE",
             WeeklyNormHours = 37m, CreatedBy = "tester", CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow, Description = "C2R_A",
         };
@@ -292,7 +292,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             var bEntity = new PositionOverrideConfigEntity
             {
                 OverrideId = Guid.Empty, AgreementCode = AgreementCode, OkVersion = OkVersion,
-                PositionCode = position, Status = "ACTIVE", NormPeriodWeeks = 4,
+                PositionCode = position, Status = "ACTIVE",
                 WeeklyNormHours = null, CreatedBy = "tester", CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow, Description = "C2R_B",
             };
@@ -367,7 +367,6 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
         OkVersion = OkVersion,
         PositionCode = positionCode,
         Status = "ACTIVE",
-        NormPeriodWeeks = 4,
         WeeklyNormHours = weeklyNorm,
         CreatedBy = "tester",
         CreatedAt = DateTime.UtcNow,

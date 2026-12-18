@@ -211,13 +211,10 @@ public static class AgreementConfigEndpoints
                 OkVersion = cloneOkVersion,
                 Status = AgreementConfigStatus.DRAFT,
                 WeeklyNormHours = source.WeeklyNormHours,
-                NormPeriodWeeks = source.NormPeriodWeeks,
                 NormModel = source.NormModel,
                 AnnualNormHours = source.AnnualNormHours,
                 HasOvertime = source.HasOvertime,
                 HasMerarbejde = source.HasMerarbejde,
-                OvertimeThreshold50 = source.OvertimeThreshold50,
-                OvertimeThreshold100 = source.OvertimeThreshold100,
                 EveningSupplementEnabled = source.EveningSupplementEnabled,
                 NightSupplementEnabled = source.NightSupplementEnabled,
                 WeekendSupplementEnabled = source.WeekendSupplementEnabled,
@@ -823,7 +820,7 @@ public static class AgreementConfigEndpoints
 
     // ── Response Mapping ──
 
-    // S118 / TASK-11800 (PAT-012 retrofit Pass 5): the named 47-member AgreementConfigResponse
+    // S118 / TASK-11800 (PAT-012 retrofit Pass 5): the named 44-member AgreementConfigResponse
     // record (camelCase via JsonSerializerDefaults.Web). Also embedded (untyped) in the 412
     // error-body `currentState` envelopes, which stay anonymous per the S118 exclusions.
     private static AgreementConfigResponse MapEntityToResponse(AgreementConfigEntity e) => new(
@@ -837,14 +834,11 @@ public static class AgreementConfigEndpoints
         Version: e.Version,
         // Norm settings
         WeeklyNormHours: e.WeeklyNormHours,
-        NormPeriodWeeks: e.NormPeriodWeeks,
         NormModel: e.NormModel.ToString(),
         AnnualNormHours: e.AnnualNormHours,
         // Overtime settings
         HasOvertime: e.HasOvertime,
         HasMerarbejde: e.HasMerarbejde,
-        OvertimeThreshold50: e.OvertimeThreshold50,
-        OvertimeThreshold100: e.OvertimeThreshold100,
         // Supplement toggles
         EveningSupplementEnabled: e.EveningSupplementEnabled,
         NightSupplementEnabled: e.NightSupplementEnabled,
@@ -907,14 +901,11 @@ public static class AgreementConfigEndpoints
         Version: e.Version,
         // Norm settings
         WeeklyNormHours: e.WeeklyNormHours,
-        NormPeriodWeeks: e.NormPeriodWeeks,
         NormModel: e.NormModel.ToString(),
         AnnualNormHours: e.AnnualNormHours,
         // Overtime settings
         HasOvertime: e.HasOvertime,
         HasMerarbejde: e.HasMerarbejde,
-        OvertimeThreshold50: e.OvertimeThreshold50,
-        OvertimeThreshold100: e.OvertimeThreshold100,
         // Supplement toggles
         EveningSupplementEnabled: e.EveningSupplementEnabled,
         NightSupplementEnabled: e.NightSupplementEnabled,
@@ -987,12 +978,6 @@ public static class AgreementConfigEndpoints
             return (false, "OkVersion is required");
         if (r.WeeklyNormHours <= 0 || r.WeeklyNormHours > 50)
             return (false, "WeeklyNormHours must be > 0 and <= 50");
-        // SEC-033: NormPeriodWeeks must be one of the domain-valid lengths (was a bare >= 1 check,
-        // which let e.g. 3/5/7 through — the Rule Engine silently falls back to a 1-week norm for
-        // those, so a saved config would compute a different norm than the admin intended). The
-        // valid set is the SharedKernel single source of truth shared with NormCheckRule.
-        if (!AgreementRuleConfig.ValidNormPeriodWeeks.Contains(r.NormPeriodWeeks))
-            return (false, $"NormPeriodWeeks must be one of: {string.Join(", ", AgreementRuleConfig.ValidNormPeriodWeeks.OrderBy(w => w))}");
         // SEC-033: money/compliance-adjacent norm knobs must be positive. AnnualNormHours drives the
         // pro-rated annual norm; MaxDailyHours and MinimumRestHours drive the working-time compliance
         // checks — MinimumRestHours = 0 is the flagship corruption (it DISABLES the daily-rest check,
@@ -1003,10 +988,6 @@ public static class AgreementConfigEndpoints
             return (false, "MaxDailyHours must be > 0");
         if (r.MinimumRestHours <= 0)
             return (false, "MinimumRestHours must be > 0");
-        if (r.OvertimeThreshold50 < 0)
-            return (false, "OvertimeThreshold50 must be >= 0");
-        if (r.OvertimeThreshold100 < r.OvertimeThreshold50)
-            return (false, "OvertimeThreshold100 must be >= OvertimeThreshold50");
         if (r.EveningRate < 0 || r.NightRate < 0 || r.WeekendSaturdayRate < 0 || r.WeekendSundayRate < 0 || r.HolidayRate < 0)
             return (false, "Supplement rates must be >= 0");
         if (r.OnCallDutyRate < 0 || r.CallInRate < 0 || r.WorkingTravelRate < 0 || r.NonWorkingTravelRate < 0)
@@ -1049,13 +1030,10 @@ public static class AgreementConfigEndpoints
             OkVersion = r.OkVersion,
             Status = AgreementConfigStatus.DRAFT,
             WeeklyNormHours = r.WeeklyNormHours,
-            NormPeriodWeeks = r.NormPeriodWeeks,
             NormModel = normModel,
             AnnualNormHours = r.AnnualNormHours,
             HasOvertime = r.HasOvertime,
             HasMerarbejde = r.HasMerarbejde,
-            OvertimeThreshold50 = r.OvertimeThreshold50,
-            OvertimeThreshold100 = r.OvertimeThreshold100,
             EveningSupplementEnabled = r.EveningSupplementEnabled,
             NightSupplementEnabled = r.NightSupplementEnabled,
             WeekendSupplementEnabled = r.WeekendSupplementEnabled,
@@ -1096,9 +1074,8 @@ public static class AgreementConfigEndpoints
     private static string SerializeForAudit(AgreementConfigRequest r) =>
         JsonSerializer.Serialize(new
         {
-            r.AgreementCode, r.OkVersion, r.WeeklyNormHours, r.NormPeriodWeeks, r.NormModel, r.AnnualNormHours,
+            r.AgreementCode, r.OkVersion, r.WeeklyNormHours, r.NormModel, r.AnnualNormHours,
             r.HasOvertime, r.HasMerarbejde,
-            r.OvertimeThreshold50, r.OvertimeThreshold100,
             r.EveningSupplementEnabled, r.NightSupplementEnabled, r.WeekendSupplementEnabled, r.HolidaySupplementEnabled,
             r.EveningStart, r.EveningEnd, r.NightStart, r.NightEnd,
             r.EveningRate, r.NightRate, r.WeekendSaturdayRate, r.WeekendSundayRate, r.HolidayRate,
@@ -1111,10 +1088,9 @@ public static class AgreementConfigEndpoints
     private static string SerializeForAudit(AgreementConfigEntity e) =>
         JsonSerializer.Serialize(new
         {
-            e.AgreementCode, e.OkVersion, e.WeeklyNormHours, e.NormPeriodWeeks,
+            e.AgreementCode, e.OkVersion, e.WeeklyNormHours,
             NormModel = e.NormModel.ToString(), e.AnnualNormHours,
             e.HasOvertime, e.HasMerarbejde,
-            e.OvertimeThreshold50, e.OvertimeThreshold100,
             e.EveningSupplementEnabled, e.NightSupplementEnabled, e.WeekendSupplementEnabled, e.HolidaySupplementEnabled,
             e.EveningStart, e.EveningEnd, e.NightStart, e.NightEnd,
             e.EveningRate, e.NightRate, e.WeekendSaturdayRate, e.WeekendSundayRate, e.HolidayRate,
@@ -1187,14 +1163,11 @@ public static class AgreementConfigEndpoints
 
         // Norm settings
         public required decimal WeeklyNormHours { get; init; }
-        public required int NormPeriodWeeks { get; init; }
         public required decimal AnnualNormHours { get; init; }
 
         // Overtime settings
         public required bool HasOvertime { get; init; }
         public required bool HasMerarbejde { get; init; }
-        public required decimal OvertimeThreshold50 { get; init; }
-        public required decimal OvertimeThreshold100 { get; init; }
 
         // Supplement toggles
         public required bool EveningSupplementEnabled { get; init; }
