@@ -8253,3 +8253,15 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **Carried:** `DayNorm.ForDay` (no caller, ignores holidays) to TASK-15076 (`w3-carry.md`); `RuleRegistry.cs:87-88`'s stale remark, `ROADMAP.md:827` and QUAL-BF-018's register row (W3-1) are the Orchestrator's at the merge.
 
 **R-D90, TASK-15073-T's dispatch ruling** (`rulings/d90.md`), appended with R-D88. **TASK-15073-T dispatched** (`test-qa`) in TASK-15073's worktree at `e104631f`.
+
+**OQ-W3-2 answered by the owner: (b), remove the engine's uncapped absence path in W3** (R-D92, `rulings/d92.md`). TASK-15093 and -T (`rule-engine`, re-designated) follow TASK-15074: the absence route refuses a request without configuration and worked hours, and the engine keeps one absence arithmetic. No payslip changes. Their briefs are drafted with TASK-15092's. **Both W3 owner questions are now answered**; the plan's "Final + 5" (W3-24) can be applied.
+
+**TASK-15073-T returned** (`test-qa`, Sonnet 5.5, `c1d9b426`, `c1cfc2dc`; report `.claude/plans/s150/reports/TASK-15073-T-report.md`).
+- **In plain words:** the month norm is pinned by eight new facts with hand-derived figures. The multi-week id is gone from every test, and the core's test class is renamed `MonthlyTimelineCoreTests`. The facts that only checked the retired norm period are retired with their reasons. WP9 still proves that each part of a month is judged under its own position's configuration: it took W3-9's fallback branch and creates its own SQL override.
+- **Gate:** build 0 / 145; Unit **2567 / 2567** (2576 − 5 retired facts − 11 retired theory cases − 1 retired fact + 8 new); DemoSeed 203; Regression non-Docker 220; GOLDEN-CHECK empty; `src` untouched.
+- **Mutations observed:** M-35 (11 reds), 15073-T/L-1, L-2, L-3.
+- **CI-pending:** WP9 and the May 2026 fact (Docker, not run locally).
+
+**Step 5α: PASS** (`constraint-validator`; `.claude/plans/s150/reports/S150-TASK-15073-stack-5alpha.md`): every file in scope, the W3-1 renames identifier-only, the W3-2 deletions within their limits, the QUAL-BF-018 shortcut word for word, each commit signed by its own agent.
+
+**Step 5a, cycle 1, dispatched** on the stack's tip `c1cfc2dc` (detached worktree `.claude/worktrees/r15073`): Fable (`reviewer`, the whole stack) and Codex (legal rule logic; `codex-15073-5a-c1-prompt.txt` in this session's scratchpad).
