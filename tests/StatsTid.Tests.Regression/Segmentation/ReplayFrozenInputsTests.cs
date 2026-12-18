@@ -608,7 +608,7 @@ public sealed class ReplayFrozenInputsTests : IAsyncLifetime
     /// <para><b>Red conditions</b> (the fact errors before its first assertion, as RS's sentinel reds
     /// do). MD-31 (the per-segment lane re-resolves the dated profile at the
     /// segment start, <c>PeriodCalculationService.cs:2182</c>): the profile sentinel throws. MD-36
-    /// (the per-plan lane re-resolves the context pieces' fractions, <c>:2185</c>): the profile
+    /// (the per-plan lane re-resolves the pieces' fractions, <c>:2185</c>): the profile
     /// sentinel throws. Green under every other replay mutation: MD-45's registered fake answers
     /// APPROVED, MD-38 re-reads the same rows through the real reader, MD-22 acts only on the fresh
     /// path, and no other sentinel is present.</para>

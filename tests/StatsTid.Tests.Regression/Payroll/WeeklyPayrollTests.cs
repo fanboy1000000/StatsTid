@@ -49,8 +49,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// the pieces' configurations and refusals; WP11 asserts flex payouts and balances; none of them asserts a
 /// <c>NORMAL_HOURS</c> line or the norm total (so MD-42 reaches only WP8 and WP10; S150 TASK-15073-T: and WP9, whose
 /// norm totals it moves).
-/// C-W2: every context day of WP11 (31 August; 28-30 September) carries exactly the day norm.
-/// C-W3: WP8, WP9, WP11 context days carry exactly the day norm.
+/// C-W2: every day before September's own days that WP11 seeds (31 August; 28-30 September: read or not, never a piece) carries exactly the day norm.
+/// C-W3: the same for WP8, WP9 and WP11: the day before the month (31 August) carries exactly the day norm.
 /// C-W4: the request profile equals the dated record; only WP12's is stale.
 /// C-W5: WP6 and WP7's closing week (28 September - 4 October) carries exactly the day norm.
 /// C-W6: WP9 compares with its own no-position-change twin, calculated in the same fact.
@@ -59,8 +59,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// </para>
 ///
 /// <para>
-/// <b>Calendar facts used throughout</b> (2026): Tuesday 1 September; Monday 31 August is the context day of
-/// September's opening week; Sundays 2, 16, 30 August, 6, 20, 27 September, 4, 18, 25 October, 5 April; Wednesday
+/// <b>Calendar facts used throughout</b> (2026): Tuesday 1 September; Monday 31 August is the day before
+/// September (payroll reads it, no piece covers it); Sundays 2, 16, 30 August, 6, 20, 27 September, 4, 18, 25 October, 5 April; Wednesday
 /// 30 September; Monday 27 July opens August's week; 1 April is a Wednesday (OK24 to OK26). A full-time HK
 /// weekday is 7.40 h (norm and 50% threshold) and 8.00 h (100% threshold); a Monday-Sunday week is 37.00 /
 /// 37.00 / 40.00. HK pays hours between the norm and the 100% threshold as <c>OVERTIME_50</c> and hours above
@@ -132,7 +132,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: the engine settles no week and writes no overtime line; every
     /// hour above the month's norm is flex). Docker-gated, CI-pending. By hand: September has 22 weekdays and no holiday,
     /// norm 22 x 7.40 = 162.80; the entries are at norm except 28-30 September at 9.00, so the month's flex is
-    /// 3 x (9.00 - 7.40) = <b>+4.80</b> (31 August is a context day and counts in no figure); no overtime line and no
+    /// 3 x (9.00 - 7.40) = <b>+4.80</b> (31 August is the day before the month: read, never sent, and counted in no figure); no overtime line and no
     /// SLS_0210 / SLS_0220 export in either month. October holds 1-2 October at 7.40 and every other weekday at norm: flex
     /// <b>0.00</b>, the closing days are September's. Opening 0 for both (no ledger record). The non-vacuity assertion
     /// (the 28 September entry read at 9.00) is kept. Renamed from
@@ -143,14 +143,14 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// (0) on master the host-less PCS signature and the readers do not exist: compile-RED, not evidence.
     /// <para>
     /// <b>Which S145 mutations still reach this fact (S150 TASK-15030; the MD-n are S145's and are not in S150's CI-M runs).</b>
-    /// None of the two below does. The engine reads no context day and settles no week, so the facts that made them red
+    /// None of the two below does. The engine is sent no day before the month and settles no week, so the facts that made them red
     /// are gone; what the fact observes now is each month's own flex, from its own days.
     /// </para>
     /// <para>
     /// (1) mutation MD-20 (<c>ProjectionHoursReader.ReadCurrentAsync</c> starts at the first day of
     /// <c>toInclusive</c>'s month): October never reads 28-30 September, the week holds 14.80 h and the exact
     /// October-lines assertion trips (expected 3.00 + 1.80 dated 4 October, got none). (S145; no longer reached since S150 TASK-15030): 28-30 September are
-    /// September days, read for September, and are a context day of no October figure, so October's lines (none) and
+    /// September days, read for September, and enter no October figure, so October's lines (none) and
     /// flex (0.00) are the same with or without them.
     /// (2) mutation MD-43 (the cutoff derivation returns the last piece day, <c>periodEnd</c> for a stayer):
     /// September then settles the closing week on Wednesday 30 September with a cutoff of 30 September and pays
@@ -201,9 +201,9 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// </para>
     ///
     /// Red conditions (Docker-gated, CI-verified): neither S145 mutation below still reaches this fact (S150 TASK-15030:
-    /// the engine reads no context day and settles no week; the MD-n are S145's and not in S150's CI-M runs).
+    /// the engine is sent no day before the month and settles no week; the MD-n are S145's and not in S150's CI-M runs).
     /// Mutation MD-20 (28-30 September never read, the week holds 16.00 h, October pays nothing) (S145; no longer reached since S150 TASK-15030): those are
-    /// September days, read for September, and a context day of no October figure. Mutation MD-43 (September settles
+    /// September days, read for September, and enter no October figure. Mutation MD-43 (September settles
     /// the week on 30 September with a cutoff: 3 x 8.00 = 24.00 h against 22.20 and a 100% threshold of 24.00 pays 1.80
     /// dated 30 September, so the "September pays nothing" assertion trips) (S145; no longer reached since S150 TASK-15030): a stayer's cutoff is the period's last
     /// day and changes no figure. What the fact does catch: a month that drops or double-counts its own days, through
@@ -234,8 +234,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// WP3 (refinement "No duplicate, no gap", :596). July, August and September APPROVED (August's opening week
-    /// starts Monday 27 July). August, September and October are calculated in sequence. The weekly hours are
+    /// WP3 (refinement "No duplicate, no gap", :596). July, August and September APPROVED (a seeding no calculation asks for any more).
+    /// August, September and October are calculated in sequence. The weekly hours are
     /// distinct per week so a duplicate or a gap changes a figure:
     /// <code>
     /// week (Mon-Sun)     per-day h   total   OT50   OT100   settled by (Sunday)
@@ -267,7 +267,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// </para>
     ///
     /// Red conditions (Docker-gated, CI-verified): neither S145 mutation below still reaches this fact (S150 TASK-15030:
-    /// the engine reads no context day and settles no week; the MD-n are S145's and not in S150's CI-M runs).
+    /// the engine is sent no day before the month and settles no week; the MD-n are S145's and not in S150's CI-M runs).
     /// Mutation MD-20 (August never reads 27-31 July, so the first week holds 0 h and its 3.00 vanishes, and October
     /// never reads 28-30 September) (S145; no longer reached since S150 TASK-15030): 27-31 July is July's, 28-30 September is September's, and no month reads a day
     /// outside itself. Mutation MD-43 (the cutoff is the last piece day, so each month settles the week crossing its end
@@ -524,7 +524,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         var freshPieces = fresh.Recorder.Timeline.Single().Pieces();
         Assert.Equal(new[] { (Oct01, Oct31) }, freshPieces.Select(p => (p.From, p.To)).ToArray()); // a fresh month has no piece before it
 
-        // The pre-W3 shape, built by hand: a context piece for 28-30 September in front, with a configuration run of its own.
+        // The pre-W3 shape, built by hand: a context piece for 28-30 September in front, with a configuration run of its own. (Only the last piece's membership value is sent to the engine, so the hand-built piece's membership is not what the engine sees.)
         await using (var conn = _db.Create())
         {
             await conn.OpenAsync();
@@ -556,8 +556,14 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
         var replay = await BuildPcs(recorder).ReplayAsync(manifestId, authorizationHeader: "Bearer " + MintGlobalAdminToken());
 
         Assert.True(replay.Success, replay.ErrorMessage);
-        var sent = Assert.Single(recorder.Timeline).Pieces();
+        var replayCall = Assert.Single(recorder.Timeline);
+        var sent = replayCall.Pieces();
         Assert.Multiple(
+            // The 9.00 h entry of 30 September is read and frozen; a fresh calculation sends it nowhere (no piece covers it) and the
+            // replay, whose hand-built piece does cover it, sends it exactly as recorded. The engine half (days before the period change
+            // no figure) is TASK-15073-T's fact 1h; the equality assertions below show the pay is the same.
+            () => Assert.DoesNotContain(fresh.Recorder.Timeline.Single().EntryHours(), e => e.Date < Oct01),
+            () => Assert.Contains((Sep30, 9.0m), replayCall.EntryHours()),
             () => Assert.Equal(new[] { (Sep28, Sep30), (Oct01, Oct31) }, sent.Select(p => (p.From, p.To)).ToArray()),
             () => Assert.Equal(
                 Segmentation.ReplayTestKit.Canonical(fresh.Result, withManifestIds: false),
@@ -572,31 +578,29 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     }
 
     // ═════════════════════════════════════════════════════════════════════
-    // WP6 / WP7 — opening-week fraction change (Q2)
+    // WP6 / WP7 — a fraction change dated on the month's first day (Q2)
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
     /// WP6 (refinement "Opening-week fraction change", :607). Full-time HK becomes 30 h (fraction 0.811)
     /// effective <b>Tuesday 1 September</b>: the change falls ON the period start, so September is one segment and
-    /// the planner does not refuse it. August APPROVED. The week 31 August - 6 September worked 8 h per weekday
-    /// (40.00 h): Monday 31 August is a context day at fraction 1.0 (norm 7.40, 100% threshold 8.00), 1-4 September
-    /// at 0.811 (norm 6.00, threshold 6.49 per day: 37 x 0.811 / 5 = 6.0014, 40 x 0.811 / 5 = 6.488). Norm 7.40 +
-    /// 4 x 6.00 = 31.40; 100% threshold 8.00 + 4 x 6.49 = 33.96. <c>OVERTIME_50</c> min(40.00 - 31.40, 33.96 -
-    /// 31.40) = <b>2.56</b>, <c>OVERTIME_100</c> 40.00 - 33.96 = <b>6.04</b>, both dated Sunday 6 September. Every
-    /// other September day is worked at its day norm 6.00 (C-W5: the closing week included).
+    /// the planner does not refuse it. August APPROVED (a seeding no calculation asks for any more). 1-4 September
+    /// are worked 8 h per weekday; Monday 31 August (the day before the month, read, sent nowhere) is seeded at 8 h too;
+    /// 1-4 September are at 0.811 (norm 6.00: 37 x 0.811 / 5 = 6.0014). Every other September day is worked at its
+    /// day norm 6.00. (S145's overtime figures for that week, 2.56 and 6.04 dated 6 September, retired with the week.)
     ///
     /// <para>
     /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3). Docker-gated, CI-pending. By hand: no overtime line. Monday 31
-    /// August is a context day, so September's norm is 22 x 6.00 = 132.00 (each day 7.40 x 0.811 = 6.0014, 6.00);
+    /// August is no day of September, so September's norm is 22 x 6.00 = 132.00 (each day 7.40 x 0.811 = 6.0014, 6.00);
     /// worked 1-4 September 4 x 8.00 + 18 x 6.00 = 140.00; flex <b>+8.00</b>. Renamed from
     /// OpeningWeekFractionChange_Tue1Sep_OneSegmentMonth_Pays256And604_Dated6Sep.
     /// </para>
     ///
-    /// Red conditions (Docker-gated, CI-verified): mutation MD-41 (the timeline endpoint takes the first piece's
-    /// fraction for every piece) still reaches this fact, through the flex assertion: the 31 August context piece is at
-    /// fraction 1.0, so every September day would be normed at 7.40, the norm 162.80 and the flex -22.80, not +8.00.
-    /// Mutation MD-20 (31 August never read): the week holds 32.00 h against 24.00 and the lines change (S145; no longer reached since S150 TASK-15030): 31 August is
-    /// a context day, evaluated in no September figure, so neither the flex nor the (absent) lines change.
+    /// What the fact pins now: a month whose only part is at fraction 0.811 from its first day gives flex +8.00 (a part at 1.0 would
+    /// norm every day at 7.40 and give -22.80). The per-piece fraction pin, a mid-month change judged part by part (147.40 across
+    /// a profile change), is <c>SplitMonthHostTests.CalculateAndExport_September_FractionChangeWed16Sep_PaysNoOvertime_RealEngine</c>
+    /// (<c>SplitMonthHostTests.cs:164</c>). No mutation was run for this fact in S150; S145's MD-41 and MD-20 named a 31 August
+    /// context piece that no longer exists and are not claimed.
     /// </summary>
     [Fact]
     public async Task OpeningWeekFractionChange_Tue1Sep_OneSegmentMonth_NoOvertime_FlexPlus800()
@@ -626,8 +630,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// OpeningWeekFractionChange_Tue1Sep_AC_Merarbejde860.
     /// </para>
     ///
-    /// Red conditions (Docker-gated, CI-verified): as WP6. MD-41 still reaches this fact through the +8.00 flex
-    /// assertion; MD-20 (S145; no longer reached since S150 TASK-15030).
+    /// Red conditions: as WP6 (the AC twin; a single part at 0.811 gives +8.00; no mutation run in S150; S145's MD-41 and MD-20
+    /// are not claimed: they named a 31 August context piece that no longer exists).
     /// </summary>
     [Fact]
     public async Task OpeningWeekFractionChange_Tue1Sep_AC_NoMerarbejde_FlexPlus800()
@@ -824,7 +828,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// <summary>
     /// WP11 (refinement "Flex (Stage A part, R9)", :617). Full-time HK, August and September APPROVED. September
     /// is worked at norm + 10 h: 9.0 h per weekday on 14-18 September (+8.00) and 7.8 h per weekday on 21-25
-    /// September (+2.00); every other day, every context day included (31 August; 28-30 September, C-W2), at
+    /// September (+2.00); every other day, the days before September included (31 August; 28-30 September, C-W2), at
     /// exactly the day norm 7.40. Opening balance 95.
     /// <list type="bullet">
     /// <item>September: delta = worked 172.80 - norm 162.80 = +10.00; 95 + 10 = 105 exceeds the HK cap 100, so
@@ -880,8 +884,8 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// WP12 (refinement "Dated key (QUAL-150)", :630-634). June 2026 starts on a Monday, so no context hours are
-    /// involved and no previous month needs approving. The request body carries a STALE position
+    /// WP12 (refinement "Dated key (QUAL-150)", :630-634). June 2026 starts on a Monday, so no hours before the month are
+    /// involved. The request body carries a STALE position
     /// (<c>STALE_POS</c>); the employee's dated record (<c>employee_profiles</c>) says <c>DATED_POS</c>. A
     /// position-specific wage-type row exists for the dated position only (<c>NORMAL_HOURS</c> to
     /// <c>SLS_0110_DATEDPOS</c>); the generic row <c>SLS_0110</c> is what a lookup under the stale position falls

@@ -14,7 +14,7 @@ namespace StatsTid.Tests.Regression.Segmentation;
 /// <b>Plain language.</b> A replay is only proven if "the replay gave the same answer" can also
 /// fail. The default test stand-in for the Rule Engine (<see cref="TestFixtures.DefaultRuleEngineHandler"/>)
 /// answers with one line per hour entry and looks at nothing else: not the part-time fractions, not
-/// the settlement cutoff, not the context days. With it, a replay that quietly used today's fraction
+/// the settlement cutoff, not the pieces' dates. With it, a replay that quietly used today's fraction
 /// instead of the frozen one, or today's employment end date instead of the frozen cutoff, would
 /// still return an answer identical to the original, so the comparison could neither pass nor prove
 /// anything. This stand-in instead ECHOES what payroll sent it, as line items, so that every input
@@ -33,7 +33,7 @@ namespace StatsTid.Tests.Regression.Segmentation;
 ///   <c>ECHO_CONFIG|from|weeklyNormHours</c> line per request piece, and one
 ///   <c>ECHO_CUTOFF|date-or-NULL</c> line (null is encoded as the word NULL, distinct from any
 ///   date). NORM_CHECK_37H carries one <c>ECHO_ENTRY|date|task|start|end</c> line per request entry,
-///   CONTEXT DAYS INCLUDED, with the entry's hours in <c>Hours</c>, and one
+///   every entry payroll sends, with the entry's hours in <c>Hours</c>, and one
 ///   <c>ECHO_ABSENCE|date|type</c> line per request absence. FLEX_BALANCE carries
 ///   <c>ECHO_FLEX|opening-balance</c>. Lines within a result are sorted ordinally, so the echo is
 ///   independent of the order payroll happened to list rows in.</description></item>

@@ -37,7 +37,7 @@ public sealed class PieceCoverageTests
 {
     private const string EmployeeId = "EMP-S148-PIL-I";
 
-        private static readonly DateOnly Mar20 = new(2026, 3, 20); // a Friday: the first day a closed record no longer covers
+    private static readonly DateOnly Mar20 = new(2026, 3, 20); // a Friday: the first day a closed record no longer covers
 
     /// <summary>A per-date profile resolver: the profile on the days <see cref="Covered"/> accepts, otherwise no profile (a
     /// missing <c>employee_profiles</c> row) or, with <see cref="ThrowWhenUncovered"/>, the resolver's own fail-loud for a
@@ -87,7 +87,7 @@ public sealed class PieceCoverageTests
     /// calculation is refused as a record gap, nothing is evaluated, and the resolver was asked the segment's last day.
     /// <para><b>Red conditions.</b> At <c>f493bb32</c> only 1 March is asked, the profile is found, the calculation succeeds and
     /// <c>ThrowsAsync</c> fails with "No exception was thrown". A check that probed the first day twice, or the last day of a
-    /// context piece only, leaves 31 March unasked and fails the same way.</para>
+    /// piece other than the last only, leaves 31 March unasked and fails the same way.</para>
     /// </summary>
     [Fact]
     public async Task SegmentWhoseProfileEndsBeforeItsLastDay_RefusedAsRecordGap()

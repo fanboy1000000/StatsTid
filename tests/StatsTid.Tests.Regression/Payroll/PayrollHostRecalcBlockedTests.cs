@@ -65,8 +65,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// entirely on the OK24 side of the 2026-04-01 OK transition, no local-profile activation — so the
 /// agreement-code change on 16 March is the ONLY interior boundary and the EMPLOYED segment count
 /// is exactly 2. A stray employment edge or profile change would make it 3 (or cut a segment off).
-/// March 2026 opens on a Sunday, so its opening week (23 February – 1 March) holds February's EMPLOYED days:
-/// the calculating-route facts seed February APPROVED (a seeding no calculation asks for any more). Since S145 B2 XB1 and XB2
+/// The calculating-route facts seed February APPROVED (a seeding no calculation asks for any more: March is calculated on its own days). Since S145 B2 XB1 and XB2
 /// also seed recorded weekday hours for March (7.4 h on each weekday from 2 to 31 March): the stub engine
 /// answers one NORMAL_HOURS line per recorded entry, and /calculate-and-export writes an export record only
 /// when the calculation produced lines.
@@ -140,8 +139,7 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     /// <summary>
     /// <b>S145 B2: was <c>Recalculate_MidMonthAgreementCodeChange_Returns422_RedactedProblem_LinesUnchanged</c>.</b>
     /// (a) <c>POST /api/payroll/recalculate</c> as Global Admin, for an exported March with an
-    /// agreement-code change recorded on MONDAY 16 March (February APPROVED, because March's opening week
-    /// begins on 23 February) → <b>200</b>: the correction commits — <c>current_effective_lines</c> changed,
+    /// agreement-code change recorded on MONDAY 16 March (February APPROVED, a seeding no calculation asks for any more) → <b>200</b>: the correction commits — <c>current_effective_lines</c> changed,
     /// one <c>RetroactiveCorrectionRequested</c> event, one manifest. No per-line wage-type assertion here
     /// (the per-part codes are pinned at service level, <c>RecalcBlockedLiveRulesetTests</c>).
     ///
@@ -164,7 +162,7 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     {
         const string employeeId = "EMP-S144-HOST-RECALC";
         await SeedEmployeeAsync(employeeId);
-        await SeedMonthApprovalAsync(employeeId, Feb01, Feb28, OkVersion); // S145 B2: March's opening week holds February's days
+        await SeedMonthApprovalAsync(employeeId, Feb01, Feb28, OkVersion); // a seeding no calculation asks for any more
         await SeedMarchWeekdayHoursAsync(employeeId); // S145 B2: recorded hours, so the month has lines
         await PersistFirstExportRecordAsync(employeeId);
         await SupersedeAgreementCodeAsync(employeeId, SuccessorAgreementCode, Mar16);
@@ -222,7 +220,7 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     {
         const string employeeId = "EMP-S144-HOST-EXPORT";
         await SeedEmployeeAsync(employeeId);
-        await SeedMonthApprovalAsync(employeeId, Feb01, Feb28, OkVersion); // S145 B2: March's opening week holds February's days
+        await SeedMonthApprovalAsync(employeeId, Feb01, Feb28, OkVersion); // a seeding no calculation asks for any more
         await SeedApprovedPeriodAsync(employeeId);
         await SeedMarchWeekdayHoursAsync(employeeId); // S145 B2: recorded hours, so the month has lines to export
         await SupersedeAgreementCodeAsync(employeeId, SuccessorAgreementCode, Mar16);

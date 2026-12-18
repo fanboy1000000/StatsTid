@@ -33,8 +33,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// local agreement profile, so payroll must calculate June in two parts, 1-14 and 15-30 June, and say why it cut
 /// there (the existing "employee record changed" reason, <c>EmployeeProfileChange</c>). Two cuts nobody else would
 /// see are pinned too: STY02's own local profile starting a week after the transfer (a third part), and a transfer
-/// on the last day of June, which splits July's opening-week context days (Monday 29 and Tuesday 30 June) into two
-/// frozen pieces. The other way round, a transfer recorded back to 15 June AFTER June was exported changes nothing
+/// on the last day of June, which (since S150 TASK-15070) cuts nothing in July: July is one part under the new institution. The other way round, a transfer recorded back to 15 June AFTER June was exported changes nothing
 /// that was paid: the export record, its lines and its content hash stay exactly as they were, and nothing
 /// recalculates by itself (ADR-013).
 /// </para>
@@ -318,6 +317,13 @@ public sealed class TransferPayrollBoundaryTests : IAsyncLifetime
         var manifest = await LoadSingleManifestAsync(employeeId);
         Assert.Equal((Jul01, Jul31), Assert.Single(manifest.Pieces));
         Assert.Single(manifest.Segments);
+        // The whole month is under STY02 (hand-derived: the transfer to STY02 takes effect on 30 June, before July): the one piece carries it.
+        await using var conn = _db.Create();
+        await conn.OpenAsync();
+        await using var org = new NpgsqlCommand(
+            "SELECT plan_inputs_jsonb->'pieces'->0->>'orgId' FROM segment_manifests WHERE employee_id = @e", conn);
+        org.Parameters.AddWithValue("e", employeeId);
+        Assert.Equal(ToOrg, await org.ExecuteScalarAsync() as string);
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -553,7 +559,7 @@ public sealed class TransferPayrollBoundaryTests : IAsyncLifetime
         IReadOnlyList<(DateOnly From, DateOnly To)> Pieces);
 
     /// <summary>The employee's ONE <c>segment_manifests</c> row (asserts there is exactly one): its segments in order,
-    /// its cause summary and its frozen pieces (<c>plan_inputs_jsonb.pieces</c>, context pieces first).</summary>
+    /// its cause summary and its frozen pieces (<c>plan_inputs_jsonb.pieces</c>, in stored order).</summary>
     private async Task<ManifestRow> LoadSingleManifestAsync(string employeeId)
     {
         await using var conn = _db.Create();

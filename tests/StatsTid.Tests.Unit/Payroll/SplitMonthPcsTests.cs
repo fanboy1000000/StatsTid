@@ -136,7 +136,7 @@ public sealed class SplitMonthPcsTests
         Assert.All(plan.Segments, s => Assert.Equal(EmploymentWindowStatus.EMPLOYED, s.EmploymentStatus));
 
         var engine = Engine(() => Timeline(normHours: 147.40m, actualHours: 150.00m, deviation: 2.60m));
-        var pcs = BuildPcs(engine, ruleSet: StageBTripleSet, hoursReader: WeekdayHours(EmployeeId, new DateOnly(2026, 2, 23), Mar31));
+        var pcs = BuildPcs(engine, ruleSet: StageBTripleSet, hoursReader: WeekdayHours(EmployeeId, Mar01, Mar31));
 
         var outcome = await pcs.CalculateWithOutcomeAsync(plan, Profile(EmployeeId));
 
@@ -177,7 +177,7 @@ public sealed class SplitMonthPcsTests
         var plan = Plan(EmployeeId, Mar01, Mar31, windows: null, ruleSet: StageBTripleSet,
             profileChangeDates: new[] { profileChange });
         var engine = Engine(() => Timeline());
-        var pcs = BuildPcs(engine, ruleSet: StageBTripleSet, hoursReader: WeekdayHours(EmployeeId, new DateOnly(2026, 2, 23), Mar31));
+        var pcs = BuildPcs(engine, ruleSet: StageBTripleSet, hoursReader: WeekdayHours(EmployeeId, Mar01, Mar31));
 
         await pcs.CalculateWithOutcomeAsync(plan, Profile(EmployeeId));
 
@@ -221,7 +221,7 @@ public sealed class SplitMonthPcsTests
             Configuration(),
             logger,
             classificationProvider: new FixedProvider(live),
-            hoursReader: WeekdayHours(EmployeeId, new DateOnly(2026, 2, 23), Mar31),
+            hoursReader: WeekdayHours(EmployeeId, Mar01, Mar31),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new NoTransferDates(),
             // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
@@ -250,7 +250,7 @@ public sealed class SplitMonthPcsTests
 
     /// <summary>
     /// (i) a one-spell plan with an <c>OVERTIME_CALC</c> line dated the day before the period start (a
-    /// context day, Sat 28 Feb); (ii) a caller-built plan EMPLOYED 1-10 March, NOT_EMPLOYED 11-20 March,
+    /// day before the month, Sat 28 Feb); (ii) a caller-built plan EMPLOYED 1-10 March, NOT_EMPLOYED 11-20 March,
     /// EMPLOYED 21-31 March, with a line dated Sun 15 March (a gap day). The recording engine returns the
     /// line. The calculation must throw <see cref="InvalidOperationException"/> (exactly that type, the
     /// evaluation-invariant shape, not <see cref="PlannerInvariantViolation"/>) naming the rule id and
@@ -294,7 +294,7 @@ public sealed class SplitMonthPcsTests
 
         var engine = Engine(() => Timeline(new[] { new TimelineLine(lineDate, 1.00m) }));
         var store = new InMemorySegmentManifestStore();
-        var pcs = BuildPcs(engine, manifestStore: store, hoursReader: WeekdayHours(EmployeeId, new DateOnly(2026, 2, 23), Mar31));
+        var pcs = BuildPcs(engine, manifestStore: store, hoursReader: WeekdayHours(EmployeeId, Mar01, Mar31));
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(
             () => pcs.CalculateWithOutcomeAsync(plan, Profile(EmployeeId)));

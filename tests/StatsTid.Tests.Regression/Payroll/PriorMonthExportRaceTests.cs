@@ -41,7 +41,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <para>
 /// <b>Scope of this fact (kind R).</b> It pins the export SERVICE: handed October's lines and context, <c>ExportAsync</c> does not
 /// block on September's approval row. Before TASK-15070 the service rechecked September only when the context carried
-/// <c>PriorMonthToRecheck</c>, which the host set; so the F evidence is the endpoint-level twin
+/// the context member that carried the month to recheck, which the host set; so the F evidence is the endpoint-level twin
 /// <see cref="PriorMonthExportRaceHostTests"/>, which fails on <c>0bd46dfa</c>. This fact stays to guard the service itself against
 /// taking such a lock.
 /// </para>

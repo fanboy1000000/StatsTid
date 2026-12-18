@@ -182,7 +182,7 @@ public sealed class EmploymentWindowLiveRulesetTests : IAsyncLifetime
 
         // Every per-segment rule-engine call covers [04-13 .. 04-30] — nothing for the pre-hire prefix.
         // S145 F1: the timeline call carries the period's range (04-01 .. 04-30); its PIECES start on
-        // the hire date (the pre-hire days, context days included, are not employed, so no piece covers
+        // the hire date (the pre-hire days are not employed, so no piece covers
         // them) and end on 04-30, and no entry before the hire is sent.
         Assert.NotEmpty(engine.PerSegmentCalls);
         Assert.All(engine.PerSegmentCalls, c =>

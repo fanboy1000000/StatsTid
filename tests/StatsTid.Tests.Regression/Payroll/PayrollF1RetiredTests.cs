@@ -14,7 +14,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <para>
 /// <b>In plain language.</b> Payroll used to settle overtime one Monday-to-Sunday week at a time, so a month that opened in the
 /// middle of a week (October 2026 opens on a Thursday) also paid the previous month's last days, and it refused to calculate
-/// until the previous month was APPROVED (409 <c>payroll-prior-month-not-approved</c>). That rule retired with the weekly model.
+/// until the previous month was APPROVED (a 409 that asked for the previous month's approval). That rule retired with the weekly model.
 /// A month is now calculated on its own days. Two things remain true and are pinned here:
 /// <list type="number">
 /// <item><b>A month that opens mid-week calculates even though the previous month is not approved</b> (an employee-approved
@@ -36,7 +36,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 ///
 /// <para>
 /// <b>Kind F, Docker, CI-pending.</b> Both facts fail on <c>0bd46dfa</c> because the approval check ran first and answered 409
-/// <c>payroll-prior-month-not-approved</c> naming September (observed on a local PostgreSQL 16 cluster; see each fact).
+/// that 409 naming September (observed on a local PostgreSQL 16 cluster; see each fact).
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -68,7 +68,7 @@ public sealed class PayrollF1RetiredTests : IClassFixture<FlexLedgerHostFixture>
     ///
     /// <para>
     /// <b>Red conditions.</b> On <c>0bd46dfa</c> the month's first week reached September, so the approval check answered 409
-    /// <c>payroll-prior-month-not-approved</c> naming September and the status assertion fails; the 200 here also shows the
+    /// that 409 naming September and the status assertion fails; the 200 here also shows the
     /// refusal is not <c>payroll-prior-month-stale</c> (September's record is whole and current). A payroll that again read the
     /// week 28 September - 4 October as context would freeze a piece before 1 October and fail the last assertion (argued, not run).
     /// A month opening mid-week refused again fails the status assertion (observed under task-local mutation <c>15070-T/L-2</c>).
@@ -111,7 +111,7 @@ public sealed class PayrollF1RetiredTests : IClassFixture<FlexLedgerHostFixture>
     /// sentence, and nothing is written: only August's record exists, no manifest, no export event.
     ///
     /// <para>
-    /// <b>Red conditions.</b> On <c>0bd46dfa</c> the approval check ran first and answered <c>payroll-prior-month-not-approved</c>
+    /// <b>Red conditions.</b> On <c>0bd46dfa</c> the approval check ran first and answered the 409 that asked for the previous month's approval
     /// (naming September), so the kind assertion fails. (Without the August record the person would have no ledger at all and
     /// October would start it at 0: the refusal exists only after a ledger start, R-14 case 4b.)
     /// </para>

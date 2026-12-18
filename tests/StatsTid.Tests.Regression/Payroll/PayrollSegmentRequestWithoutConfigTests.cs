@@ -40,8 +40,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// lookup answering the compiled configuration of the key it is asked, an empty hours reader, the live
 /// classification set), its HTTP client routed to <see cref="RuleClassificationsLeastPrivilegeAcceptTests.RuleEngineHostFactory"/>
 /// through a delegating handler that records each exchange and, in the refusal arm only, drops the
-/// <c>config</c> member of the per-segment <c>evaluate</c> bodies. June 2026 opens on a Monday, so there are no
-/// context days and no previous month to approve. The employee has no hours: the month then yields no line items,
+/// <c>config</c> member of the per-segment <c>evaluate</c> bodies. June 2026 opens on a Monday. The employee has no hours: the month
+/// then yields no line items,
 /// which keeps the database-backed mapping service out of the path; the norm figure is what the engine computes
 /// from the configuration alone.
 /// </para>

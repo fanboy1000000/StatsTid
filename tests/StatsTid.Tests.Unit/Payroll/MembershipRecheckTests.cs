@@ -157,7 +157,7 @@ public sealed class MembershipRecheckTests
                 Profile(Emp), D(2026, 3, 1), D(2026, 3, 31), used, PeriodCalculationService.PayInputsRoute.Export));
 
         AssertRefusedForMarch(ex);
-        // The last piece (R-D20 puts the day-after value there), not a literal index: it does not depend on how many context pieces March has.
+        // The last piece (R-D20 puts the day-after value there), not a literal index: it does not depend on how many pieces March has.
         Assert.Contains($"piece {used.Pieces.Count - 1} differs", ex.Message);
     }
 

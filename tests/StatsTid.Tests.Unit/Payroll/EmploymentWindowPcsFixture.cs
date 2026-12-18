@@ -99,7 +99,7 @@ internal static class EmploymentWindowPcsFixture
     /// <summary>
     /// S145 F1: the timeline's pieces form one gap-free run: ordered, each starting the day after the
     /// previous one ends, the first starting on <paramref name="firstDay"/> and the last ending on
-    /// <paramref name="lastDay"/>. (Whether the opening-week context days are a separate piece or part
+    /// <paramref name="lastDay"/>. (Whether a manifest recorded before S150 may begin with a separate context piece or a part
     /// of the first is the implementation's choice; the covered days are the contract.)
     /// </summary>
     public static void AssertPiecesRun(
@@ -385,7 +385,7 @@ internal static class EmploymentWindowPcsFixture
             decimal? PreviousBalance,
             decimal? ProfilePartTimeFraction,
             // S145 F1: the timeline call's own shape (null on the per-segment calls): the pieces the
-            // per-plan lane sent and the entries it sent with them (context days included).
+            // per-plan lane sent and the entries it sent with them (days outside the pieces are never sent).
             IReadOnlyList<TimelinePiece>? Pieces = null,
             IReadOnlyList<TimelineEntry>? TimelineEntries = null,
             decimal? TimelinePreviousFlexBalance = null,
