@@ -1,7 +1,7 @@
 import { formatEffectiveDateLong } from './editPerson/EffectiveDatePicker'
 
 // The server is the authority on an "applies from" date: it refuses a future date, a date before the
-// version it replaces, and a mid-week date when a week-read field changes (QUAL-182, ADR-043 D12).
+// version it replaces, and a mid-week date when the weekly norm changes (QUAL-182, ADR-043 D12).
 // This helper reads such a refusal and returns only what the server would accept now, so the screen
 // never offers a date it will refuse again (NR-P14, NR-P17). Only these three codes get the Danish
 // handling; every other error keeps the page's existing message.

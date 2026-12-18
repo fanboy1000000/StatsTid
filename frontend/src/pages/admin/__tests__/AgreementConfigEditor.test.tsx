@@ -34,13 +34,10 @@ const draftConfig = {
   status: 'DRAFT' as const,
   version: 3,
   weeklyNormHours: 37,
-  normPeriodWeeks: 1,
   normModel: 'WEEKLY_HOURS',
   annualNormHours: 1924,
   hasOvertime: false,
   hasMerarbejde: false,
-  overtimeThreshold50: 0,
-  overtimeThreshold100: 0,
   eveningSupplementEnabled: false,
   nightSupplementEnabled: false,
   weekendSupplementEnabled: false,
@@ -141,6 +138,34 @@ describe('AgreementConfigEditor — 412 banner-with-retry', () => {
       expect(banner.textContent).toContain('Forventet version 3')
       expect(banner.textContent).toContain('aktuel version 7')
     })
+  })
+
+  // S150 TASK-15075 (F, 15075/L-1): the save request carries no norm period and no overtime thresholds
+  // (the API no longer has them; a stray member would be ignored by the server, but it is not ours to send).
+  it('the save request carries none of the retired week-based settings', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ ETag: '"3"' }),
+      json: async () => draftConfig,
+    })
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ ETag: '"4"' }),
+      json: async () => ({ ...draftConfig, version: 4 }),
+    })
+
+    renderEditor()
+    await waitFor(() => expect(screen.getByText('AC / OK24')).toBeDefined())
+    fireEvent.click(screen.getByText('Gem'))
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+    const sent = JSON.parse(mockFetch.mock.calls[1][1].body as string) as Record<string, unknown>
+    expect(Object.keys(sent)).toContain('weeklyNormHours')
+    expect(Object.keys(sent)).not.toContain('normPeriodWeeks')
+    expect(Object.keys(sent)).not.toContain('overtimeThreshold50')
+    expect(Object.keys(sent)).not.toContain('overtimeThreshold100')
   })
 
   it('refresh button triggers refetch and clears the banner', async () => {

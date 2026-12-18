@@ -5,9 +5,6 @@
 //    fires NO network call beyond the initial list GET (it is inert text, not
 //    a button that reaches the Payroll host — the browser cannot anyway);
 //  - an HR (non-Global-Admin) actor never sees that card;
-//  - a row whose `recalcBlockedBy` is non-empty renders the blocked notice and
-//    NEVER the run-instruction, regardless of role — the exact defect the
-//    Step-5a review pinned;
 //  - a stale-version Resolve (412) is reported and the list is refetched;
 //  - a 428 (this client failing to send If-Match) is surfaced as the bug it
 //    is, never silently retried (bonus pin — not explicitly named in the
@@ -17,10 +14,12 @@
 //    "mark Recalculated" gate tracks the REMEDY, not a blanket role. An HR
 //    (non-Global-Admin) actor CAN reach it on a SETTLED_YEAR row (its remedy,
 //    the settlement reversal, is HROrAbove) and CANNOT on an EXPORTED_MONTH
-//    row (its remedy, the payroll recalculate, is GlobalAdminOnly) — and a
-//    blocked row suppresses it regardless of kind or role.
+//    row (its remedy, the payroll recalculate, is GlobalAdminOnly);
+//  - the resolve's two 409s are told apart: the exact organisation-drift sentence
+//    (SEC-062) versus already-resolved (S150 TASK-15075; the "recalculation blocked"
+//    mechanism and its notice are gone, R-D91).
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import WorklistList from '../WorklistList'
 
@@ -78,10 +77,8 @@ function exportedMonthRow(over: Partial<Record<string, unknown>> = {}) {
         baselineSettlementState: null,
         recalculatedSince: false,
         reversedSince: null,
-        recalcBlockedBy: null,
       },
     ],
-    recalcBlockedBy: [],
     recalculatedSince: false,
     reversedSince: null,
     createdAt: '2026-03-06T08:00:01Z',
@@ -95,10 +92,7 @@ function exportedMonthRow(over: Partial<Record<string, unknown>> = {}) {
   }
 }
 
-/** A full BackdateWorklistRow — SETTLED_YEAR, open (unresolved). `recalcBlockedBy`
-    is structurally always empty for this kind (`BackdateWorklistDerivation.RecalcBlockedBy`
-    returns an empty set for anything but EXPORTED_MONTH) — callers may still override
-    it to prove the UI's blocked-suppression does not silently assume that invariant. */
+/** A full BackdateWorklistRow — SETTLED_YEAR, open (unresolved). */
 function settledYearRow(over: Partial<Record<string, unknown>> = {}) {
   return {
     worklistId: 'wl-3',
@@ -121,10 +115,8 @@ function settledYearRow(over: Partial<Record<string, unknown>> = {}) {
         baselineSettlementState: 'SETTLED',
         recalculatedSince: null,
         reversedSince: false,
-        recalcBlockedBy: null,
       },
     ],
-    recalcBlockedBy: [],
     recalculatedSince: null,
     reversedSince: false,
     createdAt: '2025-11-02T08:00:01Z',
@@ -172,18 +164,20 @@ describe('WorklistList — the Recalculate instruction card (OQ-2 (a))', () => {
 })
 
 describe('WorklistList — trigger kind labels', () => {
-  it('a PRIOR_MONTH_REOPENED trigger renders the Danish label, not the raw kind', async () => {
+  // S150 TASK-15075: the PRIOR_MONTH_REOPENED label test is retired with its arm (the reopen writes
+  // no worklist row any more, HRP-001b; reseed, don't migrate). What stays pinned is the arm a kind
+  // without a label takes: the row renders, with the kind as stored.
+  it('a trigger kind with no Danish label renders as the raw kind', async () => {
     const base = exportedMonthRow()
     mockFetch.mockImplementationOnce(async () =>
       jsonResponse([exportedMonthRow({
-        triggers: [{ ...(base.triggers[0] as object), kind: 'PRIOR_MONTH_REOPENED' }],
+        triggers: [{ ...(base.triggers[0] as object), kind: 'SOME_UNLABELLED_KIND' }],
       })]),
     )
 
     render(<WorklistList onResolved={vi.fn()} />)
 
-    await waitFor(() => expect(screen.getByText(/Forrige måned genåbnet — effektiv fra/)).toBeDefined())
-    expect(screen.queryByText(/PRIOR_MONTH_REOPENED/)).toBeNull()
+    await waitFor(() => expect(screen.getByText(/SOME_UNLABELLED_KIND — effektiv fra/)).toBeDefined())
   })
 
   it('a CONFIG_PUBLISHED trigger renders the Danish label, not the raw kind', async () => {
@@ -303,31 +297,8 @@ describe('WorklistList — trigger kind labels', () => {
   })
 })
 
-describe('WorklistList — a blocked row never shows the run-instruction', () => {
-  it('recalcBlockedBy non-empty renders the blocked notice, even for a Global Admin, and suppresses the card AND the Recalculated affordance — only Dismiss remains', async () => {
-    const user = userEvent.setup()
-    auth.role = 'GlobalAdmin'
-    mockFetch.mockImplementationOnce(async () =>
-      // S145 B3: Stage B re-seed — the only id the backend sends on an open row is QUAL-209.
-      jsonResponse([exportedMonthRow({ worklistId: 'wl-2', recalcBlockedBy: ['QUAL-209'] })]),
-    )
-
-    render(<WorklistList onResolved={vi.fn()} />)
-
-    await waitFor(() => expect(screen.getByTestId('worklist-blocked-wl-2')).toBeDefined())
-    expect(screen.getByText(/Genberegning blokeret — QUAL-209/)).toBeDefined()
-    expect(screen.queryByTestId('worklist-recalc-card-wl-2')).toBeNull()
-    expect(screen.queryByTestId('worklist-recalc-hint-wl-2')).toBeNull()
-
-    // Open the resolve form (the only place the "mark recalculated" button could
-    // appear) and prove it is STILL absent — even for a Global Admin — while
-    // Dismiss stays reachable. Asserting this only before the form opens would
-    // pass vacuously (the button is also absent whenever no form is open).
-    await user.click(screen.getByTestId('worklist-resolve-open-wl-2'))
-    expect(screen.queryByTestId('worklist-mark-recalculated-wl-2')).toBeNull()
-    expect(screen.getByTestId('worklist-dismiss-wl-2')).toBeDefined()
-  })
-})
+// S150 TASK-15075: "a blocked row never shows the run-instruction" is retired — its only subject was the
+// "recalculation blocked" mechanism, which is removed (R-D91).
 
 describe('WorklistList — OQ-7 (a): the Recalculate gate tracks the remedy, not a blanket role', () => {
   it('an HR (non-Global-Admin) actor CAN mark a SETTLED_YEAR row Recalculated — its remedy (settlement reversal) is HROrAbove', async () => {
@@ -340,6 +311,21 @@ describe('WorklistList — OQ-7 (a): the Recalculate gate tracks the remedy, not
 
     await user.click(screen.getByTestId('worklist-resolve-open-wl-3'))
     expect(screen.getByTestId('worklist-mark-recalculated-wl-3')).toBeDefined()
+  })
+
+  // S150 TASK-15075 (R, 15075/L-3): with the block gone, nothing but the role and the kind gates the verb.
+  it('a Global Admin CAN mark an EXPORTED_MONTH row Recalculated, and no blocked notice is shown', async () => {
+    const user = userEvent.setup()
+    auth.role = 'GlobalAdmin'
+    mockFetch.mockImplementationOnce(async () => jsonResponse([exportedMonthRow()]))
+
+    render(<WorklistList onResolved={vi.fn()} />)
+    await waitFor(() => expect(screen.getByTestId('worklist-resolve-open-wl-1')).toBeDefined())
+
+    await user.click(screen.getByTestId('worklist-resolve-open-wl-1'))
+    expect(screen.getByTestId('worklist-mark-recalculated-wl-1')).toBeDefined()
+    expect(screen.getByTestId('worklist-recalc-card-wl-1')).toBeDefined()
+    expect(screen.queryByTestId('worklist-blocked-wl-1')).toBeNull()
   })
 
   it('the SAME HR actor CANNOT mark an EXPORTED_MONTH row Recalculated — its remedy (payroll recalculate) is GlobalAdminOnly', async () => {
@@ -355,20 +341,18 @@ describe('WorklistList — OQ-7 (a): the Recalculate gate tracks the remedy, not
     expect(screen.getByTestId('worklist-dismiss-wl-1')).toBeDefined()
   })
 
-  // S144 / TASK-14406: this test used to seed a BLOCKED SETTLED_YEAR row (`recalcBlockedBy:
-  // ['QUAL-150']`; since S145 B3 fixtures use the one remaining id, QUAL-209). The backend can never produce that — `BackdateWorklistDerivation.RecalcBlockedBy`
-  // is empty for every kind but EXPORTED_MONTH — so it pinned an impossible premise. The fixture
-  // below is one the backend CAN produce: a blocked EXPORTED_MONTH row seen by a non-Global-Admin HR
-  // actor (no Recalculated, no Håndteret manuelt — both remedies are GlobalAdmin-only there).
-  it('a blocked EXPORTED_MONTH row for a non-Global-Admin HR actor offers only Dismiss', async () => {
+  // S150 TASK-15075: re-pinned from "a blocked EXPORTED_MONTH row ..." (the block is gone, R-D91); the
+  // assertions are unchanged: a non-Global-Admin HR actor on an EXPORTED_MONTH row gets no Recalculated and
+  // no Håndteret manuelt (both remedies are GlobalAdmin-only there), only Dismiss.
+  it('an EXPORTED_MONTH row for a non-Global-Admin HR actor offers only Dismiss', async () => {
     const user = userEvent.setup()
     auth.role = 'LocalHR'
     mockFetch.mockImplementationOnce(async () =>
-      jsonResponse([exportedMonthRow({ worklistId: 'wl-4', recalcBlockedBy: ['QUAL-209'] })]), // S145 B3: Stage B re-seed
+      jsonResponse([exportedMonthRow({ worklistId: 'wl-4' })]),
     )
 
     render(<WorklistList onResolved={vi.fn()} />)
-    await waitFor(() => expect(screen.getByTestId('worklist-blocked-wl-4')).toBeDefined())
+    await waitFor(() => expect(screen.getByTestId('worklist-resolve-open-wl-4')).toBeDefined())
 
     await user.click(screen.getByTestId('worklist-resolve-open-wl-4'))
     expect(screen.queryByTestId('worklist-mark-recalculated-wl-4')).toBeNull()
@@ -377,40 +361,20 @@ describe('WorklistList — OQ-7 (a): the Recalculate gate tracks the remedy, not
   })
 })
 
-describe('WorklistList — the blocked notice explains the one remaining reason (S145 B3, R-77)', () => {
-  it('QUAL-209 shows the id AND the Danish explanation; an unknown id shows the id only; an unblocked row shows no notice', async () => {
-    auth.role = 'GlobalAdmin'
-    mockFetch.mockImplementationOnce(async () =>
-      jsonResponse([
-        exportedMonthRow({ worklistId: 'wl-a', recalcBlockedBy: ['QUAL-209'] }),
-        exportedMonthRow({ worklistId: 'wl-b', recalcBlockedBy: ['QUAL-999'] }),
-        exportedMonthRow({ worklistId: 'wl-c' }),
-      ]),
-    )
-    render(<WorklistList onResolved={vi.fn()} />)
-    await waitFor(() => expect(screen.getByTestId('worklist-blocked-wl-a')).toBeDefined())
+// S150 TASK-15075: "the blocked notice explains the one remaining reason" is retired with the notice (R-D91).
 
-    expect(screen.getByTestId('worklist-blocked-wl-a').textContent).toBe(
-      'Genberegning blokeret — QUAL-209: overenskomstskift midt i en uge — ugen kan ikke afregnes efter to overenskomster',
-    )
-    expect(screen.getByTestId('worklist-blocked-wl-b').textContent).toBe('Genberegning blokeret — QUAL-999')
-    expect(screen.queryByTestId('worklist-blocked-wl-c')).toBeNull()
-  })
-})
-
-describe('WorklistList — "Håndteret manuelt" button visibility (role x kind x blocked)', () => {
-  const cases: Array<{ role: string; kind: 'EXPORTED_MONTH' | 'SETTLED_YEAR'; blocked: boolean; visible: boolean }> = [
-    { role: 'GlobalAdmin', kind: 'EXPORTED_MONTH', blocked: false, visible: true },
-    { role: 'GlobalAdmin', kind: 'EXPORTED_MONTH', blocked: true, visible: true },
-    { role: 'LocalHR', kind: 'EXPORTED_MONTH', blocked: false, visible: false },
-    { role: 'LocalHR', kind: 'EXPORTED_MONTH', blocked: true, visible: false },
-    { role: 'GlobalAdmin', kind: 'SETTLED_YEAR', blocked: false, visible: true },
-    { role: 'LocalHR', kind: 'SETTLED_YEAR', blocked: false, visible: true },
+describe('WorklistList — "Håndteret manuelt" button visibility (role x kind)', () => {
+  // S150 TASK-15075: the two blocked cases are retired with the mechanism (R-D91); their unblocked twins stay.
+  const cases: Array<{ role: string; kind: 'EXPORTED_MONTH' | 'SETTLED_YEAR'; visible: boolean }> = [
+    { role: 'GlobalAdmin', kind: 'EXPORTED_MONTH', visible: true },
+    { role: 'LocalHR', kind: 'EXPORTED_MONTH', visible: false },
+    { role: 'GlobalAdmin', kind: 'SETTLED_YEAR', visible: true },
+    { role: 'LocalHR', kind: 'SETTLED_YEAR', visible: true },
   ]
-  it.each(cases)('$role on $kind (blocked=$blocked) -> visible=$visible', async ({ role, kind, blocked, visible }) => {
+  it.each(cases)('$role on $kind -> visible=$visible', async ({ role, kind, visible }) => {
     const user = userEvent.setup()
     auth.role = role
-    const over = { worklistId: 'wl-x', ...(blocked ? { recalcBlockedBy: ['QUAL-209'] } : {}) } // S145 B3: Stage B re-seed
+    const over = { worklistId: 'wl-x' }
     const row = kind === 'EXPORTED_MONTH' ? exportedMonthRow(over) : settledYearRow(over)
     mockFetch.mockImplementationOnce(async () => jsonResponse([row]))
 
@@ -429,7 +393,7 @@ describe('WorklistList — resolving with each verb', () => {
     auth.role = role
     mockFetch
       .mockImplementationOnce(async () => jsonResponse([exportedMonthRow()])) // initial GET
-      .mockImplementationOnce(async () => jsonResponse({ worklistId: 'wl-1', resolution: 'X', resolutionBlockedBy: [] })) // POST
+      .mockImplementationOnce(async () => jsonResponse({ worklistId: 'wl-1', resolution: 'X' })) // POST
       .mockImplementationOnce(async () => jsonResponse([])) // refetch
     render(<WorklistList onResolved={vi.fn()} />)
     await waitFor(() => expect(screen.getByTestId('worklist-resolve-open-wl-1')).toBeDefined())
@@ -493,41 +457,22 @@ describe('WorklistList — 409 / 403 messages, fed the real server JSON through 
     return screen.getByTestId('worklist-notice-wl-1').textContent ?? ''
   }
 
-  it('409 worklist-recalc-blocked: names the blocking ids and points at "Håndteret manuelt"', async () => {
+  // S150 TASK-15075: the two "409 worklist-recalc-blocked" tests are retired with the mechanism (R-D91).
+  // A 409 now means one of two things, told apart by the body's exact `error` sentence.
+  it('409 organisation drift (SEC-062, the exact sentence): says the person moved, not "already resolved", and reloads the list', async () => {
     const text = await submitFailing(409, {
-      error: 'Recalculation is blocked for this row',
-      kind: 'worklist-recalc-blocked',
-      blockedBy: ['QUAL-209'], // S145 B3: Stage B re-seed
+      error: "The user's organisation changed while this request was being processed; refresh and retry.",
     })
-    expect(text).toContain('QUAL-209')
-    expect(text).toContain('Håndteret manuelt')
+    expect(text).toBe('Medarbejderen er flyttet til en anden institution i mellemtiden. Genindlæs siden.')
     expect(text).not.toContain('allerede løst')
+    expect(mockFetch.mock.calls.length).toBeGreaterThanOrEqual(3) // GET, the resolve POST, the reload
   })
 
-  // S145 B3 (owner amendment to R-77's scope, 2026-10-20): the 409 message explains the id too.
-  it('409 worklist-recalc-blocked: QUAL-209 is explained in Danish; an unknown id is shown alone', async () => {
-    const known = await submitFailing(409, {
-      error: 'Recalculation is blocked for this row',
-      kind: 'worklist-recalc-blocked',
-      blockedBy: ['QUAL-209'],
-    })
-    expect(known).toContain(
-      '(QUAL-209: overenskomstskift midt i en uge — ugen kan ikke afregnes efter to overenskomster)',
-    )
-    cleanup()
-    mockFetch.mockReset()
-    const unknown = await submitFailing(409, {
-      error: 'Recalculation is blocked for this row',
-      kind: 'worklist-recalc-blocked',
-      blockedBy: ['QUAL-999'],
-    })
-    expect(unknown).toContain('Genberegning er blokeret (QUAL-999) og kan ikke markeres som løst.')
-  })
-
-  it('409 already-resolved ({ error } only): the already-resolved message', async () => {
+  it('409 already-resolved (any other { error }): the already-resolved message, and the list reloads', async () => {
     const text = await submitFailing(409, { error: 'Worklist item is already resolved' })
     expect(text).toContain('allerede løst af en anden')
-    expect(text).not.toContain('blokeret')
+    expect(text).not.toContain('flyttet')
+    expect(mockFetch.mock.calls.length).toBeGreaterThanOrEqual(3)
   })
 
   it('403: its own permission message, not the generic "Kunne ikke gemme"', async () => {

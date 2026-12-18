@@ -15,15 +15,12 @@ const centralConfig: AgreementConfig = {
   status: 'ACTIVE',
   version: 1,
   weeklyNormHours: 37,
-  normPeriodWeeks: 1,
   // S118 — was the out-of-enum literal 'WEEKLY' (the spec closed set is
   // WEEKLY_HOURS | ANNUAL_ACTIVITY); the strict spec type rejected the lie.
   normModel: 'WEEKLY_HOURS',
   annualNormHours: 1924,
   hasOvertime: false,
   hasMerarbejde: true,
-  overtimeThreshold50: 0,
-  overtimeThreshold100: 0,
   eveningSupplementEnabled: true,
   nightSupplementEnabled: true,
   weekendSupplementEnabled: true,

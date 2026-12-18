@@ -84,13 +84,10 @@ interface ReadOnlyFieldSpec {
 }
 
 const READ_ONLY_FIELDS: ReadOnlyFieldSpec[] = [
-  { key: 'normPeriodWeeks',          label: 'Normperiode (uger)' },
   { key: 'normModel',                label: 'Normmodel' },
   { key: 'annualNormHours',          label: 'Aarlig normtimer' },
   { key: 'hasOvertime',              label: 'Har overarbejde' },
   { key: 'hasMerarbejde',            label: 'Har merarbejde' },
-  { key: 'overtimeThreshold50',      label: 'Overarbejdsgraense 50%' },
-  { key: 'overtimeThreshold100',     label: 'Overarbejdsgraense 100%' },
   { key: 'eveningSupplementEnabled', label: 'Aftentillaeg aktivt' },
   { key: 'nightSupplementEnabled',   label: 'Nattillaeg aktivt' },
   { key: 'weekendSupplementEnabled', label: 'Weekendtillaeg aktivt' },
