@@ -151,11 +151,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's first stack merged** (TASK-15073 + -T, `fd836574`; GATE green). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T merged. 15070 + -T returned (tip `a0d70563`); Step 5a cycle 1: Fable APPROVED-WITH-WARNINGS, Codex APPROVED, 5α PASS-WITH-FLAGS; fix cycle 1 (R-5a-177) returned `1fa506e7`; Step 5a cycle 2 running. |
+| **Phase** | **W3 in progress:** 15073 + -T merged. 15070 + -T returned (tip `a0d70563`); Step 5a cycle 1: Fable APPROVED-WITH-WARNINGS, Codex APPROVED, 5α PASS-WITH-FLAGS; fix cycle 1 (R-5a-177) returned `1fa506e7`; cycle 2: Fable and Codex APPROVED-WITH-WARNINGS (test remarks), 5α PASS-WITH-FLAGS; fix cycle 2 (R-5a-178) with TASK-15070-T. |
 | **Pending gates** | **W3, in order:** 15070 + -T → 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout; TASK-15070's worktree `.claude/worktrees/agent-aee03c6af31aaf26b` (branch `worktree-agent-aee03c6af31aaf26b`, tip `1fa506e7`); the review worktree `.claude/worktrees/r15070` (detached at `1fa506e7`). |
-| **Next action** | Read Step 5a cycle 2 on `1fa506e7` (Fable, Codex, 5α on the fix commit); then the merge with its merge items (`BoundaryCause.cs:107-108`, `RetroactiveCorrectionRequestedAuditMapper.cs:24-25`, ADR-016 D4 / D10 / inventory row 6, ADR-034, the audit catalog, the registers per O-8, the two windows) and the GATE. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | Read TASK-15070-T's fix cycle 2 (R-5a-178); Step 5a cycle 3 (Fable, Codex, 5α on the fix commit); then the merge with its merge items (`BoundaryCause.cs:107-108`, `RetroactiveCorrectionRequestedAuditMapper.cs:24-25`, ADR-016 D4 / D10 / inventory row 6, ADR-034, the audit catalog, the registers per O-8, the two windows) and the GATE. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -8353,3 +8353,10 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **Checked by the Orchestrator:** nothing outside `tests`; `git diff --check` clean; no shim file.
 
 **Step 5a, cycle 2, dispatched** on `1fa506e7` (the review worktree moved there): Fable, Codex (`codex-15070-5a-c2-prompt.txt`) and 5α on the fix commit.
+
+**Step 5a, cycle 2, on `1fa506e7`: Fable APPROVED-WITH-WARNINGS, Codex APPROVED-WITH-WARNINGS; 5α PASS-WITH-FLAGS** (`.claude/reviews/S150-TASK-15070-5a-fable-c2.raw.md`, `…-codex-c2.raw.md`; `.claude/plans/s150/reports/S150-TASK-15070-T-fix-c1-5alpha.md`).
+- **In plain words:** both lenses confirm the fix moved no expected value and weakened no assertion. Every open finding is a test remark that still describes the retired weekly model or promises a protection that no longer exists. Fable found one listed line the fix missed (WP10) and six remarks claiming that S145's mutation MD-42 (the engine starts the month at the first piece payroll sends) is caught. Payroll no longer sends a piece before the month, so MD-42 changes nothing in those facts. Codex found two remarks that misdescribe what is sent.
+- **5α's flag** (three assertions where the ruling said "at most two"; the replay pair is item 5's natural form, and each only adds a check): ratified.
+- **R-5a-178** (`rulings/r5a178.md`): fix cycle 2 to TASK-15070-T. It covers WP10; the MD-42 claims; 28–30 September as September days; the flex-membership sentence; the replay asserting exactly one 30 September entry; what the STY02 assertion proves; three more files `bcf9deca` edited; five imprecise remarks; and a census that catches line-split phrases, counted like for like. The gate needs a clean build after the last edit.
+- **Added to the merge items:** ADR-039 `:128-131` (the hours read's window; Fable NOTE 3).
+- **TASK-15070-T resumed** with the fix list. Cycle 3 of 5 follows.
