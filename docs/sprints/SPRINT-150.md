@@ -157,6 +157,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15099 | DONE | `e7b22442` | W3, `ux` on Sonnet (`286bd1de`): the agreement editor's key fields read-only on an existing draft (OQ-98-1 = (a)), editable on a new one; `gen:api` (two schemas); the save-request test's remark; vitest 1679 (R-D109) |
 | TASK-15074 | DONE | `2e82828e` | W3, `backend-infrastructure` on Opus (`dc5a27d3`; Orchestrator `b20db8ce`, `275454db`): the Orchestrator's weekly pipeline retires (cut 6 not taken): the pipeline, its registration and the control loop's branch deleted; the task type refused 403 by name before any task record is stored; a stored task of the type reads for a GlobalAdmin, 404 otherwise; seven remarks made true; the dead compose settings (`ServiceUrls__Backend`, `ServiceUrls__Orchestrator`) removed and the backend's rule-engine dependency declared. QUAL-262 narrows to two paths; QUAL-007, -060, -142 closed obsolete. Step 5a closed at cycle 2 (R-5a-187; no Codex row) |
 | TASK-15074-T | DONE | `2e82828e` | W3 paired pass, `test-qa` on Sonnet (`b5a89c1b`; fix c1 `4ac9877c`): the refusal by name with the exact body (L-1 caught only by the body); the read of a stored retired-type task (404 / 200); a refused request stores nothing (`RefusedRetiredTaskType_StoresNoTaskRecord`, red under L-4); the smoke fact "refused by name" (Smoke 10); 8 facts retired with reasons; the false docstrings made true (R-D111) |
+| TASK-15093 | DONE | `64da3c23` | W3, `rule-engine` on Opus (`fb443b93`; Orchestrator `80a08bb5`, `17af8131`, comment lines): the engine keeps one absence arithmetic (OQ-W3-2 = (b), R-D92): the absence route refuses a request without a configuration or time entries (ProfileConfig's sentence); the uncapped `AbsenceRule.Evaluate` overload and the stored-hours sums `GetNormCreditHours` / `GetNormReductionHours` deleted; tests deletion-only (W3c-4). No payslip moves (payroll sends both, entries as an empty list). QUAL-262 loses the absence path; QUAL-284 records one arithmetic. Step 5a closed at cycle 2 (R-5a-188) |
+| TASK-15093-T | DONE | `64da3c23` | W3 paired pass, `test-qa` on Sonnet (`5e4cc951`; fix c1 `c12fd608`): every deleted fact back under its own name on the bounded arithmetic, hand-derived, each with its bound case; the reversal `EvaluateAbsence_RequestWithoutConfigOrEntries_Refused400FixedSentence`; the refusal matrix; the reflection fact (one `Evaluate`, no sum); the period filter (`Evaluate_AbsencesOutsideThePeriod_GiveNoLine`); mutations L-1 … L-12; the false remarks made true (R-D113, R-5a-188) |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -166,11 +168,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`), the TASK-15098 stack (`e7b22442`) and the TASK-15074 stack (`2e82828e`) merged. The TASK-15093 stack (15093 `fb443b93`, the Orchestrator's `80a08bb5`, 15093-T `5e4cc951`): Step 5a cycle 1 done (R-5a-188); **fix cycle 1 running**. |
+| **Phase** | **W3 merged whole, its GATE green** (`64da3c23`): 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`), the TASK-15098 stack (`e7b22442`), the TASK-15074 stack (`2e82828e`) and the TASK-15093 stack (`64da3c23`). **CI-W3 next.** |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
-| **Worktrees** | The main checkout, and TASK-15093's worktree `.claude/worktrees/agent-a5f2cc7a2dc45069f` (branch `worktree-agent-a5f2cc7a2dc45069f`), where TASK-15093-T works (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When fix cycle 1 returns: Step 5a cycle 2 (5α, Fable, Codex); then the merge (`scratchpad/merge93-items.js`: QUAL-262, QUAL-284). Then the W3 GATE + RETIRE-CHECK + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2, and the names each stack listed). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout only (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
+| **Next action** | CI-W3 on an evidence branch `ci/s150-w3` (draft PR, "EVIDENCE ONLY"): AC-3.3 … AC-3.9, PIN-2, Smoke 10, every W3 Docker fact executed and green by name (the read list `rulings/ci-w3-read.md`), PIN-1 red by design with its actual text diffed against CI-W2's (expected: none). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9431,3 +9433,42 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - **A garbled remark** goes to fix cycle 1.
   - **The reflection fact pins the public shape only.** Accepted.
 - **Fix cycle 1:** `test-qa`, plus the Orchestrator's `17af8131`.
+
+**Fix cycle 1 returned** (`c12fd608`, `test-qa`; report `.claude/plans/s150/reports/TASK-15093-T-fix-c1-report.md`).
+- **The remarks:** the three stale remarks (Codex W2), the garbled one, and the evidence remarks, each now naming the reds the logs show.
+- **The mutations:**
+  - **L-10** (the configured `Evaluate` returns no lines): 42 Unit and 6 Regression reds, including `Vacation_ProducesVacationTimeType`, all 12 golden rows and the traceability leg;
+  - **L-11** (the rule id): 3 Regression reds, including the AC chain's restored assertion;
+  - **L-12** (the period filter removed): 1 red, the new fact.
+- **One pin is not mutation-proven, and is labelled so:** the AC chain's "no absences, no lines".
+- **The new fact `Evaluate_AbsencesOutsideThePeriod_GiveNoLine`:** vacations on the day before, inside and the day after the period give exactly one line, 10 April 2024, 7.40.
+- **Counts:** Unit 2501 (2500 + 1); Regression 224; DemoSeed 203.
+
+**Step 5a cycle 2: closed** (against `c12fd608`).
+- **5α:** PASS (`S150-T93STACK-fix-c1-5alpha.md`).
+- **Fable:** APPROVED (`…-fable-c2.raw.md`, `reviewed-by-model: claude-fable-5-2`).
+- **Codex:** APPROVED (`…-codex-c2.raw.md`). It independently confirmed that the demo generator uses only classified codes and loads them through the Skema save, and that the demo SQL seed holds no absence.
+- **Fable's NOTEs, accepted:**
+  - the payroll clause in the new remark is a second defence after the engine, true as written;
+  - "no classified absence" assumes no code is ever classified Neutral. Recorded: whoever adds the first Neutral-effect code revisits `AbsenceRule.cs:43-49` and `DayAllocation.cs:108-111`;
+  - one loose phrase in a test remark.
+
+**The TASK-15093 stack merged: `64da3c23`** (`--no-ff`; 16 files). W3's last stack.
+- **Merge items (2, `scratchpad/merge93-items.js`):**
+  - QUAL-262's note loses the absence path (W3c-13);
+  - QUAL-284's status records one absence arithmetic (W3c-17).
+- **`db-schema.md`** is unchanged, and the openapi spec is unchanged.
+- **The W3 GATE at `64da3c23`:**
+  - build 0 / 145; Unit 2501; DemoSeed 203; Regression `Category!=Docker` 224;
+  - `tsc`, lint, `typecheck:e2e` and build exit 0; vitest 1679 / 1679;
+  - `init.sql` twice and the demo seed on a fresh cluster, all exit 0; retired columns 0; 55660 free;
+  - the four docs-job scripts pass.
+- **The W3 searches at `64da3c23`:**
+  - GOLDEN-CHECK (`493c744e..64da3c23`): empty;
+  - RETIRE-CHECK: the allow-list only (eight files);
+  - BLOCK-CHECK: the column-absence fact only;
+  - the widened spelling check: the two PreWaveOne fixtures only;
+  - W3c-14 (narrowed): nothing;
+  - "weekly-calculation" in `src`: the retirement record only.
+- **Worktrees:** the stack's worktree and `r93` are removed (no `node_modules` junctions), and the branch is deleted. Only the main checkout remains.
+- **W3 is merged whole.** Its Docker and Smoke facts stay CI-pending until CI-W3.
