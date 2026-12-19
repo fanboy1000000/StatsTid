@@ -12836,21 +12836,26 @@
           },
           "maxDailyHours": {
             "type": "number",
-            "format": "double"
+            "format": "double",
+            "nullable": true
           },
           "minimumRestHours": {
             "type": "number",
-            "format": "double"
+            "format": "double",
+            "nullable": true
           },
           "restPeriodDerogationAllowed": {
-            "type": "boolean"
+            "type": "boolean",
+            "nullable": true
           },
           "weeklyMaxHoursReferencePeriod": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "nullable": true
           },
           "voluntaryUnsocialHoursAllowed": {
-            "type": "boolean"
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -13026,7 +13031,8 @@
       },
       "StatsTid.Backend.Api.Endpoints.ConfigEndpoints.AbsenceTypeVisibilityRequest": {
         "required": [
-          "absenceType"
+          "absenceType",
+          "isHidden"
         ],
         "type": "object",
         "properties": {
