@@ -13,7 +13,8 @@ namespace StatsTid.Tests.Regression.Performance;
 /// <b>In plain language.</b> An agreement-config publish takes the pay-inputs lock first and keeps it until its
 /// transaction commits, and in that transaction it lists on HR's worklist every paid month it reaches for every
 /// employee on the agreement code. While it runs, payroll recordings and the other configuration writes wait. This
-/// fact measures one big publish (300 people on HK, each with January to April 2026 paid) and prints the rows it
+/// fact measures one big publish (300 people on HK, each with January to April 2026 paid; the publish reaches
+/// January to March, because OK24 ends on 31 March and April is paid under OK26) and prints the rows it
 /// landed and its wall-clock time. The time bounds how long the lock was held: the request is the transaction plus
 /// a few milliseconds of HTTP. It is a MEASUREMENT, recorded for the Orchestrator to read from CI's results; no
 /// time is asserted, because a fixed ceiling on a shared CI machine would be a flaky test, not a finding. A slow
@@ -24,13 +25,15 @@ namespace StatsTid.Tests.Regression.Performance;
 /// <b>Method.</b> The people are made by bulk SQL (<c>generate_series</c>, as <see cref="S106SeedScalePerfTests"/>
 /// does), the clock is fixed at Tuesday 10 November 2026, one warm-up publish of another key (HK OK26 dated Monday
 /// 9 November 2026, which reaches only November, where nothing is exported, so it lands no row) pays the JIT and
-/// plan-cache cost, then ONE measured publish of HK OK24 dated Monday 5 January 2026 (reach January to April:
-/// 300 people times 4 months). A single publish, not a median of five: each publish needs a fresh draft dated not
+/// plan-cache cost, then ONE measured publish of HK OK24 dated Monday 5 January 2026 (reach January to March:
+/// 300 people times 3 months; April is exported but lies past OK24's 31 March end). A single publish, not a median of five: each publish needs a fresh draft dated not
 /// before the last, and a publish's cost is its row count, which does not vary between runs.
 /// </para>
 ///
 /// <para>
-/// <b>Kind: F (CI)</b> for the row count (before TASK-14823 a publish lands no row, so the count is 0, not 1,200).
+/// <b>Kind: F (CI)</b> for the row count (before TASK-14823 a publish lands no row, so the count is 0, not 900).
+/// Dated note (S150): the count was 1,200 before TASK-15071 (S150 W3, AC-3.5), when the reach was widened to the
+/// Monday after its last week.
 /// The time is a recording. Whether the printed line reaches the trx file CI uploads is settled by the gate's trx
 /// check, not by this fact. Docker-gated: CI-pending.
 /// </para>
@@ -40,6 +43,10 @@ public sealed class ConfigPublishTimingTests : DatedConfigDockerFixture
 {
     private const int Persons = 300;
     private const int ExportedMonths = 4;
+
+    // S150 TASK-15100: OK24's window ends on 31 March 2026 and April is paid under OK26, so the publish reaches
+    // January to March only (AC-3.5: a bounded change lists only the months its own dates fall in).
+    private const int ReachedMonths = 3;
     private const string Prefix = "usr_s148_perf_";
 
     private static readonly DateOnly Clock = new(2026, 11, 10);
@@ -51,10 +58,13 @@ public sealed class ConfigPublishTimingTests : DatedConfigDockerFixture
     /// <summary>
     /// <b>F (CI)</b> (row count; the time is recorded, never asserted). 300 HK people each with January to April 2026
     /// exported; the warm-up publish lands no row; the measured HK OK24 publish dated Monday 5 January 2026 answers
-    /// 200 and lands exactly 1,200 EXPORTED_MONTH rows (300 people times January, February, March, April), 300 per
-    /// month. Prints one line: people, months, rows landed and the request's wall-clock milliseconds.
-    /// <para><b>Red conditions.</b> Before TASK-14823 the publish lands no row: the 1,200 assertion fails with 0.
-    /// A reach that lost a month or a person fails the per-month assertion.</para>
+    /// 200 and lands exactly 900 EXPORTED_MONTH rows (300 people times January, February, March), 300 per month and
+    /// none for April. Prints one line: people, exported months, reached months, rows landed and the request's
+    /// wall-clock milliseconds. Dated note (S150): the count was 1,200 before TASK-15071 (S150 W3, AC-3.5), when the
+    /// reach was widened to the Monday after its last week.
+    /// <para><b>Red conditions.</b> Before TASK-14823 the publish lands no row: the 900 assertion fails with 0.
+    /// A reach that lost a month or a person fails the per-month assertion; a reach widened into April fails the
+    /// total and the April-zero assertion.</para>
     /// </summary>
     [Fact]
     public async Task LargeCentralPublish_RowCountAndHold_Recorded()
@@ -77,16 +87,19 @@ public sealed class ConfigPublishTimingTests : DatedConfigDockerFixture
 
         var rows = await CountAsync("SELECT COUNT(*) FROM hr_backdate_worklist WHERE kind = 'EXPORTED_MONTH'");
         _out.WriteLine(
-            $"S148 CONFIG_PUBLISH_TIMING persons={Persons} exportedMonths={ExportedMonths} rowsLanded={rows} " +
-            $"publishWallClockMs={stopwatch.ElapsedMilliseconds}");
+            $"S148 CONFIG_PUBLISH_TIMING persons={Persons} exportedMonths={ExportedMonths} reachedMonths={ReachedMonths} " +
+            $"rowsLanded={rows} publishWallClockMs={stopwatch.ElapsedMilliseconds}");
 
-        Assert.Equal((long)Persons * ExportedMonths, rows);
-        for (var month = 1; month <= ExportedMonths; month++)
+        // S150 TASK-15100: 900, not 1,200 (April is OK26's), and April explicitly empty.
+        Assert.Equal((long)Persons * ReachedMonths, rows);
+        for (var month = 1; month <= ReachedMonths; month++)
         {
             Assert.Equal((long)Persons, await CountAsync(
                 "SELECT COUNT(*) FROM hr_backdate_worklist WHERE kind = 'EXPORTED_MONTH' AND year = 2026 AND month = @m",
                 ("m", month)));
         }
+        Assert.Equal(0L, await CountAsync(
+            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE kind = 'EXPORTED_MONTH' AND year = 2026 AND month = 4"));
     }
 
     /// <summary>300 HK people in STY01 (users, an open profile, the organisation row from the literal

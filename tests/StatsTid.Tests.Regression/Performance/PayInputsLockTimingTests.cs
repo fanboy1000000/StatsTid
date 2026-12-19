@@ -47,6 +47,10 @@ public sealed class PayInputsLockTimingTests : DatedConfigDockerFixture, IDispos
 {
     private const int Persons = 300;
     private const int ExportedMonths = 4;
+
+    // S150 TASK-15100: OK24's window ends on 31 March 2026 and April is paid under OK26, so the publish reaches
+    // January to March only (AC-3.5).
+    private const int ReachedMonths = 3;
     private const string Prefix = "usr_s148_perf_";
     private const string Org = "STY01";
 
@@ -114,11 +118,13 @@ public sealed class PayInputsLockTimingTests : DatedConfigDockerFixture, IDispos
     /// agreement the publish does not touch, so their exports answer 200). The test holds <c>(148, 1)</c>; the HK OK24
     /// publish dated Monday 5 January 2026 is started and seen waiting; the five exports are started and six waiters are
     /// seen; release. The publish's time from the release to its answer and each export's are recorded. Asserted: the
-    /// publish answers 200 and lands exactly 1,200 EXPORTED_MONTH rows (300 people times January, February, March and April:
-    /// the count <c>ConfigPublishTimingTests.LargeCentralPublish_RowCountAndHold_Recorded</c> asserts for the same seeding),
-    /// and every export answers 200.
+    /// publish answers 200 and lands exactly 900 EXPORTED_MONTH rows (300 people times January, February and March, none
+    /// for April, which is OK26's: the count <c>ConfigPublishTimingTests.LargeCentralPublish_RowCountAndHold_Recorded</c>
+    /// asserts for the same seeding), and every export answers 200. Dated note (S150): the count was 1,200 before
+    /// TASK-15071 (S150 W3, AC-3.5), when the reach was widened to the Monday after its last week.
     /// <para><b>Red conditions.</b> Before TASK-14831 no export takes the lock, so only the publish ever waits and
-    /// <c>AssertWaitingAsync</c> (six waiters) fails; before TASK-14823 the publish lands no row (0, not 1,200).</para>
+    /// <c>AssertWaitingAsync</c> (six waiters) fails; before TASK-14823 the publish lands no row (0, not 900); a reach
+    /// widened into April fails the total and the April-zero assertion.</para>
     /// </summary>
     [Fact]
     public async Task LargePublishWhileExportsWait_Recorded()
@@ -161,13 +167,16 @@ public sealed class PayInputsLockTimingTests : DatedConfigDockerFixture, IDispos
 
         var rows = await CountAsync("SELECT COUNT(*) FROM hr_backdate_worklist WHERE kind = 'EXPORTED_MONTH'");
         _out.WriteLine(
-            $"S148 PAY_INPUTS_LOCK_FIGURE_1 persons={Persons} exportedMonths={ExportedMonths} waitingExports={acPeople.Count} " +
+            $"S148 PAY_INPUTS_LOCK_FIGURE_1 persons={Persons} exportedMonths={ExportedMonths} reachedMonths={ReachedMonths} waitingExports={acPeople.Count} " +
             $"rowsLanded={rows} publishFromReleaseToAnswerMs={publishAnswer.Ms} " +
             $"exportsFromReleaseToAnswerMs=[{string.Join(", ", exportAnswers.Select(a => a.Ms))}]");
 
         Assert.True(publishAnswer.Succeeded, $"the large publish expected 200, got {publishAnswer}.");
         Assert.All(exportAnswers, a => Assert.True(a.Succeeded, $"an export expected 200, got {a}."));
-        Assert.Equal((long)Persons * ExportedMonths, rows);
+        // S150 TASK-15100: 900, not 1,200 (April is OK26's), and April explicitly empty.
+        Assert.Equal((long)Persons * ReachedMonths, rows);
+        Assert.Equal(0L, await CountAsync(
+            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE kind = 'EXPORTED_MONTH' AND year = 2026 AND month = 4"));
     }
 
     // ═════════════════════════════════════════════════════════════════════
