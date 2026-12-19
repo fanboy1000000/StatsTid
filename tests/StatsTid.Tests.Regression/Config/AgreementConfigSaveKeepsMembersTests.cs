@@ -489,7 +489,8 @@ public sealed class AgreementConfigSaveKeepsMembersTests : DatedConfigDockerFixt
     /// AC-3.9, clause 5 (a save naming another key is refused, SEC-034's rule; T98-4). Two legs on the off-defaults
     /// draft: the editor's request with <c>agreementCode</c> changed, then with <c>okVersion</c> changed. Each
     /// answers 409 with the ruled sentence; the draft's row (version included) is unchanged; there is no
-    /// <c>UPDATED</c> audit row and no <c>AgreementConfigUpdated</c> outbox row for the draft.
+    /// <c>UPDATED</c> audit row and no new <c>AgreementConfigUpdated</c> outbox row for the draft (counted by the stream
+    /// <c>agreement-config-{id}</c>, with a positive control: the same count is 1 after a real save of another draft).
     ///
     /// <para>
     /// <b>Kind: F.</b> Docker, CI-pending. <b>Red conditions</b> (the parent): 200, and the audit row's
@@ -503,6 +504,18 @@ public sealed class AgreementConfigSaveKeepsMembersTests : DatedConfigDockerFixt
         var (id, version) = await CloneOffDefaultsDraftAsync(admin);
         var before = await CensusAsync(id);
         var (config, _) = await EditorSaveSupport.GetAsync(admin, id);
+
+        // Positive control (R-5a-186): the outbox query below counts 1 after a real save of another draft in this database,
+        // so a count that stays put after the refused saves is a count that could have moved.
+        var (controlId, controlVersion) = await CloneOffDefaultsDraftAsync(admin);
+        var (controlConfig, _) = await EditorSaveSupport.GetAsync(admin, controlId);
+        await EditorSaveSupport.PutOkAsync(admin, controlId, controlVersion, EditorSaveSupport.RequestFrom(controlConfig, eveningRateRise: 0.05m));
+        Assert.Equal(1L, await CountAsync(
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @stream AND event_type = 'AgreementConfigUpdated'",
+            ("stream", $"agreement-config-{controlId}")));
+        var eventsBefore = await CountAsync(
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @stream AND event_type = 'AgreementConfigUpdated'",
+            ("stream", $"agreement-config-{id}"));
 
         foreach (var (member, other) in new[] { ("agreementCode", "OTHERCODE"), ("okVersion", "OK24") })
         {
@@ -520,10 +533,44 @@ public sealed class AgreementConfigSaveKeepsMembersTests : DatedConfigDockerFixt
             AssertUnchanged(before, await CensusAsync(id));
             Assert.Equal(0L, await CountAsync(
                 "SELECT COUNT(*) FROM agreement_config_audit WHERE config_id = @id AND action = 'UPDATED'", ("id", id)));
-            Assert.Equal(0L, await CountAsync(
-                "SELECT COUNT(*) FROM outbox_events WHERE event_type = 'AgreementConfigUpdated' AND event_payload::text LIKE @pattern",
-                ("pattern", $"%{id}%")));
+            Assert.Equal(eventsBefore, await CountAsync(
+                "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @stream AND event_type = 'AgreementConfigUpdated'",
+                ("stream", $"agreement-config-{id}")));
         }
+    }
+
+    // ── Stale If-Match ────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// A save with a version that is no longer the stored one answers 412 and writes nothing (T98-3: the locked read's
+    /// failure paths answer as before). The off-defaults draft is saved once with its first ETag (200), then again with
+    /// the same first ETag: 412. The stored row equals the first save's result, and the draft has exactly one
+    /// <c>UPDATED</c> audit row.
+    ///
+    /// <para>
+    /// <b>Kind: R.</b> Docker, CI-pending. <b>Red conditions</b>: under the task-local mutation that drops the version
+    /// check from <c>UpdateDraftAsync</c> (the <c>currentVersion != expectedVersion</c> test), the second save answers
+    /// 200 and the 412 assertion fails.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task EditorSave_StaleIfMatch_Refused412_NothingWritten()
+    {
+        using var admin = AdminAt(Monday9Nov2026);
+        var (id, firstVersion) = await CloneOffDefaultsDraftAsync(admin);
+        var (config, _) = await EditorSaveSupport.GetAsync(admin, id);
+        await EditorSaveSupport.PutOkAsync(admin, id, firstVersion, EditorSaveSupport.RequestFrom(config, eveningRateRise: 0.05m));
+        var afterFirst = await CensusAsync(id);
+
+        using var stale = await EditorSaveSupport.PutAsync(
+            admin, id, firstVersion, EditorSaveSupport.RequestFrom(config, eveningRateRise: 0.10m));
+
+        var text = await stale.Content.ReadAsStringAsync();
+        Assert.True(stale.StatusCode == HttpStatusCode.PreconditionFailed,
+            $"a save with a stale If-Match expected 412, got {(int)stale.StatusCode}: {text}");
+        AssertUnchanged(afterFirst, await CensusAsync(id));
+        Assert.Equal(1L, await CountAsync(
+            "SELECT COUNT(*) FROM agreement_config_audit WHERE config_id = @id AND action = 'UPDATED'", ("id", id)));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────────────────────
