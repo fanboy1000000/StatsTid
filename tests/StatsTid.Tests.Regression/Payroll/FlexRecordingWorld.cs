@@ -16,7 +16,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// S150 / TASK-15043-T - the two-host world of the flex-recording facts (<c>OkTransitionFlexChainTests</c>,
 /// <c>FlexCapOutcomeTests</c>, <c>SchemeExitTests</c>, <c>SchemeExitPlacementTests</c>, <c>LeaverFlexTests</c>,
 /// <c>PayrollExportEventMirrorTests</c>, <c>ClockTimeCustomRefusalTests</c>, <c>MembershipCutPayLinesTests</c>, and
-/// TASK-15044-T's <c>StaleMonthWalkTests</c>): the REAL
+/// TASK-15044-T's <c>StaleMonthWalkTests</c>, and TASK-15081's <c>PinWideningFixtureTests</c>): the REAL
 /// Backend host, for the three production writers, and the REAL Payroll host with the REAL Rule Engine
 /// (<see cref="FlexLedgerHostFixture.RealEngineHost"/>), both on the fixture's one database with the full <c>init.sql</c>.
 ///
