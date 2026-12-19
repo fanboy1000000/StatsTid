@@ -43,7 +43,7 @@ public sealed class RuleRegistry
     private static readonly HashSet<string> SupportedVersions = new() { "OK24", "OK26" };
 
     /// <summary>
-    /// Time-rule ids the legacy <see cref="Evaluate(string, EmploymentProfile, IReadOnlyList{TimeEntry}, DateOnly, DateOnly)"/>
+    /// Time-rule ids the legacy <see cref="Evaluate(string, EmploymentProfile, IReadOnlyList{TimeEntry}, DateOnly, DateOnly, AgreementRuleConfig)"/>
     /// dispatcher routes through <see cref="EvaluateTimeRule"/>. Backward-compat: legacy
     /// callers (the Orchestrator's rule-evaluation task, Backend smoke endpoints) name the rule by the
     /// ids in this set; the planner (TASK-2008) drives by classification, not by id
