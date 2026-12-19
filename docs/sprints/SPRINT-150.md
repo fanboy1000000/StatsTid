@@ -164,11 +164,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`) and **the TASK-15098 stack** (15098 + follow-up, -T, the REGEN, 15099; `e7b22442`, Step 5a closed at cycle 2, GATE green; QUAL-294 fixed) merged. Left in W3: TASK-15074 returned (`dc5a27d3`, + Orchestrator `b20db8ce`); **TASK-15074-T running** (R-D111); then Step 5a and the merge; then 15093 + -T. |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`) and **the TASK-15098 stack** (15098 + follow-up, -T, the REGEN, 15099; `e7b22442`, Step 5a closed at cycle 2, GATE green; QUAL-294 fixed) merged. Left in W3: TASK-15074 returned (`dc5a27d3`, + Orchestrator `b20db8ce`); TASK-15074-T returned (`b5a89c1b`); Step 5a cycle 1: 5α PASS, Fable APPROVED-WITH-WARNINGS (R-5a-187); **fix cycle 1** running; then the merge; then 15093 + -T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only (the TASK-15098 stack's and its review worktree removed after the merge; leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When TASK-15074-T returns: check its scope, then Step 5a on the stack (5α, Fable; no Codex row), then the merge (QUAL-262 narrows). Then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list) + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When fix cycle 1 returns: Step 5a cycle 2 (5α, Fable), then the merge (`scratchpad/merge74-items.js`, 15 edits). Then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list) + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9271,7 +9271,7 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - **1 and 2** (`GET /api/absences/{employeeId}` and `/api/rules/evaluate-flex` now have no caller in `src`): kept by W3-17's ruling and recorded on QUAL-262 at the merge.
   - **3, fixed** (Orchestrator `b20db8ce`): the orchestrator service's `ServiceUrls__Backend` leaves `docker-compose.yml`. Its only reader was the deleted pipeline, as a grep of `src` and `docker` confirms.
   - **4, fixed** (`b20db8ce`, comment only): three engine remarks (`NormCheckRule.cs:17`, `:27`; `RuleRegistry.cs:48`) named the retired "Orchestrator pipeline". The Orchestrator's surviving rule-evaluation task posts to `/api/rules/evaluate`, the id-based route these remarks describe, so they now name it.
-  - **5, no action:** the Orchestrator's `external-integration` arms are unreachable through `/execute`, but deliberately so, documented at `OrchestratorScopeHelpers.cs:29-38` (SEC-054, S147). Whether to keep them is a design question about future integration routing, not a defect with an undoubted fix.
+  - **5, no action:** the Orchestrator's `external-integration` arms are unreachable through `/execute`, but deliberately so, documented at `OrchestratorScopeHelpers.cs:29-38` (SEC-054, S147; *corrected 2026-12-19, R-5a-187: the citation for these arms is SEC-023; SEC-054 is the payroll type*). Whether to keep them is a design question about future integration routing, not a defect with an undoubted fix.
 
 **R-D111, TASK-15074-T's dispatch ruling** (`rulings/d111.md`), appended with R-D88 and R-D98 to `.claude/plans/s150/TASK-15074-T.md`.
 - **Base:** `b20db8ce`; the parent is `a97bdab1`.
@@ -9282,3 +9282,45 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **`OrchestratorTaskReadAuthorizationTests`** runs on the local cluster.
 
 **TASK-15074-T dispatched** (`test-qa`).
+
+**TASK-15074-T returned** (`test-qa`, Sonnet 5.5). Commit `b5a89c1b` on TASK-15074's branch: 8 test files (+170 / −218). Report: `.claude/plans/s150/reports/TASK-15074-T-report.md`.
+- **In plain words:** the tests that described the weekly task now pin what is true.
+  - The task type is refused by name; the exact body is asserted, so a mutation that puts the type back on the allow-list (still a 403, with another message) is caught.
+  - A stored task of the type reads for a GlobalAdmin and is 404 for anyone else.
+  - The smoke fact becomes "refused by name" (Smoke stays 10, CI-pending).
+- **Removals and re-pins:** 8 facts are retired with their reasons (their subject, the weekly arm of the subject extraction, is gone). The rest are re-pointed to the rule-evaluation task or re-pinned, and the false docstrings are made true.
+- **Mutations L-1 … L-3** are red. Five facts are red on the parent `a97bdab1`.
+- **Locally:** `OrchestratorTaskReadAuthorizationTests` 9 / 9, with the cluster deleted afterwards.
+- **Gate:** build 0 errors, 144 warnings; Unit 2481 green; DemoSeed 203; Regression non-Docker 220; GOLDEN-CHECK empty.
+- **The census:** `weekly-calculation|WeeklyCalculation|weekly pipeline` in `tests` goes from 57 lines to 13, each intentional and labelled.
+
+**Step 5a cycle 1 on the TASK-15074 stack** (`a97bdab1..b5a89c1b`, on a review worktree `r74`; R-5a-187, `rulings/r5a187.md`).
+- **5α: PASS** (`.claude/plans/s150/reports/S150-T74STACK-5alpha.md`).
+- **Fable: APPROVED-WITH-WARNINGS** (`.claude/reviews/S150-T74STACK-5a-fable-c1.raw.md`, `reviewed-by-model: claude-fable-5-2`), no invariant at risk.
+  - The refusal is decided before anything is stored, access narrows and nowhere widens, no payslip moves, and the removed compose line had no other reader.
+  - **WARNING 1:** nothing fails if a refused request starts leaving a task record (the property rests on the order of two lines).
+  - **WARNING 2:** two test remarks are false.
+  - **NOTEs:**
+    - more docs lines go false, all now in the merge items;
+    - the backend's sibling dead setting;
+    - the `external-integration` citation is SEC-023;
+    - an unpinned fallback (accepted);
+    - a missing label;
+    - CI-W3's four names.
+- **No Codex row** for this stack (`PLAN-s150.md:486`).
+- **Fix cycle 1:**
+  - `test-qa`: a Docker fact that a refused request stores nothing (R, red under a mutation that stores before the decision); the two remarks; one label.
+  - **The Orchestrator** (`275454db`, the owner's 2026-12-19 rule): the backend's `ServiceUrls__Orchestrator` (nothing reads it) and its start-order dependency on the orchestrator leave `docker-compose.yml`. CI and the runbook start the whole stack.
+- **The merge items** (`scratchpad/merge74-items.js`, 15 edits, dry-checked):
+  - QUAL-262 narrowed to two paths, with the caller-less surfaces;
+  - QUAL-007, QUAL-060 and QUAL-142 closed obsolete;
+  - QUAL-145 narrowed to the dispatcher;
+  - ARCHITECTURE.md's service row;
+  - DEP-004's endpoint row;
+  - dated notes on ADR-014, ADR-032, ADR-039 and SEC-021.
+- **CI-W3 reads, by name:**
+  - `Orchestrator_WeeklyCalculationTask_RefusedByName_ComposedStack`;
+  - `StoredTaskOfRetiredType_InScopeLocalAdmin_Returns404`;
+  - `StoredTaskOfRetiredType_GlobalAdmin_Returns200`;
+  - `Orchestrator_HostStarts_ValidatorResolves`;
+  - fix cycle 1's new fact.
