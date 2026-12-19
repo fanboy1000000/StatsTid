@@ -11,7 +11,7 @@ namespace StatsTid.Tests.Regression.PayPin;
 /// day it was recorded, the mistake would be frozen in. So the six payslips were worked out by hand first, from the
 /// demo's inputs and the agreement rules, before CI printed them (TASK-15080's figures), and typed out as the exact
 /// text PIN-1 must print (<c>PayPin/HandDerived/</c>, one file per employee-month). This fact compares each golden with
-/// that text. It reads files only: it never runs payroll, never calls <see cref="PayLineCanonicaliser"/> and never
+/// that text. It reads files only: it never runs payroll, never calls the canonicaliser and never
 /// reads product code, so the two sides stay independent.
 /// </para>
 ///
