@@ -167,12 +167,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-19: **W3 merged whole** (its last stack, TASK-15093, `64da3c23`; the W3 GATE green), **CI-W3 running** (run `50502982939`, draft PR #104). The W4 briefs are drafted (TASK-15081, TASK-15082) and adjudicated (R-D114, no owner question); the plan is at "Final + 8". Since 2026-12-19, fix-now-or-later is told, not asked (`docs/WORKFLOW.md`). |
-| **Phase** | **W3 done; W4 ready to dispatch on CI-W3 green.** W3: 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`), the TASK-15098 stack (`e7b22442`), the TASK-15074 stack (`2e82828e`), the TASK-15093 stack (`64da3c23`). |
+| **As of** | 2026-12-19: **W3 merged whole and CI-W3 read** (run `50502982939`: everything W3 was planned to prove is green; two stale timing expectations, R-D115). The W4 briefs are adjudicated (R-D114); the plan is at "Final + 8". **W4 dispatched:** TASK-15081, with TASK-15100 (the two timing facts re-pinned) beside it. |
+| **Phase** | **W4 in progress.** TASK-15081 (the widened pay fixture) and TASK-15100 (fallout: the two `Performance/` facts) running in parallel; they share no file. |
 | **Pending gates** | **CI-W3** (read against `rulings/ci-w3-read.md`) → **W4, in order:** TASK-15081 (Step 5a: 5α, Fable, Codex payroll export; merge; GATE) → TASK-15082 from that master (Step 5a before CI-W4) → **O-14a** (the reviewed tip and the six hand files' blob ids logged) → **CI-W4** on 15082's tip → **O-14** (the capture compared in a detached worktree, then committed onto 15082's branch) → 15082 merges → GATE → C-1 … C-5. |
-| **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
+| **CI** | **CI-W3 read** (run `50502982939` on `bb24d0d6`): Unit 2501, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs green; Regression 3,508 / 3,512: PIN-1's two (red by design, text byte-identical to CI-W2's) and two `Performance/` facts whose expectation is stale (R-D115; TASK-15100; read by name at CI-W4, no CI-W3 repeat). PR #104 closed unmerged, `ci/s150-w3` deleted. |
 | **Worktrees** | The main checkout only (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | Read CI-W3 by hand when run `50502982939` completes (`ci/s150-w3` at `bb24d0d6`, draft PR #104), against `rulings/ci-w3-read.md`. Then close PR #104 unmerged and delete the branch, and move to W4. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When TASK-15100 returns: Step 5a (5α, Fable, Codex), merge, GATE. When TASK-15081 returns: Step 5a (5α, Fable, Codex payroll export), merge, GATE. Then TASK-15082 from that master (R-D114). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9505,3 +9505,42 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **The dated corrections** at the O-13 record ("What waits for CI-W4's v2 text") and the CI-W2 read-off ("Not checkable from the v1 text") say that no pay text can show an absence's day.
 - **Growth check (the owner's rule):** one scenario row, three assertions, one oracle check, one log entry. No task, dispatch or CI run is added.
 - **Told, not asked:** the adjudication's twelve items (`d114.md`, "Told, not asked").
+
+### CI-W3 — the read-off (run `50502982939` on `bb24d0d6`, completed by 16:47Z): green on everything planned; two stale expectations (R-D115)
+
+- **In plain words:** wave 3's first full run on a real database confirms the wave. Every database and smoke test that W3 changed or added ran and passed, and the demo payslips printed exactly what they printed at CI-W2. So the retirement of the weekly model moved no pay.
+
+  Two older performance tests failed. They count the follow-up rows a big configuration change lands, and still expect January to April. Since TASK-15071, a change to the OK24 agreement version correctly stops at 31 March, because April is paid under OK26. The tests are stale, not the product: the product's own test for that rule passed in this run.
+
+- **The read was done by hand from the job logs and the trx files** (`scratchpad/readtrx-w3.js`).
+
+| Suite | Result |
+|---|---|
+| Unit | 2501 / 2501 |
+| DemoSeed | 203 / 203 |
+| Regression | **3508 / 3512**: PIN-1's two (red by design) and the two `Performance/` facts below; nothing skipped |
+| Smoke | 10 / 10, including `Orchestrator_WeeklyCalculationTask_RefusedByName_ComposedStack` |
+| E2E | 7 / 7 |
+| vitest | 1679 / 1679 |
+| docs, gitleaks, lizard | success |
+
+- **The 87 W3-changed Docker and Smoke classes** (`rulings/ci-w3-read.md` § 6): every fact executed and passed. `FlexLedgerHostHarness` holds no facts (a helper).
+- **The named facts:** all passed.
+  - `StoredTaskOfRetiredType_InScopeLocalAdmin_Returns404`;
+  - `StoredTaskOfRetiredType_GlobalAdmin_Returns200`;
+  - `RefusedRetiredTaskType_StoresNoTaskRecord`;
+  - `TimeProviderRegistrationHostTests.Orchestrator_HostStarts_ValidatorResolves`;
+  - the smoke refusal;
+  - **PIN-2** (`ConfigSeedParityTests.EveryCompiledAgreementOkPosition_DatabaseConfigEqualsCompiled`).
+- **PIN-1:** both worlds' printed text, cut from the log (`scratchpad/cutpin.js`), equals CI-W2's byte for byte. That is CI-W3's expected diff, none (P-5). The texts are saved under `.claude/plans/s150/ci-w3/` (87 and 92 lines). TASK-15082 may not read them (W4-3).
+- **The two unplanned reds:** `ConfigPublishTimingTests.LargeCentralPublish_RowCountAndHold_Recorded` and `PayInputsLockTimingTests.LargePublishWhileExportsWait_Recorded`. Each expected 1,200 rows and got 900.
+  - **The cause** (a `trace` agent): April is the missing month. TASK-15071 (`952174d9`) deleted `SettlingMondayAfter`, which had widened OK24's reach `[5 Jan, 1 Apr)` to Monday 6 April. Every reach now keeps its own dates (AC-3.5). April's pay reads OK26 (`PeriodCalculationService.cs:3404-3427`), so 900 is right.
+  - **The rule is CI-proven in this run:** `ConfigPublishHandOffTests.Ok24PublishMonday5January2026_ListsJanuaryToMarch_NotAprilNorMay` passed.
+  - **Missed because** nothing in `Performance/` changed in W3.
+- **R-D115** (`rulings/d115.md`):
+  - TASK-15100 re-pins both facts (900; 300 in each of January to March; 0 in April), proven on the local cluster;
+  - CI-W4 reads them by name, and **CI-W3 is not repeated** (no CI run added);
+  - TASK-15081's dependency "CI-W3 green" is ruled met for W4's purpose.
+- **Told, not asked:** the re-pin (one task's effect, correct behaviour not in doubt), and carrying its CI proof to CI-W4 instead of a CI-W3 repeat (it adds no CI run).
+- **Closed:** PR #104 closed unmerged (`mergedAt` null), and `ci/s150-w3` deleted on the remote.
+- **W3's Docker facts move from CI-pending to CI-verified,** except the two `Performance/` facts, which are pending until CI-W4.
