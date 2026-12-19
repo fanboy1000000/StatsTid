@@ -108,8 +108,8 @@ public static class PositionOverrideEndpoints
             var actorId = actor.ActorId ?? "unknown";
             var actorRole = actor.ActorRole ?? "unknown";
 
-            // SEC-033: numeric range validation (→ 400) before persist. Every field is nullable;
-            // null means "don't override" and is skipped — only supplied values are range-checked.
+            // SEC-033: numeric range validation (→ 400) before persist. The one numeric field, the
+            // weekly norm, is nullable: null means "don't override" and is skipped; a supplied value is range-checked.
             var (rangesValid, rangeError) = PositionOverrideValidator.ValidateRanges(body.WeeklyNormHours);
             if (!rangesValid)
                 return Results.BadRequest(new { error = rangeError });
@@ -277,8 +277,8 @@ public static class PositionOverrideEndpoints
             var actorId = actor.ActorId ?? "unknown";
             var actorRole = actor.ActorRole ?? "unknown";
 
-            // SEC-033: numeric range validation (→ 400) before persist. Every field is nullable;
-            // null means "don't override" and is skipped — only supplied values are range-checked.
+            // SEC-033: numeric range validation (→ 400) before persist. The one numeric field, the
+            // weekly norm, is nullable: null means "don't override" and is skipped; a supplied value is range-checked.
             var (rangesValid, rangeError) = PositionOverrideValidator.ValidateRanges(body.WeeklyNormHours);
             if (!rangesValid)
                 return Results.BadRequest(new { error = rangeError });
