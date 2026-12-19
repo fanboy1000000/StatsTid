@@ -170,7 +170,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-19: **W3 merged whole and CI-W3 read** (run `50502982939`: everything W3 was planned to prove is green; two stale timing expectations, R-D115). The W4 briefs are adjudicated (R-D114); the plan is at "Final + 8". **W4 dispatched:** TASK-15081, with TASK-15100 (the two timing facts re-pinned) beside it. |
-| **Phase** | **W4 in progress.** TASK-15081 (`16efd3d0`) and TASK-15100 (`dff25183`) merged, their GATE green. **TASK-15082 dispatched** (R-D117). |
+| **Phase** | **W4 in progress.** TASK-15081 and TASK-15100 merged. TASK-15082 returned (`6d9f6103`); Step 5a cycle 1 done (R-5a-191: nothing blocks CI-W4); **fix cycle 1 running**. |
 | **Pending gates** | **CI-W3** (read against `rulings/ci-w3-read.md`) → **W4, in order:** TASK-15081 (Step 5a: 5α, Fable, Codex payroll export; merge; GATE) → TASK-15082 from that master (Step 5a before CI-W4) → **O-14a** (the reviewed tip and the six hand files' blob ids logged) → **CI-W4** on 15082's tip → **O-14** (the capture compared in a detached worktree, then committed onto 15082's branch) → 15082 merges → GATE → C-1 … C-5. |
 | **CI** | **CI-W3 read** (run `50502982939` on `bb24d0d6`): Unit 2501, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs green; Regression 3,508 / 3,512: PIN-1's two (red by design, text byte-identical to CI-W2's) and two `Performance/` facts whose expectation is stale (R-D115; TASK-15100; read by name at CI-W4, no CI-W3 repeat). PR #104 closed unmerged, `ci/s150-w3` deleted. |
 | **Worktrees** | The main checkout, and TASK-15082's own worktree once the harness creates it (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
@@ -9630,3 +9630,28 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - The baselines are given; `PinOracleTests` red "awaiting capture (O-14)" on the branch, by design.
 
 **TASK-15082 dispatched** (`test-qa`).
+
+**TASK-15082 returned** (`test-qa`, Sonnet 5.5). Commits `ddb8d5e1`, `171f3038`, `6d9f6103`: 13 files, all under `PayPin/`. Report: `.claude/plans/s150/reports/TASK-15082-report.md`.
+- **In plain words:** PIN-1's demo payslips now have an answer key written by hand from TASK-15080's figures, which were logged before CI-W2. The text also shows the month's flex outcome and norm. A new test, `PinOracleTests`, compares the recorded payslips with that key.
+- **The old recordings are removed on this branch,** so CI-W4 prints the system's own fresh text. The Orchestrator compares it with the key before anything is committed (O-14).
+- **What was built:**
+  - DV-7: the record line gains the nine flex columns and `result_norm`, with the header at v2;
+  - `DemoWorldPayRun` reads the 15 columns and joins the norm;
+  - the six hand texts, each cell with its source class F, S or I;
+  - `PinOracleTests`, which fails "awaiting capture (O-14)" while a golden is absent and never skips;
+  - 13 canonicaliser cases, with mutations `15082/L-1` … `L-12`.
+- **The reading statement (W4-3):** the agent read only its allowed list (contract 0 items 1–8, and no git history beyond `--oneline` and its own `--stat`). It never ran PIN-1 or the demo payroll.
+- **Gate:** build 0 / 145; Unit 2501; DemoSeed 203; Regression `Category!=Docker` 239 (224 + 15), with only the two designed "awaiting capture" reds; GOLDEN-CHECK exactly the two goldens deleted; the searches clean.
+
+**TASK-15082 Step 5a cycle 1** (before CI-W4, W4-10; R-5a-191, `rulings/r5a191.md`). Every lens prompt carried the W4-3 wall, and the review files were checked for printed text before saving (none).
+- **The lenses:** 5α PASS; Fable APPROVED (six NOTEs); Codex APPROVED-WITH-WARNINGS (four).
+- **Both lenses re-tallied all six hand texts** (161 lines) against TASK-15080's c2 figures, the record-column rules and the named inputs. Every cell matches, and every custom-credit identity holds.
+- **Fix cycle 1, told.** It hardens the code around the hand texts, which stay untouched (W4-4):
+  - the reader by column name, with a Docker fact of distinct values;
+  - the norm join as a tested pure function;
+  - a byte-strict comparison (no byte-order mark);
+  - the header line counts cited to TASK-15080's own per-person lines (class F), not the earlier CI read-off;
+  - the decorative assertion;
+  - the mutations re-run at the tip, with an identity probe;
+  - two comments.
+- **The agent's reading list is extended** to the two cleared review files (recorded in R-5a-191).
