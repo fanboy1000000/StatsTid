@@ -172,7 +172,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | CI-W3 on an evidence branch `ci/s150-w3` (draft PR, "EVIDENCE ONLY"): AC-3.3 … AC-3.9, PIN-2, Smoke 10, every W3 Docker fact executed and green by name (the read list `rulings/ci-w3-read.md`), PIN-1 red by design with its actual text diffed against CI-W2's (expected: none). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | Read CI-W3 by hand when run `50502982939` completes (`ci/s150-w3` at `bb24d0d6`, draft PR #104), against `rulings/ci-w3-read.md`. Then close PR #104 unmerged and delete the branch, and move to W4. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9472,3 +9472,12 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - "weekly-calculation" in `src`: the retirement record only.
 - **Worktrees:** the stack's worktree and `r93` are removed (no `node_modules` junctions), and the branch is deleted. Only the main checkout remains.
 - **W3 is merged whole.** Its Docker and Smoke facts stay CI-pending until CI-W3.
+
+**CI-W3 pushed:** `ci/s150-w3` at `bb24d0d6`, a draft PR **#104** ("S150 CI-W3 evidence (do not merge)"). The body's first line is "EVIDENCE ONLY — S150 checkpoint CI-W3; never merge". Run `50502982939`, started 2026-12-19T15:08:48Z, read by hand. Master is not pushed.
+- **The read list:** `.claude/plans/s150/rulings/ci-w3-read.md`.
+  - The expected totals: Regression passes except PIN-1's two; Smoke 10; E2E 7; vitest 1679; DemoSeed 203.
+  - PIN-1's actual text `cmp`'d against CI-W2's (expected diff: none);
+  - PIN-2;
+  - AC-3.3 … AC-3.9 by their tasks' named facts;
+  - the TASK-15074 stack's five names;
+  - every fact of the 87 Docker or Smoke classes W3 changed (`d52c7d71..bb24d0d6`), read from the trx by class.
