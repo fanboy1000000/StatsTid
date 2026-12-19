@@ -18,7 +18,8 @@ namespace StatsTid.Tests.Regression.PayPin;
 /// <para>
 /// <b>Kind: N</b> (names the reader's new internal entry point), Docker-gated (<c>[Trait("Category","Docker")]</c>):
 /// CI-pending in CI; run on a local PostgreSQL 16 cluster for the mutation evidence. <b>Red conditions:</b>
-/// <c>15082/L-r1</c>, the reader's exit-forfeited and exit-deficit columns swapped (the old ordinals 10 and 11), and
+/// a second probe row holds every nullable column null, and a dropped <c>IsDBNull</c> guard (<c>15082/L-n</c>, on the
+/// stretches column) throws on it; <c>15082/L-r1</c>, the reader's exit-forfeited and exit-deficit columns swapped (the old ordinals 10 and 11), and
 /// <c>15082/L-r2</c>, cap-removed and daily-cap-excess swapped (ordinals 7 and 13): the swapped members' assertions fail.
 /// </para>
 /// </summary>
@@ -55,14 +56,20 @@ public sealed class PayRecordReaderTests
                    11.5, 9.25, 'CHAINED',
                    'FORFEITED', 3.5, 'LEFT_SCHEME', DATE '2026-06-17',
                    4.75, 1.25, 2.5,
-                   0.75, '2026-06-01..2026-06-17 ON; 2026-06-18..2026-07-01 OFF')
+                   0.75, '2026-06-01..2026-06-17 ON; 2026-06-18..2026-07-01 OFF');
+                INSERT INTO payroll_export_records
+                  (export_id, employee_id, year, month, original_lines, current_effective_lines, content_hash)
+                VALUES
+                  (gen_random_uuid(), 'null_probe', 2026, 6, '[]'::jsonb, '[]'::jsonb, 'probe')
                 """,
                 conn);
 #pragma warning restore CA2100
             await cmd.ExecuteNonQueryAsync();
         }
 
-        var record = Assert.Single(await DemoWorldPayRun.ReadRecordsAsync(connectionString));
+        var records = await DemoWorldPayRun.ReadRecordsAsync(connectionString);
+        Assert.Equal(2, records.Count);
+        var record = Assert.Single(records, r => r.EmployeeId == "reader_probe");
 
         Assert.Equal(
             new PayRecord(
@@ -71,5 +78,10 @@ public sealed class PayRecordReaderTests
                 4.75m, 1.25m, 2.5m,
                 0.75m, "2026-06-01..2026-06-17 ON; 2026-06-18..2026-07-01 OFF", null),
             record);
+
+        // The all-NULL row (the table's CHECK allows it): every nullable member reads as null, none throws.
+        Assert.Equal(
+            new PayRecord("null_probe", 2026, 6, null, null, null, null, null, null, null, null, null, null, null, null, null),
+            Assert.Single(records, r => r.EmployeeId == "null_probe"));
     }
 }
