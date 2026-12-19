@@ -15,8 +15,7 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// 7.4-hour full-time basis, rounded to 2 decimals — instead of the unrounded
 /// <c>7.4 × fraction</c>. For the exact fractions (1.0, 0.5, 0.8) nothing changes; for the
 /// stored 30-hour fraction 0.811 a day is 6.00 h instead of 6.0014 h, the same figure the
-/// screen and the month norm use. It applies in <see cref="Evaluate"/>,
-/// <see cref="GetNormCreditHours"/>, <see cref="GetNormReductionHours"/> and the monthly core.
+/// screen and the month norm use.
 /// </para>
 ///
 /// <para>
@@ -39,11 +38,11 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// norm lowered back in time leaves a stored row larger than its day, and the engine then counts only
 /// what fits. <see cref="DayInputsFor"/> reads a day's planned hours and its custom's hours, and
 /// <see cref="AllocateDay"/> does the split, once, for both readers: the core's flex credit
-/// (<see cref="MonthlyTimelineCore"/>) and this rule's pay lines (the configured
-/// <see cref="Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly, AgreementRuleConfig, IReadOnlyList{TimeEntry}, IReadOnlyList{FrozenCustomaryDay})"/>),
-/// so payroll pays what flex credits. The four-argument <see cref="Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly)"/>
-/// has no planned or worked hours and still pays stored hours; no StatsTid service sends
-/// the request that reaches it (QUAL-262).
+/// (<see cref="MonthlyTimelineCore"/>) and this rule's pay lines
+/// (<see cref="Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly, AgreementRuleConfig, IReadOnlyList{TimeEntry}, IReadOnlyList{FrozenCustomaryDay})"/>),
+/// so payroll pays what flex credits. That is the engine's one absence arithmetic: no absence is paid or
+/// credited at its stored hours without its day's bound, and the absence route refuses a request that
+/// carries no configuration or no time entries (<see cref="RuleRegistry.EvaluateAbsenceRule"/>; QUAL-284).
 /// </para>
 ///
 /// <para>
@@ -71,25 +70,6 @@ public static class AbsenceRule
         .Where(kv => kv.Value == AbsenceNormEffect.Credit)
         .Select(kv => kv.Key)
         .ToHashSet(StringComparer.Ordinal);
-
-    /// <summary>
-    /// <c>ABSENCE_CALC</c> without the day's planned and worked hours: one line per absence in the
-    /// period at its stored hours (<see cref="EffectiveHours"/>), unbounded. It answers a request that
-    /// carries no config and no entries, which no StatsTid service sends (QUAL-262);
-    /// payroll sends both and gets the configured overload.
-    /// </summary>
-    public static CalculationResult Evaluate(
-        EmploymentProfile profile,
-        IReadOnlyList<AbsenceEntry> absences,
-        DateOnly periodStart,
-        DateOnly periodEnd)
-    {
-        var lineItems = InPeriod(absences, periodStart, periodEnd)
-            .Select(absence => Line(absence, EffectiveHours(absence, profile.PartTimeFraction)))
-            .ToList();
-
-        return Result(profile, lineItems);
-    }
 
     /// <summary>
     /// <c>ABSENCE_CALC</c> on the segment's <paramref name="config"/> and time
@@ -323,40 +303,6 @@ public static class AbsenceRule
             Success = true,
             LineItems = lineItems
         };
-
-    /// <summary>
-    /// The stored hours of the period's credit-class absences, summed with no day bound. Not the flex
-    /// credit, which the core takes from each day's <see cref="AllocateDay"/>; no production
-    /// caller.
-    /// </summary>
-    public static decimal GetNormCreditHours(
-        EmploymentProfile profile,
-        IReadOnlyList<AbsenceEntry> absences,
-        DateOnly periodStart,
-        DateOnly periodEnd)
-    {
-        return absences
-            .Where(a => a.Date >= periodStart && a.Date <= periodEnd)
-            .Where(a => NormCreditTypes.Contains(a.AbsenceType))
-            .Sum(a => EffectiveHours(a, profile.PartTimeFraction));
-    }
-
-    /// <summary>
-    /// The stored hours of the period's unpaid leave, summed with no day bound. Not the flex
-    /// reduction, which the core takes from each day's <see cref="AllocateDay"/>; no
-    /// production caller.
-    /// </summary>
-    public static decimal GetNormReductionHours(
-        EmploymentProfile profile,
-        IReadOnlyList<AbsenceEntry> absences,
-        DateOnly periodStart,
-        DateOnly periodEnd)
-    {
-        return absences
-            .Where(a => a.Date >= periodStart && a.Date <= periodEnd)
-            .Where(a => ReducesNorm(a.AbsenceType))
-            .Sum(a => EffectiveHours(a, profile.PartTimeFraction));
-    }
 
     public static bool GrantsNormCredit(string absenceType)
     {

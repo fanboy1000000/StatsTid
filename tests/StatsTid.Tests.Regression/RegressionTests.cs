@@ -296,7 +296,6 @@ public class RegressionTests
         var normResult = EvaluateNorm(profile, entries, Monday, Sunday, config, TimelineNormMode.Weekly);
         var supplementResult = SupplementRule.Evaluate(profile, entries, Monday, Sunday, config);
         var overtimeResult = EvaluateOvertime(profile, entries, Monday, Sunday, config);
-        var absenceResult = AbsenceRule.Evaluate(profile, absences, Monday, Sunday);
         var flexResult = EvaluateFlex(profile, entries, absences, Monday, Sunday, config, 0m);
 
         // S150 TASK-15030-T: re-pinned (was: AC must produce MERARBEJDE, not OVERTIME): the overtime result has no line at all
@@ -312,7 +311,6 @@ public class RegressionTests
         Assert.Equal(NormCheckRule.RuleId, normResult.RuleId);
         Assert.Equal(SupplementRule.RuleId, supplementResult.RuleId);
         Assert.Equal(OvertimeRule.RuleId, overtimeResult.RuleId);
-        Assert.Equal(AbsenceRule.RuleId, absenceResult.RuleId);
 
         // Flex should reflect the excess
         Assert.Equal(8m, flexResult.Delta);
@@ -348,7 +346,6 @@ public class RegressionTests
         var normResult = EvaluateNorm(profile, entries, Monday, Sunday, config, TimelineNormMode.Weekly);
         var supplementResult = SupplementRule.Evaluate(profile, entries, Monday, Sunday, config);
         var overtimeResult = EvaluateOvertime(profile, entries, Monday, Sunday, config);
-        var absenceResult = AbsenceRule.Evaluate(profile, absences, Monday, Sunday);
         var flexResult = EvaluateFlex(profile, entries, absences, Monday, Sunday, config, 0m);
 
         // S150 TASK-15030-T: re-pinned (was: 3 h OVERTIME_50 + 2 h OVERTIME_100 and an evening supplement for Friday
@@ -360,47 +357,6 @@ public class RegressionTests
         // Verify rule IDs
         Assert.Equal(OvertimeRule.RuleId, overtimeResult.RuleId);
         Assert.Equal(SupplementRule.RuleId, supplementResult.RuleId);
-    }
-
-    /// <summary>
-    /// Regression 9: All 3 new absence types (SPECIAL_HOLIDAY_ALLOWANCE, CHILD_SICK_DAY_2,
-    /// CHILD_SICK_DAY_3 — S147 T3 (QUAL-231): the stored spelling, was the numbered "CHILD_SICK_2"/"_3") produce correct time types and grant norm credit.
-    /// </summary>
-    [Fact]
-    public void PayrollChain_AbsenceScenarios_AllNewTypesCorrect()
-    {
-        var profile = CreateProfile("HK");
-
-        var absences = new List<AbsenceEntry>
-        {
-            CreateAbsence(Monday, AbsenceTypes.SpecialHolidayAllowance, 7.4m, "HK"),
-            CreateAbsence(Monday.AddDays(1), AbsenceTypes.ChildSick2, 7.4m, "HK"),
-            CreateAbsence(Monday.AddDays(2), AbsenceTypes.ChildSick3, 7.4m, "HK"),
-        };
-
-        var result = AbsenceRule.Evaluate(profile, absences, Monday, Sunday);
-
-        Assert.True(result.Success);
-        Assert.Equal(3, result.LineItems.Count);
-
-        // Verify time type mappings
-        Assert.Equal("SPECIAL_HOLIDAY_ALLOWANCE", result.LineItems[0].TimeType);
-        Assert.Equal("CHILD_SICK_DAY_2", result.LineItems[1].TimeType);
-        Assert.Equal("CHILD_SICK_DAY_3", result.LineItems[2].TimeType);
-
-        // All three must grant norm credit
-        var normCredits = AbsenceRule.GetNormCreditHours(profile, absences, Monday, Sunday);
-        Assert.Equal(22.2m, normCredits); // 7.4 * 3
-
-        // Verify each line item has correct hours
-        foreach (var li in result.LineItems)
-        {
-            Assert.Equal(7.4m, li.Hours);
-            Assert.Equal(1.0m, li.Rate);
-        }
-
-        // Verify the rule ID
-        Assert.Equal(AbsenceRule.RuleId, result.RuleId);
     }
 
     /// <summary>
@@ -476,7 +432,6 @@ public class RegressionTests
         var normResult = EvaluateNorm(profile, entries, Monday, Sunday, config, TimelineNormMode.Weekly);
         var supplementResult = SupplementRule.Evaluate(profile, entries, Monday, Sunday, config);
         var overtimeResult = EvaluateOvertime(profile, entries, Monday, Sunday, config);
-        var absenceResult = AbsenceRule.Evaluate(profile, absences, Monday, Sunday);
         var flexResult = EvaluateFlex(profile, entries, absences, Monday, Sunday, config, 50m);
 
         // Collect all results with their rule IDs
@@ -485,7 +440,6 @@ public class RegressionTests
             normResult,
             supplementResult,
             overtimeResult,
-            absenceResult
         };
 
         // Every result must have a non-empty RuleId

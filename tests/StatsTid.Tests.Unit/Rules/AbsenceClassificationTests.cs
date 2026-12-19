@@ -163,59 +163,6 @@ public class AbsenceClassificationTests
     }
 
     /// <summary>
-    /// AC-231-6 (kind R, a regression pin: an existing behaviour kept). The ABSENCE LINES themselves are unchanged by the
-    /// S147 re-spelling: for every stored code, <see cref="AbsenceRule.Evaluate"/> yields ONE line whose time type is the
-    /// stored code itself (the payroll wage-type mapping keys on it: <c>SICK_DAY</c> to SLS_0540, <c>CHILD_SICK_DAY</c> to
-    /// SLS_0530), with the registered hours, rate 1.0 and the absence's date. Golden values, written out from the spec of
-    /// the line (code in, same code out), not read from the rule.
-    ///
-    /// <para><b>Red conditions (R).</b> Holds on the pre-S147 code for every stored spelling (the old switch mapped each
-    /// stored code to itself); it fails if the re-spelling changed a line's time type, hours, rate or date.</para>
-    /// </summary>
-    [Theory]
-    [InlineData("SICK_DAY")]
-    [InlineData("VACATION")]
-    [InlineData("CARE_DAY")]
-    [InlineData("CHILD_SICK_DAY")]
-    [InlineData("CHILD_SICK_DAY_2")]
-    [InlineData("CHILD_SICK_DAY_3")]
-    [InlineData("CHILD_SICK_CALL_HOME")] // S148 S0-2 (QUAL-236)
-    [InlineData("PARENTAL_LEAVE")]
-    [InlineData("SENIOR_DAY")]
-    [InlineData("SPECIAL_HOLIDAY_ALLOWANCE")]
-    [InlineData("LEAVE_WITH_PAY")]
-    [InlineData("LEAVE_WITHOUT_PAY")]
-    public void AbsenceLine_ForEveryStoredCode_IsTheCodeItself_GoldenLine(string storedCode)
-    {
-        var profile = new EmploymentProfile
-        {
-            EmployeeId = "EMP-S147",
-            AgreementCode = "HK",
-            OkVersion = "OK26",
-            EmploymentCategory = "Standard",
-            PartTimeFraction = 1.0m,
-        };
-        var absences = new List<AbsenceEntry>
-        {
-            new()
-            {
-                EmployeeId = "EMP-S147", Date = Monday, AbsenceType = storedCode, Hours = 7.4m,
-                AgreementCode = "HK", OkVersion = "OK26",
-            },
-        };
-
-        var result = AbsenceRule.Evaluate(profile, absences, Monday, Monday.AddDays(6));
-
-        Assert.True(result.Success);
-        var line = Assert.Single(result.LineItems);
-        Assert.Multiple(
-            () => Assert.Equal(storedCode, line.TimeType),
-            () => Assert.Equal(7.4m, line.Hours),
-            () => Assert.Equal(1.0m, line.Rate),
-            () => Assert.Equal(Monday, line.Date));
-    }
-
-    /// <summary>
     /// S147 TIDY-3-T (row 15a) - kind F. The enum's zero value is <c>Neutral</c>: "moves nothing". A default-initialised
     /// <see cref="AbsenceNormEffect"/> (what <c>TryGetEffect</c> hands back for an unknown code) must therefore never read
     /// as <c>Credit</c> (a paid absence), which would silently credit hours to flex.
