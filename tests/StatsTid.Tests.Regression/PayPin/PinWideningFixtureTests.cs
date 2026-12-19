@@ -185,7 +185,7 @@ public sealed class PinWideningFixtureTests : IClassFixture<FlexLedgerHostFixtur
     /// <para>
     /// <b>Red conditions (R).</b> <c>15081/L-3</c>: a negative balance at a leaver's exit is left unsettled (no exit for a
     /// deficit), so the month closes -9.40 with no exit kind, date or deficit and an empty exit list. <c>15081/L-8</c>: a
-    /// row is granted the day's room, not its stored hours, so the sick day credits 7.40 and the deficit reads 6.00.
+    /// row is granted the day's room, not its stored hours, so the sick day credits 7.40 (delta -2.00) and the deficit reads 5.00.
     /// </para>
     /// </summary>
     [Fact]
