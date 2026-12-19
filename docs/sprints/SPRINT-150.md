@@ -164,11 +164,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`) and **the TASK-15098 stack** (15098 + follow-up, -T, the REGEN, 15099; `e7b22442`, Step 5a closed at cycle 2, GATE green; QUAL-294 fixed) merged. Left in W3: 15074 + -T (cut 6), then 15093 + -T. |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`) and **the TASK-15098 stack** (15098 + follow-up, -T, the REGEN, 15099; `e7b22442`, Step 5a closed at cycle 2, GATE green; QUAL-294 fixed) merged. Left in W3: **TASK-15074 running** (R-D110; cut 6 not taken), then 15074-T, then 15093 + -T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only (the TASK-15098 stack's and its review worktree removed after the merge; leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | TASK-15074 + -T (cut 6): its dispatch ruling (R-D98's W3c-13 appended; base = master after `e7b22442`; an isolated worktree checked against the local base, per the S150 harness finding). Then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list) + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When TASK-15074 returns: check its scope, then TASK-15074-T on its branch. Then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list) + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9244,3 +9244,14 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - the widened spelling check: only the two allow-listed PreWaveOne fixtures.
 - **Worktrees:** the stack's worktree (its `node_modules` junction unlinked by PowerShell; the main copy intact, 188 entries) and the review worktree `r98` are removed. The branch `worktree-agent-a768b0f93663844a3` is deleted.
 - **Every Docker fact of the stack is CI-pending** until CI-W3. The names for the read are in the `-T` report and its fix-cycle report.
+
+**R-D110, TASK-15074's dispatch ruling** (`rulings/d110.md`), appended with R-D88, R-D92 and R-D98 to `.claude/plans/s150/TASK-15074.md`.
+- **Cut 6 is not taken:** the Orchestrator's weekly pipeline retires.
+- **Where:** its own worktree from local master `bcdec0e3`. The agent checks the base first and moves to it if the harness started it at the last pushed master (the S150 harness finding).
+- **Its open points are ruled by R-D88:** W3-15 (seven comment-only remark grants), W3-16 (the two pipeline test files deleted), W3-17 (`/api/rules/evaluate-flex` and `GET /api/absences/{employeeId}` stay) and W3-21 (no security consult).
+- **R-D98's W3c-13** amends its contract 7: no QUAL row for the absence path (TASK-15093 removes it, R-D92), and `/api/rules/evaluate-flex` is recorded on QUAL-262's row.
+- **Re-anchored:** everything merged since its brief, through the TASK-15098 stack.
+- **Baselines at `e7b22442`:** build 0 / 145; Unit 2490; DemoSeed 203; Regression non-Docker 220; vitest 1679; lock census 23 / 3.
+- **RETIRE-CHECK and the widened spelling check** must still print only the allow-list.
+
+**TASK-15074 dispatched** (`backend-infrastructure`).
