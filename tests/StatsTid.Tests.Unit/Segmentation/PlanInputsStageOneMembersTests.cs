@@ -381,33 +381,58 @@ public sealed class PlanInputsStageOneMembersTests
     }
 
     /// <summary>
-    /// <b>R (Unit; S150 TASK-15072-T fix c1, R-5a-183 item 5).</b> Replay equivalence for a stored month whose frozen configuration still
-    /// carries three members the model has since dropped (the two PreWaveOne fixtures, which are never edited). A replay reads the
-    /// stored plan inputs (<c>PcsJsonOptions.Real</c>, the projection form; the event form for the manifest event) and sends each
-    /// frozen configuration to the engine with the engine request options. This fact runs that pure path twice: on the stored text,
-    /// and on the same inputs after one round trip in today's shape. The configuration the engine would receive is the same, text for
-    /// text; and every key the written configuration still holds carries the value the stored text holds, key by key (numbers by
-    /// value). The two engine configurations alone cannot show a fault in the read, since both sides come from it; the comparison
-    /// with the stored text does. And the round trip really dropped keys: the stored configuration holds exactly four keys the written one does not
-    /// (this task's three and the flex cap an earlier task retired),
-    /// none of which is a member of the current model (so no retired name is spelt here).
-    /// <para><b>Red conditions</b> (task-local mutation <c>15072-T/fix-c1/L-11</c>): a deserialiser that maps an unknown stored
-    /// member into a live one (a write-only alias onto the weekly norm), so the stored read takes a value the stored text
-    /// does not hold for that live member. The assertion that goes red is the comparison of every surviving key with the stored text
-    /// (the two engine configurations stay equal, because the round trip writes the altered value back). <c>fix-c2/L-13</c> aims the same
-    /// alias at another live member (the minimum rest hours) and the same assertion goes red.</para>
+    /// <b>R (Unit; S150 TASK-15072-T fix c1 to c3, R-5a-183 to R-5a-185 item 5).</b> Replay equivalence for a stored month whose frozen
+    /// configuration still carries members the model has since dropped (the two PreWaveOne fixtures, which are never edited). A replay
+    /// reads the stored plan inputs (<c>PcsJsonOptions.Real</c>, the projection form; the event form for the manifest event) and sends each
+    /// frozen configuration to the engine with the engine request options. This fact runs that pure path on the stored text and on the
+    /// same inputs after one round trip in today's shape. The configuration the engine would receive is the same, text for text; and
+    /// every key the written configuration still holds carries the value the stored text holds, key by key (numbers by decimal value). The
+    /// two engine configurations alone cannot show a fault in the read, since both sides come from it; the comparison with the stored
+    /// text does. And the round trip really dropped keys: the stored configuration holds exactly four keys the written one does not
+    /// (this task's three and the flex cap an earlier task retired), none a member of the current model (so no retired name is spelt here).
+    /// <para>Each fixture is run twice. <b>As stored</b>, and as an <b>in-memory variant</b> (the fixture is not touched) in which each
+    /// configuration's dropped keys are moved to the end of the object and given values no other key holds. As stored, two dropped keys
+    /// hold the same text as an earlier live member, so an alias onto that member would write the same value and go unseen; and a
+    /// dropped key read before a live member's own key is overwritten by it. In the variant every dropped key is read last, with a value
+    /// of its own, so an alias onto any live member shows.</para>
+    /// <para><b>Red conditions</b> (task-local mutations, <c>15072-T/fix-c1/L-11</c>, <c>fix-c2/L-13</c>, <c>fix-c3/L-14</c>): a deserialiser
+    /// that maps an unknown stored member into a live one (a write-only alias). The assertion that goes red is the comparison of every
+    /// surviving key with the stored text (the two engine configurations stay equal, because the round trip writes the altered value
+    /// back). L-11 aims the alias at the weekly norm (red as stored and in the variant); L-13 at the minimum rest hours (red in the
+    /// variant only: as stored, that member's own key is read after the alias and overwrites it); L-14 at the holiday rate from the
+    /// dropped key that holds the same text as it (red in the variant only).</para>
     /// </summary>
     [Theory]
-    [InlineData("PreWaveOne-PlanInputs-payroll.json", false)]
-    [InlineData("PreWaveOne-SegmentManifestCreated-event.json", true)]
-    public void StoredConfigWithDroppedMembers_ReplaysAsTheRoundTrippedOne(string fixture, bool isEvent)
+    [InlineData("PreWaveOne-PlanInputs-payroll.json", false, false)]
+    [InlineData("PreWaveOne-SegmentManifestCreated-event.json", true, false)]
+    [InlineData("PreWaveOne-PlanInputs-payroll.json", false, true)]
+    [InlineData("PreWaveOne-SegmentManifestCreated-event.json", true, true)]
+    public void StoredConfigWithDroppedMembers_ReplaysAsTheRoundTrippedOne(string fixture, bool isEvent, bool droppedKeysLastWithOwnValues)
     {
         var text = PreWaveOneBytes(fixture);
-        var storedNode = isEvent ? JsonNode.Parse(text)!["planInputs"]!.AsObject() : JsonNode.Parse(text)!.AsObject();
-        var stored = isEvent
-            ? Assert.IsType<SegmentManifestCreated>(EventSerializer.Deserialize("SegmentManifestCreated", text)).PlanInputs!
-            : JsonSerializer.Deserialize<PlanInputs>(text, PcsJsonOptions.Real)!;
+        if (droppedKeysLastWithOwnValues)
+        {
+            // The dropped keys are the stored keys the written form lacks (found as the key-set block below does, no name spelt).
+            var (_, asStored) = ReadPlanInputs(text, isEvent);
+            var written = JsonNode.Parse(JsonSerializer.Serialize(ReadPlanInputs(text, isEvent).Read, PcsJsonOptions.Real))!.AsObject();
+            var root = JsonNode.Parse(text)!.AsObject();
+            var planNode = isEvent ? root["planInputs"]!.AsObject() : root;
+            var next = 9001.5m;
+            for (var i = 0; i < asStored["configRuns"]!.AsArray().Count; i++)
+            {
+                var config = planNode["configRuns"]![i]!["config"]!.AsObject();
+                var writtenKeys = written["configRuns"]![i]!["config"]!.AsObject().Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal);
+                foreach (var key in config.Select(kv => kv.Key).Where(k => !writtenKeys.Contains(k)).ToList())
+                {
+                    config.Remove(key);
+                    config[key] = JsonValue.Create(next);
+                    next += 1m;
+                }
+            }
+            text = root.ToJsonString();
+        }
 
+        var (stored, storedNode) = ReadPlanInputs(text, isEvent);
         var writtenText = JsonSerializer.Serialize(stored, PcsJsonOptions.Real);
         var roundTripped = JsonSerializer.Deserialize<PlanInputs>(writtenText, PcsJsonOptions.Real)!;
         var writtenNode = JsonNode.Parse(writtenText)!.AsObject();
@@ -441,7 +466,17 @@ public sealed class PlanInputsStageOneMembersTests
         }
     }
 
-    /// <summary>A JSON value in a form that compares by value: numbers as decimals, strings unescaped.</summary>
+    /// <summary>The stored text read the way a replay reads it, and its plan-inputs object as text-parsed.</summary>
+    private static (PlanInputs Read, JsonObject Node) ReadPlanInputs(string text, bool isEvent)
+    {
+        var node = isEvent ? JsonNode.Parse(text)!["planInputs"]!.AsObject() : JsonNode.Parse(text)!.AsObject();
+        var read = isEvent
+            ? Assert.IsType<SegmentManifestCreated>(EventSerializer.Deserialize("SegmentManifestCreated", text)).PlanInputs!
+            : JsonSerializer.Deserialize<PlanInputs>(text, PcsJsonOptions.Real)!;
+        return (read, node);
+    }
+
+    /// <summary>A JSON value in a form that compares by value: numbers as decimals without their scale, strings unescaped.</summary>
     private static string Comparable(JsonNode? node)
     {
         if (node is null) return "null";
@@ -450,7 +485,7 @@ public sealed class PlanInputsStageOneMembersTests
             var element = value.GetValue<JsonElement>();
             return element.ValueKind switch
             {
-                JsonValueKind.Number => "n:" + element.GetDecimal().ToString(System.Globalization.CultureInfo.InvariantCulture),
+                JsonValueKind.Number => "n:" + (element.GetDecimal() / 1.0000000000000000000000000000m).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 JsonValueKind.String => "s:" + element.GetString(),
                 _ => element.GetRawText(),
             };
