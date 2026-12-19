@@ -16,7 +16,7 @@ namespace StatsTid.Tests.Regression.Hosting;
 /// <b>In plain language.</b> That route let a caller register hours typed as on-call, call-in or travel, which payroll then
 /// paid wrongly. No screen used it, so it was deleted; the Skema save is the one way left to write time. This fact proves
 /// the door is shut (the employee's well-formed request gets "not found" or "method not allowed" and nothing is stored) and
-/// that the read beside it, which the weekly calculation and the screens use, is untouched.
+/// that the read beside it, which the screens use, is untouched.
 /// </para>
 ///
 /// <para>

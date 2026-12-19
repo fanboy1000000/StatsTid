@@ -195,7 +195,7 @@ public class OrchestratorReadAccessTests
     /// S150 TASK-15074-T — kind R (local); SEC-021 / W3-21. A stored task of the retired type stays readable by a
     /// GlobalAdmin: the bypass is decided before any subject lookup, so the type's retirement cannot hide a stored row
     /// from the one role allowed to see any task. Red conditions: a bypass moved after the subject lookup (the type has
-    /// no subject, so the GlobalAdmin would be denied) — proven by the task-local mutation 15074-T/L-2.
+    /// no subject, so the GlobalAdmin would be denied) — proven by the task-local mutation 15074-T/L-3.
     /// </summary>
     [Fact]
     public async Task EvaluateReadAccess_GlobalAdmin_StoredTaskOfRetiredType_StillAllows_WithoutCallingScopeCheck()
@@ -237,7 +237,7 @@ public class OrchestratorReadAccessTests
             CancellationToken.None);
 
         Assert.False(decision.Allowed);
-        Assert.Equal("USR42", scope.CalledWith);
+        Assert.Equal("USR42", scope.CalledWith); // S150 TASK-15074-T: was USR01 (the retired weekly task's top-level id); the task is now rule-evaluation
     }
 
     [Fact]

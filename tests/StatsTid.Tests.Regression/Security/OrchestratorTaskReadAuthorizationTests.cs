@@ -117,6 +117,9 @@ public sealed class OrchestratorTaskReadAuthorizationTests : IAsyncLifetime
     private const string OrgAPath = "/MIN_A/";
     private const string OrgBPath = "/MIN_B/";
 
+    // S150 TASK-15074-T: the one place this class spells the retired task type (the seed and the refusal fact use it).
+    private const string RetiredTaskType = "weekly-calculation";
+
     private const string SubjectActive = "SUBJECT_A";      // active employee in MIN_A
     private const string SubjectTerminated = "SUBJECT_TERM"; // terminated (is_active=false) employee in MIN_A
 
@@ -182,10 +185,9 @@ public sealed class OrchestratorTaskReadAuthorizationTests : IAsyncLifetime
             "rule-evaluation", RuleEvaluationInput(SubjectActive));
         _taskTerminatedSubject = await InsertTaskAsync(conn,
             "rule-evaluation", RuleEvaluationInput(SubjectTerminated));
-        // S150 TASK-15074-T: the one place this class spells the retired task type; only the two facts whose
-        // subject IS "a stored task of a retired type" read it. Its input keeps the old top-level subject.
+        // Only the facts whose subject IS "a stored task of a retired type" read this one. Its input keeps the old top-level subject.
         _taskRetiredType = await InsertTaskAsync(conn,
-            "weekly-calculation", $$"""{"employeeId":"{{SubjectActive}}","agreementCode":"AC"}""");
+            RetiredTaskType, $$"""{"employeeId":"{{SubjectActive}}","agreementCode":"AC"}""");
     }
 
     private static string RuleEvaluationInput(string subject)
@@ -304,6 +306,45 @@ public sealed class OrchestratorTaskReadAuthorizationTests : IAsyncLifetime
             MintToken(employeeId: "ROOT", role: StatsTidRoles.GlobalAdmin, scopes: null));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    /// <summary>S150 TASK-15074-T fix c1 (R-5a-187) — kind R (CI-pending; Docker). A refused request stores NOTHING:
+    /// POST /api/orchestrator/execute with the retired type answers 403 with the exact body and leaves the
+    /// <c>orchestrator_tasks</c> row count unchanged. Only the order of the access decision before
+    /// <c>loop.ExecuteAsync</c> (Program.cs) keeps it so; the unit facts cannot see the table. Red conditions: the
+    /// task-local mutation 15074-T/L-4, which runs <c>loop.ExecuteAsync</c> before the decision but still returns the 403
+    /// (status and body unchanged, one row more).</summary>
+    [Fact]
+    public async Task RefusedRetiredTaskType_StoresNoTaskRecord()
+    {
+        var before = await CountTasksAsync();
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/orchestrator/execute")
+        {
+            Content = JsonContent.Create(new
+            {
+                taskType = RetiredTaskType,
+                parameters = new { employeeId = SubjectActive, agreementCode = "AC" }
+            })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
+            MintToken(employeeId: "ADMIN_A", role: StatsTidRoles.LocalAdmin,
+                scopes: new[] { new RoleScope(StatsTidRoles.LocalAdmin, OrgA, "ORG_ONLY") }));
+
+        var response = await _factory.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(
+            $$"""{"error":"Task type not allowed via /api/orchestrator/execute","taskType":"{{RetiredTaskType}}","allowedTaskTypes":["rule-evaluation"]}""",
+            await response.Content.ReadAsStringAsync());
+        Assert.Equal(before, await CountTasksAsync());
+    }
+
+    private async Task<long> CountTasksAsync()
+    {
+        await using var conn = new NpgsqlConnection(_container.GetConnectionString());
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand("SELECT COUNT(*) FROM orchestrator_tasks", conn);
+        return (long)(await cmd.ExecuteScalarAsync())!;
     }
 
     /// <summary>No token → 401 challenge, proving the 404s above are per-task access decisions on a
