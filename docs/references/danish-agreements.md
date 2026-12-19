@@ -43,11 +43,11 @@
 | NormModel | WEEKLY_HOURS | WEEKLY_HOURS | WEEKLY_HOURS | ANNUAL_ACTIVITY | ANNUAL_ACTIVITY | SR-AC-OK24-020 (compound) / SR-AC_RESEARCH-OK24-002 (divergent) / SR-AC_TEACHING-OK24-002 |
 | AnnualNormHours | -- | -- | -- | 1924 | 1680 | SR-AC-OK24-020 (inert in AC) / SR-AC_RESEARCH-OK24-003 (load-bearing) / SR-AC_TEACHING-OK24-003 (divergent) |
 | WeeklyNormHours | 37.0 | 37.0 | 37.0 | 37.0 | 37.0 | SR-AC-OK24-001 (universal state-sector norm) + cross-agreement HIGH confidence |
-| NormPeriodWeeks | 1 | 1 | 1 | 1 | 1 | SR-AC-OK24-020 / SR-AC_RESEARCH-OK24-004 (inert under ANNUAL_ACTIVITY) |
+| ~~NormPeriodWeeks~~ *(removed, S150 W3)* | 1 | 1 | 1 | 1 | 1 | SR-AC-OK24-020 / SR-AC_RESEARCH-OK24-004 (inert under ANNUAL_ACTIVITY) |
 
 > **S147 note (2026-10-30, ADR-043 ACCEPTED).** ADR-043 retires four of these cells. The values above are what the code does today, and they stay until S148 builds each replacement:
 > - **`MaxFlexBalance` and `FlexCarryoverMax`** (D6). There is no central state flex agreement (PAV 19.5.1), so a flex cap is each institution's own local setting, unset unless the institution sets it. Built in S148's config stage; the pay effect comes in stage 1.
-> - **`NormPeriodWeeks`** (D1). The norm period is the calendar month. Built in S150 stage 1 (TASK-15030; stage 1 moved from S148 to S150): the engine judges the calendar month.
+> - **`NormPeriodWeeks`** (D1). The norm period is the calendar month. Built in S150 stage 1 (TASK-15030; stage 1 moved from S148 to S150): the engine judges the calendar month. *(2026-12-18: the setting itself left the code and the seed in S150 W3, TASK-15072. `MaxFlexBalance` left in S150 wave 2c and `FlexCarryoverMax` in S148, so those two rows above are history too.)*
 > - **`OnCallDutyRate` 0.33 and `NonWorkingTravelRate` 0.5** (D11). Each time type gets three facts per agreement instead: a worked-time fraction, a supplement basis and a rest flag. For AC-agreement staff, travel is the only special time type. Built with D11's later stage, S148 stage 2 or later.
 
 > **S148 note (2026-11-25).** **`FlexCarryoverMax` is retired:** no calculation ever read it, and S148 removed it from the code, the schema and the editors (C-6/C-7, TASK-14816). Its row above and the Position Overrides table's `FlexCarryoverMax` column below are history. `MaxFlexBalance` keeps the values above in the central configuration. An institution's own flex settings (plus and minus caps, settlement and test periods, the actions above the cap and on leaving) are recorded and validated in the local profile since S148, and no calculation reads them until S149 (stage 1).
@@ -78,7 +78,7 @@ PROSA mirrors HK on all 5 cells per SR-PROSA-OK24-001 "mirrors HK" bundle.
 
 > **S147 note (2026-10-29): ADR-043 D4 decides (ACCEPTED 2026-10-29); built in S148.** HK and PROSA (pay groups 1–2) overtime is a flat +50 % on decided hours above the month's norm, with no 37/40 h thresholds and no 100 % tier; `OvertimeThreshold50/100` retire (weekly overtime retires in stage 1; the +50 % arrives in stage 2). **The S146 note's "part-timers' hours up to full time at 1:1 (§ 8)" is the printed text, and it is not applied.** By owner ruling of 2026-10-29 (D-10: F-7 = (c), default (ii)), § 8 stk. 2's 1:1 band is not applied, provisional until the state publishes the text implementing the binding award of 4 February 2026, **FV2025-795** (none as of 28 October 2026). In plain words: a part-timer is a full-timer with a smaller norm, so an ordered or accepted hour above a part-timer's own norm earns +50 %, as a full-timer's does. The rule is held as a dated, named variant (`PartTimeBandRule`), so the state's text can switch in on its date (ADR-043 provisional items 1 and 2; owed research R-D, R-E). Who earns overtime at all is the overtime regime HR records per person: HK staff above the pay ceiling are exempt, PROSA pay groups 3–4 earn merarbejde.
 
-> **S150 note (2026-12-03): the thresholds are no longer read.** Since S150 wave 2b (TASK-15030) the engine makes no overtime or merarbejde line; every hour above the month's norm is flex. Overtime at +50 % for ordered hours returns in stage 2 (ADR-043 D4; the interim limit is QUAL-BF-018). The table is kept as history.
+> **S150 note (2026-12-03): the thresholds are no longer read.** Since S150 wave 2b (TASK-15030) the engine makes no overtime or merarbejde line; every hour above the month's norm is flex. Overtime at +50 % for ordered hours returns in stage 2 (ADR-043 D4; the interim limit is QUAL-BF-018). The table is kept as history. *(2026-12-18: since S150 W3, TASK-15072, the two settings are gone from the code and the seed.)*
 
 | Threshold | Hours | SR rows |
 |-----------|-------|---------|
@@ -355,6 +355,8 @@ The vacation-**settlement** layer (period-end transfer / payout / forfeiture / t
 Source: `PositionOverrideConfigs.cs` and `position_override_configs` seed data.
 
 Positions are AC-only. Override fields are nullable; null means "use base config value".
+
+> **S150 note (2026-12-18): none of these overrides exists any more.** AC's four (`DEPARTMENT_HEAD` and `RESEARCHER`, OK24 and OK26) set only the 4-week norm period, so they retired with it (TASK-15072; the `MaxFlexBalance` 200 had already left in wave 2c). An override now carries one field, `WeeklyNormHours`, and none is compiled or seeded. The table below is history.
 
 | Position Code | Display Label | Agreement | Override: MaxFlexBalance | Override: NormPeriodWeeks | Override: FlexCarryoverMax | Override: WeeklyNormHours | SR rows |
 |--------------|---------------|-----------|--------------------------|---------------------------|----------------------------|---------------------------|---------|

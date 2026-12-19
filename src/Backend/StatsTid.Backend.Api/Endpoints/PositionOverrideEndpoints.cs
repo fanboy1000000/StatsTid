@@ -108,10 +108,9 @@ public static class PositionOverrideEndpoints
             var actorId = actor.ActorId ?? "unknown";
             var actorRole = actor.ActorRole ?? "unknown";
 
-            // SEC-033: numeric range validation (→ 400) before persist. Every field is nullable;
-            // null means "don't override" and is skipped — only supplied values are range-checked.
-            var (rangesValid, rangeError) = PositionOverrideValidator.ValidateRanges(
-                body.WeeklyNormHours, body.NormPeriodWeeks);
+            // SEC-033: numeric range validation (→ 400) before persist. The one numeric field, the
+            // weekly norm, is nullable: null means "don't override" and is skipped; a supplied value is range-checked.
+            var (rangesValid, rangeError) = PositionOverrideValidator.ValidateRanges(body.WeeklyNormHours);
             if (!rangesValid)
                 return Results.BadRequest(new { error = rangeError });
 
@@ -129,7 +128,6 @@ public static class PositionOverrideEndpoints
                 AgreementCode = body.AgreementCode,
                 OkVersion = body.OkVersion,
                 PositionCode = body.PositionCode,
-                NormPeriodWeeks = body.NormPeriodWeeks,
                 WeeklyNormHours = body.WeeklyNormHours,
                 Description = body.Description,
                 Status = "ACTIVE",
@@ -180,7 +178,7 @@ public static class PositionOverrideEndpoints
                         conn, tx, overrideId, "CREATED", null,
                         SerializeBodyForAudit(
                             body.AgreementCode, body.OkVersion, body.PositionCode,
-                            body.NormPeriodWeeks, body.WeeklyNormHours, body.Description, appliesFrom),
+                            body.WeeklyNormHours, body.Description, appliesFrom),
                         actorId, actorRole, ct);
 
                     // Emit domain event via outbox INSIDE the transaction so the publisher only
@@ -279,10 +277,9 @@ public static class PositionOverrideEndpoints
             var actorId = actor.ActorId ?? "unknown";
             var actorRole = actor.ActorRole ?? "unknown";
 
-            // SEC-033: numeric range validation (→ 400) before persist. Every field is nullable;
-            // null means "don't override" and is skipped — only supplied values are range-checked.
-            var (rangesValid, rangeError) = PositionOverrideValidator.ValidateRanges(
-                body.WeeklyNormHours, body.NormPeriodWeeks);
+            // SEC-033: numeric range validation (→ 400) before persist. The one numeric field, the
+            // weekly norm, is nullable: null means "don't override" and is skipped; a supplied value is range-checked.
+            var (rangesValid, rangeError) = PositionOverrideValidator.ValidateRanges(body.WeeklyNormHours);
             if (!rangesValid)
                 return Results.BadRequest(new { error = rangeError });
 
@@ -340,7 +337,6 @@ public static class PositionOverrideEndpoints
                 AgreementCode = previous.AgreementCode,
                 OkVersion = previous.OkVersion,
                 PositionCode = previous.PositionCode,
-                NormPeriodWeeks = body.NormPeriodWeeks,
                 WeeklyNormHours = body.WeeklyNormHours,
                 Description = body.Description,
                 Status = previous.Status,
@@ -389,7 +385,7 @@ public static class PositionOverrideEndpoints
                         JsonSerializer.Serialize(previous),
                         SerializeBodyForAudit(
                             body.AgreementCode, body.OkVersion, body.PositionCode,
-                            body.NormPeriodWeeks, body.WeeklyNormHours, body.Description, appliesFrom),
+                            body.WeeklyNormHours, body.Description, appliesFrom),
                         actorId, actorRole,
                         versionBefore: expectedVersion, versionAfter: saveResult.Version, ct);
 
@@ -811,7 +807,6 @@ public static class PositionOverrideEndpoints
         PositionCode: e.PositionCode,
         Status: e.Status,
         Version: e.Version,
-        NormPeriodWeeks: e.NormPeriodWeeks,
         WeeklyNormHours: e.WeeklyNormHours,
         AppliesFrom: e.AppliesFrom,
         CreatedBy: e.CreatedBy,
@@ -825,14 +820,13 @@ public static class PositionOverrideEndpoints
     /// </summary>
     private static string SerializeBodyForAudit(
         string agreementCode, string okVersion, string positionCode,
-        int? normPeriodWeeks, decimal? weeklyNormHours, string? description,
+        decimal? weeklyNormHours, string? description,
         DateOnly appliesFrom) =>
         JsonSerializer.Serialize(new
         {
             AgreementCode = agreementCode,
             OkVersion = okVersion,
             PositionCode = positionCode,
-            NormPeriodWeeks = normPeriodWeeks,
             WeeklyNormHours = weeklyNormHours,
             Description = description,
             AppliesFrom = appliesFrom,
@@ -901,7 +895,6 @@ public static class PositionOverrideEndpoints
         public required string AgreementCode { get; init; }
         public required string OkVersion { get; init; }
         public required string PositionCode { get; init; }
-        public int? NormPeriodWeeks { get; init; }
         public decimal? WeeklyNormHours { get; init; }
         public string? Description { get; init; }
         public DateOnly? AppliesFrom { get; init; }
@@ -912,7 +905,6 @@ public static class PositionOverrideEndpoints
         public required string AgreementCode { get; init; }
         public required string OkVersion { get; init; }
         public required string PositionCode { get; init; }
-        public int? NormPeriodWeeks { get; init; }
         public decimal? WeeklyNormHours { get; init; }
         public string? Description { get; init; }
         public DateOnly? AppliesFrom { get; init; }

@@ -1,7 +1,7 @@
-// AC-C2v (N-7). Kind F.
-// Red conditions: before the change 24 of the editor's labels carry no htmlFor, so
-// getByLabelText cannot find the 24 fields below whose label is untied (the eight checkboxes were
-// already tied); the assertion that each lookup returns a form control fails with "Unable to find a
+// AC-C2v (N-7). Kind F. S150 TASK-15075: the norm-period and two threshold rows left with the fields (32 → 29 rows).
+// Red conditions: before the change 20 of the editor's labels carry no htmlFor, so
+// getByLabelText cannot find the 20 fields below whose label is untied (the nine checkboxes were
+// already tied; 29 rows in all); the assertion that each lookup returns a form control fails with "Unable to find a
 // form control associated with that label". Where a label text repeats (Start, Slut, Sats), each
 // lookup is scoped to its fieldset by the legend, so a tie to the wrong field fails too, and each
 // row names the id its label must reach (S148 T23 FU-1: a label tied to another field's control
@@ -23,12 +23,9 @@ const FIELDS: [string, string, string, string][] = [
   ['Grundlaeggende', 'Normmodel', 'SELECT', 'ac-normModel'],
   ['Grundlaeggende', 'Beskrivelse', 'TEXTAREA', 'ac-description'],
   ['Normtid', 'Ugentlige normtimer', 'INPUT', 'ac-weeklyNormHours'],
-  ['Normtid', 'Normperiode (uger)', 'INPUT', 'ac-normPeriodWeeks'],
   ['Normtid', 'Arlige normtimer', 'INPUT', 'ac-annualNormHours'],
   ['Overarbejde', 'Overarbejde aktiveret', 'INPUT', 'hasOvertime'],
   ['Overarbejde', 'Merarbejde aktiveret', 'INPUT', 'hasMerarbejde'],
-  ['Overarbejde', 'Overarbejdsgraense 50% (timer)', 'INPUT', 'ac-overtimeThreshold50'],
-  ['Overarbejde', 'Overarbejdsgraense 100% (timer)', 'INPUT', 'ac-overtimeThreshold100'],
   ['Aftentillaeg', 'Aftentillaeg aktiveret', 'INPUT', 'eveningSupplementEnabled'],
   ['Aftentillaeg', 'Start (time)', 'INPUT', 'ac-eveningStart'],
   ['Aftentillaeg', 'Slut (time)', 'INPUT', 'ac-eveningEnd'],
@@ -63,7 +60,7 @@ beforeEach(() => {
 })
 
 describe('AgreementConfigEditor — every label is tied to its field (N-7)', () => {
-  it('reads each of the 32 fields by its label, scoped by fieldset', async () => {
+  it('reads each of the 29 fields by its label, scoped by fieldset', async () => {
     renderWithCalendar(
       '2026-11-12',
       <MemoryRouter initialEntries={[`/global/overenskomster/${CONFIG_ID}`]}>
@@ -74,7 +71,7 @@ describe('AgreementConfigEditor — every label is tied to its field (N-7)', () 
     )
     await screen.findByText('AC / OK24')
 
-    expect(FIELDS).toHaveLength(32)
+    expect(FIELDS).toHaveLength(29)
     const ids = new Set<string>()
     for (const [legend, label, tag, id] of FIELDS) {
       const group = within(screen.getByRole('group', { name: legend }))
@@ -84,7 +81,7 @@ describe('AgreementConfigEditor — every label is tied to its field (N-7)', () 
       ids.add(control.id)
     }
     // No two fields share an id (a repeated label text must not collapse onto one field).
-    expect(ids.size).toBe(32)
+    expect(ids.size).toBe(29)
   })
 
   it("reads the publish dialog's date input by its label too", async () => {

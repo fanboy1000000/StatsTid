@@ -192,8 +192,8 @@ public sealed class AgreementConfigRepository
         """
         INSERT INTO agreement_configs (
             config_id, agreement_code, ok_version, status,
-            weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours,
-            has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100,
+            weekly_norm_hours, norm_model, annual_norm_hours,
+            has_overtime, has_merarbejde,
             evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled,
             evening_start, evening_end, night_start, night_end,
             evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate,
@@ -208,8 +208,8 @@ public sealed class AgreementConfigRepository
             created_at, updated_at
         ) VALUES (
             @configId, @agreementCode, @okVersion, @status,
-            @weeklyNormHours, @normPeriodWeeks, @normModel, @annualNormHours,
-            @hasOvertime, @hasMerarbejde, @overtimeThreshold50, @overtimeThreshold100,
+            @weeklyNormHours, @normModel, @annualNormHours,
+            @hasOvertime, @hasMerarbejde,
             @eveningSupplementEnabled, @nightSupplementEnabled, @weekendSupplementEnabled, @holidaySupplementEnabled,
             @eveningStart, @eveningEnd, @nightStart, @nightEnd,
             @eveningRate, @nightRate, @weekendSaturdayRate, @weekendSundayRate, @holidayRate,
@@ -362,13 +362,10 @@ public sealed class AgreementConfigRepository
             """
             UPDATE agreement_configs SET
                 weekly_norm_hours = @weeklyNormHours,
-                norm_period_weeks = @normPeriodWeeks,
                 norm_model = @normModel,
                 annual_norm_hours = @annualNormHours,
                 has_overtime = @hasOvertime,
                 has_merarbejde = @hasMerarbejde,
-                overtime_threshold_50 = @overtimeThreshold50,
-                overtime_threshold_100 = @overtimeThreshold100,
                 evening_supplement_enabled = @eveningSupplementEnabled,
                 night_supplement_enabled = @nightSupplementEnabled,
                 weekend_supplement_enabled = @weekendSupplementEnabled,
@@ -815,13 +812,10 @@ public sealed class AgreementConfigRepository
         cmd.Parameters.AddWithValue("agreementCode", entity.AgreementCode);
         cmd.Parameters.AddWithValue("okVersion", entity.OkVersion);
         cmd.Parameters.AddWithValue("weeklyNormHours", entity.WeeklyNormHours);
-        cmd.Parameters.AddWithValue("normPeriodWeeks", entity.NormPeriodWeeks);
         cmd.Parameters.AddWithValue("normModel", entity.NormModel.ToString());
         cmd.Parameters.AddWithValue("annualNormHours", entity.AnnualNormHours);
         cmd.Parameters.AddWithValue("hasOvertime", entity.HasOvertime);
         cmd.Parameters.AddWithValue("hasMerarbejde", entity.HasMerarbejde);
-        cmd.Parameters.AddWithValue("overtimeThreshold50", entity.OvertimeThreshold50);
-        cmd.Parameters.AddWithValue("overtimeThreshold100", entity.OvertimeThreshold100);
         cmd.Parameters.AddWithValue("eveningSupplementEnabled", entity.EveningSupplementEnabled);
         cmd.Parameters.AddWithValue("nightSupplementEnabled", entity.NightSupplementEnabled);
         cmd.Parameters.AddWithValue("weekendSupplementEnabled", entity.WeekendSupplementEnabled);
@@ -871,13 +865,10 @@ public sealed class AgreementConfigRepository
         OkVersion = reader.GetString(reader.GetOrdinal("ok_version")),
         Status = Enum.Parse<AgreementConfigStatus>(reader.GetString(reader.GetOrdinal("status"))),
         WeeklyNormHours = reader.GetDecimal(reader.GetOrdinal("weekly_norm_hours")),
-        NormPeriodWeeks = reader.GetInt32(reader.GetOrdinal("norm_period_weeks")),
         NormModel = Enum.Parse<NormModel>(reader.GetString(reader.GetOrdinal("norm_model"))),
         AnnualNormHours = reader.GetDecimal(reader.GetOrdinal("annual_norm_hours")),
         HasOvertime = reader.GetBoolean(reader.GetOrdinal("has_overtime")),
         HasMerarbejde = reader.GetBoolean(reader.GetOrdinal("has_merarbejde")),
-        OvertimeThreshold50 = reader.GetDecimal(reader.GetOrdinal("overtime_threshold_50")),
-        OvertimeThreshold100 = reader.GetDecimal(reader.GetOrdinal("overtime_threshold_100")),
         EveningSupplementEnabled = reader.GetBoolean(reader.GetOrdinal("evening_supplement_enabled")),
         NightSupplementEnabled = reader.GetBoolean(reader.GetOrdinal("night_supplement_enabled")),
         WeekendSupplementEnabled = reader.GetBoolean(reader.GetOrdinal("weekend_supplement_enabled")),

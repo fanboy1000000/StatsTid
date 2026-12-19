@@ -193,7 +193,6 @@ public sealed class SEC034PositionOverrideIdentityImmutableTests : IAsyncLifetim
         => $$"""
            { "agreementCode": "{{agreementCode}}", "okVersion": "{{okVersion}}",
              "positionCode": "{{positionCode}}",
-             "normPeriodWeeks": 4,
              "appliesFrom": {{(appliesFrom is null ? "null" : "\"" + appliesFrom + "\"")}},
              "weeklyNormHours": {{weeklyNormHours}}, "description": "SEC-034 positionsundtagelse" }
            """;

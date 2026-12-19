@@ -782,13 +782,10 @@
 | ok_version | TEXT | No |  |  |
 | status | TEXT | No |  | 'DRAFT' |
 | weekly_norm_hours | DECIMAL | No |  |  |
-| norm_period_weeks | INT | No |  | 1 |
 | norm_model | TEXT | No |  | 'WEEKLY_HOURS' |
 | annual_norm_hours | DECIMAL | No |  | 1924 |
 | has_overtime | BOOLEAN | No |  |  |
 | has_merarbejde | BOOLEAN | No |  |  |
-| overtime_threshold_50 | DECIMAL | No |  | 37.0 |
-| overtime_threshold_100 | DECIMAL | No |  | 40.0 |
 | evening_supplement_enabled | BOOLEAN | No |  | FALSE |
 | night_supplement_enabled | BOOLEAN | No |  | FALSE |
 | weekend_supplement_enabled | BOOLEAN | No |  | FALSE |
@@ -880,7 +877,6 @@
 | ok_version | TEXT | No |  |  |
 | position_code | TEXT | No | FK→positions |  |
 | status | TEXT | No |  | 'ACTIVE' |
-| norm_period_weeks | INT | Yes |  |  |
 | weekly_norm_hours | DECIMAL | Yes |  |  |
 | applies_from | DATE | No |  |  |
 | created_by | TEXT | No |  | 'SYSTEM_SEED' |
@@ -915,7 +911,6 @@
 | override_id | UUID | No | FK→position_override_configs |  |
 | applies_from | DATE | No |  |  |
 | state | TEXT | No |  |  |
-| norm_period_weeks | INT | Yes |  |  |
 | weekly_norm_hours | DECIMAL | Yes |  |  |
 | recorded_at | TIMESTAMPTZ | No |  | clock_timestamp() |
 | recorded_by | TEXT | No |  |  |
@@ -1602,7 +1597,6 @@
 | resolved_by | TEXT | Yes |  |  |
 | resolution | TEXT | Yes |  |  |
 | resolution_reason | TEXT | Yes |  |  |
-| resolution_blocked_by | TEXT[] | Yes |  |  |
 | version | BIGINT | No |  | 1 |
 
 **Table constraints:**
@@ -1610,7 +1604,7 @@
 - CONSTRAINT hr_backdate_worklist_month_range CHECK (month IS NULL OR month BETWEEN 1 AND 12)
 - CONSTRAINT hr_backdate_worklist_triggers_array CHECK ( jsonb_typeof(triggers) = 'array' AND jsonb_array_length(triggers) >= 1 )
 - CONSTRAINT hr_backdate_worklist_resolution_check CHECK ( resolution IN ('RECALCULATED', 'DISMISSED', 'HANDLED_MANUALLY') )
-- CONSTRAINT hr_backdate_worklist_resolution_paired CHECK ( (resolved_at IS NULL AND resolved_by IS NULL AND resolution IS NULL AND resolution_blocked_by IS NULL) OR (resolved_at IS NOT NULL AND resolved_by IS NOT NULL AND resolution IS NOT NULL AND resolution_blocked_by IS NOT NULL) )
+- CONSTRAINT hr_backdate_worklist_resolution_paired CHECK ( (resolved_at IS NULL AND resolved_by IS NULL AND resolution IS NULL) OR (resolved_at IS NOT NULL AND resolved_by IS NOT NULL AND resolution IS NOT NULL) )
 
 **Indexes:**
 - `idx_hr_backdate_worklist_open_month` (UNIQUE) on (employee_id, year, month) WHERE resolved_at IS NULL AND kind = 'EXPORTED_MONTH'

@@ -6,10 +6,10 @@
 //  - POST /api/hr/backdate-worklist/{worklistId}/resolve — the ONE write this
 //    task builds: RECALCULATED | DISMISSED | HANDLED_MANUALLY + a reason,
 //    admin-strict If-Match on the row's `version` (428 missing/malformed
-//    header, 412 stale, 409 already-resolved OR recalc-blocked, 403 not
+//    header, 412 stale, 409 already-resolved OR organisation-drift, 403 not
 //    permitted for this kind/role — all surfaced to the caller via the typed
-//    ApiResult, never swallowed; the structured error body — `kind`,
-//    `blockedBy` — rides on `ApiResult.body`, which this hook never drops).
+//    ApiResult, never swallowed; the error body — whose exact `error` sentence
+//    tells the two 409s apart — rides on `ApiResult.body`, which this hook never drops).
 //
 // Both calls ride the GENERATED spec-keyed typed client (PAT-012) — no
 // hand-written wire shapes.
@@ -50,10 +50,10 @@ export function useHrBackdateWorklist() {
    * GET/resolve responses carry) — composed here as the admin-strict `If-Match` the endpoint
    * requires. Callers branch on `result.status`: 412 = stale (refetch + inform), 428 = this
    * hook failed to send the header (a client bug — never expected, never silently retried),
-   * 409 = TWO kinds, told apart by `result.body.kind`: `"worklist-recalc-blocked"` (a RECALCULATED
-   * attempt on a blocked row; `body.blockedBy` names the blocking ids) versus a body with no
-   * `kind` (already resolved by someone else); 403 = this role may not use that verb on that
-   * row kind. The `ApiResult` is returned untouched — never narrowed or re-wrapped.
+   * 409 = TWO kinds, told apart by the exact `result.body.error` sentence: SEC-062's
+   * organisation-drift sentence (the person moved institution while the request ran; the row is
+   * still open) versus any other 409 (already resolved by someone else); 403 = this role may not
+   * use that verb on that row kind. The `ApiResult` is returned untouched — never narrowed or re-wrapped.
    */
   const resolveWorklistItem = useCallback(
     async (

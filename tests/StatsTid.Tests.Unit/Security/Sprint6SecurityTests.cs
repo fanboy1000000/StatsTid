@@ -236,7 +236,7 @@ public class Sprint6SecurityTests
             ConfigId = configId,
             OrgId = "STY02",
             ConfigArea = "FLEX_RULES",
-            ConfigKey = "maxFlexBalance",
+            ConfigKey = "sampleLocalKey", // S150 TASK-15072-T (W3-14): a neutral free-text key (the test round-trips any string)
             ConfigValue = "{\"value\": 80}",
             EffectiveFrom = new DateOnly(2024, 4, 1),
             AgreementCode = "HK",
@@ -247,7 +247,7 @@ public class Sprint6SecurityTests
         Assert.Equal(configId, config.ConfigId);
         Assert.Equal("STY02", config.OrgId);
         Assert.Equal("FLEX_RULES", config.ConfigArea);
-        Assert.Equal("maxFlexBalance", config.ConfigKey);
+        Assert.Equal("sampleLocalKey", config.ConfigKey);
         Assert.Equal("{\"value\": 80}", config.ConfigValue);
         Assert.Equal(new DateOnly(2024, 4, 1), config.EffectiveFrom);
         Assert.Null(config.EffectiveTo);
@@ -330,7 +330,7 @@ public class Sprint6SecurityTests
             ConfigId = configId,
             OrgId = "STY02",
             ConfigArea = "FLEX_RULES",
-            ConfigKey = "maxFlexBalance",
+            ConfigKey = "sampleLocalKey", // S150 TASK-15072-T (W3-14): a neutral free-text key (the test round-trips any string)
             ConfigValue = "{\"value\": 80}",
             PreviousValue = "{\"value\": 60}",
             AgreementCode = "HK",

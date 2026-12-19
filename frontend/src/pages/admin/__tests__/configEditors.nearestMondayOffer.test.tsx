@@ -165,7 +165,6 @@ const overrideRow = (appliesFrom: string): PositionOverrideConfig => ({
   positionCode: 'DEPARTMENT_HEAD',
   status: 'ACTIVE',
   version: 1,
-  normPeriodWeeks: 4,
   weeklyNormHours: 40,
   createdBy: 'admin',
   createdAt: '2026-03-08T00:00:00Z',

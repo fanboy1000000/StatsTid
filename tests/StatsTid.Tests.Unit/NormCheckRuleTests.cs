@@ -54,7 +54,7 @@ public class NormCheckRuleTests
         OkVersion = "OK24"
     };
 
-    private static AgreementRuleConfig CreateConfigWithNormWeeks(int normPeriodWeeks) =>
+    private static AgreementRuleConfig CreateHkConfig() =>
         new()
         {
             AgreementCode = "HK",
@@ -66,7 +66,6 @@ public class NormCheckRuleTests
             NightSupplementEnabled = true,
             WeekendSupplementEnabled = true,
             HolidaySupplementEnabled = true,
-            NormPeriodWeeks = normPeriodWeeks,
         };
 
     // A norm check is the Norm result of the monthly core, run as a legacy call: a one-piece timeline
@@ -100,7 +99,7 @@ public class NormCheckRuleTests
         IReadOnlyList<TimeEntry> entries,
         DateOnly periodStart,
         DateOnly periodEnd) =>
-        EvaluateNorm(profile, entries, periodStart, periodEnd, CreateConfigWithNormWeeks(1), TimelineNormMode.Weekly);
+        EvaluateNorm(profile, entries, periodStart, periodEnd, CreateHkConfig(), TimelineNormMode.Weekly);
 
     /// <summary>
     /// A full-time HK week, Monday 1 - Sunday 7 April 2024. Monday 1 April 2024 is 2. påskedag (Easter
@@ -244,7 +243,7 @@ public class NormCheckRuleTests
     public void Evaluate_ResultIncludesAllNormMetadata()
     {
         var profile = CreateProfile();
-        var config = CreateConfigWithNormWeeks(1);
+        var config = CreateHkConfig();
         var monday = new DateOnly(2024, 4, 1);
 
         var entries = new List<TimeEntry>

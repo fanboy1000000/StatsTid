@@ -62,8 +62,8 @@ const worklistRows = [
   {
     worklistId: 'w1', employeeId: 'emp1', kind: 'EXPORTED_MONTH', year: 2025, month: 8,
     exportId: 'exp1', entitlementType: null, entitlementYear: null,
-    triggers: [{ kind: 'PROFILE_CHANGE', eventId: 'ev1', effectiveFrom: '2025-08-01', appendedAt: '2025-08-02T10:00:00Z', actorId: 'admin1', baselineContentHash: null, baselineSettlementSequence: null, baselineSettlementState: null, recalculatedSince: null, reversedSince: null, recalcBlockedBy: null }],
-    recalcBlockedBy: [], recalculatedSince: false, reversedSince: null,
+    triggers: [{ kind: 'PROFILE_CHANGE', eventId: 'ev1', effectiveFrom: '2025-08-01', appendedAt: '2025-08-02T10:00:00Z', actorId: 'admin1', baselineContentHash: null, baselineSettlementSequence: null, baselineSettlementState: null, recalculatedSince: null, reversedSince: null }],
+    recalculatedSince: false, reversedSince: null,
     createdAt: '2025-08-02T10:00:00Z', createdBy: 'admin1',
     resolvedAt: null, resolvedBy: null, resolution: null, resolutionReason: null, version: 1,
   },

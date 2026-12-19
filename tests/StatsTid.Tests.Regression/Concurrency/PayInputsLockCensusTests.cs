@@ -399,8 +399,9 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides</c> ((AC, OK24, <c>SPECIALIST</c>), <c>normPeriodWeeks</c> 8
-    /// only, date omitted) waits on the lock and answers 201 after the release.
+    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides</c> ((AC, OK24, <c>SPECIALIST</c>), a weekly norm of 35 h,
+    /// dated Monday 2 March 2026) waits on the lock and answers 201 after the release. S150 TASK-15072-T (R-5a-136): the
+    /// body set the retired norm period 8; the override's one field is the weekly norm, which a Monday date admits.
     /// <para><b>Red conditions.</b> As above: the create completes before it is observed waiting.</para>
     /// </summary>
     [Fact]
@@ -409,38 +410,43 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         var client = GlobalAdminClient(_host);
 
         await AssertWaitsFirstAsync(
-            () => client.PostAsJsonAsync("/api/admin/position-overrides", OverrideBody("SPECIALIST")),
+            () => client.PostAsJsonAsync("/api/admin/position-overrides", OverrideBody("SPECIALIST", 35m, "2026-03-02")),
             HttpStatusCode.Created, "the position-override create");
     }
 
     /// <summary>
-    /// <b>F (CI).</b> <c>PUT /api/admin/position-overrides/{id}</c> on the seeded (AC, OK24, <c>RESEARCHER</c>)
-    /// override (<c>normPeriodWeeks</c> from 4 to 8, its real version, date omitted) waits on the lock and
-    /// answers 200 after the release.
-    /// <para><b>Red conditions.</b> As above.</para>
+    /// <b>F (CI).</b> <c>PUT /api/admin/position-overrides/{id}</c> on the fact's own (AC, OK24, <c>RESEARCHER</c>)
+    /// override (created in the set-up through the route at a weekly norm of 35 h, dated Monday 23 February 2026; the PUT
+    /// changes it to 36 h, dated Monday 2 March 2026, with its real version) waits on the lock and answers 200 after the
+    /// release. S150 TASK-15072-T (R-5a-136): the PUT changed the retired norm period (4 to 8) of the seeded override, which
+    /// no longer exists.
+    /// <para><b>Red conditions</b> (<c>15072-T/L-5</c>). As above: the PUT takes a row lock before it waits for the
+    /// pay-inputs lock, so the waiting backend holds a relation or tuple lock and <c>AssertHoldsNothingElseAsync</c> fails.</para>
     /// </summary>
     [Fact]
     public async Task PositionOverrideUpdate_WaitsFirst_HoldsNothingElse()
     {
         var client = GlobalAdminClient(_host);
-        var (overrideId, version) = await SeededResearcherOverrideAsync();
+        var (overrideId, version) = await CreateOwnOverrideAsync(client, "RESEARCHER", 35m, "2026-02-23");
 
         await AssertWaitsFirstAsync(
             () => SendAsync(client, HttpMethod.Put, $"/api/admin/position-overrides/{overrideId}",
-                OverrideBody("RESEARCHER"), version),
+                OverrideBody("RESEARCHER", 36m, "2026-03-02"), version),
             HttpStatusCode.OK, "the position-override PUT");
     }
 
     /// <summary>
-    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides/{id}/deactivate</c> on that override (it sets no weekly
-    /// norm, its real version, date omitted) waits on the lock and answers 200 after the release.
+    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides/{id}/deactivate</c> on the fact's own (AC, OK24,
+    /// <c>TEACHING_STAFF</c>) override (created in the set-up through the route; it sets no weekly norm, so switching it off
+    /// changes none and needs no Monday), its real version, date omitted, waits on the lock and answers 200 after the
+    /// release. S150 TASK-15072-T: the fact read the seeded RESEARCHER override, which no longer exists.
     /// <para><b>Red conditions.</b> As above.</para>
     /// </summary>
     [Fact]
     public async Task PositionOverrideDeactivate_WaitsFirst_HoldsNothingElse()
     {
         var client = GlobalAdminClient(_host);
-        var (overrideId, version) = await SeededResearcherOverrideAsync();
+        var (overrideId, version) = await CreateOwnOverrideAsync(client, "TEACHING_STAFF", null, null);
 
         await AssertWaitsFirstAsync(
             () => SendAsync(client, HttpMethod.Post, $"/api/admin/position-overrides/{overrideId}/deactivate", body: null, version),
@@ -448,20 +454,23 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides/{id}/activate</c> on that override, deactivated beforehand
-    /// (dated Monday 2 March 2026, through the route, before the test takes the lock), its real version, date omitted,
-    /// waits on the lock and answers 200 after the release.
+    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides/{id}/activate</c> on the fact's own (AC, OK24,
+    /// <c>DEPARTMENT_HEAD</c>) override (created in the set-up through the route, setting no weekly norm, dated Monday
+    /// 23 February 2026 so the later deactivation does not precede it), deactivated
+    /// beforehand (dated Monday 2 March 2026, through the route, before the test takes the lock), its real version, date
+    /// omitted, waits on the lock and answers 200 after the release. S150 TASK-15072-T: the fact read the seeded
+    /// RESEARCHER override, which no longer exists.
     /// <para><b>Red conditions.</b> As above.</para>
     /// </summary>
     [Fact]
     public async Task PositionOverrideActivate_WaitsFirst_HoldsNothingElse()
     {
         var client = GlobalAdminClient(_host);
-        var (overrideId, version) = await SeededResearcherOverrideAsync();
+        var (overrideId, version) = await CreateOwnOverrideAsync(client, "DEPARTMENT_HEAD", null, "2026-02-23");
         using (var deactivated = await SendAsync(client, HttpMethod.Post, $"/api/admin/position-overrides/{overrideId}/deactivate",
                    new { appliesFrom = "2026-03-02" }, version))
             Assert.True(deactivated.StatusCode == HttpStatusCode.OK, $"the set-up deactivation: {await deactivated.Content.ReadAsStringAsync()}");
-        var (_, inactiveVersion) = await SeededResearcherOverrideAsync();
+        var inactiveVersion = await OverrideVersionAsync(overrideId);
 
         await AssertWaitsFirstAsync(
             () => SendAsync(client, HttpMethod.Post, $"/api/admin/position-overrides/{overrideId}/activate", body: null, inactiveVersion),
@@ -1261,12 +1270,9 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
             description,
             normModel = "WEEKLY_HOURS",
             weeklyNormHours = 37m,
-            normPeriodWeeks = 1,
             annualNormHours = 1924m,
             hasOvertime = true,
             hasMerarbejde = false,
-            overtimeThreshold50 = 37m,
-            overtimeThreshold100 = 44m,
             eveningSupplementEnabled = false,
             nightSupplementEnabled = false,
             weekendSupplementEnabled = false,
@@ -1300,25 +1306,35 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         return (id, long.Parse(rsp.Headers.ETag!.Tag.Trim('"'), CultureInfo.InvariantCulture));
     }
 
-    /// <summary>An override write body for (AC, OK24, <paramref name="positionCode"/>): <c>normPeriodWeeks</c> 8 (S150 TASK-15041 (RQ-j): was the retired flex cap 150; the seeded RESEARCHER override holds 4, so the PUT is a real change), no weekly norm, date omitted.</summary>
-    private static object OverrideBody(string positionCode) => new
+    /// <summary>An override write body for (AC, OK24, <paramref name="positionCode"/>): the weekly norm (the override's one
+    /// field; S150 TASK-15072-T: the body set the retired norm period) and the date, each null when omitted.</summary>
+    private static object OverrideBody(string positionCode, decimal? weeklyNormHours = null, string? appliesFrom = null) => new
     {
         agreementCode = "AC",
         okVersion = "OK24",
         positionCode,
-        normPeriodWeeks = 8,
-        weeklyNormHours = (decimal?)null,
+        weeklyNormHours,
+        appliesFrom,
         description = "S148 pay-inputs lock census",
     };
 
-    /// <summary>The seeded (AC, OK24, RESEARCHER) override's id and its CURRENT head version.</summary>
-    private async Task<(Guid Id, long Version)> SeededResearcherOverrideAsync()
+    /// <summary>
+    /// The fact's own (AC, OK24, <paramref name="positionCode"/>) override, created through the route in the set-up (the
+    /// seeded overrides retired with the norm period they set, TASK-15072): its id and its head version off the ETag.
+    /// </summary>
+    private async Task<(Guid Id, long Version)> CreateOwnOverrideAsync(
+        HttpClient client, string positionCode, decimal? weeklyNormHours, string? appliesFrom)
     {
-        const string where = "WHERE agreement_code = 'AC' AND ok_version = 'OK24' AND position_code = 'RESEARCHER'";
-        var id = await ScalarStringAsync(Cs, "SELECT override_id::text FROM position_override_configs " + where);
-        var version = await ScalarLongAsync(Cs, "SELECT version FROM position_override_configs " + where);
-        return (Guid.Parse(id!), version);
+        using var rsp = await client.PostAsJsonAsync("/api/admin/position-overrides", OverrideBody(positionCode, weeklyNormHours, appliesFrom));
+        var text = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.Created, $"the set-up override create: {(int)rsp.StatusCode}: {text}");
+        var id = System.Text.Json.JsonDocument.Parse(text).RootElement.GetProperty("overrideId").GetGuid();
+        return (id, long.Parse(rsp.Headers.ETag!.Tag.Trim('"'), CultureInfo.InvariantCulture));
     }
+
+    /// <summary>An override's CURRENT head version.</summary>
+    private async Task<long> OverrideVersionAsync(Guid overrideId)
+        => await ScalarLongAsync(Cs, $"SELECT version FROM position_override_configs WHERE override_id = '{overrideId}'");
 
     // S150 TASK-15041 (RQ-j): the profile body's one member is maxOvertimeHoursPerPeriod, was the retired flex cap (the same 30 and the same R1 20 / R2 25 seeds).
     /// <summary>The local-profile PUT for (<paramref name="orgId"/>, HK, OK24) with <c>maxOvertimeHoursPerPeriod</c> only: <c>If-Match "n"</c>, or <c>If-None-Match: *</c> when null.</summary>

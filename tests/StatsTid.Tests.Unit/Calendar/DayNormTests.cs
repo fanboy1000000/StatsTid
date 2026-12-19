@@ -21,8 +21,8 @@ namespace StatsTid.Tests.Unit.Calendar;
 ///
 /// <para>
 /// <b>Why 0.811.</b> A 30-hour contract is stored as 30 ÷ 37 = 0.811 (NUMERIC(4,3),
-/// <c>init.sql:559</c>). 37 × 0.811 ÷ 5 = 6.0014 → <b>6.00</b>; the 100% overtime threshold
-/// 40 × 0.811 ÷ 5 = 6.488 → <b>6.49</b>. A week of five such days is therefore 30.00 / 32.45, not
+/// <c>init.sql:559</c>). 37 × 0.811 ÷ 5 = 6.0014 → <b>6.00</b>; the same fraction on a 40-hour week
+/// gives 40 × 0.811 ÷ 5 = 6.488 → <b>6.49</b>. A week of five such days is therefore 30.00 / 32.45, not
 /// the 30.007 / 32.44 that a week-level multiplication produces.
 /// </para>
 ///
@@ -40,13 +40,11 @@ namespace StatsTid.Tests.Unit.Calendar;
 public sealed class DayNormTests
 {
     [Fact]
-    public void DayNorm_Fraction0811_Norm600_Threshold100_649()
+    public void DayNorm_Fraction0811_At37And40WeeklyHours_Gives600And649() // S150 TASK-15072-T (R-D101): renamed from DayNorm_Fraction0811_Norm600_Threshold100_649; the name spelt a retired overtime threshold
     {
         // 37.0 × 0.811 / 5 = 6.0014 → 6.00 ; 40.0 × 0.811 / 5 = 6.488 → 6.49 (refinement :548).
         Assert.Equal(6.00m, DayNorm.ForWeekday(37.0m, 0.811m));
         Assert.Equal(6.49m, DayNorm.ForWeekday(40.0m, 0.811m));
-
-        // (The 50% threshold of every live config equals the weekly norm, 37.0, so it is 6.00 too.)
     }
 
     [Fact]

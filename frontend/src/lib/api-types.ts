@@ -5661,18 +5661,12 @@ export interface components {
             version: number;
             /** Format: double */
             weeklyNormHours: number;
-            /** Format: int32 */
-            normPeriodWeeks: number;
             /** @enum {string} */
             normModel: "WEEKLY_HOURS" | "ANNUAL_ACTIVITY";
             /** Format: double */
             annualNormHours: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
-            /** Format: double */
-            overtimeThreshold50: number;
-            /** Format: double */
-            overtimeThreshold100: number;
             eveningSupplementEnabled: boolean;
             nightSupplementEnabled: boolean;
             weekendSupplementEnabled: boolean;
@@ -5742,18 +5736,12 @@ export interface components {
             version: number;
             /** Format: double */
             weeklyNormHours: number;
-            /** Format: int32 */
-            normPeriodWeeks: number;
             /** @enum {string} */
             normModel: "WEEKLY_HOURS" | "ANNUAL_ACTIVITY";
             /** Format: double */
             annualNormHours: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
-            /** Format: double */
-            overtimeThreshold50: number;
-            /** Format: double */
-            overtimeThreshold100: number;
             eveningSupplementEnabled: boolean;
             nightSupplementEnabled: boolean;
             weekendSupplementEnabled: boolean;
@@ -5892,7 +5880,6 @@ export interface components {
             resolution: string;
             /** Format: date-time */
             resolvedAt: string;
-            resolutionBlockedBy: string[];
             /** Format: int64 */
             version: number;
         };
@@ -5911,7 +5898,6 @@ export interface components {
             /** Format: int32 */
             entitlementYear: number | null;
             triggers: components["schemas"]["StatsTid.Backend.Api.Contracts.BackdateWorklistTriggerDto"][];
-            recalcBlockedBy: string[];
             recalculatedSince: boolean | null;
             reversedSince: boolean | null;
             /** Format: date-time */
@@ -5922,7 +5908,6 @@ export interface components {
             resolvedBy: string | null;
             resolution: string | null;
             resolutionReason: string | null;
-            resolutionBlockedBy: string[] | null;
             /** Format: int64 */
             version: number;
         };
@@ -5941,7 +5926,6 @@ export interface components {
             baselineSettlementState: string | null;
             recalculatedSince: boolean | null;
             reversedSince: boolean | null;
-            recalcBlockedBy: string | null;
             /** Format: double */
             storedUse: number | null;
             /** Format: double */
@@ -6882,8 +6866,6 @@ export interface components {
             status: "ACTIVE" | "INACTIVE";
             /** Format: int64 */
             version: number;
-            /** Format: int32 */
-            normPeriodWeeks: number | null;
             /** Format: double */
             weeklyNormHours: number | null;
             /** Format: date */
@@ -7657,16 +7639,10 @@ export interface components {
             normModel: string;
             /** Format: double */
             weeklyNormHours: number;
-            /** Format: int32 */
-            normPeriodWeeks: number;
             /** Format: double */
             annualNormHours: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
-            /** Format: double */
-            overtimeThreshold50: number;
-            /** Format: double */
-            overtimeThreshold100: number;
             eveningSupplementEnabled: boolean;
             nightSupplementEnabled: boolean;
             weekendSupplementEnabled: boolean;
@@ -7946,8 +7922,6 @@ export interface components {
             agreementCode: string;
             okVersion: string;
             positionCode: string;
-            /** Format: int32 */
-            normPeriodWeeks?: number | null;
             /** Format: double */
             weeklyNormHours?: number | null;
             description?: string | null;
@@ -7962,8 +7936,6 @@ export interface components {
             agreementCode: string;
             okVersion: string;
             positionCode: string;
-            /** Format: int32 */
-            normPeriodWeeks?: number | null;
             /** Format: double */
             weeklyNormHours?: number | null;
             description?: string | null;

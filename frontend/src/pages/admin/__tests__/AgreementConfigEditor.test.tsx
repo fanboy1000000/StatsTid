@@ -34,13 +34,10 @@ const draftConfig = {
   status: 'DRAFT' as const,
   version: 3,
   weeklyNormHours: 37,
-  normPeriodWeeks: 1,
   normModel: 'WEEKLY_HOURS',
   annualNormHours: 1924,
   hasOvertime: false,
   hasMerarbejde: false,
-  overtimeThreshold50: 0,
-  overtimeThreshold100: 0,
   eveningSupplementEnabled: false,
   nightSupplementEnabled: false,
   weekendSupplementEnabled: false,
@@ -100,6 +97,40 @@ function renderEditor() {
   )
 }
 
+// The editor's form members (the generated AgreementConfigRequest's week-based settings are not among them).
+const EXPECTED_SAVE_KEYS: string[] = [
+  'agreementCode',
+  'annualNormHours',
+  'callInMinimumHours',
+  'callInRate',
+  'callInWorkEnabled',
+  'description',
+  'eveningEnd',
+  'eveningRate',
+  'eveningStart',
+  'eveningSupplementEnabled',
+  'hasMerarbejde',
+  'hasOvertime',
+  'holidayRate',
+  'holidaySupplementEnabled',
+  'nightEnd',
+  'nightRate',
+  'nightStart',
+  'nightSupplementEnabled',
+  'nonWorkingTravelRate',
+  'normModel',
+  'okVersion',
+  'onCallDutyEnabled',
+  'onCallDutyRate',
+  'status',
+  'travelTimeEnabled',
+  'weekendSaturdayRate',
+  'weekendSundayRate',
+  'weekendSupplementEnabled',
+  'weeklyNormHours',
+  'workingTravelRate',
+]
+
 describe('AgreementConfigEditor — 412 banner-with-retry', () => {
   it('renders the stale-conflict banner on 412 with expected/actual version pair', async () => {
     // Initial GET — header + body version 3.
@@ -141,6 +172,32 @@ describe('AgreementConfigEditor — 412 banner-with-retry', () => {
       expect(banner.textContent).toContain('Forventet version 3')
       expect(banner.textContent).toContain('aktuel version 7')
     })
+  })
+
+  // S150 TASK-15075 (F, 15075/L-1): pins the editor's CURRENT send set, no more: the week-based settings are
+  // not in it. It is not the API request's member list: the set includes `status`, which the request does not
+  // have, and omits the five compliance members (a known defect, OQ-FS-1, not fixed here).
+  it("the save request carries the editor's current members and none of the retired week-based settings", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ ETag: '"3"' }),
+      json: async () => draftConfig,
+    })
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ ETag: '"4"' }),
+      json: async () => ({ ...draftConfig, version: 4 }),
+    })
+
+    renderEditor()
+    await waitFor(() => expect(screen.getByText('AC / OK24')).toBeDefined())
+    fireEvent.click(screen.getByText('Gem'))
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+    const sent = JSON.parse(mockFetch.mock.calls[1][1].body as string) as Record<string, unknown>
+    expect(Object.keys(sent).sort()).toEqual(EXPECTED_SAVE_KEYS)
   })
 
   it('refresh button triggers refetch and clears the banner', async () => {

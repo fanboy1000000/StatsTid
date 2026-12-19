@@ -72,7 +72,7 @@ public sealed class SplitMonthPcsTests
             {
                 ruleId, employeeId = "EMP", success = true,
                 lineItems = lines ?? Array.Empty<object>(),
-                normPeriodWeeks = 5, normHoursTotal = normHours, actualHoursTotal = actualHours,
+                normHoursTotal = normHours, actualHoursTotal = actualHours,
                 deviation, normFulfilled = true,
             }
             : (object)new { ruleId, employeeId = "EMP", success = true, lineItems = lines ?? Array.Empty<object>() };

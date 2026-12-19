@@ -1,5 +1,6 @@
 using System.Text.Json;
 using StatsTid.Backend.Api.AuditMappers;
+using StatsTid.Infrastructure;
 using StatsTid.SharedKernel.Audit;
 using StatsTid.SharedKernel.Events;
 
@@ -139,73 +140,51 @@ public sealed class BackdateWorklistAuditMapperTests
     }
 
     /// <summary>
-    /// S144 / TASK-14405 — the audit projection carries the block set that was in force at
-    /// resolution: <c>details.blockedBy</c> is present and equals the event's <c>BlockedBy</c>,
-    /// element for element, in order. (The event is the audit record; the projection must not drop
-    /// what HR was told was blocked when they handled it manually.)
-    ///
-    /// Red conditions: mutation M-6 — <c>BackdateWorklistRowResolvedAuditMapper</c> omits
-    /// <c>blockedBy</c> from <c>details</c>. <c>TryGetProperty("blockedBy")</c> is then false,
-    /// tripping <c>Assert.True(found)</c>.
+    /// <b>F (Unit; AC-3.7, R-D91).</b> The audit row of a resolution holds exactly these keys and no block list, even
+    /// when the event it projects is a stored one that still carries the retired list (read through the production
+    /// <see cref="EventSerializer"/>, so the fact never names the removed member). The set is the mapper's contract as
+    /// TASK-15092's report states it (the resolve event's remaining members; the optional keys are omitted when null),
+    /// written as a list, so a member added back under any name fails.
+    /// <para><b>Red conditions.</b> On TASK-15092's parent (<c>08d4f3d7</c>) the stored list maps onto the event and the
+    /// details carry it, so the set comparison fails; a key dropped or renamed fails it too. (Mutation <c>15092-T/L-4</c>,
+    /// the member restored on the event, does not trip it: the mapper's own line stays removed.)</para>
     /// </summary>
     [Fact]
-    public void RowResolved_DetailsCarryBlockedBy_EqualToTheEventsSet()
+    public void RowResolved_DetailsHoldExactlyTheExpectedKeys_AndNoBlockList()
     {
         var mapper = new BackdateWorklistRowResolvedAuditMapper();
-        var @event = new BackdateWorklistRowResolved
+        var @event = Assert.IsType<BackdateWorklistRowResolved>(EventSerializer.Deserialize("BackdateWorklistRowResolved",
+            """
+            {
+              "eventType": "BackdateWorklistRowResolved",
+              "worklistId": "11111111-1111-1111-1111-111111111111",
+              "employeeId": "emp1",
+              "kind": "EXPORTED_MONTH",
+              "year": 2026,
+              "month": 3,
+              "exportId": "22222222-2222-2222-2222-222222222222",
+              "resolution": "HANDLED_MANUALLY",
+              "reason": "Paid out by hand",
+              "blockedBy": ["QUAL-149"],
+              "triggerCount": 2,
+              "versionBefore": 2,
+              "versionAfter": 3,
+              "eventId": "aaaaaaaa-0000-0000-0000-000000000010",
+              "occurredAt": "2026-03-20T08:00:00Z",
+              "version": 1
+            }
+            """));
+
+        using var details = JsonDocument.Parse(mapper.Map(@event, Context).DetailsJson);
+        var keys = details.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+
+        // S150 R-D91: the keys the resolution's audit row holds, for an exported-month row (the entitlement keys are omitted when null).
+        var expected = new[]
         {
-            WorklistId = Guid.NewGuid(),
-            EmployeeId = "emp1",
-            Kind = "EXPORTED_MONTH",
-            Year = 2026,
-            Month = 8,
-            ExportId = Guid.NewGuid(),
-            Resolution = "HANDLED_MANUALLY",
-            Reason = "Paid by hand",
-            TriggerCount = 2,
-            VersionBefore = 1,
-            VersionAfter = 2,
-            BlockedBy = new[] { "QUAL-149", "QUAL-150" },
-        };
-
-        var row = mapper.Map(@event, Context);
-
-        using var details = JsonDocument.Parse(row.DetailsJson);
-        var found = details.RootElement.TryGetProperty("blockedBy", out var blockedBy);
-        Assert.True(found);
-        Assert.Equal(JsonValueKind.Array, blockedBy.ValueKind);
-        Assert.Equal(new[] { "QUAL-149", "QUAL-150" }, blockedBy.EnumerateArray().Select(e => e.GetString()).ToArray());
-    }
-
-    /// <summary>
-    /// An empty block set is recorded as an empty array (resolved, nothing blocked) — distinct
-    /// from a pre-S144 event, which has nothing to project.
-    ///
-    /// Red conditions: mutation M-6 (same as above) — the property is absent, tripping
-    /// <c>Assert.True(found)</c>.
-    /// </summary>
-    [Fact]
-    public void RowResolved_DetailsCarryBlockedBy_EmptySetIsAnEmptyArray()
-    {
-        var @event = new BackdateWorklistRowResolved
-        {
-            WorklistId = Guid.NewGuid(),
-            EmployeeId = "emp1",
-            Kind = "EXPORTED_MONTH",
-            Resolution = "DISMISSED",
-            TriggerCount = 1,
-            VersionBefore = 1,
-            VersionAfter = 2,
-            BlockedBy = Array.Empty<string>(),
-        };
-
-        var row = new BackdateWorklistRowResolvedAuditMapper().Map(@event, Context);
-
-        using var details = JsonDocument.Parse(row.DetailsJson);
-        var found = details.RootElement.TryGetProperty("blockedBy", out var blockedBy);
-        Assert.True(found);
-        Assert.Equal(JsonValueKind.Array, blockedBy.ValueKind);
-        Assert.Equal(0, blockedBy.GetArrayLength());
+            "action", "worklistId", "employeeId", "rowKind", "year", "month", "exportId", "resolution", "reason",
+            "triggerCount", "versionBefore", "versionAfter",
+        }.OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected, keys);
     }
 
     [Fact]

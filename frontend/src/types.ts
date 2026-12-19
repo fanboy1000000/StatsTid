@@ -22,18 +22,6 @@ export type TimeEntry = Schemas['StatsTid.SharedKernel.Models.TimeEntry']
     (byte-identical to the deleted hand-written interface — faithful). */
 export type AbsenceEntry = Schemas['StatsTid.SharedKernel.Models.AbsenceEntry']
 
-
-export interface WeeklyCalculationResult {
-  employeeId: string
-  periodStart: string
-  periodEnd: string
-  agreementCode: string
-  okVersion: string
-  ruleResults: unknown[]
-  flexBalance: unknown
-  success: boolean
-}
-
 export const AGREEMENT_CODES = ['AC', 'HK', 'PROSA'] as const
 
 // S118 / TASK-11801 — the hand-written `LoginRequest` / `LoginResponse`

@@ -476,7 +476,10 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
   week of 4 × 9.25 h with a Monday sick day shows no overtime. (4) **The absence credit is a hard-coded
   7.4 × fraction** (`AbsenceRule.cs:13`), not weekly norm ÷ 5, so the two differ if a position override changes
   `WeeklyNormHours`. The defects found alongside these are registered as QUAL-187..191. [S145 refinement rev 3,
-  Fable `adjudicator` item 10]
+  Fable `adjudicator` item 10] *(S150, 2026-12-18: (1) to (3) are settled. The part-time band by ADR-043 D4 (F-7); the
+  norm period by D1, the calendar month, with `NormPeriodWeeks` and the weekly thresholds gone from the code
+  (TASK-15072); absences against overtime because the engine has made no weekly overtime line since S150 wave 2b.
+  Only (4) is open.)*
 - **Gap-fill corrections record the new history but do not re-record the consumption inside it** —
   S138 RULED DEFERRAL, surfaced by the Step-5a Reviewer and recorded here so it is not left living only as a
   code comment (the S125/F4 lesson: a deferral that exists at the point of occurrence is one nobody sweeps
@@ -611,23 +614,6 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
   rule that lives only in the screen — **RULED 2026-09-22, build owed: split the verb**, see below), QUAL-166 (generated contracts under-describing required inputs), QUAL-167 (deactivation
   without an end date accruing overdue months for ever). [S140 TASK-14003/14004/14007/14010]
 
-- **★ RULED, NOT YET BUILT — split the worklist's "Recalculated" outcome in two** (QUAL-165; owner ruling
-  2026-09-22, registered S140, deferred from S141, decided at the S142 close).
-  **The problem in one sentence:** when a correction lands in an already-exported payroll month, HR closes the
-  worklist row by recording what happened — and "Recalculated" currently means two different things at once.
-  For months the system marks impossible to recalculate, the screen greys the option out for everyone, but the
-  **server never checks that flag**, so a direct API call records "recalculated" against a month the system
-  itself says must not be recalculated (demonstrated by an existing test: blocked row, admin, 200).
-  **Why it was not simply an authorisation bug.** The verb records what a human did OUTSIDE the tool. An
-  operator may genuinely have re-planned that month correctly by hand — in which case recording the truth is
-  right, and the screen is discouraging something *usually* wrong rather than forbidding something *always*
-  wrong. **The ruling:** "the system recalculated this" and "a human sorted it out" are two different facts
-  sharing one word. Split them; then the flag becomes binding for the recalculation verb specifically, because
-  with an honest alternative available, refusing the false one costs nobody anything.
-  **Build:** a second outcome, the server-side check, a migration (existing "recalculated" rows on blocked
-  months are ambiguous by construction — record that, do not guess), and the screen's missing 403 branch on
-  resolve. Nothing is at risk meanwhile: the screen still refuses the verb.
-
 - **Notify the manager to give a leaver's final month its last approval** (owner-raised 2026-10-27, with the
   S147 OQ-2 ruling). From S147, a leaver's own manager can still approve their final month for 5 days after the
   last working day; after that only HR can (QUAL-230). Nothing tells the manager that window is open or about to
@@ -704,7 +690,7 @@ EM B1). Every row here waits on those specifications, except the machine login E
 
 ### Usability / accessibility
 
-- **Backdate worklist: a "show resolved rows" toggle** (S144 Step-0b ruling R7, 2026-09-29). From S144 every resolution records the block set that was in force when the claim was made (event `BlockedBy`, row `resolution_blocked_by`, GET `resolutionBlockedBy`) — but the screen lists open rows only and re-fetches after each resolve, so HR never sees a resolved row and the display of that audit fact was cut as unreachable UI. The honest way to surface it is a toggle that lists resolved rows too (a query flag the API already accepts, `BackdateWorklistEndpoints.cs:71` defaults to open). Small UX task; source: `.claude/plans/PLAN-s144.md` R7.
+- **Backdate worklist: a "show resolved rows" toggle** (S144 Step-0b ruling R7, 2026-09-29). The screen lists open rows only and re-fetches after each resolve, so HR never sees a resolved row: who closed it, when, with which verb and reason. *(S150, 2026-12-18: the block set this toggle was first meant to show, recorded from S144, is gone with the block mechanism, R-D91, TASK-15092.)* The honest way to surface it is a toggle that lists resolved rows too (a query flag the API already accepts, `BackdateWorklistEndpoints.cs:71` defaults to open). Small UX task; source: `.claude/plans/PLAN-s144.md` R7.
 - **Preload every page's code after login, so a page's first visit shows no placeholder** (S149 owner ruling on F6, 2026-11-29). Since React 19 (S149 TASK-14913), the empty route placeholder stays on screen for at least ~0.3 s the first time each page is opened in a session; already-opened pages swap instantly (`docs/operations/performance-finding-register.md`, F6 "2026-11-29"). The owner accepted that for S149 and queued preloading as F6's leading candidate remedy: after login, quietly fetch the lazy page chunks (`frontend/src/App.tsx:29-36`) so later first visits hit loaded code. Weigh the extra download at login (the chunk sizes are in F6) and measure on the production build (`vite preview`, TASK-14912 R-2) before and after. A UX task.
 - **Accessibility (WCAG)** — rises from "polish" to a genuine requirement as the target firms toward
   production; not enforced today. [CONVENTIONS.md] For a public-sector system it is a legal requirement (the

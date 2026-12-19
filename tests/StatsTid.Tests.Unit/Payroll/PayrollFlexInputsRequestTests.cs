@@ -240,7 +240,9 @@ public sealed class PayrollFlexInputsRequestTests
         Assert.Equal(
             $"PeriodCalculationService evaluation invariant violated: {sentence}. ManifestId={manifest.ManifestId}.",
             ex.Message);
-        Assert.DoesNotContain("2026", ex.Message);
+        // S150 TASK-15072-T (R-D101): the message ends with the manifest's random id, whose hex digits can spell "2026";
+        // the exact-message assertion above covers the id, so the date check reads the message without it.
+        Assert.DoesNotContain("2026", ex.Message.Replace(manifest.ManifestId.ToString(), ""));
         Assert.Empty(engine.Calls);
     }
 

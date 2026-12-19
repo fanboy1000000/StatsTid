@@ -157,11 +157,11 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
                 """
                 INSERT INTO position_override_configs (
                     override_id, agreement_code, ok_version, position_code, status,
-                    norm_period_weeks, created_by, description, created_at, updated_at,
+                    created_by, description, created_at, updated_at,
                     applies_from -- mandatory since S148 C-2 (no DEFAULT)
                 ) VALUES (
                     @id, @ac, @ok, @pos, 'INACTIVE',
-                    @npw, 'tester', @desc, NOW(), NOW(),
+                    'tester', @desc, NOW(), NOW(),
                     '0001-01-01'
                 )
                 """, conn);
@@ -169,7 +169,6 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             insertCmd.Parameters.AddWithValue("ac", AgreementCode);
             insertCmd.Parameters.AddWithValue("ok", OkVersion);
             insertCmd.Parameters.AddWithValue("pos", sharedPosition);
-            insertCmd.Parameters.AddWithValue("npw", 4); // S150 TASK-15041 (RQ-j): was the retired flex-cap column 100
             insertCmd.Parameters.AddWithValue("desc", "second-inactive-override");
             await insertCmd.ExecuteNonQueryAsync();
 
@@ -178,13 +177,12 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             await using var versionCmd = new NpgsqlCommand(
                 """
                 INSERT INTO position_override_config_versions (
-                    override_id, applies_from, state, norm_period_weeks,
+                    override_id, applies_from, state,
                     weekly_norm_hours, recorded_by
-                ) VALUES (@id, @from, 'INACTIVE', @npw, NULL, 'tester')
+                ) VALUES (@id, @from, 'INACTIVE', NULL, 'tester')
                 """, conn);
             versionCmd.Parameters.AddWithValue("id", secondId);
             versionCmd.Parameters.AddWithValue("from", PositionOverrideTestWriter.Anchor);
-            versionCmd.Parameters.AddWithValue("npw", 4); // S150 TASK-15041 (RQ-j): was the retired flex-cap column 100
             await versionCmd.ExecuteNonQueryAsync();
         }
 
@@ -275,7 +273,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
         var aEntity = new PositionOverrideConfigEntity
         {
             OverrideId = Guid.Empty, AgreementCode = AgreementCode, OkVersion = OkVersion,
-            PositionCode = position, Status = "ACTIVE", NormPeriodWeeks = 4,
+            PositionCode = position, Status = "ACTIVE",
             WeeklyNormHours = 37m, CreatedBy = "tester", CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow, Description = "C2R_A",
         };
@@ -292,7 +290,7 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
             var bEntity = new PositionOverrideConfigEntity
             {
                 OverrideId = Guid.Empty, AgreementCode = AgreementCode, OkVersion = OkVersion,
-                PositionCode = position, Status = "ACTIVE", NormPeriodWeeks = 4,
+                PositionCode = position, Status = "ACTIVE",
                 WeeklyNormHours = null, CreatedBy = "tester", CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow, Description = "C2R_B",
             };
@@ -367,7 +365,6 @@ public sealed class PositionOverrideConcurrencyTests : IAsyncLifetime
         OkVersion = OkVersion,
         PositionCode = positionCode,
         Status = "ACTIVE",
-        NormPeriodWeeks = 4,
         WeeklyNormHours = weeklyNorm,
         CreatedBy = "tester",
         CreatedAt = DateTime.UtcNow,

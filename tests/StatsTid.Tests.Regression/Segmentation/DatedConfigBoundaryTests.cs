@@ -262,13 +262,10 @@ public sealed class DatedConfigBoundaryTests : IAsyncLifetime
             OkVersion = Ok24,
             Status = AgreementConfigStatus.DRAFT,
             WeeklyNormHours = seed.WeeklyNormHours,
-            NormPeriodWeeks = seed.NormPeriodWeeks,
             NormModel = seed.NormModel,
             AnnualNormHours = seed.AnnualNormHours,
             HasOvertime = seed.HasOvertime,
             HasMerarbejde = seed.HasMerarbejde,
-            OvertimeThreshold50 = seed.OvertimeThreshold50,
-            OvertimeThreshold100 = seed.OvertimeThreshold100,
             EveningSupplementEnabled = seed.EveningSupplementEnabled,
             NightSupplementEnabled = seed.NightSupplementEnabled,
             WeekendSupplementEnabled = seed.WeekendSupplementEnabled,
@@ -324,8 +321,7 @@ public sealed class DatedConfigBoundaryTests : IAsyncLifetime
             OkVersion = Ok24,
             PositionCode = position,
             Status = "ACTIVE",
-            NormPeriodWeeks = 4,
-            WeeklyNormHours = null,
+            WeeklyNormHours = 36m, // S150 TASK-15072-T: the override sets the weekly norm (its one field; both dates the facts pass are Mondays), as the retired norm period no longer gives it something to set
             CreatedBy = "tester",
             Description = "S148 planner boundary fact",
         }, appliesFrom);

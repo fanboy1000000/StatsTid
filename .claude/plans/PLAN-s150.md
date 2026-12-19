@@ -963,7 +963,7 @@ DemoSeed files → 15045.
 6. *(Added at the retirement stack's merge, S150 R-D52 Q7.)* The two frozen W0 fixtures
    `PreWaveOne-PlanInputs-payroll.json` and `PreWaveOne-SegmentManifestCreated-event.json`: stored payloads from
    before wave 1, which must still deserialise as written; they are never edited (R-5a-63).
-7. *(Added at the retirement stack's merge, from TASK-15041-T's census.)* `Sprint6SecurityTests` and
+7. **STRUCK at the field stack's merge (S150 W3, 2026-12-19).** *(Added at the retirement stack's merge, from TASK-15041-T's census.)* `Sprint6SecurityTests` and
    `Sprint7ApprovalTests`: they use the string as an arbitrary free-text configuration key in event round trips, not
    the retired member. **Struck at the field stack's merge (W3-14):** 15072-T renames the key in both files to a neutral
    made-up one (`sampleLocalKey`, `SampleLocalKey`), so from that GATE on these two files are off the list.

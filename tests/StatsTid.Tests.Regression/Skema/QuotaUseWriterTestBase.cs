@@ -187,12 +187,9 @@ public abstract class QuotaUseWriterTestBase : QuotaUseTestBase, IAsyncLifetime
         description = "S150 writer fact",
         normModel = "WEEKLY_HOURS",
         weeklyNormHours = weeklyNorm,
-        normPeriodWeeks = 1,
         annualNormHours = 1924m,
         hasOvertime = true,
         hasMerarbejde = false,
-        overtimeThreshold50 = 37m,
-        overtimeThreshold100 = 44m,
         eveningSupplementEnabled = false,
         nightSupplementEnabled = false,
         weekendSupplementEnabled = false,
@@ -272,19 +269,30 @@ public abstract class QuotaUseWriterTestBase : QuotaUseTestBase, IAsyncLifetime
         agreementCode = "AC",
         okVersion = "OK26",
         positionCode = position,
-        normPeriodWeeks = 4,
         weeklyNormHours = weeklyNorm,
         description = "S150 writer fact",
         appliesFrom,
     };
 
-    /// <summary>The seeded (AC, OK26, RESEARCHER) override's id and CURRENT head version.</summary>
-    protected async Task<(Guid Id, long Version)> SeededResearcherOverrideAsync()
+    /// <summary>
+    /// The fact's own (AC, OK26, RESEARCHER) override, created in its set-up through the route with no weekly norm, dated
+    /// Monday 5 January 2026 (before every date a fact later writes, so the predecessor rule never refuses a later write):
+    /// its id and head version. S150 TASK-15072-T: init.sql no longer seeds AC's four overrides (they set only the retired norm
+    /// period), so the facts that edit, deactivate or activate an override make the one they act on.
+    /// </summary>
+    protected async Task<(Guid Id, long Version)> CreateOwnResearcherOverrideAsync(HttpClient admin)
     {
-        const string where = "WHERE agreement_code = 'AC' AND ok_version = 'OK26' AND position_code = 'RESEARCHER'";
-        var id = (Guid)(await ScalarAsync("SELECT override_id FROM position_override_configs " + where))!;
-        return (id, await ScalarLongAsync("SELECT version FROM position_override_configs " + where));
+        using var rsp = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
+            HttpMethod.Post, "/api/admin/position-overrides",
+            JsonSerializer.Serialize(OverrideBody("RESEARCHER", null, "2026-01-05"))));
+        var text = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.Created, $"set-up: the override create expected 201, got {(int)rsp.StatusCode}: {text}");
+        return (JsonDocument.Parse(text).RootElement.GetProperty("overrideId").GetGuid(), S118ContractAssert.EtagVersion(rsp));
     }
+
+    /// <summary>An override's CURRENT head version.</summary>
+    protected async Task<long> OverrideVersionAsync(Guid overrideId)
+        => await ScalarLongAsync($"SELECT version FROM position_override_configs WHERE override_id = '{overrideId}'");
 
     protected static Task<HttpResponseMessage> EditOverrideAsync(HttpClient admin, Guid id, long version, object body) =>
         admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(

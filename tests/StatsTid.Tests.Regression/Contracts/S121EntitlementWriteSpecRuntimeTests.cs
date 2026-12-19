@@ -338,9 +338,8 @@ public sealed class S121EntitlementWriteSpecRuntimeTests : IAsyncLifetime
            {
              "agreementCode": "{{agreementCode}}", "okVersion": "{{OkVersion}}",
              "description": "S121 kontrakttest", "normModel": "WEEKLY_HOURS",
-             "weeklyNormHours": 37.0, "normPeriodWeeks": 4, "annualNormHours": 1924.0,
+             "weeklyNormHours": 37.0, "annualNormHours": 1924.0,
              "hasOvertime": true, "hasMerarbejde": false,
-             "overtimeThreshold50": 37.0, "overtimeThreshold100": 44.0,
              "eveningSupplementEnabled": true, "nightSupplementEnabled": true,
              "weekendSupplementEnabled": true, "holidaySupplementEnabled": true,
              "eveningStart": 17, "eveningEnd": 23, "nightStart": 23, "nightEnd": 6,

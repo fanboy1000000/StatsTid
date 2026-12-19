@@ -20,7 +20,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // data, open sets.
 
 /// <summary>
-/// The 47-member agreement-config row — ONE record for the five non-by-id success sites
+/// The 44-member agreement-config row — ONE record for the five non-by-id success sites
 /// (list, by-code list, create 201, clone 201, PUT 200; the S112 sibling-record rule).
 /// <c>version</c> is the row-version optimistic-concurrency token surfaced in-body so list
 /// consumers can compose <c>If-Match: "&lt;version&gt;"</c> without a by-id GET.
@@ -37,14 +37,11 @@ public sealed record AgreementConfigResponse(
     long Version,
     // Norm settings
     decimal WeeklyNormHours,
-    int NormPeriodWeeks,
     [property: AllowedValues("WEEKLY_HOURS", "ANNUAL_ACTIVITY")] string NormModel,
     decimal AnnualNormHours,
     // Overtime settings
     bool HasOvertime,
     bool HasMerarbejde,
-    decimal OvertimeThreshold50,
-    decimal OvertimeThreshold100,
     // Supplement toggles
     bool EveningSupplementEnabled,
     bool NightSupplementEnabled,
@@ -89,7 +86,7 @@ public sealed record AgreementConfigResponse(
     string? Description);
 
 /// <summary>
-/// The GET /api/agreement-configs/{configId} 200 body — the 48 row members of
+/// The GET /api/agreement-configs/{configId} 200 body — the 44 row members of
 /// <see cref="AgreementConfigResponse"/>, in its order, PLUS the inline
 /// <c>entitlements</c> array (each row the shared 16-member <see cref="EntitlementConfigResponse"/>,
 /// carrying its own <c>version</c> for child If-Match composition) and the
@@ -108,14 +105,11 @@ public sealed record AgreementConfigWithEntitlementsResponse(
     long Version,
     // Norm settings
     decimal WeeklyNormHours,
-    int NormPeriodWeeks,
     [property: AllowedValues("WEEKLY_HOURS", "ANNUAL_ACTIVITY")] string NormModel,
     decimal AnnualNormHours,
     // Overtime settings
     bool HasOvertime,
     bool HasMerarbejde,
-    decimal OvertimeThreshold50,
-    decimal OvertimeThreshold100,
     // Supplement toggles
     bool EveningSupplementEnabled,
     bool NightSupplementEnabled,

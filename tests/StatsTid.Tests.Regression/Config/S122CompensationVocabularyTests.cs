@@ -166,13 +166,11 @@ public sealed class S122CompensationVocabularyTests : IAsyncLifetime
 
         var positionOverride = new PositionOverrideConfigs.PositionConfigOverride
         {
-            NormPeriodWeeks = 4,
         };
 
         var resolved = PositionOverrideConfigs.ApplyOverride(baseConfig, positionOverride);
 
         // The override's own fields applied …
-        Assert.Equal(4, resolved.NormPeriodWeeks);
         // … AND the WHOLE overtime-governance block survived (the field loss was all four fields):
         Assert.Equal("UDBETALING", resolved.DefaultCompensationModel);   // the compensation-model pin
         Assert.Equal(15m, resolved.MaxOvertimeHoursPerPeriod);           // a NON-compensation governance field
@@ -208,7 +206,6 @@ public sealed class S122CompensationVocabularyTests : IAsyncLifetime
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,
         HolidaySupplementEnabled = false,
-        NormPeriodWeeks = 1,
         DefaultCompensationModel = defaultCompensationModel,
         MaxOvertimeHoursPerPeriod = maxOvertimeHoursPerPeriod,
         OvertimeRequiresPreApproval = overtimeRequiresPreApproval,

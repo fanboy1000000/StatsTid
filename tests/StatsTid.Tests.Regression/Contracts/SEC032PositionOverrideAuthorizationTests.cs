@@ -236,7 +236,6 @@ public sealed class SEC032PositionOverrideAuthorizationTests : IAsyncLifetime
         => $$"""
            { "agreementCode": "{{agreementCode}}", "okVersion": "{{OkVersion}}",
              "positionCode": "{{PositionCode}}",
-             "normPeriodWeeks": 4,
              "appliesFrom": {{(appliesFrom is null ? "null" : "\"" + appliesFrom + "\"")}},
              "weeklyNormHours": {{weeklyNormHours}}, "description": "SEC-032 positionsundtagelse" }
            """;

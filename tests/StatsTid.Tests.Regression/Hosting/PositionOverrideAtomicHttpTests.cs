@@ -36,6 +36,16 @@ public sealed class PositionOverrideAtomicHttpTests : IAsyncLifetime
     private const string OkVersion = "OK24";
     private const string PositionCode = "DEPARTMENT_HEAD"; // init.sql-seeded positions FK parent
 
+    // S150 TASK-15072-T (R-5a-136): the weekly norm is the override's one field, so the update fact changes it: created at 35 on
+    // Monday 5 January 2026, edited to 36 on Monday 12 January 2026 (the Monday rule, PositionOverrideRepository; both dates are
+    // past Mondays, so the fact does not depend on the real clock's weekday). The deactivate and activate facts create their
+    // override with no weekly norm and no date: they switch it off and on, and an override that sets no norm changes none, so
+    // no Monday is needed on the real clock's weekday.
+    private const decimal CreatedWeeklyNorm = 35m;
+    private const decimal EditedWeeklyNorm = 36m;
+    private const string CreateDate = "2026-01-05";
+    private const string EditDate = "2026-01-12";
+
     private Segmentation.TestFixtures.DockerHarness _harness = null!;
     private StatsTidWebApplicationFactory _factory = null!;
 
@@ -72,7 +82,7 @@ public sealed class PositionOverrideAtomicHttpTests : IAsyncLifetime
         using var throwingHost = _factory.WithThrowingOutbox();
         var client = ThrowingClient(throwingHost);
         var rsp = await client.PostAsJsonAsync("/api/admin/position-overrides",
-            OverrideBody(uniqueAc, normPeriodWeeks: 4));
+            OverrideBody(uniqueAc, CreatedWeeklyNorm, CreateDate));
 
         AssertServerError(rsp);
 
@@ -96,24 +106,25 @@ public sealed class PositionOverrideAtomicHttpTests : IAsyncLifetime
     /// <c>PUT /api/admin/position-overrides/{id}</c> (admin-strict If-Match). Falsifiability: the
     /// handler runs <c>UpdateAsync(conn,tx,id,expectedVersion)</c> + UPDATED audit +
     /// <c>EnqueueAndReturnIdAsync(conn,tx)</c> + audit-projection under <c>catch { Rollback; throw }</c>.
-    /// The throwing outbox faults the enqueue; the norm-period mutation (4→8 weeks) never commits and the
-    /// 5xx surfaces. Goes RED if the route is deleted, if <c>CommitAsync</c> moves before the
-    /// enqueue, or if the UPDATE self-manages its connection.
+    /// The throwing outbox faults the enqueue; the weekly-norm mutation (35 to 36 h, S150 TASK-15072-T: was the
+    /// retired norm period 4 to 8) never commits and the 5xx surfaces. Goes RED if the route is deleted, if
+    /// <c>CommitAsync</c> moves before the enqueue, or if the UPDATE self-manages its connection (15072-T/L-4: the 36
+    /// is then stored and the absence-witness below finds it).
     /// </summary>
     [Fact]
     public async Task Update_RealEndpoint_OutboxThrows_RollsBackWholeUpdate()
     {
         var baseClient = BaseAdminClient();
         var uniqueAc = "FR_PO_U_" + Rand();
-        var (overrideId, etag) = await CreateOverrideAsync(baseClient, uniqueAc, normPeriodWeeks: 4);
+        var (overrideId, etag) = await CreateOverrideAsync(baseClient, uniqueAc, CreatedWeeklyNorm, CreateDate);
 
         using var throwingHost = _factory.WithThrowingOutbox();
         var client = ThrowingClient(throwingHost);
         // SEC-034: the identity triple (agreement_code, ok_version, position_code) must match the
-        // stored row — carry the same uniqueAc so the PUT is a value-only edit (norm_period_weeks 4→8).
+        // stored row — carry the same uniqueAc so the PUT is a value-only edit (weekly_norm_hours 35→36).
         var req = new HttpRequestMessage(HttpMethod.Put, $"/api/admin/position-overrides/{overrideId}")
         {
-            Content = JsonContent.Create(OverrideBody(uniqueAc, normPeriodWeeks: 8)),
+            Content = JsonContent.Create(OverrideBody(uniqueAc, EditedWeeklyNorm, EditDate)),
         };
         req.Headers.IfMatch.Add(etag);
         var rsp = await client.SendAsync(req);
@@ -122,7 +133,7 @@ public sealed class PositionOverrideAtomicHttpTests : IAsyncLifetime
 
         await ForcedRollbackHarness.AssertNoStateMutationAsync(
             _harness.ConnectionString, "position_override_configs",
-            $"override_id = '{overrideId}' AND norm_period_weeks = 8");
+            $"override_id = '{overrideId}' AND weekly_norm_hours = 36");
         await ForcedRollbackHarness.AssertNoAuditRowAsync(
             _harness.ConnectionString, "position_override_config_audit",
             $"override_id = '{overrideId}' AND action = 'UPDATED'");
@@ -149,7 +160,7 @@ public sealed class PositionOverrideAtomicHttpTests : IAsyncLifetime
     {
         var baseClient = BaseAdminClient();
         var uniqueAc = "FR_PO_DA_" + Rand();
-        var (overrideId, etag) = await CreateOverrideAsync(baseClient, uniqueAc, normPeriodWeeks: 4);
+        var (overrideId, etag) = await CreateOverrideAsync(baseClient, uniqueAc);
 
         using var throwingHost = _factory.WithThrowingOutbox();
         var client = ThrowingClient(throwingHost);
@@ -189,7 +200,7 @@ public sealed class PositionOverrideAtomicHttpTests : IAsyncLifetime
     {
         var baseClient = BaseAdminClient();
         var uniqueAc = "FR_PO_AC_" + Rand();
-        var (overrideId, createEtag) = await CreateOverrideAsync(baseClient, uniqueAc, normPeriodWeeks: 4);
+        var (overrideId, createEtag) = await CreateOverrideAsync(baseClient, uniqueAc);
 
         // Deactivate on the base host so the activate acts on an INACTIVE row; capture the new ETag.
         var deReq = new HttpRequestMessage(
@@ -232,13 +243,13 @@ public sealed class PositionOverrideAtomicHttpTests : IAsyncLifetime
         Assert.True((int)rsp.StatusCode >= 500,
             $"expected a 5xx from the escaped outbox throw, got {(int)rsp.StatusCode}");
 
-    private static object OverrideBody(string agreementCode, int normPeriodWeeks) => new
+    private static object OverrideBody(string agreementCode, decimal? weeklyNormHours, string? appliesFrom) => new
     {
         agreementCode,
         okVersion = OkVersion,
         positionCode = PositionCode,
-        normPeriodWeeks, // S150 TASK-15041 (RQ-j): the edited value, was the retired flex cap (200 to 250)
-        weeklyNormHours = (decimal?)null,
+        weeklyNormHours, // S150 TASK-15072-T (R-5a-136): the edited value, was the retired norm period (4 to 8)
+        appliesFrom,
         description = "QUAL-016 position-override forced-rollback",
     };
 
@@ -260,10 +271,10 @@ public sealed class PositionOverrideAtomicHttpTests : IAsyncLifetime
 
     /// <summary>Creates an ACTIVE override via the REAL create endpoint; returns its server id + ETag.</summary>
     private async Task<(Guid OverrideId, EntityTagHeaderValue Etag)> CreateOverrideAsync(
-        HttpClient client, string agreementCode, int normPeriodWeeks)
+        HttpClient client, string agreementCode, decimal? weeklyNormHours = null, string? appliesFrom = null)
     {
         var rsp = await client.PostAsJsonAsync("/api/admin/position-overrides",
-            OverrideBody(agreementCode, normPeriodWeeks));
+            OverrideBody(agreementCode, weeklyNormHours, appliesFrom));
         Assert.Equal(HttpStatusCode.Created, rsp.StatusCode);
         var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
         var overrideId = body.GetProperty("overrideId").GetGuid();

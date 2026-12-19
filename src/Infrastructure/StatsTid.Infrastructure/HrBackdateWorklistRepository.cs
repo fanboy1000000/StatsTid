@@ -155,8 +155,6 @@ public static class WorklistTriggerKinds
     /// sent or settled may be stale. Flag only for pay; nothing is recalculated. The transfer re-derives
     /// the employee's quota use from the date on (S150 P-4), and a settled year whose bookings that
     /// rewrote is reported under this kind on the skip path (<see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>).
-    /// NON-BLOCKING: a transfer changes no wage-type key, so <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/>
-    /// derives no block.
     /// </summary>
     public const string OrganisationTransfer = "ORGANISATION_TRANSFER";
 
@@ -165,9 +163,7 @@ public static class WorklistTriggerKinds
     /// pay that moves reach an exported month or a settled holiday year. The employment dates decide
     /// which days count as employed, and the end date is also the settlement cutoff, so the figures
     /// already sent or settled may be stale. Raised by the start-date PUT, the end-date PUT and a
-    /// settlement reversal that corrects the end date. Flag only. NON-BLOCKING: a date change
-    /// touches no wage-type key, so <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/>
-    /// derives no block.
+    /// settlement reversal that corrects the end date. Flag only.
     /// </summary>
     public const string EmploymentWindowChange = "EMPLOYMENT_WINDOW_CHANGE";
 
@@ -181,8 +177,6 @@ public static class WorklistTriggerKinds
     /// Flag only for pay; nothing is recalculated. The write re-derives every covered employee's quota
     /// use (S150 P-4), and a settled year whose bookings that rewrote is reported under this kind on the
     /// skip path as well (<see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>).
-    /// NON-BLOCKING: a configuration write changes no wage-type key, so
-    /// <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/> derives no block.
     /// </summary>
     public const string ConfigPublished = "CONFIG_PUBLISHED";
 
@@ -192,9 +186,7 @@ public static class WorklistTriggerKinds
     /// month of a settled year still saves). The rows keep their own days, the year's counted <c>used</c>
     /// and the settlement stay frozen, and the difference waits as the balance's pending figure; the row's
     /// trigger carries the stored and would-be use. HR's settlement reversal applies it. Raised on the skip
-    /// path only (<see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>). A settled-year
-    /// row is never an exported-month row, so <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/>
-    /// derives no block.
+    /// path only (<see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>).
     /// </summary>
     public const string SkemaSave = "SKEMA_SAVE";
 
@@ -206,9 +198,7 @@ public static class WorklistTriggerKinds
     /// such a day (<see cref="HrBackdateWorklistRepository.WriteForCustomaryDayChangeAsync"/>; S150 W2d-6), pointing
     /// at the write's own <c>CustomaryDayChanged</c>. Flag only for pay. The write re-derives the quota use of those
     /// days (S150 W2d-15), and a settled year whose bookings that rewrote is reported under this kind on the skip
-    /// path as well (<see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>). NON-BLOCKING: a
-    /// custom changes no wage-type key, so <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/>
-    /// derives no block.
+    /// path as well (<see cref="HrBackdateWorklistRepository.WriteForSkippedSettledYearsAsync"/>).
     /// </summary>
     public const string CustomaryDayChange = "CUSTOMARY_DAY_CHANGE";
 
@@ -222,8 +212,7 @@ public static class WorklistTriggerKinds
     /// (<see cref="HrBackdateWorklistRepository.WriteForHrFactsChangeAsync"/>),
     /// pointing at the write's own <c>EmployeeHrFactsChanged</c>; no settled year, because membership is not quota
     /// allocation. A write that changes no day's resolved membership (a regime-only edit, or null to an explicit
-    /// "on") lists nothing. Flag only. NON-BLOCKING: membership changes no wage-type key, so
-    /// <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/> derives no block.
+    /// "on") lists nothing. Flag only.
     /// </summary>
     public const string HrFactsChange = "HR_FACTS_CHANGE";
 
@@ -234,8 +223,7 @@ public static class WorklistTriggerKinds
     /// only, every one from the exception's month on, open-ended
     /// (<see cref="HrBackdateWorklistRepository.WriteForFlexCapExceptionChangeAsync"/>), pointing at the write's own
     /// <c>FlexCapExceptionChanged</c>; no settled year, because an exception is not quota allocation. Flag only for
-    /// pay; nothing is recalculated. NON-BLOCKING: an exception changes no wage-type key, so
-    /// <see cref="BackdateWorklistDerivation.RecalcBlockedByForTrigger"/> derives no block.
+    /// pay; nothing is recalculated.
     /// </summary>
     public const string FlexCapExceptionChange = "FLEX_CAP_EXCEPTION_CHANGE";
 
@@ -292,10 +280,9 @@ public static class WorklistRowOrder
 }
 
 /// <summary>
-/// The operator's resolution verbs (the <c>resolution</c> CHECK). S144: <see cref="HandledManually"/>
-/// records "HR fixed this month outside the system" — the honest verb for a row whose payroll
-/// re-plan is BLOCKED (<see cref="BackdateWorklistDerivation.RecalcBlockedBy(HrBackdateWorklistRow)"/>
-/// non-empty; no trigger blocks today), where <see cref="Recalculated"/> is refused.
+/// The operator's resolution verbs (the <c>resolution</c> CHECK). <see cref="HandledManually"/> records
+/// "HR fixed this month outside the system", a different fact from <see cref="Recalculated"/>, "the month
+/// was recalculated through the system's correction path" (QUAL-165).
 /// </summary>
 public static class WorklistResolutions
 {
@@ -349,11 +336,6 @@ public sealed record WorklistCurrentState(
 
 /// <summary>
 /// A stored <c>hr_backdate_worklist</c> row + its current-state companion.
-/// <paramref name="ResolutionBlockedBy"/> (S144) is the block set STAMPED at resolution — the
-/// register ids that were in force on the locked row when HR resolved it (<c>[]</c> when nothing
-/// blocked); <c>null</c> while the row is open. It is a recorded fact, distinct from the derived,
-/// live <see cref="BackdateWorklistDerivation.RecalcBlockedBy(HrBackdateWorklistRow)"/>. Trailing
-/// and optional so DB-free callers that build open rows need not name it.
 /// </summary>
 public sealed record HrBackdateWorklistRow(
     Guid WorklistId,
@@ -372,16 +354,14 @@ public sealed record HrBackdateWorklistRow(
     string? Resolution,
     string? ResolutionReason,
     long Version,
-    WorklistCurrentState Current,
-    IReadOnlyList<string>? ResolutionBlockedBy = null);
+    WorklistCurrentState Current);
 
 /// <summary>The resolver's identity for <see cref="HrBackdateWorklistRepository.ResolveAsync"/>.</summary>
 public sealed record WorklistActor(string ActorId, string? ActorRole, Guid? CorrelationId);
 
 /// <summary>
 /// Outcome of <see cref="HrBackdateWorklistRepository.ResolveAsync"/> — the post-write state the
-/// endpoint echoes (ETag = <see cref="NewVersion"/>). <see cref="BlockedBy"/> is the block set
-/// stamped on the row and carried in the event (S144; <c>[]</c> when nothing blocked).
+/// endpoint echoes (ETag = <see cref="NewVersion"/>).
 /// </summary>
 public sealed record WorklistResolveResult(
     Guid WorklistId,
@@ -389,8 +369,7 @@ public sealed record WorklistResolveResult(
     string Resolution,
     DateTimeOffset ResolvedAt,
     long VersionBefore,
-    long NewVersion,
-    IReadOnlyList<string> BlockedBy);
+    long NewVersion);
 
 /// <summary>Thrown by <see cref="HrBackdateWorklistRepository.ResolveAsync"/> when the row was already resolved (the endpoint maps it to 409).</summary>
 public sealed class BackdateWorklistAlreadyResolvedException : Exception
@@ -401,28 +380,6 @@ public sealed class BackdateWorklistAlreadyResolvedException : Exception
         : base($"Backdate worklist row {worklistId} is already resolved.")
     {
         WorklistId = worklistId;
-    }
-}
-
-/// <summary>
-/// S144 — thrown by <see cref="HrBackdateWorklistRepository.ResolveAsync"/> when HR asks to record
-/// <see cref="WorklistResolutions.Recalculated"/> on a row whose payroll re-plan is BLOCKED on the
-/// locked snapshot (<see cref="BlockedBy"/> = the register ids the derivation names). Nothing
-/// has been written when it is thrown. The endpoint maps it to 409 <c>worklist-recalc-blocked</c>;
-/// the honest verb for such a row is <see cref="WorklistResolutions.HandledManually"/>.
-/// </summary>
-public sealed class BackdateWorklistRecalcBlockedException : Exception
-{
-    public Guid WorklistId { get; }
-
-    public IReadOnlyList<string> BlockedBy { get; }
-
-    public BackdateWorklistRecalcBlockedException(Guid worklistId, IReadOnlyList<string> blockedBy)
-        : base($"Backdate worklist row {worklistId} cannot be resolved as {WorklistResolutions.Recalculated}: "
-             + $"the payroll re-plan is blocked by {string.Join(", ", blockedBy)}.")
-    {
-        WorklistId = worklistId;
-        BlockedBy = blockedBy;
     }
 }
 
@@ -450,14 +407,6 @@ public static class WorklistTriggerJson
 /// current state read with it — never of the operator's resolution verb.
 ///
 /// <list type="bullet">
-///   <item><b>recalcBlockedBy</b> — which known limitation stops the payroll correction re-plan
-///     TODAY for an EXPORTED_MONTH row, as register ids. No trigger kind names one: payroll pays a
-///     month part by part whatever changed in it, on any day, so every row derives <c>[]</c>
-///     (ADR-043 stage 1 retired the last limitation, an agreement change inside a settled week).
-///     The mechanism stays — the set on the read path, the resolve's refusal of RECALCULATED on a
-///     blocked row, and the stamp on every resolution — and a row resolved earlier keeps the ids
-///     stamped then (<c>QUAL-149</c>, <c>QUAL-150</c>, <c>QUAL-209</c>). SETTLED_YEAR rows are never
-///     blocked this way — their fix is ADR-033's reverse-then-re-settle, not a re-plan.</item>
 ///   <item><b>recalculatedSince</b> (EXPORTED_MONTH) — per trigger: the export record's CURRENT
 ///     <c>content_hash</c> differs from the baseline THAT trigger captured (corrections advance
 ///     the hash in place via <c>PayrollExportRecordRepository.UpdateCurrentEffectiveLinesAsync</c>,
@@ -472,63 +421,6 @@ public static class WorklistTriggerJson
 /// </summary>
 public static class BackdateWorklistDerivation
 {
-    /// <summary>
-    /// The blocking register id for ONE trigger of an EXPORTED_MONTH row keyed (year, month), or
-    /// null when that trigger does not block the re-plan. No kind blocks today (the class summary
-    /// says why); each known kind is stated with its reason rather than left to the default arm.
-    /// </summary>
-    public static string? RecalcBlockedByForTrigger(string triggerKind, DateOnly effectiveFrom, int year, int month) =>
-        triggerKind switch
-        {
-            // ADR-043 stage 1: payroll pays a month part by part whatever dated history changed in it,
-            // on any day, so an agreement, profile or category change never blocks the re-plan.
-            WorklistTriggerKinds.AgreementCodeChange => null,
-            WorklistTriggerKinds.ProfileChange => null,
-            WorklistTriggerKinds.EmploymentCategoryChange => null,
-            // S148 C-13: a transfer changes no wage-type key, so it never blocks the re-plan.
-            WorklistTriggerKinds.OrganisationTransfer => null,
-            // S148 P-27: a date change touches no wage-type key, so it never blocks the re-plan.
-            WorklistTriggerKinds.EmploymentWindowChange => null,
-            // S148 T19: a configuration write changes no wage-type key, so it never blocks the re-plan.
-            WorklistTriggerKinds.ConfigPublished => null,
-            // S150 P-9: a customary day changes no wage-type key, so it never blocks the re-plan.
-            WorklistTriggerKinds.CustomaryDayChange => null,
-            // S150 P-9: flex-scheme membership changes no wage-type key, so it never blocks the re-plan.
-            WorklistTriggerKinds.HrFactsChange => null,
-            // ADR-043 D6: a flex-cap exception changes no wage-type key, so it never blocks the re-plan.
-            WorklistTriggerKinds.FlexCapExceptionChange => null,
-            _ => null,
-        };
-
-    /// <summary>The SET (distinct, stable order) of blocking register ids over all triggers of the row; empty for SETTLED_YEAR rows.</summary>
-    public static IReadOnlyList<string> RecalcBlockedBy(HrBackdateWorklistRow row) =>
-        RecalcBlockedBy(row.Kind, row.Year, row.Month, row.Triggers);
-
-    /// <summary>
-    /// The derivation CORE (S144): the SET (distinct, ordinal-sorted) of blocking register ids over
-    /// <paramref name="triggers"/> for a row of <paramref name="kind"/> keyed (year, month); empty
-    /// unless the kind is EXPORTED_MONTH with both keys present. The row overload (the read path)
-    /// and <see cref="HrBackdateWorklistRepository.ResolveAsync"/> (the locked snapshot) both call
-    /// THIS, so what HR is shown as blocked and what the resolve refuses cannot drift apart (PAT-026).
-    /// </summary>
-    public static IReadOnlyList<string> RecalcBlockedBy(
-        string kind, int? year, int? month, IReadOnlyList<StoredWorklistTrigger> triggers)
-    {
-        if (!string.Equals(kind, WorklistKinds.ExportedMonth, StringComparison.Ordinal)
-            || year is not int y || month is not int m)
-            return Array.Empty<string>();
-
-        var set = new List<string>(2);
-        foreach (var t in triggers)
-        {
-            var id = RecalcBlockedByForTrigger(t.Kind, t.EffectiveFrom, y, m);
-            if (id is not null && !set.Contains(id, StringComparer.Ordinal))
-                set.Add(id);
-        }
-        set.Sort(StringComparer.Ordinal);
-        return set;
-    }
-
     /// <summary>Per-trigger: the current export hash is known and differs from the trigger's captured baseline.</summary>
     public static bool RecalculatedSinceForTrigger(string? currentContentHash, string? baselineContentHash) =>
         currentContentHash is not null
@@ -1244,7 +1136,7 @@ public sealed class HrBackdateWorklistRepository
         SELECT w.worklist_id, w.employee_id, w.kind, w.year, w.month, w.export_id,
                w.entitlement_type, w.entitlement_year, w.triggers::text AS triggers_text,
                w.created_at, w.created_by, w.resolved_at, w.resolved_by, w.resolution,
-               w.resolution_reason, w.resolution_blocked_by, w.version,
+               w.resolution_reason, w.version,
                per.content_hash AS current_content_hash,
                vs.highest_sequence,
                vs.reversed_sequences
@@ -1278,12 +1170,11 @@ public sealed class HrBackdateWorklistRepository
         """;
 
     // Resolve, step 1: lock the row (FOR UPDATE) — the canonical snapshot for the If-Match check
-    // AND (S144) for the block derivation: the triggers are read UNDER the lock, as text, and
-    // parsed by the same WorklistTriggerJson codec the read path uses (SelectRowsSql).
+    // and for the keys and trigger count the resolution event carries.
     private const string LockRowSql =
         """
         SELECT employee_id, kind, year, month, export_id, entitlement_type, entitlement_year,
-               jsonb_array_length(triggers) AS trigger_count, triggers::text AS triggers_text,
+               jsonb_array_length(triggers) AS trigger_count,
                resolved_at, version
         FROM hr_backdate_worklist
         WHERE worklist_id = @worklistId
@@ -1291,8 +1182,6 @@ public sealed class HrBackdateWorklistRepository
         """;
 
     // Resolve, step 2: the guarded versioned write (ADR-019 D2 — WHERE version = expected).
-    // S144: every resolution stamps the lock-time block set (@blockedBy, '{}' when none — never
-    // NULL on a resolved row; hr_backdate_worklist_resolution_paired enforces it).
     private const string ResolveRowSql =
         """
         UPDATE hr_backdate_worklist
@@ -1300,7 +1189,6 @@ public sealed class HrBackdateWorklistRepository
             resolved_by = @actorId,
             resolution = @resolution,
             resolution_reason = @reason,
-            resolution_blocked_by = @blockedBy,
             version = version + 1
         WHERE worklist_id = @worklistId
           AND resolved_at IS NULL
@@ -2359,11 +2247,8 @@ public sealed class HrBackdateWorklistRepository
     /// Records HR's resolution on an OPEN row under the ADR-019 D2 precondition: locks the row,
     /// compares <paramref name="expectedVersion"/> (throws <see cref="OptimisticConcurrencyException"/>
     /// on a stale token, <see cref="KeyNotFoundException"/> when the id is unknown,
-    /// <see cref="BackdateWorklistAlreadyResolvedException"/> when already resolved), derives the
-    /// block set from the locked snapshot (S144 — throws <see cref="BackdateWorklistRecalcBlockedException"/>,
-    /// before any write, when <paramref name="resolution"/> is RECALCULATED and the set is non-empty),
-    /// writes <c>resolved_at/by/resolution/reason</c> + the stamp <c>resolution_blocked_by</c>
-    /// (for EVERY verb — RECALCULATED, DISMISSED, HANDLED_MANUALLY) + bumps <c>version</c>, and emits
+    /// <see cref="BackdateWorklistAlreadyResolvedException"/> when already resolved), writes
+    /// <c>resolved_at/by/resolution/reason</c> + bumps <c>version</c>, and emits
     /// <see cref="BackdateWorklistRowResolved"/> (+ its ADR-026 row) in the caller's tx. The event
     /// is the audit record of the resolution (no <c>*_audit</c> table by design).
     /// </summary>
@@ -2395,17 +2280,8 @@ public sealed class HrBackdateWorklistRepository
                 expectedVersion, locked.Version);
         }
 
-        // S144 — the block, derived from the LOCKED snapshot by the same function the read path
-        // uses. Deliberately AFTER the version guard: a stale token means the caller holds an
-        // outdated row, so they get 412 (re-read) rather than a verdict about data they no longer
-        // see. RECALCULATED on a blocked row is refused before any write or emission; every other
-        // verb (DISMISSED included) proceeds and records the set that was in force.
-        var blockedBy = BackdateWorklistDerivation.RecalcBlockedBy(locked.Kind, locked.Year, locked.Month, locked.Triggers);
-        if (string.Equals(resolution, WorklistResolutions.Recalculated, StringComparison.Ordinal) && blockedBy.Count > 0)
-            throw new BackdateWorklistRecalcBlockedException(worklistId, blockedBy);
-
         var (resolvedAt, newVersion) = await UpdateResolvedAsync(
-            conn, tx, worklistId, expectedVersion, resolution, reason, blockedBy, actor.ActorId, ct);
+            conn, tx, worklistId, expectedVersion, resolution, reason, actor.ActorId, ct);
 
         var subject = await ReadSubjectAsync(conn, tx, locked.EmployeeId, ct);
 
@@ -2422,7 +2298,6 @@ public sealed class HrBackdateWorklistRepository
             Resolution = resolution,
             Reason = reason,
             TriggerCount = locked.TriggerCount,
-            BlockedBy = blockedBy,
             VersionBefore = locked.Version,
             VersionAfter = newVersion,
             ActorId = actor.ActorId,
@@ -2431,7 +2306,7 @@ public sealed class HrBackdateWorklistRepository
         };
         await EmitAsync(conn, tx, locked.EmployeeId, subject.PrimaryOrgId, resolved, _resolvedAuditMapper, ct);
 
-        return new WorklistResolveResult(worklistId, locked.EmployeeId, resolution, resolvedAt, locked.Version, newVersion, blockedBy);
+        return new WorklistResolveResult(worklistId, locked.EmployeeId, resolution, resolvedAt, locked.Version, newVersion);
     }
 
     // ── internals ───────────────────────────────────────────────────────────────────────────
@@ -2456,7 +2331,7 @@ public sealed class HrBackdateWorklistRepository
     private sealed record LockedRow(
         string EmployeeId, string Kind, int? Year, int? Month, Guid? ExportId,
         string? EntitlementType, int? EntitlementYear, int TriggerCount,
-        IReadOnlyList<StoredWorklistTrigger> Triggers, DateTimeOffset? ResolvedAt, long Version);
+        DateTimeOffset? ResolvedAt, long Version);
 
     private static void ValidateTrigger(WorklistTrigger trigger)
     {
@@ -2741,12 +2616,6 @@ public sealed class HrBackdateWorklistRepository
             ? Array.Empty<int>()
             : reader.GetFieldValue<int[]>(reversedOrdinal);
 
-        // S144: NULL while open; the stamped set ('{}' → empty) once resolved.
-        var blockedByOrdinal = reader.GetOrdinal("resolution_blocked_by");
-        IReadOnlyList<string>? resolutionBlockedBy = reader.IsDBNull(blockedByOrdinal)
-            ? null
-            : reader.GetFieldValue<string[]>(blockedByOrdinal);
-
         return new HrBackdateWorklistRow(
             WorklistId: reader.GetGuid(reader.GetOrdinal("worklist_id")),
             EmployeeId: reader.GetString(reader.GetOrdinal("employee_id")),
@@ -2767,8 +2636,7 @@ public sealed class HrBackdateWorklistRepository
             Current: new WorklistCurrentState(
                 CurrentContentHash: GetNullableString(reader, "current_content_hash"),
                 HighestSettlementSequence: GetNullableInt32(reader, "highest_sequence"),
-                ReversedSettlementSequences: reversed),
-            ResolutionBlockedBy: resolutionBlockedBy);
+                ReversedSettlementSequences: reversed));
     }
 
     private static async Task<LockedRow?> LockRowAsync(
@@ -2788,25 +2656,19 @@ public sealed class HrBackdateWorklistRepository
             EntitlementType: GetNullableString(reader, "entitlement_type"),
             EntitlementYear: GetNullableInt32(reader, "entitlement_year"),
             TriggerCount: reader.GetInt32(reader.GetOrdinal("trigger_count")),
-            Triggers: WorklistTriggerJson.Deserialize(reader.GetString(reader.GetOrdinal("triggers_text"))),
             ResolvedAt: GetNullableTimestamp(reader, "resolved_at"),
             Version: reader.GetInt64(reader.GetOrdinal("version")));
     }
 
     private static async Task<(DateTimeOffset ResolvedAt, long NewVersion)> UpdateResolvedAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, Guid worklistId, long expectedVersion,
-        string resolution, string reason, IReadOnlyList<string> blockedBy, string actorId, CancellationToken ct)
+        string resolution, string reason, string actorId, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand(ResolveRowSql, conn, tx);
         cmd.Parameters.AddWithValue("worklistId", worklistId);
         cmd.Parameters.AddWithValue("expectedVersion", expectedVersion);
         cmd.Parameters.AddWithValue("resolution", resolution);
         cmd.Parameters.AddWithValue("reason", reason);
-        // Typed text[] so an EMPTY set lands as '{}' (never NULL, never an untyped-array error).
-        cmd.Parameters.Add(new NpgsqlParameter("blockedBy", NpgsqlDbType.Array | NpgsqlDbType.Text)
-        {
-            Value = blockedBy.ToArray(),
-        });
         cmd.Parameters.AddWithValue("actorId", actorId);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct))

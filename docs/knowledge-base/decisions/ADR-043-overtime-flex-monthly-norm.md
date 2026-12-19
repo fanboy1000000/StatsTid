@@ -140,6 +140,9 @@ Each item says what the model does, the verdict it rests on and the register row
   § 4 stk. 2, AC by F-6), and the AC `DEPARTMENT_HEAD` and `RESEARCHER` 4-week overrides (`PositionOverrideConfigs.cs:26-46`)
   retire or translate. A local agreement may set another settlement period (*"medmindre andet er aftalt"*) as a local
   parameter (D6); S148 builds the one value `month`.
+  *(S150, 2026-12-18, as built: the calendar month is the period since wave 2b. `NormPeriodWeeks`, its week set and AC's
+  four overrides left the code and the seed in W3, TASK-15072. The overrides set only the 4-week period, so they retired
+  rather than translate; an override keeps one field, `WeeklyNormHours`.)*
 - **Paid absence never changes the norm.** Office hours (D3) and paid customary days (D9) change what a day of paid
   absence is credited, not the norm (D-7.P4, D-12.P2).
 - **Closes** QUAL-216; QUAL-222 with D9; QUAL-226.
@@ -247,7 +250,9 @@ Each item says what the model does, the verdict it rests on and the register row
 ### D4 — HK and PROSA overtime is a flat +50 %; the HR-recorded regime decides who earns it
 - +50 %, as time off or pay (V2: § 8 stk. 1). No 37/40 h thresholds and no 100 % tier (V4): `OvertimeThreshold50/100`
   (`AgreementRuleConfig.cs:43-44`) and `OVERTIME_100` retire. The narrow daily ladders (HK Bilag 9, 023-19, 069-06) are
-  not modelled unless needed.
+  not modelled unless needed. *(S150, 2026-12-18, as built: the thresholds left the code and the seed in W3, TASK-15072.
+  Nothing had read them since wave 2b; until stage 2 builds the +50 %, every hour above the month's norm is flex,
+  QUAL-BF-018.)*
 - **Part-timers' band (F-7 = (c), default (ii); provisional pending a qualified expert).** § 8 stk. 2's 1:1 band (from
   the part-timer's own norm up to full time) is not applied, by owner ruling of 2026-10-29, provisional until the state
   publishes the text implementing the award of 4 February 2026, FV2025-795 (none as of 28 October 2026, R4). An ordered or
@@ -775,9 +780,9 @@ ADR's one list of such items.
 | Do 7: the export rechecks the previous month under `FOR SHARE` | `PayrollExportService.cs:450-459` | 1 |
 | Q7 (b)'s Sunday trigger: a correction names M+1 because M does not end on a Sunday *(narrowed 2026-12-18, S150 W3-7; retired by TASK-15070. The closing test stays: a correction names M+1 when it changed the closing M+1 opened at)* | `RetroactiveCorrectionService.cs` (`NextPeriodToRecalculateAsync`) | 1 |
 | HRP-001b: the `PRIOR_MONTH_REOPENED` worklist row | `HrBackdateWorklistRepository.cs:80`; `ApprovalEndpoints.cs:1810`; HRP register `:98` | 1 |
-| QUAL-209's mid-week refusal | `PeriodCalculationService.cs:3648`; `PeriodNotCalculableException.cs:46` | 1 |
+| QUAL-209's mid-week refusal *(retired 2026-12-18, S150 W3, TASK-15070: a month with an agreement change on any day is paid part by part)* | `PeriodCalculationService.cs:3648`; `PeriodNotCalculableException.cs:46`, at the ADR's date | 1 |
 | Frozen QUAL-209, -210, -212, -213 (closed as obsolete) | `quality-finding-register.md:433`, `:434`, `:436`, `:437` | 1 |
-| The week-based period setting; AC's 4-week overrides | `AgreementRuleConfig.cs:13`, `:61`; `PositionOverrideConfigs.cs:26-46` | 1 |
+| The week-based period setting; AC's 4-week overrides *(retired 2026-12-18, S150 W3, TASK-15072: `NormPeriodWeeks` and the four overrides are gone)* | `AgreementRuleConfig.cs:13`, `:61`; `PositionOverrideConfigs.cs:26-46`, at the ADR's date | 1 |
 | Grundlovsdag as a holiday, in three lists | `DanishPublicHolidays.cs:49`; `init.sql:367`, `:380`, `:397`; `DemoSeed/Generation/DanishHolidays.cs:68` | 1 |
 | Automatic `FLEX_PAYOUT` | `FlexBalanceRule.cs:44-48`, `:68-82` | 1 |
 | The central flex caps | `CentralAgreementConfigs.cs:23`, `:46`, `:77` (OK26 `:108`, `:131`, `:162`) | 1 |

@@ -229,12 +229,12 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
     /// <summary>
     /// Append-on-open: a second trigger on an exported month with an open row joins that row (same id, version 2),
     /// each trigger keeping the baseline hash it saw when appended; the derived flags read the live state.
-    /// <para><b>F (CI), TASK-15071-T (AC-3.5, "no row is blocked").</b> The Wednesday 20 May agreement-code trigger no
-    /// longer blocks the row, so <c>RecalcBlockedBy(row)</c> is empty (expected from ADR-043 stage 1, payroll pays a month
-    /// part by part).</para>
-    /// <para><b>Red conditions</b> (Docker-gated; CI-pending). On the TASK-15071 base (<c>f31d9397</c>) the agreement
-    /// trigger on a non-Monday inside a week May settles derives <c>["QUAL-209"]</c>, so <c>Assert.Empty</c> fails.
-    /// Mutation <c>15071-T/L-3</c> (the agreement arm blocks again) restores that.</para>
+    /// <para><b>R (CI).</b> S150 R-D91: the block assertion this fact held (the row-level block set empty after the
+    /// Wednesday 20 May agreement-code trigger) retired with the mechanism; the append, the per-trigger baselines and the
+    /// derived flags stay.</para>
+    /// <para><b>Red conditions</b> (Docker-gated; CI-pending). A second trigger that opens a second row, a baseline
+    /// inherited instead of captured at append time, a version that does not bump, or a derived flag read from the wrong
+    /// trigger each trip an assertion.</para>
     /// </summary>
     [Fact]
     public async Task WriteForExportedMonths_AppendOnOpenRow_CapturesBaselineAtAppendTime_BumpsVersion_EmitsAppended()
@@ -279,9 +279,7 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
         Assert.True(BackdateWorklistDerivation.RecalculatedSinceForTrigger(row, row.Triggers[0]));
         Assert.False(BackdateWorklistDerivation.RecalculatedSinceForTrigger(row, row.Triggers[1]));
         Assert.False(BackdateWorklistDerivation.RecalculatedSince(row));
-        // No trigger kind blocks: the Wed 20 May agreement trigger is paid part by part like the profile one.
-        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(row));
-        Assert.Null(BackdateWorklistDerivation.ReversedSince(row));
+        Assert.Null(BackdateWorklistDerivation.ReversedSince(row)); // an exported-month row has no settlement to reverse
 
         // Events: the first Created (appended=false, rowVersion 1) + the appended one (true, 2).
         var events = await OutboxEventsAsync(emp, "BackdateWorklistRowCreated");
@@ -505,7 +503,6 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
         Assert.False(BackdateWorklistDerivation.ReversedSinceForTrigger(row, row.Triggers[1]));
         Assert.False(BackdateWorklistDerivation.ReversedSince(row));
         Assert.Null(BackdateWorklistDerivation.RecalculatedSince(row));
-        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(row)); // never a re-plan blocker on a settled-year row
 
         var events = await OutboxEventsAsync(empA, "BackdateWorklistRowCreated");
         Assert.Equal(new[] { false, true }, events.Select(e => e.GetProperty("appended").GetBoolean()).ToArray());
@@ -718,24 +715,18 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// S144 / TASK-14401 — the resolve version guard, and the pin that the recalculation-blocked
-    /// refusal does not fire on an unblocked row (S144's FENCEPOST pin; since S145 Stage B the row
-    /// is unblocked by its trigger's kind, not its date).
+    /// S144 / TASK-14401 — the resolve version guard: a stale token throws and writes nothing, a fresh one resolves,
+    /// bumps the version and emits the resolve event and its audit row, and a repeat is refused.
     ///
-    /// <para><b>Plain language.</b> S145 B3 (docstring reworded; the seed is unchanged): the seeded
-    /// trigger is a PROFILE_CHANGE effective on 1 August. Since Stage B a profile change never
-    /// blocks a month, because payroll pays such a month part by part, so this row is unblocked
-    /// whatever the date of the trigger. (Before Stage B the date mattered: QUAL-149 blocked only a
-    /// trigger strictly inside the month, and the 1st was the fencepost.) A RECALCULATED
-    /// resolution on this row must therefore succeed and record an EMPTY block set — this is the pin
-    /// that the refusal does not fire on an unblocked row.</para>
+    /// <para><b>Plain language.</b> The seeded trigger is a PROFILE_CHANGE effective on 1 August 2026. The resolution
+    /// is recorded with the operator's verb and reason, across the version transition 1 to 2, and the event holds exactly
+    /// its contract's members (S150 R-D91: the block list the event once carried is gone).</para>
     ///
-    /// <para><b>Red conditions.</b> (1) A derivation that blocked a PROFILE trigger on any date would trip it: the fresh
-    /// RECALCULATED call would throw the blocked exception. (2) Stamp a
-    /// non-empty or NULL set for an unblocked row → the event's <c>blockedBy</c> is not an empty array
-    /// / <c>resolution_blocked_by = '{}'</c> counts 0. (3) Run the already-resolved check AFTER the
-    /// version guard → the stale-version-1 repeat throws <see cref="OptimisticConcurrencyException"/>
-    /// instead of <see cref="BackdateWorklistAlreadyResolvedException"/>.</para>
+    /// <para><b>R (CI).</b> <b>Red conditions.</b> (1) Drop the version guard → the stale call resolves and the
+    /// "nothing written" assertions fail. (2) Run the already-resolved check AFTER the version guard → the
+    /// stale-version-1 repeat throws <see cref="OptimisticConcurrencyException"/> instead of
+    /// <see cref="BackdateWorklistAlreadyResolvedException"/>. (3) Put a member back on the event, or drop one → the
+    /// exact member-set assertion fails.</para>
     /// </summary>
     [Fact]
     public async Task Resolve_VersionGuard_StaleThrows_FreshBumpsVersion_EmitsResolvedEvent_RepeatRefused_UnknownNotFound()
@@ -775,13 +766,8 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
         Assert.Equal(1L, resolved.GetProperty("versionBefore").GetInt64());
         Assert.Equal(2L, resolved.GetProperty("versionAfter").GetInt64());
         Assert.Equal(1, resolved.GetProperty("triggerCount").GetInt32());
-        // S144: nothing blocked (S145 B3: a PROFILE trigger never blocks) → the event carries an EMPTY array and the row
-        // is stamped with the EMPTY set (not NULL — NULL means "still open").
-        var blockedBy = resolved.GetProperty("blockedBy");
-        Assert.Equal(JsonValueKind.Array, blockedBy.ValueKind);
-        Assert.Empty(blockedBy.EnumerateArray());
-        Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution_blocked_by = '{}'", id));
+        // S150 R-D91: the event holds exactly its contract's members (the block list is gone).
+        WorklistResolveShapes.AssertExactMembers(resolved, WorklistResolveShapes.ResolvedEventExportedMonth, envelopeOptional: true);
         Assert.Equal(1, await CountAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowResolved' AND target_resource_id = @p0 AND target_org_id = 'STY_WL_A'", emp));
 
@@ -797,17 +783,13 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
             () => RunResolveAsync(id, expectedVersion: 2, "IGNORED", "bad verb"));
     }
 
-    // ── TASK-15071-T (AC-3.5, "no row is blocked") — a mid-week agreement change blocks nothing ───
+    // ── a mid-week agreement change on an exported month is an ordinary row (ADR-043 stage 1) ───
     //
-    // Plain language: HR's follow-up list used to mark a month "blocked" when an agreement change was dated
-    // inside a week it settled, and the repository refused to record RECALCULATED on it. Payroll now pays such a
-    // month part by part (ADR-043 stage 1), so the row is an ordinary one: RECALCULATED is recorded, and HANDLED_MANUALLY
-    // stamps the EMPTY set. The mechanism (the refusal, the stamp) stays until TASK-15092 (R-D91); nothing can reach it.
-    // Retired with this change, because their only subject was a block no trigger derives (listed for TASK-15092-T):
-    // Resolve_Recalculated_OnBlockedRow_ThrowsRecalcBlocked_WritesNothing,
-    // Resolve_Recalculated_OnBlockedRow_StaleVersion_ThrowsConcurrencyBeforeBlock (the stale-token-first order of two
-    // checks, one of which cannot fire; the version guard stays pinned by Resolve_VersionGuard_StaleThrows_...),
-    // Resolve_HandledManually_OnBlockedRow_StampsBlockSetOnRowAndEvent.
+    // Plain language: payroll pays every month part by part, on the days each part holds, so an agreement change dated
+    // inside a week is resolved like any other row: RECALCULATED and HANDLED_MANUALLY are recorded. The facts below pin
+    // the repository's side of that; the route's side, for every trigger kind an exported-month row can carry, is
+    // BackdateWorklistEndpointTests.Resolve_ExportedMonth_AsRecalculated_GlobalAdmin200_OnARowCarryingEveryTriggerKind.
+    // S150 R-D91: the mechanism that once refused RECALCULATED on a blocked row is removed.
 
     private async Task<Guid> SeedMidWeekAgreementAugustRowAsync(string employeeId)
     {
@@ -820,15 +802,15 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>F (CI).</b> RECALCULATED on a row whose only trigger is an agreement-code change dated Wednesday 19 August 2026
-    /// (a non-Monday inside a week August settled) is recorded: the row resolves at version 2, the event and the row carry
-    /// an EMPTY block set (<c>{}</c>, never NULL, which means "still open"), and an audit row is written.
-    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the trigger derives <c>QUAL-209</c> and the resolve
-    /// throws <see cref="BackdateWorklistRecalcBlockedException"/>, so the call itself fails. Mutation
-    /// <c>15071-T/L-3</c> (the agreement arm blocks again) restores that.</para>
+    /// <b>R (CI).</b> RECALCULATED on a row whose only trigger is an agreement-code change dated Wednesday 19 August 2026
+    /// (a weekday the retired week rule blocked) is recorded: the row resolves at version 2, the event holds exactly its
+    /// contract's members, and an audit row is written. Was <c>Resolve_Recalculated_OnAMidWeekAgreementChangeRow_Succeeds_StampsAnEmptyBlockSet</c>.
+    /// <para><b>Red conditions.</b> A refusal of RECALCULATED added back in <c>ResolveAsync</c> for a row carrying an
+    /// agreement-code trigger makes the call throw (mutation <c>15092-T/L-1</c>); a member put back on the event fails the
+    /// exact-set assertion.</para>
     /// </summary>
     [Fact]
-    public async Task Resolve_Recalculated_OnAMidWeekAgreementChangeRow_Succeeds_StampsAnEmptyBlockSet()
+    public async Task Resolve_Recalculated_OnAMidWeekAgreementChangeRow_Succeeds()
     {
         const string emp = "wl_emp_midweek_recalc";
         var id = await SeedMidWeekAgreementAugustRowAsync(emp);
@@ -840,25 +822,21 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
         var row = await _repo.GetByIdWithVersionAsync(id);
         Assert.NotNull(row!.ResolvedAt);
         Assert.Equal(WorklistResolutions.Recalculated, row.Resolution);
-        Assert.Empty(row.ResolutionBlockedBy!);
-        Assert.Equal(1, await CountAsync(
-            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE worklist_id = @p0 AND resolution_blocked_by = '{}'", id));
         var resolved = Assert.Single(await OutboxEventsAsync(emp, "BackdateWorklistRowResolved"));
         Assert.Equal("RECALCULATED", resolved.GetProperty("resolution").GetString());
-        Assert.Equal(JsonValueKind.Array, resolved.GetProperty("blockedBy").ValueKind);
-        Assert.Empty(resolved.GetProperty("blockedBy").EnumerateArray());
+        WorklistResolveShapes.AssertExactMembers(resolved, WorklistResolveShapes.ResolvedEventExportedMonth, envelopeOptional: true);
         Assert.Equal(1, await CountAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'BackdateWorklistRowResolved' AND target_resource_id = @p0", emp));
     }
 
     /// <summary>
-    /// <b>F (CI).</b> HANDLED_MANUALLY on the same kind of row stamps the EMPTY block set on the row and in the event
-    /// (what was in force at resolution: nothing).
-    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the stamp is <c>["QUAL-209"]</c>, so
-    /// <c>Assert.Empty(row.ResolutionBlockedBy)</c> fails. Mutation <c>15071-T/L-3</c> restores that.</para>
+    /// <b>R (CI).</b> HANDLED_MANUALLY on the same kind of row is recorded: the row resolves, and the event holds exactly
+    /// its contract's members. Was <c>Resolve_HandledManually_OnAMidWeekAgreementChangeRow_StampsAnEmptyBlockSet</c>.
+    /// <para><b>Red conditions.</b> A refusal of the verb for such a row (mutation <c>15092-T/L-1</c> refuses only
+    /// RECALCULATED and does not trip this fact); a member put back on the event fails the exact-set assertion.</para>
     /// </summary>
     [Fact]
-    public async Task Resolve_HandledManually_OnAMidWeekAgreementChangeRow_StampsAnEmptyBlockSet()
+    public async Task Resolve_HandledManually_OnAMidWeekAgreementChangeRow_IsRecorded()
     {
         const string emp = "wl_emp_midweek_manual";
         var id = await SeedMidWeekAgreementAugustRowAsync(emp);
@@ -868,11 +846,9 @@ public sealed class HrBackdateWorklistRepositoryTests : IAsyncLifetime
         var row = await _repo.GetByIdWithVersionAsync(id);
         Assert.NotNull(row!.ResolvedAt);
         Assert.Equal("HANDLED_MANUALLY", row.Resolution);
-        Assert.NotNull(row.ResolutionBlockedBy);
-        Assert.Empty(row.ResolutionBlockedBy!);
         var resolved = Assert.Single(await OutboxEventsAsync(emp, "BackdateWorklistRowResolved"));
         Assert.Equal("HANDLED_MANUALLY", resolved.GetProperty("resolution").GetString());
-        Assert.Empty(resolved.GetProperty("blockedBy").EnumerateArray());
+        WorklistResolveShapes.AssertExactMembers(resolved, WorklistResolveShapes.ResolvedEventExportedMonth, envelopeOptional: true);
     }
 
     // ════════════════════════════════════════════════════════════════════════

@@ -230,8 +230,9 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// QP1 (refinement :693-697). AC, the position becomes DEPARTMENT_HEAD on Monday 16 March 2026 (the only
-    /// position with an override, <c>PositionOverrideConfigs.cs:27-36</c>). A position-specific MERARBEJDE
+    /// QP1 (refinement :693-697). AC, the position becomes DEPARTMENT_HEAD on Monday 16 March 2026 (a position
+    /// that carries no override: AC's compiled and seeded overrides retired with the norm period, TASK-15072, and the
+    /// guarantee below needs none). A position-specific MERARBEJDE
     /// mapping with a test-only code (SLS_0310_DEPTHEAD) is seeded beside the base row (SLS_0310), both
     /// OK24. The same hours as QA1: merarbejde 3.00 dated 15 Mar (before the change) and 3.00 dated 22 Mar
     /// (after it). The line before the change maps under the BASE row, the line after it under DEPARTMENT_HEAD's

@@ -166,7 +166,6 @@ public sealed class SameDayTieBreakTests : DatedConfigDockerFixture
         OkVersion = Ok26,
         PositionCode = positionCode,
         Status = "ACTIVE",
-        NormPeriodWeeks = 4,
         WeeklyNormHours = weeklyNorm,
         CreatedBy = "tester",
         Description = "S148 same-day tie-break",

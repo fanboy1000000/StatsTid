@@ -40,9 +40,7 @@ namespace StatsTid.Tests.Regression.Worklist;
 /// database per fact. The actor is a LocalHR scoped to STY01 and is not the subject. Each person is seeded by
 /// <c>RegressionSeed</c> (users.version 1) with the dates set directly. Every listed row is asserted by its key,
 /// its single trigger of kind <c>EMPLOYMENT_WINDOW_CHANGE</c> (a literal, never the production constant), its
-/// <c>effectiveFrom</c>, its <c>eventId</c> (read from <c>outbox_events</c>) and that it derives no recalculation block
-/// (<c>BackdateWorklistDerivation.RecalcBlockedBy</c>
-/// is empty). Every expected value is the brief's, not the code's. Docker-gated: <b>CI-pending</b>.
+/// <c>effectiveFrom</c> and its <c>eventId</c> (read from <c>outbox_events</c>). Every expected value is the brief's, not the code's. Docker-gated: <b>CI-pending</b>.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -468,15 +466,13 @@ public sealed class EmploymentWindowHandOffTests : IAsyncLifetime
         string Kind, int? Year, int? Month, string? EntitlementType, int? EntitlementYear,
         IReadOnlyList<StoredWorklistTrigger> Triggers);
 
-    /// <summary>One trigger, kind <c>EMPLOYMENT_WINDOW_CHANGE</c> (the literal), the given look-from day and event id,
-    /// and a derivation that blocks no recalculation.</summary>
+    /// <summary>One trigger, kind <c>EMPLOYMENT_WINDOW_CHANGE</c> (the literal), the given look-from day and event id.</summary>
     private static void AssertSingleTrigger(WorklistRow row, DateOnly effectiveFrom, Guid eventId)
     {
         var trigger = Assert.Single(row.Triggers);
         Assert.Equal(KindLiteral, trigger.Kind);
         Assert.Equal(effectiveFrom, trigger.EffectiveFrom);
         Assert.Equal(eventId, trigger.EventId);
-        Assert.Empty(BackdateWorklistDerivation.RecalcBlockedBy(row.Kind, row.Year, row.Month, row.Triggers));
     }
 
     private async Task<IReadOnlyList<WorklistRow>> ReadRowsAsync(string employeeId)
