@@ -453,18 +453,20 @@ public sealed partial class MonthlyCoreTests
     }
 
     /// <summary>
-    /// <b>Kind N</b> (deviation 5, accepted at R-D47). Customary days sent on the stored-hours absence path (no
-    /// config, no entries) are refused by name, because nothing would read them. Red conditions: the request
-    /// is answered and the customs are silently dropped.
+    /// <b>Kind N</b> (deviation 5, accepted at R-D47). Customary days sent with no config and no entries are refused,
+    /// never dropped silently: the request has no configuration, so it is refused with the config sentence (S1).
+    /// S150 TASK-15093-T (R-D92): kind F, re-pinned and renamed (the refusal no longer names customary days: the
+    /// route's one refusal for a missing configuration covers them). Red conditions: the request is answered and the
+    /// customs are silently dropped, or a stored-hours answer is given (15093-T/L-7).
     /// </summary>
     [Fact]
-    public void CustomaryDays_WithoutAConfigAndEntries_AreRefusedByName()
+    public void CustomaryDays_WithoutAConfigAndEntries_AreRefused()
     {
         var ex = Assert.Throws<AgreementConfigRefusedException>(() => new RuleRegistry().EvaluateAbsenceRule(
             Profile("HK", "OK26"), [Absence(Jun5_2026, "VACATION", 7.4m)], Jun1_2026, Jun30_2026, null, null,
             [WholeDay("GIVEN_TO_ALL")]));
 
-        Assert.Equal("Customary days are read only with an agreement configuration and time entries.", ex.Message);
+        Assert.Equal("An agreement configuration is required.", ex.Message);
     }
 
     /// <summary>

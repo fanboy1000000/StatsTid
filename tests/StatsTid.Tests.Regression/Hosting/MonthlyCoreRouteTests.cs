@@ -240,8 +240,11 @@ public sealed class MonthlyCoreRouteTests
     }
 
     /// <summary>
-    /// <b>Kind N</b> (deviation 5). Customary days sent on the stored-hours absence path (no config, no entries) are
-    /// refused with the fixed sentence, 400. Red conditions: the customs are silently dropped (200).
+    /// <b>Kind N</b> (deviation 5). Customary days sent with no config and no entries are refused, 400, with the
+    /// config sentence the route gives any request without a configuration (S1). Customs are never dropped silently.
+    /// S150 TASK-15093-T (R-D92): kind F, re-pinned: on the parent the refusal
+    /// was a sentence of its own, produced by a path the engine no longer has. Red conditions: the customs are
+    /// silently dropped (200), or the request is answered from stored hours (15093-T/L-7).
     /// </summary>
     [Fact]
     public async Task AbsenceRoute_CustomsWithoutConfigAndEntries_Is400()
@@ -255,7 +258,8 @@ public sealed class MonthlyCoreRouteTests
             customaryDays = new[] { Custom("PAID_DAY_OFF", "WHOLE_DAY", "GIVEN_TO_ALL") },
         });
 
-        AssertRefusal(status, body, "Customary days are read only with an agreement configuration and time entries.");
+        // S150 TASK-15093-T: re-pinned onto S1
+        AssertRefusal(status, body, "An agreement configuration is required.");
     }
 
     /// <summary>

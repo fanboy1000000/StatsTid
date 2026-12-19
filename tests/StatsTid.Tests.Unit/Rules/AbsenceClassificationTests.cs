@@ -163,6 +163,99 @@ public class AbsenceClassificationTests
     }
 
     /// <summary>
+    /// AC-231-6 (kind R, a regression pin: an existing behaviour kept). The ABSENCE LINES themselves are unchanged by the
+    /// S147 re-spelling: for every stored code, <see cref="AbsenceRule.Evaluate"/> yields ONE line whose time type is the
+    /// stored code itself (the payroll wage-type mapping keys on it: <c>SICK_DAY</c> to SLS_0540, <c>CHILD_SICK_DAY</c> to
+    /// SLS_0530), with rate 1.0 and the absence's date. Golden values, written out from the spec of the line (code in,
+    /// same code out), not read from the rule.
+    ///
+    /// <para>
+    /// S150 TASK-15093-T (R-D92): re-pinned onto the one, bounded arithmetic (kind R: the configured Evaluate is on the parent, so it passes there; red by 15093-T/L-1, L-3, L-4).
+    /// HK OK26 full-timer, Monday 8 June 2026, a 7.4 h row, no work: planned = 37.0 x 1.0 / 5 = 7.40, room 7.40. A
+    /// credit code gets min(7.4, 7.40) = 7.40; a whole-day code (<c>CARE_DAY</c>, <c>SENIOR_DAY</c>) takes the day's
+    /// whole room, 7.40; <c>LEAVE_WITHOUT_PAY</c> comes last, at most max(0, 7.40 - 0 - 0) = 7.40.
+    /// </para>
+    ///
+    /// <para><b>Red conditions.</b> It fails if a line's time type, hours, rate or date changes. The code half goes red
+    /// with a line whose time type is a fixed string (15093-T/L-3).</para>
+    /// </summary>
+    [Theory]
+    [InlineData("SICK_DAY")]
+    [InlineData("VACATION")]
+    [InlineData("CARE_DAY")]
+    [InlineData("CHILD_SICK_DAY")]
+    [InlineData("CHILD_SICK_DAY_2")]
+    [InlineData("CHILD_SICK_DAY_3")]
+    [InlineData("CHILD_SICK_CALL_HOME")] // S148 S0-2 (QUAL-236)
+    [InlineData("PARENTAL_LEAVE")]
+    [InlineData("SENIOR_DAY")]
+    [InlineData("SPECIAL_HOLIDAY_ALLOWANCE")]
+    [InlineData("LEAVE_WITH_PAY")]
+    [InlineData("LEAVE_WITHOUT_PAY")]
+    public void AbsenceLine_ForEveryStoredCode_IsTheCodeItself_GoldenLine(string storedCode) =>
+        AssertGoldenLine(storedCode, worked: 0m, expectedHours: 7.40m);
+
+    /// <summary>
+    /// S150 TASK-15093-T (W3c-15), kind R (red by mutation): the same twelve codes with 3.00 h worked that Monday, where the day bound
+    /// bites. Room = max(0, 7.40 - 3.00) = 4.40: a credit code gets min(7.4, 4.40) = 4.40; a whole-day code gets the
+    /// room, 4.40; unpaid leave gets at most 7.40 - 3.00 - 0 = 4.40. Every line is 4.40.
+    ///
+    /// <para><b>Red conditions.</b> A line at the stored 7.40 (15093-T/L-1 and L-4).</para>
+    /// </summary>
+    [Theory]
+    [InlineData("SICK_DAY")]
+    [InlineData("VACATION")]
+    [InlineData("CARE_DAY")]
+    [InlineData("CHILD_SICK_DAY")]
+    [InlineData("CHILD_SICK_DAY_2")]
+    [InlineData("CHILD_SICK_DAY_3")]
+    [InlineData("CHILD_SICK_CALL_HOME")]
+    [InlineData("PARENTAL_LEAVE")]
+    [InlineData("SENIOR_DAY")]
+    [InlineData("SPECIAL_HOLIDAY_ALLOWANCE")]
+    [InlineData("LEAVE_WITH_PAY")]
+    [InlineData("LEAVE_WITHOUT_PAY")]
+    public void AbsenceLine_ForEveryStoredCode_WithHoursWorked_IsTheRoomLeft(string storedCode) =>
+        AssertGoldenLine(storedCode, worked: 3.00m, expectedHours: 4.40m);
+
+    private static void AssertGoldenLine(string storedCode, decimal worked, decimal expectedHours)
+    {
+        var profile = new EmploymentProfile
+        {
+            EmployeeId = "EMP-S147",
+            AgreementCode = "HK",
+            OkVersion = "OK26",
+            EmploymentCategory = "Standard",
+            PartTimeFraction = 1.0m,
+        };
+        var absences = new List<AbsenceEntry>
+        {
+            new()
+            {
+                EmployeeId = "EMP-S147", Date = Monday, AbsenceType = storedCode, Hours = 7.4m,
+                AgreementCode = "HK", OkVersion = "OK26",
+            },
+        };
+        var entries = worked == 0m
+            ? new List<TimeEntry>()
+            : new List<TimeEntry>
+            {
+                new() { EmployeeId = "EMP-S147", Date = Monday, Hours = worked, AgreementCode = "HK", OkVersion = "OK26" },
+            };
+
+        var result = AbsenceRule.Evaluate(
+            profile, absences, Monday, Monday.AddDays(6), EngineConfigRequests.Config("HK", "OK26"), entries);
+
+        Assert.True(result.Success);
+        var line = Assert.Single(result.LineItems);
+        Assert.Multiple(
+            () => Assert.Equal(storedCode, line.TimeType),
+            () => Assert.Equal(expectedHours, line.Hours),
+            () => Assert.Equal(1.0m, line.Rate),
+            () => Assert.Equal(Monday, line.Date));
+    }
+
+    /// <summary>
     /// S147 TIDY-3-T (row 15a) - kind F. The enum's zero value is <c>Neutral</c>: "moves nothing". A default-initialised
     /// <see cref="AbsenceNormEffect"/> (what <c>TryGetEffect</c> hands back for an unknown code) must therefore never read
     /// as <c>Credit</c> (a paid absence), which would silently credit hours to flex.

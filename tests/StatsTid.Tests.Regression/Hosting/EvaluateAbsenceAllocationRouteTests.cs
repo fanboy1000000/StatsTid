@@ -22,16 +22,17 @@ namespace StatsTid.Tests.Regression.Hosting;
 /// payroll boundary); the timeline route must name that absence as clipped instead, so nothing vanishes
 /// silently. A request carrying only one of the two new members is refused with a fixed sentence (the
 /// implementation's own reading, TASK-15000's declared deviation 1, pinned as built). A request carrying
-/// neither keeps today's answer; <c>EngineConfigRequiredTests.EvaluateAbsence_RequestWithoutConfig_Still200</c>
-/// pins that and is not touched.
+/// neither is refused too, with the config sentence (S150 TASK-15093-T, R-D92);
+/// <c>EngineConfigRequiredTests.EvaluateAbsence_RequestWithoutConfigOrEntries_Refused400FixedSentence</c> and its
+/// refusal matrix pin that.
 /// </para>
 ///
 /// <para>
 /// <b>Kind N</b> (names <c>ClippedAbsences</c> and the route's new <c>config</c> and <c>entries</c>
 /// members). Expected values by hand from r3.1 P-1 / P-2: a 35-hour week plans 7.0 h a day, so a 7.4 h vacation
 /// row is allocated 7.0; an 18.5-hour week plans 3.7 h a day, sick 3.7 takes it all and vacation 3.7 gets 0.
-/// Red conditions: M-1 (a row granted its stored hours) turns the 7.0 line red; M-5 (a line emitted for a row
-/// allocated 0) turns the "no VACATION line" fact red; M-2 turns the clip list red where the quota row would
+/// Red conditions: 15000-T/M-1 (a row granted its stored hours) turns the 7.0 line red; 15000-T/M-5 (a line emitted for a row
+/// allocated 0) turns the "no VACATION line" fact red; 15000-T/M-2 turns the clip list red where the quota row would
 /// be the one served first; 15000-T/M-8 (the profile/config check, <c>ProfileConfig</c>, replaced with a pass-through)
 /// turns <c>ConfigOfAnotherOkVersion_IsRefused_400FixedSentence</c> red, and the half-sent request fact too,
 /// because the pass-through also drops the null-config refusal.
@@ -77,7 +78,7 @@ public sealed class EvaluateAbsenceAllocationRouteTests
 
     /// <summary>
     /// Kind N. The register's day: 7.4 vacation on a 35-hour week (7.0 planned): one line, 7.0 hours.
-    /// Red conditions: M-1 gives 7.4.
+    /// Red conditions: 15000-T/M-1 gives 7.4.
     /// </summary>
     [Fact]
     public async Task ConfigAndEntries_LineCarriesTheAllocatedHours()
@@ -101,7 +102,7 @@ public sealed class EvaluateAbsenceAllocationRouteTests
 
     /// <summary>
     /// Kind N. The zero-use day (REF:275): sick 3.7 and vacation 3.7 on a 3.7 h day: the sick line is 3.7,
-    /// and the vacation row, allocated 0, has no line. Red conditions: M-5 adds a 0-hour VACATION line.
+    /// and the vacation row, allocated 0, has no line. Red conditions: 15000-T/M-5 adds a 0-hour VACATION line.
     /// </summary>
     [Fact]
     public async Task ARowAllocatedZero_HasNoLine()
