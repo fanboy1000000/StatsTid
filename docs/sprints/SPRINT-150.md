@@ -170,7 +170,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-19: **W3 merged whole and CI-W3 read** (run `50502982939`: everything W3 was planned to prove is green; two stale timing expectations, R-D115). The W4 briefs are adjudicated (R-D114); the plan is at "Final + 8". **W4 dispatched:** TASK-15081, with TASK-15100 (the two timing facts re-pinned) beside it. |
-| **Phase** | **W4 in progress.** TASK-15081 and TASK-15100 merged. TASK-15082 returned (`6d9f6103`); Step 5a cycle 1 done (R-5a-191: nothing blocks CI-W4); **fix cycle 1 running**. |
+| **Phase** | **W4 in progress.** TASK-15082's Step 5a closed at cycle 3 (R-5a-191, R-5a-192); **O-14a logged** (tip `858554cd`); **CI-W4 next** on that tip. |
 | **Pending gates** | **CI-W3** (read against `rulings/ci-w3-read.md`) → **W4, in order:** TASK-15081 (Step 5a: 5α, Fable, Codex payroll export; merge; GATE) → TASK-15082 from that master (Step 5a before CI-W4) → **O-14a** (the reviewed tip and the six hand files' blob ids logged) → **CI-W4** on 15082's tip → **O-14** (the capture compared in a detached worktree, then committed onto 15082's branch) → 15082 merges → GATE → C-1 … C-5. |
 | **CI** | **CI-W3 read** (run `50502982939` on `bb24d0d6`): Unit 2501, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs green; Regression 3,508 / 3,512: PIN-1's two (red by design, text byte-identical to CI-W2's) and two `Performance/` facts whose expectation is stale (R-D115; TASK-15100; read by name at CI-W4, no CI-W3 repeat). PR #104 closed unmerged, `ci/s150-w3` deleted. |
 | **Worktrees** | The main checkout, and TASK-15082's own worktree once the harness creates it (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
@@ -9655,3 +9655,40 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - the mutations re-run at the tip, with an identity probe;
   - two comments.
 - **The agent's reading list is extended** to the two cleared review files (recorded in R-5a-191).
+
+**TASK-15082 fix cycle 1 returned** (`2912c7d3`). Every R-5a-191 item is built:
+- the reader by column name, with the Docker fact `PayRecordReaderTests` (15 distinct values; red under both swaps);
+- the pure `AttachNorms` join with `PayRecordJoinTests` (red under `First()`);
+- the byte-strict reader (refuses byte-order marks, invalid UTF-8 and NULs);
+- the line counts cited to TASK-15080's per-person lines (class F);
+- the theory fixed;
+- `15082/L-1` … `L-12` re-run at the tip, and the identity probe red on the hand side;
+- the two comments.
+
+The hand files are untouched. The agent disclosed listing the Orchestrator's scratchpad folder (names only, nothing opened).
+
+**Step 5a cycle 2** (R-5a-192, `rulings/r5a192.md`).
+- **The lenses:** 5α PASS; Fable APPROVED-WITH-WARNINGS (the year in the join key); Codex APPROVED-WITH-WARNINGS (the same, and the reader's null guards).
+- **Both lenses confirm** the diff changes nothing PIN-1 prints.
+- **Fix cycle 2, told:** `858554cd`, two test files. E1 2025-06 with its own norm in the join test (red under a join without the year), and a reader probe row with all twelve nullable columns null (red under a dropped null guard; local cluster on 55660).
+
+**Step 5a cycle 3: closed** (against `858554cd`).
+- **The lenses:** 5α PASS (`S150-T82-fix-c2-5alpha.md`); Codex APPROVED (`…-codex-c3.raw.md`); Fable APPROVED (`…-fable-c3.raw.md`).
+- **Every review file** was searched before saving: no printed text.
+- **Fable's two NOTEs** are the docstring of `PayRecordReaderTests` ("ONE row"; the order of its red conditions). They are fixed at the merge as comment lines only. The file is not executed by PIN-1, so the capture stays valid (W4-11).
+
+**O-14a (W4-4), logged before CI-W4 is pushed.**
+- **The reviewed tip is `858554cd`** (branch `worktree-agent-a34dc663349bad4e9`, on master `7a19181f`).
+- **The six hand files' blob ids** (`git ls-tree -r 858554cd -- tests/StatsTid.Tests.Regression/PayPin/HandDerived`):
+
+| Hand file | Blob |
+|---|---|
+| `demo_styx1_0001_2025-12.txt` | `ddb72f5f61f77f7e7cf6c741746535de62bd959b` |
+| `demo_styx1_0003_2025-12.txt` | `d27c0e3f1b949f39304c228bfcaafb6125b47271` |
+| `demo_styx1_0016_2025-12.txt` | `3aeb5ad5dbbe44579b647638692e85d2a85843ac` |
+| `demo_styx1_0018_2026-06.txt` | `1ddd5efb477c42914fd1866a89efc164a2e65bdb` |
+| `demo_styx1_0023_2026-06.txt` | `5b631c986f700ec8e8ddcf499c90e558e02df1c3` |
+| `demo_styx1_0028_2026-06.txt` | `b6847da1678504ffc0679cc537ac9fafbfdebf05` |
+
+- **The freeze:** from now on, at O-14, at the merge and on K, `git diff --stat 858554cd HEAD -- tests/StatsTid.Tests.Regression/PayPin/HandDerived` prints nothing, unless a W4-11 ruling recorded here names the cell that changed.
+- **The read list:** `rulings/ci-w4-read.md`.
