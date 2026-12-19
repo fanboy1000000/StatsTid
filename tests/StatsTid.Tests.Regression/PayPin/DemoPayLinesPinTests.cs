@@ -1,14 +1,16 @@
 namespace StatsTid.Tests.Regression.PayPin;
 
 /// <summary>
-/// S148 / TASK-14800 (PIN-1) — the pay-unchanged pin: every demo payslip comes out the same before and after S148.
+/// S148 / TASK-14800 (PIN-1) — the demo-payslip pin: every demo payslip comes out as the golden text says.
 ///
 /// <para>
 /// <b>What it does, in plain language.</b> Each fact builds one demo world with the project's own generator (a fixed
 /// seed, a fixed reference date), loads it through the same Skema-and-approval calls the demo loader makes, sends every
 /// month the loader approved to payroll (the real Rule Engine behind it), and writes what payroll produced as one fixed
 /// text (<see cref="PayLineCanonicaliser"/>). That text is compared, byte for byte, with the golden file committed from
-/// the base code's own run. An hour or a krone that moves on any demo payslip turns the fact red. S149 re-pins it.
+/// CI's capture. An hour or a krone that moves on any demo payslip turns the fact red. The goldens hold canonical text
+/// v2 (the record line also shows the month's flex outcome and norm) and were accepted only after
+/// <c>PinOracleTests</c> showed each equal to a text derived by hand beforehand (P-4).
 /// </para>
 ///
 /// <para>
@@ -33,7 +35,9 @@ namespace StatsTid.Tests.Regression.PayPin;
 /// (<c>[Trait("Category","Docker")]</c>): <b>CI-pending</b>, never locally green. <b>Red conditions</b> (argued, not run
 /// locally): at the capture run each fact fails at <c>golden capture</c> by design; afterwards each fails on any change
 /// to a demo payslip line (hours, amount, wage type, period, rule, time type, OK version), to an export record's opening
-/// or closing balance or provenance, or to the number of approved months; M-1a/M-1b-style canonicaliser breakage is
+/// or closing balance or provenance, to its flex outcome (cap state and hours removed, the exit's kind, date and hours,
+/// the minus-cap breach, the daily-cap excess, the membership stretches) or to the month's norm (<c>result_norm</c>), or
+/// to the number of approved months; M-1a/M-1b-style canonicaliser breakage is
 /// covered by PIN-1b.
 /// </para>
 /// </summary>
