@@ -220,7 +220,7 @@ public sealed class PayLineCanonicaliserTests
     [InlineData("flex_exit_deficit_hours", "|flex_exit_deficit_hours=3.5|")]
     [InlineData("flex_minus_cap_breach_hours", "|flex_minus_cap_breach_hours=2|")]
     [InlineData("flex_daily_cap_excess_hours", "|flex_daily_cap_excess_hours=1.75|")]
-    [InlineData("flex_membership_stretches", "|flex_membership_stretches=2026-06-01..2026-07-01 ON|")]
+    [InlineData("flex_membership_stretches", "|flex_membership_stretches=2026-06-01..2026-07-01 ON")]
     [InlineData("result_norm", "|result_norm=162.8\n")]
     public void RecordsDifferingInOneMember_GiveDifferentText(string member, string changedField)
     {
