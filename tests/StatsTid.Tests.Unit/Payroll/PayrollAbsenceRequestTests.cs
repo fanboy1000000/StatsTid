@@ -13,7 +13,7 @@ namespace StatsTid.Tests.Unit.Payroll;
 /// out if payroll hands it the day's agreement configuration and the days' worked hours. So payroll's absence
 /// request must always carry both members, even for a month with no work at all, where the entries are an empty
 /// list. The engine then names the absences it had to cut, and payroll must keep that list on its result.
-/// A request that carries neither member still gets stored hours (no StatsTid service sends one, QUAL-262); that is not payroll.
+/// A request that carries neither member is refused by the engine with the fixed 400 ("An agreement configuration is required."); payroll never sends one.
 /// </para>
 ///
 /// <para>
@@ -64,8 +64,8 @@ public sealed class PayrollAbsenceRequestTests
 
     /// <summary>
     /// A month with no recorded work still sends both members: <c>config</c> present and <c>entries</c> an empty
-    /// list, never omitted (a half request is refused by the engine; a request without either keeps stored hours,
-    /// and payroll must never produce one).
+    /// list, never omitted (a half request is refused by the engine, and so is a request without either, with
+    /// the fixed 400 "An agreement configuration is required."; payroll must never produce one).
     /// </summary>
     [Fact]
     public async Task AbsenceCall_MonthWithNoWork_StillSendsConfigAndAnEmptyEntriesList()

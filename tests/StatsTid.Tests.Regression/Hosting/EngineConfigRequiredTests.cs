@@ -272,7 +272,7 @@ public sealed class EngineConfigRequiredTests
     /// silently). Entries without a configuration: S1. A configuration without entries: "The time entries are
     /// required with an agreement configuration." (the neither-member row is the fact above).
     /// <para><b>Red conditions.</b> On the parent, customary days alone answer 400 with a sentence of their own, not S1; 15093-T/L-7 turns the customs row red the same
-    /// way. The other two rows are kept behaviour (kind R: they also failed on no other code).</para>
+    /// way. The other two rows pass on the parent too: they are kept behaviour (kind R).</para>
     /// </summary>
     [Theory]
     [InlineData("customs-alone", S1)]

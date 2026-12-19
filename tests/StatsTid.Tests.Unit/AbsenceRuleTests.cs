@@ -63,9 +63,9 @@ public class AbsenceRuleTests
     }
 
     /// <summary>
-    /// S150 TASK-15093-T (R-D92, AC-3.8 clause 3), kind R (the configured Evaluate is on the parent and gives these figures, so the fact passes there; it is proven red by the 15093-T/L mutations named below). By hand (ADR-043 D2, r3.1 P-1):
+    /// S150 TASK-15093-T (R-D92, AC-3.8 clause 3), kind R (the configured Evaluate is on the parent and gives these figures, so the fact passes there; it is red under 15093-T/L-10 (no lines), the only mutation that turns its VACATION assertions red; L-3's fixed "VACATION" cannot). By hand (ADR-043 D2, r3.1 P-1):
     /// planned = 37.0 x 1.0 / 5 = 7.40; no work, so room = max(0, 7.40 - 0) = 7.40; one line = min(7.4, 7.40) = 7.40.
-    /// <para><b>Red conditions.</b> A time type other than the code (15093-T/L-3, a fixed string).</para>
+    /// <para><b>Red conditions.</b> 15093-T/L-10 (the configured Evaluate returns no lines): Assert.Single fails. L-3 does not redden it (its fixed type is "VACATION").</para>
     /// </summary>
     [Fact]
     public void Vacation_ProducesVacationTimeType()
@@ -153,6 +153,31 @@ public class AbsenceRuleTests
         Assert.Equal(code, line.TimeType);
         Assert.Equal(4.40m, line.Hours);
         Assert.Equal(1.0m, line.Rate);
+    }
+
+    /// <summary>
+    /// S150 TASK-15093-T fix c1 (kind R: the configured Evaluate filters on the parent too). Only absences inside
+    /// [periodStart, periodEnd] are paid. Period Tuesday 9 to Thursday 11 April 2024, a 7.4 h vacation on each of
+    /// Monday 8 (the day before), Wednesday 10 (inside) and Friday 12 (the day after), no work: planned 7.40 each day,
+    /// so without the filter three lines of 7.40; with it exactly one, Wednesday 10 April, 7.40.
+    /// <para><b>Red conditions.</b> 15093-T/L-12 (the period filter removed from Evaluate): three lines.</para>
+    /// </summary>
+    [Fact]
+    public void Evaluate_AbsencesOutsideThePeriod_GiveNoLine()
+    {
+        var profile = CreateProfile();
+        var absences = new List<AbsenceEntry>
+        {
+            CreateAbsence(Monday, AbsenceTypes.Vacation),
+            CreateAbsence(Monday.AddDays(2), AbsenceTypes.Vacation),
+            CreateAbsence(Monday.AddDays(4), AbsenceTypes.Vacation),
+        };
+
+        var result = AbsenceRule.Evaluate(
+            profile, absences, Monday.AddDays(1), Monday.AddDays(3), EngineConfigRequests.ConfigFor(profile), []);
+
+        var line = Assert.Single(result.LineItems);
+        Assert.Equal((Monday.AddDays(2), 7.40m), (line.Date, line.Hours));
     }
 
     /// <summary>

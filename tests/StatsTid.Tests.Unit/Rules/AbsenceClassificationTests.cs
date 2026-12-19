@@ -170,7 +170,7 @@ public class AbsenceClassificationTests
     /// same code out), not read from the rule.
     ///
     /// <para>
-    /// S150 TASK-15093-T (R-D92): re-pinned onto the one, bounded arithmetic (kind R: the configured Evaluate is on the parent, so it passes there; red by 15093-T/L-1, L-3, L-4).
+    /// S150 TASK-15093-T (R-D92): re-pinned onto the one, bounded arithmetic (kind R: the configured Evaluate is on the parent, so it passes there; the golden theory is red under 15093-T/L-10 for all twelve rows and under L-3 for eleven (the VACATION row is red under L-10 only); the bound theory under L-1, L-3, L-4 and L-10).
     /// HK OK26 full-timer, Monday 8 June 2026, a 7.4 h row, no work: planned = 37.0 x 1.0 / 5 = 7.40, room 7.40. A
     /// credit code gets min(7.4, 7.40) = 7.40; a whole-day code (<c>CARE_DAY</c>, <c>SENIOR_DAY</c>) takes the day's
     /// whole room, 7.40; <c>LEAVE_WITHOUT_PAY</c> comes last, at most max(0, 7.40 - 0 - 0) = 7.40.

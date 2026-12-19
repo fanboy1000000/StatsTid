@@ -131,7 +131,7 @@ public sealed class PayrollCalcAuditSmokeTests
         // AC full time is 37 h a week, so 10 March (a Tuesday, nothing worked) plans 37 / 5 = 7.4 h; the row is stored
         // at 8.0 h, so the engine allocates 7.4: ONE ABSENCE_CALC line of 7.4 h (not 8.0), and the cut is named in
         // the response's clip list as (10 March, VACATION, stored 8.0, credited 7.4). A request that reached the
-        // engine without its config and entries would pay the stored 8.0 and name nothing.
+        // engine without its config and entries would be refused with the fixed 400 ("An agreement configuration is required.").
         using (var body = JsonDocument.Parse(responseBody))
         {
             var absenceLine = Assert.Single(

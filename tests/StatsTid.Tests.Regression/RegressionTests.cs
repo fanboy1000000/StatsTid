@@ -313,7 +313,7 @@ public class RegressionTests
         Assert.Equal(NormCheckRule.RuleId, normResult.RuleId);
         Assert.Equal(SupplementRule.RuleId, supplementResult.RuleId);
         Assert.Equal(OvertimeRule.RuleId, overtimeResult.RuleId);
-        // S150 TASK-15093-T (R-D92): kind R (the configured call is on the parent; red by the mutation that makes its result wrong). No absence is recorded, so the one
+        // S150 TASK-15093-T (R-D92): kind R (the configured call is on the parent). The rule-id assertion is red under 15093-T/L-11 (the result stamps another id); the empty-list assertion is not mutation-proven (no realistic mutation adds a line for no absence). No absence is recorded, so the one
         // arithmetic has nothing to pay: the result names ABSENCE_CALC and carries no line.
         Assert.Equal(AbsenceRule.RuleId, absenceResult.RuleId);
         Assert.Empty(absenceResult.LineItems);
