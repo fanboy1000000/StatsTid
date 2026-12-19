@@ -166,11 +166,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`), the TASK-15098 stack (`e7b22442`) and **the TASK-15074 stack** (`2e82828e`, Step 5a closed at cycle 2, GATE green; cut 6 not taken) merged. Left in W3: **TASK-15093 running** (R-D112), then 15093-T. |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`), the TASK-15098 stack (`e7b22442`) and the TASK-15074 stack (`2e82828e`) merged. TASK-15093 returned (`fb443b93`; the Orchestrator's cref `80a08bb5`); **TASK-15093-T running** (R-D113). |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
-| **Worktrees** | The main checkout, and TASK-15093's own worktree once the harness creates it (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When TASK-15093 returns: check its scope, then TASK-15093-T on its branch; Step 5a on the union (5α, Fable, Codex: legal rule logic); one merge (QUAL-262's note loses the absence path). Then the W3 GATE + RETIRE-CHECK + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2, and the names each stack listed). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout, and TASK-15093's worktree `.claude/worktrees/agent-a5f2cc7a2dc45069f` (branch `worktree-agent-a5f2cc7a2dc45069f`), where TASK-15093-T works (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
+| **Next action** | When TASK-15093-T returns: check its scope; Step 5a on the union (5α, Fable, Codex: legal rule logic); one merge (QUAL-262's note loses the absence path; QUAL-284's status: one absence arithmetic). Then the W3 GATE + RETIRE-CHECK + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2, and the names each stack listed). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9372,3 +9372,37 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **Its re-anchors** include TASK-15074's rewritten remarks, now TASK-15093's to make true again: the request is refused.
 
 **TASK-15093 dispatched** (`rule-engine`).
+
+**TASK-15093 returned** (`rule-engine`, Opus 5.5). Commit `fb443b93` on `worktree-agent-a5f2cc7a2dc45069f`: 7 files (+24 / −371). Report: `.claude/plans/s150/reports/TASK-15093-report.md`.
+- **In plain words:** the engine had two ways to count absence hours, and now has one.
+  - The real one caps each absence by what its day was worth: the planned hours minus the hours worked (ADR-043 D2, the QUAL-284 fix).
+  - The older one paid stored hours without a cap. Its only sender, the weekly pipeline, left with TASK-15074.
+  - The absence route now refuses a request without a configuration or without time entries, with the fixed sentence its sibling routes give ("An agreement configuration is required.").
+  - The uncapped `Evaluate` overload and the two stored-hours sums (`GetNormCreditHours`, `GetNormReductionHours`) are deleted (W3c-2).
+  - Payroll always sends both inputs (`PeriodCalculationService.cs:5162-5187`, non-nullable parameters), so no payslip moves, and the marker does not move.
+- **First action:** the worktree was at origin's `5b557e1e` (the harness finding), and the agent reset it to `16a628b5` before any work. No anchor in its files had moved.
+- **Scope:**
+  - `src`: the four granted files only (`Program.cs` comment lines only, W3c-3);
+  - `tests`: deletion only (0 lines added; W3c-4's boundary): 17 lines that stopped compiling, 2 that stopped after them, and 18 whole facts (23 Unit cases and 1 Regression).
+- **Gate:**
+  - build 0 / 145;
+  - Unit 2458 (1 red), DemoSeed 203, Regression `Category!=Docker` 219 (3 red). The four reds are TASK-15093-T's to re-pin;
+  - GOLDEN-CHECK empty; RETIRE-CHECK, BLOCK-CHECK and the widened spelling check clean.
+- **Its contradictions, ruled in R-D113:**
+  - W3c-14's search pattern `Still200` matches three unrelated facts, so it is narrowed to `RequestWithoutConfig_Still200`;
+  - the census missed three configured-overload test calls (unchanged, still compile);
+  - one mark is `[—]`, not `[A]` (accepted).
+- **Told, not asked (the owner's rule of 2026-12-19):**
+  - **`RuleRegistry.cs:46`'s cref named a five-parameter dispatcher that no longer exists.** The Orchestrator fixed it on the branch: `80a08bb5`, one comment line.
+  - **Two stale test remarks go to TASK-15093-T:** `ChildSickCallHomePayrollTests.cs:28` cites a line range, and `EmploymentWindowPayrollTests.cs:649` names the deleted function.
+  - Both are about this task, and their correct text is not in doubt.
+
+**R-D113, TASK-15093-T's dispatch ruling** (`rulings/d113.md`), appended with R-D92 and R-D98 to `.claude/plans/s150/TASK-15093-T.md`.
+- **Where:** on TASK-15093's branch at `80a08bb5`.
+- **W3c-14's search,** narrowed as above.
+- **The traceability fact:** its absence leg comes back through the configured `Evaluate`, with expected hours from the bound, so "every line has a rule id" still covers the rule this task changed.
+- **The reflection list** (five methods, `DeclaredOnly`).
+- **The false remarks and unused helpers** are listed.
+- **A bound mutation** for each re-pinned fact.
+
+**TASK-15093-T dispatched** (`test-qa`).
