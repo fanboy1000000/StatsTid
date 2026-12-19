@@ -9741,3 +9741,12 @@ The hand files are untouched. The agent disclosed listing the Orchestrator's scr
   - **Q1, the build block:** after the S149 trace;
   - **Q2, the review rule:** at C-5, with the final numbers;
   - **Q3:** confirm the two parts the rule keeps.
+
+**The S149 M5 trace** (`trace`, read-only; `.claude/plans/s150/reports/S149-M5-trace.md`; ordered by the O-11 adjudication). It looked at S149's two missing-machinery findings, whose cause S149's C-5 left "not reconstructable".
+- **TASK-14900, the implementer.** The brief asked for populated instances and a hash fact; the implementer built an alternating-null factory and let M-2 stop short. Its report's "Not built" section does not cite the block.
+- **TASK-14901, the brief.** The brief listed no `nbf`, missing-`exp` or `Identity.Name` pin; the lenses and the consult found those gaps. The report does not cite the block either.
+- **Neither transcript's assistant messages mention "smallest complete".** S149's M5 is therefore **0** on the block, and the "not reconstructable" reading retires.
+- **The build block now reads:** M5 = 0 in S148, S149 and S150. It is **KEEP if M3 is evaluated and not worse at C-5**.
+- **So at C-1 no part of the trial is MIXED.** The review rule and the build block both reach KEEP if C-3 and C-5 are clean; the "Not built / not checked" section stays; the shortcuts are KEEP.
+- **The outcome is the input to the owner's keep-or-revert decision,** asked at the close with the final numbers.
+- **The adjudicator's Q2(b)** (make the per-NOTE line at each merge a checked item) is put to the owner with it.
