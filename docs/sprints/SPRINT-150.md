@@ -167,9 +167,9 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 merged whole, its GATE green** (`64da3c23`): 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`), the TASK-15098 stack (`e7b22442`), the TASK-15074 stack (`2e82828e`) and the TASK-15093 stack (`64da3c23`). **CI-W3 next.** |
-| **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
+| **As of** | 2026-12-19: **W3 merged whole** (its last stack, TASK-15093, `64da3c23`; the W3 GATE green), **CI-W3 running** (run `50502982939`, draft PR #104). The W4 briefs are drafted (TASK-15081, TASK-15082) and adjudicated (R-D114, no owner question); the plan is at "Final + 8". Since 2026-12-19, fix-now-or-later is told, not asked (`docs/WORKFLOW.md`). |
+| **Phase** | **W3 done; W4 ready to dispatch on CI-W3 green.** W3: 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`), the TASK-15098 stack (`e7b22442`), the TASK-15074 stack (`2e82828e`), the TASK-15093 stack (`64da3c23`). |
+| **Pending gates** | **CI-W3** (read against `rulings/ci-w3-read.md`) → **W4, in order:** TASK-15081 (Step 5a: 5α, Fable, Codex payroll export; merge; GATE) → TASK-15082 from that master (Step 5a before CI-W4) → **O-14a** (the reviewed tip and the six hand files' blob ids logged) → **CI-W4** on 15082's tip → **O-14** (the capture compared in a detached worktree, then committed onto 15082's branch) → 15082 merges → GATE → C-1 … C-5. |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
 | **Next action** | Read CI-W3 by hand when run `50502982939` completes (`ci/s150-w3` at `bb24d0d6`, draft PR #104), against `rulings/ci-w3-read.md`. Then close PR #104 unmerged and delete the branch, and move to W4. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
@@ -4407,7 +4407,7 @@ No `ci/*` branch remains, locally or on the remote.
   - the `ABSENCE_CALC` lines (one line of 7.40 per absence; `0016` has three);
   - the opening (0, `LEDGER_START`) and the closings;
   - **no** `OVERTIME_*`, `MERARBEJDE`, supplement or `FLEX_PAYOUT` line.
-- **What waits for CI-W4's v2 text:** the norm, the custom's credit, the cap state and the stretches.
+- **What waits for CI-W4's v2 text:** the norm, the custom's credit, the cap state and the stretches. *(Corrected 2026-12-19, R-D114 W4-1, W4-5: the record stores no norm, so the v2 text prints the calculation answer's month norm as `result_norm`; the custom's credit is checked by arithmetic on the hand text in `PinOracleTests`; the cap state and the stretches are record columns.)*
 - **Brief contradiction:** P-4 labels `0001` as AC. The manifest says HK (OK24), and `0018` is PROSA. The figures do not change.
 - **Not checked:** quota balances. The credit is taken as min(stored, room), independent of quota supply; `0016`'s three vacation days are the one input that could clip.
 
@@ -7920,7 +7920,7 @@ The background watcher was stopped by the system for low memory and was not rest
 | `0028` | 45 | −1.50 | −1.5 | 26 / 146.50 | 1 | 27 | OK26 on all |
 
 - No `OVERTIME_*`, `MERARBEJDE`, supplement or `FLEX_PAYOUT` line in either world, as the oracle requires. Openings 0, provenance `LEDGER_START`. Headers: 3 approved months planned, loaded and calculated in each world.
-- **Not checkable from the v1 text:** each absence line's date. The v1 line carries the month, not the day, so TASK-15080's dates (`0016`: 10, 22, 29 Dec; `0023`: 8 Jun) wait for CI-W4's v2 text, with the month norm, the custom's credit and the cap state.
+- **Not checkable from the v1 text:** each absence line's date. The v1 line carries the month, not the day, so TASK-15080's dates (`0016`: 10, 22, 29 Dec; `0023`: 8 Jun) wait for CI-W4's v2 text, with the month norm, the custom's credit and the cap state. *(Corrected 2026-12-19, R-D114 W4-5: no pay line carries an absence's own day, in v1 or v2. Payroll stamps every line with its segment's range (`PeriodCalculationService.cs:5013-5024`, `PayrollMappingService.cs:140-160`), so the moved dates stay checked indirectly, as R-5a-126 states: `0016` shows three vacation lines only because 29 December is credited, and `0023`'s vacation line exists only because it is not on 5 June.)*
 - **Against CI-W2a's saved text, each changed line's cause (O-10):**
   - **The six closings** move from the weekly core's figures to the monthly model's: `0001` −22.8 → −0.6, `0003` −25.2 → −3, `0016` −24 → −1.8, `0018` −8.9 → −1.5, `0023` −8.3 → −0.9, `0028` −8.9 → −1.5. The cause is ADR-043 stage 1 (W2b-W2d): the norm is the calendar month (155.40 h in December 2025, 162.80 h in June 2026), and the customary day (24 December; 5 June) is credited at 7.40 h.
   - **Two lines gone in world 45:** `0018`'s `OVERTIME_50` 0.3 (paid 0.45) and `0023`'s `MERARBEJDE` 0.3. The weekly overtime rule is retired; hours above the norm go to flex unless overtime was ordered. Header 85 → 83.
@@ -9481,3 +9481,27 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - AC-3.3 … AC-3.9 by their tasks' named facts;
   - the TASK-15074 stack's five names;
   - every fact of the 87 Docker or Smoke classes W3 changed (`d52c7d71..bb24d0d6`), read from the trx by class.
+
+**R-D114, the W4 adjudication adopted** (`rulings/d114.md`, which holds the adjudication in full; the `adjudicator`, Fable 5.2, against `2e496e92`). Verdict RULED: W4-1 … W4-12, no owner question.
+- **In plain words:** wave 4 proves the payslips the sprint changed, and the rulings make sure the hand-written answer key stays independent of the system it checks.
+  - **PIN-1's new text also prints the month's norm** (`result_norm`, from the calculation answer, because the payroll record stores no norm). The custom's credit becomes a named arithmetic check (W4-1).
+  - **The cells TASK-15080 never derived** (wage type, rule id, amount, period, header counts) are typed by hand from named inputs and labelled "pinned, not independently verified" (W4-2).
+  - **TASK-15082's reading list is an allow-list.** The same wall binds the review lenses and every message to the agent (W4-3).
+  - **The hand texts freeze at the reviewed tip,** logged before CI-W4 is pushed (O-14a, W4-4).
+  - **At O-14 the capture is compared in a detached worktree before it is committed** (W4-11). If it differs, the agent is told only the cells' places.
+  - **Scenario 5 gains a vacation row**, the type QUAL-284 actually reached (W4-7).
+  - **The fixture also pins wage types and the export event** (W4-8).
+- **Scenarios 1 to 4** were re-derived by the adjudicator and stand. The leaver above a cap rests on r3.1 S1-6 (owner Q1 = A) and ADR-043 D6, not on an open rule.
+- **The plan is at "Final + 8"** (11 exact replacements, `scratchpad/apply-final8.js`):
+  - P-4 (the identifier cells; O-14 compares first; `ConfigStageSeed.cs:26`);
+  - P-7 item 1;
+  - DV-7;
+  - AC-4.3's kind R;
+  - merge checklist item 3;
+  - Block G;
+  - O-14a and O-14;
+  - C-2;
+  - the revision row.
+- **The dated corrections** at the O-13 record ("What waits for CI-W4's v2 text") and the CI-W2 read-off ("Not checkable from the v1 text") say that no pay text can show an absence's day.
+- **Growth check (the owner's rule):** one scenario row, three assertions, one oracle check, one log entry. No task, dispatch or CI run is added.
+- **Told, not asked:** the adjudication's twelve items (`d114.md`, "Told, not asked").

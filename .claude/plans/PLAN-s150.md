@@ -300,16 +300,19 @@ figures check the system rather than copy it.
   (REF:239); **no generated work on 24 December 2025 for `0001`, `0003`, `0016`** (BC-1). Each derivation states the
   month norm (December 2025: 23 weekdays − 25 and 26 Dec = 21 × 7.4 = **155.40 h**; June 2026: 22 × 7.4 = **162.80 h**),
   the custom's credit (24 Dec, 5 Jun: 7.4 h each), worked hours, credited absence, the closing, the cap state
-  (`WITHIN_CAP` expected: the demo cap is 37 h, `ConfigStageSeed.cs:25`) and the stretches text. **Its brief forbids
+  (`WITHIN_CAP` expected: the demo cap is 37 h, `ConfigStageSeed.cs:26`) and the stretches text. **Its brief forbids
   reading the sprint log's recorded PIN-1 texts or any CI output**, naming the paths (`docs/sprints/SPRINT-150.md`,
   `.claude/reviews/**`, CI artifacts), since a worktree alone does not hide a tracked sprint log; its report states that
   it read none of them. The Orchestrator logs the figures in the sprint log before CI-W2 is pushed (O-13); CI-W2's printed text is
   read against them (O-10).
 - **TASK-15082 — the text, in W4.** From 15080's figures it assembles the canonical v2 text (DV-7) as the expected
-  files and writes `PinOracleTests.GoldenEqualsHandDerivation`, which asserts each golden file equals its hand-derived
+  files (the cells 15080 did not derive, each line's wage type, rule id, amount and period and the header's counts, it
+  derives by hand from a named input that is never the system's printed output, and labels them identifier cells:
+  pinned, not independently verified; W4-2) and writes `PinOracleTests.GoldenEqualsHandDerivation`, which asserts each golden file equals its hand-derived
   text; it removes the two old golden files on its own branch.
 - **No interim state on master (R11).** CI-W4 runs on 15082's tip, where the goldens are absent, so PIN-1 prints the
-  capture; O-14 commits the capture **onto 15082's branch**, and 15082 merges with its goldens. Between the removal and
+  capture; O-14 commits the capture **onto 15082's branch**, after the capture has been compared with the hand texts in a
+  detached worktree and found equal (W4-11), and 15082 merges with its goldens. Between the removal and
   O-14 — on that branch only — `PinOracleTests` fails with a named "awaiting capture (O-14)" message, never skips; on
   master it always has its golden. A difference between golden and derivation is a STOP: the derivation or the product
   is wrong, and which one is ruled before anything is re-captured.
@@ -353,7 +356,10 @@ REF:111, :338; W3 holds two since W3c-1, 15072-T and 15092-T). G4 moves three ti
    and CI-W3's expected diff against CI-W2 is none (P-5). An unexplained line is a STOP. **What CI-W2 can check (R17):**
    PIN-1's v1 text carries pay lines and opening/closing only, so CI-W2 checks the worked hours, the credited lines and
    the closing; the month norm, the custom's credit, the cap state and the stretches are first checked at CI-W4 (v2),
-   against figures logged before CI-W2 (O-13), so they stay independent.
+   against figures logged before CI-W2 (O-13), so they stay independent: the cap state and the stretches as record
+   columns; the month norm as `result_norm`, the calculation answer's figure, because the record stores no norm; the
+   custom's credit by arithmetic on the same text, asserted by `PinOracleTests` on the hand side (W4-1). An absence's own
+   day is on no pay line, so the moved dates stay checked indirectly, as R-5a-126 states (W4-5).
 2. **The retirement search runs locally** (RETIRE-CHECK, merge checklist item 3) with `git grep`, not in CI; it runs at
    W3's GATE and on K, and its output goes in the sprint log.
 3. **Vitest 5's on-disk module cache hides a mutation** unless `VITEST_FS_MODULE_CACHE=false` is set for the run (Block A).
@@ -438,7 +444,7 @@ and `NullToExplicitOn_RefusesNothing` stay in 15044-T with no mutation claim. W2
    to the `adjudicator`.
 2. **Build.** 0 errors. Warnings reported against **146**, each new one by rule id and project. **CA2100 ≤ 114.**
 3. **GOLDEN-CHECK and RETIRE-CHECK.** `git diff --stat <the wave's base> HEAD -- tests/StatsTid.Tests.Unit/Serialization/Goldens tests/StatsTid.Tests.Regression/PayPin/Golden tests/StatsTid.Tests.DemoSeed/Golden docker/postgres/99-demo-seed.sql tests/StatsTid.Tests.DemoSeed/DrawFingerprintTests.cs`
-   lists only what § P-5 allows the merged task. **From W3's GATE on**, RETIRE-CHECK: `git grep -n -i -E "max_?flex_?balance|overtime_?threshold|norm_?period_?weeks|WeeklyContext|PriorMonthNotApproved|agreement-change-mid-week|PRIOR_MONTH_REOPENED|PriorMonthReopened|SettlingMondayAfter|NORM_CHECK_MULTIWEEK|EffectiveNormPeriodWeeks|prior-month-not-approved" -- src frontend/src docker tools tests`
+   lists only what § P-5 allows the merged task. **From TASK-15082's reviewed tip on (W4-4):** `tests/StatsTid.Tests.Regression/PayPin/HandDerived` is unchanged against the tip logged at O-14a, unless a recorded ruling names the cell. **From W3's GATE on**, RETIRE-CHECK: `git grep -n -i -E "max_?flex_?balance|overtime_?threshold|norm_?period_?weeks|WeeklyContext|PriorMonthNotApproved|agreement-change-mid-week|PRIOR_MONTH_REOPENED|PriorMonthReopened|SettlingMondayAfter|NORM_CHECK_MULTIWEEK|EffectiveNormPeriodWeeks|prior-month-not-approved" -- src frontend/src docker tools tests`
    prints only the allow-list's files (§ "The retirement censuses"): at each W3 stack's GATE every hit is attributed to a
    later named W3 task or an allow-list entry; from the field stack's GATE on it prints only the allow-list (W3-12).
    **BLOCK-CHECK (W3c-14), at the field stack's GATE and on K:** `git grep -n -i -E "worklist-recalc-blocked|RecalcBlockedBy|resolution_?blocked_?by" -- src frontend/src docker tools tests`
@@ -637,6 +643,8 @@ TASK-15020's merge, never edited); G2, G3, G5 under tests/StatsTid.Tests.Unit/Se
 running the fact and copying golden-capture/<file> unedited; your report shows the diff, and every
 changed key must be one the table names for your task. Any other golden that moves is a STOP: the
 change is wrong, not the pin. Never re-pin PIN-1.
+FROZEN from TASK-15082's reviewed tip (logged before CI-W4 is pushed): tests/StatsTid.Tests.Regression/PayPin/HandDerived/**
+— a hand text changes only by a recorded ruling, never to match a capture.
 ```
 
 ---
@@ -1003,7 +1011,8 @@ DemoSeed files → 15045.
   moves it (one cause per checkpoint), and the demo load with DV-1 is seen green in CI. Cost: one run, about 2 h 20 min.
 - **DV-7 — PIN-1's canonical text v2.** The record line gains the new flex columns (`PayLineCanonicaliser`; today
   `record|…|opening=…|closing=…|provenance=…`, BC-12), so the re-pin also pins the cap state and the stretches. Without
-  it PIN-1 could not see a wrong `flex_cap_state` on a demo month.
+  it PIN-1 could not see a wrong `flex_cap_state` on a demo month. The record line ends with `result_norm=<n>`, the month
+  norm from the calculation answer, and the header's first line becomes `pay-pin-golden v2` (W4-1).
 - **DV-8 — the engine half of caps, forfeiture and exits lands in W2b** (15031). r3.1's W2c row names payroll,
   data-model, backend and DemoSeed roles (REF:102), while the arithmetic is the engine's (ADR-002) and r3.1's own table
   puts `FlexBalanceRule.cs` in "W2b, W2c" (REF:234). W2c records what W2b computes.
@@ -1099,7 +1108,7 @@ DemoSeed files → 15045.
 |---|---|---|---|
 | **AC-4.1** six hand derivations logged **before CI-W2 is pushed** (R8), `0016`'s and `0023`'s on the moved dates and with no 24 December work (BC-1), by an agent that read no recorded PIN-1 text or CI output | the sprint log (O-13); 15080's report | — | 15080, the Orchestrator |
 | **AC-4.2** PIN-1 2/2 on new goldens equal to the derivations; the golden diff shows the moves as deliberate; on master the oracle fact always has its golden | `PinOracleTests.GoldenEqualsHandDerivation`; PIN-1 at C-2 | R | 15082, O-14 |
-| **AC-4.3** the widened fixture green against hand-written values | `PinWideningFixtureTests` | F (CI) | 15081 |
+| **AC-4.3** the widened fixture green against hand-written values | `PinWideningFixtureTests` | R (CI); each fact proven able to fail by a task-local mutation on the local cluster (W4-5) | 15081 |
 | **AC-4.4** `DemoPinSeedSelectionTests` green; the committed seed and the DemoSeed goldens current | those facts | R | C-2 |
 
 **Suites and records (REF:328-330)**
@@ -1146,7 +1155,7 @@ the phrase "sprint close" (the guard reads the whole Bash command). The sprint l
 with a disposition (unused fallout ids → DROPPED; a cut task → CUT). Not pushed.
 
 **C-2 — the checkpoint on K**, branch `ci/s150-k`: all seven jobs; PIN-1 2/2 green on the committed goldens; the widened
-fixture; every suite's count (AC-S.1). Locally on K: RETIRE-CHECK, BLOCK-CHECK (W3c-14), GOLDEN-CHECK against `853012af`, and the shortcut
+fixture; every suite's count (AC-S.1). Locally on K: RETIRE-CHECK, BLOCK-CHECK (W3c-14), GOLDEN-CHECK against `853012af`, `PayPin/HandDerived` unchanged against O-14a's tip, and the shortcut
 check `git grep -nE "shortcut\s*\(\s*pending" -- '*.cs' '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.sql' '*.ps1' '*.psm1' '*.py' '*.sh' '*.yml' '*.yaml' ':!docs' ':!tools/check_docs.py'`
 prints nothing (`docs/WORKFLOW.md:38`). Red → fix → K′ → repeat.
 
@@ -1212,7 +1221,8 @@ part, whether each idea stays, goes, or goes to the owner as "mixed".
 | O-11 | C-1 | every open `(unproven)` NOTE naming an invariant → a QUAL or SEC row; the trial's reading (§ above) |
 | O-12 | C-1 | QUALITY re-grade; ARCHITECTURE, FRONTEND; the sprint INDEX row |
 | **O-13** | **before CI-W2's push** (R8) | the six hand derivations in the sprint log, verbatim from 15080's report, with its statement that it read no recorded PIN-1 text or CI output |
-| **O-14** | after CI-W4 | the two captured goldens committed unchanged (`tests/StatsTid.Tests.Regression/PayPin/Golden/`) **onto 15082's branch**, `PinOracleTests` green there, then 15082 merges (R11) |
+| **O-14a** | before CI-W4's push | 15082's reviewed tip and the six hand files' blob ids in the sprint log (W4-4) |
+| **O-14** | after CI-W4 | the two captured goldens compared in a detached worktree, then committed unchanged (`tests/StatsTid.Tests.Regression/PayPin/Golden/`) **onto 15082's branch**, `PinOracleTests` green there, then 15082 merges (R11) |
 | O-15 | C-5 | `**Test Verified**`; the model-routing register's S150 row; the handoff closed |
 
 ---
@@ -1560,6 +1570,7 @@ Under adjudication c3's stop rule they are added as brief obligations 6-11, with
 
 | Version | Date | By | Change |
 |---|---|---|---|
+| **Final + 8** | 2026-12-19 | Orchestrator | **The W4 adjudication adopted (R-D114; `.claude/reviews/S150-W4-adjudication.md`, RULED, W4-1 … W4-12, no owner question, pasted in `.claude/plans/s150/rulings/d114.md`).** PIN-1's v2 record line ends with `result_norm`, the calculation answer's month norm, and the custom's credit becomes a named arithmetic check in `PinOracleTests` (W4-1; P-7 item 1, DV-7); TASK-15082 derives the cells 15080 did not and labels them identifier cells, pinned, not independently verified (W4-2; P-4); the hand texts freeze at TASK-15082's reviewed tip, logged before CI-W4 (O-14a; W4-4: merge checklist item 3, Block G, C-2); O-14 compares the capture in a detached worktree before committing it (W4-11; P-4, the O table); AC-4.3's kind is R (W4-5). No task, dispatch or CI run added. |
 | **Final + 7** | 2026-12-19 | Orchestrator | **The owner's answer to OQ-FS-1, "fix it in S150" (R-D105), the adjudication of its design adopted (R-D106; `.claude/reviews/S150-TASK-15098-adjudication.md`, RULED-WITH-OWNER-QUESTIONS, T98-1 … T98-14, pasted in `.claude/plans/s150/rulings/d106.md`), and the owner's answer to OQ-98-1, (a) lock the two key fields now.** **TASK-15098** + -T (`backend-infrastructure`, `test-qa`) and **TASK-15099** (`ux`) join W3 as one stack, 15098 → 15098-T → REGEN → 15099, dispatched from master after the field stack's merge and merged before TASK-15074: a save of an agreement-configuration draft changes no setting it does not carry (the five compliance settings the editor omits and the four overtime-governance settings no request carries, reset by every save since S118 and S122; design A, T98-1); the save's and the create's audit rows record the stored row; the key refusal (SEC-034's rule, T98-4). The ledger gains the three rows and the contract-notes table a 15098 row; the shared-file table appends 15098 to the agreement-config endpoint and repository rows; **AC-3.9** is added in T98-10's text and CI-W3 reads AC-3.3 … AC-3.9; the lens table gains 15098 + -T (5α, internal 5a, Codex: domain correctness; the contract) and TASK-15099 joins the `ux` row (5α, internal 5a, no Codex), Step 5a reading the stack's union; the W3 wave row places the stack after the field stack; the header's size row and the cost paragraph count the three tasks (W3 11 (+8); 82 agent tasks, 50 ids, 32 passes, 80 by the per-wave count); O-8 gains QUAL-294's closure, SEC-034's note, the `WeeklyMaxHoursReferencePeriod` row and QUAL-221's note (T98-13). TASK-15099 (`ux`) joins the stack (OQ-98-1): the key fields read-only on an existing draft, `gen:api`, one test remark; plan rule 3 stands, with no REGEN exception. **Also recorded here:** at the field stack's merge (`004440c9`) the allow-list's entry 7 was marked struck (W3-14); that edit had no revision row. Drafted by the `planner` (Opus 5.5) as exact replacements; applied by the Orchestrator. No other change. |
 | **Final + 6** | 2026-12-18 | Orchestrator | **The W3c adjudication's amendments** (R-D98; `.claude/reviews/S150-W3c-adjudication.md`, verdict RULED, no owner question, pasted in full in `.claude/plans/s150/rulings/d98.md`): W3c-1 … W3c-17, of which W3c-16 lists the plan's twelve amendments. **TASK-15092** (W3c-1, W3c-8; W3c-7 item 2): its role label and authorized files gain the resolve event's `BlockedBy` member (`BackdateWorklistRowResolved.cs`), its audit mapper and `EventSerializer.cs:224` (comment only); its row names the block members of the three worklist records (the trigger, the row, the resolve answer), the S144 `ADD COLUMN` removed and the pairing CHECK three columns in both places of `init.sql`. **TASK-15092-T:** the census pattern widens to `recalc[_-]?blocked\|blocked_?by` (W3c-7 item 3); the event's retired-member fact and G1's two `BackdateWorklistRowResolved` lines re-captured (W3c-1); a stored trigger of an unknown kind still reads and resolves (W3c-9). **TASK-15093** deletes the two stored-hours sums with the uncapped function (W3c-2) and gains `Program.cs:56-59`, comment only (W3c-3); TASK-15093-T's "dozen" is restated as 11 tests (22 cases) and the 6 call sites of the two sums (W3c-7 item 6). **TASK-15075** gains the W3c-12 grants (`useHrBackdateWorklist.ts`, comments; `OpfoelgningPage.test.tsx:65-66`). P-5's W3 cell for G1 gains 15092-T's second capture (W3c-1, W3c-11). **AC-3.7** is restated: no block member on a row or a trigger; the resolve answer carries no stamp; a Global Admin records RECALCULATED on a row carrying every trigger kind, and a non-Global-Admin is still refused 403 on an exported month; the event and its audit row carry no block set, and a stored event that does still reads; a stored trigger of an unknown kind still reads and resolves; kind F / R (CI; one F leg Unit) (W3c-1, W3c-6, W3c-9, W3c-10). **AC-3.8** gains the four member combinations, one `Evaluate` and no stored-hours sum, a day-bound case for each re-pinned fact and each deleted fact back under its own name (W3c-2, W3c-4, W3c-15). The REGEN paragraph: `db-schema.md` is regenerated by the Orchestrator with `tools/generate_db_schema.py` (pgAdmin's Python) at each schema merge (W3c-7 item 8). The shared-file table: `init.sql`'s 15092 entry names the S144 `ADD COLUMN` removed, and a row is added for `BackdateWorklistRowResolved.cs` and its audit mapper (14400 → 15092). The merge checklist's item 3 gains BLOCK-CHECK at the field stack's GATE and on K (W3c-14). The rest of W3c-1 … W3c-17 binds the four W3c briefs, the two earlier briefs it amends (TASK-15074 by W3c-13, TASK-15075 by W3c-12) and the Orchestrator's merge documents (W3c-17), not this plan. **Also recorded here:** at the TASK-15071 stack's merge (`6a7a7b8c`) the TASK-15071-T ledger row was annotated with the class rename (`ReopenFlagsNextMonthTests` renamed `ReopenWritesNoWorklistRowTests`, R-5a-179); that edit had no revision row. Applied by the `planner` (Opus 5.5) as exact replacements. **Then the Orchestrator made consistent the lines the planner reported as stale under the same rulings:** G1's count (six tasks, P-5); O-3's `db-schema.md` sentence (W3c-7); C-2's checks on K and the W3 wave row's gate (BLOCK-CHECK, W3c-14); TASK-15093's search added to the merge checklist's item 3 (W3c-14); the four new ledger rows' "brief to be drafted" (drafted, ruled R-D98); the contract-notes row for 15092 (the event's member, W3c-1); and a doubled bracket in 15092's row. No other change. |
 | **Final + 5** | 2026-12-18 | Orchestrator | **The W3 adjudication's amendments** (R-D88; `.claude/reviews/S150-W3-adjudication.md`, verdict RULED-WITH-OWNER-QUESTIONS): W3-1 … W3-24, **and the owner's answers to OQ-W3-1 and OQ-W3-2.** **OQ-W3-1 = (b) (R-D91):** the worklist's "recalculation blocked" mechanism, which nothing can trigger after TASK-15071, is removed by **TASK-15092** + -T (`backend-infrastructure`, `test-qa`) in the field stack, after 15072-T and before the REGEN; TASK-15075 builds its second branch. **OQ-W3-2 = (b) (R-D92):** the engine's uncapped absence path, which has no caller once the weekly pipeline retires, is removed by **TASK-15093** + -T (`rule-engine`, re-designated; `test-qa`) after TASK-15074 merges; both lapse with cut 6. The engine's core is renamed `MonthlyTimelineCore`, not deleted (W3-1); the W3 ledger rows gain 15073's grants (W3-1, W3-2, W3-4), the approval reader's removal (W3-3), the read that still starts the day before the month (W3-6), the Sunday half of Q7 (b) (W3-7), the new facts of W3-8 … W3-11, 15074's remark grants and test-file deletions (W3-15, W3-16) and 15075's `types.ts` grant (W3-19); PIN-2 moves to "re-pinned on purpose" (W3-13); RETIRE-CHECK gains `prior-month-not-approved` and the per-GATE rule (W3-12); QUAL-BF-007 is narrowed, not closed (W3-5); allow-list entry 7 is struck at the field stack's merge (W3-14); AC-3.4 is widened, AC-3.5 and AC-3.6 are added (W3-10, W3-23); O-8 gains QUAL-BF-018's file cell, QUAL-262's note and thirteen register re-reads; the censuses defer to the W3 briefs' counts. The wave row, the shared-file table, the lens table, the reserved ids and cut 6 name 15092 and 15093. **R-D93 (the Orchestrator's rulings on this revision's planner report):** AC-3.7 (15092-T) and AC-3.8 (15093-T) are added, and CI-W3 reads AC-3.3 … AC-3.8 and PIN-2; 15092 and 15093 carry W3-2's deletion-only test grant; the four new rows' KB entries are drafts the briefs confirm; TASK-15094 is marked used (CI-M2's mutation set); O-8 gains W3-7's two items (ADR-043's "Q7 (b)" row, `RetroactiveCorrectionRequested`'s catalog row); 15072's remark clause and 15071's `QUAL-209` clause are made true; 15070's and 15071's rows gain their W3-2 and W3-4 grants; the shared-file table gains 15073's two grants and rows for the two worklist contract files and `EvaluateAbsenceRequest.cs`; the cost paragraph's task count is restated; the contract-notes table gains 15092 and 15093. Size: W3 9 (+7); live 46 ids + 31 passes by the per-wave count, 48 + 31 counting every used id (all six fallout ids used). The four new tasks' briefs are to be drafted. Applied by the `planner` (Opus 5.5) as exact replacements. No other change. |
