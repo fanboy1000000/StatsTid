@@ -152,6 +152,9 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15092 | DONE | `004440c9` | W3, the field stack, `backend-infrastructure` (`d2f6382b`): HR's follow-up list loses its "recalculation blocked" mechanism (R-D91): the derivation, the resolve's 409, the block members of three records, the event's `BlockedBy` and its audit line, and `resolution_blocked_by` with its four-column pairing check (three columns in both places of `init.sql`); `init.sql:168`'s rule count (R-D102) |
 | TASK-15092-T | DONE | `004440c9` | W3 paired pass, `test-qa` on Sonnet (`0b00a278`, `5f7d3bb8`, `22649c30`): AC-3.7 clause by clause (exact member sets, every trigger kind resolvable, an unknown stored kind reads and resolves, the column gone and a resolved row needs no stamp); the three role-gate guards keep every 403; the retired-member fact; G1's second capture; `WorklistResidualBlockTests` retired (R-D103) |
 | TASK-15075 | DONE | `004440c9` | W3, the field stack, `ux` on Sonnet (`e49b6abf`, `f961a193`; fix c1 `8a52afd9`, its source hunk in `586e8302`): the editor, the override page and the profile list lose the retired fields; the worklist loses the reopened label and the blocked notice; the resolve's two 409s told apart (SEC-062's drift sentence) and shown as toasts that survive the reload; the dead `WeeklyCalculationResult` deleted; vitest 1677 (R-D104) |
+| TASK-15098 | DONE | `e7b22442` | W3, `backend-infrastructure` on Opus (`e3bc1121`; follow-up `f13cd537`): an agreement-config draft save changes no setting it does not carry (R-D105, R-D106 design A): the request merged over the stored draft read under its lock; the compliance members and the description kept when left out; the governance members and the key always the stored row's; the audit rows record the stored row (38 settings); a save naming another key refused 409 (SEC-034's rule); the visibility request's `isHidden` required (a found defect fixed in the sprint). QUAL-294 FIXED. Step 5a closed at cycle 2 (R-5a-186) |
+| TASK-15098-T | DONE | `e7b22442` | W3 paired pass, `test-qa` on Sonnet (`5ee2d1c1`; fix c1 `332becf5`): AC-3.9 (`AgreementConfigSaveKeepsMembersTests`: the ten seeded configs cloned, saved and published equal their source in every other column, red on the parent with exactly HK's and PROSA's two settings × OK24/OK26; the null/absent/empty rules; the audit rows; the key refusal; a stale save 412 with nothing written); the two consumers (a 9-hour rest still a WARNING, HK's compensation choice still accepted); the visibility fact; two stale remarks fixed (R-D108) |
+| TASK-15099 | DONE | `e7b22442` | W3, `ux` on Sonnet (`286bd1de`): the agreement editor's key fields read-only on an existing draft (OQ-98-1 = (a)), editable on a new one; `gen:api` (two schemas); the save-request test's remark; vitest 1679 (R-D109) |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -161,11 +164,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T ruled (R-D106; OQ-98-1 = lock the key fields now, so TASK-15099 joins): TASK-15098 returned (`e3bc1121`, follow-up `f13cd537`); TASK-15098-T returned (`5ee2d1c1`); REGEN `970834b6`; TASK-15099 returned (`286bd1de`); Step 5a cycle 1: 5α PASS, Codex APPROVED, Fable APPROVED-WITH-WARNINGS (R-5a-186; no code defect); **fix cycle 1** (two test additions) running; TASK-15099's brief drafted; the plan at **"Final + 7"**. Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`) and **the TASK-15098 stack** (15098 + follow-up, -T, the REGEN, 15099; `e7b22442`, Step 5a closed at cycle 2, GATE green; QUAL-294 fixed) merged. Left in W3: 15074 + -T (cut 6), then 15093 + -T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
-| **Worktrees** | The main checkout only (the field stack's and the review worktree removed after the merge; leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When fix cycle 1 returns: Step 5a cycle 2 on its diff, then the merge (`d234da6d..tip`: 5α, Fable, Codex). Then one merge (QUAL-294 closes; the dead-setting `QUAL-BF` row; SEC-034's and SEC-033's notes; `db-schema.md` unchanged), GATE, the searches including the widened spelling check. TASK-15099 is dispatched after the REGEN, with its dispatch ruling settling its three leans. The stack: 15098 → 15098-T → REGEN → 15099; Step 5a on the union; one merge (QUAL-294 closes). Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout only (the TASK-15098 stack's and its review worktree removed after the merge; leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
+| **Next action** | TASK-15074 + -T (cut 6): its dispatch ruling (R-D98's W3c-13 appended; base = master after `e7b22442`; an isolated worktree checked against the local base, per the S150 harness finding). Then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list) + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9207,3 +9210,37 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - `test-qa`: a stale-save fact (412, nothing written, red under a mutation) and fact 8's outbox leg with a positive control;
   - the Orchestrator: the editor remark, comment only, `396fc0e7`.
 - **The merge items:** 8 edits, dry-checked.
+
+**Fix cycle 1 returned** (`332becf5`, `test-qa`; report `.claude/plans/s150/reports/TASK-15098-T-fix-c1-report.md`).
+- **`EditorSave_StaleIfMatch_Refused412_NothingWritten`** (R): a second save with the first version answers 412, the row equals the first save's result, and exactly one UPDATED audit row. Red under a mutation that drops `UpdateDraftAsync`'s version check: the second save wrote version 3.
+- **Fact 8's outbox leg:** it counts by the stream query `AgreementConfigLifecycleAtomicHttpTests` proves, with a positive control (a real save counts 1) and a delta on the refused draft.
+- Locally 11 / 11, the cluster deleted.
+
+**Step 5a cycle 2: closed** (against `332becf5`). 5α PASS (`S150-T98STACK-fix-c1-5alpha.md`); Codex APPROVED (`…-codex-c2.raw.md`); Fable APPROVED (`…-fable-c2.raw.md`, `reviewed-by-model: claude-fable-5-2`).
+- **Accepted, no action:**
+  - **Codex's NOTE and Fable's NOTE B** (the stale-save fact does not also count the outbox). The row, the audit row and the outbox enqueue are one transaction that the 412 rolls back (`AgreementConfigEndpoints.cs:399-439`). `AgreementConfigLifecycleAtomicHttpTests` pins that the enqueue stays inside it.
+  - **Fable's NOTE C** (the class summary does not name the eleventh fact): nothing in it is false.
+- **Fable's NOTE A** (three loose phrases in the merge items) is taken with its exact wording.
+
+**The TASK-15098 stack merged: `e7b22442`** (`--no-ff`; 14 stack files and 6 docs files).
+- **Merge items (8, `scratchpad/merge98-items.js`, each anchor checked to match once):**
+  - **QUAL-294 closed FIXED;**
+  - **QUAL-123 noted** (the dead 48-hour reference-period setting: writable and never validated; no duplicate row);
+  - QUAL-221 noted (the consumer fact);
+  - SEC-034 noted (the sibling refusal) and SEC-033 noted (validation only when sent; no range invented);
+  - a ROADMAP backlog row: whether the editor should show the compliance settings, a product decision;
+  - plan O-8 corrected;
+  - ADR-014's lifecycle gains the save rule.
+- **`db-schema.md`** regenerated: unchanged, since there is no schema change.
+- **GATE at `e7b22442`:**
+  - build 0 / 145; Unit 2490; DemoSeed 203; Regression `Category!=Docker` 220;
+  - `tsc`, lint, `typecheck:e2e` and build exit 0; vitest 1679 / 1679;
+  - `init.sql` twice and the demo seed on a fresh PostgreSQL 16 cluster, all exit 0, no retired column (cluster deleted; 55660 free);
+  - the four docs-job scripts pass.
+- **The searches:**
+  - GOLDEN-CHECK (`ce5cd692..e7b22442`): empty;
+  - RETIRE-CHECK: the allow-list only (entries 1, 2, 3, 4, 6);
+  - BLOCK-CHECK: the column-absence fact only;
+  - the widened spelling check: only the two allow-listed PreWaveOne fixtures.
+- **Worktrees:** the stack's worktree (its `node_modules` junction unlinked by PowerShell; the main copy intact, 188 entries) and the review worktree `r98` are removed. The branch `worktree-agent-a768b0f93663844a3` is deleted.
+- **Every Docker fact of the stack is CI-pending** until CI-W3. The names for the read are in the `-T` report and its fix-cycle report.
