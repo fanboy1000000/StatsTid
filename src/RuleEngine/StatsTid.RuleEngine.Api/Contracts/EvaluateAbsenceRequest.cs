@@ -15,8 +15,8 @@ public sealed class EvaluateAbsenceRequest
     /// OK version and position (ADR-043 D12); it must name the profile's agreement code and OK
     /// version (A-10). With <see cref="Entries"/> it gives each day its planned hours, so every line
     /// carries the hours the day allocates the absence (QUAL-284). Nullable, never <c>required</c>:
-    /// a request with neither member is answered at stored hours (only the Orchestrator's weekly
-    /// pipeline sends one, QUAL-262); a request with one of the two is refused by the route with
+    /// a request with neither member is answered at stored hours (no StatsTid service sends
+    /// one, QUAL-262); a request with one of the two is refused by the route with
     /// its fixed sentence, not by the JSON binder.
     /// </summary>
     public AgreementRuleConfig? Config { get; init; }

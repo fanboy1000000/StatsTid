@@ -382,15 +382,17 @@ public class SmokeTests
     }
 
     /// <summary>
-    /// S148 BC-P6 / T-BC-3 (a): the Orchestrator's <c>weekly-calculation</c> pipeline (POST <c>/api/orchestrator/execute</c>,
-    /// <c>WeeklyCalculationPipeline.cs</c>) for emp001 over a far-future week (Monday 5 to Sunday 11 January 2099, no hours
-    /// recorded): the task is <c>completed</c> and its output holds <b>four</b> rule results (norm, supplement, overtime,
-    /// absence) and a <c>flexBalance</c>. The discriminating failure: the pipeline swallows a refused call, so a refused
-    /// config would leave only the absence result (the three config-reading calls dropped) and no flex balance; the count of four
-    /// is what a missing config turns red.
+    /// S150 TASK-15074-T — kind F (CI-pending; Smoke runs only in CI; AC-3.4 "the weekly pipeline's task type refused").
+    /// The retired <c>weekly-calculation</c> task type is refused by the Orchestrator's allow-list: the same POST
+    /// <c>/api/orchestrator/execute</c> the pipeline once answered 200 to now answers <b>403</b> with the body
+    /// <c>{"error":"Task type not allowed via /api/orchestrator/execute","taskType":"weekly-calculation",
+    /// "allowedTaskTypes":["rule-evaluation"]}</c>, decided before any task record is stored. Red conditions: on the parent
+    /// the pipeline runs and the answer is 200 with a completed task. A mutation that only put the type back on the
+    /// allow-list would still refuse 403 ("Missing target employeeId"), so the exact <c>error</c> and <c>taskType</c> are
+    /// asserted, not the status alone.
     /// </summary>
     [Fact]
-    public async Task Orchestrator_WeeklyCalculationPath_ComposedStack()
+    public async Task Orchestrator_WeeklyCalculationTask_RefusedByName_ComposedStack()
     {
         var parameters = new
         {
@@ -403,13 +405,19 @@ public class SmokeTests
             partTimeFraction = 1.0m,
             previousFlexBalance = 0.0m,
         };
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{OrchestratorUrl}/api/orchestrator/execute")
+        {
+            Content = JsonContent.Create(new { taskType = "weekly-calculation", parameters }),
+        };
+        WithAuth(request);
 
-        var task = await ExecuteOrchestratorTaskAsync("weekly-calculation", parameters);
+        var response = await _client.SendAsync(request);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
 
-        Assert.Equal("completed", task.GetProperty("status").GetString());
-        var output = task.GetProperty("outputData");
-        Assert.Equal(4, output.GetProperty("ruleResults").GetArrayLength());
-        Assert.NotEqual(JsonValueKind.Null, output.GetProperty("flexBalance").ValueKind);
+        Assert.True(response.StatusCode == HttpStatusCode.Forbidden, $"expected 403 (task type refused), got {(int)response.StatusCode}: {body}");
+        Assert.Equal("Task type not allowed via /api/orchestrator/execute", body.GetProperty("error").GetString());
+        Assert.Equal("weekly-calculation", body.GetProperty("taskType").GetString());
+        Assert.Equal(new[] { "rule-evaluation" }, body.GetProperty("allowedTaskTypes").EnumerateArray().Select(e => e.GetString()).ToArray());
     }
 
     private async Task<JsonElement> ExecuteOrchestratorTaskAsync(string taskType, object parameters)

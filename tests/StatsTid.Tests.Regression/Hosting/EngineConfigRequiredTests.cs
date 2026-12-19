@@ -218,8 +218,8 @@ public sealed class EngineConfigRequiredTests
 
     /// <summary>
     /// Kind <b>R</b> (a regression pin: <c>evaluate-absence</c> takes its agreement config and time entries
-    /// only as an optional pair, and a request carrying neither keeps the stored-hours answer; the Orchestrator's
-    /// weekly pipeline still sends neither, R-D1). Discriminating assertion: the 200 with a successful result
+    /// only as an optional pair, and a request carrying neither keeps the stored-hours answer; no StatsTid service
+    /// sends such a request any more, QUAL-262). Discriminating assertion: the 200 with a successful result
     /// for a request that carries no config member; a change that made the route demand one would
     /// turn it red with a 400.
     /// </summary>

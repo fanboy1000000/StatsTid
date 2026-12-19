@@ -39,14 +39,15 @@ public static class OrchestratorScopeHelpers
     /// (S147 TASK-14716, SEC-054 step 2: the dispatcher's payroll task type, which
     /// pointed at the raw payroll export route, was deleted with that route. It was
     /// never on this list, for the same audit-log reason.)
+    /// <c>weekly-calculation</c> was retired in S150 (ADR-043; the pipeline computed with
+    /// compiled rules, QUAL-262); it is refused here like any type off this list.
     /// Adding a new task type here REQUIRES corresponding identity extraction in
     /// <see cref="ExtractEmployeeId"/> AND test coverage in
     /// <c>OrchestratorScopeEnforcementTests</c>.
     /// </summary>
     public static IReadOnlyList<string> AllowedExecuteTaskTypes { get; } = new[]
     {
-        "rule-evaluation",
-        "weekly-calculation"
+        "rule-evaluation"
     };
 
     public static bool IsAllowedExecuteTaskType(string? taskType)
@@ -67,13 +68,11 @@ public static class OrchestratorScopeHelpers
     /// parameters dictionary. Selection of the field is task-type-aware so the
     /// gate validates the SAME id the downstream consumer reads (Codex BLOCKER
     /// on first S19 review):
-    ///   * <c>weekly-calculation</c> → top-level <c>parameters["employeeId"]</c>;
-    ///     <see cref="WeeklyCalculationPipeline.ExecuteAsync"/> reads
-    ///     <c>parameters["employeeId"]</c> to drive Backend lookups.
-    ///   * <c>rule-evaluation</c>    → nested <c>parameters["profile"]["employeeId"]</c>;
+    ///   * <c>rule-evaluation</c> → nested <c>parameters["profile"]["employeeId"]</c>;
     ///     <see cref="TaskDispatcher"/> forwards <c>parameters</c> verbatim to
     ///     <c>RuleEngine /api/rules/evaluate</c>, which reads
     ///     <c>request.Profile.EmployeeId</c>.
+    ///   * any other task type → null, which both gates treat as a refusal.
     /// If both fields are present and disagree, the request is rejected as a
     /// conflict — historically the helper picked top-level unconditionally,
     /// which let a caller satisfy the gate with their own id while the rule
@@ -107,7 +106,6 @@ public static class OrchestratorScopeHelpers
         var resolved = taskType switch
         {
             "rule-evaluation" => nested,
-            "weekly-calculation" => topLevel,
             _ => null
         };
 
@@ -171,8 +169,8 @@ public static class OrchestratorScopeHelpers
                 });
         }
 
-        // Both currently-allowed task types carry an identity-bearing payload by
-        // design (weekly-calculation top-level, rule-evaluation profile.employeeId).
+        // The allowed task type carries an identity-bearing payload by design
+        // (rule-evaluation, profile.employeeId).
         // A missing or unrecognisable employeeId is a malformed request — rejecting
         // it here closes the null-fall-through that would otherwise let a caller
         // persist a task record without a scope check. A request whose top-level
@@ -307,10 +305,11 @@ public static class OrchestratorScopeHelpers
     /// (computed via <see cref="IsGlobalAdmin"/> from the actor's claims), with NO subject
     /// resolution. This is the terminated-subject defect fix: see <see cref="IsGlobalAdmin"/>.</item>
     /// <item><b>Non-admin</b> — resolve the task's subject employee via
-    /// <see cref="ExtractEmployeeId"/> (task-type-aware: <c>weekly-calculation</c> top-level,
-    /// <c>rule-evaluation</c> nested <c>profile.employeeId</c>). Fail-closed: a conflict, a
+    /// <see cref="ExtractEmployeeId"/> (task-type-aware: <c>rule-evaluation</c> nested
+    /// <c>profile.employeeId</c>). Fail-closed: a conflict, a
     /// missing/unresolvable id, or an ownerless/admin task type (external-integration,
-    /// or any type <see cref="ExtractEmployeeId"/> does not know) all
+    /// or any type <see cref="ExtractEmployeeId"/> does not know, a stored task of a retired
+    /// type included) all
     /// deny WITHOUT calling the scope check. Otherwise the supplied
     /// <paramref name="scopeCheck"/> delegate decides (production:
     /// <c>OrgScopeValidator.ValidateEmployeeAccessAsync(actor, id, ct)</c>).</item>

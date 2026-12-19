@@ -13,7 +13,7 @@ namespace StatsTid.Tests.Unit.Payroll;
 /// out if payroll hands it the day's agreement configuration and the days' worked hours. So payroll's absence
 /// request must always carry both members, even for a month with no work at all, where the entries are an empty
 /// list. The engine then names the absences it had to cut, and payroll must keep that list on its result.
-/// The Orchestrator's own weekly pipeline sends neither member and gets stored hours (R-D1); that is not payroll.
+/// A request that carries neither member still gets stored hours (no StatsTid service sends one, QUAL-262); that is not payroll.
 /// </para>
 ///
 /// <para>

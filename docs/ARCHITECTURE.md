@@ -11,7 +11,7 @@ Eight Docker services compose the runtime (see [ADR-006](knowledge-base/decision
 | **postgres** | PostgreSQL 16 | 5432 | Event store, all application tables, outbox |
 | **backend-api** | .NET 10 Minimal API | 5100 | HTTP endpoints for frontend (auth, time, admin, approval, config, skema, etc.) |
 | **rule-engine** | .NET 10 Minimal API | 5200 | Pure deterministic rule evaluation (norm, supplement, overtime, absence, flex, on-call, travel, call-in) |
-| **orchestrator** | .NET 10 | 5300 | Weekly calculation pipeline, task dispatch |
+| **orchestrator** | .NET 10 | 5300 | Task dispatch (`rule-evaluation`); the weekly calculation pipeline retired in S150 W3 (TASK-15074) |
 | **payroll** | .NET 10 Minimal API | 5400 | Wage type mapping, SLS export, period calculation, retroactive corrections |
 | **external** | .NET 10 Minimal API | 5500 | Outbound integrations with circuit breaker and backoff |
 | **mock-payroll** | .NET 10 | 5600 | Test double for the payroll target system |

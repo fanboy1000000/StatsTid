@@ -135,7 +135,7 @@ No direct UI consumers. Called by PeriodCalculationService (PAT-005) and Backend
 
 | Endpoint | Method | Caller | Data Model | Purpose |
 |----------|--------|--------|------------|---------|
-| `/api/orchestrator/execute` | POST | Backend API | orchestrator_tasks | Execute rule-evaluation or weekly-calculation task |
+| `/api/orchestrator/execute` | POST | Backend API | orchestrator_tasks | Execute a rule-evaluation task (the weekly-calculation task is refused 403 by name since S150 W3, TASK-15074) |
 | `/api/orchestrator/tasks/{id}` | GET | Backend API | orchestrator_tasks | Query task status |
 
 ## Payroll Integration Service (payroll:8080) — Service-to-Service / Future Admin UI

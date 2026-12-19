@@ -156,7 +156,7 @@ normalize (D6, done by 1b-1):** (1) `PeriodCalculationService` (`/api/rules/eval
 pay-of-record via `/api/payroll/calculate-and-export` + retroactive corrections; emits the ADR-016 D10
 manifest); (2) `ComplianceEndpoints` (`/api/rules/check-compliance`; the live Arbejdstidslov compliance
 verdicts — the QUAL-001 surface). **Documented EXCLUSIONS (not of-record; not normalized):**
-`WeeklyCalculationPipeline` (`/api/rules/evaluate` + `evaluate-flex`) and `TaskDispatcher`
+`WeeklyCalculationPipeline` (`/api/rules/evaluate` + `evaluate-flex`; *retired S150 W3, TASK-15074*) and `TaskDispatcher`
 (`/api/rules/evaluate`) — both reachable only via `/api/orchestrator/execute`, emit NO manifest/export/
 official verdict, and forward raw `JsonElement`/passthrough (normalizing them would require materializing to
 `TimeEntry` and coupling this fix to a secondary/legacy path). The version/payroll invariant is satisfied
