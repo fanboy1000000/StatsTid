@@ -161,11 +161,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T ruled (R-D106; OQ-98-1 = lock the key fields now, so TASK-15099 joins): TASK-15098 returned (`e3bc1121`, follow-up `f13cd537`); TASK-15098-T returned (`5ee2d1c1`); REGEN `970834b6`; **TASK-15099 running** (R-D109); TASK-15099's brief drafted; the plan at **"Final + 7"**. Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T ruled (R-D106; OQ-98-1 = lock the key fields now, so TASK-15099 joins): TASK-15098 returned (`e3bc1121`, follow-up `f13cd537`); TASK-15098-T returned (`5ee2d1c1`); REGEN `970834b6`; TASK-15099 returned (`286bd1de`); **Step 5a cycle 1 on the union** running; TASK-15099's brief drafted; the plan at **"Final + 7"**. Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only (the field stack's and the review worktree removed after the merge; leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When TASK-15099 returns: check its scope, then Step 5a on the stack's union (`d234da6d..tip`: 5α, Fable, Codex). Then one merge (QUAL-294 closes; the dead-setting `QUAL-BF` row; SEC-034's and SEC-033's notes; `db-schema.md` unchanged), GATE, the searches including the widened spelling check. TASK-15099 is dispatched after the REGEN, with its dispatch ruling settling its three leans. The stack: 15098 → 15098-T → REGEN → 15099; Step 5a on the union; one merge (QUAL-294 closes). Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When the three lenses return: adjudicate (cap 5), then the merge (`d234da6d..tip`: 5α, Fable, Codex). Then one merge (QUAL-294 closes; the dead-setting `QUAL-BF` row; SEC-034's and SEC-033's notes; `db-schema.md` unchanged), GATE, the searches including the widened spelling check. TASK-15099 is dispatched after the REGEN, with its dispatch ruling settling its three leans. The stack: 15098 → 15098-T → REGEN → 15099; Step 5a on the union; one merge (QUAL-294 closes). Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9171,3 +9171,23 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **The planner's three leans, settled as told items:** the remark keeps its test-kind label, then T98-11's text naming `AgreementConfigSaveKeepsMembersTests`; no hint on the locked fields; a new test file allowed.
 
 **TASK-15099 dispatched** (`ux`).
+
+**TASK-15099 returned** (`ux`, Sonnet 5.5). Commit `286bd1de` on the stack's branch: 4 files, all under `frontend/src`. Report: `.claude/plans/s150/reports/TASK-15099-report.md`.
+- **In plain words:** on an existing draft agreement, the "Overenskomstkode" and "OK-version" fields are now read-only, so the screen no longer offers an edit the server always refuses. They stay editable when creating a new agreement.
+  - `readOnly` rather than `disabled`, so the fields keep their label and their place in the tab order. No hint text and no CSS change.
+- **`api-types.ts`** (by `npm run gen:api`): exactly two schemas moved. The request's five compliance members are now nullable, and `isHidden` is now required.
+- **The save-request test's remark** is T98-11's text, naming `AgreementConfigSaveKeepsMembersTests`, under a shortened test-kind label line (declared: the old tail repeated T98-11's text and was partly false).
+- **Two tests,** F for an existing draft and R for a new one, in a new `AgreementConfigEditor.keyFields.test.tsx`. Mutations L-1 … L-3 each turn one red.
+- **Gate:** `tsc`, lint, `typecheck:e2e` and build exit 0; vitest 1679 / 1679 in 126 files (1677 + 2).
+- **Scope, checked by the Orchestrator:** only those four `frontend/src` files; `git diff --check` clean.
+
+**Step 5a cycle 1 on the TASK-15098 stack's union** (`d234da6d..286bd1de`: 14 files, +1042 / −81; 5 commits), dispatched on a detached review worktree `.claude/worktrees/r98`:
+- **5α** (`constraint-validator`);
+- **Fable** (`reviewer`): the whole stack against the invariants, the briefs and the rulings;
+- **Codex:** domain correctness (the settings a save keeps) and the contract.
+
+**The merge items are prepared** (`scratchpad/merge98-items.js`, 6 edits, dry-checked):
+- QUAL-294 closed as FIXED;
+- QUAL-BF-021 (the dead setting);
+- notes on QUAL-221, SEC-034 and SEC-033;
+- a ROADMAP backlog row: whether the editor should show the compliance settings, a product decision recorded by the adjudicator.
