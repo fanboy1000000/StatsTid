@@ -24,10 +24,10 @@ namespace StatsTid.Tests.Regression.Performance;
 /// <para>
 /// <b>Method.</b> The people are made by bulk SQL (<c>generate_series</c>, as <see cref="S106SeedScalePerfTests"/>
 /// does), the clock is fixed at Tuesday 10 November 2026, one warm-up publish of another key (HK OK26 dated Monday
-/// 9 November 2026, which reaches only November, where nothing is exported, so it lands no row) pays the JIT and
+/// 9 November 2026, which reaches from that date on, open-ended, where nothing is exported, so it lands no row) pays the JIT and
 /// plan-cache cost, then ONE measured publish of HK OK24 dated Monday 5 January 2026 (reach January to March:
-/// 300 people times 3 months; April is exported but lies past OK24's 31 March end). A single publish, not a median of five: each publish needs a fresh draft dated not
-/// before the last, and a publish's cost is its row count, which does not vary between runs.
+/// 300 people times 3 months; April is exported but lies past OK24's 31 March end). A single publish, not a
+/// median of five: each publish needs a fresh draft dated not before the last, and a publish's cost is its row count, which does not vary between runs.
 /// </para>
 ///
 /// <para>
@@ -63,8 +63,8 @@ public sealed class ConfigPublishTimingTests : DatedConfigDockerFixture
     /// wall-clock milliseconds. Dated note (S150): the count was 1,200 before TASK-15071 (S150 W3, AC-3.5), when the
     /// reach was widened to the Monday after its last week.
     /// <para><b>Red conditions.</b> Before TASK-14823 the publish lands no row: the 900 assertion fails with 0.
-    /// A reach that lost a month or a person fails the per-month assertion; a reach widened into April fails the
-    /// total and the April-zero assertion.</para>
+    /// A reach widened into April fails the April-zero assertion, which runs first; a reach that lost a month or a
+    /// person fails the total or a per-month assertion.</para>
     /// </summary>
     [Fact]
     public async Task LargeCentralPublish_RowCountAndHold_Recorded()
@@ -72,7 +72,7 @@ public sealed class ConfigPublishTimingTests : DatedConfigDockerFixture
         var admin = AdminAt(Clock);
         await SeedPeopleAsync();
 
-        // Warm-up: another key, reaching only November (nothing exported there).
+        // Warm-up: another key, dated 9 November 2026, reaching from that date on (nothing exported there).
         var (warmId, warmVersion) = await CreateDraftAsync(admin, ConfigBody("HK", "OK26"));
         await PublishOkAsync(admin, warmId, warmVersion, "2026-11-09");
         Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM hr_backdate_worklist"));
@@ -91,6 +91,9 @@ public sealed class ConfigPublishTimingTests : DatedConfigDockerFixture
             $"rowsLanded={rows} publishWallClockMs={stopwatch.ElapsedMilliseconds}");
 
         // S150 TASK-15100: 900, not 1,200 (April is OK26's), and April explicitly empty.
+        // April first, so a reach widened into April fails on this line.
+        Assert.Equal(0L, await CountAsync(
+            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE kind = 'EXPORTED_MONTH' AND year = 2026 AND month = 4"));
         Assert.Equal((long)Persons * ReachedMonths, rows);
         for (var month = 1; month <= ReachedMonths; month++)
         {
@@ -98,12 +101,10 @@ public sealed class ConfigPublishTimingTests : DatedConfigDockerFixture
                 "SELECT COUNT(*) FROM hr_backdate_worklist WHERE kind = 'EXPORTED_MONTH' AND year = 2026 AND month = @m",
                 ("m", month)));
         }
-        Assert.Equal(0L, await CountAsync(
-            "SELECT COUNT(*) FROM hr_backdate_worklist WHERE kind = 'EXPORTED_MONTH' AND year = 2026 AND month = 4"));
     }
 
     /// <summary>300 HK people in STY01 (users, an open profile, the organisation row from the literal
-    /// <c>'0001-01-01'</c>, the agreement-code row) and January to April 2026 exported for each, by four set-based
+    /// <c>'0001-01-01'</c>, the agreement-code row) and January to April 2026 exported for each, by five set-based
     /// statements, the shape <c>RegressionSeed</c> writes one person at a time.</summary>
     private async Task SeedPeopleAsync()
     {
@@ -137,8 +138,8 @@ public sealed class ConfigPublishTimingTests : DatedConfigDockerFixture
             INSERT INTO payroll_export_records
                 (export_id, period_id, employee_id, year, month, original_lines, current_effective_lines, content_hash)
             SELECT gen_random_uuid(), NULL, u.user_id, 2026, m, '[]'::jsonb, '[]'::jsonb, 'hash-2026-' || m
-            FROM users u CROSS JOIN generate_series(1, 4) AS m
+            FROM users u CROSS JOIN generate_series(1, @months) AS m
             WHERE starts_with(u.user_id, @prefix)
-            """, ("prefix", Prefix));
+            """, ("prefix", Prefix), ("months", ExportedMonths));
     }
 }

@@ -21,7 +21,7 @@ namespace StatsTid.Tests.Regression.Performance;
 ///
 /// <para>
 /// <b>In plain language.</b> One lock couples every writer of a pay input and every payroll recording. (1) A big
-/// configuration publish holds it while it lists thousands of months on HR's worklist: how long do recordings wait?
+/// configuration publish holds it while it lists every paid month it reaches on HR's worklist: how long do recordings wait?
 /// (2) An HR save of one person's profile holds it while it waits behind a Skema save of the same person: how long does an
 /// unrelated person's recording wait behind that? (3) A burst of profile corrections each opens extra database connections
 /// while holding the lock: what happens when the connection pool is small (SEC-066)? (4) A crowd of recordings each hold
@@ -120,11 +120,12 @@ public sealed class PayInputsLockTimingTests : DatedConfigDockerFixture, IDispos
     /// seen; release. The publish's time from the release to its answer and each export's are recorded. Asserted: the
     /// publish answers 200 and lands exactly 900 EXPORTED_MONTH rows (300 people times January, February and March, none
     /// for April, which is OK26's: the count <c>ConfigPublishTimingTests.LargeCentralPublish_RowCountAndHold_Recorded</c>
-    /// asserts for the same seeding), and every export answers 200. Dated note (S150): the count was 1,200 before
+    /// asserts for the same seeding, per month too), and every export answers 200. Dated note (S150): the count was 1,200 before
     /// TASK-15071 (S150 W3, AC-3.5), when the reach was widened to the Monday after its last week.
     /// <para><b>Red conditions.</b> Before TASK-14831 no export takes the lock, so only the publish ever waits and
     /// <c>AssertWaitingAsync</c> (six waiters) fails; before TASK-14823 the publish lands no row (0, not 900); a reach
-    /// widened into April fails the total and the April-zero assertion.</para>
+    /// widened into April fails the April-zero assertion, which runs first; a lost or stray month fails the total or a
+    /// per-month assertion.</para>
     /// </summary>
     [Fact]
     public async Task LargePublishWhileExportsWait_Recorded()
@@ -137,7 +138,7 @@ public sealed class PayInputsLockTimingTests : DatedConfigDockerFixture, IDispos
             acPeople.Add(await SeedPayableEmployeeAsync(ConnectionString, Org, "AC", (Feb01, Feb28), (Mar01, Mar31)));
         var payroll = StartPayroll(ConnectionString);
 
-        // Warm-up (another key, reaching only November, where nothing is exported): pays the JIT and plan-cache cost.
+        // Warm-up (another key, dated 9 November 2026 and reaching from that date on, open-ended, where nothing is exported): pays the JIT and plan-cache cost.
         var (warmId, warmVersion) = await CreateDraftAsync(admin, ConfigBody("HK", "OK26"));
         await PublishOkAsync(admin, warmId, warmVersion, "2026-11-09");
         Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM hr_backdate_worklist"));
@@ -174,9 +175,16 @@ public sealed class PayInputsLockTimingTests : DatedConfigDockerFixture, IDispos
         Assert.True(publishAnswer.Succeeded, $"the large publish expected 200, got {publishAnswer}.");
         Assert.All(exportAnswers, a => Assert.True(a.Succeeded, $"an export expected 200, got {a}."));
         // S150 TASK-15100: 900, not 1,200 (April is OK26's), and April explicitly empty.
-        Assert.Equal((long)Persons * ReachedMonths, rows);
+        // April first, so a reach widened into April fails on this line.
         Assert.Equal(0L, await CountAsync(
             "SELECT COUNT(*) FROM hr_backdate_worklist WHERE kind = 'EXPORTED_MONTH' AND year = 2026 AND month = 4"));
+        Assert.Equal((long)Persons * ReachedMonths, rows);
+        for (var month = 1; month <= ReachedMonths; month++)
+        {
+            Assert.Equal((long)Persons, await CountAsync(
+                "SELECT COUNT(*) FROM hr_backdate_worklist WHERE kind = 'EXPORTED_MONTH' AND year = 2026 AND month = @m",
+                ("m", month)));
+        }
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -427,7 +435,7 @@ public sealed class PayInputsLockTimingTests : DatedConfigDockerFixture, IDispos
     }
 
     /// <summary>300 HK people in STY01 (users, an open profile, the organisation row from the literal <c>'0001-01-01'</c>, the
-    /// agreement-code row) and January to April 2026 exported for each, by four set-based statements: the
+    /// agreement-code row) and January to April 2026 exported for each, by five set-based statements: the
     /// <c>ConfigPublishTimingTests</c> seeding, the shape <c>RegressionSeed</c> writes one person at a time.</summary>
     private async Task SeedPeopleAsync()
     {
@@ -461,8 +469,8 @@ public sealed class PayInputsLockTimingTests : DatedConfigDockerFixture, IDispos
             INSERT INTO payroll_export_records
                 (export_id, period_id, employee_id, year, month, original_lines, current_effective_lines, content_hash)
             SELECT gen_random_uuid(), NULL, u.user_id, 2026, m, '[]'::jsonb, '[]'::jsonb, 'hash-2026-' || m
-            FROM users u CROSS JOIN generate_series(1, 4) AS m
+            FROM users u CROSS JOIN generate_series(1, @months) AS m
             WHERE starts_with(u.user_id, @prefix)
-            """, ("prefix", Prefix));
+            """, ("prefix", Prefix), ("months", ExportedMonths));
     }
 }
