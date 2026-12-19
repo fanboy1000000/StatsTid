@@ -174,9 +174,11 @@ describe('AgreementConfigEditor — 412 banner-with-retry', () => {
     })
   })
 
-  // S150 TASK-15075 (F, 15075/L-1): pins the editor's CURRENT send set, no more: the week-based settings are
-  // not in it. It is not the API request's member list: the set includes `status`, which the request does not
-  // have, and omits the five compliance members (a known defect, OQ-FS-1, not fixed here).
+  // S150 TASK-15075 (F, 15075/L-1): none of the retired week-based settings is in the send set.
+  // Pins the editor's send set. It is not the API request's member list: it includes status, which the
+  // request does not have, and leaves out the five compliance members. Leaving them out is what keeps
+  // them: the server keeps every member a save does not carry (QUAL-294). A form that sent them with
+  // defaults would reset them. The server side is pinned by AgreementConfigSaveKeepsMembersTests.
   it("the save request carries the editor's current members and none of the retired week-based settings", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,

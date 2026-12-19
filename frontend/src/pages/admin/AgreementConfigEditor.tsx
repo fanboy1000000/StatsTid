@@ -453,11 +453,11 @@ export function AgreementConfigEditor() {
         <div className={styles.fieldGrid}>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-agreementCode">Overenskomstkode</label>
-            <input id="ac-agreementCode" className={styles.input} type="text" value={form.agreementCode} onChange={handleTextChange('agreementCode')} readOnly={isReadOnly} placeholder="f.eks. AC" />
+            <input id="ac-agreementCode" className={styles.input} type="text" value={form.agreementCode} onChange={handleTextChange('agreementCode')} readOnly={!isNew} placeholder="f.eks. AC" />
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-okVersion">OK-version</label>
-            <input id="ac-okVersion" className={styles.input} type="text" value={form.okVersion} onChange={handleTextChange('okVersion')} readOnly={isReadOnly} placeholder="f.eks. OK24" />
+            <input id="ac-okVersion" className={styles.input} type="text" value={form.okVersion} onChange={handleTextChange('okVersion')} readOnly={!isNew} placeholder="f.eks. OK24" />
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-normModel">Normmodel</label>
