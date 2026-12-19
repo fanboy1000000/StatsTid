@@ -374,11 +374,11 @@ public sealed class Adr032ConsumptionPinTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// ADR-032 D5: <c>GET /api/absences/{employeeId}</c> is RETAINED and response-compatible — the
-    /// Orchestrator service (<c>WeeklyCalculationPipeline</c>) consumes it. After a Skema save the
+    /// ADR-032 D5: <c>GET /api/absences/{employeeId}</c> is RETAINED and response-compatible — no screen or
+    /// service calls it now (QUAL-262), but the route and its shape stay. After a Skema save the
     /// GET returns each absence with the unchanged field set
     /// {employeeId, date, absenceType, hours, agreementCode, okVersion} — NO feriedage leak into
-    /// the GET contract (the WeeklyCalculationPipeline shape is byte-compatible).
+    /// the GET contract (the retained response shape).
     /// </summary>
     [Fact]
     public async Task GetAbsences_ResponseShape_Unchanged_NoFeriedageLeak()
@@ -400,14 +400,14 @@ public sealed class Adr032ConsumptionPinTests : IAsyncLifetime
         Assert.Equal(1, arr.GetArrayLength());
         var row = arr.EnumerateArray().Single();
 
-        // Exact field set (WeeklyCalculationPipeline compat) — these present, feriedage ABSENT.
+        // Exact field set (the retained response shape) — these present, feriedage ABSENT.
         Assert.Equal(employeeId, row.GetProperty("employeeId").GetString());
         Assert.Equal("2026-05-04", row.GetProperty("date").GetString());
         Assert.Equal("VACATION", row.GetProperty("absenceType").GetString());
         Assert.Equal(7.4m, row.GetProperty("hours").GetDecimal());
         Assert.True(row.TryGetProperty("agreementCode", out _));
         Assert.True(row.TryGetProperty("okVersion", out _));
-        Assert.False(row.TryGetProperty("feriedage", out _), "GET /api/absences must NOT leak feriedage (WeeklyCalculationPipeline compat).");
+        Assert.False(row.TryGetProperty("feriedage", out _), "GET /api/absences must NOT leak feriedage (the retained response shape).");
     }
 
     // ── Scenario seeding ──

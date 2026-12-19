@@ -76,7 +76,10 @@ public class OrchestratorReadAccessTests
             InputData = inputJson is null ? null : OrchestratorControlLoop.DeserializeInputData(inputJson)
         };
 
-    private const string WeeklyJson = """{"employeeId":"USR01","agreementCode":"AC"}""";
+    // S150 TASK-15074-T: the one place this class spells the retired task type. Only the two facts whose subject IS
+    // "a stored task of a retired type" use it; every other fact stores a rule-evaluation task.
+    private const string RetiredTaskType = "weekly-calculation";
+    private const string RetiredTypeJson = """{"employeeId":"USR01","agreementCode":"AC"}""";
     private const string RuleEvalJson =
         """{"ruleId":"NORM_CHECK_37H","profile":{"employeeId":"USR42","agreementCode":"AC"}}""";
 
@@ -137,7 +140,7 @@ public class OrchestratorReadAccessTests
     [Fact]
     public async Task EvaluateReadAccess_GlobalAdmin_Allows_WithoutCallingScopeCheck()
     {
-        var task = TaskFromJson("weekly-calculation", WeeklyJson);
+        var task = TaskFromJson("rule-evaluation", RuleEvalJson);
         var scope = new FakeScopeCheck();
 
         var decision = await OrchestratorScopeHelpers.EvaluateReadAccessAsync(
@@ -155,7 +158,7 @@ public class OrchestratorReadAccessTests
         // deleted / never-resolvable). The delegate here stands in for that validator returning
         // deny ("Target employee not found") — but it is never even called, because GlobalAdmin
         // bypasses subject resolution entirely. Task input is deliberately null (unresolvable).
-        var task = TaskFromJson("weekly-calculation", inputJson: null);
+        var task = TaskFromJson("rule-evaluation", inputJson: null);
         var scope = new FakeScopeCheck();
 
         var decision = await OrchestratorScopeHelpers.EvaluateReadAccessAsync(
@@ -167,18 +170,44 @@ public class OrchestratorReadAccessTests
         Assert.Equal(0, scope.CallCount);
     }
 
+    /// <summary>
+    /// S150 TASK-15074-T — kind F (local); AC-3.4 / W3-21. A stored task of the retired weekly-calculation type is
+    /// DENIED to a non-admin even when the scope check would allow its subject (the endpoint renders 404, fail-closed):
+    /// the type has no subject extraction, so no subject resolves and no scope lookup runs. Red conditions: on the parent
+    /// the weekly arm of ExtractEmployeeId reads the top-level employeeId, the scope check runs (CallCount 1) and the
+    /// decision allows; the mutation "the weekly arm of the subject extraction restored" turns this red the same way.
+    /// </summary>
     [Fact]
-    public async Task EvaluateReadAccess_NonAdmin_InScopeSubject_Allows_WeeklyCalculation()
+    public async Task EvaluateReadAccess_NonAdmin_StoredTaskOfRetiredType_Denies_WithoutCallingScopeCheck()
     {
-        var task = TaskFromJson("weekly-calculation", WeeklyJson);
+        var task = TaskFromJson(RetiredTaskType, RetiredTypeJson);
         var scope = new FakeScopeCheck();
 
         var decision = await OrchestratorScopeHelpers.EvaluateReadAccessAsync(
             task, isGlobalAdmin: false, scope.AsDelegate(allowed: true), CancellationToken.None);
 
+        Assert.False(decision.Allowed);
+        Assert.Equal(0, scope.CallCount);
+        Assert.Null(scope.CalledWith);
+    }
+
+    /// <summary>
+    /// S150 TASK-15074-T — kind R (local); SEC-021 / W3-21. A stored task of the retired type stays readable by a
+    /// GlobalAdmin: the bypass is decided before any subject lookup, so the type's retirement cannot hide a stored row
+    /// from the one role allowed to see any task. Red conditions: a bypass moved after the subject lookup (the type has
+    /// no subject, so the GlobalAdmin would be denied) — proven by the task-local mutation 15074-T/L-2.
+    /// </summary>
+    [Fact]
+    public async Task EvaluateReadAccess_GlobalAdmin_StoredTaskOfRetiredType_StillAllows_WithoutCallingScopeCheck()
+    {
+        var task = TaskFromJson(RetiredTaskType, RetiredTypeJson);
+        var scope = new FakeScopeCheck();
+
+        var decision = await OrchestratorScopeHelpers.EvaluateReadAccessAsync(
+            task, isGlobalAdmin: true, scope.AsDelegate(allowed: false), CancellationToken.None);
+
         Assert.True(decision.Allowed);
-        Assert.Equal("USR01", scope.CalledWith); // top-level subject, the field the pipeline reads
-        Assert.Equal(1, scope.CallCount);
+        Assert.Equal(0, scope.CallCount);
     }
 
     [Fact]
@@ -199,7 +228,7 @@ public class OrchestratorReadAccessTests
     {
         // The exact pre-fix IDOR vector: an authenticated non-admin whose scope does NOT cover
         // the task's subject. Pre-fix → 200 + task; now → deny (endpoint renders 404).
-        var task = TaskFromJson("weekly-calculation", WeeklyJson);
+        var task = TaskFromJson("rule-evaluation", RuleEvalJson);
         var scope = new FakeScopeCheck();
 
         var decision = await OrchestratorScopeHelpers.EvaluateReadAccessAsync(
@@ -208,7 +237,7 @@ public class OrchestratorReadAccessTests
             CancellationToken.None);
 
         Assert.False(decision.Allowed);
-        Assert.Equal("USR01", scope.CalledWith);
+        Assert.Equal("USR42", scope.CalledWith);
     }
 
     [Fact]
@@ -230,10 +259,11 @@ public class OrchestratorReadAccessTests
 
     [Theory]
     [InlineData(null)]                                  // NULL input_data (IsDBNull path)
-    [InlineData("""{"agreementCode":"AC"}""")]          // present but no employeeId
+    [InlineData("""{"agreementCode":"AC"}""")]          // present but no profile.employeeId
+    [InlineData("""{"employeeId":"USR01"}""")]          // top-level id only: rule-evaluation reads profile.employeeId
     public async Task EvaluateReadAccess_NonAdmin_MalformedOrMissingSubject_Denies_FailClosed(string? inputJson)
     {
-        var task = TaskFromJson("weekly-calculation", inputJson);
+        var task = TaskFromJson("rule-evaluation", inputJson);
         var scope = new FakeScopeCheck();
 
         var decision = await OrchestratorScopeHelpers.EvaluateReadAccessAsync(
@@ -248,7 +278,7 @@ public class OrchestratorReadAccessTests
     {
         // Symmetric to the fail-closed deny above: a GlobalAdmin bypasses subject resolution, so
         // malformed/null input never turns into a deny for a global caller.
-        var task = TaskFromJson("weekly-calculation", inputJson: null);
+        var task = TaskFromJson("rule-evaluation", inputJson: null);
         var scope = new FakeScopeCheck();
 
         var decision = await OrchestratorScopeHelpers.EvaluateReadAccessAsync(
@@ -284,17 +314,6 @@ public class OrchestratorReadAccessTests
     // and assert ExtractEmployeeId then finds the subject — which it can ONLY do if hydration
     // yields JsonElement values (its rule-evaluation path requires profile to be a JsonElement
     // Object). A nested-Dictionary hydration would silently return null and fail the gate closed.
-
-    [Fact]
-    public void Hydration_WeeklyCalculation_YieldsJsonElement_AndExtractFindsSubject()
-    {
-        var bound = JsonSerializer.Deserialize<Dictionary<string, object>>(WeeklyJson)!; // model-bound request.Parameters
-        var persisted = JsonSerializer.Serialize(bound);                                 // PersistTaskAsync writes this to input_data
-        var hydrated = OrchestratorControlLoop.DeserializeInputData(persisted)!;         // GetTaskAsync reads it back
-
-        Assert.IsType<JsonElement>(hydrated["employeeId"]); // values are JsonElement, not raw strings
-        Assert.Equal("USR01", OrchestratorScopeHelpers.ExtractEmployeeId("weekly-calculation", hydrated).EmployeeId);
-    }
 
     [Fact]
     public void Hydration_RuleEvaluation_NestedProfileIsJsonElementObject_AndExtractFindsSubject()
@@ -342,7 +361,7 @@ public class OrchestratorReadAccessTests
         // is denied WITHOUT a scope check — a 404, never a 500.
         var task = new OrchestratorTask
         {
-            TaskType = "weekly-calculation",
+            TaskType = "rule-evaluation",
             Status = "completed",
             InputData = OrchestratorControlLoop.DeserializeInputData("[1,2,3]") // → null
         };

@@ -124,8 +124,9 @@ public sealed class OrchestratorTaskReadAuthorizationTests : IAsyncLifetime
     private OrchestratorHostFactory _factory = null!;
 
     // Persisted-task ids, captured at seed time.
-    private Guid _taskActiveSubject;      // weekly-calculation whose subject is SubjectActive
-    private Guid _taskTerminatedSubject;  // weekly-calculation whose subject is SubjectTerminated
+    private Guid _taskActiveSubject;      // rule-evaluation whose subject (profile.employeeId) is SubjectActive
+    private Guid _taskTerminatedSubject;  // rule-evaluation whose subject (profile.employeeId) is SubjectTerminated
+    private Guid _taskRetiredType;        // a stored task of the retired weekly type; input subject SubjectActive
 
     public async Task InitializeAsync()
     {
@@ -178,10 +179,17 @@ public sealed class OrchestratorTaskReadAuthorizationTests : IAsyncLifetime
             ("id", SubjectTerminated), ("uname", "subject_term"), ("dn", "Subject Terminated"), ("org", OrgA));
 
         _taskActiveSubject = await InsertTaskAsync(conn,
-            "weekly-calculation", $$"""{"employeeId":"{{SubjectActive}}","agreementCode":"AC"}""");
+            "rule-evaluation", RuleEvaluationInput(SubjectActive));
         _taskTerminatedSubject = await InsertTaskAsync(conn,
-            "weekly-calculation", $$"""{"employeeId":"{{SubjectTerminated}}","agreementCode":"AC"}""");
+            "rule-evaluation", RuleEvaluationInput(SubjectTerminated));
+        // S150 TASK-15074-T: the one place this class spells the retired task type; only the two facts whose
+        // subject IS "a stored task of a retired type" read it. Its input keeps the old top-level subject.
+        _taskRetiredType = await InsertTaskAsync(conn,
+            "weekly-calculation", $$"""{"employeeId":"{{SubjectActive}}","agreementCode":"AC"}""");
     }
+
+    private static string RuleEvaluationInput(string subject)
+        => $$"""{"ruleId":"NORM_CHECK_37H","profile":{"employeeId":"{{subject}}","agreementCode":"AC"} }""";
 
     private static async Task<Guid> InsertTaskAsync(NpgsqlConnection conn, string taskType, string inputDataJson)
     {
@@ -269,6 +277,33 @@ public sealed class OrchestratorTaskReadAuthorizationTests : IAsyncLifetime
                 scopes: new[] { new RoleScope(StatsTidRoles.LocalAdmin, OrgA, "ORG_ONLY") }));
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    /// <summary>S150 TASK-15074-T — kind F (CI-pending; Docker). A stored task of the retired weekly type, read by a
+    /// LocalAdmin whose scope covers its subject's org → 404 (fail-closed: the type has no subject extraction). Red
+    /// conditions: on the parent the weekly arm of the subject extraction resolves the top-level subject, the scope
+    /// check passes and the read answers 200.</summary>
+    [Fact]
+    public async Task StoredTaskOfRetiredType_InScopeLocalAdmin_Returns404()
+    {
+        var response = await GetTaskAsync(
+            _taskRetiredType,
+            MintToken(employeeId: "ADMIN_A", role: StatsTidRoles.LocalAdmin,
+                scopes: new[] { new RoleScope(StatsTidRoles.LocalAdmin, OrgA, "ORG_ONLY") }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    /// <summary>S150 TASK-15074-T — kind R (CI-pending; Docker). The same stored task of the retired type stays
+    /// readable by a GlobalAdmin (200): the bypass is decided from the actor's claims before any subject lookup.</summary>
+    [Fact]
+    public async Task StoredTaskOfRetiredType_GlobalAdmin_Returns200()
+    {
+        var response = await GetTaskAsync(
+            _taskRetiredType,
+            MintToken(employeeId: "ROOT", role: StatsTidRoles.GlobalAdmin, scopes: null));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     /// <summary>No token → 401 challenge, proving the 404s above are per-task access decisions on a

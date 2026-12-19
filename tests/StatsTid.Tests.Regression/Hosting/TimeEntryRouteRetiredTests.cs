@@ -87,7 +87,7 @@ public sealed class TimeEntryRouteRetiredTests : IAsyncLifetime
             "SELECT COUNT(*) FROM outbox_events WHERE stream_id=@s AND event_type='TimeEntryRegistered'",
             ("s", $"employee-{emp}")));
 
-        // The read stays (the Orchestrator's weekly pipeline and the screens read it).
+        // The read stays (the screens read it).
         using var get = await employee.GetAsync($"/api/time-entries/{emp}");
         Assert.Equal(HttpStatusCode.OK, get.StatusCode);
         var body = await get.Content.ReadFromJsonAsync<JsonElement>();
