@@ -161,11 +161,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T ruled (R-D106; OQ-98-1 = lock the key fields now, so TASK-15099 joins): TASK-15098 returned (`e3bc1121`, follow-up `f13cd537`); **TASK-15098-T running** (R-D108); TASK-15099's brief drafted; the plan at **"Final + 7"**. Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T ruled (R-D106; OQ-98-1 = lock the key fields now, so TASK-15099 joins): TASK-15098 returned (`e3bc1121`, follow-up `f13cd537`); TASK-15098-T returned (`5ee2d1c1`); REGEN `970834b6`; **TASK-15099 running** (R-D109); TASK-15099's brief drafted; the plan at **"Final + 7"**. Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only (the field stack's and the review worktree removed after the merge; leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When TASK-15098-T returns: check its scope, then the REGEN on the branch (six spec lines), then TASK-15099 (its dispatch ruling settles its three leans). TASK-15099 is dispatched after the REGEN, with its dispatch ruling settling its three leans. The stack: 15098 → 15098-T → REGEN → 15099; Step 5a on the union; one merge (QUAL-294 closes). Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When TASK-15099 returns: check its scope, then Step 5a on the stack's union (`d234da6d..tip`: 5α, Fable, Codex). Then one merge (QUAL-294 closes; the dead-setting `QUAL-BF` row; SEC-034's and SEC-033's notes; `db-schema.md` unchanged), GATE, the searches including the widened spelling check. TASK-15099 is dispatched after the REGEN, with its dispatch ruling settling its three leans. The stack: 15098 → 15098-T → REGEN → 15099; Step 5a on the union; one merge (QUAL-294 closes). Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9132,3 +9132,42 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **A binding local cluster run** of every edited class, the save sites' classes, the two consumer harnesses, the visibility senders and the lock census.
 
 **TASK-15098-T dispatched** (`test-qa`) in TASK-15098's worktree.
+
+**TASK-15098-T returned** (`test-qa`, Sonnet 5.5). Commit `5ee2d1c1` on TASK-15098's branch: 6 test files (+817 / −13). Report: `.claude/plans/s150/reports/TASK-15098-T-report.md`.
+- **In plain words:** the tests prove that a save now changes nothing it does not carry.
+  - All ten built-in agreements, cloned, saved with one changed rate and published, equal their source in every other column. On the old code, exactly the eight predicted settings were reset: HK's and PROSA's two, for OK24 and OK26.
+  - A 9-hour rest under the cloned HK is still a warning, and HK's compensation choice is still accepted. On the old code these were a violation and a 400, quoted from the run.
+- **AC-3.9's facts:** `AgreementConfigSaveKeepsMembersTests` (the name TASK-15099's remark cites) holds:
+  - the ten-config census;
+  - the nine-off-default draft;
+  - the sent value that replaces;
+  - the null and absent rules;
+  - the empty description;
+  - the create's defaults;
+  - the zero minimum rest refused;
+  - the audit rows (38 settings);
+  - the key refusal.
+
+  The two consumer facts are in `RestCheckDatedConfigTests` and `DatedLookupScreenTests`, and the visibility fact (`isHidden` left out is refused 400) is in `S119ConfigSpecRuntimeTests`.
+- **Mutations L-1 … L-5** each turn named facts red. No mutation is claimed for the locked read (T98-3).
+- **Local PostgreSQL evidence:**
+  - At the tip: 19 classes, 178 / 0 (the lock census 34 / 34, 23 exclusive / 3 shared).
+  - On the parent `d234da6d`: 10 of the 13 new facts red, and 3 green by design.
+  - The cluster is deleted, and nothing listens on 55660.
+- **Gate:**
+  - build 0 / 145; Unit 2490; DemoSeed 203; Regression non-Docker 220; GOLDEN-CHECK empty;
+  - RETIRE-CHECK and BLOCK-CHECK as at the parent;
+  - **the widened spelling check prints only the two allow-listed PreWaveOne fixtures:** the two carried remarks are fixed.
+- **Scope, checked by the Orchestrator:** tests only; `git diff --check` clean.
+
+**REGEN `970834b6`** (Orchestrator, on the stack's branch): `docs/api/openapi.json` changes by exactly six lines.
+- The five compliance members of `AgreementConfigRequest` gain `"nullable": true`.
+- `isHidden` joins `AbsenceTypeVisibilityRequest`'s `required` list.
+- `check_openapi_sync`, `check_endpoint_contracts` and `check_openapi_convention` pass.
+
+**R-D109, TASK-15099's dispatch ruling** (`rulings/d109.md`), appended with R-D106 to `.claude/plans/s150/TASK-15099.md`.
+- **Base:** the REGEN commit on the stack's branch, with the `node_modules` junction as R-D104.
+- **`api-types.ts`:** exactly those two schemas move.
+- **The planner's three leans, settled as told items:** the remark keeps its test-kind label, then T98-11's text naming `AgreementConfigSaveKeepsMembersTests`; no hint on the locked fields; a new test file allowed.
+
+**TASK-15099 dispatched** (`ux`).
