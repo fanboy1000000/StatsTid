@@ -155,6 +155,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15098 | DONE | `e7b22442` | W3, `backend-infrastructure` on Opus (`e3bc1121`; follow-up `f13cd537`): an agreement-config draft save changes no setting it does not carry (R-D105, R-D106 design A): the request merged over the stored draft read under its lock; the compliance members and the description kept when left out; the governance members and the key always the stored row's; the audit rows record the stored row (38 settings); a save naming another key refused 409 (SEC-034's rule); the visibility request's `isHidden` required (a found defect fixed in the sprint). QUAL-294 FIXED. Step 5a closed at cycle 2 (R-5a-186) |
 | TASK-15098-T | DONE | `e7b22442` | W3 paired pass, `test-qa` on Sonnet (`5ee2d1c1`; fix c1 `332becf5`): AC-3.9 (`AgreementConfigSaveKeepsMembersTests`: the ten seeded configs cloned, saved and published equal their source in every other column, red on the parent with exactly HK's and PROSA's two settings × OK24/OK26; the null/absent/empty rules; the audit rows; the key refusal; a stale save 412 with nothing written); the two consumers (a 9-hour rest still a WARNING, HK's compensation choice still accepted); the visibility fact; two stale remarks fixed (R-D108) |
 | TASK-15099 | DONE | `e7b22442` | W3, `ux` on Sonnet (`286bd1de`): the agreement editor's key fields read-only on an existing draft (OQ-98-1 = (a)), editable on a new one; `gen:api` (two schemas); the save-request test's remark; vitest 1679 (R-D109) |
+| TASK-15074 | DONE | `2e82828e` | W3, `backend-infrastructure` on Opus (`dc5a27d3`; Orchestrator `b20db8ce`, `275454db`): the Orchestrator's weekly pipeline retires (cut 6 not taken): the pipeline, its registration and the control loop's branch deleted; the task type refused 403 by name before any task record is stored; a stored task of the type reads for a GlobalAdmin, 404 otherwise; seven remarks made true; the dead compose settings (`ServiceUrls__Backend`, `ServiceUrls__Orchestrator`) removed and the backend's rule-engine dependency declared. QUAL-262 narrows to two paths; QUAL-007, -060, -142 closed obsolete. Step 5a closed at cycle 2 (R-5a-187; no Codex row) |
+| TASK-15074-T | DONE | `2e82828e` | W3 paired pass, `test-qa` on Sonnet (`b5a89c1b`; fix c1 `4ac9877c`): the refusal by name with the exact body (L-1 caught only by the body); the read of a stored retired-type task (404 / 200); a refused request stores nothing (`RefusedRetiredTaskType_StoresNoTaskRecord`, red under L-4); the smoke fact "refused by name" (Smoke 10); 8 facts retired with reasons; the false docstrings made true (R-D111) |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -164,11 +166,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`) and **the TASK-15098 stack** (15098 + follow-up, -T, the REGEN, 15099; `e7b22442`, Step 5a closed at cycle 2, GATE green; QUAL-294 fixed) merged. Left in W3: TASK-15074 returned (`dc5a27d3`, + Orchestrator `b20db8ce`); TASK-15074-T returned (`b5a89c1b`); Step 5a cycle 1: 5α PASS, Fable APPROVED-WITH-WARNINGS (R-5a-187); **fix cycle 1** running; then the merge; then 15093 + -T. |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`), the TASK-15098 stack (`e7b22442`) and **the TASK-15074 stack** (`2e82828e`, Step 5a closed at cycle 2, GATE green; cut 6 not taken) merged. Left in W3: **TASK-15093 running** (R-D112), then 15093-T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
-| **Worktrees** | The main checkout only (the TASK-15098 stack's and its review worktree removed after the merge; leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When fix cycle 1 returns: Step 5a cycle 2 (5α, Fable), then the merge (`scratchpad/merge74-items.js`, 15 edits). Then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list) + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout, and TASK-15093's own worktree once the harness creates it (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
+| **Next action** | When TASK-15093 returns: check its scope, then TASK-15093-T on its branch; Step 5a on the union (5α, Fable, Codex: legal rule logic); one merge (QUAL-262's note loses the absence path). Then the W3 GATE + RETIRE-CHECK + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2, and the names each stack listed). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9324,3 +9326,49 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - `StoredTaskOfRetiredType_GlobalAdmin_Returns200`;
   - `Orchestrator_HostStarts_ValidatorResolves`;
   - fix cycle 1's new fact.
+
+**Fix cycle 1 returned** (`4ac9877c`, `test-qa`; report `.claude/plans/s150/reports/TASK-15074-T-fix-c1-report.md`).
+- **`RefusedRetiredTaskType_StoresNoTaskRecord`** (R, Docker): it counts the task table, posts the retired type with a valid token, and asserts 403, the exact body and an unchanged count. Red under L-4 (the store moved ahead of the decision): "Expected 3, Actual 4". Locally 10 / 10.
+- **The two remarks** are true, and the label is added.
+- **The build's "144 warnings" earlier was an artifact of an incremental build.** Clean builds at both ends give identical warnings.
+
+**Step 5a cycle 2: closed** (against `4ac9877c`). 5α PASS (`S150-T74STACK-fix-c1-5alpha.md`); Fable APPROVED (`…-fable-c2.raw.md`, `reviewed-by-model: claude-fable-5-2`).
+- **Fable's NOTE 1, built at the merge:** removing the backend's orchestrator dependency also removed its only declared start-order link to the rule engine, which it does call. The backend now declares `rule-engine: condition: service_started`.
+- **NOTE 3:** CI-W3 reads the ruling's five names, including `Orchestrator_HostStarts_ValidatorResolves`.
+- **NOTE 2** (the class summary) and **NOTE 4** (the scope-refusal case, unproven) are accepted.
+
+**The TASK-15074 stack merged: `2e82828e`** (`--no-ff`; 24 stack files, the compose fix and the docs).
+- **Merge items (15, `scratchpad/merge74-items.js`, each anchor checked to match once):**
+  - QUAL-262 narrowed to two paths, with its caller-less surfaces (`/api/rules/evaluate-flex`; `GET /api/absences/{employeeId}`; the absence route's no-configuration branch, for TASK-15093);
+  - QUAL-007, QUAL-060 and QUAL-142 closed obsolete;
+  - QUAL-145 narrowed to the dispatcher;
+  - ARCHITECTURE.md's service row;
+  - DEP-004's endpoint row;
+  - dated notes on ADR-014, ADR-032, ADR-039 and SEC-021.
+- **The compose file:** the backend declares its rule-engine dependency.
+- **`db-schema.md`** is unchanged.
+- **GATE at `2e82828e`:**
+  - build 0 / 145; Unit 2481; DemoSeed 203; Regression `Category!=Docker` 220;
+  - `tsc`, lint, `typecheck:e2e` and build exit 0; vitest 1679 / 1679;
+  - `init.sql` twice and the demo seed on a fresh cluster, all exit 0 (55660 free);
+  - the four docs-job scripts pass.
+- **The searches:**
+  - GOLDEN-CHECK (`15f8ff84..2e82828e`): empty;
+  - RETIRE-CHECK: the allow-list only;
+  - BLOCK-CHECK: the column-absence fact only;
+  - the widened spelling check: the two PreWaveOne fixtures only;
+  - "weekly-calculation" in `src`: only the retirement record at `OrchestratorScopeHelpers.cs:42`.
+- **Worktrees:** the stack's worktree (no `node_modules` junction) and the review worktree `r74` are removed, and the branch is deleted.
+- **Every Docker and Smoke fact of the stack is CI-pending** until CI-W3. CI-W3 reads five names:
+  - `Orchestrator_WeeklyCalculationTask_RefusedByName_ComposedStack`;
+  - `StoredTaskOfRetiredType_InScopeLocalAdmin_Returns404`;
+  - `StoredTaskOfRetiredType_GlobalAdmin_Returns200`;
+  - `RefusedRetiredTaskType_StoresNoTaskRecord`;
+  - `Orchestrator_HostStarts_ValidatorResolves`.
+
+**R-D112, TASK-15093's dispatch ruling** (`rulings/d112.md`), appended with R-D92 and R-D98 to `.claude/plans/s150/TASK-15093.md`.
+- **Cut 6 is not taken.** Its open points are ruled by R-D98: both stored-hours sums deleted (W3c-2); the route's remark granted, comment only (W3c-3); the grant's boundary is what the build proves (W3c-4).
+- **Where:** its own worktree, from local master, checked against the base first (the harness finding).
+- **Its re-anchors** include TASK-15074's rewritten remarks, now TASK-15093's to make true again: the request is refused.
+
+**TASK-15093 dispatched** (`rule-engine`).
