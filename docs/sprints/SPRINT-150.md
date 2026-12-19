@@ -168,11 +168,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-19: **W3 merged whole and CI-W3 read** (run `50502982939`: everything W3 was planned to prove is green; two stale timing expectations, R-D115). The W4 briefs are adjudicated (R-D114); the plan is at "Final + 8". **W4 dispatched:** TASK-15081, with TASK-15100 (the two timing facts re-pinned) beside it. |
-| **Phase** | **W4 in progress.** TASK-15081 (the widened pay fixture) and TASK-15100 (fallout: the two `Performance/` facts) running in parallel; they share no file. |
+| **Phase** | **W4 in progress.** TASK-15081 (`1203270f`) and TASK-15100 (`ad907772`) returned; each is in its fix cycle 1 (R-5a-189, R-5a-190). The plan is at "Final + 9". |
 | **Pending gates** | **CI-W3** (read against `rulings/ci-w3-read.md`) → **W4, in order:** TASK-15081 (Step 5a: 5α, Fable, Codex payroll export; merge; GATE) → TASK-15082 from that master (Step 5a before CI-W4) → **O-14a** (the reviewed tip and the six hand files' blob ids logged) → **CI-W4** on 15082's tip → **O-14** (the capture compared in a detached worktree, then committed onto 15082's branch) → 15082 merges → GATE → C-1 … C-5. |
 | **CI** | **CI-W3 read** (run `50502982939` on `bb24d0d6`): Unit 2501, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs green; Regression 3,508 / 3,512: PIN-1's two (red by design, text byte-identical to CI-W2's) and two `Performance/` facts whose expectation is stale (R-D115; TASK-15100; read by name at CI-W4, no CI-W3 repeat). PR #104 closed unmerged, `ci/s150-w3` deleted. |
 | **Worktrees** | The main checkout only (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When TASK-15100 returns: Step 5a (5α, Fable, Codex), merge, GATE. When TASK-15081 returns: Step 5a (5α, Fable, Codex payroll export), merge, GATE. Then TASK-15082 from that master (R-D114). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When each fix cycle returns: Step 5a cycle 2 (5α, Fable, Codex), then its merge and GATE (TASK-15100 first if ready; the two share no file). Then TASK-15082 from that master (R-D114; its dispatch ruling narrows W3c-14's search). CI-W4's read list carries: `PinWideningFixtureTests` by name (scenario 5's fact renamed `Qual284Month_StoredAbsenceHoursAboveTheDay_CreditedTheDayOnly`), the two `Performance/` facts by name with `merge-base --is-ancestor` and `reachedMonths=3 rowsLanded=900`, and F9's dated line. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9544,3 +9544,40 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **Told, not asked:** the re-pin (one task's effect, correct behaviour not in doubt), and carrying its CI proof to CI-W4 instead of a CI-W3 repeat (it adds no CI run).
 - **Closed:** PR #104 closed unmerged (`mergedAt` null), and `ci/s150-w3` deleted on the remote.
 - **W3's Docker facts move from CI-pending to CI-verified,** except the two `Performance/` facts, which are pending until CI-W4.
+
+**TASK-15081 returned** (`test-qa`, Sonnet 5.5). Commit `1203270f`, one new file `PayPin/PinWideningFixtureTests.cs` (+335). Report: `.claude/plans/s150/reports/TASK-15081-report.md`.
+- **In plain words:** five payroll months the demo never produces, each payslip and flex record checked against figures worked out by hand. All five came out as derived, so there is no product finding:
+  - two chained HK months (2.00 forfeited above the 10-hour cap; then June closes 8.00 with a sick day);
+  - a leaver above a cap (the cap test removes 4.00, then the exit forfeits 10.00);
+  - a leaver with no cap (a deficit of 5.00 recorded, not deducted);
+  - an institution with no cap (103.00, above the retired central 100);
+  - the QUAL-284 month (sick 7.40 → 7.00, sick 4.40 → 4.00, vacation 7.40 → 7.00, closing 0).
+- **The worktree** started at `5b557e1e` and was reset to `15c37767`.
+- **Locally on PostgreSQL 16 (55660):** 6 / 6 green. Mutations L-1 … L-6 each red, each on its own scenario's rule. The cluster was deleted afterwards.
+- **Gate:** build 0 / 145; Unit 2501; DemoSeed 203; Regression non-Docker 224; GOLDEN-CHECK empty; the searches clean.
+
+**TASK-15081 Step 5a cycle 1** (R-5a-189, `rulings/r5a189.md`).
+- **The lenses:** 5α PASS; Fable APPROVED-WITH-WARNINGS; Codex APPROVED-WITH-WARNINGS. Both lenses re-derived every figure, and all agree.
+- **Fix cycle 1, told:**
+  - the stored record's lines are compared with the hand lines (L-7);
+  - one absence row below the day's room (L-8, the mirror of L-5);
+  - the SQL-seeded prior months are labelled ledger stubs;
+  - the month's norm is asserted on the answer (L-9).
+- **Fable's WARNING:** scenario 5's fact is named `Qual284Month_StoredAbsenceHoursAboveTheDay_CreditedTheDayOnly`, not the brief's `…StoredSickHours…`. The new name is right, since W4-7 added a vacation row. The rename is recorded here and carried to CI-W4's read.
+- **The plan's W3c-14 search is narrowed ("Final + 9").**
+
+**TASK-15100 returned** (`test-qa`, Sonnet 5.5). Commit `ad907772`: 2 files under `Performance/` (+40 / −18). Report: `.claude/plans/s150/reports/TASK-15100-report.md`.
+- **The re-pin:** both facts at 900, with 0 in April.
+- **Locally on PostgreSQL 16 (55661):** both classes green at the tip; red on the parent (1200 vs 900); red under the widening mutation (900 vs 1200). The cluster was deleted afterwards.
+- **Gate:** build 0 / 145; Unit 2501; DemoSeed 203; Regression non-Docker 224.
+
+**TASK-15100 Step 5a cycle 1** (R-5a-190, `rulings/r5a190.md`).
+- **The lenses:** 5α PASS-WITH-FLAGS (a long line); Fable APPROVED; Codex APPROVED-WITH-WARNINGS. Both confirm 900 is the product rule.
+- **Fix cycle 1, told:**
+  - the lock fact gains the per-month checks;
+  - April-zero moves first in both facts, so it is the observed red;
+  - the docstrings are made true;
+  - `ExportedMonths` is tied to the seed.
+- **Carried to CI-W4's read:**
+  - the ancestor check and the printed `reachedMonths=3 rowsLanded=900`;
+  - a dated line on the performance register's F9 (now 900 rows, compared per row).
