@@ -42,8 +42,8 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// (<see cref="MonthlyTimelineCore"/>) and this rule's pay lines (the configured
 /// <see cref="Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly, AgreementRuleConfig, IReadOnlyList{TimeEntry}, IReadOnlyList{FrozenCustomaryDay})"/>),
 /// so payroll pays what flex credits. The four-argument <see cref="Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly)"/>
-/// has no planned or worked hours and still pays stored hours; in production only the
-/// Orchestrator's weekly pipeline reaches it (QUAL-262).
+/// has no planned or worked hours and still pays stored hours; no StatsTid service sends
+/// the request that reaches it (QUAL-262).
 /// </para>
 ///
 /// <para>
@@ -74,8 +74,8 @@ public static class AbsenceRule
 
     /// <summary>
     /// <c>ABSENCE_CALC</c> without the day's planned and worked hours: one line per absence in the
-    /// period at its stored hours (<see cref="EffectiveHours"/>), unbounded. Only the Orchestrator's
-    /// weekly pipeline reaches it, through a request that carries no config and no entries (QUAL-262);
+    /// period at its stored hours (<see cref="EffectiveHours"/>), unbounded. It answers a request that
+    /// carries no config and no entries, which no StatsTid service sends (QUAL-262);
     /// payroll sends both and gets the configured overload.
     /// </summary>
     public static CalculationResult Evaluate(

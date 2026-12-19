@@ -374,8 +374,8 @@ public sealed class RuleRegistry
     /// <see cref="AbsenceRule.Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly, AgreementRuleConfig, IReadOnlyList{TimeEntry}, IReadOnlyList{FrozenCustomaryDay})"/>).
     /// That path reads the day's planned hours at the profile's fraction, so the fraction must lie in
     /// (0, 1]. Payroll always sends a config and entries. With neither, the stored hours, one line per
-    /// row, as before the allocation: only the Orchestrator's weekly pipeline sends such a request,
-    /// until it retires (QUAL-262), and customary days are refused there, because nothing would read
+    /// row, as before the allocation: no StatsTid service sends such a request (QUAL-262),
+    /// and customary days are refused there, because nothing would read
     /// them. One of the two without the other is refused: a config without entries would bound a
     /// worked day as if empty, and entries without a config cannot be bounded at all.
     /// </summary>

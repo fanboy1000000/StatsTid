@@ -26,7 +26,6 @@ public sealed class OutputValidator
             return taskType switch
             {
                 "rule-evaluation" => ValidateRuleEvaluationOutput(doc),
-                "weekly-calculation" => ValidateWeeklyCalculationOutput(doc),
                 "external-integration" => ValidateExternalIntegrationOutput(doc),
                 _ => true
             };
@@ -41,12 +40,6 @@ public sealed class OutputValidator
     private bool ValidateRuleEvaluationOutput(JsonDocument doc)
     {
         return doc.RootElement.TryGetProperty("ruleId", out _)
-            && doc.RootElement.TryGetProperty("success", out _);
-    }
-
-    private bool ValidateWeeklyCalculationOutput(JsonDocument doc)
-    {
-        return doc.RootElement.TryGetProperty("employeeId", out _)
             && doc.RootElement.TryGetProperty("success", out _);
     }
 

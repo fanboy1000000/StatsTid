@@ -11,7 +11,7 @@ namespace StatsTid.Infrastructure;
 /// fail-closed lookup the configuration reads go through — the Backend's screens (the two month figures included),
 /// the compliance check's dated runs and payroll's pricing. The Rule Engine reads no configuration of its own and
 /// computes with the one each request carries. The two legacy callers of the engine, the overtime-governance route
-/// and the Orchestrator's weekly pipeline and rule-evaluation task, send the compiled configuration instead until
+/// and the Orchestrator's rule-evaluation task, send the compiled configuration instead until
 /// they retire (R-8; each read carries its shortcut comment). Both hosts register it as the same singleton
 /// as <see cref="ConfigResolutionService"/>, which implements it. Of the production callers
 /// <c>DailyNormCalculator</c> (the Backend's per-day norm, the two month figures, the compliance runs and the

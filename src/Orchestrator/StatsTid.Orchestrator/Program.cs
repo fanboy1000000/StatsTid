@@ -16,7 +16,6 @@ builder.Services.AddSingleton(new DbConnectionFactory(connectionString));
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<TaskDispatcher>();
 builder.Services.AddSingleton<OutputValidator>();
-builder.Services.AddSingleton<WeeklyCalculationPipeline>();
 builder.Services.AddSingleton<OrchestratorControlLoop>();
 
 // Resource-scope enforcement (TASK-1901): orchestrator must validate that the
@@ -42,7 +41,7 @@ app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "orchestrator" }));
 
-// /execute runs scoped per-user tasks (rule-evaluation, weekly-calculation, etc.).
+// /execute runs scoped per-user tasks: rule-evaluation, the one type on OrchestratorScopeHelpers.AllowedExecuteTaskTypes.
 // TASK-1901: the caller's scope MUST cover the target employee in the request
 // parameters before a task record is persisted. The previous comment claimed
 // downstream Backend scope checks were sufficient, but Codex proved that a task
