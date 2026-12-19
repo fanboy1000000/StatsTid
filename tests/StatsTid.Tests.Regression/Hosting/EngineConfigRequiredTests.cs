@@ -19,8 +19,8 @@ namespace StatsTid.Tests.Regression.Hosting;
 /// <para>
 /// <b>Plain language.</b> After ADR-043 D12 the engine takes the agreement rules from the request. A
 /// request that arrives without them must be stopped with a fixed 400 sentence, on each of the five
-/// routes that read rules; the route whose config is optional (<c>evaluate-absence</c>) must keep answering a
-/// request that carries none;
+/// routes that read rules; <c>evaluate-absence</c> too (S150 TASK-15093-T: it bounds each absence by its day's
+/// planned hours less the hours worked, so it needs the configuration and the time entries);
 /// and a route that is handed rules must compute with them. The bodies are raw JSON, so this file
 /// names no member the sprint adds. The sentences S1, S3 and S6 are the ruled ones of TASK-14826's
 /// brief (item 3), quoted as written.
@@ -217,36 +217,107 @@ public sealed class EngineConfigRequiredTests
     }
 
     /// <summary>
-    /// Kind <b>R</b> (a regression pin: <c>evaluate-absence</c> takes its agreement config and time entries
-    /// only as an optional pair, and a request carrying neither keeps the stored-hours answer; no StatsTid service
-    /// sends such a request any more, QUAL-262). Discriminating assertion: the 200 with a successful result
-    /// for a request that carries no config member; a change that made the route demand one would
-    /// turn it red with a 400.
+    /// Kind <b>F</b> (S150 TASK-15093-T, R-D92, AC-3.8 clause 1). <c>evaluate-absence</c> bounds each absence by its
+    /// day's planned hours less the hours worked, so it needs the agreement configuration and the time entries:
+    /// a request with neither is refused, 400, with the config sentence S1 and the body <c>{error, success}</c>
+    /// only (value-free, SEC-039). The same request with a configuration and entries is answered, so the refusal
+    /// is the missing members' and not the route's. By hand (the control): HK OK26, a 7.40 h sick day on Wednesday
+    /// 16 September 2026, no entry: planned = 37.0 / 5 = 7.40, room 7.40, one line of 7.40.
+    /// <para><b>Red conditions.</b> On the parent (<c>16a628b5</c>) the route answers 200 at stored hours: the status
+    /// assertion fails (Expected BadRequest, Actual OK); 15093-T/L-7 (the stored-hours branch restored) turns it red
+    /// the same way.</para>
     /// </summary>
     [Fact]
-    public async Task EvaluateAbsence_RequestWithoutConfig_Still200()
+    public async Task EvaluateAbsence_RequestWithoutConfigOrEntries_Refused400FixedSentence()
     {
-        var (status, body) = await PostAsync("/api/rules/evaluate-absence", new
+        var absences = new[]
+        {
+            new
+            {
+                employeeId = "EMP001",
+                date = Monday.AddDays(2),
+                absenceType = AbsenceTypes.SickDay,
+                hours = 7.40m,
+                agreementCode = "HK",
+                okVersion = "OK26",
+            },
+        };
+
+        var neither = await PostAsync("/api/rules/evaluate-absence", new
         {
             profile = Profile(),
-            absences = new[]
-            {
-                new
-                {
-                    employeeId = "EMP001",
-                    date = Monday.AddDays(2),
-                    absenceType = AbsenceTypes.SickDay,
-                    hours = 7.40m,
-                    agreementCode = "HK",
-                    okVersion = "OK26",
-                },
-            },
+            absences,
             periodStart = Monday,
             periodEnd = Sunday,
         });
+        var both = await PostAsync("/api/rules/evaluate-absence", new
+        {
+            profile = Profile(),
+            absences,
+            periodStart = Monday,
+            periodEnd = Sunday,
+            config = EngineConfigRequests.Config("HK", "OK26"),
+            entries = Array.Empty<object>(),
+        });
 
-        Assert.Equal(HttpStatusCode.OK, status);
-        Assert.True(body.GetProperty("success").GetBoolean());
+        AssertRefusal(neither.Status, neither.Body, S1);
+        Assert.Equal(HttpStatusCode.OK, both.Status);
+        var line = Assert.Single(both.Body.GetProperty("lineItems").EnumerateArray());
+        Assert.Equal(7.40m, line.GetProperty("hours").GetDecimal());
+    }
+
+    /// <summary>
+    /// Kind <b>F</b> (S150 TASK-15093-T, W3c-15; AC-3.8 clause 1): the rest of the refusal matrix, each answer 400 with
+    /// the fixed two-member body. Customary days alone: S1 (the customs name no configuration, and are never dropped
+    /// silently). Entries without a configuration: S1. A configuration without entries: "The time entries are
+    /// required with an agreement configuration." (the neither-member row is the fact above).
+    /// <para><b>Red conditions.</b> On the parent, customary days alone answer 400 with a sentence of their own, not S1; 15093-T/L-7 turns the customs row red the same
+    /// way. The other two rows pass on the parent too: they are kept behaviour (kind R).</para>
+    /// </summary>
+    [Theory]
+    [InlineData("customs-alone", S1)]
+    [InlineData("entries-without-config", S1)]
+    [InlineData("config-without-entries", "The time entries are required with an agreement configuration.")]
+    public async Task EvaluateAbsence_RefusalMatrix_EachAnswer400FixedBody(string shape, string sentence)
+    {
+        var absence = new
+        {
+            employeeId = "EMP001",
+            date = Monday.AddDays(2),
+            absenceType = AbsenceTypes.SickDay,
+            hours = 7.40m,
+            agreementCode = "HK",
+            okVersion = "OK26",
+        };
+        var custom = new
+        {
+            date = Monday.AddDays(2),
+            kind = "PAID_DAY_OFF",
+            part = "WHOLE_DAY",
+            paidMode = "GIVEN_TO_ALL",
+        };
+        object body = shape switch
+        {
+            "customs-alone" => new
+            {
+                profile = Profile(), absences = new[] { absence }, periodStart = Monday, periodEnd = Sunday,
+                customaryDays = new[] { custom },
+            },
+            "entries-without-config" => new
+            {
+                profile = Profile(), absences = new[] { absence }, periodStart = Monday, periodEnd = Sunday,
+                entries = Array.Empty<object>(),
+            },
+            _ => new
+            {
+                profile = Profile(), absences = new[] { absence }, periodStart = Monday, periodEnd = Sunday,
+                config = EngineConfigRequests.Config("HK", "OK26"),
+            },
+        };
+
+        var (status, answer) = await PostAsync("/api/rules/evaluate-absence", body);
+
+        AssertRefusal(status, answer, sentence);
     }
 
     /// <summary>

@@ -5153,7 +5153,7 @@ public sealed class PeriodCalculationService
     /// customary days, R-D43; ADR-043 D9; null for a manifest frozen before customs, read as none). Config and entries
     /// are always sent: with them each line carries the hours the absence's day allocates it, and a row allocated 0 has
     /// no line (QUAL-284; the timeline's <see cref="FlexEvaluationResponse.ClippedAbsences"/> names it). The engine
-    /// refuses with its fixed 400 a request with only one of the two, a config that is not the profile's own, or a
+    /// refuses with its fixed 400 a request missing either of the two, a config that is not the profile's own, or a
     /// clock-time custom on a working weekday whose configuration has no office-hours window (R-D46 ruling 1); a 400 is a
     /// failed call, so the month is refused (R-6). Written with <see cref="EngineRequestOptions"/>, so the
     /// configuration's enum goes as a number (ruling 15); the profile and the absences carry no enum, so both option sets

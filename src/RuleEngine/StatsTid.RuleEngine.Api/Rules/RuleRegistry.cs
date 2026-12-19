@@ -43,7 +43,7 @@ public sealed class RuleRegistry
     private static readonly HashSet<string> SupportedVersions = new() { "OK24", "OK26" };
 
     /// <summary>
-    /// Time-rule ids the legacy <see cref="Evaluate(string, EmploymentProfile, IReadOnlyList{TimeEntry}, DateOnly, DateOnly)"/>
+    /// Time-rule ids the legacy <see cref="Evaluate(string, EmploymentProfile, IReadOnlyList{TimeEntry}, DateOnly, DateOnly, AgreementRuleConfig)"/>
     /// dispatcher routes through <see cref="EvaluateTimeRule"/>. Backward-compat: legacy
     /// callers (the Orchestrator's rule-evaluation task, Backend smoke endpoints) name the rule by the
     /// ids in this set; the planner (TASK-2008) drives by classification, not by id
@@ -373,15 +373,16 @@ public sealed class RuleRegistry
     /// (<paramref name="customaryDays"/>), and a row allocated 0 has no line (QUAL-284;
     /// <see cref="AbsenceRule.Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly, AgreementRuleConfig, IReadOnlyList{TimeEntry}, IReadOnlyList{FrozenCustomaryDay})"/>).
     /// That path reads the day's planned hours at the profile's fraction, so the fraction must lie in
-    /// (0, 1]. Payroll always sends a config and entries. With neither, the stored hours, one line per
-    /// row, as before the allocation: no StatsTid service sends such a request (QUAL-262),
-    /// and customary days are refused there, because nothing would read
-    /// them. One of the two without the other is refused: a config without entries would bound a
-    /// worked day as if empty, and entries without a config cannot be bounded at all.
+    /// (0, 1]. Both are required, and payroll always sends both: an absence is bounded by its day's
+    /// planned hours minus the hours worked, so without a config there is no bound and the request is
+    /// refused with <see cref="ProfileConfig"/>'s sentence, whatever else it carries; a config without
+    /// entries is refused too, because it would bound a worked day as if empty. The engine has no
+    /// stored-hours answer (QUAL-284). Both parameters stay nullable so the refusal is this method's
+    /// fixed sentence.
     /// </summary>
-    /// <exception cref="AgreementConfigRefusedException">Only one of the two is sent, the config is
-    /// not the profile's own, the fraction is outside (0, 1], customary days come without a config,
-    /// or a day's configured values cannot be read (<see cref="AbsenceRule.DayInputsFor"/>).</exception>
+    /// <exception cref="AgreementConfigRefusedException">The config or the entries are missing, the
+    /// config is not the profile's own, the fraction is outside (0, 1], or a day's configured values
+    /// cannot be read (<see cref="AbsenceRule.DayInputsFor"/>).</exception>
     public CalculationResult EvaluateAbsenceRule(
         EmploymentProfile profile,
         IReadOnlyList<AbsenceEntry> absences,
@@ -391,14 +392,6 @@ public sealed class RuleRegistry
         IReadOnlyList<TimeEntry>? entries,
         IReadOnlyList<FrozenCustomaryDay>? customaryDays = null)
     {
-        if (config is null && entries is null)
-        {
-            if (customaryDays is { Count: > 0 })
-                throw new AgreementConfigRefusedException(
-                    "Customary days are read only with an agreement configuration and time entries.");
-            return AbsenceRule.Evaluate(profile, absences, periodStart, periodEnd);
-        }
-
         var checkedConfig = ProfileConfig(profile, config);
         if (entries is null)
             throw new AgreementConfigRefusedException("The time entries are required with an agreement configuration.");
@@ -594,9 +587,7 @@ public sealed class RuleRegistry
     // -----------------------------------------------------------------------------
     // The agreement configuration a request hands the engine (ADR-043 D12, R-8, A-10). The
     // engine reads no configuration of its own, so a request without one is refused rather than
-    // answered from compiled values (the one exception: an evaluate-absence request with neither
-    // a config nor entries is answered at stored hours, which reads no configuration;
-    // EvaluateAbsenceRule), and a config that is not the request's own (another
+    // answered from compiled values, and a config that is not the request's own (another
     // agreement code or OK version, compared ordinally) is refused rather than obeyed. The
     // position is not checked: a config names none. Every refusal is one fixed, value-free
     // sentence (SEC-039) that the route answers as 400 { success: false, error }.
@@ -713,7 +704,7 @@ public sealed record TimelineEvaluation(
 /// A request refused for the agreement configuration it hands the engine, or for the values a day is
 /// read with under it: a config missing, malformed, or not the profile's or run's own (ADR-043 D12,
 /// R-8, A-10); on <c>evaluate-absence</c>, a config sent without the time entries it bounds the
-/// absences by (QUAL-284), customary days sent without a config, or a profile fraction outside (0, 1];
+/// absences by (QUAL-284), or a profile fraction outside (0, 1];
 /// on any route that allocates a day, a credit basis, office-hours window or customary day the day's
 /// functions cannot read (<see cref="AbsenceRule.DayInputsFor"/>, <see cref="AbsenceRule.CustomsByDate"/>);
 /// on any route that settles flex, a flex setting outside its admitted values (<see cref="FlexBalanceRule.Settle"/>).

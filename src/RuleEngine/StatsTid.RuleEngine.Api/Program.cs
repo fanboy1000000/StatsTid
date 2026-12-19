@@ -54,8 +54,8 @@ app.MapPost("/api/rules/evaluate", (EvaluateRequest request, RuleRegistry regist
 app.MapPost("/api/rules/evaluate-absence", (EvaluateAbsenceRequest request, RuleRegistry registry) =>
 {
     // With the segment's config and entries, each line carries the hours its day allocates the
-    // absence after the day's customary day (QUAL-284; ADR-043 D9); with neither, stored hours; with
-    // one of the two, a fraction outside (0, 1], or a day's configured value that cannot be read, a
+    // absence after the day's customary day (QUAL-284; ADR-043 D9); a request missing either of the
+    // two, with a fraction outside (0, 1], or with a day's configured value that cannot be read gets a
     // fixed 400.
     CalculationResult result;
     try

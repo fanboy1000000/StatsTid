@@ -238,7 +238,7 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
         // One vacation day per span, Hours = 0 so the stub applies the AbsenceRule formula
         // (7.4 × part_time_fraction). Payroll sends the rule each segment's entries, and the real rule
         // pays a row only the room its day has left after the hours worked (QUAL-284); so the two
-        // vacation days carry no entries, and the stub's stored-hours answer is then the real rule's:
+        // vacation days carry no entries, and the stub's answer at the row's own hours is then the real rule's:
         // 7.4 on the 1.0 side, 5.92 (37 × 0.8 / 5) on the 0.8 side, both covered by the planned hours.
         var absences = new List<AbsenceEntry>
         {
@@ -646,7 +646,7 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
 
             if (path.EndsWith("/api/rules/evaluate-absence", StringComparison.Ordinal))
             {
-                // Models the stored-hours AbsenceRule.Evaluate: hours = absence.Hours > 0 ? absence.Hours : 7.4 × fraction.
+                // Models AbsenceRule.Evaluate for the days these facts seed, where the day's room is not short: hours = absence.Hours > 0 ? absence.Hours : 7.4 × fraction.
                 // The request also carries config and entries, which the stub ignores: the real rule would bound each
                 // row by its day's room, and a day with no entries and a row within the planned hours is not cut at
                 // all (class remarks), so the stub answers as the real rule would for the days its fact seeds.

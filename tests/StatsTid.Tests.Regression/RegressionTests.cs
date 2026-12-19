@@ -292,11 +292,12 @@ public class RegressionTests
             .ToList();
         var absences = new List<AbsenceEntry>();
 
-        // Run all 5 pure rule functions in sequence
+        // Run the norm, supplement, overtime, absence and flex results in sequence (S150 TASK-15093-T: the absence
+        // rule is the configured one, bounded by each day's planned hours less the hours worked)
         var normResult = EvaluateNorm(profile, entries, Monday, Sunday, config, TimelineNormMode.Weekly);
         var supplementResult = SupplementRule.Evaluate(profile, entries, Monday, Sunday, config);
         var overtimeResult = EvaluateOvertime(profile, entries, Monday, Sunday, config);
-        var absenceResult = AbsenceRule.Evaluate(profile, absences, Monday, Sunday);
+        var absenceResult = AbsenceRule.Evaluate(profile, absences, Monday, Sunday, config, entries);
         var flexResult = EvaluateFlex(profile, entries, absences, Monday, Sunday, config, 0m);
 
         // S150 TASK-15030-T: re-pinned (was: AC must produce MERARBEJDE, not OVERTIME): the overtime result has no line at all
@@ -312,7 +313,10 @@ public class RegressionTests
         Assert.Equal(NormCheckRule.RuleId, normResult.RuleId);
         Assert.Equal(SupplementRule.RuleId, supplementResult.RuleId);
         Assert.Equal(OvertimeRule.RuleId, overtimeResult.RuleId);
+        // S150 TASK-15093-T (R-D92): kind R (the configured call is on the parent). The rule-id assertion is red under 15093-T/L-11 (the result stamps another id); the empty-list assertion is not mutation-proven (no realistic mutation adds a line for no absence). No absence is recorded, so the one
+        // arithmetic has nothing to pay: the result names ABSENCE_CALC and carries no line.
         Assert.Equal(AbsenceRule.RuleId, absenceResult.RuleId);
+        Assert.Empty(absenceResult.LineItems);
 
         // Flex should reflect the excess
         Assert.Equal(8m, flexResult.Delta);
@@ -348,7 +352,6 @@ public class RegressionTests
         var normResult = EvaluateNorm(profile, entries, Monday, Sunday, config, TimelineNormMode.Weekly);
         var supplementResult = SupplementRule.Evaluate(profile, entries, Monday, Sunday, config);
         var overtimeResult = EvaluateOvertime(profile, entries, Monday, Sunday, config);
-        var absenceResult = AbsenceRule.Evaluate(profile, absences, Monday, Sunday);
         var flexResult = EvaluateFlex(profile, entries, absences, Monday, Sunday, config, 0m);
 
         // S150 TASK-15030-T: re-pinned (was: 3 h OVERTIME_50 + 2 h OVERTIME_100 and an evening supplement for Friday
@@ -365,11 +368,20 @@ public class RegressionTests
     /// <summary>
     /// Regression 9: All 3 new absence types (SPECIAL_HOLIDAY_ALLOWANCE, CHILD_SICK_DAY_2,
     /// CHILD_SICK_DAY_3 — S147 T3 (QUAL-231): the stored spelling, was the numbered "CHILD_SICK_2"/"_3") produce correct time types and grant norm credit.
+    /// <para>
+    /// S150 TASK-15093-T (R-D92), kind R (the configured call and the core are on the parent; red by 15093-T/L-3): HK OK24 full-timer,
+    /// a 7.4 h row on each of Monday 8, Tuesday 9 and Wednesday 10 April 2024, no work. Planned = 37.0 / 5 = 7.40 each
+    /// day, room 7.40, so three lines of min(7.4, 7.40) = 7.40, rate 1.0, in order; the week's credit is
+    /// 3 x 7.40 = 22.20.
+    /// </para>
+    /// <para><b>Red conditions.</b> A wrong time type, hours or order; the credit sum (read through the monthly core)
+    /// differing from 22.20 (15093-T/L-5, L-1: only the next fact tells these apart, as every row here fits its day).</para>
     /// </summary>
     [Fact]
     public void PayrollChain_AbsenceScenarios_AllNewTypesCorrect()
     {
         var profile = CreateProfile("HK");
+        var config = EngineConfigRequests.Config("HK", "OK24");
 
         var absences = new List<AbsenceEntry>
         {
@@ -378,7 +390,7 @@ public class RegressionTests
             CreateAbsence(Monday.AddDays(2), AbsenceTypes.ChildSick3, 7.4m, "HK"),
         };
 
-        var result = AbsenceRule.Evaluate(profile, absences, Monday, Sunday);
+        var result = AbsenceRule.Evaluate(profile, absences, Monday, Sunday, config, []);
 
         Assert.True(result.Success);
         Assert.Equal(3, result.LineItems.Count);
@@ -388,19 +400,44 @@ public class RegressionTests
         Assert.Equal("CHILD_SICK_DAY_2", result.LineItems[1].TimeType);
         Assert.Equal("CHILD_SICK_DAY_3", result.LineItems[2].TimeType);
 
-        // All three must grant norm credit
-        var normCredits = AbsenceRule.GetNormCreditHours(profile, absences, Monday, Sunday);
-        Assert.Equal(22.2m, normCredits); // 7.4 * 3
+        // All three must grant norm credit: 7.40 x 3, as the monthly core credits them
+        var normCredits = EvaluateFlex(profile, [], absences, Monday, Sunday, config, 0m).AbsenceNormCredits;
+        Assert.Equal(22.20m, normCredits);
 
         // Verify each line item has correct hours
         foreach (var li in result.LineItems)
         {
-            Assert.Equal(7.4m, li.Hours);
+            Assert.Equal(7.40m, li.Hours);
             Assert.Equal(1.0m, li.Rate);
         }
 
         // Verify the rule ID
         Assert.Equal(AbsenceRule.RuleId, result.RuleId);
+    }
+
+    /// <summary>
+    /// S150 TASK-15093-T (R-D92, W3c-4), kind R (red by 15093-T/L-1, L-4, L-5): the bound case of <see cref="PayrollChain_AbsenceScenarios_AllNewTypesCorrect"/>.
+    /// The same three 7.4 h rows with 3.00 h worked on the Monday only: Monday's room = 7.40 - 3.00 = 4.40, so the lines
+    /// are 4.40, 7.40, 7.40 and the week's credit is 4.40 + 7.40 + 7.40 = 19.20.
+    /// <para><b>Red conditions.</b> Lines or credit at the stored hours (7.40 first line; 22.20 credit): 15093-T/L-1 (both), L-4 (the line), L-5 (the credit).</para>
+    /// </summary>
+    [Fact]
+    public void PayrollChain_AbsenceScenarios_DayBoundCutsTheMondayRow()
+    {
+        var profile = CreateProfile("HK");
+        var config = EngineConfigRequests.Config("HK", "OK24");
+        var absences = new List<AbsenceEntry>
+        {
+            CreateAbsence(Monday, AbsenceTypes.SpecialHolidayAllowance, 7.4m, "HK"),
+            CreateAbsence(Monday.AddDays(1), AbsenceTypes.ChildSick2, 7.4m, "HK"),
+            CreateAbsence(Monday.AddDays(2), AbsenceTypes.ChildSick3, 7.4m, "HK"),
+        };
+        var entries = new List<TimeEntry> { CreateEntry(Monday, 3.00m, "HK") };
+
+        var result = AbsenceRule.Evaluate(profile, absences, Monday, Sunday, config, entries);
+
+        Assert.Equal(new[] { 4.40m, 7.40m, 7.40m }, result.LineItems.Select(li => li.Hours).ToArray());
+        Assert.Equal(19.20m, EvaluateFlex(profile, entries, absences, Monday, Sunday, config, 0m).AbsenceNormCredits);
     }
 
     /// <summary>
@@ -472,11 +509,12 @@ public class RegressionTests
             CreateAbsence(Monday.AddDays(4), AbsenceTypes.Vacation, 7.4m, "HK")
         };
 
-        // Run all 5 rules
+        // Run all 5 rules (S150 TASK-15093-T: the absence rule is the configured one; the Friday vacation has no
+        // entry that day, so its room is the whole 7.40 h day)
         var normResult = EvaluateNorm(profile, entries, Monday, Sunday, config, TimelineNormMode.Weekly);
         var supplementResult = SupplementRule.Evaluate(profile, entries, Monday, Sunday, config);
         var overtimeResult = EvaluateOvertime(profile, entries, Monday, Sunday, config);
-        var absenceResult = AbsenceRule.Evaluate(profile, absences, Monday, Sunday);
+        var absenceResult = AbsenceRule.Evaluate(profile, absences, Monday, Sunday, config, entries);
         var flexResult = EvaluateFlex(profile, entries, absences, Monday, Sunday, config, 50m);
 
         // Collect all results with their rule IDs
@@ -513,6 +551,10 @@ public class RegressionTests
         }
 
         // Line items come from the norm and absence rules only
+        // S150 TASK-15093-T: kind R. The Friday 12 April vacation of 7.4 h, no entry that day: planned 37.0 / 5 = 7.40,
+        // room 7.40, one ABSENCE_CALC line of min(7.4, 7.40) = 7.40.
+        var absenceLine = Assert.Single(absenceResult.LineItems);
+        Assert.Equal(("VACATION", 7.40m), (absenceLine.TimeType, absenceLine.Hours));
         var distinctRules = allLineItemsWithRules.Select(x => x.RuleId).Distinct().OrderBy(r => r, StringComparer.Ordinal).ToList();
         Assert.Equal(new[] { AbsenceRule.RuleId, NormCheckRule.RuleId }, distinctRules);
 
