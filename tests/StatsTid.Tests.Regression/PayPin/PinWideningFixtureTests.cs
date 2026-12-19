@@ -122,10 +122,10 @@ public sealed class PinWideningFixtureTests : IClassFixture<FlexLedgerHostFixtur
 
         await AssertMonthAsync(p, May, may,
             new Flex(0m, 10.00m, "LEDGER_START", "FORFEITED", 2.00m, null, null, null, null, null, 0m, "2026-05-01..2026-06-01 ON"),
-            Lines((Normal, 7.40m, 15), (Normal, 10.40m, 4)));
+            Lines((Normal, 7.40m, 15), (Normal, 10.40m, 4)), 140.60m);
         await AssertMonthAsync(p, Jun, june,
             new Flex(10.00m, 8.00m, "CHAINED", "WITHIN_CAP", 0m, null, null, null, null, null, 0m, "2026-06-01..2026-07-01 ON"),
-            Lines((Normal, 7.40m, 20), (Normal, 5.40m, 1), (Sick, 7.40m, 1)));
+            Lines((Normal, 7.40m, 20), (Normal, 5.40m, 1), (Sick, 7.40m, 1)), 162.80m);
     }
 
     /// <summary>
@@ -150,6 +150,9 @@ public sealed class PinWideningFixtureTests : IClassFixture<FlexLedgerHostFixtur
     {
         var p = await _w.NewPersonAsync(employmentEnd: new DateOnly(2026, 6, 17));
         await _w.SaveProfileAsync(p, "OK26", Jun, new Dictionary<string, object?> { ["flexPlusCapHours"] = 10.00m });
+        // A ledger stub, not product history: only its closing (8.00) and state are real. It has empty lines, a placeholder hash
+        // and no approval link, and it could not arise from the product (a month closing at that balance with no pay lines). It
+        // exists only to give the measured month its opening.
         await _w.SeedLedgerMonthAsync(p, May, closing: 8m);
         await _w.ApproveMonthAsync(p, Jun);
         await _w.SeedWeekdaysAsync(p, Jun, new DateOnly(2026, 6, 17), new Dictionary<DateOnly, decimal>
@@ -163,39 +166,49 @@ public sealed class PinWideningFixtureTests : IClassFixture<FlexLedgerHostFixtur
             new Flex(8.00m, 0m, "CHAINED", "FORFEITED", 4.00m, "LEAVER", new DateOnly(2026, 6, 17), 10.00m, 0m, null, 0m,
                 "2026-06-01..2026-07-01 ON"),
             Lines((Normal, 7.40m, 10), (Normal, 9.40m, 3)),
+            96.20m,
             exits: new[] { ("2026-06-17", "LEAVER", 10.00m) });
     }
 
     /// <summary>
     /// <b>R (CI); AC-4.3.</b> A leaver with no cap, leaving with a deficit: employed until Friday 12 June 2026; no local
-    /// profile at all; May seeded closing -3.00; 7.40 on the 10 weekdays 1-12 June except 5.40 on Thursday 11 June.
+    /// profile at all; May seeded closing -3.00; 7.40 on the 9 weekdays 1-12 June except 5.40 on Thursday 11 June and
+    /// nothing on Wednesday 3 June, where one <c>SICK_DAY</c> row of 3.00 (below the day's room of 7.40) is stored by SQL.
     /// <para>
-    /// <b>By hand.</b> Days that count: 1-12 June = 10 weekdays; norm 10 x 7.40 = 74.00. Worked 9 x 7.40 + 5.40 = 72.00;
-    /// delta -2.00. Opening <c>CHAINED</c> -3.00; balance at the exit -5.00. No plus cap: <c>NO_CAP_CONFIGURED</c>, removed 0.
-    /// The exit (<c>LEAVER</c>, 12 June): forfeited 0, deficit 5.00, closing 0 - the deficit is recorded and never deducted.
-    /// Exit list (2026-06-12, LEAVER, -5.00). Breach null; daily excess 0. Identity -3.00 - 2.00 - 0 - 0 + 5.00 = 0.
-    /// Lines: 10 <c>NORMAL_HOURS</c> (9 x 7.40, 1 x 5.40).
+    /// <b>By hand.</b> Days that count: 1-12 June = 10 weekdays; norm 10 x 7.40 = 74.00. Worked 8 x 7.40 + 5.40 = 59.20 +
+    /// 5.40 = 64.60 (9 entries). Sick day: stored 3.00, worked 0, planned 7.40, room 7.40, credited min(3.00, 7.40) = 3.00,
+    /// nothing clipped. Delta 64.60 + 3.00 - 74.00 = -6.40. Opening <c>CHAINED</c> -3.00; balance at the exit -9.40. No plus
+    /// cap: <c>NO_CAP_CONFIGURED</c>, removed 0. The exit (<c>LEAVER</c>, 12 June): forfeited 0, deficit 9.40, closing 0 -
+    /// the deficit is recorded and never deducted. Exit list (2026-06-12, LEAVER, -9.40). Breach null; daily excess 0.
+    /// Identity -3.00 - 6.40 - 0 - 0 + 9.40 = 0. Lines: 9 <c>NORMAL_HOURS</c> (8 x 7.40, 1 x 5.40) and <c>SICK_DAY</c> 3.00.
     /// </para>
     /// <para>
     /// <b>Red conditions (R).</b> <c>15081/L-3</c>: a negative balance at a leaver's exit is left unsettled (no exit for a
-    /// deficit), so the month closes -5.00 with no exit kind, date or deficit and an empty exit list.
+    /// deficit), so the month closes -9.40 with no exit kind, date or deficit and an empty exit list. <c>15081/L-8</c>: a
+    /// row is granted the day's room, not its stored hours, so the sick day credits 7.40 and the deficit reads 6.00.
     /// </para>
     /// </summary>
     [Fact]
     public async Task LeaverWithNoCap_NegativeBalance_DeficitRecordedNotDeducted()
     {
         var p = await _w.NewPersonAsync(employmentEnd: new DateOnly(2026, 6, 12));
+        // A ledger stub, not product history: only its closing (-3.00) and state are real. It has empty lines, a placeholder hash
+        // and no approval link, and it could not arise from the product (a month closing at that balance with no pay lines). It
+        // exists only to give the measured month its opening.
         await _w.SeedLedgerMonthAsync(p, May, closing: -3m);
         await _w.ApproveMonthAsync(p, Jun);
-        await _w.SeedWeekdaysAsync(p, Jun, new DateOnly(2026, 6, 12), new Dictionary<DateOnly, decimal> { [new DateOnly(2026, 6, 11)] = 5.40m });
+        await _w.SeedWeekdaysAsync(p, Jun, new DateOnly(2026, 6, 12), new Dictionary<DateOnly, decimal> { [new DateOnly(2026, 6, 11)] = 5.40m },
+            skip: new[] { new DateOnly(2026, 6, 3) });
+        await SeedAbsenceAsync(p, new DateOnly(2026, 6, 3), Sick, 3.00m);
 
         var june = Ok(await _w.ExportAsync(p, Jun), "June");
 
         await AssertMonthAsync(p, Jun, june,
-            new Flex(-3.00m, 0m, "CHAINED", "NO_CAP_CONFIGURED", 0m, "LEAVER", new DateOnly(2026, 6, 12), 0m, 5.00m, null, 0m,
+            new Flex(-3.00m, 0m, "CHAINED", "NO_CAP_CONFIGURED", 0m, "LEAVER", new DateOnly(2026, 6, 12), 0m, 9.40m, null, 0m,
                 "2026-06-01..2026-07-01 ON"),
-            Lines((Normal, 7.40m, 9), (Normal, 5.40m, 1)),
-            exits: new[] { ("2026-06-12", "LEAVER", -5.00m) });
+            Lines((Normal, 7.40m, 8), (Normal, 5.40m, 1), (Sick, 3.00m, 1)),
+            74.00m,
+            exits: new[] { ("2026-06-12", "LEAVER", -9.40m) });
     }
 
     /// <summary>
@@ -221,6 +234,9 @@ public sealed class PinWideningFixtureTests : IClassFixture<FlexLedgerHostFixtur
         var p = await _w.NewPersonAsync();
         if (profileSavedWithNoFlexSetting)
             await _w.SaveProfileAsync(p, "OK26", new DateOnly(2026, 5, 1)); // the writer first: May is about to be a seeded month
+        // A ledger stub, not product history: only its closing (+98.00) and state are real. It has empty lines, a placeholder hash
+        // and no approval link, and it could not arise from the product (a month closing at that balance with no pay lines). It
+        // exists only to give the measured month its opening.
         await _w.SeedLedgerMonthAsync(p, May, closing: 98m);
         await _w.ApproveMonthAsync(p, Jun);
         await _w.SeedWeekdaysAsync(p, Jun, new DateOnly(2026, 6, 30), new Dictionary<DateOnly, decimal> { [new DateOnly(2026, 6, 2)] = 12.40m });
@@ -229,7 +245,7 @@ public sealed class PinWideningFixtureTests : IClassFixture<FlexLedgerHostFixtur
 
         await AssertMonthAsync(p, Jun, june,
             new Flex(98.00m, 103.00m, "CHAINED", "NO_CAP_CONFIGURED", 0m, null, null, null, null, null, 0m, "2026-06-01..2026-07-01 ON"),
-            Lines((Normal, 7.40m, 21), (Normal, 12.40m, 1)));
+            Lines((Normal, 7.40m, 21), (Normal, 12.40m, 1)), 162.80m);
     }
 
     /// <summary>
@@ -273,6 +289,7 @@ public sealed class PinWideningFixtureTests : IClassFixture<FlexLedgerHostFixtur
         await AssertMonthAsync(p, Jun, june,
             new Flex(0m, 0.00m, "LEDGER_START", "NO_CAP_CONFIGURED", 0m, null, null, null, null, null, 0m, "2026-06-01..2026-07-01 ON"),
             Lines((Normal, 7.00m, 19), (Normal, 3.00m, 1), (Sick, 7.00m, 1), (Sick, 4.00m, 1), (Vacation, 7.00m, 1)),
+            154.00m,
             clipped: new[]
             {
                 (new DateOnly(2026, 6, 8), Sick, 7.40m, 7.00m),
@@ -307,11 +324,13 @@ public sealed class PinWideningFixtureTests : IClassFixture<FlexLedgerHostFixtur
     /// <summary>
     /// One exported month, field by field: the calculation answer and the stored record against <paramref name="expected"/>;
     /// the exit list (answer and event) and the clip list against theirs (empty when none is given); the lines'
-    /// multiset, OK version and amounts; and the export event as the record's mirror.
+    /// multiset, OK version and amounts; the stored record's lines against the same multiset; the month's norm; and the
+    /// export event as the record's mirror.
     /// </summary>
     private async Task AssertMonthAsync(
         Person person, DateOnly month, PeriodCalculationResult result, Flex expected,
         IReadOnlyList<(string Type, decimal Hours, string Wage)> lines,
+        decimal norm,
         IReadOnlyList<(string Date, string Kind, decimal Balance)>? exits = null,
         IReadOnlyList<(DateOnly Date, string Type, decimal Stored, decimal Credited)>? clipped = null)
     {
@@ -329,7 +348,13 @@ public sealed class PinWideningFixtureTests : IClassFixture<FlexLedgerHostFixtur
                 (result.ClippedAbsences ?? Array.Empty<ClippedAbsence>()).Select(c => (c.Date, c.AbsenceType, c.Stored, c.Credited)).ToList()),
             () => Assert.Equal(lines, Sorted(result.ExportLines.Select(l => (l.SourceTimeType ?? "(none)", l.Hours, l.WageType)))),
             () => Assert.All(result.ExportLines, l => Assert.Equal("OK26", l.OkVersion)),
-            () => Assert.All(result.ExportLines, l => Assert.Equal(l.Hours, l.Amount)));
+            () => Assert.All(result.ExportLines, l => Assert.Equal(l.Hours, l.Amount)),
+            // The stored record's lines are the same hand multiset (the diff baseline a recalculation reads).
+            () => Assert.Equal(lines, Sorted(record.CurrentLines.Select(l => (l.SourceTimeType ?? "(none)", l.Hours, l.WageType)))),
+            // The month's norm, the one NORM_CHECK_37H row that carries the figure (the record stores no norm).
+            () => Assert.Equal(
+                norm,
+                result.RuleResults.Single(r => r.RuleId == "NORM_CHECK_37H" && r.NormHoursTotal is not null).NormHoursTotal));
         AssertMirrors(record, evt);
     }
 }
