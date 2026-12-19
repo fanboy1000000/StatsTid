@@ -161,11 +161,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T: briefs drafted, the `adjudicator` ruling them. Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T ruled (R-D106; OQ-98-1 = lock the key fields now, so TASK-15099 joins): **TASK-15098 running** in its own worktree; the `planner` drafting TASK-15099 and the final "Final + 7". Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only (the field stack's and the review worktree removed after the merge; leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When the `adjudicator` returns on TASK-15098's briefs: adopt its rulings (or put an owner question), the Orchestrator applies "Final + 7" and dispatches TASK-15098 from master. Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When TASK-15098 returns: check its scope, then TASK-15098-T on its branch. When the `planner` returns: rule TASK-15099's brief, apply "Final + 7". The stack: 15098 → 15098-T → REGEN → 15099; Step 5a on the union; one merge (QUAL-294 closes). Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9028,3 +9028,28 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   5. No deletion-only test grant.
 
 **The `adjudicator` dispatched** on the two briefs and the report (`scratchpad/adj-15098-body.md`), at master `cbe8a642`.
+
+**The TASK-15098 adjudication** (`adjudicator`, Fable 5.2, against `cbe8a642`; `.claude/reviews/S150-TASK-15098-adjudication.md`): **RULED-WITH-OWNER-QUESTIONS**, T98-1 … T98-14. **Adopted in full as R-D106** (`rulings/d106.md`, the adjudication pasted).
+- **In plain words:**
+  - **The design:** the server keeps every stored setting a save leaves out. This protects the editor and any other client alike, and adds no new editable setting (T98-1).
+  - **The description:** left out means kept, and an empty one clears it (T98-2).
+  - **A save that names a different agreement code or OK version is refused** with 409. This is the owner's SEC-034 rule applied to the same defect in a sibling route, so it is told, not asked (T98-4).
+  - **The audit table records the true stored row before and after,** all 38 settings (T98-5). Today it records the request, so the reset left no trace.
+  - **Corrections:** a census count (T98-6), the baselines (T98-7), and AC-3.9 widened by two clauses, the key refusal and the description rule (T98-10).
+  - **No W3-2 test grant** (T98-8).
+  - **"Final + 7"** is upheld with corrections (T98-13), and no shared file with 15074 or 15093 (T98-14).
+- **Told, not asked:**
+  - the nine settings stay invisible in the editor; whether it should show the compliance settings is a separate product decision, for the ROADMAP;
+  - `WeeklyMaxHoursReferencePeriod` is a dead setting: a `QUAL-BF` row, and no range invented.
+
+**OQ-98-1, answered by the owner: (a), lock the two key fields now.**
+- **The question as put:** on an existing draft agreement, the agreement-code and OK-version fields can still be typed into, but the server never allows them to change, and after TASK-15098 such a save is refused. Should the screen lock those two fields now, or register this and leave it? The Orchestrator recommended locking them now.
+- **Consequence:** **TASK-15099** (`ux`) joins the stack. It makes the two inputs read-only once the draft exists, runs `npm run gen:api` after the REGEN, and writes the test remark in T98-11's text. Plan rule 3 stands, with no exception.
+
+**R-D107, TASK-15098's dispatch ruling** (`rulings/d107.md`), appended with R-D106 to `.claude/plans/s150/TASK-15098.md`.
+- **Where:** its own worktree, from local master after this records commit.
+- **The stack:** 15098 → 15098-T → REGEN → 15099; one merge.
+- **Its gate:** build, Unit, DemoSeed and Regression non-Docker; nothing outside its two `src` files.
+- **Four predictions for TASK-15098-T:** the save sites' keys, the bodies without `description`, the facts it turns red, and the audit rows member by member.
+
+**TASK-15098 dispatched** (`backend-infrastructure`). **The `planner` is resumed** to draft TASK-15099's brief and the final "Final + 7" with T98-13's corrections and TASK-15099 variants.
