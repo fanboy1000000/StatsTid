@@ -40,9 +40,13 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// <see cref="AllocateDay"/> does the split, once, for both readers: the core's flex credit
 /// (<see cref="MonthlyTimelineCore"/>) and this rule's pay lines
 /// (<see cref="Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly, AgreementRuleConfig, IReadOnlyList{TimeEntry}, IReadOnlyList{FrozenCustomaryDay})"/>),
-/// so payroll pays what flex credits. That is the engine's one absence arithmetic: no absence is paid or
-/// credited at its stored hours without its day's bound, and the absence route refuses a request that
-/// carries no configuration or no time entries (<see cref="RuleRegistry.EvaluateAbsenceRule"/>; QUAL-284).
+/// so payroll pays what flex credits. That is the engine's one absence arithmetic: no classified absence is
+/// paid or credited at its stored hours without its day's bound, and the absence route refuses a request
+/// that carries no configuration or no time entries (<see cref="RuleRegistry.EvaluateAbsenceRule"/>;
+/// QUAL-284). A code outside <see cref="AbsenceClassification"/> is neutral: it takes no room, credits
+/// nothing, and its line keeps its stored hours (<see cref="DayAllocation"/>). None reaches the engine
+/// from the product: the Skema save, the one absence writer, refuses an unknown code (422), and payroll
+/// skips a line whose type has no wage-type mapping.
 /// </para>
 ///
 /// <para>
