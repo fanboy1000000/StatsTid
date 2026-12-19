@@ -14,7 +14,7 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// the annual norm instead, days ÷ 365 per piece (<see cref="AnnualNorm"/>; RQ-d). There are two
 /// forcing ids beside the legacy one (ADR-016 D2): <see cref="WeeklyRuleId"/> forces the month norm
 /// on every day and <see cref="AnnualRuleId"/> the annual norm; the legacy <see cref="RuleId"/>
-/// (<c>NORM_CHECK_37H</c>), the id payroll and the Orchestrator pipeline call, reads each day under its
+/// (<c>NORM_CHECK_37H</c>), the id payroll and the Orchestrator's rule-evaluation task call, reads each day under its
 /// own piece's <c>NormModel</c>. The dispatch passes the forced mode (<see cref="TimelineNormMode"/>)
 /// and tags the result with the requested id. What stays here is the ids and the pure helpers the
 /// core uses.
@@ -24,7 +24,7 @@ public static class NormCheckRule
 {
     /// <summary>
     /// Legacy RuleId — preserved for callers that pre-date the S20 segmentation classification
-    /// (Orchestrator pipeline, payroll integration, smoke tests). Reads each day's NormModel.
+    /// (the Orchestrator's rule-evaluation task, payroll integration, smoke tests). Reads each day's NormModel.
     /// </summary>
     public const string RuleId = "NORM_CHECK_37H";
 

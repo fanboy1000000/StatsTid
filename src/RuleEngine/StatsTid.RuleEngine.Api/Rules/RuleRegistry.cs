@@ -45,7 +45,7 @@ public sealed class RuleRegistry
     /// <summary>
     /// Time-rule ids the legacy <see cref="Evaluate(string, EmploymentProfile, IReadOnlyList{TimeEntry}, DateOnly, DateOnly)"/>
     /// dispatcher routes through <see cref="EvaluateTimeRule"/>. Backward-compat: legacy
-    /// callers (Orchestrator pipeline, Backend smoke endpoints) name the rule by the
+    /// callers (the Orchestrator's rule-evaluation task, Backend smoke endpoints) name the rule by the
     /// ids in this set; the planner (TASK-2008) drives by classification, not by id
     /// membership.
     /// </summary>
