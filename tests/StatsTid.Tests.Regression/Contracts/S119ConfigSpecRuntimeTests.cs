@@ -228,6 +228,44 @@ public sealed class S119ConfigSpecRuntimeTests : IAsyncLifetime
             r => string.Equals(r.GetProperty("type").GetString(), "LEAVE_WITHOUT_PAY", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// S150 TASK-15098-T (the owner's rule of 2026-12-19: a defect found on the way is fixed in the sprint): the visibility
+    /// write is a full replace of both members, so a body without <c>isHidden</c> is refused. An organisation hides
+    /// LEAVE_WITHOUT_PAY (200); the same write with <c>isHidden</c> left out answers 400, and the type stays hidden (the stored
+    /// row still says hidden and the absence-types read still omits it).
+    ///
+    /// <para>
+    /// <b>Kind: F.</b> Docker, CI-pending (the sibling facts of this class are the visibility spec). <b>Red conditions</b> (the
+    /// parent of TASK-15098): <c>IsHidden</c> is not <c>required</c>, so the body binds with <c>false</c>, the answer is 200 and
+    /// the type is un-hidden.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task AbsenceTypeVisibility_BodyWithoutIsHidden_Refused400_NothingChanged()
+    {
+        using var admin = AdminClient();
+        var url = $"/api/config/{AbsenceOrg}/absence-types/visibility";
+        using (var hide = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
+                   HttpMethod.Post, url, """{ "absenceType": "LEAVE_WITHOUT_PAY", "isHidden": true }""")))
+            Assert.Equal(200, (int)hide.StatusCode);
+
+        using var omit = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
+            HttpMethod.Post, url, """{ "absenceType": "LEAVE_WITHOUT_PAY" }"""));
+
+        Assert.Equal(400, (int)omit.StatusCode);
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT is_hidden FROM absence_type_visibility WHERE org_id = @org AND absence_type = 'LEAVE_WITHOUT_PAY'", conn);
+        cmd.Parameters.AddWithValue("org", AbsenceOrg);
+        Assert.Equal(true, await cmd.ExecuteScalarAsync());
+        using var read = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
+            HttpMethod.Get, $"/api/config/{AbsenceOrg}/absence-types?agreementCode=AC&okVersion=OK24"));
+        var rows = JsonDocument.Parse(await read.Content.ReadAsStringAsync()).RootElement;
+        Assert.DoesNotContain(rows.EnumerateArray(),
+            r => string.Equals(r.GetProperty("type").GetString(), "LEAVE_WITHOUT_PAY", StringComparison.Ordinal));
+    }
+
     /// <summary>The P7 per-op policy pin: visibility POST is <c>LocalAdminOrAbove</c> — the
     /// SAME employee identity that succeeds on every read above is 403 here (the write floor,
     /// pinned per-op rather than generalized).</summary>

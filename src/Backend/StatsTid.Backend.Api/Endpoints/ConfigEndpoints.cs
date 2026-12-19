@@ -831,10 +831,11 @@ public static class ConfigEndpoints
 
     // ── Request DTOs (co-located) ──
 
+    /// <summary>The visibility write's body: a full replace of both members, so both are required (a body without <c>isHidden</c> is a binder 400).</summary>
     private sealed class AbsenceTypeVisibilityRequest
     {
         public required string AbsenceType { get; init; }
-        public bool IsHidden { get; init; }
+        public required bool IsHidden { get; init; }
     }
 
     /// <summary>

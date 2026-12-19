@@ -36,6 +36,7 @@ Each config follows an immutable lifecycle: DRAFT → ACTIVE → ARCHIVED.
 - ACTIVE configs are immutable — edits create a new DRAFT copy.
 - Publishing a DRAFT auto-archives the current ACTIVE config for the same (AgreementCode, OkVersion).
 - ARCHIVED configs are preserved for retroactive recalculation (P4) and audit (P3).
+- *(S150, 2026-12-19, R-D106 T98-1, T98-2, T98-4; QUAL-294:)* a save of a DRAFT keeps every stored value its request does not carry. The 26 required non-key members are replaced; the five compliance members and the description are kept when left out or null (an empty description is stored as empty); the four overtime-governance members and the key are always the stored row's. The merge reads the draft under its lock in the save's own transaction, a save naming another key is refused 409, and the save's and the create's audit rows record the stored row.
 
 ### Rule Engine Purity Preserved
 The rule engine (P2) is unaffected. It continues to receive `AgreementRuleConfig` as a pure data parameter. The service layer (`ConfigResolutionService`) loads from DB instead of `CentralAgreementConfigs`. The rule engine never performs I/O.

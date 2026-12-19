@@ -207,8 +207,7 @@ public class OvertimeRuleTests
     {
         var profile = CreateProfile("HK", partTime: 0.5m);
         var config = EngineConfigRequests.Config("HK", "OK24");
-        // Part-time norm = 18.5h, threshold50=18.5, threshold100=20
-        // 20h work = 1.5h overtime50
+        // Part-time norm = 18.5h; 20h worked is 1.5h over it, which is flex (no overtime line)
         var entries = new List<TimeEntry>
         {
             CreateEntry(Monday, 4m),

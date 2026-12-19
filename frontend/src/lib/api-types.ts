@@ -7679,13 +7679,13 @@ export interface components {
             /** Format: double */
             nonWorkingTravelRate: number;
             /** Format: double */
-            maxDailyHours?: number;
+            maxDailyHours?: number | null;
             /** Format: double */
-            minimumRestHours?: number;
-            restPeriodDerogationAllowed?: boolean;
+            minimumRestHours?: number | null;
+            restPeriodDerogationAllowed?: boolean | null;
             /** Format: int32 */
-            weeklyMaxHoursReferencePeriod?: number;
-            voluntaryUnsocialHoursAllowed?: boolean;
+            weeklyMaxHoursReferencePeriod?: number | null;
+            voluntaryUnsocialHoursAllowed?: boolean | null;
         };
         "StatsTid.Backend.Api.Endpoints.AgreementEntitlementEndpoints.CreateChildEntitlementRequest": {
             entitlementType: string;
@@ -7742,7 +7742,7 @@ export interface components {
         };
         "StatsTid.Backend.Api.Endpoints.ConfigEndpoints.AbsenceTypeVisibilityRequest": {
             absenceType: string;
-            isHidden?: boolean;
+            isHidden: boolean;
         };
         "StatsTid.Backend.Api.Endpoints.ConfigEndpoints.ProfileSaveRequest": {
             /** Format: date */
