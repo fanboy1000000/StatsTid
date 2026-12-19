@@ -347,3 +347,6 @@ The OpenAPI spec reads no XML comments (no `IncludeXmlComments` or `GenerateDocu
 6. **RETIRE-CHECK and BLOCK-CHECK:** identical to the base repository-wide; no hit in my two files. ✓
 7. **Censuses:** classified above, with the true counts. ✓
 - **Commit:** `e3bc1121` on `worktree-agent-a768b0f93663844a3`, signed `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Not merged.
+
+---
+TASK-15098-FOLLOWUP-REPORT (f13cd537): ConfigEndpoints.cs:834 remark, :838 `public required bool IsHidden`. Senders: 4 test call sites, all send isHidden; no frontend/e2e/tools/docker sender. Gate: build 0/145 (CA2100 114); Unit 2490, DemoSeed 203, Regression non-Docker 220; out-of-scope diff empty; diff --check clean. REGEN: + "isHidden" in AbsenceTypeVisibilityRequest's required list (preview confirmed), alongside the five nullable lines.
