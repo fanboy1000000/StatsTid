@@ -9692,3 +9692,52 @@ The hand files are untouched. The agent disclosed listing the Orchestrator's scr
 
 - **The freeze:** from now on, at O-14, at the merge and on K, `git diff --stat 858554cd HEAD -- tests/StatsTid.Tests.Regression/PayPin/HandDerived` prints nothing, unless a W4-11 ruling recorded here names the cell that changed.
 - **The read list:** `rulings/ci-w4-read.md`.
+
+### C-1 preparation: the Ponytail trial's census and O-11
+
+**The trial census** (`trace`, read-only; `.claude/plans/s150/reports/S150-trial-census-5a.md`). Step 5a over S150:
+- **M1:** internal 48 chains and 122 cycles (mean 2.54); Codex 41 chains and 104 cycles (mean 2.54). Seven chains reached the cap of five.
+- **M2, cycle 1:** internal 4 / 86 / 264, Codex 7 / 51 / 68 (B / W / N); a blocker in 4 of 48 and 6 of 41 first rounds.
+- **M4:** 244 `(unproven)` marks (203 heading-only).
+- **M5:** 0 counted.
+- **M6:** 12 new shortcut tags, with 0 check-5 false positives.
+- **The census's two contradictions:** the per-NOTE M4 lines were not kept at each merge, and Codex ran on four chains the lens table did not list.
+
+**O-11 and the trial's reading** (the `adjudicator`, Fable 5.2, against `55359ec6`; `.claude/reviews/S150-O11-adjudication.md`, RULED-WITH-OWNER-QUESTIONS).
+- **In plain words:** the trial let reviewers park a concern without a concrete case as an "(unproven)" NOTE. O-11 makes sure none of those quietly disappears when the trial ends.
+  - Most were closed: fixed, proved and fixed, refuted by a trace, or settled by a CI run.
+  - **Six become register rows, all Low,** each a trap for a later change or an accepted residual. None describes a wrong payslip that can be produced today.
+  - **Two existing rows get dated notes.**
+  - The census missed two open NOTEs, which are among the six, and listed three closed ones as open.
+- **The rulings:**
+  1. A NOTE names an invariant when it says the product might compute, record, expose or structure something wrongly. Notes on test evidence, unreproduced runs or usability do not.
+  2. "Accepted, no action" is still open.
+  3. O-11 overrides the Medium floor for these rows only.
+  4. S150's M5 is 0 counted: the TASK-15012 consult's candidate traces to R-5a-65.
+  5. M3 is read on the register's own convention.
+- **Registered (told):**
+  - **QUAL-295:** one settlement cutoff hides an earlier leaver once several spells are stored;
+  - **QUAL-296:** the daily-cap floor does not follow a raised weekly norm;
+  - **QUAL-297:** a neutral or unknown absence code keeps its stored hours;
+  - **QUAL-298:** the membership timeline is built at two sites;
+  - **QUAL-299:** the agreement-config create defaults live in three places;
+  - **SEC-076:** five accepted residuals of the flex-cap exception writer;
+  - **dated notes on QUAL-238** (the settled-year gate reads "no balance row" as "no booking") **and QUAL-234** (re-read the next-month rule when clock times return).
+- **QUAL-300, the one-row worklist deadlock class** (told: the promise at R-5a-94 to register it at close).
+  - Both cases found in S150 are closed. R-5a-85 was closed by TASK-15051, whose customs writer takes the employee lock first. R-5a-94 was closed by TASK-15071, after which a reopen writes no worklist row; `ApprovalEndpoints.cs` has no worklist write.
+  - The row keeps the class: whether every remaining writer takes the employee lock before inserting is not proven.
+  - **The owner question of 2026-12-02** (schedule the cure now, or register it) now applies to that residual class only.
+- **S149's C-5 run** `46449914141` on `5b557e1e`: **success** (recorded here; S149's log never recorded its result).
+- **The trial's reading, per part** (rule `ROADMAP.md:869-890`):
+
+| Part | Reading at C-1 | If C-3 and C-5 come out clean |
+|---|---|---|
+| Review rule | No REVERT condition holds. M1 pooled S148–S150: internal 2.30 against a baseline of 2.02 (+0.28); Codex 2.39 against 2.19 (+0.20); none rises more than 0.5. M3 is pending C-5, and M4 has 0 hidden | KEEP |
+| Build block | MIXED: S149's M5 was "not reconstructable" | A `trace` of S149's TASK-14900 and TASK-14901 reports decides between KEEP and REVERT |
+| "Not built / not checked" | Stays (never empty) | Stays |
+| Shortcuts | KEEP (used; 0 false positives) | KEEP |
+
+- **The owner questions, asked one at a time at the close:**
+  - **Q1, the build block:** after the S149 trace;
+  - **Q2, the review rule:** at C-5, with the final numbers;
+  - **Q3:** confirm the two parts the rule keeps.
