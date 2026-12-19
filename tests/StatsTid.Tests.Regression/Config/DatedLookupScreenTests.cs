@@ -167,6 +167,56 @@ public sealed class DatedLookupScreenTests : DatedConfigDockerFixture
     }
 
     /// <summary>
+    /// <b>Kind F (CI).</b> AC-3.9, clause 7 (S150 TASK-15098-T; R-D105), the reverse of
+    /// <see cref="OvertimeChoiceWrite_LiveLabelOk24_RefusedByTheOk26VersionOfThe2027YearStart"/>. The seeded HK / OK26 is cloned,
+    /// saved with the editor's request (<c>eveningRate</c> up by 0.05) and published dated Monday 2 November 2026, with today
+    /// Monday 9 November 2026. An HK employee (live label OK24, as the precedent's) sends
+    /// <c>PUT /api/overtime/{id}/compensation-choice { periodYear: 2027, compensationModel: "UDBETALING" }</c> with their own
+    /// token: 200, and one <c>overtime_balances</c> row for 2027 holding <c>UDBETALING</c>. The route reads the central version in
+    /// force on 1 January 2027 at that day's OK version, OK26, which is the published clone.
+    ///
+    /// <para>
+    /// <b>Red conditions</b> (Docker-gated; CI-pending; observed on the parent of TASK-15098 on a local cluster): the save turned
+    /// <c>employee_compensation_choice</c> off, so the answer is 400 <c>{"error":"Employee compensation choice is not enabled
+    /// for this agreement"}</c>. It is green whether the route reads the published clone or the seed, because both hold the same
+    /// value after the fix; only its red on the parent proves the clone is what is read.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>What it pins, and what it does not.</b> It pins that a save leaves the setting as the source had it, read through the
+    /// route that uses it. It does not pin that the seed is right: QUAL-221 records HK's and PROSA's
+    /// <c>employee_compensation_choice</c> TRUE as contradicted by the sources, and ADR-043 D8 retires the choice and its routes.
+    /// The task that changes the seed or retires the route changes this fact with it.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task ClonedSavedPublishedHk_EmployeeCompensationChoice_StillAccepted()
+    {
+        using var admin = AdminAt(Monday9Nov2026);
+        var hk26 = await SeedVersionIdAsync("HK", Ok26);
+        var (id, version) = await EditorSaveSupport.CloneAndSaveAsync(admin, hk26);
+        await PublishOkAsync(admin, id, version, "2026-11-02");
+        await RegressionSeed.SeedEmployeeAsync(ConnectionString, "t825ds_cho", "T825DS", "HK", Ok24);
+
+        var request = new HttpRequestMessage(HttpMethod.Put, "/api/overtime/t825ds_cho/compensation-choice")
+        {
+            Content = JsonContent.Create(new { periodYear = 2027, compensationModel = "UDBETALING" }),
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", EmployeeToken("t825ds_cho", "T825DS"));
+        using var response = await admin.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"expected 200, got {(int)response.StatusCode}: {text}");
+        Assert.Equal(1L, await CountAsync(
+            "SELECT COUNT(*) FROM overtime_balances WHERE employee_id = @e AND period_year = @y",
+            ("e", "t825ds_cho"), ("y", 2027)));
+        Assert.Equal("UDBETALING", await ScalarAsync<string>(
+            "SELECT compensation_model FROM overtime_balances WHERE employee_id = @e AND period_year = @y",
+            ("e", "t825ds_cho"), ("y", 2027)));
+    }
+
+    /// <summary>
     /// AC-C1o (3). A GlobalAdmin publishes an HK / OK24 version with weekly norm 32 dated Monday 16 March 2026 (a
     /// Monday: the weekly norm is week-read). A full-time HK / OK24 employee's
     /// <c>GET /api/skema/{id}/month?year=2026&amp;month=3</c>: <c>dailyNorm</c> is 7.40 on every weekday 2–13 March

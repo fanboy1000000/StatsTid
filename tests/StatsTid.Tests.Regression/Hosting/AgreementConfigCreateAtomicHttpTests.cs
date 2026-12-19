@@ -136,9 +136,9 @@ public sealed class AgreementConfigCreateAtomicHttpTests : IAsyncLifetime
     /// <summary>
     /// A fully-populated, validation-passing create body. Every <c>required</c> member of the
     /// endpoint's request DTO must be present or model-binding 400s before the handler runs; the
-    /// numeric values satisfy <c>ValidateRequest</c> (weekly norm 0&lt;37≤50, norm-period-weeks in
-    /// the valid set, positive annual/daily/rest knobs, threshold100 ≥ threshold50, hour windows
-    /// 0–23). This full-DTO materialization is a per-endpoint cost the spike survey notes for the
+    /// numeric values satisfy <c>ValidateRequest</c> (weekly norm 0&lt;37≤50, a positive annual
+    /// norm, positive daily-hours and rest knobs when sent, non-negative rates, hour windows
+    /// 0–23, a norm model). This full-DTO materialization is a per-endpoint cost the spike survey notes for the
     /// config-family (large request bodies) vs. the cheap two-field time/absence bodies.
     /// </summary>
     private static object NewRequestBody(string agreementCode) => new
