@@ -154,17 +154,6 @@
 - `idx_wtm_natural_key_open` (UNIQUE) on (time_type, ok_version, agreement_code, position) WHERE effective_to IS NULL
 - `idx_wtm_natural_key_history` (UNIQUE) on (time_type, ok_version, agreement_code, position, effective_from)
 
-## danish_public_holidays
-
-| Column | Type | Null | Key | Default |
-|--------|------|------|-----|---------|
-| holiday_date | DATE | No |  |  |
-| holiday_name | TEXT | No |  |  |
-| ok_version | TEXT | No |  |  |
-
-**Table constraints:**
-- PRIMARY KEY (holiday_date, ok_version)
-
 ## audit_log
 
 | Column | Type | Null | Key | Default |
@@ -503,7 +492,6 @@
 | effective_from | DATE | No |  |  |
 | effective_to | DATE | Yes |  |  |
 | weekly_norm_hours | NUMERIC(5,2) | Yes |  |  |
-| max_flex_balance | NUMERIC(6,2) | Yes |  |  |
 | max_overtime_hours_per_period | NUMERIC(6,2) | Yes |  |  |
 | overtime_requires_pre_approval | BOOLEAN | Yes |  |  |
 | flex_settlement_period | TEXT | Yes |  |  |
@@ -570,6 +558,7 @@
 | part_from_time | TIME | Yes |  |  |
 | part_hours | NUMERIC(4,2) | Yes |  |  |
 | paid_mode | TEXT | Yes |  |  |
+| status | TEXT | No |  | 'ACTIVE' CONSTRAINT customary_days_status_check |
 | valid_from | DATE | No |  |  |
 | valid_to | DATE | Yes |  |  |
 | version | BIGINT | No |  | 1 |
@@ -616,13 +605,14 @@
 | on_flex_scheme | BOOLEAN | Yes |  |  |
 | effective_from | DATE | No |  |  |
 | effective_to | DATE | Yes |  |  |
+| status | TEXT | No |  | 'ACTIVE' CONSTRAINT employee_hr_facts_status_check |
 | version | BIGINT | No |  | 1 |
 | created_at | TIMESTAMPTZ | No |  | NOW() |
 | updated_at | TIMESTAMPTZ | No |  | NOW() |
 
 **Indexes:**
-- `idx_employee_hr_facts_live` (UNIQUE) on (employee_id) WHERE effective_to IS NULL
-- `idx_employee_hr_facts_history` (UNIQUE) on (employee_id, effective_from)
+- `idx_employee_hr_facts_live` (UNIQUE) on (employee_id) WHERE effective_to IS NULL AND status = 'ACTIVE'
+- `idx_employee_hr_facts_history` (UNIQUE) on (employee_id, effective_from) WHERE status = 'ACTIVE'
 
 ## employee_hr_facts_audit
 
@@ -643,6 +633,33 @@
 **Indexes:**
 - `idx_employee_hr_facts_audit_facts` on (facts_id)
 - `idx_employee_hr_facts_audit_employee` on (employee_id)
+
+## flex_cap_exceptions
+
+| Column | Type | Null | Key | Default |
+|--------|------|------|-----|---------|
+| exception_id | UUID | No | PK | gen_random_uuid() |
+| employee_id | TEXT | No | FK→users |  |
+| year | INT | No |  |  |
+| month | INT | No |  |  |
+| status | TEXT | No |  | 'ACTIVE' |
+| decided_by | TEXT | No |  |  |
+| decided_via | TEXT | No |  |  |
+| decided_at | TIMESTAMPTZ | No |  | NOW() |
+| revoked_by | TEXT | Yes |  |  |
+| revoked_via | TEXT | Yes |  |  |
+| revoked_at | TIMESTAMPTZ | Yes |  |  |
+| version | BIGINT | No |  | 1 |
+
+**Table constraints:**
+- CONSTRAINT flex_cap_exceptions_status_check CHECK (status IN ('ACTIVE', 'REVOKED'))
+- CONSTRAINT flex_cap_exceptions_decided_via_check CHECK (decided_via IN ('HR_SCOPE', 'MANAGER_PATH'))
+- CONSTRAINT flex_cap_exceptions_revoked_via_check CHECK (revoked_via IN ('HR_SCOPE', 'MANAGER_PATH'))
+- CONSTRAINT flex_cap_exceptions_month_range CHECK (year BETWEEN 1 AND 9999 AND month BETWEEN 1 AND 12)
+- CONSTRAINT flex_cap_exceptions_revoke_paired CHECK ( (status = 'ACTIVE' AND revoked_by IS NULL AND revoked_via IS NULL AND revoked_at IS NULL) OR (status = 'REVOKED' AND revoked_by IS NOT NULL AND revoked_via IS NOT NULL AND revoked_at IS NOT NULL))
+
+**Indexes:**
+- `idx_flex_cap_exceptions_active` (UNIQUE) on (employee_id, year, month) WHERE status = 'ACTIVE'
 
 ## approval_periods
 
@@ -765,14 +782,10 @@
 | ok_version | TEXT | No |  |  |
 | status | TEXT | No |  | 'DRAFT' |
 | weekly_norm_hours | DECIMAL | No |  |  |
-| norm_period_weeks | INT | No |  | 1 |
 | norm_model | TEXT | No |  | 'WEEKLY_HOURS' |
 | annual_norm_hours | DECIMAL | No |  | 1924 |
-| max_flex_balance | DECIMAL | No |  |  |
 | has_overtime | BOOLEAN | No |  |  |
 | has_merarbejde | BOOLEAN | No |  |  |
-| overtime_threshold_50 | DECIMAL | No |  | 37.0 |
-| overtime_threshold_100 | DECIMAL | No |  | 40.0 |
 | evening_supplement_enabled | BOOLEAN | No |  | FALSE |
 | night_supplement_enabled | BOOLEAN | No |  | FALSE |
 | weekend_supplement_enabled | BOOLEAN | No |  | FALSE |
@@ -864,8 +877,6 @@
 | ok_version | TEXT | No |  |  |
 | position_code | TEXT | No | FK→positions |  |
 | status | TEXT | No |  | 'ACTIVE' |
-| max_flex_balance | DECIMAL | Yes |  |  |
-| norm_period_weeks | INT | Yes |  |  |
 | weekly_norm_hours | DECIMAL | Yes |  |  |
 | applies_from | DATE | No |  |  |
 | created_by | TEXT | No |  | 'SYSTEM_SEED' |
@@ -900,8 +911,6 @@
 | override_id | UUID | No | FK→position_override_configs |  |
 | applies_from | DATE | No |  |  |
 | state | TEXT | No |  |  |
-| max_flex_balance | DECIMAL | Yes |  |  |
-| norm_period_weeks | INT | Yes |  |  |
 | weekly_norm_hours | DECIMAL | Yes |  |  |
 | recorded_at | TIMESTAMPTZ | No |  | clock_timestamp() |
 | recorded_by | TEXT | No |  |  |
@@ -989,6 +998,7 @@
 | used | DECIMAL | No |  | 0 |
 | planned | DECIMAL | No |  | 0 |
 | carryover_in | DECIMAL | No |  | 0 |
+| pending_used_delta | DECIMAL | No |  | 0 |
 | updated_at | TIMESTAMPTZ | No |  | NOW() |
 
 **Table constraints:**
@@ -1150,8 +1160,6 @@
 | has_night_supplement | BOOLEAN | Yes |  |  |
 | has_weekend_supplement | BOOLEAN | Yes |  |  |
 | has_holiday_supplement | BOOLEAN | Yes |  |  |
-| max_flex_balance | NUMERIC(7,2) | Yes |  |  |
-| norm_period_weeks | INT | Yes |  |  |
 | weekly_norm_hours | NUMERIC(5,2) | Yes |  |  |
 | created_at | TIMESTAMPTZ | No |  | NOW() |
 | created_by | TEXT | No |  |  |
@@ -1553,10 +1561,19 @@
 | opening_balance | NUMERIC | Yes |  |  |
 | closing_balance | NUMERIC | Yes |  |  |
 | balance_provenance | TEXT | Yes |  |  |
+| flex_cap_state | TEXT | Yes |  |  |
+| flex_cap_removed_hours | NUMERIC | Yes |  |  |
+| flex_exit_kind | TEXT | Yes |  |  |
+| flex_exit_date | DATE | Yes |  |  |
+| flex_exit_forfeited_hours | NUMERIC | Yes |  |  |
+| flex_exit_deficit_hours | NUMERIC | Yes |  |  |
+| flex_minus_cap_breach_hours | NUMERIC | Yes |  |  |
+| flex_daily_cap_excess_hours | NUMERIC | Yes |  |  |
+| flex_membership_stretches | TEXT | Yes |  |  |
 
 **Table constraints:**
 - CONSTRAINT uq_payroll_export_employee_month UNIQUE (employee_id, year, month)
-- CONSTRAINT payroll_export_records_balances_paired CHECK ( (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL) OR (opening_balance IS NOT NULL AND closing_balance IS NOT NULL AND balance_provenance IS NOT NULL AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE')) )
+- CONSTRAINT payroll_export_records_balances_paired CHECK ( (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL AND flex_cap_state IS NULL AND flex_cap_removed_hours IS NULL AND flex_exit_kind IS NULL AND flex_exit_date IS NULL AND flex_exit_forfeited_hours IS NULL AND flex_exit_deficit_hours IS NULL AND flex_minus_cap_breach_hours IS NULL AND flex_daily_cap_excess_hours IS NULL AND flex_membership_stretches IS NULL) OR (opening_balance IS NOT NULL AND closing_balance IS NOT NULL AND balance_provenance IS NOT NULL AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE') AND flex_cap_state IS NOT NULL AND flex_cap_state IN ('NO_CAP_CONFIGURED', 'WITHIN_CAP', 'FORFEITED', 'PAID_1_1', 'EXCEPTION', 'OFF_SCHEME') AND flex_cap_removed_hours IS NOT NULL AND flex_daily_cap_excess_hours IS NOT NULL AND (flex_cap_state NOT IN ('FORFEITED', 'PAID_1_1') OR flex_cap_removed_hours > 0) AND flex_membership_stretches IS NOT NULL AND flex_membership_stretches ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON\|OFF)(; [0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON\|OFF))*$' AND num_nonnulls(flex_exit_kind, flex_exit_date, flex_exit_forfeited_hours, flex_exit_deficit_hours) IN (0, 4) AND (flex_exit_kind IS NULL OR flex_exit_kind IN ('LEAVER', 'LEFT_SCHEME')) AND (flex_exit_date IS NULL OR flex_exit_date BETWEEN make_date(year, month, 1) AND ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)) AND (flex_exit_kind IS DISTINCT FROM 'LEAVER' OR closing_balance = 0) AND (flex_exit_kind IS DISTINCT FROM 'LEFT_SCHEME' OR flex_exit_date <> ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1) OR closing_balance = 0) AND (flex_cap_state <> 'OFF_SCHEME' OR (opening_balance = 0 AND closing_balance = 0 AND flex_cap_removed_hours = 0 AND flex_daily_cap_excess_hours = 0 AND flex_exit_kind IS NULL)) AND (flex_minus_cap_breach_hours IS NULL OR (flex_exit_kind IS DISTINCT FROM 'LEAVER' AND flex_exit_date IS DISTINCT FROM ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)))) )
 
 **Indexes:**
 - `idx_payroll_export_records_period` on (period_id)
@@ -1580,7 +1597,6 @@
 | resolved_by | TEXT | Yes |  |  |
 | resolution | TEXT | Yes |  |  |
 | resolution_reason | TEXT | Yes |  |  |
-| resolution_blocked_by | TEXT[] | Yes |  |  |
 | version | BIGINT | No |  | 1 |
 
 **Table constraints:**
@@ -1588,7 +1604,7 @@
 - CONSTRAINT hr_backdate_worklist_month_range CHECK (month IS NULL OR month BETWEEN 1 AND 12)
 - CONSTRAINT hr_backdate_worklist_triggers_array CHECK ( jsonb_typeof(triggers) = 'array' AND jsonb_array_length(triggers) >= 1 )
 - CONSTRAINT hr_backdate_worklist_resolution_check CHECK ( resolution IN ('RECALCULATED', 'DISMISSED', 'HANDLED_MANUALLY') )
-- CONSTRAINT hr_backdate_worklist_resolution_paired CHECK ( (resolved_at IS NULL AND resolved_by IS NULL AND resolution IS NULL AND resolution_blocked_by IS NULL) OR (resolved_at IS NOT NULL AND resolved_by IS NOT NULL AND resolution IS NOT NULL AND resolution_blocked_by IS NOT NULL) )
+- CONSTRAINT hr_backdate_worklist_resolution_paired CHECK ( (resolved_at IS NULL AND resolved_by IS NULL AND resolution IS NULL) OR (resolved_at IS NOT NULL AND resolved_by IS NOT NULL AND resolution IS NOT NULL) )
 
 **Indexes:**
 - `idx_hr_backdate_worklist_open_month` (UNIQUE) on (employee_id, year, month) WHERE resolved_at IS NULL AND kind = 'EXPORTED_MONTH'
@@ -1609,30 +1625,30 @@
 | 6 | orchestrator_tasks | -- |
 | 7 | rule_versions | -- |
 | 8 | wage_type_mappings | -- |
-| 9 | danish_public_holidays | -- |
-| 10 | audit_log | -- |
-| 11 | organizations | -- |
-| 12 | units | -- |
-| 13 | users | -- |
-| 14 | employee_profiles | -- |
-| 15 | employee_profile_audit | audit |
-| 16 | unit_leaders | -- |
-| 17 | user_agreement_codes | -- |
-| 18 | user_agreement_codes_audit | audit |
-| 19 | user_organisations | -- |
-| 20 | user_organisations_audit | audit |
-| 21 | users_audit | audit |
-| 22 | roles | -- |
-| 23 | role_assignments | -- |
-| 24 | role_assignment_audit | audit |
-| 25 | local_configurations | -- |
-| 26 | local_configuration_audit | audit |
-| 27 | local_agreement_profiles | -- |
-| 28 | local_agreement_profile_audit | audit |
-| 29 | customary_days | -- |
-| 30 | customary_days_audit | audit |
-| 31 | employee_hr_facts | -- |
-| 32 | employee_hr_facts_audit | audit |
+| 9 | audit_log | -- |
+| 10 | organizations | -- |
+| 11 | units | -- |
+| 12 | users | -- |
+| 13 | employee_profiles | -- |
+| 14 | employee_profile_audit | audit |
+| 15 | unit_leaders | -- |
+| 16 | user_agreement_codes | -- |
+| 17 | user_agreement_codes_audit | audit |
+| 18 | user_organisations | -- |
+| 19 | user_organisations_audit | audit |
+| 20 | users_audit | audit |
+| 21 | roles | -- |
+| 22 | role_assignments | -- |
+| 23 | role_assignment_audit | audit |
+| 24 | local_configurations | -- |
+| 25 | local_configuration_audit | audit |
+| 26 | local_agreement_profiles | -- |
+| 27 | local_agreement_profile_audit | audit |
+| 28 | customary_days | -- |
+| 29 | customary_days_audit | audit |
+| 30 | employee_hr_facts | -- |
+| 31 | employee_hr_facts_audit | audit |
+| 32 | flex_cap_exceptions | -- |
 | 33 | approval_periods | -- |
 | 34 | approval_audit | audit |
 | 35 | projects | -- |

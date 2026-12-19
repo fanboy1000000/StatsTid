@@ -10,7 +10,7 @@ import { ProfileEditor } from '../ProfileEditor'
 vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
 
 const D6_NOTE =
-  'Gemmes nu, men bruges endnu ikke i nogen beregning og påvirker endnu ikke lønberegningen.'
+  'Bruges i månedens lønberegning fra den dato, indstillingen gælder fra.'
 const NR_P13_NOTE =
   'Påvirker endnu ikke lønberegningen. Advarslerne om overarbejde bruger stadig aftalens indbyggede værdi.'
 

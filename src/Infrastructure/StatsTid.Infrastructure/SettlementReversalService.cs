@@ -18,9 +18,11 @@ namespace StatsTid.Infrastructure;
 /// <para><b>ONE atomic tx under the R12 employee advisory lock (the advisory locks FIRST, then
 /// re-read EVERYTHING — the S70 B1 lesson):</b></para>
 /// <list type="number">
-///   <item><description>when the command corrects the end date, the pay-inputs lock exclusive
-///   (<see cref="PayInputsLock"/>, S148 PIL) as the transaction's first statement, ahead of the
-///   employee advisory lock; a bare reversal changes no employment date and does not take it;</description></item>
+///   <item><description>the pay-inputs lock (<see cref="PayInputsLock"/>, S148 PIL) as the transaction's
+///   first statement, ahead of the employee advisory lock: EXCLUSIVE when the command corrects the end
+///   date (a pay input dated into the past), SHARED in every mode without one (S150 R3, N-3): the
+///   re-derivation below reads the configuration, so it waits for a dated configuration writer and runs
+///   beside payroll's recordings;</description></item>
 ///   <item><description>in every mode, after the employee advisory lock, the users row
 ///   <c>FOR UPDATE</c> and the organisation-drift guard (SEC-062): the organisation the route's scope
 ///   check authorised (<see cref="SettlementReversalCommand.ExpectedSubjectOrgId"/>) must still be the
@@ -68,6 +70,12 @@ namespace StatsTid.Infrastructure;
 ///   predicates + the R1 next-generation sequence + the supersede-side fail-closed carryover
 ///   guard). ANY failed leg ⇒ FULL rollback — no reversal either; the original row stands and
 ///   the reason is surfaced;</description></item>
+///   <item><description><b>every mode (S150 O-1, R3):</b> after any end-date write and directly before
+///   the re-settlement (in bare mode at the same point, with nothing re-settled), the reversed year's
+///   quota use is re-derived through <see cref="ISettlementReversalQuotaUse"/>: each booking's days
+///   rewritten, <c>used</c> = the sum of the year's rows (the would-be figure) and pending = 0
+///   (owner Q3 = A), so a superseding YEAR_END settlement, which values the counted <c>used</c>, and a
+///   TERMINATION one, which sums the rows, see the same days;</description></item>
 ///   <item><description>emit <see cref="SettlementReversed"/> (the R10 payload: original
 ///   identity + settlement-row sequence, reversal kind + successor sequence, trigger,
 ///   per-bucket positive quantities incl. nullable CrystallizedDays/ClaimDispositionDays, the
@@ -113,6 +121,7 @@ public sealed class SettlementReversalService
     private readonly EmploymentEndDateLifecycleWriter _lifecycleWriter;
     private readonly UserRepository _userRepo;
     private readonly HrBackdateWorklistRepository _worklistRepo;
+    private readonly ISettlementReversalQuotaUse _quotaUse;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<SettlementReversalService> _logger;
 
@@ -124,6 +133,7 @@ public sealed class SettlementReversalService
         EmploymentEndDateLifecycleWriter lifecycleWriter,
         UserRepository userRepo,
         HrBackdateWorklistRepository worklistRepo,
+        ISettlementReversalQuotaUse quotaUse,
         TimeProvider timeProvider,
         ILogger<SettlementReversalService> logger)
     {
@@ -134,6 +144,7 @@ public sealed class SettlementReversalService
         _lifecycleWriter = lifecycleWriter;
         _userRepo = userRepo;
         _worklistRepo = worklistRepo;
+        _quotaUse = quotaUse;
         _timeProvider = timeProvider;
         _logger = logger;
     }
@@ -168,16 +179,20 @@ public sealed class SettlementReversalService
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         try
         {
-            // (0) S148 PIL — an end-date correction dates a pay input into the past, so it takes the
-            // pay-inputs lock exclusive as this transaction's FIRST statement, nothing held before it
-            // on any connection (lock order: pay inputs → employee- → the users row → the settlement
-            // rows). A bare reversal changes no employment date and does not take it.
+            // (0) S148 PIL, S150 R3 (N-3) — the pay-inputs lock as this transaction's FIRST statement,
+            // nothing held before it on any connection. EXCLUSIVE with an end-date correction, which dates
+            // a pay input into the past; SHARED in every mode without one, because the re-derivation
+            // below reads the configuration: it waits for a dated configuration writer and runs beside
+            // payroll's recordings. Lock order: pay inputs → employee- → the users row → the settlement
+            // rows → the re-derivation → the re-settlement.
             if (command.HasEndDateCorrection)
                 await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+            else
+                await PayInputsLock.AcquireSharedAsync(conn, tx, ct);
 
-            // (1) R12 — the employee advisory lock before ANY read (first after the pay-inputs lock,
-            // when that is taken; held to commit; the SAME key SettleAsync / Step A / the end-date
-            // PUT / reconcile-payout acquire).
+            // (1) R12 — the employee advisory lock before ANY read (the first lock after the pay-inputs
+            // lock, which every mode takes; held to commit; the SAME key SettleAsync / Step A / the
+            // end-date PUT / reconcile-payout acquire).
             await using (var lockCmd = new NpgsqlCommand(
                 "SELECT pg_advisory_xact_lock(hashtext('employee-' || @employeeId))", conn, tx))
             {
@@ -188,11 +203,13 @@ public sealed class SettlementReversalService
             // (1b) SEC-062 — the users row FOR UPDATE, in every mode, then the organisation-drift
             // guard. The route checked the actor's scope against the employee's organisation on its
             // own connection before this transaction; a transfer committed since would leave this
-            // reversal acting on a person the actor was never checked for. The row lock closes that
-            // window (a bare reversal holds no other lock a transfer takes), and the compare is
-            // against the organisation the scope check itself read, so even two transfers timed
-            // around the request cannot slip through. Fails closed: a missing row answers
-            // UserNotFound, a different organisation OrganisationDrift (409, date- and org-free).
+            // reversal acting on a person the actor was never checked for. A transfer takes the pay-inputs
+            // lock exclusive and this employee's employee- lock (S150), both already held here, and the
+            // users row lock besides, so none commits while this transaction runs; the compare is
+            // against the organisation the scope check itself read, so a transfer that committed before
+            // these locks, even two timed around the request, cannot slip through. Fails closed: a
+            // missing row answers UserNotFound, a different organisation OrganisationDrift (409, date-
+            // and org-free).
             var lockedSubject = await _userRepo.GetByIdWithVersionIncludingTerminatedAsync(
                 conn, tx, command.EmployeeId, ct);
             if (lockedSubject is null)
@@ -298,6 +315,10 @@ public sealed class SettlementReversalService
             var voidedRequestIds = await _requestRepo.VoidBySettlementRowAsync(
                 conn, tx, command.EmployeeId, command.EntitlementType, command.EntitlementYear,
                 reversed.Sequence, ct);
+
+            // The SettlementReversed event's id, fixed now: the re-derivation below points its revaluation
+            // at it (the triggering event, R26), and the event itself is built last, at (8).
+            var reversalEventId = Guid.NewGuid();
 
             // (7) Supersede leg (mode-gated).
             VacationSettlementRow? successor = null;
@@ -439,6 +460,10 @@ public sealed class SettlementReversalService
                     conn, tx, command.EmployeeId, command.EntitlementType, command.EntitlementYear, ct);
                 var supersedingSequence = NextGenerationRowSequence(sequences);
 
+                // (7d) S150 O-1 (R3) — the reversed year's quota use re-derived, after the end-date write
+                // and directly before the re-settlement, which then values the would-be figure.
+                await RederiveReversedYearAsync(conn, tx, command, reversed, lockedSubject.Value.User, reversalEventId, ct);
+
                 SettlementOutcome outcome;
                 try
                 {
@@ -473,6 +498,12 @@ public sealed class SettlementReversalService
                 }
                 successor = outcome.Row;
             }
+            else
+            {
+                // (7′) S150 O-1 (R3) — a bare reversal re-derives at the same point of the flow; it writes no
+                // end date and re-settles nothing, so the year stays unsettled at the would-be figure.
+                await RederiveReversedYearAsync(conn, tx, command, reversed, lockedSubject.Value.User, reversalEventId, ct);
+            }
 
             // (8) The R10 SettlementReversed emission + ADR-026 audit row, SAME tx. The audit
             // target org comes from the in-tx user re-read (post any correction).
@@ -482,6 +513,7 @@ public sealed class SettlementReversalService
             var snapshot = DeserializeSnapshot(reversed.SnapshotJson);
             var reversedEvent = new SettlementReversed
             {
+                EventId = reversalEventId,
                 EmployeeId = command.EmployeeId,
                 EntitlementType = command.EntitlementType,
                 EntitlementYear = command.EntitlementYear,
@@ -538,6 +570,29 @@ public sealed class SettlementReversalService
     }
 
     // ───────────────────────────── internals ─────────────────────────────
+
+    /// <summary>
+    /// S150 O-1 (R3) — the reversed year's re-derivation (<see cref="ISettlementReversalQuotaUse"/>), under the
+    /// locks this transaction holds. The year's dates come from the reversed row's snapshot (its
+    /// <c>reset_month</c>, which the settlement's own carryover seed reads too); the organisation and the live
+    /// agreement code from the users row locked at (1b), which no reversal leg changes. A snapshot without a
+    /// reset month cannot place the year, so the reversal fails closed rather than counting the wrong days
+    /// (<see cref="SettlementSnapshotResetMonthMissingException"/>).
+    /// </summary>
+    private async Task RederiveReversedYearAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, SettlementReversalCommand command,
+        VacationSettlementRow reversed, User subject, Guid reversalEventId, CancellationToken ct)
+    {
+        var resetMonth = DeserializeSnapshot(reversed.SnapshotJson)?.ResetMonth;
+        if (resetMonth is not (>= 1 and <= 12))
+            throw new SettlementSnapshotResetMonthMissingException(
+                command.EntitlementType, command.EntitlementYear, reversed.Sequence);
+
+        await _quotaUse.RederiveAsync(
+            conn, tx, command.EmployeeId, command.EntitlementType, command.EntitlementYear, resetMonth.Value,
+            subject.PrimaryOrgId, subject.AgreementCode, reversalEventId,
+            command.ActorId, command.ActorRole, command.ActorOrgId, command.CorrelationId, ct);
+    }
 
     private static void ValidateCommand(SettlementReversalCommand command)
     {
@@ -728,6 +783,36 @@ public sealed class SettlementReversalService
     // adapter to the injected TimeProvider. ──
 
     private DateOnly CopenhagenToday() => CopenhagenBusinessDate.Today(_timeProvider);
+}
+
+/// <summary>
+/// S150 R-5a-53 — the reversed settlement row's snapshot records no reset month, so the reversal cannot place the
+/// reversed holiday year's dates and will not re-derive its bookings (O-1) on a guess. It fails closed: the
+/// service rolls the whole reversal back and rethrows, and the route answers 500. No product path reaches it,
+/// because both snapshot writers record the reset month (<see cref="VacationSettlementService"/>); a row
+/// without one is a data-integrity fault, and this names it in the log. The message carries the entitlement
+/// type, year and settlement sequence, never a date.
+/// </summary>
+public sealed class SettlementSnapshotResetMonthMissingException : InvalidOperationException
+{
+    public SettlementSnapshotResetMonthMissingException(string entitlementType, int entitlementYear, int settlementSequence)
+        : base($"Settlement reversal refused: the snapshot of the {entitlementType} {entitlementYear} settlement " +
+               $"(sequence {settlementSequence}) records no reset month, so the reversed year's bookings cannot be " +
+               "re-derived. The settlement row's snapshot must be repaired before it can be reversed.")
+    {
+        EntitlementType = entitlementType;
+        EntitlementYear = entitlementYear;
+        SettlementSequence = settlementSequence;
+    }
+
+    /// <summary>The reversed settlement's entitlement type.</summary>
+    public string EntitlementType { get; }
+
+    /// <summary>The reversed settlement's entitlement year.</summary>
+    public int EntitlementYear { get; }
+
+    /// <summary>The reversed settlement row's sequence.</summary>
+    public int SettlementSequence { get; }
 }
 
 /// <summary>The operator-explicit reversal mode (SPRINT-71 R4 — the endpoint never infers it).</summary>

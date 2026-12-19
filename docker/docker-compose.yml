@@ -34,11 +34,10 @@ services:
       <<: *jwt-env
       Auth__UseDatabase: "true"
       ConnectionStrings__EventStore: "Host=postgres;Port=5432;Database=statstid;Username=statstid;Password=statstid_dev"
-      ServiceUrls__Orchestrator: "http://orchestrator:8080"
     depends_on:
       postgres:
         condition: service_healthy
-      orchestrator:
+      rule-engine:
         condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
@@ -74,7 +73,6 @@ services:
       <<: *jwt-env
       ConnectionStrings__EventStore: "Host=postgres;Port=5432;Database=statstid;Username=statstid;Password=statstid_dev"
       ServiceUrls__RuleEngine: "http://rule-engine:8080"
-      ServiceUrls__Backend: "http://backend-api:8080"
       ServiceUrls__External: "http://external:8080"
     depends_on:
       postgres:

@@ -26,10 +26,12 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// writing transaction derived a different opening, or a refusal, than the calculation used; nothing was
 /// written and the caller should retry. <see cref="Month"/> is the month whose write was refused.</item>
 /// <item><see cref="PriorMonthStale"/> (<c>payroll-prior-month-stale</c>) — S147 TASK-14700 (QUAL-229, R-2):
-/// admission's walk over the employee's recorded chain found a month X after the ledger start and up to P whose
-/// recorded opening no longer follows from its predecessor (a later correction, or an employment-dates edit, made
-/// it stale), or whose own re-derivation refuses; <see cref="Month"/> is the EARLIEST such X, the month to
-/// recalculate first. Raised on both calculating routes; the under-lock recheck reports a chain that went stale
+/// admission's walk over the employee's recorded chain found a month X from the ledger start S to P whose
+/// recorded flex-membership stretches differ from today's membership history cut to X's days and the day after
+/// (S150 TASK-15044, C3-R1: a later membership change made it stale; S included), or, after S, whose recorded
+/// opening no longer follows from its predecessor (a later correction, or an employment-dates edit, made it stale),
+/// or whose own re-derivation refuses; <see cref="Month"/> is the EARLIEST such X, the month to recalculate first.
+/// Raised on both calculating routes; the under-lock recheck reports a chain that went stale
 /// while the month was being computed as <see cref="LedgerChanged"/>, and the retry then names the month.</item>
 /// </list>
 /// The host maps every kind to a 409 <c>{ success:false, error, kind, month }</c>: <c>error</c> is the fixed
@@ -48,7 +50,8 @@ public sealed class FlexLedgerRefusalException : Exception
 
     /// <summary>
     /// S147 R-2: a recorded month X after the ledger start and up to P is out of date with its predecessor, or its
-    /// re-derivation refuses. Names the earliest such X: recalculate it first.
+    /// re-derivation refuses; since S150 TASK-15044 (C3-R1), also a recorded month X from the ledger start to P whose
+    /// flex-membership stretches differ from today's history. Names the earliest such X: recalculate it first.
     /// </summary>
     public const string PriorMonthStale = "payroll-prior-month-stale";
 

@@ -1,0 +1,13 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..9c0117c6 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -2064,7 +2064,7 @@ public sealed class PeriodCalculationService
+         foreach (var day in candidates)
+         {
+             var onFlexScheme = IsOnFlexScheme(rows, day);
+-            if (onFlexScheme != timeline[^1].OnFlexScheme)
++            if (onFlexScheme != timeline[^1].OnFlexScheme || rows.Any(r => r.EffectiveFrom == day))
+                 timeline.Add(new FrozenMembershipRow(day, onFlexScheme));
+         }
+ 

@@ -45,6 +45,14 @@ public sealed class PositionOverridePreconditionHttpTests : IAsyncLifetime
     private const string OkVersion = "OK24";
     private const string PositionCode = "DEPARTMENT_HEAD"; // init.sql-seeded positions FK parent
 
+    // S150 TASK-15072-T (R-5a-136): the weekly norm is the override's one field, so every edit here changes it: created at 35 on
+    // Monday 5 January 2026, edited to 36 on Monday 12 January 2026 (the Monday rule, PositionOverrideRepository; both dates are
+    // past Mondays, so the fact does not depend on the real clock's weekday).
+    private const decimal CreatedWeeklyNorm = 35m;
+    private const decimal EditedWeeklyNorm = 36m;
+    private const string CreateDate = "2026-01-05";
+    private const string EditDate = "2026-01-12";
+
     private Segmentation.TestFixtures.DockerHarness _harness = null!;
     private StatsTidWebApplicationFactory _factory = null!;
 
@@ -75,13 +83,13 @@ public sealed class PositionOverridePreconditionHttpTests : IAsyncLifetime
     {
         var client = AdminClient();
         var uniqueAc = "PRE_PO_U_" + Rand();
-        var overrideId = await CreateOverrideAsync(client, uniqueAc, maxFlex: 200m);
+        var overrideId = await CreateOverrideAsync(client, uniqueAc);
 
         // Value-only edit (same identity triple per SEC-034), range-valid — the only thing missing
         // is the If-Match header.
         var req = new HttpRequestMessage(HttpMethod.Put, $"/api/admin/position-overrides/{overrideId}")
         {
-            Content = JsonContent.Create(OverrideBody(uniqueAc, maxFlex: 250m)),
+            Content = JsonContent.Create(OverrideBody(uniqueAc, EditedWeeklyNorm, EditDate)),
         };
         var rsp = await client.SendAsync(req);
 
@@ -100,7 +108,7 @@ public sealed class PositionOverridePreconditionHttpTests : IAsyncLifetime
     {
         var client = AdminClient();
         var uniqueAc = "PRE_PO_DA_" + Rand();
-        var overrideId = await CreateOverrideAsync(client, uniqueAc, maxFlex: 200m);
+        var overrideId = await CreateOverrideAsync(client, uniqueAc);
 
         var req = new HttpRequestMessage(
             HttpMethod.Post, $"/api/admin/position-overrides/{overrideId}/deactivate");
@@ -122,7 +130,7 @@ public sealed class PositionOverridePreconditionHttpTests : IAsyncLifetime
     {
         var client = AdminClient();
         var uniqueAc = "PRE_PO_AC_" + Rand();
-        var overrideId = await CreateOverrideAsync(client, uniqueAc, maxFlex: 200m);
+        var overrideId = await CreateOverrideAsync(client, uniqueAc);
 
         var req = new HttpRequestMessage(
             HttpMethod.Post, $"/api/admin/position-overrides/{overrideId}/activate");
@@ -145,23 +153,22 @@ public sealed class PositionOverridePreconditionHttpTests : IAsyncLifetime
 
     /// <summary>Creates an ACTIVE override via the REAL create endpoint; returns its server id.</summary>
     private static async Task<Guid> CreateOverrideAsync(
-        HttpClient client, string agreementCode, decimal maxFlex)
+        HttpClient client, string agreementCode)
     {
         var rsp = await client.PostAsJsonAsync("/api/admin/position-overrides",
-            OverrideBody(agreementCode, maxFlex));
+            OverrideBody(agreementCode, CreatedWeeklyNorm, CreateDate));
         Assert.Equal(HttpStatusCode.Created, rsp.StatusCode);
         var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
         return body.GetProperty("overrideId").GetGuid();
     }
 
-    private static object OverrideBody(string agreementCode, decimal maxFlex) => new
+    private static object OverrideBody(string agreementCode, decimal weeklyNormHours, string appliesFrom) => new
     {
         agreementCode,
         okVersion = OkVersion,
         positionCode = PositionCode,
-        maxFlexBalance = maxFlex,
-        normPeriodWeeks = 4,
-        weeklyNormHours = (decimal?)null,
+        weeklyNormHours, // S150 TASK-15072-T (R-5a-136): the edited value, was the retired norm period (4 to 8)
+        appliesFrom,
         description = "QUAL-111 precondition 428",
     };
 

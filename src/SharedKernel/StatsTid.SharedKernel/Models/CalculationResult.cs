@@ -8,8 +8,9 @@ public sealed class CalculationResult
     public required List<CalculationLineItem> LineItems { get; init; }
     public string? ErrorMessage { get; init; }
 
-    // Norm period metadata (populated by NormCheckRule)
-    public int? NormPeriodWeeks { get; init; }
+    // The norm check's period figures (populated by NormCheckRule's rows: the calendar month's norm, ADR-043 D1).
+    // The norm period in weeks retired with the multi-week norm (ADR-043); a stored answer that still holds it reads,
+    // because the deserialiser ignores a member it does not know (TASK-14816's precedent).
     public decimal? NormHoursTotal { get; init; }
     public decimal? ActualHoursTotal { get; init; }
     public decimal? Deviation { get; init; }

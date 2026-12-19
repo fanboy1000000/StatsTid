@@ -9,20 +9,17 @@ public sealed class OrchestratorControlLoop
 {
     private readonly TaskDispatcher _dispatcher;
     private readonly OutputValidator _validator;
-    private readonly WeeklyCalculationPipeline _weeklyPipeline;
     private readonly DbConnectionFactory _connectionFactory;
     private readonly ILogger<OrchestratorControlLoop> _logger;
 
     public OrchestratorControlLoop(
         TaskDispatcher dispatcher,
         OutputValidator validator,
-        WeeklyCalculationPipeline weeklyPipeline,
         DbConnectionFactory connectionFactory,
         ILogger<OrchestratorControlLoop> logger)
     {
         _dispatcher = dispatcher;
         _validator = validator;
-        _weeklyPipeline = weeklyPipeline;
         _connectionFactory = connectionFactory;
         _logger = logger;
     }
@@ -51,13 +48,7 @@ public sealed class OrchestratorControlLoop
         await UpdateTaskAsync(task, ct);
         _logger.LogInformation("Task {TaskId} assigned to {Agent}", task.TaskId, task.AssignedAgent);
 
-        // 3. Handle weekly-calculation as a composite pipeline
-        if (request.TaskType == "weekly-calculation")
-        {
-            return await ExecuteWeeklyCalculation(task, request.Parameters, authorizationHeader, correlationId, ct);
-        }
-
-        // 4. Dispatch to service (single-rule path)
+        // 3. Dispatch to service (single-rule path)
         try
         {
             var response = await _dispatcher.DispatchAsync(request.TaskType, request.Parameters, authorizationHeader, correlationId, ct);
@@ -72,7 +63,7 @@ public sealed class OrchestratorControlLoop
 
             var responseBody = await response.Content.ReadAsStringAsync(ct);
 
-            // 5. Validate output
+            // 4. Validate output
             if (response.IsSuccessStatusCode && _validator.Validate(request.TaskType, responseBody))
             {
                 task.Status = "completed";
@@ -92,34 +83,6 @@ public sealed class OrchestratorControlLoop
             task.Status = "failed";
             task.ErrorMessage = ex.Message;
             _logger.LogError(ex, "Task {TaskId} failed with exception", task.TaskId);
-        }
-
-        await UpdateTaskAsync(task, ct);
-        return task;
-    }
-
-    private async Task<OrchestratorTask> ExecuteWeeklyCalculation(
-        OrchestratorTask task,
-        Dictionary<string, object> parameters,
-        string? authorizationHeader,
-        Guid? correlationId,
-        CancellationToken ct)
-    {
-        try
-        {
-            var result = await _weeklyPipeline.ExecuteAsync(parameters, authorizationHeader, correlationId, ct);
-
-            task.Status = "completed";
-            task.OutputData = result;
-            task.CompletedAt = DateTime.UtcNow;
-            _logger.LogInformation("Weekly calculation {TaskId} completed for {EmployeeId}",
-                task.TaskId, result.EmployeeId);
-        }
-        catch (Exception ex)
-        {
-            task.Status = "failed";
-            task.ErrorMessage = ex.Message;
-            _logger.LogError(ex, "Weekly calculation {TaskId} failed", task.TaskId);
         }
 
         await UpdateTaskAsync(task, ct);
@@ -211,7 +174,6 @@ public sealed class OrchestratorControlLoop
         return taskType switch
         {
             "rule-evaluation" => "RuleEngineAgent",
-            "weekly-calculation" => "WeeklyCalculationAgent",
             "external-integration" => "IntegrationAgent",
             _ => null
         };

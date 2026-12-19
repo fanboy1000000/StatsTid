@@ -24,8 +24,10 @@ namespace StatsTid.Tests.Unit.Orchestrator;
 ///
 /// Layered coverage:
 ///  1. <c>EvaluateAccessAsync_*</c> — gate decision branches.
-///  2. <c>ExtractEmployeeId_*</c> — helper contract for the two payload shapes
-///     the Backend dispatches today.
+///  2. <c>ExtractEmployeeId_*</c> — helper contract for the one allow-listed payload shape
+///     (rule-evaluation); every other task type, a retired one included, extracts null.
+///  3. <c>EvaluateAccessAsync_Rejects*</c> — the allow-list refusal, decided before any scope
+///     check and so before anything is stored.
 /// </summary>
 public class OrchestratorScopeEnforcementTests
 {
@@ -33,20 +35,17 @@ public class OrchestratorScopeEnforcementTests
     // EvaluateAccessAsync — decision-branch coverage (TASK-1901 BLOCKER)
     // ============================================================
 
-    private static ExecuteRequest MakeWeeklyCalculationRequest(string? employeeId)
-    {
-        var parameters = new Dictionary<string, object>();
-        if (employeeId is not null) parameters["employeeId"] = employeeId;
-        parameters["agreementCode"] = "AC";
-        return new ExecuteRequest { TaskType = "weekly-calculation", Parameters = parameters };
-    }
+    // S150 TASK-15074-T: the one place this class spells the retired task type. The facts that name it
+    // pin the retirement itself (refused by name; extracts no subject); every other fact uses rule-evaluation.
+    private const string RetiredTaskType = "weekly-calculation";
 
-    private static ExecuteRequest MakeRuleEvaluationRequest(string employeeId)
+    private static ExecuteRequest MakeRuleEvaluationRequest(string? employeeId)
     {
+        var idMember = employeeId is null ? "" : $"\"employeeId\": \"{employeeId}\", ";
         var json = $$"""
         {
             "ruleId": "NORM_CHECK_37H",
-            "profile": { "employeeId": "{{employeeId}}", "agreementCode": "AC" },
+            "profile": { {{idMember}}"agreementCode": "AC" },
             "periodStart": "2026-05-01",
             "periodEnd": "2026-05-07"
         }
@@ -81,7 +80,7 @@ public class OrchestratorScopeEnforcementTests
         // Branch 1: Employee accessing their own employeeId. The scope-check
         // delegate (production: OrgScopeValidator) returns (true, null). Gate
         // must forward the target id and return Allow.
-        var request = MakeWeeklyCalculationRequest("USR01");
+        var request = MakeRuleEvaluationRequest("USR01");
         var scope = new FakeScopeCheck();
 
         var decision = await OrchestratorScopeHelpers.EvaluateAccessAsync(
@@ -100,7 +99,7 @@ public class OrchestratorScopeEnforcementTests
         // Branch 2: Employee target outside own ownership. Production validator
         // returns (false, "Employee can only access own data"); gate must turn
         // that into a 403 carrying the reason.
-        var request = MakeWeeklyCalculationRequest("USR02");
+        var request = MakeRuleEvaluationRequest("USR02");
         var scope = new FakeScopeCheck();
 
         var decision = await OrchestratorScopeHelpers.EvaluateAccessAsync(
@@ -179,6 +178,36 @@ public class OrchestratorScopeEnforcementTests
         Assert.Contains("payroll-export", body);
     }
 
+    /// <summary>
+    /// S150 TASK-15074-T — kind F (local). The retired weekly-calculation task type is refused 403 by name before any
+    /// scope check, and so before the Orchestrator stores a task record (ADR-043; the task computed with compiled rules,
+    /// QUAL-262; AC-3.4 "the weekly pipeline's task type refused"). The request carries the old top-level employeeId.
+    /// Red conditions: (1) on the parent the type is allow-listed, the request is allowed and the scope check runs
+    /// (CallCount 1); (2) the mutation "the type put back on the allow-list only" refuses with "Missing target employeeId"
+    /// (the extraction arm is gone), so only the EXACT body — the error text and the taskType — tells the two refusals
+    /// apart; a status-only assertion would stay green under it.
+    /// </summary>
+    [Fact]
+    public async Task EvaluateAccessAsync_RejectsRetiredWeeklyCalculationTaskType_ByName_WithoutCallingScopeCheck()
+    {
+        var request = new ExecuteRequest
+        {
+            TaskType = RetiredTaskType,
+            Parameters = new Dictionary<string, object> { ["employeeId"] = "USR01", ["agreementCode"] = "AC" }
+        };
+        var scope = new FakeScopeCheck();
+
+        var decision = await OrchestratorScopeHelpers.EvaluateAccessAsync(
+            request, scope.AsDelegate(allowed: true), CancellationToken.None);
+
+        Assert.False(decision.Allowed);
+        Assert.Equal(403, decision.StatusCode);
+        Assert.Equal(0, scope.CallCount);
+        Assert.Equal(
+            $$"""{"error":"Task type not allowed via /api/orchestrator/execute","taskType":"{{RetiredTaskType}}","allowedTaskTypes":["rule-evaluation"]}""",
+            SerializeErrorBody(decision.ErrorBody!));
+    }
+
     [Fact]
     public async Task EvaluateAccessAsync_RejectsExternalIntegrationTaskType_WithoutCallingScopeCheck()
     {
@@ -229,10 +258,10 @@ public class OrchestratorScopeEnforcementTests
         // Null-fall-through closure: an allow-listed task type whose parameters
         // lack an identity-bearing field must 403, NOT pass through. Pre-fix the
         // gate let null-id requests reach loop.ExecuteAsync — a task record
-        // would be persisted before any downstream rejection. Since both
-        // currently allow-listed task types are required to carry an
+        // would be persisted before any downstream rejection. Since the
+        // allow-listed task type (rule-evaluation) is required to carry an
         // identity, this is a malformed-request rejection.
-        var request = MakeWeeklyCalculationRequest(employeeId: null);
+        var request = MakeRuleEvaluationRequest(employeeId: null);
         var scope = new FakeScopeCheck();
 
         var decision = await OrchestratorScopeHelpers.EvaluateAccessAsync(
@@ -249,7 +278,7 @@ public class OrchestratorScopeEnforcementTests
     {
         // The Allow path must return the static singleton so callers can
         // pattern-match on identity if they want. Pin the contract.
-        var request = MakeWeeklyCalculationRequest("USR01");
+        var request = MakeRuleEvaluationRequest("USR01");
         var scope = new FakeScopeCheck();
 
         var decision = await OrchestratorScopeHelpers.EvaluateAccessAsync(
@@ -262,7 +291,7 @@ public class OrchestratorScopeEnforcementTests
     public void IsAllowedExecuteTaskType_CoversAllowedAndRejectsOthers()
     {
         Assert.True(OrchestratorScopeHelpers.IsAllowedExecuteTaskType("rule-evaluation"));
-        Assert.True(OrchestratorScopeHelpers.IsAllowedExecuteTaskType("weekly-calculation"));
+        Assert.False(OrchestratorScopeHelpers.IsAllowedExecuteTaskType(RetiredTaskType));
         Assert.False(OrchestratorScopeHelpers.IsAllowedExecuteTaskType("payroll-export"));
         Assert.False(OrchestratorScopeHelpers.IsAllowedExecuteTaskType("external-integration"));
         Assert.False(OrchestratorScopeHelpers.IsAllowedExecuteTaskType(null));
@@ -275,9 +304,9 @@ public class OrchestratorScopeEnforcementTests
         // Pin the allow-list contents so any future additions are deliberate
         // (and force the corresponding identity-extraction + test work). If
         // this assertion needs updating, also update ExtractEmployeeId and
-        // OrchestratorScopeEnforcementTests.
+        // OrchestratorScopeEnforcementTests. S150 TASK-15074-T: exactly one type.
         Assert.Equal(
-            new[] { "rule-evaluation", "weekly-calculation" },
+            new[] { "rule-evaluation" },
             OrchestratorScopeHelpers.AllowedExecuteTaskTypes);
     }
 
@@ -297,97 +326,6 @@ public class OrchestratorScopeEnforcementTests
     // payload. The fix makes the helper task-type-aware so the gate
     // validates the SAME id the downstream consumer reads, and rejects
     // requests whose two id fields disagree.
-
-    // ---- weekly-calculation: top-level only --------------------------------
-
-    [Fact]
-    public void ExtractEmployeeId_WeeklyCalculation_ReadsTopLevelEmployeeId()
-    {
-        // Production shape WeeklyCalculationPipeline.ExecuteAsync consumes
-        // via parameters["employeeId"]. (Historical Backend caller
-        // /api/time-entries/calculate-week was deleted in S33 TASK-3310 per
-        // ADR-023 D6 — orchestrator /execute remains the live entry point.)
-        const string json = """
-        {
-            "employeeId": "USR01",
-            "agreementCode": "AC",
-            "okVersion": "OK26",
-            "periodStart": "2026-05-01",
-            "periodEnd": "2026-05-07",
-            "weeklyNormHours": 37.0,
-            "partTimeFraction": 1.0,
-            "previousFlexBalance": 0.0
-        }
-        """;
-        var parameters = JsonSerializer.Deserialize<Dictionary<string, object>>(json)!;
-
-        var extraction = OrchestratorScopeHelpers.ExtractEmployeeId("weekly-calculation", parameters);
-
-        Assert.Equal("USR01", extraction.EmployeeId);
-        Assert.False(extraction.Conflict);
-    }
-
-    [Fact]
-    public void ExtractEmployeeId_WeeklyCalculation_IgnoresUnrelatedNestedProfile()
-    {
-        // weekly-calculation requests in production never carry a nested
-        // profile.employeeId — but if one ever does and matches the top-level,
-        // the helper must still return the top-level (the field the
-        // pipeline consumes). Pin this so a future payload evolution doesn't
-        // accidentally change the source of truth for this task type.
-        var parameters = new Dictionary<string, object>
-        {
-            ["employeeId"] = "USR01",
-            ["profile"] = JsonSerializer.SerializeToElement(new { employeeId = "USR01" })
-        };
-
-        var extraction = OrchestratorScopeHelpers.ExtractEmployeeId("weekly-calculation", parameters);
-
-        Assert.Equal("USR01", extraction.EmployeeId);
-        Assert.False(extraction.Conflict);
-    }
-
-    [Fact]
-    public void ExtractEmployeeId_WeeklyCalculation_NullWhenTopLevelMissing()
-    {
-        // Even if a nested profile.employeeId is present, weekly-calculation
-        // MUST NOT silently fall back to it — the pipeline reads top-level,
-        // and a request without a top-level id is malformed for this task.
-        var parameters = new Dictionary<string, object>
-        {
-            ["agreementCode"] = "AC",
-            ["profile"] = JsonSerializer.SerializeToElement(new { employeeId = "USR42" })
-        };
-
-        var extraction = OrchestratorScopeHelpers.ExtractEmployeeId("weekly-calculation", parameters);
-
-        Assert.Null(extraction.EmployeeId);
-        Assert.False(extraction.Conflict);
-    }
-
-    [Fact]
-    public void ExtractEmployeeId_WeeklyCalculation_HandlesNonStringTopLevelViaToString()
-    {
-        // The parameters dict is loosely typed (Dictionary<string, object>);
-        // numeric or other ToString-able values must still resolve when the
-        // dict is constructed in-process (in tests). The JSON path covers the
-        // JsonElement-string case via the WeeklyCalculation_ReadsTopLevel test.
-        var parameters = new Dictionary<string, object> { ["employeeId"] = 12345 };
-
-        var extraction = OrchestratorScopeHelpers.ExtractEmployeeId("weekly-calculation", parameters);
-
-        Assert.Equal("12345", extraction.EmployeeId);
-    }
-
-    [Fact]
-    public void ExtractEmployeeId_WeeklyCalculation_NullWhenTopLevelEmptyOrWhitespace()
-    {
-        var parametersEmpty = new Dictionary<string, object> { ["employeeId"] = "" };
-        var parametersWhitespace = new Dictionary<string, object> { ["employeeId"] = "   " };
-
-        Assert.Null(OrchestratorScopeHelpers.ExtractEmployeeId("weekly-calculation", parametersEmpty).EmployeeId);
-        Assert.Null(OrchestratorScopeHelpers.ExtractEmployeeId("weekly-calculation", parametersWhitespace).EmployeeId);
-    }
 
     // ---- rule-evaluation: nested profile.employeeId only -------------------
 
@@ -506,11 +444,14 @@ public class OrchestratorScopeEnforcementTests
     {
         const string jsonEmpty = """{ "profile": { "employeeId": "" } }""";
         const string jsonNumber = """{ "profile": { "employeeId": 12345 } }""";
+        const string jsonWhitespace = """{ "profile": { "employeeId": "   " } }""";
 
         Assert.Null(OrchestratorScopeHelpers.ExtractEmployeeId(
             "rule-evaluation", JsonSerializer.Deserialize<Dictionary<string, object>>(jsonEmpty)!).EmployeeId);
         Assert.Null(OrchestratorScopeHelpers.ExtractEmployeeId(
             "rule-evaluation", JsonSerializer.Deserialize<Dictionary<string, object>>(jsonNumber)!).EmployeeId);
+        Assert.Null(OrchestratorScopeHelpers.ExtractEmployeeId(
+            "rule-evaluation", JsonSerializer.Deserialize<Dictionary<string, object>>(jsonWhitespace)!).EmployeeId);
     }
 
     // ---- conflict detection (Codex first-pass BLOCKER closure) -------------
@@ -535,27 +476,6 @@ public class OrchestratorScopeEnforcementTests
         Assert.True(extraction.Conflict);
         Assert.Null(extraction.EmployeeId);
         Assert.NotNull(extraction.Reason);
-    }
-
-    [Fact]
-    public void ExtractEmployeeId_WeeklyCalculation_RejectsTopLevelVsNestedMismatch()
-    {
-        // Same conflict rule applies symmetrically: even though the pipeline
-        // for weekly-calculation reads only top-level today, a request that
-        // ALSO carries a different nested id is malformed and a likely bypass
-        // attempt aimed at a future code path. Reject defensively.
-        const string json = """
-        {
-            "employeeId": "ATTACKER",
-            "profile": { "employeeId": "VICTIM" }
-        }
-        """;
-        var parameters = JsonSerializer.Deserialize<Dictionary<string, object>>(json)!;
-
-        var extraction = OrchestratorScopeHelpers.ExtractEmployeeId("weekly-calculation", parameters);
-
-        Assert.True(extraction.Conflict);
-        Assert.Null(extraction.EmployeeId);
     }
 
     [Fact]
@@ -587,39 +507,6 @@ public class OrchestratorScopeEnforcementTests
         Assert.Contains("Conflicting target employeeId", body);
     }
 
-    [Fact]
-    public async Task EvaluateAccessAsync_WeeklyCalculation_RejectsTopLevelVsNestedMismatch_BeforeScopeCheck()
-    {
-        // Symmetry pin (S19 internal Reviewer NOTE): rule-evaluation has an
-        // end-to-end conflict short-circuit test above; this is the
-        // weekly-calculation analogue. Today the conflict branch in
-        // OrchestratorScopeHelpers.EvaluateAccessAsync is task-type-blind, so
-        // both task types route through the same code path and cycle 1's
-        // BLOCKER closure covers them transitively. Pinning the symmetry
-        // explicitly survives a future refactor that pushes conflict
-        // detection into a per-task-type branch — without this test, the
-        // weekly-calculation conflict path could regress silently.
-        const string json = """
-        {
-            "employeeId": "ATTACKER",
-            "agreementCode": "AC",
-            "profile": { "employeeId": "VICTIM" }
-        }
-        """;
-        var parameters = JsonSerializer.Deserialize<Dictionary<string, object>>(json)!;
-        var request = new ExecuteRequest { TaskType = "weekly-calculation", Parameters = parameters };
-        var scope = new FakeScopeCheck();
-
-        var decision = await OrchestratorScopeHelpers.EvaluateAccessAsync(
-            request, scope.AsDelegate(allowed: true), CancellationToken.None);
-
-        Assert.False(decision.Allowed);
-        Assert.Equal(403, decision.StatusCode);
-        Assert.Equal(0, scope.CallCount);
-        var body = SerializeErrorBody(decision.ErrorBody!);
-        Assert.Contains("Conflicting target employeeId", body);
-    }
-
     // ---- general null-safety -----------------------------------------------
 
     [Fact]
@@ -631,11 +518,14 @@ public class OrchestratorScopeEnforcementTests
         Assert.False(extraction.Conflict);
     }
 
-    [Fact]
-    public void ExtractEmployeeId_UnknownTaskType_ReturnsNullEmployeeId()
+    // S150 TASK-15074-T — kind F for the retired row (local): on the parent the weekly type extracted its top-level id.
+    [Theory]
+    [InlineData("unknown-task-type")]
+    [InlineData(RetiredTaskType)]
+    public void ExtractEmployeeId_UnknownTaskType_ReturnsNullEmployeeId(string taskType)
     {
         // Defence in depth: the helper is task-type-aware and only knows
-        // weekly-calculation and rule-evaluation. Any other task type returns
+        // rule-evaluation. Any other task type, a retired one included, returns
         // null (which the endpoint treats as 403). This means future task
         // types REQUIRE deliberate addition here AND in the allow-list AND in
         // the corresponding test class — no silent default to "use top-level".
@@ -645,7 +535,7 @@ public class OrchestratorScopeEnforcementTests
             ["profile"] = JsonSerializer.SerializeToElement(new { employeeId = "USR01" })
         };
 
-        var extraction = OrchestratorScopeHelpers.ExtractEmployeeId("unknown-task-type", parameters);
+        var extraction = OrchestratorScopeHelpers.ExtractEmployeeId(taskType, parameters);
 
         Assert.Null(extraction.EmployeeId);
         Assert.False(extraction.Conflict);

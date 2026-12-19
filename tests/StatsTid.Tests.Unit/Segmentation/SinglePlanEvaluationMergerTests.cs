@@ -31,7 +31,6 @@ public sealed class SinglePlanEvaluationMergerTests
         EmployeeId = "EMP",
         Success = true,
         LineItems = lines.ToList(),
-        NormPeriodWeeks = normTotal is null ? null : 5,
         NormHoursTotal = normTotal,
         ActualHoursTotal = normTotal is null ? null : normTotal + 1m,
         Deviation = normTotal is null ? null : 1m,
@@ -57,7 +56,6 @@ public sealed class SinglePlanEvaluationMergerTests
         Assert.Equal(147.40m, merged.NormHoursTotal);   // unlike Concatenate, which nulls the totals
         Assert.Equal(148.40m, merged.ActualHoursTotal);
         Assert.Equal(1m, merged.Deviation);
-        Assert.Equal(5, merged.NormPeriodWeeks);
         Assert.True(merged.NormFulfilled);
         Assert.Equal(2, merged.LineItems.Count);
     }

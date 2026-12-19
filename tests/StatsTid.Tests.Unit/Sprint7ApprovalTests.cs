@@ -252,7 +252,7 @@ public class Sprint7ApprovalTests
             ConfigId = configId,
             OrgId = "STY02",
             ConfigArea = "FLEX_RULES",
-            ConfigKey = "MaxFlexBalance",
+            ConfigKey = "SampleLocalKey", // S150 TASK-15072-T (W3-14): a neutral free-text key (the test round-trips any string)
             ConfigValue = "80",
             PreviousValue = "100",
             AgreementCode = "HK",
@@ -269,7 +269,7 @@ public class Sprint7ApprovalTests
         Assert.Equal(configId, roundTripped.ConfigId);
         Assert.Equal("STY02", roundTripped.OrgId);
         Assert.Equal("FLEX_RULES", roundTripped.ConfigArea);
-        Assert.Equal("MaxFlexBalance", roundTripped.ConfigKey);
+        Assert.Equal("SampleLocalKey", roundTripped.ConfigKey);
         Assert.Equal("80", roundTripped.ConfigValue);
         Assert.Equal("100", roundTripped.PreviousValue);
         Assert.Equal("HK", roundTripped.AgreementCode);

@@ -29,7 +29,7 @@ namespace StatsTid.Tests.Regression.Segmentation;
 /// <para>
 /// <b>Docker-gated: CI-pending, never locally green.</b> The fixture is the replay kit (<see cref="ReplayTestKit"/>)
 /// over the full <c>init.sql</c> schema, so the seeded configurations, the real <see cref="ConfigResolutionService"/>
-/// and <c>audit_log</c> exist. June 2026 opens on a Monday, so it has no context days and needs no previous month.
+/// and <c>audit_log</c> exist. June 2026 opens on a Monday.
 /// Product code runs between the readings: the forward calculation, the dated publish
 /// (<see cref="AgreementConfigRepository.PublishAsync"/>, the repository the publish route calls, over the same
 /// container) and the replay.
@@ -94,11 +94,10 @@ public sealed class FrozenConfigReplayTests : IAsyncLifetime
     {
         await _seed.WeekdaysAsync(Emp, Jun1, Jun30);
         var lookup = RealLookup();
-        var approval = new FakeApprovalReader();
         var forwardEngine = new ReplayEchoRuleEngine();
         var replayEngine = new ReplayEchoRuleEngine();
-        var pcs = BuildPcs(_harness, forwardEngine, approval, RealHoursReader(_harness), configLookup: lookup);
-        var replayPcs = BuildPcs(_harness, replayEngine, approval, RealHoursReader(_harness), configLookup: lookup);
+        var pcs = BuildPcs(_harness, forwardEngine, RealHoursReader(_harness), configLookup: lookup);
+        var replayPcs = BuildPcs(_harness, replayEngine, RealHoursReader(_harness), configLookup: lookup);
 
         var forward = await ForwardAsync(pcs, Emp, Jun1, Jun30);
         Assert.Equal(new[] { 37m }, PieceWeeklyNorms(forwardEngine)); // non-vacuity: the original was paid on 37
@@ -245,7 +244,7 @@ public sealed class FrozenConfigReplayTests : IAsyncLifetime
     private async Task<(Guid ManifestId, PeriodCalculationResult Forward)> CalculateJuneAsync()
     {
         await _seed.WeekdaysAsync(Emp, Jun1, Jun30);
-        var pcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), new FakeApprovalReader(), RealHoursReader(_harness));
+        var pcs = BuildPcs(_harness, new ReplayEchoRuleEngine(), RealHoursReader(_harness));
         var forward = await ForwardAsync(pcs, Emp, Jun1, Jun30);
         return (forward.ManifestId, forward.Result);
     }
@@ -295,7 +294,7 @@ public sealed class FrozenConfigReplayTests : IAsyncLifetime
     private async Task AssertRefusedBeforeTheEngineWritingNothingAsync(Guid manifestId)
     {
         var replayEngine = new ReplayEchoRuleEngine();
-        var replayPcs = BuildPcs(_harness, replayEngine, new FakeApprovalReader(), RealHoursReader(_harness));
+        var replayPcs = BuildPcs(_harness, replayEngine, RealHoursReader(_harness));
         var before = await CountsAsync(manifestId);
 
         await AssertRefusedAsync("replay-manifest-without-frozen-inputs", () => replayPcs.ReplayAsync(manifestId));
@@ -347,14 +346,10 @@ public sealed class FrozenConfigReplayTests : IAsyncLifetime
             OkVersion = Ok,
             Status = AgreementConfigStatus.DRAFT,
             WeeklyNormHours = weeklyNormHours,
-            NormPeriodWeeks = seed.NormPeriodWeeks,
             NormModel = seed.NormModel,
             AnnualNormHours = seed.AnnualNormHours,
-            MaxFlexBalance = seed.MaxFlexBalance,
             HasOvertime = seed.HasOvertime,
             HasMerarbejde = seed.HasMerarbejde,
-            OvertimeThreshold50 = seed.OvertimeThreshold50,
-            OvertimeThreshold100 = seed.OvertimeThreshold100,
             EveningSupplementEnabled = seed.EveningSupplementEnabled,
             NightSupplementEnabled = seed.NightSupplementEnabled,
             WeekendSupplementEnabled = seed.WeekendSupplementEnabled,

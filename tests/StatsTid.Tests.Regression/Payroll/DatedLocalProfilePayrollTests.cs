@@ -57,13 +57,13 @@ public sealed class DatedLocalProfilePayrollTests : DatedPayrollFixture
             INSERT INTO local_agreement_profiles (
                 profile_id, org_id, agreement_code, ok_version,
                 effective_from, effective_to,
-                weekly_norm_hours, max_flex_balance,
+                weekly_norm_hours,
                 max_overtime_hours_per_period, overtime_requires_pre_approval,
                 created_by)
             VALUES (
                 gen_random_uuid(), @org, 'HK', 'OK26',
                 @from, @to,
-                @norm, NULL, NULL, NULL,
+                @norm, NULL, NULL,
                 'admin1')
             """,
             ("org", orgId), ("from", from), ("to", (object?)to ?? DBNull.Value), ("norm", weeklyNorm));

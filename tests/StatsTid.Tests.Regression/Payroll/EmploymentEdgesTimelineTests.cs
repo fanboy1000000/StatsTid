@@ -17,25 +17,25 @@ using StatsTid.Tests.Regression.TestSupport;
 namespace StatsTid.Tests.Regression.Payroll;
 
 /// <summary>
-/// S145 / TASK-14514 (R50: a NEW file) — what payroll SENDS the week-by-week engine for an employee who starts or
+/// S145 / TASK-14514 (R50: a NEW file) — what payroll SENDS the monthly engine for an employee who starts or
 /// leaves inside the month: which days the timeline covers, and the settlement cutoff. The engine is a FAKE that
 /// records the request (the house idiom: <c>EmploymentWindowLiveRulesetTests</c>), so these facts pin the
 /// request PCS builds, not any arithmetic.
 ///
 /// <para>
-/// <b>Plain language.</b> A starter hired on Thursday 3 September has no norm for 31 August - 2 September: the
-/// timeline must cover 3 September onward only. A leaver whose last day is Tuesday 29 September has a last week
-/// that September itself settles, on 29 September (R41): the request must carry that last day as its
-/// <b>settlement cutoff</b>, so the engine settles the week there and October evaluates nothing for it.
+/// <b>Plain language.</b> A starter hired on Thursday 3 September has no norm for 1 - 2 September: the
+/// timeline must cover 3 September onward only. A leaver whose last day is Tuesday 29 September: the request must
+/// carry that last day as its <b>settlement cutoff</b> (R41), and October evaluates nothing for them. (S150: the
+/// monthly core settles no week; the cutoff marks the leaver's exit date, a second bound on the days the pieces already
+/// end on.)
 /// </para>
 ///
 /// <para>
 /// <b>Fixture conditions.</b> C-E1: EE1 asserts the pieces only; EE2 asserts the pieces and the cutoff; neither
 /// asserts the entries (the hours reader is an empty fake). These fixtures carry NO hire-dated agreement row (the
 /// profile and agreement-code history cover from '0001-01-01', and PCS has no agreement-code repository), so
-/// MD-46 cannot reach them. Per R26 the fixture is not about the prior-month check, so M-1 is answered APPROVED
-/// by a fake. The pieces are asserted as the SET OF DAYS they cover (their union), so the facts hold whether PCS
-/// emits one piece per run of days or one per segment plus one for the context days.
+/// MD-46 cannot reach them. The pieces are asserted as the SET OF DAYS they cover (their union), so the facts hold
+/// whether PCS emits one piece per run of days or one per segment.
 /// </para>
 ///
 /// Docker-gated (Postgres for the employment-window resolver): CI-verified, never locally green.
@@ -75,8 +75,8 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// EE1 (refinement "Employment edges", :598). A starter hired <b>Thursday 3 September</b>: the week 31 August -
-    /// 6 September counts norm only for 3-4 September (14.80 h). The timeline PCS sends for September covers
+    /// EE1 (refinement "Employment edges", :598). A starter hired <b>Thursday 3 September</b>: the month counts norm
+    /// only from 3 September. The timeline PCS sends for September covers
     /// exactly the EMPLOYED days 3-30 September: no piece covers 31 August, 1 or 2 September, and every piece
     /// carries the employee's HK agreement at fraction 1.0. Pieces only (C-E1).
     ///
@@ -115,25 +115,27 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
 
     /// <summary>
     /// EE2 (refinement "Employment edges", :599; ruling R41). A leaver whose last day is <b>Tuesday 29
-    /// September</b>.
+    /// September</b>. (S150 TASK-15070: renamed from
+    /// <c>EmploymentEdges_LeaverTue29Sep_SeptemberSettlesWeek_OctoberEvaluatesNothing</c>; no week is settled, and the
+    /// September timeline starts on 1 September, not on the opening week's Monday 31 August.)
     /// <list type="bullet">
-    /// <item><b>September settles the week.</b> The September timeline covers exactly the EMPLOYED days 31
-    /// August - 29 September (31 August is the opening-week context day; nothing for 30 September) and its
-    /// <c>SettlementCutoff</c> is <b>2026-09-29</b>, the window's inclusive last day, which is not the period's
-    /// last day (30 September): the cutoff is what lets the engine settle the leaver's last week on 29
-    /// September.</item>
+    /// <item><b>September covers its own employed days.</b> The September timeline covers exactly the EMPLOYED days 1 -
+    /// 29 September (nothing for 30 September) and its <c>SettlementCutoff</c> is <b>2026-09-29</b>, the window's
+    /// inclusive last day, which is not the period's last day (30 September): the cutoff carries the leaver's exit
+    /// date to the engine.</item>
     /// <item><b>October evaluates nothing.</b> Every October timeline call (PCS may make none, because the plan
     /// has no EMPLOYED October segment) carries the same cutoff, 29 September, which precedes October, and covers
-    /// no October day, so no week can be settled by October for this employee, and the calculation succeeds.</item>
+    /// no October day, so October evaluates no day for this employee, and the calculation succeeds.</item>
     /// </list>
     /// Pieces and cutoff only; the entries are not asserted (C-E1).
     ///
     /// Red conditions (Docker-gated, CI-verified): mutation MD-52 (the cutoff derivation is always null, even for a
     /// leaver): the September request carries no cutoff and the "2026-09-29" assertion trips. MD-43 does not reach
-    /// this fact (for a leaver the last piece day is the window end).
+    /// this fact (for a leaver the last piece day is the window end). On <c>0bd46dfa</c> (kind F for the covered days)
+    /// the September timeline began on 31 August, the opening week's Monday, so the covered-days assertion failed.
     /// </summary>
     [Fact]
-    public async Task EmploymentEdges_LeaverTue29Sep_SeptemberSettlesWeek_OctoberEvaluatesNothing()
+    public async Task EmploymentEdges_LeaverTue29Sep_SeptemberEndsOnLastDay_OctoberEvaluatesNothing()
     {
         const string emp = "EMP-S145-EE2";
         await SeedEmployeeAsync(emp);
@@ -149,7 +151,7 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
         var septemberCall = Assert.Single(septemberEngine.TimelineCalls);
 
         Assert.Multiple(
-            () => Assert.Equal(DaysBetween(Aug31, Sep29), septemberCall.CoveredDays()),
+            () => Assert.Equal(DaysBetween(Sep01, Sep29), septemberCall.CoveredDays()), // S150 TASK-15070: was from 31 Aug, the context day
             () => Assert.Equal(Sep29, septemberCall.SettlementCutoff),
             () => Assert.All(octoberEngine.TimelineCalls, c => Assert.Equal(Sep29, c.SettlementCutoff)),
             () => Assert.All(octoberEngine.TimelineCalls, c => Assert.DoesNotContain(c.CoveredDays(), d => d >= Oct01)));
@@ -200,9 +202,13 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
             employmentWindowResolver: new EmploymentWindowResolver(_harness.Factory),
             employeeProfileRepo: new EmployeeProfileRepository(_harness.Factory),
             hoursReader: new EmptyHours(),
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new Segmentation.TestFixtures.NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: new Segmentation.TestFixtures.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): a full-schema Docker fixture: the production reader over the fixture's own database (no row means no exception).
+            flexCapExceptionReader: new PostgresFlexCapExceptionReader(_harness.Factory),
+            customaryDayReader: new Segmentation.TestFixtures.NoCustoms(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),
             // S146 R-14: not about the chain; empty ledger → LEDGER_START 0 (the opening the former caller-supplied 0m said).
@@ -242,14 +248,6 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
     // ═════════════════════════════════════════════════════════════════════
     // Fakes (private copies: the house idiom for fixtures)
     // ═════════════════════════════════════════════════════════════════════
-
-    // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-    private sealed class AlwaysApprovedPriorPeriods : IPriorPeriodApprovalReader
-    {
-        public Task<string?> GetApprovalStatusAsync(
-            string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct) =>
-            Task.FromResult<string?>("APPROVED");
-    }
 
     /// <summary>No recorded hours at all: the entries are not what these facts pin (C-E1).</summary>
     private sealed class EmptyHours : IRecordedHoursReader
@@ -313,6 +311,8 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
                     : null;
                 lock (_timeline) _timeline.Add(new TimelineCall(pieces, cutoff));
 
+                // S150 TASK-15043-T (R-D60): the flex outcome the real engine sets on a tracked month (the leaver's exit too).
+                var outcome = StubFlexSettlement.Settle(root, opening: 0m, delta: 0m);
                 return Json(new
                 {
                     results = new object[]
@@ -324,10 +324,14 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
                     flex = new
                     {
                         ruleId = "FLEX_BALANCE", employeeId, success = true, lineItems = Array.Empty<object>(),
-                        previousBalance = 0m, newBalance = 0m, delta = 0m, workedHours = 0m,
+                        previousBalance = 0m, newBalance = outcome.NewBalance, delta = 0m, workedHours = 0m,
                         absenceNormCredits = 0m, effectiveNorm = 0m, excessForPayout = 0m,
+                        capState = outcome.CapState, capRemovedHours = outcome.CapRemovedHours, exits = outcome.Exits,
+                        exitForfeitedHours = outcome.ExitForfeitedHours, exitDeficitHours = outcome.ExitDeficitHours,
+                        lastExitKind = outcome.LastExitKind, lastExitDate = outcome.LastExitDate,
+                        minusCapBreachHours = outcome.MinusCapBreachHours, dailyCapExcessHours = outcome.DailyCapExcessHours,
                     },
-                    evaluationModel = WeeklyTimelineCore.EvaluationModel,
+                    evaluationModel = MonthlyTimelineCore.EvaluationModel,
                 });
             }
 

@@ -37,7 +37,7 @@ employee's registration and a correct payslip (8–10).
 
 1. **The wrong period.** HK and PROSA measure the *norm* (the hours a person owes) over one calendar month: 7.4 h × the
    month's calendar days, minus days off and weekday public holidays (V1: 022-26 § 4 stk. 2). StatsTid judges each
-   Monday–Sunday week (`WeeklyTimelineCore.cs:152-193`), and no public holiday lowers any norm (`DayNorm.cs:28-29`)
+   Monday–Sunday week (`WeeklyTimelineCore.cs:152-193`), and no public holiday lowers any norm (`DayNorm.cs:28-29` at the ADR's date)
    (QUAL-216, QUAL-222). No source makes AC weekly either (V12, C5).
 2. **The wrong trigger.** Overtime requires work that was "beordret eller nødvendigt", ordered or necessary (V3).
    StatsTid pays it on every hour above the week's norm, ordered or not (`OvertimeRule.cs:45-48`; QUAL-217).
@@ -123,7 +123,7 @@ Each item says what the model does, the verdict it rests on and the register row
 - 7.4 h × the month's working days, pro rata for part-timers (§ 5; PAV: 18 × 20/37 × 7.4 = 72 h), minus søgnehelligdage
   (public holidays that fall on a weekday) on a weekday the person would work (V1: *"fratrukket fridage samt eventuelle
   søgnehelligdage"*).
-- Built from today's per-day amount, `DayNorm.ForWeekday` (`DayNorm.cs:44-45`), summed over the month's weekdays that
+- Built from today's per-day amount, `DayNorm.ForWeekday` (`DayNorm.cs:46-47`), summed over the month's weekdays that
   are not norm-lowering days (D9). The block is a day, so split months keep working.
 - The per-day precision rule of S145 Q2 = A stands: the month norm is the sum of `round(weekly × fraction ÷ 5, 2)` over
   the norm-bearing weekdays, so the Skema screen and the payslip agree day by day; the domain expert confirms the rounding
@@ -140,6 +140,9 @@ Each item says what the model does, the verdict it rests on and the register row
   § 4 stk. 2, AC by F-6), and the AC `DEPARTMENT_HEAD` and `RESEARCHER` 4-week overrides (`PositionOverrideConfigs.cs:26-46`)
   retire or translate. A local agreement may set another settlement period (*"medmindre andet er aftalt"*) as a local
   parameter (D6); S148 builds the one value `month`.
+  *(S150, 2026-12-18, as built: the calendar month is the period since wave 2b. `NormPeriodWeeks`, its week set and AC's
+  four overrides left the code and the seed in W3, TASK-15072. The overrides set only the 4-week period, so they retired
+  rather than translate; an override keeps one field, `WeeklyNormHours`.)*
 - **Paid absence never changes the norm.** Office hours (D3) and paid customary days (D9) change what a day of paid
   absence is credited, not the norm (D-7.P4, D-12.P2).
 - **Closes** QUAL-216; QUAL-222 with D9; QUAL-226.
@@ -153,7 +156,7 @@ Each item says what the model does, the verdict it rests on and the register row
   a child's sick day, a holiday day, særlige feriedage, time off in lieu, paid leave, a care day, a paid customary day)
   is credited by one local parameter, the *paid-absence credit basis*. Its default is § 7 nr. 2: the hours the person
   should have worked that day, else 7.4 h × fraction (R1; `sick-day-credit-and-agreement-texts-research.md:104-106`).
-  Where an institution sets office hours, it is the weekday's office hours (D3). A local agreement may depart from it
+  Where an institution sets office hours, it is the weekday's office hours (D3; for a part-timer, the window × the fraction: provisional item 14, S150 R-D36). A local agreement may depart from it
   (022-26 § 3; PAV 19.5.13's *kan*). Narrowing the credit to sick days has no source, and would make a Friday holiday and
   a Friday sick day worth different flex.
 - **AC (F-5 = D-8b (a)).** For AC-agreement staff no central text says how a paid sick day counts (PAV 19.3.4). StatsTid
@@ -182,6 +185,7 @@ Each item says what the model does, the verdict it rests on and the register row
   - *The bound supersedes S73 D-A's same-day work clause (owner Q1, 2026-11-10, "D2 governs (Recommended)").* S73's ruling D-A made care days (`CARE_DAY`) and senior days (`SENIOR_DAY`) full-day only, and ratified that "same-day work hours remain legal" (`docs/sprints/SPRINT-73.md:24`). This decision's bound (a day's paid absence ≤ planned minus worked) makes a full care or senior day impossible on any worked day; nobody had shown the owner that interaction. Under the ruling a care or senior day goes only on a day with no work; someone who leaves mid-day records their hours and covers the rest with flex or holiday hours; a day is never worth more than planned. S73 D-A's work clause is retired, and `SkemaFullDayOnlyGuardTests.FullDayPlusSameDayWorkHours_Allowed200` was re-pinned to the 422 (TASK-14804-T). *Not chosen:* a care day covering "the rest of the day" (`docs/sprints/SPRINT-148.md:379-385`).
   - *The bound as built (TASK-14804, merged `72f286fe`).* It is checked at the Skema save twice: an advisory check before the transaction, and the authoritative one inside the per-employee lock, before any write. A breach answers 422 with `kind: "paid-absence-day-bound"`, `plannedHours` and `workedHours` (`src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs:2067`, called at `:2412` and `:2859`; the body `:2130`). Worked is the larger of the day's project hours and its interval hours (`:2204`). It reads the § 7 nr. 2 per-day norm, not the configured credit basis, until stage 1 serves the one planned-hours figure (QUAL-BF-001). A day with no dated profile is not bounded (the wave-1 brief adjudication, ruling B3). The refusal shows a precise Danish alert (TASK-14810, AC-S0-7g).
   - *The bound judges the resulting day (addendum A1, D-8; NR-A6 confirmed (a); TASK-14840, merged `a331e452`).* Since S148 a Skema cell can be cleared (ADR-028 D6, note of this date). A date that carries a posted cell is judged on the day as it will stand after the save, cleared cells removed. A date touched only by clears is not judged by the bound: a clear can only remove paid absence or worked time, so it can never create a breach, and judging it could only refuse the repair of a day that is already over the bound (for example after a backdated profile change lowers the planned hours). This resolves the lock-in cases TASK-14804 found: a sick day recorded by mistake on a worked day, and a day stored over the bound before the bound existed, are repaired by clearing the cell and then saving the work (AC-CL-17, AC-CL-18). The children's-sick-days chain still judges a clear (addendum D-9).
+- **S150 note (2026-12-01, R-5a-33).** The Skema paid-absence day bound reads worked hours at 2 decimals, half to even, as `DayAllocation` does (`AllocationBalance.Round`), so the bound's room is the allocation's room: a save the bound accepts is never clipped in pay. TASK-15050 keeps that rounding when the planned figure is rebuilt.
 
 ### D3 — Overtime and merarbejde only for decided hours, outside flex; how hours are decided
 - An hour becomes overtime (HK, PROSA groups 1–2) or counts toward merarbejde (AC; PROSA groups 3–4 when they meet the
@@ -246,7 +250,9 @@ Each item says what the model does, the verdict it rests on and the register row
 ### D4 — HK and PROSA overtime is a flat +50 %; the HR-recorded regime decides who earns it
 - +50 %, as time off or pay (V2: § 8 stk. 1). No 37/40 h thresholds and no 100 % tier (V4): `OvertimeThreshold50/100`
   (`AgreementRuleConfig.cs:43-44`) and `OVERTIME_100` retire. The narrow daily ladders (HK Bilag 9, 023-19, 069-06) are
-  not modelled unless needed.
+  not modelled unless needed. *(S150, 2026-12-18, as built: the thresholds left the code and the seed in W3, TASK-15072.
+  Nothing had read them since wave 2b; until stage 2 builds the +50 %, every hour above the month's norm is flex,
+  QUAL-BF-018.)*
 - **Part-timers' band (F-7 = (c), default (ii); provisional pending a qualified expert).** § 8 stk. 2's 1:1 band (from
   the part-timer's own norm up to full time) is not applied, by owner ruling of 2026-10-29, provisional until the state
   publishes the text implementing the award of 4 February 2026, FV2025-795 (none as of 28 October 2026, R4). An ordered or
@@ -350,6 +356,12 @@ Each item says what the model does, the verdict it rests on and the register row
 
 - **A manager's exception (R-2's amendment (v)).** A dated record for one person, decided by someone with approval
   authority over that person, never on the decider's own balance (D3's condition (b)), with an HRP row.
+  *S150 note (2026-12-14; the owner's OQ-W2e-1 = (b); R-5a-159).* As built (the writer TASK-15060, merged `d290595e`;
+  the engine TASK-15091, merged `d046e348`): the exception covers one person and one month, and **only the month-end cap
+  test honours it**. There it removes nothing, and the month's state is `EXCEPTION` where hours would otherwise have been
+  removed (today's state where none would). A cap test just before an exit, leaving the job or the flex scheme, runs as
+  without it, so an exception never holds back a 1:1 payment that the exit would then forfeit (provisional item 8). The
+  alternative given up, (a), honoured it at every cap test of the month. Payroll sends it from TASK-15061 (W2e stack C).
 - **A leaver's balance is settled in the leaving month (R-4; this ADR's F-5 sub-question, option (a)).** The leaving
   action settles the balance as a dated, recorded movement in the leaving month, never carried to a rehire (a rehire
   opens at 0, `REHIRE`, `FlexLedgerOpening.cs:44`). Where no local value is set, the labelled defaults are: a positive
@@ -466,7 +478,11 @@ Each item says what the model does, the verdict it rests on and the register row
 - One authority. Today three lists have separate readers: the C# list (`DanishPublicHolidays.cs:36-62`) read by the
   supplement rule (`SupplementRule.cs:56`); the `danish_public_holidays` table (`init.sql:165-170`, rows `:358-400`)
   read only by the send-month check (`ApprovalEndpoints.cs:2119`); and the demo generator's own list
-  (`tools/StatsTid.DemoSeed/Generation/DanishHolidays.cs:68`). All three carry Grundlovsdag.
+  (`tools/StatsTid.DemoSeed/Generation/DanishHolidays.cs:68`). All three carry Grundlovsdag. *S150 note (2026-12-03):
+  built. `DanishCalendar` (TASK-15021) is the one authority and the C# list is retired; the send-month check reads
+  the calendar and the table is dropped (TASK-15023, which also counts a whole paid given-to-all custom as covered);
+  the demo list delegates to it in TASK-15022. Since TASK-15051 (2026-12-11) the check also covers a whole-day closure
+  day (RQ-h, W2d-8) and a day a given-to-all paid custom's hours fill (C-1); see D-12.P6 below.*
 - **Order (C1's trap; fixed, not a question):** the split lands *before* the norm subtracts holidays. Otherwise every
   June with a weekday 5 June loses 7.4 h: June 2026 (5 June a Friday) would fall from 162.80 to 155.40.
 - A vacation day booked on a søgnehelligdag consumes nothing, ending ADR-032 D7's accepted limitation (`ADR-032:47`); so
@@ -487,7 +503,12 @@ Each item says what the model does, the verdict it rests on and the register row
     consumes nothing for it; a sick day earns no second credit; ordered hours on the day follow D3. The expert confirms
     the worked-day case.
   - *A closure day earns nothing (D-12.P6).* Skema shows it, and the employee covers it with leave, time off in lieu or
-    flex; nothing is booked automatically, and the send-month check (`ApprovalEndpoints.cs:2116-2127`) keeps it a working day.
+    flex; nothing is booked automatically, and the send-month check (`ApprovalEndpoints.cs:2116-2127`) keeps it a working day
+    *(S150 as built, TASK-15051, 2026-12-11: superseded for the send by RQ-h, which lets an empty **whole-day** closure day be sent. Pay counts the day's
+    norm against nothing worked, so the flex debit stands and the screen shows it (P-3). A part-day closure still needs a
+    registration on an empty day (W2d-8), because its open part is a working part-day. The send check's coverage block
+    (`ApprovalEndpoints.cs`, `WithoutCustomCoveredDaysAsync`) also counts a given-to-all paid day off as covered when it is
+    whole-day (since TASK-15023) or when its hours fill the day's planned hours (C-1)).*
   - Recording a custom is configuration, not an HR hand-off, so it has no HRP row (D-12.P8). The demo seed sets example
     customs (D-12.P9).
 - **Closes** QUAL-222 (with D1) and QUAL-227's calendar half.
@@ -725,16 +746,18 @@ ADR's one list of such items.
 8. *Default.* At leaving, a positive flex balance not taken during notice is forfeited, and a negative one is recorded, not deducted. — D6; R-4.
 9. *Default.* A leaver's owed time off is paid in the leaving month (R-C is owed). — D8; D-5.P9 (ii).
 10. *Default.* The default pay at the § 10 deadline lands in the pay run of the month after the deadline month, and the same holds for § 14. — D8; D-5.P4.
-11. *Default.* A breach of a minus cap is recorded and shown to the leader, never deducted automatically. — D6; R-2.
+11. *Default.* A breach of a minus cap is recorded and shown to the leader, never deducted automatically. — D6; R-2. *S150 (R-D46):* the breach is read once, at the month-end cap test of the last on-scheme stretch; a negative balance at an exit is the exit deficit, not a breach.
 12. *Default.* At an office-hours institution, ordered weekend and søgnehelligdag work stays § 14's whatever the office hours. — D3; D-7.P2.
 13. *Expert question.* Home on-call's rest flag: rest unless it defeats rest's purpose, decided case by case; no default is hard-coded. — D11; D-3.5.
-14. *Expert question.* Part-timers under office hours: whether a window scales, and whether the third condition uses their own per-day amount. — D3; D-7.P5.
-15. *Expert question.* How a part-day customary credit scales by fraction, and what working on a paid customary day earns. — D9; D-12.P3, D-12.P5.
+14. *Default for the credit (S150 wave-2a adjudication, R-D36); expert question for the rest.* Part-timers under office hours. **Default:** a day of paid absence on a weekday with an office window is credited the window's length × the person's fraction, `round(minutes × fraction ÷ 60, 2)` half to even, so a part-timer is a full-timer with a smaller day (as item 1). **Still open:** whether the expert confirms that scaling, and whether the third condition uses their own per-day amount (stage 2). — D3; D-7.P5.
+15. *Default for the credit (S150 wave-2b adjudication, R-D46); expert question for the rest.* Part-day customary days. **Default:** an `HOURS` custom is credited its full-time hours × the person's fraction; a `FROM_TIME` custom is credited the part of the weekday's office-hours window after the stated time × the fraction, `round(minutes × fraction ÷ 60, 2)` half to even (as item 14). **Still open:** whether the expert confirms that scaling, and what working on a paid customary day earns. — D9; D-12.P3, D-12.P5.
 16. *Expert question.* What a deficit means for someone off the flex scheme (the proposal: nothing carried, nothing deducted). — D2; D-8a.
 17. *Expert question.* Whether PROSA groups 3–4 who do not literally meet § 8 stk. 3 fall back to overtime; under D4 a value HR sets. — D4; C3.
 18. *Expert question.* Retiring the local profile's `weekly_norm_hours` override and its Monday alignment rule (ADR-017 D9a), whose premise D1 removes. — D6; D-8 "Premises made moot". *S148 note (2026-11-25; the S148 wave-4 batch-C brief adjudication, ruling 6):* S148 extends the profile's Monday rule for `WeeklyNormHours` to the central agreement config and the position override, for the same field and on the same unretired premise (`NORM_CHECK_WEEKLY` is still an aligned window; `src/Infrastructure/StatsTid.Infrastructure/AgreementConfigRepository.cs:710-731`, `:1018-1038`; `src/Infrastructure/StatsTid.Infrastructure/PositionOverrideRepository.cs:698-702`; QUAL-BF-007). When this item is ruled, it lifts the rule for all three layers. The central config's `HasOvertime`, `HasMerarbejde` and `NormModel` are Monday-only for a different reason, which stage 1 removes: the weekly core judges a whole week by its latest evaluated day.
 19. *Expert question.* Settlement-period values other than `month`, and the mechanics of suspending flex in peak periods. — D6; R-2.
 20. *Expert question.* Fixed days off for part-timers (V1's exception) while the fraction is spread over five weekdays. — "What this ADR does not decide".
+
+*S150 note on the daily credit cap (R-D54, TASK-15041):* the profile validator refuses a daily credit cap below 7.40 h, the full-time day norm, so the cap never undercuts a standard day. A profile that raises the weekly norm above 37 h could still meet a cap below its own day norm (a 40 h norm with a 7.40 h cap counts 7.40 of an 8 h day). That case is unproven and left as a known limit, to revisit if a local norm above 37 h is configured.
 
 ## Owed research
 
@@ -752,14 +775,14 @@ ADR's one list of such items.
 | Retires (built in S148 onward) | Where it lives today | Stage |
 |---|---|---|
 | Weekly overtime and its tiers | `WeeklyTimelineCore.cs:152-193`; `OvertimeRule.cs:33-95`; `AgreementRuleConfig.cs:43-44` | 1 |
-| F1's settlement-day machinery | `WeeklyContext.cs:42` (`SettlementDay`), `:57` (`SettledWeeks`), `:91` (`MidWeekAgreementChange`) | 1 |
+| F1's settlement-day machinery *(retired 2026-12-18, S150 W3, TASK-15076: `WeeklyContext.cs` is deleted)* | `WeeklyContext.cs:42` (`SettlementDay`), `:57` (`SettledWeeks`), `:91` (`MidWeekAgreementChange`), at the ADR's date | 1 |
 | Context days; the prior-month approval wait | `PeriodCalculationService.cs:3313` (`EmployedContextDays`), `:3691`, `:3727` | 1 |
 | Do 7: the export rechecks the previous month under `FOR SHARE` | `PayrollExportService.cs:450-459` | 1 |
-| Q7 (b): a correction names M+1 | `RetroactiveCorrectionRequested.cs:56-63` | 1 |
+| Q7 (b)'s Sunday trigger: a correction names M+1 because M does not end on a Sunday *(narrowed 2026-12-18, S150 W3-7; retired by TASK-15070. The closing test stays: a correction names M+1 when it changed the closing M+1 opened at)* | `RetroactiveCorrectionService.cs` (`NextPeriodToRecalculateAsync`) | 1 |
 | HRP-001b: the `PRIOR_MONTH_REOPENED` worklist row | `HrBackdateWorklistRepository.cs:80`; `ApprovalEndpoints.cs:1810`; HRP register `:98` | 1 |
-| QUAL-209's mid-week refusal | `PeriodCalculationService.cs:3648`; `PeriodNotCalculableException.cs:46` | 1 |
+| QUAL-209's mid-week refusal *(retired 2026-12-18, S150 W3, TASK-15070: a month with an agreement change on any day is paid part by part)* | `PeriodCalculationService.cs:3648`; `PeriodNotCalculableException.cs:46`, at the ADR's date | 1 |
 | Frozen QUAL-209, -210, -212, -213 (closed as obsolete) | `quality-finding-register.md:433`, `:434`, `:436`, `:437` | 1 |
-| The week-based period setting; AC's 4-week overrides | `AgreementRuleConfig.cs:13`, `:61`; `PositionOverrideConfigs.cs:26-46` | 1 |
+| The week-based period setting; AC's 4-week overrides *(retired 2026-12-18, S150 W3, TASK-15072: `NormPeriodWeeks` and the four overrides are gone)* | `AgreementRuleConfig.cs:13`, `:61`; `PositionOverrideConfigs.cs:26-46`, at the ADR's date | 1 |
 | Grundlovsdag as a holiday, in three lists | `DanishPublicHolidays.cs:49`; `init.sql:367`, `:380`, `:397`; `DemoSeed/Generation/DanishHolidays.cs:68` | 1 |
 | Automatic `FLEX_PAYOUT` | `FlexBalanceRule.cs:44-48`, `:68-82` | 1 |
 | The central flex caps | `CentralAgreementConfigs.cs:23`, `:46`, `:77` (OK26 `:108`, `:131`, `:162`) | 1 |
@@ -774,7 +797,7 @@ ADR's one list of such items.
 
 | Survives | Why |
 |---|---|
-| The per-day amount (`DayNorm.cs:44-52`) | The month norm's building block (D1); only the "holidays do NOT reduce the norm" sentence (`:28-29`) goes |
+| The per-day amount (`DayNorm.cs:41-47`) | The month norm's building block (D1); only the "holidays do NOT reduce the norm" sentence (`:28-29`) goes *(2026-12-18, S150 W3: gone with TASK-15073; `DayNorm.cs:27-30` now says the month's norm leaves søgnehelligdage out; the holiday-blind `DayNorm.ForDay` is deleted, TASK-15076)* |
 | Flex settled once over the month's own days (`WeeklyTimelineCore.cs:295-335`) | Already the monthly shape D2 needs |
 | Payroll reading its own hours; split months paid part by part (QUAL-149/150) | Independent of the weekly basis |
 | The frozen-input replay proof and its marker contract (ADR-016 D10; `PeriodCalculationService.cs:2610`, `:2770-2779`) | Decisions, movements, intervals and configs become frozen inputs, so replay keeps proving them |

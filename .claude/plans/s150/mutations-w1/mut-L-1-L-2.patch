@@ -1,0 +1,42 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..5165aee9 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -1429,7 +1429,7 @@ public sealed class PeriodCalculationService
+     private async Task<IReadOnlyList<IReadOnlyList<FrozenCustomaryDay>?>> ResolvePieceCustomsAsync(
+         IReadOnlyList<FrozenPiece> pieces, CancellationToken ct)
+     {
+-        var reader = RequireCustomaryDayReader();
++        var reader = _customaryDayReader;
+ 
+         var byOrg = new Dictionary<string, IReadOnlyList<CustomaryDay>>(StringComparer.Ordinal);
+         var customs = new IReadOnlyList<FrozenCustomaryDay>?[pieces.Count];
+@@ -1439,7 +1439,7 @@ public sealed class PeriodCalculationService
+             var orgId = piece.OrgId!; // ResolvePieceConfigsAsync refused a piece without one.
+             if (!byOrg.TryGetValue(orgId, out var candidates))
+             {
+-                candidates = await reader.GetByOrgAsync(orgId, ct);
++                candidates = reader is null ? Array.Empty<CustomaryDay>() : await reader.GetByOrgAsync(orgId, ct);
+                 byOrg[orgId] = candidates;
+             }
+ 
+@@ -4221,7 +4221,7 @@ public sealed class PeriodCalculationService
+     {
+         // Never silent, and first: a refused month reads nothing.
+         var organisationHistoryReader = RequireOrganisationHistoryReader();
+-        var employeeHrFactsReader = RequireEmployeeHrFactsReader();
++        var employeeHrFactsReader = _employeeHrFactsReader;
+ 
+         IReadOnlyList<EmploymentWindow>? windows = null;
+         if (_employmentWindowResolver is not null)
+@@ -4265,7 +4265,9 @@ public sealed class PeriodCalculationService
+         var organisationDates = await organisationHistoryReader.GetEffectiveFromDatesAsync(
+             employeeId, afterExclusive: afterExclusive, toInclusive: periodEnd, ct);
+ 
+-        var hrFacts = await employeeHrFactsReader.GetMembershipRowsAsync(employeeId, ct);
++        IReadOnlyList<HrFactsMembershipRow> hrFacts = employeeHrFactsReader is null
++            ? Array.Empty<HrFactsMembershipRow>()
++            : await employeeHrFactsReader.GetMembershipRowsAsync(employeeId, ct);
+ 
+         return new PlanHistories(windows, profileDates, agreementDates, organisationDates, sameCodeRowStarts)
+         {

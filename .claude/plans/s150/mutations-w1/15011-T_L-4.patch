@@ -1,0 +1,13 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs b/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs
+index 181db31b..941aefe8 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs
+@@ -343,7 +343,7 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreement
+             OvertimeRequiresPreApproval = overtimeRequiresPreApproval,
+             FlexSettlementPeriod = profile.FlexSettlementPeriod,
+             FlexCapTestPeriod = profile.FlexCapTestPeriod,
+-            FlexPlusCapHours = profile.FlexPlusCapHours,
++            FlexPlusCapHours = profile.FlexPlusCapHours ?? baseConfig.FlexPlusCapHours,
+             FlexMinusCapHours = profile.FlexMinusCapHours,
+             FlexDailyCreditCapHours = profile.FlexDailyCreditCapHours,
+             FlexAboveCapAction = profile.FlexAboveCapAction,

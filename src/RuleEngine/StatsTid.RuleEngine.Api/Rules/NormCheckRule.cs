@@ -7,36 +7,29 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// no I/O (ADR-002).
 ///
 /// <para>
-/// S20 / TASK-2006: the rule decomposes into three separately-registered classifications
-/// (<see cref="WeeklyRuleId"/>, <see cref="MultiWeekRuleId"/>, <see cref="AnnualRuleId"/>).
-/// The legacy <see cref="RuleId"/> (<c>NORM_CHECK_37H</c>) dispatches on the config's
-/// <c>NormModel</c>; it is the id payroll and the Orchestrator pipeline call.
-/// </para>
-///
-/// <para>
-/// <b>S145 / TASK-14505 (R8, R34).</b> Every public evaluate method (<c>Evaluate</c>,
-/// <c>EvaluateWeekly</c>, <c>EvaluateMultiWeek</c>, <c>EvaluateAnnual</c>) is retired: the weekly
-/// and multi-week modes computed <c>weekly × fraction × NormPeriodWeeks</c> whatever the period
-/// length, so a calendar month's norm was a fixed multiple of a week (148 h on a 4-week config,
-/// 37 h on a 1-week one, where September 2026's own 22 weekdays give 162.80 h). Every norm id
-/// now runs through <see cref="WeeklyTimelineCore"/>: weekly and multi-week take the SUM of
-/// per-day norms over the period's own covered days (<c>DayNorm</c>, owner ruling Q2 = A);
-/// annual keeps days ÷ 365, per piece. The legacy dispatch passes a forced mode for the three
-/// decomposed ids (<see cref="TimelineNormMode"/>) and tags the result with the requested id.
-/// What stays here is the ids and the pure helpers the core uses.
+/// <b>The norm is the calendar month's (ADR-043 D1).</b> Every norm id runs through
+/// <see cref="MonthlyTimelineCore"/>, which reports the norm flex settles on: the SUM of
+/// <c>MonthNorm.ForDay</c> over the period's own evaluated days, so a weekday søgnehelligdag carries 0
+/// (April 2026 for a full-timer on 37 h: 19 × 7.40 = 140.60 h). A day under annual activity carries
+/// the annual norm instead, days ÷ 365 per piece (<see cref="AnnualNorm"/>; RQ-d). There are two
+/// forcing ids beside the legacy one (ADR-016 D2): <see cref="WeeklyRuleId"/> forces the month norm
+/// on every day and <see cref="AnnualRuleId"/> the annual norm; the legacy <see cref="RuleId"/>
+/// (<c>NORM_CHECK_37H</c>), the id payroll and the Orchestrator's rule-evaluation task call, reads each day under its
+/// own piece's <c>NormModel</c>. The dispatch passes the forced mode (<see cref="TimelineNormMode"/>)
+/// and tags the result with the requested id. What stays here is the ids and the pure helpers the
+/// core uses.
 /// </para>
 /// </summary>
 public static class NormCheckRule
 {
     /// <summary>
     /// Legacy RuleId — preserved for callers that pre-date the S20 segmentation classification
-    /// (Orchestrator pipeline, payroll integration, smoke tests). Dispatches on NormModel.
+    /// (the Orchestrator's rule-evaluation task, payroll integration, smoke tests). Reads each day's NormModel.
     /// </summary>
     public const string RuleId = "NORM_CHECK_37H";
 
-    // S20 / TASK-2006 — multi-mode decomposition (ADR-016 D2):
+    // S20 / TASK-2006 — the forcing ids (ADR-016 D2):
     public const string WeeklyRuleId = "NORM_CHECK_WEEKLY";
-    public const string MultiWeekRuleId = "NORM_CHECK_MULTIWEEK";
     public const string AnnualRuleId = "NORM_CHECK_ANNUAL";
 
     /// <summary>The day count the annual-activity norm is pro-rated over (days ÷ 365).</summary>
@@ -44,24 +37,14 @@ public static class NormCheckRule
 
     /// <summary>
     /// Pure: the annual-activity (academic) norm for <paramref name="days"/> calendar days of one
-    /// piece: <c>AnnualNormHours × fraction × days ÷ 365</c>, unrounded — the same arithmetic,
-    /// in the same order, as the retired <c>NORM_CHECK_ANNUAL</c> path.
+    /// piece: <c>AnnualNormHours × fraction × days ÷ 365</c>, unrounded. The monthly core uses it for
+    /// every annual-activity day, under <c>NORM_CHECK_37H</c> and the forced <c>NORM_CHECK_ANNUAL</c> alike.
     /// </summary>
     public static decimal AnnualNorm(AgreementRuleConfig config, decimal partTimeFraction, int days)
     {
         ArgumentNullException.ThrowIfNull(config);
         return config.AnnualNormHours * partTimeFraction * days / DaysPerYear;
     }
-
-    /// <summary>
-    /// The norm-period length a config is honoured with: its <c>NormPeriodWeeks</c> when that is
-    /// in <see cref="AgreementRuleConfig.ValidNormPeriodWeeks"/> (1, 2, 4, 8, 12), else 1 — the
-    /// legacy fallback.
-    /// </summary>
-    public static int EffectiveNormPeriodWeeks(int configuredNormPeriodWeeks) =>
-        AgreementRuleConfig.ValidNormPeriodWeeks.Contains(configuredNormPeriodWeeks)
-            ? configuredNormPeriodWeeks
-            : 1;
 
     /// <summary>Pure: the <c>NORMAL_HOURS</c> line one time entry produces (its own hours and date).</summary>
     public static CalculationLineItem NormalHoursLine(TimeEntry entry)
@@ -81,7 +64,6 @@ public static class NormCheckRule
         string ruleId,
         string employeeId,
         List<CalculationLineItem> lineItems,
-        int? normPeriodWeeks,
         decimal normHours,
         decimal actualHours) =>
         new()
@@ -90,7 +72,6 @@ public static class NormCheckRule
             EmployeeId = employeeId,
             Success = true,
             LineItems = lineItems,
-            NormPeriodWeeks = normPeriodWeeks,
             NormHoursTotal = normHours,
             ActualHoursTotal = actualHours,
             Deviation = actualHours - normHours,

@@ -61,22 +61,34 @@ public class OkVersionRuntimeRegressionTests
     // S145 TASK-14505-T: OvertimeRule.Evaluate was retired by R8. A legacy single-period overtime
     // call is now the Overtime result of the weekly core: a one-piece timeline [periodStart,
     // periodEnd] at the profile's fraction and the given config, with the settlement cutoff on the
-    // period's last day. The window is the settlement window: only the days inside it are evaluated.
+    // no settlement cutoff (a stayer's call). // S150 TASK-15031-T: re-pinned (the helper sent the period end as the settlement cutoff, which now means "this person left on this day" and closes the balance in a LEAVER exit; this is a stayer's fact, so it sends none; no figure of this class changes).
+    // The window is the evaluated window: only the days inside it are evaluated.
     private static CalculationResult EvaluateOvertime(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
         DateOnly periodStart,
         DateOnly periodEnd,
         AgreementRuleConfig config) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId,
             periodStart,
             periodEnd,
-            periodEnd,
+            null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)],
             entries,
             [],
             0m)).Overtime;
+
+    // S150 TASK-15030-T: the same legacy call's flex result (the overtime result no longer carries a line).
+    private static FlexBalanceResult EvaluateFlexOf(
+        EmploymentProfile profile,
+        IReadOnlyList<TimeEntry> entries,
+        DateOnly periodStart,
+        DateOnly periodEnd,
+        AgreementRuleConfig config) =>
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
+            profile.EmployeeId, periodStart, periodEnd, null,
+            [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)], entries, [], 0m)).Flex;
 
     private static AbsenceEntry CreateAbsence(DateOnly date, string okVersion) => new()
     {
@@ -228,12 +240,12 @@ public class OkVersionRuntimeRegressionTests
     //    NOTE: We do NOT call RetroactiveCorrectionService.RecalculateAsync
     //    directly because it depends on PeriodCalculationService, which in
     //    turn requires an HTTP rule-engine endpoint. Instead, we exercise the
-    //    same pure weekly core (WeeklyTimelineCore, the successor of the retired
+    //    same pure monthly core (MonthlyTimelineCore, the successor of the retired
     //    OvertimeRule.Evaluate, S145 R8) twice — once per partition — which is
     //    what the split path ultimately invokes per segment.
     //
     //    Red conditions (S145 R8, labelled change 4). The segment-1 assertion
-    //    names a type S145 creates (WeeklyTimelineCore), so its RED is proven by
+    //    names a type S145 creates (the monthly core, MonthlyTimelineCore), so its RED is proven by
     //    MUTATION at the gate in an isolated checkout, never by reverting. Two
     //    named mutations, each keeping the API and breaking one behaviour:
     //      (a) the core judges each settled week against a full week's norm and
@@ -316,12 +328,17 @@ public class OkVersionRuntimeRegressionTests
         //     40.00 h worked is 17.80 h over = OVERTIME_50 1.80 + OVERTIME_100 16.00, dated 5 April.
         //
         // S145 R8: labelled change 4 — a non-aligned legacy period is judged week by week; the 30–31 March segment settles on 31 March (norm 14.80, threshold 16.00)
-        var segment1Line = Assert.Single(result1.LineItems);
-        Assert.Equal("OVERTIME_50", segment1Line.TimeType);
-        Assert.Equal(1.20m, segment1Line.Hours);
-        Assert.Equal(1.5m, segment1Line.Rate);
-        Assert.Equal(new DateOnly(2026, 3, 31), segment1Line.Date);
-        Assert.NotEmpty(result2.LineItems);
+        //
+        // S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: no weekly overtime line; every hour above the month's norm
+        // is flex). Kind F (master returns OVERTIME_50 1.20 dated 31 March for segment 1 and a non-empty list for
+        // segment 2). By hand, each segment under its own config and entry set: segment 1 holds 2 weekdays, norm
+        // 2 x 7.40 = 14.80, worked 16.00, flex delta +1.20; segment 2 holds 1 April (a Wednesday, 7.40) and the
+        // holidays Skaerthorsdag 2 April and Langfredag 3 April (no norm), 4-5 April the weekend (no norm), so norm
+        // 7.40, worked 5 x 8.00 = 40.00, flex delta +32.60. Neither carries an overtime line.
+        Assert.Empty(result1.LineItems);
+        Assert.Empty(result2.LineItems);
+        Assert.Equal(1.20m, EvaluateFlexOf(profileOk24, entriesBefore, periodStart, segment1End, configOk24).Delta);
+        Assert.Equal(32.60m, EvaluateFlexOf(profileOk26, entriesOnOrAfter, segment2Start, periodEnd, configOk26).Delta);
 
         // Structural consistency: both results share the same RuleId shape and
         // are distinct objects (no shared mutable state leaking across versions).

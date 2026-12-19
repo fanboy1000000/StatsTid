@@ -18,7 +18,7 @@ the upstream fact — payroll's export record, a holiday year's settlement — c
 touching the list, or the operator can click "recalculated" without payroll having changed. And when a
 second correction lands on a month that is already listed, a single scalar "trigger" on the row loses the
 second trigger's kind and date, so a per-trigger diagnosis (this trigger's recalculation is blocked by
-QUAL-150; that one is fine) becomes impossible.
+QUAL-150; that one is fine) becomes impossible. *(S150, 2026-12-18: the worklist's per-trigger block was removed, TASK-15092, R-D91; the example still shows why triggers are kept one by one.)*
 
 ## The pattern
 

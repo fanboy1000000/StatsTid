@@ -148,9 +148,9 @@ export function nonceWeekdayIndex(nonce: number, year: number, month: number, of
  * `YYYY-MM-DD` strings.
  *
  * This is the day set the submit-time COVERAGE gate expects, deliberately taken as
- * a SUPERSET: the gate builds `expectedWorkdays` as weekdays MINUS the rows in
- * `danish_public_holidays` (ApprovalEndpoints, the coverage block of the send
- * command), so registering on a seeded holiday too is harmless — coverage asks that
+ * a SUPERSET: the gate builds `expectedWorkdays` as weekdays MINUS the holidays in
+ * `DanishCalendar` (ApprovalEndpoints, the coverage block of the send command; S150,
+ * the old table is dropped), so registering on a holiday too is harmless — coverage asks that
  * every expected workday carries a registration, never that no other day does. The
  * converse would matter and does not arise here: a day this helper SKIPS while the
  * gate expects it would fail the send, and the only days skipped are Saturdays and

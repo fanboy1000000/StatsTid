@@ -67,8 +67,8 @@ public static class TimeEndpoints
         // ADR-032 D5 (TASK-6606a): the legacy POST /api/absences bypass — which
         // defaulted Hours to a flat 7.4 and carried an advisory OkVersion — was
         // retired so all absence registration flows through Skema consumption
-        // valuation. The GET below remains the read surface
-        // (WeeklyCalculationPipeline consumes it).
+        // valuation. The GET below remains the read surface; no screen or
+        // service calls it (QUAL-262).
 
         app.MapGet("/api/absences/{employeeId}", async (
             string employeeId,

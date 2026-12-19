@@ -131,15 +131,10 @@ public abstract class SendCommandMatrixTestBase
         await using var conn = new NpgsqlConnection(Fx.ConnectionString);
         await conn.OpenAsync();
 
-        // Asserted, not assumed: March 2026 carries no public holiday, so covering every weekday
-        // covers exactly the expected-workday set the send command computes.
-        await using (var holidayCmd = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM danish_public_holidays WHERE holiday_date >= @s AND holiday_date <= @e", conn))
-        {
-            holidayCmd.Parameters.AddWithValue("s", MarchStart);
-            holidayCmd.Parameters.AddWithValue("e", MarchEnd);
-            Assert.Equal(0L, (long)(await holidayCmd.ExecuteScalarAsync())!);
-        }
+        // Asserted, not assumed: March 2026 carries no holiday in DanishCalendar, so covering every
+        // weekday covers exactly the expected-workday set the send command computes.
+        // S150 DV-5: the premise is read from the calendar (the send check's source), not the dropped table.
+        CalendarAssert.NoHoliday(MarchStart, MarchEnd);
 
         for (var d = MarchStart; d <= MarchEnd; d = d.AddDays(1))
         {

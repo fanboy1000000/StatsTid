@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using StatsTid.SharedKernel.Config;
 using StatsTid.SharedKernel.Models;
 
@@ -10,7 +11,7 @@ namespace StatsTid.Infrastructure;
 /// fail-closed lookup the configuration reads go through — the Backend's screens (the two month figures included),
 /// the compliance check's dated runs and payroll's pricing. The Rule Engine reads no configuration of its own and
 /// computes with the one each request carries. The two legacy callers of the engine, the overtime-governance route
-/// and the Orchestrator's weekly pipeline and rule-evaluation task, send the compiled configuration instead until
+/// and the Orchestrator's rule-evaluation task, send the compiled configuration instead until
 /// they retire (R-8; each read carries its shortcut comment). Both hosts register it as the same singleton
 /// as <see cref="ConfigResolutionService"/>, which implements it. Of the production callers
 /// <c>DailyNormCalculator</c> (the Backend's per-day norm, the two month figures, the compliance runs and the
@@ -49,6 +50,29 @@ public interface IAgreementConfigLookup
 }
 
 /// <summary>
+/// The full chain in force on a day, read on the caller's transaction (S150 R14): a transaction that wrote a
+/// configuration layer, or waited for an employee lock while another transaction wrote one, reads the layer it
+/// holds, never a figure from another connection. The same layering, the same refusals and the same
+/// definition of "in force" as <see cref="IAgreementConfigLookup.ResolveAsync"/>; only the connection differs.
+/// A separate interface, so the test fakes of <see cref="IAgreementConfigLookup"/> need not implement it.
+/// Implemented by <see cref="ConfigResolutionService"/>; the Backend's per-day norm reaches it through its
+/// transactional entry (<c>DailyNormCalculator</c>).
+/// </summary>
+public interface IAgreementConfigTransactionalLookup
+{
+    /// <summary>
+    /// <see cref="IAgreementConfigLookup.ResolveAsync"/> with every layer read on
+    /// <paramref name="conn"/>/<paramref name="tx"/>. The caller owns the transaction.
+    /// </summary>
+    /// <exception cref="ConfigLookupUnavailableException">A read of any layer failed with a database error.</exception>
+    /// <exception cref="NoConfigInForceException">No published central version is in force on the day.</exception>
+    Task<AgreementRuleConfig> ResolveAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string orgId, string agreementCode, string okVersion, string? position, DateOnly asOf,
+        CancellationToken ct = default);
+}
+
+/// <summary>
 /// Resolves the agreement configuration in force on a day and merges its three layers at the service
 /// layer (ADR-014, ADR-017 D3, ADR-043 D12); the rule engine never loads a configuration and receives a
 /// plain <see cref="AgreementRuleConfig"/> (ADR-002).
@@ -77,14 +101,16 @@ public interface IAgreementConfigLookup
 /// (<c>ConfigLookupRefusalMiddleware</c>); payroll answers them with its own 503 and 422 (wave-5 batch-C
 /// ruling 12).</para>
 ///
-/// <para>No cache, no <c>(conn, tx)</c> overload and no lock: each read opens its own connection, so a caller
-/// may call the lookup before or inside its own transaction without taking the pay-inputs lock (S148 PIL,
-/// rule 3).</para>
+/// <para>No cache and no lock. Two ways to read: <see cref="IAgreementConfigLookup.ResolveAsync"/> opens its own
+/// connection per layer, so a caller may call it before or inside its own transaction without taking the
+/// pay-inputs lock (S148 PIL, rule 3); <see cref="IAgreementConfigTransactionalLookup.ResolveAsync"/> reads every
+/// layer on the caller's <c>(conn, tx)</c>, for a transaction that must see a layer it wrote or waited for
+/// (S150 R14, R19). Both run the one layering body below.</para>
 ///
 /// <para>The <see cref="LocalConfigurationRepository"/> parameter is stored and never read; it stays
 /// because a Unit fact constructs the service with it.</para>
 /// </summary>
-public sealed class ConfigResolutionService : IAgreementConfigLookup
+public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreementConfigTransactionalLookup
 {
     private readonly AgreementConfigRepository _agreementConfigRepo;
     private readonly LocalConfigurationRepository _localConfigRepo;
@@ -111,42 +137,64 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup
     }
 
     /// <inheritdoc />
-    public async Task<AgreementRuleConfig> ResolveAsync(
+    public Task<AgreementRuleConfig> ResolveAsync(
         string orgId, string agreementCode, string okVersion, string? position, DateOnly asOf,
-        CancellationToken ct = default)
-    {
-        var request = new LookupRequest(agreementCode, okVersion, position, orgId, asOf);
+        CancellationToken ct = default) =>
+        ResolveLayersAsync(
+            new LookupRequest(agreementCode, okVersion, position, orgId, asOf),
+            () => _agreementConfigRepo.GetInForceAsync(agreementCode, okVersion, asOf, ct),
+            () => _positionOverrideRepo.GetInForceAsync(agreementCode, okVersion, position!, asOf, ct),
+            () => _localAgreementProfileRepo.GetInForceAsync(orgId, agreementCode, okVersion, asOf, ct));
 
+    /// <inheritdoc />
+    public Task<AgreementRuleConfig> ResolveAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string orgId, string agreementCode, string okVersion, string? position, DateOnly asOf,
+        CancellationToken ct = default) =>
+        ResolveLayersAsync(
+            new LookupRequest(agreementCode, okVersion, position, orgId, asOf),
+            () => _agreementConfigRepo.GetInForceAsync(conn, tx, agreementCode, okVersion, asOf, ct),
+            () => _positionOverrideRepo.GetInForceAsync(conn, tx, agreementCode, okVersion, position!, asOf, ct),
+            () => _localAgreementProfileRepo.GetInForceAsync(conn, tx, orgId, agreementCode, okVersion, asOf, ct));
+
+    /// <inheritdoc />
+    public Task<AgreementRuleConfig> ResolveCentralAsync(
+        string agreementCode, string okVersion, DateOnly asOf, CancellationToken ct = default) =>
+        ReadCentralAsync(
+            new LookupRequest(agreementCode, okVersion, Position: null, OrgId: null, asOf),
+            () => _agreementConfigRepo.GetInForceAsync(agreementCode, okVersion, asOf, ct));
+
+    /// <summary>
+    /// The one layering body of both full-chain reads: central, then the position override (when the request
+    /// names a position), then the organisation's local profile, each the one in force on the request's day.
+    /// The three reads are the caller's: on pooled connections, or on its <c>(conn, tx)</c>.
+    /// </summary>
+    private async Task<AgreementRuleConfig> ResolveLayersAsync(
+        LookupRequest request,
+        Func<Task<AgreementConfigEntity?>> readCentral,
+        Func<Task<PositionOverrideConfigEntity?>> readPositionOverride,
+        Func<Task<LocalAgreementProfile?>> readLocalProfile)
+    {
         // Layer 1 — central, in force on the day.
-        var config = await ReadCentralAsync(request, ct);
+        var config = await ReadCentralAsync(request, readCentral);
 
         // Layer 2 — the position override in force on the day (only when a position is supplied).
-        if (position is not null)
+        if (request.Position is not null)
         {
-            var positionOverride = await ReadAsync(
-                () => _positionOverrideRepo.GetInForceAsync(agreementCode, okVersion, position, asOf, ct),
-                "position override", request);
+            var positionOverride = await ReadAsync(readPositionOverride, "position override", request);
             if (positionOverride is not null)
                 config = PositionOverrideConfigs.ApplyOverride(config, positionOverride.ToPositionConfigOverride());
         }
 
         // Layer 3 — the organisation's local profile in force on the day.
-        var profile = await ReadAsync(
-            () => _localAgreementProfileRepo.GetInForceAsync(orgId, agreementCode, okVersion, asOf, ct),
-            "local agreement profile", request);
-        return profile is null ? config : ApplyProfileOverlay(config, profile, orgId);
+        var profile = await ReadAsync(readLocalProfile, "local agreement profile", request);
+        return profile is null ? config : ApplyProfileOverlay(config, profile, request.OrgId!);
     }
 
-    /// <inheritdoc />
-    public Task<AgreementRuleConfig> ResolveCentralAsync(
-        string agreementCode, string okVersion, DateOnly asOf, CancellationToken ct = default) =>
-        ReadCentralAsync(new LookupRequest(agreementCode, okVersion, Position: null, OrgId: null, asOf), ct);
-
-    private async Task<AgreementRuleConfig> ReadCentralAsync(LookupRequest request, CancellationToken ct)
+    private async Task<AgreementRuleConfig> ReadCentralAsync(
+        LookupRequest request, Func<Task<AgreementConfigEntity?>> readCentral)
     {
-        var central = await ReadAsync(
-            () => _agreementConfigRepo.GetInForceAsync(request.AgreementCode, request.OkVersion, request.Day, ct),
-            "central agreement configuration", request);
+        var central = await ReadAsync(readCentral, "central agreement configuration", request);
         if (central is not null)
             return central.ToRuleConfig();
 
@@ -187,23 +235,37 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup
 
     /// <summary>
     /// Applies the per-column overlay from <paramref name="profile"/> on top of
-    /// <paramref name="baseConfig"/>. Each non-NULL column on the profile overrides
-    /// the corresponding <see cref="AgreementRuleConfig"/> field; NULL columns are
-    /// inherited from <paramref name="baseConfig"/>.
+    /// <paramref name="baseConfig"/>. Each non-NULL column of the three overrides replaces
+    /// the corresponding <see cref="AgreementRuleConfig"/> field; a NULL one is
+    /// inherited from <paramref name="baseConfig"/>. The eighteen flex, office-hours and
+    /// credit-basis settings (ADR-043 D6) are the profile's alone: the central and position-override
+    /// layers carry none of them (<see cref="PositionOverrideConfigs.ApplyOverride"/>), so each member is
+    /// the profile's value and a NULL column leaves it null ("not set"). From here they reach every
+    /// resolved configuration, and so every month's frozen proof; the Rule Engine reads the seven flex
+    /// settings when it settles flex, and the office hours and the credit basis for a day's planned hours
+    /// (ADR-043 D2, D6, D12).
     ///
     /// <para>Mapping (single source of truth — schema column → AgreementRuleConfig field):</para>
     /// <list type="bullet">
     ///   <item><description><c>weekly_norm_hours</c> → <see cref="AgreementRuleConfig.WeeklyNormHours"/></description></item>
-    ///   <item><description><c>max_flex_balance</c> → <see cref="AgreementRuleConfig.MaxFlexBalance"/></description></item>
     ///   <item><description><c>max_overtime_hours_per_period</c> → <see cref="AgreementRuleConfig.MaxOvertimeHoursPerPeriod"/></description></item>
     ///   <item><description><c>overtime_requires_pre_approval</c> → <see cref="AgreementRuleConfig.OvertimeRequiresPreApproval"/></description></item>
+    ///   <item><description><c>flex_settlement_period</c> → <see cref="AgreementRuleConfig.FlexSettlementPeriod"/></description></item>
+    ///   <item><description><c>flex_cap_test_period</c> → <see cref="AgreementRuleConfig.FlexCapTestPeriod"/></description></item>
+    ///   <item><description><c>flex_plus_cap_hours</c> → <see cref="AgreementRuleConfig.FlexPlusCapHours"/></description></item>
+    ///   <item><description><c>flex_minus_cap_hours</c> → <see cref="AgreementRuleConfig.FlexMinusCapHours"/></description></item>
+    ///   <item><description><c>flex_daily_credit_cap_hours</c> → <see cref="AgreementRuleConfig.FlexDailyCreditCapHours"/></description></item>
+    ///   <item><description><c>flex_above_cap_action</c> → <see cref="AgreementRuleConfig.FlexAboveCapAction"/></description></item>
+    ///   <item><description><c>flex_leaving_action</c> → <see cref="AgreementRuleConfig.FlexLeavingAction"/></description></item>
+    ///   <item><description>the ten <c>office_hours_{mon..fri}_{start,end}</c> → <see cref="AgreementRuleConfig.OfficeHours"/>
+    ///     (<see cref="OfficeHoursWindows"/>)</description></item>
+    ///   <item><description><c>paid_absence_credit_basis</c> → <see cref="AgreementRuleConfig.PaidAbsenceCreditBasis"/></description></item>
     /// </list>
     /// </summary>
     private AgreementRuleConfig ApplyProfileOverlay(
         AgreementRuleConfig baseConfig, LocalAgreementProfile profile, string orgId)
     {
         var weeklyNormHours = baseConfig.WeeklyNormHours;
-        var maxFlexBalance = baseConfig.MaxFlexBalance;
         var maxOvertimeHoursPerPeriod = baseConfig.MaxOvertimeHoursPerPeriod;
         var overtimeRequiresPreApproval = baseConfig.OvertimeRequiresPreApproval;
 
@@ -213,13 +275,6 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup
             _logger.LogInformation(
                 "Local profile override applied: WeeklyNormHours = {Value} for org {OrgId} (profile {ProfileId})",
                 wnh, orgId, profile.ProfileId);
-        }
-        if (profile.MaxFlexBalance is { } mfb)
-        {
-            maxFlexBalance = mfb;
-            _logger.LogInformation(
-                "Local profile override applied: MaxFlexBalance = {Value} for org {OrgId} (profile {ProfileId})",
-                mfb, orgId, profile.ProfileId);
         }
         if (profile.MaxOvertimeHoursPerPeriod is { } mot)
         {
@@ -243,7 +298,6 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup
             WeeklyNormHours = weeklyNormHours,
             HasOvertime = baseConfig.HasOvertime,
             HasMerarbejde = baseConfig.HasMerarbejde,
-            MaxFlexBalance = maxFlexBalance,
             EveningSupplementEnabled = baseConfig.EveningSupplementEnabled,
             NightSupplementEnabled = baseConfig.NightSupplementEnabled,
             WeekendSupplementEnabled = baseConfig.WeekendSupplementEnabled,
@@ -257,8 +311,6 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup
             WeekendSaturdayRate = baseConfig.WeekendSaturdayRate,
             WeekendSundayRate = baseConfig.WeekendSundayRate,
             HolidayRate = baseConfig.HolidayRate,
-            OvertimeThreshold50 = baseConfig.OvertimeThreshold50,
-            OvertimeThreshold100 = baseConfig.OvertimeThreshold100,
             OnCallDutyEnabled = baseConfig.OnCallDutyEnabled,
             OnCallDutyRate = baseConfig.OnCallDutyRate,
             CallInWorkEnabled = baseConfig.CallInWorkEnabled,
@@ -267,7 +319,6 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup
             TravelTimeEnabled = baseConfig.TravelTimeEnabled,
             WorkingTravelRate = baseConfig.WorkingTravelRate,
             NonWorkingTravelRate = baseConfig.NonWorkingTravelRate,
-            NormPeriodWeeks = baseConfig.NormPeriodWeeks,
             NormModel = baseConfig.NormModel,
             AnnualNormHours = baseConfig.AnnualNormHours,
             MaxDailyHours = baseConfig.MaxDailyHours,
@@ -279,7 +330,38 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup
             EmployeeCompensationChoice = baseConfig.EmployeeCompensationChoice,
             MaxOvertimeHoursPerPeriod = maxOvertimeHoursPerPeriod,
             OvertimeRequiresPreApproval = overtimeRequiresPreApproval,
+            FlexSettlementPeriod = profile.FlexSettlementPeriod,
+            FlexCapTestPeriod = profile.FlexCapTestPeriod,
+            FlexPlusCapHours = profile.FlexPlusCapHours,
+            FlexMinusCapHours = profile.FlexMinusCapHours,
+            FlexDailyCreditCapHours = profile.FlexDailyCreditCapHours,
+            FlexAboveCapAction = profile.FlexAboveCapAction,
+            FlexLeavingAction = profile.FlexLeavingAction,
+            OfficeHours = OfficeHoursWindows(profile),
+            PaidAbsenceCreditBasis = profile.PaidAbsenceCreditBasis,
         };
+    }
+
+    /// <summary>
+    /// The profile's office hours as weekday windows: one per weekday, Monday to Friday in that order, whose
+    /// start and end are both set (the table's CHECKs allow both or neither, start before end); null when no
+    /// weekday has one, which <see cref="AgreementRuleConfig.OfficeHours"/> reads as "no office hours set".
+    /// </summary>
+    private static IReadOnlyList<OfficeHoursWindow>? OfficeHoursWindows(LocalAgreementProfile profile)
+    {
+        var windows = new List<OfficeHoursWindow>(5);
+        Add(DayOfWeek.Monday, profile.OfficeHoursMonStart, profile.OfficeHoursMonEnd);
+        Add(DayOfWeek.Tuesday, profile.OfficeHoursTueStart, profile.OfficeHoursTueEnd);
+        Add(DayOfWeek.Wednesday, profile.OfficeHoursWedStart, profile.OfficeHoursWedEnd);
+        Add(DayOfWeek.Thursday, profile.OfficeHoursThuStart, profile.OfficeHoursThuEnd);
+        Add(DayOfWeek.Friday, profile.OfficeHoursFriStart, profile.OfficeHoursFriEnd);
+        return windows.Count == 0 ? null : windows;
+
+        void Add(DayOfWeek day, TimeOnly? start, TimeOnly? end)
+        {
+            if (start is { } s && end is { } e)
+                windows.Add(new OfficeHoursWindow(day, s, e));
+        }
     }
 }
 

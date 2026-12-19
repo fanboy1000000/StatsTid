@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Services/CustomOfTheDay.cs b/src/Backend/StatsTid.Backend.Api/Services/CustomOfTheDay.cs
+index 20383415..6acd4662 100644
+--- a/src/Backend/StatsTid.Backend.Api/Services/CustomOfTheDay.cs
++++ b/src/Backend/StatsTid.Backend.Api/Services/CustomOfTheDay.cs
+@@ -174,7 +174,7 @@ public sealed class CustomOfTheDay
+             AgreementCode: row.AgreementCode,
+             SingleDate: row.SingleDate,
+             RecurringMonth: row.RecurringMonth,
+-            RecurringDay: row.RecurringDay,
++            RecurringDay: null,
+             Kind: row.Kind,
+             Part: row.Part,
+             PartFromTime: row.PartFromTime,

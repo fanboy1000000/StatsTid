@@ -30,8 +30,6 @@ public sealed record PositionOverrideResponse(
     // Surfaced in body for list responses where multiple rows preclude a single ETag
     // header; by-id GET also sets the matching ETag header.
     long Version,
-    decimal? MaxFlexBalance,
-    int? NormPeriodWeeks,
     decimal? WeeklyNormHours,
     // The head's applies-from date: the date of the override's newest version (NR-P8, QUAL-182).
     DateOnly AppliesFrom,

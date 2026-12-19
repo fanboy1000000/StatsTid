@@ -25,9 +25,9 @@ namespace StatsTid.Tests.Regression.Payroll;
 
 /// <summary>
 /// S144 / TASK-14403, re-expected at S145 Stage B (TASK-14522-T, refinement B2) — HOST-LEVEL pins for a month
-/// with a mid-month agreement-code change. The two CALCULATING endpoints now PAY such a month part by part (when
-/// the change is on a Monday); a change in the middle
-/// of a week is refused by the week check on every route.
+/// with a mid-month agreement-code change. The two CALCULATING endpoints PAY such a month part by part, whatever
+/// weekday the change falls on (S150 TASK-15070: no week is settled, so no week check refuses a change in the
+/// middle of one).
 ///
 /// <para>
 /// <b>The story, in plain language.</b> An employee is employed all of March 2026. On Monday 16 March
@@ -38,10 +38,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// calculating routes: payroll hands the planner only the rules it runs, the month plans into two parts, and
 /// <c>/recalculate</c> and <c>/calculate-and-export</c> answer 200 and pay each part under its own codes
 /// (XB1, XB2). (S147 SEC-054: the raw routes <c>/export</c> and <c>/export-period</c>, which refused such a month
-/// with a single-profile 422, are retired; their facts are gone.) An agreement change on a Wednesday is also in
-/// the middle of a Monday–Sunday week, which one
-/// agreement cannot judge: every remaining route answers the week check's 422 (IB1). All bodies carry no date and no
-/// employee id.
+/// with a single-profile 422, are retired; their facts are gone.) An agreement change on a Wednesday is paid the
+/// same way (AR10). The refusals that remain carry no date and no employee id.
 /// </para>
 ///
 /// <para>
@@ -67,8 +65,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// entirely on the OK24 side of the 2026-04-01 OK transition, no local-profile activation — so the
 /// agreement-code change on 16 March is the ONLY interior boundary and the EMPLOYED segment count
 /// is exactly 2. A stray employment edge or profile change would make it 3 (or cut a segment off).
-/// March 2026 opens on a Sunday, so its opening week (23 February – 1 March) holds February's EMPLOYED days:
-/// the calculating-route facts seed February APPROVED (the months-in-order check). Since S145 B2 XB1 and XB2
+/// The calculating-route facts seed February APPROVED (a seeding no calculation asks for any more: March is calculated on its own days). Since S145 B2 XB1 and XB2
 /// also seed recorded weekday hours for March (7.4 h on each weekday from 2 to 31 March): the stub engine
 /// answers one NORMAL_HOURS line per recorded entry, and /calculate-and-export writes an export record only
 /// when the calculation produced lines.
@@ -142,8 +139,7 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     /// <summary>
     /// <b>S145 B2: was <c>Recalculate_MidMonthAgreementCodeChange_Returns422_RedactedProblem_LinesUnchanged</c>.</b>
     /// (a) <c>POST /api/payroll/recalculate</c> as Global Admin, for an exported March with an
-    /// agreement-code change recorded on MONDAY 16 March (February APPROVED, because March's opening week
-    /// begins on 23 February) → <b>200</b>: the correction commits — <c>current_effective_lines</c> changed,
+    /// agreement-code change recorded on MONDAY 16 March (February APPROVED, a seeding no calculation asks for any more) → <b>200</b>: the correction commits — <c>current_effective_lines</c> changed,
     /// one <c>RetroactiveCorrectionRequested</c> event, one manifest. No per-line wage-type assertion here
     /// (the per-part codes are pinned at service level, <c>RecalcBlockedLiveRulesetTests</c>).
     ///
@@ -166,7 +162,7 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     {
         const string employeeId = "EMP-S144-HOST-RECALC";
         await SeedEmployeeAsync(employeeId);
-        await SeedMonthApprovalAsync(employeeId, Feb01, Feb28, OkVersion); // S145 B2: March's opening week holds February's days
+        await SeedMonthApprovalAsync(employeeId, Feb01, Feb28, OkVersion); // a seeding no calculation asks for any more
         await SeedMarchWeekdayHoursAsync(employeeId); // S145 B2: recorded hours, so the month has lines
         await PersistFirstExportRecordAsync(employeeId);
         await SupersedeAgreementCodeAsync(employeeId, SuccessorAgreementCode, Mar16);
@@ -224,7 +220,7 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     {
         const string employeeId = "EMP-S144-HOST-EXPORT";
         await SeedEmployeeAsync(employeeId);
-        await SeedMonthApprovalAsync(employeeId, Feb01, Feb28, OkVersion); // S145 B2: March's opening week holds February's days
+        await SeedMonthApprovalAsync(employeeId, Feb01, Feb28, OkVersion); // a seeding no calculation asks for any more
         await SeedApprovedPeriodAsync(employeeId);
         await SeedMarchWeekdayHoursAsync(employeeId); // S145 B2: recorded hours, so the month has lines to export
         await SupersedeAgreementCodeAsync(employeeId, SuccessorAgreementCode, Mar16);
@@ -702,41 +698,21 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     }
 
     // ═════════════════════════════════════════════════════════════════════
-    // (e) S145 / TASK-14503b — the agreement-change residual on every payroll route (Q5 (c))
+    // (e) An agreement change on any weekday is paid part by part (S150 TASK-15070; was S145 / TASK-14503b, Q5 (c))
     // ═════════════════════════════════════════════════════════════════════
     //
-    // In plain language. S144 refused a month with an agreement-code change INSIDE the month: the
-    // planner saw it. (Since S145 B2 the planner no longer refuses it: an interior Monday change is
-    // paid part by part, and an interior mid-week change is answered by this same week check, IB1.)
-    // Two cases slipped past the planner, because the agreement read starts at the
-    // 1st of the month. (1) A change dated ON a non-Monday 1st: 1 September 2026 is a Tuesday, so
-    // it is not "interior", yet it falls inside the week 31 August – 6 September, which September
-    // settles. (2) A change in the PREVIOUS month's last days that the month's first week includes:
-    // 29 September falls inside the week 28 September – 4 October, which October settles. One week
-    // cannot be judged by two agreements, so from S145 both are refused on ALL FOUR routes (ruling
-    // Q5 (c)) with a second 422 variant that is told apart from the planner's by `reason`:
-    //   { success:false, error:<fixed sentence>, kind:"payroll-recalc-blocked",
-    //     reason:"agreement-change-mid-week", interiorBoundaryCauses:["AgreementCodeChange"] }
-    // — no ruleId (it is not a rule's refusal), no date, no employee id — and nothing is written:
-    // no export record (the lock), no manifest; for /recalculate also no baseline change, no
-    // correction event, no correction audit row and no idempotency marker.
+    // In plain language. S145 refused two shapes the planner could not see, because payroll settled overtime week by
+    // week and one week cannot be judged by two agreements: a change dated ON a non-Monday 1st (1 September 2026 is a
+    // Tuesday) and a change in the previous month's last days (29 September falls in the week 28 September - 4 October,
+    // which October settled). Since S150 TASK-15070 no week is settled: a month is calculated on its own days and cut
+    // at an agreement change wherever it falls, so both pay. A change dated on the 1st cuts nothing (the whole month is
+    // under the new agreement, the dated record deciding, not the request body's old code); a change in the previous
+    // month is not in October at all (no piece starts before 1 October); a change on Wednesday 18 March cuts March into
+    // two parts, each under its own agreement.
     //
-    // Fixture rules (plan § "Fixture conditions the table relies on"): the calculating-route and
-    // recalculation facts seed the previous month APPROVED (C-H1), so the months-in-order 409 can
-    // never be what answers. Bodies carry no hours
-    // (after TASK-14508 hours in a body answer 400, and TASK-14508-T migrates only the bodies of
-    // the S144 facts above). The profile in the body is the OLD agreement (HK) unless a fact says
-    // otherwise (C-H3). Every month here is after the 1 April 2026 OK transition, so the profile is
-    // OK26, except AR10 (March, OK24, like the S144 facts it extends).
-    //
-    // Red conditions, shared by the route facts (S147: the four raw-route facts AR3, AR4, AR7, AR8 are deleted with their routes) (Docker-gated — cannot run locally;
-    // CI-verified). Each fails today with `expected 422, got 200` (before TASK-14512 the agreement
-    // read starts at the 1st, so neither case is seen and the route pays or exports). The named
-    // mutations (plan § "RED evidence"):
-    //   * the two calculating routes (/recalculate, /calculate-and-export): MD-26 (the week-check call
-    //     removed from the per-plan lane → 200), and MD-27 (the agreement read keeps
-    //     `afterExclusive: periodStart`, blind to both dates → 200; in run EA-2, where MD-21 also
-    //     nulls the approval reader, the never-silent throw escapes instead of the 200);
+    // Each fact reads the manifest's frozen pieces (`plan_inputs_jsonb.pieces`): one piece per paid part with that part's
+    // agreement code. Kind F throughout: on `0bd46dfa` the week-based agreement check answered 422 (kind
+    // `payroll-recalc-blocked`) for every fact below except AR9, which is R. Docker-gated, CI-pending.
 
     private static readonly DateOnly Feb01 = new(2026, 2, 1);
     private static readonly DateOnly Feb28 = new(2026, 2, 28);
@@ -758,7 +734,6 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     private static readonly DateOnly Oct31 = new(2026, 10, 31);
     private static readonly DateOnly Nov03 = new(2026, 11, 3);
     private static readonly DateOnly Nov17 = new(2026, 11, 17);
-    private const string MidWeekReason = "agreement-change-mid-week";
 
     /// <summary>
     /// The calendar premise the AR facts share, asserted ONCE here rather than left to the prose above: the
@@ -779,118 +754,109 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
             () => Assert.Equal(DayOfWeek.Wednesday, Mar18.DayOfWeek));
     }
 
-    // ── 1 September 2026 (Tuesday): the change is ON the 1st, inside September's opening week ──
+    // ── 1 September 2026 (Tuesday): the change is ON the 1st: no cut, the whole month under the new agreement ──
 
     /// <summary>
-    /// AR1. <c>POST /api/payroll/recalculate</c> for exported September 2026 with the agreement HK → AC
-    /// effective Tuesday 1 September (August APPROVED) → <b>422</b>, the week check's variant
-    /// (<c>reason = agreement-change-mid-week</c>, no <c>ruleId</c>, no date, no employee id); the
-    /// export baseline is unchanged and no correction event, audit row, manifest or marker is written.
-    /// Red conditions: see the section note (MD-26, MD-27).
+    /// AR1 (kind F). <c>POST /api/payroll/recalculate</c> for exported September 2026 with the agreement HK → AC
+    /// effective Tuesday 1 September (the request body still says HK) → <b>200</b>: the correction commits, one
+    /// <c>RetroactiveCorrectionRequested</c> event and one manifest whose frozen pieces are ONE piece, 1-30 September,
+    /// under AC (the dated record decides; a change on the first day cuts nothing). S150 TASK-15070: renamed from
+    /// <c>Recalculate_AgreementChangeTue1Sep_Returns422_AgreementChangeMidWeek_WritesNothing</c>.
+    /// Red conditions: on <c>0bd46dfa</c> the week check answered 422, so the status assertion fails. A recalculation that
+    /// trusted the request body's agreement would freeze HK and fail the piece assertion.
     /// </summary>
     [Fact]
-    public async Task Recalculate_AgreementChangeTue1Sep_Returns422_AgreementChangeMidWeek_WritesNothing()
+    public async Task Recalculate_AgreementChangeTue1Sep_Recalculates_OnePartUnderTheNewAgreement()
     {
         const string employeeId = "EMP-S145-AR1";
         var token = Guid.NewGuid();
         await SeedEmployeeOk26Async(employeeId);
-        await SeedMonthApprovalAsync(employeeId, Aug01, Aug31, "OK26");
         await PersistMonthExportRecordAsync(employeeId, 2026, 9);
         await SupersedeAgreementCodeAsync(employeeId, SuccessorAgreementCode, Sep01);
-        var linesBefore = await ReadCurrentEffectiveLinesAsync(employeeId, 2026, 9);
 
         var response = await PostAsGlobalAdminAsync("/api/payroll/recalculate",
             S145RecalculateBody(employeeId, Sep01, Sep30, token));
         var json = await response.Content.ReadAsStringAsync();
 
-        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity,
-            $"expected 422, got {(int)response.StatusCode}: {json}");
-        AssertWeekCheckRefusal(json, employeeId, Sep01, Sep30);
-        await AssertRecalculationWroteNothingAsync(employeeId, token, linesBefore, 2026, 9);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"expected 200, got {(int)response.StatusCode}: {json}");
+        Assert.Equal(1, await CountCorrectionEventsAsync(employeeId));
+        Assert.Equal(new[] { (Sep01, Sep30, SuccessorAgreementCode) }, await ReadFrozenPiecesAsync(employeeId));
     }
 
     /// <summary>
-    /// AR2. <c>POST /api/payroll/calculate-and-export</c> for an APPROVED September 2026 (August
-    /// APPROVED too) with HK → AC effective Tuesday 1 September → <b>422</b>, the week check's variant;
-    /// no export record and no manifest. Red conditions: see the section note (MD-26, MD-27).
+    /// AR2 (kind F). <c>POST /api/payroll/calculate-and-export</c> for an APPROVED September 2026 with HK → AC effective
+    /// Tuesday 1 September → <b>200</b>: one export record, one manifest, and ONE frozen piece, 1-30 September, under AC.
+    /// S150 TASK-15070: renamed from <c>CalculateAndExport_AgreementChangeTue1Sep_Returns422_AgreementChangeMidWeek_WritesNothing</c>.
+    /// Red conditions: as AR1 (422 on <c>0bd46dfa</c>).
     /// </summary>
     [Fact]
-    public async Task CalculateAndExport_AgreementChangeTue1Sep_Returns422_AgreementChangeMidWeek_WritesNothing()
+    public async Task CalculateAndExport_AgreementChangeTue1Sep_Pays_OnePartUnderTheNewAgreement()
     {
         const string employeeId = "EMP-S145-AR2";
         await SeedEmployeeOk26Async(employeeId);
-        await SeedMonthApprovalAsync(employeeId, Aug01, Aug31, "OK26");
         await SeedMonthApprovalAsync(employeeId, Sep01, Sep30, "OK26");
         await SupersedeAgreementCodeAsync(employeeId, SuccessorAgreementCode, Sep01);
 
-        var response = await PostAsGlobalAdminAsync("/api/payroll/calculate-and-export",
+        var response = await PostAsGlobalAdminAsync(DeliveringFactory(), "/api/payroll/calculate-and-export",
             S145CalculateBody(employeeId, Sep01, Sep30));
         var json = await response.Content.ReadAsStringAsync();
 
-        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity,
-            $"expected 422, got {(int)response.StatusCode}: {json}");
-        AssertWeekCheckRefusal(json, employeeId, Sep01, Sep30);
-        Assert.Equal(0, await CountAsync("payroll_export_records", employeeId));
-        Assert.Equal(0, await CountAsync("segment_manifests", employeeId));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"expected 200, got {(int)response.StatusCode}: {json}");
+        Assert.Equal(1, await CountAsync("payroll_export_records", employeeId));
+        Assert.Equal(1, await CountAsync("segment_manifests", employeeId));
+        Assert.Equal(new[] { (Sep01, Sep30, SuccessorAgreementCode) }, await ReadFrozenPiecesAsync(employeeId));
     }
 
-    // ── 29 September 2026 (Tuesday): the change is in the PREVIOUS month, inside October's week ──
-    //
-    // September itself is refused by the planner (the change is interior to it), which is the S144
-    // behaviour and not this group's subject; these four facts calculate OCTOBER, whose first week
-    // (28 September – 4 October) includes the change as a context day.
+    // ── 29 September 2026 (Tuesday): the change is in the PREVIOUS month: October is calculated on its own days ──
 
     /// <summary>
-    /// AR5. <c>POST /api/payroll/recalculate</c> for exported October 2026 (September APPROVED) with
-    /// HK → AC effective Tuesday 29 September → <b>422</b>, the week check's variant: October settles
-    /// the week 28 September – 4 October, and 29 September is a non-Monday inside it. Nothing is
-    /// written. Red conditions: see the section note (MD-26, MD-27).
+    /// AR5 (kind F). <c>POST /api/payroll/recalculate</c> for exported October 2026 with HK → AC effective Tuesday 29
+    /// September → <b>200</b>: the change is September's, so October is one part under AC and its frozen pieces hold ONE
+    /// piece, 1-31 October, none before 1 October. S150 TASK-15070: renamed from
+    /// <c>Recalculate_AgreementChangeTue29Sep_OctoberReturns422_AgreementChangeMidWeek_WritesNothing</c>.
+    /// Red conditions: on <c>0bd46dfa</c> the week 28 September - 4 October was October's, so the change in it was refused
+    /// 422; a payroll that still read that week as context would also freeze a piece before 1 October.
     /// </summary>
     [Fact]
-    public async Task Recalculate_AgreementChangeTue29Sep_OctoberReturns422_AgreementChangeMidWeek_WritesNothing()
+    public async Task Recalculate_AgreementChangeTue29Sep_OctoberRecalculates_NoPieceBeforeOctober()
     {
         const string employeeId = "EMP-S145-AR5";
         var token = Guid.NewGuid();
         await SeedEmployeeOk26Async(employeeId);
-        await SeedMonthApprovalAsync(employeeId, Sep01, Sep30, "OK26");
         await PersistMonthExportRecordAsync(employeeId, 2026, 10);
         await SupersedeAgreementCodeAsync(employeeId, SuccessorAgreementCode, Sep29);
-        var linesBefore = await ReadCurrentEffectiveLinesAsync(employeeId, 2026, 10);
 
         var response = await PostAsGlobalAdminAsync("/api/payroll/recalculate",
             S145RecalculateBody(employeeId, Oct01, Oct31, token));
         var json = await response.Content.ReadAsStringAsync();
 
-        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity,
-            $"expected 422, got {(int)response.StatusCode}: {json}");
-        AssertWeekCheckRefusal(json, employeeId, Sep29, Oct01, Oct31);
-        await AssertRecalculationWroteNothingAsync(employeeId, token, linesBefore, 2026, 10);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"expected 200, got {(int)response.StatusCode}: {json}");
+        Assert.Equal(1, await CountCorrectionEventsAsync(employeeId));
+        Assert.Equal(new[] { (Oct01, Oct31, SuccessorAgreementCode) }, await ReadFrozenPiecesAsync(employeeId));
     }
 
     /// <summary>
-    /// AR6. <c>POST /api/payroll/calculate-and-export</c> for an APPROVED October 2026 (September
-    /// APPROVED too) with HK → AC effective Tuesday 29 September → <b>422</b>, the week check's
-    /// variant; no export record and no manifest. Red conditions: see the section note (MD-26,
-    /// MD-27).
+    /// AR6 (kind F). <c>POST /api/payroll/calculate-and-export</c> for an APPROVED October 2026 with HK → AC effective
+    /// Tuesday 29 September → <b>200</b>, one export record, one manifest and ONE frozen piece, 1-31 October, under AC.
+    /// S150 TASK-15070: renamed from <c>CalculateAndExport_AgreementChangeTue29Sep_OctoberReturns422_AgreementChangeMidWeek_WritesNothing</c>.
+    /// Red conditions: as AR5.
     /// </summary>
     [Fact]
-    public async Task CalculateAndExport_AgreementChangeTue29Sep_OctoberReturns422_AgreementChangeMidWeek_WritesNothing()
+    public async Task CalculateAndExport_AgreementChangeTue29Sep_OctoberPays_NoPieceBeforeOctober()
     {
         const string employeeId = "EMP-S145-AR6";
         await SeedEmployeeOk26Async(employeeId);
-        await SeedMonthApprovalAsync(employeeId, Sep01, Sep30, "OK26");
         await SeedMonthApprovalAsync(employeeId, Oct01, Oct31, "OK26");
         await SupersedeAgreementCodeAsync(employeeId, SuccessorAgreementCode, Sep29);
 
-        var response = await PostAsGlobalAdminAsync("/api/payroll/calculate-and-export",
+        var response = await PostAsGlobalAdminAsync(DeliveringFactory(), "/api/payroll/calculate-and-export",
             S145CalculateBody(employeeId, Oct01, Oct31));
         var json = await response.Content.ReadAsStringAsync();
 
-        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity,
-            $"expected 422, got {(int)response.StatusCode}: {json}");
-        AssertWeekCheckRefusal(json, employeeId, Sep29, Oct01, Oct31);
-        Assert.Equal(0, await CountAsync("payroll_export_records", employeeId));
-        Assert.Equal(0, await CountAsync("segment_manifests", employeeId));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"expected 200, got {(int)response.StatusCode}: {json}");
+        Assert.Equal(1, await CountAsync("payroll_export_records", employeeId));
+        Assert.Equal(1, await CountAsync("segment_manifests", employeeId));
+        Assert.Equal(new[] { (Oct01, Oct31, SuccessorAgreementCode) }, await ReadFrozenPiecesAsync(employeeId));
     }
 
     // ── Two guards: what the new check must NOT refuse, and what it must not take over ──
@@ -925,89 +891,63 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// AR10 / <b>IB1</b> (S145 R-126: a guard at Stage A, as AR10; now a RED pin, see Red conditions). <b>S145 B2: was
-    /// <c>CalculateAndExport_AgreementChangeWed18Mar_StillPlanner422_WithRuleId</c>.</b> HK → AC effective
-    /// WEDNESDAY 18 March 2026 (inside March, and in the middle of a week too), February and March APPROVED →
-    /// <b>422</b>, the WEEK CHECK's variant (<c>reason = agreement-change-mid-week</c>, no <c>ruleId</c>, no
-    /// date, no employee id), and nothing written. The planner no longer refuses this month (payroll hands it
-    /// only the rules it evaluates, so a split month plans), so the week check, which runs over every settled
-    /// week, answers: the interior residual of Stage B (refinement B2). It kept the calculating routes and the
-    /// (now retired, S147) raw routes in agreement ("one predicate, three consumers"): the change is a Wednesday, so no route can
-    /// judge that week under one agreement.
+    /// AR10 / <b>IB1</b> (kind F; S150 TASK-15070: renamed from
+    /// <c>CalculateAndExport_AgreementChangeWed18Mar_Returns422_AgreementChangeMidWeek_NoRuleId</c> and re-pinned). HK → AC
+    /// effective WEDNESDAY 18 March 2026 (inside March, and in the middle of a week too), recorded hours on every
+    /// weekday → <b>200</b>: ONE export record, ONE manifest with two EMPLOYED segments and the cause
+    /// <c>AgreementCodeChange</c>, and TWO frozen pieces, 1-17 March under HK and 18-31 March under AC, each part
+    /// under its own agreement (the same shape as XB2, which holds for a Monday change).
     ///
     /// <para>
-    /// <b>Red conditions</b> (Docker-gated — cannot run locally; CI-verified). MB-4 (TASK-14528: the week check
-    /// ignores interior dates): the check finds nothing in the month, the route calculates and answers
-    /// <b>200</b>, so the 422 assertion trips. (S146 R-3, TASK-14606 N1: a manifest is written, and so is a ZERO-LINE
-    /// export record, because IB1 seeds no recorded hours but the month holds EMPLOYED days; the route skips only the
-    /// empty post-commit delivery, no longer the record. Before R-3 it skipped the export altogether; R-119.) MB-7 (the evaluated-set
-    /// filter disabled): the planner refuses first with ITS body, which has a <c>ruleId</c> and no
-    /// <c>reason</c> — <c>AssertWeekCheckRefusal</c>'s <c>reason</c> assertion trips (C-B4).
+    /// <b>Red conditions</b> (Docker-gated, CI-pending). On <c>0bd46dfa</c> the week-based agreement check answered <b>422</b>
+    /// (<c>kind = payroll-recalc-blocked</c>), so the 200 assertion fails and
+    /// nothing is written. A payroll that paid the month under one agreement would freeze one piece and fail the
+    /// two-piece assertion.
     /// </para>
     /// </summary>
     [Fact]
-    public async Task CalculateAndExport_AgreementChangeWed18Mar_Returns422_AgreementChangeMidWeek_NoRuleId() // S145 B2: was CalculateAndExport_AgreementChangeWed18Mar_StillPlanner422_WithRuleId
+    public async Task CalculateAndExport_AgreementChangeWed18Mar_Pays_TwoPartsEachUnderItsOwnAgreement()
     {
         const string employeeId = "EMP-S145-AR10";
         await SeedEmployeeAsync(employeeId);
-        await SeedMonthApprovalAsync(employeeId, Feb01, Feb28, OkVersion);
         await SeedApprovedPeriodAsync(employeeId);
+        await SeedMarchWeekdayHoursAsync(employeeId); // recorded hours, so the month has lines to export
         await SupersedeAgreementCodeAsync(employeeId, SuccessorAgreementCode, Mar18);
 
-        var response = await PostAsGlobalAdminAsync("/api/payroll/calculate-and-export",
+        var response = await PostAsGlobalAdminAsync(DeliveringFactory(), "/api/payroll/calculate-and-export",
             S145CalculateBody(employeeId, Mar01, Mar31, InitialAgreementCode, OkVersion));
         var json = await response.Content.ReadAsStringAsync();
 
-        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity,
-            $"expected 422, got {(int)response.StatusCode}: {json}");
-        // S145 B2: the week variant (reason agreement-change-mid-week, no ruleId, no date, no employee id).
-        AssertWeekCheckRefusal(json, employeeId, Mar18, Mar01, Mar31);
-        Assert.Equal(0, await CountAsync("payroll_export_records", employeeId));
-        Assert.Equal(0, await CountAsync("segment_manifests", employeeId));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"expected 200, got {(int)response.StatusCode}: {json}");
+        Assert.Equal(1, await CountAsync("payroll_export_records", employeeId));
+        Assert.Equal(1, await CountAsync("segment_manifests", employeeId));
+        var manifest = await LoadSingleManifestAsync(employeeId);
+        Assert.Equal(2, manifest.SegmentCount);
+        Assert.Contains("AgreementCodeChange", manifest.BoundaryCauseSummary);
+        Assert.Equal(
+            new[] { (Mar01, Mar18.AddDays(-1), InitialAgreementCode), (Mar18, Mar31, SuccessorAgreementCode) },
+            await ReadFrozenPiecesAsync(employeeId));
     }
 
     // ── S145 helpers (new; the S144 helpers above are March-bound and are left untouched) ──
 
-    /// <summary>The week check's 422 variant: <c>kind</c> payroll-recalc-blocked, <c>reason</c>
-    /// agreement-change-mid-week, cause <c>AgreementCodeChange</c>, no <c>ruleId</c>, no date (in any
-    /// rendering) and no employee id. (Copied, not shared, with <c>PayrollHostWeeklyTests</c>: the two
-    /// files may not share a helper.)</summary>
-    private static void AssertWeekCheckRefusal(string json, string employeeId, params DateOnly[] datesThatMustNotLeak)
+    /// <summary>The employee's ONE manifest's frozen pieces (<c>plan_inputs_jsonb.pieces</c>): (from, to, agreement code), in stored order.</summary>
+    private async Task<IReadOnlyList<(DateOnly From, DateOnly To, string AgreementCode)>> ReadFrozenPiecesAsync(string employeeId)
     {
-        using var doc = JsonDocument.Parse(json);
-        var root = doc.RootElement;
-        Assert.Equal(Kind, JsonAssert.RequiredMember(root, "kind").GetString());
-        Assert.Equal(MidWeekReason, JsonAssert.RequiredMember(root, "reason").GetString());
-        Assert.False(JsonAssert.RequiredMember(root, "success").GetBoolean());
-        Assert.False(string.IsNullOrWhiteSpace(JsonAssert.RequiredMember(root, "error").GetString()));
-        Assert.Equal(new[] { "AgreementCodeChange" },
-            JsonAssert.RequiredMember(root, "interiorBoundaryCauses").EnumerateArray().Select(e => e.GetString()).ToArray());
-        Assert.True(
-            !root.TryGetProperty("ruleId", out var ruleId) || ruleId.ValueKind == JsonValueKind.Null,
-            "the week check's variant carries no ruleId (it is not a rule's refusal)");
-
-        Assert.DoesNotMatch(IsoDatePattern, json);
-        foreach (var date in datesThatMustNotLeak)
-        {
-            Assert.DoesNotContain(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), json);
-            Assert.DoesNotContain(date.ToString(), json);
-            Assert.DoesNotContain(date.ToString(CultureInfo.InvariantCulture), json);
-        }
-        Assert.DoesNotContain(employeeId, json);
-    }
-
-    /// <summary>"Writes nothing" for a refused <c>/recalculate</c>: the export baseline is unchanged
-    /// and there is no correction event, no correction audit row, no manifest and no idempotency
-    /// marker. (The refused request itself is still audited by the host's audit middleware — by
-    /// design, and not asserted either way.)</summary>
-    private async Task AssertRecalculationWroteNothingAsync(
-        string employeeId, Guid token, string linesBefore, int year, int month)
-    {
-        Assert.Equal(linesBefore, await ReadCurrentEffectiveLinesAsync(employeeId, year, month));
-        Assert.Equal(0, await CountCorrectionEventsAsync(employeeId));
-        Assert.Equal(0, await CountCorrectionAuditRowsAsync(employeeId));
-        Assert.Equal(0, await CountAsync("segment_manifests", employeeId));
-        Assert.Equal(0, await CountDeliveredMarksAsync(token));
+        await using var conn = _db.Create();
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT plan_inputs_jsonb::text FROM segment_manifests WHERE employee_id = @e", conn);
+        cmd.Parameters.AddWithValue("e", employeeId);
+        var json = await cmd.ExecuteScalarAsync() as string;
+        Assert.NotNull(json);
+        using var doc = JsonDocument.Parse(json!);
+        return doc.RootElement.GetProperty("pieces").EnumerateArray()
+            .Select(p => (
+                DateOnly.Parse(p.GetProperty("from").GetString()!, CultureInfo.InvariantCulture),
+                DateOnly.Parse(p.GetProperty("to").GetString()!, CultureInfo.InvariantCulture),
+                p.GetProperty("agreementCode").GetString()!))
+            .ToList();
     }
 
     private static EmploymentProfile S145Profile(string employeeId, string agreementCode, string okVersion = "OK26") => new()
@@ -1057,7 +997,7 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     }
 
     /// <summary>An APPROVED monthly approval row for any month — the month's own approval (the
-    /// <c>/calculate-and-export</c> 403 guard) or "the previous month is APPROVED" (C-H1). The row's
+    /// <c>/calculate-and-export</c> 403 guard; no calculation asks for the previous month's approval any more). The row's
     /// <c>ok_version</c> label is passed in and matches the profile's OK version (a fixture label; no
     /// assertion reads it).</summary>
     private async Task SeedMonthApprovalAsync(
@@ -1131,23 +1071,6 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
         Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
     }
 
-    private async Task<string> ReadCurrentEffectiveLinesAsync(string employeeId, int year, int month)
-    {
-        await using var conn = _db.Create();
-        await conn.OpenAsync();
-        await using var cmd = new NpgsqlCommand(
-            """
-            SELECT current_effective_lines::text FROM payroll_export_records
-            WHERE employee_id = @e AND year = @y AND month = @m
-            """, conn);
-        cmd.Parameters.AddWithValue("e", employeeId);
-        cmd.Parameters.AddWithValue("y", year);
-        cmd.Parameters.AddWithValue("m", month);
-        await using var reader = await cmd.ExecuteReaderAsync();
-        Assert.True(await reader.ReadAsync(), "no payroll_export_records row");
-        return reader.GetString(0);
-    }
-
     private async Task<int> CountCorrectionEventsAsync(string employeeId)
     {
         await using var conn = _db.Create();
@@ -1155,26 +1078,6 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
         await using var cmd = new NpgsqlCommand(
             "SELECT COUNT(*) FROM outbox_events WHERE event_type = 'RetroactiveCorrectionRequested' AND stream_id LIKE @s", conn);
         cmd.Parameters.AddWithValue("s", $"retro-correction-{employeeId}-%");
-        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
-    }
-
-    private async Task<int> CountCorrectionAuditRowsAsync(string employeeId)
-    {
-        await using var conn = _db.Create();
-        await conn.OpenAsync();
-        await using var cmd = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'RetroactiveCorrectionRequested' AND target_resource_id = @e", conn);
-        cmd.Parameters.AddWithValue("e", employeeId);
-        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
-    }
-
-    private async Task<int> CountDeliveredMarksAsync(Guid token)
-    {
-        await using var conn = _db.Create();
-        await conn.OpenAsync();
-        await using var cmd = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t AND status = 'delivered'", conn);
-        cmd.Parameters.AddWithValue("t", token);
         return Convert.ToInt32(await cmd.ExecuteScalarAsync());
     }
 }

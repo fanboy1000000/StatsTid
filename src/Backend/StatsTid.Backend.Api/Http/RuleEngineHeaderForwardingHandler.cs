@@ -14,8 +14,8 @@ namespace StatsTid.Backend.Api.Http;
 /// <list type="bullet">
 /// <item><description><b>FORWARD when an actor exists</b> — an ambient <see cref="HttpContext"/>
 /// means a user's request is in flight; the user's own bearer crosses the hop so the rule
-/// engine authorizes the SAME principal (the <c>WeeklyCalculationPipeline.cs:47-51</c>
-/// Orchestrator precedent, which also carries X-Correlation-Id for P3 cross-hop traces).
+/// engine authorizes the SAME principal (the Orchestrator's <c>TaskDispatcher.DispatchAsync</c>
+/// precedent, which also carries X-Correlation-Id for P3 cross-hop traces).
 /// </description></item>
 /// <item><description><b>MINT when no HttpContext exists</b> — a background/scheduled caller has
 /// no inbound request to forward; it must mint its own service token (the Payroll

@@ -316,6 +316,29 @@ To prevent documentation from diverging from code:
 - **Sprint log review**: Each sprint log lists files changed — cross-reference against docs that reference those files
 - **Future enhancement**: CI-step that validates all file paths in `docs/knowledge-base/*.md` resolve to existing files
 
+## Owner questions: what is asked and what is told (owner ruling 2026-12-19)
+
+The owner rules on genuine choices only. **Whether a defect or gap found along the way is fixed now or deferred is not one of them by default.**
+- **The default:** fix it in the current sprint when the fix is about one task plus its paired test pass and its correct behaviour is not in doubt.
+- **The Orchestrator decides it.** The sprint log records it under "Told, not asked", with the reason, so the owner can overturn it.
+
+**Still asked** (one question at a time, explained in plain words first):
+- **Product behaviour that is a real choice:** what an HR user or employee sees or may do, where more than one answer is reasonable.
+- **An agreement or legal rule the sources leave open.**
+- **Anything that moves pay** or what payroll receives.
+- **Security posture,** such as accepting a known hole for now.
+- **A fix too big for the default:** one that needs its own design round, would noticeably delay the sprint's close, or adds a CI run.
+- **An invariant escalation:** two invariants that cannot both hold.
+
+**Growth check.** When told additions together make the sprint noticeably bigger, the Orchestrator tells the owner, rather than letting the sprint grow quietly.
+
+**Why.** Through S150 W3 the owner answered every fix-now-or-later question with the complete fix, as they have since S132. Asking added a pause and no information.
+
+**Who applies it:**
+- the `adjudicator`, in its split between questions and told items (`.claude/agents/adjudicator.md`, item 2);
+- the `planner`, whose "needs a ruling" items the adjudicator routes;
+- the Orchestrator, for everything it rules itself.
+
 ## Model Routing (owner ruling 2026-09-07)
 
 **Rule:** planning and review run on the newest Fable; execution against a reviewed spec runs on cheaper

@@ -27,12 +27,14 @@ public class FlexBalanceRuleTests
     private static readonly DateOnly Monday = new(2024, 4, 8);
     private static readonly DateOnly Sunday = Monday.AddDays(6);
 
-    // S145 TASK-14505-T: FlexBalanceRule.Evaluate (one week's norm for any period) was retired by R8.
-    // The same question is now put to the weekly core as a legacy call: a one-piece timeline
-    // [periodStart, periodEnd] at the profile's fraction, cutoff on the period's last day. Flex is
-    // settled once, on that last covered day, at the cap of the piece's config. Every period in this
-    // class is exactly one Monday-Sunday week, so the per-day norm sums to the old 37.00 and no
-    // expected value below changes. GetPayoutLineItem stays a pure helper (called directly below).
+    // The legacy single-period call put to the core: a one-piece timeline [periodStart, periodEnd] at the
+    // profile's fraction, on the flex scheme, with NO settlement cutoff (the call is a stayer's; a cutoff
+    // means "this person left on this day" and would close the balance in a LEAVER exit; the leaver's
+    // facts are in FlexStretchIdentityTests and FlexCapTests). Flex is settled once, cap-tested on the period's last day at the
+    // cap of the piece's config. Every period in this class is one Monday-Sunday week, so the per-day norm
+    // sums to 37.00.
+    // S150 TASK-15031-T: re-pinned (the helper sent periodEnd as the cutoff; now null, as
+    // RuleRegistry.LegacyTimeline sends; the figures in this class are unchanged by it).
     private static FlexBalanceResult EvaluateFlex(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
@@ -41,11 +43,11 @@ public class FlexBalanceRuleTests
         DateOnly periodEnd,
         AgreementRuleConfig config,
         decimal previousBalance) =>
-        WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId,
             periodStart,
             periodEnd,
-            periodEnd,
+            null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)],
             entries,
             absences,
@@ -140,11 +142,18 @@ public class FlexBalanceRuleTests
         Assert.Equal(0m, result.Delta); // 29.6 + 7.4 = 37
     }
 
+    /// <summary>
+    /// S150 TASK-15031-T: re-pinned (was <c>ClampToMaxBalance</c>; r3.1 S1-7, ADR-043 D6, RQ-j: the central
+    /// the central cap is gone). Kind F. HK OK24 (S150 TASK-15041: the compiled central cap no longer exists, it was 100; no local plus
+    /// cap), opening 95, five days of 10 h in one week. By hand: delta 5 x (10 - 7.4) = +13.00, closing
+    /// 95 + 13 = <b>108.00</b>, no hours paid, <c>NO_CAP_CONFIGURED</c>. Identity: 95 + 13 - 0 - 0 + 0 = 108.
+    /// Red conditions: the old central clamp closes 100.00 and pays 8.00 h.
+    /// </summary>
     [Fact]
-    public void ClampToMaxBalance()
+    public void NoCentralCap_ClosesUnclamped() // S150 TASK-15041-T: renamed; the central cap member no longer exists
     {
         var profile = CreateProfile();
-        var config = EngineConfigRequests.Config("HK", "OK24"); // Max = 100
+        var config = EngineConfigRequests.Config("HK", "OK24"); // S150 TASK-15041: no central cap exists (it was 100)
         var entries = new List<TimeEntry>
         {
             CreateEntry(Monday, 10m),
@@ -156,8 +165,10 @@ public class FlexBalanceRuleTests
 
         var result = EvaluateFlex(profile, entries, new List<AbsenceEntry>(), Monday, Sunday, config, 95m);
 
-        Assert.Equal(100m, result.NewBalance);
-        Assert.True(result.ExcessForPayout > 0);
+        Assert.Equal(13.0m, result.Delta);
+        Assert.Equal(108.0m, result.NewBalance);
+        Assert.Equal(0m, result.ExcessForPayout);
+        Assert.Equal("NO_CAP_CONFIGURED", result.CapState);
     }
 
     [Fact]
@@ -209,10 +220,17 @@ public class FlexBalanceRuleTests
         Assert.Equal(-7.4m, result.Delta); // 22.2 - 29.6
     }
 
+    /// <summary>
+    /// S150 TASK-15031-T: re-pinned (was <c>AutoPayoutExcess_FlaggedCorrectly</c>; the automatic payout above a
+    /// central cap is retired, ADR-043 D6). Kind F. AC OK24 (S150 TASK-15041: the compiled central cap no longer exists, it was 150; no local
+    /// cap), opening 148, five days of 12 h. By hand: delta 5 x (12 - 7.4) = +23.00, closing 148 + 23 =
+    /// <b>171.00</b>, nothing paid (<c>ExcessForPayout</c> 0). Identity: 148 + 23 - 0 - 0 + 0 = 171.
+    /// Red conditions: the old rule closes 150.00 and flags 21.00 h for payout.
+    /// </summary>
     [Fact]
-    public void AutoPayoutExcess_FlaggedCorrectly()
+    public void NoAutomaticPayout_AboveTheCentralCap_ClosesUnclamped()
     {
-        var profile = CreateProfile("AC"); // Max 150
+        var profile = CreateProfile("AC"); // S150 TASK-15041: no central cap exists (it was 150)
         var config = EngineConfigRequests.Config("AC", "OK24");
         var entries = new List<TimeEntry>
         {
@@ -223,101 +241,14 @@ public class FlexBalanceRuleTests
             CreateEntry(Monday.AddDays(4), 12m),
         };
 
-        // Previous = 148, delta = 23 → raw = 171, clamped to 150, excess = 21
         var result = EvaluateFlex(profile, entries, new List<AbsenceEntry>(), Monday, Sunday, config, 148m);
 
-        Assert.Equal(150m, result.NewBalance);
-        Assert.Equal(21m, result.ExcessForPayout);
+        Assert.Equal(171m, result.NewBalance);
+        Assert.Equal(0m, result.ExcessForPayout);
     }
 
-    // --- Sprint 4: GetPayoutLineItem tests ---
-
-    [Fact]
-    public void GetPayoutLineItem_NoExcess_ReturnsNull()
-    {
-        var result = new FlexBalanceResult
-        {
-            EmployeeId = "EMP001",
-            PreviousBalance = 50m,
-            NewBalance = 53m,
-            Delta = 3m,
-            WorkedHours = 40m,
-            AbsenceNormCredits = 0m,
-            NormHours = 37m,
-            ExcessForPayout = 0m,
-            Success = true
-        };
-
-        var payout = FlexBalanceRule.GetPayoutLineItem(result, Sunday);
-
-        Assert.Null(payout);
-    }
-
-    [Fact]
-    public void GetPayoutLineItem_WithExcess_ReturnsFlexPayoutItem()
-    {
-        var result = new FlexBalanceResult
-        {
-            EmployeeId = "EMP001",
-            PreviousBalance = 140m,
-            NewBalance = 150m,
-            Delta = 25.5m,
-            WorkedHours = 62.5m,
-            AbsenceNormCredits = 0m,
-            NormHours = 37m,
-            ExcessForPayout = 15.5m,
-            Success = true
-        };
-
-        var payout = FlexBalanceRule.GetPayoutLineItem(result, Sunday);
-
-        Assert.NotNull(payout);
-        Assert.Equal("FLEX_PAYOUT", payout.TimeType);
-        Assert.Equal(15.5m, payout.Hours);
-        Assert.Equal(1.0m, payout.Rate);
-    }
-
-    [Fact]
-    public void GetPayoutLineItem_NegativeExcess_ReturnsNull()
-    {
-        var result = new FlexBalanceResult
-        {
-            EmployeeId = "EMP001",
-            PreviousBalance = 50m,
-            NewBalance = 45m,
-            Delta = -5m,
-            WorkedHours = 32m,
-            AbsenceNormCredits = 0m,
-            NormHours = 37m,
-            ExcessForPayout = -5m,
-            Success = true
-        };
-
-        var payout = FlexBalanceRule.GetPayoutLineItem(result, Sunday);
-
-        Assert.Null(payout);
-    }
-
-    [Fact]
-    public void GetPayoutLineItem_DateMatchesPeriodEnd()
-    {
-        var periodEnd = new DateOnly(2024, 6, 30);
-        var result = new FlexBalanceResult
-        {
-            EmployeeId = "EMP001",
-            PreviousBalance = 140m,
-            NewBalance = 150m,
-            Delta = 20m,
-            WorkedHours = 57m,
-            AbsenceNormCredits = 0m,
-            NormHours = 37m,
-            ExcessForPayout = 10m,
-            Success = true
-        };
-
-        var payout = FlexBalanceRule.GetPayoutLineItem(result, periodEnd);
-
-        Assert.NotNull(payout);
-        Assert.Equal(periodEnd, payout.Date);
-    }
+    // S150 TASK-15031-T: retired (the four GetPayoutLineItem_* facts: NoExcess_ReturnsNull,
+    // WithExcess_ReturnsFlexPayoutItem, NegativeExcess_ReturnsNull, DateMatchesPeriodEnd). They tested the
+    // helper that turned a clamp's excess into a FLEX_PAYOUT line; the helper is gone (ADR-043 D6, RQ-j).
+    // The 1:1 line is now pinned in FlexCapTests (Plus cap 37 with PAY_1_1 pays one line).
 }

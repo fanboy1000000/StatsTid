@@ -57,15 +57,35 @@ public sealed class AgreementConfigRepository
     {
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);
-        await using var cmd = new NpgsqlCommand(
-            """
-            SELECT * FROM agreement_configs
-            WHERE agreement_code = @agreementCode AND ok_version = @okVersion
-              AND published_at IS NOT NULL
-              AND applies_from <= @day
-            ORDER BY applies_from DESC, published_at DESC
-            LIMIT 1
-            """, conn);
+        return await ReadInForceAsync(new NpgsqlCommand(InForceSql, conn), agreementCode, okVersion, day, ct);
+    }
+
+    /// <summary>
+    /// <see cref="GetInForceAsync(string, string, DateOnly, CancellationToken)"/> on the caller's
+    /// <paramref name="conn"/>/<paramref name="tx"/>: the same statement, so a transaction that wrote or waited
+    /// for a version reads it (S150 R14; the transactional configuration lookup,
+    /// <see cref="IAgreementConfigTransactionalLookup"/>). The caller owns the transaction.
+    /// </summary>
+    public Task<AgreementConfigEntity?> GetInForceAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string agreementCode, string okVersion, DateOnly day,
+        CancellationToken ct = default) =>
+        ReadInForceAsync(new NpgsqlCommand(InForceSql, conn, tx), agreementCode, okVersion, day, ct);
+
+    // The one in-force statement behind both GetInForceAsync overloads.
+    private const string InForceSql =
+        """
+        SELECT * FROM agreement_configs
+        WHERE agreement_code = @agreementCode AND ok_version = @okVersion
+          AND published_at IS NOT NULL
+          AND applies_from <= @day
+        ORDER BY applies_from DESC, published_at DESC
+        LIMIT 1
+        """;
+
+    private static async Task<AgreementConfigEntity?> ReadInForceAsync(
+        NpgsqlCommand command, string agreementCode, string okVersion, DateOnly day, CancellationToken ct)
+    {
+        await using var cmd = command;
         cmd.Parameters.AddWithValue("agreementCode", agreementCode);
         cmd.Parameters.AddWithValue("okVersion", okVersion);
         cmd.Parameters.AddWithValue("day", day);
@@ -172,9 +192,8 @@ public sealed class AgreementConfigRepository
         """
         INSERT INTO agreement_configs (
             config_id, agreement_code, ok_version, status,
-            weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours,
-            max_flex_balance,
-            has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100,
+            weekly_norm_hours, norm_model, annual_norm_hours,
+            has_overtime, has_merarbejde,
             evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled,
             evening_start, evening_end, night_start, night_end,
             evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate,
@@ -189,9 +208,8 @@ public sealed class AgreementConfigRepository
             created_at, updated_at
         ) VALUES (
             @configId, @agreementCode, @okVersion, @status,
-            @weeklyNormHours, @normPeriodWeeks, @normModel, @annualNormHours,
-            @maxFlexBalance,
-            @hasOvertime, @hasMerarbejde, @overtimeThreshold50, @overtimeThreshold100,
+            @weeklyNormHours, @normModel, @annualNormHours,
+            @hasOvertime, @hasMerarbejde,
             @eveningSupplementEnabled, @nightSupplementEnabled, @weekendSupplementEnabled, @holidaySupplementEnabled,
             @eveningStart, @eveningEnd, @nightStart, @nightEnd,
             @eveningRate, @nightRate, @weekendSaturdayRate, @weekendSundayRate, @holidayRate,
@@ -264,6 +282,35 @@ public sealed class AgreementConfigRepository
     }
 
     /// <summary>
+    /// The draft save's read of its row (T98-3, QUAL-294): <c>SELECT * … FOR UPDATE</c> on the caller's
+    /// <paramref name="conn"/>/<paramref name="tx"/>, before <see cref="UpdateDraftAsync"/>. The save takes from
+    /// it every member its request does not carry, and records it as the audit row's before.
+    /// <see cref="UpdateDraftAsync"/> then locks the same row again in the same transaction and checks its
+    /// status and version; this read checks neither. The caller owns the transaction.
+    /// </summary>
+    /// <exception cref="OptimisticConcurrencyException">
+    /// Thrown when the row is missing (no actual version), as <see cref="UpdateDraftAsync"/> answers it.
+    /// </exception>
+    public async Task<AgreementConfigEntity> GetForUpdateAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid configId, long expectedVersion,
+        CancellationToken ct = default)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT * FROM agreement_configs WHERE config_id = @configId FOR UPDATE",
+            conn, tx);
+        cmd.Parameters.AddWithValue("configId", configId);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+        {
+            throw new OptimisticConcurrencyException(
+                $"Agreement config {configId} not found.",
+                expectedVersion: expectedVersion,
+                actualVersion: null);
+        }
+        return ReadEntity(reader);
+    }
+
+    /// <summary>
     /// In-transaction v3 update overload — admin-strict ETag/If-Match optimistic-concurrency
     /// (ADR-019 pending, mirrors S22 ADR-018 D7 pattern). Reads the current row under
     /// <c>SELECT ... FOR UPDATE</c>, validates <paramref name="expectedVersion"/> against the
@@ -271,6 +318,12 @@ public sealed class AgreementConfigRepository
     /// single SET clause. Status must be DRAFT — otherwise the call manifests as
     /// <see cref="OptimisticConcurrencyException"/> with the actual current state surfaced
     /// in the exception (the endpoint maps this to a 412 body).
+    ///
+    /// <para>
+    /// It writes every setting of <paramref name="updated"/> but the key, which no statement changes.
+    /// A caller that keeps a stored value its request did not carry merges it in first: the draft
+    /// save does, from the row <see cref="GetForUpdateAsync"/> read in the same transaction (QUAL-294).
+    /// </para>
     ///
     /// <para>
     /// Replaces the v2 overload <c>(conn, tx, configId, updated, ct) → bool</c>. The caller
@@ -344,14 +397,10 @@ public sealed class AgreementConfigRepository
             """
             UPDATE agreement_configs SET
                 weekly_norm_hours = @weeklyNormHours,
-                norm_period_weeks = @normPeriodWeeks,
                 norm_model = @normModel,
                 annual_norm_hours = @annualNormHours,
-                max_flex_balance = @maxFlexBalance,
                 has_overtime = @hasOvertime,
                 has_merarbejde = @hasMerarbejde,
-                overtime_threshold_50 = @overtimeThreshold50,
-                overtime_threshold_100 = @overtimeThreshold100,
                 evening_supplement_enabled = @eveningSupplementEnabled,
                 night_supplement_enabled = @nightSupplementEnabled,
                 weekend_supplement_enabled = @weekendSupplementEnabled,
@@ -418,7 +467,7 @@ public sealed class AgreementConfigRepository
     /// of one key take turns; then the draft's status and version (412); then the predecessor, the
     /// latest PUBLISHED version of either status (B-5), read after the lock so it is the committed one;
     /// then the date rules (<see cref="AppliesFromRules"/>): not before the predecessor, and a Monday when
-    /// a Monday-only field changes compared with it (a key's first version changes nothing, B3). Only
+    /// the weekly norm changes compared with it (a key's first version changes nothing, B3). Only
     /// then the two UPDATEs. The activation stamps <c>published_at = clock_timestamp()</c>, the moment it
     /// takes effect, never the transaction's start (NR-P16), so of two versions dated the same day the
     /// one that took effect last is in force (NR-P11).
@@ -435,7 +484,7 @@ public sealed class AgreementConfigRepository
     /// </exception>
     /// <exception cref="AppliesFromRefusedException">
     /// Thrown, before anything is written, when <paramref name="appliesFrom"/> precedes the predecessor's
-    /// date or misses a Monday the changed fields need.
+    /// date or misses the Monday a changed weekly norm needs.
     /// </exception>
     public async Task<SaveAgreementConfigResult> PublishAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
@@ -709,23 +758,18 @@ public sealed class AgreementConfigRepository
 
     /// <summary>
     /// The central config's Monday-only fields that <paramref name="draft"/> changes compared with its
-    /// predecessor: the closed list of TASK-14818 item 4.5 (S148-wave4C-briefs-adjudication, ruling 6).
-    /// <c>HasOvertime</c>, <c>HasMerarbejde</c> and <c>NormModel</c> because the engine judges a whole week by
-    /// its latest evaluated day (<c>WeeklyTimelineCore</c>); <c>WeeklyNormHours</c> on ADR-017 D9a's unretired
-    /// premise (<c>NORM_CHECK_WEEKLY</c> is still an aligned window; ADR-043 provisional item 18 lifts it).
-    /// Every other member may change on any weekday.
+    /// predecessor: <c>WeeklyNormHours</c> alone. Its rule is ADR-017 D9a's, the one the position override
+    /// and the local profile apply to the same field (A-16): <c>NORM_CHECK_WEEKLY</c> is still an aligned
+    /// window, and ADR-043 provisional item 18, which waits for an expert ruling, lifts the rule for all
+    /// three layers. Every other member may change on any day, <c>HasOvertime</c>, <c>HasMerarbejde</c> and
+    /// <c>NormModel</c> included: the engine judges no week, reads <c>NormModel</c> for each day from that
+    /// day's own piece (<c>MonthlyTimelineCore</c>), and reads neither of the other two.
     /// </summary>
     private static List<string> ChangedMondayOnlyFields(AgreementConfigEntity draft, AgreementConfigEntity predecessor)
     {
         var changed = new List<string>();
         if (draft.WeeklyNormHours != predecessor.WeeklyNormHours)
             changed.Add(nameof(AgreementConfigEntity.WeeklyNormHours));
-        if (draft.HasOvertime != predecessor.HasOvertime)
-            changed.Add(nameof(AgreementConfigEntity.HasOvertime));
-        if (draft.HasMerarbejde != predecessor.HasMerarbejde)
-            changed.Add(nameof(AgreementConfigEntity.HasMerarbejde));
-        if (draft.NormModel != predecessor.NormModel)
-            changed.Add(nameof(AgreementConfigEntity.NormModel));
         return changed;
     }
 
@@ -803,14 +847,10 @@ public sealed class AgreementConfigRepository
         cmd.Parameters.AddWithValue("agreementCode", entity.AgreementCode);
         cmd.Parameters.AddWithValue("okVersion", entity.OkVersion);
         cmd.Parameters.AddWithValue("weeklyNormHours", entity.WeeklyNormHours);
-        cmd.Parameters.AddWithValue("normPeriodWeeks", entity.NormPeriodWeeks);
         cmd.Parameters.AddWithValue("normModel", entity.NormModel.ToString());
         cmd.Parameters.AddWithValue("annualNormHours", entity.AnnualNormHours);
-        cmd.Parameters.AddWithValue("maxFlexBalance", entity.MaxFlexBalance);
         cmd.Parameters.AddWithValue("hasOvertime", entity.HasOvertime);
         cmd.Parameters.AddWithValue("hasMerarbejde", entity.HasMerarbejde);
-        cmd.Parameters.AddWithValue("overtimeThreshold50", entity.OvertimeThreshold50);
-        cmd.Parameters.AddWithValue("overtimeThreshold100", entity.OvertimeThreshold100);
         cmd.Parameters.AddWithValue("eveningSupplementEnabled", entity.EveningSupplementEnabled);
         cmd.Parameters.AddWithValue("nightSupplementEnabled", entity.NightSupplementEnabled);
         cmd.Parameters.AddWithValue("weekendSupplementEnabled", entity.WeekendSupplementEnabled);
@@ -860,14 +900,10 @@ public sealed class AgreementConfigRepository
         OkVersion = reader.GetString(reader.GetOrdinal("ok_version")),
         Status = Enum.Parse<AgreementConfigStatus>(reader.GetString(reader.GetOrdinal("status"))),
         WeeklyNormHours = reader.GetDecimal(reader.GetOrdinal("weekly_norm_hours")),
-        NormPeriodWeeks = reader.GetInt32(reader.GetOrdinal("norm_period_weeks")),
         NormModel = Enum.Parse<NormModel>(reader.GetString(reader.GetOrdinal("norm_model"))),
         AnnualNormHours = reader.GetDecimal(reader.GetOrdinal("annual_norm_hours")),
-        MaxFlexBalance = reader.GetDecimal(reader.GetOrdinal("max_flex_balance")),
         HasOvertime = reader.GetBoolean(reader.GetOrdinal("has_overtime")),
         HasMerarbejde = reader.GetBoolean(reader.GetOrdinal("has_merarbejde")),
-        OvertimeThreshold50 = reader.GetDecimal(reader.GetOrdinal("overtime_threshold_50")),
-        OvertimeThreshold100 = reader.GetDecimal(reader.GetOrdinal("overtime_threshold_100")),
         EveningSupplementEnabled = reader.GetBoolean(reader.GetOrdinal("evening_supplement_enabled")),
         NightSupplementEnabled = reader.GetBoolean(reader.GetOrdinal("night_supplement_enabled")),
         WeekendSupplementEnabled = reader.GetBoolean(reader.GetOrdinal("weekend_supplement_enabled")),
@@ -1016,15 +1052,15 @@ internal static class AppliesFromRules
     }
 
     /// <summary>
-    /// The Monday rule (A-16): every field of <paramref name="changedFields"/> (the caller's closed list,
-    /// TASK-14818 item 4.5) changes the weekly basis, so its new value must start on a Monday. Refused per
-    /// field with the local profile's own computation and code (ADR-017 D9a,
+    /// The Monday rule (A-16): every field of <paramref name="changedFields"/> (the caller's list, which today
+    /// holds at most the weekly norm, <c>WeeklyNormHours</c>, in both callers) must start its new value on a
+    /// Monday. Refused per field with the local profile's own computation and code (ADR-017 D9a,
     /// <see cref="LocalAgreementProfileAlignmentPolicies"/>): <c>NOT_MONDAY_ALIGNED</c>, nearest valid
     /// [previous Monday, next Monday].
     /// </summary>
     internal static void RequireMondayForChangedFields(DateOnly appliesFrom, IReadOnlyList<string> changedFields)
     {
-        // shortcut(QUAL-BF-007): the Monday rule for week-read fields (A-16); upgrade when stage 1 removes the weekly basis
+        // shortcut(QUAL-BF-007): the Monday rule for the weekly norm (A-16, ADR-017 D9a); upgrade when ADR-043 provisional item 18 is ruled
         if (changedFields.Count == 0)
             return;
 

@@ -40,8 +40,8 @@ public sealed class TeamoversigtLocalLayerMidMonthTests : ScreenNormFixture
             """
             INSERT INTO local_agreement_profiles (
                 profile_id, org_id, agreement_code, ok_version, effective_from, effective_to,
-                weekly_norm_hours, max_flex_balance, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by)
-            VALUES (gen_random_uuid(), @org, 'HK', 'OK24', DATE '2026-03-16', NULL, 32, NULL, NULL, NULL, 'admin1')
+                weekly_norm_hours, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by)
+            VALUES (gen_random_uuid(), @org, 'HK', 'OK24', DATE '2026-03-16', NULL, 32, NULL, NULL, 'admin1')
             """, ("org", Org));
 
         var rows = await TeamRowsAsync(leader, 2026, 3);

@@ -104,9 +104,10 @@ public enum BoundaryCause
     /// wage-type key, so a month straddling a change cannot be evaluated as one piece under
     /// the day-1 agreement. Since S145 Stage B the planner splits such a month into one EMPLOYED
     /// segment per agreement, and payroll's calculating routes pay each part under its own
-    /// agreement's wage-type codes; an agreement change on a Tuesday to Sunday inside a week the
-    /// month settles is still refused (payroll's week check), and the raw export routes (until
-    /// S147 TASK-14716 retired them) refused every split month by their own reason. The planner
+    /// agreement's wage-type codes. Since S150 W3 (TASK-15070) that holds for a change on any day:
+    /// payroll's week check, which refused a change on a Tuesday to Sunday inside a week the month
+    /// settled, is retired with the week-based settlement. The raw export routes (until S147
+    /// TASK-14716 retired them) refused every split month by their own reason. The planner
     /// itself refuses such a month only when the rule set handed to it holds an AlignedWindow or
     /// Reject rule (ADR-016 D4).
     /// Tie-break slot (ruled R1, S144): after <see cref="PositionOverrideEffective"/>,

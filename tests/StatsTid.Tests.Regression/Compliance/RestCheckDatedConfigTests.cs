@@ -84,7 +84,7 @@ public sealed class RestCheckDatedConfigTests : DatedConfigDockerFixture, IAsync
 
     /// <summary>
     /// <b>Kind F (CI).</b> AC-C1f (2). The fixture of <see cref="MinimumRest12InForce_Flags11Point5HourRest"/> with the HK
-    /// employee in a position that has a database override (a flex cap only, with its version row, applying from Monday 4 May
+    /// employee in a position that has a database override (a 4-week norm period only, with its version row, applying from Monday 4 May
     /// 2026, so in force over June): the same single finding, dated 2026-06-09, threshold 12, in <c>warnings</c>. It proves end to end
     /// that the override merge carries the minimum rest and the derogation setting through (QUAL-190).
     ///
@@ -100,7 +100,7 @@ public sealed class RestCheckDatedConfigTests : DatedConfigDockerFixture, IAsync
         using var admin = AdminAt(Clock);
         await CreateAndPublishAsync(admin, RestBody(12m), "2026-06-01");
         var position = await SeedPositionAsync();
-        await CreateOverrideAsync(admin, OverrideBody("HK", Ok26, position, maxFlexBalance: 30m, weeklyNormHours: null, appliesFrom: "2026-05-04"));
+        await CreateOverrideAsync(admin, OverrideBody("HK", Ok26, position, weeklyNormHours: null, appliesFrom: "2026-05-04"));
         var employeeId = await SeedHkEmployeeWithWorkAsync(position);
 
         var body = await GetPeriodAsync(employeeId);
@@ -108,7 +108,47 @@ public sealed class RestCheckDatedConfigTests : DatedConfigDockerFixture, IAsync
         AssertTheJune9Finding(body);
     }
 
-    private static void AssertTheJune9Finding(JsonElement body)
+    /// <summary>
+    /// <b>Kind F (CI).</b> AC-3.9, clause 7 (S150 TASK-15098-T; R-D105): a rest below the minimum is still a WARNING under a
+    /// cloned, saved and published HK. The seeded HK/OK26 is cloned, saved with the editor's request (<c>eveningRate</c> up by
+    /// 0.05; the editor sends none of the compliance members) and published from Monday 1 June 2026, with today Tuesday 10
+    /// November 2026. An HK employee with no position works Monday 8 June 10:00-21:00 and Tuesday 9 June 06:00-14:00 (project
+    /// hours 11.0 and 8.0, both days fully on the clock). <c>GET /api/compliance/{id}/period?year=2026&amp;month=6</c> answers 200
+    /// with exactly one <c>DAILY_REST</c> finding, in <c>warnings</c>, severity WARNING, dated <b>2026-06-09</b>,
+    /// <c>thresholdValue</c> <b>11</b> and <c>actualValue</c> <b>9.0</b>.
+    ///
+    /// <para>
+    /// <b>Why these values.</b> The rest is judged on the 24 hours before each work end (docs/references/rest-period-24h-research.md).
+    /// Before Tuesday's 14:00 end those hours run from Monday 14:00, and their longest unbroken rest is 21:00-06:00, 9.0 hours:
+    /// below HK's 11-hour minimum, at least the 8-hour floor, and HK allows derogation, so a WARNING. Before Monday's 21:00 end the
+    /// longest rest is 13 hours, so no finding.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>Red conditions</b> (Docker-gated; CI-pending; observed on the parent of TASK-15098 on a local cluster). The save turned
+    /// the derogation off, so the finding is a VIOLATION in <c>violations</c> and the "in warnings" assertion fails. It is green
+    /// whether the rule reads the published clone or the seed, because both hold the same value after the fix; only its red on
+    /// the parent proves the clone is what is read. It pins that a save leaves the setting as the source had it, read through the
+    /// rule that uses it, not that HK's seed is right.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task ClonedSavedPublishedHk_NineHourRest_IsStillAWarning()
+    {
+        using var admin = AdminAt(Clock);
+        var hkSeed = await ScalarAsync<Guid>(
+            "SELECT config_id FROM agreement_configs WHERE agreement_code = 'HK' AND ok_version = 'OK26' AND status = 'ACTIVE'");
+        var (cloneId, version) = await EditorSaveSupport.CloneAndSaveAsync(admin, hkSeed);
+        await PublishOkAsync(admin, cloneId, version, "2026-06-01");
+        var employeeId = await SeedHkEmployeeWithWorkAsync(
+            position: null, monday: ("10:00", "21:00"), mondayHours: 11.0m, tuesday: ("06:00", "14:00"), tuesdayHours: 8.0m);
+
+        var body = await GetPeriodAsync(employeeId);
+
+        AssertTheJune9Finding(body, threshold: 11m, actual: 9.0m);
+    }
+
+    private static void AssertTheJune9Finding(JsonElement body, decimal threshold = 12m, decimal actual = 11.5m)
     {
         var findings = new[] { "violations", "warnings" }
             .SelectMany(list => body.GetProperty(list).EnumerateArray().Select(f => (List: list, Finding: f)))
@@ -118,8 +158,8 @@ public sealed class RestCheckDatedConfigTests : DatedConfigDockerFixture, IAsync
         Assert.Equal("warnings", rest.List);
         Assert.Equal((int)ComplianceSeverity.WARNING, rest.Finding.GetProperty("severity").GetInt32());
         Assert.Equal("2026-06-09", rest.Finding.GetProperty("date").GetString());
-        Assert.Equal(12m, rest.Finding.GetProperty("thresholdValue").GetDecimal());
-        Assert.Equal(11.5m, rest.Finding.GetProperty("actualValue").GetDecimal());
+        Assert.Equal(threshold, rest.Finding.GetProperty("thresholdValue").GetDecimal());
+        Assert.Equal(actual, rest.Finding.GetProperty("actualValue").GetDecimal());
     }
 
     /// <summary>The HK/OK26 body of <see cref="DatedConfigDockerFixture.ConfigBody"/> with HK's derogation setting and the given minimum rest.</summary>
@@ -131,14 +171,18 @@ public sealed class RestCheckDatedConfigTests : DatedConfigDockerFixture, IAsync
         return body;
     }
 
-    private async Task<string> SeedHkEmployeeWithWorkAsync(string? position)
+    private async Task<string> SeedHkEmployeeWithWorkAsync(
+        string? position, (string Start, string End) monday = default, decimal mondayHours = 10.5m,
+        (string Start, string End) tuesday = default, decimal tuesdayHours = 6.0m)
     {
+        if (monday.Start is null) monday = ("10:00", "20:30");
+        if (tuesday.Start is null) tuesday = ("08:00", "14:00");
         var employeeId = "emp_s148_restdated_" + Guid.NewGuid().ToString("N")[..8];
         await RegressionSeed.SeedEmployeeAsync(ConnectionString, employeeId, OrgId, "HK", Ok26, position: position);
-        await InsertWorkTimeAsync(employeeId, Mon08Jun, ("10:00", "20:30"));
-        await InsertWorkTimeAsync(employeeId, Tue09Jun, ("08:00", "14:00"));
-        await InsertEntryAsync(employeeId, Mon08Jun, 10.5m);
-        await InsertEntryAsync(employeeId, Tue09Jun, 6.0m);
+        await InsertWorkTimeAsync(employeeId, Mon08Jun, monday);
+        await InsertWorkTimeAsync(employeeId, Tue09Jun, tuesday);
+        await InsertEntryAsync(employeeId, Mon08Jun, mondayHours);
+        await InsertEntryAsync(employeeId, Tue09Jun, tuesdayHours);
         return employeeId;
     }
 

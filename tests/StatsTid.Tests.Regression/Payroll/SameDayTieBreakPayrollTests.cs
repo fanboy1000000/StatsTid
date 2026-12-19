@@ -28,8 +28,8 @@ public sealed class SameDayTieBreakPayrollTests : DatedPayrollFixture
     /// <summary>
     /// <b>Kind N (CI; mutation M-15, pay half, at CI-M5).</b> AC-C2p (3). HK/OK24: v2 (37 h) then v3 (32 h), both
     /// published dated Monday 16 March 2026 (clock Monday 9 November 2026). An HK full-timer with 7.4 h on every weekday
-    /// from 23 February (March's opening week, Monday 23 February to Sunday 1 March, reaches February) to 31 March,
-    /// February and March APPROVED. <c>calculate-and-export</c> March answers 200; the month has exactly ONE boundary, at 16
+    /// from 23 February to 31 March (a month is calculated on its own days, so the February hours are read for nothing),
+    /// February and March APPROVED (February's approval is a seeding no calculation asks for any more). <c>calculate-and-export</c> March answers 200; the month has exactly ONE boundary, at 16
     /// March (segments 1-15 and 16-31 March), and the norm figure is <b>150.80</b> h: 10 weekdays (2-13 March) at 7.40 plus
     /// 12 weekdays (16-31 March) at the later publish's 32 h / 5 = 6.40.
     ///

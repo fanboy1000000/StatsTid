@@ -35,7 +35,7 @@ namespace StatsTid.Tests.Regression.EmployeeProfile;
 ///
 /// <para><b>Expected values come from the spec</b> (addendum A1 § 4 AC-BS-3; HK's VACATION annual quota 25,
 /// flat, <c>init.sql</c> seeds), never from what the code returns. The employee is HK, full time, with a
-/// backdated change to fraction 0,5 from Mon 1 June 2026; the half-time norm is 3,7 h, so 7,4 h is 2,0 days.
+/// backdated change to fraction 0,5 from Mon 1 June 2026; the half-time norm is 3,7 h, so (S150 REF:148) a 3,7 h booking is 1,0 days.
 /// The (VACATION, 2025) row covers 1 Sep 2025 – 31 Aug 2026; the year-start key is (VACATION, HK, OK24) at
 /// Mon 1 Sep 2025 (<c>OkVersionResolver</c>: OK24 to 31 Mar 2026), and the live row for a June 2026 date is
 /// (VACATION, HK, OK26).</para>
@@ -103,12 +103,12 @@ public sealed class RevaluationBalanceSeedTests : IAsyncLifetime
     /// Planned</c>, computed here from the row) equal to that total minus <c>used</c>; and the team
     /// overview's <c>ferieTotal</c> for June 2026 equal to the total.
     /// <list type="bullet">
-    ///   <item><b>(a)</b> <c>VACATION</c> 7,4 saved on Wed 10 and Thu 11 June through the real save, then the
-    ///     balance row deleted by SQL. Σ after = 2,0 + 2,0 = 4,0; <c>total_quota</c> 25.</item>
-    ///   <item><b>(b)</b> one current <c>VACATION</c> row of 7,4 h on Wed 10 June with NULL
+    ///   <item><b>(a)</b> <c>VACATION</c> 3,7 h saved on Wed 10 and Thu 11 June through the real save, then the
+    ///     balance row deleted by SQL. Σ after = 1,0 + 1,0 = 2,0 (S150 REF:148: 3,7 h each, 0,5 before); <c>total_quota</c> 25.</item>
+    ///   <item><b>(b)</b> one current <c>VACATION</c> row of 3,7 h on Wed 10 June with NULL
     ///     <c>feriedage</c> (SQL-seeded, <c>source = 'SKEMA'</c>) and no balance row. The Σ is read after the
-    ///     overwrite, so the NULL row counts at its rewritten 2,0; a stored-value seed plus the delta would be
-    ///     one day short (0 + 1,0). <c>total_quota</c> 25.</item>
+    ///     overwrite, so the NULL row counts at its rewritten 1,0; a stored-value seed plus the delta would be
+    ///     half a day short (0 + 0,5). <c>total_quota</c> 25.</item>
     ///   <item><b>(c) the year-start row and the live row differ.</b> (a)'s fixture, with the
     ///     (VACATION, HK, OK26) row superseded by SQL from 25 to 26 effective Thu 1 Jan 2026 (the old row
     ///     closed at that date, one open row per key). The year-start key (VACATION, HK, OK24) at 1 Sep 2025
@@ -123,8 +123,8 @@ public sealed class RevaluationBalanceSeedTests : IAsyncLifetime
     /// <para><b>Red conditions (Docker; argued).</b> On the base <c>87b26453</c> the revaluation's single
     /// upsert (<c>EntitlementBalanceRepository.cs:193-205</c>) creates the missing row with
     /// <c>total_quota = 0</c> and <c>used</c> = the delta: every case trips <c>Assert.Equal(25m / 12.5m,
-    /// total_quota)</c> (0 is found), and (a), (c), (d) also trip on <c>used</c> (the delta alone, 2,0, not
-    /// the Σ 4,0), (b) on <c>used</c> (the delta 1,0, not 2,0).
+    /// total_quota)</c> (0 is found), and (a), (c), (d) also trip on <c>used</c> (the delta alone, 1,0, not
+    /// the Σ 2,0), (b) on <c>used</c> (the delta 0,5, not 1,0).
     /// <b>Wrong fixes this catches:</b> a seed from the live row gives 26 in (c) and, in (d), 25 (the OK26
     /// live row has no pro-rating); a year-start date read under the absence date's OK version (OK26 at
     /// 1 Sep 2025) gives 25 in (d), which (c) cannot catch (the OK26 row is still 25 on 1 Sep 2025); a
@@ -145,17 +145,21 @@ public sealed class RevaluationBalanceSeedTests : IAsyncLifetime
 
         var emp = await SeedEmployeeWithLeaderAsync();
 
+        // S150 REF:148: the bookings are 3,7 h (half a day at the full-time norm), not 7,4 h. A use is its
+        // allocated hours over the day's planned hours, so a 7,4 h booking on the half-time day (3,7 h) is
+        // allocated 3,7 h and counts 1,0, the same as before the change: the recalculation would move nothing.
+        // At 3,7 h the booking is 0,5 before and 1,0 after, so the fact still exercises the re-valued rows.
         if (caseId == "b")
         {
             // One current row with no stored feriedage, and no balance row at all.
-            await SeedNullFeriedageRowAsync(emp, Wed10, 7.4m);
+            await SeedNullFeriedageRowAsync(emp, Wed10, 3.7m);
             Assert.Equal(0m, await SumCurrentFeriedageAsync(emp));
         }
         else
         {
-            await AssertSetupOkAsync(await SaveAsync(emp, Wed10, 7.4m), "VACATION Wed 10 June");
-            await AssertSetupOkAsync(await SaveAsync(emp, Thu11, 7.4m), "VACATION Thu 11 June");
-            Assert.Equal(2.0m, await SumCurrentFeriedageAsync(emp)); // premise: 1,0 each at the full-time norm
+            await AssertSetupOkAsync(await SaveAsync(emp, Wed10, 3.7m), "VACATION Wed 10 June");
+            await AssertSetupOkAsync(await SaveAsync(emp, Thu11, 3.7m), "VACATION Thu 11 June");
+            Assert.Equal(1.0m, await SumCurrentFeriedageAsync(emp)); // premise: 0,5 each at the full-time norm (3,7 / 7,4)
         }
 
         if (caseId == "c")
@@ -184,10 +188,11 @@ public sealed class RevaluationBalanceSeedTests : IAsyncLifetime
         Assert.True(balance is not null, "the revaluation must create the (VACATION, 2025) balance row.");
         var (totalQuota, used, carryoverIn, planned) = balance!.Value;
 
-        // used: the Σ of the rows' feriedage read back AFTER the change, and its literal (half-time norm
-        // 3,7 h: 7,4 h is 2,0 days; (a), (c), (d) hold two such days, (b) one).
+        // used: the Σ of the rows' feriedage read back AFTER the change, and its literal (S150 REF:148: half-time
+        // norm 3,7 h: a 3,7 h booking is allocated 3,7 h of a 3,7 h day, 1,0 days; (a), (c), (d) hold two such
+        // days, (b) one).
         var sumAfter = await SumCurrentFeriedageAsync(emp);
-        var expectedUsed = caseId == "b" ? 2.0m : 4.0m;
+        var expectedUsed = caseId == "b" ? 1.0m : 2.0m;
         Assert.Equal(expectedUsed, sumAfter);
         Assert.Equal(sumAfter, used);
 

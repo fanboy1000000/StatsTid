@@ -118,13 +118,8 @@ public abstract class SendConcurrencyTestBase
         await using var conn = new NpgsqlConnection(Fx.ConnectionString);
         await conn.OpenAsync();
 
-        await using (var holidayCmd = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM danish_public_holidays WHERE holiday_date >= @s AND holiday_date <= @e", conn))
-        {
-            holidayCmd.Parameters.AddWithValue("s", MarchStart);
-            holidayCmd.Parameters.AddWithValue("e", MarchEnd);
-            Assert.Equal(0L, (long)(await holidayCmd.ExecuteScalarAsync())!);
-        }
+        // S150 DV-5: the premise is read from DanishCalendar, the send check's source.
+        CalendarAssert.NoHoliday(MarchStart, MarchEnd);
 
         for (var d = MarchStart; d <= MarchEnd; d = d.AddDays(1))
         {

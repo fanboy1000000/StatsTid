@@ -41,6 +41,7 @@ const stable = vi.hoisted(() => {
     fullDayNormAtMonthEnd: null,
     consumptionBasis: [],
     minimumRest: [],
+    days: [],
   }
   return { data: monthData, loading: false, error: null }
 })
@@ -72,5 +73,51 @@ describe('ManagerSkemaGrid — the nested SkemaGrid highlights the calendar cont
     const headers = container.querySelectorAll('thead th')
     expect(headers[20].className).toContain('today')
     expect(headers[11].className).not.toContain('today')
+  })
+})
+
+// S150 / TASK-15052 (r3.1 P-3, W2d; N, red under 15052/L-7: the leader's grid passes no served day
+// rows) — the leader's read-only grid reads the served day rows and the clipped rows exactly as the
+// employee's page does: an empty closure day shows -7,4 and is marked "lukket"; a whole-day paid
+// custom with 3 h worked is credited 4,4 and the day shows 0,0; a saved vacation the day's room clips
+// shows its credited hours beside its stored hours (this surface shows the served month only).
+describe('ManagerSkemaGrid — the served day rows (W2d)', () => {
+  it('shows the closure debit, the custom credit and a clipped row as the employee sees them', () => {
+    const day = (date: string, over: Partial<SkemaMonthData['days'][number]> = {}) => ({
+      date, plannedHours: 7.4, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, flexDailyCreditCapHours: null, ...over,
+    })
+    const w2d: SkemaMonthData = {
+      ...stable.data,
+      absenceTypes: [{ type: 'VACATION', label: 'Ferie', fullDayOnly: false }],
+      catalogs: { projects: [], absenceTypes: [{ type: 'VACATION', label: 'Ferie', fullDayOnly: false }] },
+      absences: [{ date: '2026-03-03', absenceType: 'VACATION', hours: 7.4, feriedage: 1, creditedHours: 7.0 }],
+      workTime: [{ date: '2026-03-06', intervals: [{ start: '08:00:00', end: '11:00:00' }] }],
+      dailyNorm: [
+        { date: '2026-03-03', hours: 7.0 },
+        { date: '2026-03-05', hours: 7.4 },
+        { date: '2026-03-06', hours: 7.4 },
+      ],
+      days: [
+        day('2026-03-03', { plannedHours: 7.0 }),
+        day('2026-03-05', { closureDay: true }),
+        day('2026-03-06', { customaryDay: true, customaryDayHours: 7.4 }),
+      ],
+    }
+    const original = stable.data
+    stable.data = w2d
+    try {
+      const { container } = renderWithCalendar('2026-03-11', <ManagerSkemaGrid employeeId="emp001" year={2026} month={3} />)
+      const row = (label: string) =>
+        Array.from(container.querySelectorAll('tbody tr')).find((r) => r.querySelector('td')?.textContent?.startsWith(label))!
+      const cell = (label: string, d: number) => row(label).querySelectorAll('td')[d].textContent
+      expect(cell('Diff. fra normtid', 5)).toBe('-7,4')
+      expect(cell('Kutymefridag / lukkedag', 5)).toBe('lukket')
+      expect(cell('Diff. fra normtid', 6)).toBe('0,0')
+      expect(cell('Kutymefridag / lukkedag', 6)).toBe('4,4')
+      expect(cell('Ferie', 3)).toBe('7,4(7)')
+      expect(container.textContent).toContain('Ferie 3. marts: gemt 7,4 t, medregnet 7 t, fordi dagen ikke har plads til mere.')
+    } finally {
+      stable.data = original
+    }
   })
 })

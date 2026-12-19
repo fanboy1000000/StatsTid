@@ -211,7 +211,12 @@ public sealed class DatedConfigBoundaryTests : IAsyncLifetime
             agreementConfigRepo: _configRepo,
             positionOverrideRepo: _overrideRepo,
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
-            organisationHistoryReader: new TestFixtures.NoTransferDates());
+            organisationHistoryReader: new TestFixtures.NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: new TestFixtures.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): a full-schema Docker fixture: the production reader over the fixture's own database (no row means no exception).
+            flexCapExceptionReader: new PostgresFlexCapExceptionReader(_harness.Factory),
+            customaryDayReader: new TestFixtures.NoCustoms());
     }
 
     private async Task<PlannedCalculation> PlanAsync(EmploymentProfile profile, DateOnly periodStart, DateOnly periodEnd)
@@ -257,14 +262,10 @@ public sealed class DatedConfigBoundaryTests : IAsyncLifetime
             OkVersion = Ok24,
             Status = AgreementConfigStatus.DRAFT,
             WeeklyNormHours = seed.WeeklyNormHours,
-            NormPeriodWeeks = seed.NormPeriodWeeks,
             NormModel = seed.NormModel,
             AnnualNormHours = seed.AnnualNormHours,
-            MaxFlexBalance = seed.MaxFlexBalance,
             HasOvertime = seed.HasOvertime,
             HasMerarbejde = seed.HasMerarbejde,
-            OvertimeThreshold50 = seed.OvertimeThreshold50,
-            OvertimeThreshold100 = seed.OvertimeThreshold100,
             EveningSupplementEnabled = seed.EveningSupplementEnabled,
             NightSupplementEnabled = seed.NightSupplementEnabled,
             WeekendSupplementEnabled = seed.WeekendSupplementEnabled,
@@ -320,9 +321,7 @@ public sealed class DatedConfigBoundaryTests : IAsyncLifetime
             OkVersion = Ok24,
             PositionCode = position,
             Status = "ACTIVE",
-            MaxFlexBalance = 150m,
-            NormPeriodWeeks = 4,
-            WeeklyNormHours = null,
+            WeeklyNormHours = 36m, // S150 TASK-15072-T: the override sets the weekly norm (its one field; both dates the facts pass are Mondays), as the retired norm period no longer gives it something to set
             CreatedBy = "tester",
             Description = "S148 planner boundary fact",
         }, appliesFrom);

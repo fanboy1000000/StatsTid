@@ -88,7 +88,7 @@ public static class CalculationResultMerger
     ///   <item><c>LineItems</c> is the in-order concatenation across all segments.</item>
     ///   <item><c>Success</c> = AND of segment <c>Success</c> values.</item>
     ///   <item><c>ErrorMessage</c> = first non-null across segments (or null).</item>
-    ///   <item>Norm-period metadata (<c>NormPeriodWeeks</c>, <c>NormHoursTotal</c>,
+    ///   <item>Norm-period metadata (<c>NormHoursTotal</c>,
     ///     <c>ActualHoursTotal</c>, <c>Deviation</c>, <c>NormFulfilled</c>) is intentionally
     ///     not aggregated under Concatenate — those fields belong to per-rule custom mergers
     ///     for <c>(period, mergeable)</c> norm rules. Set null on the merged result so a
@@ -139,7 +139,6 @@ public static class CalculationResultMerger
             LineItems = mergedLineItems,
             ErrorMessage = mergedError,
             // Norm-period metadata intentionally NOT aggregated under Concatenate — see XML doc.
-            NormPeriodWeeks = null,
             NormHoursTotal = null,
             ActualHoursTotal = null,
             Deviation = null,
@@ -201,7 +200,7 @@ public static class CalculationResultMerger
     /// <summary>
     /// Custom-strategy delegation. The planner is expected to register a per-rule custom merge
     /// delegate at rule-registration time for <c>(period, mergeable, calculation)</c> rules
-    /// (the multi-week and annual norm ids).
+    /// (the annual norm id).
     /// </summary>
     private static CalculationResult MergeByCustom(
         IReadOnlyList<CalculationResult> segments,

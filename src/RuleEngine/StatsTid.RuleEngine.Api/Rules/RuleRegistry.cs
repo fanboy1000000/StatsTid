@@ -18,10 +18,10 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// routes still go through the legacy dispatcher methods until TASK-2008 lands.
 ///
 /// <para>
-/// S145 / TASK-14505: overtime, the four norm ids and flex dispatch onto the week-by-week
-/// <see cref="WeeklyTimelineCore"/> (one arithmetic path, R8); <see cref="EvaluateTimeline"/>
-/// serves <c>POST /api/rules/evaluate-timeline</c>. The registered classifications were unchanged
-/// in Stage A (R17).
+/// Overtime, the three norm ids and flex dispatch onto one core, <see cref="MonthlyTimelineCore"/>
+/// (one arithmetic path, S145 R8; ADR-043 stage 1), whose overtime row has no lines and whose norm row
+/// reports the calendar month's norm; <see cref="EvaluateTimeline"/> serves
+/// <c>POST /api/rules/evaluate-timeline</c>.
 /// </para>
 ///
 /// <para>
@@ -29,11 +29,13 @@ namespace StatsTid.RuleEngine.Api.Rules;
 /// timeline call — <c>OVERTIME_CALC</c>, <c>NORM_CHECK_37H</c> and <c>FLEX_BALANCE</c> — are
 /// classified <see cref="SplitBehavior.TimelineAware"/> ("evaluated once across the whole plan with
 /// per-day context; never split"), merging by <see cref="MergeStrategy.SinglePlanEvaluation"/>.
-/// <c>NORM_CHECK_37H</c>, until now only a dispatch alias, is registered for segmentation so its
-/// merge no longer falls back to <c>Concatenate</c> (which nulls the norm totals). Every other rule
-/// keeps its classification: <c>NORM_CHECK_WEEKLY</c> and the two rest rules stay
-/// <see cref="SplitBehavior.AlignedWindow"/>, and <c>NORM_CHECK_WEEKLY</c> is now the first
+/// <c>NORM_CHECK_37H</c> is registered for segmentation so its merge never falls back to
+/// <c>Concatenate</c> (which nulls the norm totals). <c>NORM_CHECK_WEEKLY</c> and the two rest rules
+/// are <see cref="SplitBehavior.AlignedWindow"/>, and <c>NORM_CHECK_WEEKLY</c> is the first
 /// AlignedWindow rule in registration order, so it is the rule a refused split month names.
+/// <c>NORM_CHECK_WEEKLY</c> reports the month norm on every day; its aligned-window
+/// classification stands with ADR-017 D9a's weekly-norm Monday rule until ADR-043 provisional
+/// item 18 is ruled.
 /// </para>
 /// </summary>
 public sealed class RuleRegistry
@@ -41,9 +43,9 @@ public sealed class RuleRegistry
     private static readonly HashSet<string> SupportedVersions = new() { "OK24", "OK26" };
 
     /// <summary>
-    /// Time-rule ids the legacy <see cref="Evaluate(string, EmploymentProfile, IReadOnlyList{TimeEntry}, DateOnly, DateOnly)"/>
+    /// Time-rule ids the legacy <see cref="Evaluate(string, EmploymentProfile, IReadOnlyList{TimeEntry}, DateOnly, DateOnly, AgreementRuleConfig)"/>
     /// dispatcher routes through <see cref="EvaluateTimeRule"/>. Backward-compat: legacy
-    /// callers (Orchestrator pipeline, Backend smoke endpoints) name the rule by the
+    /// callers (the Orchestrator's rule-evaluation task, Backend smoke endpoints) name the rule by the
     /// ids in this set; the planner (TASK-2008) drives by classification, not by id
     /// membership.
     /// </summary>
@@ -56,9 +58,8 @@ public sealed class RuleRegistry
         CallInWorkRule.RuleId,
         TravelTimeRule.RuleId,
         // S20-decomposed norm ids — accepted by EvaluateTimeRule as aliases that run the
-        // weekly core with the matching forced norm mode (S145 R34).
+        // core's norm row with the matching forced norm mode (S145 R34).
         NormCheckRule.WeeklyRuleId,
-        NormCheckRule.MultiWeekRuleId,
         NormCheckRule.AnnualRuleId,
     };
 
@@ -84,7 +85,8 @@ public sealed class RuleRegistry
         // /api/rules/evaluate-timeline), each day under its own contract, so a segment boundary
         // never cuts their window: the planner does not refuse on them, and exactly one result
         // per rule reaches the merger (two is a contract violation). The Span stays descriptive
-        // (the planner reads no Span): overtime keeps Window (its week), flex keeps CrossPeriod
+        // (the planner reads no Span): overtime keeps Window (a label only: it has had no week since the
+        // S150 monthly core), flex keeps CrossPeriod
         // (its carried balance), and NORM_CHECK_37H takes Period (its totals cover the period's
         // own days). FLEX_BALANCE's former explicit Custom override is gone — it takes the
         // default, so no Register call here passes a strategy.
@@ -106,8 +108,6 @@ public sealed class RuleRegistry
         // wired in TASK-2005's CalculationResultMerger (the merger throws at apply
         // time if Custom is presented without a per-rule delegate, so registering
         // Custom here is sufficient for TASK-2006).
-        Register(NormCheckRule.MultiWeekRuleId, Span.Period, SplitBehavior.Mergeable, Family.Calculation,
-            mergeStrategy: MergeStrategy.Custom);
         Register(NormCheckRule.AnnualRuleId,    Span.Period, SplitBehavior.Mergeable, Family.Calculation,
             mergeStrategy: MergeStrategy.Custom);
 
@@ -124,7 +124,7 @@ public sealed class RuleRegistry
         // EntitlementValidationRule: explicitly OUT of segmentation scope per ADR-016
         // (request-validator, not period-based, returns ValidateEntitlementResponse —
         // not a CalculationResult or ComplianceCheckResult). Not registered. Total
-        // segmentation-classified rules: 17 (see Get/GetAll) — S145 B1 added NORM_CHECK_37H.
+        // segmentation-classified rules: 16 (see Get/GetAll).
     }
 
     /// <summary>
@@ -238,15 +238,16 @@ public sealed class RuleRegistry
     /// Multi-dispatch for config-aware time rules (supplements, overtime, norm modes).
     ///
     /// <para>
-    /// <b>S145 / TASK-14505 (R8, R34).</b> <c>OVERTIME_CALC</c> and all four norm ids run the
-    /// week-by-week <see cref="WeeklyTimelineCore"/> on a one-piece timeline built from the
-    /// request profile (<see cref="LegacyTimeline"/>): the period is the settlement window, its
-    /// last day the cutoff, and the request's entries the only facts. The decomposed norm ids
-    /// force their mode and keep their own <c>RuleId</c>: <c>NORM_CHECK_37H</c> → no force
-    /// (dispatch on NormModel); <c>NORM_CHECK_WEEKLY</c> → <see cref="TimelineNormMode.Weekly"/>;
-    /// <c>NORM_CHECK_MULTIWEEK</c> → <see cref="TimelineNormMode.MultiWeek"/>;
-    /// <c>NORM_CHECK_ANNUAL</c> → <see cref="TimelineNormMode.Annual"/>. Supplement, on-call,
-    /// call-in and travel rules are untouched.
+    /// <b>S145 R8, R34.</b> <c>OVERTIME_CALC</c> and all three norm ids run the core,
+    /// <see cref="MonthlyTimelineCore"/>, on a one-piece timeline built from the request profile
+    /// (<see cref="LegacyTimeline"/>): the period is the window, and the request's entries the only
+    /// facts. <c>OVERTIME_CALC</c> therefore answers with no lines (ADR-043 D2, stage 1), and the norm
+    /// row reports the calendar month's norm over the window (D1). The decomposed norm ids force their
+    /// mode and keep their own <c>RuleId</c>: <c>NORM_CHECK_37H</c> → no force (each day's NormModel);
+    /// <c>NORM_CHECK_WEEKLY</c> → <see cref="TimelineNormMode.Weekly"/>, the month norm;
+    /// <c>NORM_CHECK_ANNUAL</c> → <see cref="TimelineNormMode.Annual"/>. <c>SUPPLEMENT_CALC</c>
+    /// answers with no lines (<see cref="SupplementRule"/>); the on-call, call-in and travel rules
+    /// run their own arithmetic.
     /// </para>
     ///
     /// <para>
@@ -269,7 +270,6 @@ public sealed class RuleRegistry
         {
             NormCheckRule.RuleId          => EvaluateNormOnCore(ruleId, null, profile, entries, periodStart, periodEnd, checkedConfig),
             NormCheckRule.WeeklyRuleId    => EvaluateNormOnCore(ruleId, TimelineNormMode.Weekly, profile, entries, periodStart, periodEnd, checkedConfig),
-            NormCheckRule.MultiWeekRuleId => EvaluateNormOnCore(ruleId, TimelineNormMode.MultiWeek, profile, entries, periodStart, periodEnd, checkedConfig),
             NormCheckRule.AnnualRuleId    => EvaluateNormOnCore(ruleId, TimelineNormMode.Annual, profile, entries, periodStart, periodEnd, checkedConfig),
             SupplementRule.RuleId         => SupplementRule.Evaluate(profile, entries, periodStart, periodEnd, checkedConfig),
             OvertimeRule.RuleId           => EvaluateOvertimeOnCore(profile, entries, periodStart, periodEnd, checkedConfig),
@@ -298,7 +298,7 @@ public sealed class RuleRegistry
     {
         try
         {
-            return WeeklyTimelineCore.Evaluate(LegacyTimeline(
+            return MonthlyTimelineCore.Evaluate(LegacyTimeline(
                 profile, entries, [], periodStart, periodEnd, config, 0m, forcedMode, ruleId)).Norm;
         }
         catch (TimelineInputException ex)
@@ -316,7 +316,7 @@ public sealed class RuleRegistry
     {
         try
         {
-            return WeeklyTimelineCore.Evaluate(LegacyTimeline(
+            return MonthlyTimelineCore.Evaluate(LegacyTimeline(
                 profile, entries, [], periodStart, periodEnd, config, 0m, null, NormCheckRule.RuleId)).Overtime;
         }
         catch (TimelineInputException ex)
@@ -336,12 +336,13 @@ public sealed class RuleRegistry
         };
 
     /// <summary>
-    /// R8 — what a legacy single-period call means under the weekly core: a one-piece timeline
+    /// R8 — what a legacy single-period call means under the core: a one-piece timeline
     /// <c>[periodStart, periodEnd]</c> at the profile's fraction and the caller's config (checked
-    /// to be the profile's own, <see cref="ProfileConfig"/>), with
-    /// <c>SettlementCutoff = periodEnd</c>. The period
-    /// is the settlement window: it settles the weeks whose Sunday — or, for its last week, the
-    /// period's last day — lies inside it, and days outside it are not evaluated.
+    /// to be the profile's own, <see cref="ProfileConfig"/>), on the flex scheme, with no customary
+    /// day, no settlement cutoff (the call is no leaver's) and no day-after value, so flex is one
+    /// stretch with no exit, cap-tested on the period's last day (<see cref="FlexBalanceRule.Settle"/>).
+    /// Days outside the period are not evaluated: the piece ends on <c>periodEnd</c>. The core refuses a
+    /// fraction outside (0, 1].
     /// </summary>
     private static TimelineCoreInput LegacyTimeline(
         EmploymentProfile profile,
@@ -357,7 +358,7 @@ public sealed class RuleRegistry
             profile.EmployeeId,
             periodStart,
             periodEnd,
-            periodEnd,
+            null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)],
             entries,
             absences,
@@ -366,22 +367,47 @@ public sealed class RuleRegistry
             normRuleId);
 
     /// <summary>
-    /// Evaluates absence rules.
+    /// <c>ABSENCE_CALC</c>. With the segment's <paramref name="config"/> (checked to be the profile's
+    /// own, <see cref="ProfileConfig"/>) and its time <paramref name="entries"/>, each line carries the
+    /// hours the absence's day allocates it, after the day's paid customary day given to everyone
+    /// (<paramref name="customaryDays"/>), and a row allocated 0 has no line (QUAL-284;
+    /// <see cref="AbsenceRule.Evaluate(EmploymentProfile, IReadOnlyList{AbsenceEntry}, DateOnly, DateOnly, AgreementRuleConfig, IReadOnlyList{TimeEntry}, IReadOnlyList{FrozenCustomaryDay})"/>).
+    /// That path reads the day's planned hours at the profile's fraction, so the fraction must lie in
+    /// (0, 1]. Both are required, and payroll always sends both: an absence is bounded by its day's
+    /// planned hours minus the hours worked, so without a config there is no bound and the request is
+    /// refused with <see cref="ProfileConfig"/>'s sentence, whatever else it carries; a config without
+    /// entries is refused too, because it would bound a worked day as if empty. The engine has no
+    /// stored-hours answer (QUAL-284). Both parameters stay nullable so the refusal is this method's
+    /// fixed sentence.
     /// </summary>
+    /// <exception cref="AgreementConfigRefusedException">The config or the entries are missing, the
+    /// config is not the profile's own, the fraction is outside (0, 1], or a day's configured values
+    /// cannot be read (<see cref="AbsenceRule.DayInputsFor"/>).</exception>
     public CalculationResult EvaluateAbsenceRule(
         EmploymentProfile profile,
         IReadOnlyList<AbsenceEntry> absences,
         DateOnly periodStart,
-        DateOnly periodEnd)
+        DateOnly periodEnd,
+        AgreementRuleConfig? config,
+        IReadOnlyList<TimeEntry>? entries,
+        IReadOnlyList<FrozenCustomaryDay>? customaryDays = null)
     {
-        return AbsenceRule.Evaluate(profile, absences, periodStart, periodEnd);
+        var checkedConfig = ProfileConfig(profile, config);
+        if (entries is null)
+            throw new AgreementConfigRefusedException("The time entries are required with an agreement configuration.");
+        if (profile.PartTimeFraction <= 0m || profile.PartTimeFraction > 1m)
+            throw new AgreementConfigRefusedException("The profile's PartTimeFraction must be greater than 0 and at most 1.");
+
+        return AbsenceRule.Evaluate(profile, absences, periodStart, periodEnd, checkedConfig, entries, customaryDays);
     }
 
     /// <summary>
-    /// Evaluates flex balance over a legacy single period (R8: on the weekly core, one piece,
-    /// settled on the period's last day at that day's cap), with the caller's config.
+    /// Evaluates flex balance over a legacy single period (R8: on the core, one piece on the flex
+    /// scheme, cap-tested on the period's last day at that day's caps), with the caller's config.
     /// </summary>
-    /// <exception cref="AgreementConfigRefusedException">The config is missing or not the profile's own.</exception>
+    /// <exception cref="AgreementConfigRefusedException">The config is missing or not the profile's
+    /// own, or a day's configured values or a flex setting cannot be read (<see cref="AbsenceRule.DayInputsFor"/>,
+    /// <see cref="FlexBalanceRule.Settle"/>).</exception>
     public FlexBalanceResult EvaluateFlexBalance(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
@@ -393,13 +419,18 @@ public sealed class RuleRegistry
         EvaluateFlexBalanceWithPayout(profile, entries, absences, periodStart, periodEnd, previousBalance, config).Flex;
 
     /// <summary>
-    /// As <see cref="EvaluateFlexBalance"/>, plus the core's <c>FLEX_PAYOUT</c> line (dated on the
-    /// settlement day, null when nothing exceeds the cap). An invalid period yields an
-    /// unsuccessful result and no payout. The config is checked first (<see cref="ProfileConfig"/>),
-    /// so a refused config is the route's 400 with its fixed sentence, never that unsuccessful result.
+    /// As <see cref="EvaluateFlexBalance"/>, plus the core's <c>FLEX_PAYOUT</c> lines (the configured
+    /// 1:1 cash action's, dated on the cap test's day; empty when none) and the absence rows flex counted
+    /// below their stored hours (QUAL-284). An invalid period yields an unsuccessful result, no payout
+    /// and no clipped rows; so does a profile fraction outside (0, 1], which the core refuses. The config
+    /// is checked first (<see cref="ProfileConfig"/>), so a refused config is the route's 400 with its
+    /// fixed sentence, never that unsuccessful result, and so is a day's configured value or a flex
+    /// setting the core cannot read.
     /// </summary>
-    /// <exception cref="AgreementConfigRefusedException">The config is missing or not the profile's own.</exception>
-    public (FlexBalanceResult Flex, CalculationLineItem? Payout) EvaluateFlexBalanceWithPayout(
+    /// <exception cref="AgreementConfigRefusedException">The config is missing or not the profile's
+    /// own, or a day's configured values or a flex setting cannot be read (<see cref="AbsenceRule.DayInputsFor"/>,
+    /// <see cref="FlexBalanceRule.Settle"/>).</exception>
+    public (FlexBalanceResult Flex, IReadOnlyList<CalculationLineItem> Payouts, IReadOnlyList<ClippedAbsence> Clipped) EvaluateFlexBalanceWithPayout(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
         IReadOnlyList<AbsenceEntry> absences,
@@ -411,9 +442,9 @@ public sealed class RuleRegistry
         var checkedConfig = ProfileConfig(profile, config);
         try
         {
-            var core = WeeklyTimelineCore.Evaluate(LegacyTimeline(
+            var core = MonthlyTimelineCore.Evaluate(LegacyTimeline(
                 profile, entries, absences, periodStart, periodEnd, checkedConfig, previousBalance, null, NormCheckRule.RuleId));
-            return (core.Flex, core.FlexPayout);
+            return (core.Flex, core.FlexPayouts, core.ClippedAbsences);
         }
         catch (TimelineInputException)
         {
@@ -428,19 +459,27 @@ public sealed class RuleRegistry
                 NormHours = 0m,
                 ExcessForPayout = 0m,
                 Success = false
-            }, null);
+            }, [], []);
         }
     }
 
     /// <summary>
-    /// S145 / TASK-14505 — <c>POST /api/rules/evaluate-timeline</c>: takes each request piece's
-    /// config from the piece (ADR-043 D12, R-8) and runs <see cref="WeeklyTimelineCore"/> with
-    /// exactly those configs; payroll freezes what it sent (ADR-016 D10), so nothing about the
-    /// configs is returned. Throws <see cref="TimelineInputException"/> for
-    /// an invalid request, with one fixed, value-free sentence (SEC-039) that the route answers as
-    /// 400; across all pieces it checks, in this order: each piece's shape; that every piece carries
-    /// a config; that each piece lies inside one OK version; that each piece's config names the
-    /// piece's agreement code and the OK version of its days (A-10).
+    /// <c>POST /api/rules/evaluate-timeline</c>: takes each request piece's config, fraction, flex
+    /// membership and flex-cap exception from the piece (ADR-043 D12, R-8; a piece without a membership
+    /// is on the scheme, one without an exception has none) and the period's customary days, settlement
+    /// cutoff and day-after membership from the request, and runs the core,
+    /// <see cref="MonthlyTimelineCore"/>, with exactly those; payroll freezes what it sent (ADR-016 D10),
+    /// so nothing about the configs is returned. Throws
+    /// <see cref="TimelineInputException"/> for an invalid request, with one fixed, value-free sentence
+    /// (SEC-039) that the route answers as 400; across all pieces it checks, in this order: each piece's
+    /// shape; that every piece carries a config; that each piece lies inside one OK version; that each
+    /// piece's config names the piece's agreement code and the OK version of its days (A-10); that the
+    /// pieces holding a day of the period agree on the flex-cap exception, true against not true, so no
+    /// month is half excepted (R-D72 W2e-13; pieces wholly before the period are not compared). The core
+    /// then throws <see cref="AgreementConfigRefusedException"/>, answered the same way, for a
+    /// customary-days list, a day's configured value or a cap test's flex setting it cannot read
+    /// (<see cref="AbsenceRule.CustomsByDate"/>, <see cref="AbsenceRule.DayInputsFor"/>,
+    /// <see cref="FlexBalanceRule.Settle"/>).
     /// </summary>
     public TimelineEvaluation EvaluateTimeline(EvaluateTimelineRequest request)
     {
@@ -476,10 +515,27 @@ public sealed class RuleRegistry
             if (!IsOwnConfig(config, piece.AgreementCode, okVersions[i]))
                 throw new TimelineInputException("A piece's Config names another agreement code or OK version than the piece.");
 
-            resolvedPieces.Add(new ResolvedPiece(piece.From, piece.To, piece.PartTimeFraction, config));
+            resolvedPieces.Add(new ResolvedPiece(piece.From, piece.To, piece.PartTimeFraction, config)
+            {
+                OnFlexScheme = piece.OnFlexScheme ?? true,
+                FlexCapException = piece.FlexCapException == true,
+            });
         }
 
-        var core = WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
+        // One exception value per period (R-D72 W2e-13), compared by meaning: null and false both mean none.
+        // Only pieces sharing a day with the period count; an inverted period, which the core refuses, has none.
+        if (request.Pieces
+                .Where(piece => request.PeriodStart <= request.PeriodEnd
+                    && piece.From <= request.PeriodEnd && piece.To >= request.PeriodStart)
+                .Select(piece => piece.FlexCapException == true)
+                .Distinct()
+                .Count() > 1)
+        {
+            throw new TimelineInputException(
+                "Every piece holding a day of the period must carry the same FlexCapException.");
+        }
+
+        var core = MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             request.EmployeeId,
             request.PeriodStart,
             request.PeriodEnd,
@@ -487,9 +543,13 @@ public sealed class RuleRegistry
             resolvedPieces,
             request.Entries,
             request.Absences,
-            request.PreviousFlexBalance));
+            request.PreviousFlexBalance)
+        {
+            CustomaryDays = request.CustomaryDays,
+            OnFlexSchemeDayAfter = request.OnFlexSchemeDayAfter,
+        });
 
-        return new TimelineEvaluation(core, WeeklyTimelineCore.EvaluationModel);
+        return new TimelineEvaluation(core, MonthlyTimelineCore.EvaluationModel);
     }
 
     /// <summary>
@@ -535,9 +595,9 @@ public sealed class RuleRegistry
 
     /// <summary>
     /// The config of a profile-shaped request (<c>evaluate</c>, <c>evaluate-flex</c>,
-    /// <c>check-overtime-governance</c>), checked: present, then naming the profile's agreement
-    /// code and OK version. Only the profile is compared, never dates: these routes' callers send
-    /// the profile's own OK version.
+    /// <c>evaluate-absence</c>, <c>check-overtime-governance</c>), checked: present, then naming
+    /// the profile's agreement code and OK version. Only the profile is compared, never dates:
+    /// these routes' callers send the profile's own OK version.
     /// </summary>
     /// <exception cref="AgreementConfigRefusedException">The config is missing or not the profile's own.</exception>
     public static AgreementRuleConfig ProfileConfig(EmploymentProfile profile, AgreementRuleConfig? config)
@@ -641,10 +701,16 @@ public sealed record TimelineEvaluation(
     string EvaluationModel);
 
 /// <summary>
-/// A request refused for the agreement configuration it hands the engine: missing, malformed, or
-/// not the profile's or run's own (ADR-043 D12, R-8, A-10). Its message is one fixed, value-free
-/// sentence (SEC-039), which the route answers as <c>400 { success: false, error }</c>. The
-/// timeline's refusals are <see cref="TimelineInputException"/>s, which its route answers the same way.
+/// A request refused for the agreement configuration it hands the engine, or for the values a day is
+/// read with under it: a config missing, malformed, or not the profile's or run's own (ADR-043 D12,
+/// R-8, A-10); on <c>evaluate-absence</c>, a config sent without the time entries it bounds the
+/// absences by (QUAL-284), or a profile fraction outside (0, 1];
+/// on any route that allocates a day, a credit basis, office-hours window or customary day the day's
+/// functions cannot read (<see cref="AbsenceRule.DayInputsFor"/>, <see cref="AbsenceRule.CustomsByDate"/>);
+/// on any route that settles flex, a flex setting outside its admitted values (<see cref="FlexBalanceRule.Settle"/>).
+/// Its message is one fixed, value-free sentence (SEC-039), which the route answers as
+/// <c>400 { success: false, error }</c>. The timeline's structural refusals are
+/// <see cref="TimelineInputException"/>s, which its route answers the same way.
 /// </summary>
 public sealed class AgreementConfigRefusedException : ArgumentException
 {

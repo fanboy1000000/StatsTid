@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using StatsTid.Tests.Regression.TestSupport;
 
 namespace StatsTid.Tests.Regression.Segmentation;
 
@@ -13,7 +14,7 @@ namespace StatsTid.Tests.Regression.Segmentation;
 /// <b>Plain language.</b> A replay is only proven if "the replay gave the same answer" can also
 /// fail. The default test stand-in for the Rule Engine (<see cref="TestFixtures.DefaultRuleEngineHandler"/>)
 /// answers with one line per hour entry and looks at nothing else: not the part-time fractions, not
-/// the settlement cutoff, not the context days. With it, a replay that quietly used today's fraction
+/// the settlement cutoff, not the pieces' dates. With it, a replay that quietly used today's fraction
 /// instead of the frozen one, or today's employment end date instead of the frozen cutoff, would
 /// still return an answer identical to the original, so the comparison could neither pass nor prove
 /// anything. This stand-in instead ECHOES what payroll sent it, as line items, so that every input
@@ -32,7 +33,7 @@ namespace StatsTid.Tests.Regression.Segmentation;
 ///   <c>ECHO_CONFIG|from|weeklyNormHours</c> line per request piece, and one
 ///   <c>ECHO_CUTOFF|date-or-NULL</c> line (null is encoded as the word NULL, distinct from any
 ///   date). NORM_CHECK_37H carries one <c>ECHO_ENTRY|date|task|start|end</c> line per request entry,
-///   CONTEXT DAYS INCLUDED, with the entry's hours in <c>Hours</c>, and one
+///   every entry payroll sends, with the entry's hours in <c>Hours</c>, and one
 ///   <c>ECHO_ABSENCE|date|type</c> line per request absence. FLEX_BALANCE carries
 ///   <c>ECHO_FLEX|opening-balance</c>. Lines within a result are sorted ordinally, so the echo is
 ///   independent of the order payroll happened to list rows in.</description></item>
@@ -44,7 +45,7 @@ namespace StatsTid.Tests.Regression.Segmentation;
 ///
 /// <para>
 /// <b>The variant.</b> The engine returns the evaluation-model marker it was constructed with (default
-/// <c>weekly-timeline-v3</c>, the live engine's marker since S148 / TASK-14811). A RECORDING engine built with
+/// <c>monthly-norm-v1</c>, the live engine's marker since S150 r3.1 S1-2). A RECORDING engine built with
 /// <c>new ReplayEchoRuleEngine(evaluationModel: "weekly-timeline-v1")</c> (a manifest recorded under the
 /// pre-S147 marker, replayed under today's engine) is the refinement's
 /// "synthetic config" (rev 3.4 :662): the stored record is never edited, the engine just answers
@@ -63,7 +64,7 @@ internal sealed class ReplayEchoRuleEngine
     private readonly string _evaluationModel;
 
     public ReplayEchoRuleEngine(
-        string evaluationModel = "weekly-timeline-v3") // S148 S0-2 (R-24): v2 -> v3, today's marker
+        string evaluationModel = "monthly-norm-v1") // S150 r3.1 S1-2: v4 -> v1, today's marker
     {
         _evaluationModel = evaluationModel;
     }
@@ -145,6 +146,10 @@ internal sealed class ReplayEchoRuleEngine
 
         var flexLines = new List<EchoLine> { Line($"ECHO_FLEX|{Fmt(opening)}", 0m, periodStart) };
 
+        // S150 TASK-15043-T (R-D60): the flex outcome the real engine sets on a tracked month, around this stub's closing
+        // (the opening it was sent; an exit ending the month closes it to 0, as the engine's does).
+        var outcome = StubFlexSettlement.Settle(root, opening, delta: 0m);
+
         var payload = new
         {
             results = new object[]
@@ -160,12 +165,21 @@ internal sealed class ReplayEchoRuleEngine
                 success = true,
                 lineItems = Array.Empty<object>(),
                 previousBalance = opening,
-                newBalance = opening,
+                newBalance = outcome.NewBalance,
                 delta = 0m,
                 workedHours = 0m,
                 absenceNormCredits = 0m,
                 effectiveNorm = 0m,
                 excessForPayout = 0m,
+                capState = outcome.CapState,
+                capRemovedHours = outcome.CapRemovedHours,
+                exits = outcome.Exits,
+                exitForfeitedHours = outcome.ExitForfeitedHours,
+                exitDeficitHours = outcome.ExitDeficitHours,
+                lastExitKind = outcome.LastExitKind,
+                lastExitDate = outcome.LastExitDate,
+                minusCapBreachHours = outcome.MinusCapBreachHours,
+                dailyCapExcessHours = outcome.DailyCapExcessHours,
             },
             evaluationModel = _evaluationModel,
         };

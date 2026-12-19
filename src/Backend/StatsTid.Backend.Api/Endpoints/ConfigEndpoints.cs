@@ -36,7 +36,6 @@ public static class ConfigEndpoints
                 AgreementCode: entity.AgreementCode,
                 OkVersion: entity.OkVersion,
                 WeeklyNormHours: entity.WeeklyNormHours,
-                MaxFlexBalance: entity.MaxFlexBalance,
                 HasOvertime: entity.HasOvertime,
                 HasMerarbejde: entity.HasMerarbejde,
                 EveningSupplementEnabled: entity.EveningSupplementEnabled,
@@ -91,7 +90,6 @@ public static class ConfigEndpoints
                 AgreementCode: mergedConfig.AgreementCode,
                 OkVersion: mergedConfig.OkVersion,
                 WeeklyNormHours: mergedConfig.WeeklyNormHours,
-                MaxFlexBalance: mergedConfig.MaxFlexBalance,
                 HasOvertime: mergedConfig.HasOvertime,
                 HasMerarbejde: mergedConfig.HasMerarbejde,
                 EveningSupplementEnabled: mergedConfig.EveningSupplementEnabled,
@@ -135,6 +133,11 @@ public static class ConfigEndpoints
             IAuditProjectionMapper<LocalAgreementProfileChanged> auditMapper,
             AuditProjectionRepository auditRepo,
             HrBackdateWorklistRepository worklistRepo,
+            // S150 RQ-g (W2d-7) — the organisation's clock-time customs, whose office-hours windows the profile must keep.
+            CustomaryDayRepository customsRepo,
+            // S150 P-4 (TASK-15004) — every covered employee's quota use re-derived under the new profile.
+            UserRepository userRepo,
+            StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
             ILoggerFactory loggerFactory,
             // S142 / TASK-14201 — the server-"today" seam. DI supplies TimeProvider.System in
             // production; a fixed provider in tests. Injected so the Copenhagen business date
@@ -179,7 +182,6 @@ public static class ConfigEndpoints
                 EffectiveFrom = request.EffectiveFrom,
                 EffectiveTo = null,
                 WeeklyNormHours = request.WeeklyNormHours,
-                MaxFlexBalance = request.MaxFlexBalance,
                 MaxOvertimeHoursPerPeriod = request.MaxOvertimeHoursPerPeriod,
                 OvertimeRequiresPreApproval = request.OvertimeRequiresPreApproval,
                 FlexSettlementPeriod = request.FlexSettlementPeriod,
@@ -268,9 +270,11 @@ public static class ConfigEndpoints
                 });
             }
 
-            // 6. Single-transaction profile + audit + outbox + worklist write (ADR-018 D3).
-            //    Lock order (Block C): the pay-inputs lock (0) → the open profile row FOR UPDATE
-            //    → the worklist rows. The repo's in-transaction overload performs the row lock +
+            // 6. Single-transaction profile + audit + outbox + quota-use re-derivation + worklist write
+            //    (ADR-018 D3). Lock order (Block C): the pay-inputs lock (0) → the clock-time customs'
+            //    window check, a read that takes no lock (0a) → the covered employees' employee- locks (0b)
+            //    → the open profile row FOR UPDATE → the re-derived quota rows and balances → the worklist
+            //    rows. The repo's in-transaction overload performs the row lock +
             //    the check that the locked row is the one step 4 read (6a) + (close+insert |
             //    update-in-place | no-op short-circuit) + (route same-day-vs-supersession). The
             //    route then repeats that check with the version (6b), inserts the audit row,
@@ -301,8 +305,47 @@ public static class ConfigEndpoints
                     // when the save turns out to be a no-op (decided only under the row lock); nothing
                     // is held before it on this or any other connection (the scope check and the
                     // step-4 read above have finished on their own connections). Lock order: pay inputs
-                    // → the open profile row FOR UPDATE → the worklist rows.
+                    // → employee- × n → the open profile row FOR UPDATE → the quota rows and balances →
+                    // the worklist rows.
                     await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
+                    // (0a) S150 RQ-g, direction 2 (W2d-7): the profile may not lack an office-hours window that an
+                    // ACTIVE clock-time (FROM_TIME) custom of the organisation, for this agreement or for every
+                    // agreement, needs on a day on or after the profile's start at its OK version (the weekday of a
+                    // single date, Monday to Friday for a recurring custom); without it payroll refuses the month.
+                    // Read under the pay-inputs lock, which every customs writer takes first, so no custom changes
+                    // before the commit. Refused before any other lock, also on a save that would be a no-op: the
+                    // profile as it stands then lacks the window too, and the 400 names it. The house 400, one entry
+                    // per missing weekday, naming its start field; date-free.
+                    var neededWindows = ClockTimeCustomWindows.WeekdaysNeeded(
+                        await customsRepo.GetByOrgAsync(conn, tx, orgId, ct), agreementCode, okVersion, candidate.EffectiveFrom);
+                    var missingWindows = neededWindows.Where(w => !ClockTimeCustomWindows.HasWindow(candidate, w)).ToList();
+                    if (missingWindows.Count > 0)
+                    {
+                        await tx.RollbackAsync(ct);
+                        return Results.BadRequest(new
+                        {
+                            error = "Profile validation failed",
+                            fields = missingWindows.Select(w => new
+                            {
+                                field = ClockTimeCustomWindows.WindowStartField(w),
+                                code = "REQUIRED_BY_CUSTOMARY_DAY",
+                                nearestValid = (string[]?)null,
+                            }),
+                        });
+                    }
+
+                    // (0b) S150 R17, R22, R26 (Block C) — the employee- lock of every employee of the
+                    // organisation on the agreement code on a day in the profile's reach, with or without
+                    // bookings, in one statement, before the profile row's lock (so also on a save that
+                    // turns out a no-op, which is decided under that lock). The set is the worklist
+                    // hand-off's own (GetCoveredEmployeesAsync), read under the pay-inputs lock, which user
+                    // creation and every writer of an agreement code or organisation also take.
+                    // shortcut(F13): the local-profile write holds one employee- lock per covered employee for its whole transaction, as the publish does, so a Skema save of any of them waits for it, and the locks fill PostgreSQL's shared lock table, which caps how many one transaction can hold (default PostgreSQL 16: 12,000 taken, 30,000 failed "out of shared memory"), so a write covering more cannot complete (performance register, O-4); upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait
+                    var configChange = new ConfigurationChange(agreementCode, okVersion, candidate.EffectiveFrom, OrgId: orgId);
+                    var covered = await worklistRepo.GetCoveredEmployeesAsync(conn, tx, configChange, ct);
+                    await StatsTid.Backend.Api.Services.EmployeeConsumptionLock.AcquireManyAsync(
+                        conn, tx, covered.Select(c => c.EmployeeId).ToList(), ct);
 
                     // 6a. The stale predecessor (S148 ruling A9, Case A; TASK-14823 Step 5a ruling R1;
                     //     auditability). The audit action, the field delta, the alignment validation
@@ -404,19 +447,46 @@ public static class ConfigEndpoints
                         var auditRow = auditMapper.Map(@event, auditCtx);
                         await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
 
+                        // S150 P-4 (TASK-15004) — the quota use of every covered employee re-derived under
+                        // the new profile (the local layer just written, read on this transaction through
+                        // the transactional entry, R14), over the hull of the days it covers for them, so
+                        // each (type, year) gets one EntitlementBalanceRevalued (CONFIG_PUBLISHED, pointing
+                        // at this event). A settled year's rows get their own days while its counted `used`
+                        // stays frozen and its pending figure is set (owner Q3 = A); those years are reported
+                        // on HR's worklist.
+                        var configTrigger = new WorklistTrigger(
+                            WorklistTriggerKinds.ConfigPublished, @event.EventId, candidate.EffectiveFrom, actor.ActorId ?? "unknown");
+                        foreach (var (coveredId, intervals) in covered)
+                        {
+                            var holder = await userRepo.GetByIdIncludingTerminatedAsync(conn, tx, coveredId, ct)
+                                ?? throw new InvalidOperationException($"Covered employee '{coveredId}' has no users row.");
+                            var settledGroups = await quotaUseDeriver.RederiveIntervalAsync(
+                                conn, tx, coveredId,
+                                intervals.Min(i => i.From),
+                                intervals.Any(i => i.ToExclusive is null) ? null : intervals.Max(i => i.ToExclusive),
+                                inHand: null, fallbackOrgId: holder.PrimaryOrgId, liveAgreementCode: holder.AgreementCode,
+                                WorklistTriggerKinds.ConfigPublished, @event.EventId, actor,
+                                new AuditProjectionContext(
+                                    actor.ActorId, actor.OrgId, actor.CorrelationId, DateTimeOffset.UtcNow, holder.PrimaryOrgId),
+                                ct);
+                            await worklistRepo.WriteForSkippedSettledYearsAsync(
+                                conn, tx, coveredId, configTrigger, settledGroups, ct);
+                        }
+
                         // The hand-off (S148 T19, Q-2 = (a)), last before the commit: the exported
                         // months and settled holiday years the new profile reaches, for every employee
                         // on the agreement code in this organisation on such a day (the dated
                         // organisation), listed on HR's worklist under CONFIG_PUBLISHED, pointing at
                         // this event and dated the profile's effective date. The LocalAdmin who saves
-                        // is not who recalculates; the worklist is how that person learns. Flag only.
+                        // is not who recalculates; the worklist is how that person learns. Flag only for pay.
                         await worklistRepo.WriteForConfigurationChangeAsync(
                             conn, tx,
                             new ConfigurationChange(agreementCode, okVersion, candidate.EffectiveFrom, OrgId: orgId),
                             @event.EventId, actor.ActorId ?? "unknown", ct);
                     }
 
-                    // Always commit — on no-op the tx held only the two locks, no writes.
+                    // Always commit — on no-op the tx held only its locks (pay inputs, the covered
+                    // employees', the profile row), no writes.
                     await tx.CommitAsync(ct);
                 }
                 catch
@@ -497,7 +567,6 @@ public static class ConfigEndpoints
                 EffectiveFrom = candidate.EffectiveFrom,
                 EffectiveTo = candidate.EffectiveTo,
                 WeeklyNormHours = candidate.WeeklyNormHours,
-                MaxFlexBalance = candidate.MaxFlexBalance,
                 MaxOvertimeHoursPerPeriod = candidate.MaxOvertimeHoursPerPeriod,
                 OvertimeRequiresPreApproval = candidate.OvertimeRequiresPreApproval,
                 FlexSettlementPeriod = candidate.FlexSettlementPeriod,
@@ -649,7 +718,7 @@ public static class ConfigEndpoints
     /// <summary>
     /// Computes the per-field old/new pair dictionary between the predecessor profile (or null
     /// for first creation) and the candidate profile. Every settable column is inspected: the
-    /// four legacy overridable columns and the flex, office-hours and credit-basis settings
+    /// three legacy overridable columns and the flex, office-hours and credit-basis settings
     /// (ADR-043 D6), the same members, in the same order, as
     /// <c>LocalAgreementProfileRepository.AllOverridableFieldsMatch</c> compares, so the audit
     /// delta and the same-day no-op decision cannot disagree. Fields with identical values are
@@ -664,7 +733,6 @@ public static class ConfigEndpoints
         var changed = new Dictionary<string, FieldChange>(StringComparer.Ordinal);
 
         AddIfChanged(changed, "WeeklyNormHours", predecessor?.WeeklyNormHours, candidate.WeeklyNormHours);
-        AddIfChanged(changed, "MaxFlexBalance", predecessor?.MaxFlexBalance, candidate.MaxFlexBalance);
         AddIfChanged(changed, "MaxOvertimeHoursPerPeriod", predecessor?.MaxOvertimeHoursPerPeriod, candidate.MaxOvertimeHoursPerPeriod);
         AddIfChanged(changed, "OvertimeRequiresPreApproval", predecessor?.OvertimeRequiresPreApproval, candidate.OvertimeRequiresPreApproval);
         AddIfChanged(changed, "FlexSettlementPeriod", predecessor?.FlexSettlementPeriod, candidate.FlexSettlementPeriod);
@@ -727,7 +795,6 @@ public static class ConfigEndpoints
             EffectiveFrom: profile.EffectiveFrom,
             EffectiveTo: profile.EffectiveTo,
             WeeklyNormHours: profile.WeeklyNormHours,
-            MaxFlexBalance: profile.MaxFlexBalance,
             MaxOvertimeHoursPerPeriod: profile.MaxOvertimeHoursPerPeriod,
             OvertimeRequiresPreApproval: profile.OvertimeRequiresPreApproval,
             FlexSettlementPeriod: profile.FlexSettlementPeriod,
@@ -764,16 +831,17 @@ public static class ConfigEndpoints
 
     // ── Request DTOs (co-located) ──
 
+    /// <summary>The visibility write's body: a full replace of both members, so both are required (a body without <c>isHidden</c> is a binder 400).</summary>
     private sealed class AbsenceTypeVisibilityRequest
     {
         public required string AbsenceType { get; init; }
-        public bool IsHidden { get; init; }
+        public required bool IsHidden { get; init; }
     }
 
     /// <summary>
     /// PUT /api/config/{orgId}/profile/{agreementCode}/{okVersion} request body. Each nullable
     /// member maps directly to the settable column of LocalAgreementProfile with the same name:
-    /// NULL means "inherit central" for the four legacy overridable members and "not set" for the
+    /// NULL means "inherit central" for the three legacy overridable members and "not set" for the
     /// flex, office-hours and credit-basis settings (ADR-043 D6). The save replaces the whole
     /// profile, so an omitted member is stored as NULL. A clock time is <c>"HH:mm:ss"</c> on the
     /// wire. EffectiveFrom is required and must align per LocalAgreementProfileAlignmentPolicies
@@ -783,7 +851,6 @@ public static class ConfigEndpoints
     {
         public required DateOnly EffectiveFrom { get; init; }
         public decimal? WeeklyNormHours { get; init; }
-        public decimal? MaxFlexBalance { get; init; }
         public decimal? MaxOvertimeHoursPerPeriod { get; init; }
         public bool? OvertimeRequiresPreApproval { get; init; }
         public string? FlexSettlementPeriod { get; init; }

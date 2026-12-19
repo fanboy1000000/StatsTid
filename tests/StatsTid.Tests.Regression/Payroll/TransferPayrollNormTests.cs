@@ -58,11 +58,19 @@ public sealed class TransferPayrollNormTests : DatedPayrollFixture
 
     /// <summary>
     /// <b>Kind R (CI).</b> R9. Two HK full-timers with the same recorded hours (7.4 h on each June weekday and 9.4 h on Monday
-    /// 22 June, so the week of 22-28 June pays 2.00 h of OVERTIME_50), neither institution having a local profile: employee A
+    /// 22 June, 2.00 h above the day norm), neither institution having a local profile: employee A
     /// stays in STY01 all June; employee B moves to STY02 on Monday 15 June 2026 and nothing else changes. Both Junes are
     /// calculated. B's month is cut at the 15th (two segments; A's has one) and the two months' export lines have equal totals:
-    /// per wage type, equal hours and equal amounts, with NORMAL_HOURS (SLS_0110) and OVERTIME_50 (SLS_0210) both present. A
+    /// per wage type, equal hours and equal amounts, with NORMAL_HOURS (SLS_0110) present and OVERTIME_50 (SLS_0210) absent. A
     /// pure transfer split moves no amount.
+    ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: no weekly overtime line, so no SLS_0210; the 2.00 h are flex). Docker-gated,
+    /// CI-pending. The invariance is kept: the two months' export totals are equal per wage type. By hand: June 2026 has 22
+    /// weekdays and no weekday holiday (Whit Monday was 25 May); NORMAL_HOURS totals 21 x 7.40 + 9.40 = <b>164.80</b> h for
+    /// each employee, and each month's flex is <b>+2.00</b> (not exposed by the host result). The old premise that a
+    /// transfer must not judge a week twice no longer has a line to carry it.
+    /// </para>
     ///
     /// <para>
     /// <b>Product code between the two readings:</b> each month is a real calculation by the real engine; the transfer
@@ -96,7 +104,9 @@ public sealed class TransferPayrollNormTests : DatedPayrollFixture
         var totalsA = LineTotals(ReadResult(a.Json));
         var totalsB = LineTotals(ReadResult(b.Json));
         Assert.Contains("SLS_0110", totalsA.Keys);
-        Assert.Contains("SLS_0210", totalsA.Keys);
+        Assert.DoesNotContain("SLS_0210", totalsA.Keys); // S150 TASK-15030-T: re-pinned (was Contains: the week of 22-28 June paid OVERTIME_50 2.00)
+        Assert.Equal(164.80m, totalsA["SLS_0110"].Hours);
+        Assert.Equal(164.80m, totalsB["SLS_0110"].Hours);
         Assert.Equal(totalsA, totalsB);
     }
 
@@ -145,13 +155,13 @@ public sealed class TransferPayrollNormTests : DatedPayrollFixture
             INSERT INTO local_agreement_profiles (
                 profile_id, org_id, agreement_code, ok_version,
                 effective_from, effective_to,
-                weekly_norm_hours, max_flex_balance,
+                weekly_norm_hours,
                 max_overtime_hours_per_period, overtime_requires_pre_approval,
                 created_by)
             VALUES (
                 gen_random_uuid(), @org, 'HK', 'OK26',
                 DATE '2026-05-04', NULL,
-                @norm, NULL, NULL, NULL,
+                @norm, NULL, NULL,
                 'admin1')
             """,
             ("org", orgId), ("norm", weeklyNorm));

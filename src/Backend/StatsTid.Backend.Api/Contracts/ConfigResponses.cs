@@ -11,7 +11,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // [property: AllowedValues] discriminators (S113 strict-types mechanism), authorities cited:
 //   LocalAgreementProfileResponse's five settings vocabularies — the init.sql CHECKs on
 //   local_agreement_profiles (flex_settlement_period, flex_cap_test_period {MONTH};
-//   flex_above_cap_action {FORFEIT}; flex_leaving_action {FORFEIT_POSITIVE_RECORD_NEGATIVE};
+//   flex_above_cap_action {FORFEIT, PAY_1_1}; flex_leaving_action {FORFEIT_POSITIVE_RECORD_NEGATIVE};
 //   paid_absence_credit_basis {PARAGRAPH_7_NR_2, OFFICE_HOURS}), which the save also enforces
 //   (ProfileAlignmentValidator). Nullable: null = not set.
 // REFUSED (the S119 exclusions):
@@ -25,7 +25,7 @@ namespace StatsTid.Backend.Api.Contracts;
 // .Produces — the exclusion boundary holds at the spec level.
 
 /// <summary>
-/// One row of GET /api/config/constraints (bare array, 12 members) — the central ACTIVE
+/// One row of GET /api/config/constraints (bare array, 11 members) — the central ACTIVE
 /// agreement-config constraint reference (ADR-014). A deliberate SUBSET projection of
 /// AgreementConfigEntity — do NOT merge with <see cref="EffectiveConfigResponse"/> (sibling
 /// shapes differ: bare-array rows here vs object root + orgId there).
@@ -34,7 +34,6 @@ public sealed record ConfigConstraintResponse(
     string AgreementCode,
     string OkVersion,
     decimal WeeklyNormHours,
-    decimal MaxFlexBalance,
     bool HasOvertime,
     bool HasMerarbejde,
     bool EveningSupplementEnabled,
@@ -45,10 +44,10 @@ public sealed record ConfigConstraintResponse(
     decimal OnCallDutyRate);
 
 /// <summary>
-/// The GET /api/config/{orgId} 200 body (object root, 13 members) — the effective (merged
+/// The GET /api/config/{orgId} 200 body (object root, 12 members) — the effective (merged
 /// central + local-override) config for the org, projected from AgreementRuleConfig plus the
 /// echoed route orgId. A SEPARATE sibling of <see cref="ConfigConstraintResponse"/> — the two
-/// shapes share 12 fields but differ structurally (object root + orgId vs bare-array rows);
+/// shapes share 11 fields but differ structurally (object root + orgId vs bare-array rows);
 /// merging them would be a wire change (PAT-010-forbidden).
 /// </summary>
 public sealed record EffectiveConfigResponse(
@@ -56,7 +55,6 @@ public sealed record EffectiveConfigResponse(
     string AgreementCode,
     string OkVersion,
     decimal WeeklyNormHours,
-    decimal MaxFlexBalance,
     bool HasOvertime,
     bool HasMerarbejde,
     bool EveningSupplementEnabled,
@@ -104,7 +102,6 @@ public sealed record LocalAgreementProfileResponse(
     DateOnly EffectiveFrom,
     DateOnly? EffectiveTo,
     decimal? WeeklyNormHours,
-    decimal? MaxFlexBalance,
     decimal? MaxOvertimeHoursPerPeriod,
     bool? OvertimeRequiresPreApproval,
     [property: AllowedValues("MONTH")] string? FlexSettlementPeriod,
@@ -112,7 +109,7 @@ public sealed record LocalAgreementProfileResponse(
     decimal? FlexPlusCapHours,
     decimal? FlexMinusCapHours,
     decimal? FlexDailyCreditCapHours,
-    [property: AllowedValues("FORFEIT")] string? FlexAboveCapAction,
+    [property: AllowedValues("FORFEIT", "PAY_1_1")] string? FlexAboveCapAction,
     [property: AllowedValues("FORFEIT_POSITIVE_RECORD_NEGATIVE")] string? FlexLeavingAction,
     TimeOnly? OfficeHoursMonStart,
     TimeOnly? OfficeHoursMonEnd,

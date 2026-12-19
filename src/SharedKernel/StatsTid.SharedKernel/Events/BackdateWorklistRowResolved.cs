@@ -4,8 +4,9 @@ namespace StatsTid.SharedKernel.Events;
 /// S138 / TASK-13803 (ADR-040 D8, Increment 3). Emitted when HR RESOLVES a row on the backdate
 /// diagnostic worklist (<c>POST /api/hr/backdate-worklist/{id}/resolve</c>): the operator's
 /// recorded assertion that the stale exported month / settled year has been dealt with
-/// (<c>RECALCULATED</c> — re-planned through the correction path, or reversed-then-re-settled) or
-/// deliberately left as is (<c>DISMISSED</c>), with the reason given.
+/// (<c>RECALCULATED</c> — re-planned through the correction path, or reversed-then-re-settled),
+/// fixed outside the system (<c>HANDLED_MANUALLY</c>, S144 / QUAL-165), or deliberately left as is
+/// (<c>DISMISSED</c>), with the reason given.
 ///
 /// <para>
 /// <b>This event + its ADR-026 audit-projection row IS the audit record of the resolution</b>
@@ -39,13 +40,6 @@ public sealed class BackdateWorklistRowResolved : DomainEventBase
     /// <summary><c>RECALCULATED</c> | <c>DISMISSED</c> | <c>HANDLED_MANUALLY</c> — the operator's assertion.</summary>
     public required string Resolution { get; init; }
     public string? Reason { get; init; }
-
-    /// <summary>
-    /// S144: the lock-time derived block set — the register ids (e.g. <c>QUAL-149</c>) that blocked the
-    /// month at the moment the row was claimed. <c>[]</c> when nothing blocked; <c>null</c> ONLY on
-    /// events emitted before S144 (deliberately not <c>required</c>, so old events still deserialize).
-    /// </summary>
-    public IReadOnlyList<string>? BlockedBy { get; init; }
 
     /// <summary>How many correction triggers the row had accumulated when it was resolved.</summary>
     public required int TriggerCount { get; init; }

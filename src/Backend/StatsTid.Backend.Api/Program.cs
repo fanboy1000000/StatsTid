@@ -154,6 +154,7 @@ builder.Services.AddSingleton<UserAgreementCodeRepository>();
 builder.Services.AddSingleton<UserOrganisationRepository>(); // S148 C-13 — the dated organisation's writer (user create, user edit)
 builder.Services.AddSingleton<EmployeeHrFactsRepository>(); // S148 C-11 — the dated HR facts (overtime regime, flex membership)
 builder.Services.AddSingleton<EmployeeHrFactsResolver>();   // S148 C-11 — the HR facts as of a day
+builder.Services.AddSingleton<FlexCapExceptionRepository>(); // ADR-043 D6 (HRP-029) — a manager's flex-cap exceptions, one person and one month
 builder.Services.AddSingleton<IEmploymentProfileResolver, EmploymentProfileResolver>();
 // S146 / TASK-14602 (QUAL-198) — the team overview's one-query read of every roster employee's
 // part-time fraction at month end. Registered under its INTERFACE so a test host can swap in one
@@ -450,10 +451,13 @@ builder.Services.AddSingleton<IAuditProjectionMapper<CustomaryDayChanged>, Custo
 builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(CustomaryDayChanged), nameof(CustomaryDayChanged)));
 builder.Services.AddSingleton<IAuditProjectionMapper<EmployeeHrFactsChanged>, EmployeeHrFactsChangedAuditMapper>();
 builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(EmployeeHrFactsChanged), nameof(EmployeeHrFactsChanged)));
+builder.Services.AddSingleton<IAuditProjectionMapper<FlexCapExceptionChanged>, FlexCapExceptionChangedAuditMapper>(); // ADR-043 D6 (HRP-029)
+builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(FlexCapExceptionChanged), nameof(FlexCapExceptionChanged)));
 
 // ── Services ──
 builder.Services.AddSingleton<ConfigResolutionService>();
 builder.Services.AddSingleton<IAgreementConfigLookup>(sp => sp.GetRequiredService<ConfigResolutionService>()); // the same singleton: the dated, fail-closed configuration lookup (P-13)
+builder.Services.AddSingleton<IAgreementConfigTransactionalLookup>(sp => sp.GetRequiredService<ConfigResolutionService>()); // the same singleton, read on a caller's (conn, tx): DailyNormCalculator's transactional entry (S150 R14)
 builder.Services.AddSingleton<StatsTid.Infrastructure.VacationSettlementService>(); // S68 ADR-033 slice 1a — the atomic settlement pass
 // S71 / TASK-7104 (ADR-033 slice 3b) — the reversal surface: the §26 payout-request repository
 // (created by 7104, consumed by the 7102 request endpoint + the reversal's R6 VOID), the ONE
@@ -469,10 +473,19 @@ builder.Services.AddSingleton<StatsTid.Infrastructure.SettlementReversalService>
 // HttpContext's Items reached through IHttpContextAccessor, so nothing outlives or crosses
 // a request, and that is why a singleton is safe.
 builder.Services.AddSingleton<StatsTid.Backend.Api.Services.DailyNormCalculator>();
-// S66 / TASK-6603 — vacation-consumption (feriedage) calculator (ADR-032 D1/D3). Composes the
-// shared DailyNormCalculator (one norm impl, no drift) + the dated profile resolver for the
-// ANNUAL_ACTIVITY fallback discriminator. Stateless (per-call caches) ⇒ singleton-safe.
+// S150 W2d-1 — the customary day that counts on a day for an employee, read by payroll's keys (ADR-043 D9). It
+// keeps no state on the instance: each caller's reader memoizes one request or one transaction. Singleton-safe.
+builder.Services.AddSingleton<StatsTid.Backend.Api.Services.CustomOfTheDay>();
+// S66 / TASK-6603 — vacation-consumption (feriedage) calculator (ADR-032 D1/D3) and the day's planned hours
+// (ADR-043 D2): the shared DailyNormCalculator's configuration (one resolution, no drift), the dated profile
+// resolver for the day's record, and the custom above for the day's first claimant. Stateless (per-call caches) ⇒
+// singleton-safe.
 builder.Services.AddSingleton<StatsTid.Backend.Api.Services.ConsumptionCalculator>();
+// S150 P-4 — the quota use derived from the day's state: the rule, the dated writers' re-derivation and the
+// open / settled-year apply steps (QuotaUseDeriver). Stateless over DI'd singletons ⇒ singleton-safe.
+builder.Services.AddSingleton<StatsTid.Backend.Api.Services.QuotaUseDeriver>();
+// S150 O-1 (DV-4) — the settlement reversal's re-derivation: declared in Infrastructure, implemented with the derivation above.
+builder.Services.AddSingleton<StatsTid.Infrastructure.ISettlementReversalQuotaUse, StatsTid.Backend.Api.Services.SettlementReversalQuotaUse>();
 // S81 / TASK-8101 (R3) — singleton factory for the per-request graceful dated-entitlement-config
 // resolver (hoisted byte-for-byte from the YearOverview handler's former local functions). The
 // resolver INSTANCE is per-request (its agreement-by-date + live-by-(type,agreement) caches are

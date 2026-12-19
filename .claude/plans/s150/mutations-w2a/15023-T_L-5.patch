@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+index 57dec5bf..88ffa681 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+@@ -2275,7 +2275,7 @@ public static class ApprovalEndpoints
+             }
+ 
+             if (CustomaryDayPrecedence.Select(candidates, profile.AgreementCode, day)
+-                is not { Kind: "PAID_DAY_OFF", Part: "WHOLE_DAY", PaidMode: "GIVEN_TO_ALL" })
++                is not { Kind: "PAID_DAY_OFF", PaidMode: "GIVEN_TO_ALL" })
+                 uncovered.Add(day);
+         }
+         return uncovered;

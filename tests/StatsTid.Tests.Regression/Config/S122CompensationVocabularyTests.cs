@@ -77,10 +77,10 @@ public sealed class S122CompensationVocabularyTests : IAsyncLifetime
             await using var cmd = new NpgsqlCommand(
                 """
                 INSERT INTO agreement_configs
-                    (agreement_code, ok_version, weekly_norm_hours, max_flex_balance,
+                    (agreement_code, ok_version, weekly_norm_hours,
                      has_overtime, has_merarbejde, default_compensation_model,
                      applies_from) -- applies_from: mandatory since S148 C-2 (no DEFAULT)
-                VALUES ('S122CHK_AGC', 'OKS122', 37.0, 100, true, false, 'PAYOUT',
+                VALUES ('S122CHK_AGC', 'OKS122', 37.0, true, false, 'PAYOUT',
                         '0001-01-01')
                 """, conn);
             await cmd.ExecuteNonQueryAsync();
@@ -166,15 +166,11 @@ public sealed class S122CompensationVocabularyTests : IAsyncLifetime
 
         var positionOverride = new PositionOverrideConfigs.PositionConfigOverride
         {
-            MaxFlexBalance = 200m,
-            NormPeriodWeeks = 4,
         };
 
         var resolved = PositionOverrideConfigs.ApplyOverride(baseConfig, positionOverride);
 
         // The override's own fields applied …
-        Assert.Equal(200m, resolved.MaxFlexBalance);
-        Assert.Equal(4, resolved.NormPeriodWeeks);
         // … AND the WHOLE overtime-governance block survived (the field loss was all four fields):
         Assert.Equal("UDBETALING", resolved.DefaultCompensationModel);   // the compensation-model pin
         Assert.Equal(15m, resolved.MaxOvertimeHoursPerPeriod);           // a NON-compensation governance field
@@ -192,7 +188,6 @@ public sealed class S122CompensationVocabularyTests : IAsyncLifetime
         WeeklyNormHours = 37m,
         HasOvertime = true,
         HasMerarbejde = false,
-        MaxFlexBalance = 100m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,
@@ -207,12 +202,10 @@ public sealed class S122CompensationVocabularyTests : IAsyncLifetime
         WeeklyNormHours = 37m,
         HasOvertime = true,
         HasMerarbejde = false,
-        MaxFlexBalance = 100m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,
         HolidaySupplementEnabled = false,
-        NormPeriodWeeks = 1,
         DefaultCompensationModel = defaultCompensationModel,
         MaxOvertimeHoursPerPeriod = maxOvertimeHoursPerPeriod,
         OvertimeRequiresPreApproval = overtimeRequiresPreApproval,

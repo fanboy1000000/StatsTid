@@ -9,6 +9,7 @@ using StatsTid.Infrastructure.Outbox;
 using StatsTid.SharedKernel.Events;
 using StatsTid.SharedKernel.Models;
 using StatsTid.SharedKernel.Security;
+using StatsTid.Tests.Regression.TestSupport;
 using StatsTid.Tests.Regression.Hosting;
 using StatsTid.Tests.Regression.Segmentation;
 
@@ -359,15 +360,10 @@ public sealed class AllocationGateTests : IClassFixture<AllocationGateFixture>
         await using var conn = new NpgsqlConnection(_fx.ConnectionString);
         await conn.OpenAsync();
 
-        // ASSERTED, not assumed: the month carries no Danish public holiday, so "expected workday"
-        // is exactly "weekday" and covering every weekday covers the month.
-        await using (var cmd = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM danish_public_holidays WHERE holiday_date >= @s AND holiday_date <= @e", conn))
-        {
-            cmd.Parameters.AddWithValue("s", MonthStart);
-            cmd.Parameters.AddWithValue("e", MonthEnd);
-            Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
-        }
+        // ASSERTED, not assumed: the month carries no holiday in DanishCalendar, so "expected workday"
+        // is exactly "weekday" and covering every weekday covers the month. S150 DV-5: read from the
+        // calendar, the send check's source.
+        CalendarAssert.NoHoliday(MonthStart, MonthEnd);
 
         await using (var cmd = new NpgsqlCommand(
             """

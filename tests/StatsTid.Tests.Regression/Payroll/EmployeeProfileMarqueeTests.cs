@@ -403,10 +403,13 @@ public sealed class EmployeeProfileMarqueeTests : IAsyncLifetime
             // through this in-memory reader instead of through call arguments.
             hoursReader: new InMemoryRecordedHoursReader(
                 TestFixtures.WeekdayEntriesForPeriod(EmployeeId, PeriodStart, PeriodEnd)),
-            // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-            priorPeriodApprovalReader: new TestFixtures.AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: new TestFixtures.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): a full-schema Docker fixture: the production reader over the fixture's own database (no row means no exception).
+            flexCapExceptionReader: new PostgresFlexCapExceptionReader(_harness.Factory),
+            customaryDayReader: new TestFixtures.NoCustoms(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),
             // S146 R-14: not about the chain; empty ledger → LEDGER_START 0 (the opening the former caller-supplied 0m said).
@@ -438,8 +441,8 @@ public sealed class EmployeeProfileMarqueeTests : IAsyncLifetime
 
         // S145 F1: the norm result (and the fraction-scaled NormHoursTotal) now comes from the plan's
         // ONE timeline call. The fraction is the part-time fraction of the plan's last piece: the piece
-        // of the EMPLOYED segment, resolved from the dated profile row at its start (context pieces,
-        // if any, precede it). Same coupling to the resolver as the old per-segment `profile` field.
+        // of the EMPLOYED segment, resolved from the dated profile row at its start (a manifest recorded before S150 may
+        // begin with context pieces, which precede it). Same coupling to the resolver as the old per-segment `profile` field.
         if (path.EndsWith("/api/rules/evaluate-timeline", StringComparison.Ordinal))
         {
             return TestFixtures.EvaluateTimelineResponse(request, (root, inMonth) =>

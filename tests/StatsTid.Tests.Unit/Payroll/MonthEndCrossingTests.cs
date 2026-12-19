@@ -20,8 +20,8 @@ namespace StatsTid.Tests.Unit.Payroll;
 /// S145 a guard in <c>PeriodCalculationService</c> (<c>AssertNoDroppedBoundaryCrossing</c>) refused to
 /// calculate September at all, because September's hours were handed in by the caller and the October
 /// half could not be proven to be picked up elsewhere. Now payroll reads its own hours and October's read
-/// starts the day before its opening Monday (28 September minus 1 = 27 September), so October SEES the
-/// registration and dates the after-midnight half on 1 October. The guard has therefore served its
+/// starts the day before the month (30 September), so October SEES the registration and dates the
+/// after-midnight half on 1 October (ADR-039 D5b). The guard has therefore served its
 /// purpose and has been retired (commit 37ab341); this pin holds the behaviour that makes that safe.
 /// </para>
 ///
@@ -41,11 +41,11 @@ namespace StatsTid.Tests.Unit.Payroll;
 /// </para>
 ///
 /// <para>
-/// Deliberately NOT asserted: any overtime or hour totals (they change when TASK-14511 lands). Only what is
-/// stable across A.2 and A.3 is pinned: no refusal, no entry past the month end, the read starts EXACTLY
-/// on the day before the opening Monday, and the halves are 1.00 h (30 Sep) and 2.00 h (1 Oct), each once per per-segment
-/// request (S145 F1: the timeline request also carries the previous month's half as a context entry), adding to the registered 3.00 h. The Step 5a fix-up added the exact-window theory and the Sunday
-/// month-end fact (31 Jan 2027), where the extra read day is the only thing that keeps the hours.
+/// Deliberately NOT asserted: any overtime or hour totals. Only what is stable is pinned: no refusal, no
+/// entry past the month end, none before the month's first day, the read starts EXACTLY on the day before
+/// the month, and the halves are 1.00 h (30 Sep) and 2.00 h (1 Oct), each once per request (the per-segment
+/// requests and the timeline alike), adding to the registered 3.00 h. The exact-window theory and the Sunday
+/// month-end fact (31 Jan 2027) pin the extra read day, which is the only thing that keeps those hours.
 /// </para>
 /// </summary>
 public sealed class MonthEndCrossingTests
@@ -67,44 +67,47 @@ public sealed class MonthEndCrossingTests
         Assert.True(september.Outcome.Result.Success, september.Outcome.Result.ErrorMessage);
         var septHours = AssertShiftHalfInEveryRequest(
             september.Engine, Sep30, expectedHours: 1.00m, nothingAfter: Sep30,
-            monthStart: Sep01, openingMonday: new DateOnly(2026, 8, 31)); // 1 Sep 2026 is a Tuesday: the week reaches back to Mon 31 Aug, but no shift row lies there
+            monthStart: Sep01);
 
         // October
         var october = await RunMonthAsync(Oct01, Oct31, NightShiftRow(Sep30));
         Assert.True(october.Outcome.Result.Success, october.Outcome.Result.ErrorMessage);
 
-        // 3. October read starts EXACTLY on Sunday 27 Sep (opening Monday 28 Sep, minus one day).
+        // 3. October read starts EXACTLY on Wednesday 30 Sep, the day before the month. // S150 TASK-15070: was 27 Sep (the opening Monday's Sunday).
         var from = Assert.Single(october.Reader.FromInclusiveCalls);
-        Assert.Equal(new DateOnly(2026, 9, 27), from);
+        Assert.Equal(new DateOnly(2026, 9, 30), from);
 
-        // 4. October sends the after-midnight half: one entry dated 1 Oct, 2.00 h (no Distinct()).
-        // S145 F1: the timeline ALSO carries 30 Sep's 1.00 h as a context entry (the week of Mon 28 Sep to Sun 4 Oct
-        // is October's); the per-segment requests carry 1 Oct's 2.00 h only.
+        // 4. October sends the after-midnight half: one entry dated 1 Oct, 2.00 h (no Distinct()), in every request,
+        // the timeline included: the 30 Sep half is read but sent nowhere (no piece covers it, September settles it).
         var octHours = AssertShiftHalfInEveryRequest(
-            october.Engine, Oct01, expectedHours: 2.00m, nothingAfter: Oct31,
-            monthStart: Oct01, openingMonday: new DateOnly(2026, 9, 28), contextHalf: (Sep30, 1.00m));
+            october.Engine, Oct01, expectedHours: 2.00m, nothingAfter: Oct31, monthStart: Oct01);
 
         // Conservation: the two halves add back to the 3.00 h that was registered.
         Assert.Equal(3.00m, septHours + octHours);
     }
 
     /// <summary>
-    /// The read window starts at WeekStart(periodStart) - 1: the Sunday before the Monday of the
-    /// month opening week. The extra day is what lets a Sunday month-end night shift after-midnight
-    /// hours reach the next month. Rows derived from the rule, each with its weekday premise.
+    /// The read window starts the day before the period (ADR-039 D5b): the extra day is what lets a
+    /// month-end night shift's after-midnight hours reach the next month, whatever weekday the month opens
+    /// on. Rows derived from the rule, each with its weekday premise.
+    ///
+    /// <para>Kind F (S150 TASK-15070: renamed from <c>HoursReadStart_IsTheDayBeforeTheOpeningMonday</c>).
+    /// Red conditions: on <c>0bd46dfa</c> the read for 1 Oct 2026 started 27 Sep and for 1 Jan 2027 started
+    /// 27 Dec (the day before the opening week's Monday); the two Monday-opening rows were already right.
+    /// A read that starts on the period's first day fails every row.</para>
     /// </summary>
     [Theory]
-    [InlineData("2026-10-01", "2026-10-31", "2026-09-27", DayOfWeek.Thursday)] // opening Monday 28 Sep
-    [InlineData("2026-06-01", "2026-06-30", "2026-05-31", DayOfWeek.Monday)]   // 1 Jun IS the Monday
-    [InlineData("2027-01-01", "2027-01-31", "2026-12-27", DayOfWeek.Friday)]   // opening Monday 28 Dec; year boundary
-    [InlineData("2027-02-01", "2027-02-28", "2027-01-31", DayOfWeek.Monday)]   // 1 Feb IS the Monday
-    public async Task HoursReadStart_IsTheDayBeforeTheOpeningMonday(
+    [InlineData("2026-10-01", "2026-10-31", "2026-09-30", DayOfWeek.Thursday)] // S150 TASK-15070: was 2026-09-27
+    [InlineData("2026-06-01", "2026-06-30", "2026-05-31", DayOfWeek.Monday)]   // 1 Jun is a Monday: unchanged
+    [InlineData("2027-01-01", "2027-01-31", "2026-12-31", DayOfWeek.Friday)]   // S150 TASK-15070: was 2026-12-27; year boundary
+    [InlineData("2027-02-01", "2027-02-28", "2027-01-31", DayOfWeek.Monday)]   // 1 Feb is a Monday: unchanged
+    public async Task HoursReadStart_IsTheDayBeforeThePeriod(
         string periodStart, string periodEnd, string expectedFrom, DayOfWeek firstDayOfWeek)
     {
         var start = DateOnly.Parse(periodStart);
         var from = DateOnly.Parse(expectedFrom);
         Assert.Equal(firstDayOfWeek, start.DayOfWeek);
-        Assert.Equal(DayOfWeek.Sunday, from.DayOfWeek); // the day before a Monday
+        Assert.Equal(start.AddDays(-1), from); // the day before the period, whatever weekday it opens on
 
         var run = await RunMonthAsync(start, DateOnly.Parse(periodEnd));
 
@@ -124,7 +127,7 @@ public sealed class MonthEndCrossingTests
         Assert.True(january.Outcome.Result.Success, january.Outcome.Result.ErrorMessage);
         var janHours = AssertShiftHalfInEveryRequest(
             january.Engine, jan31, expectedHours: 1.00m, nothingAfter: jan31,
-            monthStart: new DateOnly(2027, 1, 1), openingMonday: new DateOnly(2026, 12, 28)); // its own opening-week context days carry no shift row
+            monthStart: new DateOnly(2027, 1, 1));
 
         // February read starts exactly on Sunday 31 Jan: the extra day is the ONLY thing that keeps
         // these hours, since a read from 1 Feb would never see the row.
@@ -133,12 +136,11 @@ public sealed class MonthEndCrossingTests
         Assert.Equal(jan31, Assert.Single(february.Reader.FromInclusiveCalls));
 
         // February sends exactly one entry dated Mon 1 Feb, 2.00 h.
-        // S145 F1: 1 Feb is a Monday, so there are no context days: every request, the timeline included,
-        // carries exactly the one 1 Feb entry. 31 Jan is READ (the window starts the day before) but sent nowhere:
-        // no piece covers it, January settles it.
+        // Every request, the timeline included, carries exactly the one 1 Feb entry. 31 Jan is READ (the window
+        // starts the day before) but sent nowhere: no piece covers it, January settles it.
         var febHours = AssertShiftHalfInEveryRequest(
             february.Engine, feb01, expectedHours: 2.00m, nothingAfter: new DateOnly(2027, 2, 28),
-            monthStart: feb01, openingMonday: feb01);
+            monthStart: feb01);
         Assert.Equal(3.00m, janHours + febHours);
     }
 
@@ -160,33 +162,22 @@ public sealed class MonthEndCrossingTests
     }
 
     /// <summary>
-    /// Shape found (S145 F1: two kinds of request). PCS sends the month's entries to the per-segment
-    /// <c>/api/rules/evaluate</c> calls (supplement, on-call) and, since the week-by-week lane, ONE
-    /// <c>/api/rules/evaluate-timeline</c> call per month. Asserted per request, without Distinct():
-    /// <list type="bullet">
+    /// Two kinds of request: PCS sends the month's entries to the per-segment <c>/api/rules/evaluate</c>
+    /// calls and to ONE <c>/api/rules/evaluate-timeline</c> call per month. Asserted per request, without
+    /// Distinct(): <list type="bullet">
     ///   <item><b>Per-segment requests</b> (at least one): EXACTLY ONE entry, the in-month half, dated
     ///     <paramref name="date"/> with <paramref name="expectedHours"/>, never after
     ///     <paramref name="nothingAfter"/>.</item>
-    ///   <item><b>The timeline request</b> (exactly one): the in-month half, once; and, ONLY when the
-    ///     month's opening week reaches back into the previous month (<paramref name="contextHalf"/> is
-    ///     not null), exactly one context entry for the previous month's half, dated on or after the
-    ///     opening Monday and before the 1st; with no context half, no entry outside the month at all.
-    ///     No entry after the month end, none before the opening Monday. (F1, ruling Q3: the week
-    ///     holding a month's Sunday is that month's, so its days before the 1st are sent as context.)</item>
+    ///   <item><b>The timeline request</b> (exactly one): the same single in-month half, and no entry
+    ///     before <paramref name="monthStart"/> or after <paramref name="nothingAfter"/>: a month is
+    ///     calculated on its own days, so the previous month's half is read but sent nowhere.</item>
     /// </list>
-    /// The previous month's half is SENT to the month as a context entry by design (the week-by-week
-    /// lane needs the opening week's hours); the engine itself keeps it out of the month's norm lines
-    /// (ruling R6). The PCS-level pin is therefore: the only entry dated before the 1st is the context
-    /// half, and it appears in no per-segment request.
     /// Returns the observed in-month hours (taken from the per-segment requests and required to equal the
-    /// timeline's), so the conservation sum checks observed values and counts the context entry once, in
-    /// the month that owns it (S145 TASK-14508 Step 5a cycle 2, WARNING 1, NOTEs 1-2).
+    /// timeline's), so the conservation sum checks observed values.
     /// </summary>
     private static decimal AssertShiftHalfInEveryRequest(
-        CapturingEngine engine, DateOnly date, decimal expectedHours, DateOnly nothingAfter,
-        DateOnly monthStart, DateOnly openingMonday, (DateOnly Date, decimal Hours)? contextHalf = null)
+        CapturingEngine engine, DateOnly date, decimal expectedHours, DateOnly nothingAfter, DateOnly monthStart)
     {
-        // Per-segment requests: exactly the in-month half.
         var perSegment = engine.PerSegmentRequestsWithEntries;
         Assert.NotEmpty(perSegment);
         decimal observed = 0m;
@@ -199,30 +190,13 @@ public sealed class MonthEndCrossingTests
             observed = half.Hours;
         }
 
-        // The timeline request: the in-month half + (only if the opening week reaches back) one context half.
         var timeline = Assert.Single(engine.TimelineRequests);
-        Assert.All(timeline, e =>
-        {
-            Assert.True(e.Date <= nothingAfter, $"The timeline carries an entry dated {e.Date:yyyy-MM-dd}, after {nothingAfter:yyyy-MM-dd}.");
-            Assert.True(e.Date >= openingMonday, $"The timeline carries an entry dated {e.Date:yyyy-MM-dd}, before the opening Monday {openingMonday:yyyy-MM-dd}.");
-        });
-        var inMonth = timeline.Where(e => e.Date >= monthStart).ToList();
-        var inMonthHalf = Assert.Single(inMonth);
+        var inMonthHalf = Assert.Single(timeline);
+        Assert.True(inMonthHalf.Date >= monthStart, $"The timeline carries an entry dated {inMonthHalf.Date:yyyy-MM-dd}, before the month starts {monthStart:yyyy-MM-dd}.");
+        Assert.True(inMonthHalf.Date <= nothingAfter, $"The timeline carries an entry dated {inMonthHalf.Date:yyyy-MM-dd}, after {nothingAfter:yyyy-MM-dd}.");
         Assert.Equal(date, inMonthHalf.Date);
         Assert.Equal(expectedHours, inMonthHalf.Hours);
         Assert.Equal(observed, inMonthHalf.Hours);
-
-        var context = timeline.Where(e => e.Date < monthStart).ToList();
-        if (contextHalf is { } expectedContext)
-        {
-            var ctx = Assert.Single(context);
-            Assert.Equal(expectedContext.Date, ctx.Date);
-            Assert.Equal(expectedContext.Hours, ctx.Hours);
-        }
-        else
-        {
-            Assert.Empty(context);
-        }
         return observed;
     }
 
@@ -239,10 +213,13 @@ public sealed class MonthEndCrossingTests
                 employmentWindowResolver: null,
                 employeeProfileRepo: null,
                 hoursReader: reader,
-                // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-                priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
                 // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
                 organisationHistoryReader: new NoTransferDates(),
+                // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+                employeeHrFactsReader: new NoHrFactsRows(),
+                // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
+                flexCapExceptionReader: new NoFlexCapException(),
+                customaryDayReader: new NoCustoms(),
                 // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
                 configLookup: new FakeConfigLookup(),
                 // S146 R-14: not about the chain; empty ledger → LEDGER_START 0 (the opening the former caller-supplied 0m said).

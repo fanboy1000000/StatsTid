@@ -1,0 +1,13 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/EntitlementBalanceRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/EntitlementBalanceRepository.cs
+index 2bd20d0b..8a84aaa6 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/EntitlementBalanceRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/EntitlementBalanceRepository.cs
+@@ -342,7 +342,7 @@ public sealed class EntitlementBalanceRepository
+ 
+         await using var cmd = new NpgsqlCommand(
+             @"UPDATE entitlement_balances
+-              SET pending_used_delta = @rowsSum - used, updated_at = NOW()
++              SET pending_used_delta = GREATEST(pending_used_delta, @rowsSum - used), updated_at = NOW()
+               WHERE employee_id = @employeeId AND entitlement_type = @entitlementType AND entitlement_year = @entitlementYear
+               RETURNING used, pending_used_delta",
+             conn, tx);

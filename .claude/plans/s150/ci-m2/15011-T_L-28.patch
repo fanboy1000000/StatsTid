@@ -1,0 +1,22 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index b5c95806..1eb5255a 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -1483,7 +1483,7 @@ public sealed class HrBackdateWorklistRepository
+     /// selections (S148 T19, ruling A8). The customary-day hand-off applies the same rule to one day at a time on
+     /// the export records it read for every covered employee at once (<see cref="ExportedMonthsSelectedBy"/>, F14).
+     /// </summary>
+-    private static async Task<IReadOnlyList<ExportedMonth>> SelectExportedMonthsAsync(
++    private async Task<IReadOnlyList<ExportedMonth>> SelectExportedMonthsAsync(
+         NpgsqlConnection conn,
+         NpgsqlTransaction tx,
+         string employeeId,
+@@ -1507,7 +1507,7 @@ public sealed class HrBackdateWorklistRepository
+         // default) or as 9999-12-31.
+         var hi = toExclusive is { } bound
+             ? BackdateWorklistDerivation.SettlingMondayAfter(bound)
+-            : DateOnly.MaxValue;
++            : FirstDayOfNextMonth(CopenhagenBusinessDate.Today(_timeProvider));
+         if (hi <= lo)
+             return Array.Empty<ExportedMonth>();
+ 

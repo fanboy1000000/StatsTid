@@ -17,8 +17,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// reopen case). In plain terms: payroll reads the hours an employee has registered, and a cell the employee emptied must
 /// not be paid and must not show up as a zero-hour line; a calculation made BEFORE a clear must still reproduce exactly
 /// (it reads the rows it recorded by id, retired or not); a month already sent to payroll cannot be changed by a clear or
-/// reopened; and a clear in a month that was reopened after the next month was exported is allowed, with the next month's
-/// follow-up flag already raised and its export record left alone.
+/// reopened; and a clear in a reopened month is allowed, raises no follow-up row and leaves every export record alone.
 ///
 /// <para>Each fact has its own Postgres (the real Backend host for the saves, the clear and the reopen; the real Payroll
 /// host with the real Rule Engine for fact (1); the replay kit's calculation service for fact (2)). The clock is the real
@@ -49,7 +48,7 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
     /// <summary>A whole calendar month as an approval period of <paramref name="status"/>, and (when
     /// <paramref name="exported"/>) its <c>payroll_export_records</c> row (the "sent to payroll" lock), linked to the period.</summary>
     private async Task<(Guid PeriodId, string Hash)> SeedMonthAsync(
-        string emp, string org, string agreement, int year, int month, string status, bool exported)
+        string emp, string org, string agreement, int year, int month, string status, bool exported, bool ledgerStart = false)
     {
         var start = new DateOnly(year, month, 1);
         var periodId = Guid.NewGuid();
@@ -60,7 +59,19 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
             VALUES (@p, @e, @o, @s, @en, 'MONTHLY', @st, @ac, 'OK26', NOW(), @e, 'ROOT-S148', NOW())
             """, ("p", periodId), ("e", emp), ("o", org), ("s", start), ("en", start.AddMonths(1).AddDays(-1)), ("st", status), ("ac", agreement));
         var hash = $"h-{year}-{month:00}";
-        if (exported)
+        if (exported && ledgerStart)
+            // A ledger-start record as the product writes it for a person's first ledger month: opened and closed at 0
+            // (FlexLedgerOpening case 2), the month's own membership stretch.
+            await ExecAsync(
+                """
+                INSERT INTO payroll_export_records (export_id, period_id, employee_id, year, month, exported_at,
+                                                    original_lines, current_effective_lines, content_hash, source,
+                                                    opening_balance, closing_balance, balance_provenance, flex_cap_state, flex_cap_removed_hours, flex_daily_cap_excess_hours, flex_membership_stretches)
+                VALUES (gen_random_uuid(), @p, @e, @y, @m, NOW(), '[]'::jsonb, '[]'::jsonb, @h, 'CALCULATE_AND_EXPORT',
+                        0, 0, 'LEDGER_START', 'NO_CAP_CONFIGURED', 0, 0, @st)
+                """, ("p", periodId), ("e", emp), ("y", year), ("m", month), ("h", hash),
+                ("st", $"{start:yyyy-MM-dd}..{start.AddMonths(1):yyyy-MM-dd} ON"));
+        else if (exported)
             await ExecAsync(
                 """
                 INSERT INTO payroll_export_records (export_id, period_id, employee_id, year, month, exported_at,
@@ -164,15 +175,14 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
         await SaveOkAsync(emp, Save(entries: new[] { (Wed10, "PRJ-A", 7.4m) }), "PRJ-A", EmployeeClient(emp, "HK"));
         var harness = Fx.Harness;
         await TestFixtures.SeedWageTypeMappingsAsync(Fx.Db);
-        var approval = new FakeApprovalReader();
-        var pcs = BuildPcs(harness, new ReplayEchoRuleEngine(), approval, RealHoursReader(harness));
+        var pcs = BuildPcs(harness, new ReplayEchoRuleEngine(), RealHoursReader(harness));
         var forward = await ForwardAsync(pcs, emp, Jun1, Jun30);
 
         await AssertStatusAsync(
             await PostSaveAsync(EmployeeClient(emp, "HK"), emp, Save(clearEntries: new[] { (Wed10, "PRJ-A") })), HttpStatusCode.OK, "the clear");
         Assert.NotNull(Assert.Single(await EntriesAsync(emp)).SupersededBy);
 
-        var replayPcs = BuildPcs(harness, new ReplayEchoRuleEngine(), approval, RealHoursReader(harness));
+        var replayPcs = BuildPcs(harness, new ReplayEchoRuleEngine(), RealHoursReader(harness));
         var replay = await replayPcs.ReplayAsync(forward.ManifestId);
         var fresh = await FreshAsync(pcs, emp, Jun1, Jun30);
 
@@ -229,54 +239,49 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
     // ── AC-CL-20 (4) ──
 
     /// <summary>
-    /// AC-CL-20 (4). September 2026 approved and not exported, October 2026 exported, September reopened by the leader
-    /// (which raises October's non-blocking <c>PRIOR_MONTH_REOPENED</c> follow-up row, October's opening payroll week
-    /// being Monday 28 September to Sunday 4 October): a clear of PRJ-1 on Tuesday 29 September 2026 answers 200 and
-    /// retires the row; October's follow-up row is still open (one <c>EXPORTED_MONTH</c> row for October, unresolved,
-    /// carrying the trigger); October's export record is untouched (same content hash, lines and export time).
+    /// AC-CL-20 (4), re-pinned by TASK-15071-T. October 2026 exported as the person's first ledger month (a ledger-start
+    /// record), September 2026 approved and not exported, September reopened by the leader: a clear of PRJ-1 on Tuesday
+    /// 29 September 2026 answers 200 and retires the row; the employee has NO worklist row at any point (a reopen flags
+    /// nothing: AC-3.5); October's export record is untouched (the whole row, every column, snapshotted BEFORE the reopen; compared after the reopen and again after the clear).
     ///
-    /// <para>Kind F, by the retire assertion. Red conditions: on base the <c>cleared</c> member is ignored, so the entry
-    /// stays current and <c>Assert.NotNull</c> on its retire marker trips.</para>
+    /// <para>This fact was <c>ClearAfterPriorMonthReopen_NextMonthFlagged_ExportUntouched</c> (old: the reopen raised
+    /// October's follow-up row, still open after the clear), then <c>ClearAfterReopen_NoWorklistRow_EarlierExportUntouched</c>.
+    /// The state is reachable: with no ledger record, the first month exported opens at 0 as the ledger start
+    /// (<c>FlexLedgerOpening</c> case 2) and is never re-derived (case 1), so September stays reopenable and the reopen needs
+    /// no hand-off: October opened at 0 and pays only its own days. A month that chained from September would need
+    /// September's record, and a recorded month cannot be reopened (409 <c>payroll-locked</c>).</para>
+    ///
+    /// <para><b>F (CI).</b> Red conditions (F against <c>f31d9397</c>): there the reopen writes an October worklist row, so
+    /// the zero-row assertion straight after the reopen fails. The clear half (200, retire, record untouched) is unchanged;
+    /// a clear that ignored <c>cleared</c> leaves the entry current and <c>Assert.NotNull</c> on its retire marker trips.</para>
     /// </summary>
     [Fact]
-    public async Task ClearAfterPriorMonthReopen_NextMonthFlagged_ExportUntouched()
+    public async Task ClearAfterReopen_FirstLedgerMonthExported_NoWorklistRow_ExportUntouched()
     {
         Assert.Equal(DayOfWeek.Tuesday, Tue29Sep.DayOfWeek);
         var (emp, leader) = await SeedEmployeeUnderLeaderAsync();
         var client = ClientFor(emp, StatsTidRoles.Employee, LeaderOrg, "HK");
         await SaveOkAsync(emp, Save(entries: new[] { (Tue29Sep, "PRJ-1", 3.0m) }, month: 9), "PRJ-1 on 29 September", client);
         var (september, _) = await SeedMonthAsync(emp, LeaderOrg, "HK", 2026, 9, "APPROVED", exported: false);
-        await SeedMonthAsync(emp, LeaderOrg, "HK", 2026, 10, "APPROVED", exported: true);
+        await SeedMonthAsync(emp, LeaderOrg, "HK", 2026, 10, "APPROVED", exported: true, ledgerStart: true);
+        var exportBefore = await ExportSnapshotAsync(emp);
         var reopen = await ClientFor(leader, StatsTidRoles.LocalLeader, LeaderOrg, "HK")
             .PostAsJsonAsync($"/api/approval/{september}/reopen", new { reason = "S148 pin" });
         await AssertStatusAsync(reopen, HttpStatusCode.OK, "the September reopen");
-        Assert.Equal(
-            1L, await ScalarLongAsync(
-                """
-                SELECT COUNT(*) FROM hr_backdate_worklist
-                WHERE employee_id = @e AND kind = 'EXPORTED_MONTH' AND year = 2026 AND month = 10 AND resolved_at IS NULL
-                  AND strpos(triggers::text, 'PRIOR_MONTH_REOPENED') > 0
-                """, ("e", emp)));
-        var exportBefore = await ExportSnapshotAsync(emp);
+        Assert.Equal(0L, await ScalarLongAsync("SELECT COUNT(*) FROM hr_backdate_worklist WHERE employee_id = @e", ("e", emp)));
+        Assert.Equal(exportBefore, await ExportSnapshotAsync(emp));
 
         await AssertStatusAsync(
             await PostSaveAsync(client, emp, Save(clearEntries: new[] { (Tue29Sep, "PRJ-1") }, month: 9)), HttpStatusCode.OK, "the clear");
 
         Assert.NotNull(Assert.Single(await EntriesAsync(emp)).SupersededBy);
-        Assert.Equal(
-            1L, await ScalarLongAsync(
-                """
-                SELECT COUNT(*) FROM hr_backdate_worklist
-                WHERE employee_id = @e AND kind = 'EXPORTED_MONTH' AND year = 2026 AND month = 10 AND resolved_at IS NULL
-                  AND strpos(triggers::text, 'PRIOR_MONTH_REOPENED') > 0
-                """, ("e", emp)));
+        Assert.Equal(0L, await ScalarLongAsync("SELECT COUNT(*) FROM hr_backdate_worklist WHERE employee_id = @e", ("e", emp)));
         Assert.Equal(exportBefore, await ExportSnapshotAsync(emp));
     }
 
     private async Task<string> ExportSnapshotAsync(string emp) => await ScalarTextAsync(
         """
-        SELECT string_agg(export_id::text || '|' || content_hash || '|' || original_lines::text || '|'
-                          || current_effective_lines::text || '|' || exported_at::text, ';' ORDER BY year, month)
-        FROM payroll_export_records WHERE employee_id = @e
+        SELECT string_agg(to_jsonb(r)::text, ';' ORDER BY r.year, r.month)
+        FROM payroll_export_records r WHERE r.employee_id = @e
         """, ("e", emp));
 }

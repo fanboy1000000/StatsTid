@@ -433,7 +433,7 @@ public sealed class ManifestPersistenceHostTests : IAsyncLifetime
     /// and the route exports only a calculation that has lines).</summary>
     private async Task SeedMonthAsync(string employeeId)
     {
-        Assert.Equal(DayOfWeek.Monday, Jun01.DayOfWeek); // the opening week holds no May day: no prior-month check
+        Assert.Equal(DayOfWeek.Monday, Jun01.DayOfWeek); // June opens on a Monday
 
         await using (var conn = _db.Create())
         {

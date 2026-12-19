@@ -22,13 +22,18 @@ namespace StatsTid.Integrations.Payroll.Services;
 ///
 /// <para>
 /// <b>S146 / TASK-14605 (QUAL-188; R-14, R-15) — the flex ledger.</b> The record also carries the month's flex
-/// balances (<c>opening_balance</c>, <c>closing_balance</c>, <c>balance_provenance</c>; all null or all set). This
-/// type owns their reads and writes: <see cref="ReadFlexLedgerRecordsAsync"/> (the ledger read behind
+/// balances (<c>opening_balance</c>, <c>closing_balance</c>, <c>balance_provenance</c>) and the month's flex outcome
+/// (the nine <c>flex_*</c> columns, <see cref="RecordedFlexOutcome"/>; ADR-043 D6): all null on a raw record, the
+/// balances, the cap state, the two hour figures and the stretches all set on a ledger record, as the CHECK
+/// <c>payroll_export_records_balances_paired</c> requires. This type owns their reads and writes:
+/// <see cref="ReadFlexLedgerRecordsAsync"/> (the ledger read behind
 /// <see cref="IFlexLedgerReader"/>, self-managed or in-transaction), <see cref="AcquireFlexLedgerLocksAsync"/> (the
 /// per-employee ledger lock every writer of this table takes as the SECOND statement of its transaction, right after
 /// the shared pay-inputs lock, <see cref="PayInputsLock.AcquireSharedAsync"/>),
-/// <see cref="TryReadRecordForUpdateAsync"/> (the correction's locked baseline, now with the balances, reviewer c3
-/// N4) and <see cref="UpdateCorrectedRecordAsync"/> (the correction's baseline update, now with the balances).
+/// <see cref="TryReadRecordForUpdateAsync"/> (the correction's locked baseline, with the balances, reviewer c3
+/// N4), <see cref="UpdateCorrectedRecordAsync"/> (the correction's baseline update, with the balances and the flex
+/// outcome) and <see cref="AddFlexOutcomeParameters"/> (the nine columns' values, for that update and the export's
+/// insert alike).
 /// </para>
 /// </summary>
 public sealed class PayrollExportRecordRepository
@@ -121,16 +126,18 @@ public sealed class PayrollExportRecordRepository
 
     /// <summary>
     /// S146 / TASK-14605 (R-14) — the flex ledger read: every <c>payroll_export_records</c> row of
-    /// <paramref name="employeeId"/> with its month and balance columns, ordered by (year, month). Self-managed
-    /// when <paramref name="tx"/> is <c>null</c> (the caller's own open connection, admission), in-transaction
-    /// otherwise (the under-lock recheck). Both <see cref="IFlexLedgerReader"/> surfaces run this one query.
+    /// <paramref name="employeeId"/> with its month, its balance columns, its membership stretches and its last exit's
+    /// kind and date (C3-R1: the walk compares the stretches with today's history), ordered by (year, month).
+    /// Self-managed when <paramref name="tx"/> is <c>null</c> (the caller's own open connection, admission),
+    /// in-transaction otherwise (the under-lock recheck). Both <see cref="IFlexLedgerReader"/> surfaces run this one query.
     /// </summary>
     public static async Task<IReadOnlyList<FlexLedgerRecord>> ReadFlexLedgerRecordsAsync(
         NpgsqlConnection conn, NpgsqlTransaction? tx, string employeeId, CancellationToken ct = default)
     {
         await using var cmd = new NpgsqlCommand(
             """
-            SELECT year, month, opening_balance, closing_balance, balance_provenance
+            SELECT year, month, opening_balance, closing_balance, balance_provenance,
+                   flex_membership_stretches, flex_exit_kind, flex_exit_date
             FROM payroll_export_records
             WHERE employee_id = @employeeId
             ORDER BY year, month
@@ -146,7 +153,12 @@ public sealed class PayrollExportRecordRepository
                 reader.GetInt32(1),
                 reader.IsDBNull(2) ? null : reader.GetDecimal(2),
                 reader.IsDBNull(3) ? null : reader.GetDecimal(3),
-                reader.IsDBNull(4) ? null : reader.GetString(4)));
+                reader.IsDBNull(4) ? null : reader.GetString(4))
+            {
+                FlexMembershipStretches = reader.IsDBNull(5) ? null : reader.GetString(5),
+                LastExitKind = reader.IsDBNull(6) ? null : reader.GetString(6),
+                LastExitDate = reader.IsDBNull(7) ? null : reader.GetFieldValue<DateOnly>(7),
+            });
         }
         return records;
     }
@@ -198,22 +210,26 @@ public sealed class PayrollExportRecordRepository
     }
 
     /// <summary>
-    /// S146 / TASK-14605 (C1; contract 9) — the correction's baseline update WITH the month's flex balances, in
-    /// one statement inside the caller's correction <c>(conn, tx)</c>: <c>current_effective_lines</c> and
+    /// S146 / TASK-14605 (C1; contract 9) — the correction's baseline update WITH the month's flex balances and flex
+    /// outcome, in one statement inside the caller's correction <c>(conn, tx)</c>: <c>current_effective_lines</c> and
     /// <c>content_hash</c> exactly as <see cref="UpdateCurrentEffectiveLinesAsync"/> writes them, plus
-    /// <c>opening_balance</c>, <c>closing_balance</c> and <c>balance_provenance</c> (all three set: the CHECK
-    /// refuses a partial row and <c>UNTRACKED</c>). A correction whose balances stay unchanged (flex not tracked, or
-    /// a month with no EMPLOYED day) calls <see cref="UpdateCurrentEffectiveLinesAsync"/> instead. Returns the
-    /// number of rows updated.
+    /// <c>opening_balance</c>, <c>closing_balance</c>, <c>balance_provenance</c> and the nine <c>flex_*</c> columns
+    /// from <paramref name="outcome"/> (<see cref="AddFlexOutcomeParameters"/>). One statement, so the CHECK
+    /// <c>payroll_export_records_balances_paired</c> judges the whole corrected row; it refuses a partial row and
+    /// <c>UNTRACKED</c>. A correction whose balances stay unchanged (flex not tracked, or a month with no EMPLOYED
+    /// day) calls <see cref="UpdateCurrentEffectiveLinesAsync"/> instead, which leaves every flex column as it was.
+    /// Returns the number of rows updated.
     /// </summary>
     public static async Task<int> UpdateCorrectedRecordAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
         string employeeId, int year, int month,
         IReadOnlyList<PayrollExportLine> newEffectiveLines,
         decimal openingBalance, decimal closingBalance, string provenance,
+        RecordedFlexOutcome outcome,
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(provenance);
+        ArgumentNullException.ThrowIfNull(outcome);
         var ordered = PayrollExportManifest.OrderLines(newEffectiveLines);
         var manifestJson = PayrollExportManifest.Serialize(ordered);
         var contentHash = PayrollExportManifest.ComputeContentHash(ordered);
@@ -225,7 +241,16 @@ public sealed class PayrollExportRecordRepository
                 content_hash = @contentHash,
                 opening_balance = @openingBalance,
                 closing_balance = @closingBalance,
-                balance_provenance = @balanceProvenance
+                balance_provenance = @balanceProvenance,
+                flex_cap_state = @flexCapState,
+                flex_cap_removed_hours = @flexCapRemovedHours,
+                flex_exit_kind = @flexExitKind,
+                flex_exit_date = @flexExitDate,
+                flex_exit_forfeited_hours = @flexExitForfeitedHours,
+                flex_exit_deficit_hours = @flexExitDeficitHours,
+                flex_minus_cap_breach_hours = @flexMinusCapBreachHours,
+                flex_daily_cap_excess_hours = @flexDailyCapExcessHours,
+                flex_membership_stretches = @flexMembershipStretches
             WHERE employee_id = @employeeId AND year = @year AND month = @month
             """, conn, tx);
         cmd.Parameters.Add(new NpgsqlParameter("currentLines", NpgsqlDbType.Jsonb) { Value = manifestJson });
@@ -233,11 +258,37 @@ public sealed class PayrollExportRecordRepository
         cmd.Parameters.Add(new NpgsqlParameter("openingBalance", NpgsqlDbType.Numeric) { Value = openingBalance });
         cmd.Parameters.Add(new NpgsqlParameter("closingBalance", NpgsqlDbType.Numeric) { Value = closingBalance });
         cmd.Parameters.Add(new NpgsqlParameter("balanceProvenance", NpgsqlDbType.Text) { Value = provenance });
+        AddFlexOutcomeParameters(cmd, outcome);
         cmd.Parameters.AddWithValue("employeeId", employeeId);
         cmd.Parameters.AddWithValue("year", year);
         cmd.Parameters.AddWithValue("month", month);
 
         return await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// The values of the record's nine <c>flex_*</c> columns, as the parameters <c>@flexCapState</c>,
+    /// <c>@flexCapRemovedHours</c>, <c>@flexExitKind</c>, <c>@flexExitDate</c>, <c>@flexExitForfeitedHours</c>,
+    /// <c>@flexExitDeficitHours</c>, <c>@flexMinusCapBreachHours</c>, <c>@flexDailyCapExcessHours</c> and
+    /// <c>@flexMembershipStretches</c>: from <paramref name="outcome"/> on a ledger record, all NULL when it is
+    /// <c>null</c> (a raw record). The one binding both writers use, the export's insert
+    /// (<c>PayrollExportService</c>) and the correction's <see cref="UpdateCorrectedRecordAsync"/>, so the two write the
+    /// columns alike. Every statement that uses it writes the balances in the same statement.
+    /// </summary>
+    internal static void AddFlexOutcomeParameters(NpgsqlCommand cmd, RecordedFlexOutcome? outcome)
+    {
+        cmd.Parameters.Add(Nullable("flexCapState", NpgsqlDbType.Text, outcome?.CapState));
+        cmd.Parameters.Add(Nullable("flexCapRemovedHours", NpgsqlDbType.Numeric, outcome?.CapRemovedHours));
+        cmd.Parameters.Add(Nullable("flexExitKind", NpgsqlDbType.Text, outcome?.LastExitKind));
+        cmd.Parameters.Add(Nullable("flexExitDate", NpgsqlDbType.Date, outcome?.LastExitDate));
+        cmd.Parameters.Add(Nullable("flexExitForfeitedHours", NpgsqlDbType.Numeric, outcome?.ExitForfeitedHours));
+        cmd.Parameters.Add(Nullable("flexExitDeficitHours", NpgsqlDbType.Numeric, outcome?.ExitDeficitHours));
+        cmd.Parameters.Add(Nullable("flexMinusCapBreachHours", NpgsqlDbType.Numeric, outcome?.MinusCapBreachHours));
+        cmd.Parameters.Add(Nullable("flexDailyCapExcessHours", NpgsqlDbType.Numeric, outcome?.DailyCapExcessHours));
+        cmd.Parameters.Add(Nullable("flexMembershipStretches", NpgsqlDbType.Text, outcome?.FlexMembershipStretches));
+
+        static NpgsqlParameter Nullable(string name, NpgsqlDbType type, object? value) =>
+            new(name, type) { Value = value ?? DBNull.Value };
     }
 
     /// <summary>
@@ -284,3 +335,70 @@ public sealed record LockedExportRecord(
     decimal? OpeningBalance,
     decimal? ClosingBalance,
     string? Provenance);
+
+/// <summary>
+/// The month's flex outcome as a ledger record stores it beside its balances (ADR-043 D6; r3.1 REF:186, S1-6, S1-8),
+/// and as both export events carry it (DV-3; NR-1, which adds the dated exit list, not a column). It is copied from the
+/// calculation's <see cref="PeriodCalculationResult"/>: every figure is the Rule Engine's flex answer under the same
+/// name, never recomputed here, so the record's identity closing = opening + delta − removed − exit-forfeited +
+/// exit-deficit holds because the engine's does; the stretches text is the one <see cref="FlexMembershipStretches"/>
+/// cut from the month's frozen membership timeline.
+///
+/// <para>
+/// The non-nullable members are the ones the CHECK <c>payroll_export_records_balances_paired</c> requires on every
+/// ledger record: the cap state, the removed hours and the daily excess (0, not null, when nothing was removed or left
+/// out, as the engine reports them whenever it sets a state; R-D57) and the stretches. The exit members are null
+/// together when the month has no exit; the breach is null when it was not measured (R-D46 ruling 2).
+/// </para>
+/// </summary>
+/// <param name="CapState">The outcome of the month's last cap test (<c>flex_cap_state</c>).</param>
+/// <param name="CapRemovedHours">The hours removed above the plus cap, summed (<c>flex_cap_removed_hours</c>).</param>
+/// <param name="Exits">The month's exits in date order; on the events only, null when none.</param>
+/// <param name="LastExitKind">The last exit's kind (<c>flex_exit_kind</c>).</param>
+/// <param name="LastExitDate">The last exit's date (<c>flex_exit_date</c>).</param>
+/// <param name="ExitForfeitedHours">The positive balances the exits closed, summed (<c>flex_exit_forfeited_hours</c>).</param>
+/// <param name="ExitDeficitHours">The negative balances the exits closed, as hours owed (<c>flex_exit_deficit_hours</c>).</param>
+/// <param name="MinusCapBreachHours">The month-end minus-cap breach (<c>flex_minus_cap_breach_hours</c>).</param>
+/// <param name="DailyCapExcessHours">The worked hours a daily credit cap left out (<c>flex_daily_cap_excess_hours</c>).</param>
+/// <param name="FlexMembershipStretches">The month's membership as readable text (<c>flex_membership_stretches</c>).</param>
+public sealed record RecordedFlexOutcome(
+    string CapState,
+    decimal CapRemovedHours,
+    IReadOnlyList<FlexExit>? Exits,
+    string? LastExitKind,
+    DateOnly? LastExitDate,
+    decimal? ExitForfeitedHours,
+    decimal? ExitDeficitHours,
+    decimal? MinusCapBreachHours,
+    decimal DailyCapExcessHours,
+    string FlexMembershipStretches)
+{
+    /// <summary>
+    /// The outcome <paramref name="result"/> carries, or <c>null</c> when it settled no flex (its cap state is null:
+    /// an <c>UNTRACKED</c> month, a month with no EMPLOYED day, or a refused calculation). A result with a cap state
+    /// but without the removed hours, the daily excess or the stretches is a defect in the calculation, refused here
+    /// with <see cref="InvalidOperationException"/> before anything is written.
+    /// </summary>
+    public static RecordedFlexOutcome? From(PeriodCalculationResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (result.CapState is not { } capState)
+            return null;
+
+        return new RecordedFlexOutcome(
+            capState,
+            result.CapRemovedHours ?? throw Incomplete(result, "removed hours"),
+            result.Exits,
+            result.LastExitKind,
+            result.LastExitDate,
+            result.ExitForfeitedHours,
+            result.ExitDeficitHours,
+            result.MinusCapBreachHours,
+            result.DailyCapExcessHours ?? throw Incomplete(result, "daily-cap excess"),
+            result.FlexMembershipStretches ?? throw Incomplete(result, "membership stretches"));
+    }
+
+    private static InvalidOperationException Incomplete(PeriodCalculationResult result, string which) =>
+        new($"The calculation of employee '{result.EmployeeId}' settled flex (cap state {result.CapState}) but " +
+            $"carries no {which}; a ledger record always stores them. Nothing was written.");
+}

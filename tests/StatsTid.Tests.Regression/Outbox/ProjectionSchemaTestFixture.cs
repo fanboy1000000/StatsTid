@@ -135,6 +135,7 @@ internal static class ProjectionSchemaTestFixture
             used                    DECIMAL     NOT NULL DEFAULT 0,
             planned                 DECIMAL     NOT NULL DEFAULT 0,
             carryover_in            DECIMAL     NOT NULL DEFAULT 0,
+            pending_used_delta      DECIMAL     NOT NULL DEFAULT 0,
             updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             UNIQUE (employee_id, entitlement_type, entitlement_year)
         );

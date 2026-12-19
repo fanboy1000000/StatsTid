@@ -1,0 +1,12 @@
+diff --git a/src/SharedKernel/StatsTid.SharedKernel/Models/LocalAgreementProfile.cs b/src/SharedKernel/StatsTid.SharedKernel/Models/LocalAgreementProfile.cs
+index 29787233..a8c3fdf0 100644
+--- a/src/SharedKernel/StatsTid.SharedKernel/Models/LocalAgreementProfile.cs
++++ b/src/SharedKernel/StatsTid.SharedKernel/Models/LocalAgreementProfile.cs
+@@ -33,6 +33,7 @@ public sealed class LocalAgreementProfile
+     public string? FlexSettlementPeriod { get; init; }
+     public string? FlexCapTestPeriod { get; init; }
+     public decimal? FlexPlusCapHours { get; init; }
++    public decimal? FlexTestExtra { get; init; }
+     public decimal? FlexMinusCapHours { get; init; }
+     public decimal? FlexDailyCreditCapHours { get; init; }
+     public string? FlexAboveCapAction { get; init; }

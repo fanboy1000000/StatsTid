@@ -10,9 +10,11 @@ namespace StatsTid.Backend.Api.Contracts;
 /// <c>agreementCode</c> is the agreement in force that day; <c>allowedOvertimeRegimes</c> the values it
 /// allows (empty when none); <c>overtimeRegime</c> the recorded value when that agreement allows it,
 /// else null ("not recorded"); <c>onFlexScheme</c> as recorded (null = not recorded);
-/// <c>effectiveFrom</c> the start of the row covering the day, null when none does.
-/// <c>liveVersion</c> and <c>liveEffectiveFrom</c> are the open row's (the next write's <c>If-Match</c>
-/// and its earliest date), null when no row is open. Nullable members are present as null.
+/// <c>effectiveFrom</c> the start of the row covering the day, null when none does. A voided row is
+/// never read. <c>liveVersion</c>, <c>liveEffectiveFrom</c> and <c>liveFactsId</c> are the open row's
+/// (the next write's <c>If-Match</c>, the earliest date a save may take, and the id the void and
+/// replace routes name), null when no row is open; the open row may start after <c>asOf</c>, a
+/// scheduled change. Nullable members are present as null.
 /// </summary>
 public sealed record EmployeeHrFactsResponse(
     string EmployeeId,
@@ -23,12 +25,13 @@ public sealed record EmployeeHrFactsResponse(
     bool? OnFlexScheme,
     DateOnly? EffectiveFrom,
     long? LiveVersion,
-    DateOnly? LiveEffectiveFrom);
+    DateOnly? LiveEffectiveFrom,
+    Guid? LiveFactsId);
 
 /// <summary>
-/// PUT /api/admin/employees/{employeeId}/hr-facts 200 body: the open row after the save (the row as it
-/// was when the save changed nothing). <c>version</c> also rides the <c>ETag</c> header for the next
-/// <c>If-Match</c>.
+/// PUT /api/admin/employees/{employeeId}/hr-facts and POST …/hr-facts/{factsId}/replace 200 body: the
+/// row the save wrote, the open row after it (the row as it was when the save changed nothing).
+/// <c>version</c> also rides the <c>ETag</c> header for the next <c>If-Match</c>.
 /// </summary>
 public sealed record EmployeeHrFactsUpdatedResponse(
     string EmployeeId,

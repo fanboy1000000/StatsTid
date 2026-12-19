@@ -1,0 +1,22 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+index 57dec5bf..7f978d1a 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+@@ -2243,16 +2243,7 @@ public static class ApprovalEndpoints
+         foreach (var day in days)
+         {
+             EmploymentProfile? profile;
+-            try
+-            {
+-                profile = await svc.ProfileResolver.GetByEmployeeIdAtAsync(employeeId, day, ct);
+-            }
+-            catch (EmployeeProfileNotFoundException)
+-            {
+-                // Discarded, not logged: its message carries the date, which can be an employment
+-                // date (ADR-040 D7; PeriodCalculationService.TryResolveDatedProfileAsync does the same).
+-                profile = null;
+-            }
++            profile = await svc.ProfileResolver.GetByEmployeeIdAtAsync(employeeId, day, ct);
+ 
+             if (profile?.OrgId is not { } orgId)
+             {

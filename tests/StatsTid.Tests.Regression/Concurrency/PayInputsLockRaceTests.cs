@@ -212,7 +212,7 @@ public sealed class PayInputsLockRaceTests : DatedConfigDockerFixture, IDisposab
 
     /// <summary>
     /// <b>F (CI).</b> AC-PIL-b (local-profile write). The export first, then STY01's (HK, OK24) local profile
-    /// (<c>If-None-Match: *</c>, dated Monday 2 February 2026, <c>maxFlexBalance</c> only). After the release the export
+    /// (<c>If-None-Match: *</c>, dated Monday 2 February 2026, <c>maxOvertimeHoursPerPeriod</c> only). After the release the export
     /// records March (200) and the write (200) lists it. This run proves the write's move off REPEATABLE READ: under that
     /// isolation the write's snapshot would be taken before the export's record committed during its wait, and it would not
     /// see the record.
@@ -501,16 +501,17 @@ public sealed class PayInputsLockRaceTests : DatedConfigDockerFixture, IDisposab
     // Requests and reads
     // ═════════════════════════════════════════════════════════════════════
 
-    /// <summary>An HK OK24 draft whose weekly norm and 50 % overtime threshold are 32 (the seed's are 37).</summary>
-    private static object Norm32() => ConfigBody("HK", "OK24", weeklyNorm: 32m, overtimeThreshold50: 32m);
+    /// <summary>An HK OK24 draft whose weekly norm is 32 (the seed's is 37). S150 TASK-15072-T: its 50 % overtime threshold, retired, is not sent.</summary>
+    private static object Norm32() => ConfigBody("HK", "OK24", weeklyNorm: 32m);
 
-    /// <summary>The local-profile PUT for (STY01, HK, OK24) with <c>maxFlexBalance</c> only, <c>If-None-Match: *</c>.</summary>
+    // S150 TASK-15041 (RQ-j): the body's one member is maxOvertimeHoursPerPeriod, was the retired flex cap.
+    /// <summary>The local-profile PUT for (STY01, HK, OK24) with <c>maxOvertimeHoursPerPeriod</c> only, <c>If-None-Match: *</c>.</summary>
     private static async Task<HttpResponseMessage> PutProfileAsync(
-        HttpClient client, string orgId, string effectiveFrom, decimal maxFlexBalance)
+        HttpClient client, string orgId, string effectiveFrom, decimal maxOvertimeHoursPerPeriod)
     {
         var req = new HttpRequestMessage(HttpMethod.Put, $"/api/config/{orgId}/profile/HK/OK24")
         {
-            Content = JsonContent.Create(new { effectiveFrom, maxFlexBalance }),
+            Content = JsonContent.Create(new { effectiveFrom, maxOvertimeHoursPerPeriod }),
         };
         req.Headers.TryAddWithoutValidation("If-None-Match", "*");
         return await client.SendAsync(req);

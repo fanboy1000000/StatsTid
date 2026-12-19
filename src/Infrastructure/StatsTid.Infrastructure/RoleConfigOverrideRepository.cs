@@ -538,8 +538,7 @@ public sealed class RoleConfigOverrideRepository
                 has_merarbejde, has_overtime,
                 has_evening_supplement, has_night_supplement,
                 has_weekend_supplement, has_holiday_supplement,
-                max_flex_balance,
-                norm_period_weeks, weekly_norm_hours,
+                weekly_norm_hours,
                 created_by, created_by_role)
             VALUES (
                 @overrideId, @employmentCategory, @agreementCode, @okVersion,
@@ -548,8 +547,7 @@ public sealed class RoleConfigOverrideRepository
                 @hasMerarbejde, @hasOvertime,
                 @hasEveningSupplement, @hasNightSupplement,
                 @hasWeekendSupplement, @hasHolidaySupplement,
-                @maxFlexBalance,
-                @normPeriodWeeks, @weeklyNormHours,
+                @weeklyNormHours,
                 @createdBy, @createdByRole)
             RETURNING override_id, version
             """, conn, tx);
@@ -576,7 +574,7 @@ public sealed class RoleConfigOverrideRepository
 
     /// <summary>
     /// Case B (UpdatedInPlace) — same-day UPDATE-in-place. Targets the (still-locked)
-    /// live row by its <paramref name="overrideId"/>; refreshes the 10 mutable
+    /// live row by its <paramref name="overrideId"/>; refreshes the 8 mutable
     /// fields and bumps <c>version = version + 1</c>; <c>override_id</c>,
     /// natural-key triple, <c>effective_from</c>, and audit metadata are immutable
     /// across same-day edits (the original creator's identity stays on the row).
@@ -595,8 +593,6 @@ public sealed class RoleConfigOverrideRepository
                 has_night_supplement = @hasNightSupplement,
                 has_weekend_supplement = @hasWeekendSupplement,
                 has_holiday_supplement = @hasHolidaySupplement,
-                max_flex_balance = @maxFlexBalance,
-                norm_period_weeks = @normPeriodWeeks,
                 weekly_norm_hours = @weeklyNormHours,
                 version = version + 1
             WHERE override_id = @overrideId
@@ -651,8 +647,6 @@ public sealed class RoleConfigOverrideRepository
             "hasWeekendSupplement", (object?)fields.HasWeekendSupplement ?? DBNull.Value);
         cmd.Parameters.AddWithValue(
             "hasHolidaySupplement", (object?)fields.HasHolidaySupplement ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("maxFlexBalance", (object?)fields.MaxFlexBalance ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("normPeriodWeeks", (object?)fields.NormPeriodWeeks ?? DBNull.Value);
         cmd.Parameters.AddWithValue("weeklyNormHours", (object?)fields.WeeklyNormHours ?? DBNull.Value);
     }
 
@@ -698,12 +692,6 @@ public sealed class RoleConfigOverrideRepository
         HasHolidaySupplement = reader.IsDBNull(reader.GetOrdinal("has_holiday_supplement"))
             ? null
             : reader.GetBoolean(reader.GetOrdinal("has_holiday_supplement")),
-        MaxFlexBalance = reader.IsDBNull(reader.GetOrdinal("max_flex_balance"))
-            ? null
-            : reader.GetDecimal(reader.GetOrdinal("max_flex_balance")),
-        NormPeriodWeeks = reader.IsDBNull(reader.GetOrdinal("norm_period_weeks"))
-            ? null
-            : reader.GetInt32(reader.GetOrdinal("norm_period_weeks")),
         WeeklyNormHours = reader.IsDBNull(reader.GetOrdinal("weekly_norm_hours"))
             ? null
             : reader.GetDecimal(reader.GetOrdinal("weekly_norm_hours")),

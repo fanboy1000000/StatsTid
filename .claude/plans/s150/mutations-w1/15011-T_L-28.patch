@@ -1,0 +1,22 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index db95008d..77489b1a 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -1356,7 +1356,7 @@ public sealed class HrBackdateWorklistRepository
+     /// interval. Shared with the configuration hand-off, which takes the union of several intervals'
+     /// selections (S148 T19, ruling A8), and the customary-day hand-off, which selects one day at a time.
+     /// </summary>
+-    private static async Task<IReadOnlyList<ExportedMonth>> SelectExportedMonthsAsync(
++    private async Task<IReadOnlyList<ExportedMonth>> SelectExportedMonthsAsync(
+         NpgsqlConnection conn,
+         NpgsqlTransaction tx,
+         string employeeId,
+@@ -1380,7 +1380,7 @@ public sealed class HrBackdateWorklistRepository
+         // default) or as 9999-12-31.
+         var hi = toExclusive is { } bound
+             ? BackdateWorklistDerivation.SettlingMondayAfter(bound)
+-            : DateOnly.MaxValue;
++            : FirstDayOfNextMonth(CopenhagenBusinessDate.Today(_timeProvider));
+         if (hi <= lo)
+             return Array.Empty<ExportedMonth>();
+ 

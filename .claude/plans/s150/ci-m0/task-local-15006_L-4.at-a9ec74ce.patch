@@ -1,0 +1,13 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index febb0c18..ddf0512e 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -5037,7 +5037,7 @@ public sealed class PeriodCalculationService
+                 periodStart,
+                 periodEnd,
+                 config,
+-                entries,
++                entries = entries.Take(1).ToList(), // 15006/L-4
+             };
+ 
+             var response = await client.PostAsJsonAsync(

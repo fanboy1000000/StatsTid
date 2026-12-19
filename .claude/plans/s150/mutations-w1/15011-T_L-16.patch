@@ -1,0 +1,12 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs b/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs
+index 181db31b..36acc1a4 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/ConfigResolutionService.cs
+@@ -347,7 +347,6 @@ public sealed class ConfigResolutionService : IAgreementConfigLookup, IAgreement
+             FlexMinusCapHours = profile.FlexMinusCapHours,
+             FlexDailyCreditCapHours = profile.FlexDailyCreditCapHours,
+             FlexAboveCapAction = profile.FlexAboveCapAction,
+-            FlexLeavingAction = profile.FlexLeavingAction,
+             OfficeHours = OfficeHoursWindows(profile),
+             PaidAbsenceCreditBasis = profile.PaidAbsenceCreditBasis,
+         };

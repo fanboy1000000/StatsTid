@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'
 import { PositionOverrideManagement } from '../PositionOverrideManagement'
 import type { PositionOverrideConfig } from '../../../hooks/usePositionOverrides'
@@ -36,8 +36,6 @@ const mockOverrides: PositionOverrideConfig[] = [
     positionCode: 'DEPARTMENT_HEAD',
     status: 'ACTIVE',
     version: 1,
-    maxFlexBalance: 200,
-    normPeriodWeeks: 4,
     weeklyNormHours: null,
     createdBy: 'SYSTEM_SEED',
     createdAt: '2026-03-08T00:00:00Z',
@@ -52,8 +50,6 @@ const mockOverrides: PositionOverrideConfig[] = [
     positionCode: 'RESEARCHER',
     status: 'ACTIVE',
     version: 1,
-    maxFlexBalance: null,
-    normPeriodWeeks: 4,
     weeklyNormHours: null,
     createdBy: 'SYSTEM_SEED',
     createdAt: '2026-03-08T00:00:00Z',
@@ -98,6 +94,24 @@ describe('PositionOverrideManagement', () => {
 
     expect(screen.getByText('RESEARCHER')).toBeDefined()
     expect(screen.getByText('Department head override')).toBeDefined()
+  })
+
+  // S150 TASK-15075 (F, 15075/L-2): the norm-period column is gone; the header cells and a row's cells still line up.
+  it('lists no norm-period column, and every row has one cell per header', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => mockOverrides,
+    })
+
+    renderWithCalendar('2026-11-12', <PositionOverrideManagement />)
+    await waitFor(() => expect(screen.getByText('DEPARTMENT_HEAD')).toBeDefined())
+
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(headers).toContain('Ugentlig normtid')
+    expect(headers.some((h) => /norm.?periode/i.test(h ?? ''))).toBe(false)
+    const firstRow = screen.getByText('DEPARTMENT_HEAD').closest('tr') as HTMLElement
+    expect(within(firstRow).getAllByRole('cell')).toHaveLength(headers.length)
   })
 })
 

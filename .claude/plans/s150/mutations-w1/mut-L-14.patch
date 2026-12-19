@@ -1,0 +1,15 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..7ca789a7 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -2251,9 +2251,7 @@ public sealed class PeriodCalculationService
+             (string.Equals(FrozenForm(used.SettlementCutoff), FrozenForm(fresh.SettlementCutoff), StringComparison.Ordinal)
+                 ? null
+                 : "the settlement cutoff differs")
+-            ?? FirstFrozenDifference("piece", used.Pieces, fresh.Pieces)
+-            ?? FirstFrozenDifference("configuration run", used.ConfigRuns, fresh.ConfigRuns)
+-            ?? FirstFrozenDifference("membership timeline row", used.MembershipTimeline, fresh.MembershipTimeline);
++            ?? FirstFrozenDifference("configuration run", used.ConfigRuns, fresh.ConfigRuns);
+         if (difference is null)
+             return;
+ 

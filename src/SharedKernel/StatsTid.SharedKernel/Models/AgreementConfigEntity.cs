@@ -9,18 +9,12 @@ public sealed class AgreementConfigEntity
 
     // Norm settings
     public required decimal WeeklyNormHours { get; init; }
-    public required int NormPeriodWeeks { get; init; }
     public required NormModel NormModel { get; init; }
     public required decimal AnnualNormHours { get; init; }
-
-    // Flex settings
-    public required decimal MaxFlexBalance { get; init; }
 
     // Overtime settings
     public required bool HasOvertime { get; init; }
     public required bool HasMerarbejde { get; init; }
-    public required decimal OvertimeThreshold50 { get; init; }
-    public required decimal OvertimeThreshold100 { get; init; }
 
     // Supplement toggles
     public required bool EveningSupplementEnabled { get; init; }
@@ -103,12 +97,8 @@ public sealed class AgreementConfigEntity
         AgreementCode = AgreementCode,
         OkVersion = OkVersion,
         WeeklyNormHours = WeeklyNormHours,
-        NormPeriodWeeks = NormPeriodWeeks,
-        MaxFlexBalance = MaxFlexBalance,
         HasOvertime = HasOvertime,
         HasMerarbejde = HasMerarbejde,
-        OvertimeThreshold50 = OvertimeThreshold50,
-        OvertimeThreshold100 = OvertimeThreshold100,
         EveningSupplementEnabled = EveningSupplementEnabled,
         NightSupplementEnabled = NightSupplementEnabled,
         WeekendSupplementEnabled = WeekendSupplementEnabled,

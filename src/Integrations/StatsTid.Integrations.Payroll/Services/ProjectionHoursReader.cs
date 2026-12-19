@@ -65,7 +65,7 @@ public sealed class ProjectionHoursReader : IRecordedHoursReader
     /// <remarks>
     /// Both repositories' date-range reads filter to current rows (<c>superseded_by_outbox_id IS NULL</c>,
     /// S145 TASK-14507) and order by outbox id. The bounds are passed through unchanged: the caller owns
-    /// the window (a calculation reads from the day before its opening week's Monday). Both reads run in
+    /// the window (a calculation reads from the day before its first day). Both reads run in
     /// ONE read-only REPEATABLE READ snapshot (see the class remarks, QUAL-200).
     /// </remarks>
     public async Task<RecordedHours> ReadCurrentAsync(

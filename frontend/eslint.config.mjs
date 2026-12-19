@@ -117,6 +117,9 @@ const TYPED_SLICE_FILES = [
   // `as`, no type argument). AuditLogView.tsx stays out: it carries an `eslint-disable react-hooks/exhaustive-deps`
   // comment (:98) and this config loads no react-hooks plugin, so linting it fails on the unknown rule.
   'src/hooks/useHrFollowUp.ts',
+  // S150 R-5a-160 item 8 — TASK-15062's typed-call hook (one apiClient.get, one apiClient.post and one
+  // two-argument apiFetchWithEtag revoke; no `as`, no type argument).
+  'src/hooks/useFlexCapException.ts',
   'src/hooks/useSkema.ts',
   // S121 — the two S118 deferred PUTs graduated (TASK-12101): every call in
   // both files is typed; their S118 partial tiers are gone.

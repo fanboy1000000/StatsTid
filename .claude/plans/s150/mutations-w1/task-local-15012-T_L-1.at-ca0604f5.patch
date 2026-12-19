@@ -1,0 +1,22 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index bc5b20d8..6ea0a158 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -1065,7 +1065,7 @@ public static class BackdateWorklistDerivation
+ 
+     /// <summary>The membership <paramref name="rows"/> resolve to on <paramref name="day"/>: the ACTIVE covering row
+     /// with the latest start, null read as on; no covering row is on.</summary>
+-    private static bool ResolvedOnFlexScheme(IReadOnlyList<EmployeeHrFactsRow> rows, DateOnly day)
++    private static bool? ResolvedOnFlexScheme(IReadOnlyList<EmployeeHrFactsRow> rows, DateOnly day)
+     {
+         EmployeeHrFactsRow? covering = null;
+         foreach (var row in rows)
+@@ -1076,7 +1076,7 @@ public static class BackdateWorklistDerivation
+                 && (covering is null || row.EffectiveFrom > covering.EffectiveFrom))
+                 covering = row;
+         }
+-        return covering?.OnFlexScheme ?? true;
++        return covering?.OnFlexScheme;
+     }
+ }
+ 

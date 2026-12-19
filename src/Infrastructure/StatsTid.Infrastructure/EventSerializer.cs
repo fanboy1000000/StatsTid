@@ -221,7 +221,7 @@ public static class EventSerializer
         // Sprint 138 (ADR-040 D8, Increment 3 — TASK-13803): the HR backdate diagnostic worklist.
         // RowCreated = a backdated profile / agreement-code / employment-category correction landed
         // (or appended a trigger to) an hr_backdate_worklist row for an already-EXPORTED month or an
-        // already-SETTLED holiday year; RowResolved = HR's recorded RECALCULATED / DISMISSED / HANDLED_MANUALLY assertion (S144: carries BlockedBy).
+        // already-SETTLED holiday year; RowResolved = HR's recorded RECALCULATED / DISMISSED / HANDLED_MANUALLY assertion.
         // Both ride employee-{id} in the writer's atomic tx (ADR-018 D3). A LIST, not a workflow —
         // nothing recalculates automatically (ADR-013). Name-keyed; replay-safe.
         ["BackdateWorklistRowCreated"] = typeof(BackdateWorklistRowCreated),
@@ -234,6 +234,7 @@ public static class EventSerializer
         ["EmployeeEmploymentStartDateSet"] = typeof(EmployeeEmploymentStartDateSet),
         ["CustomaryDayChanged"] = typeof(CustomaryDayChanged),
         ["EmployeeHrFactsChanged"] = typeof(EmployeeHrFactsChanged),
+        ["FlexCapExceptionChanged"] = typeof(FlexCapExceptionChanged), // ADR-043 D6 (HRP-029): a flex-cap exception granted or revoked
     };
 
     public static string Serialize(IDomainEvent @event)

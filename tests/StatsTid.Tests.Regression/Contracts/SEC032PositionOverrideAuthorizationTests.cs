@@ -230,13 +230,12 @@ public sealed class SEC032PositionOverrideAuthorizationTests : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync();
     }
 
-    /// <summary>Create/update body — the same 8-member request shape serves both verbs.
+    /// <summary>Create/update body — the same 7-member request shape serves both verbs.
     /// <paramref name="weeklyNormHours"/> is passed as raw JSON ("null" or a literal).</summary>
     private static string CreateJson(string agreementCode, string weeklyNormHours, string? appliesFrom = null)
         => $$"""
            { "agreementCode": "{{agreementCode}}", "okVersion": "{{OkVersion}}",
              "positionCode": "{{PositionCode}}",
-             "maxFlexBalance": 120.5, "normPeriodWeeks": 4,
              "appliesFrom": {{(appliesFrom is null ? "null" : "\"" + appliesFrom + "\"")}},
              "weeklyNormHours": {{weeklyNormHours}}, "description": "SEC-032 positionsundtagelse" }
            """;

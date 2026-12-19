@@ -100,20 +100,16 @@ public abstract class DatedConfigDockerFixture : IAsyncLifetime
     /// <summary>A validation-passing agreement-config request body; the members a fact varies are parameters.</summary>
     protected static object ConfigBody(
         string agreementCode, string okVersion = Ok26, decimal weeklyNorm = 37m, bool hasOvertime = true,
-        bool hasMerarbejde = false, decimal overtimeThreshold50 = 37m, decimal maxFlexBalance = 100m) => new
+        bool hasMerarbejde = false, decimal maxDailyHours = 13m, string normModel = "WEEKLY_HOURS") => new // S150 TASK-15072-T: maxDailyHours replaces the retired overtime-threshold parameter as the member a fact varies outside the Monday list
     {
         agreementCode,
         okVersion,
         description = "S148 dated configuration fact",
-        normModel = "WEEKLY_HOURS",
+        normModel,
         weeklyNormHours = weeklyNorm,
-        normPeriodWeeks = 1,
         annualNormHours = 1924m,
-        maxFlexBalance,
         hasOvertime,
         hasMerarbejde,
-        overtimeThreshold50,
-        overtimeThreshold100 = 44m,
         eveningSupplementEnabled = false,
         nightSupplementEnabled = false,
         weekendSupplementEnabled = false,
@@ -135,7 +131,7 @@ public abstract class DatedConfigDockerFixture : IAsyncLifetime
         travelTimeEnabled = false,
         workingTravelRate = 1m,
         nonWorkingTravelRate = 0.5m,
-        maxDailyHours = 13m,
+        maxDailyHours,
         minimumRestHours = 11m,
         restPeriodDerogationAllowed = false,
         weeklyMaxHoursReferencePeriod = 17,
@@ -187,21 +183,17 @@ public abstract class DatedConfigDockerFixture : IAsyncLifetime
 
     /// <summary>A repository-level agreement-config entity (a DRAFT once created); the members a fact varies are parameters.</summary>
     protected static AgreementConfigEntity NewConfig(
-        string agreementCode, string okVersion = Ok26, decimal weeklyNorm = 37m, decimal maxFlexBalance = 100m) => new()
+        string agreementCode, string okVersion = Ok26, decimal weeklyNorm = 37m) => new()
     {
         ConfigId = Guid.Empty,
         AgreementCode = agreementCode,
         OkVersion = okVersion,
         Status = AgreementConfigStatus.DRAFT,
         WeeklyNormHours = weeklyNorm,
-        NormPeriodWeeks = 1,
         NormModel = NormModel.WEEKLY_HOURS,
         AnnualNormHours = 1924m,
-        MaxFlexBalance = maxFlexBalance,
         HasOvertime = true,
         HasMerarbejde = false,
-        OvertimeThreshold50 = 37m,
-        OvertimeThreshold100 = 44m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,
@@ -269,15 +261,13 @@ public abstract class DatedConfigDockerFixture : IAsyncLifetime
     /// <summary>An override write body (create and edit share the member set).</summary>
     protected static object OverrideBody(
         string agreementCode, string okVersion, string positionCode,
-        decimal? maxFlexBalance, decimal? weeklyNormHours, string? appliesFrom) => new
+        decimal? weeklyNormHours, string? appliesFrom, string description = "S148 dated override fact") => new // S150 TASK-15072-T: the retired norm-period parameter is gone; a fact that needs an edit that leaves the weekly norm alone varies the description
     {
         agreementCode,
         okVersion,
         positionCode,
-        maxFlexBalance,
-        normPeriodWeeks = 4,
         weeklyNormHours,
-        description = "S148 dated override fact",
+        description,
         appliesFrom,
     };
 
@@ -373,9 +363,9 @@ public abstract class DatedConfigDockerFixture : IAsyncLifetime
 /// S148 / TASK-14818-T — the applies-from date as the routes enforce it: AC-C2b (1) (a mid-week date for a
 /// week-read field), AC-C2e (a future date), AC-C2q (a date before the version it replaces) and AC-C2l (an
 /// omitted date means the Copenhagen today). Plain language: an admin may say "from this day", but never a
-/// day still to come, never a day before the version being replaced, and a change to the weekly norm or the
-/// overtime regime must start on a Monday, because those are read week by week; each refusal offers the
-/// nearest valid date. Docker-gated: argued against TASK-14818's base, run in CI (CI-W4a).
+/// day still to come, never a day before the version being replaced, and a change to the weekly norm must start
+/// on a Monday, because the weekly norm check is still an aligned window until ADR-043 provisional item 18 is ruled
+/// (the overtime regime and the norm model may change on any day); each refusal offers the nearest valid date. Docker-gated: argued against TASK-14818's base, run in CI (CI-W4a).
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
@@ -388,27 +378,41 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
     /// AC-C2b (1), seven arms over TASK-14818's closed Monday list. Clock Thursday 12 November 2026; v1 (37 h)
     /// published dated Monday 2 November 2026. Arm 1: a DRAFT at 32 h dated Wednesday 11 November is refused,
     /// field <c>WeeklyNormHours</c>, code <c>NOT_MONDAY_ALIGNED</c>, nearest valid Monday 9 and Monday 16
-    /// November, and stays a DRAFT with no PUBLISHED audit row. Arm 2: a DRAFT equal to v1 except
-    /// <c>HasOvertime</c> (true to false, a value the publish validator accepts) is refused the same way, field
-    /// <c>HasOvertime</c>. Arm 3: a DRAFT equal to v1 except <c>OvertimeThreshold50</c> (37 to 38) dated the same
-    /// Wednesday is accepted (the list is no wider than ruled). Arm 4, the override: weekly norm 37 created
+    /// November, and stays a DRAFT with no PUBLISHED audit row. Arm 2 (TASK-15071-T): a DRAFT equal to v1 except
+    /// <c>HasOvertime</c> (true to false, a value the publish validator accepts) dated the same Wednesday is
+    /// PUBLISHED (status ACTIVE, one PUBLISHED audit row), and so is a DRAFT equal to v1 except <c>HasMerarbejde</c>
+    /// (false to true) and one equal to v1 except <c>NormModel</c> (<c>WEEKLY_HOURS</c> to <c>ANNUAL_ACTIVITY</c>):
+    /// the weekly core that read these fields a week at a time is gone (ADR-043 stage 1; ADR-043 provisional item 18
+    /// keeps the Monday rule for the weekly norm only). Arm 3 (S150 TASK-15072-T): a DRAFT equal to v1 except <c>MaxDailyHours</c> (13 to 12, a value the
+    /// publish validator accepts) dated the same Wednesday is accepted (the list is no wider than ruled; the member was the
+    /// retired 50 % overtime threshold). Arm 4, the override: weekly norm 37 created
     /// dated Monday 2 November; an edit to 32 and a deactivation, both dated Wednesday 11 November, are refused
-    /// (field <c>WeeklyNormHours</c>), and an edit changing <c>MaxFlexBalance</c> alone (norm still 37) is accepted.
+    /// (field <c>WeeklyNormHours</c>), and an edit dated that Wednesday that leaves the weekly norm at 37 (it changes the
+    /// description) is accepted (S150 TASK-15072-T, W3-20: the rule fires on a change of the in-force norm, not on every
+    /// override write; the step was a norm-period-only edit).
     /// Arms 5 and 6: an override create, and an override switched back on, that set a weekly norm dated
     /// Wednesday 11 November are refused the same way. Arm 7: a config's first version with a weekly norm,
     /// published dated that Wednesday, is accepted (no earlier version, so no in-force value changes).
     ///
     /// <para>
     /// <b>Kind: F (CI)</b>, a Docker HTTP fact; no local RED. <b>Red conditions</b> (argued against TASK-14818's
-    /// base, <c>e9d09a66</c> plus the schema): the routes ignore the date member and answer 200 for arms 1 and 2
-    /// and for arm 4's edit and deactivation, so the 400 assertions fail first. Arms 3 and 4's last step pass on
+    /// base, <c>e9d09a66</c> plus the schema): the routes ignore the date member and answer 200 for arm 1
+    /// and for arm 4's edit and deactivation, so the 400 assertions fail first. Arm 3 is red under mutation
+    /// <c>15072-T/L-6</c> (<c>MaxDailyHours</c> put on the central Monday list: the Wednesday publish is refused 400) and arm 4's
+    /// last step under <c>15072-T/L-7</c> (the override writer asks for a Monday on every write: the Wednesday edit that leaves
+    /// the norm at 37 is refused). Arm 2 is F against <c>f31d9397</c>:
+    /// there the central list is <c>WeeklyNormHours</c>, <c>HasOvertime</c>, <c>HasMerarbejde</c> and <c>NormModel</c>, so
+    /// each of the three drafts is refused with 400 <c>NOT_MONDAY_ALIGNED</c> and <c>PublishOkAsync</c> fails. Mutation
+    /// <c>15071-T/L-4</c> (<c>HasOvertime</c> back on the Monday list) turns its arm red, <c>L-5</c> (<c>HasMerarbejde</c>)
+    /// and <c>L-6</c> (<c>NormModel</c>) theirs.
+    /// This fact was <c>MidWeekDateForWeekReadField_RefusedWithNearestMondays</c>. Arms 3 and 4's last step pass on
     /// the base too and pin that the closed list is no wider than ruled; arm 7 passes on the base too and guards
     /// the first-version exemption. The ruled <c>field</c> for the date's
     /// own errors is <c>AppliesFrom</c> (TASK-14818's report § 3); a Monday error names the changed field.
     /// </para>
     /// </summary>
     [Fact]
-    public async Task MidWeekDateForWeekReadField_RefusedWithNearestMondays()
+    public async Task MidWeekDate_WeeklyNormRefusedWithNearestMondays_RegimeFieldsAccepted()
     {
         using var admin = AdminAt(Thursday12Nov2026);
         var code = UniqueCode("K_MIDW_");
@@ -424,41 +428,52 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
         Assert.Equal("DRAFT", await StatusOfConfigAsync(norm32));
         Assert.Equal(0L, await PublishedAuditRowsAsync(norm32));
 
-        // Arm 2 — one regime field (HasOvertime), mid-week.
-        var (noOvertime, noOvertimeVersion) = await CreateDraftAsync(admin, ConfigBody(code, hasOvertime: false));
-        using (var refused = await PublishAsync(admin, noOvertime, noOvertimeVersion, "2026-11-11"))
-            await AssertRefusalAsync(refused, "HasOvertime", "NOT_MONDAY_ALIGNED", nearestMondays);
-        Assert.Equal("DRAFT", await StatusOfConfigAsync(noOvertime));
-        Assert.Equal(0L, await PublishedAuditRowsAsync(noOvertime));
+        // Arm 2 — the regime fields and the norm model, mid-week: published. Each arm has its own key (v1 dated Monday
+        // 2 November) and a draft that changes ONE field of it, so the predecessor of each draft is exactly v1.
+        async Task AssertPublishedMidWeekAsync(string prefix, Func<string, object> changed)
+        {
+            var armCode = UniqueCode(prefix);
+            await CreateAndPublishAsync(admin, ConfigBody(armCode), "2026-11-02");
+            var (id, version) = await CreateDraftAsync(admin, changed(armCode));
+            await PublishOkAsync(admin, id, version, "2026-11-11");
+            Assert.Equal("ACTIVE", await StatusOfConfigAsync(id));
+            Assert.Equal(1L, await PublishedAuditRowsAsync(id));
+        }
 
-        // Arm 3 — OvertimeThreshold50 alone, mid-week: accepted.
-        var (threshold, thresholdVersion) = await CreateDraftAsync(admin, ConfigBody(code, overtimeThreshold50: 38m));
-        await PublishOkAsync(admin, threshold, thresholdVersion, "2026-11-11");
-        Assert.Equal("ACTIVE", await StatusOfConfigAsync(threshold));
+        await AssertPublishedMidWeekAsync("K_OT_", c => ConfigBody(c, hasOvertime: false));
+        await AssertPublishedMidWeekAsync("K_MER_", c => ConfigBody(c, hasMerarbejde: true));
+        await AssertPublishedMidWeekAsync("K_NM_", c => ConfigBody(c, normModel: "ANNUAL_ACTIVITY"));
+
+        // Arm 3 — MaxDailyHours alone (S150 TASK-15072-T: the member was a retired overtime threshold), mid-week: accepted.
+        var (maxDaily, maxDailyVersion) = await CreateDraftAsync(admin, ConfigBody(code, maxDailyHours: 12m));
+        await PublishOkAsync(admin, maxDaily, maxDailyVersion, "2026-11-11");
+        Assert.Equal("ACTIVE", await StatusOfConfigAsync(maxDaily));
 
         // Arm 4 — the override's weekly norm.
         var position = await SeedPositionAsync();
         var (overrideId, v1) = await CreateOverrideAsync(
-            admin, OverrideBody(code, Ok26, position, maxFlexBalance: 100m, weeklyNormHours: 37m, appliesFrom: "2026-11-02"));
+            admin, OverrideBody(code, Ok26, position, weeklyNormHours: 37m, appliesFrom: "2026-11-02"));
 
         using (var refusedEdit = await EditOverrideAsync(
-                   admin, overrideId, v1, OverrideBody(code, Ok26, position, 100m, 32m, "2026-11-11")))
+                   admin, overrideId, v1, OverrideBody(code, Ok26, position, 32m, "2026-11-11")))
             await AssertRefusalAsync(refusedEdit, "WeeklyNormHours", "NOT_MONDAY_ALIGNED", nearestMondays);
 
         using (var refusedOff = await TransitionOverrideAsync(admin, overrideId, v1, "deactivate", "2026-11-11"))
             await AssertRefusalAsync(refusedOff, "WeeklyNormHours", "NOT_MONDAY_ALIGNED", nearestMondays);
 
-        using var flexOnly = await EditOverrideAsync(
-            admin, overrideId, v1, OverrideBody(code, Ok26, position, 150m, 37m, "2026-11-11"));
-        Assert.True(flexOnly.StatusCode == HttpStatusCode.OK,
-            $"a MaxFlexBalance-only edit mid-week must be accepted, got {(int)flexOnly.StatusCode}: {await flexOnly.Content.ReadAsStringAsync()}");
+        // S150 TASK-15072-T (W3-20): the Monday rule fires when the in-force weekly norm changes, not on every write; an edit
+        // dated Wednesday 11 November that leaves the norm at 37 (only the description differs) is accepted.
+        using var normUnchanged = await EditOverrideAsync(
+            admin, overrideId, v1, OverrideBody(code, Ok26, position, 37m, "2026-11-11", "S150 an edit that leaves the weekly norm alone"));
+        Assert.True(normUnchanged.StatusCode == HttpStatusCode.OK,
+            $"an edit mid-week that leaves the weekly norm at 37 must be accepted, got {(int)normUnchanged.StatusCode}: {await normUnchanged.Content.ReadAsStringAsync()}");
 
         // S148 5a c1 ruling 1.4 (Fable W1), arm 5: a CREATE that sets a weekly norm, dated mid-week, is refused
         // (a create changes the in-force norm: no value, then 37). Nothing is created.
         var createPosition = await SeedPositionAsync();
         using (var refusedCreate = await admin.PostAsJsonAsync(
                    "/api/admin/position-overrides",
-                   OverrideBody(code, Ok26, createPosition, 100m, 37m, "2026-11-11")))
+                   OverrideBody(code, Ok26, createPosition, 37m, "2026-11-11")))
             await AssertRefusalAsync(refusedCreate, "WeeklyNormHours", "NOT_MONDAY_ALIGNED", nearestMondays);
         Assert.Equal(0L, await CountAsync(
             "SELECT COUNT(*) FROM position_override_configs WHERE position_code = @p", ("p", createPosition)));
@@ -467,7 +482,7 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
         // November, switched off Monday 9 November (a Monday, so accepted), switched on Wednesday 11 November.
         var activatePosition = await SeedPositionAsync();
         var (toActivate, activateV1) = await CreateOverrideAsync(
-            admin, OverrideBody(code, Ok26, activatePosition, 100m, 37m, "2026-11-02"));
+            admin, OverrideBody(code, Ok26, activatePosition, 37m, "2026-11-02"));
         long switchedOffVersion;
         using (var switchedOff = await TransitionOverrideAsync(admin, toActivate, activateV1, "deactivate", "2026-11-09"))
         {
@@ -508,7 +523,7 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
 
         var position = await SeedPositionAsync();
         using (var refused = await admin.PostAsJsonAsync(
-                   "/api/admin/position-overrides", OverrideBody(code, Ok26, position, 100m, null, "2026-11-10")))
+                   "/api/admin/position-overrides", OverrideBody(code, Ok26, position, null, "2026-11-10")))
             await AssertRefusalAsync(refused, "AppliesFrom", "EFFECTIVE_FROM_NOT_TODAY_OR_PAST", "2026-11-09");
         Assert.Equal(0L, await CountAsync(
             "SELECT COUNT(*) FROM position_override_configs WHERE agreement_code = @code", ("code", code)));
@@ -537,7 +552,7 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
 
         // Config arm.
         await CreateAndPublishAsync(admin, ConfigBody(code), "2026-11-09");
-        var (draftId, draftVersion) = await CreateDraftAsync(admin, ConfigBody(code, maxFlexBalance: 120m));
+        var (draftId, draftVersion) = await CreateDraftAsync(admin, ConfigBody(code, maxDailyHours: 12m)); // S150 TASK-15072-T: the second version differs by MaxDailyHours (a retired overtime threshold was the member before)
         using (var refused = await PublishAsync(admin, draftId, draftVersion, "2026-11-02"))
             await AssertRefusalAsync(refused, "AppliesFrom", "BEFORE_PREDECESSOR", "2026-11-09");
         Assert.Equal("DRAFT", await StatusOfConfigAsync(draftId));
@@ -547,30 +562,37 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
 
         // Override arm.
         var position = await SeedPositionAsync();
+        // S150 TASK-15072-T: the override sets a weekly norm of 35 h from Monday 9 November; the refused and the accepted edit
+        // change it to 36 h (dated Monday 2 November, before the predecessor; then Monday 9 November, its own day), so
+        // neither depends on the retired norm period and the Monday rule is met in both.
         var (overrideId, v1) = await CreateOverrideAsync(
-            admin, OverrideBody(code, Ok26, position, 100m, null, "2026-11-09"));
+            admin, OverrideBody(code, Ok26, position, 35m, "2026-11-09"));
         using (var refused = await EditOverrideAsync(
-                   admin, overrideId, v1, OverrideBody(code, Ok26, position, 110m, null, "2026-11-02")))
+                   admin, overrideId, v1, OverrideBody(code, Ok26, position, 36m, "2026-11-02")))
             await AssertRefusalAsync(refused, "AppliesFrom", "BEFORE_PREDECESSOR", "2026-11-09");
         Assert.Equal(1L, await ScalarAsync<long>(
             "SELECT version FROM position_override_configs WHERE override_id = @id", ("id", overrideId)));
+        Assert.Equal(35m, await ScalarAsync<decimal>(
+            "SELECT weekly_norm_hours FROM position_override_configs WHERE override_id = @id", ("id", overrideId)));
         Assert.Equal(1L, await CountAsync(
             "SELECT COUNT(*) FROM position_override_config_versions WHERE override_id = @id", ("id", overrideId)));
         using var accepted = await EditOverrideAsync(
-            admin, overrideId, v1, OverrideBody(code, Ok26, position, 110m, null, "2026-11-09"));
+            admin, overrideId, v1, OverrideBody(code, Ok26, position, 36m, "2026-11-09"));
         Assert.True(accepted.StatusCode == HttpStatusCode.OK,
             $"an edit dated the predecessor's own day must be accepted, got {(int)accepted.StatusCode}");
+        Assert.Equal(36m, await ScalarAsync<decimal>(
+            "SELECT weekly_norm_hours FROM position_override_configs WHERE override_id = @id", ("id", overrideId)));
 
         // S148 5a c1 ruling 1.4 (Fable W1): the predecessor rule holds ACROSS override ids of one key. A is
         // created dated 2 November and switched off dated 9 November; a new override B (a new id) created for
         // the same key dated 2 November is refused against A's newest version.
         var crossPosition = await SeedPositionAsync();
         var (a, aV1) = await CreateOverrideAsync(
-            admin, OverrideBody(code, Ok26, crossPosition, 100m, null, "2026-11-02"));
+            admin, OverrideBody(code, Ok26, crossPosition, null, "2026-11-02"));
         using (var off = await TransitionOverrideAsync(admin, a, aV1, "deactivate", "2026-11-09"))
             Assert.Equal(HttpStatusCode.OK, off.StatusCode);
         using (var refusedB = await admin.PostAsJsonAsync(
-                   "/api/admin/position-overrides", OverrideBody(code, Ok26, crossPosition, 100m, null, "2026-11-02")))
+                   "/api/admin/position-overrides", OverrideBody(code, Ok26, crossPosition, null, "2026-11-02")))
             await AssertRefusalAsync(refusedB, "AppliesFrom", "BEFORE_PREDECESSOR", "2026-11-09");
         Assert.Equal(1L, await CountAsync(
             "SELECT COUNT(*) FROM position_override_configs WHERE position_code = @p", ("p", crossPosition)));
@@ -581,7 +603,7 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
     /// pinned at Sunday 11 January 2026 23:30 UTC, which is Monday 12 January 2026, 00:30 in Copenhagen: the UTC
     /// day and the Copenhagen day disagree, and the literal expected date is <c>2026-01-12</c> (a Monday, so
     /// admissible whatever the Monday list holds). K / OK24: v1 published dated Monday 5 January 2026; v2 (the
-    /// same weekly norm, another flex cap) published with no body: its date is 2026-01-12 and its PUBLISHED
+    /// same weekly norm, another <c>MaxDailyHours</c>, 12 for 13; S150 TASK-15072-T: was the retired overtime threshold) published with no body: its date is 2026-01-12 and its PUBLISHED
     /// audit row's <c>new_data</c> holds it. An override with no weekly norm created with no date: head and
     /// version row dated 2026-01-12, and the CREATED audit row holds it.
     ///
@@ -599,7 +621,7 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
         var code = UniqueCode("K_OMIT_");
 
         await CreateAndPublishAsync(admin, ConfigBody(code, "OK24"), "2026-01-05");
-        var (v2, v2Version) = await CreateDraftAsync(admin, ConfigBody(code, "OK24", maxFlexBalance: 80m));
+        var (v2, v2Version) = await CreateDraftAsync(admin, ConfigBody(code, "OK24", maxDailyHours: 12m));
         await PublishOkAsync(admin, v2, v2Version); // no body: the date is omitted
 
         Assert.Equal("2026-01-12", await ScalarAsync<string>(
@@ -610,7 +632,7 @@ public sealed class ConfigDateValidationTests : DatedConfigDockerFixture
 
         var position = await SeedPositionAsync();
         var (overrideId, _) = await CreateOverrideAsync(
-            admin, OverrideBody(code, "OK24", position, maxFlexBalance: 100m, weeklyNormHours: null, appliesFrom: null));
+            admin, OverrideBody(code, "OK24", position, weeklyNormHours: null, appliesFrom: null));
         Assert.Equal("2026-01-12", await ScalarAsync<string>(
             "SELECT to_char(applies_from, 'YYYY-MM-DD') FROM position_override_configs WHERE override_id = @id",
             ("id", overrideId)));

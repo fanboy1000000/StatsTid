@@ -1,0 +1,14 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..358d0a2d 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -1439,7 +1439,8 @@ public sealed class PeriodCalculationService
+             var orgId = piece.OrgId!; // ResolvePieceConfigsAsync refused a piece without one.
+             if (!byOrg.TryGetValue(orgId, out var candidates))
+             {
+-                candidates = await reader.GetByOrgAsync(orgId, ct);
++                candidates = (await reader.GetByOrgAsync(orgId, ct))
++                    .Concat(await reader.GetByOrgAsync("MIN01", ct)).ToList();
+                 byOrg[orgId] = candidates;
+             }
+ 

@@ -16,11 +16,12 @@ import styles from './AgreementConfigEditor.module.css'
 // falsely marked `entitlements`/`entitlementsReadOnly` optional) was DELETED —
 // the spec `AgreementConfigWithEntitlementsResponse` declares both required.
 //
-// The form deliberately OMITS the 5 additively-surfaced compliance fields
+// The form deliberately OMITS the 5 compliance fields
 // (`maxDailyHours` / `minimumRestHours` / `restPeriodDerogationAllowed` /
 // `weeklyMaxHoursReferencePeriod` / `voluntaryUnsocialHoursAllowed`): they are
-// not edited here, and including them would ADD them to the create/update
-// request payload — a request-payload change, barred this pass (W2).
+// not shown or edited here, and a save that leaves them out keeps their stored
+// values, because the server keeps every member a save does not carry (QUAL-294).
+// Sending them with defaults would reset them.
 type ConfigForm = Omit<
   AgreementConfig,
   | 'configId' | 'version' | 'createdBy' | 'createdAt' | 'updatedAt'
@@ -48,13 +49,9 @@ function emptyForm(): ConfigForm {
     description: '',
     normModel: 'WEEKLY_HOURS',
     weeklyNormHours: 37,
-    normPeriodWeeks: 1,
     annualNormHours: 1924,
-    maxFlexBalance: 150,
     hasOvertime: false,
     hasMerarbejde: false,
-    overtimeThreshold50: 0,
-    overtimeThreshold100: 0,
     eveningSupplementEnabled: false,
     nightSupplementEnabled: false,
     weekendSupplementEnabled: false,
@@ -87,13 +84,9 @@ function configToForm(config: AgreementConfig): ConfigForm {
     description: config.description,
     normModel: config.normModel,
     weeklyNormHours: config.weeklyNormHours,
-    normPeriodWeeks: config.normPeriodWeeks,
     annualNormHours: config.annualNormHours,
-    maxFlexBalance: config.maxFlexBalance,
     hasOvertime: config.hasOvertime,
     hasMerarbejde: config.hasMerarbejde,
-    overtimeThreshold50: config.overtimeThreshold50,
-    overtimeThreshold100: config.overtimeThreshold100,
     eveningSupplementEnabled: config.eveningSupplementEnabled,
     nightSupplementEnabled: config.nightSupplementEnabled,
     weekendSupplementEnabled: config.weekendSupplementEnabled,
@@ -461,11 +454,11 @@ export function AgreementConfigEditor() {
         <div className={styles.fieldGrid}>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-agreementCode">Overenskomstkode</label>
-            <input id="ac-agreementCode" className={styles.input} type="text" value={form.agreementCode} onChange={handleTextChange('agreementCode')} readOnly={isReadOnly} placeholder="f.eks. AC" />
+            <input id="ac-agreementCode" className={styles.input} type="text" value={form.agreementCode} onChange={handleTextChange('agreementCode')} readOnly={!isNew} placeholder="f.eks. AC" />
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-okVersion">OK-version</label>
-            <input id="ac-okVersion" className={styles.input} type="text" value={form.okVersion} onChange={handleTextChange('okVersion')} readOnly={isReadOnly} placeholder="f.eks. OK24" />
+            <input id="ac-okVersion" className={styles.input} type="text" value={form.okVersion} onChange={handleTextChange('okVersion')} readOnly={!isNew} placeholder="f.eks. OK24" />
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-normModel">Normmodel</label>
@@ -491,23 +484,8 @@ export function AgreementConfigEditor() {
             <input id="ac-weeklyNormHours" className={styles.input} type="number" step="0.01" value={form.weeklyNormHours} onChange={handleNumberChange('weeklyNormHours')} readOnly={isReadOnly} />
           </div>
           <div className={styles.formField}>
-            <label className={styles.formLabel} htmlFor="ac-normPeriodWeeks">Normperiode (uger)</label>
-            <input id="ac-normPeriodWeeks" className={styles.input} type="number" step="1" value={form.normPeriodWeeks} onChange={handleNumberChange('normPeriodWeeks')} readOnly={isReadOnly} />
-          </div>
-          <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-annualNormHours">Arlige normtimer</label>
             <input id="ac-annualNormHours" className={styles.input} type="number" step="0.01" value={form.annualNormHours} onChange={handleNumberChange('annualNormHours')} readOnly={isReadOnly} />
-          </div>
-        </div>
-      </fieldset>
-
-      {/* Flex */}
-      <fieldset className={styles.fieldset}>
-        <legend>Flex</legend>
-        <div className={styles.fieldGrid}>
-          <div className={styles.formField}>
-            <label className={styles.formLabel} htmlFor="ac-maxFlexBalance">Maks. flexsaldo (timer)</label>
-            <input id="ac-maxFlexBalance" className={styles.input} type="number" step="0.01" value={form.maxFlexBalance} onChange={handleNumberChange('maxFlexBalance')} readOnly={isReadOnly} />
           </div>
         </div>
       </fieldset>
@@ -523,14 +501,6 @@ export function AgreementConfigEditor() {
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
             <input className={styles.checkbox} type="checkbox" id="hasMerarbejde" checked={form.hasMerarbejde} onChange={handleCheckboxChange('hasMerarbejde')} disabled={isReadOnly} />
             <label className={styles.checkboxLabel} htmlFor="hasMerarbejde">Merarbejde aktiveret</label>
-          </div>
-          <div className={styles.formField}>
-            <label className={styles.formLabel} htmlFor="ac-overtimeThreshold50">Overarbejdsgraense 50% (timer)</label>
-            <input id="ac-overtimeThreshold50" className={styles.input} type="number" step="0.01" value={form.overtimeThreshold50} onChange={handleNumberChange('overtimeThreshold50')} readOnly={isReadOnly} />
-          </div>
-          <div className={styles.formField}>
-            <label className={styles.formLabel} htmlFor="ac-overtimeThreshold100">Overarbejdsgraense 100% (timer)</label>
-            <input id="ac-overtimeThreshold100" className={styles.input} type="number" step="0.01" value={form.overtimeThreshold100} onChange={handleNumberChange('overtimeThreshold100')} readOnly={isReadOnly} />
           </div>
         </div>
       </fieldset>

@@ -1,0 +1,12 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..536638fe 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -3482,6 +3482,7 @@ public sealed class PeriodCalculationService
+         planInputs.Pieces is not null
+         && planInputs.Pieces.All(piece => piece is not null && !string.IsNullOrEmpty(piece.OrgId))
+         && planInputs.ConfigRuns is not null
++        && planInputs.MembershipTimeline is not null
+         && planInputs.EntryEventIds is not null
+         && planInputs.AbsenceEventIds is not null
+         && !string.IsNullOrEmpty(planInputs.EntriesDigest)

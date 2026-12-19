@@ -77,7 +77,7 @@ public sealed class S148HrFactsSpecRuntimeTests : IAsyncLifetime
         S118ContractAssert.AssertExactKeySet(root, new[]
         {
             "employeeId", "asOf", "agreementCode", "allowedOvertimeRegimes", "overtimeRegime",
-            "onFlexScheme", "effectiveFrom", "liveVersion", "liveEffectiveFrom",
+            "onFlexScheme", "effectiveFrom", "liveVersion", "liveEffectiveFrom", "liveFactsId", // S150 P-14 (R-D27): the id void and replace take
         }, "hr-facts GET 200");
         Assert.Equal(person, root.GetProperty("employeeId").GetString());
         Assert.Equal("HK", root.GetProperty("agreementCode").GetString());
@@ -86,6 +86,7 @@ public sealed class S148HrFactsSpecRuntimeTests : IAsyncLifetime
         Assert.Equal("OVERTIME", root.GetProperty("overtimeRegime").GetString());
         Assert.True(root.GetProperty("onFlexScheme").GetBoolean());
         Assert.Equal(1L, root.GetProperty("liveVersion").GetInt64());
+        Assert.NotEqual(Guid.Empty, root.GetProperty("liveFactsId").GetGuid());
         Assert.Equal(1L, S118ContractAssert.EtagVersion(response));
     }
 }

@@ -59,6 +59,10 @@ public sealed class PayrollCalcAuditSmokeTests
     private const string EmployeeId = "emp001";
     private const string OrgId = "STY01";
 
+    // The absence row the probe seeds (S150 TASK-15002-T): Tuesday 10 March 2026, stored 8.0 h on a 7.4 h day.
+    private static readonly DateOnly AbsenceDay = new(2026, 3, 10);
+    private const decimal AbsenceStoredHours = 8.0m;
+
     [Fact]
     public async Task PayrollCalculateAndExport_WritesExactlyOneManifestLinkedAuditRow_ComposedStack()
     {
@@ -74,10 +78,14 @@ public sealed class PayrollCalcAuditSmokeTests
         // ── Seed the calc path's prerequisites (idempotent) ──
         await EnsureEmployeeProvisionedAsync(db, EmployeeId);
         await EnsureApprovedPeriodAsync(db, EmployeeId, OrgId, periodStart, periodEnd);
-        // S145 R26: March 2026 starts on a Sunday, so its opening week (Mon 23 Feb - Sun 1 Mar) holds
-        // February days; payroll calculates March only once February is APPROVED (months in order),
-        // and this smoke test runs the real adapter, so February is seeded APPROVED.
+        // February is seeded APPROVED too: a seeding no calculation asks for any more (S150 TASK-15070: payroll
+        // calculates March on its own days and no longer waits for the previous month's approval).
         await EnsureApprovedPeriodAsync(db, EmployeeId, OrgId, new DateOnly(2026, 2, 1), new DateOnly(2026, 2, 28));
+        // S150 TASK-15002-T (QUAL-284, the composed hop): March reaches one absence row, so the per-segment
+        // /evaluate-absence call payroll makes has something to bound. Replaced on every run and removed at the end
+        // of the probe, so no other probe sees it.
+        var seededEventId = await SeedStoredVacationAsync(db, EmployeeId, AbsenceDay, AbsenceStoredHours);
+        await using var absenceCleanup = new SeededAbsenceCleanup(db, seededEventId); // declared after `db`, so it disposes first
 
         // High-water mark BEFORE the call, DB-side, so THIS run's manifest is identifiable on a
         // lived-in database where earlier runs left their own segment_manifests rows.
@@ -97,8 +105,8 @@ public sealed class PayrollCalcAuditSmokeTests
             },
             // S145 R14: the body carries NO hours — payroll reads the employee's recorded hours itself
             // and a body that carries hours is refused with 400 (payroll-entries-not-accepted). The
-            // probe does not need export lines: the calc runs to manifest emission on whatever hours
-            // the read finds (none for this probe employee).
+            // probe's manifest assertions need no export lines: the calc runs to manifest emission on
+            // whatever hours the read finds (the one seeded absence row for this probe employee).
             absences = Array.Empty<object>(),
             periodStart = "2026-03-01",
             periodEnd = "2026-03-31",
@@ -115,7 +123,31 @@ public sealed class PayrollCalcAuditSmokeTests
             new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", GenerateGlobalAdminToken());
 
         var response = await _client.SendAsync(httpRequest);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var responseBody = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK,
+            $"calculate-and-export expected 200, got {(int)response.StatusCode}: {responseBody}");
+
+        // ── (0) The composed hop (docs/WORKFLOW.md:310): payroll -> /evaluate-absence on the real engine ──
+        // AC full time is 37 h a week, so 10 March (a Tuesday, nothing worked) plans 37 / 5 = 7.4 h; the row is stored
+        // at 8.0 h, so the engine allocates 7.4: ONE ABSENCE_CALC line of 7.4 h (not 8.0), and the cut is named in
+        // the response's clip list as (10 March, VACATION, stored 8.0, credited 7.4). A request that reached the
+        // engine without its config and entries would be refused with the fixed 400 ("An agreement configuration is required.").
+        using (var body = JsonDocument.Parse(responseBody))
+        {
+            var absenceLine = Assert.Single(
+                body.RootElement.GetProperty("ruleResults").EnumerateArray()
+                    .Where(r => r.GetProperty("ruleId").GetString() == "ABSENCE_CALC")
+                    .SelectMany(r => r.GetProperty("lineItems").EnumerateArray()));
+            Assert.Equal("VACATION", absenceLine.GetProperty("timeType").GetString());
+            Assert.Equal("2026-03-10", absenceLine.GetProperty("date").GetString());
+            Assert.Equal(7.4m, absenceLine.GetProperty("hours").GetDecimal());
+
+            var clipped = Assert.Single(body.RootElement.GetProperty("clippedAbsences").EnumerateArray());
+            Assert.Equal("2026-03-10", clipped.GetProperty("date").GetString());
+            Assert.Equal("VACATION", clipped.GetProperty("absenceType").GetString());
+            Assert.Equal(8.0m, clipped.GetProperty("stored").GetDecimal());
+            Assert.Equal(7.4m, clipped.GetProperty("credited").GetDecimal());
+        }
 
         // ── Identify THIS call's manifest id: the segment_manifests row for (emp, period) created
         //    after t0. A manifest is emitted on any successful (non-total-failure) forward calc. ──
@@ -161,6 +193,30 @@ public sealed class PayrollCalcAuditSmokeTests
         Assert.Equal(1L, joinedRows);
     }
 
+    /// <summary>
+    /// Deletes the probe's seeded absence row, by its own <c>event_id</c>, on disposal, so a red run leaves none behind
+    /// and never removes another row of the employee and date. A failing delete is logged, not thrown: a dead
+    /// connection must not replace the assertion that failed first.
+    /// </summary>
+    private sealed class SeededAbsenceCleanup : IAsyncDisposable
+    {
+        private readonly NpgsqlConnection _conn;
+        private readonly Guid _eventId;
+        public SeededAbsenceCleanup(NpgsqlConnection conn, Guid eventId) { _conn = conn; _eventId = eventId; }
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                await ExecAsync(_conn, "DELETE FROM absences_projection WHERE event_id = @id", ("id", _eventId));
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Smoke cleanup: deleting the seeded absence row {_eventId} failed: {ex.Message}");
+            }
+        }
+    }
+
     // ──────────────────────────────────────────────────────────────────────
     //  Seeding (idempotent)
     // ──────────────────────────────────────────────────────────────────────
@@ -204,6 +260,27 @@ public sealed class PayrollCalcAuditSmokeTests
               AND NOT EXISTS (SELECT 1 FROM user_organisations WHERE user_id = @emp)
             """,
             ("emp", employeeId));
+    }
+
+    /// <summary>
+    /// One stored VACATION row on <paramref name="day"/> at <paramref name="hours"/> (raw SQL, so no day bound
+    /// applies), replacing any left by an earlier run. Returns the new row's <c>event_id</c>, the key the cleanup deletes by.
+    /// </summary>
+    private static async Task<Guid> SeedStoredVacationAsync(NpgsqlConnection conn, string employeeId, DateOnly day, decimal hours)
+    {
+        await ExecAsync(conn, "DELETE FROM absences_projection WHERE employee_id = @emp AND date = @d",
+            ("emp", employeeId), ("d", day));
+        var eventId = Guid.NewGuid();
+        await ExecAsync(conn,
+            """
+            INSERT INTO absences_projection
+                (event_id, employee_id, date, absence_type, hours, agreement_code, ok_version, occurred_at, outbox_id)
+            VALUES
+                (@id, @emp, @d, 'VACATION', @hours, 'AC', 'OK24', NOW(),
+                 (SELECT COALESCE(MAX(outbox_id), 0) + 1 FROM absences_projection))
+            """,
+            ("id", eventId), ("emp", employeeId), ("d", day), ("hours", hours));
+        return eventId;
     }
 
     /// <summary>

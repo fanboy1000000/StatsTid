@@ -163,7 +163,10 @@ own `EMPLOYEE_APPROVED`). Fixed structurally, satisfying the two proposals above
   `DesignatedApproverAuthorizer.IsEffectiveApproverOrUnitLeaderAsync` (all public overloads funnel
   here) → every edge / unit-leader / vikar path self-excludes by default; the per-path SQL exclusions
   become defence-in-depth. The one leg that bypasses the predicate — the org-scope/HR fallback — is
-  covered by the shared `ApprovalSelfGuard.IsSelf` at the three manager-decision endpoints.
+  covered by the shared `ApprovalSelfGuard.IsSelf` at the three manager-decision endpoints. *(S150 note,
+  2026-12-14: a fourth decision site uses the same guard: the flex-cap exception's grant, revoke and
+  read, `FlexCapExceptionEndpoints.cs`, W2e-11; see `docs/SECURITY.md` § four-eyes, rule 4. S147 added
+  the overtime decisions, SEC-056.)*
 - **Item 1 (the audit as a test matrix):** `tests/StatsTid.Tests.Regression/Approval/
   SelfApprovalGuardTests.cs` — a per-leg self-pair + other-actor differential (the org-scope self case
   is a genuine 200→403), positive-self-match, guard-ordering (self on ineligible status → 403 not 409),

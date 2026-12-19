@@ -1,128 +1,137 @@
+using Npgsql;
+using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Interfaces;
 using StatsTid.SharedKernel.Models;
 
 namespace StatsTid.Backend.Api.Services;
 
 /// <summary>
-/// S66 / TASK-6603 — the vacation-consumption ("feriedage") calculator (ADR-032 D1/D3).
-/// Converts an absence's <c>Hours</c> into entitlement day-equivalents (<c>feriedage</c>)
-/// against the employee's REAL per-day norm (<c>fullDayHours</c>), replacing the legacy flat
-/// <c>Hours ÷ 7.4</c> divisor. A half-time employee's full work day (3.7h) now consumes a full
-/// feriedag (1.0), not 0.5.
+/// S66 / TASK-6603 — the vacation-consumption ("feriedage") calculator (ADR-032 D1/D3), and the Backend's one
+/// reading of a day's planned hours and its customary day. Converts an absence's <c>Hours</c> into entitlement
+/// day-equivalents (<c>feriedage</c>) against the day's planned hours (<c>fullDayHours</c>), replacing the legacy
+/// flat <c>Hours ÷ 7.4</c> divisor. A half-time employee's full work day (3.7h) consumes a full feriedag (1.0),
+/// not 0.5.
 ///
 /// <para>
-/// <b>Composition (the S65 drift-proof seam, PAT/ADR-032 D1).</b> The per-weekday norm is NOT
-/// recomputed here — it is delegated to <see cref="DailyNormCalculator"/> (one shared norm impl,
-/// consumed by the Skema month read, the Balance year-overview read, and now consumption). This
-/// calculator only adds the ADR-032 D3 semantics on top of that norm:
+/// <b>The planned hours (ADR-043 D2, "one served planned-hours figure"; S1-5).</b> A day's full-day hours are
+/// <see cref="PlannedHours.ForDay"/> under the day's configuration (<see cref="DailyNormCalculator"/>'s, the full chain
+/// with the local profile's credit basis and office hours) and the dated part-time fraction: exactly the call the
+/// Rule Engine credits the day with (<c>AbsenceRule.DayInputsFor</c>), so the Skema day bound, the all-types cap, the
+/// full-day guard, the served <c>consumptionBasis</c> and the quota divisor read the figure pay reads. One call for
+/// every norm model, academic (<c>ANNUAL_ACTIVITY</c>) staff included: the engine plans every day from the
+/// configuration's weekly hours, so the two cannot diverge (S150 W2d-2, R-5a-19).
 /// <list type="bullet">
-///   <item><description>weekend (norm == 0) ⇒ <c>fullDayHours = 0</c>;</description></item>
-///   <item><description><c>ANNUAL_ACTIVITY</c> (academic, norm == null but a dated profile DOES
-///     cover the day) ⇒ fallback <c>7.4 × partTimeFraction</c> (the AbsenceRule convention —
-///     vacation stays bookable for academics; ADR-032 D3);</description></item>
-///   <item><description>no dated profile covering the day (norm == null AND profile == null) ⇒
-///     <c>null</c> propagates — the caller's existing anchor-422 family handles it
-///     (ADR-032 D3; do NOT relax).</description></item>
+///   <item><description>a weekend day or a søgnehelligdag ⇒ <c>fullDayHours = 0</c>, read without a profile;</description></item>
+///   <item><description>no dated profile covering a working day ⇒ <c>null</c> propagates — the caller's existing
+///     anchor-422 family handles it (ADR-032 D3; do NOT relax);</description></item>
+///   <item><description>otherwise the planned hours: § 7 nr. 2 (<c>DayNorm.ForWeekday</c>, the day's norm share)
+///     unless the institution credits by its office hours, where a weekday with a window is the window × the
+///     fraction (ADR-043 provisional item 14).</description></item>
 /// </list>
 /// </para>
 ///
 /// <para>
-/// <b>How the two null cases are told apart without duplicating norm logic.</b>
-/// <see cref="DailyNormCalculator"/> deliberately collapses BOTH "ANNUAL_ACTIVITY" and
-/// "no dated profile" to a <c>null</c> norm. ADR-032 D3 needs them split (fallback vs propagate).
-/// So this calculator independently resolves the dated profile for the day (the SAME
-/// <see cref="IEmploymentProfileResolver"/> the Skema/norm path uses) and uses the profile's
-/// presence as the discriminator: a non-null profile with a null norm is the academic case; a
-/// null profile is the no-profile case. The norm VALUE itself still comes from
-/// <see cref="DailyNormCalculator"/> — no second weekday/config/OK resolution lives here.
+/// <b>The customary day</b> (<see cref="DayBasis"/>, <see cref="CustomOfTheDay"/>): a paid day off given to everyone is
+/// the day's first claimant (RQ-f), so the day bound and the quota derivation take its hours before any absence
+/// (<see cref="DeriveUseAsync"/> resolves it itself). A calculator built without the custom service reads no customs:
+/// every day then has none (a test's direct construction).
 /// </para>
 ///
 /// <para>
-/// <b>feriedage rounding (ADR-032 D1).</b>
-/// <c>feriedage = Math.Round(hours / fullDayHours, 4, MidpointRounding.AwayFromZero)</c> —
-/// 4 decimals, AwayFromZero, matching the Postgres <c>ROUND(.., 4)</c> backfill convention so the
-/// live-write value and the backfilled value agree byte-for-byte.
+/// <b>Every full-day figure is at 2 decimals, half to even</b> (S150 R-5a-7): <c>PlannedHours.ForDay</c> rounds both
+/// of its branches so, and <see cref="RoundBasisTwoDp"/> keeps such a figure unchanged.
 /// </para>
 ///
 /// <para>
-/// <b>Per-request cache.</b> Both the resolved norm and the resolved profile are cached per date
-/// within a single <see cref="ComputeAsync"/> call (an absence batch typically references few
-/// distinct dates, and a date often carries several rows). No shared mutable state ⇒ singleton-safe.
+/// <b>What is recorded, and the 4-decimal rounding (ADR-032 D1, S150 P-4).</b> A booking's recorded
+/// days are the derivation's (<see cref="QuotaUseDeriver.DeriveDay"/>: allocated ÷ planned on the day as
+/// it stands). <see cref="ToFeriedage"/> is the one 4-decimal rounding both use,
+/// <c>Math.Round(x / fullDayHours, 4, MidpointRounding.AwayFromZero)</c>, matching the Postgres
+/// <c>ROUND(.., 4)</c> backfill convention. <see cref="ComputeAsync(string, IReadOnlyList{ValueTuple{DateOnly, decimal}}, string, CancellationToken, IReadOnlySet{int})"/>'s
+/// <c>hours ÷ fullDayHours</c> is the Skema save's ADVISORY figure (the pre-lock quota check), which
+/// equals the recorded one whenever the booking fits its day.
+/// </para>
+///
+/// <para>
+/// <b>Per-call cache.</b> The resolved basis is cached per date within a single <see cref="ComputeAsync"/> call (an
+/// absence batch typically references few distinct dates, and a date often carries several rows), and the customs
+/// per organisation within one <see cref="CustomOfTheDay.Reader"/>. No shared mutable state ⇒ singleton-safe.
 /// </para>
 /// </summary>
 public sealed class ConsumptionCalculator
 {
     private readonly DailyNormCalculator _dailyNormCalculator;
     private readonly IEmploymentProfileResolver _profileResolver;
-
-    /// <summary>
-    /// The ANNUAL_ACTIVITY (academic) fallback base — the legacy standard work day (7.4h). Per
-    /// ADR-032 this is NO LONGER the consumption divisor for the WEEKLY_HOURS case (that is the
-    /// real per-day norm); it survives ONLY as the academic-fallback base, scaled by the dated
-    /// part-time fraction. Single source: <see cref="EntitlementMapping.StandardDayHours"/>.
-    /// </summary>
-    private const decimal StandardDayHours = EntitlementMapping.StandardDayHours;
+    private readonly CustomOfTheDay? _customs;
 
     public ConsumptionCalculator(
         DailyNormCalculator dailyNormCalculator,
-        IEmploymentProfileResolver profileResolver)
+        IEmploymentProfileResolver profileResolver,
+        CustomOfTheDay? customs = null)
     {
         _dailyNormCalculator = dailyNormCalculator;
         _profileResolver = profileResolver;
+        _customs = customs;
     }
 
     /// <summary>
-    /// One absence row's consumption result. <see cref="FullDayHours"/> is the resolved per-day
-    /// norm under ADR-032 D3 (0 on weekends, 7.4×fraction for ANNUAL_ACTIVITY, null when no dated
-    /// profile covers the day). <see cref="Feriedage"/> is the consumed day-equivalent, or null
-    /// when <see cref="FullDayHours"/> is null (no-profile) — the caller's anchor-422 handles it.
+    /// One absence row's consumption result. <see cref="FullDayHours"/> is the day's planned hours (0 on a weekend
+    /// day or a søgnehelligdag, null when no dated profile covers a working day). <see cref="Feriedage"/> is the
+    /// advisory day-equivalent, hours ÷ that figure, or null when <see cref="FullDayHours"/> is null (no-profile) —
+    /// the caller's anchor-422 handles it. A Skema save records the derivation's figure instead
+    /// (<see cref="QuotaUseDeriver"/>). <see cref="Custom"/> is the day's customary day, read with the basis.
     /// </summary>
-    public readonly record struct Consumption(DateOnly Date, decimal? FullDayHours, decimal? Feriedage);
+    public readonly record struct Consumption(
+        DateOnly Date, decimal? FullDayHours, decimal? Feriedage, DayCustom Custom = default);
 
     /// <summary>
-    /// Resolves <c>fullDayHours</c> for a single day per ADR-032 D3 (weekend 0 / ANNUAL_ACTIVITY
-    /// 7.4×fraction / no-profile null), reusing <see cref="DailyNormCalculator"/> for the weekday
-    /// norm. <paramref name="fallbackOrgId"/> mirrors the norm calculator's fallback org.
+    /// One day's planned hours (<see cref="Planned"/>; 0 on a weekend day or a søgnehelligdag, null when no dated
+    /// profile covers a working day) and its customary day (<see cref="Custom"/>), both under the day's dated record
+    /// and configuration.
+    /// </summary>
+    public readonly record struct DayBasis(decimal? Planned, DayCustom Custom);
+
+    /// <summary>A reader of customs on pooled connections, or one that reads none when the calculator was built
+    /// without the custom service.</summary>
+    public CustomOfTheDay.Reader CustomReader() => _customs?.OnPool() ?? CustomOfTheDay.Reader.None;
+
+    /// <summary>A reader of customs on the caller's <paramref name="conn"/>/<paramref name="tx"/>; made after the
+    /// caller's lock, so it never holds a custom read before the wait (Block C, R14).</summary>
+    public CustomOfTheDay.Reader CustomReader(NpgsqlConnection conn, NpgsqlTransaction tx) =>
+        _customs?.On(conn, tx) ?? CustomOfTheDay.Reader.None;
+
+    /// <summary>
+    /// The day's planned hours under <paramref name="config"/> and <paramref name="partTimeFraction"/>:
+    /// <see cref="PlannedHours.ForDay"/>, read as the engine reads it (<c>AbsenceRule.DayInputsFor</c>), the
+    /// configuration's weekly hours for every norm model. Pure.
+    /// </summary>
+    /// <exception cref="ArgumentException">What <see cref="PlannedHours.ForDay"/> refuses on a working day: an
+    /// unknown credit basis, or under office hours a malformed window (the profile save and the database CHECK refuse
+    /// both, so it propagates).</exception>
+    public static decimal PlannedHoursOn(DateOnly day, AgreementRuleConfig config, decimal partTimeFraction) =>
+        PlannedHours.ForDay(day, config.WeeklyNormHours, partTimeFraction, CreditBasisOf(config), config.OfficeHours);
+
+    /// <summary>The configuration's paid-absence credit basis, an empty string read as not set, as the engine reads it
+    /// (<c>AbsenceRule.DayInputsFor</c>).</summary>
+    internal static string? CreditBasisOf(AgreementRuleConfig config) =>
+        config.PaidAbsenceCreditBasis is "" ? null : config.PaidAbsenceCreditBasis;
+
+    /// <summary>
+    /// The day's planned hours (the class summary's rule) for the employee's dated record of the day, read on pooled
+    /// connections. <paramref name="fallbackOrgId"/> is the organisation a record without one keys on.
     /// </summary>
     public async Task<decimal?> FullDayHoursAsync(
         string employeeId,
         DateOnly date,
         string fallbackOrgId,
-        CancellationToken ct = default)
-    {
-        // Per-weekday norm from the SHARED resolver (no duplicate norm logic here).
-        var norms = await _dailyNormCalculator.ComputeRangeAsync(employeeId, date, date, fallbackOrgId, ct);
-        var norm = norms[0].Hours;
-
-        // norm has a concrete value (weekend 0 or a real weekday norm) ⇒ that IS fullDayHours.
-        if (norm is not null)
-            return norm;
-
-        // norm == null: either ANNUAL_ACTIVITY (academic) OR no dated profile. Discriminate by
-        // the dated profile's presence (ADR-032 D3) WITHOUT re-resolving the norm/config.
-        var profile = await _profileResolver.GetByEmployeeIdAtAsync(employeeId, date, ct);
-        if (profile is null)
-            return null; // no profile covering the day — propagate (anchor-422 family).
-
-        // ANNUAL_ACTIVITY academic fallback: 7.4 × dated part-time fraction (AbsenceRule convention).
-        return StandardDayHours * profile.PartTimeFraction;
-    }
+        CancellationToken ct = default) =>
+        (await DayBasisAsync(employeeId, date, fallbackOrgId, CustomOfTheDay.Reader.None, ct)).Planned;
 
     /// <summary>
-    /// S66 / TASK-6604 (ADR-032 D4) — the IN-HAND sibling of <see cref="FullDayHoursAsync"/>:
-    /// resolves <c>fullDayHours</c> for a single day from a CALLER-SUPPLIED
-    /// <paramref name="profile"/> (its part-time-fraction / position / agreement / org) instead of
-    /// the dated resolver. The profile-change revaluation needs the norm under the NEW (uncommitted)
-    /// profile values, which the resolver cannot observe mid-tx (separate connection — ADR-032 D4),
-    /// so the PUT passes the in-hand profile here.
-    ///
-    /// <para>
-    /// Same ADR-032 D3 semantics as the resolver path, WITHOUT a second copy of the norm formula:
-    /// the weekday norm is delegated to <see cref="DailyNormCalculator.ComputeNormForProfileAsync"/>
-    /// (weekend ⇒ 0, ANNUAL_ACTIVITY ⇒ null, else <c>WeeklyNorm × fraction / 5</c>). A null norm here
-    /// means ANNUAL_ACTIVITY (the caller already HOLDS the covering profile, so the "no dated profile"
-    /// branch of the resolver path is N/A) ⇒ academic fallback <c>7.4 × fraction</c>.
-    /// </para>
+    /// S66 / TASK-6604 (ADR-032 D4) — the IN-HAND sibling of <see cref="FullDayHoursAsync(string, DateOnly, string, CancellationToken)"/>:
+    /// the planned hours from a CALLER-SUPPLIED <paramref name="profile"/> (its part-time fraction, position,
+    /// agreement and organisation) instead of the dated resolver, for a writer whose own change the resolver cannot
+    /// yet see (ADR-032 D4). Never null: the caller holds the record.
     /// </summary>
     public async Task<decimal?> FullDayHoursForProfileAsync(
         EmploymentProfile profile,
@@ -130,20 +139,148 @@ public sealed class ConsumptionCalculator
         string fallbackOrgId,
         CancellationToken ct = default)
     {
-        var norm = await _dailyNormCalculator.ComputeNormForProfileAsync(profile, date, fallbackOrgId, ct);
+        if (!DanishCalendar.IsWorkingDay(date))
+            return 0m;
 
-        // Concrete value (weekend 0 or a real weekday norm) ⇒ that IS fullDayHours.
-        if (norm is not null)
-            return norm;
+        var config = await _dailyNormCalculator.ResolveConfigForProfileAsync(profile, date, fallbackOrgId, ct);
+        return PlannedHoursOn(date, config, profile.PartTimeFraction);
+    }
 
-        // norm == null: ANNUAL_ACTIVITY (academic) — the caller HOLDS the profile, so this is never
-        // the no-profile case here. Apply the AbsenceRule academic fallback: 7.4 × dated fraction.
-        return StandardDayHours * profile.PartTimeFraction;
+    /// <summary>
+    /// S150 R14, R19 — <see cref="FullDayHoursForProfileAsync(EmploymentProfile, DateOnly, string, CancellationToken)"/>
+    /// with the configuration read on the caller's <paramref name="conn"/>/<paramref name="tx"/>, through
+    /// <see cref="DailyNormCalculator"/>'s transactional entry (no pooled read, no request cache). For a
+    /// transaction that re-derives quota use, or the Skema save after its employee lock.
+    /// </summary>
+    public async Task<decimal?> FullDayHoursForProfileAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        EmploymentProfile profile,
+        DateOnly date,
+        string fallbackOrgId,
+        CancellationToken ct = default) =>
+        (await DayBasisForProfileAsync(conn, tx, profile, date, fallbackOrgId, CustomOfTheDay.Reader.None, ct)).Planned;
+
+    /// <summary>
+    /// S150 R19 — <see cref="FullDayHoursAsync(string, DateOnly, string, CancellationToken)"/> on the caller's
+    /// transaction: the same answers (0 on a weekend day or a søgnehelligdag, null when no dated profile covers a
+    /// working day). The dated profile is read through the resolver, which sees the committed state after the
+    /// caller's lock (obligation 6), and handed to the transactional entry, which makes no pooled read.
+    /// </summary>
+    public async Task<decimal?> FullDayHoursAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        string employeeId,
+        DateOnly date,
+        string fallbackOrgId,
+        CancellationToken ct = default) =>
+        (await DayBasisAsync(conn, tx, employeeId, date, fallbackOrgId, CustomOfTheDay.Reader.None, ct)).Planned;
+
+    /// <summary>
+    /// The day's <see cref="DayBasis"/> for the employee's dated record of the day, on pooled connections: no read on a
+    /// weekend day or a søgnehelligdag; the dated profile, the configuration through the request's stretches and the
+    /// custom through <paramref name="customs"/> otherwise. A record gap
+    /// (<see cref="StatsTid.SharedKernel.Exceptions.EmployeeProfileNotFoundException"/>) propagates, as the resolver
+    /// throws it.
+    /// </summary>
+    public async Task<DayBasis> DayBasisAsync(
+        string employeeId,
+        DateOnly date,
+        string fallbackOrgId,
+        CustomOfTheDay.Reader customs,
+        CancellationToken ct = default)
+    {
+        if (!DanishCalendar.IsWorkingDay(date))
+            return new DayBasis(0m, default);
+
+        var profile = await _profileResolver.GetByEmployeeIdAtAsync(employeeId, date, ct);
+        if (profile is null)
+            return new DayBasis(null, default); // no profile covering the day — propagate (anchor-422 family).
+
+        var config = await _dailyNormCalculator.ResolveConfigForProfileAsync(profile, date, fallbackOrgId, ct);
+        return await BasisAsync(profile, date, fallbackOrgId, config, customs, ct);
+    }
+
+    /// <summary>
+    /// S150 R19 — <see cref="DayBasisAsync(string, DateOnly, string, CustomOfTheDay.Reader, CancellationToken)"/> on the
+    /// caller's transaction: the dated profile through the resolver (committed state after the caller's lock), the
+    /// configuration through the transactional entry, the custom through <paramref name="customs"/>, a reader made on
+    /// the same transaction after the lock.
+    /// </summary>
+    public async Task<DayBasis> DayBasisAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        string employeeId,
+        DateOnly date,
+        string fallbackOrgId,
+        CustomOfTheDay.Reader customs,
+        CancellationToken ct = default)
+    {
+        if (!DanishCalendar.IsWorkingDay(date))
+            return new DayBasis(0m, default); // the pooled path's answer, which reads no profile for it either.
+
+        var profile = await _profileResolver.GetByEmployeeIdAtAsync(employeeId, date, ct);
+        return profile is null
+            ? new DayBasis(null, default) // no profile covering the day — propagate (anchor-422 family).
+            : await DayBasisForProfileAsync(conn, tx, profile, date, fallbackOrgId, customs, ct);
+    }
+
+    /// <summary>
+    /// The day's <see cref="DayBasis"/> under <paramref name="profile"/> (the record as the caller holds it), the
+    /// configuration read on <paramref name="conn"/>/<paramref name="tx"/> through the transactional entry and the
+    /// custom through <paramref name="customs"/>. Never a null planned figure: the caller holds the record.
+    /// </summary>
+    public async Task<DayBasis> DayBasisForProfileAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        EmploymentProfile profile,
+        DateOnly date,
+        string fallbackOrgId,
+        CustomOfTheDay.Reader customs,
+        CancellationToken ct = default)
+    {
+        if (!DanishCalendar.IsWorkingDay(date))
+            return new DayBasis(0m, default);
+
+        var config = await _dailyNormCalculator.ResolveConfigForProfileAsync(conn, tx, profile, date, fallbackOrgId, ct);
+        return await BasisAsync(profile, date, fallbackOrgId, config, customs, ct);
+    }
+
+    // The planned hours and the custom of a working day under its configuration. The custom is keyed on the record's
+    // organisation and agreement, the organisation the configuration is keyed on (payroll's keys, R-D30).
+    private static async Task<DayBasis> BasisAsync(
+        EmploymentProfile profile, DateOnly date, string fallbackOrgId, AgreementRuleConfig config,
+        CustomOfTheDay.Reader customs, CancellationToken ct) =>
+        new(PlannedHoursOn(date, config, profile.PartTimeFraction),
+            await customs.OnDayAsync(
+                profile.OrgId ?? fallbackOrgId, profile.AgreementCode, date, config, profile.PartTimeFraction, ct));
+
+    /// <summary>
+    /// S150 P-4 — one day's quota use under <paramref name="profile"/>, the configuration and the day's customs read
+    /// on the caller's transaction: <see cref="QuotaUseDeriver.DeriveDay"/> over this day's planned hours and its
+    /// custom's claim, so a paid day off given to everyone is allocated first (RQ-f; AC-2.13). Index for index with
+    /// <paramref name="rows"/>; null for a row that draws on no quota.
+    /// </summary>
+    public async Task<IReadOnlyList<decimal?>> DeriveUseAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        EmploymentProfile profile,
+        DateOnly date,
+        string fallbackOrgId,
+        decimal worked,
+        IReadOnlyList<QuotaUseRow> rows,
+        CancellationToken ct = default)
+    {
+        // shortcut(F12): a re-deriving writer calls this once per day, and each call reads the organisation's
+        // customs again on (conn, tx) (one read per working day re-derived, beside F12's three layer reads); upgrade
+        // with F12's upgrade, by a transaction-scoped read set handed in by the caller
+        var basis = await DayBasisForProfileAsync(conn, tx, profile, date, fallbackOrgId, CustomReader(conn, tx), ct);
+        return QuotaUseDeriver.DeriveDay(basis.Planned, worked, rows, basis.Custom.Credit);
     }
 
     /// <summary>
     /// Computes the per-row consumed feriedage for a batch of (date, hours) absence rows.
-    /// Resolves <c>fullDayHours</c> per distinct date (cached) and applies the ADR-032 D1
+    /// Resolves each distinct date's basis once (cached) and applies the ADR-032 D1
     /// rounding. A row on a no-profile day yields a null <see cref="Consumption.Feriedage"/>.
     ///
     /// <para>
@@ -152,61 +289,96 @@ public sealed class ConsumptionCalculator
     /// </para>
     ///
     /// <para>
-    /// <b>S73 / TASK-7301 Step-7a B1 — the full-day-only consumption-consistency contract.</b>
-    /// For a FULL-DAY-ONLY entitlement row (CARE_DAY / SENIOR_DAY under SPRINT-73 R2), the save
-    /// guard requires the booked <c>hours</c> to equal the 2-decimal-rounded basis
-    /// (<c>RoundBasis(fullDayHours)</c>). To make such a booking record EXACTLY 1.0 feriedage
-    /// (not <c>2.48 / 2.479 = 1.0004</c> for a non-clean fraction), the consumption divisor for
-    /// those rows must be the SAME rounded basis the guard required — so the indices in
-    /// <paramref name="fullDayOnlyRowIndices"/> divide by <see cref="RoundBasisTwoDp"/> instead of
-    /// the raw norm, yielding <c>roundedBasis / roundedBasis = 1.0</c> by construction.
-    /// <see cref="Consumption.FullDayHours"/> still carries the RAW norm (the guard derives
-    /// <c>requiredHours</c> from it via the same rounding); only the divisor for full-day rows
-    /// changes. Partial / non-full-day rows are byte-identical to the unparameterised path
-    /// (raw-norm division, ADR-032 D1).
+    /// <b>What the figures are for.</b> <see cref="Consumption.FullDayHours"/> is the day's planned hours and
+    /// <see cref="Consumption.Custom"/> its customary day, which the Skema save's guards read (the all-types cap, the
+    /// full-day guard, the day bound) both before and inside its lock. <see cref="Consumption.Feriedage"/> is
+    /// <c>hours ÷ basis</c>, the advisory figure of the pre-lock quota check only; the save records the derivation's
+    /// figure (<see cref="QuotaUseDeriver.DeriveDay"/>), which equals it whenever the booking fits its day.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>The full-day-only rows</b> (<paramref name="fullDayOnlyRowIndices"/>; S73 / TASK-7301 Step-7a B1)
+    /// divide by <see cref="RoundBasisTwoDp"/>(basis), the figure the full-day guard requires the booked
+    /// hours to equal, so an exact full day reads 1.0. Every basis is at 2 decimals half to even
+    /// (<c>PlannedHours</c>; S150 R-5a-7), so that divisor equals the basis and the indices change no figure;
+    /// the parameter stays for its callers.
     /// </para>
     /// </summary>
-    public async Task<IReadOnlyList<Consumption>> ComputeAsync(
+    public Task<IReadOnlyList<Consumption>> ComputeAsync(
         string employeeId,
         IReadOnlyList<(DateOnly Date, decimal Hours)> rows,
         string fallbackOrgId,
         CancellationToken ct = default,
         IReadOnlySet<int>? fullDayOnlyRowIndices = null)
     {
-        var fullDayCache = new Dictionary<DateOnly, decimal?>();
+        var customs = CustomReader();
+        return ComputeCoreAsync(
+            rows, date => DayBasisAsync(employeeId, date, fallbackOrgId, customs, ct), fullDayOnlyRowIndices);
+    }
+
+    /// <summary>
+    /// S150 R19 — <see cref="ComputeAsync(string, IReadOnlyList{ValueTuple{DateOnly, decimal}}, string, CancellationToken, IReadOnlySet{int})"/>
+    /// with each day's basis read on the caller's transaction
+    /// (<see cref="DayBasisAsync(NpgsqlConnection, NpgsqlTransaction, string, DateOnly, string, CustomOfTheDay.Reader, CancellationToken)"/>):
+    /// the Skema save's in-lock reading of its posted rows' basis and customs.
+    /// </summary>
+    public Task<IReadOnlyList<Consumption>> ComputeAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        string employeeId,
+        IReadOnlyList<(DateOnly Date, decimal Hours)> rows,
+        string fallbackOrgId,
+        CancellationToken ct = default,
+        IReadOnlySet<int>? fullDayOnlyRowIndices = null)
+    {
+        var customs = CustomReader(conn, tx);
+        return ComputeCoreAsync(
+            rows, date => DayBasisAsync(conn, tx, employeeId, date, fallbackOrgId, customs, ct), fullDayOnlyRowIndices);
+    }
+
+    // The loop behind both ComputeAsync overloads: one basis read per distinct date.
+    private static async Task<IReadOnlyList<Consumption>> ComputeCoreAsync(
+        IReadOnlyList<(DateOnly Date, decimal Hours)> rows,
+        Func<DateOnly, Task<DayBasis>> basisOn,
+        IReadOnlySet<int>? fullDayOnlyRowIndices)
+    {
+        var basisCache = new Dictionary<DateOnly, DayBasis>();
         var result = new List<Consumption>(rows.Count);
 
         for (var i = 0; i < rows.Count; i++)
         {
             var (date, hours) = rows[i];
-            if (!fullDayCache.TryGetValue(date, out var fullDay))
+            if (!basisCache.TryGetValue(date, out var basis))
             {
-                fullDay = await FullDayHoursAsync(employeeId, date, fallbackOrgId, ct);
-                fullDayCache[date] = fullDay;
+                basis = await basisOn(date);
+                basisCache[date] = basis;
             }
 
-            // FULL-DAY-ONLY rows divide by the rounded basis so an exact full day → 1.0 (B1);
-            // every other row keeps the raw-norm ADR-032 D1 divisor (byte-identical).
+            // FULL-DAY-ONLY rows divide by the rounded basis the full-day guard requires (B1); with
+            // every basis at 2 decimals that is the basis itself, the divisor of every other row.
             var divisor = fullDayOnlyRowIndices is not null && fullDayOnlyRowIndices.Contains(i)
-                ? RoundBasisTwoDp(fullDay)
-                : fullDay;
+                ? RoundBasisTwoDp(basis.Planned)
+                : basis.Planned;
 
-            result.Add(new Consumption(date, fullDay, ToFeriedage(hours, divisor)));
+            result.Add(new Consumption(date, basis.Planned, ToFeriedage(hours, divisor), basis.Custom));
         }
 
         return result;
     }
 
     /// <summary>
-    /// The 2-decimal AwayFromZero projection of the per-day norm — the SAME rounding the
-    /// SkemaEndpoints full-day-only guard applies (<c>RoundBasis</c>) and the month GET serves as
-    /// <c>consumptionBasis</c>. Centralised here so the full-day consumption divisor and the
-    /// guard's <c>requiredHours</c> route through ONE rounding convention (SPRINT-73 R2/R3).
-    /// Null / non-positive passes through (the caller's anchor / weekend guards own those).
+    /// The 2-decimal projection of the per-day basis, half to even (<c>DayNorm</c>'s and <c>PlannedHours</c>'
+    /// convention, so the Rule Engine and every Backend reader round a day alike; S150 R-5a-7, REF:132 item 7). The ONE
+    /// rounding site behind the Skema full-day guard's <c>requiredHours</c> and day bound
+    /// (<c>RoundBasis</c>), the month GET's served <c>consumptionBasis</c>, the full-day consumption
+    /// divisor and the quota derivation's planned hours (<see cref="QuotaUseDeriver.DeriveDay"/>). Every
+    /// basis the calculator forms is already at 2 decimals half to even (<see cref="PlannedHours.ForDay"/>), so it
+    /// returns that figure unchanged; it stays the single site a caller rounds through. Null / non-positive passes
+    /// through (the caller's anchor / weekend guards own those).
     /// </summary>
     public static decimal? RoundBasisTwoDp(decimal? fullDayHours)
         => fullDayHours is { } fdh && fdh > 0m
-            ? Math.Round(fdh, 2, MidpointRounding.AwayFromZero)
+            ? Math.Round(fdh, 2, MidpointRounding.ToEven)
             : fullDayHours;
 
     /// <summary>

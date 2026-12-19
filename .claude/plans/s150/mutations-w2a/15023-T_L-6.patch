@@ -1,0 +1,31 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+index 57dec5bf..591a53e5 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+@@ -2233,7 +2233,7 @@ public static class ApprovalEndpoints
+     /// between this read and the send's commit. One customs read per organisation.</para>
+     /// </summary>
+     private static async Task<List<DateOnly>> WithoutGivenToAllDaysOffAsync(
+-        string employeeId, IReadOnlyList<DateOnly> days, SendCommandServices svc, CancellationToken ct)
++        string employeeId, IReadOnlyList<DateOnly> days, SendCommandServices svc, string monthAgreement, CancellationToken ct)
+     {
+         var customsByOrg = new Dictionary<string, List<CustomaryDay>>(StringComparer.Ordinal);
+         var uncovered = new List<DateOnly>();
+@@ -2274,7 +2274,7 @@ public static class ApprovalEndpoints
+                 customsByOrg[orgId] = candidates;
+             }
+ 
+-            if (CustomaryDayPrecedence.Select(candidates, profile.AgreementCode, day)
++            if (CustomaryDayPrecedence.Select(candidates, monthAgreement, day)
+                 is not { Kind: "PAID_DAY_OFF", Part: "WHOLE_DAY", PaidMode: "GIVEN_TO_ALL" })
+                 uncovered.Add(day);
+         }
+@@ -2681,7 +2681,7 @@ public static class ApprovalEndpoints
+         //     WithoutGivenToAllDaysOffAsync for the keys. A covered day still counts in totalWorkdays
+         //     and coveredDays below; only missingDays loses it.
+         if (uncoveredDays.Count > 0)
+-            uncoveredDays = await WithoutGivenToAllDaysOffAsync(employeeId, uncoveredDays, svc, ct);
++            uncoveredDays = await WithoutGivenToAllDaysOffAsync(employeeId, uncoveredDays, svc, agreementCode, ct);
+ 
+         // 5. Reject if any workday is uncovered.
+         if (uncoveredDays.Count > 0)

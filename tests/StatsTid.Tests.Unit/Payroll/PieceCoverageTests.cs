@@ -24,12 +24,11 @@ namespace StatsTid.Tests.Unit.Payroll;
 /// <para>
 /// <b>Seam.</b> The profile resolver is a per-date fake that covers the days a fact chooses. The fixture passes no profile
 /// repository, so a fake's coverage can stop in the middle of a piece with no piece edge there, which is exactly the shape of
-/// a profile close. March 2026 opens on a Sunday, so its opening-week context is Monday 23 to Saturday 28 February 2026, one
-/// piece.
+/// a profile close. A month is calculated on its own days, so March 2026 has one piece, 1 to 31 March.
 /// </para>
 ///
 /// <para>
-/// <b>Kind.</b> (1)-(4) are F (RED at <c>f493bb32</c>, which looks only at each piece's first day: the calculation succeeds
+/// <b>Kind.</b> (1), (2) and (4) are F (RED at <c>f493bb32</c>, which looks only at each piece's first day: the calculation succeeds
 /// and the recheck passes, so <c>ThrowsAsync</c> fails with "No exception was thrown"). They name only types that exist
 /// before TASK-14847. (5) is the control (R): green before and after.
 /// </para>
@@ -38,8 +37,6 @@ public sealed class PieceCoverageTests
 {
     private const string EmployeeId = "EMP-S148-PIL-I";
 
-    private static readonly DateOnly Feb23 = new(2026, 2, 23); // a Monday: the opening Monday of March's first week
-    private static readonly DateOnly Feb28 = new(2026, 2, 28); // a Saturday: the last day of the context piece
     private static readonly DateOnly Mar20 = new(2026, 3, 20); // a Friday: the first day a closed record no longer covers
 
     /// <summary>A per-date profile resolver: the profile on the days <see cref="Covered"/> accepts, otherwise no profile (a
@@ -90,7 +87,7 @@ public sealed class PieceCoverageTests
     /// calculation is refused as a record gap, nothing is evaluated, and the resolver was asked the segment's last day.
     /// <para><b>Red conditions.</b> At <c>f493bb32</c> only 1 March is asked, the profile is found, the calculation succeeds and
     /// <c>ThrowsAsync</c> fails with "No exception was thrown". A check that probed the first day twice, or the last day of a
-    /// context piece only, leaves 31 March unasked and fails the same way.</para>
+    /// piece other than the last only, leaves 31 March unasked and fails the same way.</para>
     /// </summary>
     [Fact]
     public async Task SegmentWhoseProfileEndsBeforeItsLastDay_RefusedAsRecordGap()
@@ -126,29 +123,6 @@ public sealed class PieceCoverageTests
 
         AssertRecordGap(ex, engine);
         Assert.Contains(Mar31, resolver.AsOfDates);
-    }
-
-    /// <summary>
-    /// <b>F (Unit).</b> AC-PIL-i (3). The record covers Monday 23 February (the context piece's first day) and every day from
-    /// 1 March, but not 24 to 28 February. The context piece, Monday 23 to Saturday 28 February, is refused although the whole
-    /// month it feeds is covered.
-    /// <para><b>Red conditions.</b> At <c>f493bb32</c> only 23 February and 1 March are asked: both covered, the calculation
-    /// succeeds, and <c>ThrowsAsync</c> fails with "No exception was thrown". A check applied to segments only passes this
-    /// month and fails the same way.</para>
-    /// </summary>
-    [Fact]
-    public async Task ContextPieceWhoseRecordEndsBeforeItsLastDay_RefusedAsRecordGap()
-    {
-        var engine = new RecordingRuleEngine();
-        var resolver = new DatedResolver(d => d == Feb23 || d >= Mar01);
-        var pcs = BuildPcs(engine, profileResolver: resolver, hoursReader: WeekdayHours(EmployeeId, Mar01, Mar31));
-
-        var ex = await Assert.ThrowsAsync<EmployeeProfileNotFoundException>(() =>
-            pcs.CalculateWithOutcomeAsync(MarchPlan(), Profile(EmployeeId)));
-
-        AssertRecordGap(ex, engine);
-        Assert.Contains(Feb23, resolver.AsOfDates);
-        Assert.Contains(Feb28, resolver.AsOfDates);
     }
 
     /// <summary>
@@ -189,8 +163,7 @@ public sealed class PieceCoverageTests
 
     /// <summary>
     /// <b>R (Unit; control).</b> AC-PIL-i (5). A record that covers every day gives March's pieces exactly as an unbroken
-    /// timeline does: one context piece, Monday 23 to Saturday 28 February, and one piece for March, with no cut point added by
-    /// the last-day check. The calculation succeeds.
+    /// timeline does: one piece, 1 to 31 March, with no cut point added by the last-day check. The calculation succeeds.
     /// <para><b>Red conditions (kind R).</b> A check that cut pieces at the day it probed, or that refused a covered month,
     /// changes the piece list or the outcome and fails here. Green before and after TASK-14847, by design.</para>
     /// </summary>
@@ -205,7 +178,7 @@ public sealed class PieceCoverageTests
         Assert.True(outcome.Result.Success, outcome.Result.ErrorMessage);
         var pieces = Assert.Single(engine.TimelineCalls).Pieces!;
         Assert.Equal(
-            new[] { (Feb23, Feb28), (Mar01, Mar31) },
+            new[] { (Mar01, Mar31) }, // S150 TASK-15070: was two pieces, the first 23 to 28 February (the context piece)
             pieces.Select(p => (p.From, p.To)).ToArray());
     }
 }

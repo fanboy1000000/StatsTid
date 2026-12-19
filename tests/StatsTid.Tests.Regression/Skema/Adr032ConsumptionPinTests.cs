@@ -193,9 +193,10 @@ public sealed class Adr032ConsumptionPinTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// ADR-032 D3 ANNUAL_ACTIVITY fallback: an academic (AC_RESEARCH, ANNUAL_ACTIVITY norm = null)
-    /// may book VACATION on a weekday — it is NOT a blanket null-reject. The recorded feriedage =
-    /// hours ÷ (7.4 × fraction): a full-time academic's 7.4h day = 7.4 ÷ 7.4 = 1.0.
+    /// An academic (AC_RESEARCH, norm model ANNUAL_ACTIVITY) may book VACATION on a working day. Its
+    /// planned day is formed like everyone's, from the configuration's weekly hours (AC_RESEARCH's seed:
+    /// 37.0) × fraction ÷ 5 (S150 W2d-2; ADR-043 provisional item 4), so the recorded feriedage =
+    /// hours ÷ (37 × fraction ÷ 5): a full-time academic's 7.4h day = 7.4 ÷ 7.4 = 1.0.
     /// </summary>
     [Fact]
     public async Task AnnualActivityAcademic_BooksVacationOnWeekday_Allowed_FeriedageOverNormFallback()
@@ -373,11 +374,11 @@ public sealed class Adr032ConsumptionPinTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// ADR-032 D5: <c>GET /api/absences/{employeeId}</c> is RETAINED and response-compatible — the
-    /// Orchestrator service (<c>WeeklyCalculationPipeline</c>) consumes it. After a Skema save the
+    /// ADR-032 D5: <c>GET /api/absences/{employeeId}</c> is RETAINED and response-compatible — no screen or
+    /// service calls it now (QUAL-262), but the route and its shape stay. After a Skema save the
     /// GET returns each absence with the unchanged field set
     /// {employeeId, date, absenceType, hours, agreementCode, okVersion} — NO feriedage leak into
-    /// the GET contract (the WeeklyCalculationPipeline shape is byte-compatible).
+    /// the GET contract (the retained response shape).
     /// </summary>
     [Fact]
     public async Task GetAbsences_ResponseShape_Unchanged_NoFeriedageLeak()
@@ -399,14 +400,14 @@ public sealed class Adr032ConsumptionPinTests : IAsyncLifetime
         Assert.Equal(1, arr.GetArrayLength());
         var row = arr.EnumerateArray().Single();
 
-        // Exact field set (WeeklyCalculationPipeline compat) — these present, feriedage ABSENT.
+        // Exact field set (the retained response shape) — these present, feriedage ABSENT.
         Assert.Equal(employeeId, row.GetProperty("employeeId").GetString());
         Assert.Equal("2026-05-04", row.GetProperty("date").GetString());
         Assert.Equal("VACATION", row.GetProperty("absenceType").GetString());
         Assert.Equal(7.4m, row.GetProperty("hours").GetDecimal());
         Assert.True(row.TryGetProperty("agreementCode", out _));
         Assert.True(row.TryGetProperty("okVersion", out _));
-        Assert.False(row.TryGetProperty("feriedage", out _), "GET /api/absences must NOT leak feriedage (WeeklyCalculationPipeline compat).");
+        Assert.False(row.TryGetProperty("feriedage", out _), "GET /api/absences must NOT leak feriedage (the retained response shape).");
     }
 
     // ── Scenario seeding ──
@@ -436,8 +437,8 @@ public sealed class Adr032ConsumptionPinTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Fresh academic employee on AC_RESEARCH (ANNUAL_ACTIVITY norm = null) — full-time profile +
-    /// AC_RESEARCH agreement. Exercises the ADR-032 D3 academic fallback (7.4 × fraction).
+    /// Fresh academic employee on AC_RESEARCH (norm model ANNUAL_ACTIVITY) — full-time profile +
+    /// AC_RESEARCH agreement. Its planned day is the configured weekly hours (37.0) × fraction ÷ 5 (S150 W2d-2).
     /// </summary>
     private async Task<string> SeedAcademicEmployeeAsync()
     {

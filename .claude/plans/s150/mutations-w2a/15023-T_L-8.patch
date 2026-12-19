@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+index 57dec5bf..1d7dd3ee 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+@@ -2288,7 +2288,7 @@ public static class ApprovalEndpoints
+         AgreementCode: row.AgreementCode,
+         SingleDate: row.SingleDate,
+         RecurringMonth: row.RecurringMonth,
+-        RecurringDay: row.RecurringDay,
++        RecurringDay: null,
+         Kind: row.Kind,
+         Part: row.Part,
+         PartFromTime: row.PartFromTime,

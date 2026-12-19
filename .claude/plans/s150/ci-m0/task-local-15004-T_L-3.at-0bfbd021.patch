@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
+index c391eb6b..02a8ca4e 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
+@@ -1029,8 +1029,6 @@ public static class AdminEndpoints
+                 // dated configuration write covers; a re-deriving writer reads that set under this lock and locks
+                 // those employees (Block C, R17), so a creation must not land in the middle of one. Lock order: pay
+                 // inputs → reporting-org- (step 6, with an approver) → the users rows.
+-                await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+-
+                 // (1) users INSERT
+                 await using var cmd = new NpgsqlCommand(
+                     """

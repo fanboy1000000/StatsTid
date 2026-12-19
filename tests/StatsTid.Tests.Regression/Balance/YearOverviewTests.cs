@@ -45,8 +45,8 @@ namespace StatsTid.Tests.Regression.Balance;
 ///   expiring carryoverMax anchored at closed-ferieår start.</description></item>
 ///   <item><description><b>Future months</b> — diff null after today; planned absence appears in
 ///   afholdt.</description></item>
-///   <item><description><b>ANNUAL_ACTIVITY</b> — academic profile → normHours null every
-///   month.</description></item>
+///   <item><description><b>ANNUAL_ACTIVITY</b> — academic profile → normHours every month from the
+///   configured weekly hours, as pay counts them (S150 W2d-2; was null every month).</description></item>
 ///   <item><description><b>Graceful</b> — profile-less employee → 200 with nulls, never
 ///   500.</description></item>
 /// </list>
@@ -1043,6 +1043,11 @@ public sealed class YearOverviewTests : IAsyncLifetime
     ///
     /// <para>Also asserts that the VACATION entitlement-config reads anchor at the entitlement-year
     /// START, not today's OK (the saldo/expiring values below).</para>
+    ///
+    /// <para>S150 R-D64 re-pin (ADR-043 D1): each month sums its working days, a weekday søgnehelligdag counting 0, so
+    /// January 2026 reads 21 x 6.00 = <b>126.00</b> (Nytårsdag, Thursday 1 January) and May 2026 19 x 7.00 = <b>133.00</b>
+    /// (Thursday 14 and Monday 25 May). Red conditions: F on master <c>800dbf99</c>, which counted every weekday (132.00 and
+    /// 147.00).</para>
     /// </summary>
     [Fact]
     public async Task OkVersionStraddle_2026Cutover_NormHoursPerSideCorrect_EntitlementConfigAnchorsAtYearStart()
@@ -1075,24 +1080,28 @@ public sealed class YearOverviewTests : IAsyncLifetime
         var ok26DailyNorm = Math.Round(ok26WeeklyNorm * 1.0m / 5m, 2); // 35/5 = 7.00
         Assert.NotEqual(ok24DailyNorm, ok26DailyNorm); // sanity: the two sides are genuinely distinct
 
-        // January 2026 (index 0): every day < 2026-04-01 → OK24 → 6.00/weekday.
+        // S150 R-D64 (ADR-043 D1): a weekday søgnehelligdag counts 0, so each month sums its WORKING days (was: every
+        // weekday). January 2026 has 22 weekdays less Nytårsdag (Thursday 1 January) = 21; May 2026 has 21 weekdays less
+        // Kristi himmelfartsdag (Thursday 14 May) and 2. pinsedag (Monday 25 May) = 19.
+        const int janWorkingDays = 21;
+        const int mayWorkingDays = 19;
+
+        // January 2026 (index 0): every day < 2026-04-01 → OK24 → 6.00/working day.
         var janMonth = months[0];
         Assert.Equal(1, janMonth.GetProperty("month").GetInt32());
         var janNorm = janMonth.GetProperty("normHours").GetDecimal();
-        var expectedJanNorm = ok24DailyNorm * CountWeekdays(2026, 1);
-        Assert.Equal(expectedJanNorm, janNorm); // OK24-side EXACT value
+        Assert.Equal(126.00m, janNorm); // OK24-side EXACT value: 21 x 6.00 (S150 R-D64; was 22 x 6.00)
 
-        // May 2026 (index 4): every day ≥ 2026-04-01 → OK26 → 7.00/weekday.
+        // May 2026 (index 4): every day ≥ 2026-04-01 → OK26 → 7.00/working day.
         var mayMonth = months[4];
         Assert.Equal(5, mayMonth.GetProperty("month").GetInt32());
         var mayNorm = mayMonth.GetProperty("normHours").GetDecimal();
-        var expectedMayNorm = ok26DailyNorm * CountWeekdays(2026, 5);
-        Assert.Equal(expectedMayNorm, mayNorm); // OK26-side EXACT value
+        Assert.Equal(133.00m, mayNorm); // OK26-side EXACT value: 19 x 7.00 (S150 R-D64; was 21 x 7.00)
 
-        // The discriminating cross-check: the two sides resolved DIFFERENT per-weekday rates
-        // (6.00 vs 7.00). Normalize out the differing weekday counts to compare the rates directly.
-        var janPerWeekday = janNorm / CountWeekdays(2026, 1);
-        var mayPerWeekday = mayNorm / CountWeekdays(2026, 5);
+        // The discriminating cross-check: the two sides resolved DIFFERENT per-day rates
+        // (6.00 vs 7.00). Normalize out the differing working-day counts to compare the rates directly.
+        var janPerWeekday = janNorm / janWorkingDays; // S150 R-D64: per working day (was per weekday)
+        var mayPerWeekday = mayNorm / mayWorkingDays;
         Assert.Equal(ok24DailyNorm, janPerWeekday);
         Assert.Equal(ok26DailyNorm, mayPerWeekday);
         Assert.NotEqual(janPerWeekday, mayPerWeekday); // per-day OK resolution genuinely discriminated
@@ -1171,23 +1180,32 @@ public sealed class YearOverviewTests : IAsyncLifetime
     }
 
     // ════════════════════════════════════════════════════════════════════════
-    // 10. ANNUAL_ACTIVITY — academic profile → normHours null every month.
+    // 10. ANNUAL_ACTIVITY — academic profile → normHours every month, as pay counts them.
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// An employee whose resolved employment profile resolves to <c>NormModel.ANNUAL_ACTIVITY</c>
-    /// (academic) has <c>normHours: null</c> on every month of the year-overview, because a
-    /// per-weekday split of an annual norm is not meaningful (DailyNormCalculator returns null
-    /// for every ANNUAL_ACTIVITY day, and the month aggregation emits null when ANY day is null).
-    /// <c>AC_RESEARCH</c> has <c>NormModel = NormModel.ANNUAL_ACTIVITY</c> in
-    /// <c>CentralAgreementConfigs</c> (src/SharedKernel/StatsTid.SharedKernel/Config/
-    /// CentralAgreementConfigs.cs:205). <c>ConfigResolutionService.ResolveAsync</c> reads the dated,
-    /// published <c>agreement_configs</c> row and has no fallback to the compiled table (an unknown
-    /// pair is refused by name, S148 TASK-14825); init.sql seeds <c>AC_RESEARCH/OK24</c> (:1663) in force
-    /// from <c>0001-01-01</c>, so it resolves to <c>ANNUAL_ACTIVITY</c> without any test-side seed.
+    /// S150 R-D64 re-pin (W2d-2; ADR-043 D1 and provisional item 4; RQ-d), kind <b>F</b>. An employee whose resolved
+    /// employment profile resolves to <c>NormModel.ANNUAL_ACTIVITY</c> (academic) gets a <c>normHours</c> on every
+    /// month of the 2025 year-overview: the one month-norm function every norm model reads, from the configuration's own
+    /// weekly hours (<c>AC_RESEARCH/OK24</c> seeds 37.0, so 37 x 1.0 / 5 = 7.40 a working day), 0 on a weekday
+    /// søgnehelligdag. Before W2d an academic day had no norm and every month served null.
+    /// <c>ConfigResolutionService.ResolveAsync</c> reads the dated, published <c>agreement_configs</c> row and has no
+    /// fallback to the compiled table (an unknown pair is refused by name, S148 TASK-14825); init.sql seeds
+    /// <c>AC_RESEARCH/OK24</c> in force from <c>0001-01-01</c>, so it resolves to <c>ANNUAL_ACTIVITY</c> without any
+    /// test-side seed; all of 2025 is OK24.
+    ///
+    /// <para><b>Expected, derived from the spec</b> (working days = weekdays less the weekday søgnehelligdage of 2025,
+    /// Easter Sunday 20 April 2025): January 23 - 1 (Nytårsdag) = 22 → 162.80; February 20 → 148.00; March 21 → 155.40;
+    /// April 22 - 3 (17, 18 and 21 April) = 19 → 140.60; May 22 - 1 (Kristi himmelfartsdag 29 May) = 21 → 155.40; June
+    /// 21 - 1 (2. pinsedag 9 June) = 20 → 148.00 (ADR-043's worked example); July 23 → 170.20; August 21 → 155.40;
+    /// September 22 → 162.80; October 23 → 170.20; November 20 → 148.00; December 23 - 2 (25 and 26 December) = 21 →
+    /// 155.40. Grundlovsdag, 24 and 31 December are working days (D9).</para>
+    ///
+    /// <para><b>Red conditions.</b> F: on master <c>800dbf99</c> every month serves null (the academic exception), so every
+    /// month's assertion fails.</para>
     /// </summary>
     [Fact]
-    public async Task AnnualActivity_AcademicProfile_NormHoursNullAllMonths()
+    public async Task AnnualActivity_AcademicProfile_NormHoursEveryMonth_AsPayCountsThem() // S150 R-D64: renamed from AnnualActivity_AcademicProfile_NormHoursNullAllMonths
     {
         // AC_RESEARCH maps to NormModel.ANNUAL_ACTIVITY in CentralAgreementConfigs.cs:205.
         // ConfigResolutionService reads the published agreement_configs row for "AC_RESEARCH/OK24", which
@@ -1201,14 +1219,18 @@ public sealed class YearOverviewTests : IAsyncLifetime
         var client = MakeFixedTodayClient(EmployeeBearerToken(employeeId, Emp001OrgId));
         var body = await GetYearOverviewAsync(client, employeeId, 2025);
 
-        // All 12 months must have normHours = null (ANNUAL_ACTIVITY academic norm).
-        // DailyNormCalculator: ANNUAL_ACTIVITY → null per weekday → any null weekday propagates
-        // to the month aggregate (the endpoint checks "Any(n => n.Hours is null)"). Hence every
-        // month (each has at least 1 weekday) → normHours is null.
+        // S150 R-D64 (W2d-2): every month has a norm, the working days at 7.40 (was: null on all 12 months).
         var monthList = body.GetProperty("months").EnumerateArray().ToList();
         Assert.Equal(12, monthList.Count);
-        var nullNormCount = monthList.Count(m => m.GetProperty("normHours").ValueKind == JsonValueKind.Null);
-        Assert.Equal(12, nullNormCount);
+        Assert.Equal(
+            new decimal?[]
+            {
+                162.80m, 148.00m, 155.40m, 140.60m, 155.40m, 148.00m,
+                170.20m, 155.40m, 162.80m, 170.20m, 148.00m, 155.40m,
+            },
+            monthList.Select(m => m.GetProperty("normHours").ValueKind == JsonValueKind.Null
+                ? (decimal?)null
+                : m.GetProperty("normHours").GetDecimal()).ToArray());
     }
 
     // ════════════════════════════════════════════════════════════════════════

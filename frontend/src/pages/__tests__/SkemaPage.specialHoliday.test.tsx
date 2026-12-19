@@ -81,6 +81,7 @@ const monthData: SkemaMonthData = {
   fullDayNormAtMonthEnd: 7.4,
   consumptionBasis: [],
   minimumRest: [],
+  days: dailyNorm().map(({ date, hours }) => ({ date, plannedHours: hours, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, flexDailyCreditCapHours: null })),
 }
 
 const summary = {

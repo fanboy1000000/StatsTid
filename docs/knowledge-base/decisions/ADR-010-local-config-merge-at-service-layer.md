@@ -27,5 +27,5 @@ The rule engine never loads local configs. A `ConfigResolutionService` in the Pa
 ## Agent Guidance
 - Never add I/O to the rule engine for local config loading
 - The merge pattern: `Central + Local Overrides = Effective Config`
-- Validation examples: local maxFlexBalance must be <= central MaxFlexBalance
+- Validation examples: local maxFlexBalance must be <= central MaxFlexBalance *(Superseded, S150 2026-12-03: `MaxFlexBalance` is retired, central and local alike (ADR-043 D6; TASK-15041). Today's local flex settings are validated by `ProfileAlignmentValidator`, for example a daily credit cap of at least 7.40 h.)*
 - Implementation target: Sprint 7 (ConfigResolutionService)

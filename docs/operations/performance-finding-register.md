@@ -36,7 +36,11 @@ window away from being unrecoverable.
 | F8 | The holiday-balance seed's sum runs on every save that touches an entitlement type, even when the balance row exists (S148, TASK-14842) | **OPEN — accepted, revisit** (both TASK-14842 5a lenses: no merge blocker). See below |
 | F9 | A long configuration publish holds the "pay inputs" lock while it lists the worklist rows it reaches, and every other pay-input writer waiting behind it fails after 30 seconds instead of waiting (S148, TASK-14823) | **OPEN — registered, revisit** (TASK-14823 stack Step 5a cycle 1, ruling R6). See below |
 | F10 | Every weekday resolves its own agreement configuration (no reuse across days): about 135 configuration reads for one Skema month read with a position, about 780 for a year overview (S148, TASK-14825) | **DONE** S148 (TASK-14828, the T14b stack, merged `b5f167aa`, 2026-11-23) — reuse restored per stretch of unchanged days; CI figures: year overview median 728 ms (CI-W5a) → 386 ms (CI-W5); at CI-W5 a Skema month read 113 ms, a save 47 ms. See below |
-| F11 | The Regression suite's CI step grew from about 75 minutes to about 2 h 15 min during S148, almost all of it container start-up for new Docker test classes run one at a time (S148, CI-W1 to CI-W6) | **OPEN — registered, revisit** (CI-W1 and CI-W1b; carried to the close). See below. *C-2 (run 45700916293, 2026-11-25): build-and-test 1 h 30 min, against 2 h 17 min at CI-W6; the runner varies, so the trend needs more runs.* |
+| F11 | The Regression suite's CI step grew from about 75 minutes to about 2 h 15 min during S148, almost all of it container start-up for new Docker test classes run one at a time (S148, CI-W1 to CI-W6) | **OPEN — registered, revisit** (CI-W1 and CI-W1b; carried to the close). See below. *C-2 (run 45700916293, 2026-11-25): build-and-test 1 h 30 min, against 2 h 17 min at CI-W6; the runner varies, so the trend needs more runs.* *S150 (R-5a-50, 2026-12-02): TASK-15004-T adds about 32 Docker facts at one fresh container each, roughly 10 to 20 minutes more; its seven reversal facts touch one employee each and could share a container.* |
+| F12 | A re-derivation inside a writer's transaction resolves each weekday's configuration alone, with no reuse across days: three layer reads per weekday on the writer's transaction plus one pooled profile read (S150, TASK-15003) | **OPEN — registered, revisit** (TASK-15003's declared shortcut, registered at its merge; ruling R-5a-15: Low in W0; at least Medium after TASK-15004, set on a measured figure). **Medium since TASK-15004's merge (2026-12-02, R-5a-50):** no timing was measured; the derived read count puts F12's layer reads (828 on a back-dated demo publish) below the fixed per-employee cost recorded as F13. **S150 W2d (TASK-15050; W2d-10):** the marker now sits in `DailyNormCalculator.ResolveConfigForProfileAsync`, its trigger restated (upgrade when a measured re-derivation's layer reads exceed its fixed per-employee cost, or with F13's upgrade); the same re-derivation now also reads the organisation's customs once per re-derived working day (`ConsumptionCalculator.cs`, a second `shortcut(F12)`), covered by the same upgrade. See below |
+| F13 | A configuration write that re-derives holds one `employee-` lock per covered employee for its whole transaction (the publish, the local profile, the four override writes, and since TASK-15051 the customs writer): every covered employee's Skema save waits for it, and above PostgreSQL's lock-table size the write fails outright (S150, TASK-15004) | **OPEN — registered, revisit** (TASK-15004's declared shortcut, registered at its merge; Medium, R-5a-49). Upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait. See below |
+| F14 | A customary-day write holds the exclusive pay-inputs lock for its whole transaction: since TASK-15051 it re-derives every covered employee's bookings on the days whose custom changes, one employee at a time with about thirty statements per re-derived booking day, so payroll and every dated writer wait for the whole write (S150, TASK-15011; re-scoped at TASK-15051's merge) | **OPEN — registered, revisit** (R-5a-73; R-5a-151 item 1). The hand-off's per-day reads are retired (set-based since TASK-15051). **Measured:** 1.0-1.5 s for the demo world's 1,925 covered employees; 60 s for 3,251 employees with 6,459 booking days re-derived. **Medium.** Upgrade before one write can re-derive about 3,000 booking days (about 30 s, F9's cliff), or with F12's upgrade. See below |
+| F15 | The holiday calendar rebuilds a year's holidays on every `IsHoliday` call: about 45 % of the monthly core's time and most of its allocations (S150, TASK-15030) | **OPEN — registered, revisit** (measured, not fixed: small against one HTTP round trip per month). Upgrade: a per-year cache or a precomputed lookup, when a bulk recalculation is timed. See below |
 
 ---
 
@@ -412,6 +416,106 @@ wave for over two hours) and runner minutes. `.github/workflows/ci.yml` sets no 
 container per collection shared across classes (an xUnit collection fixture); resource-isolated collections that can
 run in parallel (the S64 override's own revisit condition); or the Docker suite split across jobs. Revisit when the step
 passes 3 hours, or at S149's refinement if stage 1 adds a comparable number of Docker classes.
+
+## F12 — per-day configuration resolution in the transactional re-derivation (S150, recorded 2026-12-01)
+
+**What it is.**
+- S150's quota-use re-derivation (TASK-15003, QUAL-284) recomputes each affected day's allocation inside the writer's own transaction, after its employee lock.
+- It must see the transaction's own uncommitted change, so it reads configuration through `IAgreementConfigTransactionalLookup` on the writer's connection.
+- It must not use the request's stretch set that fixed F10 (ruling R14): a set filled before the lock could hold a figure the transaction has since changed.
+- So `DailyNormCalculator.ComputeNormForProfileAsync(conn, tx, …)` resolves each weekday alone, with the horizon set to the day. That is three layer reads per weekday on `(conn, tx)` (central, position override, local profile), plus one pooled read of the dated profile (obligation 6).
+- This is F10's shape before its fix, confined to the transactional path.
+
+**Size** (traced, not measured).
+- Only days carrying a quota absence are re-derived; work-only days exit early.
+- **The multiplier:** employees × quota days × 3 layer reads, plus one pooled profile read per day.
+- **Each call builds a fresh stretch set,** so employees with an identical organisation, agreement and position re-read the same layers (Fable's TASK-15003 review).
+
+**Severity** (ruling R-5a-15).
+- **Low in W0.** A Skema save or a profile edit touches one employee's booked quota days.
+- **At least Medium after TASK-15004.** A configuration publish re-derives every covered employee inside the exclusive pay-inputs lock, which blocks every payroll export and every other dated writer while it runs.
+- TASK-15004 reports the measured read count and transaction time, and its Step 5a sets the severity on that figure.
+
+**Disposition: registered, revisit.**
+- Two `shortcut(F12)` comments point here:
+  - `DailyNormCalculator.ResolveConfigForProfileAsync(conn, tx, …)`, the layer reads. Its trigger was restated by W2d-10 (S150 TASK-15050): upgrade when a measured re-derivation's layer reads exceed its fixed per-employee cost, or with F13's upgrade.
+  - `ConsumptionCalculator.cs` (S150 TASK-15050): one read of the organisation's customs per re-derived working day, on `(conn, tx)` so the transaction sees a custom it has just written (W2d-1). The same upgrade, a transaction-scoped read set handed in by the caller, covers it.
+- **The upgrade:** a transaction-scoped stretch set handed in by the caller. It still reads only on `(conn, tx)`, and removes most of the cost without version-date overloads. The fuller alternative is `(conn, tx)` overloads of the three version-date reads.
+- **Condition of the upgrade** (ruling R-5a-19): R24's "no pooled read" is today pinned only at the lookup. Whoever builds the upgrade adds a fact that fails if the transactional entry reaches a pooled version-date read.
+
+## F13 — one lock per covered employee in a re-deriving configuration write (S150, recorded 2026-12-02)
+
+**What it is.**
+- Since S150 (TASK-15004) every dated configuration write re-derives the quota use of the bookings it affects, inside its own transaction: the agreement-config publish, the local profile and the four position-override writes.
+- Before reading, it locks every covered employee in one statement (`EmployeeConsumptionLock.AcquireManyAsync`, hashed keys in a fixed order), under the exclusive pay-inputs lock, and holds those locks until it commits (Block C).
+- **The wait.** Every covered employee's Skema save waits for the whole write.
+- **The ceiling.** Each advisory lock takes a slot in PostgreSQL's shared lock table, whose documented guarantee is `max_locks_per_transaction` × (`max_connections` + prepared transactions): 64 × 100 = 6,400 at default settings, shared by all sessions. A write whose covered set exceeds what is free fails with "out of shared memory" and rolls back whole, so it cannot be done at all.
+
+**Size** (R-5a-15; derived from the code and the demo generator, not timed):
+- **Reads.** A back-dated AC/OK26 publish on the full demo dataset locks 1,915 employees and makes about 6,130 reads. About 4,840 are on the transaction: the fixed two per employee (3,830), plus F12's layer reads (828). About 1,290 are pooled.
+- **The ceiling, probed** (Fable's TASK-15004 review, a throwaway PostgreSQL 16 at default settings, otherwise idle): 12,000 keys were taken and 30,000 failed with "out of shared memory". The idle figure exceeds the documented guarantee because spare shared memory was free; a busy server may fail lower. The demo's 1,915 fit.
+- **The timing** is not yet measured. CI-W0's `PayInputsLockTimingTests.LargePublishWhileExportsWait_Recorded` (`publishFromReleaseToAnswerMs`, 300 covered people without bookings) gives the fixed cost against S148's figure.
+
+**Disposition: registered, revisit. Medium** (R-5a-49).
+- The seven `shortcut(F13)` comments point here: `AgreementConfigEndpoints.cs`, `ConfigEndpoints.cs`, four in `PositionOverrideEndpoints.cs`, and, since TASK-15051, `CustomaryDayEndpoints.cs` (one helper serving the four customs routes). So does `AcquireManyAsync`'s doc.
+- **Upgrade before any dataset above about 10,000 covered employees per write**, or when CI shows the wait.
+- **The candidates:**
+  - a set-based pre-read of the covered employees' users and quota rows that skips employees with no bookings in reach, so only employees with bookings are locked;
+  - re-deriving in bounded batches, each under its own lock set;
+  - raising `max_locks_per_transaction` as an operational stopgap.
+
+## F14 — the customs writer's worklist hand-off under the exclusive lock (S150, recorded 2026-12-02)
+
+**What it is.**
+- Since S150 W1 (TASK-15011), every customary-day write (create, withdraw, reinstate, void) takes the pay-inputs lock exclusive as its first statement. Last in its transaction, it lists HR's worklist rows for the paid months and settled holiday years the change reaches (`HrBackdateWorklistRepository.WriteForCustomaryDayChangeAsync`).
+- The hand-off makes per-employee reads for every covered employee of the organisation:
+  - the earliest exported month;
+  - one exported-month selection per reached day;
+  - the active settlements;
+  - when rows land, the subject, the reset months, the upserts and the events.
+- **The wait.** Payroll's exports and corrections, and every dated pay-input writer, wait behind it for the whole hand-off. A waiter that passes Npgsql's 30-second command timeout fails (F9's cliff).
+
+**Size.** Estimates from the two Step 5a lenses on `2ceb514e`; nothing is timed.
+- **Codex:** a recurring custom valid ten years back, across 3,370 covered employees, makes about 33,700 month-selection queries plus about 6,740 export and settlement reads. At 0.25 to 1 ms each that is about **10 to 40 seconds**, before the upserts.
+- **Fable:** three to six round trips per covered employee, which is seconds for a 1,000-person organisation.
+- **Both lenses:** it has the same shape and breadth as the local-profile hand-off that already exists.
+
+**Disposition: registered, revisit** (R-5a-73).
+- **Not fixed in W1,** because TASK-15051 (W2d) rewrites this writer. It becomes a re-deriving writer for the affected set (Block C), and rewriting the reads twice in one sprint buys nothing.
+- **TASK-15051's brief carries the upgrade:**
+  - set-based reads of the earliest export and the active settlements, one statement each for all covered employees;
+  - the exported-month selection batched across the reached days;
+  - the fixture "a recurring custom over several years, full demo headcount" measured under the lock, on the local PostgreSQL cluster or on CI.
+- **The `shortcut(F14)` comment** at the hand-off's per-employee loop points here. It is added in TASK-15011's Step 5a cycle 2.
+- **If TASK-15051 is cut,** this row stays open, with the same upgrade.
+
+**Re-scoped at TASK-15051's merge (2026-12-11; R-5a-151 item 1).** TASK-15051 rewrote the writer. The hand-off half of this row is done, and the cost moved to the re-derivation.
+- **The hand-off is set-based now:**
+  - one statement for all exports;
+  - one for all active settlements;
+  - one subject read covering every employee with a settlement;
+  - one reset-month read per agreement, OK version and type;
+  - the month selection in memory.
+  - Its `shortcut(F14)` is retired.
+- **What still holds the lock:** the re-derivation, one covered employee at a time. Each takes its users row, its absence rows, and about thirty statements per re-derived booking day (F12's per-day class: the profile, three configuration layers, the customs, the agreement and entitlement reads, and the apply writes). All of it runs under the exclusive pay-inputs lock.
+- **Measured** (TASK-15051's report; a throwaway PostgreSQL 16 cluster, wall clock per HTTP write; statement counts from the server log or `pg_stat_statements`):
+  - demo world, STYX1, 1,925 covered employees, no booking on the custom's days: create 1,464 ms; withdraw, reinstate and void 1.0-1.3 s; a single-date closure 983 ms;
+  - a constructed case, 3,251 covered employees with 6,459 booking days re-derived: create **59.8 s** (196,866 statements); withdraw 26.0 s; reinstate, void and a closure about 2.4 s each.
+- **The threshold.** At about 9 ms per re-derived booking day, one write passes 30 s at about **3,000 re-derived booking days**. Every pay-input writer waiting behind it then fails (F9's cliff, `PayInputsLock.cs:44-46`). The demo world's largest organisation stays under it: about 19 s even if all 1,925 covered employees had booked the day.
+- **Disposition: registered, revisit. Medium** (R-5a-151 item 1, on Fable's Step 5a cycle-1 WARNING that the first marker said only "when measured as a problem").
+  - The `shortcut(F14)` comment at the re-derivation loop (`CustomaryDayEndpoints.cs`, `RederiveAndListAsync`) points here, with the numeric trigger.
+  - **Upgrade before one write can re-derive about 3,000 booking days, or with F12's upgrade.** The candidate is a set-based read of the covered employees holding a quota row on the custom's days, so employees with no booking cost nothing, plus F12's reuse of the per-day configuration.
+  - Its cousins: F9 (the cliff itself), F12 (the per-day reads) and F13 (the employee locks the same write holds).
+
+## F15 — the holiday calendar's per-call rebuild in the monthly core (S150, recorded 2026-12-03)
+
+**What it is.** `DanishCalendar.IsHoliday` rebuilds the year's holiday set (Easter and its offsets) on every call. The monthly core calls it once per evaluated weekday, plus once per day that holds an absence or a customary day, plus one or two per credited custom: about 22 calls for a plain month and 27 for a month with two absence days and one custom (TASK-15030's report).
+
+**Size.** Measured by TASK-15030 with a Release scratch program (5,000,000 `IsHoliday` calls; the best of 5 runs of 10,000 core evaluations):
+- one call costs about **242 ns** and allocates **640 B**; a precomputed lookup costs about 4.2 ns;
+- the core costs about **11.2 µs** per employee-month for a plain month and **14.9 µs** for a typical one, and `IsHoliday` is about **45 %** of that, with about 140 to 170 MB of garbage per 10,000 evaluations.
+
+**Disposition: registered, revisit.** It is about half the core's time but small against the one HTTP round trip payroll makes per employee-month, so it is not fixed in S150. Upgrade: cache each year's holiday set (or precompute a lookup) inside the calendar, keeping `DanishCalendar` the one holiday authority; take it when a bulk recalculation (a whole organisation's months) is timed and the core shows in the profile.
 
 ## Standing convention
 

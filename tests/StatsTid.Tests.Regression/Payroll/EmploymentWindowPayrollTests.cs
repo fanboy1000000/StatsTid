@@ -51,7 +51,11 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// stub MODELS the two rule behaviours these pins depend on — <c>NORM_CHECK_37H</c> emits one
 /// NORMAL_HOURS line per entry, and the absence rule emits one VACATION line per absence day
 /// with <c>hours = 7.4 × part_time_fraction</c> (the real <c>AbsenceRule</c> formula) — and
-/// RECORDS what PCS asked, so "zero calls for the not-employed span" is a direct assertion.
+/// RECORDS what PCS asked, so "zero calls for the not-employed span" is a direct assertion. Payroll
+/// now sends the absence call its config and entries, so the real rule bounds each absence by its day
+/// (QUAL-284); the stub ignores both and pays the stored hours, which is the real rule's answer only on a day
+/// that carries no work and whose planned hours cover the row. The fact that uses absences keeps its vacation
+/// days free of entries for that reason.
 /// The classification provider uses <see cref="TestFixtures.StraddleSafeRuleSet"/> because
 /// an interior boundary must be plannable (the AlignedWindow OVERTIME_CALC in
 /// <see cref="TestFixtures.RuleSet"/> trips ADR-016 D4 on any split — a contract pinned
@@ -115,8 +119,9 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
         Assert.Equal(PeriodCalculationService.AuditState.Complete, outcome.AuditState);
 
         // Zero rule-engine calls for the not-employed span: every per-segment call covers [04-01 .. 04-15].
-        // S145 F1: the timeline call carries the period's range (04-01 .. 04-30); its PIECES run from
-        // April's opening Monday (30 Mar) and end on the last employed day, and no entry after it is sent.
+        // The timeline call carries the period's range (04-01 .. 04-30); its PIECES run from the period's first
+        // day (S150 TASK-15070: was 30 Mar, April's opening Monday) and end on the last employed day, and no entry
+        // after it is sent.
         Assert.NotEmpty(engine.PerSegmentCalls);
         Assert.All(engine.PerSegmentCalls, c =>
         {
@@ -125,7 +130,7 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
         });
         var timeline = Assert.Single(engine.TimelineCalls);
         Assert.Equal(Apr30, timeline.PeriodEnd);
-        Assert.Equal(new DateOnly(2026, 3, 30), timeline.Pieces![0].From);
+        Assert.Equal(Apr01, timeline.Pieces![0].From);
         Assert.Equal(lastDay, timeline.Pieces[^1].To);
         Assert.All(timeline.EntryDates!, d => Assert.True(d <= lastDay, $"{d} is after the last employed day"));
 
@@ -230,14 +235,20 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
         // profile change alone.
 
         var engine = new RecordingRuleEngine();
-        var entries = TestFixtures.WeekdayEntriesForPeriod(employeeId, Apr01, Apr30);
         // One vacation day per span, Hours = 0 so the stub applies the AbsenceRule formula
-        // (7.4 × part_time_fraction) exactly as the real rule would.
+        // (7.4 × part_time_fraction). Payroll sends the rule each segment's entries, and the real rule
+        // pays a row only the room its day has left after the hours worked (QUAL-284); so the two
+        // vacation days carry no entries, and the stub's answer at the row's own hours is then the real rule's:
+        // 7.4 on the 1.0 side, 5.92 (37 × 0.8 / 5) on the 0.8 side, both covered by the planned hours.
         var absences = new List<AbsenceEntry>
         {
             VacationDay(employeeId, new DateOnly(2026, 4, 8)),
             VacationDay(employeeId, new DateOnly(2026, 4, 22)),
         };
+        var vacationDates = absences.Select(a => a.Date).ToHashSet();
+        var entries = TestFixtures.WeekdayEntriesForPeriod(employeeId, Apr01, Apr30)
+            .Where(e => !vacationDates.Contains(e.Date))
+            .ToList();
         // S145 R14: payroll reads its own hours — entries and absences reach PCS through an
         // in-memory IRecordedHoursReader instead of through the call.
         var pcs = BuildPcs(engine, new InMemoryRecordedHoursReader(entries, absences));
@@ -257,13 +268,13 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
         // Each span resolved ITS OWN dated profile (D10 ordering, per-segment resolver read):
         // the rule engine saw fraction 1.0 for [04-01..04-15] and 0.8 for [04-16..04-30].
         // S145 F1: the per-segment calls (supplement, on-call, absence) still carry the profile; the
-        // timeline carries it as PIECES with their own fractions (30 Mar .. 15 Apr at 1.0, 16 Apr .. 30 Apr at 0.8).
+        // timeline carries it as PIECES with their own fractions (1 Apr .. 15 Apr at 1.0, 16 Apr .. 30 Apr at 0.8).
         Assert.All(engine.PerSegmentCalls.Where(c => c.PeriodStart == Apr01), c => Assert.Equal(1.0m, c.ProfilePartTimeFraction));
         Assert.All(engine.PerSegmentCalls.Where(c => c.PeriodStart == changeDate), c => Assert.Equal(0.8m, c.ProfilePartTimeFraction));
         Assert.Contains(engine.PerSegmentCalls, c => c.PeriodStart == Apr01);
         Assert.Contains(engine.PerSegmentCalls, c => c.PeriodStart == changeDate);
         var timeline = Assert.Single(engine.TimelineCalls);
-        Assert.Equal(new DateOnly(2026, 3, 30), timeline.Pieces![0].From);
+        Assert.Equal(Apr01, timeline.Pieces![0].From); // S150 TASK-15070: was 30 Mar (the context piece)
         Assert.Equal(Apr30, timeline.Pieces[^1].To);
         Assert.Contains(timeline.Pieces, p => p.To == changeDate.AddDays(-1) && p.Fraction == 1.0m);
         Assert.Contains(timeline.Pieces, p => p.From == changeDate && p.To == Apr30 && p.Fraction == 0.8m);
@@ -468,10 +479,13 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
             employeeProfileRepo: new EmployeeProfileRepository(_harness.Factory),
             // S145 R14: the in-memory hours reader (payroll reads its own hours).
             hoursReader: hoursReader,
-            // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-            priorPeriodApprovalReader: new TestFixtures.AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: new TestFixtures.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): a full-schema Docker fixture: the production reader over the fixture's own database (no row means no exception).
+            flexCapExceptionReader: new PostgresFlexCapExceptionReader(_harness.Factory),
+            customaryDayReader: new TestFixtures.NoCustoms(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),
             // S146 R-14: not about the chain unless the fact passes a reader; empty ledger → LEDGER_START 0 (the
@@ -632,7 +646,10 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
 
             if (path.EndsWith("/api/rules/evaluate-absence", StringComparison.Ordinal))
             {
-                // Models AbsenceRule.Evaluate: hours = absence.Hours > 0 ? absence.Hours : 7.4 × fraction.
+                // Models AbsenceRule.Evaluate for the days these facts seed, where the day's room is not short: hours = absence.Hours > 0 ? absence.Hours : 7.4 × fraction.
+                // The request also carries config and entries, which the stub ignores: the real rule would bound each
+                // row by its day's room, and a day with no entries and a row within the planned hours is not cut at
+                // all (class remarks), so the stub answers as the real rule would for the days its fact seeds.
                 var lineItems = root.GetProperty("absences").EnumerateArray().Select(a =>
                 {
                     var given = a.GetProperty("hours").GetDecimal();

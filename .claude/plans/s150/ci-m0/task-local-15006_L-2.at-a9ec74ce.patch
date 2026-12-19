@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/AgreementConfigEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/AgreementConfigEndpoints.cs
+index ac7357d2..a44a1138 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/AgreementConfigEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/AgreementConfigEndpoints.cs
+@@ -654,7 +654,7 @@ public static class AgreementConfigEndpoints
+                     await worklistRepo.WriteForConfigurationChangeAsync(
+                         conn, tx,
+                         new ConfigurationChange(saveResult.Config.AgreementCode, saveResult.Config.OkVersion, appliesFrom),
+-                        @event.EventId, actor.ActorId ?? "unknown", ct);
++                        Guid.NewGuid() /* 15006/L-2: not the publish's own event */, actor.ActorId ?? "unknown", ct);
+ 
+                     await tx.CommitAsync(ct);
+                 }

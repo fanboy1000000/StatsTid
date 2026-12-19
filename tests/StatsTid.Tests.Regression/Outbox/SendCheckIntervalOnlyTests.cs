@@ -152,13 +152,8 @@ public sealed class SendCheckIntervalOnlyTests : IClassFixture<AllocationGateFix
         await using var conn = new NpgsqlConnection(_fx.ConnectionString);
         await conn.OpenAsync();
 
-        await using (var cmd = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM danish_public_holidays WHERE holiday_date >= @s AND holiday_date <= @e", conn))
-        {
-            cmd.Parameters.AddWithValue("s", MonthStart);
-            cmd.Parameters.AddWithValue("e", MonthEnd);
-            Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
-        }
+        // S150 DV-5: the month's no-holiday premise is read from DanishCalendar, the send check's source.
+        CalendarAssert.NoHoliday(MonthStart, MonthEnd);
 
         for (var d = MonthStart; d <= MonthEnd; d = d.AddDays(1))
         {

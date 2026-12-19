@@ -498,10 +498,13 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
             // S145 R14/R25: PCS refuses to calculate without a reader. These calls passed NO hours
             // before (entries: [], absences: []), so the reader is empty — same meaning.
             hoursReader: new InMemoryRecordedHoursReader(),
-            // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-            priorPeriodApprovalReader: new Segmentation.TestFixtures.AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new Segmentation.TestFixtures.NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: new Segmentation.TestFixtures.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
+            flexCapExceptionReader: new Segmentation.TestFixtures.NoFlexCapException(),
+            customaryDayReader: new Segmentation.TestFixtures.NoCustoms(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),
             // S146 R-14: a correction/ledger fact over the database: the production reader over payroll_export_records.

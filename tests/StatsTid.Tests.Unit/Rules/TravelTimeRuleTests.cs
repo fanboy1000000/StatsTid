@@ -25,7 +25,6 @@ public class TravelTimeRuleTests
             WeeklyNormHours = 37.0m,
             HasOvertime = agreement != "AC",
             HasMerarbejde = agreement == "AC",
-            MaxFlexBalance = 100.0m,
             EveningSupplementEnabled = agreement != "AC",
             NightSupplementEnabled = agreement != "AC",
             WeekendSupplementEnabled = agreement != "AC",

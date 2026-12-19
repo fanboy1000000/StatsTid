@@ -1,0 +1,13 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..0e559e19 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -1446,7 +1446,7 @@ public sealed class PeriodCalculationService
+             var days = new List<FrozenCustomaryDay>();
+             for (var day = piece.From; day <= piece.To; day = day.AddDays(1))
+             {
+-                if (CustomaryDayPrecedence.Select(candidates, piece.AgreementCode, day) is { } custom)
++                if (day.Month == 3 && CustomaryDayPrecedence.Select(candidates, piece.AgreementCode, day) is { } custom)
+                 {
+                     days.Add(new FrozenCustomaryDay(
+                         day, custom.Kind, custom.Part, custom.PartFromTime, custom.PartHours, custom.PaidMode));

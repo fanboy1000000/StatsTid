@@ -10,20 +10,18 @@ namespace StatsTid.Tests.Regression.Contracts;
 /// <summary>
 /// S118 / TASK-11802 — the per-route spec≡runtime gate for the POSITION-OVERRIDES admin family
 /// drained in retrofit Pass 5 (TASK-11800): list / by-id / by-agreement (bare array) / POST 201
-/// / PUT 200 on the ONE shared 13-member <c>PositionOverrideResponse</c>, plus the
+/// / PUT 200 on the ONE shared 12-member <c>PositionOverrideResponse</c>, plus the
 /// activate/deactivate lifecycle envelopes.
 ///
 /// <para><b>RULING #1 PIN (position-override create):</b> the create 201 is ALWAYS the full
-/// 13-member entity (INSERT…RETURNING killed the dead <c>{overrideId}</c> fallback) — asserted
+/// 12-member entity (INSERT…RETURNING killed the dead <c>{overrideId}</c> fallback) — asserted
 /// against the EXACT key set, both directions.</para>
 ///
-/// <para><b>init.sql seed respect (an explicit TASK constraint):</b> the 4 seeded overrides
-/// (AC × OK24/OK26 × DEPARTMENT_HEAD/RESEARCHER, <c>ON CONFLICT DO NOTHING</c>) are NEVER
-/// mutated or deleted — every mutation drives its OWN row created through the REAL POST, under
-/// its own <c>S118PO_*</c> agreement code on the test-seeded position <c>S118_POS</c> (a
-/// <c>positions</c> INPUT row — the FK target; distinct from the seed rows' position codes on
-/// the seed rows' keys, so the ACTIVE-unique partial index never collides). The list test
-/// positively asserts all 4 seed rows are still present and ACTIVE.</para>
+/// <para><b>No seeded override (S150 TASK-15072-T, R-D101):</b> init.sql seeds no position override any more
+/// (AC's four set only the retired norm period). Every mutation drives its OWN row created through the REAL POST,
+/// under its own <c>S118PO_*</c> agreement code on the test-seeded position <c>S118_POS</c> (a
+/// <c>positions</c> INPUT row — the FK target). The list test positively asserts that no row created by
+/// <c>SYSTEM_SEED</c> is listed.</para>
 ///
 /// <para><b>Enum fidelity:</b> <c>status</c> {ACTIVE, INACTIVE} exercised on LIVE values —
 /// ACTIVE on create/list, INACTIVE through the real deactivate transition. If-Match composed
@@ -48,13 +46,14 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
     private const string CreateDate = "2026-01-05";
     private const string PutDate = "2026-01-12";
 
-    /// <summary>The ruling #1 anchor: the EXACT 14 camelCase members of
+    /// <summary>The ruling #1 anchor: the EXACT 12 camelCase members of
     /// <c>PositionOverrideResponse</c>.</summary>
     // S148 C-7: kind F (CI, Docker; not run locally). The retired flex carryover key is no longer served; on the code before C-7 the response still serves it, so the exact-key-set assertion fails (the extra key is named).
+    // S150 TASK-15041 (RQ-j): kind F (CI, Docker; not run locally). The retired central flex cap is no longer served; on the code before TASK-15041 the response still serves the flex cap, so the exact-key-set assertion fails (the extra key is named).
     private static readonly string[] EntityKeys =
     {
         "overrideId", "agreementCode", "okVersion", "positionCode", "status", "version",
-        "maxFlexBalance", "normPeriodWeeks", "weeklyNormHours", "appliesFrom", // S148 C-2 (TASK-14818)
+        "weeklyNormHours", "appliesFrom", // S148 C-2 (TASK-14818); S150 TASK-15072-T: the norm period is gone, so 12 members
         "createdBy", "createdAt", "updatedAt", "description",
     };
 
@@ -69,8 +68,7 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
         _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString);
         _ = _factory.CreateClient(); // boot seeders
 
-        // INPUT seed only: the FK target for this suite's own overrides. The 4 init.sql
-        // override seeds are left untouched (asserted below).
+        // INPUT seed only: the FK target for this suite's own overrides (init.sql seeds no override).
         await ExecAsync(
             """
             INSERT INTO positions (position_code, display_label, agreement_code)
@@ -92,14 +90,18 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
     //  Op 1 — GET /api/admin/position-overrides (bare array; seed rows ride the walk).
     // ════════════════════════════════════════════════════════════════════════════════
 
-    /// <summary>The matcher walks EVERY element — the 4 init.sql seed rows (ACTIVE) + the
-    /// fresh S118 row. The seed rows are positively asserted PRESENT and ACTIVE (the
-    /// never-mutate-the-seeds constraint made observable).</summary>
+    /// <summary>The matcher walks EVERY element — here only the fresh S118 row, since init.sql seeds no
+    /// override. <b>R + F (CI, Docker).</b> S150 TASK-15072-T (R-D101): renamed from
+    /// <c>List_Get200_BareArray_InitSqlSeedRowsPresentAndUntouched</c>; the fact wrote a 4-week norm period and
+    /// looked for AC's four seed rows, both retired. It now writes a weekly norm of 35.5 (the Monday 5 January
+    /// 2026) and asserts that value, and that no <c>SYSTEM_SEED</c> row is listed. Red conditions: a seed row put
+    /// back in init.sql (the <c>SYSTEM_SEED</c> assertion fails), or a list that serves the weekly norm wrong
+    /// (35.5 expected). Local cluster: see the report.</summary>
     [Fact]
-    public async Task List_Get200_BareArray_InitSqlSeedRowsPresentAndUntouched()
+    public async Task List_Get200_BareArray_NoSeededOverrideIsListed()
     {
         using var admin = Admin();
-        var (overrideId, _, _) = await CreateAsync(admin, "S118PO_LST");
+        var (overrideId, _, _) = await CreateAsync(admin, "S118PO_LST", weeklyNormHours: "35.5");
 
         var body = await SpecRuntimeTestSupport.AssertOperationMatchesRuntimeAsync(
             _spec, admin,
@@ -110,28 +112,25 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
         var mine = FindRow(rows, "S118PO_LST", PositionCode);
         Assert.Equal(overrideId, mine.GetProperty("overrideId").GetGuid());
         Assert.Equal("ACTIVE", mine.GetProperty("status").GetString());
-        Assert.Equal(120.5m, mine.GetProperty("maxFlexBalance").GetDecimal()); // decimal fidelity
+        Assert.Equal(35.5m, mine.GetProperty("weeklyNormHours").GetDecimal()); // S150 TASK-15072-T (R-D101): the weekly norm the fact wrote (was the retired norm period 4)
         Assert.Equal(1L, mine.GetProperty("version").GetInt64());
 
-        // The 4 init.sql seeds — present, ACTIVE, untouched.
-        foreach (var (seedOk, seedPosition) in new[]
-                 { ("OK24", "DEPARTMENT_HEAD"), ("OK26", "DEPARTMENT_HEAD"), ("OK24", "RESEARCHER"), ("OK26", "RESEARCHER") })
-        {
-            var seed = FindSeedRow(rows, "AC", seedOk, seedPosition);
-            Assert.Equal("ACTIVE", seed.GetProperty("status").GetString());
-            Assert.Equal("SYSTEM_SEED", seed.GetProperty("createdBy").GetString());
-        }
+        // S150 TASK-15072-T (R-D101): init.sql seeds no override, so no listed row was created by the seeder.
+        foreach (var row in rows.EnumerateArray())
+            Assert.NotEqual("SYSTEM_SEED", row.GetProperty("createdBy").GetString());
     }
 
     // ════════════════════════════════════════════════════════════════════════════════
     //  Op 4 — POST /api/admin/position-overrides (201) — RULING #1 PIN.
     // ════════════════════════════════════════════════════════════════════════════════
 
-    /// <summary>RULING #1: the create 201 is ALWAYS the full 13-member entity — never the dead
+    /// <summary>RULING #1: the create 201 is ALWAYS the full 12-member entity — never the dead
     /// <c>{overrideId}</c> fallback. Exact-201 + matcher + the EXACT key set; version 1 off
-    /// RETURNING; nullable members served null-but-PRESENT.</summary>
+    /// RETURNING; nullable members served null-but-PRESENT. S150 TASK-15072-T (R-D101): renamed from
+    /// <c>…Always13MemberFullEntity</c>; the key set loses the norm-period member (kind F against the committed
+    /// contract before the REGEN, CI, Docker: a served 13th key is named).</summary>
     [Fact]
-    public async Task Create_Post201Exact_RulingOnePin_Always14MemberFullEntity()
+    public async Task Create_Post201Exact_RulingOnePin_Always12MemberFullEntity()
     {
         using var admin = Admin();
         using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
@@ -151,7 +150,6 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
         Assert.Equal(PositionCode, root.GetProperty("positionCode").GetString());
         Assert.Equal("ACTIVE", root.GetProperty("status").GetString());     // in the declared enum set, live
         Assert.Equal(1L, root.GetProperty("version").GetInt64());
-        Assert.Equal(120.5m, root.GetProperty("maxFlexBalance").GetDecimal());
         Assert.Equal(JsonValueKind.Null, root.GetProperty("weeklyNormHours").ValueKind); // nullable-always-present
         Assert.Equal(ActorId, root.GetProperty("createdBy").GetString());
         Assert.Equal(CreateDate, root.GetProperty("appliesFrom").GetString()); // S148: the date sent is the date served
@@ -291,10 +289,10 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
         => SpecRuntimeTestSupport.CreateGlobalAdminClient(_factory, ActorId, JwtOrg);
 
     private async Task<(Guid OverrideId, long EtagVersion, JsonElement Body)> CreateAsync(
-        HttpClient client, string agreementCode)
+        HttpClient client, string agreementCode, string weeklyNormHours = "null")
     {
         using var response = await client.SendAsync(SpecRuntimeTestSupport.JsonRequest(
-            HttpMethod.Post, "/api/admin/position-overrides", CreateJson(agreementCode, weeklyNormHours: "null", appliesFrom: CreateDate)));
+            HttpMethod.Post, "/api/admin/position-overrides", CreateJson(agreementCode, weeklyNormHours, appliesFrom: CreateDate)));
         var body = await response.Content.ReadAsStringAsync();
         if ((int)response.StatusCode != 201)
             throw new XunitException($"Position-override create for {agreementCode} returned {(int)response.StatusCode}: {body}");
@@ -311,17 +309,6 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
         throw new XunitException($"Expected a row for ({agreementCode}, {positionCode}) in: {array.GetRawText()}");
     }
 
-    private static JsonElement FindSeedRow(JsonElement array, string agreementCode, string okVersion, string positionCode)
-    {
-        foreach (var el in array.EnumerateArray())
-            if (string.Equals(el.GetProperty("agreementCode").GetString(), agreementCode, StringComparison.Ordinal)
-                && string.Equals(el.GetProperty("okVersion").GetString(), okVersion, StringComparison.Ordinal)
-                && string.Equals(el.GetProperty("positionCode").GetString(), positionCode, StringComparison.Ordinal))
-                return el;
-        throw new XunitException(
-            $"Expected the init.sql seed row ({agreementCode}, {okVersion}, {positionCode}) to still be present. Got: {array.GetRawText()}");
-    }
-
     private async Task ExecAsync(string sql)
     {
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);
@@ -332,14 +319,13 @@ public sealed class S118PositionOverrideSpecRuntimeTests : IAsyncLifetime
 
     // ─────────────────────────────── request bodies (invariant JSON) ───────────────────────────────
 
-    /// <summary>Create/update body — the same 8-member request shape serves both verbs.
+    /// <summary>Create/update body — the same 6-member request shape serves both verbs.
     /// <paramref name="weeklyNormHours"/> is passed as raw JSON ("null" or a literal) so both
     /// nullable states are exercised on the wire.</summary>
     private static string CreateJson(string agreementCode, string weeklyNormHours, string appliesFrom)
         => $$"""
            { "agreementCode": "{{agreementCode}}", "okVersion": "{{OkVersion}}",
              "positionCode": "{{PositionCode}}",
-             "maxFlexBalance": 120.5, "normPeriodWeeks": 4,
              "weeklyNormHours": {{weeklyNormHours}}, "appliesFrom": "{{appliesFrom}}",
              "description": "S118 positionsundtagelse" }
            """;

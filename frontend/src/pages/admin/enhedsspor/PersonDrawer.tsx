@@ -35,6 +35,7 @@ import { fetchEmployeeProfileState, type EmployeeProfileSnapshot, type ProfileRe
 import { StamdataSection } from '../editPerson/StamdataSection'
 import { ProfileSection } from '../editPerson/ProfileSection'
 import { EntitlementSection } from '../editPerson/EntitlementSection'
+import { FlexCapExceptionSection } from '../editPerson/FlexCapExceptionSection'
 import { HrFactsSection } from '../editPerson/HrFactsSection'
 import { LifecycleSections, type LifecycleContext } from '../editPerson/LifecycleSections'
 import { ScheduledChangeNotice } from '../editPerson/ScheduledChangeNotice'
@@ -919,6 +920,9 @@ export function PersonDrawer({
               />
 
               <HrFactsSection employeeId={user.userId} today={today} disabled={busy} selfLockNoteId={selfLockNoteId} />
+
+              {/* S150 / TASK-15095 — HR's flex cap exception; not on the actor's own record. */}
+              {!isSelf && <FlexCapExceptionSection key={user.userId} employeeId={user.userId} today={today} />}
             </>
           )}
 

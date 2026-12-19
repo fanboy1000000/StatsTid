@@ -346,8 +346,11 @@ public sealed class PayrollExportRecordTests : IAsyncLifetime
     // Status: Docker-gated, CI-pending until C-2 (never locally green). The RED of each fact is argued in its docstring.
 
     /// <summary>A calculating route's flex-ledger write for one (employee, year, month): the opening 0, a closing of -7.40
-    /// and <c>LEDGER_START</c>; the under-lock recheck answers "unchanged" (the ledger is not what these facts probe).</summary>
-    private static FlexLedgerWrite LedgerWrite(string employeeId, int year, int month) => new()
+    /// and <c>LEDGER_START</c>, with the flex outcome a tracked month stores (S150 R-D60: <c>ExportAsync</c> refuses a
+    /// tracked write without one): no cap configured, nothing removed or left out, no exit, no minus cap, and the month
+    /// wholly on the scheme; the under-lock recheck answers "unchanged" (the ledger is not what these facts probe).
+    /// <paramref name="withOutcome"/> false leaves the outcome out (the refusal's own fact).</summary>
+    private static FlexLedgerWrite LedgerWrite(string employeeId, int year, int month, bool withOutcome = true) => new()
     {
         EmployeeId = employeeId,
         Year = year,
@@ -355,18 +358,23 @@ public sealed class PayrollExportRecordTests : IAsyncLifetime
         Provenance = "LEDGER_START",
         OpeningBalance = 0m,
         ClosingBalance = -7.40m,
+        FlexOutcome = withOutcome
+            ? new RecordedFlexOutcome(
+                "NO_CAP_CONFIGURED", 0m, null, null, null, null, null, null, 0m,
+                StatsTid.Tests.Regression.TestSupport.FlexLedgerSeed.DefaultStretches(new DateOnly(year, month, 1)))
+            : null,
         RecheckUnderLock = (_, _, _) => Task.CompletedTask,
     };
 
     private static PayrollExportContext CalculatingContext(
-        Guid periodId, string employeeId, int year, int month, Guid? manifestId) => new()
+        Guid periodId, string employeeId, int year, int month, Guid? manifestId, bool withOutcome = true) => new()
     {
         PeriodId = periodId,
         Source = "CALCULATE_AND_EXPORT",
         ActorId = "admin-test",
         ActorRole = "GlobalAdmin",
         ResolvedTargetOrgId = OrgId,
-        FlexLedger = LedgerWrite(employeeId, year, month),
+        FlexLedger = LedgerWrite(employeeId, year, month, withOutcome),
         // A calculating context carries the pay-inputs recheck (ExportAsync refuses one without it); this fact is not about it, so it is a no-op (PIL, B-2).
         PayInputsRecheck = _ => Task.CompletedTask,
         ManifestId = manifestId,
@@ -499,6 +507,35 @@ public sealed class PayrollExportRecordTests : IAsyncLifetime
         await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ExportAsync(
             new[] { Line(emp, 2026, 8) }, CalculatingContext(periodId, emp, 2026, 8, Guid.Empty)));
 
+        await AssertNothingWrittenAsync(emp, 2026, 8);
+    }
+
+    /// <summary>
+    /// S150 R-D60 (TASK-15043's declared deviation 4; ADR-043 D6). <b>Kind N</b> (names <c>FlexLedgerWrite.FlexOutcome</c>,
+    /// which this sprint creates). A calculating export of a TRACKED month (<c>LEDGER_START</c>, balances set) whose
+    /// flex-ledger write carries no flex outcome is refused with <see cref="InvalidOperationException"/>, inside the
+    /// transaction and before the insert, the way a missing balance is: the message says the write "carries no flex
+    /// outcome" and that nothing was written, and no record, no event and no audit row exist. A tracked month always stores
+    /// its cap state, removed hours, daily excess and stretches (the CHECK <c>payroll_export_records_balances_paired</c>
+    /// requires them), so a write without them is a defect in the calculating route, named here rather than left to the
+    /// CHECK's 23514.
+    /// <para><b>Red conditions (N).</b> Task-local mutation <c>15043-T/L-6</c>: the guard's <c>?? throw</c> replaced by the
+    /// null-forgiving <c>!</c> in <c>PayrollExportService.ExportAsync</c>; the INSERT then binds nine nulls and the CHECK
+    /// refuses it with a <c>PostgresException</c> (23514), so <c>Assert.ThrowsAsync&lt;InvalidOperationException&gt;</c>
+    /// fails on the exception type. Docker: CI-pending.</para>
+    /// </summary>
+    [Fact]
+    public async Task Export_TrackedWrite_WithoutFlexOutcome_Throws_NothingWritten()
+    {
+        const string emp = "EMP_NO_OUTCOME";
+        var manifest = Guid.Parse("a1b2c3d4-0000-4000-8000-0000000f1e43");
+        var periodId = await SeedApprovedPeriodAsync(emp, 2026, 8);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ExportAsync(
+            new[] { Line(emp, 2026, 8) }, CalculatingContext(periodId, emp, 2026, 8, manifest, withOutcome: false)));
+
+        Assert.Contains("carries no flex outcome", ex.Message);
+        Assert.Contains("Nothing was written", ex.Message);
         await AssertNothingWrittenAsync(emp, 2026, 8);
     }
 

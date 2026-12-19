@@ -243,7 +243,8 @@ latent 500 path the moment real windows exist, without touching the profile reso
   Mergeable with a pro-rating merger, and payroll hands the planner only the six rules it evaluates. So a mid-month
   fraction, position, category or Monday agreement change while employed is now paid part by part under the live
   set (QUAL-149 BUILT, evidence: all four Stage B runs matched in CI, S145 C-6/C-7); the one manual case left is an agreement change inside a
-  settled week (QUAL-209). The truncation ruling above is unchanged and still governs any caller whose rule set
+  settled week (QUAL-209; *2026-12-18, S150 W3: gone too: payroll pays such a month part by part, TASK-15070, and the
+  worklist blocks no row, TASK-15071; QUAL-209 closed*). The truncation ruling above is unchanged and still governs any caller whose rule set
   holds an AlignedWindow or Reject rule.
 - **D7 precision note (S137 Reviewer NOTE, 2026-09-02):** the planner's D4 refusal messages carry the
   period, the EMPLOYED-segment count and the interior boundary CAUSE names (e.g. `EmploymentStarted`) — never
@@ -306,7 +307,8 @@ Manifest replay is historical-manifest replay, and since S145 it consults no dat
 otherwise. Its one dated read is configuration: the wage-type mapping, looked up with each segment's frozen key at the
 segment's start exactly as the forward run did; mapping edits must be dated today, so a past period maps as it did
 (ADR-016 D10; corrected S145 Step 7a, W-2). It re-runs the calculation on the inputs the manifest froze (the employment pieces, meaning the part-time
-fraction, agreement and position for each stretch of employed days, the opening week's context days included; the
+fraction, agreement and position for each stretch of employed days, the opening week's context days included *(until
+2026-12-18, S150 W3, TASK-15070: a new manifest freezes only the period's own days; an older one is replayed as stored, W3-8)*; the
 settlement cutoff; the opening flex balance) and re-reads the hours rows by the event ids it recorded, superseded
 rows included. Any backdate, interior to a frozen segment or at its start, is therefore invisible to replay by
 construction, and a replay whose recorded rows, configs or arithmetic no longer match refuses by name rather than

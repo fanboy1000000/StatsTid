@@ -144,8 +144,8 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// AC-C1, month WITH a payout (kind F, Docker). June opens at the ledger start (0) and the stub engine closes it at the
-    /// cap, 100 h, paying 6.5 h out as <c>FLEX_PAYOUT</c>: the record, the response, the <c>PayrollExportGenerated</c> event and
+    /// AC-C1, month WITH a payout (kind F, Docker). June opens at the ledger start (0) and the stub engine closes it at a
+    /// configured 100 h (a stub figure, not the engine's retired central cap), paying 6.5 h out as <c>FLEX_PAYOUT</c>: the record, the response, the <c>PayrollExportGenerated</c> event and
     /// its audit row all say opening 0, closing 100, <c>LEDGER_START</c>; the record's lines hold the FLEX_PAYOUT line; the
     /// calculation ran on opening 0 (the stub saw <c>previousFlexBalance 0</c>).
     ///
@@ -159,7 +159,7 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
         var employeeId = await NewEmployeeAsync("C1-PAYOUT");
         await _fx.SeedApprovedMonthAsync(employeeId, Jun);
         await _fx.SeedWeekdayHoursAsync(employeeId, Jun, new DateOnly(2026, 6, 30));
-        _fx.Engine.Configure(employeeId, Jun, closing: 100m, payoutHours: 6.5m);
+        _fx.Engine.Configure(employeeId, Jun, closing: 100m, payoutHours: 6.5m, aboveCapAction: "PAY_1_1"); // S150 R-5a-139: the payout action is the fact's, not the stub's
 
         var response = await _fx.CalculateAndExportMonthAsync(employeeId, Jun);
 
@@ -484,7 +484,8 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
     /// AC-C3 (a), the export route against a raw-recorded month (kind F, Docker; R-16, reviewer c3 N3). June already has a RAW
     /// record whose lines (none) equal what the calculation produces, so the CONTENT hash is the same; but the calculating route
     /// would record <c>LEDGER_START 0 -> closing</c> and the raw record holds no balances: the triple differs, so the answer
-    /// is 409 <c>payroll-export-conflict</c> ("the balance changed; use a correction"), and the raw record is left as it was.
+    /// is 409 <c>payroll-export-conflict</c> ("the same lines but a different flex balance or recorded flex outcome ... use a
+    /// correction"; R-5a-139), and the raw record is left as it was.
     ///
     /// <para><b>Red conditions.</b> Without the triple compare (the pre-S146 same-hash no-op) the response is 200 and the
     /// raw record is untouched: the status assertion fails. This is the fact the brief names as expecting the 409.</para>
@@ -681,10 +682,9 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
 
     /// <summary>
     /// AC-C3 (e), a Monday-start month under continuous employment is CHAINED (kind F, Docker; R-28). June 2026 opens on a
-    /// MONDAY, so the previous-month "context days" machinery finds no May day in its opening week; but the employee has been
-    /// employed throughout, so May IS employed and recorded (closing 4): June is <c>CHAINED 4</c>, never <c>REHIRE 0</c>.
+    /// MONDAY; the employee has been employed throughout, so May IS employed and recorded (closing 4): June is <c>CHAINED 4</c>, never <c>REHIRE 0</c>.
     ///
-    /// <para><b>Red conditions.</b> A derivation that read employment through the opening-week context days would take May as
+    /// <para><b>Red conditions.</b> A derivation that read employment through the first week's days only would take May as
     /// "not employed" and answer REHIRE 0: the assertion <c>opening == 4</c> and <c>CHAINED</c> fails (and the engine would be
     /// sent 0). Pre-S146 there is no provenance.</para>
     /// </summary>
@@ -765,7 +765,7 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
 
     /// <summary>
     /// AC-C3 (f), a raw month BEFORE the ledger start runs UNTRACKED (kind F, Docker; R-14 case 3b, reviewer c3 W4). The ledger
-    /// starts in June. May holds a RAW record whose baseline carries a 4 h <c>FLEX_PAYOUT</c> line, and the engine now closes
+    /// starts in June. May holds a RAW record whose baseline carries a 4 h <c>FLEX_PAYOUT</c> line, and the stub engine now closes
     /// May at 50 with a 6 h payout. Under UNTRACKED the payout is excluded from BOTH sides of the correction diff: no
     /// correction line is emitted (the baseline payout is not clawed back, the new one is not paid), the balances stay null,
     /// the baseline payout line stays in the record, the response and the event say UNTRACKED (the response also carries the
@@ -781,7 +781,7 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
         await _fx.SeedApprovedMonthAsync(employeeId, Apr);
         await _fx.SeedLedgerRecordAsync(employeeId, Jun, closing: 1m);
         await _fx.SeedRawRecordAsync(employeeId, May, new[] { PayoutLine(employeeId, new DateOnly(2026, 5, 31), 4m) });
-        _fx.Engine.Configure(employeeId, May, closing: 50m, payoutHours: 6m);
+        _fx.Engine.Configure(employeeId, May, closing: 50m, payoutHours: 6m, aboveCapAction: "PAY_1_1"); // S150 R-5a-139: the payout action is the fact's, not the stub's
 
         var response = await _fx.RecalculateMonthAsync(employeeId, May);
 

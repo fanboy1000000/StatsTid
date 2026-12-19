@@ -176,7 +176,7 @@ plan asking for exactly that, which would have produced a compile error and call
 
 **The method for that class of pin is MUTATION at the wave gate.** With the implementation on master, in an
 isolated checkout (`git worktree add` from master — never the shared tree, never `git stash`), apply ONE
-named mutation that keeps the API but breaks the one behaviour the pin guards (stamp `{}` on a blocked row;
+named mutation that keeps the API but breaks the one behaviour the pin guards (accept a verb the route must refuse;
 skip a hydration; reverse a tie-break; leave a structured member unset), run the named pin, capture the
 assertion failure, remove the worktree. The plan lists the mutation beside each such pin, with the assertion
 it must trip; the pin's docstring names it under "Red conditions". The gate runner is a re-spawned `test-qa`

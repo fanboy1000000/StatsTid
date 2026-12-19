@@ -99,8 +99,9 @@ internal static class EmploymentWindowPcsFixture
     /// <summary>
     /// S145 F1: the timeline's pieces form one gap-free run: ordered, each starting the day after the
     /// previous one ends, the first starting on <paramref name="firstDay"/> and the last ending on
-    /// <paramref name="lastDay"/>. (Whether the opening-week context days are a separate piece or part
-    /// of the first is the implementation's choice; the covered days are the contract.)
+    /// <paramref name="lastDay"/>. The helper checks a fresh timeline, where the pieces run from the
+    /// period's first day (no context piece precedes it); how the days are split into pieces is the implementation's choice, the
+    /// covered days are the contract.
     /// </summary>
     public static void AssertPiecesRun(
         IReadOnlyList<RecordingRuleEngine.TimelinePiece>? pieces, DateOnly firstDay, DateOnly lastDay)
@@ -248,7 +249,10 @@ internal static class EmploymentWindowPcsFixture
         IAgreementConfigLookup? configLookup = null,
         AgreementConfigRepository? agreementConfigRepo = null,
         PositionOverrideRepository? positionOverrideRepo = null,
-        LocalAgreementProfileRepository? localAgreementProfileRepo = null)
+        LocalAgreementProfileRepository? localAgreementProfileRepo = null,
+        IEmployeeHrFactsReader? employeeHrFactsReader = null,
+        ICustomaryDayReader? customaryDayReader = null,
+        IFlexCapExceptionReader? flexCapExceptionReader = null)
     {
         // S137 Step-5a (Reviewer WARNING 1): PCS REFUSES a profile resolver without a window
         // resolver — that pairing is the dropped-DI shape that would silently pay a leaver all
@@ -276,10 +280,13 @@ internal static class EmploymentWindowPcsFixture
             // reader. Default = an EMPTY in-memory reader (right for the tests that only plan); a test
             // that calculates passes the hours it used to hand to the call (see WeekdayHours).
             hoursReader: hoursReader ?? new InMemoryRecordedHoursReader(),
-            // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: employeeHrFactsReader ?? new NoHrFactsRows(),
+            customaryDayReader: customaryDayReader ?? new NoCustoms(),
+            // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
+            flexCapExceptionReader: flexCapExceptionReader ?? new NoFlexCapException(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: configLookup ?? new FakeConfigLookup(),
             // S146 R-14: the opening comes from the recorded ledger now, never from the caller. A fact that is
@@ -294,17 +301,6 @@ internal static class EmploymentWindowPcsFixture
     }
 
     /// <summary>
-    /// S145 R26: the fake prior-month approval reader for every PCS-level fact that is not ABOUT the
-    /// prior-month check — it answers APPROVED for any period, so the check passes without a database.
-    /// </summary>
-    public sealed class AlwaysApprovedPriorPeriods : IPriorPeriodApprovalReader
-    {
-        public Task<string?> GetApprovalStatusAsync(
-            string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct)
-            => Task.FromResult<string?>("APPROVED");
-    }
-
-    /// <summary>
     /// The fake organisation-history reader for every PCS-level fact that is not ABOUT transfers: it answers "no
     /// transfer dates", so the month is planned as the profile and agreement dates alone cut it (ADR-040 D4). The
     /// service refuses a plan without a reader (<see cref="IOrganisationHistoryReader"/>), so a fixture passes this
@@ -315,6 +311,43 @@ internal static class EmploymentWindowPcsFixture
         public Task<IReadOnlyList<DateOnly>> GetEffectiveFromDatesAsync(
             string employeeId, DateOnly afterExclusive, DateOnly toInclusive, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<DateOnly>>(Array.Empty<DateOnly>());
+    }
+
+    /// <summary>
+    /// The fake HR-facts reader for every PCS-level fact that is not ABOUT flex membership: it answers "no HR-facts
+    /// rows", which resolves to on the scheme on every day, so no month is cut and every piece freezes as on. The
+    /// service refuses a plan without a reader (<see cref="IEmployeeHrFactsReader"/>, ADR-043 D2, R-D16), so a fixture
+    /// passes this one and says so in a comment. A fact about membership passes a reader holding the rows it needs.
+    /// </summary>
+    public sealed class NoHrFactsRows : IEmployeeHrFactsReader
+    {
+        public Task<IReadOnlyList<HrFactsMembershipRow>> GetMembershipRowsAsync(
+            string employeeId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<HrFactsMembershipRow>>(Array.Empty<HrFactsMembershipRow>());
+    }
+
+    /// <summary>
+    /// The fake customary-day reader for every PCS-level fact that is not ABOUT customary days: it answers "no
+    /// customs", so every configuration run freezes an empty customs list. The service refuses a calculation without
+    /// a reader (<see cref="ICustomaryDayReader"/>, ADR-043 D9, R-D16), so a fixture passes this one and says so in a
+    /// comment.
+    /// </summary>
+    public sealed class NoCustoms : ICustomaryDayReader
+    {
+        public Task<IReadOnlyList<CustomaryDay>> GetByOrgAsync(string orgId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<CustomaryDay>>(Array.Empty<CustomaryDay>());
+    }
+
+    /// <summary>
+    /// The fake flex-cap-exception reader for every PCS-level fact that is not ABOUT the manager's exception: it answers "no
+    /// exception" for every person and month, so every piece freezes without the member and the engine's body carries no
+    /// <c>flexCapException</c> key. The service refuses a calculation without a reader (<see cref="IFlexCapExceptionReader"/>,
+    /// ADR-043 D6, R-D82), so a fixture passes this one and says so in a comment.
+    /// </summary>
+    public sealed class NoFlexCapException : IFlexCapExceptionReader
+    {
+        public Task<bool> HasActiveAsync(string employeeId, int year, int month, CancellationToken ct = default)
+            => Task.FromResult(false);
     }
 
     /// <summary>
@@ -353,10 +386,12 @@ internal static class EmploymentWindowPcsFixture
             decimal? PreviousBalance,
             decimal? ProfilePartTimeFraction,
             // S145 F1: the timeline call's own shape (null on the per-segment calls): the pieces the
-            // per-plan lane sent and the entries it sent with them (context days included).
+            // per-plan lane sent and the entries it sent with them (days outside the pieces are never sent).
             IReadOnlyList<TimelinePiece>? Pieces = null,
             IReadOnlyList<TimelineEntry>? TimelineEntries = null,
-            decimal? TimelinePreviousFlexBalance = null);
+            decimal? TimelinePreviousFlexBalance = null,
+            // S150: the request body as sent, for a fact about which members payroll puts on a call.
+            string? Body = null);
 
         /// <summary>One piece of the timeline request: its inclusive range and part-time fraction.</summary>
         public sealed record TimelinePiece(DateOnly From, DateOnly To, decimal PartTimeFraction, string? Position = null, string? AgreementCode = null);
@@ -425,7 +460,8 @@ internal static class EmploymentWindowPcsFixture
                 TimelinePreviousFlexBalance: root.TryGetProperty("previousFlexBalance", out var pfb)
                     && pfb.ValueKind == JsonValueKind.Number
                     ? pfb.GetDecimal()
-                    : null);
+                    : null,
+                Body: body);
 
             lock (_calls) _calls.Add(call);
             return _responder(call);
@@ -446,11 +482,11 @@ internal static class EmploymentWindowPcsFixture
         /// <summary>
         /// S145 F1: a COMPLETE timeline answer: exactly the three results (overtime, norm, flex) with
         /// no line items (this harness has no wage-type mappings), the full flex block with delta 0
-        /// and <c>evaluationModel: "weekly-timeline-v3"</c>. PCS
+        /// and <c>evaluationModel: "monthly-norm-v1"</c>. PCS
         /// refuses anything less as a failed call.
         /// </summary>
         public static HttpResponseMessage TimelineSuccess(
-            bool failedOvertimeRow = false, bool failedFlexBlock = false)
+            bool failedOvertimeRow = false, bool failedFlexBlock = false, object? clippedAbsences = null)
         {
             object Row(string ruleId, bool ok = true) => new
             {
@@ -475,8 +511,10 @@ internal static class EmploymentWindowPcsFixture
                     absenceNormCredits = 0m,
                     effectiveNorm = 0m,
                     excessForPayout = 0m,
+                    // S150: the engine's clip list, only when a fact gives one (the engine omits it when empty).
+                    clippedAbsences,
                 },
-                evaluationModel = "weekly-timeline-v3", // S148 S0-2 (R-24): v2 -> v3, the stub stands for the live engine, whose marker moved
+                evaluationModel = "monthly-norm-v1", // S150 r3.1 S1-2: v4 -> v1, the stub stands for the live engine, whose marker moved
             });
         }
 

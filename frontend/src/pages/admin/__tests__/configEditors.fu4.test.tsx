@@ -57,8 +57,6 @@ const row = (overrideId: string, positionCode = 'DEPARTMENT_HEAD'): PositionOver
   positionCode,
   status: 'ACTIVE',
   version: 1,
-  maxFlexBalance: null,
-  normPeriodWeeks: 4,
   weeklyNormHours: 40,
   createdBy: 'admin',
   createdAt: '2026-03-08T00:00:00Z',

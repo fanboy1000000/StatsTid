@@ -1,0 +1,13 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index ec3a7cb4..8feda30a 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -1242,7 +1242,7 @@ public sealed class PeriodCalculationService
+         }
+ 
+         string now;
+-        if (ledgerStart is { } s && s < membershipTimeline[0].From)
++        if (ledgerStart is { } s && s < DateOnly.MinValue)
+         {
+             // The ledger start appeared before M since admission (S never moves once set, case 3), so the timeline does
+             // not reach back to it: the ledger changed, and no window is cut outside the timeline.

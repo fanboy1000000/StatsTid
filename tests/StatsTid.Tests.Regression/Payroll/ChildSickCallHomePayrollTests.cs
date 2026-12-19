@@ -25,7 +25,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 ///   own 200 assertion in <c>SaveCallHomeAsync</c>, before either payroll assertion is reached (NR-P29). M-8 therefore
 ///   proves nothing about the credit or the export half; the Unit census facts carry the classification.</description></item>
 ///   <item><description><b>M-22</b> (reclassify the code <c>Neutral</c>; CI-M2b). The save still accepts the code and the
-///   engine still emits the line (<c>AbsenceRule.cs:66-80</c>), but the 3,50 h are no longer credited, so the month's
+///   engine still emits the line (<c>AbsenceRule.Evaluate</c>), but the 3,50 h are no longer credited, so the month's
 ///   closing is -2,50, not +1,00: <b>only the credit fact</b> trips, at its closing assertion. The export fact stays
 ///   green.</description></item>
 ///   <item><description><b>M-23</b> (drop the five call-home <c>wage_type_mappings</c> rows from <c>init.sql</c>; CI-M2b).

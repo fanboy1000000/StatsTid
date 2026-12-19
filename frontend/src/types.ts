@@ -22,18 +22,6 @@ export type TimeEntry = Schemas['StatsTid.SharedKernel.Models.TimeEntry']
     (byte-identical to the deleted hand-written interface — faithful). */
 export type AbsenceEntry = Schemas['StatsTid.SharedKernel.Models.AbsenceEntry']
 
-
-export interface WeeklyCalculationResult {
-  employeeId: string
-  periodStart: string
-  periodEnd: string
-  agreementCode: string
-  okVersion: string
-  ruleResults: unknown[]
-  flexBalance: unknown
-  success: boolean
-}
-
 export const AGREEMENT_CODES = ['AC', 'HK', 'PROSA'] as const
 
 // S118 / TASK-11801 — the hand-written `LoginRequest` / `LoginResponse`
@@ -111,8 +99,8 @@ export type WorkTimeInterval = Schemas['StatsTid.Backend.Api.Contracts.SkemaWork
 
 export type WorkTimeDay = Schemas['StatsTid.Backend.Api.Contracts.SkemaWorkTimeDayRow']
 
-/** Per-day norm row: 0 on weekends; null for academic ANNUAL_ACTIVITY (render
-    blank). Same spec record as the consumption basis rows. */
+/** Per-day norm row: 0 on a weekend day and on a weekday public holiday; null where no dated
+    profile covers a working day (render blank). Same spec record as the consumption basis rows. */
 export type DailyNormDay = Schemas['StatsTid.Backend.Api.Contracts.SkemaDayHoursRow']
 
 /** GET /api/skema/{employeeId}/month — THE skema composite, now the GENERATED

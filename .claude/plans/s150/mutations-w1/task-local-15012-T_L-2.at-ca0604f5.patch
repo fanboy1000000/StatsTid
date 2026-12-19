@@ -1,0 +1,13 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index bc5b20d8..8022e7af 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -1051,8 +1051,6 @@ public static class BackdateWorklistDerivation
+         foreach (var row in before.Concat(after))
+         {
+             boundaries.Add(row.EffectiveFrom);
+-            if (row.EffectiveTo is { } end)
+-                boundaries.Add(end);
+         }
+ 
+         foreach (var day in boundaries)

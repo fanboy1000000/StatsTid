@@ -23,8 +23,10 @@
 // this list was fetched → refetch + tell the user. 428 = this client failed to
 // send a usable precondition header — a BUG (the hook always composes one from
 // the row's version), surfaced as a loud, distinctly-worded notice, never
-// silently retried or folded into the generic error text. 409 = already
-// resolved by someone else → refetch + tell the user.
+// silently retried or folded into the generic error text. 409 = two answers, told apart by
+// the body's exact `error` sentence: the person was moved to another institution while the
+// request ran (SEC-062's drift guard; the row is still open) or the row was already resolved
+// by someone else → either way refetch + tell the user.
 //
 // THE RECALCULATE ACTION (owner ruling OQ-2 (a) THEN OQ-7 (a) — the gate tracks
 // THE REMEDY, not the screen): an EXPORTED_MONTH row's fix is POST
@@ -43,16 +45,7 @@
 // lets ANY HR-capable actor mark a SETTLED_YEAR row "Recalculated" once they
 // have performed that reversal themselves; the row still shows the reversal
 // route as inert TEXT ONLY (no form — OQ-4), and the instruction CARD stays
-// Global-Admin-only and network-call-free regardless of kind. When the row's
-// `recalcBlockedBy` is non-empty (since S145 Stage B exactly one case remains,
-// register id QUAL-209: an agreement change inside a Monday–Sunday week the
-// exported month settles, so the week cannot be settled under two agreements;
-// recalculating would then yield wrong wage-type codes) the
-// card/hint is REPLACED by a blocked notice and only Dismiss remains, for
-// EVERY role and EVERY kind — recalculating produces a wrong result
-// regardless of who is asking, so this check is never bypassed by the
-// per-kind gate above. This is the specific defect the plan review pinned, so
-// the two states never render at once.
+// Global-Admin-only and network-call-free regardless of kind.
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../../../contexts/AuthContext'
 import { hasMinRole } from '../../../lib/roles'
@@ -101,27 +94,20 @@ function triggerKindLabel(kind: string): string {
     case 'PROFILE_CHANGE': return 'Profilændring'
     case 'AGREEMENT_CODE_CHANGE': return 'Overenskomstkode-ændring'
     case 'EMPLOYMENT_CATEGORY_CHANGE': return 'Ansættelseskategori-ændring'
-    case 'PRIOR_MONTH_REOPENED': return 'Forrige måned genåbnet'
     case 'CONFIG_PUBLISHED': return 'Konfigurationsændring'
     case 'ORGANISATION_TRANSFER': return 'Organisationsskift'
     case 'EMPLOYMENT_WINDOW_CHANGE': return 'Ansættelsesperiode-ændring'
+    case 'SKEMA_SAVE': return 'Skema gemt'
+    case 'CUSTOMARY_DAY_CHANGE': return 'Kutymefridag-ændring'
+    case 'HR_FACTS_CHANGE': return 'Ændring af flexordning'
+    case 'FLEX_CAP_EXCEPTION_CHANGE': return 'Ændring af undtagelse fra flexgrænsen'
     default: return kind
   }
 }
 
-// The plain-Danish reason beside a blocking register id (S145 B3, R-77). Only
-// QUAL-209 can appear on an open row since Stage B; an unknown id renders as
-// the id alone. The id stays visible for cross-reference to the register.
-function blockReasonLabel(id: string): string | null {
-  switch (id) {
-    case 'QUAL-209': return 'overenskomstskift midt i en uge — ugen kan ikke afregnes efter to overenskomster'
-    default: return null
-  }
-}
-
-function blockReasonText(id: string): string {
-  const label = blockReasonLabel(id)
-  return label ? `${id}: ${label}` : id
+// A settled year's vacation use in days (4 dp at most, as the server derives it), Danish decimal comma.
+function useDays(days: number): string {
+  return days === 1 ? '1 dag' : `${days.toLocaleString('da-DK', { maximumFractionDigits: 4 })} dage`
 }
 
 function resolutionLabel(resolution: string | null): string {
@@ -141,8 +127,8 @@ function movedSinceLabel(value: boolean | null): string {
  *
  * DECLARED DEVIATION: the refinement/plan text describes this as a
  * `reversalEndpoint` field the row carries — no such field exists on the
- * generated `BackdateWorklistRow` (verified against both `api-types.ts:5195-
- * 5223` and the C# record in `BackdateWorklistResponses.cs`). The route itself
+ * generated `BackdateWorklistRow` (verified against both `api-types.ts` and
+ * the C# record in `BackdateWorklistResponses.cs`). The route itself
  * is real, static and already shipped (`SettlementReversalEndpoints.cs:91`,
  * the same string `EmploymentDateEndpoints.cs:585` composes for an analogous
  * "where do I go" pointer) — HROrAbove, not Global-Admin-gated — so it is
@@ -163,18 +149,15 @@ function resolvedToastText(resolution: WorklistResolution): string {
   }
 }
 
-/**
- * The 409 body of a refused RECALCULATED on a blocked row is
- * `{ error, kind: 'worklist-recalc-blocked', blockedBy: string[] }`; the
- * already-resolved 409 is `{ error }` only. `ApiResult.body` is `unknown`, so it
- * is narrowed here — never by parsing the error text. Returns the blocking ids
- * for the blocked kind, or null for anything else.
- */
-function recalcBlockedIds(body: unknown): string[] | null {
-  if (typeof body !== 'object' || body === null) return null
-  const b = body as { kind?: unknown; blockedBy?: unknown }
-  if (b.kind !== 'worklist-recalc-blocked') return null
-  return Array.isArray(b.blockedBy) ? b.blockedBy.filter((x): x is string => typeof x === 'string') : []
+// The resolve route's second 409 (SEC-062's organisation-drift guard): the person was transferred
+// between the scope check and the row lock, nothing was written and the row is still open. The
+// body is `{ error }` with exactly this sentence, which is
+// `OrgScopeValidator.OrganisationDriftReason`; only an exact match reads as drift, every other
+// 409 is "already resolved". `ApiResult.body` is `unknown`, so it is narrowed, never parsed from text.
+const DRIFT_ERROR = "The user's organisation changed while this request was being processed; refresh and retry."
+
+function isOrganisationDrift(body: unknown): boolean {
+  return typeof body === 'object' && body !== null && (body as { error?: unknown }).error === DRIFT_ERROR
 }
 
 function periodLabel(row: BackdateWorklistRow): string {
@@ -263,25 +246,19 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
       return
     }
     if (result.status === 409) {
-      const blockedIds = recalcBlockedIds(result.body)
-      if (blockedIds !== null) {
-        // Refused, not resolved: the row is still open and the server's block set is newer than
-        // this list's. Name the blockers and point at the honest alternative; reload so the row
-        // shows its current blocked state.
-        setRowNotice((prev) => ({
-          ...prev,
-          [row.worklistId]: {
-            kind: 'warning',
-            message: `Genberegning er blokeret${blockedIds.length ? ` (${blockedIds.map(blockReasonText).join(', ')})` : ''} og kan ikke markeres som løst. Brug "Håndteret manuelt", hvis sagen er rettet på anden vis.`,
-          },
-        }))
+      if (isOrganisationDrift(result.body)) {
+        // Refused, not resolved: the row is still open (the person moved institution while the
+        // request ran). Say so rather than "already resolved"; reload. Both 409 answers go to a
+        // toast, like the success path: the reload lists open rows only, so a notice hung on the
+        // row would vanish with it.
+        toast({
+          title: 'Medarbejderen er flyttet til en anden institution i mellemtiden. Genindlæs siden.',
+          variant: 'error',
+        })
         await load()
         return
       }
-      setRowNotice((prev) => ({
-        ...prev,
-        [row.worklistId]: { kind: 'warning', message: 'Sagen er allerede løst af en anden. Listen genindlæses.' },
-      }))
+      toast({ title: 'Sagen er allerede løst af en anden. Listen genindlæses.', variant: 'error' })
       await load()
       return
     }
@@ -339,18 +316,15 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
           {rows.map((row) => {
             const isExportedMonth = row.kind === WorklistKinds.ExportedMonth
             const isSettledYear = row.kind === WorklistKinds.SettledYear
-            const blocked = row.recalcBlockedBy.length > 0
             const alreadyResolved = row.resolvedAt != null
             // OQ-7 (a): the gate tracks the REMEDY. EXPORTED_MONTH's remedy is the
             // GlobalAdminOnly payroll recalculate — stays Global-Admin-only.
             // SETTLED_YEAR's remedy is the settlement reversal, which is HROrAbove
             // (SettlementReversalEndpoints.cs:243) — any HR-capable actor may mark
-            // it. A blocked row (wrong wage codes if recalculated) overrides BOTH,
-            // for every role and every kind.
-            const canMarkRecalculated = !blocked && (isSettledYear || isGlobalAdmin)
+            // it.
+            const canMarkRecalculated = isSettledYear || isGlobalAdmin
             // "Håndteret manuelt" (S144): the fix was made outside the system. Same remedy-tracking
-            // gate as the server (EXPORTED_MONTH GlobalAdmin-only, SETTLED_YEAR any HR) but, unlike
-            // Recalculated, allowed on blocked AND unblocked rows — it claims no recalculation.
+            // gate as the server (EXPORTED_MONTH GlobalAdmin-only, SETTLED_YEAR any HR); it claims no recalculation.
             const canHandleManually = isSettledYear || isGlobalAdmin
             const notice = rowNotice[row.worklistId]
             const resolving = resolvingId === row.worklistId
@@ -373,10 +347,17 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
                   <div className={styles.triggers}>
                     <div className={styles.sectionLabel}>Udløsere</div>
                     <ul className={styles.triggerList}>
-                      {row.triggers.map((t) => (
-                        <li key={t.eventId}>
+                      {/* One change can append two lines (the date prediction and the rewrite report, S138 design),
+                          so the key adds the position: an event id alone is not unique (S150 R-5a-54). */}
+                      {row.triggers.map((t, i) => (
+                        <li key={`${t.eventId}-${i}`}>
                           {triggerKindLabel(t.kind)} — effektiv fra {formatDate(t.effectiveFrom)}, tilføjet{' '}
                           {formatDateTime(t.appendedAt)} af {t.actorId}
+                          {t.storedUse != null && t.wouldBeUse != null && (
+                            <>
+                              {' '}— gemt forbrug {useDays(t.storedUse)}, forbrug efter ændringen ville være {useDays(t.wouldBeUse)}
+                            </>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -402,18 +383,7 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
                     </div>
                   ) : (
                     <>
-                      {/* Blocked overrides the per-kind gate below for EVERY role and EVERY
-                          kind — recalculating a blocked row yields wrong wage codes no
-                          matter who is asking (structurally this can only be non-empty on
-                          an EXPORTED_MONTH row today, but the check does not assume that). */}
-                      {blocked && (
-                        <div data-testid={`worklist-blocked-${row.worklistId}`}>
-                          <Alert variant="warning">
-                            Genberegning blokeret — {row.recalcBlockedBy.map(blockReasonText).join(', ')}
-                          </Alert>
-                        </div>
-                      )}
-                      {isExportedMonth && !blocked && isGlobalAdmin && (
+                      {isExportedMonth && isGlobalAdmin && (
                         <div className={styles.recalcCard} data-testid={`worklist-recalc-card-${row.worklistId}`}>
                           <div className={styles.recalcTitle}>Kør genberegning via Payroll-API</div>
                           <ul className={styles.recalcFacts}>
@@ -439,14 +409,12 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
                           </ul>
                         </div>
                       )}
-                      {isExportedMonth && !blocked && !isGlobalAdmin && (
+                      {isExportedMonth && !isGlobalAdmin && (
                         <div className={styles.hint} data-testid={`worklist-recalc-hint-${row.worklistId}`}>
                           Genberegning kræver en Global Administrator.
                         </div>
                       )}
-                      {/* OQ-4: text only, no reversal form — unconditional (unaffected by
-                          role or by the blocked check above, which is an EXPORTED_MONTH
-                          re-plan concept and never applies here). */}
+                      {/* OQ-4: text only, no reversal form — unconditional (unaffected by role). */}
                       {isSettledYear && (
                         <div className={styles.reversalPointer} data-testid={`worklist-reversal-${row.worklistId}`}>
                           Reversér via API: <code>POST {reversalEndpointFor(row.employeeId)}</code>

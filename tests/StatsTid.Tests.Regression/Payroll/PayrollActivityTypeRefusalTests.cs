@@ -31,9 +31,9 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// </para>
 ///
 /// <para>
-/// <b>Dates.</b> June 2026 opens on a Monday (1 June), so it needs no previous month; the typed row is on Wednesday 10 June.
-/// October 2026 opens on Thursday 1 October; its opening week's Monday is 28 September, so the calculation's hours window starts
-/// on Sunday 27 September, the day the context-day arm's typed row sits on.
+/// <b>Dates.</b> The typed row of the first two arms is on Wednesday 10 June 2026. October 2026 opens on Thursday 1 October, so
+/// the calculation's hours window starts on Wednesday 30 September, the day before the month (S150 TASK-15070: it started on
+/// Sunday 27 September while an opening week was read), the day the before-the-month arm's typed row sits on.
 /// </para>
 ///
 /// <para>
@@ -69,10 +69,10 @@ public sealed class PayrollActivityTypeRefusalTests : IClassFixture<FlexLedgerHo
     /// typed row is inserted. <c>/recalculate</c> answers the same 422 and kind, and nothing is written: the manifest count is
     /// unchanged, no correction event, the record (lines, balances, hash) is unchanged, and the request's idempotency token was
     /// not marked delivered.</para>
-    /// <para><b>the context day:</b> an APPROVED October 2026 with an <c>ON_CALL</c> row on Sunday 27 September 2026, the first
-    /// day of the calculation's hours window (the day before Monday 28 September, the Monday of October's opening week). It is
-    /// refused the same way and nothing is written. A check that started one day late, or that read only the month itself,
-    /// would miss this row.</para>
+    /// <para><b>the day before the month:</b> an APPROVED October 2026 with an <c>ON_CALL</c> row on Wednesday 30 September 2026,
+    /// the first day of the calculation's hours window (the day before the month). It is refused the same way and nothing is
+    /// written. A check that started one day late, or that read only the month itself, would miss this row. (S150
+    /// TASK-15070: was Sunday 27 September, the first day of the window while October's opening week was read.)</para>
     ///
     /// <para><b>Red conditions.</b> On the base neither route checks the stored type: <c>/calculate-and-export</c> pays the typed
     /// row (200, a manifest, a record), <c>/recalculate</c> pays it as a correction, and October is calculated (or refused for
@@ -124,13 +124,13 @@ public sealed class PayrollActivityTypeRefusalTests : IClassFixture<FlexLedgerHo
         Assert.Equal(0, await _fx.CountAsync(
             "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t", ("t", token))); // the token was not marked
 
-        // ── the context day: Sunday 27 September 2026, the first day of October's hours window ──
+        // ── the day before the month: Wednesday 30 September 2026, the first day of October's hours window ──
         var ctx = "EMP-S148-AT-CTX";
         await _fx.SeedEmployeeAsync(ctx);
         await _fx.SeedApprovedMonthAsync(ctx, Oct);
         await _fx.SeedWeekdayHoursAsync(ctx, Oct, new DateOnly(2026, 10, 30));
-        var contextDay = new DateOnly(2026, 9, 27);
-        Assert.Equal(DayOfWeek.Sunday, contextDay.DayOfWeek);
+        var contextDay = new DateOnly(2026, 9, 30); // S150 TASK-15070: was 27 September (the opening week's Sunday)
+        Assert.Equal(DayOfWeek.Wednesday, contextDay.DayOfWeek);
         await SeedTypedEntryAsync(ctx, contextDay, "ON_CALL");
         _fx.Engine.Configure(ctx, Oct, closing: 5m);
 

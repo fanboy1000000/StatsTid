@@ -25,7 +25,7 @@ namespace StatsTid.Tests.Regression.Config;
 /// ADR-040, ADR-043 D4, RES-003) — HR records two dated facts about a person (the overtime regime and flex
 /// membership), supersedes them from a later date, and reads them as of any day; each write is audited; one's own
 /// facts, a departed person's and another organisation's are refused; a value outside the person's agreement is
-/// refused; and an edit is no payroll boundary.
+/// refused; and an edit changes the payroll month only where the person's resolved flex membership changes (S150 R5; a regime-only edit is no boundary).
 ///
 /// <para>
 /// <b>In plain language.</b> Lise, an HR user at STY01, records that Jonas (HK) earns overtime and is on flex from 2
@@ -33,9 +33,11 @@ namespace StatsTid.Tests.Regression.Config;
 /// April the second, and as of 1 March "not recorded". Each save leaves one audit row, one event and one audit-view
 /// row for STY01. Lise cannot record her own facts (nor can a GlobalAdmin record theirs); HR of another
 /// organisation, or with only a leader's scope over the person, is refused; a departed person is refused; a regime
-/// the person's agreement does not allow, an unknown regime, a date in the future or before the current record, a
+/// the person's agreement does not allow, an unknown regime, a date before the current record, a
 /// missing or stale version, and a person moved to another organisation while HR was saving are each refused with
-/// nothing written.
+/// nothing written. A date in the future is accepted and stored as a scheduled change (S150 P-10); voiding and
+/// replacing a scheduled row, and the facts the worklist gets, are pinned in <c>HrFactsForwardDatingTests</c>,
+/// <c>HrFactsVoidReplaceTests</c> and <c>HrFactsReachTests</c>.
 /// </para>
 ///
 /// <para>
@@ -54,13 +56,13 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
 {
     private const string Lise = "HR_S148_C11";
 
-    private const string SelfReason =
+    internal const string SelfReason =
         "Own HR facts cannot be modified; a second administrator must perform this change";
 
-    private const string DriftError =
+    internal const string DriftError =
         "The user's organisation changed while this request was being processed; refresh and retry.";
 
-    private const string ScopeReason = "Actor scope does not cover target organization";
+    internal const string ScopeReason = "Actor scope does not cover target organization";
     private const string NotFoundReason = "Target employee not found";
     private const string DepartedReason = "A departed employee cannot act on their own record";
 
@@ -515,23 +517,74 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
     }
 
     // ═════════════════════════════════════════════════════════════════════════════════════
-    //  AC-C11d — an edit is no payroll boundary
+    //  AC-C11d — an edit cuts the payroll month only where flex membership changes (S150 R5)
     // ═════════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// <b>R (CI).</b> An HK person with a profile and an approved March 2026 (the <c>TransferPayrollBoundaryTests</c> shape).
-    /// Payroll plans March (a calculate-and-export, 200), then HR records facts from Monday 2 March 2026 and supersedes
-    /// them from Monday 16 March 2026 through the route (each 200), then payroll plans March again (409: the month is
-    /// already exported, but the second plan is written, as in the transfer fact). The two plans' segments are
-    /// identical, no segment edge falls on 16 March, and no boundary cause names the HR facts.
-    /// <para><b>The set-up needs the route</b> (T-BC-3, ruling 24): the two PUTs are the product code between the
-    /// readings, together with the planner.</para>
-    /// <para><b>Red conditions (R).</b> The plan equality holds on any code where no payroll boundary source reads
-    /// <c>employee_hr_facts</c>; it goes red if a source starts reading it (the reason the table is separate). On
-    /// <c>1cc0cb1d</c> the fact fails earlier, at the set-up's first PUT (404), which is not its discriminating assertion.</para>
+    /// <b>F (CI).</b> S150 R5 (REF:168), P-7: a membership edit IS a payroll boundary. An HK person with a profile and an approved
+    /// March 2026 (the <c>TransferPayrollBoundaryTests</c> shape). Payroll plans March (a calculate-and-export, 200), then HR
+    /// records facts from Monday 2 March 2026 (on the flex scheme) and supersedes them from Monday 16 March 2026 with the person
+    /// OFF the scheme (each 200), then payroll plans March again (409: the month is already exported, but the second plan is
+    /// written, as in the transfer fact). The first plan is one segment, 1 to 31 March; the second is two, 1 to 15 March and 16 to
+    /// 31 March, and the cut on 16 March is recorded as an <c>EmployeeProfileChange</c> (the cause a transfer is recorded
+    /// under; no new cause exists), never as an HR-facts cause.
+    /// <para><b>The set-up needs the route</b> (T-BC-3, ruling 24): the two PUTs are the product code between the readings,
+    /// together with the planner.</para>
+    /// <para><b>Red conditions (F).</b> On the base (<c>f717007d</c>, no payroll boundary source reads <c>employee_hr_facts</c>) the
+    /// second plan equals the first, so <c>Assert.Equal(2, …)</c> on the second plan's segment count fails.</para>
     /// </summary>
     [Fact]
-    public async Task Edit_CreatesNoPayrollBoundary()
+    public async Task Edit_MembershipSupersede_CutsThePayrollMonthAt16March()
+    {
+        // S150 R5 (REF:168): this fact replaces the membership half of the former Edit_CreatesNoPayrollBoundary, whose
+        // supersede set onFlexScheme = false and asserted no cut; a resolved membership change now cuts the month.
+        var manifests = await PlanMarchTwiceAfterTheEditsAsync(supersedeOnFlexScheme: false);
+
+        var first = TestFixtures.DeserializeSegments(manifests[0].Segments);
+        var second = TestFixtures.DeserializeSegments(manifests[1].Segments);
+        Assert.Equal(
+            new[] { (new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31)) },
+            first.Select(s => (s.StartDate, s.EndDate)).ToArray());
+        Assert.Equal(
+            new[]
+            {
+                (new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 15)),
+                (new DateOnly(2026, 3, 16), new DateOnly(2026, 3, 31)),
+            },
+            second.Select(s => (s.StartDate, s.EndDate)).ToArray());
+        Assert.Contains("EmployeeProfileChange", manifests[1].CauseSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("EmployeeProfileChange", manifests[0].CauseSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("HrFacts", manifests[1].CauseSummary, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// <b>R (CI).</b> S150 R5 (REF:168), P-7: an edit that changes only the overtime regime is no payroll boundary. As above, but
+    /// the supersede from Monday 16 March 2026 changes the regime (OVERTIME to EXEMPT) and keeps the person ON the flex scheme.
+    /// The two plans' segments are identical, no segment edge falls on 16 March, and no boundary cause names the HR facts.
+    /// <para><b>Red conditions (R).</b> The plan equality holds while the resolved membership does not change; it goes red if a
+    /// boundary source takes every HR-facts row's start as a boundary (mutation M-38's shape). It is the original fact's
+    /// assertions, kept, with the supersede's membership answer unchanged.</para>
+    /// </summary>
+    [Fact]
+    public async Task Edit_RegimeOnlySupersede_CreatesNoPayrollBoundary()
+    {
+        // S150 R5 (REF:168): the regime half of the former Edit_CreatesNoPayrollBoundary, its supersede keeping onFlexScheme = true.
+        var manifests = await PlanMarchTwiceAfterTheEditsAsync(supersedeOnFlexScheme: true);
+
+        Assert.Equal(2, manifests.Count);
+        Assert.Equal(manifests[0].Segments, manifests[1].Segments);
+        Assert.Equal(manifests[0].CauseSummary, manifests[1].CauseSummary);
+        Assert.DoesNotContain("2026-03-16", manifests[1].Segments, StringComparison.Ordinal);
+        Assert.DoesNotContain("2026-03-15", manifests[1].Segments, StringComparison.Ordinal);
+        Assert.DoesNotContain("HrFacts", manifests[1].CauseSummary, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("HrFacts", manifests[1].Segments, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The set-up of both facts above: plan March (200), record HR facts from 2 March (OVERTIME, on the scheme), supersede from
+    /// 16 March (EXEMPT, <paramref name="supersedeOnFlexScheme"/>), plan March again (409), and return the two manifests.
+    /// </summary>
+    private async Task<IReadOnlyList<Manifest>> PlanMarchTwiceAfterTheEditsAsync(bool supersedeOnFlexScheme)
     {
         var person = "usr_s148_hrf_pay_" + Guid.NewGuid().ToString("N")[..8];
         var mar1 = new DateOnly(2026, 3, 1);
@@ -554,7 +607,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
             new { effectiveFrom = "2026-03-02", overtimeRegime = "OVERTIME", onFlexScheme = true }, ifNoneMatchStar: true);
         Assert.True(record.StatusCode == HttpStatusCode.OK, $"record: {(int)record.StatusCode}: {await record.Content.ReadAsStringAsync()}");
         var supersede = await PutAsync(lise, person,
-            new { effectiveFrom = "2026-03-16", overtimeRegime = "EXEMPT", onFlexScheme = false }, ifMatch: "1");
+            new { effectiveFrom = "2026-03-16", overtimeRegime = "EXEMPT", onFlexScheme = supersedeOnFlexScheme }, ifMatch: "1");
         Assert.True(supersede.StatusCode == HttpStatusCode.OK, $"supersede: {(int)supersede.StatusCode}: {await supersede.Content.ReadAsStringAsync()}");
 
         var secondPlan = await CalculateAndExportAsync(payroll, person, mar1, mar31);
@@ -565,12 +618,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
 
         var manifests = await ReadManifestsAsync(person);
         Assert.Equal(2, manifests.Count);
-        Assert.Equal(manifests[0].Segments, manifests[1].Segments);
-        Assert.Equal(manifests[0].CauseSummary, manifests[1].CauseSummary);
-        Assert.DoesNotContain("2026-03-16", manifests[1].Segments, StringComparison.Ordinal);
-        Assert.DoesNotContain("2026-03-15", manifests[1].Segments, StringComparison.Ordinal);
-        Assert.DoesNotContain("HrFacts", manifests[1].CauseSummary, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("HrFacts", manifests[1].Segments, StringComparison.OrdinalIgnoreCase);
+        return manifests;
     }
 
     // ═════════════════════════════════════════════════════════════════════════════════════
@@ -578,24 +626,36 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
     // ═════════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// <b>F (CI)</b> (ruling 16; consult row 16). With no row: <c>effectiveFrom</c> Tuesday 1 December 2026 (after the clock)
-    /// and <c>9999-12-31</c> are each refused: 400, <c>fields</c> exactly
-    /// <c>[{ EffectiveFrom, EFFECTIVE_FROM_NOT_TODAY_OR_PAST, nearestValid ["2026-11-10"] }]</c>; nothing written.
-    /// <para><b>Red conditions (F).</b> On <c>1cc0cb1d</c> the route answers 404.</para>
+    /// <b>F (CI)</b> (S150 P-10, REF:171; ruling 16 intentionally inverted). With no row: <c>effectiveFrom</c> Tuesday 1 December
+    /// 2026 (after the clock, Tuesday 10 November 2026) is accepted: 200, ETag <c>"1"</c>, one row open from that date (version 1),
+    /// one <c>CREATED</c> audit row and one event; a read as of the clock's day answers "not recorded" and names the scheduled row
+    /// (<c>liveEffectiveFrom</c> 2026-12-01). This fact was <c>FutureDate_400_NothingWritten</c>, which expected the refusal
+    /// <c>EFFECTIVE_FROM_NOT_TODAY_OR_PAST</c> for 1 December and <c>9999-12-31</c>. The date type's last day, 9999-12-31, is
+    /// refused (<c>DATE_OUT_OF_RANGE</c>, R-5a-96), pinned in <c>HrFactsVoidReplaceTests</c>; no other far date is refused.
+    /// <para><b>Red conditions (F).</b> On the code before TASK-15012 the save answers 400 <c>EFFECTIVE_FROM_NOT_TODAY_OR_PAST</c>
+    /// (<c>ProfileAlignmentValidator.ValidateEffectiveFromTemporality</c>), so the status assertion fails.</para>
     /// </summary>
     [Fact]
-    public async Task FutureDate_400_NothingWritten()
+    public async Task FutureDate_Accepted_StoredAsAScheduledRow()
     {
+        // S150 P-10 (REF:171): the former FutureDate_400_NothingWritten, inverted: HR facts can be dated forward.
         var jonas = await SeedPersonAsync(Cs, "STY01", "HK");
-        var before = await TrailAsync(jonas);
 
-        foreach (var date in new[] { "2026-12-01", "9999-12-31" })
-        {
-            using var rsp = await PutAsync(LiseClient(), jonas,
-                new { effectiveFrom = date, overtimeRegime = "OVERTIME", onFlexScheme = true }, ifNoneMatchStar: true);
-            await AssertFieldRefusalAsync(rsp, "EffectiveFrom", "EFFECTIVE_FROM_NOT_TODAY_OR_PAST", new[] { "2026-11-10" });
-            Assert.Equal(before, await TrailAsync(jonas));
-        }
+        using var rsp = await PutAsync(LiseClient(), jonas,
+            new { effectiveFrom = "2026-12-01", overtimeRegime = "OVERTIME", onFlexScheme = true }, ifNoneMatchStar: true);
+
+        var raw = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.OK, $"expected 200, got {(int)rsp.StatusCode}: {raw}");
+        Assert.Equal("\"1\"", rsp.Headers.ETag?.Tag);
+        var row = Assert.Single(await ReadRowsAsync(jonas));
+        Assert.Equal(("OVERTIME", (bool?)true, new DateOnly(2026, 12, 1), (DateOnly?)null, 1L),
+            (row.Regime, row.Flex, row.From, row.To, row.Version));
+        Assert.Equal("CREATED", Assert.Single(await ReadAuditAsync(jonas)).Action);
+        Assert.Single(await ReadEventsAsync(jonas));
+
+        var asOfToday = await GetFactsAsync(LiseClient(), jonas, "2026-11-10");
+        Assert.Equal(JsonValueKind.Null, asOfToday.GetProperty("overtimeRegime").ValueKind);
+        Assert.Equal("2026-12-01", asOfToday.GetProperty("liveEffectiveFrom").GetString());
     }
 
     /// <summary>
@@ -860,7 +920,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
 
     /// <summary>403 with exactly the members <c>error</c> ("Access denied") and <c>reason</c> (the house body of the scope and self refusals; a policy 403
     /// has no such body and is asserted by status only, in BelowPolicyRoles_403).</summary>
-    private static async Task AssertDeniedAsync(HttpResponseMessage rsp, string reason)
+    internal static async Task AssertDeniedAsync(HttpResponseMessage rsp, string reason)
     {
         var raw = await rsp.Content.ReadAsStringAsync();
         Assert.True(rsp.StatusCode == HttpStatusCode.Forbidden, $"expected 403, got {(int)rsp.StatusCode}: {raw}");
@@ -872,7 +932,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
     }
 
     /// <summary>400 with <c>error</c> "HR facts validation failed" and exactly one field error of this field and code.</summary>
-    private static async Task AssertFieldRefusalAsync(HttpResponseMessage rsp, string field, string code, string[]? nearestValid)
+    internal static async Task AssertFieldRefusalAsync(HttpResponseMessage rsp, string field, string code, string[]? nearestValid)
     {
         var raw = await rsp.Content.ReadAsStringAsync();
         Assert.True(rsp.StatusCode == HttpStatusCode.BadRequest, $"expected 400, got {(int)rsp.StatusCode}: {raw}");
@@ -892,7 +952,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
         }
     }
 
-    private static async Task AssertDriftAsync(HttpResponseMessage rsp)
+    internal static async Task AssertDriftAsync(HttpResponseMessage rsp)
     {
         var raw = await rsp.Content.ReadAsStringAsync();
         Assert.True(rsp.StatusCode == HttpStatusCode.Conflict, $"expected 409, got {(int)rsp.StatusCode}: {raw}");
@@ -911,9 +971,14 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
 
     /// <summary>Hold the person's users row on a second connection, send the request, wait until it waits on a lock in a
     /// <c>FROM users … FOR UPDATE</c> statement, run <paramref name="sideSql"/> on the holder, commit, await the answer.</summary>
-    private async Task<HttpResponseMessage> RaceUsersRowAsync(string person, string sideSql, Func<HttpRequestMessage> build)
+    private Task<HttpResponseMessage> RaceUsersRowAsync(string person, string sideSql, Func<HttpRequestMessage> build)
+        => RaceUsersRowAsync(Cs, LiseClient(), person, sideSql, build);
+
+    /// <summary>The same race on any database and actor (the void and replace guard facts share it).</summary>
+    internal static async Task<HttpResponseMessage> RaceUsersRowAsync(
+        string cs, HttpClient actor, string person, string sideSql, Func<HttpRequestMessage> build)
     {
-        await using var side = new NpgsqlConnection(Cs);
+        await using var side = new NpgsqlConnection(cs);
         await side.OpenAsync();
         await using var sideTx = await side.BeginTransactionAsync();
         await using (var lockCmd = new NpgsqlCommand("SELECT 1 FROM users WHERE user_id = @u FOR UPDATE", side, sideTx))
@@ -922,11 +987,11 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
             await lockCmd.ExecuteScalarAsync();
         }
 
-        var requestTask = LiseClient().SendAsync(build());
+        var requestTask = actor.SendAsync(build());
 
         var observed = await PriorMonthExportRaceTests.WaitUntilAsync(async () =>
         {
-            await using var conn = new NpgsqlConnection(Cs);
+            await using var conn = new NpgsqlConnection(cs);
             await conn.OpenAsync();
             await using var cmd = new NpgsqlCommand(
                 """
@@ -1054,7 +1119,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
         await cmd.ExecuteNonQueryAsync();
     }
 
-    // ── payroll set-up for Edit_CreatesNoPayrollBoundary (the TransferPayrollBoundaryTests shape) ──
+    // ── payroll set-up for the two payroll-boundary facts (the TransferPayrollBoundaryTests shape) ──
 
     private async Task SeedWeekdayHoursAsync(string person, DateOnly from, DateOnly to)
     {

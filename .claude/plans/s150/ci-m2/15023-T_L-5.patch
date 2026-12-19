@@ -1,0 +1,21 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+index b0b3274e..070b9ffb 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/ApprovalEndpoints.cs
+@@ -2300,15 +2300,8 @@ public static class ApprovalEndpoints
+             switch (custom)
+             {
+                 case { Kind: "CLOSURE_DAY", Part: "WHOLE_DAY" }:
+-                case { Kind: "PAID_DAY_OFF", PaidMode: "GIVEN_TO_ALL", Part: "WHOLE_DAY" }:
+-                    covered = true;
+-                    break;
+                 case { Kind: "PAID_DAY_OFF", PaidMode: "GIVEN_TO_ALL" }:
+-                    var config = await svc.DailyNormCalculator.ResolveConfigForProfileAsync(profile, day, orgId, ct);
+-                    var planned = ConsumptionCalculator.PlannedHoursOn(day, config, profile.PartTimeFraction);
+-                    covered = planned > 0m
+-                        && CustomOfTheDay.ValueOn(day, custom, config, profile.PartTimeFraction).Hours is { } hours
+-                        && hours >= planned;
++                    covered = true;
+                     break;
+                 default:
+                     covered = false;

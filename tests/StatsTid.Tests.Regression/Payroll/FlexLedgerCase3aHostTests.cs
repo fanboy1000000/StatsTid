@@ -101,7 +101,7 @@ public sealed class FlexLedgerCase3aHostTests : IClassFixture<FlexLedgerHostFixt
     {
         var employeeId = await SeedCase3aEmployeeAsync("LINES");
         await _fx.SeedWeekdayHoursAsync(employeeId, Apr, new DateOnly(2026, 4, 30));
-        _fx.Engine.Configure(employeeId, Apr, closing: 5m, payoutHours: 2m);
+        _fx.Engine.Configure(employeeId, Apr, closing: 5m, payoutHours: 2m, aboveCapAction: "PAY_1_1"); // S150 R-5a-139: the payout action is the fact's, not the stub's
 
         var response = await _fx.CalculateAndExportMonthAsync(employeeId, Apr);
 

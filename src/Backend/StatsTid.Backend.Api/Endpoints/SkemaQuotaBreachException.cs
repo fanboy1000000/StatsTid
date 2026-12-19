@@ -27,10 +27,10 @@ namespace StatsTid.Backend.Api.Endpoints;
 ///
 /// <para>
 /// Constructor argument order is <c>(EntitlementType, RequestedDays,
-/// CurrentUsed, EffectiveQuota)</c>. The endpoint catch block computes
-/// <c>remaining = EffectiveQuota - CurrentUsed</c> when shaping the
-/// 422 body so the frontend sees the same numeric semantics as the
-/// pre-validation path.
+/// CurrentUsed, EffectiveQuota)</c>. Since S150 (R-5a-23) both throw sites
+/// pass the figures the gate judged, and the endpoint catch block states
+/// <c>remaining = max(0, EffectiveQuota - CurrentUsed)</c> in the 422 body,
+/// the same figures as the pre-validation path's refusal.
 /// </para>
 /// </summary>
 internal sealed class SkemaQuotaBreachException : Exception
@@ -38,13 +38,19 @@ internal sealed class SkemaQuotaBreachException : Exception
     /// <summary>The entitlement type (e.g. <c>VACATION</c>, <c>CARE_DAY</c>).</summary>
     public string EntitlementType { get; }
 
-    /// <summary>Days requested by this save call for <see cref="EntitlementType"/>.</summary>
+    /// <summary>
+    /// The judged change J of this save for <see cref="EntitlementType"/> (S150 R-5a-8): the rows it creates or
+    /// raises, less its give-backs. A re-derived change of a row the save did not book is not part of it.
+    /// </summary>
     public decimal RequestedDays { get; }
 
-    /// <summary>Current used balance (post-INSERT-zero-state, pre-failed-UPDATE) under the outer tx snapshot.</summary>
+    /// <summary>
+    /// The would-be use before the save, under the outer tx snapshot: <c>used</c> in an open holiday year, and
+    /// <c>used</c> + <c>pending_used_delta</c> in a settled one (S150, owner Q3 = A).
+    /// </summary>
     public decimal CurrentUsed { get; }
 
-    /// <summary>Effective quota (annual or pro-rated) for <see cref="EntitlementType"/>.</summary>
+    /// <summary>The cap the gate judged against: the per-type bookable cap plus carryover (S150 R-5a-23).</summary>
     public decimal EffectiveQuota { get; }
 
     public SkemaQuotaBreachException(

@@ -55,7 +55,6 @@ public class RestPeriodNotCheckedTests
         WeeklyNormHours = 37.0m,
         HasOvertime = false,
         HasMerarbejde = true,
-        MaxFlexBalance = 150.0m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,
@@ -291,14 +290,17 @@ public class RestPeriodNotCheckedTests
     /// in the same wave, as planned (RR-1), so
     /// the expected value is updated at that merge (Orchestrator merge fix-up). S148's TASK-14811 then
     /// moved it to <c>weekly-timeline-v3</c> (the call-home day is credited; its own pin is
-    /// <c>EvaluationModelMarkerTests.Timeline_EvaluationModel_IsWeeklyTimelineV3</c>); re-pointed here,
-    /// kind F (the "v3" string fails on the base). Red conditions: any
+    /// <c>EvaluationModelMarkerTests.Timeline_EvaluationModel_IsMonthlyNormV1</c>); re-pointed here,
+    /// kind F (the "v3" string fails on the base). S150's QUAL-284 moved it to <c>weekly-timeline-v4</c>
+    /// (the fact renamed from ..._IsWeeklyTimelineV3, its pin now <c>EvaluationModelMarkerTests.Timeline_EvaluationModel_IsMonthlyNormV1</c>),
+    /// re-pointed again, kind F (the "v4" string fails on the base). S150 r3.1 S1-2 moved it to <c>monthly-norm-v1</c>
+    /// (the fact renamed from ..._IsWeeklyTimelineV4), re-pointed, kind F (the "v1" string fails on the base). Red conditions: any
     /// change of the constant fails the exact-string assertion. The "a calculated month's lines are
     /// identical" half is carried by the existing golden payroll facts; 14706 changes no payroll code.
     /// </summary>
     [Fact]
-    public void ReplayMarker_IsWeeklyTimelineV3_RestCheckMovedNone()
+    public void ReplayMarker_IsMonthlyNormV1_RestCheckMovedNone()
     {
-        Assert.Equal("weekly-timeline-v3", WeeklyTimelineCore.EvaluationModel); // S148 S0-2 (R-24): v2 -> v3
+        Assert.Equal("monthly-norm-v1", MonthlyTimelineCore.EvaluationModel); // S150 r3.1 S1-2: v4 -> v1
     }
 }

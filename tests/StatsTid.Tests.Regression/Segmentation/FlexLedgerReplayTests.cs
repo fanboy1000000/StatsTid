@@ -57,9 +57,13 @@ public sealed class FlexLedgerReplayTests : IClassFixture<FlexLedgerHostFixture>
             classificationProvider: new InMemoryClassifications(new RuleRegistry().GetAll()),
             hoursReader: new ProjectionHoursReader(
                 factory, new TimeEntryProjectionRepository(factory), new AbsenceProjectionRepository(factory)),
-            priorPeriodApprovalReader: null,
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: new TestFixtures.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader).
+            flexCapExceptionReader: new TestFixtures.NoFlexCapException(),
+            customaryDayReader: new TestFixtures.NoCustoms(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),
             flexLedgerReader: null);
@@ -142,7 +146,7 @@ public sealed class FlexLedgerReplayTests : IClassFixture<FlexLedgerHostFixture>
         await _fx.SeedApprovedMonthAsync(employeeId, new DateOnly(2026, 4, 1));
         await _fx.SeedLedgerRecordAsync(employeeId, Jun, closing: 1m);
         await _fx.SeedRawRecordAsync(employeeId, May);
-        _fx.Engine.Configure(employeeId, May, closing: 50m, payoutHours: 6m);
+        _fx.Engine.Configure(employeeId, May, closing: 50m, payoutHours: 6m, aboveCapAction: "PAY_1_1"); // S150 R-5a-139: the payout action is the fact's, not the stub's
         var corrected = await _fx.RecalculateMonthAsync(employeeId, May);
         Assert.True(corrected.Status == HttpStatusCode.OK, $"forward correction: {corrected.Json}");
         Assert.Equal("UNTRACKED", ReadCorrection(corrected.Json).FlexProvenance);

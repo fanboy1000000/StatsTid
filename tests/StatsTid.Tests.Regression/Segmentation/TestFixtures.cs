@@ -284,10 +284,13 @@ internal static class TestFixtures
             // the tests that only plan, or replay without needing hours); a test that calculates
             // passes a reader holding the hours it used to hand to the call as arguments.
             hoursReader: hoursReader ?? new InMemoryRecordedHoursReader(),
-            // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-            priorPeriodApprovalReader: new AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: new TestFixtures.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): not about the manager's flex-cap exception; a fake answering "no exception" (the service refuses a calculation without the reader). The harness database holds only the tables the harness DDL copies, not flex_cap_exceptions, so the production reader is not used here.
+            flexCapExceptionReader: new TestFixtures.NoFlexCapException(),
+            customaryDayReader: new TestFixtures.NoCustoms(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),
             // S146 R-14: the opening is derived from the recorded ledger, never handed in. Default = an EMPTY
@@ -379,11 +382,11 @@ internal static class TestFixtures
     /// S145 F1 (TASK-14511-T): the default answer to <c>POST /api/rules/evaluate-timeline</c> — the
     /// per-plan lane's one call. A COMPLETE answer, because PCS refuses an incomplete one as a failed
     /// call: exactly the three results (<c>OVERTIME_CALC</c>, <c>NORM_CHECK_37H</c>, <c>FLEX_BALANCE</c>),
-    /// the full flex block with delta 0 and
-    /// <c>evaluationModel: "weekly-timeline-v3"</c>. The norm result carries a <c>NORMAL_HOURS</c> line per
-    /// entry dated INSIDE the month (<c>periodStart</c>..<c>periodEnd</c>) — the request also carries
-    /// the opening week's context days from the previous month, which the previous month settles, so no
-    /// line is emitted for them (mirrors what the old per-segment default produced).
+    /// the full flex block with delta 0 and closing 0, with the flex outcome a tracked month carries
+    /// (<see cref="StubFlexSettlement"/>), and
+    /// <c>evaluationModel: "monthly-norm-v1"</c>. The norm result carries a <c>NORMAL_HOURS</c> line per
+    /// entry dated INSIDE the month (<c>periodStart</c>..<c>periodEnd</c>); an entry dated outside the month (a request built by hand) yields no line
+    /// (mirrors what the old per-segment default produced).
     /// <paramref name="normRowFactory"/> lets a marquee stub replace the norm result's shape (it receives
     /// the request root and the in-month entries).
     /// </summary>
@@ -421,6 +424,10 @@ internal static class TestFixtures
                 }).ToList(),
             };
 
+        // S150 TASK-15043-T (R-D60): the flex outcome the real engine sets on a tracked month (cap state, removed hours,
+        // daily excess, the exits the request has), so a tracked export is judged by the CHECK, not refused for want of it.
+        var outcome = StubFlexSettlement.Settle(root, opening: 0m, delta: 0m);
+
         var payload = new
         {
             results = new object[]
@@ -436,14 +443,23 @@ internal static class TestFixtures
                 success = true,
                 lineItems = Array.Empty<object>(),
                 previousBalance = 0m,
-                newBalance = 0m,
+                newBalance = outcome.NewBalance,
                 delta = 0m,
                 workedHours = 0m,
                 absenceNormCredits = 0m,
                 effectiveNorm = 0m,
                 excessForPayout = 0m,
+                capState = outcome.CapState,
+                capRemovedHours = outcome.CapRemovedHours,
+                exits = outcome.Exits,
+                exitForfeitedHours = outcome.ExitForfeitedHours,
+                exitDeficitHours = outcome.ExitDeficitHours,
+                lastExitKind = outcome.LastExitKind,
+                lastExitDate = outcome.LastExitDate,
+                minusCapBreachHours = outcome.MinusCapBreachHours,
+                dailyCapExcessHours = outcome.DailyCapExcessHours,
             },
-            evaluationModel = "weekly-timeline-v3", // S148 S0-2 (R-24): v2 -> v3, the stub stands for the live engine, whose marker moved
+            evaluationModel = "monthly-norm-v1", // S150 r3.1 S1-2: v4 -> v1, the stub stands for the live engine, whose marker moved
         };
         var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
         return new HttpResponseMessage(HttpStatusCode.OK)
@@ -469,18 +485,6 @@ internal static class TestFixtures
     }
 
     /// <summary>
-    /// S145 R26: the fake prior-month approval reader for every PCS-level fact that is not ABOUT the
-    /// prior-month check — it answers APPROVED for any period. (A fact about the check, a host fact,
-    /// <c>WeeklyPayrollTests</c> and the smoke test use the real adapter with M−1 seeded APPROVED.)
-    /// </summary>
-    public sealed class AlwaysApprovedPriorPeriods : IPriorPeriodApprovalReader
-    {
-        public Task<string?> GetApprovalStatusAsync(
-            string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct)
-            => Task.FromResult<string?>("APPROVED");
-    }
-
-    /// <summary>
     /// The fake organisation-history reader for every PCS-level fact that is not ABOUT transfers: it answers "no
     /// transfer dates" (ADR-040 D4). The service refuses a plan without a reader, so a fixture passes this one and
     /// says so in a comment. One fake for the whole Regression project.
@@ -490,6 +494,43 @@ internal static class TestFixtures
         public Task<IReadOnlyList<DateOnly>> GetEffectiveFromDatesAsync(
             string employeeId, DateOnly afterExclusive, DateOnly toInclusive, CancellationToken ct = default)
             => Task.FromResult<IReadOnlyList<DateOnly>>(Array.Empty<DateOnly>());
+    }
+
+    /// <summary>
+    /// The fake HR-facts reader for every PCS-level fact that is not ABOUT flex membership: it answers "no HR-facts
+    /// rows", which resolves to on the scheme on every day, so no month is cut and every piece freezes as on. The
+    /// service refuses a plan without a reader (<see cref="IEmployeeHrFactsReader"/>, ADR-043 D2, R-D16), so a fixture
+    /// passes this one and says so in a comment. A fact about membership passes a reader holding the rows it needs.
+    /// </summary>
+    public sealed class NoHrFactsRows : IEmployeeHrFactsReader
+    {
+        public Task<IReadOnlyList<HrFactsMembershipRow>> GetMembershipRowsAsync(
+            string employeeId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<HrFactsMembershipRow>>(Array.Empty<HrFactsMembershipRow>());
+    }
+
+    /// <summary>
+    /// The fake customary-day reader for every PCS-level fact that is not ABOUT customary days: it answers "no
+    /// customs", so every configuration run freezes an empty customs list. The service refuses a calculation without
+    /// a reader (<see cref="ICustomaryDayReader"/>, ADR-043 D9, R-D16), so a fixture passes this one and says so in a
+    /// comment.
+    /// </summary>
+    public sealed class NoCustoms : ICustomaryDayReader
+    {
+        public Task<IReadOnlyList<CustomaryDay>> GetByOrgAsync(string orgId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<CustomaryDay>>(Array.Empty<CustomaryDay>());
+    }
+
+    /// <summary>
+    /// The fake flex-cap-exception reader for every PCS-level fact that is not ABOUT the manager's exception: it answers "no
+    /// exception" for every person and month, so every piece freezes without the member and the engine's body carries no
+    /// <c>flexCapException</c> key. The service refuses a calculation without a reader (<see cref="IFlexCapExceptionReader"/>,
+    /// ADR-043 D6, R-D82), so a fixture passes this one and says so in a comment.
+    /// </summary>
+    public sealed class NoFlexCapException : IFlexCapExceptionReader
+    {
+        public Task<bool> HasActiveAsync(string employeeId, int year, int month, CancellationToken ct = default)
+            => Task.FromResult(false);
     }
 
     public sealed class StubHandler : HttpMessageHandler

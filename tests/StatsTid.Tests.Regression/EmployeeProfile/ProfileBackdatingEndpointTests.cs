@@ -505,8 +505,10 @@ public sealed class ProfileBackdatingEndpointTests : IAsyncLifetime
         var outside = F.AddDays(-20); // Thursday — successor row; narrative offset (-25) would land
                                        // on a Saturday under F, so shifted to the nearest weekday
                                        // while staying > t30 (F-30)
-        await SeedAbsenceAsync(employeeId, inside, "VACATION", hours: 7.4m, feriedage: 1.0m);
-        await SeedAbsenceAsync(employeeId, outside, "VACATION", hours: 7.4m, feriedage: 1.0m);
+        // S150 REF:148: 3.7 h, 0.5 at the full-time norm. A 7.4 h booking counts 1.0 on the half-time day
+        // too (allocated 3.7 of 3.7), so the correction would move nothing and neither bound could fail.
+        await SeedAbsenceAsync(employeeId, inside, "VACATION", hours: 3.7m, feriedage: 0.5m);
+        await SeedAbsenceAsync(employeeId, outside, "VACATION", hours: 3.7m, feriedage: 0.5m);
 
         var client = AdminClient();
         var version = await ReadProfileVersionAsync(client, employeeId);
@@ -516,11 +518,11 @@ public sealed class ProfileBackdatingEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
 
         // RED: fails if revaluation rewrites the successor row's absence too (outside would move
-        // off 1.0m) or fails to rewrite the corrected interval's absence (inside would stay 1.0m).
-        // Inside the corrected interval: 7.4h at a half-time norm of 3.7 ⇒ 2.0 feriedage.
-        Assert.Equal(2.0m, await ReadFeriedageAsync(employeeId, inside));
+        // off 0.5m) or fails to rewrite the corrected interval's absence (inside would stay 0.5m).
+        // Inside the corrected interval: 3.7h at a half-time norm of 3.7 ⇒ 1.0 feriedage (S150 REF:148).
+        Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, inside));
         // After the successor row's start: untouched.
-        Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, outside));
+        Assert.Equal(0.5m, await ReadFeriedageAsync(employeeId, outside));
     }
 
     /// <summary>
@@ -552,14 +554,16 @@ public sealed class ProfileBackdatingEndpointTests : IAsyncLifetime
         // year — S138/QUAL-153), so this is shifted 2 days to the nearest weekday while staying
         // inside the corrected interval [t60-5, ∞).
         var absenceDay = F.AddDays(-58); // Monday
-        await SeedAbsenceAsync(employeeId, absenceDay, "SPECIAL_HOLIDAY_ALLOWANCE", hours: 7.4m, feriedage: 1.0m);
+        // S150 REF:148 / R2: 3.7 h recorded 0.5 (a 7.4 h booking counts 1.0 on the half-time day too, so
+        // no use would move and no settled year would be reached); the balance's counted used is 0.5.
+        await SeedAbsenceAsync(employeeId, absenceDay, "SPECIAL_HOLIDAY_ALLOWANCE", hours: 3.7m, feriedage: 0.5m);
 
         // SPECIAL_HOLIDAY reset_month is 1 (seeded config); the resolver maps the taking window to
         // its accrual year. Settle THAT year so the revaluation must skip it. The settlement was
         // frozen 30 days ago; the correction below starts 65 days ago, i.e. BEFORE the freeze.
         var settledYear = EntitlementPeriodResolver
             .Resolve(EntitlementPeriodResolver.SpecialHolidayType, 1, absenceDay).EntitlementYear;
-        await SeedBalanceAsync(employeeId, "SPECIAL_HOLIDAY", settledYear, totalQuota: 5m, used: 1.0m);
+        await SeedBalanceAsync(employeeId, "SPECIAL_HOLIDAY", settledYear, totalQuota: 5m, used: 0.5m);
         await SeedActiveSettlementAsync(employeeId, "SPECIAL_HOLIDAY", settledYear, F.AddDays(-30));
 
         var client = AdminClient();
@@ -569,11 +573,14 @@ public sealed class ProfileBackdatingEndpointTests : IAsyncLifetime
             ifMatch: $"\"{version}\"");
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
 
-        // RED: fails if the revaluation rewrites the settled year's absence (feriedage would move
-        // off 1.0m / used would move off 1.0m) instead of skipping it.
-        // The SKIP: the settled year's consumption is untouched despite the fraction halving.
+        // RED: fails if the revaluation moves the settled year's counted used (it would leave 0.5m),
+        // or does not rewrite the booking's own days, or does not set the withheld difference.
+        // S150 R2 (owner Q3 = A; the settled year's counted total is frozen, the booking is true): the
+        // booking now stores its own days, 3.7 / 3.7 = 1.0 (S150 REF:148), while the year's counted
+        // used stays at its frozen 0.5 and the 0.5 difference is the pending figure (Σ rows 1.0 − used 0.5).
         Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, absenceDay));
-        Assert.Equal(1.0m, await ReadBalanceUsedAsync(employeeId, "SPECIAL_HOLIDAY", settledYear));
+        Assert.Equal(0.5m, await ReadBalanceUsedAsync(employeeId, "SPECIAL_HOLIDAY", settledYear));
+        Assert.Equal(0.5m, await ReadBalancePendingAsync(employeeId, "SPECIAL_HOLIDAY", settledYear));
 
         // The FLAG: ONE SETTLED_YEAR worklist row for that (type, year) — reached by both paths, so
         // it carries TWO PROFILE_CHANGE triggers and sits at version 2.
@@ -605,7 +612,9 @@ public sealed class ProfileBackdatingEndpointTests : IAsyncLifetime
         // rejected by the guard and skipped by revaluation — S138/QUAL-153), same adjustment as
         // PUT_Backdate_SkipsSettledSpecialHolidayYear's absenceDay.
         var pastAbsence = F.AddDays(-58); // Monday
-        await SeedAbsenceAsync(employeeId, pastAbsence, "SPECIAL_HOLIDAY_ALLOWANCE", hours: 7.4m, feriedage: 1.0m);
+        // S150 REF:148: 3.7 h / 0.5; a window that wrongly reached it would move it to 1.0 at half time,
+        // where a 7.4 h / 1.0 row would stay 1.0 and show nothing.
+        await SeedAbsenceAsync(employeeId, pastAbsence, "SPECIAL_HOLIDAY_ALLOWANCE", hours: 3.7m, feriedage: 0.5m);
         var settledYear = EntitlementPeriodResolver
             .Resolve(EntitlementPeriodResolver.SpecialHolidayType, 1, pastAbsence).EntitlementYear;
         await SeedActiveSettlementAsync(employeeId, "SPECIAL_HOLIDAY", settledYear, F.AddDays(-30));
@@ -620,7 +629,7 @@ public sealed class ProfileBackdatingEndpointTests : IAsyncLifetime
         // RED: fails if the false-positive is still present (a SETTLED_YEAR row would appear even
         // though the correction never reaches this absence).
         Assert.Empty(await ReadWorklistRowsAsync(employeeId, "SETTLED_YEAR"));
-        Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, pastAbsence)); // untouched: outside the window
+        Assert.Equal(0.5m, await ReadFeriedageAsync(employeeId, pastAbsence)); // untouched: outside the window (S150 REF:148)
     }
 
     /// <summary>
@@ -642,7 +651,9 @@ public sealed class ProfileBackdatingEndpointTests : IAsyncLifetime
         // An absence already booked 30 days AHEAD — inside the corrected interval [today, ∞).
         // F+30 is already a Friday under F — no weekday adjustment needed.
         var futureAbsence = F.AddDays(30);
-        await SeedAbsenceAsync(employeeId, futureAbsence, "SPECIAL_HOLIDAY_ALLOWANCE", hours: 7.4m, feriedage: 1.0m);
+        // S150 REF:148: 3.7 h recorded 0.5; a 7.4 h booking counts 1.0 on the half-time day too, so no use
+        // would move and nothing would reach the settled year.
+        await SeedAbsenceAsync(employeeId, futureAbsence, "SPECIAL_HOLIDAY_ALLOWANCE", hours: 3.7m, feriedage: 0.5m);
         var settledYear = EntitlementPeriodResolver
             .Resolve(EntitlementPeriodResolver.SpecialHolidayType, 1, futureAbsence).EntitlementYear;
         // Frozen YESTERDAY. The date rule's geometry half HOLDS (the corrected interval runs from
@@ -658,10 +669,14 @@ public sealed class ProfileBackdatingEndpointTests : IAsyncLifetime
             ifMatch: $"\"{version}\"");
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
 
-        // RED: fails if the revaluation does NOT skip the settled future group (feriedage would
-        // move off 1.0m) or if the skip goes unreported (no SETTLED_YEAR row below).
-        // The correction WAS withheld — the future day keeps its recorded feriedage …
+        // RED: fails if the booking does not store its own days (it would stay 0.5m), if the year's counted
+        // used moves (no balance row was seeded, so the created row starts at used 0), or if the withheld
+        // difference goes unreported (no SETTLED_YEAR row below).
+        // S150 R2 (owner Q3 = A): the booking stores its own days, 3.7 / 3.7 = 1.0 (S150 REF:148); the year's
+        // counted used stays frozen (0, the row the write created), and the difference is the pending figure.
         Assert.Equal(1.0m, await ReadFeriedageAsync(employeeId, futureAbsence));
+        Assert.Equal(0.0m, await ReadBalanceUsedAsync(employeeId, "SPECIAL_HOLIDAY", settledYear));
+        Assert.Equal(1.0m, await ReadBalancePendingAsync(employeeId, "SPECIAL_HOLIDAY", settledYear));
         // … and it is not silent: exactly ONE row, ONE trigger (the skip path alone).
         var row = Assert.Single(await ReadWorklistRowsAsync(employeeId, "SETTLED_YEAR"));
         Assert.Equal("SPECIAL_HOLIDAY", row.EntitlementType);
@@ -1233,6 +1248,23 @@ public sealed class ProfileBackdatingEndpointTests : IAsyncLifetime
         await using var cmd = new NpgsqlCommand(
             """
             SELECT used FROM entitlement_balances
+            WHERE employee_id = @e AND entitlement_type = @t AND entitlement_year = @y
+            """, conn);
+        cmd.Parameters.AddWithValue("e", employeeId);
+        cmd.Parameters.AddWithValue("t", entitlementType);
+        cmd.Parameters.AddWithValue("y", year);
+        var result = await cmd.ExecuteScalarAsync();
+        Assert.False(result is null or DBNull, "expected an entitlement_balances row.");
+        return (decimal)result!;
+    }
+
+    private async Task<decimal> ReadBalancePendingAsync(string employeeId, string entitlementType, int year)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT pending_used_delta FROM entitlement_balances
             WHERE employee_id = @e AND entitlement_type = @t AND entitlement_year = @y
             """, conn);
         cmd.Parameters.AddWithValue("e", employeeId);

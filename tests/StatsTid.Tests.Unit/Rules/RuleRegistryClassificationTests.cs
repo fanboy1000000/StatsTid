@@ -28,7 +28,7 @@ namespace StatsTid.Tests.Unit.Rules;
 public sealed class RuleRegistryClassificationTests
 {
     /// <summary>
-    /// The hand-derived expected classification for every registered rule (17 total, per
+    /// The hand-derived expected classification for every registered rule (16 total, per
     /// <c>RuleRegistry</c>'s own inventory comment). Each row is
     /// <c>(ruleId, span, splitBehavior, family, mergeStrategyKind)</c>.
     ///
@@ -66,7 +66,6 @@ public sealed class RuleRegistryClassificationTests
         { RestPeriodRule.WeeklyRestRuleId, Span.Window, SplitBehavior.AlignedWindow, Family.Compliance, MergeStrategyKind.RejectIfMultipleSegments },
 
         // (period, mergeable, calculation) -> explicit override Custom
-        { NormCheckRule.MultiWeekRuleId, Span.Period, SplitBehavior.Mergeable, Family.Calculation, MergeStrategyKind.Custom },
         { NormCheckRule.AnnualRuleId,    Span.Period, SplitBehavior.Mergeable, Family.Calculation, MergeStrategyKind.Custom },
 
         // (period, mergeable, compliance) -> explicit override UnionDedupe (ADR-016 D3: compliance always unions)
@@ -101,7 +100,7 @@ public sealed class RuleRegistryClassificationTests
     }
 
     /// <summary>
-    /// Pins the FULL inventory: the shipped registry must register exactly these 17 ids — no
+    /// Pins the FULL inventory: the shipped registry must register exactly these 16 ids — no
     /// more, no fewer. Catches a rule that is dropped from registration (would silently stop
     /// being segmented) or an unexpected new registration added without a matching pin above.
     /// </summary>
@@ -117,9 +116,9 @@ public sealed class RuleRegistryClassificationTests
             TravelTimeRule.RuleId, AbsenceRule.RuleId,
             RestPeriodRule.MaxDailyRuleId,
             OvertimeRule.RuleId, NormCheckRule.WeeklyRuleId,
-            NormCheckRule.RuleId, // S145 B1: NORM_CHECK_37H is now registered (16 -> 17)
+            NormCheckRule.RuleId, // S145 B1: NORM_CHECK_37H is registered (S150 TASK-15073-T: re-pinned, the multi-week id was retired, so the inventory is 16)
             RestPeriodRule.DailyRestRuleId, RestPeriodRule.WeeklyRestRuleId,
-            NormCheckRule.MultiWeekRuleId, NormCheckRule.AnnualRuleId,
+            NormCheckRule.AnnualRuleId,
             RestPeriodRule.Weekly48HCeilingRuleId,
             OvertimeGovernanceRule.MaxHoursRuleId, OvertimeGovernanceRule.PreApprovalRuleId,
             FlexBalanceRule.RuleId,
@@ -131,7 +130,7 @@ public sealed class RuleRegistryClassificationTests
         Assert.True(
             missing.Count == 0 && unexpected.Count == 0,
             $"Registry inventory drift. Missing: [{string.Join(", ", missing)}]. Unexpected: [{string.Join(", ", unexpected)}].");
-        Assert.Equal(17, registry.GetAll().Count); // S145 B1: was 16
+        Assert.Equal(16, registry.GetAll().Count); // S150 TASK-15073-T: re-pinned (the retired multi-week id leaves; 17 -> 16)
     }
 
     /// <summary>

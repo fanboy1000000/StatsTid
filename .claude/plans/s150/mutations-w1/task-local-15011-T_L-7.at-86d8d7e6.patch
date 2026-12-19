@@ -1,0 +1,13 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index db95008d..d4411d3b 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -2104,7 +2104,7 @@ public sealed class HrBackdateWorklistRepository
+         var firstDay = BackdateWorklistDerivation.CustomaryDayDays(reach, reach.From, reach.ToExclusive).Take(1).ToList();
+         if (firstDay.Count == 0)
+             return Array.Empty<Guid>();
+-        var trigger = new WorklistTrigger(WorklistTriggerKinds.CustomaryDayChange, eventId, firstDay[0], actorId);
++        var trigger = new WorklistTrigger(WorklistTriggerKinds.CustomaryDayChange, Guid.NewGuid(), firstDay[0], actorId);
+         ValidateTrigger(trigger);
+ 
+         var ids = new List<Guid>();

@@ -526,13 +526,8 @@ public sealed class SelfApprovalGuardTests : IClassFixture<SelfApprovalGuardFixt
         await using var conn = new NpgsqlConnection(_fx.ConnectionString);
         await conn.OpenAsync();
 
-        await using (var holidayCmd = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM danish_public_holidays WHERE holiday_date >= @s AND holiday_date <= @e", conn))
-        {
-            holidayCmd.Parameters.AddWithValue("s", start);
-            holidayCmd.Parameters.AddWithValue("e", end);
-            Assert.Equal(0L, (long)(await holidayCmd.ExecuteScalarAsync())!);
-        }
+        // S150 DV-5: the premise is read from DanishCalendar, the send check's source.
+        CalendarAssert.NoHoliday(start, end);
 
         for (var d = start; d <= end; d = d.AddDays(1))
         {

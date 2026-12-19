@@ -116,14 +116,10 @@ public sealed class TxContractTests : IAsyncLifetime
             ok_version              TEXT        NOT NULL,
             status                  TEXT        NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'ACTIVE', 'ARCHIVED')),
             weekly_norm_hours       DECIMAL     NOT NULL,
-            norm_period_weeks       INT         NOT NULL DEFAULT 1,
             norm_model              TEXT        NOT NULL DEFAULT 'WEEKLY_HOURS',
             annual_norm_hours       DECIMAL     NOT NULL DEFAULT 1924,
-            max_flex_balance        DECIMAL     NOT NULL,
             has_overtime            BOOLEAN     NOT NULL,
             has_merarbejde          BOOLEAN     NOT NULL,
-            overtime_threshold_50   DECIMAL     NOT NULL DEFAULT 37.0,
-            overtime_threshold_100  DECIMAL     NOT NULL DEFAULT 40.0,
             evening_supplement_enabled  BOOLEAN NOT NULL DEFAULT FALSE,
             night_supplement_enabled    BOOLEAN NOT NULL DEFAULT FALSE,
             weekend_supplement_enabled  BOOLEAN NOT NULL DEFAULT FALSE,
@@ -187,8 +183,6 @@ public sealed class TxContractTests : IAsyncLifetime
             ok_version          TEXT        NOT NULL,
             position_code       TEXT        NOT NULL REFERENCES positions(position_code),
             status              TEXT        NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'INACTIVE')),
-            max_flex_balance    DECIMAL,
-            norm_period_weeks   INT,
             weekly_norm_hours   DECIMAL,
             created_by          TEXT        NOT NULL DEFAULT 'SYSTEM_SEED',
             created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -209,8 +203,6 @@ public sealed class TxContractTests : IAsyncLifetime
             override_id         UUID        NOT NULL REFERENCES position_override_configs(override_id),
             applies_from        DATE        NOT NULL,
             state               TEXT        NOT NULL CHECK (state IN ('ACTIVE', 'INACTIVE')),
-            max_flex_balance    DECIMAL,
-            norm_period_weeks   INT,
             weekly_norm_hours   DECIMAL,
             recorded_at         TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
             recorded_by         TEXT        NOT NULL
@@ -292,6 +284,7 @@ public sealed class TxContractTests : IAsyncLifetime
             used                    DECIMAL     NOT NULL DEFAULT 0,
             planned                 DECIMAL     NOT NULL DEFAULT 0,
             carryover_in            DECIMAL     NOT NULL DEFAULT 0,
+            pending_used_delta      DECIMAL     NOT NULL DEFAULT 0,
             updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             UNIQUE (employee_id, entitlement_type, entitlement_year)
         );
@@ -633,6 +626,14 @@ public sealed class TxContractTests : IAsyncLifetime
         Assert.Equal(0L, await CountFreshConn("position_override_configs", "override_id", overrideId));
     }
 
+    /// <summary>
+    /// <b>R (CI, Docker).</b> The override update takes part in the caller's transaction: updated inside it and rolled back,
+    /// a fresh connection still reads the original value. S150 TASK-15072-T (R-5a-136, R-D101): the value that changes
+    /// is the weekly norm, created at 35 and updated to 36 (both dated the Monday 0001-01-01, the seeds' anchor, by
+    /// <c>PositionOverrideTestWriter</c>); it was the retired norm period (4 to 8). Red conditions (<c>15072-T/L-3</c>):
+    /// the repository's update writes on its own connection instead of the caller's, so the 36 survives the rollback
+    /// and the fresh connection reads 36, not 35.
+    /// </summary>
     [Fact]
     public async Task PositionOverrideRepo_UpdateAsync_ParticipatesInCallerTx()
     {
@@ -651,15 +652,15 @@ public sealed class TxContractTests : IAsyncLifetime
         await conn.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
 
-        var updated = NewPositionOverride(maxFlex: 250m);
+        var updated = NewPositionOverride(weeklyNormHours: 36m); // S150 TASK-15072-T (R-5a-136): the edited weekly norm, 35 to 36 (was the retired norm period 4 to 8)
         var saveResult = await PositionOverrideTestWriter.UpdateAsync(repo, conn, tx, overrideId, expectedVersion, updated);
         Assert.False(saveResult.IsCreated);
         Assert.Equal(expectedVersion + 1, saveResult.Version);
         await AssertTxStillUsable(conn, tx);
         await tx.RollbackAsync();
         var seenAfter = await ScalarFreshConn<decimal>(
-            "SELECT max_flex_balance FROM position_override_configs WHERE override_id = @id", overrideId);
-        Assert.Equal(200m, seenAfter); // original
+            "SELECT weekly_norm_hours FROM position_override_configs WHERE override_id = @id", overrideId);
+        Assert.Equal(35m, seenAfter); // original
     }
 
     [Fact]
@@ -1324,14 +1325,10 @@ public sealed class TxContractTests : IAsyncLifetime
         OkVersion = "OK24",
         Status = AgreementConfigStatus.DRAFT,
         WeeklyNormHours = weeklyNorm,
-        NormPeriodWeeks = 1,
         NormModel = NormModel.WEEKLY_HOURS,
         AnnualNormHours = 1924m,
-        MaxFlexBalance = 100m,
         HasOvertime = true,
         HasMerarbejde = false,
-        OvertimeThreshold50 = 37m,
-        OvertimeThreshold100 = 40m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,
@@ -1368,16 +1365,14 @@ public sealed class TxContractTests : IAsyncLifetime
         Description = "tx-contract-test",
     };
 
-    private static PositionOverrideConfigEntity NewPositionOverride(decimal? maxFlex = 200m) => new()
+    private static PositionOverrideConfigEntity NewPositionOverride(decimal weeklyNormHours = 35m) => new()
     {
         OverrideId = Guid.Empty,
         AgreementCode = "AC",
         OkVersion = "OK24",
         PositionCode = "DEPARTMENT_HEAD",
         Status = "ACTIVE",
-        MaxFlexBalance = maxFlex,
-        NormPeriodWeeks = 4,
-        WeeklyNormHours = null,
+        WeeklyNormHours = weeklyNormHours,
         CreatedBy = "tester",
         CreatedAt = DateTime.UtcNow,
         UpdatedAt = DateTime.UtcNow,

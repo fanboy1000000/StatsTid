@@ -238,7 +238,7 @@ public sealed class RecalculateDepartedSelfTests : IClassFixture<DepartedPayroll
     // ═════════════════════════════════ seeding ═════════════════════════════════
 
     /// <summary>users + profile + agreement rows (the actor IS this employee), the user's lifecycle state set
-    /// directly, February APPROVED (March opens on a Sunday, so its opening week holds February's days),
+    /// directly, February APPROVED (a seeding no calculation asks for any more),
     /// March weekday hours, a February ledger record (so the opening balance derives), and the first export
     /// record for March — the shape the S144 host pins seed for a 200 recalculation.</summary>
     private async Task SeedExportedMonthAsync(string employeeId, bool active, DateOnly? end)

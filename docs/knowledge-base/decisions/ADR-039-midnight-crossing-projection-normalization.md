@@ -128,7 +128,9 @@ entries cannot cover `periodStart-1`).
 > receives hours in the request: a body that carries them gets 400 `payroll-entries-not-accepted`, and PCS reads
 > the current rows itself through `IRecordedHoursReader` / `ProjectionHoursReader` over
 > `[WeekStart(periodStart) − 1, periodEnd]` (rulings R14, R25, R58; the window reaches back to the day before the
-> opening week's Monday, which is never later than the previous month's last day). So the widen this
+> opening week's Monday, which is never later than the previous month's last day). *(Since 2026-12-18, S150 W3, TASK-15070: the
+> window is `[periodStart − 1, periodEnd]`; the day before the month is still read, so a shift crossing midnight into
+> the 1st keeps counting, W3-6.)* So the widen this
 > paragraph required of "any assembler" is now payroll's own read, and the last-day-of-period drop it warned
 > of no longer exists. The two projection reads share one read-only REPEATABLE READ snapshot (QUAL-200).
 
@@ -154,7 +156,7 @@ normalize (D6, done by 1b-1):** (1) `PeriodCalculationService` (`/api/rules/eval
 pay-of-record via `/api/payroll/calculate-and-export` + retroactive corrections; emits the ADR-016 D10
 manifest); (2) `ComplianceEndpoints` (`/api/rules/check-compliance`; the live Arbejdstidslov compliance
 verdicts — the QUAL-001 surface). **Documented EXCLUSIONS (not of-record; not normalized):**
-`WeeklyCalculationPipeline` (`/api/rules/evaluate` + `evaluate-flex`) and `TaskDispatcher`
+`WeeklyCalculationPipeline` (`/api/rules/evaluate` + `evaluate-flex`; *retired S150 W3, TASK-15074*) and `TaskDispatcher`
 (`/api/rules/evaluate`) — both reachable only via `/api/orchestrator/execute`, emit NO manifest/export/
 official verdict, and forward raw `JsonElement`/passthrough (normalizing them would require materializing to
 `TimeEntry` and coupling this fix to a secondary/legacy path). The version/payroll invariant is satisfied

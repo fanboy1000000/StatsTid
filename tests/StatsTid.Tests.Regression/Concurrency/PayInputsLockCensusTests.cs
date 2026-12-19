@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using StatsTid.Infrastructure;
+using StatsTid.Tests.Regression.Config;
 using StatsTid.Tests.Regression.Hosting;
 using StatsTid.Tests.Regression.Payroll;
 using StatsTid.Tests.Regression.Segmentation;
@@ -27,7 +28,7 @@ namespace StatsTid.Tests.Regression.Concurrency;
 /// lock while waiting for this one could form a circle with another request and the whole system would stall.
 /// Each fact below holds the lock itself, starts a request, waits until PostgreSQL shows that request waiting
 /// on exactly that lock, and then checks from PostgreSQL's own lock table that the waiting request holds
-/// nothing except its own transaction id. Two negatives prove the lock is not taken where it should not be.
+/// nothing except its own transaction id. A negative proves the lock is not taken where it should not be.
 /// </para>
 ///
 /// <para>
@@ -292,21 +293,77 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>R.</b> A bare settlement reversal (no end-date correction) completes 200 WHILE the test holds the lock.
-    /// <para><b>Red conditions.</b> Taking the lock for a bare reversal (the service's
-    /// <c>command.HasEndDateCorrection</c> condition dropped) makes the request wait:
-    /// <c>AssertCompletesWhileHeldAsync</c> fails.</para>
+    /// <b>N (CI; mutation M-12).</b> // S150 R3 (REF:152, :278): this fact was <c>BareSettlementReversal_DoesNotWait</c>.
+    /// A reversal re-derives the reversed year's quota use in every mode, and the re-derivation reads the dated
+    /// configuration, so a bare reversal (no end-date correction) now waits for the pay-inputs lock, SHARED (the payroll
+    /// routes' mode: it runs beside a recording and waits for a dated configuration writer), as the first statement,
+    /// holding nothing else, and answers 200 once the lock is released. The census's purpose is kept: a writer takes the
+    /// lock first and alone, in the right mode. Spec (REF:152, :278; owner R3): "waits first, shared, holds nothing else",
+    /// like <see cref="CalculateAndExport_WaitsFirst_Shared_HoldsNothingElse"/>.
+    /// <para><b>Red conditions.</b> M-12 (the bare reversal takes the <c>employee-</c> lock before the pay-inputs lock):
+    /// the granted-locks assertion in <see cref="AssertHoldsNothingElseSharedAsync"/> finds an advisory lock besides the
+    /// virtual transaction id. A reversal that takes no pay-inputs lock completes before it is observed waiting
+    /// (<c>Assert.True(observed)</c>); one that takes it exclusive fails the <c>ShareLock</c> assertion.</para>
     /// </summary>
     [Fact]
-    public async Task BareSettlementReversal_DoesNotWait()
+    public async Task BareSettlementReversal_WaitsFirst_Shared_HoldsNothingElse()
     {
         var leaver = await SeedSettledLeaverAsync();
         var client = LocalHrClient(_host, ActorId, "STY01");
 
-        await AssertCompletesWhileHeldAsync(
+        await AssertWaitsFirstSharedAsync(
             () => SendAsync(client, HttpMethod.Post, $"/api/admin/employees/{leaver}/settlement-reversal",
                 new { entitlementYear = LeaverFerieaar, expectedSettlementSequence = 1, mode = "BARE" }, 1L),
             HttpStatusCode.OK, "the bare settlement reversal");
+    }
+
+    /// <summary>
+    /// <b>N (CI).</b> R3: a reverse-and-supersede WITHOUT an end-date correction waits for the lock SHARED too, first,
+    /// holding nothing else (the leaver ends 28 February 2026, the TERMINATION settlement of ferieår 2025 is reversed and
+    /// re-settled against the unchanged end date, 200 after the release). The fact with a correction,
+    /// <see cref="SettlementReversalWithEndDateCorrection_WaitsFirst_HoldsNothingElse"/>, keeps its exclusive take.
+    /// <para><b>Red conditions.</b> A reversal that takes the lock exclusive in every supersede mode fails the
+    /// <c>ShareLock</c> assertion; one that takes none is never observed waiting.</para>
+    /// </summary>
+    [Fact]
+    public async Task ReverseAndSupersedeWithoutCorrection_WaitsFirst_Shared_HoldsNothingElse()
+    {
+        var leaver = await SeedSettledLeaverAsync();
+        var client = LocalHrClient(_host, ActorId, "STY01");
+
+        await AssertWaitsFirstSharedAsync(
+            () => SendAsync(client, HttpMethod.Post, $"/api/admin/employees/{leaver}/settlement-reversal",
+                new { entitlementYear = LeaverFerieaar, expectedSettlementSequence = 1, mode = "REVERSE_AND_SUPERSEDE", hasEndDateCorrection = false }, 1L),
+            HttpStatusCode.OK, "the reverse-and-supersede without an end-date correction");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> R23 (BC-11): <c>POST /api/admin/users</c> takes the pay-inputs lock EXCLUSIVE as its first statement.
+    /// A new employee's agreement-code, organisation and profile rows decide which employees a dated configuration write
+    /// covers, so a creation must not land in the middle of one: it waits on <c>(148, 1)</c>, holds only its virtual
+    /// transaction id, and answers 201 once the lock is released.
+    /// <para><b>Red conditions.</b> On <c>43228bf7</c> the creation takes no pay-inputs lock, so it completes 201 while the
+    /// test holds the lock and <c>Assert.True(observed)</c> in <see cref="AssertWaitsFirstAsync"/> fails.</para>
+    /// </summary>
+    [Fact]
+    public async Task UserCreation_WaitsFirst_HoldsNothingElse()
+    {
+        var client = GlobalAdminClient(_host);
+        var newUserId = "emp_s150_pil_" + Guid.NewGuid().ToString("N")[..8];
+
+        await AssertWaitsFirstAsync(
+            () => client.PostAsJsonAsync("/api/admin/users", new
+            {
+                userId = newUserId,
+                username = newUserId,
+                password = "TestPassword123!",
+                displayName = "S150 PIL creation",
+                email = "s150.pil.creation@example.com",
+                primaryOrgId = "STY01",
+                agreementCode = "AC",
+                okVersion = "OK24",
+            }),
+            HttpStatusCode.Created, "the user creation");
     }
 
     // ─── row (2) (TASK-14823-T): the six configuration writes wait first and hold nothing else ───
@@ -330,11 +387,11 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
     {
         var client = GlobalAdminClient(_host);
         var code = "PILPUB" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-        var (firstId, firstVersion) = await CreateConfigDraftAsync(client, code, 100m);
+        var (firstId, firstVersion) = await CreateConfigDraftAsync(client, code, "S148 pay-inputs lock census, predecessor");
         using (var first = await SendAsync(client, HttpMethod.Post, $"/api/agreement-configs/{firstId}/publish",
                    new { appliesFrom = "2026-03-02" }, firstVersion))
             Assert.True(first.StatusCode == HttpStatusCode.OK, $"the predecessor publish: {await first.Content.ReadAsStringAsync()}");
-        var (draftId, draftVersion) = await CreateConfigDraftAsync(client, code, 150m);
+        var (draftId, draftVersion) = await CreateConfigDraftAsync(client, code, "S148 pay-inputs lock census, successor");
 
         await AssertWaitsFirstAsync(
             () => SendAsync(client, HttpMethod.Post, $"/api/agreement-configs/{draftId}/publish", body: null, draftVersion),
@@ -342,8 +399,9 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides</c> ((AC, OK24, <c>SPECIALIST</c>), <c>maxFlexBalance</c>
-    /// only, date omitted) waits on the lock and answers 201 after the release.
+    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides</c> ((AC, OK24, <c>SPECIALIST</c>), a weekly norm of 35 h,
+    /// dated Monday 2 March 2026) waits on the lock and answers 201 after the release. S150 TASK-15072-T (R-5a-136): the
+    /// body set the retired norm period 8; the override's one field is the weekly norm, which a Monday date admits.
     /// <para><b>Red conditions.</b> As above: the create completes before it is observed waiting.</para>
     /// </summary>
     [Fact]
@@ -352,38 +410,43 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         var client = GlobalAdminClient(_host);
 
         await AssertWaitsFirstAsync(
-            () => client.PostAsJsonAsync("/api/admin/position-overrides", OverrideBody("SPECIALIST")),
+            () => client.PostAsJsonAsync("/api/admin/position-overrides", OverrideBody("SPECIALIST", 35m, "2026-03-02")),
             HttpStatusCode.Created, "the position-override create");
     }
 
     /// <summary>
-    /// <b>F (CI).</b> <c>PUT /api/admin/position-overrides/{id}</c> on the seeded (AC, OK24, <c>RESEARCHER</c>)
-    /// override (<c>maxFlexBalance</c> from none to 150, its real version, date omitted) waits on the lock and
-    /// answers 200 after the release.
-    /// <para><b>Red conditions.</b> As above.</para>
+    /// <b>F (CI).</b> <c>PUT /api/admin/position-overrides/{id}</c> on the fact's own (AC, OK24, <c>RESEARCHER</c>)
+    /// override (created in the set-up through the route at a weekly norm of 35 h, dated Monday 23 February 2026; the PUT
+    /// changes it to 36 h, dated Monday 2 March 2026, with its real version) waits on the lock and answers 200 after the
+    /// release. S150 TASK-15072-T (R-5a-136): the PUT changed the retired norm period (4 to 8) of the seeded override, which
+    /// no longer exists.
+    /// <para><b>Red conditions</b> (<c>15072-T/L-5</c>). As above: the PUT takes a row lock before it waits for the
+    /// pay-inputs lock, so the waiting backend holds a relation or tuple lock and <c>AssertHoldsNothingElseAsync</c> fails.</para>
     /// </summary>
     [Fact]
     public async Task PositionOverrideUpdate_WaitsFirst_HoldsNothingElse()
     {
         var client = GlobalAdminClient(_host);
-        var (overrideId, version) = await SeededResearcherOverrideAsync();
+        var (overrideId, version) = await CreateOwnOverrideAsync(client, "RESEARCHER", 35m, "2026-02-23");
 
         await AssertWaitsFirstAsync(
             () => SendAsync(client, HttpMethod.Put, $"/api/admin/position-overrides/{overrideId}",
-                OverrideBody("RESEARCHER"), version),
+                OverrideBody("RESEARCHER", 36m, "2026-03-02"), version),
             HttpStatusCode.OK, "the position-override PUT");
     }
 
     /// <summary>
-    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides/{id}/deactivate</c> on that override (it sets no weekly
-    /// norm, its real version, date omitted) waits on the lock and answers 200 after the release.
+    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides/{id}/deactivate</c> on the fact's own (AC, OK24,
+    /// <c>TEACHING_STAFF</c>) override (created in the set-up through the route; it sets no weekly norm, so switching it off
+    /// changes none and needs no Monday), its real version, date omitted, waits on the lock and answers 200 after the
+    /// release. S150 TASK-15072-T: the fact read the seeded RESEARCHER override, which no longer exists.
     /// <para><b>Red conditions.</b> As above.</para>
     /// </summary>
     [Fact]
     public async Task PositionOverrideDeactivate_WaitsFirst_HoldsNothingElse()
     {
         var client = GlobalAdminClient(_host);
-        var (overrideId, version) = await SeededResearcherOverrideAsync();
+        var (overrideId, version) = await CreateOwnOverrideAsync(client, "TEACHING_STAFF", null, null);
 
         await AssertWaitsFirstAsync(
             () => SendAsync(client, HttpMethod.Post, $"/api/admin/position-overrides/{overrideId}/deactivate", body: null, version),
@@ -391,20 +454,23 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides/{id}/activate</c> on that override, deactivated beforehand
-    /// (dated Monday 2 March 2026, through the route, before the test takes the lock), its real version, date omitted,
-    /// waits on the lock and answers 200 after the release.
+    /// <b>F (CI).</b> <c>POST /api/admin/position-overrides/{id}/activate</c> on the fact's own (AC, OK24,
+    /// <c>DEPARTMENT_HEAD</c>) override (created in the set-up through the route, setting no weekly norm, dated Monday
+    /// 23 February 2026 so the later deactivation does not precede it), deactivated
+    /// beforehand (dated Monday 2 March 2026, through the route, before the test takes the lock), its real version, date
+    /// omitted, waits on the lock and answers 200 after the release. S150 TASK-15072-T: the fact read the seeded
+    /// RESEARCHER override, which no longer exists.
     /// <para><b>Red conditions.</b> As above.</para>
     /// </summary>
     [Fact]
     public async Task PositionOverrideActivate_WaitsFirst_HoldsNothingElse()
     {
         var client = GlobalAdminClient(_host);
-        var (overrideId, version) = await SeededResearcherOverrideAsync();
+        var (overrideId, version) = await CreateOwnOverrideAsync(client, "DEPARTMENT_HEAD", null, "2026-02-23");
         using (var deactivated = await SendAsync(client, HttpMethod.Post, $"/api/admin/position-overrides/{overrideId}/deactivate",
                    new { appliesFrom = "2026-03-02" }, version))
             Assert.True(deactivated.StatusCode == HttpStatusCode.OK, $"the set-up deactivation: {await deactivated.Content.ReadAsStringAsync()}");
-        var (_, inactiveVersion) = await SeededResearcherOverrideAsync();
+        var inactiveVersion = await OverrideVersionAsync(overrideId);
 
         await AssertWaitsFirstAsync(
             () => SendAsync(client, HttpMethod.Post, $"/api/admin/position-overrides/{overrideId}/activate", body: null, inactiveVersion),
@@ -413,7 +479,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
 
     /// <summary>
     /// <b>F (CI).</b> <c>PUT /api/config/STY01/profile/HK/OK24</c> (<c>If-None-Match: *</c>, dated Monday 2 March 2026,
-    /// <c>maxFlexBalance</c> only) waits on the lock and answers 200 after the release.
+    /// <c>maxOvertimeHoursPerPeriod</c> only) waits on the lock and answers 200 after the release.
     /// <para><b>Red conditions.</b> As above: before TASK-14823 the profile write takes no pay-inputs lock.</para>
     /// </summary>
     [Fact]
@@ -430,7 +496,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
     /// <b>F (CI).</b> AC-C2u case 1 (ruling A9, Case A). A local-profile save whose predecessor is superseded while it
     /// waits for the pay-inputs lock is refused with the route's existing 412 and writes nothing. R1 of STY01's (HK,
     /// OK24) profile runs from Monday 5 January 2026 at version 1. The request (<c>If-Match: "1"</c>, dated Monday
-    /// 2 March 2026, <c>maxFlexBalance</c> only) reads R1 before its transaction, then waits for the lock the test
+    /// 2 March 2026, <c>maxOvertimeHoursPerPeriod</c> only) reads R1 before its transaction, then waits for the lock the test
     /// holds. Once PostgreSQL shows it waiting, the test closes R1 at Monday 2 February 2026 and inserts R2 from that
     /// date at version 1. On release the request locks R2, whose version also satisfies <c>If-Match: "1"</c> and
     /// whose start is BEFORE the request's date, so only the comparison of the locked row with the row the request
@@ -471,7 +537,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         await ExecProfileSqlAsync(
             """
             INSERT INTO local_agreement_profiles
-                (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to, max_flex_balance, created_by, version)
+                (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to, max_overtime_hours_per_period, created_by, version)
             VALUES (@id, 'STY01', 'HK', 'OK24', @from, NULL, 20, 'seed_r1', 1)
             """, ("id", r1), ("from", new DateOnly(2026, 1, 5)));
         // March 2026 is exported for one HK person of STY01: a save that reached the hand-off would list it.
@@ -510,7 +576,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         await ExecProfileSqlAsync(
             """
             INSERT INTO local_agreement_profiles
-                (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to, max_flex_balance, created_by, version)
+                (profile_id, org_id, agreement_code, ok_version, effective_from, effective_to, max_overtime_hours_per_period, created_by, version)
             VALUES (@r2, 'STY01', 'HK', 'OK24', @cut, NULL, 25, 'seed_r2', 1)
             """, ("r2", r2), ("cut", r2From));
 
@@ -532,7 +598,7 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
             "SELECT COUNT(*) FROM local_agreement_profiles WHERE profile_id = @r1 AND effective_to = @cut",
             ("r1", r1), ("cut", r2From)));
         Assert.Equal(1L, await ScalarLongAsync(Cs,
-            "SELECT COUNT(*) FROM local_agreement_profiles WHERE profile_id = @r2 AND effective_to IS NULL AND version = 1 AND max_flex_balance = 25",
+            "SELECT COUNT(*) FROM local_agreement_profiles WHERE profile_id = @r2 AND effective_to IS NULL AND version = 1 AND max_overtime_hours_per_period = 25",
             ("r2", r2)));
         Assert.Equal(0L, await ScalarLongAsync(Cs,
             "SELECT COUNT(*) FROM local_agreement_profile_audit WHERE actor_id = @a", ("a", "ADMIN_S148_ORG")));
@@ -646,6 +712,423 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
             $"{who} holds a lock other than its virtual transaction id while waiting for the pay-inputs lock: {string.Join("; ", granted)}");
         var only = Assert.Single(waiting);
         Assert.Equal("advisory/ShareLock/148/1/2", only);
+    }
+
+    // ─── S150 TASK-15011-T (AC-1.2; P-9, REF:170): the four customary-day routes wait first and hold nothing else ───
+    //
+    // "Both writers in the lock census": the customs writer takes the pay-inputs lock exclusive as the first statement of every
+    // route's transaction. Every request here is a LocalAdmin of STY01 (the routes' policy); the custom each route acts on is
+    // seeded by SQL BEFORE the test takes the lock, so the request's only wait is the lock. The class clock is Thursday 5 March 2026.
+
+    private const string CustomsActorId = "ladm_s150_pil_customs";
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, P-9. <c>POST /api/config/STY01/customary-days</c> (24 December, a whole-day paid day off given to
+    /// all, valid from Monday 2 March 2026) waits on <c>(148, 1)</c>, holds only its virtual transaction id, and answers 201
+    /// once the lock is released.
+    /// <para><b>Red conditions (on <c>f717007d</c>, the customs routes take no pay-inputs lock).</b> The create completes 201
+    /// while the test holds the lock, so <c>Assert.True(observed)</c> in <see cref="AssertWaitsFirstAsync"/> fails. A route that
+    /// took the organisation row lock first would fail the granted-locks assertion.</para>
+    /// </summary>
+    [Fact]
+    public async Task CustomaryDayCreate_WaitsFirst_HoldsNothingElse()
+    {
+        var client = CustomaryDaysTests.LocalAdminClient(_host, CustomsActorId, "STY01");
+
+        await AssertWaitsFirstAsync(
+            () => client.PostAsJsonAsync("/api/config/STY01/customary-days", new
+            {
+                recurringMonth = 12, recurringDay = 24, kind = "PAID_DAY_OFF", part = "WHOLE_DAY",
+                paidMode = "GIVEN_TO_ALL", validFrom = "2026-03-02",
+            }),
+            HttpStatusCode.Created, "the customary-day create");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, P-9. <c>POST …/customary-days/{id}/withdraw</c> on an open custom (valid from Monday 5 January 2026;
+    /// <c>validTo</c> Monday 2 March 2026) waits on the lock, holds only its virtual transaction id, and answers 200 after the release.
+    /// <para><b>Red conditions.</b> As the create: no customs route takes the lock on <c>f717007d</c>, so the withdraw completes
+    /// before it is observed waiting.</para>
+    /// </summary>
+    [Fact]
+    public async Task CustomaryDayWithdraw_WaitsFirst_HoldsNothingElse()
+    {
+        var client = CustomaryDaysTests.LocalAdminClient(_host, CustomsActorId, "STY01");
+        var customId = await SeedCustomAsync(validFrom: new DateOnly(2026, 1, 5), validTo: null);
+
+        await AssertWaitsFirstAsync(
+            () => client.PostAsJsonAsync($"/api/config/STY01/customary-days/{customId}/withdraw", new { validTo = "2026-03-02" }),
+            HttpStatusCode.OK, "the customary-day withdraw");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, P-9. <c>POST …/customary-days/{id}/reinstate</c> on a withdrawn custom (valid from Monday 5 January
+    /// 2026 to Monday 2 March 2026; reinstated from Monday 2 March 2026) waits on the lock, holds only its virtual transaction id,
+    /// and answers 201 after the release.
+    /// <para><b>Red conditions.</b> As the create: the reinstate completes before it is observed waiting.</para>
+    /// </summary>
+    [Fact]
+    public async Task CustomaryDayReinstate_WaitsFirst_HoldsNothingElse()
+    {
+        var client = CustomaryDaysTests.LocalAdminClient(_host, CustomsActorId, "STY01");
+        var customId = await SeedCustomAsync(validFrom: new DateOnly(2026, 1, 5), validTo: new DateOnly(2026, 3, 2));
+
+        await AssertWaitsFirstAsync(
+            () => client.PostAsJsonAsync($"/api/config/STY01/customary-days/{customId}/reinstate", new { validFrom = "2026-03-02" }),
+            HttpStatusCode.Created, "the customary-day reinstate");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, AC-1.3, P-9, P-11. <c>POST …/customary-days/{id}/void</c> on a custom not yet started (valid from
+    /// Wednesday 1 April 2026, after the class clock) waits on the lock, holds only its virtual transaction id, and answers 200
+    /// after the release.
+    /// <para><b>Red conditions.</b> On <c>f717007d</c> the route does not exist, so the request answers 404 at once and
+    /// <c>Assert.True(observed)</c> fails ("The request already answered 404"). Once the route exists without the lock (mutation
+    /// <c>15011-T/L-5</c>), it completes 200 before it is observed waiting and the same assertion fails.</para>
+    /// </summary>
+    [Fact]
+    public async Task CustomaryDayVoid_WaitsFirst_HoldsNothingElse()
+    {
+        var client = CustomaryDaysTests.LocalAdminClient(_host, CustomsActorId, "STY01");
+        var customId = await SeedCustomAsync(validFrom: new DateOnly(2026, 4, 1), validTo: null);
+
+        await AssertWaitsFirstAsync(
+            () => client.PostAsync($"/api/config/STY01/customary-days/{customId}/void", content: null),
+            HttpStatusCode.OK, "the customary-day void");
+    }
+
+    // ─── S150 TASK-15012-T (AC-1.2; P-9, REF:170): the three HR-facts routes wait first and hold nothing else ───
+    //
+    // The HR-facts writer takes the pay-inputs lock exclusive as the first statement of every route's transaction. Every request is
+    // a LocalHR of STY01 and STY02 who is not the subject (the routes' policy and scope floor). The scheduled row the void and the
+    // replace act on is seeded by SQL BEFORE the test takes the lock, so the request's only wait is the lock. Dates (clock Thursday
+    // 5 March 2026): Monday 2 March 2026 is past; Wednesday 1 April 2026 is not yet started; Wednesday 15 April 2026 is after it.
+
+    private const string HrFactsActorId = "hr_s150_pil_hrfacts";
+
+    /// <summary>A person of STY01 and, when <paramref name="scheduledFrom"/> is given, one open HR-facts row (off the flex scheme) starting then, by SQL (version 1).</summary>
+    private async Task<string> SeedPersonWithScheduledRowAsync(DateOnly? scheduledFrom)
+    {
+        var person = await SeedPersonAsync(Cs, "STY01");
+        if (scheduledFrom is { } from)
+            await ExecProfileSqlAsync(
+                "INSERT INTO employee_hr_facts (employee_id, on_flex_scheme, effective_from) VALUES (@e, FALSE, @from)",
+                ("e", person), ("from", from));
+        return person;
+    }
+
+    private static HttpRequestMessage HrFactsRequest(HttpMethod method, string url, object? body, string? ifMatch, bool ifNoneMatchStar)
+    {
+        var req = new HttpRequestMessage(method, url);
+        if (body is not null)
+            req.Content = JsonContent.Create(body);
+        if (ifMatch is not null)
+            req.Headers.TryAddWithoutValidation("If-Match", $"\"{ifMatch}\"");
+        if (ifNoneMatchStar)
+            req.Headers.TryAddWithoutValidation("If-None-Match", "*");
+        return req;
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, P-9. <c>PUT /api/admin/employees/{id}/hr-facts</c> (a create, <c>If-None-Match: *</c>, off the flex scheme from
+    /// Monday 2 March 2026) waits on <c>(148, 1)</c>, holds only its virtual transaction id, and answers 200 once the lock is released.
+    /// <para><b>Red conditions (on <c>19cf6280</c>, the HR-facts routes take no pay-inputs lock).</b> The save completes 200 while the
+    /// test holds the lock, so <c>Assert.True(observed)</c> in <see cref="AssertWaitsFirstAsync"/> fails. A route that took the
+    /// person's <c>users</c> row first would fail the granted-locks assertion.</para>
+    /// </summary>
+    [Fact]
+    public async Task HrFactsPut_WaitsFirst_HoldsNothingElse()
+    {
+        var client = LocalHrClient(_host, HrFactsActorId, "STY01", "STY02");
+        var person = await SeedPersonWithScheduledRowAsync(null);
+
+        await AssertWaitsFirstAsync(
+            () => client.SendAsync(HrFactsRequest(HttpMethod.Put, $"/api/admin/employees/{person}/hr-facts",
+                new { effectiveFrom = "2026-03-02", onFlexScheme = false }, ifMatch: null, ifNoneMatchStar: true)),
+            HttpStatusCode.OK, "the HR-facts save");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, AC-1.3, P-9, P-14. <c>POST …/hr-facts/{factsId}/void</c> on the open row starting Wednesday 1 April 2026
+    /// (after the clock; <c>If-Match: "1"</c>) waits on the lock, holds only its virtual transaction id, and answers 204 after the release.
+    /// <para><b>Red conditions.</b> On <c>19cf6280</c> the route does not exist: the request answers 404 at once and
+    /// <c>Assert.True(observed)</c> fails ("The request already answered 404"). Once it exists without the lock it completes 204 before
+    /// it is observed waiting and the same assertion fails.</para>
+    /// </summary>
+    [Fact]
+    public async Task HrFactsVoid_WaitsFirst_HoldsNothingElse()
+    {
+        var client = LocalHrClient(_host, HrFactsActorId, "STY01", "STY02");
+        var person = await SeedPersonWithScheduledRowAsync(new DateOnly(2026, 4, 1));
+        var factsId = await ScalarFactsIdAsync(person);
+
+        await AssertWaitsFirstAsync(
+            () => client.SendAsync(HrFactsRequest(HttpMethod.Post, $"/api/admin/employees/{person}/hr-facts/{factsId}/void",
+                null, ifMatch: "1", ifNoneMatchStar: false)),
+            HttpStatusCode.NoContent, "the HR-facts void");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> AC-1.2, AC-1.3, P-9, P-14. <c>POST …/hr-facts/{factsId}/replace</c> on the open row starting Wednesday 1 April 2026
+    /// (replaced by off the flex scheme from Wednesday 15 April 2026; <c>If-Match: "1"</c>) waits on the lock, holds only its virtual
+    /// transaction id, and answers 200 after the release.
+    /// <para><b>Red conditions.</b> As the void: 404 at once on <c>19cf6280</c>; 200 before it is observed waiting once the route
+    /// exists without the lock.</para>
+    /// </summary>
+    [Fact]
+    public async Task HrFactsReplace_WaitsFirst_HoldsNothingElse()
+    {
+        var client = LocalHrClient(_host, HrFactsActorId, "STY01", "STY02");
+        var person = await SeedPersonWithScheduledRowAsync(new DateOnly(2026, 4, 1));
+        var factsId = await ScalarFactsIdAsync(person);
+
+        await AssertWaitsFirstAsync(
+            () => client.SendAsync(HrFactsRequest(HttpMethod.Post, $"/api/admin/employees/{person}/hr-facts/{factsId}/replace",
+                new { effectiveFrom = "2026-04-15", onFlexScheme = false }, ifMatch: "1", ifNoneMatchStar: false)),
+            HttpStatusCode.OK, "the HR-facts replace");
+    }
+
+    private async Task<Guid> ScalarFactsIdAsync(string person)
+    {
+        await using var conn = new NpgsqlConnection(Cs);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand("SELECT facts_id FROM employee_hr_facts WHERE employee_id = @e", conn);
+        cmd.Parameters.AddWithValue("e", person);
+        return (Guid)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    // ─── S150 TASK-15060-T (W2e-6, R-D75; ADR-043 D6): the two cap-exception write routes wait first, hold nothing else, and take their locks in order ───
+    //
+    // The cap-exception writer (grant, revoke) takes the pay-inputs lock exclusive as the first statement of each route's transaction, then
+    // the person's reporting-tree advisory (hashtext('reporting-org-' || organisation)), then the person's unit-org advisory
+    // (hashtext('unit-org-' || organisation)) (W2e-6's order). The read route takes none. Every request is a LocalHR of STY01 and STY02
+    // who is not the subject (the org-scope arm admits them). The exception the revoke acts on is seeded by SQL BEFORE the test takes the
+    // lock, so the request's only wait is the lock. The class clock is Thursday 5 March 2026; the month is March 2026.
+
+    private const string CapExceptionActorId = "hr_s150_pil_capexc";
+
+    private static HttpRequestMessage CapExceptionGrantRequest(string person) =>
+        new(HttpMethod.Post, $"/api/flex-cap-exceptions/{person}") { Content = JsonContent.Create(new { year = 2026, month = 3 }) };
+
+    private static HttpRequestMessage CapExceptionRevokeRequest(string person, Guid exceptionId)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, $"/api/flex-cap-exceptions/{person}/{exceptionId}/revoke");
+        req.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
+        return req;
+    }
+
+    /// <summary>An ACTIVE exception of the person for March 2026 at version 1, by SQL; its id.</summary>
+    private async Task<Guid> SeedCapExceptionAsync(string person)
+    {
+        var exceptionId = Guid.NewGuid();
+        await ExecProfileSqlAsync(
+            "INSERT INTO flex_cap_exceptions (exception_id, employee_id, year, month, decided_by, decided_via) VALUES (@id, @e, 2026, 3, 'S150-TEST', 'HR_SCOPE')",
+            ("id", exceptionId), ("e", person));
+        return exceptionId;
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> W2e-6, R-D75 departure 3. <c>POST /api/flex-cap-exceptions/{id}</c> (March 2026) waits on <c>(148, 1)</c> as the
+    /// transaction's first statement, holds only its virtual transaction id while it waits, and answers 201 once the lock is released.
+    /// <para><b>Red conditions (on <c>bac5e7bb</c> the route does not exist).</b> The request answers 404 at once and
+    /// <c>Assert.True(observed)</c> in <see cref="AssertWaitsFirstAsync"/> fails ("The request already answered 404"). A route that took
+    /// the person's tree lock first would fail the granted-locks assertion.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexCapExceptionGrant_WaitsFirst_HoldsNothingElse()
+    {
+        var client = LocalHrClient(_host, CapExceptionActorId, "STY01", "STY02");
+        var person = await SeedPersonAsync(Cs, "STY01");
+
+        await AssertWaitsFirstAsync(() => client.SendAsync(CapExceptionGrantRequest(person)), HttpStatusCode.Created, "the cap exception grant");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> W2e-6, R-D75 departure 3. <c>POST …/{exceptionId}/revoke</c> (<c>If-Match</c> "1") on an ACTIVE exception waits on
+    /// the lock first, holds only its virtual transaction id, and answers 200 after the release.
+    /// <para><b>Red conditions.</b> As the grant: 404 at once on <c>bac5e7bb</c>; completes before it is observed waiting once the route
+    /// exists without the lock.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexCapExceptionRevoke_WaitsFirst_HoldsNothingElse()
+    {
+        var client = LocalHrClient(_host, CapExceptionActorId, "STY01", "STY02");
+        var person = await SeedPersonAsync(Cs, "STY01");
+        var exceptionId = await SeedCapExceptionAsync(person);
+
+        await AssertWaitsFirstAsync(() => client.SendAsync(CapExceptionRevokeRequest(person, exceptionId)), HttpStatusCode.OK, "the cap exception revoke");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> W2e-6's order, as far as <c>pg_locks</c> shows it: the grant takes the pay-inputs lock, THEN the person's
+    /// reporting-tree advisory, THEN the person's unit-org advisory. The test holds the tree key and the unit key (and not the pay-inputs
+    /// key), starts the request, and observes: first the request holds exactly the pay-inputs key among advisory locks and waits on the
+    /// tree key; after the tree key is released it holds the pay-inputs key and the tree key and waits on the unit key; after the unit key
+    /// is released it answers 201. The keys are read from the holders' own <c>pg_locks</c> rows, so no hash is recomputed here.
+    /// <para><b>Red conditions (F).</b> At <c>bac5e7bb</c>: 404 at once, so the first observation fails. A writer that took the tree lock
+    /// before the pay-inputs lock (<c>15060-T/L-19</c>) waits on the tree key while holding no advisory lock: the "holds exactly the
+    /// pay-inputs key" assertion fails. One that took the unit key before the tree key fails the second observation.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexCapExceptionGrant_TakesPayInputs_ThenTree_ThenUnitOrg()
+    {
+        var client = LocalHrClient(_host, CapExceptionActorId, "STY01", "STY02");
+        var person = await SeedPersonAsync(Cs, "STY01");
+
+        await AssertLockOrderAsync(() => client.SendAsync(CapExceptionGrantRequest(person)), HttpStatusCode.Created, "the cap exception grant");
+    }
+
+    /// <summary>
+    /// <b>F (CI).</b> The revoke takes the same order (<see cref="FlexCapExceptionGrant_TakesPayInputs_ThenTree_ThenUnitOrg"/>), on its own
+    /// call of the shared helper.
+    /// <para><b>Red conditions (F).</b> As the grant's: 404 on <c>bac5e7bb</c>; <c>15060-T/L-19</c> applied to the revoke's lock sequence.</para>
+    /// </summary>
+    [Fact]
+    public async Task FlexCapExceptionRevoke_TakesPayInputs_ThenTree_ThenUnitOrg()
+    {
+        var client = LocalHrClient(_host, CapExceptionActorId, "STY01", "STY02");
+        var person = await SeedPersonAsync(Cs, "STY01");
+        var exceptionId = await SeedCapExceptionAsync(person);
+
+        await AssertLockOrderAsync(() => client.SendAsync(CapExceptionRevokeRequest(person, exceptionId)), HttpStatusCode.OK, "the cap exception revoke");
+    }
+
+    private async Task AssertLockOrderAsync(Func<Task<HttpResponseMessage>> send, HttpStatusCode success, string who)
+    {
+        await using var tree = await HeldKeyLock.AcquireAsync(Cs, "reporting-org-STY01");
+        await using var unit = await HeldKeyLock.AcquireAsync(Cs, "unit-org-STY01");
+        var request = send();
+
+        // Step 1: the request holds the pay-inputs key and waits on the tree key.
+        var pid = await WaitForSingleKeyWaiterAsync(request, tree.Key, who);
+        Assert.Equal(new[] { "148/1/2" }, await GrantedAdvisoryKeysAsync(pid));
+        Assert.Equal(tree.Key, Assert.Single(await WaitingAdvisoryKeysAsync(pid)));
+
+        // Step 2: the tree key released, the request holds the pay-inputs and tree keys and waits on the unit key.
+        await tree.ReleaseAsync();
+        Assert.True(await PriorMonthExportRaceTests.WaitUntilAsync(
+                async () => (await WaitingAdvisoryKeysAsync(pid)).SequenceEqual(new[] { unit.Key }), TimeSpan.FromSeconds(30), () => request.IsCompleted),
+            $"{who} never waited on the unit-org key after the tree key was released (request status: {request.Status})");
+        Assert.Equal(new[] { "148/1/2", tree.Key }.OrderBy(k => k, StringComparer.Ordinal), await GrantedAdvisoryKeysAsync(pid));
+
+        // Step 3: the unit key released, the request finishes.
+        await unit.ReleaseAsync();
+        var rsp = await request;
+        Assert.True(rsp.StatusCode == success,
+            $"{who} should answer {(int)success} once every lock is released, got {(int)rsp.StatusCode}: {await rsp.Content.ReadAsStringAsync()}");
+    }
+
+    /// <summary>Waits until a backend waits on the single-key advisory lock <paramref name="key"/> and returns its pid.</summary>
+    private async Task<int> WaitForSingleKeyWaiterAsync(Task<HttpResponseMessage> request, string key, string who)
+    {
+        int found = 0;
+        var observed = await PriorMonthExportRaceTests.WaitUntilAsync(async () =>
+        {
+            foreach (var pid in await PayInputsLockTestKit.PidsAsync(Cs, PayInputsLockTestKit.WaitingOnSingleKeySql))
+                if ((await WaitingAdvisoryKeysAsync(pid)).SequenceEqual(new[] { key }))
+                {
+                    found = pid;
+                    return true;
+                }
+            return false;
+        }, TimeSpan.FromSeconds(30), () => request.IsCompleted);
+        var early = request.IsCompletedSuccessfully
+            ? $" The request already answered {(int)request.Result.StatusCode}: {await request.Result.Content.ReadAsStringAsync()}"
+            : string.Empty;
+        Assert.True(observed,
+            $"{who} was never observed waiting on the tree key {key} (request status: {request.Status}).{early}" + PriorMonthExportRaceTests.DescribeFault(request));
+        return found;
+    }
+
+    private Task<string[]> GrantedAdvisoryKeysAsync(int pid) => AdvisoryKeysAsync(pid, granted: true);
+
+    private Task<string[]> WaitingAdvisoryKeysAsync(int pid) => AdvisoryKeysAsync(pid, granted: false);
+
+    /// <summary>The advisory locks one backend holds (or waits for), as <c>classid/objid/objsubid</c>, ordinal order. Relation and
+    /// transaction-id locks are not listed: a read inside the transaction legitimately holds relation locks.</summary>
+    private async Task<string[]> AdvisoryKeysAsync(int pid, bool granted)
+    {
+        await using var conn = new NpgsqlConnection(Cs);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT COALESCE(classid::bigint, -1) || '/' || COALESCE(objid::bigint, -1) || '/' || COALESCE(objsubid::int, -1) FROM pg_locks WHERE pid = @pid AND locktype = 'advisory' AND granted = @g",
+            conn);
+        cmd.Parameters.AddWithValue("pid", pid);
+        cmd.Parameters.AddWithValue("g", granted);
+        var keys = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            keys.Add(reader.GetString(0));
+        keys.Sort(StringComparer.Ordinal);
+        return keys.ToArray();
+    }
+
+    /// <summary>One single-key advisory lock <c>pg_advisory_xact_lock(hashtext(key))</c>, held on its own connection and transaction, released by
+    /// commit and always rolled back on dispose. <see cref="Key"/> is the lock's own <c>classid/objid/objsubid</c> as <c>pg_locks</c> reports it
+    /// for the holder, so a waiter's row is compared with it and no hash is recomputed in the test.</summary>
+    private sealed class HeldKeyLock : IAsyncDisposable
+    {
+        private readonly NpgsqlConnection _conn;
+        private readonly NpgsqlTransaction _tx;
+        private bool _released;
+
+        private HeldKeyLock(NpgsqlConnection conn, NpgsqlTransaction tx, string key)
+        {
+            _conn = conn;
+            _tx = tx;
+            Key = key;
+        }
+
+        public string Key { get; }
+
+        public static async Task<HeldKeyLock> AcquireAsync(string connectionString, string name)
+        {
+            var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync();
+            var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+            await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext(@k))", conn, tx))
+            {
+                lockCmd.Parameters.AddWithValue("k", name);
+                await lockCmd.ExecuteNonQueryAsync();
+            }
+            await using var keyCmd = new NpgsqlCommand(
+                "SELECT classid::bigint || '/' || objid::bigint || '/' || objsubid::int FROM pg_locks WHERE pid = pg_backend_pid() AND locktype = 'advisory' AND objsubid = 1 AND granted",
+                conn, tx);
+            var key = (string)(await keyCmd.ExecuteScalarAsync())!;
+            return new HeldKeyLock(conn, tx, key);
+        }
+
+        public async Task ReleaseAsync()
+        {
+            if (_released)
+                return;
+            _released = true;
+            await _tx.CommitAsync();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (!_released)
+            {
+                _released = true;
+                await _tx.RollbackAsync();
+            }
+            await _tx.DisposeAsync();
+            await _conn.DisposeAsync();
+        }
+    }
+
+    /// <summary>One whole-day paid day off of STY01 on Thursday 24 December 2026, given to all, by SQL; its id.</summary>
+    private async Task<Guid> SeedCustomAsync(DateOnly validFrom, DateOnly? validTo)
+    {
+        var customId = Guid.NewGuid();
+        await ExecProfileSqlAsync(
+            """
+            INSERT INTO customary_days (custom_id, org_id, single_date, kind, part, paid_mode, valid_from, valid_to, created_by)
+            VALUES (@id, 'STY01', DATE '2026-12-24', 'PAID_DAY_OFF', 'WHOLE_DAY', 'GIVEN_TO_ALL', @from, @to, 'S150-TEST')
+            """,
+            ("id", customId), ("from", validFrom), ("to", (object?)validTo ?? DBNull.Value));
+        return customId;
     }
 
     // ─── machinery (private; rows (2) and (3) of AC-PIL-e add their facts to this class) ───
@@ -778,22 +1261,18 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
 
     /// <summary>A draft agreement config on (<paramref name="agreementCode"/>, OK24) through the real create route; its id and ETag version.</summary>
     private static async Task<(Guid Id, long Version)> CreateConfigDraftAsync(
-        HttpClient client, string agreementCode, decimal maxFlexBalance)
+        HttpClient client, string agreementCode, string description) // S150 TASK-15041 (RQ-j): the two drafts differ by description, was by the retired flex cap (100 and 150)
     {
         using var rsp = await client.PostAsJsonAsync("/api/agreement-configs", new
         {
             agreementCode,
             okVersion = "OK24",
-            description = "S148 pay-inputs lock census",
+            description,
             normModel = "WEEKLY_HOURS",
             weeklyNormHours = 37m,
-            normPeriodWeeks = 1,
             annualNormHours = 1924m,
-            maxFlexBalance,
             hasOvertime = true,
             hasMerarbejde = false,
-            overtimeThreshold50 = 37m,
-            overtimeThreshold100 = 44m,
             eveningSupplementEnabled = false,
             nightSupplementEnabled = false,
             weekendSupplementEnabled = false,
@@ -827,34 +1306,44 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         return (id, long.Parse(rsp.Headers.ETag!.Tag.Trim('"'), CultureInfo.InvariantCulture));
     }
 
-    /// <summary>An override write body for (AC, OK24, <paramref name="positionCode"/>): <c>maxFlexBalance</c> 150, no weekly norm, date omitted.</summary>
-    private static object OverrideBody(string positionCode) => new
+    /// <summary>An override write body for (AC, OK24, <paramref name="positionCode"/>): the weekly norm (the override's one
+    /// field; S150 TASK-15072-T: the body set the retired norm period) and the date, each null when omitted.</summary>
+    private static object OverrideBody(string positionCode, decimal? weeklyNormHours = null, string? appliesFrom = null) => new
     {
         agreementCode = "AC",
         okVersion = "OK24",
         positionCode,
-        maxFlexBalance = 150m,
-        normPeriodWeeks = 4,
-        weeklyNormHours = (decimal?)null,
+        weeklyNormHours,
+        appliesFrom,
         description = "S148 pay-inputs lock census",
     };
 
-    /// <summary>The seeded (AC, OK24, RESEARCHER) override's id and its CURRENT head version.</summary>
-    private async Task<(Guid Id, long Version)> SeededResearcherOverrideAsync()
+    /// <summary>
+    /// The fact's own (AC, OK24, <paramref name="positionCode"/>) override, created through the route in the set-up (the
+    /// seeded overrides retired with the norm period they set, TASK-15072): its id and its head version off the ETag.
+    /// </summary>
+    private async Task<(Guid Id, long Version)> CreateOwnOverrideAsync(
+        HttpClient client, string positionCode, decimal? weeklyNormHours, string? appliesFrom)
     {
-        const string where = "WHERE agreement_code = 'AC' AND ok_version = 'OK24' AND position_code = 'RESEARCHER'";
-        var id = await ScalarStringAsync(Cs, "SELECT override_id::text FROM position_override_configs " + where);
-        var version = await ScalarLongAsync(Cs, "SELECT version FROM position_override_configs " + where);
-        return (Guid.Parse(id!), version);
+        using var rsp = await client.PostAsJsonAsync("/api/admin/position-overrides", OverrideBody(positionCode, weeklyNormHours, appliesFrom));
+        var text = await rsp.Content.ReadAsStringAsync();
+        Assert.True(rsp.StatusCode == HttpStatusCode.Created, $"the set-up override create: {(int)rsp.StatusCode}: {text}");
+        var id = System.Text.Json.JsonDocument.Parse(text).RootElement.GetProperty("overrideId").GetGuid();
+        return (id, long.Parse(rsp.Headers.ETag!.Tag.Trim('"'), CultureInfo.InvariantCulture));
     }
 
-    /// <summary>The local-profile PUT for (<paramref name="orgId"/>, HK, OK24) with <c>maxFlexBalance</c> only: <c>If-Match "n"</c>, or <c>If-None-Match: *</c> when null.</summary>
+    /// <summary>An override's CURRENT head version.</summary>
+    private async Task<long> OverrideVersionAsync(Guid overrideId)
+        => await ScalarLongAsync(Cs, $"SELECT version FROM position_override_configs WHERE override_id = '{overrideId}'");
+
+    // S150 TASK-15041 (RQ-j): the profile body's one member is maxOvertimeHoursPerPeriod, was the retired flex cap (the same 30 and the same R1 20 / R2 25 seeds).
+    /// <summary>The local-profile PUT for (<paramref name="orgId"/>, HK, OK24) with <c>maxOvertimeHoursPerPeriod</c> only: <c>If-Match "n"</c>, or <c>If-None-Match: *</c> when null.</summary>
     private static async Task<HttpResponseMessage> PutProfileAsync(
-        HttpClient client, string orgId, long? ifMatchVersion, string effectiveFrom, decimal maxFlexBalance)
+        HttpClient client, string orgId, long? ifMatchVersion, string effectiveFrom, decimal maxOvertimeHoursPerPeriod)
     {
         var req = new HttpRequestMessage(HttpMethod.Put, $"/api/config/{orgId}/profile/HK/OK24")
         {
-            Content = JsonContent.Create(new { effectiveFrom, maxFlexBalance }),
+            Content = JsonContent.Create(new { effectiveFrom, maxOvertimeHoursPerPeriod }),
         };
         if (ifMatchVersion is { } version)
             req.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");
@@ -923,5 +1412,151 @@ public sealed class PayInputsLockCensusTests : IAsyncLifetime
         await tx.CommitAsync();
         Assert.True(outcome.DidSettle, "the TERMINATION settle drive must produce the settled row");
         return employeeId;
+    }
+}
+
+/// <summary>
+/// S150 TASK-15004-T (AC-0.8; BC-11; r3.1 REF:151, REF:280; owner R3, R23; brief obligation 11) - the STATIC census of
+/// every pay-inputs lock call site, each with its re-derivation disposition. It lives in its own class, without the
+/// Docker trait of <see cref="PayInputsLockCensusTests"/>, because it reads source files and needs no database: it runs
+/// in the local <c>Category!=Docker</c> suite.
+///
+/// <para><b>In plain language.</b> The pay-inputs lock is the one lock every writer of a dated pay input takes first.
+/// From S150 a writer that changes what a past day is worth must also recount the vacation days it touches, in the same
+/// transaction. This test lists every place in <c>src</c> that takes the lock and says, for each, whether it recounts
+/// ("REDERIVES") or why it does not ("EXCLUDED" with the reason). A new place that takes the lock, or one that stops,
+/// fails the test until its disposition is written here, so a writer cannot start taking the lock without someone
+/// deciding whether it owes a recount.</para>
+///
+/// <para><b>The counting rule.</b> A call site is a line of a <c>*.cs</c> file under <c>src</c> that contains
+/// <c>PayInputsLock.AcquireExclusiveAsync</c> or <c>PayInputsLock.AcquireSharedAsync</c> and whose trimmed text does not
+/// start with <c>//</c>. That one rule excludes every doc-comment <c>&lt;see cref&gt;</c> hit (they sit on <c>///</c> lines:
+/// <c>EmployeeConsumptionLock.cs</c>, <c>PayrollExportRecordRepository.cs</c>, <c>PeriodCalculationService.cs</c>). The
+/// declaring file <c>PayInputsLock.cs</c> is skipped. A line naming some other <c>PayInputsLock.Acquire*</c> method is an
+/// unclassified site and fails the test. The expected result after S150 W2e is <b>23 exclusive and 3 shared</b>
+/// (S150 P-9, REF:170: the 14 of W0 plus the four customary-day routes and the three HR-facts routes; S150 W2e-6, R-D75: plus the two write
+/// routes of the flex-cap exception writer, one site each; at the pre-W0 head it was 13 and 2: <c>git grep -n "PayInputsLock.Acquire" -- src</c>).</para>
+///
+/// <para><b>Kind F</b> on <c>43228bf7</c>, where the user creation and the shared reversal take are absent (13 and 2).
+/// Red conditions: a site added or removed without its row here, a changed mode, or a total other than 23 and 3.
+/// S150 TASK-15012-T (P-9, REF:170) added the <c>EmployeeHrFactsEndpoints.cs</c> row (Exclusive x3: PUT, void, replace); on <c>93e09b43</c>
+/// without it the table is red with "Without a disposition: [EmployeeHrFactsEndpoints.cs Exclusive x3 (table: 0)]", and on <c>19cf6280</c>,
+/// where the HR-facts routes take no lock, with it the table is red the other way round ("In the table but not found").
+/// S150 TASK-15011-T (P-9, REF:170) added the <c>CustomaryDayEndpoints.cs</c> row. Against <c>f717007d</c>, where the customs routes
+/// take no lock, the same table is red the other way round ("In the table but not found: [CustomaryDayEndpoints.cs Exclusive x4
+/// (found 0)]"; total 14, not 18). On <c>cfa87b44</c> with the old table it was "Without a disposition: [CustomaryDayEndpoints.cs
+/// Exclusive x4 (table: 0)]". S150 R-D68: from W2d (TASK-15051) the customs row is a re-deriving one and says REDERIVES, so the
+/// test requires the literal <c>Rederive</c> in the endpoint file (<c>RederiveAndListAsync</c>); until then it avoided the word on purpose, the file saying only "re-derives".</para>
+/// </summary>
+public sealed class PayInputsLockCallSiteCensusTests
+{
+    private const string Rederives = "REDERIVES";
+
+    private sealed record Site(string File, string Mode, int Count, string Disposition);
+
+    /// <summary>The dispositions, from the spec (REF:151, the per-writer table of the plan, R3, R23); never from a run.</summary>
+    private static readonly Site[] Expected =
+    {
+        // Exclusive, 23. // S150 P-9 (REF:170): the four customary-day routes and the three HR-facts routes are seven new exclusive sites;
+        // S150 W2e-6, R-D75: the flex-cap exception writer's two write routes (grant, revoke) are two more.
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs", "Exclusive", 3,
+            "user creation (R23): EXCLUDED, no rows to re-derive, the lock keeps coverage stable; user edit and agreement-code route: REDERIVES"),
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/AgreementConfigEndpoints.cs", "Exclusive", 1, Rederives + " (publish)"),
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/ConfigEndpoints.cs", "Exclusive", 1, Rederives + " (local profile)"),
+        // S150 P-9 (REF:170): the customs writer (create, withdraw, reinstate, void: one site each) takes the lock first and
+        // lists the paid months and settled years it reaches.
+        // S150 R-D68: from W2d (TASK-15051) it also re-derives the quota use of the days it changes (REF:151: "the customs writer re-derives quota
+        // use for its scope"), so the row is no longer EXCLUDED (R-D24's text, which named the interim) but a re-deriving one: its disposition carries
+        // the word REDERIVES, and the test then requires the literal Rederive in the endpoint file. The counts stay 21 exclusive and 3 shared.
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/CustomaryDayEndpoints.cs", "Exclusive", 4,
+            Rederives + " (customs: create, withdraw, reinstate, void)"),
+        // S150 W2e-6, R-D75 (REF:151, ADR-043 D6): the cap exception writer (grant, revoke: one site each, each the transaction's first
+        // statement; the read route takes no lock) lists the paid months it reaches and re-derives nothing, because a cap exception is
+        // not allocation.
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/FlexCapExceptionEndpoints.cs", "Exclusive", 2,
+            "EXCLUDED: a cap exception is not allocation"),
+        // S150 P-9 (REF:170): the HR-facts writer (PUT, void, replace: one site each) takes the lock first and lists the paid months
+        // a membership change reaches; REF:151: "membership is not allocation", so it re-derives nothing.
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/EmployeeHrFactsEndpoints.cs", "Exclusive", 3,
+            "EXCLUDED: membership is not allocation"),
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/EmployeeProfileEndpoints.cs", "Exclusive", 2,
+            "profile PUT: REDERIVES; profile close: EXCLUDED, no profile after it"),
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/EmploymentDateEndpoints.cs", "Exclusive", 2,
+            "EXCLUDED: the strand guard, the date PUTs re-derive nothing"),
+        new("src/Backend/StatsTid.Backend.Api/Endpoints/PositionOverrideEndpoints.cs", "Exclusive", 4, Rederives + " (the four override writes)"),
+        new("src/Infrastructure/StatsTid.Infrastructure/SettlementReversalService.cs", "Exclusive", 1,
+            Rederives + " (reversal with an end-date correction)"),
+        // Shared, 3.
+        new("src/Infrastructure/StatsTid.Infrastructure/SettlementReversalService.cs", "Shared", 1,
+            Rederives + " (reversal without an end-date correction, R3)"),
+        new("src/Integrations/StatsTid.Integrations.Payroll/Services/PayrollExportService.cs", "Shared", 1,
+            "EXCLUDED: the export writes no quota use"),
+        new("src/Integrations/StatsTid.Integrations.Payroll/Services/RetroactiveCorrectionService.cs", "Shared", 1,
+            "EXCLUDED: the correction writes no quota use"),
+    };
+
+    [Fact]
+    public void EveryPayInputsLockCallSite_HasADisposition()
+    {
+        var root = LocateRepoRoot();
+        var found = new Dictionary<(string File, string Mode), int>();
+        var unclassified = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(root, path).Replace('\\', '/');
+            if (rel.Contains("/bin/", StringComparison.Ordinal) || rel.Contains("/obj/", StringComparison.Ordinal)
+                || rel.EndsWith("/PayInputsLock.cs", StringComparison.Ordinal))
+                continue;
+            var lineNo = 0;
+            foreach (var raw in File.ReadLines(path))
+            {
+                lineNo++;
+                if (!raw.Contains("PayInputsLock.Acquire", StringComparison.Ordinal) || raw.TrimStart().StartsWith("//", StringComparison.Ordinal))
+                    continue;
+                var mode = raw.Contains("PayInputsLock.AcquireExclusiveAsync", StringComparison.Ordinal) ? "Exclusive"
+                    : raw.Contains("PayInputsLock.AcquireSharedAsync", StringComparison.Ordinal) ? "Shared"
+                    : null;
+                if (mode is null)
+                {
+                    unclassified.Add($"{rel}:{lineNo}");
+                    continue;
+                }
+                found[(rel, mode)] = found.GetValueOrDefault((rel, mode)) + 1;
+            }
+        }
+
+        Assert.True(unclassified.Count == 0, "a PayInputsLock.Acquire* site of an unknown mode: " + string.Join(", ", unclassified));
+
+        var expected = Expected.ToDictionary(s => (s.File, s.Mode), s => s.Count);
+        var undisposed = found.Where(f => !expected.ContainsKey(f.Key) || expected[f.Key] != f.Value)
+            .Select(f => $"{f.Key.File} {f.Key.Mode} x{f.Value} (table: {(expected.TryGetValue(f.Key, out var n) ? n : 0)})");
+        var stale = expected.Where(e => !found.ContainsKey(e.Key)).Select(e => $"{e.Key.File} {e.Key.Mode} x{e.Value} (found 0)");
+        Assert.True(!undisposed.Any() && !stale.Any(),
+            "the call sites and the disposition table differ. Without a disposition: [" + string.Join("; ", undisposed)
+            + "]. In the table but not found: [" + string.Join("; ", stale) + "].");
+
+        Assert.Multiple(
+            // S150 P-9 (REF:170): 14 + the four customary-day routes + the three HR-facts routes; S150 W2e-6, R-D75: + the cap exception's two write routes.
+            () => Assert.Equal(23, found.Where(f => f.Key.Mode == "Exclusive").Sum(f => f.Value)),
+            () => Assert.Equal(3, found.Where(f => f.Key.Mode == "Shared").Sum(f => f.Value)));
+
+        // A REDERIVES disposition is evidence-checked: its file names a re-derivation. (The excluded files need none;
+        // AdminEndpoints.cs and EmployeeProfileEndpoints.cs mix both, and the table says which site is which.)
+        foreach (var site in Expected.Where(s => s.Disposition.Contains(Rederives, StringComparison.Ordinal)))
+        {
+            var text = File.ReadAllText(Path.Combine(root, site.File));
+            Assert.True(text.Contains("Rederive", StringComparison.Ordinal),
+                $"{site.File} is dispositioned {Rederives} but never names a re-derivation.");
+        }
+    }
+
+    private static string LocateRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "StatsTid.sln")))
+            dir = dir.Parent;
+
+        Assert.NotNull(dir);
+        return dir!.FullName;
     }
 }

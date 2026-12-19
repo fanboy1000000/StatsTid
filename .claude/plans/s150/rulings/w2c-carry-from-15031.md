@@ -1,0 +1,11 @@
+Carries from TASK-15031's report (`.claude/plans/s150/reports/TASK-15031-report.md`), to be ruled into the W2c briefs at dispatch:
+- **TASK-15043:**
+  - Send `onFlexSchemeDayAfter` **together with** per-piece membership. If membership is sent without the day-after value, a month whose last day is on the scheme and whose next day is off does not exit. The next month then opens non-zero, and an all-off month closes non-zero as `OFF_SCHEME`, which W2c's CHECK refuses. That is TASK-15031's found-not-fixed item 3.
+  - Record the nine new members, by their exact names and JSON spellings in the report: `capState`, `capRemovedHours`, `exits`, `exitForfeitedHours`, `exitDeficitHours`, `lastExitKind`, `lastExitDate`, `minusCapBreachHours`, `dailyCapExcessHours`. Also `FlexExit {date, kind, balance}`.
+  - Read `FlexPayouts` as a list: one line per paying cap test.
+  - Fix the eight payroll remarks made false: `PayrollExportService.cs:1030`; `PeriodCalculationService.cs:142`, `:1185`, `:1533`, `:1845-1846`, `:1920`; `RetroactiveCorrectionService.cs:832`; `FlexLedgerOpening.cs:132`.
+  - The cutoff is kept (R-D50) and now decides the `LEAVER` exit. Payroll's derived cutoff, the latest-ending window's last day, is now a pay input in its own right.
+- **TASK-15040:**
+  - `init.sql:260-262` and `:334-336` describe `FLEX_PAYOUT` as "auto-payout"; it is now the 1:1 payment under `PAY_1_1`.
+  - The exit sums are null when the month has no exit, while removed hours and daily excess are 0 whenever a state is set. This matches the record's all-set-or-all-null exit rule; the CHECKs must agree.
+- **The Orchestrator, at the TASK-15031 merge:** `docs/references/danish-agreements.md:294` ("auto-payout").

@@ -32,6 +32,7 @@ import { Button } from './ui/Button'
 import { Input } from './ui/Input'
 import {
   analyzeRestPeriods,
+  computeDayDiff,
   overlappingPeriodIndices,
   periodHours,
   periodsTotalHours,
@@ -40,6 +41,8 @@ import {
   restDisplayHours,
   RestZoneUnavailableError,
   type ClockPeriod,
+  type DayCells,
+  type SkemaDayRow,
 } from '../hooks/useSkema'
 import { classifyAllocation, unallocated } from '../lib/allocation'
 import { DANISH_MONTHS, formatDanishNumber, parseDanishNumber } from '../lib/locale'
@@ -72,8 +75,13 @@ interface SkemaDayPanelProps {
       the visible rows (R3: the Resterende indicator must agree with the grid's
       ✓/amber state, which computes over all served data). */
   allocations: ReadonlyMap<string, number>
-  /** The day's SERVED norm (null = academic ANNUAL_ACTIVITY → blank, R1). */
+  /** The day's SERVED norm (null = no dated profile covers the day → blank, R1). */
   dailyNorm: number | null
+  /** The day's served row (`days[]`: planned hours, closure, the paid custom, flex membership). */
+  servedDay: SkemaDayRow | undefined
+  /** The day's absence and project cells as the grid holds them (useSkema.dayCellsOf), so the panel's
+      difference is the grid's for the same day and state (R-5a-144 item 4). */
+  dayCells: DayCells
   /** The month's served workTime — adjacent-day input for the R6 analysis. */
   monthWorkTime: readonly WorkTimeDay[]
   /** The served 0..2 boundary days (prev-month last / next-month first) — R6. */
@@ -102,10 +110,6 @@ function formatLongDanishDate(date: string): string {
 function formatSignedHours1(v: number): string {
   const s = v.toFixed(1).replace('.', ',')
   return v > 0 ? `+${s}` : s
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100
 }
 
 let nextPeriodId = 1
@@ -141,6 +145,8 @@ export function SkemaDayPanel({
   projectRows,
   allocations,
   dailyNorm,
+  servedDay,
+  dayCells,
   monthWorkTime,
   boundaryWorkTime,
   minimumRest,
@@ -178,7 +184,9 @@ export function SkemaDayPanel({
   const allocationState = classifyAllocation(worked, allocatedSum)
   const remaining = unallocated(worked, allocatedSum)
 
-  const diffNorm = dailyNorm !== null ? round2(worked - dailyNorm) : null
+  // "Diff. fra normtid": the grid's one-day arithmetic over the panel's live periods and the day's cells
+  // (useSkema.computeDayDiff), never a second formula; null where the grid's day is blank.
+  const dayDiff = computeDayDiff(dailyNorm, servedDay, worked, dayCells)
 
   const minimumByDate = useMemo(() => new Map((minimumRest ?? []).map((r) => [r.date, r.hours])), [minimumRest])
   const openMinimum = minimumByDate.get(date) ?? null
@@ -276,15 +284,18 @@ export function SkemaDayPanel({
         <span>Diff. fra normtid</span>
         <span
           className={`${styles.metaValue} ${
-            diffNorm !== null && diffNorm > 0
+            dayDiff !== null && dayDiff.flex && dayDiff.diff > 0
               ? styles.diffPos
-              : diffNorm !== null && diffNorm < 0
+              : dayDiff !== null && dayDiff.flex && dayDiff.diff < 0
                 ? styles.diffNeg
                 : ''
           }`}
         >
-          {worked > 0 && diffNorm !== null ? `${formatSignedHours1(diffNorm)} t` : '—'}
+          {dayDiff !== null ? `${formatSignedHours1(dayDiff.diff)} t` : '—'}
         </span>
+        {/* A day off the flex scheme: the figure is shown, uncoloured, and does not count toward flex,
+            as the grid marks it (C3-R4; R-5a-146 NOTE 5). */}
+        {dayDiff !== null && !dayDiff.flex && <span className={styles.metaHint}>ikke flex</span>}
         <span className={styles.metaHint}>
           norm {dailyNorm !== null ? `${formatDanishNumber(dailyNorm, 1)} t` : '—'}
         </span>

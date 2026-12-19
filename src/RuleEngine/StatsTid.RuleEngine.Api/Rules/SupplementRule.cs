@@ -1,17 +1,33 @@
-using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Models;
 
 namespace StatsTid.RuleEngine.Api.Rules;
 
 /// <summary>
-/// Pure function: calculates evening, night, weekend, and holiday supplements.
-/// Precedence: Holiday > Weekend > Evening/Night (no double-dipping).
-/// AC: all supplements disabled via config → returns empty.
+/// <c>SUPPLEMENT_CALC</c>: answers success with no lines, whatever the entries (ADR-043 D7, stage 1).
+///
+/// <para>
+/// <b>Why.</b> The state agreement has one +25 % supplement, for work from 17:00 to 06:00, at weekends,
+/// on søgnehelligdage, on Grundlovsdag from 12:00 and on 24 December from 14:00, and it is due only for
+/// work placed by order or an approved roster (§ 13; ADR-043 D7, C2). The table this rule paid from
+/// (evening 1.25, night 1.50, Saturday 1.50, Sunday and holidays 2.0, for every timed hour) is
+/// contradicted by the sources, and StatsTid does not record an ordered placement until stage 2 (D3),
+/// so paying any timed hour would pay placements nobody ordered. The rule stays among the rules
+/// payroll evaluates, so its row id and the per-segment lane are unchanged; the supplement returns in
+/// stage 2, reading the placement fact.
+/// </para>
+///
+/// <para>
+/// <see cref="CalculateOverlapHours"/> is kept: it measures a clock span's overlap with a window that
+/// may cross midnight, as § 13's 17:00–06:00 window does, and no pay path calls it now.
+/// </para>
 /// </summary>
 public static class SupplementRule
 {
     public const string RuleId = "SUPPLEMENT_CALC";
 
+    /// <summary>
+    /// Pure: a successful <c>SUPPLEMENT_CALC</c> result with no lines (the class summary's reason).
+    /// </summary>
     public static CalculationResult Evaluate(
         EmploymentProfile profile,
         IReadOnlyList<TimeEntry> entries,
@@ -19,101 +35,18 @@ public static class SupplementRule
         DateOnly periodEnd,
         AgreementRuleConfig config)
     {
-        var lineItems = new List<CalculationLineItem>();
+        ArgumentNullException.ThrowIfNull(profile);
 
-        var periodEntries = entries
-            .Where(e => e.Date >= periodStart && e.Date <= periodEnd)
-            .ToList();
-
-        foreach (var entry in periodEntries)
-        {
-            if (entry.StartTime is null || entry.EndTime is null)
-                continue;
-
-            var supplements = CalculateSupplements(entry, config);
-            lineItems.AddRange(supplements);
-        }
+        // shortcut(QUAL-BF-020): ordered evening, night, weekend and holiday work earns no § 13 supplement (+25 %)
+        // until stage 2 records which hours were ordered or placed by an approved roster (ADR-043 D3, D7).
 
         return new CalculationResult
         {
             RuleId = RuleId,
             EmployeeId = profile.EmployeeId,
             Success = true,
-            LineItems = lineItems
+            LineItems = []
         };
-    }
-
-    public static List<CalculationLineItem> CalculateSupplements(
-        TimeEntry entry, AgreementRuleConfig config)
-    {
-        var items = new List<CalculationLineItem>();
-        var start = entry.StartTime!.Value;
-        var end = entry.EndTime!.Value;
-        var date = entry.Date;
-
-        // Holiday check (highest precedence)
-        if (config.HolidaySupplementEnabled &&
-            DanishPublicHolidays.IsPublicHoliday(date, config.OkVersion))
-        {
-            items.Add(new CalculationLineItem
-            {
-                TimeType = SupplementTypes.Holiday,
-                Hours = entry.Hours,
-                Rate = config.HolidayRate,
-                Date = date
-            });
-            return items; // No double-dipping
-        }
-
-        // Weekend check (second precedence)
-        if (config.WeekendSupplementEnabled && DanishPublicHolidays.IsWeekend(date))
-        {
-            var rate = date.DayOfWeek == DayOfWeek.Saturday
-                ? config.WeekendSaturdayRate
-                : config.WeekendSundayRate;
-
-            items.Add(new CalculationLineItem
-            {
-                TimeType = SupplementTypes.Weekend,
-                Hours = entry.Hours,
-                Rate = rate,
-                Date = date
-            });
-            return items; // No double-dipping
-        }
-
-        // Evening/Night supplements (can coexist on the same entry)
-        var eveningHours = config.EveningSupplementEnabled
-            ? CalculateOverlapHours(start, end, config.EveningStart, config.EveningEnd)
-            : 0m;
-
-        var nightHours = config.NightSupplementEnabled
-            ? CalculateOverlapHours(start, end, config.NightStart, config.NightEnd)
-            : 0m;
-
-        if (eveningHours > 0)
-        {
-            items.Add(new CalculationLineItem
-            {
-                TimeType = SupplementTypes.Evening,
-                Hours = eveningHours,
-                Rate = config.EveningRate,
-                Date = date
-            });
-        }
-
-        if (nightHours > 0)
-        {
-            items.Add(new CalculationLineItem
-            {
-                TimeType = SupplementTypes.Night,
-                Hours = nightHours,
-                Rate = config.NightRate,
-                Date = date
-            });
-        }
-
-        return items;
     }
 
     /// <summary>

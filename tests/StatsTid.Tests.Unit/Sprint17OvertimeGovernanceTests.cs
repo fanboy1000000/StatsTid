@@ -55,7 +55,6 @@ public class Sprint17OvertimeGovernanceTests
         WeeklyNormHours = 37m,
         HasOvertime = true,
         HasMerarbejde = false,
-        MaxFlexBalance = 0m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,

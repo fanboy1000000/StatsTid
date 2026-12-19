@@ -55,11 +55,13 @@ public enum AbsenceNormEffect
 /// </para>
 ///
 /// <para>
-/// <b>What it decides, and what it does not.</b> It decides WHETHER a code counts. HOW MUCH it
-/// counts is <c>AbsenceRule.EffectiveHours</c>: the stored hours, which the Skema save already
-/// caps at the day's per-day norm (<c>DayNorm</c>, the "planned hours" of § 7 nr. 2; RR-2).
-/// So a whole sick day credits the day's norm, and a partial sick day (hours worked plus the
-/// day's remaining hours registered as sick) also closes with a delta of 0 (RR-3).
+/// <b>What it decides, and what it does not.</b> It decides WHETHER a code counts, and the order a
+/// day's codes share the day in (<see cref="QuotaTypes"/>, <see cref="FullDayOnlyTypes"/>). HOW MUCH
+/// it counts is <see cref="Calendar.DayAllocation"/>: the stored hours, bounded so that a day's
+/// absence counts at most the day's planned hours (<c>DayNorm</c>, the "planned hours" of § 7 nr. 2;
+/// RR-2) minus the hours worked (QUAL-284; ADR-043 D2). So a whole sick day credits the day's norm,
+/// and a partial sick day (hours worked plus the day's remaining hours registered as sick) also
+/// closes with a delta of 0 (RR-3).
 /// </para>
 ///
 /// <para>
@@ -140,6 +142,38 @@ public static class AbsenceClassification
     /// <summary>The same classification for lookup, ordinal-keyed (stored codes are case-exact).</summary>
     public static readonly IReadOnlyDictionary<string, AbsenceNormEffect> ByCode =
         InDeclarationOrder.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+
+    /// <summary>
+    /// The codes that draw on a yearly quota (vacation, care days, senior days, særlige feriedage):
+    /// the absence codes the Backend's <c>EntitlementMapping.AbsenceToEntitlementType</c> maps to a
+    /// non-null entitlement type, restated here because SharedKernel cannot reference the Backend. On
+    /// a day too short for all its absences they are allocated after the other paid codes, so a
+    /// shrunken day spends the least quota (<see cref="Calendar.DayAllocation"/>; QUAL-284). A test
+    /// pins the two sets equal. No OK-version split: the mapping has none.
+    /// </summary>
+    public static readonly IReadOnlySet<string> QuotaTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        AbsenceTypes.Vacation,
+        AbsenceTypes.CareDay,
+        AbsenceTypes.SeniorDay,
+        AbsenceTypes.SpecialHolidayAllowance,
+    };
+
+    /// <summary>
+    /// The codes that are always whole days: care days and senior days, the owner's product ruling
+    /// D-A (S73), which the Backend's <c>FullDayOnlyGuard</c> and the database CHECK
+    /// <c>entitlement_configs_full_day_only_types</c> enforce on their entitlement configs, restated
+    /// here because SharedKernel cannot reference the Backend. Such a row takes all the room its day
+    /// has left, which may be more or less than it is stored at (<see cref="Calendar.DayAllocation"/>).
+    /// A full-day-only flag an administrator sets on another type's config does not join this set: that
+    /// row keeps stored-hours behaviour, so pay and quota still agree (QUAL-284). A test pins the set
+    /// equal to the guard's. No OK-version split: the ruling has none.
+    /// </summary>
+    public static readonly IReadOnlySet<string> FullDayOnlyTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        AbsenceTypes.CareDay,
+        AbsenceTypes.SeniorDay,
+    };
 
     /// <summary>True when <paramref name="absenceType"/> is a vocabulary code (null is not).</summary>
     public static bool IsKnown(string? absenceType) =>

@@ -235,3 +235,16 @@ describe('LeaverFinalMonthList row actions', () => {
     expect(screen.getByTestId(`${T}-row-${K}`)).toHaveTextContent('4 dage')
   })
 })
+
+// S150 / TASK-15053 (W2d-13) — kind N. The leaver list's rows are unapproved months, so nothing is
+// recorded yet: a fixed note says how the flex balance is settled and shows no figure.
+describe('LeaverFinalMonthList flex note', () => {
+  it('L-19 (N) says how the leaving month settles flex and that no figure is shown yet', () => {
+    renderList([item()])
+    const note = screen.getByTestId('list-leaver-final-month-flex-note')
+    expect(note.textContent).toContain('en positiv saldo bortfalder, og en negativ saldo registreres og trækkes ikke')
+    expect(note.textContent).not.toContain('noteres til HR')
+    expect(note.textContent).toContain('Resultatet gemmes i månedens lønopgørelse')
+    expect(note.textContent).toContain('Her vises intet tal')
+  })
+})

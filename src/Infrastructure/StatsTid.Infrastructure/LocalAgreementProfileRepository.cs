@@ -100,15 +100,69 @@ public sealed class LocalAgreementProfileRepository
     {
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);
+        return await ReadInForceAsync(new NpgsqlCommand(InForceSql, conn), orgId, agreementCode, okVersion, day, ct);
+    }
+
+    /// <summary>
+    /// <see cref="GetInForceAsync(string, string, string, DateOnly, CancellationToken)"/> on the caller's
+    /// <paramref name="conn"/>/<paramref name="tx"/>: the same statement, so a transaction that wrote or waited
+    /// for a profile reads it (S150 R14; the transactional configuration lookup,
+    /// <see cref="IAgreementConfigTransactionalLookup"/>). The caller owns the transaction.
+    /// </summary>
+    public Task<LocalAgreementProfile?> GetInForceAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string orgId, string agreementCode, string okVersion, DateOnly day, CancellationToken ct = default) =>
+        ReadInForceAsync(new NpgsqlCommand(InForceSql, conn, tx), orgId, agreementCode, okVersion, day, ct);
+
+    // The one in-force statement behind both GetInForceAsync overloads.
+    private const string InForceSql =
+        """
+        SELECT * FROM local_agreement_profiles
+        WHERE org_id = @orgId
+          AND agreement_code = @agreementCode
+          AND ok_version = @okVersion
+          AND effective_from <= @day
+          AND (effective_to IS NULL OR effective_to > @day)
+        """;
+
+    /// <summary>
+    /// S150 RQ-g (W2d-5, W2d-7) — every profile row of <paramref name="orgId"/> still in force on or after
+    /// <paramref name="from"/> (<c>effective_to</c> null or later, end-exclusive, ADR-018 D8), of every OK version, for
+    /// <paramref name="agreementCode"/> or, when it is null, for every agreement: the profiles whose office-hours windows a
+    /// clock-time customary day from that date depends on. Read on the caller's <paramref name="conn"/>/<paramref name="tx"/>,
+    /// under the pay-inputs lock the customs writer and the profile PUT both take first, so no profile changes under it.
+    /// Ordered by agreement, OK version and start.
+    /// </summary>
+    public async Task<IReadOnlyList<LocalAgreementProfile>> GetInForceFromAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string orgId, string? agreementCode, DateOnly from,
+        CancellationToken ct = default)
+    {
         await using var cmd = new NpgsqlCommand(
             """
             SELECT * FROM local_agreement_profiles
             WHERE org_id = @orgId
-              AND agreement_code = @agreementCode
-              AND ok_version = @okVersion
-              AND effective_from <= @day
-              AND (effective_to IS NULL OR effective_to > @day)
-            """, conn);
+              AND (@agreementCode IS NULL OR agreement_code = @agreementCode)
+              AND (effective_to IS NULL OR effective_to > @from)
+            ORDER BY agreement_code, ok_version, effective_from
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("orgId", orgId);
+        cmd.Parameters.Add(new NpgsqlParameter("agreementCode", NpgsqlTypes.NpgsqlDbType.Text)
+        {
+            Value = (object?)agreementCode ?? DBNull.Value,
+        });
+        cmd.Parameters.AddWithValue("from", from);
+        var profiles = new List<LocalAgreementProfile>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            profiles.Add(MapReader(reader));
+        return profiles;
+    }
+
+    private static async Task<LocalAgreementProfile?> ReadInForceAsync(
+        NpgsqlCommand command, string orgId, string agreementCode, string okVersion, DateOnly day,
+        CancellationToken ct)
+    {
+        await using var cmd = command;
         cmd.Parameters.AddWithValue("orgId", orgId);
         cmd.Parameters.AddWithValue("agreementCode", agreementCode);
         cmd.Parameters.AddWithValue("okVersion", okVersion);
@@ -421,9 +475,8 @@ public sealed class LocalAgreementProfileRepository
     /// <see cref="UpdateInPlaceAsync"/>; the schema columns ARE the whitelist per ADR-017 D9a,
     /// protected keys are absent from the schema by design), in the same order as the PUT
     /// route's <c>ComputeChangedFields</c>, so the no-op decision and the audit delta cannot
-    /// disagree: the four legacy overridable fields <c>WeeklyNormHours</c>,
-    /// <c>MaxFlexBalance</c>, <c>MaxOvertimeHoursPerPeriod</c>,
-    /// <c>OvertimeRequiresPreApproval</c>; the flex settings <c>FlexSettlementPeriod</c>,
+    /// disagree: the three legacy overridable fields <c>WeeklyNormHours</c>,
+    /// <c>MaxOvertimeHoursPerPeriod</c>, <c>OvertimeRequiresPreApproval</c>; the flex settings <c>FlexSettlementPeriod</c>,
     /// <c>FlexCapTestPeriod</c>, <c>FlexPlusCapHours</c>, <c>FlexMinusCapHours</c>,
     /// <c>FlexDailyCreditCapHours</c>, <c>FlexAboveCapAction</c>, <c>FlexLeavingAction</c>;
     /// the ten office-hours times <c>OfficeHours{Mon..Fri}{Start,End}</c>; and
@@ -439,7 +492,6 @@ public sealed class LocalAgreementProfileRepository
         LocalAgreementProfile predecessor, LocalAgreementProfile candidate)
     {
         return predecessor.WeeklyNormHours == candidate.WeeklyNormHours
-            && predecessor.MaxFlexBalance == candidate.MaxFlexBalance
             && predecessor.MaxOvertimeHoursPerPeriod == candidate.MaxOvertimeHoursPerPeriod
             && predecessor.OvertimeRequiresPreApproval == candidate.OvertimeRequiresPreApproval
             && string.Equals(predecessor.FlexSettlementPeriod, candidate.FlexSettlementPeriod, StringComparison.Ordinal)
@@ -563,7 +615,7 @@ public sealed class LocalAgreementProfileRepository
             INSERT INTO local_agreement_profiles (
                 profile_id, org_id, agreement_code, ok_version,
                 effective_from, effective_to,
-                weekly_norm_hours, max_flex_balance,
+                weekly_norm_hours,
                 max_overtime_hours_per_period, overtime_requires_pre_approval,
                 flex_settlement_period, flex_cap_test_period,
                 flex_plus_cap_hours, flex_minus_cap_hours, flex_daily_credit_cap_hours,
@@ -578,7 +630,7 @@ public sealed class LocalAgreementProfileRepository
             VALUES (
                 @profileId, @orgId, @agreementCode, @okVersion,
                 @effectiveFrom, NULL,
-                @weeklyNormHours, @maxFlexBalance,
+                @weeklyNormHours,
                 @maxOvertimeHoursPerPeriod, @overtimeRequiresPreApproval,
                 @flexSettlementPeriod, @flexCapTestPeriod,
                 @flexPlusCapHours, @flexMinusCapHours, @flexDailyCreditCapHours,
@@ -630,7 +682,6 @@ public sealed class LocalAgreementProfileRepository
             """
             UPDATE local_agreement_profiles
             SET weekly_norm_hours = @weeklyNormHours,
-                max_flex_balance = @maxFlexBalance,
                 max_overtime_hours_per_period = @maxOvertimeHoursPerPeriod,
                 overtime_requires_pre_approval = @overtimeRequiresPreApproval,
                 flex_settlement_period = @flexSettlementPeriod,
@@ -682,7 +733,6 @@ public sealed class LocalAgreementProfileRepository
     private static void AddSettableColumnParameters(NpgsqlCommand cmd, LocalAgreementProfile p)
     {
         cmd.Parameters.AddWithValue("weeklyNormHours", (object?)p.WeeklyNormHours ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("maxFlexBalance", (object?)p.MaxFlexBalance ?? DBNull.Value);
         cmd.Parameters.AddWithValue("maxOvertimeHoursPerPeriod", (object?)p.MaxOvertimeHoursPerPeriod ?? DBNull.Value);
         cmd.Parameters.AddWithValue("overtimeRequiresPreApproval", (object?)p.OvertimeRequiresPreApproval ?? DBNull.Value);
         cmd.Parameters.AddWithValue("flexSettlementPeriod", (object?)p.FlexSettlementPeriod ?? DBNull.Value);
@@ -733,9 +783,6 @@ public sealed class LocalAgreementProfileRepository
         WeeklyNormHours = reader.IsDBNull(reader.GetOrdinal("weekly_norm_hours"))
             ? null
             : reader.GetDecimal(reader.GetOrdinal("weekly_norm_hours")),
-        MaxFlexBalance = reader.IsDBNull(reader.GetOrdinal("max_flex_balance"))
-            ? null
-            : reader.GetDecimal(reader.GetOrdinal("max_flex_balance")),
         MaxOvertimeHoursPerPeriod = reader.IsDBNull(reader.GetOrdinal("max_overtime_hours_per_period"))
             ? null
             : reader.GetDecimal(reader.GetOrdinal("max_overtime_hours_per_period")),

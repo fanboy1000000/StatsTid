@@ -1903,6 +1903,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/config/{orgId}/customary-days/{customId}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    orgId: string;
+                    customId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.CustomaryDayResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/skema/{employeeId}/month": {
         parameters: {
             query?: never;
@@ -3380,6 +3418,187 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/employees/{employeeId}/hr-facts/{factsId}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    employeeId: string;
+                    factsId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/employees/{employeeId}/hr-facts/{factsId}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    employeeId: string;
+                    factsId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StatsTid.Backend.Api.Endpoints.EmployeeHrFactsEndpoints.SaveHrFactsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.EmployeeHrFactsUpdatedResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/flex-cap-exceptions/{employeeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    year?: number;
+                    month?: number;
+                };
+                header?: never;
+                path: {
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.FlexCapExceptionResponse"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    employeeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StatsTid.Backend.Api.Endpoints.FlexCapExceptionEndpoints.GrantFlexCapExceptionRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.FlexCapExceptionResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/flex-cap-exceptions/{employeeId}/{exceptionId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    employeeId: string;
+                    exceptionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.FlexCapExceptionResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5442,20 +5661,12 @@ export interface components {
             version: number;
             /** Format: double */
             weeklyNormHours: number;
-            /** Format: int32 */
-            normPeriodWeeks: number;
             /** @enum {string} */
             normModel: "WEEKLY_HOURS" | "ANNUAL_ACTIVITY";
             /** Format: double */
             annualNormHours: number;
-            /** Format: double */
-            maxFlexBalance: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
-            /** Format: double */
-            overtimeThreshold50: number;
-            /** Format: double */
-            overtimeThreshold100: number;
             eveningSupplementEnabled: boolean;
             nightSupplementEnabled: boolean;
             weekendSupplementEnabled: boolean;
@@ -5525,20 +5736,12 @@ export interface components {
             version: number;
             /** Format: double */
             weeklyNormHours: number;
-            /** Format: int32 */
-            normPeriodWeeks: number;
             /** @enum {string} */
             normModel: "WEEKLY_HOURS" | "ANNUAL_ACTIVITY";
             /** Format: double */
             annualNormHours: number;
-            /** Format: double */
-            maxFlexBalance: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
-            /** Format: double */
-            overtimeThreshold50: number;
-            /** Format: double */
-            overtimeThreshold100: number;
             eveningSupplementEnabled: boolean;
             nightSupplementEnabled: boolean;
             weekendSupplementEnabled: boolean;
@@ -5677,7 +5880,6 @@ export interface components {
             resolution: string;
             /** Format: date-time */
             resolvedAt: string;
-            resolutionBlockedBy: string[];
             /** Format: int64 */
             version: number;
         };
@@ -5696,7 +5898,6 @@ export interface components {
             /** Format: int32 */
             entitlementYear: number | null;
             triggers: components["schemas"]["StatsTid.Backend.Api.Contracts.BackdateWorklistTriggerDto"][];
-            recalcBlockedBy: string[];
             recalculatedSince: boolean | null;
             reversedSince: boolean | null;
             /** Format: date-time */
@@ -5707,7 +5908,6 @@ export interface components {
             resolvedBy: string | null;
             resolution: string | null;
             resolutionReason: string | null;
-            resolutionBlockedBy: string[] | null;
             /** Format: int64 */
             version: number;
         };
@@ -5726,7 +5926,10 @@ export interface components {
             baselineSettlementState: string | null;
             recalculatedSince: boolean | null;
             reversedSince: boolean | null;
-            recalcBlockedBy: string | null;
+            /** Format: double */
+            storedUse: number | null;
+            /** Format: double */
+            wouldBeUse: number | null;
         };
         "StatsTid.Backend.Api.Contracts.BalanceEntitlementRow": {
             type: string;
@@ -5808,6 +6011,7 @@ export interface components {
             hasMerarbejde: boolean;
             entitlements: components["schemas"]["StatsTid.Backend.Api.Contracts.BalanceEntitlementRow"][];
             overtimeBalance: components["schemas"]["StatsTid.Backend.Api.Contracts.BalanceSummaryOvertimeInfo"] | null;
+            flexOutcome: components["schemas"]["StatsTid.Backend.Api.Contracts.FlexOutcomeInfo"] | null;
         };
         "StatsTid.Backend.Api.Contracts.BirthDateResponse": {
             employeeId: string;
@@ -5857,8 +6061,6 @@ export interface components {
             okVersion: string;
             /** Format: double */
             weeklyNormHours: number;
-            /** Format: double */
-            maxFlexBalance: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
             eveningSupplementEnabled: boolean;
@@ -5901,6 +6103,8 @@ export interface components {
             validFrom: string;
             /** Format: date */
             validTo: string | null;
+            /** @enum {string} */
+            status: "ACTIVE" | "VOIDED";
             /** Format: int64 */
             version: number;
             createdBy: string;
@@ -5957,8 +6161,6 @@ export interface components {
             okVersion: string;
             /** Format: double */
             weeklyNormHours: number;
-            /** Format: double */
-            maxFlexBalance: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
             eveningSupplementEnabled: boolean;
@@ -5984,6 +6186,8 @@ export interface components {
             liveVersion: number | null;
             /** Format: date */
             liveEffectiveFrom: string | null;
+            /** Format: uuid */
+            liveFactsId: string | null;
         };
         "StatsTid.Backend.Api.Contracts.EmployeeHrFactsUpdatedResponse": {
             employeeId: string;
@@ -6120,6 +6324,47 @@ export interface components {
             effectiveFrom: string;
             /** Format: int64 */
             version: number;
+        };
+        "StatsTid.Backend.Api.Contracts.FlexCapExceptionResponse": {
+            /** Format: uuid */
+            exceptionId: string;
+            employeeId: string;
+            /** Format: int32 */
+            year: number;
+            /** Format: int32 */
+            month: number;
+            /** @enum {string} */
+            status: "ACTIVE" | "REVOKED";
+            decidedBy: string;
+            /** @enum {string} */
+            decidedVia: "HR_SCOPE" | "MANAGER_PATH";
+            /** Format: date-time */
+            decidedAt: string;
+            revokedBy: string | null;
+            /** @enum {string|null} */
+            revokedVia: "HR_SCOPE" | "MANAGER_PATH" | null;
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        "StatsTid.Backend.Api.Contracts.FlexOutcomeInfo": {
+            /** @enum {string} */
+            capState: "NO_CAP_CONFIGURED" | "WITHIN_CAP" | "FORFEITED" | "PAID_1_1" | "EXCEPTION" | "OFF_SCHEME";
+            /** Format: double */
+            capRemovedHours: number;
+            /** @enum {string|null} */
+            exitKind: "LEAVER" | "LEFT_SCHEME" | null;
+            /** Format: date */
+            exitDate: string | null;
+            /** Format: double */
+            exitForfeitedHours: number | null;
+            /** Format: double */
+            exitDeficitHours: number | null;
+            /** Format: double */
+            minusCapBreachHours: number | null;
+            /** Format: double */
+            dailyCapExcessHours: number;
         };
         "StatsTid.Backend.Api.Contracts.ForestMaoNode": {
             orgId: string;
@@ -6309,8 +6554,6 @@ export interface components {
             /** Format: double */
             weeklyNormHours: number | null;
             /** Format: double */
-            maxFlexBalance: number | null;
-            /** Format: double */
             maxOvertimeHoursPerPeriod: number | null;
             overtimeRequiresPreApproval: boolean | null;
             /** @enum {string|null} */
@@ -6324,7 +6567,7 @@ export interface components {
             /** Format: double */
             flexDailyCreditCapHours: number | null;
             /** @enum {string|null} */
-            flexAboveCapAction: "FORFEIT" | null;
+            flexAboveCapAction: "FORFEIT" | "PAY_1_1" | null;
             /** @enum {string|null} */
             flexLeavingAction: "FORFEIT_POSITIVE_RECORD_NEGATIVE" | null;
             /** Format: time */
@@ -6624,10 +6867,6 @@ export interface components {
             /** Format: int64 */
             version: number;
             /** Format: double */
-            maxFlexBalance: number | null;
-            /** Format: int32 */
-            normPeriodWeeks: number | null;
-            /** Format: double */
             weeklyNormHours: number | null;
             /** Format: date */
             appliesFrom: string;
@@ -6866,6 +7105,8 @@ export interface components {
             hours: number;
             /** Format: double */
             feriedage: number | null;
+            /** Format: double */
+            creditedHours: number | null;
         };
         "StatsTid.Backend.Api.Contracts.SkemaAbsenceTypeRow": {
             type: string;
@@ -6894,6 +7135,19 @@ export interface components {
             date: string;
             /** Format: double */
             hours: number | null;
+        };
+        "StatsTid.Backend.Api.Contracts.SkemaDayRow": {
+            /** Format: date */
+            date: string;
+            /** Format: double */
+            plannedHours: number | null;
+            closureDay: boolean;
+            customaryDay: boolean;
+            /** Format: double */
+            customaryDayHours: number | null;
+            onFlexScheme: boolean;
+            /** Format: double */
+            flexDailyCreditCapHours: number | null;
         };
         "StatsTid.Backend.Api.Contracts.SkemaEntryRow": {
             /** Format: date */
@@ -6927,6 +7181,7 @@ export interface components {
             fullDayNormAtMonthEnd: number | null;
             consumptionBasis: components["schemas"]["StatsTid.Backend.Api.Contracts.SkemaDayHoursRow"][];
             minimumRest: components["schemas"]["StatsTid.Backend.Api.Contracts.SkemaDayHoursRow"][];
+            days: components["schemas"]["StatsTid.Backend.Api.Contracts.SkemaDayRow"][];
         };
         "StatsTid.Backend.Api.Contracts.SkemaRowPreferenceAbsenceRow": {
             type: string;
@@ -6986,6 +7241,7 @@ export interface components {
             payrollExported: boolean;
             /** Format: date-time */
             payrollExportedAt: string | null;
+            flexOutcome: components["schemas"]["StatsTid.Backend.Api.Contracts.FlexOutcomeInfo"] | null;
         };
         "StatsTid.Backend.Api.Contracts.TeamOverviewResponse": {
             employees: components["schemas"]["StatsTid.Backend.Api.Contracts.TeamOverviewEmployeeRow"][];
@@ -7383,18 +7639,10 @@ export interface components {
             normModel: string;
             /** Format: double */
             weeklyNormHours: number;
-            /** Format: int32 */
-            normPeriodWeeks: number;
             /** Format: double */
             annualNormHours: number;
-            /** Format: double */
-            maxFlexBalance: number;
             hasOvertime: boolean;
             hasMerarbejde: boolean;
-            /** Format: double */
-            overtimeThreshold50: number;
-            /** Format: double */
-            overtimeThreshold100: number;
             eveningSupplementEnabled: boolean;
             nightSupplementEnabled: boolean;
             weekendSupplementEnabled: boolean;
@@ -7431,13 +7679,13 @@ export interface components {
             /** Format: double */
             nonWorkingTravelRate: number;
             /** Format: double */
-            maxDailyHours?: number;
+            maxDailyHours?: number | null;
             /** Format: double */
-            minimumRestHours?: number;
-            restPeriodDerogationAllowed?: boolean;
+            minimumRestHours?: number | null;
+            restPeriodDerogationAllowed?: boolean | null;
             /** Format: int32 */
-            weeklyMaxHoursReferencePeriod?: number;
-            voluntaryUnsocialHoursAllowed?: boolean;
+            weeklyMaxHoursReferencePeriod?: number | null;
+            voluntaryUnsocialHoursAllowed?: boolean | null;
         };
         "StatsTid.Backend.Api.Endpoints.AgreementEntitlementEndpoints.CreateChildEntitlementRequest": {
             entitlementType: string;
@@ -7494,15 +7742,13 @@ export interface components {
         };
         "StatsTid.Backend.Api.Endpoints.ConfigEndpoints.AbsenceTypeVisibilityRequest": {
             absenceType: string;
-            isHidden?: boolean;
+            isHidden: boolean;
         };
         "StatsTid.Backend.Api.Endpoints.ConfigEndpoints.ProfileSaveRequest": {
             /** Format: date */
             effectiveFrom: string;
             /** Format: double */
             weeklyNormHours?: number | null;
-            /** Format: double */
-            maxFlexBalance?: number | null;
             /** Format: double */
             maxOvertimeHoursPerPeriod?: number | null;
             overtimeRequiresPreApproval?: boolean | null;
@@ -7637,6 +7883,12 @@ export interface components {
         "StatsTid.Backend.Api.Endpoints.EntitlementEligibilityEndpoints.SetEntitlementEligibilityRequest": {
             eligible?: boolean;
         };
+        "StatsTid.Backend.Api.Endpoints.FlexCapExceptionEndpoints.GrantFlexCapExceptionRequest": {
+            /** Format: int32 */
+            year?: number | null;
+            /** Format: int32 */
+            month?: number | null;
+        };
         "StatsTid.Backend.Api.Endpoints.MoveUnitRequest": {
             /** Format: uuid */
             newParentUnitId?: string | null;
@@ -7671,10 +7923,6 @@ export interface components {
             okVersion: string;
             positionCode: string;
             /** Format: double */
-            maxFlexBalance?: number | null;
-            /** Format: int32 */
-            normPeriodWeeks?: number | null;
-            /** Format: double */
             weeklyNormHours?: number | null;
             description?: string | null;
             /** Format: date */
@@ -7688,10 +7936,6 @@ export interface components {
             agreementCode: string;
             okVersion: string;
             positionCode: string;
-            /** Format: double */
-            maxFlexBalance?: number | null;
-            /** Format: int32 */
-            normPeriodWeeks?: number | null;
             /** Format: double */
             weeklyNormHours?: number | null;
             description?: string | null;

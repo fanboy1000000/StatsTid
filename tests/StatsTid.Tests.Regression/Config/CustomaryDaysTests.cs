@@ -17,7 +17,7 @@ namespace StatsTid.Tests.Regression.Config;
 /// <para>
 /// <b>What this suite is about, in plain language.</b> A local administrator can record the institution's
 /// own days off (5 June from noon, a closure day after Ascension), stop one from a date ("withdraw"), and
-/// bring it back from a later date ("reinstate"). Every one of those three writes leaves its row, one audit
+/// bring it back from a later date ("reinstate"), or void one that has not started (S150; its facts are in <c>CustomaryDayVoidTests</c>). Every one of those four writes leaves its row, one audit
 /// row, one <c>CustomaryDayChanged</c> event and one audit-projection row the institution's administrators
 /// can read. A reinstatement is a NEW row: the stopped period stays visible as a gap. An administrator of
 /// another institution, or one whose only covering scope is not an administrator's, is refused with 403 and
@@ -75,12 +75,30 @@ public sealed class CustomaryDaysTests : IAsyncLifetime
     /// organisation lock, row, audit row, outbox event, audit-projection row) and the GET.</para>
     /// <para><b>Red conditions (F).</b> On the code before TASK-14834 no customs route exists, so the create
     /// answers 404 and <c>Assert.Equal(HttpStatusCode.Created, …)</c> fails first.</para>
+    /// <para><b>S150 R-D68 (re-pin; this fact's purpose, the audit of each write, is unchanged).</b> The custom is a
+    /// clock-time one, which RQ-g now refuses unless its scope has an office-hours window on every weekday it can fall on
+    /// (W2d-7): STY01 had no local profile, so the create answered 400 <c>OFFICE_HOURS_WINDOW_MISSING</c>. The fact now first
+    /// gives STY01 a Monday-to-Friday window through the profile writer (HK, OK26, from 1 April 2026, in force on every
+    /// occurrence from the custom's start), then runs the unchanged write sequence. Kind R for that part.</para>
     /// </summary>
     [Fact]
     public async Task CreateWithdrawReinstate_EachAudited()
     {
         var client = LocalAdminClient(_host, Actor, "STY01");
         const string baseUrl = "/api/config/STY01/customary-days";
+
+        // S150 R-D68: the office-hours windows the clock-time custom below needs (RQ-g, direction 1), through the profile writer.
+        var windows = new Dictionary<string, object?> { ["effectiveFrom"] = "2026-04-01" };
+        foreach (var day in new[] { "Mon", "Tue", "Wed", "Thu", "Fri" })
+        {
+            windows[$"officeHours{day}Start"] = "08:00:00";
+            windows[$"officeHours{day}End"] = "16:00:00";
+        }
+        var profileRequest = new HttpRequestMessage(HttpMethod.Put, "/api/config/STY01/profile/HK/OK26") { Content = JsonContent.Create(windows) };
+        profileRequest.Headers.TryAddWithoutValidation("If-None-Match", "*");
+        using (var profileRsp = await client.SendAsync(profileRequest))
+            Assert.True(profileRsp.StatusCode == HttpStatusCode.OK,
+                $"set-up: the office-hours profile save should answer 200, got {(int)profileRsp.StatusCode}: {await profileRsp.Content.ReadAsStringAsync()}");
 
         // 1. Create.
         var createRsp = await client.PostAsJsonAsync(baseUrl, new

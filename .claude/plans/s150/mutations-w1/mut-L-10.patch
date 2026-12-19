@@ -1,0 +1,13 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..b842ca87 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -2188,6 +2188,8 @@ public sealed class PeriodCalculationService
+         // timeline is then built from the month's first day, and EnsurePayInputsUnchanged refuses the pair by name (a
+         // timeline on one side only, or 0 rows against at least 1): never a pass, never an index exception, and after the
+         // derivation's own refusals, which keep their order.
++        if (used.MembershipTimeline is not { Count: > 0 })
++            throw new PayInputsChangedException(month, PayInputsChangedSentence(route), "mutant: refused before the derivation");
+         var membershipFrom = used.MembershipTimeline is { Count: > 0 } usedTimeline
+             ? usedTimeline[0].From
+             : MembershipWindow(periodStart, periodEnd, ledgerStart: null).From;

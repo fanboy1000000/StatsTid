@@ -1,0 +1,14 @@
+# TASK-15054-T progress log
+- First action: worktree w2d-15054, log top = 83b94355, status clean. Disk 4.9G free.
+- Wrote FlexLedgerSeed extension, FlexOutcomeAssert, Balance/FlexOutcomeSummaryTests (9 facts: forfeited, nocap, paid, offscheme, leftscheme, leaver, breach null/0, breach+excess, norecord). Not yet built/run.
+- Wrote 6 team-overview facts into Approval/TeamOverviewAggregateTests.cs (recorded, withheld x3 rows, none, leaver/left-scheme per row, employee 403, non-designated leader no row). Not yet built.
+- Added 5 balance R11/HR facts to Approval/SiblingReadMonthGateTests.cs; re-pinned S120BalanceSpecRuntimeTests (16 keys). Build 0 errors. Committed piece 1.
+- Local cluster :55654 up, probe p15054t at 384b7cb5 + shim. r1: FlexOutcomeSummaryTests 9/9 PASS on the tip.
+- r2: TeamOverviewAggregateTests+SiblingReadMonthGateTests+S120BalanceSpecRuntimeTests+RejectedMonthVisibilityTests+FlexBalanceReadTests: 65/65 PASS on tip (14m39s).
+- L-1 (drop submittedToManager && at team-overview row, probe 384b7cb5): 1 red of 21 = FlexOutcome_DraftRejectedAndNoPeriod_AreWithheld_AsFlexBalanceIs 'Expected: Null Actual: Object'.
+- L-2 (null breach -> 0m in FlexLedgerReadRepository mapping): 11 red of 21; e.g. Summary_MinusCapBreach_NullAndZero... 'Expected: Null Actual: Number'; others 'Expected: null Actual: 0'.
+- L-3 (remove CASE for LEAVER date): 2 red: Summary_Leaver_ServesKindAndSums_ButNeverTheEmploymentDate and FlexOutcome_PerRow_LeaverDateIsNull_LeftSchemeDateIsServed, 'Expected: null Actual: "2026-04-17"'.
+- L-4 (summary serves a default outcome when no month recorded): 2 red: Summary_NoLedgerRecord_FlexOutcomeIsNull_AsFlexBalanceIs and S120BalanceSpecRuntimeTests.Summary_Get200_Composite..., 'Expected: Null Actual: Object'.
+- Base 50565d6c + my tests overlay (F run): 17 red / 4 pass of 21. The 4 passes are the R facts (3 balance 403s in SiblingReadMonthGateTests + FlexOutcome_EmployeeCaller_Is403_NoFigureInTheBody). Reds are KeyNotFoundException (no flexOutcome member) and the S120 re-pin 'key-set mismatch (expected exactly 16, got 15)'.
+- Gate: build 0 errors / 145 warnings; Unit 2533/2533.
+- Gate: DemoSeed 203/203; Regression Category!=Docker 220/220; GOLDEN-CHECK empty; src/docker/tools/frontend/docs diff 83b94355..HEAD empty. Probe worktree removed, cluster stopped and deleted. Commit 384b7cb5. FINAL REPORT delivered in the last message.

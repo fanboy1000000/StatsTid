@@ -1,0 +1,13 @@
+diff --git a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+index b5c95806..e18d2b37 100644
+--- a/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
++++ b/src/Infrastructure/StatsTid.Infrastructure/HrBackdateWorklistRepository.cs
+@@ -2282,7 +2282,7 @@ public sealed class HrBackdateWorklistRepository
+                     {
+                         if (!Changes(day))
+                             continue;
+-                        foreach (var export in ExportedMonthsSelectedBy(employeeExports, day))
++                        foreach (var export in ExportedMonthsSelectedBy(employeeExports, day).Where(e => e.Year == day.Year && e.Month == day.Month))
+                             exports.TryAdd((export.Year, export.Month), export);
+                     }
+                 }

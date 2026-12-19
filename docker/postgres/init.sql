@@ -161,23 +161,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_wtm_natural_key_open
 CREATE UNIQUE INDEX IF NOT EXISTS idx_wtm_natural_key_history
     ON wage_type_mappings (time_type, ok_version, agreement_code, position, effective_from);
 
--- Danish public holidays (cache / reference)
-CREATE TABLE IF NOT EXISTS danish_public_holidays (
-    holiday_date    DATE        NOT NULL,
-    holiday_name    TEXT        NOT NULL,
-    ok_version      TEXT        NOT NULL,
-    PRIMARY KEY (holiday_date, ok_version)
-);
-
 -- ============================================================
 -- SEED DATA
 -- ============================================================
 
--- Seed OK24 rule versions (4 rules x 3 agreements)
+-- Seed OK24 rule versions (5 rules x 3 agreements)
 INSERT INTO rule_versions (rule_id, ok_version, rule_name, agreement_code, effective_from) VALUES
-    ('NORM_CHECK_37H', 'OK24', 'Weekly Norm Check 37 Hours', 'AC', '2024-04-01'),
-    ('NORM_CHECK_37H', 'OK24', 'Weekly Norm Check 37 Hours', 'HK', '2024-04-01'),
-    ('NORM_CHECK_37H', 'OK24', 'Weekly Norm Check 37 Hours', 'PROSA', '2024-04-01'),
+    ('NORM_CHECK_37H', 'OK24', 'Monthly Norm Check', 'AC', '2024-04-01'),
+    ('NORM_CHECK_37H', 'OK24', 'Monthly Norm Check', 'HK', '2024-04-01'),
+    ('NORM_CHECK_37H', 'OK24', 'Monthly Norm Check', 'PROSA', '2024-04-01'),
     ('SUPPLEMENT_CALC', 'OK24', 'Supplement Calculation', 'AC', '2024-04-01'),
     ('SUPPLEMENT_CALC', 'OK24', 'Supplement Calculation', 'HK', '2024-04-01'),
     ('SUPPLEMENT_CALC', 'OK24', 'Supplement Calculation', 'PROSA', '2024-04-01'),
@@ -194,9 +186,9 @@ ON CONFLICT DO NOTHING;
 
 -- Seed OK26 rule versions (5 rules x 3 agreements)
 INSERT INTO rule_versions (rule_id, ok_version, rule_name, agreement_code, effective_from) VALUES
-    ('NORM_CHECK_37H', 'OK26', 'Weekly Norm Check 37 Hours', 'AC', '2026-04-01'),
-    ('NORM_CHECK_37H', 'OK26', 'Weekly Norm Check 37 Hours', 'HK', '2026-04-01'),
-    ('NORM_CHECK_37H', 'OK26', 'Weekly Norm Check 37 Hours', 'PROSA', '2026-04-01'),
+    ('NORM_CHECK_37H', 'OK26', 'Monthly Norm Check', 'AC', '2026-04-01'),
+    ('NORM_CHECK_37H', 'OK26', 'Monthly Norm Check', 'HK', '2026-04-01'),
+    ('NORM_CHECK_37H', 'OK26', 'Monthly Norm Check', 'PROSA', '2026-04-01'),
     ('SUPPLEMENT_CALC', 'OK26', 'Supplement Calculation', 'AC', '2026-04-01'),
     ('SUPPLEMENT_CALC', 'OK26', 'Supplement Calculation', 'HK', '2026-04-01'),
     ('SUPPLEMENT_CALC', 'OK26', 'Supplement Calculation', 'PROSA', '2026-04-01'),
@@ -265,9 +257,9 @@ INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code
     ('LEAVE_WITH_PAY', 'SLS_0565', 'OK24', 'HK', 'Leave with pay', '2020-01-01'),
     ('LEAVE_WITH_PAY', 'SLS_0565', 'OK24', 'PROSA', 'Leave with pay', '2020-01-01'),
     -- Flex payout
-    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'AC', 'Flex balance auto-payout', '2020-01-01'),
-    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'HK', 'Flex balance auto-payout', '2020-01-01'),
-    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'PROSA', 'Flex balance auto-payout', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'AC', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'HK', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'PROSA', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
     -- On-call duty (rådighedsvagt)
     ('ON_CALL_DUTY', 'SLS_0710', 'OK24', 'AC', 'On-call duty compensation', '2020-01-01'),
     ('ON_CALL_DUTY', 'SLS_0710', 'OK24', 'HK', 'On-call duty compensation', '2020-01-01'),
@@ -339,9 +331,9 @@ INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code
     ('LEAVE_WITH_PAY', 'SLS_0565', 'OK26', 'AC', 'Leave with pay', '2020-01-01'),
     ('LEAVE_WITH_PAY', 'SLS_0565', 'OK26', 'HK', 'Leave with pay', '2020-01-01'),
     ('LEAVE_WITH_PAY', 'SLS_0565', 'OK26', 'PROSA', 'Leave with pay', '2020-01-01'),
-    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'AC', 'Flex balance auto-payout', '2020-01-01'),
-    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'HK', 'Flex balance auto-payout', '2020-01-01'),
-    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'PROSA', 'Flex balance auto-payout', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'AC', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'HK', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'PROSA', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
     -- On-call duty (rådighedsvagt)
     ('ON_CALL_DUTY', 'SLS_0710', 'OK26', 'AC', 'On-call duty compensation', '2020-01-01'),
     ('ON_CALL_DUTY', 'SLS_0710', 'OK26', 'HK', 'On-call duty compensation', '2020-01-01'),
@@ -358,52 +350,6 @@ INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code
     ('TRAVEL_NON_WORK', 'SLS_0830', 'OK26', 'HK', 'Non-working travel time', '2020-01-01'),
     ('TRAVEL_NON_WORK', 'SLS_0830', 'OK26', 'PROSA', 'Non-working travel time', '2020-01-01')
 ON CONFLICT (time_type, ok_version, agreement_code, position, effective_from) DO NOTHING;
-
--- Seed Danish public holidays 2024-2026 (computed via Computus algorithm)
--- 2024: Easter = March 31
-INSERT INTO danish_public_holidays (holiday_date, holiday_name, ok_version) VALUES
-    ('2024-01-01', 'Nytaarsdag', 'OK24'),
-    ('2024-03-28', 'Skaertorsdag', 'OK24'),
-    ('2024-03-29', 'Langfredag', 'OK24'),
-    ('2024-03-31', 'Paaskedag', 'OK24'),
-    ('2024-04-01', '2. Paaskedag', 'OK24'),
-    ('2024-05-09', 'Kristi Himmelfartsdag', 'OK24'),
-    ('2024-05-19', 'Pinsedag', 'OK24'),
-    ('2024-05-20', '2. Pinsedag', 'OK24'),
-    ('2024-06-05', 'Grundlovsdag', 'OK24'),
-    ('2024-12-25', 'Juledag', 'OK24'),
-    ('2024-12-26', '2. Juledag', 'OK24')
-ON CONFLICT DO NOTHING;
-
--- 2025: Easter = April 20
-INSERT INTO danish_public_holidays (holiday_date, holiday_name, ok_version) VALUES
-    ('2025-01-01', 'Nytaarsdag', 'OK24'),
-    ('2025-04-17', 'Skaertorsdag', 'OK24'),
-    ('2025-04-18', 'Langfredag', 'OK24'),
-    ('2025-04-20', 'Paaskedag', 'OK24'),
-    ('2025-04-21', '2. Paaskedag', 'OK24'),
-    ('2025-05-29', 'Kristi Himmelfartsdag', 'OK24'),
-    ('2025-06-05', 'Grundlovsdag', 'OK24'),
-    ('2025-06-08', 'Pinsedag', 'OK24'),
-    ('2025-06-09', '2. Pinsedag', 'OK24'),
-    ('2025-12-25', 'Juledag', 'OK24'),
-    ('2025-12-26', '2. Juledag', 'OK24')
-ON CONFLICT DO NOTHING;
-
--- 2026: Easter = April 5
-INSERT INTO danish_public_holidays (holiday_date, holiday_name, ok_version) VALUES
-    ('2026-01-01', 'Nytaarsdag', 'OK26'),
-    ('2026-04-02', 'Skaertorsdag', 'OK26'),
-    ('2026-04-03', 'Langfredag', 'OK26'),
-    ('2026-04-05', 'Paaskedag', 'OK26'),
-    ('2026-04-06', '2. Paaskedag', 'OK26'),
-    ('2026-05-14', 'Kristi Himmelfartsdag', 'OK26'),
-    ('2026-05-24', 'Pinsedag', 'OK26'),
-    ('2026-05-25', '2. Pinsedag', 'OK26'),
-    ('2026-06-05', 'Grundlovsdag', 'OK26'),
-    ('2026-12-25', 'Juledag', 'OK26'),
-    ('2026-12-26', '2. Juledag', 'OK26')
-ON CONFLICT DO NOTHING;
 
 -- ============================================================
 -- SPRINT 3: Actor tracking and audit log
@@ -876,7 +822,7 @@ CREATE INDEX IF NOT EXISTS idx_local_config_area ON local_configurations(config_
 -- Local configuration audit trail (append-only)
 -- S21 ADR-017 D8: extended action vocabulary for legacy-row migration to profile model.
 --   DROPPED_DUPLICATE_AT_MIGRATION  -- legacy row collapsed into a sibling profile (dup of another key)
---   DROPPED_INFORMATIONAL           -- legacy row carried no overridable value (e.g. notes-only)
+--   DROPPED_INFORMATIONAL           -- legacy row whose key has no place in the profile model: notes-only, or a key retired since
 --   DROPPED_UNKNOWN_KEY             -- legacy row referenced a config_key not in the profile schema
 --   MIGRATED_FROM_LEGACY            -- legacy row absorbed into a local_agreement_profiles row
 CREATE TABLE IF NOT EXISTS local_configuration_audit (
@@ -912,7 +858,6 @@ CREATE TABLE IF NOT EXISTS local_agreement_profiles (
     effective_to                        DATE,
     -- Overridable fields: NULL means "inherit central agreement value"
     weekly_norm_hours                   NUMERIC(5,2),
-    max_flex_balance                    NUMERIC(6,2),
     max_overtime_hours_per_period       NUMERIC(6,2),
     overtime_requires_pre_approval      BOOLEAN,
     -- Flex-settlement and office-hours settings (ADR-043 D6; S148 C-4, C-8, C-9). All nullable with
@@ -925,7 +870,7 @@ CREATE TABLE IF NOT EXISTS local_agreement_profiles (
     flex_plus_cap_hours                 NUMERIC(6,2)    CHECK (flex_plus_cap_hours >= 0),
     flex_minus_cap_hours                NUMERIC(6,2)    CHECK (flex_minus_cap_hours >= 0),
     flex_daily_credit_cap_hours         NUMERIC(5,2)    CHECK (flex_daily_credit_cap_hours >= 0),
-    flex_above_cap_action               TEXT            CHECK (flex_above_cap_action IN ('FORFEIT')),
+    flex_above_cap_action               TEXT            CHECK (flex_above_cap_action IN ('FORFEIT', 'PAY_1_1')),
     -- The leaving default (a positive balance forfeited and recorded, a negative one recorded, not
     -- deducted) is PROVISIONAL (ADR-043 provisional item 8).
     flex_leaving_action                 TEXT            CHECK (flex_leaving_action IN ('FORFEIT_POSITIVE_RECORD_NEGATIVE')),
@@ -980,7 +925,9 @@ CREATE INDEX IF NOT EXISTS idx_local_profile_audit_profile
 -- The day is exactly one of two forms: recurring (month + day) or a single date. A real calendar
 -- day (no 30 February) is the write's validation, not a CHECK. valid_to is end-exclusive (ADR-018
 -- D8); withdrawal and reinstatement are dated facts, never deletions. agreement_code optionally
--- narrows a custom to one agreement. Nothing reads this for pay yet.
+-- narrows a custom to one agreement. Payroll reads this read-only and freezes into a month's proof,
+-- for each day, the one custom that counts (by precedence) with its paid mode; since S150 TASK-15043
+-- payroll sends that frozen list to the rule engine, which credits a paid day off given to everyone (ADR-043 D9).
 CREATE TABLE IF NOT EXISTS customary_days (
     custom_id       UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
     org_id          TEXT         NOT NULL REFERENCES organizations(org_id),
@@ -993,6 +940,10 @@ CREATE TABLE IF NOT EXISTS customary_days (
     part_from_time  TIME         NULL,
     part_hours      NUMERIC(4,2) NULL CONSTRAINT customary_days_part_hours_positive_check CHECK (part_hours > 0),
     paid_mode       TEXT         NULL CONSTRAINT customary_days_paid_mode_vocabulary_check CHECK (paid_mode IN ('GIVEN_TO_ALL', 'ON_REQUEST')),
+    -- ACTIVE or VOIDED. A custom cancelled before it started is VOIDED: the row stays (history is never
+    -- deleted) and every reader and the overlap guard skip it. "Not yet started" is the writer's check
+    -- against today, not a CHECK (a CHECK cannot read the date).
+    status          TEXT         NOT NULL DEFAULT 'ACTIVE' CONSTRAINT customary_days_status_check CHECK (status IN ('ACTIVE', 'VOIDED')),
     valid_from      DATE         NOT NULL,
     valid_to        DATE         NULL,
     version         BIGINT       NOT NULL DEFAULT 1,
@@ -1013,7 +964,7 @@ CREATE TABLE IF NOT EXISTS customary_days_audit (
     audit_id        BIGSERIAL    PRIMARY KEY,
     custom_id       UUID         NOT NULL,
     org_id          TEXT         NOT NULL,
-    action          TEXT         NOT NULL CHECK (action IN ('CREATED', 'WITHDRAWN', 'REINSTATED')),
+    action          TEXT         NOT NULL CHECK (action IN ('CREATED', 'WITHDRAWN', 'REINSTATED', 'VOIDED')),
     previous_data   JSONB        NULL,
     new_data        JSONB        NULL,
     version_before  BIGINT       NULL,
@@ -1025,7 +976,9 @@ CREATE TABLE IF NOT EXISTS customary_days_audit (
 CREATE INDEX IF NOT EXISTS idx_customary_days_audit_custom ON customary_days_audit (custom_id);
 
 -- S148 C-11 / ADR-043 D4: the two facts HR records about a person, dated in the employee_profiles
--- shape. A separate table on purpose: as columns of employee_profiles every edit would be an
+-- shape. A separate table on purpose: payroll cuts a month where the resolved flex membership
+-- changes (it merges those dates with the profile dates), but a regime-only edit, or a NULL to
+-- explicit-on edit, is no boundary; as columns of employee_profiles every edit would be an
 -- employee-profile change, which payroll treats as a month boundary. NULL = not recorded. Which
 -- regime values an agreement allows is the write's validation, not a CHECK. effective_from has NO
 -- DEFAULT (the one departure from employee_profiles): a writer that forgets the date fails at insert.
@@ -1036,20 +989,24 @@ CREATE TABLE IF NOT EXISTS employee_hr_facts (
     on_flex_scheme  BOOLEAN      NULL,
     effective_from  DATE         NOT NULL,
     effective_to    DATE         NULL,
+    -- ACTIVE or VOIDED. A row not yet started that is cancelled is VOIDED: the row stays and every
+    -- reader skips it. A voided row leaves both unique indexes below, so it never blocks the person's
+    -- open row or a replacement on its own date. "Not yet started" is the writer's check against today.
+    status          TEXT         NOT NULL DEFAULT 'ACTIVE' CONSTRAINT employee_hr_facts_status_check CHECK (status IN ('ACTIVE', 'VOIDED')),
     version         BIGINT       NOT NULL DEFAULT 1,
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_hr_facts_live
-    ON employee_hr_facts (employee_id) WHERE effective_to IS NULL;
+    ON employee_hr_facts (employee_id) WHERE effective_to IS NULL AND status = 'ACTIVE';
 CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_hr_facts_history
-    ON employee_hr_facts (employee_id, effective_from);
+    ON employee_hr_facts (employee_id, effective_from) WHERE status = 'ACTIVE';
 
 CREATE TABLE IF NOT EXISTS employee_hr_facts_audit (
     audit_id        BIGSERIAL    PRIMARY KEY,
     facts_id        UUID         NOT NULL,
     employee_id     TEXT         NOT NULL,
-    action          TEXT         NOT NULL CHECK (action IN ('CREATED','UPDATED','DELETED','SUPERSEDED')),
+    action          TEXT         NOT NULL CHECK (action IN ('CREATED','UPDATED','DELETED','SUPERSEDED','VOIDED','REPLACED')),
     previous_data   JSONB        NULL,
     new_data        JSONB        NULL,
     version_before  BIGINT       NULL,
@@ -1060,6 +1017,44 @@ CREATE TABLE IF NOT EXISTS employee_hr_facts_audit (
 );
 CREATE INDEX IF NOT EXISTS idx_employee_hr_facts_audit_facts ON employee_hr_facts_audit (facts_id);
 CREATE INDEX IF NOT EXISTS idx_employee_hr_facts_audit_employee ON employee_hr_facts_audit (employee_id);
+
+-- ADR-043 D6 / HRP-029: a manager's exception to the flex cap, for one person and one calendar
+-- month. Granted, the month-end cap test of that month removes nothing (the hours above the plus
+-- cap stand; OQ-W2e-1 = (b), so a test just before an exit is not changed). Decided by someone
+-- with approval authority over the person, never on their own balance (the writer's 403).
+-- decided_via / revoked_via record the decider's authority as the writer's in-lock evaluation of
+-- the combined predicate found it: MANAGER_PATH (the designated approver, a stand-in or a unit
+-- leader) when that predicate held under the locks, else HR_SCOPE (the org-scope arm, LocalHR or
+-- above); an actor both arms admit is recorded MANAGER_PATH (the approve route's precedence).
+-- A revoke never deletes: the row stays REVOKED with who, how and when, so the table is its own
+-- history (no _audit table; S150 W2e-4). At most one ACTIVE row per person and month.
+CREATE TABLE IF NOT EXISTS flex_cap_exceptions (
+    exception_id    UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    employee_id     TEXT         NOT NULL REFERENCES users(user_id),
+    year            INT          NOT NULL,
+    month           INT          NOT NULL,
+    status          TEXT         NOT NULL DEFAULT 'ACTIVE',
+    decided_by      TEXT         NOT NULL,
+    decided_via     TEXT         NOT NULL,
+    decided_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    revoked_by      TEXT         NULL,
+    revoked_via     TEXT         NULL,
+    revoked_at      TIMESTAMPTZ  NULL,
+    version         BIGINT       NOT NULL DEFAULT 1,
+    -- The vocabularies, at table level so the generated schema document shows them (R-5a-158).
+    -- revoked_via is null while the row is ACTIVE, which a CHECK lets through.
+    CONSTRAINT flex_cap_exceptions_status_check CHECK (status IN ('ACTIVE', 'REVOKED')),
+    CONSTRAINT flex_cap_exceptions_decided_via_check CHECK (decided_via IN ('HR_SCOPE', 'MANAGER_PATH')),
+    CONSTRAINT flex_cap_exceptions_revoked_via_check CHECK (revoked_via IN ('HR_SCOPE', 'MANAGER_PATH')),
+    -- A month the date type can name (its first day is the worklist hand-off's reach).
+    CONSTRAINT flex_cap_exceptions_month_range CHECK (year BETWEEN 1 AND 9999 AND month BETWEEN 1 AND 12),
+    -- The revoke columns are all set exactly when the row is REVOKED.
+    CONSTRAINT flex_cap_exceptions_revoke_paired CHECK (
+        (status = 'ACTIVE' AND revoked_by IS NULL AND revoked_via IS NULL AND revoked_at IS NULL)
+        OR (status = 'REVOKED' AND revoked_by IS NOT NULL AND revoked_via IS NOT NULL AND revoked_at IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_flex_cap_exceptions_active
+    ON flex_cap_exceptions (employee_id, year, month) WHERE status = 'ACTIVE';
 
 -- Period approval workflow
 CREATE TABLE IF NOT EXISTS approval_periods (
@@ -1311,10 +1306,9 @@ ALTER TABLE approval_periods ADD CONSTRAINT approval_periods_status_check
 -- SPRINT 7 SEED DATA: Local Configurations
 -- ============================================================
 
--- Seed test local configuration overrides for Statens IT (STY02)
--- These demonstrate local config within central constraints
+-- Seed legacy local configuration rows for Statens IT (STY02): two informational keys,
+-- which the profile migrator drops (ADR-017 D4)
 INSERT INTO local_configurations (config_id, org_id, config_area, config_key, config_value, effective_from, agreement_code, ok_version, created_by) VALUES
-    ('a0000001-0000-0000-0000-000000000001', 'STY02', 'FLEX_RULES', 'MaxFlexBalance', '"80.0"', '2024-01-01', 'HK', 'OK24', 'ladm01'),
     ('a0000001-0000-0000-0000-000000000002', 'STY02', 'WORKING_TIME', 'PlanningStartDay', '"MONDAY"', '2024-01-01', 'HK', 'OK24', 'ladm01'),
     ('a0000001-0000-0000-0000-000000000003', 'STY02', 'OPERATIONAL', 'ApprovalCutoffDay', '"25"', '2024-01-01', 'HK', 'OK24', 'ladm01')
 ON CONFLICT DO NOTHING;
@@ -1501,15 +1495,11 @@ CREATE TABLE IF NOT EXISTS agreement_configs (
     status                  TEXT        NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'ACTIVE', 'ARCHIVED')),
     -- Norm & Flex
     weekly_norm_hours       DECIMAL     NOT NULL,
-    norm_period_weeks       INT         NOT NULL DEFAULT 1,
     norm_model              TEXT        NOT NULL DEFAULT 'WEEKLY_HOURS',
     annual_norm_hours       DECIMAL     NOT NULL DEFAULT 1924,
-    max_flex_balance        DECIMAL     NOT NULL,
     -- Overtime
     has_overtime            BOOLEAN     NOT NULL,
     has_merarbejde          BOOLEAN     NOT NULL,
-    overtime_threshold_50   DECIMAL     NOT NULL DEFAULT 37.0,
-    overtime_threshold_100  DECIMAL     NOT NULL DEFAULT 40.0,
     -- Supplements
     evening_supplement_enabled  BOOLEAN NOT NULL DEFAULT FALSE,
     night_supplement_enabled    BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1623,63 +1613,63 @@ CREATE INDEX IF NOT EXISTS idx_compensatory_rest_status
 
 -- Seed 10 agreement configs from CentralAgreementConfigs (status=ACTIVE)
 -- AC OK24
-INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours, max_flex_balance, has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
+INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_model, annual_norm_hours, has_overtime, has_merarbejde, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
 VALUES
-('AC', 'OK24', 'ACTIVE', 37.0, 1, 'WEEKLY_HOURS', 1924, 150.0, FALSE, TRUE, 37.0, 40.0, FALSE, FALSE, FALSE, FALSE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, FALSE, 0.33, FALSE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, FALSE, 17, TRUE, 'AFSPADSERING', FALSE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'AC OK24 — Standard akademiker agreement')
+('AC', 'OK24', 'ACTIVE', 37.0, 'WEEKLY_HOURS', 1924, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, FALSE, 0.33, FALSE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, FALSE, 17, TRUE, 'AFSPADSERING', FALSE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'AC OK24 — Standard akademiker agreement')
 ON CONFLICT DO NOTHING;
 
 -- AC OK26
-INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours, max_flex_balance, has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
+INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_model, annual_norm_hours, has_overtime, has_merarbejde, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
 VALUES
-('AC', 'OK26', 'ACTIVE', 37.0, 1, 'WEEKLY_HOURS', 1924, 150.0, FALSE, TRUE, 37.0, 40.0, FALSE, FALSE, FALSE, FALSE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, FALSE, 0.33, FALSE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, FALSE, 17, TRUE, 'AFSPADSERING', FALSE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'AC OK26 — Standard akademiker agreement')
+('AC', 'OK26', 'ACTIVE', 37.0, 'WEEKLY_HOURS', 1924, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, FALSE, 0.33, FALSE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, FALSE, 17, TRUE, 'AFSPADSERING', FALSE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'AC OK26 — Standard akademiker agreement')
 ON CONFLICT DO NOTHING;
 
 -- HK OK24
-INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours, max_flex_balance, has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
+INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_model, annual_norm_hours, has_overtime, has_merarbejde, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
 VALUES
-('HK', 'OK24', 'ACTIVE', 37.0, 1, 'WEEKLY_HOURS', 1924, 100.0, TRUE, FALSE, 37.0, 40.0, TRUE, TRUE, TRUE, TRUE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, TRUE, 0.33, TRUE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, TRUE, 17, TRUE, 'AFSPADSERING', TRUE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'HK OK24 — Handels- og kontorfunktionærer')
+('HK', 'OK24', 'ACTIVE', 37.0, 'WEEKLY_HOURS', 1924, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, TRUE, 0.33, TRUE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, TRUE, 17, TRUE, 'AFSPADSERING', TRUE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'HK OK24 — Handels- og kontorfunktionærer')
 ON CONFLICT DO NOTHING;
 
 -- HK OK26
-INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours, max_flex_balance, has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
+INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_model, annual_norm_hours, has_overtime, has_merarbejde, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
 VALUES
-('HK', 'OK26', 'ACTIVE', 37.0, 1, 'WEEKLY_HOURS', 1924, 100.0, TRUE, FALSE, 37.0, 40.0, TRUE, TRUE, TRUE, TRUE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, TRUE, 0.33, TRUE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, TRUE, 17, TRUE, 'AFSPADSERING', TRUE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'HK OK26 — Handels- og kontorfunktionærer')
+('HK', 'OK26', 'ACTIVE', 37.0, 'WEEKLY_HOURS', 1924, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, TRUE, 0.33, TRUE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, TRUE, 17, TRUE, 'AFSPADSERING', TRUE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'HK OK26 — Handels- og kontorfunktionærer')
 ON CONFLICT DO NOTHING;
 
 -- PROSA OK24
-INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours, max_flex_balance, has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
+INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_model, annual_norm_hours, has_overtime, has_merarbejde, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
 VALUES
-('PROSA', 'OK24', 'ACTIVE', 37.0, 1, 'WEEKLY_HOURS', 1924, 120.0, TRUE, FALSE, 37.0, 40.0, TRUE, TRUE, TRUE, TRUE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, TRUE, 0.33, TRUE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, TRUE, 17, TRUE, 'AFSPADSERING', TRUE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'PROSA OK24 — IT-faglig organisation')
+('PROSA', 'OK24', 'ACTIVE', 37.0, 'WEEKLY_HOURS', 1924, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, TRUE, 0.33, TRUE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, TRUE, 17, TRUE, 'AFSPADSERING', TRUE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'PROSA OK24 — IT-faglig organisation')
 ON CONFLICT DO NOTHING;
 
 -- PROSA OK26
-INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours, max_flex_balance, has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
+INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_model, annual_norm_hours, has_overtime, has_merarbejde, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
 VALUES
-('PROSA', 'OK26', 'ACTIVE', 37.0, 1, 'WEEKLY_HOURS', 1924, 120.0, TRUE, FALSE, 37.0, 40.0, TRUE, TRUE, TRUE, TRUE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, TRUE, 0.33, TRUE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, TRUE, 17, TRUE, 'AFSPADSERING', TRUE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'PROSA OK26 — IT-faglig organisation')
+('PROSA', 'OK26', 'ACTIVE', 37.0, 'WEEKLY_HOURS', 1924, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, TRUE, 0.33, TRUE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, TRUE, 17, TRUE, 'AFSPADSERING', TRUE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'PROSA OK26 — IT-faglig organisation')
 ON CONFLICT DO NOTHING;
 
 -- AC_RESEARCH OK24
-INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours, max_flex_balance, has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
+INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_model, annual_norm_hours, has_overtime, has_merarbejde, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
 VALUES
-('AC_RESEARCH', 'OK24', 'ACTIVE', 37.0, 1, 'ANNUAL_ACTIVITY', 1924, 150.0, FALSE, TRUE, 37.0, 40.0, FALSE, FALSE, FALSE, FALSE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, FALSE, 0.33, FALSE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, FALSE, 17, TRUE, 'AFSPADSERING', FALSE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'AC_RESEARCH OK24 — Researchers (annual norm 1924h)')
+('AC_RESEARCH', 'OK24', 'ACTIVE', 37.0, 'ANNUAL_ACTIVITY', 1924, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, FALSE, 0.33, FALSE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, FALSE, 17, TRUE, 'AFSPADSERING', FALSE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'AC_RESEARCH OK24 — Researchers (annual norm 1924h)')
 ON CONFLICT DO NOTHING;
 
 -- AC_RESEARCH OK26
-INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours, max_flex_balance, has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
+INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_model, annual_norm_hours, has_overtime, has_merarbejde, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
 VALUES
-('AC_RESEARCH', 'OK26', 'ACTIVE', 37.0, 1, 'ANNUAL_ACTIVITY', 1924, 150.0, FALSE, TRUE, 37.0, 40.0, FALSE, FALSE, FALSE, FALSE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, FALSE, 0.33, FALSE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, FALSE, 17, TRUE, 'AFSPADSERING', FALSE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'AC_RESEARCH OK26 — Researchers (annual norm 1924h)')
+('AC_RESEARCH', 'OK26', 'ACTIVE', 37.0, 'ANNUAL_ACTIVITY', 1924, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, FALSE, 0.33, FALSE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, FALSE, 17, TRUE, 'AFSPADSERING', FALSE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'AC_RESEARCH OK26 — Researchers (annual norm 1924h)')
 ON CONFLICT DO NOTHING;
 
 -- AC_TEACHING OK24
-INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours, max_flex_balance, has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
+INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_model, annual_norm_hours, has_overtime, has_merarbejde, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
 VALUES
-('AC_TEACHING', 'OK24', 'ACTIVE', 37.0, 1, 'ANNUAL_ACTIVITY', 1680, 150.0, FALSE, TRUE, 37.0, 40.0, FALSE, FALSE, FALSE, FALSE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, FALSE, 0.33, FALSE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, FALSE, 17, TRUE, 'AFSPADSERING', FALSE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'AC_TEACHING OK24 — Teaching staff (1680h annual norm)')
+('AC_TEACHING', 'OK24', 'ACTIVE', 37.0, 'ANNUAL_ACTIVITY', 1680, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, FALSE, 0.33, FALSE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, FALSE, 17, TRUE, 'AFSPADSERING', FALSE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'AC_TEACHING OK24 — Teaching staff (1680h annual norm)')
 ON CONFLICT DO NOTHING;
 
 -- AC_TEACHING OK26
-INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_period_weeks, norm_model, annual_norm_hours, max_flex_balance, has_overtime, has_merarbejde, overtime_threshold_50, overtime_threshold_100, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
+INSERT INTO agreement_configs (agreement_code, ok_version, status, weekly_norm_hours, norm_model, annual_norm_hours, has_overtime, has_merarbejde, evening_supplement_enabled, night_supplement_enabled, weekend_supplement_enabled, holiday_supplement_enabled, evening_start, evening_end, night_start, night_end, evening_rate, night_rate, weekend_saturday_rate, weekend_sunday_rate, holiday_rate, on_call_duty_enabled, on_call_duty_rate, call_in_work_enabled, call_in_minimum_hours, call_in_rate, travel_time_enabled, working_travel_rate, non_working_travel_rate, max_daily_hours, minimum_rest_hours, rest_period_derogation_allowed, weekly_max_hours_reference_period, voluntary_unsocial_hours_allowed, default_compensation_model, employee_compensation_choice, max_overtime_hours_per_period, overtime_requires_pre_approval, created_by, published_at, applies_from, description)
 VALUES
-('AC_TEACHING', 'OK26', 'ACTIVE', 37.0, 1, 'ANNUAL_ACTIVITY', 1680, 150.0, FALSE, TRUE, 37.0, 40.0, FALSE, FALSE, FALSE, FALSE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, FALSE, 0.33, FALSE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, FALSE, 17, TRUE, 'AFSPADSERING', FALSE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'AC_TEACHING OK26 — Teaching staff (1680h annual norm)')
+('AC_TEACHING', 'OK26', 'ACTIVE', 37.0, 'ANNUAL_ACTIVITY', 1680, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, 17, 23, 23, 6, 1.25, 1.50, 1.50, 2.0, 2.0, FALSE, 0.33, FALSE, 3.0, 1.0, TRUE, 1.0, 0.5, 13.0, 11.0, FALSE, 17, TRUE, 'AFSPADSERING', FALSE, 0, FALSE, 'SYSTEM_SEED', NOW(), '0001-01-01', 'AC_TEACHING OK26 — Teaching staff (1680h annual norm)')
 ON CONFLICT DO NOTHING;
 
 -- ============================================================
@@ -1706,8 +1696,6 @@ CREATE TABLE IF NOT EXISTS position_override_configs (
     ok_version          TEXT        NOT NULL,
     position_code       TEXT        NOT NULL REFERENCES positions(position_code),
     status              TEXT        NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'INACTIVE')),
-    max_flex_balance    DECIMAL,
-    norm_period_weeks   INT,
     weekly_norm_hours   DECIMAL,
     -- The date of this head row's current state (ADR-043 D12); the dated history is
     -- position_override_config_versions. Mandatory, no DEFAULT: a writer that forgets the date
@@ -1745,8 +1733,6 @@ CREATE TABLE IF NOT EXISTS position_override_config_versions (
     override_id         UUID        NOT NULL REFERENCES position_override_configs(override_id),
     applies_from        DATE        NOT NULL,
     state               TEXT        NOT NULL CHECK (state IN ('ACTIVE', 'INACTIVE')),
-    max_flex_balance    DECIMAL,
-    norm_period_weeks   INT,
     weekly_norm_hours   DECIMAL,
     recorded_at         TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     recorded_by         TEXT        NOT NULL
@@ -1768,22 +1754,6 @@ CREATE TABLE IF NOT EXISTS wage_type_mapping_audit (
     actor_role      TEXT        NOT NULL,
     timestamp       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
--- Seed position overrides from PositionOverrideConfigs.cs (4 overrides)
-INSERT INTO position_override_configs (agreement_code, ok_version, position_code, status, max_flex_balance, norm_period_weeks, applies_from, created_by, description) VALUES
-    ('AC', 'OK24', 'DEPARTMENT_HEAD', 'ACTIVE', 200.0, 4, '0001-01-01', 'SYSTEM_SEED', 'Kontorchef: higher flex cap, 4-week norm'),
-    ('AC', 'OK26', 'DEPARTMENT_HEAD', 'ACTIVE', 200.0, 4, '0001-01-01', 'SYSTEM_SEED', 'Kontorchef: higher flex cap, 4-week norm'),
-    ('AC', 'OK24', 'RESEARCHER', 'ACTIVE', NULL, 4, '0001-01-01', 'SYSTEM_SEED', 'Forsker: 4-week norm period'),
-    ('AC', 'OK26', 'RESEARCHER', 'ACTIVE', NULL, 4, '0001-01-01', 'SYSTEM_SEED', 'Forsker: 4-week norm period')
-ON CONFLICT DO NOTHING;
-
--- One version row per seeded override, in force since always (state ACTIVE, the head's values).
--- Idempotent on a re-run: an override that already has a version row is skipped.
-INSERT INTO position_override_config_versions (override_id, applies_from, state, max_flex_balance, norm_period_weeks, weekly_norm_hours, recorded_by)
-SELECT h.override_id, '0001-01-01', 'ACTIVE', h.max_flex_balance, h.norm_period_weeks, h.weekly_norm_hours, 'SYSTEM_SEED'
-FROM position_override_configs h
-WHERE h.created_by = 'SYSTEM_SEED'
-  AND NOT EXISTS (SELECT 1 FROM position_override_config_versions v WHERE v.override_id = h.override_id);
 
 -- ============================================================
 -- SPRINT 15: Entitlement Management Tables
@@ -1882,6 +1852,8 @@ CREATE TABLE IF NOT EXISTS entitlement_balances (
     used                    DECIMAL     NOT NULL DEFAULT 0,
     planned                 DECIMAL     NOT NULL DEFAULT 0,
     carryover_in            DECIMAL     NOT NULL DEFAULT 0,
+    -- Settled year only: Σ current booking rows' stored days − frozen used; set, never incremented; 0 in an open year.
+    pending_used_delta      DECIMAL     NOT NULL DEFAULT 0,
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (employee_id, entitlement_type, entitlement_year)
 );
@@ -2687,8 +2659,6 @@ CREATE TABLE IF NOT EXISTS role_config_overrides (
     has_holiday_supplement   BOOLEAN      NULL,
     -- Quantitative nullable overrides per ADR-024 L38 (NULL = inherit from agreement_configs)
     -- Explicit precision per S27 Step 7a cycle-2 lossy-NUMERIC absorption.
-    max_flex_balance         NUMERIC(7,2) NULL,
-    norm_period_weeks        INT          NULL,
     weekly_norm_hours        NUMERIC(5,2) NULL,
     -- Audit metadata
     created_at               TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
@@ -4860,14 +4830,59 @@ $$;
 -- (balance_provenance: LEDGER_START = the employee's first ledger month,
 -- CHAINED = the previous month's closing, REHIRE = a new employment spell).
 -- This replaces the unused flex_balance_snapshots table, which is dropped.
---   - ALL OR NOTHING: the three columns are all NULL (a raw export, or a record
---     written before the ledger) or all set, enforced by the named CHECK
---     payroll_export_records_balances_paired. A partial row would be a balance
---     with no stated origin, or an origin with no balance.
+--   - ALL OR NOTHING: a raw export (or a record written before the ledger) has
+--     the three balance columns AND every flex_* column below NULL; a ledger
+--     record has the three balance columns set, plus a cap state and the
+--     membership stretches. Both are enforced by the named CHECK
+--     payroll_export_records_balances_paired, which also holds these rules:
+--       * flex_cap_state is one of NO_CAP_CONFIGURED, WITHIN_CAP, FORFEITED,
+--         PAID_1_1, EXCEPTION, OFF_SCHEME. EXCEPTION (ADR-043 D6) names the
+--         month-end cap test of a month holding a manager's exception
+--         (flex_cap_exceptions) where that test would have removed hours above
+--         the plus cap and removed none.
+--       * FORFEITED and PAID_1_1 mean flex_cap_removed_hours > 0. EXCEPTION may
+--         also carry flex_cap_removed_hours > 0: an earlier cap test of the
+--         month, just before an exit, is not changed by the exception and may
+--         have removed hours (owner answer OQ-W2e-1 = (b)).
+--       * flex_cap_removed_hours and flex_daily_cap_excess_hours are set (0 when
+--         nothing was removed or left out) on every ledger record.
+--       * the four exit columns (kind, date, forfeited hours, deficit hours) are
+--         all NULL (the month had no exit) or all set; kind is LEAVER or
+--         LEFT_SCHEME and names the month's LAST exit, the two sums add up every
+--         exit of the month. The exit date lies in the record's month.
+--       * a LEAVER month closes at 0, and so does a LEFT_SCHEME month whose exit
+--         is dated the month's last day.
+--       * a month that ends in an exit (LEAVER, or an exit on the month's last
+--         day) has no month-end cap test, so flex_minus_cap_breach_hours is NULL.
+--       * OFF_SCHEME (no day of the month on the scheme) opens and closes at 0,
+--         removes and excludes 0 hours, and has no exit.
+--       * flex_membership_stretches matches the format below.
+--     A partial row would be a balance with no stated origin, or an outcome the
+--     engine never produced.
 --   - NO UNTRACKED: UNTRACKED is a calculation-result state, never stored; the
 --     CHECK refuses it.
 --   - NO SCALE: NUMERIC without precision/scale, so a stored balance compares
 --     exactly with the rule engine's decimal (no silent rounding).
+--   - THE HOUR COLUMNS are never negative. flex_cap_removed_hours (summed over
+--     every cap test of the month, forfeited or paid 1:1) and
+--     flex_daily_cap_excess_hours (worked hours a daily cap left out) are 0, not
+--     NULL, on a ledger record. flex_minus_cap_breach_hours is
+--     NULL when no month-end cap test ran or no minus cap is set, and 0 when the
+--     test ran within the cap. The two exit sums are NULL when there was no exit.
+--   - flex_membership_stretches is readable text, ONE spelling per history: the
+--     month's flex membership as MAXIMAL runs (adjacent days with the same state
+--     are always one run), each `<first day>..<last day> ON` or `OFF`, in date
+--     order. A single-day run is written `d..d`. Dates are yyyy-MM-dd (Gregorian,
+--     culture-invariant), both ends inclusive; exactly one space before ON or
+--     OFF; runs are joined by "; " with no leading or trailing separator or
+--     whitespace. The runs cover the month's calendar days plus the day after,
+--     from resolved membership only (an unset membership counts as ON), never
+--     from employment dates. The CHECK enforces the shape (an anchored regular
+--     expression), not maximality or the covered dates.
+--     Example: `2026-02-01..2026-02-09 ON; 2026-02-10..2026-02-19 OFF;
+--     2026-02-20..2026-03-01 ON`; a month wholly on the scheme is one run, e.g.
+--     `2026-06-01..2026-07-01 ON`. A later stale-month check compares this text
+--     with today's membership history.
 -- Pre-S146 databases are reseeded, not upgraded; the S146-FLEX-LEDGER-SEGMENT
 -- at the end of this file carries the same DDL for a re-run of init.sql.
 CREATE TABLE IF NOT EXISTS payroll_export_records (
@@ -4881,15 +4896,50 @@ CREATE TABLE IF NOT EXISTS payroll_export_records (
     current_effective_lines  JSONB         NOT NULL,     -- updated when a correction export commits (B3)
     content_hash             TEXT          NOT NULL,     -- idempotency content semantics
     source                   TEXT          NOT NULL DEFAULT 'CALCULATE_AND_EXPORT',
-    -- S146 flex ledger (see the comment block above this CREATE): all three NULL or all three set.
+    -- S146 flex ledger (see the comment block above this CREATE): the nine flex_* columns stay NULL on a raw record.
     opening_balance          NUMERIC       NULL,         -- flex balance the month opened at (no scale: exact decimal)
     closing_balance          NUMERIC       NULL,         -- flex balance the month closed at (no scale: exact decimal)
     balance_provenance       TEXT          NULL,         -- where the opening came from: LEDGER_START | CHAINED | REHIRE
+    -- The flex outcome the engine decided for the month (see the comment block above this CREATE).
+    flex_cap_state              TEXT          NULL,
+    flex_cap_removed_hours      NUMERIC       NULL CHECK (flex_cap_removed_hours >= 0),
+    flex_exit_kind              TEXT          NULL,
+    flex_exit_date              DATE          NULL,
+    flex_exit_forfeited_hours   NUMERIC       NULL CHECK (flex_exit_forfeited_hours >= 0),
+    flex_exit_deficit_hours     NUMERIC       NULL CHECK (flex_exit_deficit_hours >= 0),
+    flex_minus_cap_breach_hours NUMERIC       NULL CHECK (flex_minus_cap_breach_hours >= 0),
+    flex_daily_cap_excess_hours NUMERIC       NULL CHECK (flex_daily_cap_excess_hours >= 0),
+    flex_membership_stretches   TEXT          NULL,
     CONSTRAINT uq_payroll_export_employee_month UNIQUE (employee_id, year, month),
     CONSTRAINT payroll_export_records_balances_paired CHECK (
-        (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL)
+        (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL
+            AND flex_cap_state IS NULL AND flex_cap_removed_hours IS NULL
+            AND flex_exit_kind IS NULL AND flex_exit_date IS NULL
+            AND flex_exit_forfeited_hours IS NULL AND flex_exit_deficit_hours IS NULL
+            AND flex_minus_cap_breach_hours IS NULL AND flex_daily_cap_excess_hours IS NULL
+            AND flex_membership_stretches IS NULL)
         OR (opening_balance IS NOT NULL AND closing_balance IS NOT NULL AND balance_provenance IS NOT NULL
-            AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE'))
+            AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE')
+            AND flex_cap_state IS NOT NULL AND flex_cap_state IN ('NO_CAP_CONFIGURED', 'WITHIN_CAP', 'FORFEITED', 'PAID_1_1', 'EXCEPTION', 'OFF_SCHEME')
+            AND flex_cap_removed_hours IS NOT NULL AND flex_daily_cap_excess_hours IS NOT NULL
+            AND (flex_cap_state NOT IN ('FORFEITED', 'PAID_1_1') OR flex_cap_removed_hours > 0)
+            AND flex_membership_stretches IS NOT NULL
+            AND flex_membership_stretches ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON|OFF)(; [0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON|OFF))*$'
+            AND num_nonnulls(flex_exit_kind, flex_exit_date, flex_exit_forfeited_hours, flex_exit_deficit_hours) IN (0, 4)
+            AND (flex_exit_kind IS NULL OR flex_exit_kind IN ('LEAVER', 'LEFT_SCHEME'))
+            AND (flex_exit_date IS NULL
+                 OR flex_exit_date BETWEEN make_date(year, month, 1) AND ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))
+            AND (flex_exit_kind IS DISTINCT FROM 'LEAVER' OR closing_balance = 0)
+            AND (flex_exit_kind IS DISTINCT FROM 'LEFT_SCHEME'
+                 OR flex_exit_date <> ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)
+                 OR closing_balance = 0)
+            AND (flex_cap_state <> 'OFF_SCHEME'
+                 OR (opening_balance = 0 AND closing_balance = 0
+                     AND flex_cap_removed_hours = 0 AND flex_daily_cap_excess_hours = 0
+                     AND flex_exit_kind IS NULL))
+            AND (flex_minus_cap_breach_hours IS NULL
+                 OR (flex_exit_kind IS DISTINCT FROM 'LEAVER'
+                     AND flex_exit_date IS DISTINCT FROM ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))))
     )
 );
 
@@ -5174,9 +5224,6 @@ CREATE TABLE IF NOT EXISTS hr_backdate_worklist (
     resolved_by         TEXT         NULL,
     resolution          TEXT         NULL,
     resolution_reason   TEXT         NULL,
-    -- S144: the lock-time block set (register ids such as QUAL-149) recorded at the
-    -- moment the row was claimed; '{}' when nothing blocked. NULL only while open.
-    resolution_blocked_by TEXT[]     NULL,
     version             BIGINT       NOT NULL DEFAULT 1,
     CONSTRAINT hr_backdate_worklist_kind_keys CHECK (
         (kind = 'EXPORTED_MONTH'
@@ -5200,11 +5247,10 @@ CREATE TABLE IF NOT EXISTS hr_backdate_worklist (
     CONSTRAINT hr_backdate_worklist_resolution_check CHECK (
         resolution IN ('RECALCULATED', 'DISMISSED', 'HANDLED_MANUALLY')
     ),
-    -- S144: every resolution now records its block set, so "a resolved row without a
-    -- stamp" is impossible: the four resolution columns are all NULL or all NOT NULL.
+    -- The three resolution columns are all NULL (the row is open) or all NOT NULL (resolved).
     CONSTRAINT hr_backdate_worklist_resolution_paired CHECK (
-        (resolved_at IS NULL AND resolved_by IS NULL AND resolution IS NULL AND resolution_blocked_by IS NULL)
-        OR (resolved_at IS NOT NULL AND resolved_by IS NOT NULL AND resolution IS NOT NULL AND resolution_blocked_by IS NOT NULL)
+        (resolved_at IS NULL AND resolved_by IS NULL AND resolution IS NULL)
+        OR (resolved_at IS NOT NULL AND resolved_by IS NOT NULL AND resolution IS NOT NULL)
     )
 );
 
@@ -5233,14 +5279,13 @@ $$;
 
 -- =========================================================================
 -- S144 (TASK-14400) - hr_backdate_worklist: the HANDLED_MANUALLY outcome and the
--- lock-time block stamp
+-- resolution pairing
 --
--- WHY (plain language): the worklist gains a third way to close a row -
--- HANDLED_MANUALLY, "HR fixed the month outside the system" - and every
--- resolution from now on records the set of reasons the month was blocked at the
--- moment of the claim (resolution_blocked_by, e.g. {QUAL-149}; '{}' when nothing
--- blocked). The database therefore must (1) accept the new outcome, (2) store the
--- stamp, and (3) make a resolved row without a stamp impossible.
+-- WHY (plain language): the worklist has a third way to close a row -
+-- HANDLED_MANUALLY, "HR fixed the month outside the system" (QUAL-165). The
+-- database therefore must (1) accept that outcome, and (2) keep the three
+-- resolution columns (resolved_at, resolved_by, resolution) all NULL while the row
+-- is open and all NOT NULL once it is resolved.
 --
 -- The base CREATE inside the S138 segment above already carries the final shape
 -- (generate_db_schema.py renders constraints only from CREATE TABLE bodies, ruled
@@ -5249,19 +5294,13 @@ $$;
 -- EXISTS is a no-op: the S122 guarded DROP-then-ADD idiom. The constraint name
 -- hr_backdate_worklist_resolution_check is the name Postgres auto-gave the old
 -- inline column CHECK, so the DROP removes it rather than leaving two CHECKs.
---
--- CAVEAT: the paired ADD CONSTRAINT would FAIL on a database that already holds a
--- resolved pre-S144 row (its stamp is NULL). By the reseed ruling (2026-09-28,
--- ADR-038 D9) no such database exists: pre-S144 databases are reseeded, not
--- upgraded. No backfill is written on purpose.
+-- The pairing CHECK is dropped and re-added the same way, so a rerun database
+-- ends with exactly the pairing the CREATE declares.
 --
 -- No CREATE TABLE here or in the DO block (generate_db_schema.py would
 -- double-count the table). The segment is outside every other marker pair.
 -- =========================================================================
 -- S144-WORKLIST-HANDLED-MANUALLY-SEGMENT-BEGIN
-ALTER TABLE hr_backdate_worklist
-    ADD COLUMN IF NOT EXISTS resolution_blocked_by TEXT[] NULL;
-
 ALTER TABLE hr_backdate_worklist
     DROP CONSTRAINT IF EXISTS hr_backdate_worklist_resolution_check;
 ALTER TABLE hr_backdate_worklist
@@ -5273,14 +5312,14 @@ ALTER TABLE hr_backdate_worklist
 ALTER TABLE hr_backdate_worklist
     ADD CONSTRAINT hr_backdate_worklist_resolution_paired
     CHECK (
-        (resolved_at IS NULL AND resolved_by IS NULL AND resolution IS NULL AND resolution_blocked_by IS NULL)
-        OR (resolved_at IS NOT NULL AND resolved_by IS NOT NULL AND resolution IS NOT NULL AND resolution_blocked_by IS NOT NULL)
+        (resolved_at IS NULL AND resolved_by IS NULL AND resolution IS NULL)
+        OR (resolved_at IS NOT NULL AND resolved_by IS NOT NULL AND resolution IS NOT NULL)
     );
 
 DO $$
 BEGIN
     INSERT INTO schema_migrations (migration_id, notes)
-    VALUES ('s144-worklist-handled-manually', 'S144/TASK-14400: hr_backdate_worklist gains the HANDLED_MANUALLY outcome (HR fixed the month outside the system) and resolution_blocked_by TEXT[] - the lock-time block set stamped on every resolution. Named CHECK hr_backdate_worklist_resolution_check widened to three outcomes; hr_backdate_worklist_resolution_paired widened so a resolved row cannot lack its stamp. Pre-S144 databases are reseeded, not upgraded (ADR-038 D9): the paired ADD would fail on a database holding a resolved pre-S144 row, and none exists.')
+    VALUES ('s144-worklist-handled-manually', 'S144/TASK-14400: hr_backdate_worklist gains the HANDLED_MANUALLY outcome (HR fixed the month outside the system). Named CHECK hr_backdate_worklist_resolution_check widened to three outcomes; hr_backdate_worklist_resolution_paired re-added: resolved_at, resolved_by and resolution are all NULL (open) or all NOT NULL (resolved).')
     ON CONFLICT (migration_id) DO NOTHING;
 END
 $$;
@@ -5386,8 +5425,10 @@ $$;
 -- =========================================================================
 -- S146 / TASK-14601 - flex ledger on payroll_export_records.
 -- In plain language: each paid month records the flex balance it opened and
--- closed at, and where the opening came from, on its export record. The three
--- columns are all NULL or all set (a named CHECK). The unused
+-- closed at, and where the opening came from, on its export record, with the
+-- month's flex outcome (the flex_* columns, documented at the CREATE). A raw
+-- record has all of them NULL; a ledger record has the balances, a cap state
+-- and the membership stretches set (the named CHECK). The unused
 -- flex_balance_snapshots table is dropped. The base CREATE of
 -- payroll_export_records already carries the columns and the CHECK; this
 -- segment is the idempotent re-run form (ADD COLUMN IF NOT EXISTS, then the
@@ -5405,15 +5446,58 @@ ALTER TABLE payroll_export_records
     ADD COLUMN IF NOT EXISTS closing_balance NUMERIC NULL;
 ALTER TABLE payroll_export_records
     ADD COLUMN IF NOT EXISTS balance_provenance TEXT NULL;
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_cap_state TEXT NULL;
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_cap_removed_hours NUMERIC NULL CHECK (flex_cap_removed_hours >= 0);
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_exit_kind TEXT NULL;
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_exit_date DATE NULL;
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_exit_forfeited_hours NUMERIC NULL CHECK (flex_exit_forfeited_hours >= 0);
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_exit_deficit_hours NUMERIC NULL CHECK (flex_exit_deficit_hours >= 0);
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_minus_cap_breach_hours NUMERIC NULL CHECK (flex_minus_cap_breach_hours >= 0);
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_daily_cap_excess_hours NUMERIC NULL CHECK (flex_daily_cap_excess_hours >= 0);
+ALTER TABLE payroll_export_records
+    ADD COLUMN IF NOT EXISTS flex_membership_stretches TEXT NULL;
 
 ALTER TABLE payroll_export_records
     DROP CONSTRAINT IF EXISTS payroll_export_records_balances_paired;
 ALTER TABLE payroll_export_records
     ADD CONSTRAINT payroll_export_records_balances_paired
     CHECK (
-        (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL)
+        (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL
+            AND flex_cap_state IS NULL AND flex_cap_removed_hours IS NULL
+            AND flex_exit_kind IS NULL AND flex_exit_date IS NULL
+            AND flex_exit_forfeited_hours IS NULL AND flex_exit_deficit_hours IS NULL
+            AND flex_minus_cap_breach_hours IS NULL AND flex_daily_cap_excess_hours IS NULL
+            AND flex_membership_stretches IS NULL)
         OR (opening_balance IS NOT NULL AND closing_balance IS NOT NULL AND balance_provenance IS NOT NULL
-            AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE'))
+            AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE')
+            AND flex_cap_state IS NOT NULL AND flex_cap_state IN ('NO_CAP_CONFIGURED', 'WITHIN_CAP', 'FORFEITED', 'PAID_1_1', 'EXCEPTION', 'OFF_SCHEME')
+            AND flex_cap_removed_hours IS NOT NULL AND flex_daily_cap_excess_hours IS NOT NULL
+            AND (flex_cap_state NOT IN ('FORFEITED', 'PAID_1_1') OR flex_cap_removed_hours > 0)
+            AND flex_membership_stretches IS NOT NULL
+            AND flex_membership_stretches ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON|OFF)(; [0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON|OFF))*$'
+            AND num_nonnulls(flex_exit_kind, flex_exit_date, flex_exit_forfeited_hours, flex_exit_deficit_hours) IN (0, 4)
+            AND (flex_exit_kind IS NULL OR flex_exit_kind IN ('LEAVER', 'LEFT_SCHEME'))
+            AND (flex_exit_date IS NULL
+                 OR flex_exit_date BETWEEN make_date(year, month, 1) AND ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))
+            AND (flex_exit_kind IS DISTINCT FROM 'LEAVER' OR closing_balance = 0)
+            AND (flex_exit_kind IS DISTINCT FROM 'LEFT_SCHEME'
+                 OR flex_exit_date <> ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)
+                 OR closing_balance = 0)
+            AND (flex_cap_state <> 'OFF_SCHEME'
+                 OR (opening_balance = 0 AND closing_balance = 0
+                     AND flex_cap_removed_hours = 0 AND flex_daily_cap_excess_hours = 0
+                     AND flex_exit_kind IS NULL))
+            AND (flex_minus_cap_breach_hours IS NULL
+                 OR (flex_exit_kind IS DISTINCT FROM 'LEAVER'
+                     AND flex_exit_date IS DISTINCT FROM ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))))
     );
 
 DROP TABLE IF EXISTS flex_balance_snapshots;

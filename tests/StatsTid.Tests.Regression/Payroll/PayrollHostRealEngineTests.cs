@@ -26,12 +26,11 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <b>The story, in plain language.</b> Payroll used to be handed the month's hours in the request and judged
 /// the whole month against ONE week's norm: an employee who worked exactly their day norm (7.4 h) on every
 /// weekday of September 2026 was "paid" 125.8 h of overtime (HK) or merarbejde (AC) and a 25.8 h flex payout.
-/// The fix has two halves, and these facts pin both through HTTP. (1) The engine judges week by week
-/// (Monday-Sunday); a week belongs to the month that holds its Sunday and is dated that Sunday, and the days of
-/// the opening week that fall in the previous month ("context days", here 31 August) count toward the week's
-/// judgement but never produce a <c>NORMAL_HOURS</c> line or enter the norm total. (2) Payroll reads the
-/// employee's hours itself, from <c>time_entries_projection</c>; the request carries none. The previous month
-/// must be APPROVED when the opening week reaches it (R5(b), R26's host-fact rule), so every fact seeds it.
+/// The fix has two halves, and these facts pin both through HTTP. (1) The engine judges the calendar month
+/// (ADR-043: hours above the month's norm are flex); the days before the month (here 31 August) are read for nothing
+/// and never produce a <c>NORMAL_HOURS</c> line or enter the norm total. (2) Payroll reads the
+/// employee's hours itself, from <c>time_entries_projection</c>; the request carries none. Every fact also seeds the
+/// previous month APPROVED, a seeding no calculation asks for any more (S150 TASK-15070).
 /// </para>
 ///
 /// <para>
@@ -112,8 +111,8 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// RE1. Full-time HK, 7.40 h on every weekday of September 2026 and on Monday 31 August (the opening week's
-    /// context day), August and September APPROVED, opening flex balance 0: <c>POST
+    /// RE1. Full-time HK, 7.40 h on every weekday of September 2026 and on Monday 31 August (a day before the month,
+    /// read for nothing), August and September APPROVED, opening flex balance 0: <c>POST
     /// /api/payroll/calculate-and-export</c> for September answers <b>200</b> and pays NOTHING extra: no
     /// <c>OVERTIME_50</c>, no <c>OVERTIME_100</c>, no <c>FLEX_PAYOUT</c> line. The window contract holds at the
     /// host: the <c>NORMAL_HOURS</c> lines are exactly the 22 September weekdays (sum 162.80, NONE dated 31
@@ -130,12 +129,9 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
     /// (0) On today's master the host takes its hours from the request body and ignores the seeded rows, so with
     /// empty lists the month has no hours: the 22-date <c>NORMAL_HOURS</c> assertion and the 162.80 sums trip
     /// (0 lines, 0.00 h, <c>NormHoursTotal</c> 37).
-    /// (1) mutation MD-42 — the timeline endpoint handler hands the core <c>PeriodStart = Pieces[0].From</c>
-    /// instead of the request's <c>PeriodStart</c>: Monday 31 August becomes an in-period day, so the response
-    /// carries a <c>NORMAL_HOURS</c> line dated 31 August (23 lines, sum 170.20, <c>NormHoursTotal</c> 170.20):
-    /// the exact-dates assertion, the "none dated 31 August" assertion and the 162.80 sums trip.
-    /// (2) mutation MD-21 — the <c>IPriorPeriodApprovalReader</c> registration removed (PCS gets a null reader;
-    /// R21's throw escapes the TestServer, 500 on Kestrel): the fact fails before or at the 200 assertion.
+    /// (1) What the fact pins now: payroll sends no piece before September (Monday 31 August is read, never sent), so the lines are
+    /// exactly the 22 September weekdays. S145's MD-42 (the engine starts the month at the first piece payroll sends) changes nothing
+    /// here any more; no MD-42 red is claimed. The engine half is TASK-15073-T's fact 1h.
     /// </summary>
     [Fact]
     public async Task CalculateAndExport_September_FullTimeHK_AtNorm_NoOvertimeNoFlexPayout_RealEngine()
@@ -210,8 +206,6 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
     /// restated: a host that sees no hours writes the zero-line record, so the count is 0 and the sum 0.00; an in-period
     /// 31 August would give 23 lines and 170.20 h. The merarbejde and payout assertions pass
     /// vacuously in that case.
-    /// (1) mutation MD-21 — the <c>IPriorPeriodApprovalReader</c> registration removed (PCS gets a null reader;
-    /// R21's throw escapes the TestServer, 500 on Kestrel): the fact fails before or at the 200 assertion.
     /// MD-42 and MD-20 do not trip this fact (partition table: "Not: RE2").
     /// </summary>
     [Fact]
@@ -249,52 +243,55 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
     }
 
     // ═════════════════════════════════════════════════════════════════════
-    // RE3 — R14 over HTTP, October's opening week (28 Sep–4 Oct; settled by October under F1)
+    // RE3 — R14 over HTTP, the week that straddles September and October (28 Sep–4 Oct)
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>
     /// RE3 (the R14 HTTP fact). Full-time HK; the week that straddles the September/October boundary (Monday 28
-    /// September - Sunday 4 October; under F1 a week is settled by the month containing its Sunday, so this week
-    /// belongs to OCTOBER, its opening week, and is dated Sunday 4 October) is worked 9 h on each of 28, 29 and 30
-    /// September and 7.40 h on 1 and 2 October (41.80 h in all); the rest of October at norm (October's last week,
-    /// Monday 26 October - Sunday 1 November, belongs to NOVEMBER under F1, not to October; its weekdays 26-30
-    /// October are at norm, so it carries no overtime in either month, and their <c>NORMAL_HOURS</c> lines are
-    /// still dated in October). The hours exist ONLY as projection rows; the body carries none. September
-    /// and October are APPROVED (October because the route checks its own month, September because the opening
-    /// week reaches it). <c>POST /api/payroll/calculate-and-export</c> for October answers <b>200</b> and pays
-    /// exactly <c>OVERTIME_50</c> 3.00 + <c>OVERTIME_100</c> 1.80 — the 41.80 h against the 37 h norm and the 40
-    /// h second threshold — both DATED Sunday 4 October, and writes the same two wage lines
-    /// (<c>SLS_0210</c> 3.00, <c>SLS_0220</c> 1.80) into the export record. That 28-30 September (context days of
-    /// October) were read at all proves payroll reads its own hours over the whole opening week.
+    /// September - Sunday 4 October) is worked 9 h on each of 28, 29 and 30 September and 7.40 h on 1 and 2 October
+    /// (41.80 h in all); the rest of October at norm. The hours exist ONLY as projection rows; the body carries none.
+    /// September and October are APPROVED (October because the route checks its own month). <c>POST
+    /// /api/payroll/calculate-and-export</c> for October answers <b>200</b>; October is calculated on its own days, so
+    /// the 9 h days of September (28-29 September are not even read; 30 September, the day before the month, is read for
+    /// nothing) change none of its figures.
     ///
     /// <para>
-    /// The window contract (R6) at host level, and MD-42's observation point (C-RE2): every
+    /// The window contract (R6) at host level (C-RE2): every
     /// <c>NORMAL_HOURS</c> line is dated in October (22 lines for the 22 October weekdays, sum 162.80), none for
-    /// the September context days even though they carry 9 h.
+    /// the September days even though they carry 9 h.
+    /// </para>
+    ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: the engine settles no week and writes no overtime line; every hour
+    /// above the month's norm is flex). Docker-gated, CI-pending. By hand: October pays <b>no</b> OVERTIME_50, OVERTIME_100
+    /// or MERARBEJDE line, and the export record carries no SLS_0210 / SLS_0220 line. The closing days 28-30 September
+    /// (9.00 h) are September's flex, not October's; October's own days are all at norm 7.40 (1-2 October included), so its
+    /// flex is 0.00 (the host result exposes no flex balance; WP1 reads the same figures through the recorder). The window
+    /// contract is unchanged: 22 NORMAL_HOURS lines dated in October, sum 162.80, none for the September days. The
+    /// 28-30 September rows are still seeded, and the 22 dated-in-October lines still show those days carry no line.
+    /// Renamed from CalculateAndExport_October_HoursFromProjections_ClosingWeekPaidDated4Oct_RealEngine.
     /// </para>
     ///
     /// Red conditions (Docker-gated — cannot run locally; CI-verified):
     /// (0) On today's master the host ignores the seeded rows and takes its hours from the (empty) body: no
-    /// overtime is paid and no <c>NORMAL_HOURS</c> line exists — the overtime and 22-line assertions trip.
+    /// <c>NORMAL_HOURS</c> line exists — the 22-line assertions trip (the "no overtime" assertions hold either way).
     /// (1) mutation MD-20 — <c>ProjectionHoursReader.ReadCurrentAsync</c> starts at the first day of
     /// <c>toInclusive</c>'s month instead of <c>fromInclusive</c>: 28-30 September are never read, the closing
     /// week holds 14.80 h against a 37 h norm, and the exact overtime-lines assertion trips (expected 3.00 + 1.80
-    /// dated 4 October, got none).
-    /// (2) mutation MD-42 — the timeline endpoint handler hands the core <c>PeriodStart = Pieces[0].From</c>:
-    /// 28-30 September become in-period days and the response carries <c>NORMAL_HOURS</c> lines dated in
-    /// September (25 lines): the "every line dated in October" and 22-line assertions trip.
-    /// (3) mutation MD-21 — the <c>IPriorPeriodApprovalReader</c> registration removed: R21's throw escapes the
-    /// TestServer (500 on Kestrel); the fact fails before or at the 200 assertion.
+    /// dated 4 October, got none). (S145; no longer reached since S150 TASK-15030: the engine settles no week and October's
+    /// lines and flex do not depend on 28-30 September; the MD-n are S145's and not in S150's CI-M runs.)
+    /// (2) The 22-line and dated-in-October assertions pin that payroll sends nothing before October. S145's MD-42 changes nothing here
+    /// any more; no MD-42 red is claimed.
     /// </summary>
     [Fact]
-    public async Task CalculateAndExport_October_HoursFromProjections_ClosingWeekPaidDated4Oct_RealEngine()
+    public async Task CalculateAndExport_October_HoursFromProjections_NoOvertime_WindowContractHolds_RealEngine()
     {
         const string employeeId = "EMP-S145-RE-R14";
         await SeedEmployeeAsync(employeeId, "HK");
         await SeedApprovedMonthAsync(employeeId, "HK", Sep01, Sep30);
         await SeedApprovedMonthAsync(employeeId, "HK", Oct01, Oct31);
 
-        // October's opening week (28 Sep - 4 Oct, F1): 28-30 September at 9 h (context days of October),
+        // The week that straddles the boundary (28 Sep - 4 Oct): 28-30 September at 9 h (days before the month),
         // 1-2 October at the day norm.
         foreach (var date in WeekdaysBetween(Sep28, Sep30))
             await SeedHoursAsync(employeeId, "HK", date, 9.0m);
@@ -331,13 +328,11 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
             .ToList();
 
         Assert.Multiple(
-            () => Assert.Equal(
-                new[] { ("OVERTIME_100", 1.80m, Oct04), ("OVERTIME_50", 3.00m, Oct04) },
-                overtime),
+            () => Assert.Empty(overtime), // S150 TASK-15030-T: re-pinned (was OVERTIME_50 3.00 + OVERTIME_100 1.80 dated 4 October)
             () => Assert.Equal(1, exportRecords),
-            () => Assert.Equal(new[] { ("SLS_0210", 3.00m), ("SLS_0220", 1.80m) }, exportedOvertime),
-            // Window contract (R6) at host level, and MD-42's observation point (C-RE2): one NORMAL_HOURS line
-            // per October weekday, every one dated in October, none for the September context days.
+            () => Assert.Empty(exportedOvertime), // S150 TASK-15030-T: re-pinned (was SLS_0210 3.00 + SLS_0220 1.80)
+            // Window contract (R6) at host level (C-RE2): one NORMAL_HOURS line
+            // per October weekday, every one dated in October, none for the September days.
             () => Assert.Equal(octoberWeekdays, normalDates),
             () => Assert.All(normalDates, d => Assert.InRange(d, Oct01, Oct31)),
             () => Assert.Equal(162.80m, normal.Sum(li => li.Hours)));
@@ -347,7 +342,7 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
     // Dates
     // ═════════════════════════════════════════════════════════════════════
 
-    /// <summary>Monday 31 August (the opening week's context day) and every weekday 1-30 September 2026.</summary>
+    /// <summary>Monday 31 August (a day before the month) and every weekday 1-30 September 2026.</summary>
     private static IEnumerable<DateOnly> SeptemberAtNormDates() =>
         new[] { Aug31 }.Concat(WeekdaysBetween(Sep01, Sep30));
 
@@ -435,7 +430,7 @@ public sealed class PayrollHostRealEngineTests : IAsyncLifetime
     // ═════════════════════════════════════════════════════════════════════
 
     /// <summary>users + employee_profiles + user_agreement_codes (history-covering '0001-01-01' rows) + the
-    /// organization. Employment dates NULL: employed throughout, so 31 August is an EMPLOYED context day.</summary>
+    /// organization. Employment dates NULL: employed throughout, so 31 August is an EMPLOYED day before the month.</summary>
     private async Task SeedEmployeeAsync(string employeeId, string agreementCode)
     {
         await using var conn = _db.Create();

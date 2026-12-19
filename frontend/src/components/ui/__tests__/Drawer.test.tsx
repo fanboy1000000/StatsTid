@@ -53,6 +53,48 @@ describe('Drawer — R8 overlay a11y (named pins)', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('F (S150 TASK-15095, Drawer-D1: the defaultPrevented check): an Escape another layer already handled (preventDefault, as a dialog inside does) does not close the drawer', () => {
+    // Red on the Drawer without the guard: it closes on any Escape that reaches it.
+    const { onClose } = renderDrawer()
+    const handled = (e: Event) => e.preventDefault()
+    document.addEventListener('keydown', handled, true)
+    try {
+      fireEvent.keyDown(screen.getByLabelText('midt'), { key: 'Escape' })
+    } finally {
+      document.removeEventListener('keydown', handled, true)
+    }
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('F (S150 TASK-15095, Drawer-D2: the nested-dialog check): an Escape from inside a nested dialog, left unmarked, does not close the drawer', () => {
+    // Red without the nested-dialog check: only the defaultPrevented half would apply, and it is unset here.
+    const onClose = vi.fn()
+    render(
+      <Drawer open onClose={onClose} ariaLabel="ydre">
+        <div role="dialog" aria-label="indre">
+          <button type="button">inde</button>
+        </div>
+      </Drawer>,
+    )
+    fireEvent.keyDown(screen.getByRole('button', { name: 'inde' }), { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('R (S150 TASK-15095): a drawer nested in a drawer closes alone on Escape; the outer stays open', () => {
+    const outer = vi.fn()
+    const inner = vi.fn()
+    render(
+      <Drawer open onClose={outer} ariaLabel="ydre">
+        <Drawer open onClose={inner} ariaLabel="indre">
+          <button type="button">inde</button>
+        </Drawer>
+      </Drawer>,
+    )
+    fireEvent.keyDown(screen.getByRole('button', { name: 'inde' }), { key: 'Escape' })
+    expect(inner).toHaveBeenCalledTimes(1)
+    expect(outer).not.toHaveBeenCalled()
+  })
+
   it('R8: focus trap — Tab on the last focusable wraps to the first, Shift+Tab on the first wraps to the last', () => {
     renderDrawer()
     const first = screen.getByRole('button', { name: 'først' })

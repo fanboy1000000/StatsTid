@@ -342,6 +342,7 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
 - **For S1-9 and the first HR-facts reader, from S148's 14834 and 14836 stacks (O-32; rulings 7 and 16 of the wave-6 batches B and C brief adjudication; the HR-facts stack's ruling C2-R2):** (1) a customary day may name a clock time (`FROM_TIME`) for a person with no office hours behind it; the stage-1 reader (S150) defines the fallback. (2) HR facts are dated today or earlier and never before the current record (QUAL-BF-009), so a known future change cannot be pre-recorded and history before the current record cannot be corrected; the first reader adds future dating, with its worklist and lock. (3) A back-dated HR-facts save supersedes everything after its date, so for a person whose agreement changed back and forth, a save dated in an earlier period can overwrite a later period's regime; the first reader needs a per-period history or a warning on a back-dated save.
 - **From S148's QUAL-268 stack (owner ruling 2026-11-25, "C later, A now"):** teach the shared timeline writer (`TemporalWriteRouter`) to step over cancelled zero-length rows, so a repair writes one row and an ordinary edit fills a gap in one step; it removes QUAL-269 (a phantom "planned change" after a repair) and QUAL-270 (a gap fill that stops at a cancelled row and takes its category). The router is shared with the agreement-code and organisation timelines, so it needs an ADR-020 D2 amendment and its own task. Until then both stay registered and test-pinned.
 - **From S148's QUAL-268 stack (brief adjudication ruling 9):** a per-person deep link from HR's "cannot register" list to the edit drawer (QUAL-266's row).
+- **From S150's W2c adjudication (ruling 6), a reason-code contract for engine refusals:** when the rule engine refuses a month (for example a clock-time customary day on a weekday with no office hours), payroll answers 422 with one fixed sentence and the engine's reason stays in the log, so an operator must read the log to learn why. Passing the engine's sentence through would tie payroll's public answer to every engine sentence; the safe cure is a reason code the engine returns and payroll maps to its own fixed sentences, a contract change across the two bounded contexts. Deferred while RQ-g (S150 TASK-15051) refuses the clock-time state at its source. **Trip-wire:** if TASK-15051 is cut or has not merged before CI-W2, this becomes an S150 task.
 - **For S150 (stage 1; S149 before the ruling of 2026-11-27), from S148's wave-6 batch-A adjudication, ruling 9:** the local profile's eighteen new settings (flex periods, caps and actions, office hours, the paid-absence credit basis) are saved, validated and audited since S148 but are **not yet frozen into a month's proof**: `AgreementRuleConfig` has no member for them. They are frozen with their first reader in S150, as R-21 rules for the HR facts. A manifest written before then reads them as "not set". Also for S150: a settings-only save puts paid months on HR's correction worklist although nothing reads the settings in S148 (the 14832 stack's Fable N5; told to the owner at O-17).
 - **✅ BUILT IN S146 — part-time staff see their own monthly norm (QUAL-198, TASK-14602, merged `b104c4d7`, CI-verified at CI-W1).** Both screens use `weekdays × DayNorm.ForWeekday(W, fraction at month end)`. Residual inputs divergence registered as QUAL-226 (for the S147 program).
 - **Backlog — needs its own refinement: a leaver's post-end-date night-shift hours are paid by no month
@@ -420,7 +421,7 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
   reversal) deferred from S140 under owner ruling OQ-4. The **"current ≠ live" precondition still gates future-dating** and is the
   reason the increment was not simply bundled into S140 — it is a read-model change with roughly 200 read sites in its blast
   radius and deserves its own refinement and plan review. Remaining scope (unchanged design inputs: the HR follow-up register's Increment-4 checklist, S139: the landing tiles, the worklist UI with its role-mismatch decision, the termination screen, the admin-create hire date, the "efter frist" tile fix computed from the owner-ratified +2/+5 deadlines, routing the overtime page) · named follow-ups: **org/unit membership history** (ADR-040 D4 tail —
-  until then "which org in March?" stays unanswerable) · **re-hire spells** (D1 tail; **S145 design input:** per-spell settlement cutoffs are needed, since today's single cutoff takes the latest-ending window, and ~~`PeriodCalculationService.SegmentIndexForLine`'s out-of-segment fallback must become a refusal; otherwise a week settled on a NOT_EMPLOYED gap day exports an overtime line dated in the gap under the preceding segment~~ ✅ **DONE (S145 Stage B, TASK-14522, R-56)** — a line dated in no EMPLOYED segment now fails the calculation (500, nothing written) instead of being mapped under the preceding segment's codes; the per-spell cutoffs stay owed, since without them such a month is refused rather than paid. Fable 5a of TASK-14511, WARNING 2) · **OQ-4** (IMMEDIATE-
+  until then "which org in March?" stays unanswerable) · **re-hire spells** (D1 tail; **S145 design input:** per-spell settlement cutoffs are needed, since today's single cutoff takes the latest-ending window, **S150 note (TASK-15031, R-5a-130):** the single cutoff now also decides the engine's `LEAVER` exit, and a same-month rehire merges into one flex stretch (days no piece covers do not break a stretch), so per-spell cutoffs are a flex question too; and ~~`PeriodCalculationService.SegmentIndexForLine`'s out-of-segment fallback must become a refusal; otherwise a week settled on a NOT_EMPLOYED gap day exports an overtime line dated in the gap under the preceding segment~~ ✅ **DONE (S145 Stage B, TASK-14522, R-56)** — a line dated in no EMPLOYED segment now fails the calculation (500, nothing written) instead of being mapped under the preceding segment's codes; the per-spell cutoffs stay owed, since without them such a month is refused rather than paid. Fable 5a of TASK-14511, WARNING 2) · **OQ-4** (IMMEDIATE-
   grant pro-rating at mid-year hire → Phase B expert list). **S137-owed items by increment:** Increment 3 — **all three DELIVERED in
   S138**: the retroactive-correction window pin (the Docker pin that exports a windowless month, records a
   mid-month end date, corrects, and asserts the claw-back deltas cover only post-end days with the manifest
@@ -446,7 +447,8 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
   routes, each part under its own codes. Overtime, the 37-hour norm and flex became timeline-aware (evaluated once
   across the whole month, each day under its own contract), and payroll hands the planner only the rules it runs
   (ADR-016 D2–D4, S145 amendments); none of the fix options below was taken. One case stays manual, an agreement
-  change inside a settled week (QUAL-209), and the raw export routes refuse split months by their own reason *(retired in S147 with that reason: TASK-14716, SEC-054)*.
+  change inside a settled week (QUAL-209; *2026-12-18, S150 W3: gone too: payroll pays such a month part by part,
+  TASK-15070, and the worklist blocks no row, TASK-15071; QUAL-209, -210, -212 and -213 closed*), and the raw export routes refuse split months by their own reason *(retired in S147 with that reason: TASK-14716, SEC-054)*.
   Residuals: QUAL-209..213, and the design questions in the next entry. **S146 OQ-2 (2026-10-23):** QUAL-209, QUAL-210, QUAL-212 and QUAL-213 are frozen (no new work on the weekly settlement machinery); the S147 model program (ADR-043) resolves or retires them. QUAL-149 BUILT (all four Stage B evidence runs matched in CI, S145 C-6/C-7).
   Detail in `docs/sprints/SPRINT-145.md`.
   The entry below is kept as the statement of the problem that was solved.
@@ -474,7 +476,10 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
   week of 4 × 9.25 h with a Monday sick day shows no overtime. (4) **The absence credit is a hard-coded
   7.4 × fraction** (`AbsenceRule.cs:13`), not weekly norm ÷ 5, so the two differ if a position override changes
   `WeeklyNormHours`. The defects found alongside these are registered as QUAL-187..191. [S145 refinement rev 3,
-  Fable `adjudicator` item 10]
+  Fable `adjudicator` item 10] *(S150, 2026-12-18: (1) to (3) are settled. The part-time band by ADR-043 D4 (F-7); the
+  norm period by D1, the calendar month, with `NormPeriodWeeks` and the weekly thresholds gone from the code
+  (TASK-15072); absences against overtime because the engine has made no weekly overtime line since S150 wave 2b.
+  Only (4) is open.)*
 - **Gap-fill corrections record the new history but do not re-record the consumption inside it** —
   S138 RULED DEFERRAL, surfaced by the Step-5a Reviewer and recorded here so it is not left living only as a
   code comment (the S125/F4 lesson: a deferral that exists at the point of occurrence is one nobody sweeps
@@ -572,12 +577,16 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
   stage 2's order half, and E4 (swaps are requests). Ids: VD-G1, VD 25, VD 46–57, VD 59, VD 61.
 - **Backlog — one "plausible date" bound at the request edge for every dated admin write (S148, TASK-14821 Step 5a
   cycle 1, Fable NOTE 5; adjudication `S148-TASK-14821-5a-adjudication-c1.md`, R5).** A start or end date in the
-  last days of year 9999 overflows the worklist's week arithmetic (`SettlingMondayAfter`, and the end-date span's
-  exclusive upper bound) and the request answers 500 with a full rollback: nothing is written and nothing is silent,
+  last days of year 9999 overflows the worklist's date arithmetic (the end-date span's exclusive upper bound;
+  `SettlingMondayAfter`, the other site, retired in S150 W3) and the request answers 500 with a full rollback: nothing is written and nothing is silent,
   but the error is a crash, not a refusal. It is a class, not one line: every route that takes a date and feeds the
   week or month arithmetic shares it. The clean fix is one shared bound (e.g. years 1900–2200) checked at the edge of
   every dated admin write, answering 422 with a date-free reason (ADR-040 D7). Below the QUAL register's Medium floor
   and not a security finding, so no register row; `(unproven)` that any such request answered 200 before S148.
+  *(2026-12-18, S150 W3, TASK-15076 Step 5a, R-5a-182: one more site of the class, on the rule engine's calculation
+  route (`POST /api/rules/evaluate-timeline`), not an admin write: `MonthlyTimelineCore.cs:527`'s day loop
+  (`InPeriodDays`, `day.AddDays(1)`) would throw for a period ending 31 December 9999 instead of answering. A bound
+  at the admin writes would not reach it; its own remedy is the day-number loop of `MonthNorm.ForDays` (`MonthNorm.cs:51`).)*
 
 ### HR operations — the follow-up processes (owner-raised 2026-09-03)
 
@@ -604,23 +613,6 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
   offering a form. Four findings registered from the work: QUAL-164 (a start date reported from two clocks), QUAL-165 (a blocked-row
   rule that lives only in the screen — **RULED 2026-09-22, build owed: split the verb**, see below), QUAL-166 (generated contracts under-describing required inputs), QUAL-167 (deactivation
   without an end date accruing overdue months for ever). [S140 TASK-14003/14004/14007/14010]
-
-- **★ RULED, NOT YET BUILT — split the worklist's "Recalculated" outcome in two** (QUAL-165; owner ruling
-  2026-09-22, registered S140, deferred from S141, decided at the S142 close).
-  **The problem in one sentence:** when a correction lands in an already-exported payroll month, HR closes the
-  worklist row by recording what happened — and "Recalculated" currently means two different things at once.
-  For months the system marks impossible to recalculate, the screen greys the option out for everyone, but the
-  **server never checks that flag**, so a direct API call records "recalculated" against a month the system
-  itself says must not be recalculated (demonstrated by an existing test: blocked row, admin, 200).
-  **Why it was not simply an authorisation bug.** The verb records what a human did OUTSIDE the tool. An
-  operator may genuinely have re-planned that month correctly by hand — in which case recording the truth is
-  right, and the screen is discouraging something *usually* wrong rather than forbidding something *always*
-  wrong. **The ruling:** "the system recalculated this" and "a human sorted it out" are two different facts
-  sharing one word. Split them; then the flag becomes binding for the recalculation verb specifically, because
-  with an honest alternative available, refusing the false one costs nobody anything.
-  **Build:** a second outcome, the server-side check, a migration (existing "recalculated" rows on blocked
-  months are ambiguous by construction — record that, do not guess), and the screen's missing 403 branch on
-  resolve. Nothing is at risk meanwhile: the screen still refuses the verb.
 
 - **Notify the manager to give a leaver's final month its last approval** (owner-raised 2026-10-27, with the
   S147 OQ-2 ruling). From S147, a leaver's own manager can still approve their final month for 5 days after the
@@ -698,7 +690,9 @@ EM B1). Every row here waits on those specifications, except the machine login E
 
 ### Usability / accessibility
 
-- **Backdate worklist: a "show resolved rows" toggle** (S144 Step-0b ruling R7, 2026-09-29). From S144 every resolution records the block set that was in force when the claim was made (event `BlockedBy`, row `resolution_blocked_by`, GET `resolutionBlockedBy`) — but the screen lists open rows only and re-fetches after each resolve, so HR never sees a resolved row and the display of that audit fact was cut as unreachable UI. The honest way to surface it is a toggle that lists resolved rows too (a query flag the API already accepts, `BackdateWorklistEndpoints.cs:71` defaults to open). Small UX task; source: `.claude/plans/PLAN-s144.md` R7.
+- **Agreement editor: show the working-time compliance settings** (S150 TASK-15098 adjudication, R-D106 "Told", 2026-12-19). The editor shows none of the five compliance settings (maximum daily hours, minimum rest, the rest-period derogation, the 48-hour rule's reference period, voluntary unsocial hours). Since S150 a save keeps them (QUAL-294, fixed), but an administrator cannot see, for example, that HK allows a shorter rest. Whether the editor should show, and edit, them is a product decision; SEC-033's validation of the two numbers is in place. The four overtime-governance settings stay hidden: two reach no rule (QUAL-262) and one retires (ADR-043 D8). A UX task.
+
+- **Backdate worklist: a "show resolved rows" toggle** (S144 Step-0b ruling R7, 2026-09-29). The screen lists open rows only and re-fetches after each resolve, so HR never sees a resolved row: who closed it, when, with which verb and reason. *(S150, 2026-12-18: the block set this toggle was first meant to show, recorded from S144, is gone with the block mechanism, R-D91, TASK-15092.)* The honest way to surface it is a toggle that lists resolved rows too (a query flag the API already accepts, `BackdateWorklistEndpoints.cs:71` defaults to open). Small UX task; source: `.claude/plans/PLAN-s144.md` R7.
 - **Preload every page's code after login, so a page's first visit shows no placeholder** (S149 owner ruling on F6, 2026-11-29). Since React 19 (S149 TASK-14913), the empty route placeholder stays on screen for at least ~0.3 s the first time each page is opened in a session; already-opened pages swap instantly (`docs/operations/performance-finding-register.md`, F6 "2026-11-29"). The owner accepted that for S149 and queued preloading as F6's leading candidate remedy: after login, quietly fetch the lazy page chunks (`frontend/src/App.tsx:29-36`) so later first visits hit loaded code. Weigh the extra download at login (the chunk sizes are in F6) and measure on the production build (`vite preview`, TASK-14912 R-2) before and after. A UX task.
 - **Accessibility (WCAG)** — rises from "polish" to a genuine requirement as the target firms toward
   production; not enforced today. [CONVENTIONS.md] For a public-sector system it is a legal requirement (the
@@ -823,7 +817,7 @@ EM B1). Every row here waits on those specifications, except the machine login E
   file loaded as CommonJS, which a future major will stop allowing. The preferred fix is renaming it to `.mts`.
 - **Backlog — pin the Rule Engine's "fixed, value-free 400 sentences" (S145 TASK-14511 adjudication, declined NOTE 1).** Payroll now
   logs the timeline endpoint's 400 `error` sentence, capped at 200 characters, with the employee id. That is safe only because
-  every `TimelineInputException` message is a literal with no interpolation (`WeeklyTimelineCore.cs`, `RuleRegistry.cs`), and that
+  every `TimelineInputException` message is a literal with no interpolation (`MonthlyTimelineCore.cs`, named `WeeklyTimelineCore.cs` until S150 W3; `RuleRegistry.cs`), and that
   rests on convention, not a test. A Rule Engine unit guard asserting each message is in the fixed set would make it durable.
 - **Backlog — fold the remaining rule-engine test stubs onto the shared handler (S145 O-10 finding).** S145's O-10 moved four private
   copies of the entitlement-validation stub onto `tests/StatsTid.Tests.Regression/TestSupport/EntitlementValidationStubHandler.cs`.

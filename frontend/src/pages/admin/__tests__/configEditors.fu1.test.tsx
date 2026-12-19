@@ -74,8 +74,6 @@ const row = (
   positionCode,
   status,
   version: 1,
-  maxFlexBalance: null,
-  normPeriodWeeks: 4,
   weeklyNormHours: 40,
   createdBy: 'admin',
   createdAt: '2026-03-08T00:00:00Z',

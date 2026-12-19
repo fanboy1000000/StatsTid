@@ -1,0 +1,12 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..93eab977 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -2246,6 +2246,7 @@ public sealed class PeriodCalculationService
+     {
+         ArgumentNullException.ThrowIfNull(used);
+         ArgumentNullException.ThrowIfNull(fresh);
++        return;
+ 
+         var difference =
+             (string.Equals(FrozenForm(used.SettlementCutoff), FrozenForm(fresh.SettlementCutoff), StringComparison.Ordinal)

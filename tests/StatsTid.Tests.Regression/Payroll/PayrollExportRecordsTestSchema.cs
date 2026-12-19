@@ -9,7 +9,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// row) and <c>approval_periods</c> (for the B2 <c>FOR UPDATE</c> APPROVED re-check).
 ///
 /// <para>
-/// Mirrors <c>docker/postgres/init.sql</c> for the columns; the harness-drift guard
+/// Copies <c>docker/postgres/init.sql</c>'s CREATE of <c>payroll_export_records</c> text for text (the columns, their
+/// column CHECKs and the paired CHECK <c>payroll_export_records_balances_paired</c>); the harness-drift guard
 /// (<c>HarnessDdlMatchesInitSqlTests</c>) compares <c>payroll_export_records</c>. <c>approval_periods.org_id</c> FKs <c>organizations</c>, supplied
 /// by <see cref="PhaseE.AuditProjectionTestSchema"/> (applied alongside in the test fixture).
 /// Schema drift between this DDL and production must be mirrored here.
@@ -32,11 +33,46 @@ internal static class PayrollExportRecordsTestSchema
             opening_balance          NUMERIC       NULL,
             closing_balance          NUMERIC       NULL,
             balance_provenance       TEXT          NULL,
+            -- S150 TASK-15040 (REF:187): the nine flex columns and the CHECK, copied from init.sql's CREATE.
+            flex_cap_state              TEXT          NULL,
+            flex_cap_removed_hours      NUMERIC       NULL CHECK (flex_cap_removed_hours >= 0),
+            flex_exit_kind              TEXT          NULL,
+            flex_exit_date              DATE          NULL,
+            flex_exit_forfeited_hours   NUMERIC       NULL CHECK (flex_exit_forfeited_hours >= 0),
+            flex_exit_deficit_hours     NUMERIC       NULL CHECK (flex_exit_deficit_hours >= 0),
+            flex_minus_cap_breach_hours NUMERIC       NULL CHECK (flex_minus_cap_breach_hours >= 0),
+            flex_daily_cap_excess_hours NUMERIC       NULL CHECK (flex_daily_cap_excess_hours >= 0),
+            flex_membership_stretches   TEXT          NULL,
             CONSTRAINT uq_payroll_export_employee_month UNIQUE (employee_id, year, month),
             CONSTRAINT payroll_export_records_balances_paired CHECK (
-                (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL)
+                (opening_balance IS NULL AND closing_balance IS NULL AND balance_provenance IS NULL
+                    AND flex_cap_state IS NULL AND flex_cap_removed_hours IS NULL
+                    AND flex_exit_kind IS NULL AND flex_exit_date IS NULL
+                    AND flex_exit_forfeited_hours IS NULL AND flex_exit_deficit_hours IS NULL
+                    AND flex_minus_cap_breach_hours IS NULL AND flex_daily_cap_excess_hours IS NULL
+                    AND flex_membership_stretches IS NULL)
                 OR (opening_balance IS NOT NULL AND closing_balance IS NOT NULL AND balance_provenance IS NOT NULL
-                    AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE'))
+                    AND balance_provenance IN ('LEDGER_START', 'CHAINED', 'REHIRE')
+                    AND flex_cap_state IS NOT NULL AND flex_cap_state IN ('NO_CAP_CONFIGURED', 'WITHIN_CAP', 'FORFEITED', 'PAID_1_1', 'EXCEPTION', 'OFF_SCHEME')
+                    AND flex_cap_removed_hours IS NOT NULL AND flex_daily_cap_excess_hours IS NOT NULL
+                    AND (flex_cap_state NOT IN ('FORFEITED', 'PAID_1_1') OR flex_cap_removed_hours > 0)
+                    AND flex_membership_stretches IS NOT NULL
+                    AND flex_membership_stretches ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON|OFF)(; [0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2} (ON|OFF))*$'
+                    AND num_nonnulls(flex_exit_kind, flex_exit_date, flex_exit_forfeited_hours, flex_exit_deficit_hours) IN (0, 4)
+                    AND (flex_exit_kind IS NULL OR flex_exit_kind IN ('LEAVER', 'LEFT_SCHEME'))
+                    AND (flex_exit_date IS NULL
+                         OR flex_exit_date BETWEEN make_date(year, month, 1) AND ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))
+                    AND (flex_exit_kind IS DISTINCT FROM 'LEAVER' OR closing_balance = 0)
+                    AND (flex_exit_kind IS DISTINCT FROM 'LEFT_SCHEME'
+                         OR flex_exit_date <> ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1)
+                         OR closing_balance = 0)
+                    AND (flex_cap_state <> 'OFF_SCHEME'
+                         OR (opening_balance = 0 AND closing_balance = 0
+                             AND flex_cap_removed_hours = 0 AND flex_daily_cap_excess_hours = 0
+                             AND flex_exit_kind IS NULL))
+                    AND (flex_minus_cap_breach_hours IS NULL
+                         OR (flex_exit_kind IS DISTINCT FROM 'LEAVER'
+                             AND flex_exit_date IS DISTINCT FROM ((make_date(year, month, 1) + INTERVAL '1 month')::date - 1))))
             )
         );
 

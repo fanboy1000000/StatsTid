@@ -134,7 +134,7 @@ public sealed class AuditVersionTransitionTests : IAsyncLifetime
             await conn.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
             var saveResult = await PositionOverrideTestWriter.UpdateAsync(_positionOverrideRepo, 
-                conn, tx, overrideId, expectedVersion: 1, NewPositionOverride(maxFlex: 250m));
+                conn, tx, overrideId, expectedVersion: 1, NewPositionOverride(weeklyNorm: 36m));
             await _positionOverrideRepo.AppendAuditAsync(
                 conn, tx, overrideId, "UPDATED", "{}", "{}", "tester", "GLOBAL_ADMIN",
                 versionBefore: 1, versionAfter: saveResult.Version);
@@ -323,14 +323,10 @@ public sealed class AuditVersionTransitionTests : IAsyncLifetime
         OkVersion = "OK24",
         Status = AgreementConfigStatus.DRAFT,
         WeeklyNormHours = weeklyNorm,
-        NormPeriodWeeks = 1,
         NormModel = NormModel.WEEKLY_HOURS,
         AnnualNormHours = 1924m,
-        MaxFlexBalance = 100m,
         HasOvertime = true,
         HasMerarbejde = false,
-        OvertimeThreshold50 = 37m,
-        OvertimeThreshold100 = 40m,
         EveningSupplementEnabled = false,
         NightSupplementEnabled = false,
         WeekendSupplementEnabled = false,
@@ -367,16 +363,14 @@ public sealed class AuditVersionTransitionTests : IAsyncLifetime
         Description = "audit-version-transition-test",
     };
 
-    private static PositionOverrideConfigEntity NewPositionOverride(decimal? maxFlex = 200m) => new()
+    private static PositionOverrideConfigEntity NewPositionOverride(decimal? weeklyNorm = 35m) => new()
     {
         OverrideId = Guid.Empty,
         AgreementCode = "AC",
         OkVersion = "OK24",
         PositionCode = "DEPARTMENT_HEAD",
         Status = "ACTIVE",
-        MaxFlexBalance = maxFlex,
-        NormPeriodWeeks = 4,
-        WeeklyNormHours = null,
+        WeeklyNormHours = weeklyNorm,
         CreatedBy = "tester",
         CreatedAt = DateTime.UtcNow,
         UpdatedAt = DateTime.UtcNow,

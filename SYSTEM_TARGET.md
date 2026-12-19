@@ -231,12 +231,12 @@ Publishing a DRAFT automatically archives the current ACTIVE config for the same
 #### Configurable Parameters (31 fields per agreement)
 All parameters on `AgreementRuleConfig` are configurable:
 - **Identity**: AgreementCode, OkVersion
-- **Norm & Flex**: WeeklyNormHours, NormPeriodWeeks, NormModel (WEEKLY_HOURS/ANNUAL_ACTIVITY), AnnualNormHours, MaxFlexBalance *(retires, ADR-043 D6; S148 stage 1)*, FlexCarryoverMax *(retired in S148, ADR-043 D6; no longer a parameter)*
-- **Overtime & Merarbejde**: HasOvertime, HasMerarbejde, OvertimeThreshold50 *(retires, ADR-043 D4; S148 stage 1)*, OvertimeThreshold100 *(retires, ADR-043 D4; S148 stage 1)*
+- **Norm & Flex**: WeeklyNormHours, NormModel (WEEKLY_HOURS/ANNUAL_ACTIVITY), AnnualNormHours; NormPeriodWeeks *(retired in S150, ADR-043 D1: the calendar month is the period; TASK-15072)*, MaxFlexBalance *(retired in S150, ADR-043 D6: the institution's own flex caps replace it, § G)*, FlexCarryoverMax *(retired in S148, ADR-043 D6; no longer a parameter)*
+- **Overtime & Merarbejde**: HasOvertime, HasMerarbejde; OvertimeThreshold50 and OvertimeThreshold100 *(retired in S150, ADR-043 D4: no 37/40 h thresholds; TASK-15072)*
 - **Supplements**: Evening/Night/Weekend/Holiday enabled flags, time windows (Start/End hours), and rates
 - **On-call & Call-in**: OnCallDutyEnabled, OnCallDutyRate *(retires, ADR-043 D11; S148 stage 2 or later)*, CallInWorkEnabled, CallInMinimumHours, CallInRate
 
-> *(S147, 2026-10-30: ADR-043 D4, D6, D11; owner-approved spec update.)* The parameters marked "retires" stay in the code until the named stage builds their replacement: the institution's own flex caps (§ G), the flat +50 % for decided hours (§ L), and the three facts per time type above.
+> *(S147, 2026-10-30: ADR-043 D4, D6, D11; owner-approved spec update.)* The parameters marked "retires" stay in the code until the named stage builds their replacement: the institution's own flex caps (§ G), the flat +50 % for decided hours (§ L), and the three facts per time type above. *(S150, 2026-12-18: `MaxFlexBalance`, `NormPeriodWeeks` and the two thresholds have left the code. The thresholds went before the flat +50 % is built: nothing has read them since S150 wave 2b, and until stage 2 every hour above the month's norm is flex, QUAL-BF-018.)*
 - **Travel, on-call and call-in**: TravelTimeEnabled; for each time type and agreement three facts, a worked-time fraction, a supplement basis and a rest flag, in place of the working and non-working travel rates *(S147, 2026-10-29: ADR-043 D11; owner-approved spec update. Decided; built in a later stage, S148 stage 2 or later)*
 
 #### UI Requirements
@@ -251,13 +251,13 @@ The agreement management UI must support:
 
 #### Validation Rules
 - AgreementCode + OkVersion must be unique per ACTIVE config
-- OvertimeThreshold100 must be ≥ OvertimeThreshold50 *(retires with the thresholds, ADR-043 D4; S148 stage 1)*
+- ~~OvertimeThreshold100 must be ≥ OvertimeThreshold50~~ *(retired with the thresholds in S150, ADR-043 D4; TASK-15072)*
 - HasOvertime and HasMerarbejde should not both be true (warn, not block — per RES-001)
 - NormModel = ANNUAL_ACTIVITY requires AnnualNormHours > 0
 - NormModel = WEEKLY_HOURS makes AnnualNormHours irrelevant (hidden in UI)
 - The settlement period is the calendar month; S148 builds the one value `month`, and other values are recorded for the domain expert
 
-> *(S147, 2026-10-29: ADR-043 D1, D6; owner-approved spec update.)* Replaces "NormPeriodWeeks must be one of: 1, 2, 4, 8, 12", a week set that cannot express a month (QUAL-216). Decided; built in S148's config stage and stage 1. Until then `NormPeriodWeeks` and the week set stay in code.
+> *(S147, 2026-10-29: ADR-043 D1, D6; owner-approved spec update.)* Replaces "NormPeriodWeeks must be one of: 1, 2, 4, 8, 12", a week set that cannot express a month (QUAL-216). Decided; built in S148's config stage and stage 1. Until then `NormPeriodWeeks` and the week set stay in code. *(S150, 2026-12-18: built. The engine judges the calendar month since wave 2b, and `NormPeriodWeeks` with its week set left the code in W3, TASK-15072.)*
 - All rates and hours must be > 0 where applicable
 
 #### Future Extensions (not in first iteration)

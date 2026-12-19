@@ -35,9 +35,9 @@ namespace StatsTid.Tests.Regression.Worklist;
 ///
 /// <para>
 /// <b>Expected values come from the refinement (REF:454, :457-:461) and ADR-043 D12, not from the code.</b> A
-/// bounded stretch selects the months from its first day's month to the month holding the Monday after its last
-/// week, so a stretch ending Monday 30 March 2026 (exclusive end) widens into April, while one ending Sunday
-/// 29 March does not. OK24 governs until 31 March 2026, OK26 from 1 April 2026 (the OK-version resolver).
+/// bounded stretch selects exactly the months holding one of its own days (payroll pays each month on its own days,
+/// ADR-043 stage 1), so a stretch ending Tuesday 31 March 2026 (exclusive end 1 April) lists March and not April. OK24
+/// governs until 31 March 2026, OK26 from 1 April 2026 (the OK-version resolver).
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -55,16 +55,19 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
 
     /// <summary>
     /// <b>F (CI).</b> AC-C2g. A person on HK in STY01, January to May 2026 exported; an HK OK24 draft published
-    /// dated Monday 5 January 2026 lists January, February, March and April 2026 (April because its first week,
-    /// Monday 30 March to Sunday 5 April, settles in April), and not May. Each row carries one
-    /// <c>CONFIG_PUBLISHED</c> trigger dated 2026-01-05, the publish event's id and the admin's id.
-    /// <para><b>Red conditions (before TASK-14823, no publish lands a worklist row, and <c>CONFIG_PUBLISHED</c> is
-    /// not a known kind).</b> The month assertion fails with an empty list. "May not listed" holds today too and
-    /// is the discriminating half once the rows exist (an OK24 reach that ignored the end of OK24 would list
-    /// May). The serial premise is the fixture's: one container per fact.</para>
+    /// dated Monday 5 January 2026 lists January, February and March 2026, and neither April nor May. OK24 governs
+    /// until Tuesday 31 March, so the publish reaches <c>[5 Jan, 1 Apr)</c>, and no day of April is changed. Each row
+    /// carries one <c>CONFIG_PUBLISHED</c> trigger dated 2026-01-05, the publish event's id and the admin's id.
+    /// <para>This fact was <c>Ok24PublishMonday5January2026_ListsJanuaryToApril_NotMay</c> (old: April too, because the
+    /// week Monday 30 March to Sunday 5 April was paid by April); renamed, April's row removed (TASK-15071-T, AC-3.5).</para>
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the bound widens to Monday 6 April and April is
+    /// listed: four rows, so <c>Assert.DoesNotContain</c> on April fails. Mutation <c>15071-T/L-1</c> (a bounded reach
+    /// widened to the Monday after its last week) restores that. "May not listed" holds on the base too (the reach ends
+    /// with OK24); it is the half that catches a reach that ignored the end of OK24. The serial premise is the fixture's:
+    /// one container per fact.</para>
     /// </summary>
     [Fact]
-    public async Task Ok24PublishMonday5January2026_ListsJanuaryToApril_NotMay()
+    public async Task Ok24PublishMonday5January2026_ListsJanuaryToMarch_NotAprilNorMay()
     {
         var admin = AdminAt(Clock);
         var person = await SeedPersonAsync(ConnectionString, "STY01", "HK");
@@ -76,9 +79,10 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
 
         var rows = await ReadRowsAsync(person);
         AssertExportedMonths(rows, "2026-01-05", await EventIdAsync($"agreement-config-{configId}", "AgreementConfigPublished"),
-            (2026, 1), (2026, 2), (2026, 3), (2026, 4));
+            (2026, 1), (2026, 2), (2026, 3));
+        Assert.DoesNotContain(rows, r => r.Month == 4);
         Assert.DoesNotContain(rows, r => r.Month == 5);
-        Assert.Equal(4, rows.Count);
+        Assert.Equal(3, rows.Count);
     }
 
     // ─── AC-C2c (recalculation) ──────────────────────────────────────────────────
@@ -153,7 +157,7 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
     /// <summary>
     /// <b>F (CI).</b> AC-C2f (override). E1 holds <c>SPECIALIST</c> all year, E2 holds <c>TEACHING_STAFF</c>; both
     /// are on AC with March 2026 exported. An (AC, OK24, <c>SPECIALIST</c>) override created dated Monday
-    /// 2 March 2026 (<c>maxFlexBalance</c> only) lists E1's March and nothing for E2.
+    /// 2 March 2026 (a 4-week norm period only; S150 TASK-15041, RQ-j: was the flex cap only) lists E1's March and nothing for E2.
     /// <para><b>Red conditions.</b> Before TASK-14823 the create lands no row: <c>AssertExportedMonths</c> on E1
     /// fails with an empty list. "E2 nothing" holds today and is the discriminating half afterwards (a reach
     /// that ignored the position would list E2).</para>
@@ -168,7 +172,7 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
         await SeedExportRecordAsync(e2, 2026, 3);
 
         var (overrideId, _) = await CreateOverrideAsync(
-            admin, OverrideBody("AC", "OK24", "SPECIALIST", maxFlexBalance: 150m, weeklyNormHours: null, appliesFrom: "2026-03-02"));
+            admin, OverrideBody("AC", "OK24", "SPECIALIST", weeklyNormHours: null, appliesFrom: "2026-03-02"));
 
         var eventId = await EventIdAsync($"position-override-{overrideId}", "PositionOverrideCreated");
         AssertExportedMonths(await ReadRowsAsync(e1), "2026-03-02", eventId, (2026, 3));
@@ -207,26 +211,31 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
     // ─── AC-C2j ──────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <b>F (CI).</b> AC-C2j (1). A person on AC holds <c>SPECIALIST</c> through Sunday 29 March 2026 and
-    /// <c>TEACHING_STAFF</c> from Monday 30 March; January to April 2026 exported. An (AC, OK24, <c>SPECIALIST</c>)
+    /// <b>F (CI).</b> AC-C2j (1). A person on AC holds <c>SPECIALIST</c> through Tuesday 31 March 2026 and
+    /// <c>TEACHING_STAFF</c> from Wednesday 1 April; January to April 2026 exported. An (AC, OK24, <c>SPECIALIST</c>)
     /// override created dated Monday 5 January 2026 lists January, February and March, and not April: the match
-    /// ends on a Sunday, so its last week settles in March.
-    /// <para><b>Red conditions.</b> Before TASK-14823 no row lands: the month assertion fails with an empty list.
-    /// "April not listed" is the discriminating half afterwards (a reach that always widened a bounded stretch
-    /// to the next month, or that treated the 30 March position change as a match, would list April).</para>
+    /// ends on 31 March, a day of March, so no day of April is changed.
+    /// <para>This fact was <c>PositionMatchEndsSunday29March_AprilNotListed</c> (old: a match ending on a Sunday, the
+    /// day the retired week widening stopped at). Re-pinned on a Tuesday, where the widening would have reached April
+    /// (TASK-15071-T, AC-3.5).</para>
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> There the match's last day, Tuesday 31 March, sits in a
+    /// week April paid, so the bound widens to Monday 6 April and April is listed: <c>Assert.DoesNotContain</c> fails.
+    /// Mutation <c>15071-T/L-1</c> restores that. A reach that treated the 1 April position change as a match would
+    /// list April too.</para>
     /// </summary>
     [Fact]
-    public async Task PositionMatchEndsSunday29March_AprilNotListed()
+    public async Task PositionMatchEndsTuesday31March_AprilNotListed()
     {
         var admin = AdminAt(Clock);
         var person = await SeedHolderAsync("SPECIALIST");
-        await ClosePositionAsync(person, new DateOnly(2026, 3, 30));
-        await InsertProfileRowAsync(person, "TEACHING_STAFF", new DateOnly(2026, 3, 30), to: null);
+        Assert.Equal(DayOfWeek.Tuesday, new DateOnly(2026, 3, 31).DayOfWeek);
+        await ClosePositionAsync(person, new DateOnly(2026, 4, 1));
+        await InsertProfileRowAsync(person, "TEACHING_STAFF", new DateOnly(2026, 4, 1), to: null);
         foreach (var month in new[] { 1, 2, 3, 4 })
             await SeedExportRecordAsync(person, 2026, month);
 
         var (overrideId, _) = await CreateOverrideAsync(
-            admin, OverrideBody("AC", "OK24", "SPECIALIST", maxFlexBalance: 150m, weeklyNormHours: null, appliesFrom: "2026-01-05"));
+            admin, OverrideBody("AC", "OK24", "SPECIALIST", weeklyNormHours: null, appliesFrom: "2026-01-05"));
 
         var rows = await ReadRowsAsync(person);
         AssertExportedMonths(rows, "2026-01-05", await EventIdAsync($"position-override-{overrideId}", "PositionOverrideCreated"),
@@ -235,18 +244,20 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
     }
 
     /// <summary>
-    /// <b>F (CI).</b> AC-C2j (2). A person on HK in STY01 moved to STY02 effective Monday 30 March 2026; January to
+    /// <b>F (CI).</b> AC-C2j (2). A person on HK in STY01 moved to STY02 effective Wednesday 1 April 2026; January to
     /// April 2026 exported. STY01's (HK, OK24) local profile written dated Monday 5 January 2026 lists January,
     /// February and March, and not April.
-    /// <para><b>Red conditions.</b> As the position arm: no row lands before TASK-14823; afterwards "April not
-    /// listed" fails if the organisation match is widened past the Sunday.</para>
+    /// <para>This fact was <c>OrganisationMatchEndsSunday29March_AprilNotListed</c> (old: the move on Monday 30 March, the
+    /// match ending on a Sunday); re-pinned on the Tuesday 31 March end (TASK-15071-T, AC-3.5).</para>
+    /// <para><b>Red conditions (F against <c>f31d9397</c>).</b> As the position arm: the match's last day, 31 March, is
+    /// widened to Monday 6 April and April is listed. Mutation <c>15071-T/L-1</c> restores that.</para>
     /// </summary>
     [Fact]
-    public async Task OrganisationMatchEndsSunday29March_AprilNotListed()
+    public async Task OrganisationMatchEndsTuesday31March_AprilNotListed()
     {
         var admin = AdminAt(Clock);
         var person = await SeedPersonAsync(ConnectionString, "STY01", "HK");
-        await MoveOrganisationAsync(person, "STY02", new DateOnly(2026, 3, 30));
+        await MoveOrganisationAsync(person, "STY02", new DateOnly(2026, 4, 1));
         foreach (var month in new[] { 1, 2, 3, 4 })
             await SeedExportRecordAsync(person, 2026, month);
 
@@ -315,17 +326,23 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
     // ─── AC-C2i ──────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// <b>F (CI).</b> AC-C2i. A person on HK in STY01 whose VACATION year 2025 is settled (an ACTIVE YEAR_END
-    /// settlement whose valuation boundary is 2026-12-31; balance total 25, used 5); STY01's (HK, OK26) local
-    /// profile written dated Monday 1 June 2026 lands ONE SETTLED_YEAR row (VACATION, 2025) with one
-    /// <c>CONFIG_PUBLISHED</c> trigger dated 2026-06-01, writes no <c>EntitlementBalanceRevalued</c> event and
-    /// leaves the balance at 25 / 5. No month was exported, so no EXPORTED_MONTH row lands.
+    /// <b>F (CI).</b> AC-C2i. // S150 REF:148 (owner Q3 = A): this fact was
+    /// <c>LocalProfileWriteIntoSettledYear_SettledYearRow_NoRevaluation</c>; a local-profile write now re-derives the
+    /// bookings it moves, so "no revaluation" is no longer the rule. A person on HK in STY01 whose VACATION year 2025 is
+    /// settled (an ACTIVE YEAR_END settlement whose valuation boundary is 2026-12-31; balance total 25, used 0.5) and holds
+    /// ONE booking, 3.7 h on Wednesday 3 June 2026 stored at 3.7 / 7.40 = 0.5000; STY01's (HK, OK26) local profile written
+    /// dated Monday 1 June 2026 with a 35 hour week (a 7.00 h day) lands ONE SETTLED_YEAR row (VACATION, 2025) holding TWO
+    /// <c>CONFIG_PUBLISHED</c> triggers of the write's one event, both dated 2026-06-01 (the fact's original purpose; R-5a-47):
+    /// the skip-path report (stored use 0.5000, would-be use 0.5286) and the date-path hand-off (no figures); the upsert appends. And the balance's counted total stays
+    /// FROZEN at 25 / 0.5: the booking row is rewritten to 3.7 / 7.00 = 0.5286, pending is set to 0.5286 - 0.5 = 0.0286, and
+    /// exactly ONE <c>EntitlementBalanceRevalued</c> is written (<c>usedDelta</c> 0, withheld 0.0286, trigger
+    /// <c>CONFIG_PUBLISHED</c>). No month was exported, so no EXPORTED_MONTH row lands.
     /// <para><b>Red conditions.</b> Before TASK-14823 the write lands no row: <c>Assert.Single</c> on the
-    /// SETTLED_YEAR rows fails with zero rows. The no-revaluation assertions are R: a hand-off that revalued would
-    /// fail them.</para>
+    /// SETTLED_YEAR rows fails with zero rows. Before TASK-15004 the write re-derives nothing: the row stays 0.5000 and no
+    /// event is written.</para>
     /// </summary>
     [Fact]
-    public async Task LocalProfileWriteIntoSettledYear_SettledYearRow_NoRevaluation()
+    public async Task LocalProfileWriteIntoSettledYear_SettledYearRow_RowsRewritten_UsedFrozen_PendingSet()
     {
         var admin = AdminAt(Clock);
         var person = await SeedPersonAsync(ConnectionString, "STY01", "HK");
@@ -341,28 +358,56 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
             """
             INSERT INTO entitlement_balances
                 (balance_id, employee_id, entitlement_type, entitlement_year, total_quota, used)
-            VALUES (gen_random_uuid(), @e, 'VACATION', 2025, 25, 5)
+            VALUES (gen_random_uuid(), @e, 'VACATION', 2025, 25, 0.5)
+            """, ("e", person));
+        await ExecAsync(
+            """
+            INSERT INTO absences_projection (event_id, employee_id, date, absence_type, hours, feriedage,
+                                             agreement_code, ok_version, occurred_at, outbox_id)
+            VALUES (gen_random_uuid(), @e, DATE '2026-06-03', 'VACATION', 3.7, 0.5000, 'HK', 'OK26', NOW(), 0)
             """, ("e", person));
 
-        using var rsp = await PutLocalProfileAsync(admin, "STY01", "HK", "OK26", "2026-06-01");
+        using var rsp = await PutLocalProfileAsync(admin, "STY01", "HK", "OK26", "2026-06-01", weeklyNormHours: 35m);
         Assert.True(rsp.StatusCode == HttpStatusCode.OK,
             $"local profile write expected 200, got {(int)rsp.StatusCode}: {await rsp.Content.ReadAsStringAsync()}");
 
         var rows = await ReadRowsAsync(person);
         var row = Assert.Single(rows, r => r.Kind == "SETTLED_YEAR");
         Assert.Equal(("VACATION", 2025), (row.EntitlementType, row.EntitlementYear));
-        var trigger = Assert.Single(row.Triggers);
-        Assert.Equal(Kind, trigger.GetProperty("kind").GetString());
-        Assert.Equal("2026-06-01", trigger.GetProperty("effectiveFrom").GetString());
-        Assert.Equal(
-            await EventIdAsync("local-agreement-profile-STY01-HK-OK26", "LocalAgreementProfileChanged"),
-            trigger.GetProperty("eventId").GetGuid());
-        Assert.Equal(AdminId, trigger.GetProperty("actorId").GetString());
+        // S150 R-5a-47: the skip path (the figures) then the date path, the same kind, event and actor.
+        Assert.Equal(2, row.Triggers.Count);
+        var writeEvent = await EventIdAsync("local-agreement-profile-STY01-HK-OK26", "LocalAgreementProfileChanged");
+        foreach (var t in row.Triggers)
+        {
+            Assert.Equal(Kind, t.GetProperty("kind").GetString());
+            Assert.Equal("2026-06-01", t.GetProperty("effectiveFrom").GetString());
+            Assert.Equal(writeEvent, t.GetProperty("eventId").GetGuid());
+            Assert.Equal(AdminId, t.GetProperty("actorId").GetString());
+        }
+        var figures = Assert.Single(row.Triggers, t => t.TryGetProperty("storedUse", out _));
+        Assert.Multiple(
+            () => Assert.Equal(0.5000m, figures.GetProperty("storedUse").GetDecimal()),
+            () => Assert.Equal(0.5286m, figures.GetProperty("wouldBeUse").GetDecimal()));
         Assert.Single(rows);
 
-        Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM outbox_events WHERE event_type = 'EntitlementBalanceRevalued'"));
-        var balance = await ReadBalanceAsync(person);
-        Assert.Equal((25m, 5m), balance);
+        // The counted total is frozen; the row is rewritten; pending holds the difference; one event reports it.
+        Assert.Equal((25m, 0.5m), await ReadBalanceAsync(person));
+        Assert.Equal(0.5286m, await ScalarAsync<decimal>(
+            "SELECT feriedage FROM absences_projection WHERE employee_id = @e AND absence_type = 'VACATION'", ("e", person)));
+        Assert.Equal(0.0286m, await ScalarAsync<decimal>(
+            "SELECT pending_used_delta FROM entitlement_balances WHERE employee_id = @e AND entitlement_type = 'VACATION' AND entitlement_year = 2025",
+            ("e", person)));
+        Assert.Equal(1L, await CountAsync(
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'",
+            ("s", $"employee-{person}")));
+        using var revalued = JsonDocument.Parse((await ScalarAsync<string>(
+            "SELECT event_payload::text FROM outbox_events WHERE stream_id = @s AND event_type = 'EntitlementBalanceRevalued'",
+            ("s", $"employee-{person}")))!);
+        Assert.Multiple(
+            () => Assert.Equal("CONFIG_PUBLISHED", revalued.RootElement.GetProperty("triggerKind").GetString()),
+            () => Assert.Equal(0m, revalued.RootElement.GetProperty("usedDelta").GetDecimal()),
+            () => Assert.Equal(0.0286m, revalued.RootElement.GetProperty("withheldUsedDelta").GetDecimal()),
+            () => Assert.Equal(0.0286m, revalued.RootElement.GetProperty("pendingUsedDeltaAfter").GetDecimal()));
     }
 
     // ─── AC-C2t ──────────────────────────────────────────────────────────────────
@@ -371,8 +416,8 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
     /// <b>F (CI).</b> AC-C2t (once per month; ruling A8). A person on AC holds <c>SPECIALIST</c> until Tuesday
     /// 10 February 2026, <c>TEACHING_STAFF</c> on Wednesday 11 February, and <c>SPECIALIST</c> again from Thursday
     /// 12 February; February 2026 exported. An (AC, OK24, <c>SPECIALIST</c>) override created dated Monday
-    /// 5 January 2026 matches in two separate stretches that both reach February (the first widens to Monday
-    /// 16 February). February's row holds exactly ONE trigger and exactly one <c>BackdateWorklistRowCreated</c>
+    /// 5 January 2026 matches in two separate stretches that both reach February (the first ends on Tuesday
+    /// 10 February, the second starts on Thursday 12 February). February's row holds exactly ONE trigger and exactly one <c>BackdateWorklistRowCreated</c>
     /// was emitted for the person.
     /// <para><b>Red conditions.</b> Before TASK-14823 no row lands: <c>Assert.Single</c> on the rows fails. After
     /// an implementation that lists per stretch, February's row would hold two triggers (and two events), so the
@@ -389,7 +434,7 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
         await SeedExportRecordAsync(person, 2026, 2);
 
         var (overrideId, _) = await CreateOverrideAsync(
-            admin, OverrideBody("AC", "OK24", "SPECIALIST", maxFlexBalance: 150m, weeklyNormHours: null, appliesFrom: "2026-01-05"));
+            admin, OverrideBody("AC", "OK24", "SPECIALIST", weeklyNormHours: null, appliesFrom: "2026-01-05"));
 
         var rows = await ReadRowsAsync(person);
         AssertExportedMonths(rows, "2026-01-05", await EventIdAsync($"position-override-{overrideId}", "PositionOverrideCreated"),
@@ -604,14 +649,17 @@ public sealed class ConfigPublishHandOffTests : DatedPayrollFixture
         await ExecAsync("UPDATE users SET primary_org_id = @o WHERE user_id = @u", ("u", employeeId), ("o", toOrg));
     }
 
-    /// <summary>The local-profile PUT with <c>maxFlexBalance</c> only: the first create (<c>If-None-Match: *</c>), or <c>If-Match "n"</c> when <paramref name="ifMatchVersion"/> is given.</summary>
+    /// <summary>The local-profile PUT with <c>maxOvertimeHoursPerPeriod</c> only (S150 TASK-15041, RQ-j: was the retired flex cap): the first create (<c>If-None-Match: *</c>), or <c>If-Match "n"</c> when <paramref name="ifMatchVersion"/> is given.</summary>
     private static async Task<HttpResponseMessage> PutLocalProfileAsync(
-        HttpClient admin, string orgId, string agreementCode, string okVersion, string effectiveFrom, long? ifMatchVersion = null)
+        HttpClient admin, string orgId, string agreementCode, string okVersion, string effectiveFrom, long? ifMatchVersion = null,
+        decimal? weeklyNormHours = null)
     {
+        // S150 REF:148: a fact that must move a booking's use also sets the weekly norm.
+        var norm = weeklyNormHours is { } w ? $",\"weeklyNormHours\":{w.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : string.Empty;
         var request = new HttpRequestMessage(HttpMethod.Put, $"/api/config/{orgId}/profile/{agreementCode}/{okVersion}")
         {
             Content = new StringContent(
-                $$"""{"effectiveFrom":"{{effectiveFrom}}","maxFlexBalance":30.0}""", Encoding.UTF8, "application/json"),
+                $$"""{"effectiveFrom":"{{effectiveFrom}}","maxOvertimeHoursPerPeriod":30.0{{norm}}}""", Encoding.UTF8, "application/json"),
         };
         if (ifMatchVersion is { } version)
             request.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");

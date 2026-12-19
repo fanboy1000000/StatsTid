@@ -1,0 +1,23 @@
+diff --git a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+index 13c2596b..81d06a67 100644
+--- a/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
++++ b/src/Integrations/StatsTid.Integrations.Payroll/Services/PeriodCalculationService.cs
+@@ -2054,13 +2054,16 @@ public sealed class PeriodCalculationService
+         var candidates = new SortedSet<DateOnly>();
+         foreach (var row in rows)
+         {
+-            if (row.EffectiveFrom > from && row.EffectiveFrom <= to)
++            if (row.EffectiveFrom > from && row.EffectiveFrom < to)
+                 candidates.Add(row.EffectiveFrom);
+             if (row.EffectiveTo is { } end && end > from && end <= to)
+                 candidates.Add(end);
+         }
+ 
+-        var timeline = new List<FrozenMembershipRow> { new(from, IsOnFlexScheme(rows, from)) };
++        var timeline = new List<FrozenMembershipRow>
++        {
++            new(rows.Count > 0 && rows[0].EffectiveFrom < from ? rows[0].EffectiveFrom : from, IsOnFlexScheme(rows, from)),
++        };
+         foreach (var day in candidates)
+         {
+             var onFlexScheme = IsOnFlexScheme(rows, day);

@@ -19,12 +19,7 @@ namespace StatsTid.Backend.Api.Endpoints;
 /// automatic cascade, so this list tells HR exactly which months to re-plan through the payroll
 /// correction path and which years to reverse-then-re-settle (ADR-033 D4/D5), together with the
 /// honest derived state: whether the export hash / settlement sequence has ALREADY moved since
-/// each trigger (<c>recalculatedSince</c> / <c>reversedSince</c>), and which known limitation
-/// blocks the re-plan today (<c>recalcBlockedBy</c>). Since S145 Stage B there is one: QUAL-209,
-/// an agreement-code change dated on a non-Monday inside a Monday–Sunday week the month settles
-/// (Q5 (c): a week cannot be judged under two agreements, so that month stays manual). Profile,
-/// category and Monday agreement changes no longer block — payroll pays such a month part by part.
-/// (Before S145 Stage B it showed QUAL-149 / QUAL-150 for any such change strictly inside the month.)
+/// each trigger (<c>recalculatedSince</c> / <c>reversedSince</c>).
 /// </para>
 ///
 /// <list type="bullet">
@@ -43,11 +38,10 @@ namespace StatsTid.Backend.Api.Endpoints;
 ///     missing / malformed, 412 when stale); 404 unknown id; 403 out of scope; 403 when a
 ///     NON-GlobalAdmin resolves an <c>EXPORTED_MONTH</c> row as <c>RECALCULATED</c> or (S144)
 ///     <c>HANDLED_MANUALLY</c> (S140 / TASK-14010, owner ruling OQ-7 (a) — see the in-handler
-///     gate); 409 already resolved; 409 <c>worklist-recalc-blocked</c> (S144) when
-///     <c>RECALCULATED</c> is asked of a row whose re-plan is blocked on the locked snapshot (a
-///     stale If-Match still answers 412 first); 422 bad verb (verbs: <c>RECALCULATED</c>,
-///     <c>DISMISSED</c>, <c>HANDLED_MANUALLY</c>) / blank reason. Every resolution stamps the
-///     block set in force (<c>resolutionBlockedBy</c>). The resolve writes the row, emits
+///     gate); 409 already resolved, or the employee's organisation changed after the scope check
+///     (SEC-062, the organisation-drift guard: the transaction rolls back, nothing is written or
+///     revealed); 422 bad verb (verbs: <c>RECALCULATED</c>,
+///     <c>DISMISSED</c>, <c>HANDLED_MANUALLY</c>) / blank reason. The resolve writes the row, emits
 ///     <c>BackdateWorklistRowResolved</c> + its ADR-026 row in ONE tx (that pair IS the audit record
 ///     — no <c>*_audit</c> table by design) and returns 200 with the new ETag.
 ///   </description></item>
@@ -266,23 +260,6 @@ public static class BackdateWorklistEndpoints
                     await tx.RollbackAsync(ct);
                     return Results.Json(new { error = "Worklist row is already resolved" }, statusCode: 409);
                 }
-                catch (BackdateWorklistRecalcBlockedException ex)
-                {
-                    // S144: the row's month cannot be re-planned today (since S145 Stage B: QUAL-209,
-                    // an agreement change inside a week the month settles), so
-                    // "recalculated" would record something that could not have happened. The
-                    // repository decided this on the LOCKED row, after the version guard (a stale
-                    // If-Match is still 412 above), and wrote nothing.
-                    await tx.RollbackAsync(ct);
-                    return Results.Json(new
-                    {
-                        error = "This month cannot be recalculated in the system today because of a known "
-                              + "limitation (see blockedBy). If the correction was made by hand, resolve the "
-                              + $"row as {WorklistResolutions.HandledManually} instead.",
-                        kind = "worklist-recalc-blocked",
-                        blockedBy = ex.BlockedBy,
-                    }, statusCode: 409);
-                }
 
                 await tx.CommitAsync(ct);
 
@@ -292,7 +269,6 @@ public static class BackdateWorklistEndpoints
                     EmployeeId: result.EmployeeId,
                     Resolution: result.Resolution,
                     ResolvedAt: result.ResolvedAt,
-                    ResolutionBlockedBy: result.BlockedBy,
                     Version: result.NewVersion));
             }
             catch
@@ -349,8 +325,6 @@ public static class BackdateWorklistEndpoints
 
     private static BackdateWorklistRow ToDto(HrBackdateWorklistRow row)
     {
-        var isExportedMonth = string.Equals(row.Kind, WorklistKinds.ExportedMonth, StringComparison.Ordinal);
-
         var triggers = row.Triggers
             .Select(t => new BackdateWorklistTriggerDto(
                 Kind: t.Kind,
@@ -363,9 +337,8 @@ public static class BackdateWorklistEndpoints
                 BaselineSettlementState: t.BaselineSettlementState,
                 RecalculatedSince: BackdateWorklistDerivation.RecalculatedSinceForTrigger(row, t),
                 ReversedSince: BackdateWorklistDerivation.ReversedSinceForTrigger(row, t),
-                RecalcBlockedBy: isExportedMonth && row.Year is int y && row.Month is int m
-                    ? BackdateWorklistDerivation.RecalcBlockedByForTrigger(t.Kind, t.EffectiveFrom, y, m)
-                    : null))
+                StoredUse: t.StoredUse,
+                WouldBeUse: t.WouldBeUse))
             .ToList();
 
         return new BackdateWorklistRow(
@@ -378,7 +351,6 @@ public static class BackdateWorklistEndpoints
             EntitlementType: row.EntitlementType,
             EntitlementYear: row.EntitlementYear,
             Triggers: triggers,
-            RecalcBlockedBy: BackdateWorklistDerivation.RecalcBlockedBy(row),
             RecalculatedSince: BackdateWorklistDerivation.RecalculatedSince(row),
             ReversedSince: BackdateWorklistDerivation.ReversedSince(row),
             CreatedAt: row.CreatedAt,
@@ -387,7 +359,6 @@ public static class BackdateWorklistEndpoints
             ResolvedBy: row.ResolvedBy,
             Resolution: row.Resolution,
             ResolutionReason: row.ResolutionReason,
-            ResolutionBlockedBy: row.ResolutionBlockedBy,
             Version: row.Version);
     }
 }

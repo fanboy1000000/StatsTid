@@ -24,7 +24,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// S145 Stage B / TASK-14524 - the calculation pins for a month with a mid-month change, at PCS level
 /// (<see cref="PeriodCalculationService"/>) over an IN-PROCESS REAL Rule Engine, a REAL Postgres, the REAL
 /// <see cref="ProjectionHoursReader"/> over seeded projection rows and the REAL
-/// <see cref="ApprovalPeriodPriorPeriodReader"/> with every previous month seeded APPROVED (R26). Every fact
+/// every previous month seeded APPROVED (a seeding no calculation asks for any more). Every fact
 /// plans through the PLANLESS SHIM with the FULL live registry set (C-B6), so the evaluated-set filter
 /// (TASK-14522 contract 1, MB-7) is on the path of each. Eight facts: WS1, WS2, QA1, QP1, FX1, FX2, FX3, RP-B1.
 ///
@@ -53,7 +53,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <b>Fixture conditions.</b> C-B5: FX2 and FX3 assert flex (and, for FX3, the absence line) only, never a
 /// wage type. C-B6: all facts plan through the planless shim with the live set. C-B7: WS1, WS2, FX1, FX3 and
 /// RP-B1 keep one agreement and position across the split, so their key never differs (MB-2 cannot reach
-/// them). C-B8: every weekday not named carries exactly its per-day norm, and every context day too.
+/// them). C-B8: every weekday not named carries exactly its per-day norm, and so does every day before the month that a fact seeds.
 /// </para>
 ///
 /// Docker-gated (Testcontainers Postgres + full init.sql): CI-verified, never locally green.
@@ -117,6 +117,12 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     /// engine's own timeline answer: worked 154.60 (82.60 for 1-15 Sep + 72.00 for 16-30 Sep, overtime hours
     /// included, which is today's rule) minus the month's norm 147.40 (11 x 7.40 + 11 x 6.00).
     ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: no weekly overtime line, hence no SLS_0210 / SLS_0220 export).
+    /// Docker-gated, CI-pending. The month's flex +7.20 (above) is unchanged and was already the monthly figure; only the
+    /// lines and their export go. Renamed from SplitWeek_FractionChangeWed16Sep_HK_Pays267And453_Dated20Sep.
+    /// </para>
+    ///
     /// Red conditions (Docker-gated, CI-verified): MB-7 (the evaluated-set filter disabled, TASK-14522) lets
     /// the AlignedWindow rules into the planner, which then refuses the split month, so the shim throws
     /// before any figure exists. MB-3 (Unit; the per-plan lane covers only the first EMPLOYED segment,
@@ -124,7 +130,7 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     /// timeline: the week's lines and the flex figure change.
     /// </summary>
     [Fact]
-    public async Task SplitWeek_FractionChangeWed16Sep_HK_Pays267And453_Dated20Sep()
+    public async Task SplitWeek_FractionChangeWed16Sep_HK_PaysNoOvertime_FlexPlus720()
     {
         const string emp = "EMP-S145-WS1";
         await SeedEmployeeAsync(emp, "HK");
@@ -135,12 +141,8 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
         var september = await CalculateAsync(emp, ProfileOf(emp, "HK", 1.0m), Sep01, Sep30);
 
         Assert.Multiple(
-            () => Assert.Equal(
-                new[] { ("OVERTIME_100", 4.53m, Sep20), ("OVERTIME_50", 2.67m, Sep20) },
-                OvertimeLines(september.Result)),
-            () => Assert.Equal(
-                new[] { ("SLS_0210", 2.67m), ("SLS_0220", 4.53m) },
-                ExportedOvertime(september.Result)),
+            () => Assert.Empty(OvertimeLines(september.Result)), // S150 TASK-15030-T: re-pinned (was OVERTIME_50 2.67 + OVERTIME_100 4.53 dated 20 September)
+            () => Assert.Empty(ExportedOvertime(september.Result)), // S150 TASK-15030-T: re-pinned (was SLS_0210 2.67 + SLS_0220 4.53)
             () => Assert.Single(september.Recorder.Timeline),
             () => Assert.Equal(7.20m, september.Recorder.Timeline.Single().FlexNewBalance()));
     }
@@ -149,10 +151,16 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     /// WS2. The AC twin of WS1: the same days, AC pays the whole excess over the norm as MERARBEJDE: 40.00 -
     /// 32.80 = 7.20, dated Sunday 20 Sep, and nothing else.
     ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20). Docker-gated, CI-pending. By hand: no merarbejde line; the same
+    /// month as WS1 for AC, norm 11 x 7.40 + 11 x 6.00 = 147.40, worked 154.60, flex <b>+7.20</b> (read through the
+    /// recorder, opening 0). Renamed from SplitWeek_FractionChangeWed16Sep_AC_Merarbejde720.
+    /// </para>
+    ///
     /// Red conditions (Docker-gated, CI-verified): as WS1 (MB-7; MB-3 at Unit level).
     /// </summary>
     [Fact]
-    public async Task SplitWeek_FractionChangeWed16Sep_AC_Merarbejde720()
+    public async Task SplitWeek_FractionChangeWed16Sep_AC_NoMerarbejde_FlexPlus720()
     {
         const string emp = "EMP-S145-WS2";
         await SeedEmployeeAsync(emp, "AC");
@@ -162,9 +170,9 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
 
         var september = await CalculateAsync(emp, ProfileOf(emp, "AC", 1.0m), Sep01, Sep30);
 
-        Assert.Equal(
-            new[] { ("MERARBEJDE", 7.20m, Sep20) },
-            OvertimeLines(september.Result));
+        Assert.Multiple(
+            () => Assert.Empty(OvertimeLines(september.Result)), // S150 TASK-15030-T: re-pinned (was MERARBEJDE 7.20 dated 20 September)
+            () => Assert.Equal(7.20m, september.Recorder.Timeline.Single().FlexNewBalance()));
     }
 
     // =====================================================================
@@ -173,26 +181,39 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
 
     /// <summary>
     /// QA1 (refinement :693-697, danish-agreements.md:145-147). HK becomes AC effective MONDAY 16 March 2026
-    /// (a Monday change starts a clean week, so the month is payable); February APPROVED. 8 h on 9-13 Mar and
-    /// 16-20 Mar, every other weekday (the context days 23-27 Feb included) at the norm 7.40. The week 9-15
+    /// (a mid-week change is payable too since S150 TASK-15070; the Monday only keeps the dates simple); February APPROVED. 8 h on 9-13 Mar and
+    /// 16-20 Mar, every other weekday (23-27 Feb are seeded too, but the read starts on 28 Feb, so they are not read at all) at the norm 7.40. The week 9-15
     /// Mar is HK's: 40.00 against norm 37.00 and 100% threshold 40.00 pays OVERTIME_50 3.00 dated Sunday 15
     /// Mar, exported under SLS_0210. The week 16-22 Mar is AC's: 40.00 - 37.00 = MERARBEJDE 3.00 dated
     /// Sunday 22 Mar, exported under SLS_0310. The AC base row (MERARBEJDE, OK24, AC, SLS_0310) comes from
     /// init.sql, which this class applies in full; the helper only verifies it (S145 R-120).
     /// March is entirely OK24.
     ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20, S1-3: no overtime and no merarbejde line). Docker-gated, CI-pending.
+    /// The guarantee that survives is the one QUAL-150 is about, each part mapped under its own agreement's key, now carried
+    /// by the lines that still exist: NORMAL_HOURS. The fact gives HK's and AC's OK24 NORMAL_HOURS mappings distinct codes
+    /// (SLS_0110_QA1_HK, SLS_0110_QA1_AC; the class applies init.sql, whose two rows are both SLS_0110, so an upsert) and
+    /// asserts the March export lines. By hand: HK's part (1-15 March) holds the entries of 2-6 and 9-13 March, 5 x 8.00
+    /// + 5 x 7.40 = <b>77.00</b>; AC's part (16-31 March) holds 16-20, 23-27 and 30-31 March, 5 x 8.00 + 7 x 7.40 =
+    /// <b>91.80</b>; 23-27 February are in no line (they are in no part of March). March has 22 weekdays and no holiday, norm
+    /// 22 x 7.40 = 162.80, worked 22 x 7.40 + 10 x 0.60 = 168.80, flex <b>+6.00</b>; no OVERTIME_50 or MERARBEJDE line and
+    /// no SLS_0210 / SLS_0310 export. Renamed from AgreementChangeMon16Mar_HkOvertimeThenAcMerarbejde_MapsSls0210ThenSls0310.
+    /// </para>
+    ///
     /// Red conditions (Docker-gated, CI-verified): MB-2 (every EMPLOYED segment hydrated with the FIRST
     /// EMPLOYED segment's wage-type key, the <c>WtmNaturalKey</c> hydrator in <c>PeriodCalculationService.BuildPlanWithHistoriesAsync</c>, <c>DatedWtmKey</c>) maps the AC part's
-    /// MERARBEJDE under HK, where no MERARBEJDE row exists, so the line is dropped and the exact export-lines
+    /// NORMAL_HOURS under HK's code, so the AC code never appears and the exact export-lines
     /// assertion trips. MB-7 (the filter disabled) makes the shim throw (the planner refuses the split).
     /// </summary>
     [Fact]
-    public async Task AgreementChangeMon16Mar_HkOvertimeThenAcMerarbejde_MapsSls0210ThenSls0310()
+    public async Task AgreementChangeMon16Mar_NoOvertime_FlexPlus600_EachPartMapsUnderItsOwnAgreementKey()
     {
         const string emp = "EMP-S145-QA1";
         await SeedEmployeeAsync(emp, "HK", okVersion: "OK24");
         await SupersedeAgreementCodeAsync(emp, "AC", Mar16);
-        await SeedMappingAsync("MERARBEJDE", "SLS_0310", "OK24", "AC", position: "");
+        await UpsertMappingAsync("NORMAL_HOURS", "SLS_0110_QA1_HK", "OK24", "HK", position: "");
+        await UpsertMappingAsync("NORMAL_HOURS", "SLS_0110_QA1_AC", "OK24", "AC", position: "");
         await SeedApprovedAsync(emp, "HK", Feb01, Feb28);
         await SeedWeekdaysAsync(emp, "HK", Feb23, Mar31, d =>
             (d >= Mar09 && d <= Mar13) || (d >= Mar16 && d <= Mar20) ? 8.0m : DayNorm, okVersion: "OK24");
@@ -200,24 +221,35 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
         var march = await CalculateAsync(emp, ProfileOf(emp, "HK", 1.0m, okVersion: "OK24"), Mar01, Mar31);
 
         Assert.Multiple(
+            () => Assert.Empty(OvertimeLines(march.Result)), // S150 TASK-15030-T: re-pinned (was MERARBEJDE 3.00 dated 22 March + OVERTIME_50 3.00 dated 15 March)
+            () => Assert.Empty(ExportedByTimeType(march.Result, "MERARBEJDE", "OVERTIME_50")), // S150 TASK-15030-T: re-pinned (was SLS_0310 3.00 + SLS_0210 3.00)
             () => Assert.Equal(
-                new[] { ("MERARBEJDE", 3.00m, Mar22), ("OVERTIME_50", 3.00m, Mar15) },
-                OvertimeLines(march.Result)),
-            () => Assert.Equal(
-                new[] { ("MERARBEJDE", "SLS_0310", 3.00m), ("OVERTIME_50", "SLS_0210", 3.00m) },
-                ExportedByTimeType(march.Result, "MERARBEJDE", "OVERTIME_50")));
+                new[] { ("SLS_0110_QA1_AC", 91.80m), ("SLS_0110_QA1_HK", 77.00m) },
+                NormalHoursByWageType(march.Result)),
+            () => Assert.Equal(6.00m, march.Recorder.Timeline.Single().FlexNewBalance()));
     }
 
     /// <summary>
-    /// QP1 (refinement :693-697). AC, the position becomes DEPARTMENT_HEAD on Monday 16 March 2026 (the only
-    /// position with an override, <c>PositionOverrideConfigs.cs:27-36</c>). A position-specific MERARBEJDE
+    /// QP1 (refinement :693-697). AC, the position becomes DEPARTMENT_HEAD on Monday 16 March 2026 (a position
+    /// that carries no override: AC's compiled and seeded overrides retired with the norm period, TASK-15072, and the
+    /// guarantee below needs none). A position-specific MERARBEJDE
     /// mapping with a test-only code (SLS_0310_DEPTHEAD) is seeded beside the base row (SLS_0310), both
     /// OK24. The same hours as QA1: merarbejde 3.00 dated 15 Mar (before the change) and 3.00 dated 22 Mar
     /// (after it). The line before the change maps under the BASE row, the line after it under DEPARTMENT_HEAD's
     /// own row; the export lines' period starts tell the two parts apart (1 Mar, 16 Mar).
     ///
+    /// <para>
+    /// S150 TASK-15030-T: re-pinned (r3.1 REF:20: no merarbejde line). Docker-gated, CI-pending. The guarantee that
+    /// survives, each part maps under its own position's wage types, is carried by NORMAL_HOURS, the way WP12 does: the AC base
+    /// row (OK24, position empty) is given the code SLS_0110_QP1_BASE and a DEPARTMENT_HEAD row SLS_0110_QP1_DEPTHEAD (an
+    /// upsert, since init.sql seeds the base row). By hand, the same hours as QA1: the part before the change (1-15 March) holds
+    /// 77.00 h and maps under the base row; the part from 16 March holds <b>91.80</b> h and maps under DEPARTMENT_HEAD's
+    /// own row; flex <b>+6.00</b>; no MERARBEJDE line and no SLS_0310 or SLS_0310_DEPTHEAD export. The name is kept: it states
+    /// the guarantee that survives.
+    /// </para>
+    ///
     /// Red conditions (Docker-gated, CI-verified): MB-2 (every segment hydrated with the first segment's key)
-    /// maps both lines under the base row, so the DEPARTMENT_HEAD code never appears and the exact
+    /// maps both parts under the base row, so the DEPARTMENT_HEAD code never appears and the exact
     /// export-lines assertion trips. MB-7 (the filter disabled) makes the shim throw.
     /// </summary>
     [Fact]
@@ -226,26 +258,21 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
         const string emp = "EMP-S145-QP1";
         await SeedEmployeeAsync(emp, "AC", okVersion: "OK24");
         await SupersedeProfileAsync(emp, fraction: 1.0m, position: "DEPARTMENT_HEAD", effectiveFrom: Mar16);
-        await SeedMappingAsync("MERARBEJDE", "SLS_0310", "OK24", "AC", position: "");
-        await SeedMappingAsync("MERARBEJDE", "SLS_0310_DEPTHEAD", "OK24", "AC", position: "DEPARTMENT_HEAD");
+        await UpsertMappingAsync("NORMAL_HOURS", "SLS_0110_QP1_BASE", "OK24", "AC", position: "");
+        await UpsertMappingAsync("NORMAL_HOURS", "SLS_0110_QP1_DEPTHEAD", "OK24", "AC", position: "DEPARTMENT_HEAD");
         await SeedApprovedAsync(emp, "AC", Feb01, Feb28);
         await SeedWeekdaysAsync(emp, "AC", Feb23, Mar31, d =>
             (d >= Mar09 && d <= Mar13) || (d >= Mar16 && d <= Mar20) ? 8.0m : DayNorm, okVersion: "OK24");
 
         var march = await CalculateAsync(emp, ProfileOf(emp, "AC", 1.0m, okVersion: "OK24"), Mar01, Mar31);
 
-        var merarbejde = march.Result.ExportLines
-            .Where(l => l.SourceTimeType == "MERARBEJDE")
-            .OrderBy(l => l.PeriodStart)
-            .Select(l => (l.WageType, l.Hours, l.PeriodStart))
-            .ToList();
         Assert.Multiple(
+            () => Assert.Empty(OvertimeLines(march.Result)), // S150 TASK-15030-T: re-pinned (was MERARBEJDE 3.00 dated 15 March and 22 March)
+            () => Assert.Empty(ExportedByTimeType(march.Result, "MERARBEJDE")), // S150 TASK-15030-T: re-pinned (was SLS_0310 3.00 + SLS_0310_DEPTHEAD 3.00)
             () => Assert.Equal(
-                new[] { ("MERARBEJDE", 3.00m, Mar15), ("MERARBEJDE", 3.00m, Mar22) },
-                OvertimeLines(march.Result)),
-            () => Assert.Equal(
-                new[] { ("SLS_0310", 3.00m, Mar01), ("SLS_0310_DEPTHEAD", 3.00m, Mar16) },
-                merarbejde));
+                new[] { ("SLS_0110_QP1_BASE", 77.00m), ("SLS_0110_QP1_DEPTHEAD", 91.80m) },
+                NormalHoursByWageType(march.Result)),
+            () => Assert.Equal(6.00m, march.Recorder.Timeline.Single().FlexNewBalance()));
     }
 
     // =====================================================================
@@ -257,9 +284,13 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     /// after week 1 (Monday 7 September) makes the split. Week 1 (1-4 Sep in the period) is worked at 9.90 h,
     /// +10.00 over the norm (4 x 2.50); week 14-18 Sep is worked at 5.80 h (-8.00 under the norm); every
     /// other weekday is at the norm 7.40 (31 August too). Flex is settled ONCE for the month: 95 + 10.00 -
-    /// 8.00 = <b>97.00</b>, below the HK cap 100, so there is NO FLEX_PAYOUT. (The retired per-segment carry
+    /// 8.00 = <b>97.00</b>, with no cap configured, so there is NO FLEX_PAYOUT. (The retired per-segment carry
     /// closed segment 1 at 95 + 10 = 105, capped it at 100 and PAID 5 out, then carried 100 into the second
-    /// part; the new design pays nothing.)
+    /// part); the new design pays nothing.)
+    ///
+    /// S150 TASK-15031-T: kind R, Docker, CI-pending; the value 97.00 and the empty payout list are unchanged (r3.1 S1-7,
+    /// ADR-043 D6: no central cap is read, so "below the HK cap 100" is no longer the reason; no plus cap is configured,
+    /// so nothing is removed whatever the balance). Identity: 95 + 2.00 - 0 - 0 + 0 = 97.00.
     ///
     /// Red conditions (Docker-gated, CI-verified): MB-7 (the filter disabled) makes the shim throw. MB-3 (Unit;
     /// the timeline covers only the first part) drops 7-30 Sep from the flex: the balance is 100.00 with a 5.00
@@ -290,11 +321,15 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// FX2 (refinement :708). AC, the position becomes DEPARTMENT_HEAD on Monday 14 September 2026 (AC cap 150;
-    /// DEPARTMENT_HEAD cap 200). Opening balance 170; 21-25 Sep worked 11.40 h (+4.00 a day = +20.00), every
-    /// other weekday at the norm. The month's flex 170 + 20 = 190 is settled on the LAST day at the cap in
-    /// force that day, 200: NewBalance <b>190.00</b>, no FLEX_PAYOUT. (A cap taken from the first part, AC's
-    /// 150, would close at 150 and pay 40.) <b>C-B5: flex figures only, never a wage type.</b>
+    /// FX2 (refinement :708). AC, the position becomes DEPARTMENT_HEAD on Monday 14 September 2026 (no cap;
+    /// no cap is read).
+    /// S150 TASK-15031-T: re-pinned (r3.1 S1-7, ADR-043 D6, RQ-j: neither cap is read; renamed from
+    /// Flex_AcToDepartmentHeadMidMonth_Cap200Applies). Kind R for the value, Docker, CI-pending: 170 + 20 - 0 - 0 + 0 =
+    /// <b>190.00</b> and no <c>FLEX_PAYOUT</c> line, because no cap exists.
+    /// Opening balance 170; 21-25 Sep worked 11.40 h (+4.00 a day = +20.00), every
+    /// other weekday at the norm. The month's flex 170 + 20 = 190 is settled on the LAST day, with no cap in
+    /// force: NewBalance <b>190.00</b>, no FLEX_PAYOUT. (A cap taken from the first part would
+    /// have closed at 150 and paid 40; none exists.) <b>C-B5: flex figures only, never a wage type.</b>
     ///
     /// Red conditions (Docker-gated, CI-verified): MB-7 (the filter disabled) makes the shim throw. MB-3 (Unit;
     /// the timeline covers only the first part) leaves the DEPARTMENT_HEAD days out of the timeline: the
@@ -302,7 +337,7 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     /// not 190.00 with no payout; both assertions trip.
     /// </summary>
     [Fact]
-    public async Task Flex_AcToDepartmentHeadMidMonth_Cap200Applies()
+    public async Task Flex_AcToDepartmentHeadMidMonth_ClosesAt190_NoCapRead()
     {
         const string emp = "EMP-S145-FX2";
         await SeedEmployeeAsync(emp, "AC");
@@ -379,9 +414,9 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
     /// timeline endpoint requires an authenticated caller, and PCS sends the header only when it is given
     /// one; without it the engine answers 401 and the fact is red on correct code);</item>
     /// <item>assert: the replayed <c>Result</c> serializes byte-identically to the forward one; the replay's
-    /// timeline request carries the FROZEN pieces (1-15 September at 1.0, 16-30 September at 0.811; the
-    /// month also holds the context piece for Monday 31 August first, so the whole list is compared with the
-    /// forward call's pieces, never with a two-element list); each of the three timeline rows is ONE merged
+    /// timeline request carries the FROZEN pieces (1-15 September at 1.0, 16-30 September at 0.811); the
+    /// replay's pieces are compared as a whole list with the forward call's pieces (this fact replays a manifest it has just made),
+    /// never with a hand-written two-element list; each of the three timeline rows is ONE merged
     /// row; and no new <c>SegmentManifestCreated</c> or <c>PeriodCalculationCompleted</c> event was appended.</item>
     /// </list>
     /// One recorder and ONE PCS serve both steps (R-87), so <c>Timeline[0]</c> is the forward call and
@@ -515,9 +550,13 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
             userAgreementCodeRepo: agreementCodes,
             hoursReader: new ProjectionHoursReader(_db,
                 new TimeEntryProjectionRepository(_db), new AbsenceProjectionRepository(_db)),
-            priorPeriodApprovalReader: new ApprovalPeriodPriorPeriodReader(new ApprovalPeriodRepository(_db)),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new Segmentation.TestFixtures.NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: new Segmentation.TestFixtures.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): a Docker fixture: the production reader over the fixture's database (the table is in init.sql; no row means no exception).
+            flexCapExceptionReader: new PostgresFlexCapExceptionReader(_db),
+            customaryDayReader: new Segmentation.TestFixtures.NoCustoms(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),
             // S146 R-14: the production reader over payroll_export_records (the full schema is applied); a fact that
@@ -547,6 +586,15 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
             .Where(l => l.SourceTimeType is "OVERTIME_50" or "OVERTIME_100")
             .OrderBy(l => l.WageType, StringComparer.Ordinal)
             .Select(l => (l.WageType, l.Hours))
+            .ToList();
+
+    /// <summary>S150 TASK-15030-T: the NORMAL_HOURS export lines summed per wage type, ordered by wage type.</summary>
+    private static List<(string WageType, decimal Hours)> NormalHoursByWageType(PeriodCalculationResult result) =>
+        result.ExportLines
+            .Where(l => l.SourceTimeType == "NORMAL_HOURS")
+            .GroupBy(l => l.WageType)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => (g.Key, g.Sum(l => l.Hours)))
             .ToList();
 
     /// <summary>The export lines of the given source time types: (source time type, wage type, hours), ordered by
@@ -699,6 +747,28 @@ public sealed class SplitMonthPayrollTests : IAsyncLifetime
 
     /// <summary>Ensures the open wage-type mapping row for an (agreement, OK version, position) exists and carries the
     /// expected wage type: inserted only if absent (init.sql seeds the base rows); position '' is the generic row.</summary>
+    /// <summary>S150 TASK-15030-T: the open mapping row for the key carries exactly <paramref name="wageType"/>, whoever seeded
+    /// it before (init.sql seeds the base NORMAL_HOURS rows with one shared code, so a fact that tells two keys apart needs
+    /// distinct codes).</summary>
+    private async Task UpsertMappingAsync(string timeType, string wageType, string okVersion, string agreementCode, string position)
+    {
+        await using var conn = _db.Create();
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code, position, description, effective_from)
+            VALUES (@t, @w, @ok, @ac, @pos, 'S150 TASK-15030-T test row', DATE '2020-01-01')
+            ON CONFLICT (time_type, ok_version, agreement_code, position) WHERE effective_to IS NULL
+            DO UPDATE SET wage_type = EXCLUDED.wage_type
+            """, conn);
+        cmd.Parameters.AddWithValue("t", timeType);
+        cmd.Parameters.AddWithValue("w", wageType);
+        cmd.Parameters.AddWithValue("ok", okVersion);
+        cmd.Parameters.AddWithValue("ac", agreementCode);
+        cmd.Parameters.AddWithValue("pos", position);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     private async Task SeedMappingAsync(string timeType, string wageType, string okVersion, string agreementCode, string position)
     {
         await using var conn = _db.Create();

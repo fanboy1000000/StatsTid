@@ -122,17 +122,14 @@ public sealed class PayrollExportService
     /// <item><description>with a pay-inputs recheck (the calculating route), the calculation's derivation run again and
     /// compared with what it froze; a difference refuses with <see cref="PayInputsChangedException"/>
     /// <c>payroll-inputs-changed</c>, a failed configuration read with <see cref="RecordingConfigUnavailableException"/>;</description></item>
-    /// <item><description>(S145 / TASK-14512 Do 7) when the calculation required the PREVIOUS month to be APPROVED
-    /// (<see cref="PayrollExportContext.PriorMonthToRecheck"/>), that is re-asserted under <c>SELECT … FOR SHARE</c>,
-    /// before this month's own row lock; a previous month no longer APPROVED aborts the tx with
-    /// <see cref="PriorMonthNotApprovedException"/>;</description></item>
     /// <item><description>(B2) the period is re-locked <c>FOR UPDATE</c>: it must be this month's own approval (the
     /// same employee and the whole calendar month; R-G2/R-G8), <c>APPROVED</c>, and pass the four-eyes checkpoint
     /// (S147 TASK-14704); otherwise the tx aborts;</description></item>
     /// <item><description>the record-less <c>UNTRACKED</c> zero-line month writes nothing from here on (below);</description></item>
     /// <item><description>a deterministic <c>content_hash</c> over the month's lines, then the INSERT into
     /// <c>payroll_export_records</c>, idempotent on <c>UNIQUE(employee_id, year, month)</c>: same hash → NO-OP
-    /// (the existing export id, no duplicate, no re-emit; R-16 also compares the balance triple, below); DIFFERENT
+    /// (the existing export id, no duplicate, no re-emit; R-16 also compares the balance triple and the flex outcome,
+    /// below); DIFFERENT
     /// hash → aborts with an "already exported, use a correction" error;</description></item>
     /// <item><description>on a new record, <see cref="PayrollExportGenerated"/> to <c>outbox_events</c> on
     /// <c>employee-{id}</c> plus the ADR-026 audit row, in the same tx.</description></item>
@@ -153,14 +150,16 @@ public sealed class PayrollExportService
     /// <list type="bullet">
     /// <item><description><b>The ledger lock, second.</b> The second statement of the transaction, right after the
     /// shared pay-inputs lock, takes the employee's ledger lock
-    /// (<see cref="PayrollExportRecordRepository.AcquireFlexLedgerLocksAsync"/>), before the previous month's
-    /// <c>FOR SHARE</c>, the current approval's <c>FOR UPDATE</c> and the record insert. Every export takes it (this
+    /// (<see cref="PayrollExportRecordRepository.AcquireFlexLedgerLocksAsync"/>), before the current approval's
+    /// <c>FOR UPDATE</c> and the record insert. Every export takes it (this
     /// method is a writer of <c>payroll_export_records</c>).</description></item>
     /// <item><description><b>The recheck</b> (calculating route only, <see cref="PayrollExportContext.FlexLedger"/>
     /// set). Right after the lock, the derivation runs again on in-transaction reads
     /// (<see cref="FlexLedgerWrite.RecheckUnderLock"/>); a different (opening, provenance) or a refusal aborts the
     /// whole transaction with <see cref="FlexLedgerRefusalException"/> <c>payroll-ledger-changed</c>.</description></item>
-    /// <item><description><b>The balances</b> are written with the record (opening, closing, provenance); null under
+    /// <item><description><b>The balances</b> are written with the record (opening, closing, provenance), and with them,
+    /// in the same INSERT, the month's flex outcome (<see cref="FlexLedgerWrite.FlexOutcome"/>: the nine <c>flex_*</c>
+    /// columns), which <see cref="PayrollExportGenerated"/> mirrors with the dated exit list; all null under
     /// <c>UNTRACKED</c> and when the context carries no flex-ledger write (a direct service call; the one route
     /// always sends one).</description></item>
     /// <item><description><b>The manifest</b> (S146 Step 7a, R-54). The calculating route's
@@ -175,14 +174,15 @@ public sealed class PayrollExportService
     /// is delivered for it (no lines). The exception (S147 TASK-14715, R-17): an <c>UNTRACKED</c> month with no lines
     /// and no record hands off neither lines nor a closing, so no record is written (ADR-034 D3). It still runs every
     /// check above in the same transaction (the shared pay-inputs lock, the ledger lock, the flex-opening recheck, the
-    /// pay-inputs recheck, the previous month's <c>FOR SHARE</c>, the APPROVED <c>FOR UPDATE</c> re-assert with the
+    /// pay-inputs recheck, the APPROVED <c>FOR UPDATE</c> re-assert with the
     /// four-eyes checkpoint), and only then, finding no record under the
     /// lock, skips the insert, the event, the audit row and the delivery; the transaction commits having written
     /// nothing, and the result is <c>Success = true</c> with no export id.</description></item>
-    /// <item><description><b>The same-hash no-op</b> (R-16) additionally compares the derived (opening,
-    /// provenance) and the computed closing with the recorded triple; any difference is the existing
-    /// <see cref="PayrollExportConflictException"/> ("the balance changed; use a correction"). <c>UNTRACKED</c>
-    /// against an all-null recorded triple is equal, ignoring the computed closing.</description></item>
+    /// <item><description><b>The same-hash no-op</b> (R-16, widened by R-5a-139) additionally compares the derived
+    /// (opening, provenance) and the computed closing with the recorded triple, and the month's flex outcome with the
+    /// record's nine <c>flex_*</c> columns (<see cref="RecordedFlexMatches"/>); any difference is the existing
+    /// <see cref="PayrollExportConflictException"/> ("the month's flex changed; use a correction"). <c>UNTRACKED</c>
+    /// against an all-null record is equal, ignoring the computed closing.</description></item>
     /// </list>
     /// </para>
     /// </summary>
@@ -289,8 +289,8 @@ public sealed class PayrollExportService
             await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
 
             // S148 PIL (Block C) — the pay-inputs lock, SHARED, is the FIRST statement; the employee's ledger lock is the
-            // second (ADR-034 D4), then the rechecks (reads), then the previous month's FOR SHARE, this month's approval
-            // FOR UPDATE and the record. Recordings hold it side by side; a writer of a pay input waits for them, and
+            // second (ADR-034 D4), then the rechecks (reads), then this month's approval FOR UPDATE and the record.
+            // Recordings hold it side by side; a writer of a pay input waits for them, and
             // they wait for a writer. No wait cycle can form: every exclusive taker takes it as its first statement and
             // never takes payroll-ledger- (only payroll does), the two shared takers (this export and the correction)
             // take it first and payroll-ledger- second, so a transaction waiting for it holds nothing, and two shared
@@ -299,11 +299,11 @@ public sealed class PayrollExportService
             // before, and the route's own reads finished on their own connections (Block C (1)).
             await PayInputsLock.AcquireSharedAsync(conn, tx, ct);
 
-            // S146 TASK-14605 (R-15; C3) — the ledger lock, second. It precedes every row lock below (the previous
-            // month's FOR SHARE, the current approval's FOR UPDATE, the record insert's UNIQUE key), so payroll
-            // transactions lock in one order: advisory locks (pay inputs, then the ledger), then approval rows, then
-            // records. Every export takes it: this is a writer of payroll_export_records, as is the correction
-            // (RetroactiveCorrectionService), which takes the same two locks in the same order.
+            // S146 TASK-14605 (R-15; C3) — the ledger lock, second. It precedes every row lock below (the current
+            // approval's FOR UPDATE, the record insert's UNIQUE key), so payroll transactions lock in one order:
+            // advisory locks (pay inputs, then the ledger), then the approval row, then records. Every export takes it:
+            // this is a writer of payroll_export_records, as is the correction (RetroactiveCorrectionService), which
+            // takes the same two locks in the same order.
             await PayrollExportRecordRepository.AcquireFlexLedgerLocksAsync(conn, tx, new[] { key.EmployeeId }, ct);
 
             // S146 TASK-14605 (R-14) — the under-lock recheck. The opening the calculation used was derived before
@@ -328,18 +328,6 @@ public sealed class PayrollExportService
                 await payInputsRecheck(ct);
             }
 
-            // S145 TASK-14512 Do 7 — the PREVIOUS month first. When the calculation's admission required the
-            // previous month to be APPROVED (calculate-and-export threads it), re-check that approval here,
-            // under a row lock held to COMMIT, BEFORE the current month's own FOR UPDATE below. Every export
-            // thus locks an earlier month's approval row before a later one's, and a reopen locks exactly one
-            // approval row (its own month's, after advisory locks no export takes), so no wait cycle can form.
-            // When the calculation required no previous month, there is nothing to recheck.
-            if (context.PriorMonthToRecheck is { } priorMonth)
-            {
-                await AssertPriorMonthApprovedForShareAsync(
-                    conn, tx, key.EmployeeId, priorMonth.PeriodStart, priorMonth.PeriodEnd, ct);
-            }
-
             // B2 — re-assert APPROVED under FOR UPDATE, with the four-eyes checkpoint, on the export's approval
             // period, after checking it is this month's own approval (R-G2/R-G8). Unconditional since S147
             // TASK-14716 (SEC-054 step 2): the period is required (checked before the transaction opened), so no
@@ -348,7 +336,7 @@ public sealed class PayrollExportService
 
             // S147 TASK-14715 (R-17; fix-up 1, R-F1) — the record-less UNTRACKED zero-line month. It has passed every
             // check above that any calculating export runs, in the same order and with the same refusals: the
-            // pay-inputs and ledger locks, the two under-lock rechecks, the previous month's FOR SHARE recheck, and
+            // pay-inputs and ledger locks, the two under-lock rechecks, and
             // this month's APPROVED FOR UPDATE re-assert with the four-eyes checkpoint. Only the write is skipped: when
             // the month has no record, nothing is handed off (ADR-034 D3), so no record, event, audit row or envelope.
             // The month stays reopenable, a re-export writes nothing again and /recalculate refuses it as never
@@ -365,12 +353,18 @@ public sealed class PayrollExportService
 
                 // S146 TASK-14605 (C1): the balances this record stores — the calculating route's, for its month,
                 // unless flex is not tracked (UNTRACKED is never stored); none when the context carries no flex-ledger
-                // write (a direct service call; the one route always sends one).
+                // write (a direct service call; the one route always sends one). A tracked month stores its flex
+                // outcome with them (ADR-043 D6), in the same INSERT, so the CHECK judges the whole row.
                 var balances = flex is not null && !flex.IsUntracked
                     ? new RecordedBalances(
                         flex.OpeningBalance ?? throw MissingBalance(flex, "opening"),
                         flex.ClosingBalance ?? throw MissingBalance(flex, "closing"),
-                        flex.Provenance)
+                        flex.Provenance,
+                        flex.FlexOutcome ?? throw new InvalidOperationException(
+                            $"PayrollExportService.ExportAsync: the calculating route's flex-ledger write for employee " +
+                            $"'{flex.EmployeeId}' {flex.Year}-{flex.Month:D2} is {flex.Provenance} but carries no flex " +
+                            "outcome; a tracked month always stores its cap state, hours and membership stretches. " +
+                            "Nothing was written."))
                     : null;
 
                 // INSERT with idempotency. ON CONFLICT (employee_id, year, month) DO NOTHING +
@@ -402,6 +396,21 @@ public sealed class PayrollExportService
                         FlexProvenance = balances?.Provenance,
                         // S146 Step 7a (R-54): the calculation's manifest — null only with no flex-ledger write.
                         ManifestId = context.ManifestId,
+                        // QUAL-284 (NR-1): the absence rows the calculation counted below their stored hours, beside the
+                        // flex mirror; null when none was clipped (the key is then absent) or with no flex-ledger write.
+                        ClippedAbsences = flex?.ClippedAbsences,
+                        // DV-3, NR-1: the month's flex outcome exactly as the record stores it, plus the dated exit list;
+                        // all null (left out of the JSON) when the record stores no balance.
+                        CapState = balances?.Outcome.CapState,
+                        CapRemovedHours = balances?.Outcome.CapRemovedHours,
+                        Exits = balances?.Outcome.Exits,
+                        LastExitKind = balances?.Outcome.LastExitKind,
+                        LastExitDate = balances?.Outcome.LastExitDate,
+                        ExitForfeitedHours = balances?.Outcome.ExitForfeitedHours,
+                        ExitDeficitHours = balances?.Outcome.ExitDeficitHours,
+                        MinusCapBreachHours = balances?.Outcome.MinusCapBreachHours,
+                        DailyCapExcessHours = balances?.Outcome.DailyCapExcessHours,
+                        FlexMembershipStretches = balances?.Outcome.FlexMembershipStretches,
                     };
                     var streamId = $"employee-{key.EmployeeId}";
                     var outboxId = await _outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, @event, ct);
@@ -429,18 +438,21 @@ public sealed class PayrollExportService
                             $"with different content; use a correction (/api/payroll/recalculate) to amend an exported month.");
                     }
 
-                    // S146 TASK-14605 (R-16; contract 8): on the calculating route the same lines are not enough — the
-                    // derived (opening, provenance) and the computed closing must equal the recorded triple, or the
-                    // month's balance changed and only a correction may change it. UNTRACKED (a month before the ledger
-                    // start, whose record holds no balance: a case-3a calculating export since S147 TASK-14715, or a
-                    // month the retired raw routes recorded) is equal to an all-null recorded triple whatever the
-                    // computed closing; a context with no flex-ledger write keeps the content-hash compare alone.
-                    if (flex is not null && !RecordedTripleMatches(flex, existingRecord))
+                    // S146 TASK-14605 (R-16; contract 8), widened by R-5a-139: on the calculating route the same lines are
+                    // not enough — the derived (opening, provenance), the computed closing and the month's flex outcome
+                    // (the nine flex_* columns this export would write) must equal what the record holds, or the month's
+                    // flex changed and only a correction may change it (a changed minus cap can move the breach, a new cap
+                    // the cap state, an HR change the membership text, with the lines and the balances as they were).
+                    // UNTRACKED (a month before the ledger start, whose record holds no balance and no flex outcome: a
+                    // case-3a calculating export since S147 TASK-14715, or a month the retired raw routes recorded) is equal
+                    // to an all-null record whatever the computed closing; a context with no flex-ledger write keeps the
+                    // content-hash compare alone.
+                    if (flex is not null && !RecordedFlexMatches(flex, existingRecord))
                     {
                         throw new PayrollExportConflictException(
                             $"Employee '{key.EmployeeId}' already has a payroll export for {key.Year}-{key.Month:D2} " +
-                            "with the same lines but a different flex balance: the balance changed; use a correction " +
-                            "(/api/payroll/recalculate) to amend an exported month.");
+                            "with the same lines but a different flex balance or recorded flex outcome: the month's flex " +
+                            "changed; use a correction (/api/payroll/recalculate) to amend an exported month.");
                     }
 
                     // Same hash → idempotent no-op: the existing export id, emit NOTHING.
@@ -615,70 +627,6 @@ public sealed class PayrollExportService
         "(an export must come from that month's approval); payroll export aborted.";
 
     /// <summary>
-    /// S145 / TASK-14512 Do 7 — closes the reopen-vs-export race on the PREVIOUS month (adjudicator R-4 on
-    /// TASK-14509). Re-reads the previous month's approval status under <c>SELECT … FOR SHARE</c> inside
-    /// the export transaction and requires <c>APPROVED</c>; a missing row or any other status throws
-    /// <see cref="PriorMonthNotApprovedException"/>, which rolls the whole export back.
-    ///
-    /// <para>
-    /// <b>The race (plain language).</b> October's first week holds September's last days, so October is
-    /// calculated only while September is APPROVED (TASK-14512 Do 2). A reopen of September locks
-    /// September's approval row and, in the same transaction, writes a worklist row for October if October
-    /// is already exported. Without this recheck an October export could read September as APPROVED a
-    /// moment before the reopen committed, the reopen could read "October not exported" a moment before the
-    /// export committed, and both would commit: October paid on a September being withdrawn, and no
-    /// worklist row telling HR.
-    /// </para>
-    ///
-    /// <para>
-    /// <b>Why a row lock, and why it is enough.</b> A plain SELECT under READ COMMITTED would not wait for
-    /// the reopen. <c>FOR SHARE</c> conflicts with the reopen's <c>FOR UPDATE</c> on the same row, so the
-    /// two transactions serialize: if the reopen holds the row, this read waits for its commit and then
-    /// reads the committed status (DRAFT) and refuses; if this export holds the row, the reopen waits until
-    /// the export commits and then — its next statement seeing committed data — finds October's export
-    /// record and writes the worklist row. <c>FOR SHARE</c> rather than <c>FOR UPDATE</c> because the export
-    /// only reads the row: two exports may share it, and nothing here ever upgrades the lock.
-    /// </para>
-    ///
-    /// <para>
-    /// <b>Lock order.</b> This is taken before the current month's row lock
-    /// (<see cref="AssertPeriodApprovedForUpdateAsync"/>), so every export locks an earlier month before a
-    /// later one. The reopen takes its advisory locks (which no export takes) and then exactly one approval
-    /// row lock, its own month's, before it reads the export records (a plain read, no lock). No
-    /// transaction ever holds a later month's approval row while waiting for an earlier one's, so no wait
-    /// cycle can form.
-    /// </para>
-    /// </summary>
-    private static async Task AssertPriorMonthApprovedForShareAsync(
-        NpgsqlConnection conn, NpgsqlTransaction tx,
-        string employeeId, DateOnly periodStart, DateOnly periodEnd, CancellationToken ct)
-    {
-        await using var cmd = new NpgsqlCommand(
-            """
-            SELECT status FROM approval_periods
-            WHERE employee_id = @employeeId AND period_start = @periodStart AND period_end = @periodEnd
-            FOR SHARE
-            """, conn, tx);
-        cmd.Parameters.AddWithValue("employeeId", employeeId);
-        cmd.Parameters.AddWithValue("periodStart", periodStart);
-        cmd.Parameters.AddWithValue("periodEnd", periodEnd);
-        var status = await cmd.ExecuteScalarAsync(ct) as string;
-
-        if (!string.Equals(status, "APPROVED", StringComparison.Ordinal))
-        {
-            throw new PriorMonthNotApprovedException(
-                periodStart,
-                periodEnd,
-                $"Payroll export aborted: the previous month of employee '{employeeId}' " +
-                $"({periodStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.." +
-                $"{periodEnd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}) is " +
-                $"'{status ?? "(no approval row)"}', not " +
-                "APPROVED, at export time (re-checked under a row lock; it was withdrawn after the calculation " +
-                "read it). Nothing was exported.");
-        }
-    }
-
-    /// <summary>
     /// Inserts the lock/manifest record with <c>ON CONFLICT (employee_id, year, month) DO NOTHING
     /// RETURNING export_id</c>. Returns the new export id on a first write, or <c>null</c> when the
     /// UNIQUE key already exists (the caller then reads + hash-compares for idempotency).
@@ -691,18 +639,25 @@ public sealed class PayrollExportService
         CancellationToken ct)
     {
         var exportId = Guid.NewGuid();
-        // S146 TASK-14605 (C1): the three balance columns, all set (a calculating route's tracked month) or all null
-        // (UNTRACKED, or no flex-ledger write); the CHECK payroll_export_records_balances_paired refuses anything between.
+        // S146 TASK-14605 (C1): the three balance columns and the nine flex_* columns in this one statement, all set as
+        // the CHECK payroll_export_records_balances_paired requires (a calculating route's tracked month; the flex outcome,
+        // RecordedFlexOutcome) or all null (UNTRACKED, or no flex-ledger write); the CHECK refuses anything between.
         await using var cmd = new NpgsqlCommand(
             """
             INSERT INTO payroll_export_records (
                 export_id, period_id, employee_id, year, month, exported_at,
                 original_lines, current_effective_lines, content_hash, source,
-                opening_balance, closing_balance, balance_provenance
+                opening_balance, closing_balance, balance_provenance,
+                flex_cap_state, flex_cap_removed_hours, flex_exit_kind, flex_exit_date,
+                flex_exit_forfeited_hours, flex_exit_deficit_hours, flex_minus_cap_breach_hours,
+                flex_daily_cap_excess_hours, flex_membership_stretches
             ) VALUES (
                 @exportId, @periodId, @employeeId, @year, @month, @exportedAt,
                 @originalLines::jsonb, @currentLines::jsonb, @contentHash, @source,
-                @openingBalance, @closingBalance, @balanceProvenance
+                @openingBalance, @closingBalance, @balanceProvenance,
+                @flexCapState, @flexCapRemovedHours, @flexExitKind, @flexExitDate,
+                @flexExitForfeitedHours, @flexExitDeficitHours, @flexMinusCapBreachHours,
+                @flexDailyCapExcessHours, @flexMembershipStretches
             )
             ON CONFLICT (employee_id, year, month) DO NOTHING
             RETURNING export_id
@@ -710,6 +665,7 @@ public sealed class PayrollExportService
         cmd.Parameters.Add(new NpgsqlParameter("openingBalance", NpgsqlDbType.Numeric) { Value = (object?)balances?.Opening ?? DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("closingBalance", NpgsqlDbType.Numeric) { Value = (object?)balances?.Closing ?? DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("balanceProvenance", NpgsqlDbType.Text) { Value = (object?)balances?.Provenance ?? DBNull.Value });
+        PayrollExportRecordRepository.AddFlexOutcomeParameters(cmd, balances?.Outcome);
         cmd.Parameters.AddWithValue("exportId", exportId);
         cmd.Parameters.AddWithValue("periodId", periodId);
         cmd.Parameters.AddWithValue("employeeId", key.EmployeeId);
@@ -730,7 +686,10 @@ public sealed class PayrollExportService
     {
         await using var cmd = new NpgsqlCommand(
             """
-            SELECT export_id, content_hash, opening_balance, closing_balance, balance_provenance
+            SELECT export_id, content_hash, opening_balance, closing_balance, balance_provenance,
+                   flex_cap_state, flex_cap_removed_hours, flex_exit_kind, flex_exit_date,
+                   flex_exit_forfeited_hours, flex_exit_deficit_hours, flex_minus_cap_breach_hours,
+                   flex_daily_cap_excess_hours, flex_membership_stretches
             FROM payroll_export_records
             WHERE employee_id = @employeeId AND year = @year AND month = @month
             """, conn, tx);
@@ -749,7 +708,17 @@ public sealed class PayrollExportService
             reader.GetString(1),
             reader.IsDBNull(2) ? null : reader.GetDecimal(2),
             reader.IsDBNull(3) ? null : reader.GetDecimal(3),
-            reader.IsDBNull(4) ? null : reader.GetString(4));
+            reader.IsDBNull(4) ? null : reader.GetString(4),
+            new RecordedFlexColumns(
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetDecimal(6),
+                reader.IsDBNull(7) ? null : reader.GetString(7),
+                reader.IsDBNull(8) ? null : reader.GetFieldValue<DateOnly>(8),
+                reader.IsDBNull(9) ? null : reader.GetDecimal(9),
+                reader.IsDBNull(10) ? null : reader.GetDecimal(10),
+                reader.IsDBNull(11) ? null : reader.GetDecimal(11),
+                reader.IsDBNull(12) ? null : reader.GetDecimal(12),
+                reader.IsDBNull(13) ? null : reader.GetString(13)));
     }
 
     /// <summary>
@@ -775,24 +744,34 @@ public sealed class PayrollExportService
     }
 
     /// <summary>
-    /// S146 / TASK-14605 (R-16; contract 8) — the same-hash re-run's balance compare. A tracked month matches only
-    /// when the recorded opening, provenance and closing all equal the derived opening, its provenance and the
-    /// computed closing. <c>UNTRACKED</c> matches an all-null recorded triple and ignores the computed closing (a
-    /// month before the ledger start keeps no balance, whether its record came from a case-3a calculating export,
-    /// S147 TASK-14715, or from the retired raw routes, so there is nothing to compare it with).
+    /// S146 / TASK-14605 (R-16; contract 8), widened by R-5a-139 — the same-hash re-run's flex compare: what this export
+    /// would write beside its lines must equal what the record holds. A tracked month matches only when the recorded
+    /// opening, provenance and closing equal the derived opening, its provenance and the computed closing, AND the nine
+    /// recorded <c>flex_*</c> columns equal the month's flex outcome (<see cref="FlexLedgerWrite.FlexOutcome"/>, the
+    /// values the INSERT would bind): decimals compared as numbers, the kinds and the stretches text ordinally, a NULL
+    /// equal only to a NULL. The dated exit list is not a column and is not compared; the last exit's kind and date and
+    /// the two exit sums, which are, stand for it. <c>UNTRACKED</c> matches an all-null record (the triple and the nine)
+    /// and ignores the computed closing (a month before the ledger start keeps no balance and no flex outcome, whether
+    /// its record came from a case-3a calculating export, S147 TASK-14715, or from the retired raw routes, so there is
+    /// nothing to compare it with). A mismatch answers the "use a correction" 409, and a correction can always clear it:
+    /// this compare runs only for a calculation that settled flex or ran <c>UNTRACKED</c> (a month with no EMPLOYED day
+    /// sends no flex-ledger write and never reaches it), and a correction of a tracked month rewrites the triple and the
+    /// nine from its own recalculation (<see cref="PayrollExportRecordRepository.UpdateCorrectedRecordAsync"/>).
     /// </summary>
-    private static bool RecordedTripleMatches(FlexLedgerWrite flex, ExistingRecord recorded)
+    private static bool RecordedFlexMatches(FlexLedgerWrite flex, ExistingRecord recorded)
     {
         if (flex.IsUntracked)
         {
             return recorded.OpeningBalance is null
                 && recorded.ClosingBalance is null
-                && recorded.Provenance is null;
+                && recorded.Provenance is null
+                && recorded.Flex == RecordedFlexColumns.Of(null);
         }
 
         return recorded.OpeningBalance == flex.OpeningBalance
             && recorded.ClosingBalance == flex.ClosingBalance
-            && string.Equals(recorded.Provenance, flex.Provenance, StringComparison.Ordinal);
+            && string.Equals(recorded.Provenance, flex.Provenance, StringComparison.Ordinal)
+            && recorded.Flex == RecordedFlexColumns.Of(flex.FlexOutcome);
     }
 
     private static InvalidOperationException MissingBalance(FlexLedgerWrite flex, string which) =>
@@ -811,10 +790,44 @@ public sealed class PayrollExportService
     private static ExportMonthKey MonthKeyOf(PayrollExportLine line) =>
         new(line.EmployeeId, line.PeriodStart.Year, line.PeriodStart.Month);
 
-    private sealed record RecordedBalances(decimal Opening, decimal Closing, string Provenance);
+    private sealed record RecordedBalances(decimal Opening, decimal Closing, string Provenance, RecordedFlexOutcome Outcome);
 
     private sealed record ExistingRecord(
-        Guid ExportId, string ContentHash, decimal? OpeningBalance, decimal? ClosingBalance, string? Provenance);
+        Guid ExportId, string ContentHash, decimal? OpeningBalance, decimal? ClosingBalance, string? Provenance,
+        RecordedFlexColumns Flex);
+
+    /// <summary>
+    /// The nine <c>flex_*</c> columns of one record, each nullable as the column is: what a record holds, or what an export
+    /// would write (<see cref="Of"/>), for <see cref="RecordedFlexMatches"/>. Value equality, member by member, with each
+    /// member's default comparer: a <c>decimal</c> compares as a number (<c>2.0</c> equals <c>2.00</c>), a string
+    /// ordinally, and a null equals only a null.
+    /// </summary>
+    private readonly record struct RecordedFlexColumns(
+        string? CapState,
+        decimal? CapRemovedHours,
+        string? ExitKind,
+        DateOnly? ExitDate,
+        decimal? ExitForfeitedHours,
+        decimal? ExitDeficitHours,
+        decimal? MinusCapBreachHours,
+        decimal? DailyCapExcessHours,
+        string? MembershipStretches)
+    {
+        /// <summary>
+        /// The nine values an export writes for <paramref name="outcome"/>, exactly as
+        /// <see cref="PayrollExportRecordRepository.AddFlexOutcomeParameters"/> binds them: all null for <c>null</c>.
+        /// </summary>
+        public static RecordedFlexColumns Of(RecordedFlexOutcome? outcome) => new(
+            outcome?.CapState,
+            outcome?.CapRemovedHours,
+            outcome?.LastExitKind,
+            outcome?.LastExitDate,
+            outcome?.ExitForfeitedHours,
+            outcome?.ExitDeficitHours,
+            outcome?.MinusCapBreachHours,
+            outcome?.DailyCapExcessHours,
+            outcome?.FlexMembershipStretches);
+    }
 
     // ADR-033 slice 1b — one of three independent locks (the others: the D13 go-live gate keeps
     // the emitter dormant pre-launch; no delivery path is wired to settlement lines this sprint).
@@ -926,16 +939,9 @@ public sealed class PayrollExportContext
     public Guid? PeriodId { get; init; }
 
     /// <summary>
-    /// S145 / TASK-14512 Do 7 — the previous month's pay period the calculation's admission required to be
-    /// APPROVED (calculate-and-export only, from <c>PeriodCalculationOutcome.PriorMonthApprovalRequired</c>);
-    /// <c>null</c> when the check did not apply. When set, the export
-    /// re-checks that approval under a row lock, before the current month's, inside its transaction.
-    /// </summary>
-    public (DateOnly PeriodStart, DateOnly PeriodEnd)? PriorMonthToRecheck { get; init; }
-
-    /// <summary>
     /// S146 / TASK-14605 (QUAL-188; R-3, R-14, R-16) — the calculating route's flex-ledger write: the record's
-    /// identity, the derived opening and provenance, the computed closing, and the under-lock recheck. Set ONLY by
+    /// identity, the derived opening and provenance, the computed closing, the month's flex outcome (ADR-043 D6), the
+    /// calculation's clip list (QUAL-284), and the under-lock recheck. Set ONLY by
     /// <c>/calculate-and-export</c>, from <see cref="PeriodCalculationService.FlexLedgerWriteFor"/>, for a month
     /// holding an EMPLOYED day, which is the only month that route exports. <c>null</c> only on a direct service
     /// call (no route sends one since the raw routes were retired, S147 TASK-14716); its record then holds null
@@ -999,7 +1005,9 @@ public sealed class PayrollExportContext
 /// <b>Members.</b> The record's identity (<see cref="EmployeeId"/>, <see cref="Year"/>, <see cref="Month"/>), so a
 /// month with an EMPLOYED day but no lines still writes its record (R-3); the derived
 /// <see cref="OpeningBalance"/> and <see cref="Provenance"/> and the computed <see cref="ClosingBalance"/> (both
-/// balances null under <c>UNTRACKED</c>, which is never stored); and <see cref="RecheckUnderLock"/>, the
+/// balances null under <c>UNTRACKED</c>, which is never stored); the month's <see cref="FlexOutcome"/>, stored beside
+/// the balances and mirrored onto the event; the calculation's clip list
+/// (<see cref="ClippedAbsences"/>), which rides the event beside the balances; and <see cref="RecheckUnderLock"/>, the
 /// derivation's in-transaction re-run, owned by <see cref="PeriodCalculationService"/>
 /// (<see cref="PeriodCalculationService.RecheckFlexOpeningUnderLockAsync"/>), which the export calls right after the
 /// ledger lock. Built by <see cref="PeriodCalculationService.FlexLedgerWriteFor"/>.
@@ -1022,8 +1030,26 @@ public sealed class FlexLedgerWrite
     /// <summary>The derived opening balance; <c>null</c> under <c>UNTRACKED</c>.</summary>
     public decimal? OpeningBalance { get; init; }
 
-    /// <summary>The engine's clamped closing balance (<c>Flex.NewBalance</c>); <c>null</c> under <c>UNTRACKED</c>.</summary>
+    /// <summary>
+    /// The engine's closing balance (<c>Flex.NewBalance</c>: the month settled stretch by stretch, never cut down to a
+    /// cap; ADR-043 D6); <c>null</c> under <c>UNTRACKED</c>.
+    /// </summary>
     public decimal? ClosingBalance { get; init; }
+
+    /// <summary>
+    /// The month's flex outcome (<see cref="RecordedFlexOutcome.From"/> of the calculation's result): stored in the
+    /// record's nine <c>flex_*</c> columns in the same INSERT as the balances, and mirrored with the dated exit list onto
+    /// <see cref="PayrollExportGenerated"/> (DV-3, NR-1). <c>null</c> under <c>UNTRACKED</c>; a tracked write without it
+    /// is refused before anything is written.
+    /// </summary>
+    public RecordedFlexOutcome? FlexOutcome { get; init; }
+
+    /// <summary>
+    /// The calculation's clip list (<see cref="PeriodCalculationResult.ClippedAbsences"/>; QUAL-284, NR-1), carried onto
+    /// <see cref="PayrollExportGenerated.ClippedAbsences"/>; not stored on the record. <c>null</c> when no row was clipped.
+    /// Set under <c>UNTRACKED</c> too: the month's <c>ABSENCE_CALC</c> lines are bounded whether or not flex is tracked.
+    /// </summary>
+    public IReadOnlyList<ClippedAbsence>? ClippedAbsences { get; init; }
 
     /// <summary>
     /// The derivation's re-run on in-transaction reads, called inside the export transaction right after the

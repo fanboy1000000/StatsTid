@@ -120,8 +120,8 @@ public sealed class EmploymentWindowLiveRulesetTests : IAsyncLifetime
         // No rule-engine call after the end date: every per-segment call covers [04-01 .. 04-15].
         // S145 F1: the plan's one timeline call carries the period's range (04-01 .. 04-30); what must
         // end on the last employed day is its PIECES (so nothing after it is judged), and no entry
-        // after it is sent. Its pieces start on April's opening Monday, 30 Mar (the week
-        // holding Sunday 5 Apr is April's); the leaver is employed on those context days. The request's
+        // after it is sent. Its pieces start on the period's first day, 1 Apr (S150 TASK-15070: was 30 Mar, the
+        // opening week's first day, a context day). The request's
         // SettlementCutoff is deliberately not asserted here (C-T1; pinned at the endpoint's own tests).
         Assert.NotEmpty(engine.PerSegmentCalls);
         Assert.All(engine.PerSegmentCalls, c =>
@@ -132,7 +132,7 @@ public sealed class EmploymentWindowLiveRulesetTests : IAsyncLifetime
         var timeline = Assert.Single(engine.TimelineCalls);
         Assert.Equal(Apr01, timeline.PeriodStart);
         Assert.Equal(Apr30, timeline.PeriodEnd);
-        Assert.Equal(new DateOnly(2026, 3, 30), timeline.Pieces![0].From);
+        Assert.Equal(Apr01, timeline.Pieces![0].From);
         Assert.Equal(lastDay, timeline.Pieces[^1].To);
         Assert.All(timeline.EntryDates!, d => Assert.True(d <= lastDay, $"{d} is after the last employed day"));
 
@@ -182,7 +182,7 @@ public sealed class EmploymentWindowLiveRulesetTests : IAsyncLifetime
 
         // Every per-segment rule-engine call covers [04-13 .. 04-30] — nothing for the pre-hire prefix.
         // S145 F1: the timeline call carries the period's range (04-01 .. 04-30); its PIECES start on
-        // the hire date (the pre-hire days, context days included, are not employed, so no piece covers
+        // the hire date (the pre-hire days are not employed, so no piece covers
         // them) and end on 04-30, and no entry before the hire is sent.
         Assert.NotEmpty(engine.PerSegmentCalls);
         Assert.All(engine.PerSegmentCalls, c =>
@@ -228,9 +228,7 @@ public sealed class EmploymentWindowLiveRulesetTests : IAsyncLifetime
     /// segments); two EMPLOYED segments and <c>EmployeeProfileChange</c> in the persisted manifest;
     /// the three timeline rules (norm, overtime, flex) are evaluated by that one call and NOT per
     /// segment (the per-segment lane makes supplement, on-call and absence calls only). The merged
-    /// rows are the timeline's, one per rule, each a success. March is approved through the suite's
-    /// R26 fake (<see cref="TestFixtures.AlwaysApprovedPriorPeriods"/>, injected in
-    /// <see cref="BuildPcs"/>).
+    /// rows are the timeline's, one per rule, each a success.
     ///
     /// <para>
     /// <b>Red conditions</b> (docs/AGENTS.md § "RED evidence"). MB-7 (TASK-14528: the evaluated-set
@@ -396,10 +394,13 @@ public sealed class EmploymentWindowLiveRulesetTests : IAsyncLifetime
             employeeProfileRepo: new EmployeeProfileRepository(_harness.Factory),
             // S145 R14: the in-memory hours reader (payroll reads its own hours).
             hoursReader: hoursReader,
-            // S145 R26: this suite is not about the prior-month check; M−1 is treated as APPROVED
-            priorPeriodApprovalReader: new TestFixtures.AlwaysApprovedPriorPeriods(),
             // S148 TASK-14822-T: not about transfers; a fake answering "no transfer dates" (the service refuses a plan without an organisation reader).
             organisationHistoryReader: new TestFixtures.NoTransferDates(),
+            // S150 TASK-15013-T (R-D16): not about membership or customs; fakes answering "no HR-facts rows" (on the scheme) and "no customs" (the service refuses a plan without these readers).
+            employeeHrFactsReader: new TestFixtures.NoHrFactsRows(),
+            // S150 TASK-15061-T (R-D82): a full-schema Docker fixture: the production reader over the fixture's own database (no row means no exception).
+            flexCapExceptionReader: new PostgresFlexCapExceptionReader(_harness.Factory),
+            customaryDayReader: new TestFixtures.NoCustoms(),
             // S148 TASK-14828-T: not about configurations; a fake answering the compiled config (the service refuses a calculation without a lookup).
             configLookup: new StatsTid.Tests.Shared.EngineConfigRequests.CompiledLookup(),
             // S146 R-14: not about the chain; empty ledger → LEDGER_START 0 (the opening the former caller-supplied 0m said).

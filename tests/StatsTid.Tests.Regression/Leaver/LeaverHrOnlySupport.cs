@@ -232,13 +232,8 @@ internal static class LeaverHrOnly
     {
         await using var conn = new NpgsqlConnection(cs);
         await conn.OpenAsync();
-        await using (var holidays = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM danish_public_holidays WHERE holiday_date >= @s AND holiday_date <= @e", conn))
-        {
-            holidays.Parameters.AddWithValue("s", from);
-            holidays.Parameters.AddWithValue("e", to);
-            Assert.Equal(0L, (long)(await holidays.ExecuteScalarAsync())!);
-        }
+        // S150 DV-5: the premise is read from DanishCalendar, the send check's source.
+        CalendarAssert.NoHoliday(from, to);
         for (var d = from; d <= to; d = d.AddDays(1))
         {
             if (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
@@ -258,9 +253,9 @@ internal static class LeaverHrOnly
         }
     }
 
-    /// <summary>The two things payroll's chain needs before it will export March for a continuously employed person: February
-    /// APPROVED (March's opening week holds 23-27 February) and February recorded in the flex ledger (closing 1.0), so March
-    /// opens CHAINED at 1.0.</summary>
+    /// <summary>What payroll's chain needs before it will export March for a continuously employed person: February
+    /// recorded in the flex ledger (closing 1.0), so March opens CHAINED at 1.0. February is also seeded APPROVED, which no
+    /// calculation asks for any more.</summary>
     public static async Task SeedPriorMonthAsync(string cs, string employeeId)
     {
         await SeedPeriodAsync(cs, employeeId, "APPROVED", month: 2, approvedBy: "lho_prior_approver");
@@ -362,6 +357,29 @@ internal static class LeaverHrOnly
             r.IsDBNull(0) ? null : r.GetDecimal(0),
             r.IsDBNull(1) ? null : r.GetDecimal(1),
             r.IsDBNull(2) ? null : r.GetString(2));
+    }
+
+    /// <summary>
+    /// S150 TASK-15043-T (R-D60): the month's recorded exit, (kind, date, forfeited hours), each null when the month holds no
+    /// exit. A leaver's month closes at 0 and its exit carries what the balance was on the last day (r3.1 S1-8, R-D50).
+    /// </summary>
+    public static async Task<(string? Kind, DateOnly? Date, decimal? Forfeited)> ReadExitAsync(string cs, string employeeId, int month)
+    {
+        await using var conn = new NpgsqlConnection(cs);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT flex_exit_kind, flex_exit_date, flex_exit_forfeited_hours
+            FROM payroll_export_records WHERE employee_id = @e AND year = @y AND month = @m
+            """, conn);
+        cmd.Parameters.AddWithValue("e", employeeId);
+        cmd.Parameters.AddWithValue("y", 2026);
+        cmd.Parameters.AddWithValue("m", month);
+        await using var r = await cmd.ExecuteReaderAsync();
+        Assert.True(await r.ReadAsync(), $"expected a payroll_export_records row for {employeeId} 2026-{month:D2}");
+        return (r.IsDBNull(0) ? null : r.GetString(0),
+            r.IsDBNull(1) ? null : r.GetFieldValue<DateOnly>(1),
+            r.IsDBNull(2) ? null : r.GetDecimal(2));
     }
 
     // ══════════════════════════════════════════════════════════════════════

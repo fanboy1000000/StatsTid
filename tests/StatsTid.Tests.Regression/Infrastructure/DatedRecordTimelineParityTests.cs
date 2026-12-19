@@ -22,12 +22,13 @@ namespace StatsTid.Tests.Regression.Infrastructure;
 /// <para>
 /// <b>The mapping of outcomes.</b> The resolver answers a profile, <c>null</c> or throws <see cref="EmployeeProfileNotFoundException"/>;
 /// <see cref="DatedRecordTimeline.On"/> answers a record or a null record with the missing table named. A profile equals a record when
-/// the agreement code, position and organisation are equal; resolver <c>null</c> (no profile row covers the day) corresponds to a null
+/// the agreement code, position, organisation and part-time fraction are equal (the fraction since S150 TASK-15050: the record carries
+/// it for the screens' month figure, each day at its own fraction, W2d-3); resolver <c>null</c> (no profile row covers the day) corresponds to a null
 /// record naming <c>employment_profile</c>; the resolver's exception (a profile covers, the organisation or the agreement-code row does
 /// not) corresponds to a null record naming <c>organisation</c> or <c>agreement_code</c>.
 /// Overlapping profile rows are included (one nested inside the other, one partly overlapping and ending later): the resolver's profile query takes the latest start (QUAL-263), as the timeline does, so the
-/// two agree there. The outcome mapping does not compare the part-time fraction, so the overlapping row's fraction (0.500) is
-/// present but not checked here. Docker-gated, so CI is the verifier.
+/// two agree there. The overlapping rows' fractions (POS-C 0.500, POS-D 0.750) are compared too, so a reader that took the
+/// agreement and position from the right row but the fraction from another fails. Docker-gated, so CI is the verifier.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -84,7 +85,7 @@ public sealed class DatedRecordTimelineParityTests : DatedConfigDockerFixture
                 if (profile is null)
                     resolverNull = true;
                 else
-                    resolvedRecord = new DatedRecord(profile.AgreementCode, profile.Position, profile.OrgId!);
+                    resolvedRecord = new DatedRecord(profile.AgreementCode, profile.Position, profile.OrgId!, profile.PartTimeFraction); // S150 R-D64: the record carries its fraction
             }
             catch (EmployeeProfileNotFoundException)
             {
@@ -102,14 +103,15 @@ public sealed class DatedRecordTimelineParityTests : DatedConfigDockerFixture
 
         Assert.True(mismatches.Count == 0, "Days on which the two readers differ:\n" + string.Join("\n", mismatches));
 
-        Assert.Equal((new DatedRecord("HK", "POS-A", OrgA), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 3)));
-        Assert.Equal((new DatedRecord("PROSA", "POS-B", OrgB), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 10)));
-        Assert.Equal((new DatedRecord("HK", "POS-C", OrgB), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 12)));
-        Assert.Equal((new DatedRecord("AC", "POS-B", OrgC), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 20)));
-        Assert.Equal((new DatedRecord("AC", "POS-B", OrgC), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 21)));
-        Assert.Equal((new DatedRecord("AC", "POS-D", OrgB), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 22)));
-        Assert.Equal((new DatedRecord("AC", "POS-D", OrgB), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 23)));
-        Assert.Equal((new DatedRecord("AC", "POS-D", OrgB), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 25)));
+        // S150 R-D64: each expected record carries its profile row's fraction (POS-A and POS-B 1.000, POS-C 0.500, POS-D 0.750).
+        Assert.Equal((new DatedRecord("HK", "POS-A", OrgA, 1.000m), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 3)));
+        Assert.Equal((new DatedRecord("PROSA", "POS-B", OrgB, 1.000m), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 10)));
+        Assert.Equal((new DatedRecord("HK", "POS-C", OrgB, 0.500m), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 12)));
+        Assert.Equal((new DatedRecord("AC", "POS-B", OrgC, 1.000m), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 20)));
+        Assert.Equal((new DatedRecord("AC", "POS-B", OrgC, 1.000m), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 21)));
+        Assert.Equal((new DatedRecord("AC", "POS-D", OrgB, 0.750m), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 22)));
+        Assert.Equal((new DatedRecord("AC", "POS-D", OrgB, 0.750m), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 23)));
+        Assert.Equal((new DatedRecord("AC", "POS-D", OrgB, 0.750m), (string?)null), timeline.On(Employee, new DateOnly(2026, 3, 25)));
         Assert.Equal(((DatedRecord?)null, (string?)"organisation"), timeline.On(Employee, new DateOnly(2026, 3, 6)));
         Assert.Equal(((DatedRecord?)null, (string?)"agreement_code"), timeline.On(Employee, new DateOnly(2026, 3, 16)));
         Assert.Equal(((DatedRecord?)null, (string?)"employment_profile"), timeline.On(Employee, new DateOnly(2026, 2, 27)));
@@ -138,10 +140,11 @@ public sealed class DatedRecordTimelineParityTests : DatedConfigDockerFixture
         // inside POS-B, so 12 and 13 March are covered by two rows and the latest start (POS-C) wins (QUAL-263); POS-D from 22 March
         // to 26 March (exclusive) overlaps the end of POS-B, so 22 and 23 March are covered by two rows and the latest start (POS-D)
         // wins although POS-D also ENDS later (24 and 25 March are POS-D alone). The profile gap from 26 March stays. The fractions of
-        // POS-C and POS-D differ from 1.000 so the rows are not interchangeable; the outcome mapping does not compare them.
+        // POS-C and POS-D differ from 1.000 so the rows are not interchangeable.
         // The insert order is deliberate, for two different readers: POS-C follows POS-B, so a resolver with no ORDER BY reads POS-B
         // first and is red on 12 and 13 March (on this fixture's plan; an unordered query's order is not guaranteed); POS-D PRECEDES POS-B, so a "most recently inserted wins" reader reads POS-B and is
-        // red on 22 and 23 March, where POS-D (the later start) is the right answer. Do not reorder.
+        // red on 22 and 23 March, where POS-D (the later start) is the right answer. Do not reorder. The fractions are compared since
+        // S150 R-D64 (the record carries them), so they also tell the rows apart.
         await InsertProfileAsync("POS-A", "2026-03-01", "2026-03-10");
         await InsertProfileAsync("POS-D", "2026-03-22", "2026-03-26", 0.750m);
         await InsertProfileAsync("POS-B", "2026-03-10", "2026-03-24");

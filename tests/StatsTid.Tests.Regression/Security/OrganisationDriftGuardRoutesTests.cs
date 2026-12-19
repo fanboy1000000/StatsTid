@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using StatsTid.Infrastructure;
 using StatsTid.SharedKernel.Security;
+using StatsTid.Tests.Regression.TestSupport;
 using StatsTid.Tests.Regression.Contracts;
 using static StatsTid.Tests.Regression.Organisation.TransferWriteTests;
 
@@ -917,12 +918,11 @@ public sealed class OrganisationDriftGuardRoutesTests : IClassFixture<DepartedSe
     private Task<string?> PeriodStatusAsync(Guid period) =>
         ScalarStringAsync(Cs, "SELECT status FROM approval_periods WHERE period_id = @id", ("id", period));
 
-    /// <summary>Covers every weekday of October 2026 with a full-day VACATION absence (October 2026 carries no Danish public holiday,
+    /// <summary>Covers every weekday of October 2026 with a full-day VACATION absence (October 2026 holds no holiday in DanishCalendar,
     /// asserted), the coverage the send command demands; the shape of <c>SendCommandMatrixTestBase.CoverMonthWithAbsencesAsync</c>.</summary>
     private async Task CoverOctoberWithAbsencesAsync(string person)
     {
-        Assert.Equal(0L, await ScalarLongAsync(Cs,
-            "SELECT COUNT(*) FROM danish_public_holidays WHERE holiday_date >= DATE '2026-10-01' AND holiday_date <= DATE '2026-10-31'"));
+        CalendarAssert.NoHoliday(Oct1, Oct31); // S150 DV-5: read from the calendar, the send check's source
         for (var d = Oct1; d <= Oct31; d = d.AddDays(1))
         {
             if (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)

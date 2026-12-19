@@ -6,8 +6,10 @@ namespace StatsTid.Infrastructure;
 /// (<see cref="UserAgreementCodeRepository.GetByUserIdAtAsync"/>). A stored overtime regime that day's
 /// agreement does not allow reads as null, "not recorded": a person who changes agreement keeps the
 /// old row, and its value is not valid under the new agreement. The flex answer is read as stored.
-/// <para>No calculation reads either fact yet; the first reader brings their freezing into the month's
-/// proof, their place among payroll's boundary sources and the pay-inputs lock (R-21).</para>
+/// <para>Payroll reads the flex answer through its own read-only reader (<c>IEmployeeHrFactsReader</c>,
+/// in the payroll service): it picks the covering row by the same rule (the latest start wins), reads a
+/// null answer, or a day no row covers, as on, freezes the answer into the month's proof and cuts the
+/// month where the resolved answer changes. The overtime regime is not read by pay yet.</para>
 /// </summary>
 public sealed class EmployeeHrFactsResolver
 {

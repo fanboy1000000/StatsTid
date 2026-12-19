@@ -10,10 +10,9 @@ using StatsTid.SharedKernel.Models;
 namespace StatsTid.Backend.Api.Services;
 
 /// <summary>
-/// S65 / TASK-6502 — the per-day "Arbejdstid"-norm resolver extracted VERBATIM from the
-/// TASK-5603 loop that previously lived inline in <c>SkemaEndpoints</c> GET <c>/month</c>
-/// (the only behavior change is that the math now lives in one place, consumed by both the
-/// Skema month read and the new Balance year-overview read).
+/// S65 / TASK-6502 — the per-day "Arbejdstid"-norm resolver, consumed by the Skema month read, the Balance
+/// year overview and the two screens' month figure, and the configuration seam of the planned hours
+/// (<see cref="ConsumptionCalculator"/>).
 ///
 /// <para>
 /// <b>What it computes (PURE READ — no rule-engine HTTP call, no rule logic, P2).</b> For each
@@ -23,20 +22,27 @@ namespace StatsTid.Backend.Api.Services;
 ///     (<see cref="IEmploymentProfileResolver.GetByEmployeeIdAtAsync"/>) — so a mid-month
 ///     <c>part_time_fraction</c> change is reflected day-by-day; and</description></item>
 ///   <item><description>the merged agreement config in force on THAT day
-///     (<see cref="IAgreementConfigLookup.ResolveAsync"/> → <c>WeeklyNormHours</c> /
-///     <c>NormModel</c>; central → position override → the profile of the organisation the dated
-///     record names, ADR-043 D12), with the OK version resolved PER DAY via
-///     <see cref="OkVersionResolver.ResolveVersion(DateOnly)"/> (NOT <c>year &gt;= 2026</c> — the
-///     OK24→OK26 switch is 2026-04-01).</description></item>
+///     (<see cref="IAgreementConfigLookup.ResolveAsync"/> → <c>WeeklyNormHours</c>; central → position
+///     override → the profile of the organisation the dated record names, ADR-043 D12), with the OK version
+///     resolved PER DAY via <see cref="OkVersionResolver.ResolveVersion(DateOnly)"/> (NOT
+///     <c>year &gt;= 2026</c> — the OK24→OK26 switch is 2026-04-01).</description></item>
 /// </list>
-/// Daily norm = <see cref="DayNorm.ForWeekday"/>: <c>WeeklyNorm × fraction / 5</c>, rounded to
-/// 2 decimals half-to-even. Weekends ⇒ 0 (<see cref="DayNorm.IsWeekday"/>). S145 / TASK-14509
-/// (R11): the formula is no longer written out here — it is the ONE shared helper the Rule
-/// Engine's week-by-week core uses too, so the Skema screen and the payslip agree to the cent
-/// (the same formula as before, so every value is unchanged; one implementation instead of two).
-/// <c>ANNUAL_ACTIVITY</c> (academic) ⇒ <c>null</c> (a weekday split would be wrong — do NOT
-/// approximate). No dated profile covering the day ⇒ <c>null</c> (graceful, ADR-023 D3 —
-/// blank rather than a fabricated norm; e.g. days before <c>employment_start_date</c>).
+/// Daily norm = <see cref="MonthNorm.ForDay"/>, the function the Rule Engine's monthly core settles flex with
+/// (<c>MonthlyTimelineCore</c>; ADR-043 D1, QUAL-226): <c>WeeklyNorm × fraction / 5</c>, rounded to 2 decimals
+/// half to even, on a working day, and 0 on a weekend day or a søgnehelligdag (<see cref="DanishCalendar.IsWorkingDay"/>),
+/// so the Skema screen and the payslip agree to the cent on every day of employment that a dated record covers. Every
+/// norm model reads it, academic (<c>ANNUAL_ACTIVITY</c>) staff included, as the engine does (S150 W2d-2; RQ-d;
+/// ADR-043 provisional item 4). A working day no dated profile covers ⇒ <c>null</c> (graceful, ADR-023 D3 — blank
+/// rather than a fabricated norm; e.g. days before <c>employment_start_date</c>).
+/// </para>
+///
+/// <para>
+/// <b>Outside the employment window the two can differ, by design</b> (S150 R-5a-142; QUAL-226's residual). Payroll
+/// counts employed days only. Before a mid-month hire, a day no record covers is a stand-in in the screens' month
+/// figure (<see cref="ComputeMonthNormAsync"/>). After an exit, a dated record can still cover a day, and this class
+/// gives that day its norm and planned hours while payroll skips it as not employed. Hiding the norm there would let a
+/// per-day figure reveal the exit day, an employment date, which no employee-facing response may carry (ADR-040 D7;
+/// W2d-14), so the screens' figure for a month of hire or exit can exceed payroll's.
 /// </para>
 ///
 /// <para>
@@ -51,9 +57,11 @@ namespace StatsTid.Backend.Api.Services;
 /// its own key, and a stretch ends the day before its key's next version starts. A local profile ends only
 /// when its successor starts (supersession; there is no close without one), so the activations cover every
 /// change of the local layer. The stretches live for one HTTP request (<see cref="HttpContext.Items"/>),
-/// so every caller in a request shares them — the Skema month's <c>dailyNorm</c>, <c>consumptionBasis</c>,
-/// the month-end scalar and the served minimum rest, and the year overview's twelve months — and the next
-/// request reads the configuration again, so a publish is seen by the next request. Like
+/// so every caller in a request shares them — the Skema month's <c>dailyNorm</c>, its planned hours and
+/// customs, the month-end scalar and the served minimum rest, and the year overview's twelve months — and the next
+/// request reads the configuration again, so a publish is seen by the next request. The one exception is
+/// the transactional entry (<see cref="ResolveConfigForProfileAsync(NpgsqlConnection, NpgsqlTransaction, EmploymentProfile, DateOnly, string, CancellationToken)"/>,
+/// S150 R14), which reads on its caller's transaction, one day at a time, into stretches of its own call. Like
 /// <see cref="HttpContext"/> itself, the request's stretches are used by one thread at a time. A calculator
 /// built without the three date repositories (a test's direct construction) cuts at every day, and one built
 /// without an HTTP context accessor keeps its stretches for one call: both resolve every day correctly,
@@ -63,7 +71,7 @@ namespace StatsTid.Backend.Api.Services;
 /// <para>
 /// A lookup refusal (<see cref="ConfigLookupUnavailableException"/>, <see cref="NoConfigInForceException"/>)
 /// is not caught here: it reaches the caller and the Backend's one mapping of the two
-/// (<c>ConfigLookupRefusalMiddleware</c>). The one exception is <see cref="ComputeMonthNormAsync"/>'s weekday
+/// (<c>ConfigLookupRefusalMiddleware</c>). The one exception is <see cref="ComputeMonthNormAsync"/>'s working day
 /// that no dated record covers, where <see cref="NoConfigInForceException"/> alone is answered by the rule its
 /// summary states (the T14b stack's 5a ruling T2, the second ruled exception to B4's no-catch rule). A failed
 /// date read is the same refusal: its database error is logged once and answered as
@@ -83,6 +91,7 @@ public sealed class DailyNormCalculator
 
     private readonly IEmploymentProfileResolver _profileResolver;
     private readonly IAgreementConfigLookup _configLookup;
+    private readonly IAgreementConfigTransactionalLookup? _transactionalLookup;
     private readonly AgreementConfigRepository? _agreementConfigRepo;
     private readonly PositionOverrideRepository? _positionOverrideRepo;
     private readonly LocalAgreementProfileRepository? _localAgreementProfileRepo;
@@ -90,9 +99,12 @@ public sealed class DailyNormCalculator
     private readonly ILogger<DailyNormCalculator> _logger;
 
     /// <summary>
-    /// The Backend host supplies every parameter (each is registered). The trailing five are optional so a
+    /// The Backend host supplies every parameter (each is registered). The trailing six are optional so a
     /// test can build the calculator from the resolver and the lookup alone; see the class remark for what
-    /// such a calculator does.
+    /// such a calculator does. Without <paramref name="transactionalLookup"/> the transactional entry reads
+    /// through <paramref name="configLookup"/> when that also implements
+    /// <see cref="IAgreementConfigTransactionalLookup"/> (the real <see cref="ConfigResolutionService"/> does),
+    /// and refuses otherwise: it never falls back to a pooled read (S150 R24).
     /// </summary>
     public DailyNormCalculator(
         IEmploymentProfileResolver profileResolver,
@@ -101,10 +113,12 @@ public sealed class DailyNormCalculator
         PositionOverrideRepository? positionOverrideRepo = null,
         LocalAgreementProfileRepository? localAgreementProfileRepo = null,
         IHttpContextAccessor? httpContextAccessor = null,
-        ILogger<DailyNormCalculator>? logger = null)
+        ILogger<DailyNormCalculator>? logger = null,
+        IAgreementConfigTransactionalLookup? transactionalLookup = null)
     {
         _profileResolver = profileResolver;
         _configLookup = configLookup;
+        _transactionalLookup = transactionalLookup ?? configLookup as IAgreementConfigTransactionalLookup;
         _agreementConfigRepo = agreementConfigRepo;
         _positionOverrideRepo = positionOverrideRepo;
         _localAgreementProfileRepo = localAgreementProfileRepo;
@@ -113,8 +127,8 @@ public sealed class DailyNormCalculator
     }
 
     /// <summary>
-    /// One day's resolved norm. <see cref="Hours"/> is <c>null</c> when the day carries no
-    /// meaningful per-weekday norm (ANNUAL_ACTIVITY / no dated profile) and <c>0</c> on weekends.
+    /// One day's resolved norm (<see cref="MonthNorm.ForDay"/>). <see cref="Hours"/> is <c>0</c> on a weekend
+    /// day or a søgnehelligdag, and <c>null</c> only on a working day no dated profile covers.
     /// </summary>
     public readonly record struct DailyNorm(DateOnly Date, decimal? Hours);
 
@@ -139,8 +153,9 @@ public sealed class DailyNormCalculator
 
         for (var day = rangeStart; day <= rangeEnd; day = day.AddDays(1))
         {
-            // S145 / TASK-14509 — the shared weekend test (DayNorm); same Saturday/Sunday rule.
-            if (!DayNorm.IsWeekday(day))
+            // A weekend day or a søgnehelligdag carries 0 whatever the record says (MonthNorm), so no record
+            // is read for it.
+            if (!DanishCalendar.IsWorkingDay(day))
             {
                 result.Add(new DailyNorm(day, 0m));
                 continue;
@@ -157,70 +172,38 @@ public sealed class DailyNormCalculator
                 continue;
             }
 
-            var hours = await ComputeForProfileAsync(profile, day, fallbackOrgId, rangeEnd, stretches, ct);
-            result.Add(new DailyNorm(day, hours));
+            var config = await ConfigForProfileAsync(profile, day, fallbackOrgId, rangeEnd, stretches, ct);
+            result.Add(new DailyNorm(day, MonthNorm.ForDay(day, config.WeeklyNormHours, profile.PartTimeFraction)));
         }
 
         return result;
     }
 
     /// <summary>
-    /// S66 / TASK-6604 (ADR-032 D4) — the per-day weekday-norm core, factored OUT of the
-    /// <see cref="ComputeRangeAsync"/> loop VERBATIM so it can be driven by a caller-supplied
-    /// (in-hand) <see cref="EmploymentProfile"/> rather than only a resolver-resolved one. The
-    /// profile-change revaluation needs the norm computed from the NEW (uncommitted) part-time
-    /// fraction / position, which the dated resolver cannot observe mid-tx (it owns a separate
-    /// connection — ADR-032 D4); this overload lets the PUT pass the in-hand profile WITHOUT
-    /// any second copy of the <c>WeeklyNorm × fraction / 5</c> formula (the S65 "one shared norm
-    /// impl" invariant is preserved — both the range loop and the revaluation path now route the
-    /// SAME math through here).
-    ///
-    /// <para>
-    /// Behavior preserved byte-for-byte vs the prior inline loop: weekend ⇒ 0 (handled by the
-    /// caller before calling, kept here too for the standalone overload below), ANNUAL_ACTIVITY ⇒
-    /// null, otherwise <c>Math.Round(WeeklyNorm × fraction / 5, 2)</c>. OK version is resolved per
-    /// day; org falls back to <paramref name="fallbackOrgId"/> when the profile carries none. The
-    /// configuration is the one of the day's stretch, which may reach as far as
-    /// <paramref name="horizonEnd"/> (the caller's last day).
-    /// </para>
-    ///
-    /// <para>
-    /// S145 / TASK-14509 (R11): the weekday amount is <see cref="DayNorm.ForWeekday"/> — the same
-    /// function the Rule Engine's week-by-week core judges each weekday with. It is the formula
-    /// above, unchanged (<c>Math.Round(decimal, 2)</c> already rounded half-to-even, which is what
-    /// the helper states explicitly), so no value moves; what changes is that there is now one
-    /// implementation, so the screen and the payslip cannot drift apart.
-    /// </para>
+    /// The configuration in force on <paramref name="day"/> for a dated record held in hand
+    /// (<paramref name="profile"/>: its agreement, position and organisation; the organisation falls back to
+    /// <paramref name="fallbackOrgId"/> when the profile carries none), at the day's OK version: the one core every
+    /// per-profile figure here reads, the norm, the planned hours and the month-end scalar alike. The configuration
+    /// is the one of the day's stretch, which may reach as far as <paramref name="horizonEnd"/> (the caller's last
+    /// day), read through <paramref name="resolve"/> when given (the transactional entry).
     /// </summary>
-    private async Task<decimal?> ComputeForProfileAsync(
+    private Task<AgreementRuleConfig> ConfigForProfileAsync(
         EmploymentProfile profile,
         DateOnly day,
         string fallbackOrgId,
         DateOnly horizonEnd,
         RequestStretchSet stretches,
-        CancellationToken ct)
-    {
-        var config = await ConfigInForceAsync(
+        CancellationToken ct,
+        StretchResolver? resolve = null) =>
+        ConfigInForceAsync(
             FullChainKey(profile.OrgId ?? fallbackOrgId, profile.AgreementCode, profile.Position, day),
-            day, horizonEnd, stretches, ct);
-
-        if (config.NormModel == NormModel.ANNUAL_ACTIVITY)
-        {
-            // Academic annual-activity norm: a per-weekday split is not meaningful.
-            return null;
-        }
-
-        return DayNorm.ForWeekday(config.WeeklyNormHours, profile.PartTimeFraction);
-    }
+            day, horizonEnd, stretches, ct, resolve);
 
     /// <summary>
-    /// S66 / TASK-6604 (ADR-032 D4) — single-day in-hand norm: resolves the weekday norm for
-    /// <paramref name="day"/> from the caller-supplied <paramref name="profile"/> (its
-    /// part-time-fraction / position / agreement / org), applying the SAME weekend-0 /
-    /// ANNUAL_ACTIVITY-null / <c>WeeklyNorm × fraction / 5</c> rules as the range loop. Used by the
-    /// profile-PUT revaluation so the post-change norm is computed from the in-hand values the dated
-    /// resolver cannot yet see (uncommitted row, separate connection — ADR-032 D4). No second copy
-    /// of the norm formula: this delegates to the shared <see cref="ComputeForProfileAsync"/> core.
+    /// S66 / TASK-6604 (ADR-032 D4) — single-day in-hand norm: <see cref="MonthNorm.ForDay"/> for
+    /// <paramref name="day"/> under the caller-supplied <paramref name="profile"/> (its part-time fraction,
+    /// position, agreement and organisation), the range loop's rule: 0 on a weekend day or a søgnehelligdag, else
+    /// the configured weekly norm × the fraction ÷ 5. Never null: the caller holds the record.
     /// </summary>
     public async Task<decimal?> ComputeNormForProfileAsync(
         EmploymentProfile profile,
@@ -228,10 +211,62 @@ public sealed class DailyNormCalculator
         string fallbackOrgId,
         CancellationToken ct = default)
     {
-        if (!DayNorm.IsWeekday(day))
+        if (!DanishCalendar.IsWorkingDay(day))
             return 0m;
 
-        return await ComputeForProfileAsync(profile, day, fallbackOrgId, day, RequestStretches(), ct);
+        var config = await ConfigForProfileAsync(profile, day, fallbackOrgId, day, RequestStretches(), ct);
+        return MonthNorm.ForDay(day, config.WeeklyNormHours, profile.PartTimeFraction);
+    }
+
+    /// <summary>
+    /// The configuration in force on <paramref name="day"/> for a dated record held in hand, read through the
+    /// request's stretches (the pooled lookup): what <see cref="ConsumptionCalculator"/> forms a day's planned hours
+    /// and its custom's worth from. <paramref name="profile"/> is the dated record of the day, or a writer's own
+    /// change in hand; its organisation falls back to <paramref name="fallbackOrgId"/> when it carries none.
+    /// </summary>
+    public Task<AgreementRuleConfig> ResolveConfigForProfileAsync(
+        EmploymentProfile profile,
+        DateOnly day,
+        string fallbackOrgId,
+        CancellationToken ct = default) =>
+        ConfigForProfileAsync(profile, day, fallbackOrgId, day, RequestStretches(), ct);
+
+    /// <summary>
+    /// S150 R14, R19, R24 — the TRANSACTIONAL entry: <see cref="ResolveConfigForProfileAsync(EmploymentProfile, DateOnly, string, CancellationToken)"/>
+    /// with every configuration layer read on the caller's <paramref name="conn"/>/<paramref name="tx"/>
+    /// (<see cref="IAgreementConfigTransactionalLookup"/>). A transaction that re-derives quota use, or the
+    /// Skema save after its employee lock, reads the day's configuration here, so it sees a layer it wrote or
+    /// waited for, never a figure from another connection or from before the wait.
+    ///
+    /// <para><b>No pooled read at all</b> (R24). The configuration is resolved with horizon = the day
+    /// itself, so no version-start date is read (the three date reads open their own connections, and a
+    /// version start is an input a writer may have written); each call resolves its day alone.
+    /// <b>A call-local stretch set</b> (R14): the request's set (<see cref="RequestStretches"/>) may hold a
+    /// configuration read before this transaction wrote or waited, so this entry neither reads nor fills it.
+    /// <paramref name="profile"/> is the employee's record as the caller holds it: its own change in hand,
+    /// or the dated record read after the lock (obligation 6).</para>
+    ///
+    /// <para><paramref name="conn"/> and <paramref name="tx"/> are passed through unchecked to the lookup;
+    /// a calculator built on neither a <see cref="IAgreementConfigTransactionalLookup"/> nor a lookup that
+    /// is one refuses (<see cref="InvalidOperationException"/>).</para>
+    /// </summary>
+    public Task<AgreementRuleConfig> ResolveConfigForProfileAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        EmploymentProfile profile,
+        DateOnly day,
+        string fallbackOrgId,
+        CancellationToken ct = default)
+    {
+        // shortcut(F12): the transactional entry resolves each day alone (three layer reads per day and key, no
+        // stretch reuse across days); upgrade when a measured re-derivation's layer reads exceed its fixed
+        // per-employee cost (F12, Medium), or with F13's upgrade
+        var lookup = _transactionalLookup ?? throw new InvalidOperationException(
+            "DailyNormCalculator was built without a transactional configuration lookup " +
+            "(IAgreementConfigTransactionalLookup); the transactional entry never falls back to a pooled read.");
+        return ConfigForProfileAsync(
+            profile, day, fallbackOrgId, horizonEnd: day, new RequestStretchSet(), ct,
+            (key, asOf) => lookup.ResolveAsync(conn, tx, key.OrgId!, key.AgreementCode, key.OkVersion, key.Position, asOf, ct));
     }
 
     /// <summary>
@@ -252,9 +287,10 @@ public sealed class DailyNormCalculator
     /// agreement-code row). The FE renders the hours headline em-dashed on <c>null</c>; a
     /// read-only display scalar must never 500 the whole month GET over a data gap in the
     /// employee's record. A configuration-lookup refusal is not that: it propagates like every
-    /// other read of the configuration, so the screen names it (P-13). No second copy of the
-    /// norm formula: this delegates to the same <see cref="ComputeForProfileAsync"/> core as
-    /// the range loop and the revaluation path (the S65 one-shared-norm-impl invariant).
+    /// other read of the configuration, so the screen names it (P-13). The configuration comes from
+    /// the same <see cref="ConfigForProfileAsync"/> core as the range loop. Unlike the per-day norm it
+    /// keeps the annual-activity null and reads no holiday: it is a display scalar of the weekday's
+    /// amount, which no S150 W2d ruling changes (W2d-2).
     /// </para>
     /// </summary>
     public async Task<decimal?> ComputeWeekdayNormAtAsync(
@@ -269,7 +305,10 @@ public sealed class DailyNormCalculator
 
         // Deliberately NO weekend short-circuit: the weekday formula applies regardless of
         // where the anchor day falls in the week (R10 "weekend placement irrelevant").
-        return await ComputeForProfileAsync(profile, day, fallbackOrgId, day, RequestStretches(), ct);
+        var config = await ConfigForProfileAsync(profile, day, fallbackOrgId, day, RequestStretches(), ct);
+        return config.NormModel == NormModel.ANNUAL_ACTIVITY
+            ? null
+            : DayNorm.ForWeekday(config.WeeklyNormHours, profile.PartTimeFraction);
     }
 
     /// <summary>
@@ -278,9 +317,9 @@ public sealed class DailyNormCalculator
     /// <c>null</c> where no dated record covers the day, or the record lacks its agreement-code or organisation
     /// row (<see cref="EmployeeProfileNotFoundException"/>, fail-soft as the month-end scalar). Backs the Skema
     /// month's served minimum rest (S0-4). On the month's own days the Skema month reaches that second null on
-    /// weekend days only: a weekday gap fails the month through the daily-norm rows, since
-    /// <see cref="ComputeRangeAsync"/> resolves every weekday without catching it (5a ruling T8). On the day after the
-    /// month, which the daily-norm rows do not cover, it is reached on any day.
+    /// a weekend day or a søgnehelligdag only: a working-day gap fails the month through the daily-norm rows, since
+    /// <see cref="ComputeRangeAsync"/> resolves every working day without catching it (5a ruling T8). On the day after
+    /// the month, which the daily-norm rows do not cover, it is reached on any day.
     /// </summary>
     public async Task<IReadOnlyList<DailyConfig>> ResolveConfigsAsync(
         string employeeId,
@@ -324,30 +363,34 @@ public sealed class DailyNormCalculator
         ConfigInForceAsync(CentralKey(agreementCode, day), day, horizonEnd, RequestStretches(), ct);
 
     /// <summary>
-    /// The hours expected in a month on Teamoversigt and on the balance summary (B-9; NR-20 (b); N-2): over the
-    /// month's weekdays d, the sum of <c>DayNorm.ForWeekday(W_d, f)</c>, each day rounded by the helper, never
-    /// once over the month. The payslip sums each day's own norm too, so the screens and pay agree when a
-    /// configured weekly norm changes inside the month; a change of part-time fraction still differs (QUAL-226).
+    /// The hours expected in a month on Teamoversigt and on the balance summary (ADR-043 D1; QUAL-226; N-2): over
+    /// the month's days d, the sum of <c>MonthNorm.ForDay(d, W_d, f_d)</c>, the function the engine's monthly core
+    /// settles flex with, each day rounded by the helper, never once over the month. A weekend day or a
+    /// søgnehelligdag counts 0, so a month with a weekday holiday is a day short, as on the payslip. Every norm
+    /// model reads it, academic (<c>ANNUAL_ACTIVITY</c>) staff included, as the engine does (S150 W2d-2).
     /// <list type="bullet">
     ///   <item><description><b>W_d</b> is the weekly norm of the full chain in force on d for d's own dated
     ///   record (<paramref name="recordOn"/>), at d's OK version; on a day no record covers, for the month-end
     ///   record's organisation, agreement and position.</description></item>
-    ///   <item><description><b>f</b> is <paramref name="monthEndFraction"/>, the part-time fraction at month end
-    ///   as the screen reads it; never each day's own fraction (the owner's QUAL-198 ruling).</description></item>
+    ///   <item><description><b>f_d</b> is the part-time fraction of d's own dated record, each day's own, as payroll
+    ///   sums it (S150 W2d-3 under ADR-043 D1, which replaces the month-end fraction of the QUAL-198 answer). On a day
+    ///   no record covers it is <paramref name="monthEndFraction"/>, the fraction at month end as the screen reads
+    ///   it: such a day is a stand-in (rulings T2 and U3). The figure agrees with payroll's on every day of
+    ///   employment a record covers; in a month of hire or exit it can exceed payroll's (QUAL-226's residual, S150
+    ///   R-5a-142): before a mid-month hire through that stand-in, and after an exit through a record that still
+    ///   covers a day payroll skips as not employed (the class remark says why that day keeps its norm). A record
+    ///   built by hand without a fraction (never <see cref="DatedRecordTimeline"/>'s) reads it too.</description></item>
     ///   <item><description><b>No record at month end</b> (N-2; a profile closed before it, or none at all):
-    ///   W_d is the central configuration alone in force on d for <paramref name="noRecordAgreementCode"/> (the
-    ///   screen's agreement source), at d's OK version, and f = 1.0 (ADR-023 D3: a graceful absence, the screen
-    ///   renders).</description></item>
-    ///   <item><description><b>An annual-activity agreement</b> (the month-end record's month-end configuration
-    ///   says so; BC-5 (a)) keeps the formula it had: weekdays × <c>DayNorm.ForWeekday(W, f)</c>, W that
-    ///   configuration's weekly norm.</description></item>
-    ///   <item><description><b>A weekday no dated record covers whose key has no configuration in force that
+    ///   on a day no record covers, W_d is the central configuration alone in force on d for
+    ///   <paramref name="noRecordAgreementCode"/> (the screen's agreement source), at d's OK version, and f_d = 1.0
+    ///   (ADR-023 D3: a graceful absence, the screen renders).</description></item>
+    ///   <item><description><b>A working day no dated record covers whose key has no configuration in force that
     ///   day</b> (a new agreement published from a later date; the T14b stack's 5a ruling T2, N-2): W_d is the
     ///   same key's configuration in force at month end, and the day counts 0.00 h when none is in force at month
     ///   end either. Such a day is already a stand-in (QUAL-226), so it never fails the screen. This is the second
     ///   ruled exception to B4's no-catch rule: exactly <see cref="NoConfigInForceException"/>, exactly on such a
-    ///   day, here only. A day a record covers still refuses by name, the month-end record's month-end read still
-    ///   refuses, and <see cref="ConfigLookupUnavailableException"/> always propagates. A refusal on such a day d
+    ///   day, here only. A day a record covers still refuses by name, and
+    ///   <see cref="ConfigLookupUnavailableException"/> always propagates. A refusal on such a day d
     ///   is remembered for the request on every day on or before the day before the agreement's next published
     ///   central version start, at most month end (from the date reads the stretch already makes): no published
     ///   version applies on d, so none applies on an earlier day either (5a ruling U1). So in the wired host such
@@ -355,8 +398,8 @@ public sealed class DailyNormCalculator
     ///   however many employees the month is computed for, and both of today's callers (Teamoversigt, the balance
     ///   summary) compute one month per request: a roster does not pay one refused read and one Error log line
     ///   per person per day. A calculator built without the date repositories remembers a refusal on d through d
-    ///   only: no day on or before a refused one asks again, so each refused weekday asks once and each later
-    ///   no-record weekday asks anew, except that a refused month-end fallback question is remembered through
+    ///   only: no day on or before a refused one asks again, so each refused working day asks once and each later
+    ///   no-record working day asks anew, except that a refused month-end fallback question is remembered through
     ///   month end, so no later day of the month asks. Without an HTTP context accessor the memo, like the stretches, lasts one call
     ///   (the class remark).</description></item>
     /// </list>
@@ -374,31 +417,13 @@ public sealed class DailyNormCalculator
         var stretches = RequestStretches();
         var monthEndRecord = recordOn(monthEnd);
 
-        // The annual-activity test first: it needs the month-end configuration only, so a version that starts
-        // inside the month cannot refuse an agreement whose figure never reads the earlier days.
-        if (monthEndRecord is not null)
-        {
-            var monthEndConfig = await ConfigInForceAsync(
-                FullChainKey(monthEndRecord.OrgId, monthEndRecord.AgreementCode, monthEndRecord.Position, monthEnd),
-                monthEnd, monthEnd, stretches, ct);
-            if (monthEndConfig.NormModel == NormModel.ANNUAL_ACTIVITY)
-            {
-                var weekdays = 0;
-                for (var day = monthStart; day <= monthEnd; day = day.AddDays(1))
-                {
-                    if (DayNorm.IsWeekday(day))
-                        weekdays++;
-                }
-
-                return weekdays * DayNorm.ForWeekday(monthEndConfig.WeeklyNormHours, monthEndFraction);
-            }
-        }
-
-        var fraction = monthEndRecord is null ? 1.0m : monthEndFraction;
+        // The fraction of a day no record covers: the month end's, or 1.0 when no record covers month end (N-2).
+        var standInFraction = monthEndRecord is null ? 1.0m : monthEndFraction;
         var sum = 0m;
         for (var day = monthStart; day <= monthEnd; day = day.AddDays(1))
         {
-            if (!DayNorm.IsWeekday(day))
+            // A weekend day or a søgnehelligdag counts 0 (MonthNorm), so no configuration is read for it.
+            if (!DanishCalendar.IsWorkingDay(day))
                 continue;
 
             var dayRecord = recordOn(day);
@@ -412,12 +437,12 @@ public sealed class DailyNormCalculator
                 ? await ConfigInForceAsync(key, day, monthEnd, stretches, ct)
                 : await NoRecordConfigAsync(key, day) ?? await NoRecordConfigAsync(key, monthEnd);
             if (config is not null)
-                sum += DayNorm.ForWeekday(config.WeeklyNormHours, fraction);
+                sum += MonthNorm.ForDay(day, config.WeeklyNormHours, dayRecord?.PartTimeFraction ?? standInFraction);
         }
 
         return sum;
 
-        // The configuration of a no-record weekday's key in force on asOf, or null when none is (5a ruling T2).
+        // The configuration of a no-record working day's key in force on asOf, or null when none is (5a ruling T2).
         async Task<AgreementRuleConfig?> NoRecordConfigAsync(StretchKey key, DateOnly asOf)
         {
             if (stretches.NoneInForce(key, asOf))
@@ -433,7 +458,7 @@ public sealed class DailyNormCalculator
             }
             catch (NoConfigInForceException)
             {
-                // 5a ruling T2: the second ruled catch of a lookup refusal (B4's exception), this type on a weekday
+                // 5a ruling T2: the second ruled catch of a lookup refusal (B4's exception), this type on a working day
                 // no dated record covers only. The lookup's Error log line for this refusal is expected: the screen
                 // is still served (5a ruling T11). No published central version applies on asOf, so none applies on
                 // an earlier day or before the agreement's next central version starts: the request asks no more
@@ -474,10 +499,11 @@ public sealed class DailyNormCalculator
     /// weekday follows a weekend.
     /// </summary>
     private async Task<AgreementRuleConfig> ConfigInForceAsync(
-        StretchKey key, DateOnly day, DateOnly horizonEnd, RequestStretchSet stretches, CancellationToken ct)
+        StretchKey key, DateOnly day, DateOnly horizonEnd, RequestStretchSet stretches, CancellationToken ct,
+        StretchResolver? resolve = null)
     {
         var plan = await PlanStretchAsync(key, day, horizonEnd, stretches, ct);
-        return plan.Config ?? await ResolveStretchAsync(key, day, plan.To, stretches, ct);
+        return plan.Config ?? await ResolveStretchAsync(key, day, plan.To, stretches, ct, resolve);
     }
 
     /// <summary>
@@ -535,17 +561,24 @@ public sealed class DailyNormCalculator
         return new StretchPlan(null, to, centralTo);
     }
 
-    /// <summary>Resolves <paramref name="key"/> through the lookup as of <paramref name="day"/> and keeps it for the
-    /// request as the stretch <c>[day, to]</c>.</summary>
+    /// <summary>Resolves <paramref name="key"/> as of <paramref name="day"/> and keeps it in
+    /// <paramref name="stretches"/> as the stretch <c>[day, to]</c>: through <paramref name="resolve"/> when given
+    /// (the transactional entry's read on its caller's transaction), else through the pooled lookup.</summary>
     private async Task<AgreementRuleConfig> ResolveStretchAsync(
-        StretchKey key, DateOnly day, DateOnly to, RequestStretchSet stretches, CancellationToken ct)
+        StretchKey key, DateOnly day, DateOnly to, RequestStretchSet stretches, CancellationToken ct,
+        StretchResolver? resolve = null)
     {
-        var config = key.CentralOnly
-            ? await _configLookup.ResolveCentralAsync(key.AgreementCode, key.OkVersion, day, ct)
-            : await _configLookup.ResolveAsync(key.OrgId!, key.AgreementCode, key.OkVersion, key.Position, day, ct);
+        var config = resolve is not null
+            ? await resolve(key, day)
+            : key.CentralOnly
+                ? await _configLookup.ResolveCentralAsync(key.AgreementCode, key.OkVersion, day, ct)
+                : await _configLookup.ResolveAsync(key.OrgId!, key.AgreementCode, key.OkVersion, key.Position, day, ct);
         stretches.Add(key, new ConfigStretch(day, to, config));
         return config;
     }
+
+    /// <summary>A read of one full-chain key's configuration as of a day, other than the pooled lookup's.</summary>
+    private delegate Task<AgreementRuleConfig> StretchResolver(StretchKey key, DateOnly asOf);
 
     /// <summary>
     /// The dates inside <c>(<paramref name="afterExclusive"/>, <paramref name="toInclusive"/>]</c> on which a
@@ -639,7 +672,7 @@ public sealed class DailyNormCalculator
     {
         private readonly Dictionary<StretchKey, List<ConfigStretch>> _byKey = new();
 
-        // 5a rulings T2 and U1's memo, written and read by ComputeMonthNormAsync's no-record weekdays only: per
+        // 5a rulings T2 and U1's memo, written and read by ComputeMonthNormAsync's no-record working days only: per
         // agreement and OK version, the last day on or before which no published central version is in force. A
         // refusal on d proves it through the day before the next central version start (CentralTo; d itself for a
         // calculator without the date repositories) and on every earlier day, since the in-force read takes the
@@ -677,8 +710,10 @@ public sealed class DailyNormCalculator
     }
 }
 
-/// <summary>A dated employment record on one day: the agreement, the position and the organisation it names.</summary>
-public sealed record DatedRecord(string AgreementCode, string? Position, string OrgId);
+/// <summary>A dated employment record on one day: the agreement, the position and the organisation it names, and
+/// its part-time fraction (<see cref="DatedRecordTimeline"/> always fills it; null only on a record built by hand,
+/// which <see cref="DailyNormCalculator.ComputeMonthNormAsync"/> then values at its month-end fraction).</summary>
+public sealed record DatedRecord(string AgreementCode, string? Position, string OrgId, decimal? PartTimeFraction = null);
 
 /// <summary>
 /// The dated employment records of a set of employees over a range, read set-based in three statements on the
@@ -714,7 +749,7 @@ public sealed class DatedRecordTimeline
     {
         const string profilesSql =
             """
-            SELECT ep.employee_id, ep.effective_from, ep.effective_to, ep.position
+            SELECT ep.employee_id, ep.effective_from, ep.effective_to, ep.position, ep.part_time_fraction
             FROM employee_profiles ep
             INNER JOIN users u ON u.user_id = ep.employee_id
             WHERE ep.employee_id = ANY(@ids)
@@ -760,7 +795,7 @@ public sealed class DatedRecordTimeline
         var agreementCode = Covering(_agreementCodes, employeeId, day);
         if (agreementCode?.Value is null)
             return (null, "agreement_code");
-        return (new DatedRecord(agreementCode.Value, profile.Value, organisation.Value), null);
+        return (new DatedRecord(agreementCode.Value, profile.Value, organisation.Value, profile.Fraction), null);
     }
 
     private static DatedRow? Covering(Dictionary<string, List<DatedRow>> rows, string employeeId, DateOnly day)
@@ -793,13 +828,15 @@ public sealed class DatedRecordTimeline
             list.Add(new DatedRow(
                 reader.GetFieldValue<DateOnly>(1),
                 reader.IsDBNull(2) ? null : reader.GetFieldValue<DateOnly>(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3)));
+                reader.IsDBNull(3) ? null : reader.GetString(3),
+                reader.FieldCount > 4 ? reader.GetDecimal(4) : null));
         }
 
         return rows;
     }
 
     /// <summary>One dated row: <c>[From, To)</c>, end-exclusive, and its value (the position, which may be null,
-    /// the agreement code or the organisation).</summary>
-    private sealed record DatedRow(DateOnly From, DateOnly? To, string? Value);
+    /// the agreement code or the organisation); a profile row also carries its part-time fraction (the column is
+    /// NOT NULL), the other two tables none.</summary>
+    private sealed record DatedRow(DateOnly From, DateOnly? To, string? Value, decimal? Fraction);
 }

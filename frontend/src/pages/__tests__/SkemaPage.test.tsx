@@ -81,6 +81,19 @@ function buildDailyNorm(): { date: string; hours: number | null }[] {
   return out
 }
 
+// The served day rows: planned hours = the norm, no custom, on the flex scheme.
+function buildDays(): SkemaMonthData['days'] {
+  return buildDailyNorm().map(({ date, hours }) => ({
+    date,
+    plannedHours: hours,
+    closureDay: false,
+    customaryDay: false,
+    customaryDayHours: 0,
+    onFlexScheme: true,
+    flexDailyCreditCapHours: null,
+  }))
+}
+
 // The served minimum rest: 11 h on every March day (the value the rest-warning assertions below assume).
 function buildMinimumRest(): { date: string; hours: number | null }[] {
   return buildDailyNorm().map(({ date }) => ({ date, hours: 11 }))
@@ -115,9 +128,9 @@ function makeMonthData(overrides: Partial<SkemaMonthData> = {}): SkemaMonthData 
       { date: '2026-03-02', projectCode: 'UDV', hours: 2.1 },
     ],
     absences: [
-      { date: '2026-03-03', absenceType: 'VACATION', hours: 7.4, feriedage: 1 },
+      { date: '2026-03-03', absenceType: 'VACATION', hours: 7.4, feriedage: 1, creditedHours: 7.4 },
       // ADR-032 zero-norm-style row: hours count, the NULL feriedage is skipped (R10)
-      { date: '2026-03-04', absenceType: 'VACATION', hours: 3.7, feriedage: null },
+      { date: '2026-03-04', absenceType: 'VACATION', hours: 3.7, feriedage: null, creditedHours: 3.7 },
     ],
     approval: null,
     employeeDeadline: '2026-04-05',
@@ -154,6 +167,7 @@ function makeMonthData(overrides: Partial<SkemaMonthData> = {}): SkemaMonthData 
     fullDayNormAtMonthEnd: 7.4,
     consumptionBasis: [],
     minimumRest: buildMinimumRest(),
+    days: buildDays(),
     ...overrides,
   }
 }
@@ -169,6 +183,7 @@ function makeSummaryData(): BalanceSummaryData {
     month: 3,
     flexBalance: 4.2,
     flexBalanceMonth: '2026-02',
+    flexOutcome: null,
     flexDelta: 99.9, // the LAST-event delta — must never reach the strip (R10)
     vacationDaysUsed: 8,
     vacationDaysEntitlement: 25,
@@ -454,6 +469,7 @@ describe('SkemaPage — R2 reconciliation', () => {
         absenceKeys: basis.absenceKeys,
         workIntervals: new Map(monthData.workTime.map((wt) => [wt.date, wt.intervals])),
         dailyNorm: new Map(monthData.dailyNorm.map((dn) => [dn.date, dn.hours])),
+        days: new Map(monthData.days.map((d) => [d.date, d])),
       }),
     )
     expect(helperTotal).toBe(-1.6)
@@ -467,6 +483,146 @@ describe('SkemaPage — R2 reconciliation', () => {
   })
 })
 
+// S150 / TASK-15052 (r3.1 P-3, W2d) — the page feeds the served day rows to the grid AND to the Flex
+// card's "Denne måned", which read the one computation and the one flex total. Expected values are
+// r3.1's and AC-2.16..2.18's, worked by hand over the default fixture (its total is -1,6).
+describe('SkemaPage — the served day rows reach the grid and "Denne måned" (W2d)', () => {
+  const withDay = (date: string, over: Partial<SkemaMonthData['days'][number]>) =>
+    buildDays().map((d) => (d.date === date ? { ...d, ...over } : d))
+
+  // Contract 3, kind R (the card's own call; red under 15052/L-1: every absence type takes the whole
+  // room). A VACATION served with fullDayOnly true keeps its stored hours on a raised day, as payroll
+  // does (N-D): 7,4 on an 8,0 h day counts 7,4, never the whole room, so the card shows -0,6.
+  it('"Denne måned" keeps a served-flagged VACATION at its stored hours on a raised norm: 7,4 on an 8,0 h day shows -0,6', async () => {
+    const flagged = { type: 'VACATION', label: 'Ferie', fullDayOnly: true }
+    monthData = makeMonthData({
+      absenceTypes: [flagged],
+      catalogs: { ...makeMonthData().catalogs, absenceTypes: [flagged] },
+      rowPreferences: { ...makeMonthData().rowPreferences, absenceTypes: [{ ...flagged, sortOrder: 0 }] },
+      entries: [],
+      workTime: [],
+      absences: [{ date: '2026-03-02', absenceType: 'VACATION', hours: 7.4, feriedage: 1, creditedHours: 7.4 }],
+      dailyNorm: buildDailyNorm().map((d) => (d.date === '2026-03-02' ? { ...d, hours: 8 } : d)),
+      days: withDay('2026-03-02', { plannedHours: 8 }),
+    })
+    await renderLoaded()
+    expect(balanceCard('Flex saldo').textContent).toContain('Denne måned -0,6 t')
+  })
+
+  // AC-2.16, kind N (red under M-33: an empty closure day skipped).
+  it('an empty closure day shows -7,4 in the grid and in "Denne måned", and is marked "lukket"', async () => {
+    monthData = makeMonthData({ days: withDay('2026-03-05', { closureDay: true }) })
+    const { container } = await renderLoaded()
+    const diffRow = gridRow(container, 'Diff. fra normtid')
+    expect(dayCell(diffRow, 5).textContent).toBe('-7,4')
+    expect(lastCell(diffRow).textContent).toBe('-9,0') // -1,6 - 7,4
+    expect(balanceCard('Flex saldo').textContent).toContain('Denne måned -9,0 t')
+    expect(dayCell(gridRow(container, 'Kutymefridag / lukkedag'), 5).textContent).toBe('lukket')
+  })
+
+  // AC-2.18, kind N (red under M-32: the flagged total sums every day).
+  it('a wholly off-scheme month says "Ikke på flexordning", marks every difference "ikke flex", and "Denne måned" is 0,0', async () => {
+    monthData = makeMonthData({ days: buildDays().map((d) => ({ ...d, onFlexScheme: false })) })
+    const { container } = await renderLoaded()
+    const diffRow = gridRow(container, 'Diff. fra normtid')
+    expect(dayCell(diffRow, 2).textContent).toBe('+2,1ikke flex')
+    expect(lastCell(diffRow).textContent).toBe('0,0')
+    expect(balanceCard('Flex saldo').textContent).toContain('Denne måned 0,0 t')
+    expect(
+      screen.getByText('Ikke på flexordning i denne måned: dagenes forskelle vises, men tæller ikke med i flexsaldoen.', { exact: true }),
+    ).toBeInTheDocument()
+  })
+
+  // AC-2.17, kind N (red under M-31): a whole-day paid custom with 3 h worked (served) credits 4,4.
+  it('a whole-day paid custom with 3 h worked is the day\'s row at 4,4 and the day shows 0,0', async () => {
+    monthData = makeMonthData({
+      workTime: [...makeMonthData().workTime, { date: '2026-03-05', intervals: [{ start: '08:00', end: '11:00' }] }],
+      days: withDay('2026-03-05', { customaryDay: true, customaryDayHours: 7.4 }),
+    })
+    const { container } = await renderLoaded()
+    expect(dayCell(gridRow(container, 'Kutymefridag / lukkedag'), 5).textContent).toBe('4,4')
+    expect(dayCell(gridRow(container, 'Diff. fra normtid'), 5).textContent).toBe('0,0')
+    expect(balanceCard('Flex saldo').textContent).toContain('Denne måned -1,6 t')
+  })
+
+  // R-5a-144 item 3, kind N (red under 15052/L-20): the daily flex cap reaches "Denne måned". 2 March holds
+  // 9,5 h of work under a 9 h cap: it counts 9, so +1,6 instead of +2,1, and the month total is -2,1.
+  it('a day over the daily flex cap counts the cap in the grid, its total and "Denne måned", with a note', async () => {
+    monthData = makeMonthData({ days: withDay('2026-03-02', { flexDailyCreditCapHours: 9 }) })
+    const { container } = await renderLoaded()
+    const diffRow = gridRow(container, 'Diff. fra normtid')
+    expect(dayCell(diffRow, 2).textContent).toBe('+1,6')
+    expect(lastCell(diffRow).textContent).toBe('-2,1')
+    expect(balanceCard('Flex saldo').textContent).toContain('Denne måned -2,1 t')
+    expect(
+      screen.getByText('2. marts: 9,5 t arbejde, men højst 9 t om dagen tæller med i flexsaldoen, så 0,5 t tæller ikke med.', { exact: true }),
+    ).toBeInTheDocument()
+  })
+
+  // R-5a-146 NOTE 2, R-5a-147, kind N. The page gives the day panel the open day's served row and the open
+  // day's cells as they stand on screen, so the panel's "Diff. fra normtid" is the grid's. Each opening
+  // pins one input:
+  //   • the served row (red under 15052/W-1: no served day): 5 March, a whole-day paid custom with 3 h
+  //     worked, shows 0,0 (3 + 4,4 − 7,4); 2 March, 9,5 h under a 9 h daily flex cap, shows +1,6 (9 − 7,4);
+  //   • the day's cells (red under 15052/W-2: empty cells, and W-4: another day's cells): 4 March, the
+  //     fixture's 3,7 h vacation with no work on a 7,4 h norm, shows 0 + 3,7 − 7,4 = −3,7;
+  //   • the cells on screen, not the saved ones (red under 15052/W-3: the saved cells): after typing 2 in
+  //     4 March's vacation cell, unsaved, the panel shows 0 + 2 − 7,4 = −5,4.
+  it("the day panel shows the grid's difference for its day, from the served row and the cells on screen", async () => {
+    monthData = makeMonthData({
+      workTime: [...makeMonthData().workTime, { date: '2026-03-05', intervals: [{ start: '08:00', end: '11:00' }] }],
+      days: buildDays().map((d) =>
+        d.date === '2026-03-05'
+          ? { ...d, customaryDay: true, customaryDayHours: 7.4 }
+          : d.date === '2026-03-02'
+            ? { ...d, flexDailyCreditCapHours: 9 }
+            : d,
+      ),
+    })
+    await renderLoaded()
+    const panelDiff = (drawer: HTMLElement) => within(drawer).getByText('Diff. fra normtid').nextElementSibling?.textContent
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-05' }))
+    let drawer = await screen.findByRole('dialog')
+    expect(panelDiff(drawer)).toBe('0,0 t')
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Luk' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-02' }))
+    drawer = await screen.findByRole('dialog')
+    expect(panelDiff(drawer)).toBe('+1,6 t')
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Luk' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-04' }))
+    drawer = await screen.findByRole('dialog')
+    expect(panelDiff(drawer)).toBe('-3,7 t')
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Luk' }))
+
+    fireEvent.change(screen.getByLabelText('Ferie dag 4'), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-04' }))
+    drawer = await screen.findByRole('dialog')
+    expect(panelDiff(drawer)).toBe('-5,4 t')
+  })
+
+  // DV-9 / C3-R3, kind N (red under 15052/L-6: the page passes its local state as the served state).
+  it("a saved clipped row's credited hours show while the day is as saved, and an unsaved edit of the day hides them", async () => {
+    monthData = makeMonthData({
+      absences: [
+        { date: '2026-03-03', absenceType: 'VACATION', hours: 7.4, feriedage: 1, creditedHours: 7.0 },
+        { date: '2026-03-04', absenceType: 'VACATION', hours: 3.7, feriedage: null, creditedHours: 3.7 },
+      ],
+      dailyNorm: buildDailyNorm().map((d) => (d.date === '2026-03-03' ? { ...d, hours: 7 } : d)),
+      days: withDay('2026-03-03', { plannedHours: 7 }),
+    })
+    const { container } = await renderLoaded()
+    const note = 'Ferie 3. marts: gemt 7,4 t, medregnet 7 t, fordi dagen ikke har plads til mere.'
+    expect(screen.getByText(note, { exact: true })).toBeInTheDocument()
+    expect(dayCell(gridRow(container, 'Ferie'), 3).textContent).toBe('(7)')
+    fireEvent.change(screen.getByLabelText('Drift & support dag 3'), { target: { value: '1' } })
+    expect(screen.queryByText(note, { exact: true })).toBeNull()
+    expect(dayCell(gridRow(container, 'Ferie'), 3).textContent).toBe('')
+  })
+})
+
 describe('SkemaPage — R10 / D-A balance cards', () => {
   it('R10: hours-first headlines = served days × fullDayNormAtMonthEnd; the Afholdt sub-line skips null-feriedage rows', async () => {
     await renderLoaded()
@@ -477,7 +633,7 @@ describe('SkemaPage — R10 / D-A balance cards', () => {
     // hours sum BOTH served rows (7,4 + 3,7 = 11,1); days skip the null row → 1
     expect(ferie.textContent).toContain('Afholdt i marts 11,1 t · 1 dage')
     expect(balanceCard('Omsorgsdage').textContent).toContain('14,8') // 2 × 7,4
-    expect(balanceCard('Flex saldo').textContent).toContain('Norm 7,4 t')
+    expect(balanceCard('Flex saldo').textContent).toContain('Dagsnorm ultimo 7,4 t')
   })
 
   it('R10 fail-soft: a null fullDayNormAtMonthEnd em-dashes the hours headline while the days value still shows', async () => {
@@ -1967,7 +2123,8 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
   // AC-S0-7g, kind F (vitest). Red conditions: before the kind-aware formatter the same bodies
   // render "…overstiger normtiden (0 t)…" / "…overstiger normtiden (4,4 t)…", so the exact-text
   // assertions and the absence of "overstiger normtiden" both fail. Expected texts are the
-  // ruled copy (TASK-14810 contract item 3(d), sentences 2 and 3), never read from the code.
+  // ruled copy (TASK-14810 contract item 3(d), sentences 2 and 3; "fravær" for "betalt fravær" since
+  // R-5a-144 item 1, because the bound covers unpaid leave too), never read from the code.
   it("S0-7: the paid-absence bound's 422 (kind paid-absence-day-bound) names the planned and worked hours, not the norm", async () => {
     await renderLoaded()
     const typeFerie = async (value: string) => {
@@ -1993,7 +2150,7 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     await typeFerie('7.4')
     expect(
       await screen.findByText(
-        'Dagen er allerede fyldt: planlagt 7,4 t, registreret arbejde 7,4 t, så der er ikke plads til betalt fravær (7,4 t). Registreringen blev derfor sat tilbage.',
+        'Dagen er allerede fyldt: planlagt 7,4 t, registreret arbejde 7,4 t, så der er ikke plads til fravær (7,4 t). Registreringen blev derfor sat tilbage.',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/overstiger normtiden/)).not.toBeInTheDocument()
@@ -2010,7 +2167,7 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     await typeFerie('4.5')
     expect(
       await screen.findByText(
-        'Dagens betalte fravær (4,5 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 3 t, så der er plads til højst 4,4 t. Registreringen blev derfor sat tilbage.',
+        'Dagens fravær (4,5 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 3 t, så der er plads til højst 4,4 t. Registreringen blev derfor sat tilbage.',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/overstiger normtiden/)).not.toBeInTheDocument()
@@ -2038,9 +2195,84 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     vi.useRealTimers()
     expect(
       await screen.findByText(
-        'Der er ingen planlagte timer denne dag, så der kan ikke registreres betalt fravær (7,4 t). Registreringen blev derfor sat tilbage.',
+        'Der er ingen planlagte timer denne dag, så der kan ikke registreres fravær (7,4 t). Registreringen blev derfor sat tilbage.',
       ),
     ).toBeInTheDocument()
+  })
+
+  // S150 / TASK-15052, kind F (contract 2, R-D66: name the paid customary day's credit when it is above
+  // 0). Red condition: before the change the alert ignored `customaryDayCredit`, so it read "…registreret
+  // arbejde 3 t, så der er ikke plads…" with no word of the custom. Figures: TASK-15050-T's refusal
+  // bodies (a whole custom with 3 h worked: 4,4; an HOURS custom of 3,7: room 3,7); a credit of 0 is
+  // not named.
+  it("the paid-absence bound's 422 names the paid customary day's credit when it is above 0", async () => {
+    await renderLoaded()
+    const typeFerie = async (value: string) => {
+      vi.useFakeTimers()
+      const ferieInput = screen.getByLabelText('Ferie dag 4')
+      fireEvent.change(ferieInput, { target: { value } })
+      fireEvent.blur(ferieInput)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1100)
+      })
+      vi.useRealTimers()
+    }
+    const bound = (body: Record<string, unknown>) => () =>
+      jsonResponse({ error: 'Total absence hours exceed norm day', date: '2026-03-04', kind: 'paid-absence-day-bound', ...body }, 422)
+
+    saveResponder = bound({ totalHours: 7.4, maxHours: 0, plannedHours: 7.4, workedHours: 3, customaryDayCredit: 4.4 })
+    await typeFerie('7.4')
+    expect(
+      await screen.findByText(
+        'Dagen er allerede fyldt: planlagt 7,4 t, registreret arbejde 3 t, kutymefridag 4,4 t, så der er ikke plads til fravær (7,4 t). Registreringen blev derfor sat tilbage.',
+      ),
+    ).toBeInTheDocument()
+
+    saveResponder = bound({ totalHours: 4, maxHours: 3.7, plannedHours: 7.4, workedHours: 0, customaryDayCredit: 3.7 })
+    await typeFerie('4')
+    expect(
+      await screen.findByText(
+        'Dagens fravær (4 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 0 t, kutymefridag 3,7 t, så der er plads til højst 3,7 t. Registreringen blev derfor sat tilbage.',
+      ),
+    ).toBeInTheDocument()
+
+    saveResponder = bound({ totalHours: 4.5, maxHours: 4.4, plannedHours: 7.4, workedHours: 3, customaryDayCredit: 0 })
+    await typeFerie('4.5')
+    expect(
+      await screen.findByText(
+        'Dagens fravær (4,5 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 3 t, så der er plads til højst 4,4 t. Registreringen blev derfor sat tilbage.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  // R-5a-144 item 1, kind N (red under 15052/L-17: the fourth sentence removed). The day bound's
+  // allocation check (R-5a-142) refuses unpaid leave beside a kept whole care day after the planned
+  // hours were raised: the body has maxHours 0 although planned − worked − the custom's credit is 7,4.
+  // The alert must not say the day is full; it says a whole day takes the rest and must be cleared first.
+  it("the bound's allocation refusal (maxHours 0 with room left) says a whole care or senior day takes the rest of the day", async () => {
+    await renderLoaded()
+    saveResponder = () =>
+      jsonResponse(
+        {
+          error: 'Total absence hours exceed norm day', date: '2026-03-04', totalHours: 3.7, maxHours: 0,
+          kind: 'paid-absence-day-bound', plannedHours: 7.4, workedHours: 0, customaryDayCredit: 0,
+        },
+        422,
+      )
+    vi.useFakeTimers()
+    const ferieInput = screen.getByLabelText('Ferie dag 4')
+    fireEvent.change(ferieInput, { target: { value: '3' } })
+    fireEvent.blur(ferieInput)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100)
+    })
+    vi.useRealTimers()
+    expect(
+      await screen.findByText(
+        'En hel omsorgsdag eller seniordag tager allerede resten af dagen (planlagt 7,4 t, registreret arbejde 0 t), så der er ikke plads til dette fravær (3,7 t). Fjern først den hele dag, hvis fraværet skal registreres. Registreringen blev derfor sat tilbage.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Dagen er allerede fyldt/)).not.toBeInTheDocument()
   })
 
   it('S123 (Step-7a WARNING): a >24h work-time 422 does NOT surface the absence-cap alert — the two 422s share a shape, so the branch anchors on the specific error string', async () => {

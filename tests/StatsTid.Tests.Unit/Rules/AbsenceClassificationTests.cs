@@ -166,11 +166,18 @@ public class AbsenceClassificationTests
     /// AC-231-6 (kind R, a regression pin: an existing behaviour kept). The ABSENCE LINES themselves are unchanged by the
     /// S147 re-spelling: for every stored code, <see cref="AbsenceRule.Evaluate"/> yields ONE line whose time type is the
     /// stored code itself (the payroll wage-type mapping keys on it: <c>SICK_DAY</c> to SLS_0540, <c>CHILD_SICK_DAY</c> to
-    /// SLS_0530), with the registered hours, rate 1.0 and the absence's date. Golden values, written out from the spec of
-    /// the line (code in, same code out), not read from the rule.
+    /// SLS_0530), with rate 1.0 and the absence's date. Golden values, written out from the spec of the line (code in,
+    /// same code out), not read from the rule.
     ///
-    /// <para><b>Red conditions (R).</b> Holds on the pre-S147 code for every stored spelling (the old switch mapped each
-    /// stored code to itself); it fails if the re-spelling changed a line's time type, hours, rate or date.</para>
+    /// <para>
+    /// S150 TASK-15093-T (R-D92): re-pinned onto the one, bounded arithmetic (kind R: the configured Evaluate is on the parent, so it passes there; the golden theory is red under 15093-T/L-10 for all twelve rows and under L-3 for eleven (the VACATION row is red under L-10 only); the bound theory under L-1, L-3, L-4 and L-10).
+    /// HK OK26 full-timer, Monday 8 June 2026, a 7.4 h row, no work: planned = 37.0 x 1.0 / 5 = 7.40, room 7.40. A
+    /// credit code gets min(7.4, 7.40) = 7.40; a whole-day code (<c>CARE_DAY</c>, <c>SENIOR_DAY</c>) takes the day's
+    /// whole room, 7.40; <c>LEAVE_WITHOUT_PAY</c> comes last, at most max(0, 7.40 - 0 - 0) = 7.40.
+    /// </para>
+    ///
+    /// <para><b>Red conditions.</b> It fails if a line's time type, hours, rate or date changes. The code half goes red
+    /// with a line whose time type is a fixed string (15093-T/L-3).</para>
     /// </summary>
     [Theory]
     [InlineData("SICK_DAY")]
@@ -185,7 +192,33 @@ public class AbsenceClassificationTests
     [InlineData("SPECIAL_HOLIDAY_ALLOWANCE")]
     [InlineData("LEAVE_WITH_PAY")]
     [InlineData("LEAVE_WITHOUT_PAY")]
-    public void AbsenceLine_ForEveryStoredCode_IsTheCodeItself_GoldenLine(string storedCode)
+    public void AbsenceLine_ForEveryStoredCode_IsTheCodeItself_GoldenLine(string storedCode) =>
+        AssertGoldenLine(storedCode, worked: 0m, expectedHours: 7.40m);
+
+    /// <summary>
+    /// S150 TASK-15093-T (W3c-15), kind R (red by mutation): the same twelve codes with 3.00 h worked that Monday, where the day bound
+    /// bites. Room = max(0, 7.40 - 3.00) = 4.40: a credit code gets min(7.4, 4.40) = 4.40; a whole-day code gets the
+    /// room, 4.40; unpaid leave gets at most 7.40 - 3.00 - 0 = 4.40. Every line is 4.40.
+    ///
+    /// <para><b>Red conditions.</b> A line at the stored 7.40 (15093-T/L-1 and L-4).</para>
+    /// </summary>
+    [Theory]
+    [InlineData("SICK_DAY")]
+    [InlineData("VACATION")]
+    [InlineData("CARE_DAY")]
+    [InlineData("CHILD_SICK_DAY")]
+    [InlineData("CHILD_SICK_DAY_2")]
+    [InlineData("CHILD_SICK_DAY_3")]
+    [InlineData("CHILD_SICK_CALL_HOME")]
+    [InlineData("PARENTAL_LEAVE")]
+    [InlineData("SENIOR_DAY")]
+    [InlineData("SPECIAL_HOLIDAY_ALLOWANCE")]
+    [InlineData("LEAVE_WITH_PAY")]
+    [InlineData("LEAVE_WITHOUT_PAY")]
+    public void AbsenceLine_ForEveryStoredCode_WithHoursWorked_IsTheRoomLeft(string storedCode) =>
+        AssertGoldenLine(storedCode, worked: 3.00m, expectedHours: 4.40m);
+
+    private static void AssertGoldenLine(string storedCode, decimal worked, decimal expectedHours)
     {
         var profile = new EmploymentProfile
         {
@@ -203,14 +236,21 @@ public class AbsenceClassificationTests
                 AgreementCode = "HK", OkVersion = "OK26",
             },
         };
+        var entries = worked == 0m
+            ? new List<TimeEntry>()
+            : new List<TimeEntry>
+            {
+                new() { EmployeeId = "EMP-S147", Date = Monday, Hours = worked, AgreementCode = "HK", OkVersion = "OK26" },
+            };
 
-        var result = AbsenceRule.Evaluate(profile, absences, Monday, Monday.AddDays(6));
+        var result = AbsenceRule.Evaluate(
+            profile, absences, Monday, Monday.AddDays(6), EngineConfigRequests.Config("HK", "OK26"), entries);
 
         Assert.True(result.Success);
         var line = Assert.Single(result.LineItems);
         Assert.Multiple(
             () => Assert.Equal(storedCode, line.TimeType),
-            () => Assert.Equal(7.4m, line.Hours),
+            () => Assert.Equal(expectedHours, line.Hours),
             () => Assert.Equal(1.0m, line.Rate),
             () => Assert.Equal(Monday, line.Date));
     }
@@ -232,7 +272,7 @@ public class AbsenceClassificationTests
 
 /// <summary>
 /// S147 / TASK-14708-T (QUAL-231, AC-231-1 and AC-231-8 at the engine) — what the REAL weekly core
-/// (<see cref="WeeklyTimelineCore"/>) does with the STORED sick codes. These facts name only the stored spellings as
+/// (<see cref="MonthlyTimelineCore"/>) does with the STORED sick codes. These facts name only the stored spellings as
 /// string literals and types that exist on today's master, so they run against the pre-S147 code too (that is how their
 /// kind-F RED is shown: see each fact).
 ///
@@ -261,12 +301,16 @@ public class SickCodeCreditThroughEngineTests
         AgreementCode = agreement, OkVersion = "OK26",
     };
 
+    // S150 TASK-15031-T: re-pinned (the helper sent Sunday as the settlement cutoff, which now reads "this person
+    // left on this day" and closes the balance in a LEAVER exit; these are stayers' facts, so it sends none, as
+    // RuleRegistry.LegacyTimeline does). The optional config is for the fact about a local plus cap.
     private static TimelineCoreResult Run(
-        string agreement, decimal opening, IReadOnlyList<TimeEntry> entries, IReadOnlyList<AbsenceEntry> absences)
+        string agreement, decimal opening, IReadOnlyList<TimeEntry> entries, IReadOnlyList<AbsenceEntry> absences,
+        AgreementRuleConfig? config = null)
     {
-        var config = EngineConfigRequests.Config(agreement, "OK26");
-        return WeeklyTimelineCore.Evaluate(new TimelineCoreInput(
-            "EMP-S147", Monday, Sunday, Sunday,
+        config ??= EngineConfigRequests.Config(agreement, "OK26");
+        return MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
+            "EMP-S147", Monday, Sunday, null,
             [new ResolvedPiece(Monday, Sunday, 1.0m, config)],
             entries, absences, opening));
     }
@@ -333,18 +377,21 @@ public class SickCodeCreditThroughEngineTests
     }
 
     /// <summary>
-    /// AC-231-7 at the engine (kind F). The credit can carry the balance over the cap. HK opens at 98.00 h (cap 100 h); the
-    /// week has 12.40 h worked on Monday, 7.40 h on each of Tuesday, Wednesday and Thursday, and a stored sick day of
-    /// 7.40 h on Friday. Flex moves 12.40 + 7.40 + 7.40 + 7.40 + 7.40 - 37.00 = <b>+5.00</b>; raw balance 103.00; the cap
-    /// holds the balance at <b>100.00</b> and <b>3.00</b> is paid out as one <c>FLEX_PAYOUT</c> line. (The week's worked
-    /// hours are 34.60, under the 37 h weekly norm, so no overtime is involved.)
+    /// AC-231-7 at the engine (kind F). The credit can carry the balance over the plus cap. HK with a local plus cap of
+    /// 100 h (no action) opens at 98.00 h; the week has 12.40 h worked on Monday, 7.40 h on each of Tuesday, Wednesday and
+    /// Thursday, and a stored sick day of 7.40 h on Friday. Flex moves 12.40 + 7.40 + 7.40 + 7.40 + 7.40 - 37.00 =
+    /// <b>+5.00</b>; raw balance 103.00; the cap test forfeits <b>3.00</b> (state <c>FORFEITED</c>) and the month closes
+    /// <b>100.00</b>, with no <c>FLEX_PAYOUT</c> line. Identity: 98 + 5 - 3 - 0 + 0 = 100.
     ///
     /// <para><b>Red conditions (F; pre-S147 code).</b> Without the credit the movement is 5.00 - 7.40 = -2.40: balance
-    /// <b>95.60</b>, excess 0.00 and no payout line, failing <c>NewBalance == 100.00</c>, <c>ExcessForPayout == 3.00</c>
-    /// and the payout line.</para>
+    /// <b>95.60</b>, nothing removed, failing <c>Delta == 5.00</c>, <c>NewBalance == 100.00</c> and <c>CapRemovedHours == 3.00</c>.</para>
+    ///
+    /// <para>S150 TASK-15031-T: re-pinned (was <c>StoredSickDay_CreditCrossesTheHkCap_ExcessIsPaidOutAsFlexPayout</c>;
+    /// r3.1 S1-7, ADR-043 D6: the central 100 h cap and its automatic payout are retired; the cap is the local
+    /// <c>FlexPlusCapHours</c> and the hours above it are forfeited unless the institution agreed <c>PAY_1_1</c>).</para>
     /// </summary>
     [Fact]
-    public void StoredSickDay_CreditCrossesTheHkCap_ExcessIsPaidOutAsFlexPayout()
+    public void StoredSickDay_CreditCrossesTheLocalPlusCap_ExcessIsForfeited_NoPayout()
     {
         var entries = new List<TimeEntry>
         {
@@ -355,14 +402,18 @@ public class SickCodeCreditThroughEngineTests
         };
         var absences = new List<AbsenceEntry> { Absent(Monday.AddDays(4), "SICK_DAY", 7.4m, "HK") };
 
-        var result = Run("HK", opening: 98.0m, entries, absences);
+        var capped = EngineConfigRequests.With(
+            EngineConfigRequests.Config("HK", "OK26"), nameof(AgreementRuleConfig.FlexPlusCapHours), (decimal?)100.0m);
+
+        var result = Run("HK", opening: 98.0m, entries, absences, capped);
 
         Assert.Multiple(
             () => Assert.Equal(5.00m, result.Flex.Delta),
             () => Assert.Equal(100.00m, result.Flex.NewBalance),
-            () => Assert.Equal(3.00m, result.Flex.ExcessForPayout),
-            () => Assert.Equal("FLEX_PAYOUT", result.FlexPayout?.TimeType),
-            () => Assert.Equal(3.00m, result.FlexPayout?.Hours));
+            () => Assert.Equal(3.00m, result.Flex.CapRemovedHours),
+            () => Assert.Equal("FORFEITED", result.Flex.CapState),
+            () => Assert.Equal(0m, result.Flex.ExcessForPayout),
+            () => Assert.Empty(result.FlexPayouts));
     }
 
     /// <summary>

@@ -14,7 +14,7 @@ namespace StatsTid.Tests.Unit.Segmentation;
 ///   <item>(entry, segment-safe, calculation) — e.g. SupplementRule</item>
 ///   <item>(window, segment-safe, compliance) — e.g. RestPeriodRule.MAX_DAILY_HOURS</item>
 ///   <item>(window, aligned-window, calculation) — e.g. OvertimeRule</item>
-///   <item>(period, mergeable, calculation) — e.g. NormCheckRule.MULTI_WEEK</item>
+///   <item>(period, mergeable, calculation) — e.g. NormCheckRule.AnnualRuleId</item>
 ///   <item>(cross-period, mergeable, calculation) — e.g. FlexBalanceRule</item>
 /// </list>
 /// </summary>
@@ -160,15 +160,15 @@ public sealed class PlannerCellTests
     }
 
     /// <summary>
-    /// Cell 4 — (period, mergeable, calculation): NormCheckRule.MULTI_WEEK shape.
+    /// Cell 4 — (period, mergeable, calculation): NormCheckRule.AnnualRuleId shape (S150 TASK-15073-T: re-pinned, the sample Mergeable rule is NORM_CHECK_ANNUAL; the multi-week id is gone).
     /// Custom merge strategy (per-rule delegate, ADR-016 D3). The 2-segment plan must
     /// succeed and the classification must carry a non-null MergeStrategy.
     /// </summary>
     [Fact]
     public void Cell_PeriodMergeableCalculation_ProducesTwoSegmentsWithCustom()
     {
-        var multiWeekNormClassification = new RuleClassification(
-            RuleId: "NORM_CHECK_MULTIWEEK",
+        var annualNormClassification = new RuleClassification(
+            RuleId: "NORM_CHECK_ANNUAL",
             Span: Span.Period,
             SplitBehavior: SplitBehavior.Mergeable,
             Family: Family.Calculation,
@@ -180,13 +180,13 @@ public sealed class PlannerCellTests
             periodStart: StraddleStart,
             periodEnd: StraddleEnd,
             calculationKind: "forward-calc",
-            ruleSet: new[] { multiWeekNormClassification },
+            ruleSet: new[] { annualNormClassification },
             sources: OkStraddleSources(),
             options: PlannerOptions.Default);
 
         Assert.Equal(2, plan.Segments.Count);
-        Assert.NotNull(multiWeekNormClassification.MergeStrategy);
-        Assert.Equal(MergeStrategyKind.Custom, multiWeekNormClassification.MergeStrategy.Kind);
+        Assert.NotNull(annualNormClassification.MergeStrategy);
+        Assert.Equal(MergeStrategyKind.Custom, annualNormClassification.MergeStrategy.Kind);
     }
 
     /// <summary>

@@ -141,8 +141,10 @@ public static class AgreementConfigEndpoints
                 created = await agreementConfigRepo.CreateReturningAsync(conn, tx, entity, ct);
                 configId = created.ConfigId;
 
+                // The CREATED row records the created row (RETURNING *), every setting, the defaults
+                // it stored included (T98-5).
                 await agreementConfigRepo.AppendAuditAsync(
-                    conn, tx, configId, "CREATED", null, SerializeForAudit(request),
+                    conn, tx, configId, "CREATED", null, SerializeForAudit(created),
                     actor.ActorId ?? "system", actor.ActorRole ?? "GLOBAL_ADMIN", ct);
 
                 var @event = new AgreementConfigCreated
@@ -211,14 +213,10 @@ public static class AgreementConfigEndpoints
                 OkVersion = cloneOkVersion,
                 Status = AgreementConfigStatus.DRAFT,
                 WeeklyNormHours = source.WeeklyNormHours,
-                NormPeriodWeeks = source.NormPeriodWeeks,
                 NormModel = source.NormModel,
                 AnnualNormHours = source.AnnualNormHours,
-                MaxFlexBalance = source.MaxFlexBalance,
                 HasOvertime = source.HasOvertime,
                 HasMerarbejde = source.HasMerarbejde,
-                OvertimeThreshold50 = source.OvertimeThreshold50,
-                OvertimeThreshold100 = source.OvertimeThreshold100,
                 EveningSupplementEnabled = source.EveningSupplementEnabled,
                 NightSupplementEnabled = source.NightSupplementEnabled,
                 WeekendSupplementEnabled = source.WeekendSupplementEnabled,
@@ -320,6 +318,8 @@ public static class AgreementConfigEndpoints
         //    Admin-strict If-Match: "<version>" required (rejects If-None-Match: *).
         //    Stale → 412 with body {expectedVersion, actualVersion, currentState}.
         //    Missing → 428 Precondition Required with hint.
+        //    A body naming another AgreementCode or OkVersion → 409, nothing written (T98-4).
+        //    A member the body leaves out or sends as null keeps its stored value (QUAL-294).
         //    Sets ETag: "<new-version>" on 200.
         // ═══════════════════════════════════════════
         app.MapPut("/api/agreement-configs/{configId:guid}", async (
@@ -341,9 +341,9 @@ public static class AgreementConfigEndpoints
                     context.Request, out var expectedVersion, out var headerError))
                 return Results.Json(new { error = headerError }, statusCode: 428);
 
-            // 2. Pre-flight existence + status check. Same pre-check as before — gives the
-            //    caller a clean 404/409 before we open a tx, AND lets us echo `currentState`
-            //    in any subsequent 412 response below.
+            // 2. Pre-flight existence + status check: a clean 404/409 before the transaction opens,
+            //    and the stored key for the key rule below. It is read before the transaction and
+            //    without a lock, so it is never the source of a merge or of the audit row (T98-3).
             var existing = await agreementConfigRepo.GetByIdAsync(configId, ct);
             if (existing is null)
                 return Results.NotFound(new { error = "Agreement config not found" });
@@ -358,15 +358,25 @@ public static class AgreementConfigEndpoints
             if (!TryParseNormModel(request.NormModel, out var normModel))
                 return Results.BadRequest(new { error = "Invalid normModel. Must be WEEKLY_HOURS or ANNUAL_ACTIVITY" });
 
-            // The draft UPDATE writes no applies_from; the entity keeps the stored placeholder.
-            var updatedEntity = BuildEntityFromRequest(
-                request, normModel, existing.CreatedBy, existing.AppliesFrom, existing.ClonedFromId);
+            // The key rule (T98-4; the owner's SEC-034 rule for the position-override save): a row's
+            // agreement_code and ok_version never change (no statement updates them), so the pre-flight
+            // row is a sound source here. A body naming another key is refused before anything is written;
+            // the event and the audit row name the stored key in any case.
+            if (!string.Equals(request.AgreementCode, existing.AgreementCode, StringComparison.Ordinal) ||
+                !string.Equals(request.OkVersion, existing.OkVersion, StringComparison.Ordinal))
+            {
+                return Results.Json(new
+                {
+                    error = "An agreement configuration's AgreementCode and OkVersion cannot change; clone it to the other key instead.",
+                }, statusCode: 409);
+            }
 
             // 3. Atomic state-change + audit (with version-transition pair) + outbox enqueue
-            //    (ADR-018 D3). The v3 UpdateDraftAsync(conn, tx, configId, expectedVersion, ...)
-            //    enforces ETag/If-Match optimistic concurrency under SELECT ... FOR UPDATE
-            //    and surfaces OptimisticConcurrencyException on stale version OR concurrent
-            //    state change (e.g. row published between pre-check and our FOR UPDATE).
+            //    (ADR-018 D3), in one transaction: (a) the draft row read under its lock; (b) the row to
+            //    write, merged from the request and that locked row; (c) the v3 UpdateDraftAsync, which
+            //    locks the same row again, checks its status and the If-Match version (a missing row, a
+            //    row no longer a draft or a stale version: OptimisticConcurrencyException, 412, nothing
+            //    written) and writes every setting it is given but the key; (d) the audit row; (e) the event.
             SaveAgreementConfigResult saveResult;
             try
             {
@@ -375,23 +385,35 @@ public static class AgreementConfigEndpoints
                 await using var tx = await conn.BeginTransactionAsync(ct);
                 try
                 {
+                    // (a) The stored draft under its lock, in this transaction (T98-3): the source of
+                    //     every member the request does not carry, and the audit row's before.
+                    var stored = await agreementConfigRepo.GetForUpdateAsync(
+                        conn, tx, configId, expectedVersion, ct);
+
+                    // (b) The row to write: the request over the stored draft. The draft UPDATE writes no
+                    //     applies_from; the entity keeps the stored placeholder.
+                    var updatedEntity = BuildEntityFromRequest(
+                        request, normModel, stored.CreatedBy, stored.AppliesFrom, stored);
+
+                    // (c) Status and version checked under the same lock; RETURNING * is the stored row after.
                     saveResult = await agreementConfigRepo.UpdateDraftAsync(
                         conn, tx, configId, expectedVersion, updatedEntity, ct);
 
-                    // v3 audit overload — captures (versionBefore = expectedVersion,
-                    // versionAfter = saveResult.Version) into agreement_config_audit's new
-                    // version_before / version_after columns (TASK-2501 schema).
+                    // (d) v3 audit overload — the stored row before and after, every setting
+                    //     (T98-5), with the version-transition pair (versionBefore = expectedVersion,
+                    //     versionAfter = saveResult.Version; TASK-2501 schema).
                     await agreementConfigRepo.AppendAuditAsync(
                         conn, tx, configId, "UPDATED",
-                        SerializeForAudit(existing), SerializeForAudit(request),
+                        SerializeForAudit(stored), SerializeForAudit(saveResult.Config),
                         actor.ActorId ?? "system", actor.ActorRole ?? "GLOBAL_ADMIN",
                         versionBefore: expectedVersion, versionAfter: saveResult.Version, ct);
 
+                    // (e) The event names the stored key, never the request's (T98-4).
                     var @event = new AgreementConfigUpdated
                     {
                         ConfigId = configId,
-                        AgreementCode = request.AgreementCode,
-                        OkVersion = request.OkVersion,
+                        AgreementCode = saveResult.Config.AgreementCode,
+                        OkVersion = saveResult.Config.OkVersion,
                         ActorId = actor.ActorId,
                         ActorRole = actor.ActorRole,
                         CorrelationId = actor.CorrelationId,
@@ -458,6 +480,9 @@ public static class AgreementConfigEndpoints
             IAuditProjectionMapper<AgreementConfigArchived> archivedMapper,
             AuditProjectionRepository auditRepo,
             HrBackdateWorklistRepository worklistRepo,
+            // S150 P-4 (TASK-15004) — every covered employee's quota use re-derived under the new version.
+            UserRepository userRepo,
+            StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
             TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
@@ -488,10 +513,12 @@ public static class AgreementConfigEndpoints
                 return dateRefusal;
 
             // 3. Atomic publish (ADR-018 D3): archive prior ACTIVE + activate DRAFT + audit
-            //    (with version-transition pair) + outbox enqueue + the worklist hand-off, all in a
-            //    single tx. Lock order (Block C): the pay-inputs lock (0) → the key's rows FOR UPDATE
-            //    → the worklist rows. The v3 PublishAsync(conn, tx, configId, expectedVersion,
-            //    appliesFrom, ...) takes the key lock (every row of the key FOR UPDATE, ruling B4),
+            //    (with version-transition pair) + outbox enqueue + the covered employees' quota-use
+            //    re-derivation + the worklist hand-off, all in a single tx. Lock order (Block C): the
+            //    pay-inputs lock (0) → the covered employees' employee- locks (0b) → the key's rows FOR
+            //    UPDATE → the re-derived quota rows and balances → the worklist rows. The v3
+            //    PublishAsync(conn, tx, configId, expectedVersion, appliesFrom, ...) takes the key
+            //    lock (every row of the key FOR UPDATE, ruling B4),
             //    enforces ETag/If-Match + status='DRAFT' (OptimisticConcurrencyException → 412), then
             //    the date rules (AppliesFromRefusedException → 400), before it writes.
             //
@@ -513,8 +540,21 @@ public static class AgreementConfigEndpoints
                 {
                     // (0) S148 PIL — the pay-inputs lock exclusive, the FIRST statement; nothing is held
                     // before it on this or any other connection (the pre-flight read above has finished).
-                    // Lock order: pay inputs → the key's rows FOR UPDATE → the worklist rows.
+                    // Lock order: pay inputs → employee- × n → the key's rows FOR UPDATE → the quota rows
+                    // and balances → the worklist rows.
                     await PayInputsLock.AcquireExclusiveAsync(conn, tx, ct);
+
+                    // (0b) S150 R17, R22, R26 (Block C) — the employee- lock of every employee the new
+                    // version covers on a day in its reach, with or without bookings, in one statement,
+                    // before the key's rows. The set is the worklist hand-off's own (GetCoveredEmployeesAsync),
+                    // read here under the pay-inputs lock, which user creation and every writer of an
+                    // agreement code, position or organisation also take, so it cannot change before the
+                    // commit. The key is the pre-flight read's: a config row's key never changes.
+                    // shortcut(F13): the publish holds one employee- lock per covered employee for its whole transaction, so a Skema save of any of them waits for it, and the locks fill PostgreSQL's shared lock table, which caps how many one transaction can hold (default PostgreSQL 16: 12,000 taken, 30,000 failed "out of shared memory"), so a publish covering more cannot complete (performance register, O-4); upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait
+                    var configChange = new ConfigurationChange(existing.AgreementCode, existing.OkVersion, appliesFrom);
+                    var covered = await worklistRepo.GetCoveredEmployeesAsync(conn, tx, configChange, ct);
+                    await StatsTid.Backend.Api.Services.EmployeeConsumptionLock.AcquireManyAsync(
+                        conn, tx, covered.Select(c => c.EmployeeId).ToList(), ct);
 
                     saveResult = await agreementConfigRepo.PublishAsync(
                         conn, tx, configId, expectedVersion, appliesFrom, actor.ActorId ?? "system", ct);
@@ -602,10 +642,35 @@ public static class AgreementConfigEndpoints
                         await auditRepo.InsertAsync(conn, tx, archivedEvent.EventId, archivedOutboxId, archivedEvent.EventType, archivedAuditRow, archivedAuditCtx, ct);
                     }
 
+                    // S150 P-4 (TASK-15004) — the quota use of every covered employee re-derived under the
+                    // new version (read on this transaction, the transactional entry, R14), over the hull of
+                    // the days the version covers for them, so each (type, year) gets one
+                    // EntitlementBalanceRevalued (CONFIG_PUBLISHED, pointing at the publish's event). A
+                    // settled year's rows get their own days while its counted `used` stays frozen and its
+                    // pending figure is set (owner Q3 = A); those years are reported on HR's worklist.
+                    var configTrigger = new WorklistTrigger(
+                        WorklistTriggerKinds.ConfigPublished, @event.EventId, appliesFrom, actor.ActorId ?? "unknown");
+                    foreach (var (coveredId, intervals) in covered)
+                    {
+                        var holder = await userRepo.GetByIdIncludingTerminatedAsync(conn, tx, coveredId, ct)
+                            ?? throw new InvalidOperationException($"Covered employee '{coveredId}' has no users row.");
+                        var settledGroups = await quotaUseDeriver.RederiveIntervalAsync(
+                            conn, tx, coveredId,
+                            intervals.Min(i => i.From),
+                            intervals.Any(i => i.ToExclusive is null) ? null : intervals.Max(i => i.ToExclusive),
+                            inHand: null, fallbackOrgId: holder.PrimaryOrgId, liveAgreementCode: holder.AgreementCode,
+                            WorklistTriggerKinds.ConfigPublished, @event.EventId, actor,
+                            new AuditProjectionContext(
+                                actor.ActorId, actor.OrgId, actor.CorrelationId, DateTimeOffset.UtcNow, holder.PrimaryOrgId),
+                            ct);
+                        await worklistRepo.WriteForSkippedSettledYearsAsync(
+                            conn, tx, coveredId, configTrigger, settledGroups, ct);
+                    }
+
                     // The hand-off (S148 T19, Q-2 = (a)), last before the commit: every exported month
                     // and settled holiday year the new version reaches, for every employee on the
                     // agreement code on such a day, is listed on HR's worklist under CONFIG_PUBLISHED,
-                    // pointing at the publish's own event and dated the publish's date. Flag only;
+                    // pointing at the publish's own event and dated the publish's date. Flag only for pay;
                     // nothing is recalculated (ADR-043 D12), and the trigger never blocks the re-plan.
                     // The key is the activated row's, read under the key lock.
                     await worklistRepo.WriteForConfigurationChangeAsync(
@@ -781,7 +846,7 @@ public static class AgreementConfigEndpoints
 
     // ── Response Mapping ──
 
-    // S118 / TASK-11800 (PAT-012 retrofit Pass 5): the named 48-member AgreementConfigResponse
+    // S118 / TASK-11800 (PAT-012 retrofit Pass 5): the named 44-member AgreementConfigResponse
     // record (camelCase via JsonSerializerDefaults.Web). Also embedded (untyped) in the 412
     // error-body `currentState` envelopes, which stay anonymous per the S118 exclusions.
     private static AgreementConfigResponse MapEntityToResponse(AgreementConfigEntity e) => new(
@@ -795,16 +860,11 @@ public static class AgreementConfigEndpoints
         Version: e.Version,
         // Norm settings
         WeeklyNormHours: e.WeeklyNormHours,
-        NormPeriodWeeks: e.NormPeriodWeeks,
         NormModel: e.NormModel.ToString(),
         AnnualNormHours: e.AnnualNormHours,
-        // Flex settings
-        MaxFlexBalance: e.MaxFlexBalance,
         // Overtime settings
         HasOvertime: e.HasOvertime,
         HasMerarbejde: e.HasMerarbejde,
-        OvertimeThreshold50: e.OvertimeThreshold50,
-        OvertimeThreshold100: e.OvertimeThreshold100,
         // Supplement toggles
         EveningSupplementEnabled: e.EveningSupplementEnabled,
         NightSupplementEnabled: e.NightSupplementEnabled,
@@ -867,16 +927,11 @@ public static class AgreementConfigEndpoints
         Version: e.Version,
         // Norm settings
         WeeklyNormHours: e.WeeklyNormHours,
-        NormPeriodWeeks: e.NormPeriodWeeks,
         NormModel: e.NormModel.ToString(),
         AnnualNormHours: e.AnnualNormHours,
-        // Flex settings
-        MaxFlexBalance: e.MaxFlexBalance,
         // Overtime settings
         HasOvertime: e.HasOvertime,
         HasMerarbejde: e.HasMerarbejde,
-        OvertimeThreshold50: e.OvertimeThreshold50,
-        OvertimeThreshold100: e.OvertimeThreshold100,
         // Supplement toggles
         EveningSupplementEnabled: e.EveningSupplementEnabled,
         NightSupplementEnabled: e.NightSupplementEnabled,
@@ -949,28 +1004,18 @@ public static class AgreementConfigEndpoints
             return (false, "OkVersion is required");
         if (r.WeeklyNormHours <= 0 || r.WeeklyNormHours > 50)
             return (false, "WeeklyNormHours must be > 0 and <= 50");
-        // SEC-033: NormPeriodWeeks must be one of the domain-valid lengths (was a bare >= 1 check,
-        // which let e.g. 3/5/7 through — the Rule Engine silently falls back to a 1-week norm for
-        // those, so a saved config would compute a different norm than the admin intended). The
-        // valid set is the SharedKernel single source of truth shared with NormCheckRule.
-        if (!AgreementRuleConfig.ValidNormPeriodWeeks.Contains(r.NormPeriodWeeks))
-            return (false, $"NormPeriodWeeks must be one of: {string.Join(", ", AgreementRuleConfig.ValidNormPeriodWeeks.OrderBy(w => w))}");
         // SEC-033: money/compliance-adjacent norm knobs must be positive. AnnualNormHours drives the
         // pro-rated annual norm; MaxDailyHours and MinimumRestHours drive the working-time compliance
         // checks — MinimumRestHours = 0 is the flagship corruption (it DISABLES the daily-rest check,
         // which tests `restHours < MinimumRestHours`). Non-negativity only; no invented upper ceiling.
+        // The two compliance members are checked only when sent: one left out or sent as null keeps the
+        // stored value, checked when it was written, or on a create takes a valid default (QUAL-294).
         if (r.AnnualNormHours <= 0)
             return (false, "AnnualNormHours must be > 0");
-        if (r.MaxDailyHours <= 0)
+        if (r.MaxDailyHours is <= 0m)
             return (false, "MaxDailyHours must be > 0");
-        if (r.MinimumRestHours <= 0)
+        if (r.MinimumRestHours is <= 0m)
             return (false, "MinimumRestHours must be > 0");
-        if (r.MaxFlexBalance < 0)
-            return (false, "MaxFlexBalance must be >= 0");
-        if (r.OvertimeThreshold50 < 0)
-            return (false, "OvertimeThreshold50 must be >= 0");
-        if (r.OvertimeThreshold100 < r.OvertimeThreshold50)
-            return (false, "OvertimeThreshold100 must be >= OvertimeThreshold50");
         if (r.EveningRate < 0 || r.NightRate < 0 || r.WeekendSaturdayRate < 0 || r.WeekendSundayRate < 0 || r.HolidayRate < 0)
             return (false, "Supplement rates must be >= 0");
         if (r.OnCallDutyRate < 0 || r.CallInRate < 0 || r.WorkingTravelRate < 0 || r.NonWorkingTravelRate < 0)
@@ -1002,25 +1047,32 @@ public static class AgreementConfigEndpoints
 
     // ── Entity Builder ──
 
+    /// <summary>
+    /// The row a create inserts (<paramref name="stored"/> null) or a draft save writes (<paramref name="stored"/>
+    /// the draft row the save read under its lock in its own transaction; T98-1, T98-3, QUAL-294). The 26
+    /// required rate and rule members come from the request. A save keeps every other stored setting the
+    /// request does not carry: each of the five compliance members and <c>Description</c> the request leaves
+    /// out or sends as null (an empty <c>Description</c> stores ""), and the four overtime-governance members,
+    /// which no request carries. It also keeps the stored key (the key rule refused any other, T98-4) and clone
+    /// source. On a create a member the request leaves out takes the default: 13.0, 11.0, false, 17 and true
+    /// for the five, NULL for <c>Description</c>, and for the four the entity's and the columns' defaults
+    /// (AFSPADSERING, false, 0, false).
+    /// </summary>
     private static AgreementConfigEntity BuildEntityFromRequest(
         AgreementConfigRequest r, NormModel normModel, string createdBy, DateOnly appliesFrom,
-        Guid? clonedFromId = null)
+        AgreementConfigEntity? stored = null)
     {
         return new AgreementConfigEntity
         {
             ConfigId = Guid.Empty, // Assigned by repo
-            AgreementCode = r.AgreementCode,
-            OkVersion = r.OkVersion,
+            AgreementCode = stored?.AgreementCode ?? r.AgreementCode,
+            OkVersion = stored?.OkVersion ?? r.OkVersion,
             Status = AgreementConfigStatus.DRAFT,
             WeeklyNormHours = r.WeeklyNormHours,
-            NormPeriodWeeks = r.NormPeriodWeeks,
             NormModel = normModel,
             AnnualNormHours = r.AnnualNormHours,
-            MaxFlexBalance = r.MaxFlexBalance,
             HasOvertime = r.HasOvertime,
             HasMerarbejde = r.HasMerarbejde,
-            OvertimeThreshold50 = r.OvertimeThreshold50,
-            OvertimeThreshold100 = r.OvertimeThreshold100,
             EveningSupplementEnabled = r.EveningSupplementEnabled,
             NightSupplementEnabled = r.NightSupplementEnabled,
             WeekendSupplementEnabled = r.WeekendSupplementEnabled,
@@ -1042,51 +1094,45 @@ public static class AgreementConfigEndpoints
             TravelTimeEnabled = r.TravelTimeEnabled,
             WorkingTravelRate = r.WorkingTravelRate,
             NonWorkingTravelRate = r.NonWorkingTravelRate,
-            MaxDailyHours = r.MaxDailyHours,
-            MinimumRestHours = r.MinimumRestHours,
-            RestPeriodDerogationAllowed = r.RestPeriodDerogationAllowed,
-            WeeklyMaxHoursReferencePeriod = r.WeeklyMaxHoursReferencePeriod,
-            VoluntaryUnsocialHoursAllowed = r.VoluntaryUnsocialHoursAllowed,
+            MaxDailyHours = r.MaxDailyHours ?? stored?.MaxDailyHours ?? 13.0m,
+            MinimumRestHours = r.MinimumRestHours ?? stored?.MinimumRestHours ?? 11.0m,
+            RestPeriodDerogationAllowed = r.RestPeriodDerogationAllowed ?? stored?.RestPeriodDerogationAllowed ?? false,
+            WeeklyMaxHoursReferencePeriod = r.WeeklyMaxHoursReferencePeriod ?? stored?.WeeklyMaxHoursReferencePeriod ?? 17,
+            VoluntaryUnsocialHoursAllowed = r.VoluntaryUnsocialHoursAllowed ?? stored?.VoluntaryUnsocialHoursAllowed ?? true,
+            DefaultCompensationModel = stored?.DefaultCompensationModel ?? "AFSPADSERING",
+            EmployeeCompensationChoice = stored?.EmployeeCompensationChoice ?? false,
+            MaxOvertimeHoursPerPeriod = stored?.MaxOvertimeHoursPerPeriod ?? 0m,
+            OvertimeRequiresPreApproval = stored?.OvertimeRequiresPreApproval ?? false,
             CreatedBy = createdBy,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
-            ClonedFromId = clonedFromId,
-            Description = r.Description,
+            ClonedFromId = stored?.ClonedFromId,
+            Description = r.Description ?? stored?.Description,
             AppliesFrom = appliesFrom,
         };
     }
 
     // ── Audit Serialization ──
 
-    private static string SerializeForAudit(AgreementConfigRequest r) =>
-        JsonSerializer.Serialize(new
-        {
-            r.AgreementCode, r.OkVersion, r.WeeklyNormHours, r.NormPeriodWeeks, r.NormModel, r.AnnualNormHours,
-            r.MaxFlexBalance, r.HasOvertime, r.HasMerarbejde,
-            r.OvertimeThreshold50, r.OvertimeThreshold100,
-            r.EveningSupplementEnabled, r.NightSupplementEnabled, r.WeekendSupplementEnabled, r.HolidaySupplementEnabled,
-            r.EveningStart, r.EveningEnd, r.NightStart, r.NightEnd,
-            r.EveningRate, r.NightRate, r.WeekendSaturdayRate, r.WeekendSundayRate, r.HolidayRate,
-            r.OnCallDutyEnabled, r.OnCallDutyRate, r.CallInWorkEnabled, r.CallInMinimumHours, r.CallInRate,
-            r.TravelTimeEnabled, r.WorkingTravelRate, r.NonWorkingTravelRate,
-            r.MaxDailyHours, r.MinimumRestHours, r.RestPeriodDerogationAllowed,
-            r.WeeklyMaxHoursReferencePeriod, r.VoluntaryUnsocialHoursAllowed, r.Description,
-        });
-
+    // A stored row, every setting: the 28 required request members, the five compliance members, the four
+    // overtime-governance members and Description (38). The save's before and after and the create's row
+    // (T98-5). The keys are the member names as written.
     private static string SerializeForAudit(AgreementConfigEntity e) =>
         JsonSerializer.Serialize(new
         {
-            e.AgreementCode, e.OkVersion, e.WeeklyNormHours, e.NormPeriodWeeks,
+            e.AgreementCode, e.OkVersion, e.WeeklyNormHours,
             NormModel = e.NormModel.ToString(), e.AnnualNormHours,
-            e.MaxFlexBalance, e.HasOvertime, e.HasMerarbejde,
-            e.OvertimeThreshold50, e.OvertimeThreshold100,
+            e.HasOvertime, e.HasMerarbejde,
             e.EveningSupplementEnabled, e.NightSupplementEnabled, e.WeekendSupplementEnabled, e.HolidaySupplementEnabled,
             e.EveningStart, e.EveningEnd, e.NightStart, e.NightEnd,
             e.EveningRate, e.NightRate, e.WeekendSaturdayRate, e.WeekendSundayRate, e.HolidayRate,
             e.OnCallDutyEnabled, e.OnCallDutyRate, e.CallInWorkEnabled, e.CallInMinimumHours, e.CallInRate,
             e.TravelTimeEnabled, e.WorkingTravelRate, e.NonWorkingTravelRate,
             e.MaxDailyHours, e.MinimumRestHours, e.RestPeriodDerogationAllowed,
-            e.WeeklyMaxHoursReferencePeriod, e.VoluntaryUnsocialHoursAllowed, e.Description,
+            e.WeeklyMaxHoursReferencePeriod, e.VoluntaryUnsocialHoursAllowed,
+            e.DefaultCompensationModel, e.EmployeeCompensationChoice,
+            e.MaxOvertimeHoursPerPeriod, e.OvertimeRequiresPreApproval,
+            e.Description,
         });
 
     // ── SEC-035: fail-loud supersession-audit gate ──
@@ -1143,6 +1189,14 @@ public static class AgreementConfigEndpoints
     /// </summary>
     public record AgreementConfigPublishRequest(DateOnly? AppliesFrom);
 
+    /// <summary>
+    /// The create's and the draft save's body (T98-1, T98-2, QUAL-294). A save replaces each member it carries.
+    /// The 28 <c>required</c> members are always carried; a save's <c>AgreementCode</c> and <c>OkVersion</c> must
+    /// equal the stored row's (409 otherwise, T98-4). A member the body leaves out or sends as null, which only
+    /// the five compliance members and <c>Description</c> may be, keeps the stored value on a save and takes the
+    /// default on a create; an empty <c>Description</c> stores "". The four overtime-governance members are not
+    /// in the request: a save keeps them, the clone copies them, a create gives them the defaults.
+    /// </summary>
     private sealed class AgreementConfigRequest
     {
         public required string AgreementCode { get; init; }
@@ -1152,17 +1206,11 @@ public static class AgreementConfigEndpoints
 
         // Norm settings
         public required decimal WeeklyNormHours { get; init; }
-        public required int NormPeriodWeeks { get; init; }
         public required decimal AnnualNormHours { get; init; }
-
-        // Flex settings
-        public required decimal MaxFlexBalance { get; init; }
 
         // Overtime settings
         public required bool HasOvertime { get; init; }
         public required bool HasMerarbejde { get; init; }
-        public required decimal OvertimeThreshold50 { get; init; }
-        public required decimal OvertimeThreshold100 { get; init; }
 
         // Supplement toggles
         public required bool EveningSupplementEnabled { get; init; }
@@ -1197,11 +1245,11 @@ public static class AgreementConfigEndpoints
         public required decimal WorkingTravelRate { get; init; }
         public required decimal NonWorkingTravelRate { get; init; }
 
-        // Working time compliance
-        public decimal MaxDailyHours { get; init; } = 13.0m;
-        public decimal MinimumRestHours { get; init; } = 11.0m;
-        public bool RestPeriodDerogationAllowed { get; init; }
-        public int WeeklyMaxHoursReferencePeriod { get; init; } = 17;
-        public bool VoluntaryUnsocialHoursAllowed { get; init; } = true;
+        // Working time compliance: optional; null or absent keeps the stored value (a create: the default)
+        public decimal? MaxDailyHours { get; init; }
+        public decimal? MinimumRestHours { get; init; }
+        public bool? RestPeriodDerogationAllowed { get; init; }
+        public int? WeeklyMaxHoursReferencePeriod { get; init; }
+        public bool? VoluntaryUnsocialHoursAllowed { get; init; }
     }
 }

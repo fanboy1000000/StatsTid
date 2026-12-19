@@ -73,7 +73,7 @@ public sealed class RuleRegistryStageBClassificationTests
             Assert.Equal(MergeStrategyKind.RejectIfMultipleSegments, c.MergeStrategy.Kind);
         }
 
-        // The inventory is then 17 (16 + the newly registered NORM_CHECK_37H).
-        Assert.Equal(17, registry.GetAll().Count);
+        // The inventory is 16 (S150 TASK-15073-T: re-pinned from 17; the retired multi-week id is gone).
+        Assert.Equal(16, registry.GetAll().Count);
     }
 }

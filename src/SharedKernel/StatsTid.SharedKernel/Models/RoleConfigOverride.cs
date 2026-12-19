@@ -4,8 +4,8 @@ namespace StatsTid.SharedKernel.Models;
 /// S40 / TASK-4003 — role-within-agreement override row (ADR-024 D1 + D2). Sits between
 /// <see cref="AgreementConfigEntity"/> and <c>position_override_configs</c> in the
 /// ConfigResolutionService chain (S41 cutover wires it up). Allows admins to disable
-/// specific compensation features (6 boolean disablers) or override quantitative agreement
-/// settings (3 nullable quantitative columns) for a given
+/// specific compensation features (6 boolean disablers) or override the weekly norm
+/// (1 nullable quantitative column) for a given
 /// <c>(employment_category, agreement_code, ok_version)</c> triple — without forking the
 /// underlying agreement config.
 ///
@@ -26,7 +26,7 @@ namespace StatsTid.SharedKernel.Models;
 /// </para>
 ///
 /// <para>
-/// <b>NULL = inherit</b> for all 10 override fields (1 tri-state + 6 booleans + 3
+/// <b>NULL = inherit</b> for all 8 override fields (1 tri-state + 6 booleans + 1
 /// quantitative). The ConfigResolutionService chain (S41) walks
 /// agreement_configs → role_config_overrides → position_override_configs, picking the first
 /// non-null value at each layer. This model is a faithful row projection — no merging
@@ -59,9 +59,7 @@ public sealed record class RoleConfigOverride
     public bool? HasWeekendSupplement { get; init; }
     public bool? HasHolidaySupplement { get; init; }
 
-    // -- 3 quantitative overrides (null = inherit) ------------------------
-    public decimal? MaxFlexBalance { get; init; }
-    public int? NormPeriodWeeks { get; init; }
+    // -- 1 quantitative override (null = inherit) --------------------------
     public decimal? WeeklyNormHours { get; init; }
 
     // -- Audit metadata ---------------------------------------------------
@@ -72,8 +70,8 @@ public sealed record class RoleConfigOverride
 
 /// <summary>
 /// S40 / TASK-4003 — mutable-fields projection consumed by
-/// <c>RoleConfigOverrideRepository.SupersedeAndCreateAsync</c>. Carries ONLY the 10
-/// override fields (1 tri-state + 6 booleans + 3 quantitative) that the caller chooses
+/// <c>RoleConfigOverrideRepository.SupersedeAndCreateAsync</c>. Carries ONLY the 8
+/// override fields (1 tri-state + 6 booleans + 1 quantitative) that the caller chooses
 /// per write; identity (override_id), natural key, history window, version, and audit
 /// metadata are not part of this shape — those are repository-owned or supplied as
 /// separate method parameters.
@@ -92,6 +90,4 @@ public sealed record RoleConfigOverrideFields(
     bool? HasNightSupplement,
     bool? HasWeekendSupplement,
     bool? HasHolidaySupplement,
-    decimal? MaxFlexBalance,
-    int? NormPeriodWeeks,
     decimal? WeeklyNormHours);
