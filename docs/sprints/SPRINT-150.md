@@ -9053,3 +9053,20 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **Four predictions for TASK-15098-T:** the save sites' keys, the bodies without `description`, the facts it turns red, and the audit rows member by member.
 
 **TASK-15098 dispatched** (`backend-infrastructure`). **The `planner` is resumed** to draft TASK-15099's brief and the final "Final + 7" with T98-13's corrections and TASK-15099 variants.
+
+**Owner ruling (2026-12-19): fix-now-or-later is told, not asked.**
+- **The question:** the owner asked whether they need to be stopped so often to decide whether a task goes into the sprint or is deferred.
+- **The Orchestrator's answer:** mostly no. Every such question in W3 (OQ-W3-1, OQ-W3-2, OQ-FS-1, OQ-98-1) was answered with the complete fix, as since S132.
+- **The rule, adopted on the owner's "Yes":** a defect or gap found along the way is fixed in the current sprint when the fix is about one task plus its test pass and its correct behaviour is not in doubt. The Orchestrator decides it and records it here under "Told, not asked", with the reason, so the owner can overturn it.
+- **Still asked:**
+  - product behaviour that is a real choice;
+  - an agreement or legal rule the sources leave open;
+  - anything that moves pay;
+  - security posture;
+  - a fix that needs its own design round, noticeably delays the close or adds a CI run;
+  - an invariant escalation.
+- **Growth check:** when told additions together make the sprint noticeably bigger, the owner is told.
+- **Written into:**
+  - `docs/WORKFLOW.md` § "Owner questions: what is asked and what is told";
+  - the `adjudicator` definition's item 2 (`.claude/agents/adjudicator.md`: "scope preference" narrowed to the cases above);
+  - the Orchestrator's memory.
