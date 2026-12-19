@@ -208,13 +208,13 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
         var (withId, withCreate) = await CreateDraftAsync(admin, "SEC033U1", withUnknown: true);
         var (plainId, plainCreate) = await CreateDraftAsync(admin, "SEC033U2", withUnknown: false);
         AssertSameAnswer(withCreate, plainCreate, "create");
-        await AssertSameRowAsync("agreement_configs", "config_id", withId, plainId);
+        await AssertSameRowAsync(false, withId, plainId);
 
         var withPut = await PutDraftAsync(admin, withId, "SEC033U1", withUnknown: true);
         var plainPut = await PutDraftAsync(admin, plainId, "SEC033U2", withUnknown: false);
         AssertSameAnswer(withPut, plainPut, "PUT");
-        await AssertSameRowAsync("agreement_configs", "config_id", withId, plainId);
-        Assert.Equal(36m, await ScalarDecimalAsync("SELECT weekly_norm_hours FROM agreement_configs WHERE config_id = @id", withId));
+        await AssertSameRowAsync(false, withId, plainId);
+        Assert.Equal(36m, await WeeklyNormAsync(false, withId));
     }
 
     /// <summary>
@@ -229,8 +229,8 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
         var (withId, withAnswer) = await CreateOverrideAsync(admin, "SEC033PU1", withUnknown: true);
         var (plainId, plainAnswer) = await CreateOverrideAsync(admin, "SEC033PU2", withUnknown: false);
         AssertSameAnswer(withAnswer, plainAnswer, "override create");
-        await AssertSameRowAsync("position_override_configs", "override_id", withId, plainId);
-        Assert.Equal(35m, await ScalarDecimalAsync("SELECT weekly_norm_hours FROM position_override_configs WHERE override_id = @id", withId));
+        await AssertSameRowAsync(true, withId, plainId);
+        Assert.Equal(35m, await WeeklyNormAsync(true, withId));
     }
 
     private static string Shaped(string json, string agreementCode, bool withUnknown, string? weeklyNorm = null)
@@ -289,13 +289,16 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
         Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(a, b), $"{what}: the answers differ.\n{a.ToJsonString()}\n{b.ToJsonString()}");
     }
 
-    private async Task AssertSameRowAsync(string table, string key, Guid a, Guid b)
+    private async Task AssertSameRowAsync(bool isOverride, Guid a, Guid b)
     {
+        var table = isOverride ? "position_override_configs" : "agreement_configs";
         async Task<System.Text.Json.Nodes.JsonObject> Row(Guid id)
         {
             await using var conn = new NpgsqlConnection(_harness.ConnectionString);
             await conn.OpenAsync();
-            await using var cmd = new NpgsqlCommand($"SELECT to_jsonb(t)::text FROM {table} t WHERE {key} = @id", conn);
+            await using var cmd = isOverride
+                ? new NpgsqlCommand("SELECT to_jsonb(t)::text FROM position_override_configs t WHERE override_id = @id", conn)
+                : new NpgsqlCommand("SELECT to_jsonb(t)::text FROM agreement_configs t WHERE config_id = @id", conn);
             cmd.Parameters.AddWithValue("id", id);
             var row = System.Text.Json.Nodes.JsonNode.Parse((string)(await cmd.ExecuteScalarAsync())!)!.AsObject();
             foreach (var k in IdentityAndClock) row.Remove(k);
@@ -305,11 +308,13 @@ public sealed class SEC033AdminConfigValidationTests : IAsyncLifetime
         Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(ra, rb), $"{table}: the stored rows differ.\n{ra.ToJsonString()}\n{rb.ToJsonString()}");
     }
 
-    private async Task<decimal> ScalarDecimalAsync(string sql, Guid id)
+    private async Task<decimal> WeeklyNormAsync(bool isOverride, Guid id)
     {
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);
         await conn.OpenAsync();
-        await using var cmd = new NpgsqlCommand(sql, conn);
+        await using var cmd = isOverride
+            ? new NpgsqlCommand("SELECT weekly_norm_hours FROM position_override_configs WHERE override_id = @id", conn)
+            : new NpgsqlCommand("SELECT weekly_norm_hours FROM agreement_configs WHERE config_id = @id", conn);
         cmd.Parameters.AddWithValue("id", id);
         return (decimal)(await cmd.ExecuteScalarAsync())!;
     }
