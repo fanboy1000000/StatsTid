@@ -164,11 +164,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`) and **the TASK-15098 stack** (15098 + follow-up, -T, the REGEN, 15099; `e7b22442`, Step 5a closed at cycle 2, GATE green; QUAL-294 fixed) merged. Left in W3: **TASK-15074 running** (R-D110; cut 6 not taken), then 15074-T, then 15093 + -T. |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`) and **the TASK-15098 stack** (15098 + follow-up, -T, the REGEN, 15099; `e7b22442`, Step 5a closed at cycle 2, GATE green; QUAL-294 fixed) merged. Left in W3: TASK-15074 returned (`dc5a27d3`, + Orchestrator `b20db8ce`); **TASK-15074-T running** (R-D111); then Step 5a and the merge; then 15093 + -T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only (the TASK-15098 stack's and its review worktree removed after the merge; leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When TASK-15074 returns: check its scope, then TASK-15074-T on its branch. Then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list) + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When TASK-15074-T returns: check its scope, then Step 5a on the stack (5α, Fable; no Codex row), then the merge (QUAL-262 narrows). Then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list) + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9255,3 +9255,30 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **RETIRE-CHECK and the widened spelling check** must still print only the allow-list.
 
 **TASK-15074 dispatched** (`backend-infrastructure`).
+
+**TASK-15074 returned** (`backend-infrastructure`, Opus 5.5). Commit `dc5a27d3` on `worktree-agent-aa799147c2417bacd` (worktree `.claude/worktrees/agent-aa799147c2417bacd`): 14 files (+29 / −763). Report: `.claude/plans/s150/reports/TASK-15074-report.md`.
+- **In plain words:** the Orchestrator's weekly calculation task is retired. It called the rule engine five times for one employee and one week, with the compiled agreement rules instead of the published ones (QUAL-262), and nothing in the product used it.
+  - The pipeline class, its registration and the control loop's branch are gone.
+  - A request for the task is refused 403 with a body naming the type, decided before any task record is stored.
+  - A stored weekly task still reads for a GlobalAdmin and is 404 for anyone else (fail-closed).
+  - No payslip moves.
+- **The harness again started the worktree at origin's last pushed master `5b557e1e`.** The agent moved to local master `a97bdab1` first, as R-D110 told it to.
+- **Its remarks:** the seven granted remark rewrites (W3-15), each true whether or not TASK-15093 lands; the two pipeline test files deleted whole (W3-16).
+- **Gate:** build 0 / 145; Unit 2485, with 13 red by design (all 13 predicted by name, for TASK-15074-T); DemoSeed 203; Regression non-Docker 220; GOLDEN-CHECK empty; RETIRE-CHECK, BLOCK-CHECK and the widened spelling check clean.
+- **QUAL-262 after it:** two shortcut sites remain (`TaskDispatcher.cs:85`, `OvertimeEndpoints.cs:122`). The row's "three old paths" wording and its `WeeklyCalculationPipeline.cs:65` note are the merge's to correct, with its caller-less surfaces (`/api/rules/evaluate-flex`; `GET /api/absences/{employeeId}`; the absence route's neither-branch, struck at TASK-15093's merge).
+- **Scope, checked by the Orchestrator:** `git diff --check` clean; merge-base `a97bdab1`.
+- **Its five "found, not fixed", settled under the owner's 2026-12-19 rule:**
+  - **1 and 2** (`GET /api/absences/{employeeId}` and `/api/rules/evaluate-flex` now have no caller in `src`): kept by W3-17's ruling and recorded on QUAL-262 at the merge.
+  - **3, fixed** (Orchestrator `b20db8ce`): the orchestrator service's `ServiceUrls__Backend` leaves `docker-compose.yml`. Its only reader was the deleted pipeline, as a grep of `src` and `docker` confirms.
+  - **4, fixed** (`b20db8ce`, comment only): three engine remarks (`NormCheckRule.cs:17`, `:27`; `RuleRegistry.cs:48`) named the retired "Orchestrator pipeline". The Orchestrator's surviving rule-evaluation task posts to `/api/rules/evaluate`, the id-based route these remarks describe, so they now name it.
+  - **5, no action:** the Orchestrator's `external-integration` arms are unreachable through `/execute`, but deliberately so, documented at `OrchestratorScopeHelpers.cs:29-38` (SEC-054, S147). Whether to keep them is a design question about future integration routing, not a defect with an undoubted fix.
+
+**R-D111, TASK-15074-T's dispatch ruling** (`rulings/d111.md`), appended with R-D88 and R-D98 to `.claude/plans/s150/TASK-15074-T.md`.
+- **Base:** `b20db8ce`; the parent is `a97bdab1`.
+- **Its work:** every red and hollow fact re-pinned on what it still proves, or retired with its reason.
+- **The refusal fact** asserts the exact body, because a mutation that puts the type back on the allow-list is still refused, with a different message.
+- **The smoke fact** becomes "refused" (Smoke stays 10).
+- **The false docstrings** are made true.
+- **`OrchestratorTaskReadAuthorizationTests`** runs on the local cluster.
+
+**TASK-15074-T dispatched** (`test-qa`).
