@@ -156,8 +156,8 @@ internal static class DemoWorldPayRun
 
                 calculated++;
 
-                // The month's norm: the one NORM_CHECK_37H row that carries it. Payroll leaves NormHoursTotal null on every
-                // segment's row but the last, so this holds for any month and fails loudly when none or two carry it (FAIL-006).
+                // The month's norm: the answer's RuleResults holds ONE merged NORM_CHECK_37H row per month, and the figure
+                // sits on it; none or two rows carrying it fails loudly (FAIL-006).
                 var normRows = result.RuleResults
                     .Where(r => r.RuleId == "NORM_CHECK_37H" && r.NormHoursTotal is not null)
                     .ToList();
@@ -177,7 +177,7 @@ internal static class DemoWorldPayRun
         if (calculated < load.PeriodsApproved)
             problems.Add($"calculated {calculated} months, below the loader's {load.PeriodsApproved} approved");
 
-        var records = await ReadRecordsAsync(connectionString, norms);
+        var records = AttachNorms(await ReadRecordsAsync(connectionString), norms);
         if (records.Count != calculated)
             problems.Add($"payroll_export_records holds {records.Count} rows for {calculated} calculated months");
         foreach (var withoutNorm in records.Where(x => x.ResultNorm is null))
@@ -269,8 +269,24 @@ internal static class DemoWorldPayRun
         await cmd.ExecuteNonQueryAsync();
     }
 
-    private static async Task<List<PayRecord>> ReadRecordsAsync(
-        string connectionString, IReadOnlyDictionary<(string Employee, int Year, int Month), decimal> norms)
+    /// <summary>
+    /// Joins each month's norm to its record by (employee, year, month); a record whose month has no norm keeps
+    /// <c>ResultNorm</c> null (the caller fails loudly on it). Pure.
+    /// </summary>
+    internal static List<PayRecord> AttachNorms(
+        IEnumerable<PayRecord> records, IReadOnlyDictionary<(string Employee, int Year, int Month), decimal> norms) =>
+        records
+            .Select(r => r with
+            {
+                ResultNorm = norms.TryGetValue((r.EmployeeId, r.Year, r.Month), out var norm) ? norm : null,
+            })
+            .ToList();
+
+    /// <summary>
+    /// Reads every record, each column by NAME so the order of the SELECT list cannot drift from the reader.
+    /// <c>ResultNorm</c> is not a column: it stays null here and <see cref="AttachNorms"/> sets it.
+    /// </summary>
+    internal static async Task<List<PayRecord>> ReadRecordsAsync(string connectionString)
     {
         var records = new List<PayRecord>();
         await using var conn = new NpgsqlConnection(connectionString);
@@ -282,25 +298,28 @@ internal static class DemoWorldPayRun
             "FROM payroll_export_records",
             conn);
         await using var reader = await cmd.ExecuteReaderAsync();
+        string? Str(string c) { var o = reader.GetOrdinal(c); return reader.IsDBNull(o) ? null : reader.GetString(o); }
+        decimal? Dec(string c) { var o = reader.GetOrdinal(c); return reader.IsDBNull(o) ? null : reader.GetDecimal(o); }
+        DateOnly? Day(string c) { var o = reader.GetOrdinal(c); return reader.IsDBNull(o) ? null : reader.GetFieldValue<DateOnly>(o); }
         while (await reader.ReadAsync())
         {
             records.Add(new PayRecord(
-                reader.GetString(0),
-                reader.GetInt32(1),
-                reader.GetInt32(2),
-                reader.IsDBNull(3) ? null : reader.GetDecimal(3),
-                reader.IsDBNull(4) ? null : reader.GetDecimal(4),
-                reader.IsDBNull(5) ? null : reader.GetString(5),
-                reader.IsDBNull(6) ? null : reader.GetString(6),
-                reader.IsDBNull(7) ? null : reader.GetDecimal(7),
-                reader.IsDBNull(8) ? null : reader.GetString(8),
-                reader.IsDBNull(9) ? null : reader.GetFieldValue<DateOnly>(9),
-                reader.IsDBNull(10) ? null : reader.GetDecimal(10),
-                reader.IsDBNull(11) ? null : reader.GetDecimal(11),
-                reader.IsDBNull(12) ? null : reader.GetDecimal(12),
-                reader.IsDBNull(13) ? null : reader.GetDecimal(13),
-                reader.IsDBNull(14) ? null : reader.GetString(14),
-                norms.TryGetValue((reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2)), out var norm) ? norm : null));
+                reader.GetString(reader.GetOrdinal("employee_id")),
+                reader.GetInt32(reader.GetOrdinal("year")),
+                reader.GetInt32(reader.GetOrdinal("month")),
+                Dec("opening_balance"),
+                Dec("closing_balance"),
+                Str("balance_provenance"),
+                Str("flex_cap_state"),
+                Dec("flex_cap_removed_hours"),
+                Str("flex_exit_kind"),
+                Day("flex_exit_date"),
+                Dec("flex_exit_forfeited_hours"),
+                Dec("flex_exit_deficit_hours"),
+                Dec("flex_minus_cap_breach_hours"),
+                Dec("flex_daily_cap_excess_hours"),
+                Str("flex_membership_stretches"),
+                ResultNorm: null));
         }
         return records;
     }

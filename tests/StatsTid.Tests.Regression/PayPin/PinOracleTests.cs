@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace StatsTid.Tests.Regression.PayPin;
 
@@ -18,9 +19,11 @@ namespace StatsTid.Tests.Regression.PayPin;
 /// <para>
 /// <b>Three kinds of cell, three strengths of proof.</b> The hours, the closing, the norm, the cap state and the
 /// stretches come from TASK-15080's figures (checked independently). The record's exit and breach columns follow from
-/// those inputs by the column rules of <c>payroll_export_records</c>. Each line's wage type, rule id, amount and period
-/// and the header's counts are identifier cells, derived by hand from the documented wage-type table and the seed:
-/// for those cells this fact is a frozen pin that detects change; it does not verify them independently (W4-2).
+/// those inputs by the column rules of <c>payroll_export_records</c>. The header's <c>lines:</c> counts are TASK-15080
+/// figures too: the sum of the cycle-2 table's per-person lines (26+26+26 = 78; 28+28+27 = 83). Each line's wage type,
+/// rule id, amount and period and the header's other counts are identifier cells, derived by hand from the documented
+/// wage-type table, the seed and the three approved months: for those cells this fact is a frozen pin that detects
+/// change; it does not verify them independently (W4-2).
 /// </para>
 ///
 /// <para>
@@ -113,7 +116,7 @@ public sealed class PinOracleTests
             expected.AddRange(hand[f].Lines.Select(l => (l, f)));
 
         // The owner's checkout converts line endings; the canonical text is LF.
-        var golden = File.ReadAllText(goldenPath).Replace("\r\n", "\n");
+        var golden = ReadStrictUtf8(File.ReadAllBytes(goldenPath), goldenFile);
         var expectedText = string.Concat(expected.Select(e => e.Text + "\n"));
         if (string.Equals(expectedText, golden, StringComparison.Ordinal))
             return;
@@ -131,12 +134,53 @@ public sealed class PinOracleTests
             $"golden: {goldenLine}");
     }
 
+    /// <summary>
+    /// Decodes a file for comparison, byte-faithfully: no byte-order mark (UTF-8, UTF-16 or UTF-32), valid UTF-8 and no NUL
+    /// (a BOM-less UTF-16 file would otherwise decode as UTF-8 with NULs). The only normalisation is CRLF to LF.
+    /// </summary>
+    internal static string ReadStrictUtf8(byte[] bytes, string name)
+    {
+        bool Starts(params byte[] bom) => bytes.Length >= bom.Length && bytes.AsSpan(0, bom.Length).SequenceEqual(bom);
+        if (Starts(0xEF, 0xBB, 0xBF) || Starts(0xFF, 0xFE) || Starts(0xFE, 0xFF))
+            throw new InvalidDataException($"{name}: starts with a byte-order mark; the text must be BOM-less UTF-8.");
+        string text;
+        try
+        {
+            text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            throw new InvalidDataException($"{name}: not valid UTF-8.");
+        }
+        if (text.Contains('\0'))
+            throw new InvalidDataException($"{name}: holds NUL characters (not UTF-8 text).");
+        return text.Replace("\r\n", "\n");
+    }
+
+    /// <summary>
+    /// The comparison reads bytes strictly: a byte-order mark or a non-UTF-8 encoding is refused, never silently consumed.
+    ///
+    /// <para><b>Kind: N</b> (names the strict reader this task creates). <b>Red conditions:</b> a reader that consumes a
+    /// BOM (the old <c>File.ReadAllText</c> behaviour) accepts the BOM-prefixed rows and the first three assertions fail.</para>
+    /// </summary>
+    [Fact]
+    public void ByteStrictReader_RefusesBomAndNonUtf8_AndOnlyNormalisesCrlf()
+    {
+        var plain = new UTF8Encoding(false).GetBytes("a\r\nb\n");
+        Assert.Equal("a\nb\n", ReadStrictUtf8(plain, "plain"));
+
+        Assert.Throws<InvalidDataException>(() => ReadStrictUtf8(new byte[] { 0xEF, 0xBB, 0xBF }.Concat(plain).ToArray(), "utf8-bom"));
+        Assert.Throws<InvalidDataException>(() => ReadStrictUtf8(new UnicodeEncoding(false, true).GetPreamble().Concat(new UnicodeEncoding(false, false).GetBytes("a\n")).ToArray(), "utf16-bom"));
+        Assert.Throws<InvalidDataException>(() => ReadStrictUtf8(new UnicodeEncoding(false, false).GetBytes("a\n"), "utf16-no-bom"));
+        Assert.Throws<InvalidDataException>(() => ReadStrictUtf8(new byte[] { 0x61, 0xFF, 0x0A }, "invalid-utf8"));
+    }
+
     private sealed record HandFile(string Record, string[] Lines);
 
     /// <summary>A hand file: LF line endings, a final LF, one <c>record|</c> line, then <c>line|</c> rows.</summary>
     private static HandFile ReadHandFile(string path, string name)
     {
-        var text = File.ReadAllText(path).Replace("\r\n", "\n");
+        var text = ReadStrictUtf8(File.ReadAllBytes(path), name);
         Assert.True(text.EndsWith('\n') && !text.EndsWith("\n\n", StringComparison.Ordinal), $"{name}: must end with exactly one LF");
         var rows = text[..^1].Split('\n');
         Assert.StartsWith("record|", rows[0], StringComparison.Ordinal);

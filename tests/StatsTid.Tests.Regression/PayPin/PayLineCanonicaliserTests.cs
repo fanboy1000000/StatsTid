@@ -209,7 +209,9 @@ public sealed class PayLineCanonicaliserTests
     /// matching a longer one).
     ///
     /// <para><b>Kind: N.</b> <b>Red conditions:</b> the mutation that omits that member (15082/L-1 … L-10): the two
-    /// texts become equal and the field is missing, so exactly that row fails (the exact-text facts above fail too).</para>
+    /// texts become equal and the field is missing, so exactly that row fails (the exact-text facts above fail too).
+    /// The first assertion compares with the base record's text computed under the same code, so it fails under that
+    /// omission by itself.</para>
     /// </summary>
     [Theory]
     [InlineData("flex_cap_state", "|flex_cap_state=PAID_1_1|")]
@@ -226,7 +228,7 @@ public sealed class PayLineCanonicaliserTests
     {
         var varied = RecordText(Vary(member));
 
-        Assert.NotEqual(EveryMemberText, varied);
+        Assert.NotEqual(RecordText(EveryMember), varied);
         Assert.Contains(changedField, varied, StringComparison.Ordinal);
     }
 

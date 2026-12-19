@@ -31,7 +31,7 @@ namespace StatsTid.Tests.Regression.PayPin;
 /// </para>
 ///
 /// <para>
-/// <b>Kind: R</b> (a regression pin on existing behaviour, captured on base code), Docker-gated
+/// <b>Kind: R</b> (a regression pin: the v2 golden is captured at CI-W4 on the TASK-15082 branch and accepted only against the hand text), Docker-gated
 /// (<c>[Trait("Category","Docker")]</c>): <b>CI-pending</b>, never locally green. <b>Red conditions</b> (argued, not run
 /// locally): at the capture run each fact fails at <c>golden capture</c> by design; afterwards each fails on any change
 /// to a demo payslip line (hours, amount, wage type, period, rule, time type, OK version), to an export record's opening
