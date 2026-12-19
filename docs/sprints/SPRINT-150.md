@@ -161,11 +161,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T ruled (R-D106; OQ-98-1 = lock the key fields now, so TASK-15099 joins): TASK-15098 returned (`e3bc1121`, follow-up `f13cd537`); TASK-15098-T returned (`5ee2d1c1`); REGEN `970834b6`; TASK-15099 returned (`286bd1de`); **Step 5a cycle 1 on the union** running; TASK-15099's brief drafted; the plan at **"Final + 7"**. Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T ruled (R-D106; OQ-98-1 = lock the key fields now, so TASK-15099 joins): TASK-15098 returned (`e3bc1121`, follow-up `f13cd537`); TASK-15098-T returned (`5ee2d1c1`); REGEN `970834b6`; TASK-15099 returned (`286bd1de`); Step 5a cycle 1: 5α PASS, Codex APPROVED, Fable APPROVED-WITH-WARNINGS (R-5a-186; no code defect); **fix cycle 1** (two test additions) running; TASK-15099's brief drafted; the plan at **"Final + 7"**. Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only (the field stack's and the review worktree removed after the merge; leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When the three lenses return: adjudicate (cap 5), then the merge (`d234da6d..tip`: 5α, Fable, Codex). Then one merge (QUAL-294 closes; the dead-setting `QUAL-BF` row; SEC-034's and SEC-033's notes; `db-schema.md` unchanged), GATE, the searches including the widened spelling check. TASK-15099 is dispatched after the REGEN, with its dispatch ruling settling its three leans. The stack: 15098 → 15098-T → REGEN → 15099; Step 5a on the union; one merge (QUAL-294 closes). Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When fix cycle 1 returns: Step 5a cycle 2 on its diff, then the merge (`d234da6d..tip`: 5α, Fable, Codex). Then one merge (QUAL-294 closes; the dead-setting `QUAL-BF` row; SEC-034's and SEC-033's notes; `db-schema.md` unchanged), GATE, the searches including the widened spelling check. TASK-15099 is dispatched after the REGEN, with its dispatch ruling settling its three leans. The stack: 15098 → 15098-T → REGEN → 15099; Step 5a on the union; one merge (QUAL-294 closes). Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9188,6 +9188,22 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 
 **The merge items are prepared** (`scratchpad/merge98-items.js`, 6 edits, dry-checked):
 - QUAL-294 closed as FIXED;
-- QUAL-BF-021 (the dead setting);
+- QUAL-BF-021 (the dead setting); *(corrected 2026-12-19, R-5a-186: dropped. The setting is already registered as QUAL-123, which gains a note instead.)*
 - notes on QUAL-221, SEC-034 and SEC-033;
 - a ROADMAP backlog row: whether the editor should show the compliance settings, a product decision recorded by the adjudicator.
+
+**Step 5a cycle 1 on the TASK-15098 stack: results** (against `286bd1de`; R-5a-186, `rulings/r5a186.md`).
+- **5α: PASS, no flag** (`.claude/plans/s150/reports/S150-T98STACK-5alpha.md`).
+- **Codex: APPROVED** (`.claude/reviews/S150-T98STACK-5a-codex-c1.raw.md`). The save keeps what it does not carry on every path, refusals write nothing, the audit rows carry all 38 settings, the contract matches, and the consumers read the kept values. One unproven NOTE (the create's event key from the request) is accepted with no action: a create stores the request's key.
+- **Fable: APPROVED-WITH-WARNINGS** (`…-fable-c1.raw.md`, `reviewed-by-model: claude-fable-5-2`), **with no defect in the code.**
+  - **Its WARNING was on the Orchestrator's prepared merge items:** the dead reference-period setting is already registered as QUAL-123 (Medium), so a new QUAL-BF-021 would have registered it twice. The merge items now note QUAL-123 instead and point SEC-033 at it.
+  - **NOTEs:**
+    - no HTTP fact for a stale save (412);
+    - fact 8's outbox leg has no positive control;
+    - a stale editor remark;
+    - the create's defaults in three places (accepted);
+    - ADR-014 lacks the save rule (a merge item now).
+- **Fix cycle 1:**
+  - `test-qa`: a stale-save fact (412, nothing written, red under a mutation) and fact 8's outbox leg with a positive control;
+  - the Orchestrator: the editor remark, comment only, `396fc0e7`.
+- **The merge items:** 8 edits, dry-checked.
