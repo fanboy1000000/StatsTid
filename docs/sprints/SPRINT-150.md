@@ -161,11 +161,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T ruled (R-D106; OQ-98-1 = lock the key fields now, so TASK-15099 joins): **TASK-15098 running** in its own worktree; TASK-15099's brief drafted; the plan at **"Final + 7"**. Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T ruled (R-D106; OQ-98-1 = lock the key fields now, so TASK-15099 joins): TASK-15098 returned (`e3bc1121`), its one-line follow-up running; TASK-15099's brief drafted; the plan at **"Final + 7"**. Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only (the field stack's and the review worktree removed after the merge; leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When TASK-15098 returns: check its scope, then TASK-15098-T on its branch. TASK-15099 is dispatched after the REGEN, with its dispatch ruling settling its three leans. The stack: 15098 → 15098-T → REGEN → 15099; Step 5a on the union; one merge (QUAL-294 closes). Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When TASK-15098's follow-up returns: check its scope, then TASK-15098-T on its branch (R-D108). TASK-15099 is dispatched after the REGEN, with its dispatch ruling settling its three leans. The stack: 15098 → 15098-T → REGEN → 15099; Step 5a on the union; one merge (QUAL-294 closes). Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9092,3 +9092,25 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
   - the size and cost lines (W3 11 tasks);
   - O-8's docs items for this stack.
 - **One Orchestrator trim** (the planner's contradiction 5): the TASK-15098 row stated the key refusal twice, so the second statement was dropped.
+
+**TASK-15098 returned** (`backend-infrastructure`, Opus 5.5). Commit `e3bc1121` on `worktree-agent-a768b0f93663844a3` (worktree `.claude/worktrees/agent-a768b0f93663844a3`): 2 files (+128 / −50). Report: `.claude/plans/s150/reports/TASK-15098-report.md`.
+- **In plain words:** saving a draft agreement now changes only what the save carries. The server builds the row it stores from the draft, read and locked in the save's own transaction, so HK's and PROSA's shorter-rest allowance and compensation choice survive a clone, edit, save and publish.
+  - **The audit table now records the true stored row before and after,** all 38 settings. It used to record the request, so the reset left no trace.
+  - **A save naming another agreement code or OK version is refused (409)** before anything is written, and the event and audit rows take the stored key.
+  - **A description left out is kept,** and an empty one clears it.
+  - No pay figure, lock, event or golden moves.
+- **Gate:** build 0 / 145; Unit 2490; DemoSeed 203; Regression non-Docker 220; GOLDEN-CHECK empty; locks 23 / 3.
+- **No existing fact turns red:** the four HTTP save sites all send the stored key and a description.
+- **The spec diff it previewed** (the Orchestrator's REGEN) adds exactly five `"nullable": true` lines.
+- **Scope, checked by the Orchestrator:** only `AgreementConfigEndpoints.cs` and `AgreementConfigRepository.cs`; `git diff --check` clean; merge-base with master `d234da6d`.
+- **Declared deviations, accepted:**
+  1. **The worktree was created at `5b557e1e`,** origin's last pushed master, not at local master `d234da6d`. With no commits of its own, the agent moved the branch there with `git reset --hard` before any work. This is a harness behaviour; it is in the Orchestrator's memory, and dispatches with an isolated worktree now name the local base and tell the agent to move to it first.
+  2. **A create's four overtime defaults are literals in the one shared builder,** with the limit stated: if the entity's default ever changes, these lines must change too.
+- **Its five "found, not fixed", settled under the owner's new rule** (told, not asked):
+  1. `WeeklyMaxHoursReferencePeriod` is a dead setting: a `QUAL-BF` row and a note on SEC-033 at the merge (T98-12).
+  2. and 3. Two stale test remarks, `AgreementConfigCreateAtomicHttpTests.cs:139-141` (it cites the retired norm-period and threshold checks) and `OvertimeRuleTests.cs:210-211`: carried to TASK-15098-T.
+  4. **RETIRE-CHECK's pattern misses the spellings "norm-period-weeks" and "threshold50/100".** A widened search finds exactly those two remarks and nothing else.
+     - The two remarks are fixed by TASK-15098-T.
+     - The W3 GATE runs the widened search as an extra check line: `git grep -n -i -E "norm[- ]period[- ]?weeks|threshold ?(50|100)\b" -- src frontend/src docker tools tests`, the allow-list files excepted.
+     - The canonical pattern, quoted in every W3 brief, is not changed mid-wave.
+  5. **The absence-type visibility request's `IsHidden` is not `required`,** so a body without it un-hides the type. That is the same defect class as AC-3.9, so it is **fixed now:** a one-line follow-up by the same agent makes it `required`, a full replace like its siblings. No screen sends this request.
