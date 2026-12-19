@@ -166,11 +166,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`), the TASK-15098 stack (`e7b22442`) and the TASK-15074 stack (`2e82828e`) merged. TASK-15093 returned (`fb443b93`; the Orchestrator's cref `80a08bb5`); **TASK-15093-T running** (R-D113). |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076, the field stack (`004440c9`), the TASK-15098 stack (`e7b22442`) and the TASK-15074 stack (`2e82828e`) merged. The TASK-15093 stack (15093 `fb443b93`, the Orchestrator's `80a08bb5`, 15093-T `5e4cc951`): Step 5a cycle 1 done (R-5a-188); **fix cycle 1 running**. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout, and TASK-15093's worktree `.claude/worktrees/agent-a5f2cc7a2dc45069f` (branch `worktree-agent-a5f2cc7a2dc45069f`), where TASK-15093-T works (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When TASK-15093-T returns: check its scope; Step 5a on the union (5α, Fable, Codex: legal rule logic); one merge (QUAL-262's note loses the absence path; QUAL-284's status: one absence arithmetic). Then the W3 GATE + RETIRE-CHECK + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2, and the names each stack listed). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When fix cycle 1 returns: Step 5a cycle 2 (5α, Fable, Codex); then the merge (`scratchpad/merge93-items.js`: QUAL-262, QUAL-284). Then the W3 GATE + RETIRE-CHECK + the widened spelling check, then CI-W3 (AC-3.3 … AC-3.9, PIN-2, and the names each stack listed). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9406,3 +9406,28 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **A bound mutation** for each re-pinned fact.
 
 **TASK-15093-T dispatched** (`test-qa`).
+
+**TASK-15093-T returned** (`test-qa`, Sonnet 5.5). Commit `5e4cc951` on TASK-15093's branch: 9 test files (+567 / −41). Report: `.claude/plans/s150/reports/TASK-15093-T-report.md`.
+- **In plain words:** every fact TASK-15093 deleted is back under its own name, now checked against the capped arithmetic. Each value is derived by hand: 3.00 h worked on a 7.40 h day leaves 4.40 for absence.
+- **The fact that pinned "200" reverses** to the refusal and is renamed `EvaluateAbsence_RequestWithoutConfigOrEntries_Refused400FixedSentence`. A three-row matrix covers the other refusals.
+- **A reflection fact** pins one `Evaluate` and no stored-hours sum.
+- **Mutations L-1 … L-9** are red.
+- **The standing guard `PayrollAbsenceRequestTests`** is untouched and green: payroll's request always carries both inputs.
+- **Gate:** Unit 2500 (2458 + 42), Regression `Category!=Docker` 224 (219 + 5), DemoSeed 203, build 0 / 145; GOLDEN-CHECK empty; the searches clean.
+
+**Step 5a cycle 1 on the TASK-15093 stack** (`16a628b5..5e4cc951`, on a review worktree `r93`; R-5a-188, `rulings/r5a188.md`).
+- **The lenses:** 5α PASS; Fable APPROVED-WITH-WARNINGS; Codex APPROVED-WITH-WARNINGS. No invariant is at risk, and no payslip moves.
+- **Both lenses confirm that payroll sends an empty list, never null,** for a period without time entries, so no request payroll can build is refused.
+- **Codex WARNING 1: a code outside the absence classification is paid its stored hours.** This is pre-existing (`DayAllocation.cs:111`'s neutral code), and it cannot be reached:
+  - the Skema save, the one absence writer, refuses an unknown code (422);
+  - payroll skips a line with no wage-type mapping.
+
+  TASK-15093's new remark claimed no absence is paid unbounded, which was too strong. The Orchestrator made it true in `17af8131` (comment lines). Changing the behaviour, to refuse or to drop such a code, is a design choice beyond this task. Below the Medium floor, it is recorded here and gets no register row.
+- **Codex WARNING 2:** three test remarks still say a request without both inputs gets stored hours. They go to fix cycle 1.
+- **Fable WARNING:** three restored pins are red under none of L-1 … L-9, though two remarks and the report say they are. Fix cycle 1 runs L-10 (no lines) and L-11 (the rule id), and corrects the remarks and the evidence sentence.
+- **Fable's NOTEs:**
+  - **The period filter has no pin.** Told (the owner's rule): one fact, red under L-12.
+  - **Payroll's remark is incomplete.** The Orchestrator fixed it in `17af8131`.
+  - **A garbled remark** goes to fix cycle 1.
+  - **The reflection fact pins the public shape only.** Accepted.
+- **Fix cycle 1:** `test-qa`, plus the Orchestrator's `17af8131`.
