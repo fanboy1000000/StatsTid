@@ -1590,7 +1590,7 @@ Two NOTEs remain:
 - **Golden check** against `784d8a39`: empty.
 - **Database:** `init.sql` and then the committed `99-demo-seed.sql` applied to a throwaway PostgreSQL 16 cluster on port 55432. Both exited 0, with only "already exists, skipping" notices; 3,370 users. The cluster was stopped and removed.
 
-**Against S149's close:** Unit 1864 → 1973 (+109); DemoSeed 180 (0); Regression without Docker 185 → 186 (+1, the static census). The S149 close's frontend figure was 1409, so vitest is +28. The Docker, Smoke and e2e counts come from CI-W0.
+**Against S149's close:** Unit 1864 → 1973 (+109); DemoSeed 180 (0); Regression without Docker 185 → 186 (+1, the static census). *(Corrected 2026-12-19, at C-1: against S149's close it is 179 → 186 (+7). S149 closed at 179 (`SPRINT-149.md:1499`; this log's `:530`). TASK-15000-T added 6 (179 → 185) and TASK-15004-T's static census 1 (185 → 186); 185 was the count after TASK-15000-T, not S149's.)* The S149 close's frontend figure was 1409, so vitest is +28. The Docker, Smoke and e2e counts come from CI-W0.
 
 **CI-W0** runs next, on an evidence branch as a draft PR. **PIN-1 must be byte-identical** (the demo payslip goldens, seeds 47 and 45).
 
