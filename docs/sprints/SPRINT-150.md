@@ -159,6 +159,8 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15074-T | DONE | `2e82828e` | W3 paired pass, `test-qa` on Sonnet (`b5a89c1b`; fix c1 `4ac9877c`): the refusal by name with the exact body (L-1 caught only by the body); the read of a stored retired-type task (404 / 200); a refused request stores nothing (`RefusedRetiredTaskType_StoresNoTaskRecord`, red under L-4); the smoke fact "refused by name" (Smoke 10); 8 facts retired with reasons; the false docstrings made true (R-D111) |
 | TASK-15093 | DONE | `64da3c23` | W3, `rule-engine` on Opus (`fb443b93`; Orchestrator `80a08bb5`, `17af8131`, comment lines): the engine keeps one absence arithmetic (OQ-W3-2 = (b), R-D92): the absence route refuses a request without a configuration or time entries (ProfileConfig's sentence); the uncapped `AbsenceRule.Evaluate` overload and the stored-hours sums `GetNormCreditHours` / `GetNormReductionHours` deleted; tests deletion-only (W3c-4). No payslip moves (payroll sends both, entries as an empty list). QUAL-262 loses the absence path; QUAL-284 records one arithmetic. Step 5a closed at cycle 2 (R-5a-188) |
 | TASK-15093-T | DONE | `64da3c23` | W3 paired pass, `test-qa` on Sonnet (`5e4cc951`; fix c1 `c12fd608`): every deleted fact back under its own name on the bounded arithmetic, hand-derived, each with its bound case; the reversal `EvaluateAbsence_RequestWithoutConfigOrEntries_Refused400FixedSentence`; the refusal matrix; the reflection fact (one `Evaluate`, no sum); the period filter (`Evaluate_AbsencesOutsideThePeriod_GiveNoLine`); mutations L-1 … L-12; the false remarks made true (R-D113, R-5a-188) |
+| TASK-15100 | DONE | `dff25183` | W3 fallout (R-D115), `test-qa` on Sonnet (`ad907772`; fix c1 `e15df6f2`): the two `Performance/` publish facts re-pinned to the reach as ruled (900 = 300 × January to March; April 0, asserted first; per-month checks in both; the seed fed by `ExportedMonths`); proven locally (port 55661). Step 5a closed at cycle 2 (R-5a-190) |
+| TASK-15081 | DONE | `16efd3d0` | W4, `test-qa` on Sonnet (`1203270f`; fix c1 `07aa2712`, `807a3635`): `PinWideningFixtureTests`, five hand-derived payroll months (AC-4.3, kind R): chained HK months, a leaver above a cap, a leaver with no cap (with a below-room absence), an institution with no cap, the QUAL-284 month with a vacation row; the answer, the record and its lines, the norm, the wage types, the exit and clip lists, the export event; mutations L-1 … L-9. Scenario 5's fact is `Qual284Month_StoredAbsenceHoursAboveTheDay_CreditedTheDayOnly`. Step 5a closed at cycle 2 (R-5a-189) |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -168,11 +170,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-19: **W3 merged whole and CI-W3 read** (run `50502982939`: everything W3 was planned to prove is green; two stale timing expectations, R-D115). The W4 briefs are adjudicated (R-D114); the plan is at "Final + 8". **W4 dispatched:** TASK-15081, with TASK-15100 (the two timing facts re-pinned) beside it. |
-| **Phase** | **W4 in progress.** TASK-15081 (`1203270f`) and TASK-15100 (`ad907772`) returned; each is in its fix cycle 1 (R-5a-189, R-5a-190). The plan is at "Final + 9". |
+| **Phase** | **W4 in progress.** TASK-15081 (`16efd3d0`) and TASK-15100 (`dff25183`) merged, their GATE green. **TASK-15082 dispatched** (R-D117). |
 | **Pending gates** | **CI-W3** (read against `rulings/ci-w3-read.md`) → **W4, in order:** TASK-15081 (Step 5a: 5α, Fable, Codex payroll export; merge; GATE) → TASK-15082 from that master (Step 5a before CI-W4) → **O-14a** (the reviewed tip and the six hand files' blob ids logged) → **CI-W4** on 15082's tip → **O-14** (the capture compared in a detached worktree, then committed onto 15082's branch) → 15082 merges → GATE → C-1 … C-5. |
 | **CI** | **CI-W3 read** (run `50502982939` on `bb24d0d6`): Unit 2501, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs green; Regression 3,508 / 3,512: PIN-1's two (red by design, text byte-identical to CI-W2's) and two `Performance/` facts whose expectation is stale (R-D115; TASK-15100; read by name at CI-W4, no CI-W3 repeat). PR #104 closed unmerged, `ci/s150-w3` deleted. |
-| **Worktrees** | The main checkout only (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When each fix cycle returns: Step 5a cycle 2 (5α, Fable, Codex), then its merge and GATE (TASK-15100 first if ready; the two share no file). Then TASK-15082 from that master (R-D114; its dispatch ruling narrows W3c-14's search). CI-W4's read list carries: `PinWideningFixtureTests` by name (scenario 5's fact renamed `Qual284Month_StoredAbsenceHoursAboveTheDay_CreditedTheDayOnly`), the two `Performance/` facts by name with `merge-base --is-ancestor` and `reachedMonths=3 rowsLanded=900`, and F9's dated line. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Worktrees** | The main checkout, and TASK-15082's own worktree once the harness creates it (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
+| **Next action** | When TASK-15082 returns: check its scope under the W4-3 wall; Step 5a (5α, Fable, Codex; both lens prompts carry contract 0's list, W4-3) before CI-W4; then **O-14a** (the reviewed tip and the six hand files' blob ids logged), **CI-W4** on its tip (expected reds exactly PIN-1's two and the oracle's "awaiting capture"; read by name: `PinWideningFixtureTests`, the two `Performance/` facts with the ancestor check and `reachedMonths=3 rowsLanded=900`), F9's dated line, **O-14** (compare in a detached worktree, then commit), the merge, GATE, C-1 … C-5. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9581,3 +9583,50 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **Carried to CI-W4's read:**
   - the ancestor check and the printed `reachedMonths=3 rowsLanded=900`;
   - a dated line on the performance register's F9 (now 900 rows, compared per row).
+
+**TASK-15081 Step 5a cycle 2: closed** (against `807a3635`).
+- **The lenses:** 5α PASS (`S150-T81-fix-c1-5alpha.md`); Fable APPROVED (`…-fable-c2.raw.md`); Codex APPROVED (`…-codex-c2.raw.md`).
+- **Scenario 3 is re-derived by both lenses:** worked 64.60, the 3.00 sick row credited 3.00, delta −6.40, deficit 9.40.
+- **The new mutations** L-7 (the stored lines), L-8 (the stored side of the bound) and L-9 (the norm) are each red. L-1 … L-6 are re-run and red where they were.
+- **`original_lines` is not compared in this fixture.** Accepted: `PayrollExportRecordTests.cs:340-341` pins it on a first export, and `RetroactiveCorrectionWindowTests` and `TransferPayrollBoundaryTests` pin it after a change.
+- **Fable's NOTEs 1 and 3 (comments)** are fixed at the merge.
+
+**TASK-15100 fix cycle 1** (`e15df6f2`, port 55661).
+- April-zero comes first in both facts. Under the widening mutation, both fail on that line (Expected 0, Actual 300; `rowsLanded=1200`).
+- The lock fact gains the per-month checks.
+- The seed's month count is fed by `ExportedMonths`.
+- The docstrings are made true.
+
+**TASK-15100 Step 5a cycle 2: closed** (against `e15df6f2`).
+- **The lenses:** 5α PASS; Codex APPROVED; Fable APPROVED-WITH-WARNINGS (WARNING 1: two over-long comment lines, re-wrapped at the merge, comment lines only; Fable judged no further cycle needed).
+- **Fable's NOTE 1:** its cycle-1 review was not on disk; the Orchestrator had not saved it. It is restored from the agent's transcript (`.claude/reviews/S150-T100-5a-fable-c1.raw.md`, `reviewed-against-commit: ad907772`).
+
+**The two merges:** TASK-15081 `16efd3d0` (W4) and TASK-15100 `dff25183` (W3 fallout).
+- **At the merges, comment lines only (the Orchestrator):**
+  - scenario 3's day count, and the class summary naming the stored lines and the norm (Fable c2 NOTEs 1, 3);
+  - `FlexRecordingWorld`'s list of users gains `PinWideningFixtureTests` (W4-12);
+  - TASK-15100's two over-long lines.
+- **GATE at `dff25183`:**
+  - build 0 / 145; Unit 2501; DemoSeed 203; Regression `Category!=Docker` 224;
+  - `tsc`, lint, `typecheck:e2e` and build exit 0; vitest 1679;
+  - `init.sql` twice and the demo seed, all exit 0; 55660 free;
+  - the four docs-job scripts pass.
+
+  The counts are unchanged, because both classes are Docker-gated.
+- **The searches:**
+  - GOLDEN-CHECK (`e7286524..dff25183`): empty;
+  - RETIRE-CHECK: the allow-list only;
+  - BLOCK-CHECK: the column-absence fact only;
+  - the widened spelling check: the two PreWaveOne fixtures only;
+  - the narrowed W3c-14 search: nothing;
+  - nothing outside `tests/` changed.
+- **Worktrees:** the four worktrees are removed (no junctions), and both branches are deleted.
+- **CI-pending until CI-W4:** `PinWideningFixtureTests` (six cases), `ConfigPublishTimingTests.LargeCentralPublish_RowCountAndHold_Recorded` and `PayInputsLockTimingTests.LargePublishWhileExportsWait_Recorded`.
+
+**R-D117, TASK-15082's dispatch ruling** (`rulings/d117.md`; it holds no printed text, W4-3), appended with R-D114 to `.claude/plans/s150/TASK-15082.md`.
+- R-D114's W4-1, W4-2 and W4-3 settle the brief's three open points.
+- W3c-14's search is narrowed.
+- TASK-15081's renamed fact is named.
+- The baselines are given; `PinOracleTests` red "awaiting capture (O-14)" on the branch, by design.
+
+**TASK-15082 dispatched** (`test-qa`).
