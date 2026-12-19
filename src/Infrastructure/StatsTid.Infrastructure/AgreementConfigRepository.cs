@@ -282,6 +282,35 @@ public sealed class AgreementConfigRepository
     }
 
     /// <summary>
+    /// The draft save's read of its row (T98-3, QUAL-294): <c>SELECT * … FOR UPDATE</c> on the caller's
+    /// <paramref name="conn"/>/<paramref name="tx"/>, before <see cref="UpdateDraftAsync"/>. The save takes from
+    /// it every member its request does not carry, and records it as the audit row's before.
+    /// <see cref="UpdateDraftAsync"/> then locks the same row again in the same transaction and checks its
+    /// status and version; this read checks neither. The caller owns the transaction.
+    /// </summary>
+    /// <exception cref="OptimisticConcurrencyException">
+    /// Thrown when the row is missing (no actual version), as <see cref="UpdateDraftAsync"/> answers it.
+    /// </exception>
+    public async Task<AgreementConfigEntity> GetForUpdateAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Guid configId, long expectedVersion,
+        CancellationToken ct = default)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT * FROM agreement_configs WHERE config_id = @configId FOR UPDATE",
+            conn, tx);
+        cmd.Parameters.AddWithValue("configId", configId);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct))
+        {
+            throw new OptimisticConcurrencyException(
+                $"Agreement config {configId} not found.",
+                expectedVersion: expectedVersion,
+                actualVersion: null);
+        }
+        return ReadEntity(reader);
+    }
+
+    /// <summary>
     /// In-transaction v3 update overload — admin-strict ETag/If-Match optimistic-concurrency
     /// (ADR-019 pending, mirrors S22 ADR-018 D7 pattern). Reads the current row under
     /// <c>SELECT ... FOR UPDATE</c>, validates <paramref name="expectedVersion"/> against the
@@ -289,6 +318,12 @@ public sealed class AgreementConfigRepository
     /// single SET clause. Status must be DRAFT — otherwise the call manifests as
     /// <see cref="OptimisticConcurrencyException"/> with the actual current state surfaced
     /// in the exception (the endpoint maps this to a 412 body).
+    ///
+    /// <para>
+    /// It writes every setting of <paramref name="updated"/> but the key, which no statement changes.
+    /// A caller that keeps a stored value its request did not carry merges it in first: the draft
+    /// save does, from the row <see cref="GetForUpdateAsync"/> read in the same transaction (QUAL-294).
+    /// </para>
     ///
     /// <para>
     /// Replaces the v2 overload <c>(conn, tx, configId, updated, ct) → bool</c>. The caller
