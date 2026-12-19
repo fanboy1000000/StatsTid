@@ -16,11 +16,12 @@ import styles from './AgreementConfigEditor.module.css'
 // falsely marked `entitlements`/`entitlementsReadOnly` optional) was DELETED —
 // the spec `AgreementConfigWithEntitlementsResponse` declares both required.
 //
-// The form deliberately OMITS the 5 additively-surfaced compliance fields
+// The form deliberately OMITS the 5 compliance fields
 // (`maxDailyHours` / `minimumRestHours` / `restPeriodDerogationAllowed` /
 // `weeklyMaxHoursReferencePeriod` / `voluntaryUnsocialHoursAllowed`): they are
-// not edited here, and including them would ADD them to the create/update
-// request payload — a request-payload change, barred this pass (W2).
+// not shown or edited here, and a save that leaves them out keeps their stored
+// values, because the server keeps every member a save does not carry (QUAL-294).
+// Sending them with defaults would reset them.
 type ConfigForm = Omit<
   AgreementConfig,
   | 'configId' | 'version' | 'createdBy' | 'createdAt' | 'updatedAt'
