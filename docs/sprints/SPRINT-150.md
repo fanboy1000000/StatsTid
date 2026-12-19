@@ -161,11 +161,11 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-18: **W3's second stack merged** (TASK-15070 + -T, `afff4e98`; GATE green), after the first (TASK-15073 + -T, `fd836574`). CI-M2 PASS earlier today. W3's twelve briefs drafted and adjudicated (R-D88); both owner questions answered (R-D91: TASK-15092; R-D92: TASK-15093); the plan at "Final + 5" (R-D93). The VM is upgraded (8 vCPU, 32 GB, 170 GB free); a whole post-merge GATE now runs in about a minute. |
-| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T, the `planner` drafting their briefs. Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
+| **Phase** | **W3 in progress:** 15073 + -T, 15070 + -T, 15071 + -T, 15076 and **the field stack** (15072 + -T, 15092 + -T, the REGEN, 15075; `004440c9`, Step 5a closed at cycle 4, GATE green) merged. **OQ-FS-1 answered: fix it in S150** (R-D105): TASK-15098 + -T: briefs drafted, the `adjudicator` ruling them. Left in W3: TASK-15098 + -T, 15074 + -T (cut 6), 15093 + -T. |
 | **Pending gates** | **W3, in order:** 15071 + -T → 15076 → the field stack (15072 → -T → 15092 → -T → REGEN → 15075; one merge) → 15074 + -T → 15093 + -T. Briefs for 15092, -T, 15093, -T are still to be drafted (before the field stack). Then GATE + RETIRE-CHECK (only the allow-list) → **CI-W3** (AC-3.3 … AC-3.8, PIN-2). |
 | **CI** | **CI-W2 PASS on the repeat** (run `49524371895` on `d52c7d71`): Regression 3,499 / 3,501, the two failures PIN-1's (red by design, text byte-identical to CI-W2's); Unit 2577, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs all green. PR #87 closed unmerged, `ci/s150-w2` deleted. **CI-M2 PASS** (14 runs, `50025102678` … `50025343033`; see "CI-M2 — the read-off"). |
 | **Worktrees** | The main checkout only (the field stack's and the review worktree removed after the merge; leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When the `planner` returns with TASK-15098's briefs: the `adjudicator` rules the design (R-D105), the Orchestrator applies "Final + 7" and dispatches TASK-15098 from master. Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **Next action** | When the `adjudicator` returns on TASK-15098's briefs: adopt its rulings (or put an owner question), the Orchestrator applies "Final + 7" and dispatches TASK-15098 from master. Then 15074 + -T (cut 6), then 15093 + -T (R-D98 appended). Then the W3 GATE + RETIRE-CHECK (only the allow-list), then CI-W3 (AC-3.3 … AC-3.9, PIN-2). Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
 ## Refinement record (Step 4)
 
@@ -9009,3 +9009,22 @@ There are 43 mutation commits and 14 evidence commits in all. Every branch touch
 - **BLOCK-CHECK:** only `BackdateWorklistS144SchemaTests.cs:66`, the column-absence fact (W3c-14).
 - **Worktrees:** the stack's worktree (after its `node_modules` junction was unlinked by PowerShell; the main copy is intact, 188 entries) and the review worktree `rfs150` are removed; the branch `worktree-agent-ab57b9dcce2c36a1a` is deleted. Left: the main checkout only.
 - **Every Docker fact of the stack is CI-pending** until CI-W3. The names for the read are in the three `-T` reports and the two fix-cycle-1 reports.
+
+**TASK-15098's briefs drafted** (`planner`, Opus 5.5).
+- **The briefs:** `.claude/plans/s150/TASK-15098.md` (868 lines) and `TASK-15098-T.md` (789 lines). The report is `.claude/plans/s150/reports/TASK-15098-briefs-planner-report.md`, and the plan's "Final + 7" is drafted as nine replacements in `scratchpad/b15098/plan-final7.md`.
+- **The other briefs:** all 75 are byte-identical (`sha256sum -c`).
+- **No TASK-15099:** the lean needs no editor change.
+- **In plain words, what the planner found beyond the request:**
+  - **The audit table does not tell the truth either.** It records the request as the "after", and neither side holds the four overtime-governance settings, so today's reset leaves no trace in any audit record.
+  - **A sibling of SEC-034:** the save ignores a different agreement code or OK version in the body, yet stamps the body's values on its event and audit row.
+  - Two of the four governance settings reach no rule today, because the overtime check reads the compiled configuration (QUAL-262).
+  - HK's and PROSA's compensation-choice seed is itself recorded as wrong (QUAL-221), and ADR-043 D8 retires that route.
+  - The other config screens (entitlements, local profile, position override, wage-type mapping) are deliberate full replaces, not defects.
+- **Five points for the `adjudicator`:**
+  1. The design. The lean is A, the server keeps every stored value a save does not carry; B is a full replace, and C mixes the two.
+  2. The description: absent keeps it.
+  3. No `ux` task: the Orchestrator regenerates `api-types.ts` and fixes one test remark.
+  4. The key rule, SEC-034's sibling: 409.
+  5. No deletion-only test grant.
+
+**The `adjudicator` dispatched** on the two briefs and the report (`scratchpad/adj-15098-body.md`), at master `cbe8a642`.
