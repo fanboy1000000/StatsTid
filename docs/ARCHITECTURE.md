@@ -10,7 +10,7 @@ Eight Docker services compose the runtime (see [ADR-006](knowledge-base/decision
 |---------|-----------|------|----------------|
 | **postgres** | PostgreSQL 16 | 5432 | Event store, all application tables, outbox |
 | **backend-api** | .NET 10 Minimal API | 5100 | HTTP endpoints for frontend (auth, time, admin, approval, config, skema, etc.) |
-| **rule-engine** | .NET 10 Minimal API | 5200 | Pure deterministic rule evaluation (norm, supplement, overtime, absence, flex, on-call, travel, call-in) |
+| **rule-engine** | .NET 10 Minimal API | 5200 | Pure deterministic rule evaluation: the calendar-month norm and flex (ADR-043 stage 1), absence, compliance, on-call, travel, call-in. Supplement and overtime answer with no pay lines until ADR-043 stage 2 |
 | **orchestrator** | .NET 10 | 5300 | Task dispatch (`rule-evaluation`); the weekly calculation pipeline retired in S150 W3 (TASK-15074) |
 | **payroll** | .NET 10 Minimal API | 5400 | Wage type mapping, SLS export, period calculation, retroactive corrections |
 | **external** | .NET 10 Minimal API | 5500 | Outbound integrations with circuit breaker and backoff |
@@ -22,29 +22,31 @@ Eight Docker services compose the runtime (see [ADR-006](knowledge-base/decision
 All .NET services share JWT HMAC-SHA256 secrets via Docker environment variables ([ADR-007](knowledge-base/decisions/ADR-007-jwt-auth-rbac-correlation-ids.md)).
 
 ```
-┌─────────┐      ┌──────────────┐  HTTP   ┌─────────────┐
+┌──────────┐      ┌──────────────┐  HTTP   ┌──────────────┐
 │ Frontend │─────>│  backend-api │────────>│ rule-engine  │
 │ (Vite)   │      │   :5100      │         │   :5200      │
-└─────────┘      └──────┬───────┘         └─────────────┘
-                        │                        ^
-                        │ HTTP                   │ HTTP
-                        v                        │
-                 ┌──────────────┐         ┌──────┴──────┐
-                 │ orchestrator │────────>│   payroll    │
-                 │   :5300      │         │   :5400      │
-                 └──────────────┘         └──────┬──────┘
-                                                 │ HTTP
-                                                 v
-                 ┌──────────────┐         ┌─────────────┐
-                 │ mock-external│<────────│  external    │
-                 │   :5700      │         │   :5500      │
-                 └──────────────┘         └─────────────┘
-                 ┌──────────────┐
-                 │ mock-payroll │ (payroll target test double)
-                 │   :5600      │
-                 └──────────────┘
+└──────────┘      └──────────────┘         └──────────────┘
+                                              ^        ^
+                                         HTTP │        │ HTTP
+                  ┌──────────────┐            │ ┌──────┴───────┐
+                  │ orchestrator │────────────┘ │   payroll    │
+                  │   :5300      │              │   :5400      │
+                  └──────┬───────┘              └──────┬───────┘
+                         │ HTTP                        │ HTTP
+                         v                             v
+                  ┌──────────────┐              ┌──────────────┐
+                  │   external   │              │ mock-payroll │
+                  │   :5500      │              │   :5600      │
+                  └──────┬───────┘              └──────────────┘
+                         │ HTTP
+                         v
+                  ┌──────────────┐
+                  │ mock-external│
+                  │   :5700      │
+                  └──────────────┘
 
-         All services ──────> postgres :5432
+  backend-api, orchestrator, payroll, external ──────> postgres :5432
+  (the rule engine has no database, ADR-002; neither have the two mocks)
 ```
 
 ## Bounded Contexts
@@ -57,8 +59,8 @@ Cross-cutting types shared by all services. No business logic, no I/O.
 - **Events/** -- Domain events extending `DomainEventBase` with actor tracking ([PAT-004](knowledge-base/patterns/PAT-004-domain-events-extend-base-with-actor-tracking.md))
 - **Interfaces/** -- Repository and service contracts
 - **Security/** -- `StatsTidRoles`, `RoleScope`, role hierarchy constants
-- **Calendar/** -- `DanishCalendar`, the one Danish holiday authority (keyed by date; ADR-043 D9), `MonthNorm`, `PlannedHours`, work-day calculations ([DEP-001](knowledge-base/dependencies/DEP-001-rule-engine-depends-on-sharedkernel-calendar.md))
-- **Config/** -- `CentralAgreementConfigs`, `PositionOverrideConfigs`: the static configs that seed the database. Today the Rule Engine also reads them directly for every calculation (QUAL-233). Decided (ADR-043 D12, 2026-10-29): payroll passes the database configs in the engine's request, and the static configs stay a seed and a defence-in-depth fallback at most; built in S148's config stage
+- **Calendar/** -- `DanishCalendar`, the one Danish holiday authority (keyed by date; ADR-043 D9), `MonthNorm`, `PlannedHours`, `CustomaryDayHours`, and `DayAllocation`, the one rule for how much of a day each of its absences counts for (QUAL-284; ADR-043 D2): the engine's absence line, the Skema save and the quota recount all call it, so pay and the vacation count cannot disagree; work-day calculations ([DEP-001](knowledge-base/dependencies/DEP-001-rule-engine-depends-on-sharedkernel-calendar.md))
+- **Config/** -- `CentralAgreementConfigs`, `PositionOverrideConfigs`: the agreement configurations compiled into the code. They are not what pay uses: the published database rows are, resolved per day and handed to the Rule Engine in each request (ADR-014, ADR-043 D12; since S148). `CentralAgreementConfigs` is the reference the seeded rows are pinned against (PIN-2) and what the two legacy callers still send (QUAL-262: the overtime-governance warning and the Orchestrator's `rule-evaluation` dispatcher; three until S150 retired the weekly pipeline). `PositionOverrideConfigs` is empty since S150: AC's four overrides set only the retired 4-week period, and `init.sql` seeds none
 - **Audit/** -- Audit-projection contracts: `AuditProjectionRowData`, `IAuditProjectionMapper<T>`, visibility-scope types (ADR-026)
 - **Segmentation/** -- Temporal period segmentation planner + manifest value types (ADR-016)
 - **Normalization/** -- `MidnightCrossingNormalizer` — calc/compliance input-boundary day-attribution normalizer (ADR-039)
@@ -82,8 +84,8 @@ Pure auth primitives shared by all API services. No DB dependency. Extracted fro
 
 Pure deterministic rule evaluation. Zero I/O, zero database access ([ADR-002](knowledge-base/decisions/ADR-002-pure-function-rule-engine.md)). Project references SharedKernel + Auth only — Infrastructure is structurally unreachable.
 
-- **Rules/** -- `NormCheckRule`, `SupplementRule`, `OvertimeRule`, `AbsenceRule`, `FlexBalanceRule`, `OnCallDutyRule`, `CallInWorkRule`, `TravelTimeRule`, and `RuleRegistry` (the rule-classification registry)
-- **Config/** -- `AgreementConfigProvider` (delegates to `CentralAgreementConfigs`; today every rule evaluation takes its config from here. Decided, ADR-043 D12: the engine takes the configs payroll resolved and passed in the request; built in S148's config stage)
+- **Rules/** -- `MonthlyTimelineCore` (the core every pay calculation runs through: the calendar-month norm, flex settled stretch by stretch, the institution's flex cap at month end, and the exits; ADR-043 stage 1, renamed from the weekly core in S150), `NormCheckRule`, `SupplementRule` and `OvertimeRule` (both answer with no lines until stage 2), `AbsenceRule`, `FlexBalanceRule`, `RestPeriodRule`, `OnCallDutyRule`, `CallInWorkRule`, `TravelTimeRule`, and `RuleRegistry` (the rule-classification registry, 16 rules)
+- **No configuration of its own** -- every rule evaluation takes its agreement config from the request: the configs the caller resolved for each day (ADR-043 D12, since S148; the former `Config/AgreementConfigProvider` is deleted)
 - **Contracts/** -- rule request/response DTOs (QUAL-080: the doc previously named a nonexistent `Services/` folder here)
 - OK version resolved by entry date, not current date ([ADR-003](knowledge-base/decisions/ADR-003-ok-version-resolved-by-entry-date.md))
 - All endpoints return `CalculationResult`-compatible responses ([PAT-006](knowledge-base/patterns/PAT-006-unified-rule-endpoint-response-format.md))
@@ -105,6 +107,7 @@ HTTP gateway for the frontend. Endpoint groups organized by domain:
 | `AgreementConfigEndpoints` | Agreement config lifecycle (GlobalAdmin) |
 | `PositionOverrideEndpoints` | Position override management |
 | `WageTypeMappingEndpoints` | Wage type mapping administration |
+| `FlexCapExceptionEndpoints` | A manager's or HR's exception to the flex cap for one person and one month: read, grant, revoke (`LeaderOrAbove`, the self check first; ADR-043 D6, HRP-029; S150) |
 
 ### Infrastructure (`src/Infrastructure/StatsTid.Infrastructure/`)
 
@@ -123,7 +126,9 @@ Payroll export pipeline, isolated from the rule engine.
 - **PayrollMappingService** -- Maps rule outputs to SLS wage type codes (position-aware precedence)
 - **SlsExportFormatter** -- Pipe-delimited SLS file output (`InvariantCulture` for determinism)
 - **RetroactiveCorrectionService** -- OK version split recalculation, correction export with HC|/C|/TC| prefixes ([ADR-013](knowledge-base/decisions/ADR-013-retroactive-corrections-single-period-no-cascade.md))
-- **ProjectionHoursReader** -- the one Payroll type allowed to name the Backend-owned hours repositories: payroll reads `time_entries_projection` and `absences_projection` read-only and never writes them (ADR-016 D10's read-only cross-context contract, on the ADR-034 D4 precedent). Decided (ADR-043 D10, D3, 2026-10-29): the contract grows to a third table, Skema's work intervals (`work_time_projection`), and then to the records of decided hours, each frozen by value into the calculation's manifest, with `ProjectionHoursReader` staying the one Payroll type that names the Backend repositories; built in S148 stage 2
+- **ProjectionHoursReader** -- the one Payroll type allowed to name the Backend-owned hours repositories: payroll reads `time_entries_projection` and `absences_projection` read-only and never writes them (ADR-016 D10's read-only cross-context contract, on the ADR-034 D4 precedent). Decided (ADR-043 D10, D3, 2026-10-29): the contract grows to Skema's work intervals (`work_time_projection`) and then to the records of decided hours, each frozen by value into the calculation's manifest, with `ProjectionHoursReader` staying the one Payroll type that names the Backend repositories; that is ADR-043 stage 2, not yet built
+- **Three more read-only Backend tables (S150)** -- `PostgresEmployeeHrFactsReader` (`employee_hr_facts`: flex membership), `PostgresCustomaryDayReader` (`customary_days`) and `PostgresFlexCapExceptionReader` (`flex_cap_exceptions`: a manager's or HR's one-month exception to the flex cap). Each uses literal SQL on its own connection, never writes, and its value is frozen into the month's manifest and re-checked before recording (ADR-016 D10's S150 notes)
+- **The flex record (S150)** -- every recorded month in `payroll_export_records` stores its flex outcome next to the balances, in the same statement: the cap state, the hours removed at the cap, the exit (kind, date, forfeited hours, deficit), the minus-cap breach, the daily-cap excess and the membership stretches (`FlexMembershipStretches`). Both export events carry it, and a table CHECK refuses every shape the engine cannot produce (ADR-043 D2, D6)
 
 ### Integrations/External (`src/Integrations/StatsTid.Integrations.External/`)
 
@@ -155,7 +160,7 @@ Types (SharedKernel)
                       └── UI (Frontend)
 ```
 
-*Note (S147, 2026-10-29).* The Config layer holds the static seed configs. Today it is also what the Rule Engine reads for every calculation (QUAL-233). Under ADR-043 D12 (decided; built in S148's config stage), payroll resolves the database configs for each day and passes them in the engine's request, so the static configs become seed data and a defence-in-depth fallback at most.
+*Note (S147, 2026-10-29; as built since S148).* The Config layer holds the compiled configs. Under ADR-043 D12, payroll resolves the database configs for each day and passes them in the engine's request, so the compiled configs are the seed's reference (PIN-2) and the source for the two legacy callers of QUAL-262 only.
 
 **Hard rules:**
 
@@ -179,7 +184,7 @@ Types (SharedKernel)
 | Frontend | React 19 + TypeScript + Vite | [ADR-011](knowledge-base/decisions/ADR-011-frontend-design-system-and-component-strategy.md) |
 | Styling | CSS Modules + CSS custom properties | designsystem.dk-inspired tokens |
 | Orchestration | Docker Compose | [ADR-006](knowledge-base/decisions/ADR-006-eight-service-docker-compose.md) |
-| Testing | xUnit (.NET), vitest + @testing-library/react (frontend) | see [docs/sprints/INDEX.md](sprints/INDEX.md) for current counts (3269 at S128) |
+| Testing | xUnit (.NET), vitest + @testing-library/react (frontend) | see [docs/sprints/INDEX.md](sprints/INDEX.md) for current counts |
 
 ## Configuration Patterns
 
@@ -188,14 +193,14 @@ Types (SharedKernel)
 **Agreement config resolution chain** ([ADR-010](knowledge-base/decisions/ADR-010-local-config-merge-at-service-layer.md), [ADR-014](knowledge-base/decisions/ADR-014-agreement-configs-database-backed.md)):
 
 ```
-Central config (DB, with static fallback)
-  └── Position override (PositionOverrideConfigs)
-       └── Local override (per org unit, DB-stored)
-            = Effective config passed to Rule Engine
+Central config (DB, dated: the published version in force each day)
+  └── Position override (DB, dated versions; none seeded since S150)
+       └── Local profile (per institution, DB-stored, dated)
+            = Effective config passed to Rule Engine, day by day
 ```
 
 - Central configs are DB-backed with lifecycle: `DRAFT -> ACTIVE -> ARCHIVED` ([ADR-014](knowledge-base/decisions/ADR-014-agreement-configs-database-backed.md))
-- Static `CentralAgreementConfigs` seed the database. **Today the Rule Engine still reads them directly for every calculation, so the database configs reach screens and booking but not pay (QUAL-233).** Decided (ADR-043 D12, 2026-10-29; ADR-014 on the pay path): for each day of a month, payroll resolves the published agreement config, the position override and the institution's local profile in force that day, passes them to the pure engine in the request, and freezes every value it used into the calculation's manifest; the static configs remain a seed and a defence-in-depth fallback at most. Built in S148's config stage
+- For each day of a month, payroll resolves the published agreement config, the position override and the institution's local profile in force that day, passes them to the pure engine in the request, and freezes every value it used into the calculation's manifest (ADR-043 D12, ADR-014 on the pay path; since S148). Nothing on the pay path falls back to the compiled configs; a missing or unreadable configuration refuses the month. The compiled `CentralAgreementConfigs` are the reference the seed is pinned against (PIN-2) and what the two legacy callers of QUAL-262 still send
 - Config merging happens at the service layer (`ConfigResolutionService`), never inside the rule engine
 
 **Period approval flow** ([ADR-012](knowledge-base/decisions/ADR-012-two-step-approval-flow.md)):

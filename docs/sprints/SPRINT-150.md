@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN, executing** (opened 2026-11-30). The refinement is READY (r3.1) and **the plan is FINAL** (draft 4; Step 0b READY on both lenses at cycle 4). Wave 0 is next. |
-| **Plan** | `.claude/plans/PLAN-s150.md`, **FINAL (draft 4)**. Step 0b was READY on both lenses on 2026-12-01 after four cycles (see "Plan Review (Step 0b)"). Drafts 1-4 were written by the `planner` (Opus 5.5) and the final by the Orchestrator (brief obligations 6-11). From here it changes only by ruling, each change a "final + n" row of its revision history. **44 planned ids** (TASK-15000 … 15082), two of them CUT (15063 and 15064, by cut 3), plus six fallout ids (15090-15095), DROPPED if unused. Also 28 live paired test passes, 47 mutations and eleven CI runs. |
+| **Status** | **CLOSED <<close date>> (C-4)** (opened 2026-11-30). The refinement was READY at r3.1, and **the plan is FINAL** (draft 4, plus "final + 1" … "final + 9"<<, and any later>>) after Step 0b READY on both lenses at cycle 4. **Everything planned and not cut is merged:** waves 0–3 and wave 4 (TASK-15081 `16efd3d0`, TASK-15082 <<TASK-15082 merge sha>>). TASK-15063, 15063-T and 15064 are CUT (cut 3); all six reserved fallout ids were used and five more opened, so nothing is DROPPED (89 ledger rows: 86 DONE, 3 CUT). **Closed in the registers:** QUAL-284 (High), QUAL-216, QUAL-219, QUAL-189, QUAL-222, QUAL-294, QUAL-191, QUAL-209, QUAL-210, QUAL-212, QUAL-213, QUAL-007, QUAL-060, QUAL-142, QUAL-201, QUAL-BF-001, QUAL-BF-013; QUAL-217 narrowed. **The close candidate is K <<K sha>>. C-2 on K:** <<C-2 run id>> (<<C-2 counts>>). **Step 7a (C-3):** <<Step 7a verdicts>>. The close commit is a documents-only child of K. **The Ponytail trial:** <<the Ponytail trial outcome>>. |
+| **Plan** | `.claude/plans/PLAN-s150.md`, **FINAL (draft 4)**, changed after that only by ruling: "final + 1" … "final + 9"<<, and any later>>, each a row of its revision history. Step 0b was READY on both lenses on 2026-12-01 after four cycles (see "Plan Review (Step 0b)"). Drafts 1-4 were written by the `planner` (Opus 5.5) and the final by the Orchestrator (brief obligations 6-11). **As planned:** 44 planned ids (TASK-15000 … 15082), two of them CUT at draft 2 (15063 and 15064, by cut 3), six fallout ids (15090-15095), 28 live paired test passes, 47 mutations and eleven CI runs. **As run:** all six fallout ids used, and TASK-15096 … 15100 opened for CI fallout and W3 (89 ledger rows: 86 DONE, 3 CUT); 26 CI runs before C-2, because CI-M0 ran as 3 runs and CI-M2 as 14 (R-D87) so no mutation's red could hide another's, and three checkpoints were repeated after a red that was not the product's (CI-W0, CI-W1, CI-W2); CI-M2's 43 mutations all proved. |
 | **Theme** | Build ADR-043's **stage 1**: the norm becomes a calendar month for all three agreements, hours above it go to flex by default, and the weekly overtime rule is retired. It also brings the holiday-calendar split, the paid-absence credit through the planned-hours figure, the institutions' flex caps with recorded forfeiture, and paid customary and closure days. Payroll's evaluation-model marker moves to `monthly-norm-v1`. **First task: QUAL-284**, a backdated norm change that leaves stored paid absence above the day's new worth (ADR-043 D2's engine-side credit, min(stored, planned − worked), with a quota's consumption clipped to match). Every HK and PROSA demo payslip moves, so PIN-1 is re-pinned at its recorded seeds (47 and 45) and widened (S148 Step 7a, Fable W2). |
 | **Owner rulings in force** | **ADR-043's nine forks and three tender questions** (S147, each on the recommended option). **"Register High; S149 first"** (2026-11-26): QUAL-284 is the stage-1 sprint's first task. **Q1 = (a) "Updates are S149"** (2026-11-27) moved stage 1 whole, QUAL-284 first, to S150; its content is unchanged (ROADMAP § 1, Impact Assessment). **OR-F7** (2026-11-30): repository-level dependency hygiene waits, "lets just focus on the system for now". **S150's own rulings (2026-12-01, AskUserQuestion):** **Q1 = A, "Settle like a leaver".** When HR takes someone off the flex scheme, a positive balance is forfeited (recorded, visible) and a negative one is recorded for HR, never deducted; rejoining opens at 0. It is provisional beside expert item 16. **Q2, "Defer".** The HR-entered opening flex balance (QUAL-225) is out of S150, with its interim named; it goes with the HR back office (E3). **Q3 = A, "Update bookings".** This amends the mechanism of S138's owner ruling OQ-2 (i): in a settled holiday year, each booking's own day count is kept true, while the year's counted total and the settlement stay frozen and every change is reported on HR's SETTLED_YEAR worklist row. |
 | **Predecessor** | S149: close `853012af`, **CI GREEN `46421335263`** (all seven jobs; Smoke and E2E at a rerun after the runner could not reach Ubuntu's package mirror). C-5 `5b557e1e` pushed; its run `46449914141` was in progress at the open, with docs, gitleaks, lizard and the frontend build green. |
@@ -161,6 +161,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | TASK-15093-T | DONE | `64da3c23` | W3 paired pass, `test-qa` on Sonnet (`5e4cc951`; fix c1 `c12fd608`): every deleted fact back under its own name on the bounded arithmetic, hand-derived, each with its bound case; the reversal `EvaluateAbsence_RequestWithoutConfigOrEntries_Refused400FixedSentence`; the refusal matrix; the reflection fact (one `Evaluate`, no sum); the period filter (`Evaluate_AbsencesOutsideThePeriod_GiveNoLine`); mutations L-1 … L-12; the false remarks made true (R-D113, R-5a-188) |
 | TASK-15100 | DONE | `dff25183` | W3 fallout (R-D115), `test-qa` on Sonnet (`ad907772`; fix c1 `e15df6f2`): the two `Performance/` publish facts re-pinned to the reach as ruled (900 = 300 × January to March; April 0, asserted first; per-month checks in both; the seed fed by `ExportedMonths`); proven locally (port 55661). Step 5a closed at cycle 2 (R-5a-190) |
 | TASK-15081 | DONE | `16efd3d0` | W4, `test-qa` on Sonnet (`1203270f`; fix c1 `07aa2712`, `807a3635`): `PinWideningFixtureTests`, five hand-derived payroll months (AC-4.3, kind R): chained HK months, a leaver above a cap, a leaver with no cap (with a below-room absence), an institution with no cap, the QUAL-284 month with a vacation row; the answer, the record and its lines, the norm, the wage types, the exit and clip lists, the export event; mutations L-1 … L-9. Scenario 5's fact is `Qual284Month_StoredAbsenceHoursAboveTheDay_CreditedTheDayOnly`. Step 5a closed at cycle 2 (R-5a-189) |
+| TASK-15082 | DONE | `eca17e1e` | W4, `test-qa` on Sonnet (`ddb8d5e1`, `171f3038`, `6d9f6103`; fix c1 `2912c7d3`; fix c2 `858554cd`; O-14 `682ecafa` by the Orchestrator): PIN-1's canonical text v2 (the nine flex columns and `result_norm`), the six hand-derived texts from TASK-15080's figures (frozen at O-14a), `PinOracleTests` (byte-strict, never skips), the reader by name and the norm join tested; the old goldens removed, then CI-W4's capture committed unchanged after the oracle passed (AC-4.2). Step 5a closed at cycle 3 behind the W4-3 wall (R-5a-191, R-5a-192) |
 | TASK-15063 | CUT | — | `ON_REQUEST` customary days. Cut 3 was taken at plan draft 2, ahead of the cut order, because the feature is under-specified (Step 0b c1, R7). The writer refuses the value from W1 (TASK-15011). |
 | TASK-15063-T | CUT | — | with TASK-15063 |
 | TASK-15064 | CUT | — | with TASK-15063; TASK-15014 removes the option from the editor |
@@ -9784,3 +9785,334 @@ The hand files are untouched. The agent disclosed listing the Orchestrator's scr
 - **No printed text is quoted in this log** (W4-3).
 - **F9's dated line** (R-5a-190, Fable NOTE 2): the publish fact lands 900 rows since TASK-15071; CI-W4's 1,527 ms is about 1.70 ms a row against CI-W5a's 1.79. No real change.
 - **Closed:** PR #105 closed unmerged; `ci/s150-w4` deleted.
+
+## Sprint close` section at the end of `SPRINT-150.md`, after "C-1 preparation" (`:9696` onward). It follows S149's close in content and order (`SPRINT-149.md:1506-1633`):
+- the close-time records;
+- the close candidate;
+- C-2 judged;
+- C-3, Step 7a;
+- C-4;
+- C-5.
+
+It puts S150's own summary, counts, CI list and ledger check first, because the brief asks for them and S150's log is long.
+
+**Placeholders** (`<<…>>`), for facts that do not exist yet:
+- `CI-W4 (run `50523569165` on `858554cd`): exactly the four planned reds; O-14 found the capture equal to the hand texts (`682ecafa`)`;
+- ``eca17e1e``;
+- ``682ecafa`` (O-14);
+- `<<K sha>>`, `<<C-2 run id>>`, `<<C-2 counts>>`;
+- `<<Step 7a verdicts>>`;
+- `<<the Ponytail trial outcome>>`;
+- `<<close date>>`.
+
+**Also rewrite at C-4.** Three of the log's header rows still describe the sprint's start:
+- **Status** (`:5`) says "Wave 0 is next";
+- **Plan** (`:6`) says "44 planned ids … 28 live paired test passes, 47 mutations and eleven CI runs". The plan itself now says 52 dispatch ids and 32 passes (`PLAN-s150.md:30`), and 26 CI runs ran before C-2 (below);
+- **Handoff** (`:168-177`).
+
+---
+
+## Sprint close
+
+### In plain words
+
+S150 built the first stage of the new overtime and flex model (ADR-043).
+- **Before:** StatsTid judged working time week by week and turned every hour above a weekly norm into paid overtime. It did not lower the norm for public holidays, and it paid flex above a central cap out automatically.
+- **Now:** the norm is the calendar month less its weekday public holidays, as the state agreements say, and every hour above it goes to flex. Above an institution's own cap, flex is forfeited and shown, or paid 1:1 only where the institution chose that.
+- **First, the one High defect S148 left:** a backdated norm change could leave a day's stored paid absence worth more than the day.
+- **The proof:** every demo payslip that moved was checked against figures a separate agent worked out by hand before any system printed them.
+
+**What stage 1 does not do yet:**
+- it does not pay ordered hours as overtime;
+- it pays no evening or weekend supplement.
+
+Both wait for stage 2, which records who ordered which hours.
+
+### What shipped, wave by wave
+
+- **Wave 0, QUAL-284 first, on the weekly core** (TASK-15000 … 15006; merged `289ec6ff` … `08172a70`).
+  - **One shared day rule.** `DayAllocation` decides how much of a day each absence counts for: at most the day's planned hours minus the hours worked. The order is the customary day, then other paid absence, then quota types, then unpaid leave. A clipped row is always named.
+  - **Who uses it:** the engine's flex credit and pay line, the vacation count and the Skema save.
+  - **Every dated writer** of a pay input recounts quota use inside its own transaction, under one lock order.
+  - **In a settled holiday year** each booking's own figure stays true, the settled total stays frozen, and HR sees every change (owner Q3 = A).
+  - **The pin:** no demo payslip moved. PIN-1 was byte-identical at the CI-W0 rerun `46840251866`.
+- **Wave 1, the stored settings start to count** (TASK-15010 … 15015, TASK-15090).
+  - **Frozen into each month's proof:** the eighteen local-profile settings, customary days and flex membership. A month is cut where membership changes.
+  - **Their editors** take the pay-inputs lock and list the paid months a change reaches on HR's worklist.
+  - **HR facts** can be dated ahead, voided and replaced.
+  - **HR's editors** were finished over three tasks and fifteen review cycles.
+  - **The pin:** no demo payslip moved. PIN-1 was byte-identical at CI-W1 (`46969561638`).
+- **Wave 2a, one holiday list** (TASK-15020 … 15023).
+  - **`DanishCalendar`** is the one authority. Grundlovsdag, 24 and 31 December and 1 May are working days, and the database's holiday table is gone.
+  - **The month-send check** reads the calendar.
+  - **The demo generator** no longer puts work on a paid customary day. It moves six absences without drawing a new random number, proved by a fingerprint of the draws.
+- **Wave 2b, the monthly core** (TASK-15030, 15031).
+  - **The norm** is 7.4 h × working days × part-time fraction, holidays out. Every hour above it is flex, for HK, PROSA and AC alike.
+  - **No automatic lines:** no overtime, merarbejde or supplement line.
+  - **Settled stretch by stretch:** flex settles per stretch, then meets the institution's cap (forfeit, or 1:1 under `PAY_1_1`, or "no flex cap configured"), then the exit, which closes the balance at 0 (owner Q1 = A).
+  - **The marker** is `monthly-norm-v1`.
+- **Wave 2c, payroll records it** (TASK-15040 … 15045).
+  - **The record:** each paid month stores its flex outcome in nine new columns, mirrored on both export events and guarded by a CHECK.
+  - **Retired:** the three flex caps nobody agreed to.
+  - **A stale month is refused:** a month whose recorded membership no longer matches the history is refused, naming the earliest such month (HRP-030).
+- **Wave 2d, the screens count a day as pay does** (TASK-15050 … 15054).
+  - **Skema's day difference** is pinned to payroll's.
+  - **The balance card and Teamoversigt** say in Danish why a balance moved.
+  - **Customary days:** changing one recounts exactly the bookings whose day it changes, and a closure day or a day a paid custom fills can be sent.
+- **Wave 2e, the exception** (TASK-15060, 15061, 15062, 15091, 15095).
+  - **Who and what:** a manager or HR can grant one person a one-month exception to the flex cap, honoured only at the month-end cap test (owner OQ-W2e-1 = (b)).
+  - **Where:** in Teamoversigt and in HR's person drawer (owner OQ-W2e-2 = (a)).
+  - **In the proof:** pay freezes the exception, and the pay-inputs recheck catches a late change.
+- **CI-W2 fallout** (TASK-15096, 15097). Two old tests booked vacation on Ascension Day, which the product now correctly refuses. Their date pickers skip holidays.
+- **Wave 3, the weekly machinery retires** (TASK-15070 … 15076, 15092, 15093, 15098, 15099; owner OQ-W3-1 = (b), OQ-W3-2 = (b), OQ-FS-1, OQ-98-1).
+  - **Payroll** pays each month on its own days, never by the week.
+  - **HR's worklist** follows each change's own dates, and nothing in it can be "blocked" any more.
+  - **Gone:** the week calendar, the week-based settings and AC's four seeded overrides, the Orchestrator's weekly pipeline, and the engine's uncapped absence path.
+  - **The norm-check row** reports the month norm.
+  - **Fixed in passing:** an agreement-config draft save no longer resets settings it does not carry (QUAL-294).
+  - **The pin:** retiring all this moved no pay. CI-W3's PIN-1 text was byte-identical to CI-W2's.
+- **CI-W3 fallout** (TASK-15100). Two performance facts still expected the weekly reach. They are re-pinned to the rule: 900 rows, January to March.
+- **Wave 4, the pin re-recorded and widened** (TASK-15080, 15081, 15082).
+  - **The hand figures:** TASK-15080 worked out the six demo employee-months by hand, logged before CI-W2 (O-13).
+  - **The widening:** TASK-15081 adds five payroll months the demo never produces (AC-4.3).
+  - **The comparison:** TASK-15082 turns the hand figures into six expected texts and adds `PinOracleTests`, which compares PIN-1's capture with them.
+  - **Results:** CI-W4 CI-W4 (run `50523569165` on `858554cd`): exactly the four planned reds; O-14 found the capture equal to the hand texts (`682ecafa`); O-14 `682ecafa`; TASK-15082 merged ``eca17e1e``.
+
+**Also in the sprint:**
+- **CI-M2's mutation set** (TASK-15094): 43 mutations in 14 CI runs, all proved.
+- **A security advisory pinned the day it appeared:** NU1903, `Microsoft.Bcl.Cryptography` 10.0.16 (`:6930-6936`).
+
+### What waits
+
+- **The HR-entered opening flex balance** (owner Q2, "Defer"; QUAL-225). It goes with the HR back office (E3); the interim is named in the refinement.
+- **On-request customary days** (cut 3: TASK-15063, -T, 15064, CUT).
+  - The writer refuses the value since W1, and the editor no longer offers it.
+  - Until it is built, such a day is booked as leave with pay.
+  - The ROADMAP backlog row with its five open points is O-7's and **is not yet in `ROADMAP.md`** (a search for "on request", "ON_REQUEST" and "cut 3" finds none). Owed at C-1.
+- **Stage 2.**
+  - **Ordered overtime** at +50 %, and the overtime account: QUAL-BF-018 (Medium), QUAL-217's second half, QUAL-218, QUAL-220.
+  - **The § 13 supplement and § 14 compensation:** QUAL-BF-020 (Medium), QUAL-227's supplement half.
+  - **Payroll reading Skema's clock intervals** (ADR-043 D10).
+  - **The plain-language cost:** until stage 2, an hour a leader ordered is paid as ordinary flex, below what the agreement gives.
+- **Open owner questions:**
+  - from 2026-12-02: whether to schedule a cure for the residual one-row deadlock class (now QUAL-300 only), and whether a month not yet started or ended may be sent, approved or exported;
+  - QUAL-289 (one change shown twice on HR's worklist);
+  - QUAL-291 (should HR's HR-facts routes reach a departed person?);
+  - the trial's Q1–Q3 (below).
+- **Expert questions:** ADR-043's provisional defaults, among them items 4, 14, 15 and 16, stand until a qualified agreement expert confirms them.
+- **Out of sprint, from S151:**
+  - the business-analyst lens's three-sprint trial (`:7776-7784`);
+  - the Gemini lens, which gates the close from S151 (`:6937-6946`), once the `agy` installer question and the owner's sign-in are settled.
+  - Their tracked edits land after S150's close commit.
+
+### The counts, S149 → S150, each difference by name (plan P-6, AC-S.1)
+
+*In plain words:* the plan requires every suite's count at C-2 to equal S149's, or every difference to be explained by name, task by task (`PLAN-s150.md:348-349`). The table shows the counts at each CI run; the lists below explain each step. Unit and DemoSeed are run whole by the local GATE, so each merge's GATE figure gives the step exactly. Regression's Docker facts run only in CI, so only some of its steps can be named fact by fact.
+
+| Suite | S149 C-2 `46396951654` | CI-W0 | CI-W1 | CI-W2a | CI-W2 (+ repeat) | CI-W3 | CI-W4 | C-2 |
+|---|---|---|---|---|---|---|---|---|
+| Unit | 1864 | 1973 | 2067 | 2114 | 2577 | 2501 | 2501 | <<C-2 counts>> |
+| DemoSeed | 180 | 180 | 180 | 202 | 203 | 203 | 203 | |
+| Regression, executed | 3009 | 3090 | 3174 | 3198 | 3501 | 3512 | 3536 (3532 passed: the four planned reds) | |
+| Smoke | 10 | 10 | 10 | 10 | 10 | 10 | 10 | |
+| vitest (files) | 1409 (122) | 1437 (123) | 1500 (123)* | 1530 (123) | 1679 (125) | 1679 | 1679 (126) | |
+| e2e | 7 | 7 | 7 | 7 | 7 | 7 | 7 | |
+
+*\* CI-W1's first run read 1475, before TASK-15015's merge; its repeat `46969561638` read 1500.*
+
+**Unit, 1864 → 2501 (+637).** From each merge's GATE.
+- **W0, +109:**
+  - the TASK-15000 stack +35 (`DayAllocation` and its case table; 1864 → 1899);
+  - the TASK-15001 stack +3 (→ 1902);
+  - the TASK-15002 stack +8 (→ 1910);
+  - the TASK-15003 stack with TASK-15005 +59 (→ 1969; TASK-15005 is frontend only);
+  - the TASK-15004 stack +4 (→ 1973);
+  - TASK-15006: 0.
+- **W1, +94:**
+  - the TASK-15010 stack +18 (→ 1991);
+  - the TASK-15013 stack +34 (→ 2025);
+  - the TASK-15011 stack +26 (→ 2051);
+  - the TASK-15012 stack with TASK-15014 +16 (→ 2067).
+  - TASK-15015 and TASK-15090 are frontend only.
+- **W2a, +47:** the TASK-15021 stack adds 57 (`DanishCalendarTests` 27, `MonthNormTests` 14, `PlannedHoursTests` 14, `SupplementRuleTests` 2) and deletes the 10 `DanishPublicHolidaysTests` with their class. TASK-15020, 15022 and 15023: 0.
+- **W2b–W2e, +463:**
+  - the TASK-15030 stack +49 (→ 2163);
+  - the TASK-15031 stack +60 (→ 2223);
+  - the TASK-15040 stack +2 (→ 2225);
+  - the retirement stack (TASK-15041, -T, 15045, 15042) +1 (→ 2226);
+  - the TASK-15043 stack +21 (→ 2247);
+  - the TASK-15044 stack +12, `StaleMonthComparisonTests` (→ 2259);
+  - the TASK-15050 stack +274, of which `CustomOfTheDayParityTests` has 211 (→ 2533);
+  - the TASK-15051 and TASK-15054 stacks: 0;
+  - the TASK-15060 stack +3 (→ 2536);
+  - the TASK-15091 stack +35, `FlexCapExceptionRuleTests` (→ 2571);
+  - the TASK-15061 stack +6: five freeze facts and one wire-body fact (→ 2577).
+  - TASK-15096 and 15097: 0.
+- **W3, −76:**
+  - the TASK-15073 stack −8: one theory row deleted; −5 facts, −11 theory cases and −1 fact retired; +8 new; +2 in the fix cycles (→ 2569);
+  - the TASK-15070 stack −3, facts deleted whole under W3-2 (→ 2566);
+  - the TASK-15071 stack −18: 15 cases deleted under W3-2, and the pass's retirements and new facts net −3 (→ 2548);
+  - TASK-15076 −21: −20 `WeeklyContextTests` cases, −2 `DayNormTests` facts, +1 (→ 2527);
+  - the field stack −37: TASK-15072 −12; TASK-15072-T +3; TASK-15092 −37; TASK-15092-T +5; the fix cycles +4 (→ 2490);
+  - the TASK-15098 stack: 0;
+  - the TASK-15074 stack −9 (→ 2481);
+  - the TASK-15093 stack +20: −23 deleted, +42 re-homed on the bounded arithmetic, +1 new (→ 2501).
+  - TASK-15100: 0.
+- **W4, 0:** TASK-15081's and TASK-15082's tests are in Regression.
+- **The sum:** 109 + 94 + 47 + 463 − 76 = 637.
+
+**DemoSeed, 180 → 203 (+23).**
+- TASK-15020 +2 (`DrawFingerprintTests`; → 182).
+- W2a's DemoSeed work +20 (→ 202): `AllocatedMonthTests` 10, `DanishHolidaysTests` 7, `MovePassTests` 7 and `MovedAbsenceLogTests` 3 added, and 7 renamed or retired with the seeded-holiday table (CI-W2a's name diff, `:4581-4590`).
+- TASK-15045 +1 (`GeneratorCultureTests`; → 203).
+
+**Regression (CI, executed), 3009 → 3512 at CI-W3 (+503); <<C-2 counts>> at C-2.** The local GATE's non-Docker count went 179 → 224 (+45), by task; the Docker facts are counted only in CI.
+- **W0, +81.** Non-Docker +7: TASK-15000-T +6, and TASK-15004-T's static census +1. Docker +74, across TASK-15001-T, -15002-T, -15003-T, -15004-T and TASK-15006. **Not split by task in the log.** CI-W0's read found every one of the 226 fact methods in W0's 30 changed Regression files in the trx by name (`:1739-1740`). That proves they ran, not which task added how many.
+- **W1, +84, by name.** CI-W1's name diff against CI-W0's trx (`:3712-3745`):
+  - **90 added, by class:** `HrFactsVoidReplaceTests` 37, `HrFactsReachTests` 8, `CustomaryDayWorklistTests` 7, `PayInputsLockCensusTests` 7, `CustomaryDayVoidTests` 6, `HrFactsForwardDatingTests` 5, `HrBackdateWorklistRepositoryTests` 4, `MembershipCustomsRecheckTests` 3, `EmployeeHrFactsTests` 3, and eight classes of 1 or 2;
+  - **6 gone, each named:** one rename, two inversions, one re-pin split in two, and two facts replaced by R-5a-80's data-bound facts.
+- **W2a, +24, by name:** exactly `SendCheckCalendarTests` (TASK-15023-T, AC-2.21; `:4589`).
+- **W2b–W2e, +303.** Non-Docker +34: the TASK-15030 stack +19, the TASK-15031 stack +8, the TASK-15040 stack +6, the TASK-15043 stack +1. Docker +269: **not reconciled by name in the log.** CI-W2's read names the classes it executed, but makes no added/gone diff against CI-W2a's trx as CI-W1 did. The task records give part of it:
+  - `StaleMonthWalkTests` 14 (TASK-15044-T);
+  - `SkemaDayAsPayCountsItTests` 19 (TASK-15050-T);
+  - 43 new Docker facts (TASK-15051-T, `:128`);
+  - 23 (TASK-15054-T);
+  - 58 `FlexCapException` facts (TASK-15060-T);
+  - 7 (TASK-15061-T);
+  - `PayrollExportRecordCheckTests` and `ProfileFlexAboveCapActionCheckTests` (TASK-15040-T);
+  - the AC-2.x facts (TASK-15043-T).
+  These figures mix new facts with re-pins, so they do not sum to 269.
+- **W3, +11.** Non-Docker +4: TASK-15093 −1 and TASK-15093-T +5. Docker +7 net, **not split by task in the log**. Facts retired and added across TASK-15070-T, -15071-T, -15072-T, -15073-T, -15074-T, -15092-T and -15098-T. CI-W3's read list asked for each difference from CI-W2 to be explained by name (`rulings/ci-w3-read.md:15`), and the read-off records none (`:9511-9547`).
+- **W4, expected +24** (to be confirmed at CI-W4 and C-2):
+  - TASK-15081: `PinWideningFixtureTests`, 6 Docker cases (five facts, one a two-row theory);
+  - TASK-15082: 17 non-Docker (13 canonicaliser cases, `PinOracleTests`' 2 rows, and the join and byte-order-mark facts) and 1 Docker (`PayRecordReaderTests`);
+  - TASK-15100: 0 (re-pins).
+  - The result: 3512 + 24 = **3536**. At CI-W4, 3532 should pass with PIN-1's two and `PinOracleTests`' two red by design (`rulings/ci-w4-read.md` § 1); at C-2, 3536 / 3536.
+- **Closing the gap (recommended):** at C-2, diff the trx's fact names against S149's C-2 trx (run `46396951654`, within GitHub's 90-day artifact window) and list the added and gone classes per wave. That turns the three "not split" lines into names, as CI-W1 did, and meets AC-S.1 in full.
+
+**Smoke, 10 → 10.** Unchanged in count. TASK-15002-T changed the calculation-audit hop, and TASK-15074-T renamed the Orchestrator fact to `Orchestrator_WeeklyCalculationTask_RefusedByName_ComposedStack`.
+
+**vitest, 1409 → 1679 (+270; 122 → 126 files).**
+- **W0:** TASK-15005 +28.
+- **W1:** TASK-15014 +38, TASK-15015 +25, TASK-15090 +30.
+- **W2:** TASK-15042 +2, TASK-15052 +63, TASK-15053 +35, TASK-15062 +26 (124 files), TASK-15095 +23 (125 files).
+- **W3:** TASK-15075 −2 (−7 + 5), TASK-15099 +2 (126 files).
+- **The sum:** 28 + 38 + 25 + 30 + 2 + 63 + 35 + 26 + 23 − 2 + 2 = 270.
+
+**e2e, 7 → 7.** Unchanged in count. TASK-15052 made the Skema journey step past public holidays.
+
+**Build.** 0 errors.
+- **Warnings: 146 → 145** from TASK-15031's merge on, credited to removed unused code. Both lenses called that credit an inference (`:5099`, `:5111`).
+- **CA2100: 114**, the cap.
+
+### CI runs, in order
+
+| Checkpoint | Run | Head | Result |
+|---|---|---|---|
+| CI-W0 | `46777311955` | `64578f4d` | Red 1 / 3090: a new fact's premise about an event's rows was wrong; the product was right. Fixed by `e41fc9dd` (merged `c1d0b096`) |
+| CI-W0 rerun | `46840251866` | `c1d0b096` | **Green**, all seven jobs; PIN-1 2 / 2 byte-identical |
+| CI-M0 A | `46840325896` | `d0898069` | PASS: its 31 frozen reds, plus one extra traced to its own mutation |
+| CI-M0 B | `46840345445` | `eb62b396` | PASS, 17 of 17 |
+| CI-M0 C | `46840364161` | `f87b247f` | PASS, 10 of 10 |
+| CI-W1 | `46936966176` | `e94ebd9a` | Tests green, PIN-1 2 / 2; docs red on two undeclared body-less routes, fixed by `bc1408c1` |
+| CI-W1 repeat | `46969561638` | `954f4ca9` | **Green**, all seven jobs |
+| CI-W2a | `46997992576` | `e69e4012` | **Green as planned**: PIN-1 red by design, exactly the demo's moved days |
+| CI-W2 | `49367114326` | `a41736df` | Two unplanned reds: a test date band holding Ascension Day (TASK-15096, TASK-15097, merged `38018fd1`). PIN-1 matched TASK-15080's hand figures |
+| CI-W2 repeat | `49524371895` | `d52c7d71` | **PASS**: only PIN-1's two, red by design, with text byte-identical to CI-W2's |
+| CI-M2 A–N | `50025102678`, `50025122350`, `50025139628`, `50025154586`, `50025177024`, `50025194968`, `50025212465`, `50025230943`, `50025250371`, `50025266210`, `50025285848`, `50025306341`, `50025324613`, `50025343033` | `9cb345d2` … `904d9da1` | **PASS**: all 43 mutations proved. Nine unpredicted reds were traced, each to its own run's mutation. Run H's flake was re-run as job `154371499812` |
+| CI-W3 | `50502982939` | `bb24d0d6` | Green on everything planned; two stale `Performance/` expectations (R-D115 → TASK-15100) |
+| CI-W4 | CI-W4 (run `50523569165` on `858554cd`): exactly the four planned reds; O-14 found the capture equal to the hand texts (`682ecafa`) | `858554cd` | — |
+| C-2 | <<C-2 run id>> | <<K sha>> | — |
+
+**26 runs before C-2.** The plan budgeted eleven (`PLAN-s150.md:31`).
+- **The mutation checkpoints** were split into runs: CI-M0 into 3, CI-M2 into 14 (R-D87), so that no mutation's red could hide another's.
+- **Three checkpoints were repeated** after a red that was not the product's fault (CI-W0, CI-W1, CI-W2).
+- **CI-W3 was not repeated:** its two stale expectations are read by name at CI-W4 (R-D115).
+- **Evidence PRs** #79 … #84, #87, #89 … #102 and #104 were each closed unmerged, with their branches deleted.
+
+### The task ledger is complete
+
+- **What the ledger holds.** At `957d9cc1`, "## Task ledger" (`:73-166`) has **88 rows: 85 DONE and 3 CUT** (TASK-15063, 15063-T, 15064, by cut 3). The close guard reads every `TASK-(\d+)` in the log (`.claude/hooks/sprint-close-guard.ps1:737`). The one id the log names without a row is **TASK-15082**. Its row, for C-1:
+
+  `| TASK-15082 | DONE | `eca17e1e` | W4, test-qa on Sonnet (ddb8d5e1, 171f3038, 6d9f6103; fix c1 2912c7d3; fix c2 858554cd): PayLineCanonicaliser v2 (the record line gains the nine flex columns and result_norm; header v2), DemoWorldPayRun reading them by column name with the norm join (AttachNorms) and a byte-strict reader; the six hand texts under PayPin/HandDerived/ from TASK-15080's figures (blob ids at O-14a); PinOracleTests.GoldenEqualsHandDerivation ("awaiting capture (O-14)" while a golden is absent, never skipped); PayRecordReaderTests (Docker) and PayRecordJoinTests; the old goldens removed on its branch; mutations 15082/L-1 … L-12. Step 5a closed at cycle 3 (R-5a-191, R-5a-192). CI-W4 CI-W4 (run `50523569165` on `858554cd`): exactly the four planned reds; O-14 found the capture equal to the hand texts (`682ecafa`); O-14 `682ecafa` |`
+
+  *(Code spans are left out of this draft row so it pastes as one line; add backticks as the other rows have them.)*
+- **After C-1: 89 rows, 86 DONE, 3 CUT, 0 DEFERRED, 0 DROPPED.**
+- **The fallout ids:**
+  - All six reserved ids are used, so **none is DROPPED** (`PLAN-s150.md:30`, `:838`):
+    - TASK-15090, W1's `ux` fallout;
+    - TASK-15091, W2e's engine half;
+    - TASK-15092 and 15093, re-designated for W3;
+    - TASK-15094, CI-M2's mutation set;
+    - TASK-15095, HR's exception screen.
+  - Five more were opened as the sprint needed them, all DONE: TASK-15096 and 15097 (CI-W2), TASK-15098 and 15099 (W3, R-D105), TASK-15100 (CI-W3).
+- **One name to explain, not to list:** "TASK-15090-T" (`:7458`).
+  - R-D72 first named the W2e engine pass that, before R-D73 renumbered it TASK-15091-T (`:7490-7497`), because TASK-15090 was already W1's `ux` fallout.
+  - The guard reads only the digits, which TASK-15090's row covers. A reader looking for "15090-T" finds the explanation at `:7490-7497`.
+- **TASK-15080's merge column is "— (report only)":** its figures went into the log (O-13), not into code.
+
+### The close-time records (O-items owed at C-1)
+
+| Item | Owed | Done |
+|---|---|---|
+| O-11 | every open `(unproven)` NOTE naming an invariant → a QUAL or SEC row; the trial's reading | `8e66ddf4`, `957d9cc1` (QUAL-295 … QUAL-300, SEC-076; dated notes on QUAL-238 and QUAL-234; the trial's reading per part) |
+| O-12 | the QUALITY re-grade, ARCHITECTURE, FRONTEND, the INDEX row | the close candidate K (drafts: `quality-regrade.md`, `architecture-frontend.md`, `index-row.md`) |
+| O-5, O-7, O-8: register status lines the merges deferred | QUAL-284's status head (still "OPEN"); QUAL-216, -217, -219, -189 ("the status is set at the S150 close"); QUAL-222; QUAL-226 (its residual: a day outside the employment window, `:6430`, `:6862`); QUAL-BF-001 (its comment retired at TASK-15050, `:6282`); QUAL-BF-009 narrowed (`:2725`); QUAL-186 and QUAL-201 re-read; R-5a-60 (`:1805`) registered or dropped | `76f34060` |
+| O-7: ROADMAP | the backlog row for on-request customary days (cut 3), with its five open points and the interim | `76f34060` (the on-request row); `de9ff018` (three stale bullets) |
+| F9, F13 | F9's dated line (900 rows since TASK-15071, after CI-W4's read); F13's CI-W0 timing (about 180 ms, 9 %, on a 300-person publish, `:1743-1746`) | F9 `79c27340`; F13 in K |
+
+### The Ponytail trial at the close
+
+- **At C-1** (`:9696` onward), no part is MIXED:
+  - the review rule and the build block read KEEP if C-3 and C-5 are clean;
+  - the shortcuts read KEEP;
+  - the "Not built / not checked" section stays.
+- **The owner's three questions** are asked one at a time at the close.
+- **Outcome:** <<the Ponytail trial outcome>>.
+
+### The close candidate
+
+- **K:** <<K sha>>, the commit carrying these records.
+- **C-2 on K:** <<C-2 run id>>.
+- **Locally on K** (plan C-2):
+  - RETIRE-CHECK: the allow-list only;
+  - BLOCK-CHECK: the column-absence fact only;
+  - GOLDEN-CHECK against `853012af`: only PIN-1's two goldens and the G1, G4 and DemoSeed captures P-5 allows;
+  - `git diff --stat 858554cd K -- tests/StatsTid.Tests.Regression/PayPin/HandDerived`: prints nothing;
+  - the `shortcut(pending)` search: prints nothing.
+
+### C-2 judged: <<C-2 run id>> on K <<K sha>>
+
+Read from the job logs and the trx files by name:
+- **Counts:** <<C-2 counts>>, each against the table above.
+- **PIN-1** 2 / 2 on the committed goldens.
+- **`PinOracleTests`** 2 / 2.
+- **`PinWideningFixtureTests`** 6 / 6, including `Qual284Month_StoredAbsenceHoursAboveTheDay_CreditedTheDayOnly`.
+- **`PayRecordReaderTests`.**
+- **The two `Performance/` facts**, printing `reachedMonths=3 rowsLanded=900`.
+- **`DemoPinSeedSelectionTests`** (AC-4.4).
+- **The ratchet:** CA2100 ≤ 114.
+
+### C-3, Step 7a (base `853012af`, K <<K sha>>)
+
+| Lens | Verdict | B / W / N | Artifact |
+|---|---|---|---|
+| Codex (external) | <<Step 7a verdicts>> | | `.claude/reviews/SPRINT-150-step7a-codex.md` |
+| `reviewer` (internal, Fable 5.2) | <<Step 7a verdicts>> | | `.claude/reviews/SPRINT-150-step7a-reviewer.md` |
+
+### C-4, the close (<<close date>>)
+
+A documents-only child of K. **No commit sits between K and it.** It holds:
+- C-2's judgement;
+- Step 7a's record;
+- every filled placeholder;
+- the rewritten header rows (`:5`, `:6`, `:168-177`).
+
+**Owed at C-5:**
+- the `**Test Verified**` line with the close run id;
+- the model-routing register's S150 row, "log ALLOW N / transcripts M", with the Opus stand-ins of R-5a-138 labelled;
+- the evidence PRs and branches closed;
+- the handoff closed;
+- the teardown: the worktrees, and the leftover local `s150-*` branches (`:176`).
+
+---

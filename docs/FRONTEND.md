@@ -83,7 +83,7 @@
 | Card | `ui/Card.tsx` | Content container with border |
 | Checkbox | `ui/Checkbox.tsx` | Boolean input |
 | Divider | `ui/Divider.tsx` | Horizontal separator |
-| Drawer | `ui/Drawer.tsx` | Slide-in side panel (admin person/unit edit surfaces) |
+| Drawer | `ui/Drawer.tsx` | Slide-in side panel (admin person/unit edit surfaces). An Escape already handled inside it, or one from a nested dialog, is left to that layer (S150, TASK-15095) |
 | FormField | `ui/FormField.tsx` | Label + input + error wrapper |
 | Input | `ui/Input.tsx` | Text input field |
 | Label | `ui/Label.tsx` | Form label |
@@ -107,9 +107,10 @@ All UI components are barrel-exported from `ui/index.ts`.
 ### Domain Components
 | Component | File | Description |
 |-----------|------|-------------|
-| BalanceSummary | `BalanceSummary.tsx` | Employee balance overview (norm, flex, absence) |
+| BalanceSummary | `BalanceSummary.tsx` | Employee balance overview (norm, flex, absence). Since S150 it says in Danish why the latest settled month's flex balance moved: removed at the cap, no cap, an exit, a minus-cap breach, daily-cap excess (`flexOutcomeLines`, exported so Teamoversigt shows the same words); the day norm is labelled "Dagsnorm ultimo" |
 | ~~FlexBalanceCard~~ | — | Deleted in S146 (TASK-14608): the flex balance shows on the Skema balance card, the year tile and the team overview |
-| SkemaGrid | `SkemaGrid.tsx` | Monthly spreadsheet grid (days x projects/absence rows); supports read-only/locked rendering (S55) |
+| FlexCapExceptionAction | `FlexCapExceptionAction.tsx` | Grant or revoke a manager's or HR's exception to the flex cap for one person and one month, with a Danish confirm step and 409 texts per action (S150, TASK-15062). Hosted in Teamoversigt's expanded row (a month the employee has submitted) and in the "Flexgrænse" section of HR's person drawer (`pages/admin/editPerson/FlexCapExceptionSection.tsx`, any month; TASK-15095) |
+| SkemaGrid | `SkemaGrid.tsx` | Monthly spreadsheet grid (days x projects/absence rows); supports read-only/locked rendering (S55). Since S150 each day's difference is counted as pay counts it (`computeDayDiff` in `useSkema.ts`, pinned to payroll by the shared case table): the custom of the day first, an empty closure day −norm, the daily flex cap; days off the flex scheme marked "ikke flex"; a saved row the day could not fully hold shows its stored and credited hours ("medregnet") |
 | AllocationSummary | `AllocationSummary.tsx` | Work-time allocation reconciliation summary (S56/ADR-028) |
 | ComplianceWarnings | `ComplianceWarnings.tsx` | EU-WTD compliance warnings in one polite live region (S148; see "Accessibility patterns"), and (since S147) one month-level notice, "Hviletid ikke kontrolleret for N dage", for days the 11-hour rest check could not measure. The sentence is built by `restNotCheckedNotice`, exported from this module by design so Teamoversigt shows the same words. Since S148 the rest check reads Skema's clock intervals, so the notice lists only days whose hours are not all on the clock; it stays, in the informational style rather than the warning style (owner ruling R-22; QUAL-234) |
 | ~~ProjectPicker~~ | — | Deleted in S72 (the Skema redesign, `c91f63d2`) |
@@ -164,7 +165,7 @@ Routes are defined in `frontend/src/App.tsx`. Unauthenticated → `/login`; auth
 | `/tid/registrering` | `SkemaPage` | any auth | Monthly time registration (three-row work-time, S56) |
 | `/tid/oversigt` | `OversightPage` | any auth | S61 annual dashboard — being replaced by `ArsoversigtPage` (Direction E year grid) in S65 |
 | `/tid/mine-perioder` | `MyPeriods` | any auth | Own submitted periods (no nav item) |
-| `/godkend/oversigt` | `TeamOversigt` | LocalLeader | S87 leader Teamoversigt — per-employee table + KPI + bulk-approve over `GET /api/approval/team-overview`; expandable detail = P2/S88 |
+| `/godkend/oversigt` | `TeamOversigt` | LocalLeader | S87 leader Teamoversigt — per-employee table + KPI + bulk-approve over `GET /api/approval/team-overview`; expandable detail = P2/S88; since S150 the expanded row says why a flex balance moved and offers the flex-cap exception |
 | `/godkend/godkendelser` | → redirect | — | S87 → `/godkend/oversigt` (`ApprovalDashboard` retained dead-but-tested until S88) |
 | `/godkend/vikariering` | `DelegationPage` | LocalLeader | Delegation / vikariering (ADR-027) |
 | `/admin/auditlog` | `AuditLogView` | LocalHR | Audit log viewer (ADR-026) |
@@ -176,7 +177,7 @@ Routes are defined in `frontend/src/App.tsx`. Unauthenticated → `/login`; auth
 | `/lokal/stillingstilpasninger` | `PositionOverrideManagement` | LocalAdmin | Local position overrides |
 | `/global/overenskomster` | `AgreementConfigList` | GlobalAdmin | Agreement config overview |
 | `/global/overenskomster/new` | `AgreementConfigEditor` | GlobalAdmin | Create agreement config |
-| `/global/overenskomster/:configId` | `AgreementConfigEditor` | GlobalAdmin | Edit agreement config |
+| `/global/overenskomster/:configId` | `AgreementConfigEditor` | GlobalAdmin | Edit agreement config; the agreement code and OK version are read-only on an existing draft (S150, TASK-15099), and a save keeps every stored value the form does not carry (QUAL-294) |
 | `/global/organisation` | → redirect | GlobalAdmin | **RETIRED at the S109 cutover** → `<Navigate replace>` to `/admin/organisation-medarbejdere`. `OrganisationPage.tsx` DELETED (the org tree create/rename/move/delete is on the merged page, GlobalAdmin-gated). |
 | `/global/loenartstilknytning` | `WageTypeMappingManagement` | GlobalAdmin | Wage type mapping administration |
 | `/global/entitlement-configs` | → redirect | GlobalAdmin | → `/global/overenskomster` |
@@ -196,7 +197,7 @@ Legacy/orphaned pages still in source but **not routed**: `EntitlementConfigEdit
 | `useAllocationBreakdown` | Per-employee project-time allocation breakdown for the leader Teamoversigt detail row (S88) |
 | `useApprovals` | Period approval workflow (submit, approve, reject, reopen) |
 | `useAuth` | Legacy auth hook (prefer AuthContext) |
-| `useBalanceSummary` | Employee balance summary — norm, flex, absence (typed contract, S120) |
+| `useBalanceSummary` | Employee balance summary — norm, flex, absence (typed contract, S120); since S150 with the latest settled month's flex outcome (`flexOutcome`) |
 | `useCompensationChoice` | Overtime compensation-model choice |
 | `useCompliance` | EU-WTD compliance warnings |
 | `useConfig` | Local configuration management |
@@ -205,6 +206,7 @@ Legacy/orphaned pages still in source but **not routed**: `EntitlementConfigEdit
 | `useEntitlementConfig` | Entitlement config (GlobalAdmin) |
 | `useEntitlementEligibility` | HR-only per-employee entitlement eligibility — CHILD_SICK opt-in + senior-day gate (ADR-029) |
 | ~~`useFlexBalance`~~ | Deleted in S146 (TASK-14608): the flex balance comes with `/summary`, the year overview and the team overview |
+| `useFlexCapException` | Read, grant and revoke one person's flex-cap exception for one month (`/api/flex-cap-exceptions/{employeeId}`, `If-Match` on revoke; S150) |
 | `useForest` | Org forest (organizations ⊕ units) for the merged admin page's structure tree (S107) |
 | `useOrgMutations` | Organisation/MAO structure mutations for the merged admin page (S108) |
 | `usePlacement` | Person→unit placement routing over the stamdata/unit PUTs (merged admin drawer; S109) |
@@ -213,14 +215,14 @@ Legacy/orphaned pages still in source but **not routed**: `EntitlementConfigEdit
 | `useReportingLines` | Reporting-line hierarchy (ADR-027) |
 | `useRoster` | Unit-tagged per-Organisation roster for the merged admin page's Struktur panel (S107) |
 | `useSearch` | Server-side units+people search overlay for the merged admin page (S107) |
-| `useSkema` | Monthly skema data + approval/reopen plumbing |
-| `useTeamOverview` | Leader Teamoversigt aggregate rows (S87) |
+| `useSkema` | Monthly skema data + approval/reopen plumbing; `computeDayDiff`, the day's difference counted as pay counts it (S150) |
+| `useTeamOverview` | Leader Teamoversigt aggregate rows (S87); since S150 each row carries the recorded flex outcome, withheld exactly as the balance is |
 | `useTimeEntries` | Read-only list of an employee's time entries (`GET /api/time-entries/{employeeId}`). Its register call left with the retired `POST /api/time-entries` (S148, TASK-14803), and since then **no production code uses it**: its only caller is its typed-wire test (`hooks/__tests__/employeeTypedWire.test.ts`) |
 | `useUnitMutations` | Unit structure mutations — create/rename/move/delete, If-Match (ADR-038; S108) |
 | `useWageTypeMappings` | Wage type mapping CRUD for GlobalAdmin |
 | `useYearOverview` | Read-only year overview for ArsoversigtPage (S65) |
 
-> Removed S56: `useTimer` (timer retired, ADR-028). 28 hook files total (excluding tests). A previously-listed `useAbsences` does not exist on disk (absence entry rides the skema/time-entry hooks).
+> Removed S56: `useTimer` (timer retired, ADR-028). 33 hook files total (excluding tests; S150 added `useFlexCapException`). Not yet described above: `useCalendarBootstrap`, `useEmploymentHistory`, `useHrBackdateWorklist`, `useHrFollowUp`, `useTermination`. A previously-listed `useAbsences` does not exist on disk (absence entry rides the skema/time-entry hooks).
 
 ## State Management
 
@@ -253,10 +255,11 @@ Centralized fetch wrapper. All API calls go through this client.
 ## Accessibility patterns
 
 ### Live regions (screen-reader announcements) — S148
-- **One polite live region per changing panel, always mounted.** A panel whose content should be announced when it changes is a single `role="status"` (or `aria-live="polite"`) element that stays in the page and is filled in place; a region inserted with its text already in it is often not announced. The items inside carry no role of their own, so a changed set is announced once. Examples: the compliance warnings panel (`components/ComplianceWarnings.tsx:85-92`, S148 TASK-14814; empty while loading, and `.region:empty` takes the empty region out of the layout) and Skema's month status and removal announcement (`pages/SkemaPage.tsx:1509-1519`; the removal has a region of its own, because the status region speaks "Gemmer…" during a save and would overwrite it).
+- **One polite live region per changing panel, always mounted.** A panel whose content should be announced when it changes is a single `role="status"` (or `aria-live="polite"`) element that stays in the page and is filled in place; a region inserted with its text already in it is often not announced. The items inside carry no role of their own, so a changed set is announced once. Examples: the compliance warnings panel (`components/ComplianceWarnings.tsx:85-92`, S148 TASK-14814; empty while loading, and `.region:empty` takes the empty region out of the layout) and Skema's month status and removal announcement (`pages/SkemaPage.tsx:1536-1546`; the removal has a region of its own, because the status region speaks "Gemmer…" during a save and would overwrite it).
 - **A note that does not change with what the user does is not a live region.** `Alert` is `role="alert"` (`components/ui/Alert.tsx:16`), which interrupts a screen reader and is announced again after every save, so a fixed explanatory note uses a plain element (S148 TASK-14807, review W-1).
 - **Information is not a warning.** The "Hviletid ikke kontrolleret for N dage" notice uses the informational style (`--color-info`, the `.info` rule in `ComplianceWarnings.module.css`), not the breach style (S148, owner ruling R-22).
-- **Known gap** (below the quality register's floor; recorded in `docs/sprints/SPRINT-148.md`, C-1): Teamoversigt's detail row gives each warning line its own `role="status"` (`pages/approval/TeamOversigt.tsx:309-332`), against this pattern.
+- **Escape closes the innermost layer only (S150).** A confirm step or dialog inside a drawer handles its Escape and marks it handled (`e.preventDefault()`); the drawer then ignores it, and also ignores an Escape that comes from inside a nested dialog (`components/ui/Drawer.tsx:57-61`; `pages/admin/editPerson/DangerSection.tsx:77-81`). Found by TASK-15095's tests: a toast above a dialog took the Escape, and the press closed the whole drawer.
+- **Known gap** (below the quality register's floor; recorded in `docs/sprints/SPRINT-148.md`, C-1): Teamoversigt's detail row gives each warning line its own `role="status"` (`pages/approval/TeamOversigt.tsx:326-349`), against this pattern.
 
 ## Test Infrastructure
 - **Runner**: vitest (configured in `vite.config.ts`)
@@ -277,7 +280,7 @@ Centralized fetch wrapper. All API calls go through this client.
 - **Runner**: Playwright (`@playwright/test`), config `frontend/playwright.config.ts` (chromium-only headless, `retries: 2`, trace/video on first-retry).
 - **Location**: `frontend/e2e/` (kept OUT of the vitest `src/**` include so the two tiers never collide). `frontend/e2e/helpers/` holds the shared `login()` + the runtime UTC non-boundary-date + per-run-nonce helpers.
 - **What it drives**: a REAL browser against the REAL app — the 7-service docker-compose stack (`:5100-5700`) + the vite **dev** server (`:3000`, whose `server.proxy` forwards `/api`→`:5100`). The dev server is a choice, not a necessity: `vite preview` (`:3001`) has its own `preview.proxy` and serves the built bundle, and S149's CI evidence runs drove the journeys against it with `E2E_BASE_URL=http://localhost:3001`; master CI drives only the dev server (a ROADMAP backlog row asks for the built-app pass). `baseURL` is parameterized via `E2E_BASE_URL` (default `http://localhost:3000`) so the same journeys can later target a staging environment.
-- **Journeys (7 tests in 5 spec files, as of S149)**: `login.spec.ts` (`emp001` logs in and lands on the registration dashboard); `skema-registration.spec.ts` (`emp001` registers a Sygedag absence on a non-boundary weekday and it persists across reload); `approval.spec.ts` (`emp001` registers and allocates a whole month in Skema and sends it; `mgr03` rejects it, then approves it, stepping Teamoversigt month by month to it); `organisation.spec.ts` (`admin01` edits a person, and creates, renames and deletes a unit, on the merged Organisation & medarbejdere page); `lazy-routes.spec.ts` (every lazy page in `App.tsx` is covered by a route, and every lazy route renders without blanking the shell).
+- **Journeys (7 tests in 5 spec files, as of S150)**: `login.spec.ts` (`emp001` logs in and lands on the registration dashboard); `skema-registration.spec.ts` (`emp001` registers a Sygedag absence on a non-boundary working day, stepping past Danish public holidays since S150 because a holiday plans 0 hours and the save refuses paid absence there, and it persists across reload); `approval.spec.ts` (`emp001` registers and allocates a whole month in Skema and sends it; `mgr03` rejects it, then approves it, stepping Teamoversigt month by month to it); `organisation.spec.ts` (`admin01` edits a person, and creates, renames and deletes a unit, on the merged Organisation & medarbejdere page); `lazy-routes.spec.ts` (every lazy page in `App.tsx` is covered by a route, and every lazy route renders without blanking the shell).
 - **Run locally**: `cd frontend && npm run e2e` (with the compose stack up + the dev server running; the config's `webServer` auto-starts/reuses the dev server). 
 - **CI**: a dedicated **gated** `e2e-tests` job (`.github/workflows/ci.yml`), independent of `build-and-test`/`smoke-tests` (the S63 "one red must not blind another" lesson): compose up → host `/health` wait (5100-5700) → `playwright install chromium` → `npm run e2e`; on failure it uploads the Playwright report/traces + the compose logs, and `docker compose down -v` runs `if: always()`.
 - **Grade note**: this harness lifted the Frontend grade **B→A−** (S82). The remaining residual to reach **A** is a visual-regression baseline + a component-docs pass (tracked follow-ups).
