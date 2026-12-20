@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | **CLOSED <<close date>> (C-4)** (opened 2026-11-30). The refinement was READY at r3.1, and **the plan is FINAL** (draft 4, plus "final + 1" … "final + 9"<<, and any later>>) after Step 0b READY on both lenses at cycle 4. **Everything planned and not cut is merged:** waves 0–3 and wave 4 (TASK-15081 `16efd3d0`, TASK-15082 <<TASK-15082 merge sha>>). TASK-15063, 15063-T and 15064 are CUT (cut 3); all six reserved fallout ids were used and five more opened, so nothing is DROPPED (89 ledger rows: 86 DONE, 3 CUT). **Closed in the registers:** QUAL-284 (High), QUAL-216, QUAL-219, QUAL-189, QUAL-222, QUAL-294, QUAL-191, QUAL-209, QUAL-210, QUAL-212, QUAL-213, QUAL-007, QUAL-060, QUAL-142, QUAL-201, QUAL-BF-001, QUAL-BF-013; QUAL-217 narrowed. **The close candidate is K <<K sha>>. C-2 on K:** <<C-2 run id>> (<<C-2 counts>>). **Step 7a (C-3):** <<Step 7a verdicts>>. The close commit is a documents-only child of K. **The Ponytail trial:** <<the Ponytail trial outcome>>. |
-| **Plan** | `.claude/plans/PLAN-s150.md`, **FINAL (draft 4)**, changed after that only by ruling: "final + 1" … "final + 9"<<, and any later>>, each a row of its revision history. Step 0b was READY on both lenses on 2026-12-01 after four cycles (see "Plan Review (Step 0b)"). Drafts 1-4 were written by the `planner` (Opus 5.5) and the final by the Orchestrator (brief obligations 6-11). **As planned:** 44 planned ids (TASK-15000 … 15082), two of them CUT at draft 2 (15063 and 15064, by cut 3), six fallout ids (15090-15095), 28 live paired test passes, 47 mutations and eleven CI runs. **As run:** all six fallout ids used, and TASK-15096 … 15100 opened for CI fallout and W3 (89 ledger rows: 86 DONE, 3 CUT); 26 CI runs before C-2, because CI-M0 ran as 3 runs and CI-M2 as 14 (R-D87) so no mutation's red could hide another's, and three checkpoints were repeated after a red that was not the product's (CI-W0, CI-W1, CI-W2); CI-M2's 43 mutations all proved. |
+| **Status** | **CLOSED 2026-12-20 (C-4)** (opened 2026-11-30). The refinement was READY at r3.1, and **the plan is FINAL** (draft 4, plus "final + 1" … "final + 9") after Step 0b READY on both lenses at cycle 4. **Everything planned and not cut is merged:** waves 0–3 and wave 4 (TASK-15081 `16efd3d0`, TASK-15082 `eca17e1e`). TASK-15063, 15063-T and 15064 are CUT (cut 3); all six reserved fallout ids were used and five more opened, so nothing is DROPPED (89 ledger rows: 86 DONE, 3 CUT). **Closed in the registers:** QUAL-284 (High), QUAL-216, QUAL-219, QUAL-189, QUAL-222, QUAL-294, QUAL-191, QUAL-209, QUAL-210, QUAL-212, QUAL-213, QUAL-007, QUAL-060, QUAL-142, QUAL-201, QUAL-BF-001, QUAL-BF-013; QUAL-217 narrowed. **The close candidate is K `bfd90fc4`. C-2 on K:** run `50618476981`, **green on all seven jobs** (Unit 2501 · DemoSeed 203 · Regression 3536 / 3536 · Smoke 10 · vitest 126 files / 1679 · e2e 7; PIN-1 2 / 2 on the committed goldens). **Step 7a (C-3), cycle 1 on K:** Codex APPROVED (0 / 0 / 0); Fable 5.2 APPROVED-WITH-WARNINGS (0 / 2 / 2), both warnings documents-only and absorbed in the close commit. The close commit is a documents-only child of K. **The Ponytail trial:** no part is MIXED or REVERT at the close. C-3 was clean (one Step-7a cycle per lens, no blocker). The review rule and the build block reach KEEP if C-5 finds post-close defects (M3) not worse; the shortcuts are KEEP, and the "Not built / not checked" section stays. The owner decides keep or revert at C-5. |
+| **Plan** | `.claude/plans/PLAN-s150.md`, **FINAL (draft 4)**, changed after that only by ruling: "final + 1" … "final + 9", each a row of its revision history. Step 0b was READY on both lenses on 2026-12-01 after four cycles (see "Plan Review (Step 0b)"). Drafts 1-4 were written by the `planner` (Opus 5.5) and the final by the Orchestrator (brief obligations 6-11). **As planned:** 44 planned ids (TASK-15000 … 15082), two of them CUT at draft 2 (15063 and 15064, by cut 3), six fallout ids (15090-15095), 28 live paired test passes, 47 mutations and eleven CI runs. **As run:** all six fallout ids used, and TASK-15096 … 15100 opened for CI fallout and W3 (89 ledger rows: 86 DONE, 3 CUT); 26 CI runs before C-2, because CI-M0 ran as 3 runs and CI-M2 as 14 (R-D87) so no mutation's red could hide another's, and three checkpoints were repeated after a red that was not the product's (CI-W0, CI-W1, CI-W2); CI-M2's 43 mutations all proved. |
 | **Theme** | Build ADR-043's **stage 1**: the norm becomes a calendar month for all three agreements, hours above it go to flex by default, and the weekly overtime rule is retired. It also brings the holiday-calendar split, the paid-absence credit through the planned-hours figure, the institutions' flex caps with recorded forfeiture, and paid customary and closure days. Payroll's evaluation-model marker moves to `monthly-norm-v1`. **First task: QUAL-284**, a backdated norm change that leaves stored paid absence above the day's new worth (ADR-043 D2's engine-side credit, min(stored, planned − worked), with a quota's consumption clipped to match). Every HK and PROSA demo payslip moves, so PIN-1 is re-pinned at its recorded seeds (47 and 45) and widened (S148 Step 7a, Fable W2). |
 | **Owner rulings in force** | **ADR-043's nine forks and three tender questions** (S147, each on the recommended option). **"Register High; S149 first"** (2026-11-26): QUAL-284 is the stage-1 sprint's first task. **Q1 = (a) "Updates are S149"** (2026-11-27) moved stage 1 whole, QUAL-284 first, to S150; its content is unchanged (ROADMAP § 1, Impact Assessment). **OR-F7** (2026-11-30): repository-level dependency hygiene waits, "lets just focus on the system for now". **S150's own rulings (2026-12-01, AskUserQuestion):** **Q1 = A, "Settle like a leaver".** When HR takes someone off the flex scheme, a positive balance is forfeited (recorded, visible) and a negative one is recorded for HR, never deducted; rejoining opens at 0. It is provisional beside expert item 16. **Q2, "Defer".** The HR-entered opening flex balance (QUAL-225) is out of S150, with its interim named; it goes with the HR back office (E3). **Q3 = A, "Update bookings".** This amends the mechanism of S138's owner ruling OQ-2 (i): in a settled holiday year, each booking's own day count is kept true, while the year's counted total and the settlement stay frozen and every change is reported on HR's SETTLED_YEAR worklist row. |
 | **Predecessor** | S149: close `853012af`, **CI GREEN `46421335263`** (all seven jobs; Smoke and E2E at a rerun after the runner could not reach Ubuntu's package mirror). C-5 `5b557e1e` pushed; its run `46449914141` was in progress at the open, with docs, gitleaks, lizard and the frontend build green. |
@@ -13,7 +13,7 @@
 | **Refinement** | `.claude/plans/s150/REFINEMENT-s150-stage1-r3.1.md`, **r3.1, READY** (2026-12-01). It took three Step-4 cycles on both lenses (r1 and r2 BLOCKED, r3 APPROVED-WITH-WARNINGS on both) and three `adjudicator` rulings, plus the owner's two answers. Drafts r1 … r3 and their reports are beside it under `.claude/plans/s150/` (tracked), so they reach the repository with the plan. |
 | **Entropy scan (Step 0a)** | 2026-11-30 at `5b557e1e`.<br>**Worktrees:** none beyond the main checkout; local branches: master only.<br>**Remote:** origin holds master only (the 34 Dependabot branches and `ci/s149-k` were deleted at S149 C-5).<br>**Untracked:** `.claude/plans/s145/{b0,ca1,ca3,cb1,cb5}/`, `.claude/plans/s146/ADR-043-draft.md` and `Tidligere udbud/`, as at S149, none under `src/`, `tests/`, `tools/` or `frontend/`. **DRIFT, fixed in this sprint's first commit:** `.claude/plans/s149/C5-routing-row-draft.md` and its report are cited by `SPRINT-149.md`'s C-5 section but were never committed. S148's draft had the same miss, fixed at S149's open.<br>**Anti-patterns:** no `FindFirst("scopes")` (FAIL-001); only the two test projects reference the Rule Engine (PAT-005). The only endpoints without a visible authorization call are `/health` and `/api/auth/login`, both anonymous by design; no `Map*` line has changed since S149's scan. Hard-coded localhost appears only in the frontend's health page, which is QUAL-023, registered.<br>**KB paths:** by S149's method, the same 6 non-resolving, all benign: an elided path in PAT-010, ADR-018's never-created `EventStoreInterfaceTests.cs`, ADR-023's deleted `UserManagement.tsx`, and ADR-025's three unbuilt runbooks. A looser count also flags two other kinds of citation, neither of them stale. Short-form paths all resolve under their project folder. Fourteen citations name gitignored `.claude/refinements/` files that are no longer on this disk; they are provenance pointers and are untracked by design. CLEAN.<br>**Shortcuts (PAT-032):** 23 comments under 16 tags, as at S149. Every tag has a register row, and SEC-059's FIXED row names its two comments as known residuals. CLEAN. The SMALLEST COMPLETE CHANGE block is identical in all nine places (`f57be923033c5ab9`).<br>**Freshness (soft, `tools/check_docs.py` run locally on `5b557e1e`):** all hard checks pass. The same five anchored docs trail by more than three sprints: the security, quality and HR follow-up registers, `SPRINT-140.md`, and `docs/sprints/INDEX.md` (**DEBT**, as at S149). The local run prints no design-sync advisory; CI's docs job is the reading of record. |
 | **Baseline** | S149 final (`SPRINT-149.md`, close run `46421335263`): Unit 1864 · DemoSeed 180 · Regression 3009 (CI) · Smoke 10 · vitest 122 files / 1409 · e2e 7. Build 0 errors / 146 warnings; CA2100 114 (baseline 114). Re-measured at the first gate, never carried forward |
-
+| **Test Verified** | **C-2 GREEN `50618476981`** on K `bfd90fc4` (2026-12-20), all seven jobs, read from the job logs and the trx files by name, all on `net10.0`: Unit 2501 · DemoSeed 203 · **Regression 3536 / 3536** (executed 3536, Skipped 0; PIN-1 2 / 2 on the committed v2 goldens; `PinOracleTests` 3 / 3; `PinWideningFixtureTests` 6 / 6; `TokenPathPinTests` 14 / 14) · Smoke 10 · frontend build (OpenAPI freshness, typed-client lint, e2e typecheck, build, vitest 126 files / 1679) · e2e 7 · docs · gitleaks · lizard. Build 0 errors / 145 warnings; CA2100 114 (baseline 114). **Locally on K:** RETIRE-CHECK prints only the allow-list; BLOCK-CHECK only AC-3.7's absence fact; GOLDEN-CHECK only what P-5 allows; `PayPin/HandDerived` unchanged since O-14a; no `shortcut(pending)`. The read, and the name diff against S149 class by class and task by task: `.claude/plans/s150/rulings/c2-read.md`. The close commit changes documents only; its push run is added here at C-5. |
 ## Plain-language summary
 
 **What S150 changes.** Today StatsTid judges overtime week by week, ignores public holidays when it works out the hours a person owes, and pays out flex above a central cap automatically. S150 replaces that with ADR-043's **stage 1**, in this order:
@@ -72,7 +72,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 ## Task ledger
 
-*Filled as tasks are dispatched. The close guard requires every `TASK-<n>` this log names to appear here with DONE, CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).*
+*Filled as tasks are dispatched. The close guard requires every `TASK-<n>` this log names to appear here with DONE, CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cites four earlier sprints' tasks, none of them S150's: TASK-12800 (S128, for its rule on one absorbed flake, `:8197`), TASK-14818 (S148, `:8744`), and TASK-14900 and TASK-14901 (S149, in the M5 trace, `:9737-9748`). Each is DONE in its own sprint (`SPRINT-128.md:474`, `SPRINT-148.md:54`, `SPRINT-149.md:45-46`).*
 
 | Task | Disposition | Merge on master | Note |
 |---|---|---|---|
@@ -170,12 +170,12 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 
 | | |
 |---|---|
-| **As of** | 2026-12-19: **W3 merged whole and CI-W3 read** (run `50502982939`: everything W3 was planned to prove is green; two stale timing expectations, R-D115). The W4 briefs are adjudicated (R-D114); the plan is at "Final + 8". **W4 dispatched:** TASK-15081, with TASK-15100 (the two timing facts re-pinned) beside it. |
-| **Phase** | **W4: CI-W4 read and O-14 done** (the capture equals the hand texts; committed `682ecafa` on TASK-15082's branch). **Next:** TASK-15082's merge and GATE, then C-1 (K). |
-| **Pending gates** | **CI-W3** (read against `rulings/ci-w3-read.md`) → **W4, in order:** TASK-15081 (Step 5a: 5α, Fable, Codex payroll export; merge; GATE) → TASK-15082 from that master (Step 5a before CI-W4) → **O-14a** (the reviewed tip and the six hand files' blob ids logged) → **CI-W4** on 15082's tip → **O-14** (the capture compared in a detached worktree, then committed onto 15082's branch) → 15082 merges → GATE → C-1 … C-5. |
-| **CI** | **CI-W4 read** (run `50523569165` on `858554cd`): exactly the four planned reds (PIN-1's two "golden capture", the oracle's two "awaiting capture"); Regression 3532 / 3536; Unit 2501, DemoSeed 203, Smoke, E2E, vitest and docs green. PR #105 closed unmerged, `ci/s150-w4` deleted. |
-| **Worktrees** | The main checkout, and TASK-15082's own worktree once the harness creates it (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
-| **Next action** | When TASK-15082 returns: check its scope under the W4-3 wall; Step 5a (5α, Fable, Codex; both lens prompts carry contract 0's list, W4-3) before CI-W4; then **O-14a** (the reviewed tip and the six hand files' blob ids logged), **CI-W4** on its tip (expected reds exactly PIN-1's two and the oracle's "awaiting capture"; read by name: `PinWideningFixtureTests`, the two `Performance/` facts with the ancestor check and `reachedMonths=3 rowsLanded=900`), F9's dated line, **O-14** (compare in a detached worktree, then commit), the merge, GATE, C-1 … C-5. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
+| **As of** | 2026-12-20: **C-4, the close commit.** K `bfd90fc4` is green at C-2 (run `50618476981`, all seven jobs; `rulings/c2-read.md`) and approved at Step 7a on both lenses at cycle 1. The close commit is a documents-only child of K. |
+| **Phase** | **Closed (C-4).** Owed at C-5: the close run on the Test Verified row, the model-routing register's S150 row, the owner's keep-or-revert decision on the Ponytail trial, and the teardown. |
+| **Pending gates** | **C-5:** the master push's CI run, read by hand (it repeats C-2: the close commit changes documents only) → the Test Verified row with its run id → the register row → the owner's three trial questions, one at a time → the handoff closed. |
+| **CI** | **C-2 green** (run `50618476981` on K `bfd90fc4`, branch `ci/s150-k`): Unit 2501 · DemoSeed 203 · Regression 3536 / 3536 · Smoke 10 · vitest 126 files / 1679 · e2e 7; CA2100 114. PR #106 is closed unmerged and `ci/s150-k` deleted before the master push. |
+| **Worktrees** | The main checkout only. The leftover local `s150-*` branches from the waves are removed at C-5. |
+| **Next action** | Push master and read the close run; then C-5. **S151 opens with** payroll's `depends_on: rule-engine` (OQ-K-1). |
 
 ## Refinement record (Step 4)
 
@@ -9786,32 +9786,6 @@ The hand files are untouched. The agent disclosed listing the Orchestrator's scr
 - **F9's dated line** (R-5a-190, Fable NOTE 2): the publish fact lands 900 rows since TASK-15071; CI-W4's 1,527 ms is about 1.70 ms a row against CI-W5a's 1.79. No real change.
 - **Closed:** PR #105 closed unmerged; `ci/s150-w4` deleted.
 
-## Sprint close` section at the end of `SPRINT-150.md`, after "C-1 preparation" (`:9696` onward). It follows S149's close in content and order (`SPRINT-149.md:1506-1633`):
-- the close-time records;
-- the close candidate;
-- C-2 judged;
-- C-3, Step 7a;
-- C-4;
-- C-5.
-
-It puts S150's own summary, counts, CI list and ledger check first, because the brief asks for them and S150's log is long.
-
-**Placeholders** (`<<…>>`), for facts that do not exist yet:
-- `CI-W4 (run `50523569165` on `858554cd`): exactly the four planned reds; O-14 found the capture equal to the hand texts (`682ecafa`)`;
-- ``eca17e1e``;
-- ``682ecafa`` (O-14);
-- `<<K sha>>`, `<<C-2 run id>>`, `<<C-2 counts>>`;
-- `<<Step 7a verdicts>>`;
-- `<<the Ponytail trial outcome>>`;
-- `<<close date>>`.
-
-**Also rewrite at C-4.** Three of the log's header rows still describe the sprint's start:
-- **Status** (`:5`) says "Wave 0 is next";
-- **Plan** (`:6`) says "44 planned ids … 28 live paired test passes, 47 mutations and eleven CI runs". The plan itself now says 52 dispatch ids and 32 passes (`PLAN-s150.md:30`), and 26 CI runs ran before C-2 (below);
-- **Handoff** (`:168-177`).
-
----
-
 ## Sprint close
 
 ### In plain words
@@ -9876,7 +9850,7 @@ Both wait for stage 2, which records who ordered which hours.
   - **The hand figures:** TASK-15080 worked out the six demo employee-months by hand, logged before CI-W2 (O-13).
   - **The widening:** TASK-15081 adds five payroll months the demo never produces (AC-4.3).
   - **The comparison:** TASK-15082 turns the hand figures into six expected texts and adds `PinOracleTests`, which compares PIN-1's capture with them.
-  - **Results:** CI-W4 CI-W4 (run `50523569165` on `858554cd`): exactly the four planned reds; O-14 found the capture equal to the hand texts (`682ecafa`); O-14 `682ecafa`; TASK-15082 merged ``eca17e1e``.
+  - **Results:** CI-W4 (run `50523569165` on `858554cd`) showed exactly the four planned reds. O-14 found the capture equal to the hand texts and committed it unchanged as `682ecafa`. TASK-15082 merged as `eca17e1e`.
 
 **Also in the sprint:**
 - **CI-M2's mutation set** (TASK-15094): 43 mutations in 14 CI runs, all proved.
@@ -9888,7 +9862,7 @@ Both wait for stage 2, which records who ordered which hours.
 - **On-request customary days** (cut 3: TASK-15063, -T, 15064, CUT).
   - The writer refuses the value since W1, and the editor no longer offers it.
   - Until it is built, such a day is booked as leave with pay.
-  - The ROADMAP backlog row with its five open points is O-7's and **is not yet in `ROADMAP.md`** (a search for "on request", "ON_REQUEST" and "cut 3" finds none). Owed at C-1.
+  - The ROADMAP backlog row with its five open points and the interim (O-7) is at `ROADMAP.md:346`, added at C-1 (`76f34060`).
 - **Stage 2.**
   - **Ordered overtime** at +50 %, and the overtime account: QUAL-BF-018 (Medium), QUAL-217's second half, QUAL-218, QUAL-220.
   - **The § 13 supplement and § 14 compensation:** QUAL-BF-020 (Medium), QUAL-227's supplement half.
@@ -9911,12 +9885,12 @@ Both wait for stage 2, which records who ordered which hours.
 
 | Suite | S149 C-2 `46396951654` | CI-W0 | CI-W1 | CI-W2a | CI-W2 (+ repeat) | CI-W3 | CI-W4 | C-2 |
 |---|---|---|---|---|---|---|---|---|
-| Unit | 1864 | 1973 | 2067 | 2114 | 2577 | 2501 | 2501 | <<C-2 counts>> |
-| DemoSeed | 180 | 180 | 180 | 202 | 203 | 203 | 203 | |
-| Regression, executed | 3009 | 3090 | 3174 | 3198 | 3501 | 3512 | 3536 (3532 passed: the four planned reds) | |
-| Smoke | 10 | 10 | 10 | 10 | 10 | 10 | 10 | |
-| vitest (files) | 1409 (122) | 1437 (123) | 1500 (123)* | 1530 (123) | 1679 (125) | 1679 | 1679 (126) | |
-| e2e | 7 | 7 | 7 | 7 | 7 | 7 | 7 | |
+| Unit | 1864 | 1973 | 2067 | 2114 | 2577 | 2501 | 2501 | 2501 |
+| DemoSeed | 180 | 180 | 180 | 202 | 203 | 203 | 203 | 203 |
+| Regression, executed | 3009 | 3090 | 3174 | 3198 | 3501 | 3512 | 3536 (3532 passed: the four planned reds) | 3536 (3536 passed) |
+| Smoke | 10 | 10 | 10 | 10 | 10 | 10 | 10 | 10 |
+| vitest (files) | 1409 (122) | 1437 (123) | 1500 (123)* | 1530 (123) | 1679 (125) | 1679 | 1679 (126) | 1679 (126) |
+| e2e | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 7 |
 
 *\* CI-W1's first run read 1475, before TASK-15015's merge; its repeat `46969561638` read 1500.*
 
@@ -9966,7 +9940,7 @@ Both wait for stage 2, which records who ordered which hours.
 - W2a's DemoSeed work +20 (→ 202): `AllocatedMonthTests` 10, `DanishHolidaysTests` 7, `MovePassTests` 7 and `MovedAbsenceLogTests` 3 added, and 7 renamed or retired with the seeded-holiday table (CI-W2a's name diff, `:4581-4590`).
 - TASK-15045 +1 (`GeneratorCultureTests`; → 203).
 
-**Regression (CI, executed), 3009 → 3512 at CI-W3 (+503); <<C-2 counts>> at C-2.** The local GATE's non-Docker count went 179 → 224 (+45), by task; the Docker facts are counted only in CI.
+**Regression (CI, executed), 3009 → 3512 at CI-W3 (+503); 3536 / 3536 at C-2 (+527).** The local GATE's non-Docker count went 179 → 224 (+45), by task; the Docker facts are counted only in CI.
 - **W0, +81.** Non-Docker +7: TASK-15000-T +6, and TASK-15004-T's static census +1. Docker +74, across TASK-15001-T, -15002-T, -15003-T, -15004-T and TASK-15006. **Not split by task in the log.** CI-W0's read found every one of the 226 fact methods in W0's 30 changed Regression files in the trx by name (`:1739-1740`). That proves they ran, not which task added how many.
 - **W1, +84, by name.** CI-W1's name diff against CI-W0's trx (`:3712-3745`):
   - **90 added, by class:** `HrFactsVoidReplaceTests` 37, `HrFactsReachTests` 8, `CustomaryDayWorklistTests` 7, `PayInputsLockCensusTests` 7, `CustomaryDayVoidTests` 6, `HrFactsForwardDatingTests` 5, `HrBackdateWorklistRepositoryTests` 4, `MembershipCustomsRecheckTests` 3, `EmployeeHrFactsTests` 3, and eight classes of 1 or 2;
@@ -9983,12 +9957,12 @@ Both wait for stage 2, which records who ordered which hours.
   - the AC-2.x facts (TASK-15043-T).
   These figures mix new facts with re-pins, so they do not sum to 269.
 - **W3, +11.** Non-Docker +4: TASK-15093 −1 and TASK-15093-T +5. Docker +7 net, **not split by task in the log**. Facts retired and added across TASK-15070-T, -15071-T, -15072-T, -15073-T, -15074-T, -15092-T and -15098-T. CI-W3's read list asked for each difference from CI-W2 to be explained by name (`rulings/ci-w3-read.md:15`), and the read-off records none (`:9511-9547`).
-- **W4, expected +24** (to be confirmed at CI-W4 and C-2):
+- **W4, +24, confirmed by name at CI-W4 and C-2** (`rulings/c2-read.md`):
   - TASK-15081: `PinWideningFixtureTests`, 6 Docker cases (five facts, one a two-row theory);
   - TASK-15082: 17 non-Docker (13 canonicaliser cases, `PinOracleTests`' 2 rows, and the join and byte-order-mark facts) and 1 Docker (`PayRecordReaderTests`);
   - TASK-15100: 0 (re-pins).
-  - The result: 3512 + 24 = **3536**. At CI-W4, 3532 should pass with PIN-1's two and `PinOracleTests`' two red by design (`rulings/ci-w4-read.md` § 1); at C-2, 3536 / 3536.
-- **Closing the gap (recommended):** at C-2, diff the trx's fact names against S149's C-2 trx (run `46396951654`, within GitHub's 90-day artifact window) and list the added and gone classes per wave. That turns the three "not split" lines into names, as CI-W1 did, and meets AC-S.1 in full.
+  - The result: 3512 + 24 = **3536**. At CI-W4, 3532 passed with PIN-1's two and `PinOracleTests`' two red by design (`rulings/ci-w4-read.md` § 1); at C-2, 3536 / 3536 passed.
+- **The gap, closed at C-2** (`rulings/c2-read.md`). C-2's trx fact names were diffed against S149's C-2 trx (run `46396951654`): 624 added, 97 gone, net +527, every class named. Each class was then traced to its file and to the S150 tasks whose commits touch that file, and every class resolved. That turns the three "not split" lines into names, as CI-W1 did, and meets AC-S.1. Where several tasks touched one file, the report names them all without dividing the facts between them.
 
 **Smoke, 10 → 10.** Unchanged in count. TASK-15002-T changed the calculation-audit hop, and TASK-15074-T renamed the Orchestrator fact to `Orchestrator_WeeklyCalculationTask_RefusedByName_ComposedStack`.
 
@@ -10021,8 +9995,8 @@ Both wait for stage 2, which records who ordered which hours.
 | CI-W2 repeat | `49524371895` | `d52c7d71` | **PASS**: only PIN-1's two, red by design, with text byte-identical to CI-W2's |
 | CI-M2 A–N | `50025102678`, `50025122350`, `50025139628`, `50025154586`, `50025177024`, `50025194968`, `50025212465`, `50025230943`, `50025250371`, `50025266210`, `50025285848`, `50025306341`, `50025324613`, `50025343033` | `9cb345d2` … `904d9da1` | **PASS**: all 43 mutations proved. Nine unpredicted reds were traced, each to its own run's mutation. Run H's flake was re-run as job `154371499812` |
 | CI-W3 | `50502982939` | `bb24d0d6` | Green on everything planned; two stale `Performance/` expectations (R-D115 → TASK-15100) |
-| CI-W4 | CI-W4 (run `50523569165` on `858554cd`): exactly the four planned reds; O-14 found the capture equal to the hand texts (`682ecafa`) | `858554cd` | — |
-| C-2 | <<C-2 run id>> | <<K sha>> | — |
+| CI-W4 | `50523569165` | `858554cd` | Red by design on exactly the four planned reds (PIN-1's two and `PinOracleTests`' two rows); Regression 3532 / 3536; O-14 committed the capture unchanged as `682ecafa` |
+| C-2 | run `50618476981` | `bfd90fc4` | — |
 
 **26 runs before C-2.** The plan budgeted eleven (`PLAN-s150.md:31`).
 - **The mutation checkpoints** were split into runs: CI-M0 into 3, CI-M2 into 14 (R-D87), so that no mutation's red could hide another's.
@@ -10032,12 +10006,7 @@ Both wait for stage 2, which records who ordered which hours.
 
 ### The task ledger is complete
 
-- **What the ledger holds.** At `957d9cc1`, "## Task ledger" (`:73-166`) has **88 rows: 85 DONE and 3 CUT** (TASK-15063, 15063-T, 15064, by cut 3). The close guard reads every `TASK-(\d+)` in the log (`.claude/hooks/sprint-close-guard.ps1:737`). The one id the log names without a row is **TASK-15082**. Its row, for C-1:
-
-  `| TASK-15082 | DONE | `eca17e1e` | W4, test-qa on Sonnet (ddb8d5e1, 171f3038, 6d9f6103; fix c1 2912c7d3; fix c2 858554cd): PayLineCanonicaliser v2 (the record line gains the nine flex columns and result_norm; header v2), DemoWorldPayRun reading them by column name with the norm join (AttachNorms) and a byte-strict reader; the six hand texts under PayPin/HandDerived/ from TASK-15080's figures (blob ids at O-14a); PinOracleTests.GoldenEqualsHandDerivation ("awaiting capture (O-14)" while a golden is absent, never skipped); PayRecordReaderTests (Docker) and PayRecordJoinTests; the old goldens removed on its branch; mutations 15082/L-1 … L-12. Step 5a closed at cycle 3 (R-5a-191, R-5a-192). CI-W4 CI-W4 (run `50523569165` on `858554cd`): exactly the four planned reds; O-14 found the capture equal to the hand texts (`682ecafa`); O-14 `682ecafa` |`
-
-  *(Code spans are left out of this draft row so it pastes as one line; add backticks as the other rows have them.)*
-- **After C-1: 89 rows, 86 DONE, 3 CUT, 0 DEFERRED, 0 DROPPED.**
+- **What the ledger holds.** "## Task ledger" (`:73-167`) has **89 rows: 86 DONE and 3 CUT** (TASK-15063, 15063-T and 15064, by cut 3), and 0 DEFERRED, 0 DROPPED. TASK-15082's row is at `:164`. The close guard collects every `TASK-(\d+)` the log names (`.claude/hooks/sprint-close-guard.ps1:737`); the four earlier sprints' tasks the log cites are accounted for in the ledger's opening line (`:75`), each DONE in its own sprint.
 - **The fallout ids:**
   - All six reserved ids are used, so **none is DROPPED** (`PLAN-s150.md:30`, `:838`):
     - TASK-15090, W1's `ux` fallout;
@@ -10067,52 +10036,68 @@ Both wait for stage 2, which records who ordered which hours.
   - the review rule and the build block read KEEP if C-3 and C-5 are clean;
   - the shortcuts read KEEP;
   - the "Not built / not checked" section stays.
-- **The owner's three questions** are asked one at a time at the close.
-- **Outcome:** <<the Ponytail trial outcome>>.
+- **The owner's three questions** are asked one at a time at C-5, after the close run, with the adjudicator's Q2(b).
+- **Outcome at the close:** no part is MIXED or REVERT. **C-3 was clean:** one Step-7a cycle per lens (the S145–S147 baseline is 5.33), no blocker, and both warnings documents-only. **The review rule and the build block** reach KEEP if C-5 finds post-close defects (M3) not worse, by the rule at `ROADMAP.md:869-890`; until then they stay conditional. **The shortcuts** are KEEP, and **the "Not built / not checked" section** stays. **The decision is the owner's, at C-5,** recorded there and in the model-routing register's S150 row.
 
 ### The close candidate
 
-- **K:** <<K sha>>, the commit carrying these records.
-- **C-2 on K:** <<C-2 run id>>.
-- **Locally on K** (plan C-2):
+- **K:** `bfd90fc4`, the commit carrying these records.
+- **C-2 on K:** run `50618476981`.
+- **Locally on K** (plan C-2); all five held on 2026-12-20, run against `bfd90fc4` by commit id (`rulings/c2-read.md`):
   - RETIRE-CHECK: the allow-list only;
   - BLOCK-CHECK: the column-absence fact only;
   - GOLDEN-CHECK against `853012af`: only PIN-1's two goldens and the G1, G4 and DemoSeed captures P-5 allows;
   - `git diff --stat 858554cd K -- tests/StatsTid.Tests.Regression/PayPin/HandDerived`: prints nothing;
   - the `shortcut(pending)` search: prints nothing.
 
-### C-2 judged: <<C-2 run id>> on K <<K sha>>
+### C-2 judged: run `50618476981` on K `bfd90fc4`
 
-Read from the job logs and the trx files by name:
-- **Counts:** <<C-2 counts>>, each against the table above.
+**Green on all seven jobs.** Read from the job logs and the trx files by name (`rulings/c2-read.md`):
+- **Counts:** Unit 2501 / 2501 · DemoSeed 203 / 203 · Regression 3536 / 3536 (executed 3536, none skipped) · Smoke 10 · vitest 126 files / 1679 · e2e 7; build 0 errors / 145 warnings. Each step from S149 is explained in the table above.
 - **PIN-1** 2 / 2 on the committed goldens.
-- **`PinOracleTests`** 2 / 2.
+- **`PinOracleTests`** 3 / 3: the two oracle rows (red by design at CI-W4) and the byte-strict reader fact.
 - **`PinWideningFixtureTests`** 6 / 6, including `Qual284Month_StoredAbsenceHoursAboveTheDay_CreditedTheDayOnly`.
-- **`PayRecordReaderTests`.**
-- **The two `Performance/` facts**, printing `reachedMonths=3 rowsLanded=900`.
-- **`DemoPinSeedSelectionTests`** (AC-4.4).
-- **The ratchet:** CA2100 ≤ 114.
+- **`PayRecordReaderTests`** 1 / 1, and `PayRecordJoinTests` 1 / 1.
+- **The two `Performance/` facts** passed, each printing `reachedMonths=3` and `rowsLanded=900`.
+- **`DemoPinSeedSelectionTests`** (AC-4.4) 1 / 1.
+- **The ratchet:** CA2100 114 (baseline 114).
 
-### C-3, Step 7a (base `853012af`, K <<K sha>>)
+### C-3, Step 7a (base `853012af`, K `bfd90fc4`)
 
 | Lens | Verdict | B / W / N | Artifact |
 |---|---|---|---|
-| Codex (external) | <<Step 7a verdicts>> | | `.claude/reviews/SPRINT-150-step7a-codex.md` |
-| `reviewer` (internal, Fable 5.2) | <<Step 7a verdicts>> | | `.claude/reviews/SPRINT-150-step7a-reviewer.md` |
+| Codex (external) | **APPROVED**, one cycle | 0 / 0 / 0 | `.claude/reviews/SPRINT-150-step7a-codex.md` |
+| `reviewer` (internal, Fable 5.2) | **APPROVED-WITH-WARNINGS**, one cycle; both warnings documents-only, absorbed in the close commit (no BLOCKER, so no verification cycle) | 0 / 2 / 2 | `.claude/reviews/SPRINT-150-step7a-reviewer.md` |
 
-### C-4, the close (<<close date>>)
+**The Step 7a rulings (the Orchestrator, documents-only; S149's precedent: no BLOCKER, so no verification cycle, each fix checked against its cited lines):**
+- **Codex: APPROVED with no findings.** Its log shows a real review: full access, 35 commands, 153 source files named. S149's empty sandbox-blocked "no findings" did not recur.
+- **Fable WARNING 1: the HR follow-up register.**
+  - HRP-029 is marked built (S150's flex-cap exception, with its tasks, role floor, screens and worklist writer); it stays NOT READY because no source gives a deadline.
+  - HRP-027's flex half is built; its owed-time-off half stays for stage 2.
+  - HRP-001 names the four new worklist triggers (`CUSTOMARY_DAY_CHANGE`, `HR_FACTS_CHANGE`, `FLEX_CAP_EXCEPTION_CHANGE`, and `SKEMA_SAVE` for a settled year only).
+  - HRP-002 records the settled year since owner Q3 = A.
+- **Fable WARNING 2: this close section.** The pasted drafting preamble is deleted, the false sentence about the on-request ROADMAP row corrected, the three lines the Orchestrator's placeholder fill mangled rewritten, and the stray placeholders resolved. The fill now runs against a full list of `<<` in `docs/`.
+- **Found while drafting the fix (the `planner`): the close guard's ledger gate would have refused the close.** The log cites four tasks from earlier sprints (TASK-12800, TASK-14818, TASK-14900, TASK-14901) with no ledger disposition. The ledger's opening line now names each as DONE in its own sprint. A replay of the gate's check prints "unaccounted: none".
+- **Fable NOTE 1** (unproven; names domain correctness; O-11 applies): a dated note on QUAL-234. When clock-timed entries reach payroll (stage 2, ADR-043 D10), the Backend's worked figure must use payroll's midnight normaliser.
+- **Fable NOTE 2:**
+  - the register status heads dated "S150 close, 2026-12-19" are moved to the close date, 2026-12-20;
+  - the handoff block is rewritten at C-4;
+  - **the payroll service's start-order dependency on the rule engine** (`docker/docker-compose.yml`, payroll's `depends_on`): see below.
+- **The owner's ruling, 2026-12-20 (OQ-K-1), "S151's first change":** payroll's missing `depends_on: rule-engine` is not fixed before the close. The fix is a configuration file, so it cannot go in the documents-only close commit; making a K′ would cost a C-2 rerun of about two hours and another Step 7a cycle, for a start-order line no test or figure depends on. **S151 opens with it** (one line, `rule-engine: condition: service_started` under payroll's `depends_on`), riding S151's first CI run.
+
+### C-4, the close (2026-12-20)
 
 A documents-only child of K. **No commit sits between K and it.** It holds:
 - C-2's judgement;
 - Step 7a's record;
 - every filled placeholder;
-- the rewritten header rows (`:5`, `:6`, `:168-177`).
+- the rewritten header rows (`:5`, `:16`, `:169-178`).
 
 **Owed at C-5:**
 - the `**Test Verified**` line with the close run id;
 - the model-routing register's S150 row, "log ALLOW N / transcripts M", with the Opus stand-ins of R-5a-138 labelled;
 - the evidence PRs and branches closed;
 - the handoff closed;
-- the teardown: the worktrees, and the leftover local `s150-*` branches (`:176`).
+- the teardown: the worktrees, and the leftover local `s150-*` branches (`:177`).
 
 ---
