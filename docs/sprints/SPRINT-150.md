@@ -175,7 +175,7 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | **Pending gates** | None. The C-5 commit changes documents only; its push run is read at S151's open, as S149's C-5 run was at S150's. |
 | **CI** | **The close run is green** (`50631446374` on the close commit `74087931`, all seven jobs, C-2's counts and test names). C-2: `50618476981` on K `bfd90fc4`. PR #106 was closed unmerged and `ci/s150-k` deleted before the master push. |
 | **Worktrees** | The main checkout only; master is the only local branch (the 40 merged `s150-*` and `worktree-agent-*` branches were deleted at C-5). |
-| **Next action** | **S151 opens with** payroll's `depends_on: rule-engine` (OQ-K-1), and the closed tag's mention at `CustomaryDayRederivationWorklistTests.cs:125` removed (§ C-5). |
+| **Next action** | **S151 opens with** payroll's `depends_on: rule-engine` (OQ-K-1), and the closed tag's mention at `CustomaryDayRederivationWorklistTests.cs:125` removed (§ C-5). **Then, by the owner's direction (2026-12-20, after the close): S151's theme is the test panel**, Part 1 (switch user): `.claude/plans/test-panel/REFINEMENT-test-panel.md`, r6, merged to master from `7031559b`. Its first step is R1, checking the refinement against S150's changes, before any plan is drafted (its Readiness line). Its owner rulings O-1 … O-4 stand, among them O-4's Opus review with the review-floor waiver file. |
 
 ## Refinement record (Step 4)
 
@@ -10140,6 +10140,7 @@ A documents-only child of K. **No commit sits between K and it.** It holds:
   - Dependabot PR #88 (NuGet, 8 updates, opened 2026-12-14);
   - Dependabot PR #103 (npm, 16 updates, opened 2026-12-17);
   - the remote branch `test-panel`: one commit, `7031559b`, 2026-12-18, the owner's test-panel requirements, not on master.
+    **2026-12-20, after the close (owner):** merged to master and named S151's theme (see Next action).
 
   OR-F7 ("focus on the system", 2026-11-30) still holds the dependency PRs.
 - **The handoff is closed.**

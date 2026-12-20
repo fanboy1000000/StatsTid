@@ -2,6 +2,8 @@
 
 > **STATUS: r6 (2026-12-18) — reviewed; waiting for S150.** Written against `5b557e1e` (S149 close). S150 is in progress on another machine and
 > not pushed, so overlap with S150 is NOT checked (R1). No code is written. Two Opus and three Codex reviews are absorbed; the record is at the end.
+>
+> **2026-12-20:** S150 is closed and pushed (`d3bf98bc`). The owner names this refinement S151's theme, Part 1 first, after S151's opening change. R1 is still unchecked and comes first.
 
 ## What was asked for
 Make the system easy to test by hand: chat with Claude from inside the app, and switch between users in the app, for
