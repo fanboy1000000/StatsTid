@@ -103,6 +103,8 @@ internal static class DemoWorldPayRun
         var problems = new List<string>();
         var lines = new List<PayrollExportLine>();
         var calculated = 0;
+        // The month's norm per employee-month, from the calculation answer (the record stores none).
+        var norms = new Dictionary<(string Employee, int Year, int Month), decimal>();
 
         await using (var payrollBase = new PayrollHostFactory(connectionString, new RuleRegistry().GetAll(), useRealRuleEngine: true))
         await using (var payroll = payrollBase.WithWebHostBuilder(builder =>
@@ -154,6 +156,16 @@ internal static class DemoWorldPayRun
 
                 calculated++;
 
+                // The month's norm: the answer's RuleResults holds ONE merged NORM_CHECK_37H row per month, and the figure
+                // sits on it; none or two rows carrying it fails loudly (FAIL-006).
+                var normRows = result.RuleResults
+                    .Where(r => r.RuleId == "NORM_CHECK_37H" && r.NormHoursTotal is not null)
+                    .ToList();
+                if (normRows.Count != 1)
+                    problems.Add($"{label}: {normRows.Count} NORM_CHECK_37H rows carry a norm; expected exactly 1");
+                else
+                    norms[(month.EmployeeId, month.Year, month.Month)] = normRows[0].NormHoursTotal!.Value;
+
                 // (d) an APPROVED month yields at least one line.
                 if (result.ExportLines.Count == 0)
                     problems.Add($"{label}: calculated and exported with no pay line");
@@ -165,9 +177,11 @@ internal static class DemoWorldPayRun
         if (calculated < load.PeriodsApproved)
             problems.Add($"calculated {calculated} months, below the loader's {load.PeriodsApproved} approved");
 
-        var records = await ReadRecordsAsync(connectionString);
+        var records = AttachNorms(await ReadRecordsAsync(connectionString), norms);
         if (records.Count != calculated)
             problems.Add($"payroll_export_records holds {records.Count} rows for {calculated} calculated months");
+        foreach (var withoutNorm in records.Where(x => x.ResultNorm is null))
+            problems.Add($"{withoutNorm.EmployeeId} {withoutNorm.Year:D4}-{withoutNorm.Month:D2}: a record with no calculated month's norm");
 
         if (problems.Count > 0)
             Assert.Fail($"{world.File}: non-vacuity broken:\n" + string.Join("\n", problems));
@@ -255,24 +269,57 @@ internal static class DemoWorldPayRun
         await cmd.ExecuteNonQueryAsync();
     }
 
-    private static async Task<List<PayRecord>> ReadRecordsAsync(string connectionString)
+    /// <summary>
+    /// Joins each month's norm to its record by (employee, year, month); a record whose month has no norm keeps
+    /// <c>ResultNorm</c> null (the caller fails loudly on it). Pure.
+    /// </summary>
+    internal static List<PayRecord> AttachNorms(
+        IEnumerable<PayRecord> records, IReadOnlyDictionary<(string Employee, int Year, int Month), decimal> norms) =>
+        records
+            .Select(r => r with
+            {
+                ResultNorm = norms.TryGetValue((r.EmployeeId, r.Year, r.Month), out var norm) ? norm : null,
+            })
+            .ToList();
+
+    /// <summary>
+    /// Reads every record, each column by NAME so the order of the SELECT list cannot drift from the reader.
+    /// <c>ResultNorm</c> is not a column: it stays null here and <see cref="AttachNorms"/> sets it.
+    /// </summary>
+    internal static async Task<List<PayRecord>> ReadRecordsAsync(string connectionString)
     {
         var records = new List<PayRecord>();
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
-            "SELECT employee_id, year, month, opening_balance, closing_balance, balance_provenance FROM payroll_export_records",
+            "SELECT employee_id, year, month, opening_balance, closing_balance, balance_provenance, " +
+            "flex_cap_state, flex_cap_removed_hours, flex_exit_kind, flex_exit_date, flex_exit_forfeited_hours, " +
+            "flex_exit_deficit_hours, flex_minus_cap_breach_hours, flex_daily_cap_excess_hours, flex_membership_stretches " +
+            "FROM payroll_export_records",
             conn);
         await using var reader = await cmd.ExecuteReaderAsync();
+        string? Str(string c) { var o = reader.GetOrdinal(c); return reader.IsDBNull(o) ? null : reader.GetString(o); }
+        decimal? Dec(string c) { var o = reader.GetOrdinal(c); return reader.IsDBNull(o) ? null : reader.GetDecimal(o); }
+        DateOnly? Day(string c) { var o = reader.GetOrdinal(c); return reader.IsDBNull(o) ? null : reader.GetFieldValue<DateOnly>(o); }
         while (await reader.ReadAsync())
         {
             records.Add(new PayRecord(
-                reader.GetString(0),
-                reader.GetInt32(1),
-                reader.GetInt32(2),
-                reader.IsDBNull(3) ? null : reader.GetDecimal(3),
-                reader.IsDBNull(4) ? null : reader.GetDecimal(4),
-                reader.IsDBNull(5) ? null : reader.GetString(5)));
+                reader.GetString(reader.GetOrdinal("employee_id")),
+                reader.GetInt32(reader.GetOrdinal("year")),
+                reader.GetInt32(reader.GetOrdinal("month")),
+                Dec("opening_balance"),
+                Dec("closing_balance"),
+                Str("balance_provenance"),
+                Str("flex_cap_state"),
+                Dec("flex_cap_removed_hours"),
+                Str("flex_exit_kind"),
+                Day("flex_exit_date"),
+                Dec("flex_exit_forfeited_hours"),
+                Dec("flex_exit_deficit_hours"),
+                Dec("flex_minus_cap_breach_hours"),
+                Dec("flex_daily_cap_excess_hours"),
+                Str("flex_membership_stretches"),
+                ResultNorm: null));
         }
         return records;
     }
