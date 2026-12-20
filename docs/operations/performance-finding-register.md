@@ -370,6 +370,7 @@ waiting its turn. `PayInputsLock.cs:38-46` says "Blocks until granted"; TASK-148
 about 3,000 people with four paid months reach 30 seconds. **CI figure (CI-W5a, run 44728481380, 2026-11-20; the same
 fact on GitHub's runner):** `CONFIG_PUBLISH_TIMING persons=300 exportedMonths=4 rowsLanded=1200 publishWallClockMs=2146`,
 so **2,146 ms**; at that rate about 4,200 people with four exported months reach 30 seconds (extrapolated, not measured).
+*S150 note, 2026-12-19 (R-5a-190, Fable NOTE 2):* since S150's TASK-15071 (AC-3.5) a bounded change keeps its own dates, so this fact's HK OK24 publish dated 5 January 2026 reaches January to March only (April is paid under OK26): it now lands **900** rows, not 1,200 (re-pinned by TASK-15100). **CI-W4 (run 50523569165, 2026-12-19):** `CONFIG_PUBLISH_TIMING persons=300 exportedMonths=4 reachedMonths=3 rowsLanded=900 publishWallClockMs=1527`, about **1.70 ms a row** against CI-W5a's 2,146 / 1,200 = 1.79 ms a row. Compare per row, never the raw milliseconds across the two row counts; the per-row figure shows no real change.
 
 **Disposition: registered, revisit** (TASK-14823 stack Step 5a cycle 1, Fable WARNING 1; ruling R6). Not a correctness
 defect: a timed-out waiter rolls back and writes nothing. Two known closures: set the lock statement's timeout

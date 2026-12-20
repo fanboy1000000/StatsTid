@@ -170,9 +170,9 @@ Each of these is a mechanism, or follows from an owner ruling already in force. 
 | | |
 |---|---|
 | **As of** | 2026-12-19: **W3 merged whole and CI-W3 read** (run `50502982939`: everything W3 was planned to prove is green; two stale timing expectations, R-D115). The W4 briefs are adjudicated (R-D114); the plan is at "Final + 8". **W4 dispatched:** TASK-15081, with TASK-15100 (the two timing facts re-pinned) beside it. |
-| **Phase** | **W4 in progress.** TASK-15082's Step 5a closed at cycle 3 (R-5a-191, R-5a-192); **O-14a logged** (tip `858554cd`); **CI-W4 next** on that tip. |
+| **Phase** | **W4: CI-W4 read and O-14 done** (the capture equals the hand texts; committed `682ecafa` on TASK-15082's branch). **Next:** TASK-15082's merge and GATE, then C-1 (K). |
 | **Pending gates** | **CI-W3** (read against `rulings/ci-w3-read.md`) → **W4, in order:** TASK-15081 (Step 5a: 5α, Fable, Codex payroll export; merge; GATE) → TASK-15082 from that master (Step 5a before CI-W4) → **O-14a** (the reviewed tip and the six hand files' blob ids logged) → **CI-W4** on 15082's tip → **O-14** (the capture compared in a detached worktree, then committed onto 15082's branch) → 15082 merges → GATE → C-1 … C-5. |
-| **CI** | **CI-W3 read** (run `50502982939` on `bb24d0d6`): Unit 2501, DemoSeed 203, Smoke 10, E2E 7, vitest 1679, docs green; Regression 3,508 / 3,512: PIN-1's two (red by design, text byte-identical to CI-W2's) and two `Performance/` facts whose expectation is stale (R-D115; TASK-15100; read by name at CI-W4, no CI-W3 repeat). PR #104 closed unmerged, `ci/s150-w3` deleted. |
+| **CI** | **CI-W4 read** (run `50523569165` on `858554cd`): exactly the four planned reds (PIN-1's two "golden capture", the oracle's two "awaiting capture"); Regression 3532 / 3536; Unit 2501, DemoSeed 203, Smoke, E2E, vitest and docs green. PR #105 closed unmerged, `ci/s150-w4` deleted. |
 | **Worktrees** | The main checkout, and TASK-15082's own worktree once the harness creates it (leftover local `s150-*` branches from earlier waves remain for the close's cleanup). |
 | **Next action** | When TASK-15082 returns: check its scope under the W4-3 wall; Step 5a (5α, Fable, Codex; both lens prompts carry contract 0's list, W4-3) before CI-W4; then **O-14a** (the reviewed tip and the six hand files' blob ids logged), **CI-W4** on its tip (expected reds exactly PIN-1's two and the oracle's "awaiting capture"; read by name: `PinWideningFixtureTests`, the two `Performance/` facts with the ancestor check and `reachedMonths=3 rowsLanded=900`), F9's dated line, **O-14** (compare in a detached worktree, then commit), the merge, GATE, C-1 … C-5. Out of sprint: the owner's `agy login`; the BA-lens and Gemini-lens tracked edits after S150's close. |
 
@@ -9750,3 +9750,37 @@ The hand files are untouched. The agent disclosed listing the Orchestrator's scr
 - **So at C-1 no part of the trial is MIXED.** The review rule and the build block both reach KEEP if C-3 and C-5 are clean; the "Not built / not checked" section stays; the shortcuts are KEEP.
 - **The outcome is the input to the owner's keep-or-revert decision,** asked at the close with the final numbers.
 - **The adjudicator's Q2(b)** (make the per-NOTE line at each merge a checked item) is put to the owner with it.
+
+### CI-W4 — the read-off (run `50523569165` on `858554cd`): exactly the planned reds; O-14 passed
+
+- **In plain words:** this is the run that recorded the system's own new payslip text for the six demo employee-months. It is the first text that shows each month's flex outcome and norm.
+  - **That text was then compared with the answer key** written by hand from TASK-15080's figures, which were logged before any of it existed (O-13), and frozen before this run (O-14a).
+  - **They are equal.** The payslips the new monthly model computes are the ones worked out by hand, line for line, including the norm and the flex outcome.
+- **The read was done by hand** from the log and the trx files (`rulings/ci-w4-read.md`).
+
+| Suite | Result |
+|---|---|
+| Unit | 2501 / 2501 |
+| DemoSeed | 203 / 203 |
+| Regression | **3532 / 3536**: exactly the four planned reds below; nothing skipped |
+| Smoke, E2E, frontend (vitest), docs, gitleaks, lizard | success |
+
+- **The planned reds, exactly:**
+  - `DemoPayLinesPinTests.World20260115_December2025_EqualsGolden` and `…World20260715_June2026_EqualsGolden` ("golden capture: … is absent", the v2 text between the markers);
+  - `PinOracleTests.GoldenEqualsHandDerivation`, both rows ("awaiting capture (O-14)").
+- **Read by name, executed and green:**
+  - `PinWideningFixtureTests`, six cases, including `Qual284Month_StoredAbsenceHoursAboveTheDay_CreditedTheDayOnly` (AC-4.3);
+  - `PayRecordReaderTests.ReadRecordsAsync_MapsEachColumnToItsMember`;
+  - `PayRecordJoinTests`;
+  - `PinOracleTests.ByteStrictReader_…`;
+  - **TASK-15100's two facts**, with both printed lines showing `exportedMonths=4 reachedMonths=3 rowsLanded=900`. The ancestor check passed: `dff25183` and `16efd3d0` are ancestors of `858554cd`.
+- **Counts:** Regression 3536 = CI-W3's 3512 + 24 (TASK-15081's 6 cases + TASK-15082's 18), the planner's forecast.
+- **O-14 (W4-11):**
+  1. Both capture texts were cut from the log (`scratchpad/cutgolden.js`): 87 and 92 lines, the v2 header, LF, no byte-order mark, one final newline.
+  2. They were placed uncommitted in a detached worktree of `858554cd`, where `PinOracleTests` passed **3 / 3**.
+  3. Only then were they committed unchanged onto TASK-15082's branch as **`682ecafa`** (each committed blob `cmp`-identical to the cut).
+  4. `PinOracleTests` passed 3 / 3 again there.
+- **The freeze:** `git diff --stat 858554cd 682ecafa -- …/PayPin/HandDerived` prints nothing.
+- **No printed text is quoted in this log** (W4-3).
+- **F9's dated line** (R-5a-190, Fable NOTE 2): the publish fact lands 900 rows since TASK-15071; CI-W4's 1,527 ms is about 1.70 ms a row against CI-W5a's 1.79. No real change.
+- **Closed:** PR #105 closed unmerged; `ci/s150-w4` deleted.
