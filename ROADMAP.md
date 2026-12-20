@@ -866,7 +866,7 @@ EM B1). Every row here waits on those specifications, except the machine login E
   **Owner ruling 2026-11-06: (c) for now — decide at S148's close**, with S148's register row (log vs
   transcripts, and any `hook_cancelled` / `hook_non_blocking_error` in the session transcript) as the evidence;
   if misses remain, choose (a) or (b) then.
-- **Keep or revert the Ponytail adoptions — decide at S150's close** (owner "Go", 2026-11-08). Four ideas from
+- **Keep or revert the Ponytail adoptions — decided at S150's close: all four kept** (owner "Go", 2026-11-08; **decided 2026-12-20, S150 C-5**: the build block kept, Q1 (a); the review rule kept with the line per `(unproven)` NOTE at each merge made a checked step, Q2 (b), `docs/WORKFLOW.md` Step 5c; the "Not built / not checked" section and the shortcuts confirmed, Q3. Every part read KEEP by the rule below, with M3 = 0 in all three sprints; `SPRINT-150.md` § C-5. *This entry can leave the backlog at the next tidy.*) Four ideas from
   the Ponytail plugin (MIT; assessed 2026-11-06, not installed) went in before S148 as a trial: the SMALLEST
   COMPLETE CHANGE block for implementers (`docs/AGENTS.md`), comments that state what is true now plus
   `shortcut(<tag>)` comments backed by a register row (PAT-032, CI check 5), and "no concrete case, no BLOCKER or

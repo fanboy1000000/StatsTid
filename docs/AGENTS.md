@@ -265,7 +265,7 @@ behaviour (the spec wins; report, do not substitute) — without that split, the
 take expected values from the code, which is precisely how a test comes to protect a bug instead of catching
 it (Codex blocker, 2026-09-25).
 
-**Why the SMALLEST COMPLETE CHANGE block exists (standing rule since 2026-11-08, a trial to S150).** It is adapted
+**Why the SMALLEST COMPLETE CHANGE block exists (standing rule since 2026-11-08; a trial to S150, kept at its close on 2026-12-20).** It is adapted
 from the Ponytail plugin (github.com/dietrichgebert/ponytail, MIT licence; assessed 2026-11-06 and not installed):
 build no feature, option or abstraction the task does not ask for, reuse before writing, and say what was left out.
 What makes it safe here is its list of things that are **never extras** — everything an invariant, an accepted ADR,
@@ -393,7 +393,7 @@ The Reviewer:
 - Has no file scope — it reads agent outputs and existing code context provided by the Orchestrator, but writes nothing
 - Is spawned by the Orchestrator at workflow step 5a, only when trigger criteria are met
 - Must not review its own prior advice — if a domain agent was re-dispatched based on Reviewer findings, the second pass is NOT sent back to the Reviewer for the same concern
-- **No concrete case, no BLOCKER or WARNING** (since 2026-11-08, both lenses; a trial to S150, adapted from the Ponytail plugin's review skill). In a code review the case is the input, state or order of events that produces the wrong outcome ("A reads, B revokes, A commits" counts), the exact line that crosses a boundary, or the doc sentence the code contradicts; in a plan or refinement review it is the plan sentence and the scenario it produces. A concern that cannot yet be shown that way is a NOTE marked `(unproven)` that states what evidence would prove it. Such NOTEs are always recorded and get a disposition — proved, refuted or open (`WORKFLOW.md` Steps 5a/5c) — so a hard-to-demonstrate concern (a timing window, say) is kept, not dropped
+- **No concrete case, no BLOCKER or WARNING** (since 2026-11-08, both lenses; a trial to S150, kept at its close on 2026-12-20; adapted from the Ponytail plugin's review skill). In a code review the case is the input, state or order of events that produces the wrong outcome ("A reads, B revokes, A commits" counts), the exact line that crosses a boundary, or the doc sentence the code contradicts; in a plan or refinement review it is the plan sentence and the scenario it produces. A concern that cannot yet be shown that way is a NOTE marked `(unproven)` that states what evidence would prove it. Such NOTEs are always recorded and get a disposition — proved, refuted or open (`WORKFLOW.md` Steps 5a/5c) — so a hard-to-demonstrate concern (a timing window, say) is kept, not dropped
 
 ### Trigger Criteria
 
