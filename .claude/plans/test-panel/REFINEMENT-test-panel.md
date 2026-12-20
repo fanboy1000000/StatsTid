@@ -14,9 +14,10 @@ Owner rulings (2026-12-18):
 - **O-2** From the chat Claude may explain, investigate and log problems. It may fix small display issues on a separate
   branch after a yes. It never changes pay or agreement rules from the chat.
 - **O-3** "If a number is wrong there needs to be a thorough analysis."
-- **O-4** Review on Opus instead of Fable for this sprint: "Its fine with opus for this one". Reviews are recorded as Opus
-  reviews, never as Fable ones. At sprint close this needs the narrow `SPRINT-N-review-floor-WAIVED.md` file naming the
-  model and this direction (`docs/WORKFLOW.md`, Model Routing, point 4), plus a line in the sprint log and the routing register.
+- **O-4** Review on Opus instead of Fable for this refinement's reviews on the other machine: "Its fine with opus for this one".
+  Those reviews are recorded as Opus reviews, never as Fable ones. **Owner, 2026-12-20: a one-time thing.** It covered the
+  r1 and r2 reviews made on the other machine and does not carry into S151: R1's revision, the plan and every review in
+  the sprint run on the normal floor (Fable 5.2), so no review-floor waiver file is owed at S151's close.
 
 ## What is actually needed
 Testing a time-registration system means following one month through several people. Three things make that slow today:
@@ -192,7 +193,7 @@ automatic screenshots. Changes to pay rules or the server. Fixing logout (R3).
   partly rejected: both kinds of save do go through one queue (`saveSerial`, `SkemaPage.tsx:679, 921`; those lines were outside Codex's reading list); its point about guessing retries is absorbed.
 - **Codex, r4:** 9 of 10 closed, the rejection confirmed correct; BLOCKED on 2 BLOCKER, 3 WARNING. Absorbed in r5: late 401 → log in from an empty page; a save waiting in the queue → a
   quiet time instead of a count; password source; browser lock for the single tab; replies as plain text.
-- **Codex, r5:** APPROVED, 0 BLOCKER, 0 WARNING, 1 NOTE (renewal after sleep), absorbed in r6. The Opus lens has not seen r4–r6; it reviews the plan.
+- **Codex, r5:** APPROVED, 0 BLOCKER, 0 WARNING, 1 NOTE (renewal after sleep), absorbed in r6. The internal lens has not seen r4–r6. From here it is Fable, the normal floor (O-4 was one time), on R1's revision and the plan.
 
 ## Open decisions
 None for the owner.
