@@ -722,6 +722,66 @@ corrected on the branch (`cfe2dd6b`, comment only).
 - **For later:** r11's line "First cast, all in STYX1" carries the same slip as the README did (`demo_admin` is homed
   at MINX). It is corrected at the next refinement touch; the cast file and the README are right.
 
+## Wave 2 — the panel
+
+Briefs `.claude/plans/s151/TASK-15114.md`, `-15115.md`, `-15115-T.md` (the `planner`), with the Orchestrator's rulings at
+dispatch (`.claude/plans/s151/rulings/w2-dispatch.md`):
+- **Q-1: "Anden demobruger" takes any username.** Every local user is test data and shares the demo password; a
+  `demo_…`-only check would guard nothing.
+- **P-1 … P-10:** the drafter's proposals, accepted.
+
+### TASK-15114 — the panel (`ux`, Sonnet; returned 2026-12-21)
+
+- **Branch** `worktree-agent-ac0a87a254d9461df`, commits `3be085da` and `85f3f5f9` on `2899024f`; 27 files under
+  `frontend/`. Report `.claude/plans/s151/reports/TASK-15114-report.md`.
+- **What it builds:**
+  - **The gate:** `__TESTPANEL__` = `command === 'serve' && mode === 'testpanel'` (`vite.config.ts`). In that mode only,
+    port 3002 with `strictPort` on localhost, and the `/__test/` middleware.
+  - **The product code reaches the panel** only in `main.tsx` and `LoginPage.tsx`, behind the gate. The login page's
+    hard-coded persona list is gone.
+  - **The panel** under `src/testpanel/**`: the strip, the tab lock, the request record, the switch, the blank page, the
+    notice slot and every text in `texts.ts`.
+  - **The boundary script** `scripts/check-build-boundary.mjs`.
+- **The boundary:**
+  - Both production builds are clean: all 23 absent terms absent, and "Log ud alligevel" present.
+  - **The red fixture found all 23 terms,** each with its match printed.
+  - **MN-7** (the gate from the mode alone) turns the test-mode build red.
+  - **Fable c2 N-2 (unproven: Vite may write the mode name into the test-mode build): refuted.** The first clean
+    `--mode testpanel` production build carries no "testpanel".
+- **Measured:** vitest 136 files / 1756 tests (+5 files / +30 tests); `tsc`, lint, `typecheck:e2e`, build and the
+  boundary script 0. MN-1 … MN-6 and 18 named mutations each turned their case red.
+- **One `shortcut(pending)`:** `storedLogin.ts:4-5`. The blank page writes the app's stored-login keys itself; to be
+  upgraded at the Statens SSO login (QUAL-303). Registered at the merge.
+
+**Step 5α** (the `constraint-validator`): every check passed but one. The six new test files state their kind but not
+their red conditions; the brief had put those in the report. **Ruled:** the convention (`docs/AGENTS.md:182`) holds,
+and the files state them.
+
+**Step 5a cycle 1, on `85f3f5f9`:**
+- **Codex** (JWT/auth: test logins and the build boundary): **APPROVED-WITH-WARNINGS**, 0 / 2 / 0.
+  - A cancelled switch can leave the grid locked.
+  - The boundary scanner misses escaped forms such as `\u00c5`.
+- **Fable 5.2: APPROVED-WITH-WARNINGS,** 0 / 2 / 7, one `(unproven)`. It confirms the boundary from its own scan of the
+  built output, and that the switch is a real login in the ruled order.
+  - **W-1:** the same lock leak, found independently.
+  - **W-2:** no test fails if the switch leaves before the product flush has answered.
+  - **The notes:** "Skift alligevel" during the flush; the blank page untested; the lock handover (unproven); the path
+    in two places; the shortcut row's wording; upper-case escapes; the plain-link switch.
+- **The Orchestrator's rulings, R-5a-2** (`.claude/plans/s151/rulings/r5a-15114-c1.md`):
+  - **Built in fix-up 1:**
+    1. per-attempt release;
+    2. escape decoding in the scanner, unit-tested;
+    3. a late-flush pin;
+    4. "Skift alligevel" waits for the product flush;
+    5. the blank page made testable, with three cases;
+    6. the path-equality check;
+    7. red conditions in the test files.
+  - **Recorded:**
+    - the lock handover, open until TASK-15116;
+    - the QUAL-BF registration, at the merge;
+    - the plain-link switch, recorded beside Part 2's AC-8.
+  - **The fix-up** went back to TASK-15114's agent.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
