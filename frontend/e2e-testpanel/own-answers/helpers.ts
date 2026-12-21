@@ -101,9 +101,13 @@ export async function startWithLogin(
   username: string,
   lifetimeSec: number,
   path: string,
+  frozen = false,
 ): Promise<ReturnType<typeof makeToken>> {
   const start = Date.now()
   await page.clock.install({ time: start })
+  // `frozen`: the clock stops before the page loads, so a slow start cannot spend the login's life;
+  // the test then advances it deliberately (`pumpUntil`, `runFor`).
+  if (frozen) await page.clock.pauseAt(start + 1)
   server.clockPage = page
   const made = makeToken(username, start, lifetimeSec)
   await context.addInitScript(login => {
@@ -113,6 +117,17 @@ export async function startWithLogin(
   }, made)
   await page.goto(path)
   return made
+}
+
+/**
+ * Lets a frozen page load: advances its clock 50 ms at a time, only until `ready` holds (a real
+ * poll costs at least 250 ms, so the page's clock runs at most a fifth as fast as the wall clock).
+ */
+export async function pumpUntil(page: Page, ready: () => Promise<unknown> | unknown): Promise<void> {
+  await expect(async () => {
+    await page.clock.runFor(50)
+    await ready()
+  }).toPass({ timeout: 60_000, intervals: [250] })
 }
 
 /** The page's own clock reading, in milliseconds. */

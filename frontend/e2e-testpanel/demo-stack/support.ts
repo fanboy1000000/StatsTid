@@ -20,7 +20,7 @@ export const MARIANNE = 'demo_styx1_0025'
 export const EMIL = 'demo_styx1_0001'
 export const NAMES: Record<string, string> = Object.fromEntries(cast.people.map(p => [p.username, p.name]))
 
-type Row = components['schemas']['StatsTid.Backend.Api.Contracts.TeamOverviewEmployeeRow']
+export type Row = components['schemas']['StatsTid.Backend.Api.Contracts.TeamOverviewEmployeeRow']
 
 export interface YearMonth { year: number; month: number }
 
@@ -68,6 +68,22 @@ export async function teamRow(request: APIRequestContext, leaderToken: string, e
   const res = await request.get(`/api/approval/team-overview?year=${ym.year}&month=${ym.month}`, { headers: bearer(leaderToken) })
   expect(res.ok(), 'the leader reads the team overview').toBe(true)
   return ((await res.json()) as { employees: Row[] }).employees.find(e => e.employeeId === employeeId)
+}
+
+/** The reload advice every start-state failure ends with. */
+export const RELOAD_ADVICE = "reload the demo (the launch recipe's Step 2: down -v, then the rolling reseed)"
+
+/**
+ * Asserts the start state a journey depends on, at its start, and fails fast with the reload advice.
+ * These are journey prerequisites (a month the journey can send, or a rejection it can read), not a
+ * restoration of the seed's exact outcome.
+ */
+export function expectStartState(row: Row | undefined, allowed: Array<Row['status'] | 'none'>, who: string, ym: YearMonth): void {
+  const found = row ? row.status : 'none'
+  if (!allowed.includes(found)) {
+    throw new Error(`${who}'s ${labelOf(ym)} is ${found} (needed: ${allowed.join(' or ')}): ${RELOAD_ADVICE}.`)
+  }
+  if (row?.payrollExported) throw new Error(`${who}'s ${labelOf(ym)} has gone to pay: ${RELOAD_ADVICE}.`)
 }
 
 /** A month that has gone to pay cannot be reopened: the demo must be reloaded (r11 R4). */
@@ -118,7 +134,8 @@ export const stripButton = (page: Page, name: string) => strip(page).getByRole('
  * annotation the command sums (TASK-15114 c1 N-3).
  */
 export async function landed(page: Page, username: string, path: RegExp): Promise<void> {
-  await expect(page).toHaveURL(path)
+  // 30 s: a switch that is correctly waiting for held saves (3 s answers, 1.5 s quiet time) takes a while.
+  await expect(page).toHaveURL(path, { timeout: 30_000 })
   await expect(strip(page)).toContainText(`logget ind som ${NAMES[username]}`)
   await expect(page.getByText(SECOND_TAB)).toHaveCount(0)
   test.info().annotations.push({ type: 'handover', description: username })

@@ -15,6 +15,7 @@
 // Exit status: 0 only when every prerequisite is there, every test ran, and every test passed.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -64,7 +65,7 @@ async function prerequisites() {
       const browser = await chromium.launch()
       await browser.close()
     } catch {
-      missing.push("Playwright's browser is not installed: npx --prefix frontend playwright install chromium")
+      missing.push("Playwright's browser is not installed: npm --prefix frontend exec -- playwright install chromium")
     }
   }
   if (missing.length > 0) {
@@ -116,7 +117,7 @@ function checkDatabase(people, { year, month }) {
       const err = `${res.stderr ?? ''}${res.error ?? ''}`
       if (/No such container|is not running|Cannot connect|error during connect/i.test(err)) {
         fail(['The demo database cannot be reached: the stack is not up (container statstid-postgres).',
-          "Start it with the launch recipe's Step 1 (docker compose -f docker/docker-compose.yml -f docker/docker-compose.demo.yml up -d), not a reload.",
+          "Start it with the launch recipe's Step 1: docker compose -f docker/docker-compose.yml up -d --build  (not a reload).",
           'Nothing was run.'])
       }
       fail([`The database read failed: ${err.trim()}`, 'Nothing was run.'])
@@ -172,6 +173,16 @@ function tally(tests, project, criterion) {
   return { total: mine.length, passed, notRun, failed: mine.length - passed - notRun }
 }
 
+function portListening(port) {
+  return new Promise(resolve => {
+    const socket = net.createConnection({ port, host: 'localhost' })
+    socket.setTimeout(1000)
+    socket.once('connect', () => { socket.destroy(); resolve(true) })
+    socket.once('error', () => resolve(false))
+    socket.once('timeout', () => { socket.destroy(); resolve(false) })
+  })
+}
+
 const cast = JSON.parse(fs.readFileSync(CAST, 'utf8'))
 const guaranteed = cast.people.filter(p => p.guaranteedMonth)
 
@@ -183,6 +194,14 @@ if (!ownOnly) {
   dbLines = checkDatabase(guaranteed, month)
 }
 const expected = listedTests()
+
+// The commit printed below must be the code tested: Playwright always starts this checkout's own panel
+// server (reuseExistingServer is off), which needs port 3002 free.
+if (await portListening(3002)) {
+  fail(['A panel server is already running on port 3002 (for example `npm run dev:test` from this or another checkout).',
+    'Stop it and run the command again: the tests start their own server, so the commit printed is the code tested.',
+    'Nothing was run.'])
+}
 
 const commit = out(run('git', ['rev-parse', 'HEAD'], { cwd: repo }))
 const dirty = (run('git', ['status', '--porcelain'], { cwd: repo }).stdout ?? '').split(/\r?\n/).filter(Boolean)
