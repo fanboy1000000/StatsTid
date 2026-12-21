@@ -95,3 +95,21 @@ Mutations: MF-12 (record cleared in flushAllSaves' timeout branch): red route A 
 **Item 9.** Not built, as ruled.
 
 **Measured:** vitest 130 files / 1708 tests, all green (was 129 / 1704: +1 file, +4 tests: 2 BLOCKER cases, 2 in Header.release; the row-preference/other counts unchanged). tsc --noEmit 0; npm run lint 0; typecheck:e2e 0; npm run build 0.
+
+## Fix-up 2 (item 8 fixed)
+
+Commits: c745c348, then a lint follow-up (see `git log`). Untouched: api.ts, AuthContext.tsx, Dialog.tsx, Header.logoutWaits.test.tsx, e2e/.
+
+**What changed**
+- SkemaPage.tsx: `actionsRef` + `trackAction(work)` register a page action from its start to its own end; "Godkend måned" (`handleApprove`) and the row-preference change (`persistRowPreferences`, whole `runPrefsSequence`: flush, PUT, refetch) run through it. `flushAllSaves` adds the tracked actions to its answers, so they share the SAME single 15 s deadline; an action stays tracked until it ends (like the unsettled-saves record, a timeout does not forget it). Folding: the action's result is an outcome: approve = flushes failed -> failed, else the request's answer; prefs = flush failed -> failed, PUT 422 with offender list -> refused, other PUT failure -> failed, success -> saved. `handleApprove` also returns at once while a holder holds (item 2; the footer button was already disabled by `editLocked`); row-preference changes were already refused (fix-up of the first round).
+- **Declared deviation (file outside the authorized list): `hooks/useSkema.ts`.** `employeeApprove` and `submitAndApprove` returned nothing, so the page could not tell a 500 from success (test (b) needs it). They now return `ApprovalAnswer = 'ok' | 'rejected' | 'failed'` (422 validation = rejected); behaviour otherwise unchanged. Their callers ignore the value except `handleApprove`. The two page tests that stub useSkema (`employeeApprove: () => {}`) never press approve. If you disagree with touching the hook, the alternative is reading `actionError` through a ref (fragile); say so and I will redo it.
+- Prefs through the refetch, not only the PUT: "Log ud" waits for the sequence's last answer (the refetch), so no stray GET leaves after logout.
+
+**Tests** (Header.logoutHung.test.tsx, three added; 15111-T's file untouched): (a) "Godkend måned" pressed while a save is held, then "Log ud": the login is kept until the approval has answered and `/api/approval/send` carries the Bearer token, then logout at once; (b) the same with the approval answering 500: login kept, notice shown; (c) a row-preference PUT under way at the click carries the login, logout after its answer.
+Red first on ad91e4e2's production code (hooks and pages reverted): all three `AssertionError: expected [ null ] to deeply equal [ Array(1) ]` (the request left with no Authorization). Green with the fix.
+Mutations (VITEST_FS_MODULE_CACHE=false, each restored, diff empty):
+- MF-18 "Godkend måned" not registered with the flush: red (a) and (b), `expected [ null ] to deeply equal [ Array(1) ]`.
+- MF-19 the approval's own result ignored (always saved): red (b), `expected null to be 'header.eyJ…'` (logged out despite the 500).
+- MF-20 the row-preference action not registered: red (c), `expected [ null ] to deeply equal [ Array(1) ]`.
+
+**Measured:** vitest 130 files / 1711 tests, all green (was 1708; +3). Existing pins unedited and green. tsc --noEmit 0; npm run lint 0 (first run was 1: `as const` in useSkema.ts is banned by the typed-slice rule; replaced by a typed return); npm run typecheck:e2e 0; npm run build 0.

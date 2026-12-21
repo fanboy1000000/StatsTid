@@ -505,6 +505,38 @@ is not in doubt. "Log ud" waits for a page action already under way, "send month
 same single 15-second deadline as the saves. A new action cannot start while "Log ud" holds the lock. Three cases, each
 with a mutation. Cycle 2 on both lenses then reviews fix-ups 1 and 2 together.
 
+**Fix-up 2** (`c745c348`, `c7bffd9b`): "Log ud" waits for "Godkend måned" and a row-preference change already under
+way (`actionsRef` and `trackAction`), under the same single 15-second deadline.
+- `handleApprove` refuses while a holder holds the lock.
+- **Three cases,** red on the earlier code ("`expected [ null ] to deeply equal …`": the request left without a login)
+  and green after. MF-18, MF-19 and MF-20 each turn their case red.
+- **Measured:** vitest 130 files / 1711 tests; `tsc`, lint, `typecheck:e2e` and build 0.
+- **Declared deviation, accepted:** `frontend/src/hooks/useSkema.ts` is outside the authorized list but inside `ux`'s
+  scope. `employeeApprove` and `submitAndApprove` now return `'ok' | 'rejected' | 'failed'`, so the page can tell a 500
+  from success. Only `handleApprove` reads it; Fable c2 checked the other callers.
+
+**Step 5a cycle 2, on `c7bffd9b`:**
+- **Codex: APPROVED, clean** (`.claude/reviews/S151-TASK-15111-5a-codex-c2.md`). Both routes are closed, with no
+  tracking or lock leak.
+- **Fable 5.2: APPROVED-WITH-WARNINGS,** 0 / 1 / 5, two `(unproven)` (`.claude/reviews/S151-TASK-15111-5a-reviewer-c2.md`).
+  - Every cycle-1 item is closed, and there is no remaining path for "Log ud" to remove the login while a save or a
+    tracked action is unsent or unanswered.
+  - **Its W:** when the approval or a row-preference change is what failed during the wait, the notice still says
+    "registrations were not saved", which is untrue.
+- **Fix-up 3, ruled by the Orchestrator (told):** the page says what actually failed. The product text (Danish) is set
+  by the Orchestrator:
+  - **saves** keep today's line;
+  - **the approval:** "Din måned er måske ikke sendt til godkendelse. Hvis du logger ud nu, kan afsendelsen gå tabt.";
+  - **a row-preference change:** "Din ændring af rækkerne blev ikke gemt. Hvis du logger ud nu, kan den gå tabt.";
+  - **more than one kind:** each line, saves first;
+  - the page's "uvist" save alert appears only when a save is actually hung.
+- **The two `(unproven)` NOTEs** (an action held past 15 s; no stray GET after logout) get their mutation runs, with a
+  case added where a mutation survives. Two comment fixes are included.
+
+**A pattern to record:** three Fable `reviewer` reports this sprint (refinement c5, plan c3, and 15111 c1 and c2) omitted
+the required `reviewed-by-model:` first line even when the prompt asked for it. Each time the Orchestrator added it from
+the transcript, labelled as added. The close guard reads that line, so this is checked at every save.
+
 ### TASK-15113-T — AC-4's test pass (`test-qa`, Sonnet; returned 2026-12-21)
 
 - **On 15113's branch, after merging master `733ea31f`** (for the cast file; merge `d590553e`): commits `b9d298f9`
