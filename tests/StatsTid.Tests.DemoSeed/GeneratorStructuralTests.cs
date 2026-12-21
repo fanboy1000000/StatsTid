@@ -241,9 +241,8 @@ public sealed class GeneratorStructuralTests
             Assert.Equal(u.PrimaryOrgId, a.OrgId); // scoped to their own Organisation root
         });
 
-        // Distinct from the login screen's plain-Employee persona (the FIRST active non-manager):
-        // the STYX1 admin must be a DIFFERENT user, or the Employee persona would silently become
-        // a LocalAdmin (rank 2 dominates) — the exact collision Skip(1) exists to prevent.
+        // Distinct from the FIRST active non-manager: `Skip(1)` keeps the STYX1 local admin at `demo_styx1_0285`,
+        // the cast's local admin, and the committed SQL byte-identical.
         var styx1FirstEmployee = ds.Users.First(u => u.OrganisationId == "STYX1" && u.IsActive && !u.IsManager);
         var styx1Admin = admins.Single(a => byId[a.UserId].OrganisationId == "STYX1");
         Assert.NotEqual(styx1FirstEmployee.UserId, styx1Admin.UserId);

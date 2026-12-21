@@ -112,4 +112,23 @@ public sealed class TestPanelCastTests
                 Assert.True(entry.Absences.Count == 0, $"{id}'s {month:yyyy-MM} month must carry no absence (has {entry.Absences.Count})");
         }
     }
+
+    /// <summary>
+    /// Kind: N — names <c>DemoGenerator.SkippedGuarantees</c>, which this sprint creates; its red is proven by mutation
+    /// M-D2 (the skip is not recorded), never by reverting.
+    /// Red conditions: at seed 43 (reference 2026-12-01, full scale) Dorte, Klaus and Charlotte all report to leaders other than
+    /// <c>demo_styx1_0025</c>, so all three guarantees must be recorded as skipped, each naming its person and giving a
+    /// non-empty reason; red when a skip is not recorded, when a person other than the three is recorded, or when a reason
+    /// is empty. This is the only place the skip path runs (the three-date Theory has no skips).
+    /// </summary>
+    [Fact]
+    public void Full_Seed43_AllThreeGuaranteesAreRecordedAsSkipped()
+    {
+        var generator = new DemoGenerator("full", 43, new DateOnly(2026, 12, 1));
+        generator.Generate();
+
+        var skipped = generator.SkippedGuarantees.OrderBy(s => s.UserId, StringComparer.Ordinal).ToList();
+        Assert.Equal(new[] { "demo_styx1_0304", "demo_styx1_1424", "demo_styx1_1986" }, skipped.Select(s => s.UserId));
+        Assert.All(skipped, s => Assert.False(string.IsNullOrWhiteSpace(s.Reason), $"{s.UserId}'s skip must name a reason"));
+    }
 }
