@@ -1108,6 +1108,55 @@ fix-ups.
   parallel on both lenses. The reviewers are asked to check every demo-stack selector against the real code, since
   the owner's run is the first time those tests execute.
 
+**TASK-15116's Step 5α: PASS.**
+- The database script refuses anything but a SELECT and reaches the database through the demo stack's container,
+  never this machine's own PostgreSQL service.
+- No product file changed.
+- The fixed waits and the `.first()` calls are noted for the reviewers.
+
+**Step 5a cycle 1, on `4c87b033`: BLOCKED on both lenses.**
+- **Codex: BLOCKED,** 1 BLOCKER, 3 WARNING, 1 NOTE (`.claude/reviews/S151-TASK-15116-5a-codex.md`).
+  - **B1:** AC-2's clearing save omits the required `year` and `month`, so all three demo AC-2 tests would fail in
+    setup.
+  - **The warnings:**
+    - a panel server already on port 3002 from another checkout would be tested while the command prints this
+      checkout's commit;
+    - the audit check counts rows rather than matching each save;
+    - a slow start can carry the 130-second-login tests into the renewal margin early.
+  - **The note:** the repairs restore journey prerequisites, not the seed's exact outcomes.
+- **Fable 5.2: BLOCKED,** 2 BLOCKER, 1 WARNING, 6 NOTE, 4 unproven (`.claude/reviews/S151-TASK-15116-5a-reviewer.md`).
+  - **B1:** the same as Codex B1.
+  - **B2:** the demo-stack landing check gives up at 5 s, while the switch correctly waits about 7.5 s for the two held
+    saves and the quiet time.
+  - **W1:** the not-up message prints a command that is not the recipe's Step 1 (the overlay added, `--build`
+    dropped).
+  - **The notes:**
+    - the default 30 s test limit;
+    - the tight 130-second login;
+    - port 3002;
+    - "refuted" is too strong for the tab-lock evidence;
+    - the killed-tab break is red at setup only;
+    - two wording points.
+  - **Its selector check:** every other selector, text, route, role and table in AC-1, AC-1b and AC-2 matches the
+    code.
+- **The Orchestrator's rulings, R-5a-5** (`.claude/plans/s151/rulings/r5a-15116-c1.md`). **Fix-up 1:**
+  1. the clearing save carries year and month, typed;
+  2. a 30 s landing wait;
+  3. `reuseExistingServer: false`, and the command refuses when port 3002 is busy, so the recorded commit is the code
+     tested;
+  4. each AC-2 save is matched to its own `audit_log` row by `correlation_id`;
+  5. the page clock is frozen before navigation;
+  6. the not-up message prints the recipe's Step 1 exactly;
+  7. a 90 s demo-stack limit;
+  8. start-state assertions, with the repairs described truthfully;
+  9. the wording points.
+- **Recorded:**
+  - **The tab-lock handover (TASK-15114 c1 N-3)** is **closed on evidence: not reproduced in 45 handovers** (9
+    app-to-blank, 36 blank-to-app and new-tab). The command prints the count on every run. This corrects the word
+    "refuted" above.
+  - **TM-1b** is red at setup only.
+- **Fix-up 1** went back to TASK-15116's agent.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
