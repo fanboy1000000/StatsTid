@@ -113,3 +113,24 @@ Mutations (VITEST_FS_MODULE_CACHE=false, each restored, diff empty):
 - MF-20 the row-preference action not registered: red (c), `expected [ null ] to deeply equal [ Array(1) ]`.
 
 **Measured:** vitest 130 files / 1711 tests, all green (was 1708; +3). Existing pins unedited and green. tsc --noEmit 0; npm run lint 0 (first run was 1: `as const` in useSkema.ts is banned by the typed-slice rule; replaced by a typed return); npm run typecheck:e2e 0; npm run build 0.
+
+## Fix-up 3 (Step 5a cycle 2)
+
+Commit: 26413808. Untouched: api.ts, AuthContext.tsx, Dialog.tsx, Header.logoutWaits.test.tsx, e2e/.
+
+**1. WARNING (what the notice says).**
+- `lib/pageSaves.ts`: new `SaveKind = 'save' | 'approve' | 'preferences'` and `SaveReport {outcome, kinds}`. A registered flush may answer a bare outcome (reads as kind `save` when not saved) or a report; `flushAndLock()` now also returns `kinds` (outcome and release unchanged, so 15114/15115 are unaffected).
+- `SkemaPage.tsx`: `trackAction(kind, work)` records each action's kind; `flushAllSaves` answers a `SaveReport`: it keeps every entry's outcome (a save, or an action with its kind), no answer at the deadline = failed, `kinds` = the distinct kinds that did not settle as saved. Timeout branch: `reportUnanswered` ("uvist") only when a save is actually hung; a hung approval gets its own page alert (kind `approve`, uncertain). A hung row-preference change has no page alert (the notice covers it; the modal has its own error state) - not built.
+- `Header.tsx`: the notice description is the applicable lines, saves first, joined: save "Nogle af dine seneste registreringer blev ikke gemt. Hvis du logger ud nu, kan de gå tabt."; approve "Din måned er måske ikke sendt til godkendelse. Hvis du logger ud nu, kan afsendelsen gå tabt."; preferences "Din ændring af rækkerne blev ikke gemt. Hvis du logger ud nu, kan den gå tabt." Buttons unchanged.
+- Tests (Header.logoutHung.test.tsx): case (b) now expects the approval line and not the save line; new: a refused row-preference change (PUT 422 `row_preferences_invalid`) shows the row line only; a save AND the approval both failing shows both lines, saves first.
+- Mutations (VITEST_FS_MODULE_CACHE=false, restored): MF-21 notice always shows the save line (kinds ignored): red 4 cases, e.g. `expected 'Ikke alt er gemtNogle af dine seneste…' to contain 'Din måned er måske ikke sendt til god…'` (tsc 2 only for an unused constant, the red is an assertion). MF-22 a row-preference outcome reported as the save kind: red the row-change case. MF-23 notice shows only the first kind: red the both-lines case, same `to contain 'Din måned…'`.
+
+**2. Action past 15 s.** Added case "an approval that is never answered: at 15 seconds the notice shows (the approval line) and the login is kept". Ran the mutation "await the actions outside the deadline race" (MF-24) first over the previous test file (c7bffd9b's, 5 cases): GREEN (5/5), so the case was needed. Over the new file: red, the new case and the (c) case.
+
+**3. Stray GET.** Mutation "return saved before await refetch()" (MF-25) over the previous file: GREEN. Asserting the month GET's Authorization would not catch it (a `void refetch()` still leaves with the login), so case (c) now holds the post-PUT month GET: it asserts the GET carries the login and that the login is still stored until that GET answers, then logout. MF-25 over the new file: red, `expected null to be 'header.eyJ…'` (logged out before the refetch answered).
+
+**4.** The flush's docstring now says it waits for every unsettled save (both kinds, the record that keeps a timed-out save), the tracked actions, one deadline, and that a released save stays in the record.
+
+**5.** Case (c) carries a comment that the click through the open manager (`hidden: true`) takes the same code path as the reachable order (remove a row, close the manager, "Log ud"); MF-19 is named in the file header.
+
+**Measured:** vitest 130 files / 1714 tests, all green (was 1711; +3 cases; case (b) rewritten, the old (c) replaced by the extended one). tsc --noEmit 0; npm run lint 0; npm run typecheck:e2e 0; npm run build 0.

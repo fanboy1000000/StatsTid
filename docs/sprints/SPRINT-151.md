@@ -87,8 +87,8 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | Task | Disposition | Merge on master | Note |
 |---|---|---|---|
 | TASK-15110 | DONE | `a92944b2` (master, local) | The opening change: payroll's `depends_on: rule-engine` (`condition: service_started`, OQ-K-1); the closed tag's mention at `CustomaryDayRederivationWorklistTests.cs:125` reworded as history |
-| TASK-15111-T | open | — | W1: "Log ud"'s tests, written first and shown failing on today's code (AC-3b; QUAL-302); dispatched 2026-12-21 |
-| TASK-15111 | open | — | W1: "Log ud" waits for the page's saves (QUAL-302; point 8); the page-save registry and per-holder lock |
+| TASK-15111-T | DONE | `f627a302` | W1: "Log ud"'s tests, written first and shown failing on today's code (AC-3b; QUAL-302); dispatched 2026-12-21 |
+| TASK-15111 | DONE | `f627a302` | W1: "Log ud" waits for the page's saves (QUAL-302; point 8); the page-save registry and per-holder lock |
 | TASK-15112 | DONE | `733ea31f` | W1: the leader's page reads `?year=&month=` (AC-1c); the cast file |
 | TASK-15113 | DONE | `c3ddb573` | W1: the generator's guarantees for Dorte, Klaus and Charlotte (point 2; PC-17); dispatched 2026-12-21 |
 | TASK-15113-T | DONE | `c3ddb573` | W1: AC-4's test pass on 15113's branch, with the skip list at seed 43 |
@@ -96,7 +96,7 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | TASK-15115 | open | — | W2: renewal, the hold and the replaced-login guard (point 5.1 (a)-(e)) |
 | TASK-15115-T | open | — | W2: the guard's test pass |
 | TASK-15116 | open | — | W3: the panel's browser tests and the one command for the owner's machine |
-| TASK-15117 | reserved | — | fallout id |
+| TASK-15117 | open | — | W1 fallout (told): the small items of the 15111 stack's Fable c3 — the uvist-alert pin, the unknown-approval alert text, the single alert slot, comments and a fallback unit test |
 | TASK-15118 | reserved | — | fallout id |
 | TASK-15119 | reserved | — | fallout id |
 
@@ -553,6 +553,59 @@ way (`actionsRef` and `trackAction`), under the same single 15-second deadline.
 **A pattern to record:** three Fable `reviewer` reports this sprint (refinement c5, plan c3, and 15111 c1 and c2) omitted
 the required `reviewed-by-model:` first line even when the prompt asked for it. Each time the Orchestrator added it from
 the transcript, labelled as added. The close guard reads that line, so this is checked at every save.
+
+**Fix-up 3** (`26413808`): the page says what actually failed.
+- The flush reports which kinds did not settle (`SaveKind`, `SaveReport`; `flushAndLock()` also returns `kinds`, an
+  additive change for TASK-15114 and 15115). The header shows one line per kind, saves first, in the ruled Danish text.
+  The "uvist" save alert appears only when a save is hung.
+- **Mutations:** MF-21, MF-22 and MF-23 each turn their case red. **MF-24** (actions outside the deadline) and **MF-25**
+  (logout before the preference refetch) **survived on the old cases**, so cases were added; both are now red under
+  their mutation.
+- **Measured:** vitest 130 / 1714 on the branch; `tsc`, lint, `typecheck:e2e` and build 0.
+
+**Step 5a cycle 3, on `26413808`:**
+- **Codex: APPROVED, clean** (`.claude/reviews/S151-TASK-15111-5a-codex-c3.md`).
+- **Fable 5.2: APPROVED,** 0 / 0 / 4, one `(unproven)` (`.claude/reviews/S151-TASK-15111-5a-reviewer-c3.md`; this time with
+  its model line). It confirms: no path ends the session while a save or tracked action is unsent or unanswered, and
+  the `pageSaves.ts` change is additive.
+
+### The 15111 stack — **MERGED** `f627a302`
+
+- **Merge row:**
+  - TASK-15111-T + TASK-15111 · branch `worktree-agent-aae2fe23d1f7aa71b`;
+  - build ✓ · **5α:** one docstring gap, fixed `9547c0a6`, then PASS;
+  - **5a-R:** Fable c1 BLOCKED → c2 APPROVED-WITH-WARNINGS → c3 APPROVED;
+  - **5a-C:** Codex c1 BLOCKED → c2 APPROVED → c3 APPROVED (JWT/auth);
+  - **`(unproven)` count: 7** (below); mutations MF-1 … MF-25 on the branch · merged `f627a302`.
+- **The `(unproven)` NOTEs, each with its disposition** (all Fable's; Codex raised none):
+  - **c1, an approval or preference request under way at the click** (evidence: a probe asserting the request's
+    `Authorization` header): **proved** (the header was null), **fixed** by fix-up 2.
+  - **c1, no mutation shows the lock stops typing** (evidence: remove `heldByRegistry` from `editLocked`): **refuted.**
+    MF-16 turns 15111-T's typing case red, so the case is not vacuous.
+  - **c1, the preference flush's refusal has no pin** (evidence: a prefs-only refusal mutation): **refuted.** MF-17
+    turns two existing pins red.
+  - **c1, which control the notice focuses first:** **settled by design.** "Bliv på siden" is first and focused,
+    pinned by MF-14.
+  - **c2, no test holds an action past 15 s** (evidence: MF-24): **proved** (MF-24 survived), a case added.
+  - **c2, no stray GET after logout** (evidence: MF-25): **proved** (MF-25 survived), a case added.
+  - **c3, the "uvist" save alert only when a save is hung has no test** (evidence: revert `SkemaPage.tsx:1184` and run):
+    **open.** The case goes into TASK-15117 (below).
+- **GATE on master `f627a302`:** `tsc` 0, lint 0, `typecheck:e2e` 0, build 0; **vitest 131 files / 1722 tests, all
+  green**. GOLDEN-CHECK printed nothing; `api.ts`, `AuthContext.tsx` and `Dialog.tsx` are unchanged.
+- **QUAL-302 is fixed in code.** Its browser test, red in CI-R1, is due green at CI-W1.
+
+**TASK-15117 (fallout, `ux`; told, the owner's fix-now rule): the remaining small items of Fable c3, one task.**
+1. The open `(unproven)` NOTE: a case where a row-preference PUT is never answered. At 15 s the row line shows, and no
+   "Kunne ikke gemme" alert is on the page; shown red by reverting `SkemaPage.tsx:1184`.
+2. The page alert for an unanswered approval says the outcome is unknown, not that it failed. The Orchestrator sets the
+   product text: "Det er uvist, om måneden blev sendt til godkendelse ({måned}): Serveren svarede ikke inden for 15
+   sekunder."
+3. With a save and an approval both unanswered, the page keeps the save alert (registrations first) rather than letting
+   the approval alert overwrite it.
+4. The `Header.tsx:19-20` comment, the `makeMonthForTest` alias, and a direct unit test of `flushAndLock()`'s
+   bare-outcome fallback.
+
+Its own Step 5α and 5a; it merges before W2's TASK-15114 touches `pageSaves.ts`'s callers.
 
 ### TASK-15113-T — AC-4's test pass (`test-qa`, Sonnet; returned 2026-12-21)
 
