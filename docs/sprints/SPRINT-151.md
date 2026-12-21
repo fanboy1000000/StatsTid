@@ -930,6 +930,32 @@ conditions".
     - N-8.
 - **The fix-up** went back to TASK-15115's agent.
 
+**Fix-up 1 (returned 2026-12-21; `d48366ba`, the master merge `dc773794`, `a680c236`):**
+- **All nine ruled items are built:**
+  - A resend's own 401 passes the verdict against the login stored at that moment; a stale one ends as a failure with
+    no third request. It is tested through `apiClient` and the first calendar read, in the new `resendGuard.test.tsx`.
+  - A resend passes the hold.
+  - A held request locks even when an hourly renewal is in flight.
+  - The keeper remembers the token its state belongs to, and settles as gone when the stored login is gone or changed.
+  - `stop()` is checked before storing.
+  - The renewal has a 15 s deadline.
+  - The returned token's subject is checked.
+  - DV-1's after-"Log ud" case is rebuilt so that MR-4 turns it red.
+  - Red conditions are stated, with a case-to-mutation table.
+- **Mutations:**
+  - Each new case was shown red by a named mutation.
+  - The first report's MR-4 run had been contaminated by module state leaking between tests; it was re-run clean.
+  - The 19 earlier mutations were re-run and are still red.
+- **Declared:**
+  - The deadline uses `AbortController` + `setTimeout`, so fake timers can drive it.
+  - The hold release's non-null-person check cannot be reached by a case: a decodable login always has a subject.
+  - A `fetch` that ignores the abort signal is not cut. This is unchecked in a browser and falls to TASK-15116.
+  - The agent did not find Fable's cycle-1 file in its worktree; it worked from the rulings, which summarise it.
+- **Measured:** vitest 141 files / 1802 tests; `tsc`, lint, `typecheck:e2e`, build and the boundary script 0.
+- **Scope, checked by the Orchestrator:** only `frontend/src/testpanel/**`. `texts.ts` and `replacedLoginGuard.test.tsx`
+  are unchanged, and the only shortcut is still `loginKeeper.ts:33`.
+- **Step 5a cycle 2** is running on `a680c236`, on both lenses.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
