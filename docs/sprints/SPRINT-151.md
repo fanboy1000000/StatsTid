@@ -40,6 +40,13 @@ data. So before any plan is drafted, a check (R1) reads what S150 changed and wh
    behaviour that a test measures, so no Step 5a review; Step 7a sees both. CI checks the stack still starts.
 3. **Two stale local Git references are deleted** (Step 0a, above). Both pointed at old commits already in master.
 4. **The O-4 correction** (`44f178d2`, committed after S150's close) rides S151's first push.
+5. **R3 is registered as QUAL-302 and fixed in S151 with Part 1** (the owner's 2026-12-19 rule): "Log ud" removes the
+   login before the page sends its last typed value, so that value is refused and lost. The correct behaviour is not in
+   doubt: it is the switch order r6 already specifies (wait for the page's writes, and stop and say so if one failed).
+   It is one task with its test pass, reusing Part 1's machinery.
+6. **The launch recipe's step 1 is fixed** (`.claude/skills/launch-demo-system/SKILL.md`, the Orchestrator's file): it
+   skipped the reseed whenever more than 3000 demo users were loaded, which is wrong for a database volume made before
+   S150 changed `init.sql`. It now also checks that the volume's schema is current, and reseeds if not.
 
 ## Task ledger
 
@@ -54,12 +61,39 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 
 | | |
 |---|---|
-| **As of** | 2026-12-21: **the open.** Step 0a done; TASK-15110 made (uncommitted until it is recorded); R1 running. |
-| **Phase** | Open, before the refinement's revision. |
-| **Pending gates** | R1's census → r7 → refinement Step 4 (Fable and Codex) → the plan for Part 1 → Step 0b. |
+| **As of** | 2026-12-21: **R1 done** (`.claude/plans/s151/reports/R1-test-panel-vs-S150.md`); QUAL-302 registered; the `planner` is drafting r7. TASK-15110 is committed (`a92944b2`). |
+| **Phase** | Open: the refinement's revision. |
+| **Pending gates** | r7 → refinement Step 4 (Fable and Codex) → the plan for Part 1 → Step 0b. |
 | **CI** | None yet in S151. S150's last three runs are green (Predecessor, above). |
 | **Worktrees** | The main checkout only. |
-| **Next action** | Read R1's report; brief the `planner` for r7. |
+| **Next action** | Read r7 and its change report; run refinement Step 4 on both lenses. |
+
+## R1 — the test-panel refinement checked against S150 (2026-12-21)
+
+A `trace` agent (Sonnet 5.5) read r6 against S150's changes (`5b557e1e..d3bf98bc`) at `44f178d2`. Report:
+`.claude/plans/s151/reports/R1-test-panel-vs-S150.md`.
+
+- **Part 1's design stands.** S150 did not touch the login page, `api.ts`, `AuthContext.tsx`, `playwright.config.ts`
+  or the correlation-id middleware; in `SkemaPage.tsx` it changed display code only, not the save timing, queue or
+  token handling.
+- **The cast is unchanged, shown by running the generator.** The full-scale generator, run at `5b557e1e` and at
+  `44f178d2` for the same date (output outside the repository), gave identical trees, reporting lines, roles, part-time
+  fractions and month outcomes. Klaus (`_0304`) is the guaranteed sent month because he is the lowest-numbered
+  non-manager under Marianne (`DemoGenerator.cs:722-726`). S150's draw fingerprint (TASK-15020) pins the smoke scale,
+  so on its own it could not have shown this.
+- **The committed demo SQL** is `docker/postgres/99-demo-seed.sql`. S150 regenerated only its settings part; the people
+  are byte-identical, and the months are not in that file.
+- **Facts that changed** (absorbed in r7): line numbers; the generator now leaves 5 June and 24 December empty and
+  moves absences off holidays, and the send check counts those days as covered; no new refusal on send, approve,
+  reject or reopen; the rule engine's routes need a login token and the whole agreement configuration in the request,
+  and pay no longer uses the weekly rule ids; no build stamps the commit on the containers yet; the launch recipe's
+  step 1 (fixed, told item 6).
+- **R3** had no register row and is now QUAL-302 (told item 5).
+- **Needs a decision: none for Part 1.** One for Part 2's plan: a read-only chat session would need a login token to
+  call the rule engine, which collides with Part 2's "never the login token". Recorded in r7 as an open question for
+  that plan.
+- **Not established:** whether work time on a public holiday is refused on save; the full-scale draw for other dates;
+  anything that needs Docker.
 
 ## Wave 0 — the opening change
 

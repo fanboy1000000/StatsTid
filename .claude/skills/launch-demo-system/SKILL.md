@@ -5,7 +5,7 @@ description: Launch the full StatsTid system (docker-compose backend stack + Vit
 
 # Launch the StatsTid system for UI testing
 
-Brings up the backend docker-compose stack, the Vite frontend, and the demo dataset, then hands the user a URL + logins. Verified end-to-end 2026-07-24 (S122).
+Brings up the backend docker-compose stack, the Vite frontend, and the demo dataset, then hands the user a URL + logins. Verified end-to-end 2026-07-24 (S122). Step 1's schema check was added 2026-12-21 (S151, from the R1 census); the generate command was re-run then, but the stack was not (Docker does not run on that machine).
 
 ## Access (what the user gets)
 | | |
@@ -43,8 +43,12 @@ docker compose -f docker/docker-compose.yml up -d --build
 # wait for health, then:
 docker exec -i statstid-postgres psql -U statstid -d statstid -t \
   -c "SELECT count(*) FROM users WHERE user_id LIKE 'demo\_%';"
+# is the volume's schema current? init.sql runs only when the volume is created, so an older volume keeps an old schema
+docker exec -i statstid-postgres psql -U statstid -d statstid -t \
+  -c "SELECT to_regclass('public.flex_cap_exceptions') IS NOT NULL;"
 ```
-- **> 3000** → the demo is already loaded. Skip to **Step 3** (start the frontend). Done.
+- **The schema check prints `f`** → the volume was created before S150 changed `init.sql` (S150 added `flex_cap_exceptions`, dropped `danish_public_holidays` and altered other tables), and the new services fail against it. Do **Step 2** (wipe and reseed) whatever the user count says ("reseed, don't migrate"). After any later `init.sql` change, swap in a table or column that change adds.
+- **> 3000 and the schema check prints `t`** → the demo is already loaded. Skip to **Step 3** (start the frontend). Done.
 - **0** (only the 19-user baseline) → the demo is NOT loaded. Do **Step 2** (fresh reseed).
 
 ## Step 2 — fresh demo reseed (only if Step 1 shows 0 demo users, or you want a clean deterministic demo)
