@@ -140,3 +140,35 @@ Re-run of the earlier mutations after the change (all still red with the expecte
 ### Not built / not checked
 - Recorded items 10-12 not built (as ruled).
 - A hanging login request whose `fetch` ignores the abort signal would not be cut at the deadline; the real browser `fetch` honours it. Not checked in a real browser (TASK-15116).
+
+## Fix-up 2 (Step 5a cycle 2)
+
+Base `a680c236`. Commits: `4dc1d506` (merge of local master, documents only), `807efb0a` (the change). I read the Codex review and the rulings (r5a-15115-c2.md); Fable's c2 file was not in the worktree's `.claude/reviews/` so I relied on the ruling's summary of it.
+
+Files: `loginKeeper.ts` (the renewal's answer), `__tests__/loginKeeper.test.tsx`, `__tests__/resendGuard.test.tsx`. `texts.ts` and `replacedLoginGuard.test.tsx` are unchanged (`git diff 8c428584 HEAD` on both prints nothing); T's six cases stay green. No mutation is committed; `git status` was clean after every run.
+
+### Items
+1. **A renewal's answer follows the exact stored token.** `login()` captures `renewing = storedLoginToken()` at its start and treats the answer as obsolete when `stopped`, when its epoch is no longer current, or when the stored login is any other token than `renewing` (a "Log ud" and a new login, even as the same person). The check runs before storing, and on the failure paths too (a non-2xx answer, a deadline or a network error after a swap is "gone", never a failed state on the new login's behalf). An obsolete answer is dropped and the keeper's own state settles as gone: held work rejected, holder released, the new login untouched.
+   - Cases (a held first send; a held resend behind A's delayed 401 with ended B): clear storage, store fresh same-person C, deliver the renewal's success with no check, wake or request in between. Expect C still stored, the held request failed (`TypeError`), nothing sent under C, the page unlocked. For the resend, `appRequests()` stays at the one original send.
+   - Mutation **M-9** (person-only comparison restored): both cases red, `expected 'header.eyJzdWIiOiJlbXAwMDEiLCJyb2xlIj…' to be 'header.eyJzdWIiOiJlbXAwMDEiLCJyb2xlIj…'` (D overwrote C).
+   - Mutation **M-10e** (no epoch check: removed from the answer's test and from the settle in `run()`): red on the epoch case below, `expected true to be false`.
+   - Mutation **M-4c** (the epoch bump removed from `reconcile`): red on the same epoch case. Because the token check already covers an answer for a cleared login, the epoch matters when a new state has started: new case "the answer of a renewal whose state was settled as gone does not touch the new state" (a check locks and renews, "Log ud", a wake reconciles, a new ended login is stored, a request is held and starts login request 2, then the OLD answer arrives and must not reject the new held request; request 2's answer then releases it with the new login).
+2. **"Log ud while the renewal hangs" tests reconciliation.** After `localStorage.clear()` a `focus` wake fires inside the 15 s deadline; the case asserts at once the page is unlocked with no notice, then delivers the pending success and asserts nothing stored and one login request.
+   - **M-4a** (reconcile disabled): red, `expected false to be true`.
+   - Removing the epoch bump (M-4c) does not turn this base case red (the token check alone discards the answer there); it turns the epoch case above red, which is where the bump is the only protection. I am reporting that rather than claiming it for the base case.
+3. **DV-1 "after Log ud" case:** the keeper reads the login first. A login with 200 s left is stored (valid and outside the margin), one check ticks, storage is cleared, 120 s of ticks run, then `visibilitychange` and `focus` fire; nothing may be sent and the page stays unlocked. Mutation **MR-4** (the keeper remembers the last login a check read): red on this case, `expected [ { url: '/api/auth/login', …(3) } ] to have a length of +0 but got 1`, with the hour, held-request, held-behind-failure and hang cases.
+4. **The 30-second case's comment is true:** it asserts still running at 14 999 ms (one login request, `RENEWING`), failed at the deadline (`RENEWAL_FAILED`), and after three more 30 s checks still one login request with the page locked. Mutation **M-12** (a failed state no longer blocks a new renewal): red, `expected [ …(4) ] to have a length of 1 but got 4`. M-6d (no deadline) also turns it red.
+5. **A resend that joins an already pending renewal** (`resendGuard.test.tsx`): the request leaves with A, a renewal stores ended B, `keeper.renewNow()` starts another, then A's 401 arrives; there is no third login request and the resend goes out with that renewal's result. Mutation **M-J** (the join removed: a second renewal starts): red, `expected [ …(3) ] to have a length of 2 but got 3`.
+
+Header table in `loginKeeper.test.tsx` has entries for each new or changed case (M-12, MR-4, M-4a, M-4c / M-10e, M-9); the new cases carry their own "Kind N. Red conditions" line.
+
+### Regression of the earlier mutations on the new code
+All re-run and still red on the expected cases: MR-1, MR-5, MR-6, MR-7, M-1, M-2, M-3, M-5, M-6d, M-7, M-8, M-10, M-11, M-13 (the string changed with the code: now the `obsolete()` check after the answer), M-14, M-16, M-18, M-19, M-focus, M-S, M-3a, M-4a, M-4b, R1, R2.
+
+### Measured
+- vitest **141 files / 1806 tests, all green** (1802 before this fix-up; +4: the epoch case, two held-send cases, the resend that joins; the hang, DV-1 and 30 s cases were rebuilt in place).
+- Exit codes, unpiped: `npx tsc --noEmit` 0, `npm run lint` 0, `npm run typecheck:e2e` 0, `npm run build` 0, `node scripts/check-build-boundary.mjs` 0.
+- Nothing outside `frontend/src/testpanel` changed by this fix-up; `shortcut(QUAL-303)` still only at `loginKeeper.ts:33`.
+
+### Not built / not checked
+- Nothing in a real browser (TASK-15116).

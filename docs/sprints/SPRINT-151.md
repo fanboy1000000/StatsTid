@@ -982,6 +982,26 @@ conditions".
   5. the joining resend gets its own case.
   - Fix-up 2 went back to TASK-15115's agent.
 
+**Fix-up 2 (returned 2026-12-21; the master merge `4dc1d506`, the change `807efb0a`):**
+1. **A renewal follows the exact token.** `login()` captures the token it set out to renew. Its answer is obsolete
+   if:
+   - the keeper has stopped;
+   - its epoch moved;
+   - any other token is stored, even the same person's.
+
+   The check runs before storing and also on the failure paths: a non-2xx answer, a deadline or a network error after a
+   swap counts as "gone". Two cases (a held first send and a held resend) are red under M-9, the person-only
+   comparison restored. An added epoch case is red under M-10e and M-4c.
+2. **The hanging-renewal logout case** is now driven by a `focus` wake inside the deadline; it is red under M-4a.
+3. **The DV-1 case** lets the keeper read the login first; it is red under MR-4.
+4. **The 30-second case** asserts the renewal still running at 14 999 ms and failed at the deadline; it is red under
+   M-12 and M-6d.
+5. **The joining resend** has its own case; it is red under M-J.
+
+Every earlier mutation was re-run and is still red. vitest 141 files / 1806 tests. `tsc`, lint, `typecheck:e2e`, build
+and the boundary script all exit 0. The Orchestrator checked the scope: the panel's files only, and `texts.ts` and
+`replacedLoginGuard.test.tsx` are unchanged. **Step 5a cycle 3** is running on `807efb0a`, on both lenses.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
