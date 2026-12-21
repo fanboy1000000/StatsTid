@@ -60,3 +60,29 @@ None.
 
 ## Gate results
 Build 0 errors / 145 warnings / CA2100 114; DemoSeed 207/207; F red shown (3/3 red on the reverted tree); M-D1 and M-D2 red as specified; GOLDEN-CHECK clean; no stale worktree.
+
+## Fix-up 1 (Step 5a cycle 1)
+Branch tip before: `a67c79bb` (Orchestrator's README commit). My commit: **`a90db618`** (tests only: `TestPanelCastTests.cs`). No `tools/**` touched. No existing expected value changed.
+
+**N-1 (done).**
+- Search: full-scale seed 42, the 1st of every month 2025-01 .. 2027-12 (36 dates, none failed to generate), with the three guarantee calls switched off in a scratch detached worktree so the random draw could be read. Scratch test and worktree removed; nothing copied back.
+- Dorte has a random entry in the month before at 2025-01-01 (REJECTED, 2 absences), **2026-04-01 (March 2026: REJECTED, 2 absences)** and 2027-09-01 (REJECTED, 2 absences).
+- Chosen: **2026-04-01**, added as a fourth Theory row. Klaus has a random `APPROVED` entry there too.
+- Red: mutation `Guarantee(UnsentMonthPersonaUserId, "NONE", clearAbsences: false)` (detached worktree at `a90db618`): 1 failed, 207 passed. Row 2026-04-01: `demo_styx1_1986's 2026-03 month must carry no absence (has 2)`. Green on the tip.
+
+**N-2 (done; it did not survive).**
+- Mutation: delete `existing.PeriodOutcome = outcome;` (`DemoGenerator.cs:764`), over the whole DemoSeed suite, at `a90db618`: **2 failed**, 206 passed.
+  - Row 2027-01-01: `demo_styx1_0304's 2026-12 month must be EMPLOYEE_APPROVED (is NONE)`.
+  - Row 2026-04-01: `demo_styx1_1986's 2026-03 month must be NONE (is REJECTED)`.
+- So the 2027-01-01 row already killed it (Klaus' random December outcome is `NONE`, which the reviewer could not see); the new date adds Dorte's. I did not run the mutation against the suite before the fix-up, so "unproven" is now "pinned by two rows", and I did not separately prove that the 3 original rows alone were enough (2027-01-01 was one of them, so they were).
+
+**N-3 (done, green).** In the per-person loop for the three: `ds.Manifest.UnitPlans` is non-null and some `DemoUnit` with `UnitKey == "demo_styx1_0025"` has the person in **`MemberUserIds`**. Message: `<id> must be a member of the unit led by demo_styx1_0025`. Green on all four rows. Not mutated (no mutation was asked).
+
+**N-4 (done, green).**
+- For every cast person (not `demo_admin`) whose cast row has no `partTimeFraction`: `Assert.DoesNotContain(Manifest.ProfileEdits, e => e.EmployeeId == id)`.
+- `Assert.Equal(cast demoPassword, ds.Manifest.Password)` (the `DemoManifest.Password` property). `ReadCast` now returns the password and the people.
+- Green on all four rows. Not mutated.
+
+**Measured.** `dotnet build StatsTid.sln -m:2`: exit 0, 0 errors, 145 warnings (= baseline), CA2100 114 sites. DemoSeed: **208 passed, 0 failed** (207 + the fourth row). `git worktree list`: only my own worktree remains.
+
+**Not built / not checked.** No mutation for N-3 / N-4 (the rulings asked for green assertions only).

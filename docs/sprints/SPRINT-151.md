@@ -90,8 +90,8 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | TASK-15111-T | open | — | W1: "Log ud"'s tests, written first and shown failing on today's code (AC-3b; QUAL-302); dispatched 2026-12-21 |
 | TASK-15111 | open | — | W1: "Log ud" waits for the page's saves (QUAL-302; point 8); the page-save registry and per-holder lock |
 | TASK-15112 | DONE | `733ea31f` | W1: the leader's page reads `?year=&month=` (AC-1c); the cast file |
-| TASK-15113 | open | — | W1: the generator's guarantees for Dorte, Klaus and Charlotte (point 2; PC-17); dispatched 2026-12-21 |
-| TASK-15113-T | open | — | W1: AC-4's test pass on 15113's branch, with the skip list at seed 43 |
+| TASK-15113 | DONE | `c3ddb573` | W1: the generator's guarantees for Dorte, Klaus and Charlotte (point 2; PC-17); dispatched 2026-12-21 |
+| TASK-15113-T | DONE | `c3ddb573` | W1: AC-4's test pass on 15113's branch, with the skip list at seed 43 |
 | TASK-15114 | open | — | W2: the panel (gate, strip, tab lock, wrapper, switch, blank page, login page, boundary script) |
 | TASK-15115 | open | — | W2: renewal, the hold and the replaced-login guard (point 5.1 (a)-(e)) |
 | TASK-15115-T | open | — | W2: the guard's test pass |
@@ -554,6 +554,44 @@ two of them `(unproven)` (`.claude/reviews/S151-TASK-15113-5a-reviewer.md`).
   - **N-2:** its evidence is the mutation run in the fix-up.
   - **N-3:** its fix is the assertion; the evidence that would prove the hypothesis (a seed with a sideways case among
     the three) is not sought, because the assertion guards it either way.
+
+**The 15113-T fix-up** (`a90db618`, TASK-15113-T's agent):
+- **N-1:** a fourth Theory row, 2026-04-01, where Dorte has a random month with two absences. The mutation
+  `clearAbsences: false` turns that row red.
+- **N-2:** the outcome-overwrite mutation is killed by two rows: Klaus at 2027-01-01, and Dorte at 2026-04-01.
+- **N-3:** the unit-membership assertion.
+- **N-4:** the no-fraction and password assertions.
+- **Measured:** DemoSeed 208/208; the build 0 errors / 145 warnings.
+
+**Step 5a cycle 2** (Fable 5.2, the fix-up only): **APPROVED-WITH-WARNINGS**, 0 / 1 / 2, one `(unproven)`
+(`.claude/reviews/S151-TASK-15113-5a-reviewer-c2.md`). Every cycle-1 finding is closed.
+- **W-2:** the test's docstring still said "three dates" and missed the new red conditions.
+- **N-7 (unproven):** the new test comment says "the team page lists by unit".
+
+The Orchestrator checked N-7 against the code: the team overview's roster is the leader's designated-approver set,
+which follows the reporting line, not the unit (`ApprovalEndpoints.cs:1146-1150`). The docstring and that comment were
+corrected on the branch (`cfe2dd6b`, comment only).
+
+### The 15113 stack — **MERGED** `c3ddb573`
+
+- **Merge row:**
+  - TASK-15113 + TASK-15113-T · branch `worktree-agent-af8c3f027f3aabbc5`;
+  - build ✓ · **5α PASS** · **5a-R:** Fable c1 APPROVED-WITH-WARNINGS, then c2 APPROVED-WITH-WARNINGS, both cycles'
+    findings absorbed · **5a-C:** none (no high-risk category; the plan's table);
+  - **`(unproven)` count: 3** (below);
+  - mutations M-D1, M-D2, the `clearAbsences` mutation and the overwrite mutation run on the branch · merged `c3ddb573`.
+- **The `(unproven)` NOTEs, each with its disposition:**
+  - **c1 N-2** (the outcome overwrite may be unpinned; evidence: delete `DemoGenerator.cs:764` and run the suite):
+    **refuted.** The mutation turns two rows red (Klaus 2027-01-01, Dorte 2026-04-01), so the overwrite is pinned.
+  - **c1 N-3** ("report of the leader" is not "in her unit"; a sideways move could take a guaranteed person off her team
+    page with AC-4 green): **refuted.** The team page lists the designated-approver set, which follows the reporting
+    line (`ApprovalEndpoints.cs:1146-1150`), so a unit move does not take anyone off it. The unit is pinned as well.
+  - **c2 N-7** (the test comment's "lists by unit" may be wrong): **proved, and fixed.** The comment was wrong; it now
+    names the reporting line (`cfe2dd6b`).
+- **GATE on master `c3ddb573`:** `dotnet build -m:2` 0 errors, **145 warnings** (the baseline); **DemoSeed 208/208**;
+  GOLDEN-CHECK printed nothing.
+- **For later:** r11's line "First cast, all in STYX1" carries the same slip as the README did (`demo_admin` is homed
+  at MINX). It is corrected at the next refinement touch; the cast file and the README are right.
 
 ## Wave 0 — the opening change
 
