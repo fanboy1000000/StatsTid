@@ -956,6 +956,32 @@ conditions".
   are unchanged, and the only shortcut is still `loginKeeper.ts:33`.
 - **Step 5a cycle 2** is running on `a680c236`, on both lenses.
 
+**Step 5a cycle 2, on `a680c236`:**
+- **Codex: BLOCKED,** 1 BLOCKER, 1 WARNING (`.claude/reviews/S151-TASK-15115-5a-c2-codex.md`). All five of its cycle-1
+  findings are fixed in code.
+  - **B1, proven:** Codex reproduced it in a read-only, in-memory probe with the real keeper and wrapper. A renewal's
+    answer compares only the person, not the exact stored token. The order: "Log ud", then a new login as the same
+    person, then the old renewal answering before any check. The old renewal then overwrites the new login and
+    releases a request held from before the logout.
+  - **W:** the "Log ud while the renewal hangs" case passes because of the 15 s deadline, not because of
+    reconciliation.
+- **Fable 5.2: APPROVED-WITH-WARNINGS,** 0 / 1 / 4, two unproven (`.claude/reviews/S151-TASK-15115-5a-c2-reviewer.md`).
+  - It confirms every cycle-1 finding of both lenses is fixed. There is no deadlock and no third send, and guarantee
+    (e) is whole through both paths.
+  - **W-1:** the same weak test as Codex's W.
+  - **N-1:** the same defect as Codex's B1, which Fable had marked unproven.
+  - **The other notes:**
+    - the rebuilt DV-1 case is red only under a narrow mutation;
+    - a stale test comment;
+    - the ruled "join a pending renewal" order is covered only in two halves.
+- **The Orchestrator's rulings, R-5a-4** (`.claude/plans/s151/rulings/r5a-15115-c2.md`). Fix-up 2:
+  1. the renewal's answer follows the exact token and epoch, with cases for a held first send and a held resend;
+  2. the hanging-renewal case is driven by a wake before the deadline;
+  3. the DV-1 case lets the keeper read the login first;
+  4. the comment is made true;
+  5. the joining resend gets its own case.
+  - Fix-up 2 went back to TASK-15115's agent.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
