@@ -285,6 +285,67 @@ Centralized fetch wrapper. All API calls go through this client.
 - **CI**: a dedicated **gated** `e2e-tests` job (`.github/workflows/ci.yml`), independent of `build-and-test`/`smoke-tests` (the S63 "one red must not blind another" lesson): compose up → host `/health` wait (5100-5700) → `playwright install chromium` → `npm run e2e`; on failure it uploads the Playwright report/traces + the compose logs, and `docker compose down -v` runs `if: always()`.
 - **Grade note**: this harness lifted the Frontend grade **B→A−** (S82). The remaining residual to reach **A** is a visual-regression baseline + a component-docs pass (tracked follow-ups).
 
+## Saving before leaving: the page-save registry and "Log ud" (S151, QUAL-302)
+
+**Why.** The month grid saves a typed value one second after typing stops. Before S151, "Log ud" removed the login at
+once, so a value typed in the last second left without a login, was refused and was lost with no message (QUAL-302).
+"Log ud" now waits for the page's saves first.
+
+- **The registry** `src/lib/pageSaves.ts` is a module, not a React context, so the test panel's separate React root
+  reaches the same instance. The month grid registers one coordinated flush. Callers take a lock on the page:
+  - `lock()` (synchronous, sends nothing) or `flushAndLock()` (lock, then the coordinated flush), which answers
+    `{ outcome: 'saved' | 'refused' | 'failed', kinds, release }`;
+  - the page is locked while any holder holds. A holder counts whether or not a page is registered, and each release
+    frees only its own holder, once;
+  - `kinds` names what did not get through: `save`, `approve` ("Godkend måned") or `preferences` (a row change).
+- **The coordinated flush** captures every unsettled save of both kinds (cells and work time), including one an
+  earlier timeout stopped waiting for, plus any "Godkend måned" or row-preference action under way. It waits for all
+  of them under **one 15-second deadline**. Outcome: failed beats refused beats saved; no answer by the deadline is
+  failed. A value refused before the click, corrected or not, does not stop it.
+- **The logout rule** (`src/components/layout/Header.tsx`):
+  - "Log ud" calls `flushAndLock()`. On "saved" it logs out at once.
+  - Otherwise it keeps the login and shows **"Ikke alt er gemt"**, with one line per kind that did not get through
+    (saves first), **"Log ud alligevel"** and **"Bliv på siden"**. Escape, ✕ and the overlay act as "Bliv på siden".
+  - While it waits, the button reads "Logger ud…" with `aria-busy`.
+  - The header releases its holder on every path, including its own unmount.
+- **"Send month" and the preference flush** keep their own flushes and order; for them a refused save still reads as
+  settled.
+- **Tests:** `components/layout/__tests__/Header.logoutWaits.test.tsx` (13 contract cases, written first),
+  `Header.logoutHung.test.tsx`, `Header.release.test.tsx`, `lib/__tests__/pageSaves.test.ts`, and the CI browser test
+  `e2e/logout-waits.spec.ts`, red in CI-R1 and green in CI-W1.
+
+## Test mode: the test panel (S151; test equipment, never in a production build)
+
+**Why.** Testing by hand means following one month through several people. The panel switches between the demo people
+with a real login each time, so access rules and the audit trail are tested as they are.
+
+- **Start:** `npm run dev:test` (`vite --mode testpanel`). The dev server runs on **port 3002** (strict, localhost
+  only), with a coloured strip on every page:
+  - who you are;
+  - the seven demo people from `src/testpanel/testpanel-cast.json`;
+  - "Skift til min leder" and "Tilbage til medarbejderen";
+  - a field "Anden demobruger" for any other user.
+- **A switch is a real login, never "act as":**
+  1. It calls the product's `flushAndLock()`, then the panel's own guards: the page has been quiet for 1.5 s since the
+     click, and 1.5 s have passed with no write open.
+  2. It stops with "Skiftet er stoppet" ("Skift alligevel" / "Bliv på siden") if a write since the page opened failed,
+     was refused or hangs for 15 s. "Skift alligevel" waits for the product flush.
+  3. It leaves the app for the dev-server-only blank page **`/__test/`**, which clears the old login, logs in afresh
+     through `POST /api/auth/login`, and lands by role with the month carried over.
+- **One tab at a time** (Web Locks): a second tab shows only a notice.
+- **The gate:** the panel exists only behind one compile-time boolean, `__TESTPANEL__`, defined in `vite.config.ts`
+  as `command === 'serve' && mode === 'testpanel'`. It is a literal `false` in every production build, whatever the
+  mode. Product code reaches the panel only in `src/main.tsx` and `src/pages/LoginPage.tsx`.
+- **Every text the panel shows** is a constant in `src/testpanel/texts.ts`.
+- **The boundary (AC-5):** `frontend/scripts/check-build-boundary.mjs` builds the default production build and a
+  `--mode testpanel` one (in a temporary folder). It searches both, file names and contents, with escapes decoded and
+  NFC-normalised, for every panel-only text, the cast's names and the mode name, and requires the product text "Log ud
+  alligevel". It runs in CI's `frontend-build` job ("Test-panel build boundary (AC-5)"). It was shown red once by a
+  deliberate import, finding all 23 terms in each build.
+- **The panel's own login write** (`src/testpanel/storedLogin.ts`) is the registered shortcut QUAL-BF-021.
+- **Parts 2 and 3** of the refinement (chat with Claude; "Tallet er forkert") are not built
+  (`.claude/plans/test-panel/REFINEMENT-test-panel.md`).
+
 ## File Structure Summary
 ```
 frontend/
