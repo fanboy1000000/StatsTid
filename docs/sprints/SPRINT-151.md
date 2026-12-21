@@ -104,12 +104,12 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 
 | | |
 |---|---|
-| **As of** | 2026-12-21: **W1 dispatched.** TASK-15111-T (`ux`) and TASK-15113 (`backend-infrastructure`) run in their worktrees from local master `49a398c8`. The plan is FINAL (`081046a3`); the W1 briefs and dispatch rulings are committed (`49a398c8`). PRE-1 is done; Playwright's Chromium is installed here. |
-| **Phase** | W1. |
-| **Pending gates** | 15111-T returns → CI-R1 (pushed from 15111-T's tip, red by design) and 15111 on its branch → the 15111 stack's Step 5a and GATE; 15113 returns → 15112 → 15113-T → the 15113 stack's Step 5a and GATE → CI-W1 → W2. |
-| **CI** | None yet in S151. S150's last three runs are green (Predecessor, above). |
-| **Worktrees** | The main checkout, plus the two W1 agents' isolated worktrees (pruned after their merges, junctions first). |
-| **Next action** | Read each W1 report as it returns; run Step 5α and 5a; push CI-R1 from 15111-T's tip. |
+| **As of** | 2026-12-21: **W3 dispatched.** W1, TASK-15117, TASK-15114 and the 15115 stack are merged; local master `b243babe` (not pushed; origin is at S150's close). TASK-15116 (`ux`) runs in its isolated worktree from `b243babe`. |
+| **Phase** | W3, the last wave before the close. |
+| **Pending gates** | 15116 returns → Step 5α and 5a on both lenses → merge and GATE → O-7 (the launch skill) → C-1 (O-8: QUALITY re-grade, INDEX row, KB proposals, open NOTEs → rows) → K → C-2 (CI on K) → C-2b (the owner's run of the panel's browser tests on the other machine, on the commit Step 7a reviews, after C-2 is green) → C-3 (Step 7a, both lenses, base `74087931`) → C-4 (the close commit) → C-5 (close PRs #107 and #108 unmerged, then the master push). |
+| **CI** | CI-R1 red as planned (run `50789708665`); CI-W1 green on all seven jobs (run `50800795794`, PR #108). The 15115 stack has had no CI run yet: its gate ran locally (vitest 141/1806, boundary clean); the next CI run is C-2 on K, or a W3 checkpoint if the task needs one. |
+| **Worktrees** | The main checkout, plus TASK-15116's isolated worktree (prune after its merge, junction first). The 15115 worktree is pruned. |
+| **Next action** | Read TASK-15116's report when it returns; run Step 5α and 5a. Meanwhile, nothing else is dispatched. |
 
 ## R1 — the test-panel refinement checked against S150 (2026-12-21)
 
@@ -1034,6 +1034,27 @@ fix-ups.
   - one late-401 case through `apiFetchWithEtag` (Fable c1 N-6).
 - **Recorded:** the agent twice looked for Fable's review files in its worktree's `.claude/reviews/`. They live only in
   the main checkout, and it worked from the rulings. Later prompts name the main-checkout path.
+
+
+## Wave 3 — the panel's browser tests and the one command
+
+- **The brief:** `.claude/plans/s151/TASK-15116.md`, drafted by the `planner` (`44e5e9cd`). Its report is
+  `.claude/plans/s151/W3-brief-report.md`.
+- **Three corrections to the plan, accepted** (`rulings/w3-dispatch.md`):
+  - the sender of a save is read from the request log `audit_log`, since the event audit has no rows for these saves;
+  - the "demo loaded?" check reads Dorte's work time;
+  - start-state repairs go through the API with real logins.
+- **The drafter's questions, ruled:**
+  - **Q-1:** the own-answers group runs three times here with zero retries. That is the evidence for TASK-15114 c1
+    N-3.
+  - **Q-2:** every own-answers test gets its own named break, shown red.
+  - **Q-3:** a covered control is reported, not worked around. A fix would be fallout task TASK-15118 (told).
+- **The addendum at dispatch, after the 15115 stack merged:**
+  - the base is `b243babe`;
+  - one own-answers case for a renewal that never answers;
+  - one late-401 case through `apiFetchWithEtag`;
+  - Fable N-5 is closed as conformant.
+- **TASK-15116** (`ux`, a fresh spawn in an isolated worktree) was dispatched 2026-12-21.
 
 ## Wave 0 — the opening change
 
