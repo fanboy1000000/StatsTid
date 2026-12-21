@@ -276,7 +276,52 @@ its six questions on their leans (`.claude/plans/s151/rulings/plan-d1-questions.
   - **Fable N-4** (the generator's skip line has no pin): **open, with a step.** PRE-1 also runs the generator at a
     second seed; if a guarantee skips there, 15113-T pins it, otherwise the report says so.
 - **DV-1 and DV-2 confirmed:** DV-1 with Fable W-2's tests; DV-2 in the coordinated form.
-- **Next:** draft 2 → cycle 2 on both lenses.
+**Draft 2** (`c7980552`, the `planner`; report `.claude/plans/s151/PLAN-draft2-report.md`) carries every cycle-1 ruling.
+
+**Cycle 2 on draft 2:** **both lenses APPROVED-WITH-WARNINGS, no blocker.**
+- **Codex,** 0 / 1 / 1 (`.claude/reviews/S151-plan-codex-c2.raw.md`). A probe with the installed bundler showed that the
+  red fixture could lose unused text exports.
+- **Fable,** 0 / 1 / 4, one unproven (`.claude/reviews/S151-plan-reviewer-c2.md`). The per-holder lock count had no
+  home, and a lock was lost when the page was left and re-entered. It re-ran the 401 search of `src/`, which confirms the
+  plan.
+- **Both keep all six of the drafter's † mutations;** MF-7 and MN-7 are reworded.
+- **The Orchestrator's edits make the plan FINAL** (`f4b7075c`; § "Step 0b cycle 2 → final" in the plan):
+  - the holder count lives in `pageSaves.ts`, with its own test and mutation MF-9;
+  - the red fixture uses every text;
+  - a vitest case ties the term list to the text module.
+
+**Cycle 3 on the final edits:**
+- **Codex: APPROVED**, no findings (`.claude/reviews/S151-plan-codex-c3.raw.md`).
+- **Fable: APPROVED-WITH-WARNINGS,** 0 / 2 / 2 (`.claude/reviews/S151-plan-reviewer-c3.md`). The report omitted its model
+  line; the Orchestrator added it from the transcript, where every message is `claude-fable-5-2`.
+  - **W-1:** the lock count now outlives a logout, and no rule says who releases.
+  - **W-2:** the red fixture would not keep `/__test/`.
+  - **Its own words:** "Both are one-sentence fixes to briefs and need no further cycle from this lens if they are ruled
+    in".
+- **Ruled into the final plan:**
+  - a holder counts whether or not a page is registered, and its release decrements once;
+  - `Header` releases its holder on every path, with two more cases and MF-10;
+  - the blank page's path is a constant in the text module;
+  - the term-list test covers every export minus a named product list.
+- **No cycle 4.** TASK-15111's and TASK-15114's Step 5a reviews verify these edits in the code.
+
+**Step 0b is closed: the plan is FINAL.** Codex's last word is APPROVED; Fable's last warnings are ruled in.
+
+**`(unproven)` NOTEs at the close of Step 0b:**
+- **Fable c2 N-2** (Vite may write the mode name into the test-mode build): **open** until TASK-15114's first boundary
+  run. A red there is reported with its match, never cured by dropping the term.
+- **Fable c1 N-4** (the generator's skip line has no pin): **proved by PRE-1** (below). At seed 43 all three guarantees
+  skip, so TASK-15113-T pins the skip list there (M-D2).
+
+## PRE-1 — the generator at three dates and a second seed (2026-12-21)
+
+The full-scale generator ran four times, each with output outside the repository
+(`C:\Users\b200895\AppData\Local\Temp\claude\s\735570340163\scratchpad\pre1\`), and each exited 0:
+- **Seed 42, at 2026-06-15, 2026-12-01 and 2027-01-01:** Dorte (`_1986`), Klaus (`_0304`) and Charlotte (`_1424`) report
+  to `demo_styx1_0025` and are not managers. So the three AC-4 dates all generate, and every guarantee applies.
+- **Seed 43, at 2026-12-01:** all three report elsewhere (`_0024`, `_0013`, `_0018`). So at seed 43 every guarantee
+  skips, and the skip path runs (PC-17; M-D2 is live).
+- `git status` showed no change in the repository from the runs.
 
 ## Wave 0 — the opening change
 
