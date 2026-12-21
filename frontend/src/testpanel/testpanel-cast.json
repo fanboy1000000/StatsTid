@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "demoPassword": "password",
+  "people": [
+    {
+      "username": "demo_styx1_1986",
+      "name": "Dorte Bruun",
+      "roleId": "EMPLOYEE",
+      "roleLabel": "Medarbejder",
+      "agreementCode": "HK",
+      "okVersion": "OK24",
+      "leader": "demo_styx1_0025",
+      "guaranteedMonth": "NONE",
+      "use": "Sende en måned"
+    },
+    {
+      "username": "demo_styx1_0304",
+      "name": "Klaus Christiansen",
+      "roleId": "EMPLOYEE",
+      "roleLabel": "Medarbejder",
+      "agreementCode": "AC",
+      "okVersion": "OK24",
+      "partTimeFraction": 0.849,
+      "leader": "demo_styx1_0025",
+      "guaranteedMonth": "EMPLOYEE_APPROVED",
+      "use": "Noget at godkende"
+    },
+    {
+      "username": "demo_styx1_1424",
+      "name": "Charlotte Schmidt",
+      "roleId": "EMPLOYEE",
+      "roleLabel": "Medarbejder",
+      "agreementCode": "HK",
+      "okVersion": "OK24",
+      "leader": "demo_styx1_0025",
+      "guaranteedMonth": "REJECTED",
+      "use": "Rette og sende igen"
+    },
+    {
+      "username": "demo_styx1_0025",
+      "name": "Marianne Jensen",
+      "roleId": "LOCAL_LEADER",
+      "roleLabel": "Leder",
+      "agreementCode": "HK",
+      "okVersion": "OK24",
+      "use": "Godkende og afvise; leder for de tre"
+    },
+    {
+      "username": "demo_styx1_0001",
+      "name": "Emil Christensen",
+      "roleId": "LOCAL_HR",
+      "roleLabel": "HR",
+      "agreementCode": "AC",
+      "okVersion": "OK24",
+      "use": "Opfølgning og opsætning"
+    },
+    {
+      "username": "demo_styx1_0285",
+      "name": "Laura Larsen",
+      "roleId": "LOCAL_ADMIN",
+      "roleLabel": "Lokal admin",
+      "agreementCode": "AC",
+      "okVersion": "OK24",
+      "use": "Opfølgning og opsætning"
+    },
+    {
+      "username": "demo_admin",
+      "name": "Demo Global Admin",
+      "roleId": "GLOBAL_ADMIN",
+      "roleLabel": "Global admin",
+      "agreementCode": "AC",
+      "okVersion": "OK24",
+      "use": "Opfølgning og opsætning"
+    }
+  ]
+}

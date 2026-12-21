@@ -87,17 +87,29 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | Task | Disposition | Merge on master | Note |
 |---|---|---|---|
 | TASK-15110 | open | — | The opening change: payroll's `depends_on: rule-engine` (`condition: service_started`, OQ-K-1); the closed tag's mention at `CustomaryDayRederivationWorklistTests.cs:125` reworded as history |
+| TASK-15111-T | open | — | W1: "Log ud"'s tests, written first and shown failing on today's code (AC-3b; QUAL-302); dispatched 2026-12-21 |
+| TASK-15111 | open | — | W1: "Log ud" waits for the page's saves (QUAL-302; point 8); the page-save registry and per-holder lock |
+| TASK-15112 | open | — | W1: the leader's page reads `?year=&month=` (AC-1c); the cast file |
+| TASK-15113 | open | — | W1: the generator's guarantees for Dorte, Klaus and Charlotte (point 2; PC-17); dispatched 2026-12-21 |
+| TASK-15113-T | open | — | W1: AC-4's test pass on 15113's branch, with the skip list at seed 43 |
+| TASK-15114 | open | — | W2: the panel (gate, strip, tab lock, wrapper, switch, blank page, login page, boundary script) |
+| TASK-15115 | open | — | W2: renewal, the hold and the replaced-login guard (point 5.1 (a)-(e)) |
+| TASK-15115-T | open | — | W2: the guard's test pass |
+| TASK-15116 | open | — | W3: the panel's browser tests and the one command for the owner's machine |
+| TASK-15117 | reserved | — | fallout id |
+| TASK-15118 | reserved | — | fallout id |
+| TASK-15119 | reserved | — | fallout id |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
 | | |
 |---|---|
-| **As of** | 2026-12-21: **the refinement is READY at r11** (`7e9e79b0`); Step 4 took five cycles. Plan draft 1 (`b311519f`) had Step 0b cycle 1, ruled; the `planner` is writing draft 2. QUAL-302 and QUAL-303 are registered. TASK-15110 is committed (`a92944b2`). |
-| **Phase** | Open: refinement Step 4. |
-| **Pending gates** | The plan for Part 1 → Step 0b (both lenses) → the waves → the CI checkpoints → the owner's run on the other machine (O-5) → Step 7a → the close. |
+| **As of** | 2026-12-21: **W1 dispatched.** TASK-15111-T (`ux`) and TASK-15113 (`backend-infrastructure`) run in their worktrees from local master `49a398c8`. The plan is FINAL (`081046a3`); the W1 briefs and dispatch rulings are committed (`49a398c8`). PRE-1 is done; Playwright's Chromium is installed here. |
+| **Phase** | W1. |
+| **Pending gates** | 15111-T returns → CI-R1 (pushed from 15111-T's tip, red by design) and 15111 on its branch → the 15111 stack's Step 5a and GATE; 15113 returns → 15112 → 15113-T → the 15113 stack's Step 5a and GATE → CI-W1 → W2. |
 | **CI** | None yet in S151. S150's last three runs are green (Predecessor, above). |
-| **Worktrees** | The main checkout only. |
-| **Next action** | Read draft 2; run Step 0b cycle 2 on both lenses. |
+| **Worktrees** | The main checkout, plus the two W1 agents' isolated worktrees (pruned after their merges, junctions first). |
+| **Next action** | Read each W1 report as it returns; run Step 5α and 5a; push CI-R1 from 15111-T's tip. |
 
 ## R1 — the test-panel refinement checked against S150 (2026-12-21)
 
@@ -322,6 +334,65 @@ The full-scale generator ran four times, each with output outside the repository
 - **Seed 43, at 2026-12-01:** all three report elsewhere (`_0024`, `_0013`, `_0018`). So at seed 43 every guarantee
   skips, and the skip path runs (PC-17; M-D2 is live).
 - `git status` showed no change in the repository from the runs.
+
+## Wave 1 — "Log ud", the leader's page, the cast file and the demo data
+
+Briefs `.claude/plans/s151/TASK-15111-T.md`, `-15111.md`, `-15112.md`, `-15113.md`, `-15113-T.md` (the `planner`, from
+the FINAL plan), with the Orchestrator's rulings at dispatch (`.claude/plans/s151/rulings/w1-dispatch.md`):
+- **Q-1:** Klaus' guarantee names `demo_styx1_0304`. At seed 42 it is the same person, and no pin moves (PIN-1's worlds
+  are smoke scale, `PinnedWorlds.cs:17`).
+- **Q-2:** a comment-only edit of `ScaleConfig.cs:64-74` is authorized.
+- **Q-3 and Q-4:** the report path and the build lock.
+- **The worktree junction:** an agent makes it itself if it is missing.
+
+### TASK-15111-T — "Log ud"'s tests, written first (`ux`, Sonnet; returned 2026-12-21)
+
+- **Branch** `worktree-agent-aae2fe23d1f7aa71b`, tip `c4c5e016`: one commit on local master `49a398c8`, three test-only
+  files: `Header.logoutWaits.test.tsx` (13 cases), `frontend/e2e/logout-waits.spec.ts`, and the additive helper
+  `frontend/e2e/helpers/workingDay.ts`. Report `.claude/plans/s151/reports/TASK-15111-T-report.md`.
+- **Red on today's code, as required:**
+  - **All ten F cases fail by an assertion.** Each first checks that the login is still stored right after the click,
+    and today `logout` removes it at once.
+  - **The three R cases pass.**
+  - **The full vitest run on the base:** 127 files and 1692 tests, with exactly those ten failing.
+  - `tsc`, lint, `typecheck:e2e` and the build exit 0.
+- **The browser test** writes as `emp003`, whom no other spec uses, in a month and with values derived from the run
+  nonce and the retry number. It is "CI-pending (CI-R1)": three facts to confirm there are listed in the report.
+- **Found, not fixed:** none.
+
+**CI-R1** (red by design): `ci/s151-r1` = `c4c5e016`, draft PR #107, run `50789708665`. Expected:
+- `e2e-tests` red on exactly `logout-waits.spec.ts`;
+- `frontend-build` red at "Run vitest" on exactly the ten F cases;
+- every other job green, including Smoke and the E2E stack started from TASK-15110's compose file.
+
+**TASK-15111** (the fix) was dispatched into 15111-T's worktree, on its branch, as the brief names.
+
+### TASK-15113 — the generator's guarantees (`backend-infrastructure`, Opus; returned 2026-12-21)
+
+- **Branch** `worktree-agent-af8c3f027f3aabbc5`, tip `e993b979`, on local master `49a398c8`. Four files under
+  `tools/StatsTid.DemoSeed/`: `DemoGenerator.cs`, `Program.cs`, `README.md`, and `ScaleConfig.cs`, which is comment
+  only (Q-2). Report `.claude/plans/s151/reports/TASK-15113-report.md`. The harness refused the agent's write to the main
+  checkout, so the report went to the scratchpad fallback (Q-3) and the Orchestrator copied it in.
+- **What it does:**
+  - Klaus (`_0304`, a sent month), Dorte (`_1986`, a filled month not sent, no absence) and Charlotte (`_1424`, a rejected
+    month, no absence) each get their guarantee by name (Q-1). No random number is drawn.
+  - A guarantee whose person is not an active non-manager report of `demo_styx1_0025` is skipped and recorded in
+    `SkippedGuarantees`, and the command prints one `guarantee skipped: <user> — <reason>` line per skip. The exit code
+    stays 0, because 15113-T's CI test is what fails on a skip (FAIL-006).
+- **Measured:**
+  - The build: 0 errors, 145 warnings, CA2100 114.
+  - DemoSeed 203/203 with no test edited.
+  - The generator at seed 43 prints three named skips; at seed 42 it prints none at any of the three dates.
+  - Everyone else's manifest data is identical to PRE-1's base output at every seed-42 date.
+  - The SQL generated for 2026-06-15 is byte-identical to the committed file.
+  - GOLDEN-CHECK printed nothing.
+- **Cross-domain needs:**
+  - `GeneratorStructuralTests.cs:244-246`'s comment becomes false when W2 changes the login page: given to 15113-T.
+  - The launch skill's persona list: the Orchestrator's O-7.
+- **Found, not fixed:** `tools/StatsTid.DemoSeed/README.md:52-53` calls the manifest "committed", but it is gitignored.
+  A one-line fix within 15113's own file, made at the stack's merge (told).
+
+**TASK-15112** (the leader page's month and the cast file) was dispatched from local master `d17a100a`.
 
 ## Wave 0 — the opening change
 
