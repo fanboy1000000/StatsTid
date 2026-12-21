@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo, useRef, useEffect, Fragment, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import { useAuth } from '../../contexts/AuthContext'
 import { useCalendarToday } from '../../contexts/CalendarContext'
 import { NO_SETTLED_MONTH, formatMonthLabel, formatYearMonthWord } from '../../lib/locale'
@@ -441,12 +442,23 @@ function parseTodayYearMonth(today: string): { year: number; month: number } {
 export function TeamOversigt() {
   const { orgId } = useAuth()
   const calendarToday = useCalendarToday()
+  const [searchParams] = useSearchParams()
 
-  // The initial year/month this view opens on comes from the server-confirmed day, not
-  // `new Date()` — a wrong device clock/zone must never seed the wrong month here.
+  // The initial year/month this view opens on comes from `?year=&month=` when valid, else from the
+  // server-confirmed day, not `new Date()` — a wrong device clock/zone must never seed the wrong
+  // month here. The address is read once, with the month grid's own checks and per field
+  // (SkemaPage); the arrows do not write it back.
   // Year and month are ONE state value so a step is a single pure updater: an updater that calls
   // another setter is double-run by StrictMode and skipped a year at a year boundary.
-  const [ym, setYm] = useState(() => parseTodayYearMonth(calendarToday))
+  const [ym, setYm] = useState(() => {
+    const t = parseTodayYearMonth(calendarToday)
+    const paramYear = Number(searchParams.get('year'))
+    const paramMonth = Number(searchParams.get('month'))
+    return {
+      year: Number.isInteger(paramYear) && paramYear >= 2000 && paramYear <= 2100 ? paramYear : t.year,
+      month: Number.isInteger(paramMonth) && paramMonth >= 1 && paramMonth <= 12 ? paramMonth : t.month,
+    }
+  })
   const { year, month } = ym
 
   const { rows, loading, error, refetch } = useTeamOverview(year, month)
