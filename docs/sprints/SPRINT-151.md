@@ -93,8 +93,8 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | TASK-15113 | DONE | `c3ddb573` | W1: the generator's guarantees for Dorte, Klaus and Charlotte (point 2; PC-17); dispatched 2026-12-21 |
 | TASK-15113-T | DONE | `c3ddb573` | W1: AC-4's test pass on 15113's branch, with the skip list at seed 43 |
 | TASK-15114 | DONE | `6954a5b3` | W2: the panel (gate, strip, tab lock, wrapper, switch, blank page, login page, boundary script) |
-| TASK-15115 | open | — | W2: renewal, the hold and the replaced-login guard (point 5.1 (a)-(e)) |
-| TASK-15115-T | open | — | W2: the guard's test pass |
+| TASK-15115 | DONE | `163b534e` | W2: renewal, the hold and the replaced-login guard (point 5.1 (a)-(e)) |
+| TASK-15115-T | DONE | `163b534e` | W2: the guard's test pass |
 | TASK-15116 | open | — | W3: the panel's browser tests and the one command for the owner's machine |
 | TASK-15117 | DONE | `f6b56205` | W1 fallout (told): the small items of the 15111 stack's Fable c3 — the uvist-alert pin, the unknown-approval alert text, the single alert slot, comments and a fallback unit test |
 | TASK-15118 | reserved | — | fallout id |
@@ -1001,6 +1001,39 @@ conditions".
 Every earlier mutation was re-run and is still red. vitest 141 files / 1806 tests. `tsc`, lint, `typecheck:e2e`, build
 and the boundary script all exit 0. The Orchestrator checked the scope: the panel's files only, and `texts.ts` and
 `replacedLoginGuard.test.tsx` are unchanged. **Step 5a cycle 3** is running on `807efb0a`, on both lenses.
+
+**Step 5a cycle 3, on `807efb0a`: both lenses APPROVED.**
+- **Codex: APPROVED, clean** (`.claude/reviews/S151-TASK-15115-5a-c3-codex.md`). B1 and W2 are fixed, and it found no
+  new deadlock, holder leak, cross-person send, swallowed current-login 401 or third send.
+- **Fable 5.2: APPROVED,** 0 / 0 / 2 (`.claude/reviews/S151-TASK-15115-5a-c3-reviewer.md`). Every cycle-2 finding of
+  both lenses is fixed. It traced each named mutation by hand.
+  - **N-1:** the test seam `renewNow()` was described "as the hourly timer does it", but it starts a renewal
+    unconditionally.
+  - **N-2:** the test header's wording of M-10e was narrower than the mutation that was run.
+  - Both notes were absorbed by the Orchestrator as comment-only fixes (`09c61284`, no behaviour change).
+
+**The merge (`163b534e`, `--no-ff`) and the gate on master:** vitest 141 files / 1806 tests; `tsc`, lint,
+`typecheck:e2e` and build all 0; the boundary script reports both builds clean. The stack took 3 Step-5a cycles and 2
+fix-ups.
+
+**Merge checklist item 7 — `(unproven)` marks, per task:**
+- **TASK-15115: 4, none open.**
+  - Fable c1 N-4 (the returned token's subject) was settled by design in fix-up 1 item 7.
+  - Fable c1 N-5 (a 401 to the still-stored login during a renewal) is **closed as conformant:** r11 (e) prescribes
+    exactly that path, and the shortcut states it as a limit (`rulings/w3-dispatch.md`, addendum).
+  - Fable c2 N-1 was proven by Codex's in-memory probe and fixed in fix-up 2.
+  - Fable c2 N-2 (DV-1's narrow mutation) was fixed in fix-up 2.
+  - Codex: none.
+- **TASK-15115-T: 0.**
+
+**The rest of the record:**
+- **Shortcut:** `frontend/src/testpanel/loginKeeper.ts:33` `shortcut(QUAL-303)`, the only one. **O-6 is done:**
+  QUAL-303's dated S151 note names the panel's test-mode renewal, the unchanged product, and the shortcut.
+- **Handed to TASK-15116** (the W3 addendum):
+  - one own-answers case for a renewal that never answers, the real-browser evidence for the 15 s deadline;
+  - one late-401 case through `apiFetchWithEtag` (Fable c1 N-6).
+- **Recorded:** the agent twice looked for Fable's review files in its worktree's `.claude/reviews/`. They live only in
+  the main checkout, and it worked from the rulings. Later prompts name the main-checkout path.
 
 ## Wave 0 — the opening change
 
