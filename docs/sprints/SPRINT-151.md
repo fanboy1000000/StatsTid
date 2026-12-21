@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-21.** Step 0a is done (below). The opening change, TASK-15110, is made. R1 is done. The refinement is in Step 4: r7's cycle 1 was BLOCKED on both lenses and adjudicated; r8's cycle 2 was adjudicated; **the refinement is READY at r11** (Step 4 closed at cycle 5: Codex APPROVED r10, Fable APPROVED r11). The `planner` is drafting the plan for Part 1. |
-| **Plan** | Being drafted: `.claude/plans/PLAN-s151.md`, by the `planner`, from the refinement r11. Then Step 0b on both lenses, then the waves. |
+| **Status** | **OPEN 2026-12-21.** Step 0a is done (below). The opening change, TASK-15110, is made. R1 is done. The refinement is in Step 4: r7's cycle 1 was BLOCKED on both lenses and adjudicated; r8's cycle 2 was adjudicated; **the refinement is READY at r11** (Step 4 closed at cycle 5: Codex APPROVED r10, Fable APPROVED r11). The plan's draft 1 had Step 0b cycle 1 (Codex BLOCKED on one finding, Fable APPROVED-WITH-WARNINGS), ruled by the Orchestrator; draft 2 is being written. |
+| **Plan** | `.claude/plans/PLAN-s151.md`, by the `planner` from the refinement r11: draft 1 (`b311519f`, six tasks TASK-15111 … 15116, three paired passes, five CI runs); Step 0b cycle 1 ruled (`.claude/plans/s151/rulings/step0b-c1.md`); draft 2 being written. |
 | **Theme** | **First, the opening change** that S150's close left to S151 (OQ-K-1, and one closed tag's mention). **Then the test panel, Part 1: switch user** (the owner's direction, 2026-12-20). The panel is test equipment, not part of the product. It lets the owner switch between the demo people in one click, for example send a month as an employee, switch to the leader and approve it, through a real login each time. It exists only when started by its own command, never in a production build, in CI's browser tests or on the server side. Parts 2 (chat with Claude) and 3 (investigate a wrong number) are planned later, together. |
 | **Owner rulings in force** | **OQ-K-1** (2026-12-20): payroll's missing start-order dependency on the rule engine is S151's first change. **The owner's direction** (2026-12-20, after S150's close, `172e1881`): S151's theme is the test panel, Part 1 first, and R1 comes first. **The test panel's O-1 … O-3** (2026-12-18, `REFINEMENT-test-panel.md:12-16`): the owner is the only tester, on their own machine; from the chat Claude may explain, investigate and log, and may fix small display issues only on a separate branch after a yes, never pay or agreement rules; a wrong number gets a thorough analysis. **O-4** (Opus reviews) was a one-time thing for the refinement's r1 and r2 reviews on the other machine (owner, 2026-12-20, `44f178d2`): **S151 reviews on Fable as normal, and no review-floor waiver is owed.** **The Ponytail ideas are standing rules** (S150 C-5), with the line per `(unproven)` NOTE at each merge a checked step (`docs/WORKFLOW.md` Steps 5c and 7a). **Fix-now-or-later is told, not asked** (2026-12-19). **OR-F7** (2026-11-30): repository-level dependency hygiene waits, so Dependabot PRs #88 and #103 stay open. **QUAL-303** (2026-12-21, asked with options): what the app does when the login runs out with unsaved work is postponed to the full login with Statens SSO and Statens Brugeradministration; "Right now I want us to get the testing feature done". **Where the panel runs** (2026-12-21, asked with four options, the refinement Step 4 BLOCKER B-1): "My other machine". Docker does not run on this machine, so the owner uses the panel on their other machine, where Docker works; the panel's own local browser tests run there before the close, and the close records that run. |
 | **Predecessor** | S150: close `74087931`, **close run `50631446374` green** on all seven jobs. C-5 `d3bf98bc`: run `50672167747` green, with the close run's counts and test names. The owner's `172e1881` (the test-panel requirements merged, and the direction): run `50677547965` green, the same tests. |
@@ -92,12 +92,12 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 
 | | |
 |---|---|
-| **As of** | 2026-12-21: **the refinement is READY at r11** (`7e9e79b0`); Step 4 took five cycles. The `planner` is drafting `PLAN-s151.md`. QUAL-302 and QUAL-303 are registered. TASK-15110 is committed (`a92944b2`). |
+| **As of** | 2026-12-21: **the refinement is READY at r11** (`7e9e79b0`); Step 4 took five cycles. Plan draft 1 (`b311519f`) had Step 0b cycle 1, ruled; the `planner` is writing draft 2. QUAL-302 and QUAL-303 are registered. TASK-15110 is committed (`a92944b2`). |
 | **Phase** | Open: refinement Step 4. |
 | **Pending gates** | The plan for Part 1 → Step 0b (both lenses) → the waves → the CI checkpoints → the owner's run on the other machine (O-5) → Step 7a → the close. |
 | **CI** | None yet in S151. S150's last three runs are green (Predecessor, above). |
 | **Worktrees** | The main checkout only. |
-| **Next action** | Read the plan draft; run Step 0b on both lenses. |
+| **Next action** | Read draft 2; run Step 0b cycle 2 on both lenses. |
 
 ## R1 — the test-panel refinement checked against S150 (2026-12-21)
 
@@ -227,6 +227,56 @@ delivered within the calendar read's 10-second limit (`useCalendarBootstrap.ts:4
 
 Cycles 3 to 5 tightened tests and sentences. Codex's last word is APPROVED on r10, and r11 only tightened two of its
 tests and two sentences.
+
+## Plan Review (Step 0b)
+
+**Draft 1** (`b311519f`, the `planner`; report `.claude/plans/s151/PLAN-draft1-report.md`): TASK-15111 … 15116 in three
+waves, three paired passes (15111-T, 15113-T, 15115-T), fallout ids 15117 … 15119, five CI runs. The Orchestrator ruled
+its six questions on their leans (`.claude/plans/s151/rulings/plan-d1-questions.md`):
+- Chromium installed here;
+- the early owner run offered;
+- AC-5's red run local;
+- Codex at Step 5a for TASK-15114, not 15116;
+- TASK-15110 DONE at CI-R1;
+- CI-W2 folded into C-2.
+
+**Cycle 1** (2026-12-21):
+- **External (Codex): BLOCKED,** 1 BLOCKER, 3 WARNING, 1 NOTE unproven (`.claude/reviews/S151-plan-codex-c1.raw.md`).
+  - **The BLOCKER:** the gate keyed on Vite's mode alone, so `vite build --mode testpanel` would have put the panel in a
+    production build.
+  - **The warnings:**
+    - "Log ud"'s two flushes could forget a refusal between them, with two 15 s budgets;
+    - a hanging write could lock a switch forever;
+    - AC-5's red run came before texts a later task creates.
+- **Internal (Fable 5.2): APPROVED-WITH-WARNINGS,** 0 / 6 / 7, one unproven (`.claude/reviews/S151-plan-reviewer-c1.md`).
+  It confirms coverage, the red-first placement and the build boundary.
+  - **The warnings:**
+    - the page lock has three users and no rule for who releases it;
+    - DV-1 has no test that can fail without it;
+    - the logout notice's Escape key and role;
+    - the CI logout test can pass on a retry;
+    - MB-1 had no guaranteed place to run;
+    - several tests lack a named mutation.
+- **The Orchestrator's rulings** (`.claude/plans/s151/rulings/step0b-c1.md`): every finding accepted. No requirement in
+  r11 changes, so no adjudication was needed.
+  - **The gate:** it is `command === 'serve' && mode === 'testpanel'`, and AC-5 searches both production builds.
+  - **"Log ud":** captures both save sets once, under one 15 s deadline.
+  - **A failed or hanging write** ends the switch's wait.
+  - **The panel's texts** are constants owned by TASK-15114.
+  - **The page lock** is counted per holder, with a lock-only entry for the renewal hold.
+  - **New pins and mutations:**
+    - MN-3 … MN-5;
+    - MR-5 … MR-7;
+    - the Escape case;
+    - nonce values in the CI logout test.
+  - **Moot:** Fable's W-5. Playwright's Chromium was installed here on 2026-12-21 (ruling Q-1), so MB-1 runs here.
+- **`(unproven)` NOTEs:**
+  - **Codex C-N1** (renewal needs a lock-only interface): **accepted as design**, merged with Fable W-1. No evidence
+    needed.
+  - **Fable N-4** (the generator's skip line has no pin): **open, with a step.** PRE-1 also runs the generator at a
+    second seed; if a guarantee skips there, 15113-T pins it, otherwise the report says so.
+- **DV-1 and DV-2 confirmed:** DV-1 with Fable W-2's tests; DV-2 in the coordinated form.
+- **Next:** draft 2 → cycle 2 on both lenses.
 
 ## Wave 0 — the opening change
 
