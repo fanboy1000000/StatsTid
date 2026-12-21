@@ -475,6 +475,56 @@ the FINAL plan), with the Orchestrator's rulings at dispatch (`.claude/plans/s15
 - **`(unproven)` marks in the stack's 5a files so far: 4, all Fable's** (Codex 0). Each gets its line at the merge,
   after cycle 2.
 
+### TASK-15113-T — AC-4's test pass (`test-qa`, Sonnet; returned 2026-12-21)
+
+- **On 15113's branch, after merging master `733ea31f`** (for the cast file; merge `d590553e`): commits `b9d298f9`
+  and `66e6e41c`. Report `.claude/plans/s151/reports/TASK-15113-T-report.md`.
+- **What it adds:**
+  - `TestPanelCastTests.Full_Seed42_TheCastExistsAndTheThreeGuaranteedMonthsHold` (kind F, a Theory over 2026-06-15,
+    2026-12-01 and 2027-01-01). It reads the cast file from the test output, checks every person, and checks the
+    guaranteed months.
+  - `Full_Seed43_AllThreeGuaranteesAreRecordedAsSkipped` (kind N, M-D2).
+  - One `None` link in the csproj.
+  - The ordered comment-only rewording at `GeneratorStructuralTests.cs:244-245`.
+- **Red first:**
+  - The Theory failed on the reverted generator at all three dates ("`demo_styx1_1986` must have exactly one … entry
+    (has 0)").
+  - **M-D1** (Charlotte's absences not cleared) and **M-D2** (the skip not recorded) each turned their target red.
+- **Measured:** the build 0 errors / 145 warnings / CA2100 114; **DemoSeed 207/207** (203 + 4); GOLDEN-CHECK nothing.
+
+**The stack's Step 5α** (the `constraint-validator`, Sonnet): **PASS.**
+- Every file is authorized per commit.
+- `ScaleConfig.cs` and `GeneratorStructuralTests.cs` change in comments only.
+- No frozen file moved, and no random draw was added.
+
+**Step 5a cycle 1, internal** (Fable 5.2; no Codex, since no high-risk category): **APPROVED-WITH-WARNINGS**, 0 / 1 / 6,
+two of them `(unproven)` (`.claude/reviews/S151-TASK-15113-5a-reviewer.md`).
+- **What it verified itself:** no extra draw; nobody else's data moves, from its own manifest comparison; the SQL is
+  byte-identical; the smoke-scale pins are untouched; the loader gets what it needs.
+- **W-1:** the README put `demo_admin` in STYX1, but it is homed at MINX.
+- **N-5:** README:52-53 still called the manifest committed.
+- **N-1:** Dorte's `clearAbsences` is unpinned, because she has no random month on the three dates.
+- **N-2 (unproven):** the outcome overwrite may be unpinned.
+- **N-3 (unproven):** "report of the leader" is not the same as "in her unit".
+- **N-4:** Dorte's full time and the shared password are not compared.
+- **N-6:** two record-only points.
+
+**The Orchestrator's rulings:**
+- **W-1 and N-5:** fixed by the Orchestrator on the branch (`a67c79bb`, README only). The sentence now says the six
+  `demo_styx1_*` people are in STYX1 and `demo_admin` is homed at MINX, and that the steps generate the manifest.
+  **r11's "all in STYX1" carries the same slip;** it is corrected in the refinement at the next refinement touch, and
+  the cast file is right.
+- **N-1 … N-4:** sent back to 15113-T's agent, told:
+  - a fourth date where Dorte has a random month, with its mutation;
+  - the outcome-overwrite mutation run;
+  - a unit-membership assertion;
+  - the no-fraction and password assertions.
+- **N-6:** record only.
+- **The `(unproven)` NOTEs:**
+  - **N-2:** its evidence is the mutation run in the fix-up.
+  - **N-3:** its fix is the assertion; the evidence that would prove the hypothesis (a seed with a sideways case among
+    the three) is not sought, because the assertion guards it either way.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
