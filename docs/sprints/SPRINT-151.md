@@ -1218,6 +1218,26 @@ fix-ups.
     - the comments corrected.
 - **Fix-up 1** went back to TASK-15118's agent.
 
+**TASK-15116 fix-up 1 (returned 2026-12-21; `abd778bd`, the master merge `ec63f069`):** all nine ruled items are built.
+- **The clearing save** is typed as `SaveSkemaRequest`, with year and month.
+- **The demo-stack landing wait** is 30 s.
+- **`reuseExistingServer: false`.** The command refuses before any test when port 3002 is listening. The printed
+  refusal, exit 1, is quoted in the report.
+- **Each AC-2 save is matched to exactly one `audit_log` row** by the `X-Correlation-Id` the server returns
+  (`CorrelationIdMiddleware.cs:64`, stored by `AuditLoggingMiddleware.cs:50`), with Dorte as actor and a 2xx status.
+- **The 130-second tests freeze the page clock before navigation.** `ac3-renewal` ran 7/7 three times with zero
+  retries, and TM-8 and TM-4 are still red. The frozen start exposed a counting race in the `apiFetchWithEtag` test,
+  which is now fixed.
+- **The not-up message** prints the recipe's Step 1 exactly. It is quoted from the code only, since it cannot be
+  produced on this machine.
+- **The demo-stack limit** is 90 s.
+- **Start-state assertions** are in place, with the repairs described as journey prerequisites, not seed outcomes.
+- **The browser install command** was verified here (`npm --prefix frontend exec -- playwright install --dry-run
+  chromium`, exit 0).
+- **Measured:** the gate is 0 and vitest 141/1806. The own-answers group through the command passed 18/18 with zero
+  retries, working folder clean, `RESULT: PASS (own answers only)`.
+- **Step 5a cycle 2** is running on `ec63f069`, on both lenses.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
