@@ -86,7 +86,7 @@ for (const size of SIZES) {
     expect(server.unexpected).toEqual([])
   })
 
-  test(`[AC-1] the login page's last tester note scrolls above the strip at ${at}`, async ({ page }) => {
+  test(`[AC-1] the login page's last tester note scrolls above the strip at ${at}`, async ({ page, server }) => {
     await page.setViewportSize(size)
     await page.goto('/login')
     await expect(strip(page)).toBeVisible()
@@ -96,6 +96,7 @@ for (const size of SIZES) {
     const stripTop = (await strip(page).boundingBox())!.y
     const gap = stripTop - note
     expect(gap).toBeGreaterThanOrEqual(0)
+    expect(server.unexpected).toEqual([])
   })
 
   /**
