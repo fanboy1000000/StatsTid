@@ -87,10 +87,11 @@ static async Task<int> RunGenerateAsync(Dictionary<string, string> opts)
 
     Console.WriteLine($"generate: scale={scale} seed={seed} referenceDate={referenceDate:yyyy-MM-dd}");
 
+    var generator = new DemoGenerator(scale, seed, referenceDate);
     DemoDataset dataset;
     try
     {
-        dataset = new DemoGenerator(scale, seed, referenceDate).Generate();
+        dataset = generator.Generate();
     }
     catch (InvalidOperationException ex)
     {
@@ -114,6 +115,11 @@ static async Task<int> RunGenerateAsync(Dictionary<string, string> opts)
         Console.WriteLine($"  tree {t.OrganisationId}: orgs={t.OrgCount} users={t.UserCount} managers={t.ManagerCount} maxDepth={t.MaxDepth} root={t.RootEmployeeId}");
     Console.WriteLine($"  wrote SQL → {outSql}");
     Console.WriteLine($"  wrote manifest → {manifestPath}");
+    // A curated month guarantee that could not be met is named here and leaves the exit code at 0: the
+    // generator still produced a valid world, and a DemoSeed test fails on a skip at the default seed
+    // (FAIL-006: a printed line alone reaches nobody).
+    foreach (var skipped in generator.SkippedGuarantees)
+        Console.WriteLine($"guarantee skipped: {skipped.UserId} — {skipped.Reason}");
     return 0;
 }
 

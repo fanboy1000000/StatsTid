@@ -69,33 +69,41 @@ dotnet run --project tools/StatsTid.DemoSeed -- load --scale full \
 user set / ids / active-leaver split are reference-date-independent (RNG-driven), so the rolling
 manifest loads cleanly onto the pinned SQL; only the activity month (and vikar dates) move.
 
-## Demo logins (all share password `password`)
+## Demo people (all share password `password`)
 
-One recommended login per role (all in the big org STYX1) — these mirror the dev-only
-"Test-personaer" panel on the login screen:
+The demo people are listed in one file, the **cast**:
+[`frontend/src/testpanel/testpanel-cast.json`](../../frontend/src/testpanel/testpanel-cast.json).
+For each person it gives the username, name, role, agreement, who leads whom and the month the demo
+guarantees them. It is the one list of demo people, so this README does not repeat it. All of
+them sit in the big org STYX1: three employees, their leader `demo_styx1_0025`, HR, a local admin
+and `demo_admin`.
 
-| Username | Role | Use for |
-|----------|------|---------|
-| `demo_styx1_0284` | EMPLOYEE | Skema/tidsregistrering, Årsoversigt, Mine perioder |
-| `demo_styx1_0025` | LOCAL_LEADER | Godkend tid (Team-/Leder-oversigt), Vikariering |
-| `demo_styx1_0001` | LOCAL_HR | Organisation & medarbejdere, Audit log |
-| `demo_styx1_0285` | LOCAL_ADMIN | Projekter, Brugerrettigheder, Lokal OK-konfiguration |
-| `demo_admin` | GLOBAL_ADMIN | Overenskomster, Lønartstilknytning + all admin surfaces |
-
-> 📅 **The reseed puts the seeded activity in the PREVIOUS (last complete) month** via
-> `--reference-date rolling` (see step 1 above), so it never goes stale. Godkend tid / Mine perioder
-> / Årsoversigt default to the *current* month, so switch back one month to see registrations and
-> submitted periods. The `LOCAL_LEADER` persona above (`demo_styx1_0025`) is **guaranteed** a member
-> awaiting approval there every reseed (a curated guarantee — see `CurateDemoPersonas`); approvals
-> are scoped to your own unit, so a leader whose unit has no submissions (e.g. `demo_styx1_0002`)
-> shows an empty list. (The COMMITTED `99-demo-seed.sql` + manifest stay
-> pinned at reference-date 2026-06-15 → activity May 2026, for reproducibility; only the reseed rolls.)
+> 📅 **Three guaranteed months.** The reseed puts the seeded activity in the PREVIOUS (last complete)
+> month via `--reference-date rolling` (see "Recent-month activity" above), so it never goes stale.
+> In that month three of the leader's active non-manager reports each get a fixed month, whatever
+> the random activity sample drew (a curated guarantee: `CurateDemoPersonas`, full scale only):
 >
-> ⚠️ `demo_styx1_0005` is a **LOCAL_LEADER**, not an employee — an earlier version of this table
-> mislabeled it. Use `demo_styx1_0284` for a plain-employee persona. One scoped `LOCAL_ADMIN` is
-> seeded per org (`demo_styx1_0285`, `demo_styx2_0086`, `demo_styx3_0036`, `demo_styx4_0036`,
-> `demo_styx5_0037` — the 2nd active non-manager, gated by `ScaleConfig.CurateDemoPersonas`,
-> full scale only) so the LocalAdmin-gated surfaces are reachable in the rich demo world.
+> | Username | The month |
+> |----------|-----------|
+> | `demo_styx1_1986` | filled and allocated, **not sent** (`NONE`), no absence: ready to send |
+> | `demo_styx1_0304` | **sent**, awaiting the leader's approval (`EMPLOYEE_APPROVED`) |
+> | `demo_styx1_1424` | **rejected** (`REJECTED`, reason "Demo: returneret til korrektion."), no absence: to correct and send again |
+>
+> The generator names the leader and these three itself (`DemoGenerator.cs`, beside
+> `LeaderPersonaUserId`), and the DemoSeed tests compare the generated months with the cast file.
+> A guarantee whose person is not an active non-manager report of `demo_styx1_0025` in the draw
+> (another `--seed`) is skipped, never moved to someone else: `generate` prints
+> `guarantee skipped: <user> — <reason>` for it, and the exit code stays 0. Godkend tid / Mine
+> perioder / Årsoversigt default to the *current* month, so switch back one month to see these
+> months. Approvals are scoped to your own unit, so a leader whose unit has no submissions (e.g.
+> `demo_styx1_0002`) shows an empty list. (The committed
+> `99-demo-seed.sql` stays pinned at reference-date 2026-06-15, for reproducibility; it carries
+> people, roles, projects and settings, never months, so only the reseed's manifest rolls.)
+>
+> One scoped `LOCAL_ADMIN` is seeded per org (`demo_styx1_0285`, `demo_styx2_0086`,
+> `demo_styx3_0036`, `demo_styx4_0036`, `demo_styx5_0037` — the 2nd active non-manager, gated by
+> `ScaleConfig.CurateDemoPersonas`, full scale only) so the LocalAdmin-gated surfaces are reachable in
+> the rich demo world. `demo_styx1_0005` is a **LOCAL_LEADER**, not an employee.
 
 (The baseline `emp001` / `mgr03` / `admin01` / `ladm01` etc. + password `password` still work too.)
 
