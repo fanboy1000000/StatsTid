@@ -782,6 +782,43 @@ and the files state them.
     - the plain-link switch, recorded beside Part 2's AC-8.
   - **The fix-up** went back to TASK-15114's agent.
 
+**Fix-up 1** (`447057eb`): items 1-7 built.
+- Per-attempt `Attempt` objects in the switcher.
+- `decodeEscapes` before case-folding, tested through the real `scanFiles`.
+- The hand-resolved flush pin.
+- "Skift alligevel" disabled with `aria-busy` until the product flush answers or 15 s pass.
+- `blankEntry.ts` with `runBlankPage(locks?, go?)` and three cases.
+- The config-literal check, and red conditions in every test file.
+- **Mutations:** F1, F2-1/2, F3, F4a/b, BL-1/2/3 and VC-1 are each red; the earlier MN, M, R, L, P and T mutations were
+  re-run and are still red.
+- **The boundary, re-run:** clean on both builds; the red run finds all 23 terms in each build (46 failures).
+- **Measured:** vitest 138 files / 1765 tests; `tsc`, lint, `typecheck:e2e`, build and the boundary script 0.
+
+**Step 5a cycle 2, on `447057eb`:**
+- **Codex: APPROVED, clean** (`.claude/reviews/S151-TASK-15114-5a-codex-c2.md`).
+- **Fable 5.2: APPROVED,** 0 / 0 / 5 (`.claude/reviews/S151-TASK-15114-5a-reviewer-c2.md`). It walked every
+  cancelled-attempt path, and its own default build at the tip carries none of the 23 terms. The notes:
+  - **N-1:** three rarer written forms the scanner could not see (doubled backslashes, entities, combining marks), none
+    possible in today's build.
+  - **N-2:** `proceed()`'s own guard is unpinned.
+  - **N-3:** the blank page's script path is unpinned.
+  - **N-4:** the worktree's `dist` is the red fixture's build.
+  - **N-5:** a comment wording.
+- **Absorbed by the Orchestrator on the branch** (`d8fedf03`, a Small Tasks change, test-proved):
+  - the scanner decodes a run of backslashes and normalises to NFC. Its new case is red with the old pattern ("expected
+    [] to deeply equal [ 'allerede åben…' ]") and green after;
+  - `proceed()` is pinned directly;
+  - the script path is pinned;
+  - the comment is corrected.
+  - The panel tests: 7 files / 40 tests green.
+  - **Entities are not decoded:** no panel text reaches an `.html` or `.svg` file. **N-4:** the merge gate's build
+    replaces the stale `dist`.
+- **The shortcut is registered** as **QUAL-BF-021** (`docs/operations/quality-finding-register.md`, below the Medium
+  floor; Fable N-5's wording) and re-tagged in the code (`c8bd7085`).
+- **O-5:** AC-5's CI step "Test-panel build boundary (AC-5)" is added to `frontend-build` after "Build frontend"
+  (`.github/workflows/ci.yml`). It is committed with the merge, since the script reaches master only then.
+- **The merge waits for CI-W1** (no W2 merge before it is green).
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
