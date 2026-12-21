@@ -28,6 +28,8 @@ let originalFetch: typeof fetch
 let sent: Sent[]
 let keeper: LoginKeeper
 let recorder: RequestRecorder
+/** Holders a failing case would leave behind; released after every case (the registry's count is module state). */
+let cleanups: Array<() => void>
 
 function jwt(sub: string, expInSeconds: number): string {
   const now = Math.floor(Date.now() / 1000)
@@ -60,6 +62,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   originalFetch = window.fetch
   sent = []
+  cleanups = []
   window.fetch = vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
     new Promise<Response>((resolve, reject) => { sent.push({ url: String(url), init: init ?? {}, resolve, reject }) })) as unknown as typeof fetch
   keeper = createLoginKeeper()
@@ -69,6 +72,7 @@ beforeEach(() => {
 
 afterEach(() => {
   keeper.stop()
+  for (const release of cleanups) release()
   cleanup()
   recorder.remove()
   window.fetch = originalFetch
@@ -186,22 +190,28 @@ describe('the hold at the moment a request leaves', () => {
     // The switch's first step is `flushAndLock()`, the same call "Log ud" makes.
     let switchStep: ReturnType<typeof flushAndLock> | null = null
     await act(async () => { switchStep = flushAndLock() })
-    expect(logins()).toHaveLength(1) // the renewal's login request left while the save is still held
-    expect(appRequests()).toHaveLength(0)
+    try {
+      expect(logins()).toHaveLength(1) // the renewal's login request left while the save is still held
+      expect(appRequests()).toHaveLength(0)
 
-    loginAnswer(logins()[0], fresh)
-    await tick(0)
-    expect(authOf(appRequests()[0])).toBe(`Bearer ${fresh}`)
-    // The hold has released; the switch's holder still holds.
-    expect(isPageLocked()).toBe(true)
-    expect(screen.getByLabelText('Timer')).toBeDisabled()
+      loginAnswer(logins()[0], fresh)
+      await tick(0)
+      expect(authOf(appRequests()[0])).toBe(`Bearer ${fresh}`)
+      // The hold has released; the switch's holder still holds.
+      expect(isPageLocked()).toBe(true)
+      expect(screen.getByLabelText('Timer')).toBeDisabled()
 
-    appRequests()[0].resolve(new Response(null, { status: 200 }))
-    const answer = await act(async () => switchStep!)
-    expect(answer!.outcome).toBe('saved')
-    expect(screen.getByLabelText('Timer')).toBeDisabled()
-    await act(async () => { answer!.release() })
-    expect(screen.getByLabelText('Timer')).toBeEnabled()
+      appRequests()[0].resolve(new Response(null, { status: 200 }))
+      const answer = await act(async () => switchStep!)
+      expect(answer!.outcome).toBe('saved')
+      expect(screen.getByLabelText('Timer')).toBeDisabled()
+      await act(async () => { answer!.release() })
+      expect(screen.getByLabelText('Timer')).toBeEnabled()
+    } finally {
+      // A failing case must not leave the switch's holder behind (the registry's count is module state).
+      keeper.stop()
+      void (await act(async () => switchStep!)).release()
+    }
   })
 })
 
@@ -322,6 +332,7 @@ describe('stopping and the own holder', () => {
   it('the hold frees only its own holder', async () => {
     storeLogin(jwt('emp001', -10), 'emp001', 'medarbejder')
     const other = lock()
+    cleanups.push(other)
     appSend(jwt('emp001', -10))
     loginAnswer(logins()[0], jwt('emp001', 3600))
     await tick(0)
