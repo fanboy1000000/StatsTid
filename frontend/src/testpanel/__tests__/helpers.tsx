@@ -40,8 +40,8 @@ export function MinimalPage({ flush }: { flush: Flush }) {
 
 export interface FakeFetch {
   fn: ReturnType<typeof vi.fn>
-  /** Answers the oldest request that has no answer yet. */
-  answer(status: number): void
+  /** Answers the oldest request that has no answer yet; returns the response it gave. */
+  answer(status: number): Response
   fail(): void
 }
 
@@ -51,7 +51,11 @@ export function createFakeFetch(): FakeFetch {
   const fn = vi.fn(() => new Promise<Response>((resolve, reject) => { waiting.push({ resolve, reject }) }))
   return {
     fn,
-    answer: status => waiting.shift()!.resolve(new Response(null, { status })),
+    answer: status => {
+      const res = new Response(null, { status })
+      waiting.shift()!.resolve(res)
+      return res
+    },
     fail: () => waiting.shift()!.reject(new TypeError('network error')),
   }
 }

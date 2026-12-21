@@ -42,8 +42,8 @@ describe('the request record', () => {
 
   it('hands the answer back unchanged', async () => {
     const pending = window.fetch('/api/calendar')
-    fake.answer(200)
-    expect((await pending).status).toBe(200)
+    const given = fake.answer(200)
+    expect(await pending).toBe(given)
   })
 
   it("the panel's own requests are not recorded", async () => {
