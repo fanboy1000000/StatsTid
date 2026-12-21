@@ -390,6 +390,18 @@ export function SkemaPage() {
       does. "Log ud" always includes it, so a save that timed out still counts as outstanding
       (QUAL-302). */
   const unsettledSavesRef = useRef<Map<Promise<SaveOutcome>, MonthEnv>>(new Map())
+  /** The page's own actions under way ("Godkend måned", a row-preference change), from their
+      start to their last answer. "Log ud" waits for them under the same single deadline as the
+      saves: such an action sends its request after its own flush, so a logout before it would
+      send it without the login. Like the record above, only the action's own end removes it. */
+  const actionsRef = useRef<Set<Promise<SaveOutcome>>>(new Set())
+  const trackAction = useCallback((work: () => Promise<SaveOutcome>): Promise<SaveOutcome> => {
+    const p = work()
+    actionsRef.current.add(p)
+    const forget = () => { actionsRef.current.delete(p) }
+    p.then(forget, forget)
+    return p
+  }, [])
 
   // Build cell values from data (derived; copied into `localCells` DURING RENDER by the
   // S147 hydration block below, not by an effect).
@@ -1138,7 +1150,7 @@ export function SkemaPage() {
     pendingChangesRef.current = []
     const dates = [...workTimeDirtyRef.current]
     workTimeDirtyRef.current = new Set()
-    const answers: Promise<SaveOutcome>[] = [...underWay.keys()]
+    const answers: Promise<SaveOutcome>[] = [...underWay.keys(), ...actionsRef.current]
     if (pending.length > 0) answers.push(fireCellSave(pending))
     if (dates.length > 0) answers.push(fireWorkTimeSave(dates))
     for (const [pr, env] of unsettledSavesRef.current) {
@@ -1380,7 +1392,7 @@ export function SkemaPage() {
         setPrefsSaveError(
           'ventende registreringer kunne ikke gemmes, så rækkerne blev ikke ændret. Prøv igen.',
         )
-        return
+        return 'failed' as SaveOutcome
       }
       const result = await putSkemaRowPreferences(
         employeeId,
@@ -1390,12 +1402,13 @@ export function SkemaPage() {
         setOptimisticPrefs(null) // revert — the server rejected the replacement
         if (result.invalid) {
           setRowPrefsError(result.invalid) // 422 offender list → the modal's Alert
-        } else {
-          setPrefsSaveError(result.error)
+          return 'refused' as SaveOutcome
         }
-        return
+        setPrefsSaveError(result.error)
+        return 'failed' as SaveOutcome
       }
       await refetch()
+      return 'saved' as SaveOutcome
     },
     [employeeId, flushCellSave, flushWorkTimeSave, refetch],
   )
@@ -1410,20 +1423,20 @@ export function SkemaPage() {
       // A row-preference change runs both flushes and a PUT, so it leads to a save: refused while
       // "Log ud" (or any other holder) holds the page (QUAL-302).
       if (isPageLocked()) return Promise.resolve()
-      return withBusy(async () => {
+      return trackAction(() => withBusy(async (): Promise<SaveOutcome> => {
         setOptimisticPrefs(next)
         const turn = prefsTailRef.current
         let finish!: () => void
         prefsTailRef.current = new Promise<void>((r) => { finish = r })
         try {
           await turn
-          await runPrefsSequence(next)
+          return await runPrefsSequence(next)
         } finally {
           finish()
         }
-      })
+      }))
     },
-    [withBusy, runPrefsSequence],
+    [withBusy, runPrefsSequence, trackAction],
   )
 
   const handleProjectsChange = useCallback(
@@ -1517,34 +1530,37 @@ export function SkemaPage() {
   const [approving, setApproving] = useState(false)
 
   const handleApprove = useCallback(
-    () =>
-      withBusy(async () => {
-        if (monthMismatch) return // S147: never approve the previous month under the new month's title
+    () => {
+      // A new "Godkend måned" cannot start while "Log ud" (any holder) holds the page (QUAL-302).
+      if (isPageLocked()) return Promise.resolve('saved' as SaveOutcome)
+      return trackAction(() => withBusy(async (): Promise<SaveOutcome> => {
+        if (monthMismatch) return 'saved' // S147: never approve the previous month under the new month's title
         clearApprovalValidationError()
 
         // Flush any pending debounced saves (cells, then work-time) before approving
         const cellsSaved = await flushCellSave()
-        if (!cellsSaved) return
+        if (!cellsSaved) return 'failed'
         const workTimeSaved = await flushWorkTimeSave()
-        if (!workTimeSaved) return
+        if (!workTimeSaved) return 'failed'
 
         setApproving(true)
         try {
           if (data?.approval?.periodId) {
-            await employeeApprove(data.approval.periodId)
+            return outcomeOf(await employeeApprove(data.approval.periodId))
           } else {
             // S127 / TASK-12707 — the `orgId && agreementCode` guard is GONE with the
             // arguments it guarded. `/api/approval/send` resolves org, agreement code
             // and OK version server-side, so those two auth-context values are no
             // longer inputs — and the guard had become a silent dead end: a missing
             // agreementCode made "Godkend måned" do nothing at all, with no error.
-            await submitAndApprove()
+            return outcomeOf(await submitAndApprove())
           }
         } finally {
           setApproving(false)
         }
-      }),
-    [data, monthMismatch, employeeApprove, submitAndApprove, flushCellSave, flushWorkTimeSave, clearApprovalValidationError, withBusy],
+      }))
+    },
+    [data, monthMismatch, employeeApprove, submitAndApprove, flushCellSave, flushWorkTimeSave, clearApprovalValidationError, withBusy, trackAction],
   )
 
   if (loading && !data) {

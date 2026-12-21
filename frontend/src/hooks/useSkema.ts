@@ -187,11 +187,11 @@ interface UseSkemaResult {
   ) => Promise<SaveMonthResult>
   /** S147 fix-up 3 — POST an already classified batch under ITS OWN month envelope. */
   saveBatch: (batch: SaveBatch) => Promise<SaveMonthResult>
-  employeeApprove: (periodId: string) => Promise<void>
+  employeeApprove: (periodId: string) => Promise<'ok' | 'rejected' | 'failed'>
   /** S127 / TASK-12707 — ZERO arguments. `/api/approval/send` takes only
       {employeeId, year, month}; org, agreement code and OK version are all
       server-resolved, so the old `(orgId, agreementCode)` pair is gone. */
-  submitAndApprove: () => Promise<void>
+  submitAndApprove: () => Promise<'ok' | 'rejected' | 'failed'>
   reopenPeriod: (periodId: string, reason?: string) => Promise<void>
 }
 
@@ -570,17 +570,19 @@ export function useSkema(
         setApprovalValidationError(null)
         succeedAction('approve', ay, am)
         await fetchData()
+        return 'ok' as const
       } else {
         if (result.status === 422) {
           const validationError = parseApprovalValidationError(result.error)
           if (validationError) {
             setApprovalValidationError(validationError)
             await fetchData()
-            return
+            return 'rejected' as const
           }
         }
         failAction('approve', result.error, ay, am)
         await fetchData()
+        return 'failed' as const
       }
     },
     [fetchData, failAction, succeedAction]
@@ -620,14 +622,14 @@ export function useSkema(
       if (result.ok) {
         succeedAction('approve', year, month)
         await fetchData()
-        return
+        return 'ok' as const
       }
       if (result.status === 422) {
         const validationError = parseApprovalValidationError(result.error)
         if (validationError) {
           setApprovalValidationError(validationError)
           await fetchData()
-          return
+          return 'rejected' as const
         }
       }
       failAction('approve', result.error, year, month)
@@ -635,6 +637,7 @@ export function useSkema(
       // else moved the month (a concurrent send, or a manager decision), so the
       // grid must re-read rather than keep showing the pre-attempt state.
       await fetchData()
+      return 'failed' as const
     },
     [employeeId, year, month, fetchData, failAction, succeedAction]
   )

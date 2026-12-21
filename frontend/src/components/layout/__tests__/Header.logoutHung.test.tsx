@@ -5,6 +5,11 @@
 // Route A: "Log ud" -> notice at 15 s -> "Bliv på siden" -> "Log ud" again. Route B: a timed-out
 // "Godkend måned", then a first "Log ud".
 //
+// The last three cases (fix-up 2): a page ACTION under way at the click ("Godkend måned", a row-preference
+// change) is waited for like a save, so its request leaves with the login. KIND F (red on ad91e4e2: the
+// request left after logout, with no Authorization). Mutation (named): the action is not registered with
+// the coordinated flush (trackAction does not add it).
+//
 // KIND F (red on 9547c0a6: the timed-out save left tracking, so the second "Log ud" answered
 // "saved" and removed the login). Mutation (named): the unsettled record is cleared on timeout.
 // Harness: the same product path as Header.logoutWaits.test.tsx (real AuthProvider, real Header and
@@ -264,5 +269,79 @@ describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
     await advance(15_500)
     expect(notice()).not.toBeNull()
     expect(storedToken()).toBe(TOKEN)
+  })
+
+  /** Holds every request whose url contains `part` (method `method`) until the test answers it. */
+  function holdRequests(part: string, method: string) {
+    const inner = mockFetch.getMockImplementation()!
+    const auths: (string | null)[] = []
+    const answers: ((status: number) => void)[] = []
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes(part) && (init?.method ?? 'GET') === method) {
+        auths.push(((init?.headers ?? {}) as Record<string, string>)['Authorization'] ?? null)
+        return new Promise((resolve) => { answers.push((status) => resolve(json(status === 200 ? { periodId: 'per-1', status: 'EMPLOYEE_APPROVED' } : { error: 'boom' }, status))) })
+      }
+      return inner(url, init)
+    })
+    return { auths, answers }
+  }
+  const BEARER = `Bearer ${TOKEN}`
+
+  it('"Godkend måned" pressed while a save is held, then "Log ud": the login is kept until the approval has answered, and the request carries it', async () => {
+    const send = holdRequests('/api/approval/send', 'POST')
+    await renderLoaded()
+    vi.useFakeTimers()
+    await typeCellAndSend(10, '4')
+    fireEvent.click(screen.getByRole('button', { name: 'Godkend måned' }))
+    await advance(0)
+    clickLogOut()
+    await advance(0)
+    calls[0].settle(200)
+    await advance(200)
+    expect(send.auths).toEqual([BEARER])
+    expect(storedToken()).toBe(TOKEN)
+    send.answers[0](200)
+    await advance(200)
+    expect(storedToken()).toBeNull()
+    expect(loginPage()).not.toBeNull()
+    expect(notice()).toBeNull()
+  })
+
+  it('the same with the approval answering 500: the login is kept and the notice shows', async () => {
+    const send = holdRequests('/api/approval/send', 'POST')
+    await renderLoaded()
+    vi.useFakeTimers()
+    await typeCellAndSend(10, '4')
+    fireEvent.click(screen.getByRole('button', { name: 'Godkend måned' }))
+    await advance(0)
+    clickLogOut()
+    await advance(0)
+    calls[0].settle(200)
+    await advance(200)
+    send.answers[0](500)
+    await advance(200)
+    expect(send.auths).toEqual([BEARER])
+    expect(storedToken()).toBe(TOKEN)
+    expect(notice()).not.toBeNull()
+  })
+
+  it('a row-preference PUT under way at the click carries the login', async () => {
+    const put = holdRequests('/row-preferences', 'PUT')
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Administrer projekter' }))
+    await screen.findByText('Administrer rækker')
+    vi.useFakeTimers()
+    await typeCellAndSend(10, '4')
+    fireEvent.click(screen.getByRole('button', { name: 'Fjern Drift & support' }))
+    await advance(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Log ud', hidden: true }))
+    await advance(0)
+    calls[0].settle(200)
+    await advance(200)
+    expect(put.auths).toEqual([BEARER])
+    expect(storedToken()).toBe(TOKEN)
+    put.answers[0](200)
+    await advance(200)
+    expect(storedToken()).toBeNull()
   })
 })
