@@ -71,7 +71,7 @@ sure a wrong number is explained from the agreement text and not from the code t
 exists in a production build, in CI's browser tests, or on the server side.
 
 ### Part 1 — switch user
-1. One file holds the test people: name, role, agreement, and who leads whom. First cast, all in STYX1:
+1. One file holds the test people: name, role, agreement, and who leads whom. First cast, six in STYX1 and `demo_admin` homed at the root `MINX` (corrected at S151's C-1; r11 said "all in STYX1"):
 
    | Person | Agreement | Use | Month the demo must guarantee (the month before the load) |
    |---|---|---|---|

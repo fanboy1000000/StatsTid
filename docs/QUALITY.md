@@ -1,12 +1,64 @@
 # StatsTid Quality Grading
 
-<!-- anchor-sprint: 150 -->
+<!-- anchor-sprint: 151 -->
 > **Governance**: Updated by the Orchestrator at sprint end or during entropy scan. See **WORKFLOW.md "Quality Grading"** for grade definitions (the CLAUDE.md section this header used to cite moved there — the stale pointer was itself an S131 finding). Grades below the S131 line are **evidence-cited**: every grade names the QUAL register rows it rests on (`docs/operations/quality-finding-register.md`).
 >
 > **This file is a stack of DATED snapshots, not a living statement.** Each section records the grade *as of that sprint* and
 > is never rewritten — S142's own review proposed editing a line in the S139 section, which would have falsified what was
 > true in September. Supersede by adding a section; leave the old one standing.
 
+
+## S151 re-grade (2026-12-21, at C-1) — the test panel, Part 1: one-click persons in test mode, a guaranteed demo cast, and "Log ud" that waits for the last save
+
+**The sprint that built the testing equipment the owner asked for, and fixed a lost-entry defect on the way.**
+
+- **What changed:**
+  - **QUAL-302 fixed** (wave 1). "Log ud" used to throw away a value typed in the second before it. Now it:
+    - waits for the page's saves and for any action under way, under one 15-second deadline;
+    - says what did not get through ("Ikke alt er gemt"), and keeps the login if the person chooses to stay.
+
+    It was CI-verified: red in CI-R1, green in CI-W1.
+  - **The leader's page opens on the month in its address** (AC-1c), with the month grid's range checks.
+  - **A guaranteed demo cast.** The demo loader now guarantees three employees' months by name in the month before the
+    load date:
+    - Dorte, not sent;
+    - Klaus, sent and awaiting the leader;
+    - Charlotte, rejected with a reason.
+
+    Every seven-person cast member is listed in one file, `frontend/src/testpanel/testpanel-cast.json`.
+  - **The test panel**, in test mode only (`npm run dev:test`, port 3002):
+    - a strip showing who you are, with one-click switches between the cast;
+    - the cast list on the login page;
+    - a blank page for each switch;
+    - one tab at a time;
+    - its own login renewal, and a guard against a replaced login's "not logged in" answer.
+  - **The panel's browser tests and one command** (`npm --prefix frontend run test:panel`):
+    - **Own answers** (no Docker): 33 tests where the test plays the server, each shown red under its own named break.
+    - **Demo stack:** 5 journeys against the real demo, which first run on the owner's other machine (C-2b).
+
+| Domain | Grade | Evidence / what changed |
+|--------|-------|-------------------------|
+| **Frontend** | A → **A** (held, ▲) | **"Log ud" no longer loses work** (QUAL-302 FIXED):<br>• one page-save registry, counted per holder (PAT-034);<br>• the notice names what failed (saves, the month's approval, row changes);<br>• an approval with no answer in 15 s says its outcome is unknown.<br>**Test code cannot ship** (PAT-033):<br>• one compile-time gate, true only on the dev server in test mode;<br>• two product files consult it, through dynamic imports;<br>• CI's "Test-panel build boundary (AC-5)" searches two production builds for every panel-only text and requires a product string present.<br>**Open:**<br>• QUAL-303, a save after the 8-hour login ends is lost. Postponed by the owner to the Statens SSO login. The panel works around it in test mode only.<br>• QUAL-242, a save store that outlives the page. A design task, with a dated S151 note.<br>• QUAL-BF-021 and QUAL-BF-022, Low, test mode only: the panel's stored-login write, and its strip's coupling to the app's frame. |
+| **Test Suite (cross-cutting)** | A → **A** (held, ▲) | **The first browser tests that play the server themselves.**<br>• **The own-answers group:** zero retries, run three times at W3 with 18/18 each, and 33/33 after TASK-15118.<br>• **Every own-answers test is red under its own named break.** The two late-401 tests were also shown red against an in-app login with the guard off (MB-1).<br>• **The tab-lock handover question** (TASK-15114 c1 N-3) is closed on evidence: not reproduced in 45 handovers, and the command prints the count every run.<br>• **vitest:** 131 files / 1722 (CI-W1) → 142 / 1807 at the last gate. DemoSeed 203 → 208 (the guarantees by name, four dates and a second seed).<br>• **Not yet executed:** the 5 demo-stack journeys (owner-pending until C-2b). Reading alone found three defects in them before they ever ran: a save missing its year and month, a 5 s wait against a 7.5 s switch, and a button under the strip. |
+| **CI/Tooling** | — → noted | • **A new CI step,** "Test-panel build boundary (AC-5)", shown red by a fixture before it was trusted.<br>• **The command `test:panel`:**<br>&nbsp;&nbsp;– checks its prerequisites and names the install command for each;<br>&nbsp;&nbsp;– reads the database through the demo stack's container, SELECT only;<br>&nbsp;&nbsp;– refuses to run beside another server on port 3002, so the printed commit is the code tested;<br>&nbsp;&nbsp;– matches each attribution save to its own audit row by correlation id;<br>&nbsp;&nbsp;– exits non-zero on any failure, missing test or count mismatch.<br>• **A summary gap found at the last gate and fixed:** own-answers AC-1 had no row; any test under no row is now printed.<br>• **The launch recipe's Step 5** is the owner's procedure, including a rebuild of the stack at the commit under test. |
+| **Governance / review effectiveness** | — | **Observations, not conclusions.**<br>• **Every stack needed 2–3 Step-5a cycles,** and the second lens found something real each time:<br>&nbsp;&nbsp;– two race conditions in the login renewal;<br>&nbsp;&nbsp;– a renewal that followed the person, not the exact login. Codex reproduced it in memory against the real code;<br>&nbsp;&nbsp;– three would-fail-on-the-owner's-machine defects in tests nobody could run here;<br>&nbsp;&nbsp;– window-pinned layers under the strip.<br>• **A reviewer's prescribed fix was wrong once** (`max-height` against `min-height`). The implementer measured it, deviated and declared it, and the reviewer confirmed the deviation.<br>• **Codex hit its usage limit once.** The cycle was rerun after the reset on the same tip; the failed attempt's log is kept.<br>• **Implementers twice missed a review file** because the Orchestrator saved it just after sending the fix-up. Review files are now saved before dispatch. |
+
+*(Domains not listed are unchanged in grade by S151.*
+- *Security: the product's session handling is unchanged. The panel's renewal and guard act in test mode only and are reviewed as JWT/auth.*
+- *Docker: the payroll service's start now waits for the rule engine (TASK-15110).*
+- *The schema is unchanged.)*
+
+**The warning baseline** is to be confirmed at C-2. It was 145 at CI-W1, with CA2100 at 114, the cap.
+
+**PM reading.** S151 is the sprint that made StatsTid testable by its owner without a stopwatch and a notebook. You can be any of seven people in one click, and the demo always holds the three cases worth testing: a month to send, one to approve, one to correct.
+
+The care went into the edges. The tool must never ship. Switching person must never lose what was typed. The tool's own convenience (a login that renews itself) must not quietly end a session. The tool's strip must not cover the button it exists to test.
+
+Each of those edges was found by a reviewer reading code, not by a user. Two lessons:
+- Tests that cannot run where they are written must be read as carefully as product code.
+- The owner's first run on the other machine is the real proof of the five demo journeys.
+
+---
 
 ## S150 re-grade (2026-12-20, at C-1) — ADR-043 stage 1: a calendar-month norm and flex by default, QUAL-284 fixed first; the payroll pin re-recorded against hand-worked figures and widened
 

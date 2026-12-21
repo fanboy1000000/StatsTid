@@ -98,7 +98,7 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | TASK-15116 | DONE | `07901baf` | W3: the panel's browser tests and the one command for the owner's machine |
 | TASK-15117 | DONE | `f6b56205` | W1 fallout (told): the small items of the 15111 stack's Fable c3 — the uvist-alert pin, the unknown-approval alert text, the single alert slot, comments and a fallback unit test |
 | TASK-15118 | DONE | `bfac2be7` | W3 fallout (told): the panel's strip must not cover the app page |
-| TASK-15119 | reserved | — | fallout id |
+| TASK-15119 | DROPPED | — | fallout id, unused |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
@@ -1455,3 +1455,67 @@ it now says so without the tag, and CI's check 5 and the shortcut count stop rea
 - `docker/docker-compose.yml`: `rule-engine: condition: service_started` under payroll's `depends_on`.
 - `tests/StatsTid.Tests.Regression/Worklist/CustomaryDayRederivationWorklistTests.cs:125`: "(`shortcut(QUAL-BF-013)`)"
   → "(the limit QUAL-BF-013 recorded, closed at TASK-15051)".
+
+## Sprint close
+
+### In plain words
+
+S151 built the test panel the owner asked for (Part 1 of the testing feature), and fixed a lost-entry defect on the way.
+- **Before:**
+  - testing a flow meant logging out, typing another login and finding a month in the right state;
+  - "Log ud" could lose a value typed in the second before it (QUAL-302).
+- **Now, in test mode** (`npm run dev:test`, http://localhost:3002):
+  - a strip at the bottom shows who you are and switches between seven named people in one click;
+  - the demo always holds a month to send (Dorte), one to approve (Klaus) and one to correct (Charlotte);
+  - "Log ud" waits for the last saves everywhere, in the product too, and says what did not get through.
+- **The proof that the tool never ships:** CI searches two production builds for every text the panel shows, and the
+  search was shown to fail on a build that did carry the panel.
+- **The proof that it works:** 33 browser tests that play the server themselves, each shown red under its own break.
+  The 5 journeys against the real demo first run on the owner's other machine.
+
+**What Part 1 does not do:** the product's login still ends after 8 hours, and a save after that is lost (QUAL-303).
+The owner postponed this to the Statens SSO login. The panel works around it in test mode only.
+
+### What shipped, wave by wave
+
+- **W0:** TASK-15110, payroll's start waits for the rule engine.
+- **W1:**
+  - TASK-15111-T, TASK-15111 and TASK-15117: "Log ud" (QUAL-302 FIXED);
+  - TASK-15112: the leader's page reads its month from the address (AC-1c);
+  - TASK-15113 and TASK-15113-T: the demo guarantees by name and the cast file.
+- **W2:**
+  - TASK-15114: the panel behind one compile-time gate, and CI's boundary step;
+  - TASK-15115 and TASK-15115-T: its login renewal, the hold and the replaced-login guard.
+- **W3:**
+  - TASK-15116: the browser tests and the one command `test:panel`;
+  - TASK-15118 (fallout): the strip covers no control.
+- **Docs:**
+  - FRONTEND.md: the page-save registry and test mode;
+  - the launch recipe: the cast and Step 5;
+  - KB PAT-033 and PAT-034;
+  - registers: QUAL-302 FIXED, QUAL-303 registered and postponed, QUAL-242 noted, QUAL-BF-021 and QUAL-BF-022.
+
+### C-1 — O-8 (2026-12-21)
+
+- **QUALITY:** the S151 re-grade (`docs/QUALITY.md`). Frontend and Test Suite held at A ▲; CI/Tooling and Governance
+  are observations.
+- **The sprint INDEX:** S151's row, in progress, with the C-2 and owner-run figures as placeholders.
+- **KB:** PAT-033 (test-only code behind one compile-time gate, proven absent by a two-build search) and PAT-034 (a
+  page lock counted per holder, with a lock-only entry). Both are approved and indexed (`6772afd4`).
+- **Open `(unproven)` NOTEs naming an invariant → rows: none.** Every task-level NOTE has its disposition at its merge
+  (item 7 lines). The one open NOTE is the refinement's c2 N-5 (can the other machine run the command). It names no
+  invariant, and the owner's run settles it.
+- **The refinement's r11 slip** "First cast, all in STYX1" is corrected in place, with a dated note: `demo_admin` is
+  homed at `MINX`.
+- **The ledger:** every TASK id has a disposition. TASK-15119 is DROPPED, unused.
+- **The close guard blocked one Orchestrator command:** a heredoc that carried this section's heading together with
+  the sprint id. Nothing ran, since the hook blocks before the command. The section was then appended from a file.
+
+### Still to come (placeholders, filled as each step returns)
+
+- **The early owner run (Q-2), on `s151-early-run` (`3a38da81`):** *pending.*
+- **K:** *the close candidate, cut after the early run's fixes, if any, are merged.*
+- **C-2, CI on K:** *pending.*
+- **C-2b, the recorded run on K:** *pending, or a named line if K differs from the early run only in documents.*
+- **C-3, Step 7a on both lenses, base `74087931`:** *pending.*
+- **C-4 and C-5:** *pending.*
