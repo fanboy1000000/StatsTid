@@ -367,6 +367,33 @@ the FINAL plan), with the Orchestrator's rulings at dispatch (`.claude/plans/s15
 
 **TASK-15111** (the fix) was dispatched into 15111-T's worktree, on its branch, as the brief names.
 
+### TASK-15113 — the generator's guarantees (`backend-infrastructure`, Opus; returned 2026-12-21)
+
+- **Branch** `worktree-agent-af8c3f027f3aabbc5`, tip `e993b979`, on local master `49a398c8`. Four files under
+  `tools/StatsTid.DemoSeed/`: `DemoGenerator.cs`, `Program.cs`, `README.md`, and `ScaleConfig.cs`, which is comment
+  only (Q-2). Report `.claude/plans/s151/reports/TASK-15113-report.md`. The harness refused the agent's write to the main
+  checkout, so the report went to the scratchpad fallback (Q-3) and the Orchestrator copied it in.
+- **What it does:**
+  - Klaus (`_0304`, a sent month), Dorte (`_1986`, a filled month not sent, no absence) and Charlotte (`_1424`, a rejected
+    month, no absence) each get their guarantee by name (Q-1). No random number is drawn.
+  - A guarantee whose person is not an active non-manager report of `demo_styx1_0025` is skipped and recorded in
+    `SkippedGuarantees`, and the command prints one `guarantee skipped: <user> — <reason>` line per skip. The exit code
+    stays 0, because 15113-T's CI test is what fails on a skip (FAIL-006).
+- **Measured:**
+  - The build: 0 errors, 145 warnings, CA2100 114.
+  - DemoSeed 203/203 with no test edited.
+  - The generator at seed 43 prints three named skips; at seed 42 it prints none at any of the three dates.
+  - Everyone else's manifest data is identical to PRE-1's base output at every seed-42 date.
+  - The SQL generated for 2026-06-15 is byte-identical to the committed file.
+  - GOLDEN-CHECK printed nothing.
+- **Cross-domain needs:**
+  - `GeneratorStructuralTests.cs:244-246`'s comment becomes false when W2 changes the login page: given to 15113-T.
+  - The launch skill's persona list: the Orchestrator's O-7.
+- **Found, not fixed:** `tools/StatsTid.DemoSeed/README.md:52-53` calls the manifest "committed", but it is gitignored.
+  A one-line fix within 15113's own file, made at the stack's merge (told).
+
+**TASK-15112** (the leader page's month and the cast file) was dispatched from local master `d17a100a`.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
