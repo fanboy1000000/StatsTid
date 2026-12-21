@@ -89,7 +89,7 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | TASK-15110 | open | — | The opening change: payroll's `depends_on: rule-engine` (`condition: service_started`, OQ-K-1); the closed tag's mention at `CustomaryDayRederivationWorklistTests.cs:125` reworded as history |
 | TASK-15111-T | open | — | W1: "Log ud"'s tests, written first and shown failing on today's code (AC-3b; QUAL-302); dispatched 2026-12-21 |
 | TASK-15111 | open | — | W1: "Log ud" waits for the page's saves (QUAL-302; point 8); the page-save registry and per-holder lock |
-| TASK-15112 | open | — | W1: the leader's page reads `?year=&month=` (AC-1c); the cast file |
+| TASK-15112 | DONE | `733ea31f` | W1: the leader's page reads `?year=&month=` (AC-1c); the cast file |
 | TASK-15113 | open | — | W1: the generator's guarantees for Dorte, Klaus and Charlotte (point 2; PC-17); dispatched 2026-12-21 |
 | TASK-15113-T | open | — | W1: AC-4's test pass on 15113's branch, with the skip list at seed 43 |
 | TASK-15114 | open | — | W2: the panel (gate, strip, tab lock, wrapper, switch, blank page, login page, boundary script) |
@@ -393,6 +393,60 @@ the FINAL plan), with the Orchestrator's rulings at dispatch (`.claude/plans/s15
   A one-line fix within 15113's own file, made at the stack's merge (told).
 
 **TASK-15112** (the leader page's month and the cast file) was dispatched from local master `d17a100a`.
+
+### TASK-15112 — the leader's page reads `?year=&month=`; the cast file (`ux`, Sonnet; **MERGED** `733ea31f`)
+
+- **Branch** `worktree-agent-a548dbf8073f73409`, commit `2101f9af`. Three files:
+  - `TeamOversigt.tsx`: 15 lines in, 3 out;
+  - `__tests__/TeamOversigt.monthParam.test.tsx`: new, 8 cases;
+  - `frontend/src/testpanel/testpanel-cast.json`: new, schema 1, seven people, data only, imported by nothing.
+
+  Report `.claude/plans/s151/reports/TASK-15112-report.md`.
+- **The behaviour:** the page opens on the address's month with the month grid's checks, each field on its own
+  (`TeamOversigt.tsx:455-460`, the same as `SkemaPage.tsx:321-332`). This was the brief's open point, already settled at
+  dispatch: "the same range checks as the month grid" means each field on its own. The arrows do not write to the
+  address.
+- **Red first:**
+  - **The F case** ("opens on ?year=2024&month=11") failed on the base by the revert patch: "Expected … November 2024 /
+    Received: Marts 2026".
+  - **The seven R cases** were green on the base.
+  - **MT-1** (the range comparisons removed) turned five R cases red. The two non-integer cases stayed green, as
+    expected, since the integer check remained.
+- **Merge row:**
+  - task 15112 · branch `worktree-agent-a548dbf8073f73409`;
+  - build ✓ · **5α PASS**, the `constraint-validator` on Sonnet (every check, frozen files untouched, the test-mode
+    boundary held, `api.ts` and `AuthContext.tsx` unchanged);
+  - **5a internal SKIP:** a pure UI change with no backend change (`docs/AGENTS.md:406`), as the plan's review table
+    says; Step 7a sees it;
+  - **5a Codex:** none (not a high-risk category);
+  - **`(unproven)` count: none** (no Step-5a review file);
+  - mutation MT-1 run on the branch · merged `733ea31f`.
+- **GATE on master `733ea31f`:** `tsc` 0, lint 0, `typecheck:e2e` 0, build 0; **vitest 127 files / 1687 tests,
+  all green** (1679 + 8). GOLDEN-CHECK printed nothing.
+- **Found, not fixed:** none. The cast's two spot-checked rows match `99-demo-seed.sql` (5α). The demo password
+  `password` matches the login page's and the launch skill's.
+
+### TASK-15111 — "Log ud" waits (`ux`, Sonnet; returned 2026-12-21)
+
+- **On 15111-T's branch:** commits `53fd57f4` and `9d729d5a` (tip). Report `.claude/plans/s151/reports/TASK-15111-report.md`.
+- **What it does:**
+  - **The registry** `frontend/src/lib/pageSaves.ts` exports `lock`, `flushAndLock`, `registerPageSaves`,
+    `isPageLocked`, `subscribePageSaves`, `SaveOutcome` and `worstOutcome`. It counts holders whether or not a page is
+    registered, and each release frees once.
+  - **The month grid** answers each save saved, refused or failed, and registers one coordinated flush with one
+    15-second deadline. It reads the registry's lock into `editLocked` and refuses row-preference changes while locked.
+  - **The header** waits, and shows "Ikke alt er gemt" with "Log ud alligevel" and "Bliv på siden". Escape, ✕ and the
+    overlay act as "Bliv på siden". It releases its holder on every path.
+- **Measured:**
+  - **15111-T's 13 cases are green, unedited.**
+  - Vitest 129 files / 1704 tests on the branch.
+  - `tsc`, lint, `typecheck:e2e` and build exit 0.
+  - **MF-1 … MF-10 each turned a test red,** plus MF-11, the agent's own, for the row-preference guard. The first MF-4
+    attempt stayed green because the flag was set in the wrong place; it was redone, and its two cases went red.
+- **Found, not fixed:** after a failed flush, the saves are re-queued with no timer, so "Bliv på siden" retries only on
+  the next edit. "Send month" behaves the same today; QUAL-242 covers this family. Dispositioned at the stack's merge.
+- **Next:** Step 5α on the stack (15111-T + 15111), Step 5a internal (Fable) and Codex (JWT/auth: session ending), then
+  the merge.
 
 ## Wave 0 — the opening change
 
