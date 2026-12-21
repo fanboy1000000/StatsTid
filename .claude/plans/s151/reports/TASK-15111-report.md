@@ -69,3 +69,29 @@ None.
 
 ## Gate results
 All items 1-6 as above; commit on branch, not merged, nothing pushed. Report written to the main checkout path.
+
+## Fix-up 1 (Step 5a cycle 1)
+
+Commits on top of 9547c0a6 (its e2e docstring commit kept): 1a0ead06, 59f76844, ad91e4e2. Not touched: api.ts, AuthContext.tsx, Dialog.tsx, Header.logoutWaits.test.tsx, e2e/ (git diff 9547c0a6..HEAD on them: empty).
+
+**Item 1 (BLOCKER).** SkemaPage.tsx: new `unsettledSavesRef` (Map<save promise, MonthEnv>), set where a cell or work-time save is added to its in-flight map and deleted only in that save's own `finally` (its answer). The timeouts (flushBounded and flushAllSaves' deadline branch) still delete from the two in-flight maps ("stop waiting"), never from the record. `flushAllSaves` now builds its captured set from the record, so a second "Log ud" waits again (another 15 s) and shows the notice again; route B (timed-out "Godkend måned", then "Log ud") is covered because flushBounded's release does not touch the record. The single flushes are unchanged (send month does not re-wait on a hung save, as before).
+New cases in my own file `components/layout/__tests__/Header.logoutHung.test.tsx` (the T harness exports nothing, so it is copied there; 15111-T's file untouched): "timeout -> Bliv på siden -> Log ud: the login is kept and the notice comes again", "a Godkend måned timeout, then Log ud: the login is kept and the notice comes". Red first on 9547c0a6 logic (SkemaPage reverted, the rest kept): both `AssertionError: expected null to be 'header.eyJ…'` (login already gone right after the second click). Green with the fix.
+Mutations: MF-12 (record cleared in flushAllSaves' timeout branch): red route A case, `expected null to be 'header.eyJ…'` (route B stays green). MF-13 (record cleared in flushBounded's release): red route B case, same assertion (route A green). Each restored, diff empty.
+
+**Item 2.** pageSaves.test.ts docstring now says "the first two cases go red".
+
+**Item 3.** The button reads "Logger ud…" while waiting (disabled, aria-busy). Test: Header.release "unmounting during the wait..." finds `button 'Logger ud…'` and expects it disabled.
+
+**Item 4.** First focus: "Bliv på siden" is now first in the dialog (autoFocus on it; Dialog.tsx untouched), "Log ud alligevel" second. Case "the notice takes its first focus on 'Bliv på siden'". MF-14 (buttons swapped, no autoFocus): red, that case. (Removing only `autoFocus` stays green: Radix focuses the first control, which is Bliv; the DOM order is what is pinned.)
+
+**Item 5.** Vacuous `expect(dialog).toBeDefined()` replaced by waiting for the notice to close and `logout` not called. New case: header unmounting during the wait releases the holder when the flush answers (flush answers 'failed', the path that would leak); MF-15 (the `unmountedRef` branch removed): red `expected true to be false` (isPageLocked). `release()` now runs before `logout()` in both places. MF-2 was run as "waiting saves fired but not awaited", a deviation from the plan's "fires none of the waiting ones"; the same case (and one more) went red.
+
+**Item 6 (evidence).** MF-16: `heldByRegistry` removed from editLocked (kept referenced so tsc is clean): red, 15111-T's "typing during the wait changes nothing; 'Bliv på siden' restores editing": `AssertionError: expected [ { index: 2, body: …} ] to have a length of +0 but got 1` (the later `sentHours` assertion; the 9 is sent). So the case is not vacuous for this mutation; nothing to strengthen.
+
+**Item 7 (evidence).** MF-17: only `runPrefsSequence` stops on a refusal (flag around its two flushes, isNotFailed strict while set), over SkemaPage.test.tsx: red, 2 existing pins: "R4 flush contract: a 422-reverted delta counts RESOLVED — a following preference PUT PROCEEDS" and "B2: a work-time 422 counts RESOLVED — a following preference PUT is NOT silently aborted" (`expected [] to have a length of 1 but got +0`). Pins exist already; none added (the review said it found none; they exist).
+
+**Item 8 (probe, NOT fixed): RED.** Probe case (scratch file, not committed): "Godkend måned" pressed while a save is held, "Log ud" pressed, the save answers; the `Authorization` header on `/api/approval/send` is `null` (`expected [ null ] to deeply equal [ 'Bearer header.eyJ…' ]`). Control (same case without the "Log ud" click): Bearer token, green. So an approval started before "Log ud" and still in its flush stage goes out without the login, as Fable suspected; it predates this change. For the Orchestrator's next ruling (a QUAL row candidate); the probe file was removed so the branch stays green.
+
+**Item 9.** Not built, as ruled.
+
+**Measured:** vitest 130 files / 1708 tests, all green (was 129 / 1704: +1 file, +4 tests: 2 BLOCKER cases, 2 in Header.release; the row-preference/other counts unchanged). tsc --noEmit 0; npm run lint 0; typecheck:e2e 0; npm run build 0.

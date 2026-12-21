@@ -475,6 +475,36 @@ the FINAL plan), with the Orchestrator's rulings at dispatch (`.claude/plans/s15
 - **`(unproven)` marks in the stack's 5a files so far: 4, all Fable's** (Codex 0). Each gets its line at the merge,
   after cycle 2.
 
+**The 15111 stack, fix-up 1** (TASK-15111's agent, R-5a-1; commits `1a0ead06`, `59f76844`, `ad91e4e2`; report §
+"Fix-up 1"):
+- **The BLOCKER is fixed.** `SkemaPage.tsx` keeps `unsettledSavesRef`, a record of saves sent or queued and not yet
+  answered. The timeouts still stop waiting for a save, but never remove it from this record, and the coordinated flush
+  builds its set from the record. Both routes are now covered:
+  - **Route A:** timeout → "Bliv på siden" → "Log ud".
+  - **Route B:** a timed-out "Godkend måned" → "Log ud".
+- **Two new cases in `Header.logoutHung.test.tsx`,** red on the old logic and green with the fix. **MF-12** (the record
+  cleared on the flush's timeout) turns route A red; **MF-13** (cleared on `flushBounded`'s release) turns route B red.
+- **The smaller items:**
+  - the registry docstring corrected;
+  - "Logger ud…" with `aria-busy` while waiting;
+  - "Bliv på siden" first and focused (MF-14);
+  - the unmount-during-wait case (MF-15);
+  - `release()` before `logout()`;
+  - MF-2's deviation recorded.
+- **Evidence steps:**
+  - **Item 6:** the lock-stops-typing mutation (MF-16) turns 15111-T's typing case red, so that case is not vacuous.
+  - **Item 7:** the prefs-only refusal mutation (MF-17) turns two existing pins red, so no new pin was needed.
+  - **Item 8 (Fable's `(unproven)` NOTE): PROVED.** "Godkend måned" pressed while a save is held, then "Log ud": the
+    approval POST leaves with no `Authorization` header and is lost. The control without "Log ud" carries the token.
+    The gap predates this change.
+- **Measured:** vitest 130 files / 1708 tests green; `tsc`, lint, `typecheck:e2e` and build 0.
+
+**Fix-up 2, ordered by the Orchestrator (told, the owner's fix-now rule):** item 8's defect is fixed in this stack. It
+is the QUAL-302 family (logout losing work), one task with its tests, and its correct behaviour mirrors point 8, so it
+is not in doubt. "Log ud" waits for a page action already under way, "send month" or a row-preference change, under the
+same single 15-second deadline as the saves. A new action cannot start while "Log ud" holds the lock. Three cases, each
+with a mutation. Cycle 2 on both lenses then reviews fix-ups 1 and 2 together.
+
 ### TASK-15113-T — AC-4's test pass (`test-qa`, Sonnet; returned 2026-12-21)
 
 - **On 15113's branch, after merging master `733ea31f`** (for the cast file; merge `d590553e`): commits `b9d298f9`
