@@ -27,7 +27,12 @@
 //   hourly: held behind a failed renewal fails at next check ... M-13b / M-4a (settle as gone removed)
 //   own holder: the hold frees only its own holder ............. MR-7
 //   stop: fails what is held, releases the lock ................ M-18 (stop does not reject the held)
-//   fix-up 1: the cases of its own describe name theirs beside them.
+//   fix-up 1 and 2: the cases of its own describe name theirs beside them. In short:
+//   check: 30 s, still running inside its deadline, failed, no automatic retry ... M-12 (a failed state retries)
+//   check: after "Log ud" nothing is sent (the keeper read the login first) ... MR-4 (remembers what a check read)
+//   Log ud while a renewal hangs (a wake, inside the deadline) ................ M-4a (reconcile disabled)
+//   a settled state's answer does not touch the new state .................... M-4c (no epoch bump), M-10e (no epoch check)
+//   held first send / held resend, "Log ud", same-person C, renewal success .... M-9 (person-only comparison)
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushAndLock, isPageLocked, lock } from '../../lib/pageSaves'
@@ -251,8 +256,14 @@ describe('the check that runs without a request', () => {
     await tick(1)
     expect(isPageLocked()).toBe(true)
     expect(logins()).toHaveLength(1)
-    await tick(CHECK_MS * 3) // the renewal is still running: no second login request
+    await tick(LOGIN_DEADLINE_MS - 1) // still running inside its deadline: no second login request
     expect(logins()).toHaveLength(1)
+    expect(getPanelNotice()?.text).toBe(RENEWING)
+    await tick(1) // the deadline: failed
+    expect(getPanelNotice()?.text).toBe(RENEWAL_FAILED)
+    await tick(CHECK_MS * 3) // failed: no automatic retry, only the button retries
+    expect(logins()).toHaveLength(1)
+    expect(isPageLocked()).toBe(true)
   })
 
   it('the same on visibilitychange', async () => {
@@ -278,14 +289,12 @@ describe('the check that runs without a request', () => {
   })
 
   it('after "Log ud" neither the 30-second check nor a wake sends anything', async () => {
-    // A keeper that was started while an ended login was stored, then "Log ud" (the login is gone).
-    keeper.stop()
-    recorder.remove()
-    storeLogin(jwt('emp001', -10), 'emp001', 'medarbejder')
-    keeper = createLoginKeeper()
-    recorder = installRequestRecorder(keeper)
+    // The keeper reads the login first (about 200 s left: valid, outside the margin), then "Log ud".
+    // A keeper that remembered what a check read would find the login ending within 120 s and renew it.
+    storeLogin(jwt('emp001', 200), 'emp001', 'medarbejder')
+    await tick(CHECK_MS)
     localStorage.clear()
-    await tick(CHECK_MS * 2)
+    await tick(120_000)
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'))
       window.dispatchEvent(new Event('focus'))
@@ -412,13 +421,84 @@ describe('the keeper follows the stored login (fix-up 1)', () => {
     await tick(CHECK_MS)
     expect(isPageLocked()).toBe(true)
     localStorage.clear() // "Log ud"; the login request has not answered
-    await tick(CHECK_MS)
+    // A wake well inside the 15 s deadline: only the reconciliation can release the lock now.
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
     expect(isPageLocked()).toBe(false)
     expect(getPanelNotice()).toBeNull()
     loginAnswer(logins()[0], jwt('emp001', 3600)) // the hanging answer arrives: nothing comes back
     await tick(0)
     expect(storedToken()).toBeNull()
     expect(logins()).toHaveLength(1)
+  })
+
+  /**
+   * Kind N. Red conditions: M-4c (the epoch bump removed from reconcile) and M-10e (no epoch check on
+   * a renewal's answer): the answer of a state that was settled as gone rejects the new state's held request.
+   */
+  it('the answer of a renewal whose state was settled as gone does not touch the new state', async () => {
+    storeLogin(jwt('emp001', -10), 'emp001', 'medarbejder')
+    await tick(CHECK_MS) // a check locks and renews (login request 1 hangs)
+    localStorage.clear() // "Log ud"
+    await act(async () => { window.dispatchEvent(new Event('focus')) }) // reconciled: gone
+    expect(isPageLocked()).toBe(false)
+    const ended = jwt('emp001', -10)
+    storeLogin(ended, 'emp001', 'medarbejder') // a new login, which has itself ended
+    const { state } = appSend(ended) // held: a new state, a new renewal (login request 2)
+    expect(logins()).toHaveLength(2)
+    loginAnswer(logins()[0], jwt('emp001', 3600)) // the old state's answer arrives first
+    await tick(0)
+    expect(state.done).toBe(false) // the new state's held request is untouched
+    expect(isPageLocked()).toBe(true)
+    const fresh = jwt('emp001', 3600)
+    loginAnswer(logins()[1], fresh)
+    await tick(0)
+    expect(authOf(appRequests()[0])).toBe(`Bearer ${fresh}`)
+  })
+
+  /**
+   * Kind N. Red conditions: M-9 (the renewal's answer is judged by person only, not by the exact
+   * stored token).
+   */
+  it('a held first send: "Log ud", a new login as the same person, then the renewal\'s success: the new login stays and the held request fails', async () => {
+    const old = jwt('emp001', -10)
+    storeLogin(old, 'emp001', 'medarbejder')
+    const { state } = appSend(old)
+    localStorage.clear() // "Log ud"
+    const c = jwt('emp001', 3600)
+    storeLogin(c, 'emp001', 'medarbejder') // C, the same person
+    loginAnswer(logins()[0], jwt('emp001', 3600)) // before any check, wake or request
+    await tick(0)
+    expect(storedToken()).toBe(c)
+    expect(state.done).toBe(true)
+    expect(state.error).toBeInstanceOf(TypeError)
+    expect(appRequests()).toHaveLength(0)
+    expect(isPageLocked()).toBe(false)
+    expect(getPanelNotice()).toBeNull()
+  })
+
+  /** Kind N. Red conditions: M-9, as for the first send. */
+  it('a held resend: "Log ud", a new login as the same person, then the renewal\'s success: the new login stays and the resend fails', async () => {
+    const a = jwt('emp001', 3600)
+    storeLogin(a, 'emp001', 'medarbejder')
+    const { state } = appSend(a) // leaves with A
+    const renewed = keeper.renewNow()
+    const ended = jwt('emp001', -10)
+    loginAnswer(logins()[0], ended) // the stored login is B, and B has ended
+    await renewed
+    appRequests()[0].resolve(new Response(null, { status: 401 })) // A's late 401: the resend is held
+    await tick(0)
+    expect(logins()).toHaveLength(2)
+    expect(appRequests()).toHaveLength(1)
+    localStorage.clear() // "Log ud"
+    const c = jwt('emp001', 3600)
+    storeLogin(c, 'emp001', 'medarbejder')
+    loginAnswer(logins()[1], jwt('emp001', 3600)) // before any check, wake or request
+    await tick(0)
+    expect(storedToken()).toBe(c)
+    expect(state.done).toBe(true)
+    expect(state.error).toBeInstanceOf(TypeError)
+    expect(appRequests()).toHaveLength(1) // nothing sent under C or the new answer
+    expect(isPageLocked()).toBe(false)
   })
 
   /** Kind N. Red conditions: M-4a; M-4b (only a missing login counts as gone, not a different token). */
@@ -442,7 +522,7 @@ describe('the keeper follows the stored login (fix-up 1)', () => {
     expect(storedToken()).toBe(again)
   })
 
-  /** Kind N. Red conditions: M-6 (no deadline on the renewal's login request). */
+  /** Kind N. Red conditions: M-6d (no deadline on the renewal's login request). */
   it('a renewal that never answers fails at its deadline, with the retry', async () => {
     storeLogin(jwt('emp001', -10), 'emp001', 'medarbejder')
     await tick(CHECK_MS)

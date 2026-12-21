@@ -106,6 +106,33 @@ afterAll(() => {
 
 describe('the resend of a replaced login\'s 401', () => {
   /**
+   * Kind N. Red conditions: M-J (the resend starts its own renewal instead of joining the pending one):
+   * a second login request.
+   */
+  it('a resend joins a renewal that is already pending: no second login request, and it goes out with its result', async () => {
+    const A = jwt('emp001'), ended = jwt('emp001', -10), D = jwt('emp001')
+    storeLogin(A, 'emp001', 'medarbejder')
+    const result = apiClient.post(SAVE, { value: 7.4 })
+    await waitFor(() => expect(to(SAVE)).toHaveLength(1))
+    await renewTo(ended, 0) // the stored login is B, and B has ended
+
+    const pending = keeper.renewNow() // a renewal is already running (login request 1)
+    await waitFor(() => expect(to(LOGIN)).toHaveLength(2))
+    to(SAVE)[0].answer(json({}, 401)) // A's late 401: the resend must wait for that renewal
+    await act(async () => { await Promise.resolve() })
+    await waitFor(() => expect(to(LOGIN)).toHaveLength(2))
+    expect(to(LOGIN)).toHaveLength(2) // joined, not a third request
+    expect(to(SAVE)).toHaveLength(1)
+
+    to(LOGIN)[1].answer(json({ token: D, employeeId: 'emp001', role: 'medarbejder' }))
+    await pending
+    await waitFor(() => expect(to(SAVE)).toHaveLength(2))
+    expect(authOf(to(SAVE)[1])).toBe(`Bearer ${D}`)
+    to(SAVE)[1].answer(json({ saved: true }))
+    expect(await result).toEqual({ ok: true, data: { saved: true } })
+  })
+
+  /**
    * Kind N. Red conditions: R1 (the resend's own 401 is not given the verdict): the stale 401 reaches
    * `handle401`, which removes C and reloads.
    */

@@ -113,8 +113,13 @@ export function createLoginKeeper(): LoginKeeper {
   const begin = () => { if (!active()) bound = storedLoginToken() }
 
   const login = async (mine: number): Promise<Result> => {
-    const sub = subjectOf(storedLoginToken())
+    // The login this renewal sets out to renew: its answer belongs to exactly this token.
+    const renewing = storedLoginToken()
+    const sub = subjectOf(renewing)
     if (!sub) return 'gone'
+    // A stop, a settled state (a newer epoch), or any other stored login than the one renewed -- a
+    // "Log ud" and a new login, even as the same person -- makes the answer obsolete.
+    const obsolete = () => stopped || mine !== epoch || storedLoginToken() !== renewing
     // A renewal that never answers is a failed one, with the retry.
     const deadline = new AbortController()
     const timer = setTimeout(() => deadline.abort(), LOGIN_DEADLINE_MS)
@@ -125,18 +130,18 @@ export function createLoginKeeper(): LoginKeeper {
         body: JSON.stringify({ username: sub, password: cast.demoPassword }),
         signal: deadline.signal,
       })
-      if (!res.ok) return 'failed'
+      if (!res.ok) return obsolete() ? 'gone' : 'failed'
       const data: LoginResponse = await res.json()
-      // A stop, a "Log ud" or a switch during the request: the answer is not stored, or it would
-      // bring back a login the tester ended.
-      if (stopped || mine !== epoch || subjectOf(storedLoginToken()) !== sub) return 'gone'
+      // An obsolete answer is not stored: it would bring back a login the tester ended or overwrite
+      // the one that replaced it.
+      if (obsolete()) return 'gone'
       // The answer must be the renewed person's.
       if (subjectOf(data.token) !== sub) return 'failed'
       storeLogin(data.token, data.employeeId, data.role)
       bound = data.token
       return 'ok'
     } catch {
-      return 'failed'
+      return obsolete() ? 'gone' : 'failed'
     } finally {
       clearTimeout(timer)
     }
