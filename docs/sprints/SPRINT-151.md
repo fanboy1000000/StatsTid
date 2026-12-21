@@ -335,6 +335,38 @@ The full-scale generator ran four times, each with output outside the repository
   skips, and the skip path runs (PC-17; M-D2 is live).
 - `git status` showed no change in the repository from the runs.
 
+## Wave 1 — "Log ud", the leader's page, the cast file and the demo data
+
+Briefs `.claude/plans/s151/TASK-15111-T.md`, `-15111.md`, `-15112.md`, `-15113.md`, `-15113-T.md` (the `planner`, from
+the FINAL plan), with the Orchestrator's rulings at dispatch (`.claude/plans/s151/rulings/w1-dispatch.md`):
+- **Q-1:** Klaus' guarantee names `demo_styx1_0304`. At seed 42 it is the same person, and no pin moves (PIN-1's worlds
+  are smoke scale, `PinnedWorlds.cs:17`).
+- **Q-2:** a comment-only edit of `ScaleConfig.cs:64-74` is authorized.
+- **Q-3 and Q-4:** the report path and the build lock.
+- **The worktree junction:** an agent makes it itself if it is missing.
+
+### TASK-15111-T — "Log ud"'s tests, written first (`ux`, Sonnet; returned 2026-12-21)
+
+- **Branch** `worktree-agent-aae2fe23d1f7aa71b`, tip `c4c5e016`: one commit on local master `49a398c8`, three test-only
+  files: `Header.logoutWaits.test.tsx` (13 cases), `frontend/e2e/logout-waits.spec.ts`, and the additive helper
+  `frontend/e2e/helpers/workingDay.ts`. Report `.claude/plans/s151/reports/TASK-15111-T-report.md`.
+- **Red on today's code, as required:**
+  - **All ten F cases fail by an assertion.** Each first checks that the login is still stored right after the click,
+    and today `logout` removes it at once.
+  - **The three R cases pass.**
+  - **The full vitest run on the base:** 127 files and 1692 tests, with exactly those ten failing.
+  - `tsc`, lint, `typecheck:e2e` and the build exit 0.
+- **The browser test** writes as `emp003`, whom no other spec uses, in a month and with values derived from the run
+  nonce and the retry number. It is "CI-pending (CI-R1)": three facts to confirm there are listed in the report.
+- **Found, not fixed:** none.
+
+**CI-R1** (red by design): `ci/s151-r1` = `c4c5e016`, draft PR #107, run `50789708665`. Expected:
+- `e2e-tests` red on exactly `logout-waits.spec.ts`;
+- `frontend-build` red at "Run vitest" on exactly the ten F cases;
+- every other job green, including Smoke and the E2E stack started from TASK-15110's compose file.
+
+**TASK-15111** (the fix) was dispatched into 15111-T's worktree, on its branch, as the brief names.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
