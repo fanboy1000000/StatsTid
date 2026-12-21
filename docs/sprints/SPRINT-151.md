@@ -104,12 +104,12 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 
 | | |
 |---|---|
-| **As of** | 2026-12-21: **W3 dispatched.** W1, TASK-15117, TASK-15114 and the 15115 stack are merged; local master `b243babe` (not pushed; origin is at S150's close). TASK-15116 (`ux`) runs in its isolated worktree from `b243babe`. |
-| **Phase** | W3, the last wave before the close. |
-| **Pending gates** | 15116 returns → Step 5α and 5a on both lenses → merge and GATE → O-7 (the launch skill) → C-1 (O-8: QUALITY re-grade, INDEX row, KB proposals, open NOTEs → rows) → K → C-2 (CI on K) → C-2b (the owner's run of the panel's browser tests on the other machine, on the commit Step 7a reviews, after C-2 is green) → C-3 (Step 7a, both lenses, base `74087931`) → C-4 (the close commit) → C-5 (close PRs #107 and #108 unmerged, then the master push). |
-| **CI** | CI-R1 red as planned (run `50789708665`); CI-W1 green on all seven jobs (run `50800795794`, PR #108). The 15115 stack has had no CI run yet: its gate ran locally (vitest 141/1806, boundary clean); the next CI run is C-2 on K, or a W3 checkpoint if the task needs one. |
-| **Worktrees** | The main checkout, plus TASK-15116's isolated worktree (prune after its merge, junction first). The 15115 worktree is pruned. |
-| **Next action** | Read TASK-15116's report when it returns; run Step 5α and 5a. Meanwhile, nothing else is dispatched. |
+| **As of** | 2026-12-21: **W3 done.** TASK-15116 (`07901baf`) and TASK-15118 (`bfac2be7`) merged; O-7 done; KB PAT-033 and PAT-034 written. **The early owner run (Q-2) is under way on the other machine** from branch `s151-early-run` (`3a38da81`, pushed with no PR, so no CI). Local master is not pushed. |
+| **Phase** | The close: C-1 records being written here while the owner runs the panel's browser tests on the other machine. |
+| **Pending gates** | The owner's early run returns (fixes made there come back on the branch and are merged here) → C-1 (K) → C-2 (CI on K) → C-2b (the recorded run on K, or a named line if K differs from the early run only in documents) → C-3 (Step 7a, both lenses, base `74087931`) → C-4 → C-5. |
+| **CI** | CI-R1 red as planned; CI-W1 green (`50800795794`). W2 and W3 have had no CI run (folded into C-2, Q-6); their local gates are green. |
+| **Worktrees** | The main checkout only. |
+| **Next action** | Write the C-1 records (QUALITY re-grade, the INDEX row, open NOTEs → rows, ledger dispositions); then wait for the owner's early run before cutting K. |
 
 ## R1 — the test-panel refinement checked against S150 (2026-12-21)
 
@@ -1334,6 +1334,17 @@ fix-ups.
 - Codex c1 (other window-pinned surfaces): fixed by the stacking order, and Codex c2 found none at 50 or below.
 - Fable c3 NOTE-1 (the commit of the full run): settled by the gate above.
 - Fable c1 NOTE-1 is the same item as Codex c1.
+
+**The early owner run (Q-2), 2026-12-21.**
+- **The offer:** the Orchestrator offered the early run, because the five demo-stack tests have never executed and
+  reading alone found three defects in them.
+- **The owner's answer:** "Lets just go. I will fix mistakes on the other machine. Lets have a few stops as possible
+  before I can go to the other machine".
+- **The branch:** master `3a38da81` was pushed to `s151-early-run`. There is no PR, and CI runs only on master
+  pushes and PRs to master, so this costs no CI. The instructions are the launch recipe's Step 5.
+- **What comes back:** fixes the owner makes there come back on that branch and are merged here before K. C-2b's
+  recorded run on K follows. If K differs from the early run's commit only in documents and merged fixes already run
+  there, a named line in this log says so (r11 "Recording").
 
 **TASK-15116 fix-up 1 (returned 2026-12-21; `abd778bd`, the master merge `ec63f069`):** all nine ruled items are built.
 - **The clearing save** is typed as `SaveSkemaRequest`, with year and month.
