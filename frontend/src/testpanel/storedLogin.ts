@@ -18,9 +18,14 @@ export function clearStoredLogin(): void {
   localStorage.removeItem(USER_KEY)
 }
 
+/** The stored login's token, or null when nobody is logged in. */
+export function storedLoginToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY)
+}
+
 /** The stored login's person (the JWT `sub`), or null when nobody is logged in. */
 export function storedLoginSubject(): string | null {
-  const token = localStorage.getItem(TOKEN_KEY)
+  const token = storedLoginToken()
   if (!token) return null
   try {
     return decodeJwt(token).sub
