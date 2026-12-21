@@ -95,7 +95,7 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | TASK-15114 | DONE | `6954a5b3` | W2: the panel (gate, strip, tab lock, wrapper, switch, blank page, login page, boundary script) |
 | TASK-15115 | DONE | `163b534e` | W2: renewal, the hold and the replaced-login guard (point 5.1 (a)-(e)) |
 | TASK-15115-T | DONE | `163b534e` | W2: the guard's test pass |
-| TASK-15116 | open | — | W3: the panel's browser tests and the one command for the owner's machine |
+| TASK-15116 | DONE | `07901baf` | W3: the panel's browser tests and the one command for the owner's machine |
 | TASK-15117 | DONE | `f6b56205` | W1 fallout (told): the small items of the 15111 stack's Fable c3 — the uvist-alert pin, the unknown-approval alert text, the single alert slot, comments and a fallback unit test |
 | TASK-15118 | open | — | W3 fallout (told): the panel's strip must not cover the app page |
 | TASK-15119 | reserved | — | fallout id |
@@ -1237,6 +1237,46 @@ fix-ups.
 - **Measured:** the gate is 0 and vitest 141/1806. The own-answers group through the command passed 18/18 with zero
   retries, working folder clean, `RESULT: PASS (own answers only)`.
 - **Step 5a cycle 2** is running on `ec63f069`, on both lenses.
+
+**Step 5a cycle 2, on `ec63f069`: both lenses APPROVED.**
+- **Codex: APPROVED,** 0 / 0 / 2 (`.claude/reviews/S151-TASK-15116-5a-c2-codex.md`). Every cycle-1 finding of both lenses
+  is fixed.
+  - **What it traced:** the correlation id, from `CorrelationIdMiddleware.cs:63-64` through `ActorContext.cs:24` to
+    `AuditLoggingMiddleware.cs:50`, over the dev server's same-origin proxy. The frozen clock cannot reach the margin.
+  - **Note:** the report still carried the old instructions above the corrected ones.
+  - **Note (unproven):** a listener appearing on port 3002 after the check.
+- **Fable 5.2: APPROVED,** 0 / 0 / 4, one unproven (`.claude/reviews/S151-TASK-15116-5a-c2-reviewer.md`).
+  - **N1 (unproven):** the two 5 s waits right after "Log ind" meet a cold first load.
+  - **N2:** three clock comments were stale.
+  - **N3:** the printed commit vouches for the frontend, not the backend containers.
+  - **N4:** the port-3002 message names any listener as "a panel server".
+- **Absorbed by the Orchestrator** (`3525c605`, typecheck:e2e, tsc and lint 0):
+  - N1: 30 s on both waits after "Log ind";
+  - N2: the comments made true;
+  - N4: the message reads "Something is already listening on port 3002, most likely a panel server …";
+  - Codex's note: the report's four stale passages are marked superseded.
+- **Carried into O-7:** N3. The launch recipe and the close procedure say "rebuild the stack at the commit under test
+  (`up -d --build`) before the recorded run".
+- **Codex's startup race:** closed. The panel server's `strictPort` (`vite.config.ts:41`) and `reuseExistingServer:
+  false` stop a run whose server cannot bind (Fable c2, port 3002).
+
+**The merge (`07901baf`, `--no-ff`) and the gate on master:**
+- vitest 141 / 1806;
+- `tsc`, lint, `typecheck:e2e`, build and the boundary script all 0;
+- **`npm run test:panel -- --own-answers-only`: own answers AC-2 3/3 and AC-3 15/15, 15 handovers, `RESULT: PASS (own
+  answers only) at 07901baffdc4`.** "Working folder not clean" was the Orchestrator's uncommitted report edit,
+  committed with this record.
+- TASK-15116 took 2 Step-5a cycles and 1 fix-up.
+
+**Merge checklist item 7 — `(unproven)` marks for TASK-15116: 6, none open.**
+- Fable c1 N-1 (the 30 s limit): fixed with 90 s.
+- Fable c1 N-2 (the tight 130 s login): fixed by the frozen clock.
+- Fable c1 N-3 (a server from another checkout): fixed by the refusal.
+- Fable c1 N-6 (the install command): fixed, and verified with a dry run.
+- Codex c2 (the startup race): closed by `strictPort`.
+- Fable c2 N1 (cold first load): absorbed.
+
+The refinement's c2 N-5 (can the other machine run the command) stays open until the owner's first run (C-2b).
 
 ## Wave 0 — the opening change
 
