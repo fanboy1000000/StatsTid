@@ -1,6 +1,6 @@
 # REFINEMENT — the test panel: switch user, chat with Claude, investigate a wrong number
 
-> **STATUS: r10 (2026-12-21) — r9 with the cycle-3 warnings and notes absorbed by the Orchestrator (both lenses APPROVED-WITH-WARNINGS on r9); cycle 4 verifies the edits.** r9 was written against
+> **STATUS: r11 (2026-12-21) — r9 with the cycle-3 and cycle-4 findings absorbed by the Orchestrator (r10, r11); Codex APPROVED r10; cycle 5 on the internal lens verifies r11's three edits.** r9 was written against
 > `154efa70`. The code is the same as at `a92944b2`, where r7 was checked: nothing under `src/`, `frontend/`, `tools/`, `tests/`,
 > `docker/` or `.github/` changed between them. The cycle-2 adjudication (`.claude/reviews/S151-refinement-adjudication-c2.md`) ruled
 > every finding of both lenses; r9 carries its rulings. The cycle-1 adjudication (`S151-refinement-adjudication-c1.md`) stays in force
@@ -140,10 +140,11 @@ exists in a production build, in CI's browser tests, or on the server side.
         and `RequireAuth.tsx:72-76`). It clears no login, reloads nothing and ends no session, and no typed value is lost. If the stored login is the same
         person's, the request is sent again once with it, inside the same request, so the page sees only the final answer. (Handing it to the page as an
         ordinary failure is not allowed: a page that has moved to another month drops a failed save, `SkemaPage.tsx:939-943`, and the first calendar read
-        would show its error screen.) It is never sent again under another person's login, or when no login is stored. A 401 answer to a
+        would show its error screen.) It is never sent again under another person's login, or when no login is stored; in those two states the request
+        ends as an ordinary failure, and the page that sent it is gone. A 401 answer to a
         request that carried the login now stored is handled exactly as today.
 
-      The adjudicator's lean is to send it again once: a 401 from the login check means the server did nothing, so a repeat cannot write twice. The plan
+      The resend is safe: a 401 from the login check means the server did nothing, so a repeat cannot write twice. The plan
       confirms that no route answers 401 after writing. A search of `src/` at `154efa70` found 401 answers in three places, each before a route changes
       anything: the login check, before any route runs (`src/Auth/StatsTid.Auth/DenialLoggingAuthorizationResultHandler.cs:106-111`; Backend
       `Program.cs:651-659`); the login route, which the app's request functions do not send (`AuthEndpoints.cs:16`); and six reporting-line routes, as their
@@ -315,8 +316,8 @@ new run, or a named line in the sprint log saying what changed and why it cannot
 - [ ] **AC-1c** [CI] The leader's page opens on the month in `?year=&month=`, with the same range checks as the month grid (`SkemaPage.tsx:321-332`: a year from 2000 to 2100 and a month from 1 to 12, anything else opens today's month). Vitest.
 - [ ] **AC-2** [demo stack] Type project hours and work time and switch within one second, with the first answer delayed 3 seconds: both are saved on the right person, and the audit log shows that person as the sender. Also when switching to HR. Also when the second save waits in the page's queue behind the first. [own answers] A second tab loads nothing and sends nothing, also when both open at once; after the first tab is killed, a new one works. [CI] Vitest cases on the panel module: typing attempted during the wait changes nothing; the switch waits for both quiet-time conditions (1.5 s since the click, 1.5 s with no write open); cancelling restores editing; the switch calls the product flush before its own guards and proceeds only if both agree; the tab lock refuses a second holder and is free again when the holder ends.
 - [ ] **AC-3** [own answers] A save answered with 500, with a refusal, or not at all stops the switch while the page is still open. Also when the page had been idle for a minute before the typing, and when the first save fails and the second succeeds. A hanging read does not stop the switch, and if it would have ended in 401 the new login is untouched: an ordinary read, and the app's **first** calendar read: the switch is pressed while the loading screen shows. A 401 on the **new** login's first calendar read still ends that session. Both late-401 tests are shown red once against a test-only variant that logs in inside the app without the empty page **and with the guard of (e) switched off** (the guard alone would keep them green); that red run is recorded in the task report. After the computer has slept past the login's end, typing is locked until the login is renewed, and the next entry is saved. Type, move the clock past the login's end within the same second: no request leaves with the old login, and the value is saved. The same with the login route answering 500: the value is still on screen, the page is locked with the reason, and after the route recovers the value is saved. For guarantee (e), one browser test: type a value, hold the save's answer, renew, deliver the 401. The page does not reload and the value is saved on that person. The same after stepping to another month before the 401 is delivered. [CI] Vitest cases on the panel module: typing during the wait is blocked, both quiet-time conditions, cancel restores editing; a request about to leave with an ended login, or one ending within the margin, is held and the page locked; after renewal it goes out with the new login; a failed renewal discards nothing. [CI] For guarantee (e), vitest through the app's real request functions, and the real `RequireAuth` with its calendar hook, not the panel module alone:
-      1. An ordinary request leaves with login A and its answer is held. The login is renewed as the same person to B, then the 401 is delivered. B is still stored, the page did not reload, and the value ends up saved or still pending.
-      2. The same for the first calendar read: the session is not ended and B is still stored.
+      1. An ordinary request leaves with login A and its answer is held. The login is renewed as the same person to B, then the 401 is delivered. B is still stored, the page did not reload, the request is seen leaving a second time carrying B, the page receives only the final answer, and the value is saved.
+      2. The same for the first calendar read: the read is sent again with B, the session is not ended, B is still stored, and the app renders; neither the error screen nor the login page shows.
       3. Controls: a 401 to a request that carried B clears the login and reloads as today, and a 401 on a first calendar read that carried B ends the session.
       4. A replaced login's 401 arriving after "Log ud", or when another person's login is stored, sends nothing again; in both states what is stored is unchanged (none, or the other person's login), and the page does not reload.
 
@@ -394,6 +395,12 @@ AC-6 … AC-12 belong to Parts 2 and 3; where they run is for that plan.
     - a held request starts a renewal (Fable N-3);
     - the audit-log fact is stated exactly (Codex N-1).
   - Cycle 4 verifies these edits on both lenses.
+- **Cycle 4 on r10:** Codex **APPROVED**, clean (`S151-refinement-codex-c4.raw.md`). Fable **APPROVED-WITH-WARNINGS**, 0 / 1 / 2
+  (`S151-refinement-reviewer-c4.md`): two CI cases still accepted the handing-to-the-page behaviour r10 forbade (W-1); what ends a request that is not
+  re-sent (N-1); a leftover "lean" (N-2).
+- **r11 (2026-12-21), the Orchestrator's three edits for them:** cases 1 and 2 now require the resend and the final answer, and the app rendering;
+  a request that is not re-sent ends as an ordinary failure; the resend is stated as the rule. Cycle 5 on the internal lens verifies them
+  (Codex approved r10; these edits only tighten two tests and two sentences).
 
 ## Open decisions
 None for the owner, and none that blocks Part 1.
@@ -413,4 +420,4 @@ None for the owner, and none that blocks Part 1.
   demo people or by a normal session: simplest, weaker where the demo has no such person. Not listed: a rule-engine address without login, which would
   change the server's access rules and break "never on the server side".
 
-**Readiness: READY for refinement Step 4 cycle 4** (a verification of r10's edits). Nothing blocks Part 1; D-1 belongs to Part 2's plan.
+**Readiness: READY for refinement Step 4 cycle 5** (the internal lens's verification of r11's three edits). Nothing blocks Part 1; D-1 belongs to Part 2's plan.
