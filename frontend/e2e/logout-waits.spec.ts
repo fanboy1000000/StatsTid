@@ -23,6 +23,11 @@ import { registrationDay } from './helpers/workingDay'
  * so a value left by an earlier attempt cannot satisfy a later one.
  *
  * Retries stay as configured (playwright.config.ts, owner ruling R3/OQ-2).
+ *
+ * KIND F. Red conditions: on today's code (before TASK-15111) "Log ud" removes the stored login at once,
+ * so the two saves held for 3 seconds leave without a login, are refused (401) and lost; after the
+ * fresh login the work period and the project hours are not there and the assertions below fail.
+ * Shown red in CI-R1 (ci/s151-r1 = c4c5e016, PR #107). Green once "Log ud" waits for the page's saves.
  */
 
 const EMPLOYEE = 'emp003'
