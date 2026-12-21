@@ -445,8 +445,35 @@ the FINAL plan), with the Orchestrator's rulings at dispatch (`.claude/plans/s15
     attempt stayed green because the flag was set in the wrong place; it was redone, and its two cases went red.
 - **Found, not fixed:** after a failed flush, the saves are re-queued with no timer, so "Bliv på siden" retries only on
   the next edit. "Send month" behaves the same today; QUAL-242 covers this family. Dispositioned at the stack's merge.
-- **Next:** Step 5α on the stack (15111-T + 15111), Step 5a internal (Fable) and Codex (JWT/auth: session ending), then
-  the merge.
+- **Step 5α on the stack** (the `constraint-validator`, Sonnet): every check passed but one, a documentation gap. The
+  e2e spec's docstring stated no kind and no red conditions. The Orchestrator added them on the branch (`9547c0a6`,
+  comment only: kind F, shown red in CI-R1). No file outside the authorized lists; `api.ts`, `AuthContext.tsx` and
+  `Dialog.tsx` unchanged; no existing expected value changed.
+- **Step 5a cycle 1, both on `9547c0a6`:**
+  - **Codex** (JWT/auth: session ending): **BLOCKED**, 1 BLOCKER (`.claude/reviews/S151-TASK-15111-5a-codex.md`).
+  - **Fable 5.2: BLOCKED,** 1 BLOCKER, 1 WARNING, 6 NOTES, 4 of them `(unproven)` (`.claude/reviews/S151-TASK-15111-5a-reviewer.md`;
+    the report omitted its model line, and the Orchestrator added it from the transcript, where every message is
+    `claude-fable-5-2`).
+- **The BLOCKER, found by both:** after the 15-second timeout the timed-out saves leave tracking
+  (`SkemaPage.tsx:1148`; `flushBounded` `:822-827`). So "Bliv på siden" then "Log ud" again logs out at once while a
+  save is still outstanding. A timed-out "Godkend måned" then a first "Log ud" does the same (Fable's route B). Saves
+  queued behind a hung one can then go out without a login: QUAL-302 again, by a longer route.
+- **The Orchestrator's rulings, R-5a-1** (`.claude/plans/s151/rulings/r5a-15111-c1.md`):
+  - **Built in the fix-up:**
+    - a record of sent-or-queued, unsettled saves, kept apart from the timeouts' release, with two new cases and their
+      mutations;
+    - the registry test's overclaim corrected;
+    - a "Logger ud…" waiting label;
+    - the notice's first focus on "Bliv på siden";
+    - small test and order fixes.
+  - **Evidence steps:**
+    - the lock-stops-typing mutation;
+    - a pin for the preference flush's refusal;
+    - a probe for an approval request under way at the "Log ud" click (reported, not fixed).
+  - **Recorded only:** the no-timer re-queue after a failed save, as a QUAL-242 note. The fix-up went to TASK-15111's
+    agent on the same branch; cycle 2 verifies it.
+- **`(unproven)` marks in the stack's 5a files so far: 4, all Fable's** (Codex 0). Each gets its line at the merge,
+  after cycle 2.
 
 ## Wave 0 — the opening change
 
