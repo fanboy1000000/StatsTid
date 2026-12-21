@@ -1157,6 +1157,32 @@ fix-ups.
   - **TM-1b** is red at setup only.
 - **Fix-up 1** went back to TASK-15116's agent.
 
+**TASK-15118 returned (2026-12-21;** branch `worktree-agent-afc15e58a6db75688`, `e263c29a` on top of `4c87b033`; report
+`.claude/plans/s151/reports/TASK-15118-report.md`**).**
+- **The fix:**
+  - **`Panel.tsx`** gains a `useReserveSpace` hook. While the strip is mounted it sets `--testpanel-strip-height` (the
+    measured height, kept current by a `ResizeObserver`) and `data-testpanel-reserved` on `<html>`, and removes both on
+    unmount.
+  - **`panel.module.css`** gains one rule that shortens the app's shell, `#root`'s direct child, to the window height
+    minus the strip.
+  - **Why the shell and not the body:** padding on the body was tried first and stayed red. `AppLayout.module.css:4`
+    makes the shell exactly one window tall, and it scrolls inside its own `.main`, so the page itself never scrolls.
+- **The tests:** `ac1-strip.spec.ts`.
+  - (a) and (b), kind F, are red on `4c87b033` with "intercepts pointer events" at 1280×720 and 1024×768, and green
+    after the fix.
+  - (c), kind R (the strip on the loading screen), is red under MR-1, where `start.tsx` does not render the panel.
+- **Gate:** all 0. vitest 141 / 1806, unedited; the own-answers group 21/21 with zero retries.
+- **Declared:**
+  - A `ResizeObserver` guard for jsdom. Without it, 20 of TASK-15114's unedited cases fail.
+  - **A shortcut, untagged in the code:** the rule assumes the shell is `#root`'s direct child, and uses `!important`
+    over its `height: 100vh`.
+  - The leader's page was not checked.
+- **The Orchestrator's observation at return:** product dialogs are fixed and centred on the window (`Dialog.module.css`:
+  `max-height: 85vh`, `z-index: 101`), and the strip is above them at 10000. A tall dialog's lower part may still sit
+  under the strip.
+- **TASK-15118's Step 5α and Step 5a cycle 1** are running on both lenses. Both lenses are asked about the dialogs,
+  toasts and the leader's detail view, and about the shortcut's tag.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
