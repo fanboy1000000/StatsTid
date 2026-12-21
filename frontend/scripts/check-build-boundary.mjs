@@ -50,12 +50,15 @@ export const PRESENT_TERMS = ['Log ud alligevel']
 
 const TEXT_EXTENSIONS = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '.txt', '.map', '.webmanifest'])
 
-/** Writes the escapes a bundle may use for a character as the character itself: \uXXXX, \u{…}, \xXX. */
+/** Writes the escapes a bundle may use for a character as the character itself: \uXXXX, \u{…}, \xXX, with any
+    run of backslashes in front (a doubled one appears in source maps and in JSON-embedded scripts); then normalises to
+    NFC, so a letter written as a base letter plus a combining mark matches its single-character form. */
 export function decodeEscapes(text) {
   return text
-    .replace(/\\u\{([0-9a-fA-F]+)\}/g, (m, h) => (parseInt(h, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(h, 16)) : m))
-    .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
-    .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\+u\{([0-9a-fA-F]+)\}/g, (m, h) => (parseInt(h, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(h, 16)) : m))
+    .replace(/\\+u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\+x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .normalize('NFC')
 }
 
 function listFiles(dir) {
@@ -77,7 +80,7 @@ export function scanFiles(files) {
   }
   const search = term => {
     const hits = []
-    const needle = term.toLowerCase()
+    const needle = term.normalize('NFC').toLowerCase()
     for (const f of files) {
       if (f.rel.toLowerCase().includes(needle)) hits.push({ file: f.rel, matched: needle, where: 'file name' })
       const text = contents.get(f.rel)

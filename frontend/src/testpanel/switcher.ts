@@ -159,7 +159,7 @@ export function createSwitcher(
       attempt = a
       set({ phase: 'waiting', target })
       a.unsubscribe = recorder.subscribe(() => evaluate(a))
-      // The product flush has its own 15 s deadline; after it the flush is no longer waited for.
+      // The panel waits 15 s for the product flush; after that it is no longer waited for.
       a.deadline = setTimeout(() => {
         a.flushDeadlinePassed = true
         refreshStopped(a)

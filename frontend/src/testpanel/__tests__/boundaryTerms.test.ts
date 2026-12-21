@@ -71,6 +71,11 @@ describe('the boundary scanner (scanFiles, which scanBuild runs over a build fol
     expect(found(build('const b="allerede \\u{e5}ben i en anden fane"'))).toEqual(['allerede åben i en anden fane'])
   })
 
+  it('finds a term behind a doubled backslash and one written with a combining mark (Fable c2 N-1)', () => {
+    expect(found(build('const b="allerede \\\\u00e5ben i en anden fane"'))).toEqual(['allerede åben i en anden fane'])
+    expect(found(build('const b="allerede a\u030Aben i en anden fane"'))).toEqual(['allerede åben i en anden fane'])
+  })
+
   it('finds an upper-case non-ASCII letter written raw, and a clean build finds nothing', () => {
     expect(found(build('const b="ALLEREDE ÅBEN I EN ANDEN FANE"'))).toEqual(['allerede åben i en anden fane'])
     const clean = script.scanFiles(build('const b=1'))

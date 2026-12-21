@@ -13,5 +13,7 @@ describe('vite.config.ts', () => {
   it("serves the blank page at the text module's BLANK_PAGE_PATH", () => {
     expect(config.length).toBeGreaterThan(500) // the file was read
     expect(config).toContain(`const BLANK_PAGE_PATH = '${BLANK_PAGE_PATH}'`)
+    // The blank page loads this entry (Fable c2 N-3); a rename would leave the page without its script.
+    expect(config).toContain('/src/testpanel/blankEntry.ts')
   })
 })

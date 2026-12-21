@@ -222,6 +222,9 @@ describe('the switch', () => {
       expect(button).toHaveAttribute('aria-busy', 'true')
       await act(async () => { fireEvent.click(button) })
       expect(navigate).not.toHaveBeenCalled()
+      // The switcher's own guard, not only the disabled button (Fable c2 N-2): proceed() refuses while the flush is pending.
+      await act(async () => { switcher.proceed() })
+      expect(navigate).not.toHaveBeenCalled()
       await act(async () => { answers[0]('saved') })
       expect(button).toBeEnabled()
       expect(button).not.toHaveAttribute('aria-busy')
