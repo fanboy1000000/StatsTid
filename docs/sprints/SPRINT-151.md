@@ -96,7 +96,7 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | TASK-15115 | open | — | W2: renewal, the hold and the replaced-login guard (point 5.1 (a)-(e)) |
 | TASK-15115-T | open | — | W2: the guard's test pass |
 | TASK-15116 | open | — | W3: the panel's browser tests and the one command for the owner's machine |
-| TASK-15117 | open | — | W1 fallout (told): the small items of the 15111 stack's Fable c3 — the uvist-alert pin, the unknown-approval alert text, the single alert slot, comments and a fallback unit test |
+| TASK-15117 | DONE | `f6b56205` | W1 fallout (told): the small items of the 15111 stack's Fable c3 — the uvist-alert pin, the unknown-approval alert text, the single alert slot, comments and a fallback unit test |
 | TASK-15118 | reserved | — | fallout id |
 | TASK-15119 | reserved | — | fallout id |
 
@@ -606,6 +606,29 @@ the transcript, labelled as added. The close guard reads that line, so this is c
    bare-outcome fallback.
 
 Its own Step 5α and 5a; it merges before W2's TASK-15114 touches `pageSaves.ts`'s callers.
+
+### TASK-15117 — the small items after the "Log ud" fix (`ux`, Sonnet; **MERGED** `f6b56205`)
+
+- **The brief** is the Orchestrator's (`.claude/plans/s151/TASK-15117.md`). Branch `worktree-agent-a13a8cfbefa528364`,
+  commit `8e06a89e`, plus the Orchestrator's docstring line `fcbbe08f`. Report `.claude/plans/s151/reports/TASK-15117-report.md`.
+- **Built:**
+  - the "uvist only when a save is hung" rule is pinned (a hung row-preference PUT shows the row line and no "Kunne
+    ikke gemme" alert);
+  - an unanswered approval's alert reads "Det er uvist, om måneden blev sendt til godkendelse ({måned}): Serveren svarede
+    ikke inden for 15 sekunder." (the Orchestrator's text);
+  - a hung save keeps the page's one alert;
+  - the comment, alias and bare-outcome fallback test.
+- **Mutations:** M1 … M4 each turn their new test red. Item 3's scenario had to be reordered after a first draft passed
+  under M3; Fable confirmed the final order is real and reachable.
+- **Merge row:**
+  - TASK-15117 · build ✓ · **5α PASS** · **5a-R:** Fable c1 **APPROVED** 0 / 0 / 1 (its note, the docstring, fixed at the
+    merge `fcbbe08f`) · **5a-C:** none (messages and tests only; the session-ending logic is unchanged);
+  - **`(unproven)` count: none**;
+  - mutations M1 … M4 · merged `f6b56205`.
+- **It closes c3's open `(unproven)` NOTE** on the 15111 stack ("the uvist save alert only when a save is hung has no
+  test"): **proved and pinned.** Reverting `SkemaPage.tsx:1184` turns the new case red.
+- **GATE on master `f6b56205`:** `tsc`, lint, `typecheck:e2e` and build 0; **vitest 131 files / 1726 tests**, all green.
+  Covered by CI at C-2 (CI-W1 ran on `dc2d94b3`, before this merge).
 
 ### TASK-15113-T — AC-4's test pass (`test-qa`, Sonnet; returned 2026-12-21)
 
