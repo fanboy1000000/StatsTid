@@ -87,17 +87,29 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | Task | Disposition | Merge on master | Note |
 |---|---|---|---|
 | TASK-15110 | open | — | The opening change: payroll's `depends_on: rule-engine` (`condition: service_started`, OQ-K-1); the closed tag's mention at `CustomaryDayRederivationWorklistTests.cs:125` reworded as history |
+| TASK-15111-T | open | — | W1: "Log ud"'s tests, written first and shown failing on today's code (AC-3b; QUAL-302); dispatched 2026-12-21 |
+| TASK-15111 | open | — | W1: "Log ud" waits for the page's saves (QUAL-302; point 8); the page-save registry and per-holder lock |
+| TASK-15112 | open | — | W1: the leader's page reads `?year=&month=` (AC-1c); the cast file |
+| TASK-15113 | open | — | W1: the generator's guarantees for Dorte, Klaus and Charlotte (point 2; PC-17); dispatched 2026-12-21 |
+| TASK-15113-T | open | — | W1: AC-4's test pass on 15113's branch, with the skip list at seed 43 |
+| TASK-15114 | open | — | W2: the panel (gate, strip, tab lock, wrapper, switch, blank page, login page, boundary script) |
+| TASK-15115 | open | — | W2: renewal, the hold and the replaced-login guard (point 5.1 (a)-(e)) |
+| TASK-15115-T | open | — | W2: the guard's test pass |
+| TASK-15116 | open | — | W3: the panel's browser tests and the one command for the owner's machine |
+| TASK-15117 | reserved | — | fallout id |
+| TASK-15118 | reserved | — | fallout id |
+| TASK-15119 | reserved | — | fallout id |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
 | | |
 |---|---|
-| **As of** | 2026-12-21: **the refinement is READY at r11** (`7e9e79b0`); Step 4 took five cycles. Plan draft 1 (`b311519f`) had Step 0b cycle 1, ruled; the `planner` is writing draft 2. QUAL-302 and QUAL-303 are registered. TASK-15110 is committed (`a92944b2`). |
-| **Phase** | Open: refinement Step 4. |
-| **Pending gates** | The plan for Part 1 → Step 0b (both lenses) → the waves → the CI checkpoints → the owner's run on the other machine (O-5) → Step 7a → the close. |
+| **As of** | 2026-12-21: **W1 dispatched.** TASK-15111-T (`ux`) and TASK-15113 (`backend-infrastructure`) run in their worktrees from local master `49a398c8`. The plan is FINAL (`081046a3`); the W1 briefs and dispatch rulings are committed (`49a398c8`). PRE-1 is done; Playwright's Chromium is installed here. |
+| **Phase** | W1. |
+| **Pending gates** | 15111-T returns → CI-R1 (pushed from 15111-T's tip, red by design) and 15111 on its branch → the 15111 stack's Step 5a and GATE; 15113 returns → 15112 → 15113-T → the 15113 stack's Step 5a and GATE → CI-W1 → W2. |
 | **CI** | None yet in S151. S150's last three runs are green (Predecessor, above). |
-| **Worktrees** | The main checkout only. |
-| **Next action** | Read draft 2; run Step 0b cycle 2 on both lenses. |
+| **Worktrees** | The main checkout, plus the two W1 agents' isolated worktrees (pruned after their merges, junctions first). |
+| **Next action** | Read each W1 report as it returns; run Step 5α and 5a; push CI-R1 from 15111-T's tip. |
 
 ## R1 — the test-panel refinement checked against S150 (2026-12-21)
 
