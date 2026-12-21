@@ -30,3 +30,9 @@
   font-size: var(--font-size-xs);
   color: var(--color-gray-500);
 }
+
+.noticeActions {
+  display: flex;
+  gap: var(--space-3);
+  justify-content: flex-end;
+}
