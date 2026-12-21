@@ -1,7 +1,7 @@
 // The login the app keeps in localStorage. The keys are the app's own (AuthContext.tsx,
 // lib/api.ts); the panel's blank page and the renewal write them without the app's providers.
 //
-// shortcut(pending): writes the app's stored-login keys itself instead of going through
+// shortcut(QUAL-BF-021): writes the app's stored-login keys itself instead of going through
 // AuthContext; upgrade when the login moves to Statens SSO (QUAL-303).
 import { decodeJwt } from '../lib/jwt'
 
