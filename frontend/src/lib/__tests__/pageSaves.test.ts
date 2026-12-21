@@ -2,8 +2,8 @@
 // page's coordinated flush, reachable without React.
 //
 // KIND N (every case names a module this sprint creates; the red is a named mutation, never a
-// revert). MF-9: a release clears the lock outright. Red conditions: the first two cases and the
-// last go red (the count is the contract).
+// revert). MF-9: a release clears the lock outright. Red conditions: the first two cases go red
+// (the count is the contract).
 import { describe, it, expect, vi } from 'vitest'
 import { flushAndLock, isPageLocked, lock, registerPageSaves, worstOutcome } from '../pageSaves'
 

@@ -43,8 +43,8 @@ export function Header() {
     }
     releaseRef.current = releaseHolder
     if (outcome === 'saved') {
-      logout()
       release()
+      logout()
       setPhase('idle')
       return
     }
@@ -57,8 +57,8 @@ export function Header() {
   }
 
   const logoutAnyway = () => {
-    logout()
     release()
+    logout()
     setPhase('idle')
   }
 
@@ -76,7 +76,7 @@ export function Header() {
           disabled={phase !== 'idle'}
           aria-busy={phase === 'waiting'}
         >
-          Log ud
+          {phase === 'waiting' ? 'Logger ud…' : 'Log ud'}
         </Button>
       </div>
       <Dialog
@@ -86,8 +86,9 @@ export function Header() {
         description="Nogle af dine seneste registreringer blev ikke gemt. Hvis du logger ud nu, kan de gå tabt."
       >
         <div className={styles.noticeActions}>
+          {/* First in the dialog, so it takes the first focus: a repeated Enter stays, never logs out. */}
+          <Button variant="secondary" onClick={stay} autoFocus>Bliv på siden</Button>
           <Button variant="danger" onClick={logoutAnyway}>Log ud alligevel</Button>
-          <Button variant="secondary" onClick={stay}>Bliv på siden</Button>
         </div>
       </Dialog>
     </header>

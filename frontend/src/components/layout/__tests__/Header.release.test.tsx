@@ -6,7 +6,7 @@
 // first case goes red. `useAuth` is stubbed here on purpose: the header must stay mounted after
 // `logout`, which is what lets a leaked holder show.
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { Header } from '../Header'
 import { isPageLocked, lock, registerPageSaves } from '../../../lib/pageSaves'
 
@@ -38,11 +38,12 @@ describe('Header releases its holder of the page lock', () => {
     const unregister = registerPageSaves(async () => 'failed')
     render(<Header />)
     fireEvent.click(screen.getByRole('button', { name: 'Log ud' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Ikke alt er gemt' })
+    await screen.findByRole('dialog', { name: 'Ikke alt er gemt' })
     expect(isPageLocked()).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Bliv på siden' }))
     expect(isPageLocked()).toBe(false)
-    expect(dialog).toBeDefined()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ikke alt er gemt' })).toBeNull())
+    expect(logout).not.toHaveBeenCalled()
     unregister()
   })
 
@@ -53,6 +54,31 @@ describe('Header releases its holder of the page lock', () => {
     await screen.findByRole('dialog', { name: 'Ikke alt er gemt' })
     unmount()
     expect(isPageLocked()).toBe(false)
+    unregister()
+  })
+
+  // Kind N. Mutation: drop the `unmountedRef` branch after the flush (the holder then leaks).
+  it('unmounting during the wait releases the holder when the flush answers', async () => {
+    let answer!: (o: 'saved') => void
+    const unregister = registerPageSaves(() => new Promise((r) => { answer = r }))
+    const { unmount } = render(<Header />)
+    fireEvent.click(screen.getByRole('button', { name: 'Log ud' }))
+    expect(await screen.findByRole('button', { name: 'Logger ud…' })).toBeDisabled()
+    expect(isPageLocked()).toBe(true)
+    unmount()
+    await act(async () => { answer('saved') })
+    expect(isPageLocked()).toBe(false)
+    unregister()
+  })
+
+  // Kind N (the notice's first focus is the safe choice, so a repeated Enter never logs out).
+  it('the notice takes its first focus on "Bliv på siden"', async () => {
+    const unregister = registerPageSaves(async () => 'failed')
+    const { unmount } = render(<Header />)
+    fireEvent.click(screen.getByRole('button', { name: 'Log ud' }))
+    await screen.findByRole('dialog', { name: 'Ikke alt er gemt' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Bliv på siden' })).toHaveFocus())
+    unmount()
     unregister()
   })
 })

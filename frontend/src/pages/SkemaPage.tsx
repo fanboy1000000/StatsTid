@@ -385,6 +385,11 @@ export function SkemaPage() {
   // month of the save that hung.
   const cellSavesInFlightRef = useRef<Map<Promise<SaveOutcome>, MonthEnv>>(new Map())
   const workTimeSavesInFlightRef = useRef<Map<Promise<SaveOutcome>, MonthEnv>>(new Map())
+  /** Every save sent or queued and not yet answered, of either kind. A timeout ("stop waiting")
+      deletes a save from the two in-flight maps above, never from here: only its own answer
+      does. "Log ud" always includes it, so a save that timed out still counts as outstanding
+      (QUAL-302). */
+  const unsettledSavesRef = useRef<Map<Promise<SaveOutcome>, MonthEnv>>(new Map())
 
   // Build cell values from data (derived; copied into `localCells` DURING RENDER by the
   // S147 hydration block below, not by an effect).
@@ -781,8 +786,10 @@ export function SkemaPage() {
       return 'failed'
     })
     workTimeSavesInFlightRef.current.set(save, env)
+    unsettledSavesRef.current.set(save, env)
     void save.finally(() => {
       workTimeSavesInFlightRef.current.delete(save)
+      unsettledSavesRef.current.delete(save)
       for (const d of dates) {
         const outstanding = workTimeInFlightRef.current.get(d)
         outstanding?.delete(seq)
@@ -1016,8 +1023,10 @@ export function SkemaPage() {
       return 'failed'
     })
     cellSavesInFlightRef.current.set(save, env)
+    unsettledSavesRef.current.set(save, env)
     void save.finally(() => {
       cellSavesInFlightRef.current.delete(save)
+      unsettledSavesRef.current.delete(save)
     })
     return save
   }, [saveSerial, announceRemoval])
@@ -1123,7 +1132,7 @@ export function SkemaPage() {
       clearTimeout(workTimeSaveTimerRef.current)
       workTimeSaveTimerRef.current = null
     }
-    const underWay = new Map([...cellSavesInFlightRef.current, ...workTimeSavesInFlightRef.current])
+    const underWay = new Map(unsettledSavesRef.current)
     const tracked = new Map(underWay)
     const pending = [...pendingChangesRef.current]
     pendingChangesRef.current = []
@@ -1132,7 +1141,7 @@ export function SkemaPage() {
     const answers: Promise<SaveOutcome>[] = [...underWay.keys()]
     if (pending.length > 0) answers.push(fireCellSave(pending))
     if (dates.length > 0) answers.push(fireWorkTimeSave(dates))
-    for (const [pr, env] of [...cellSavesInFlightRef.current, ...workTimeSavesInFlightRef.current]) {
+    for (const [pr, env] of unsettledSavesRef.current) {
       if (!underWay.has(pr)) tracked.set(pr, env)
     }
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -1142,10 +1151,11 @@ export function SkemaPage() {
     if (result !== null) return result
     const hung: MonthEnv[] = []
     for (const [pr, env] of tracked) {
-      const inFlight = cellSavesInFlightRef.current.has(pr) ? cellSavesInFlightRef : workTimeSavesInFlightRef
-      if (!inFlight.current.has(pr)) continue // it did answer
+      if (!unsettledSavesRef.current.has(pr)) continue // it did answer
       hung.push(env)
-      inFlight.current.delete(pr)
+      // Stop waiting for it in the single flushes; it stays in `unsettledSavesRef` until it answers.
+      cellSavesInFlightRef.current.delete(pr)
+      workTimeSavesInFlightRef.current.delete(pr)
     }
     reportUnanswered(hung[0] ?? null)
     return 'failed'
