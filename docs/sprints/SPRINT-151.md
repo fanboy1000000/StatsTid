@@ -380,7 +380,11 @@ planned:
 - **Smoke: green.** The E2E stack started too. Both use `docker/docker-compose.yml` with TASK-15110's start-order
   line, so **TASK-15110 is DONE** (Q-5, ruled).
 - **Green:** `docs`, `gitleaks`, `lizard`.
-- **`build-and-test`:** still running at this reading; added when it finishes.
+- **`build-and-test`: green,** with the base's counts (CI-R1 is base plus test files): Unit 2501, DemoSeed 203,
+  Regression 3536 / 3536, 0 errors / 145 warnings.
+- **CI-R1 is complete, exactly as planned:** the two planned reds and nothing else. AC-3b's browser test and vitest twin
+  are shown red on today's code in CI. The PR #107 evidence stays open until the close (closed unmerged before the
+  master push).
 
 **TASK-15111** (the fix) was dispatched into 15111-T's worktree, on its branch, as the brief names.
 
