@@ -232,8 +232,6 @@ const storedToken = () => localStorage.getItem(TOKEN_KEY)
 const notice = () => screen.queryByRole('dialog', { name: 'Ikke alt er gemt' })
 const loginPage = () => screen.queryByText('LOGIN PAGE')
 
-const makeMonthForTest = makeMonth
-
 describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
   it('timeout -> "Bliv på siden" -> "Log ud": the login is kept and the notice comes again', async () => {
     await renderLoaded()
@@ -409,8 +407,61 @@ describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
     await advance(200)
     expect(month.auths).toEqual([BEARER]) // the refetch left with the login ...
     expect(storedToken()).toBe(TOKEN) // ... and "Log ud" waits for its answer
-    month.answers[0](200, makeMonthForTest())
+    month.answers[0](200, makeMonth())
     await advance(200)
     expect(storedToken()).toBeNull()
+  })
+
+  // TASK-15117 item 1. KIND F against the revert of the page's `if (hung.length > 0)` guard to
+  // `reportUnanswered(hung[0] ?? null)`. Red conditions: with no save hung, the page shows the
+  // "Kunne ikke gemme" alert although only a row change did not answer.
+  it('a row-preference PUT never answered: the notice shows the row line and no "Kunne ikke gemme" alert is on the page', async () => {
+    holdRequests('/row-preferences', 'PUT')
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Administrer projekter' }))
+    await screen.findByText('Administrer rækker')
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Fjern Drift & support' }))
+    await advance(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Log ud', hidden: true }))
+    await advance(15_500)
+    expect(notice()).toHaveTextContent(ROWS_LINE)
+    expect(screen.queryByText(/Kunne ikke gemme/)).toBeNull()
+  })
+
+  // TASK-15117 item 2. KIND F on the base (the approve branch said "Kunne ikke godkende"). Red
+  // conditions: the alert text is anything but the product text. Mutation (named): the `uncertain`
+  // line of formatActionError's approve branch is removed.
+  it('an approval never answered: the page alert says the outcome is unknown', async () => {
+    holdRequests('/api/approval/send', 'POST')
+    await renderLoaded()
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Godkend måned' }))
+    await advance(100)
+    clickLogOut()
+    await advance(15_500)
+    expect(screen.getByText('Det er uvist, om måneden blev sendt til godkendelse (marts 2026): Serveren svarede ikke inden for 15 sekunder.')).toBeInTheDocument()
+    expect(screen.queryByText(/Kunne ikke godkende/)).toBeNull()
+  })
+
+  // TASK-15117 item 3. KIND F on the base (the approval's alert overwrote the save's). Red
+  // conditions: the page alert is the approval's. Mutation (named): the `hung.length === 0` guard
+  // before the approval's report is removed.
+  it('a save and an approval both never answered: the page alert is the save alert', async () => {
+    const send = holdRequests('/api/approval/send', 'POST')
+    await renderLoaded()
+    vi.useFakeTimers()
+    await typeCellAndSend(10, '4') // the save is never answered
+    clickLogOut()
+    await advance(15_500) // the first "Log ud" gives up waiting for it; it stays outstanding
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Ikke alt er gemt' })).getByRole('button', { name: 'Bliv på siden' }))
+    await advance(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Godkend måned' }))
+    await advance(200)
+    expect(send.answers).toHaveLength(1) // the approval is under way, never answered
+    clickLogOut()
+    await advance(15_500)
+    expect(screen.getByText(/Kunne ikke gemme \(marts 2026\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/Det er uvist, om måneden/)).toBeNull()
   })
 })

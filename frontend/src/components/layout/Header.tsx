@@ -16,8 +16,8 @@ const NOTICE_ORDER: SaveKind[] = ['save', 'approve', 'preferences']
 
 export function Header() {
   const { user, role, orgId, logout } = useAuth()
-  // 'waiting': the page is locked and its saves are being sent; 'notice': a save did not go
-  // through and the login is kept (QUAL-302).
+  // 'waiting': the page is locked and its saves are being sent; 'notice': a save or an action did not
+  // go through and the login is kept (QUAL-302).
   const [phase, setPhase] = useState<'idle' | 'waiting' | 'notice'>('idle')
   const [kinds, setKinds] = useState<SaveKind[]>([])
   // This header's own holder of the page lock. It is released on every path: logout, "Log ud

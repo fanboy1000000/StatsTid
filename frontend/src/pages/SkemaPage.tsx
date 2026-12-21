@@ -241,6 +241,7 @@ function formatActionError(e: SkemaActionError): string {
       return `Kunne ikke gemme (${monthText}): ${e.message.replace(/\.\s*$/, '')}.${outcome}${days}`
     }
     case 'approve':
+      if (e.uncertain) return `Det er uvist, om måneden blev sendt til godkendelse (${monthText}): ${e.message}.`
       return `Kunne ikke godkende måneden (${monthText}): ${e.message}`
     case 'reopen':
       return `Kunne ikke genåbne måneden (${monthText}): ${e.message}`
@@ -1137,7 +1138,7 @@ export function SkemaPage() {
       anything failed or is unanswered at the deadline, else refused if anything was refused, else
       saved; `kinds` names what did not settle as saved. At the deadline a hung save is named in
       the "uvist" notice and released from the single flushes (it stays in the record); a hung
-      approval gets its own page alert. */
+      approval gets its own page alert when no save is hung (a hung save keeps the page's one alert). */
   const flushAllSaves = useCallback(async (): Promise<SaveReport> => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current)
@@ -1182,7 +1183,8 @@ export function SkemaPage() {
       workTimeSavesInFlightRef.current.delete(pr)
     }
     if (hung.length > 0) reportUnanswered(hung[0])
-    if (entries.some((e, i) => e.kind === 'approve' && outcomes[i] === undefined) && dataMonthRef.current) {
+    // One alert slot: a hung save's alert stays; the approval's "uvist" alert only when no save is hung.
+    if (hung.length === 0 && entries.some((e, i) => e.kind === 'approve' && outcomes[i] === undefined) && dataMonthRef.current) {
       reportActionError({ kind: 'approve', message: 'Serveren svarede ikke inden for 15 sekunder', year: dataMonthRef.current.year, month: dataMonthRef.current.month, uncertain: true })
     }
     return report
