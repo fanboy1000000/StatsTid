@@ -2,6 +2,7 @@
 // installs the request record, draws the strip and only then starts the app. A second tab shows
 // its notice and never starts the app, so it sends nothing.
 import { createRoot } from 'react-dom/client'
+import { createLoginKeeper, type LoginKeeper } from './loginKeeper'
 import { Panel, SecondTabNotice } from './Panel'
 import { installRequestRecorder } from './requestRecord'
 import { createSwitcher } from './switcher'
@@ -20,9 +21,11 @@ export async function startPanel(
   document.body.appendChild(host)
   const root = createRoot(host)
   let recorder: ReturnType<typeof installRequestRecorder> | null = null
+  let keeper: LoginKeeper | null = null
 
   if (lock.granted) {
-    recorder = installRequestRecorder()
+    keeper = createLoginKeeper()
+    recorder = installRequestRecorder(keeper)
     root.render(<Panel switcher={createSwitcher(recorder)} />)
     startApp()
   } else {
@@ -34,6 +37,7 @@ export async function startPanel(
       root.unmount()
       host.remove()
       recorder?.remove()
+      keeper?.stop()
       void lock.release()
     },
   }

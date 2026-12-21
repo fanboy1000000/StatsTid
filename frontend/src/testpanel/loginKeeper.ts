@@ -1,0 +1,222 @@
+// Keeps the login alive while the panel is on, so test work never meets QUAL-303 (the app's login
+// lasts 8 hours and is never renewed). Panel code only: the product's request code is unchanged.
+//
+//   Renewal  Every hour, while a login is stored and still valid, log in again as the same person
+//            (the stored login's JWT `sub`) and store the new login where the app reads it.
+//   Hold     A request about to leave with an ended login, or one ending within 120 s, is held. The
+//            page is locked with `lock()` (never `flushAndLock()`: that waits for the page's saves,
+//            and one of them is the request held here) and a renewal starts at once. On success the
+//            request goes out with the stored login written into it; if the renewal fails nothing is
+//            discarded: the request stays held, the page stays locked, and the strip offers a retry.
+//   Check    The same check runs every 30 s and when the tab wakes, so typing is locked from the
+//            wake and not only when the first save is held.
+//   Guard    The server judges a login's end on its own clock, so a request the panel let through
+//            can be answered 401 after the panel has renewed. A 401 to a login the panel has since
+//            replaced must not reach the app's two session-ending paths: the same person's request
+//            is sent once more with the stored login (inside the same call), anything else ends as
+//            a network error. A 401 to the stored login passes through as in the product.
+//
+// After "Log ud" (nothing stored) nothing is renewed, held or sent again; held requests fail.
+//
+// The renewal's own login request goes through `ownFetch`: never held, guarded or counted.
+import type { components } from '../lib/api-types'
+import { decodeJwt } from '../lib/jwt'
+import { lock } from '../lib/pageSaves'
+import { cast } from './cast'
+import { clearPanelNotice, showPanelNotice } from './notice'
+import { NETWORK_ERROR, ownFetch } from './requestRecord'
+import { storeLogin, storedLoginToken } from './storedLogin'
+import * as t from './texts'
+
+type LoginResponse = components['schemas']['StatsTid.Backend.Api.Contracts.LoginResponse']
+
+// shortcut(QUAL-303): a login is judged ended or ending by the browser's clock with a 120 s margin
+// (the server allows one minute more); a request that reaches the server later than that, or a
+// browser clock that is off by more, meets the product's own 401 handling; upgrade when the login
+// moves to Statens SSO.
+export const RENEW_MARGIN_MS = 120_000
+export const CHECK_MS = 30_000
+export const RENEW_EVERY_MS = 3_600_000
+
+export type Verdict401 = 'pass' | 'fail' | { resend: string }
+
+export interface LoginKeeper {
+  /** For a request about to leave. Null: send it as it is. A promise: it is held, and resolves with
+      the `Authorization` value to send, or rejects (fails as a network error). */
+  hold(authorization: string | null): Promise<string> | null
+  /** What to do with a 401 answer to a request that carried `authorization`. */
+  answer401(authorization: string | null): Verdict401
+  /** One renewal now, as the hourly timer does it (the guard's tests call it directly). */
+  renewNow(): Promise<void>
+  /** Ends the timers and listeners, releases the lock, fails held requests, clears the notice. */
+  stop(): void
+}
+
+const bearer = (header: string) => header.replace(/^Bearer\s+/i, '')
+
+function subjectOf(token: string | null): string | null {
+  if (!token) return null
+  try {
+    return decodeJwt(token).sub
+  } catch {
+    return null
+  }
+}
+
+function endsInMs(token: string): number | null {
+  try {
+    return decodeJwt(token).exp * 1000 - Date.now()
+  } catch {
+    return null
+  }
+}
+
+/** The stored login has ended or ends within the margin. */
+function needsRenewal(): boolean {
+  const token = storedLoginToken()
+  const left = token ? endsInMs(token) : null
+  return left !== null && left <= RENEW_MARGIN_MS
+}
+
+type Result = 'ok' | 'failed' | 'gone'
+interface Held {
+  carried: string
+  resolve: (authorization: string) => void
+  reject: (error: Error) => void
+}
+
+export function createLoginKeeper(): LoginKeeper {
+  const held: Held[] = []
+  let release: (() => void) | null = null
+  let inflight: Promise<Result> | null = null
+  let failed = false
+  let noticeShown = false
+  let stopped = false
+
+  const lockPage = () => { release ??= lock() }
+  const unlockPage = () => { release?.(); release = null }
+  const notice = (text: string, action?: { label: string; onClick: () => void }) => {
+    noticeShown = true
+    showPanelNotice({ text, action })
+  }
+  const clearNotice = () => {
+    if (noticeShown) clearPanelNotice()
+    noticeShown = false
+  }
+
+  const login = async (): Promise<Result> => {
+    const sub = subjectOf(storedLoginToken())
+    if (!sub) return 'gone'
+    try {
+      const res = await ownFetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: sub, password: cast.demoPassword }),
+      })
+      if (!res.ok) return 'failed'
+      const data: LoginResponse = await res.json()
+      // A "Log ud" or a switch during the request: the answer is not stored, or it would bring back a
+      // login the tester ended.
+      if (subjectOf(storedLoginToken()) !== sub) return 'gone'
+      storeLogin(data.token, data.employeeId, data.role)
+      return 'ok'
+    } catch {
+      return 'failed'
+    }
+  }
+
+  const settle = (result: Result) => {
+    if (stopped) return
+    if (result === 'failed' && storedLoginToken()) {
+      failed = true
+      lockPage()
+      notice(t.RENEWAL_FAILED, { label: t.RENEWAL_RETRY, onClick: retry })
+      return
+    }
+    failed = false
+    const token = storedLoginToken()
+    for (const h of held.splice(0)) {
+      const same = result === 'ok' && token !== null && subjectOf(bearer(h.carried)) === subjectOf(token)
+      if (same) h.resolve(`Bearer ${token}`)
+      else h.reject(new TypeError(NETWORK_ERROR))
+    }
+    unlockPage()
+    clearNotice()
+  }
+
+  const run = () => {
+    inflight = login().finally(() => { inflight = null })
+    void inflight.then(settle)
+  }
+
+  const retry = () => {
+    if (stopped || inflight) return
+    notice(t.RENEWING)
+    run()
+  }
+
+  /** Locks the page and renews at once; never starts a second renewal while one runs or after one failed. */
+  const startRenewal = () => {
+    if (stopped || inflight || failed) return
+    lockPage()
+    notice(t.RENEWING)
+    run()
+  }
+
+  const check = () => {
+    if (stopped) return
+    if (!storedLoginToken()) {
+      if (held.length > 0 || failed) settle('gone')
+      return
+    }
+    if (needsRenewal()) startRenewal()
+  }
+
+  const onVisible = () => { if (document.visibilityState === 'visible') check() }
+  const hourly = () => {
+    const token = storedLoginToken()
+    const left = token ? endsInMs(token) : null
+    // An ended login is the 30 s check's to renew; a stored one that is still valid is renewed here.
+    if (stopped || inflight || failed || left === null || left <= 0) return
+    run()
+  }
+
+  const checkTimer = setInterval(check, CHECK_MS)
+  const hourlyTimer = setInterval(hourly, RENEW_EVERY_MS)
+  document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('focus', check)
+
+  return {
+    hold(authorization) {
+      if (stopped || !authorization || !needsRenewal()) return null
+      return new Promise<string>((resolve, reject) => {
+        held.push({ carried: authorization, resolve, reject })
+        startRenewal()
+      })
+    },
+    answer401(authorization) {
+      if (!authorization) return 'pass'
+      const carried = bearer(authorization)
+      const stored = storedLoginToken()
+      if (carried === stored) return 'pass'
+      const person = subjectOf(carried)
+      if (stored && person !== null && person === subjectOf(stored)) return { resend: `Bearer ${stored}` }
+      return 'fail'
+    },
+    async renewNow() {
+      if (stopped) return
+      if (!inflight) run()
+      await inflight
+    },
+    stop() {
+      stopped = true
+      clearInterval(checkTimer)
+      clearInterval(hourlyTimer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', check)
+      for (const h of held.splice(0)) h.reject(new TypeError(NETWORK_ERROR))
+      unlockPage()
+      clearNotice()
+    },
+  }
+}

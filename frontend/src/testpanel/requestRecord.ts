@@ -5,8 +5,16 @@
 // The panel's own requests (the blank page's login, the login renewal) go through `ownFetch`,
 // which reaches the `fetch` that was current at install time, so they are never recorded.
 //
+// With a login keeper (loginKeeper.ts) the wrapper also holds a request that would leave with an ended
+// login, writes the stored login into it on release, and applies the keeper's verdict to a 401.
+//
 // The login a request carried stays in memory: it is a credential, never written to storage, the
 // console or the strip.
+
+import type { LoginKeeper } from './loginKeeper'
+
+/** What a request the panel fails looks like to the app: an ordinary network error. */
+export const NETWORK_ERROR = 'Failed to fetch'
 
 export type RequestOutcome = 'open' | 'ok' | 'failed'
 
@@ -72,7 +80,15 @@ function readMonth(url: URL): RecordedMonth | null {
     : null
 }
 
-export function installRequestRecorder(): RequestRecorder {
+/** The same call with `Authorization` set, whichever form the headers arrive in. */
+function withAuthorization(input: RequestInfo | URL, init: RequestInit | undefined, authorization: string): RequestInit {
+  const isRequest = typeof Request !== 'undefined' && input instanceof Request
+  const headers = new Headers(init?.headers ?? (isRequest ? input.headers : undefined))
+  headers.set('Authorization', authorization)
+  return { ...init, headers }
+}
+
+export function installRequestRecorder(keeper?: LoginKeeper): RequestRecorder {
   const previous = window.fetch
   const bound = previous.bind(window)
   const list: RequestEntry[] = []
@@ -103,8 +119,11 @@ export function installRequestRecorder(): RequestRecorder {
 
   const wrapped: typeof fetch = async (input, init) => {
     let entry: RequestEntry | null = null
+    let authorization: string | null = null
     try {
-      const { method, url, authorization } = describe(input, init)
+      const described = describe(input, init)
+      const { method, url } = described
+      authorization = described.authorization
       entry = {
         id: nextId++,
         method,
@@ -123,8 +142,29 @@ export function installRequestRecorder(): RequestRecorder {
       // An address or header the record cannot read is sent as it is, unrecorded.
     }
     // The request is seen here at the moment it leaves; its answer comes back below.
+    let sendInit = init
+    const holding = keeper?.hold(authorization)
+    if (holding) {
+      try {
+        authorization = await holding
+      } catch (err) {
+        if (entry) recorder.settle(entry, null)
+        throw err
+      }
+      sendInit = withAuthorization(input, init, authorization)
+      if (entry) entry.authorization = authorization
+    }
     try {
-      const res = await bound(input, init)
+      let res = await bound(input, sendInit)
+      if (res.status === 401 && keeper) {
+        const verdict = keeper.answer401(authorization)
+        if (verdict === 'fail') throw new TypeError(NETWORK_ERROR)
+        if (verdict !== 'pass') {
+          authorization = verdict.resend
+          if (entry) entry.authorization = authorization
+          res = await bound(input, withAuthorization(input, init, authorization))
+        }
+      }
       if (entry) recorder.settle(entry, res.status)
       return res
     } catch (err) {
