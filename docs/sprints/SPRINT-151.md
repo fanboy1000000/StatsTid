@@ -1218,6 +1218,33 @@ fix-ups.
     - the comments corrected.
 - **Fix-up 1** went back to TASK-15118's agent.
 
+**TASK-15118 fix-up 1 (returned 2026-12-21; `f6f9a4f6`):**
+- **The strip's stacking order is 10000 → 50,** from a survey of the product's window-pinned layers:
+  - the lowest are the fixed scrims at 60 in OrgStructureDialogs, RetLeaderPicker and UnitDrawer;
+  - then Dialog and Drawer 100/101, DropdownMenu and Select 110, Tooltip 150, Toast 200, the config editors 1000 and
+    SearchOverlay 9000;
+  - the StrukturPanel toolbar at 5 is sticky inside the shell.
+- **The shell rule** targets `#root > :first-child`. The "page exactly the window tall" pin was red on `e263c29a`
+  (scrollHeight 1146 against 720) and is green now.
+- **The document** gets a bottom padding of the strip's height while mounted, for the login, loading and error screens
+  (`min-height: 100vh`).
+- **The pins:**
+  - **(d) the drawer's "Færdig":** red on `e263c29a` at both sizes, green now.
+  - **(e) "Log ud alligevel":** green on the base too, because Radix's modal sets `pointer-events: none` on `body`,
+    which the strip inherits. It is kept as a reachability pin.
+  - **The login page's last cast entry:** green on the base too, kept as a regression pin.
+  - **(f) a toast:** not built, since no toast fires on Dorte's pages with the fake server.
+- **The hook is pinned:**
+  - a browser case (wide, then narrowed: MA-1 red at both sizes);
+  - `reserveSpace.test.tsx` with a stubbed `ResizeObserver` (mutations A and B red).
+- **`shortcut(QUAL-BF-022)`** is tagged in `panel.module.css`.
+- **Gate:**
+  - `tsc`, lint, build and the boundary script are 0;
+  - `typecheck:e2e` is 0 after an unused import was removed;
+  - vitest 142 / 1807 (+1 file, +1 test);
+  - the own-answers group passed, run before the import removal; `ac1-strip` alone was re-run afterwards.
+- **Step 5a cycle 2** is running on `f6f9a4f6`, on both lenses.
+
 **TASK-15116 fix-up 1 (returned 2026-12-21; `abd778bd`, the master merge `ec63f069`):** all nine ruled items are built.
 - **The clearing save** is typed as `SaveSkemaRequest`, with year and month.
 - **The demo-stack landing wait** is 30 s.
