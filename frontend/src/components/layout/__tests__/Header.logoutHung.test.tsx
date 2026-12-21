@@ -200,11 +200,6 @@ async function renderLoaded() {
   return r
 }
 
-async function openDay(date: string) {
-  fireEvent.click(await screen.findByRole('button', { name: `Registrér arbejdstid ${date}` }))
-  return screen.findByRole('dialog', { name: /^Registrér tid/ })
-}
-
 /** Let promises and the timers due within `ms` of fake time run. */
 async function advance(ms: number) {
   await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
@@ -230,7 +225,6 @@ function clickLogOut() {
 const storedToken = () => localStorage.getItem(TOKEN_KEY)
 const notice = () => screen.queryByRole('dialog', { name: 'Ikke alt er gemt' })
 const loginPage = () => screen.queryByText('LOGIN PAGE')
-const sentHours = (hours: number) => calls.filter((c) => (c.body.entries ?? []).some((e) => e.hours === hours))
 
 describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
   it('timeout -> "Bliv på siden" -> "Log ud": the login is kept and the notice comes again', async () => {
