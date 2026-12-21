@@ -14,6 +14,9 @@ export type SkemaDayRow = components['schemas']['StatsTid.Backend.Api.Contracts.
     failed month LOAD (`error`). The page words each kind in Danish and shows it in its own
     dismissible alert; each kind clears on the next success of the same kind. */
 export type SkemaActionErrorKind = 'save' | 'approve' | 'reopen'
+/** How an approval request ended: sent, refused with a validation answer (422), or failed. */
+export type ApprovalAnswer = 'ok' | 'rejected' | 'failed'
+
 export interface SkemaActionError {
   kind: SkemaActionErrorKind
   message: string
@@ -187,11 +190,11 @@ interface UseSkemaResult {
   ) => Promise<SaveMonthResult>
   /** S147 fix-up 3 — POST an already classified batch under ITS OWN month envelope. */
   saveBatch: (batch: SaveBatch) => Promise<SaveMonthResult>
-  employeeApprove: (periodId: string) => Promise<void>
+  employeeApprove: (periodId: string) => Promise<ApprovalAnswer>
   /** S127 / TASK-12707 — ZERO arguments. `/api/approval/send` takes only
       {employeeId, year, month}; org, agreement code and OK version are all
       server-resolved, so the old `(orgId, agreementCode)` pair is gone. */
-  submitAndApprove: () => Promise<void>
+  submitAndApprove: () => Promise<ApprovalAnswer>
   reopenPeriod: (periodId: string, reason?: string) => Promise<void>
 }
 
@@ -557,7 +560,7 @@ export function useSkema(
   )
 
   const employeeApprove = useCallback(
-    async (periodId: string) => {
+    async (periodId: string): Promise<ApprovalAnswer> => {
       const { year: ay, month: am } = identityRef.current
       // S116 typed switch — NAMED REQUEST DELTA: the legacy call sent a literal
       // `{}` body; the op binds NO request DTO (the handler takes only the
@@ -570,17 +573,19 @@ export function useSkema(
         setApprovalValidationError(null)
         succeedAction('approve', ay, am)
         await fetchData()
+        return 'ok'
       } else {
         if (result.status === 422) {
           const validationError = parseApprovalValidationError(result.error)
           if (validationError) {
             setApprovalValidationError(validationError)
             await fetchData()
-            return
+            return 'rejected'
           }
         }
         failAction('approve', result.error, ay, am)
         await fetchData()
+        return 'failed'
       }
     },
     [fetchData, failAction, succeedAction]
@@ -611,7 +616,7 @@ export function useSkema(
    * parse `employeeApprove` uses.
    */
   const submitAndApprove = useCallback(
-    async () => {
+    async (): Promise<ApprovalAnswer> => {
       setApprovalValidationError(null)
 
       const result = await apiClient.post('/api/approval/send', {
@@ -620,14 +625,14 @@ export function useSkema(
       if (result.ok) {
         succeedAction('approve', year, month)
         await fetchData()
-        return
+        return 'ok'
       }
       if (result.status === 422) {
         const validationError = parseApprovalValidationError(result.error)
         if (validationError) {
           setApprovalValidationError(validationError)
           await fetchData()
-          return
+          return 'rejected'
         }
       }
       failAction('approve', result.error, year, month)
@@ -635,6 +640,7 @@ export function useSkema(
       // else moved the month (a concurrent send, or a manager decision), so the
       // grid must re-read rather than keep showing the pre-attempt state.
       await fetchData()
+      return 'failed'
     },
     [employeeId, year, month, fetchData, failAction, succeedAction]
   )

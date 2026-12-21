@@ -34,7 +34,7 @@
 //   R9  — AllocationSummary + ProjectPicker retired; ComplianceWarnings kept;
 //         the legacy add-row wiring (onWorkIntervalsChange grid plumbing for
 //         the deleted "Tilføj periode" row) removed from the page side.
-import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from 'react'
+import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router'
 import { useAuth } from '../contexts/AuthContext'
 import { useCalendarToday } from '../contexts/CalendarContext'
@@ -66,6 +66,7 @@ import {
 import { Button } from '../components/ui/Button'
 import { hasMinRole } from '../lib/roles'
 import { formatMonthLabel } from '../lib/locale'
+import { isPageLocked, registerPageSaves, subscribePageSaves, worstOutcome, type SaveKind, type SaveOutcome, type SaveReport } from '../lib/pageSaves'
 import { entitlementBalanceLabel } from '../lib/entitlementConstants'
 import { Badge } from '../components/ui/Badge'
 import { Alert } from '../components/ui/Alert'
@@ -270,6 +271,13 @@ interface MonthEnv { year: number; month: number }
     replayed (its outcome is unknown), it just stops holding up everything behind it. */
 const SAVE_QUEUE_WAIT_MS = 15_000
 
+/** A save's answer: `ok` saved, 422 `rejected` refused, anything else failed (PC-4). */
+function outcomeOf(status: 'ok' | 'rejected' | 'failed'): SaveOutcome {
+  return status === 'ok' ? 'saved' : status === 'rejected' ? 'refused' : 'failed'
+}
+/** "Send month" and the preference flush read a refusal as settled, as before. */
+const isNotFailed = (o: SaveOutcome) => o !== 'failed'
+
 /** Runs `work` for at most `ms`. `timedOut` means the whole of it did not finish in time; the
     work is neither aborted nor replayed (the caller marks it abandoned so it does nothing more).
     A work that throws counts as a failed (false) result, not a timeout. */
@@ -375,8 +383,25 @@ export function SkemaPage() {
   // forgotten-failure window.
   // Each in-flight save is keyed with the month it belongs to, so a timeout notice can name the
   // month of the save that hung.
-  const cellSavesInFlightRef = useRef<Map<Promise<boolean>, MonthEnv>>(new Map())
-  const workTimeSavesInFlightRef = useRef<Map<Promise<boolean>, MonthEnv>>(new Map())
+  const cellSavesInFlightRef = useRef<Map<Promise<SaveOutcome>, MonthEnv>>(new Map())
+  const workTimeSavesInFlightRef = useRef<Map<Promise<SaveOutcome>, MonthEnv>>(new Map())
+  /** Every save sent or queued and not yet answered, of either kind. A timeout ("stop waiting")
+      deletes a save from the two in-flight maps above, never from here: only its own answer
+      does. "Log ud" always includes it, so a save that timed out still counts as outstanding
+      (QUAL-302). */
+  const unsettledSavesRef = useRef<Map<Promise<SaveOutcome>, MonthEnv>>(new Map())
+  /** The page's own actions under way ("Godkend måned", a row-preference change), from their
+      start to their last answer. "Log ud" waits for them under the same single deadline as the
+      saves: such an action sends its request after its own flush, so a logout before it would
+      send it without the login. Like the record above, only the action's own end removes it. */
+  const actionsRef = useRef<Map<Promise<SaveOutcome>, Exclude<SaveKind, 'save'>>>(new Map())
+  const trackAction = useCallback((kind: Exclude<SaveKind, 'save'>, work: () => Promise<SaveOutcome>): Promise<SaveOutcome> => {
+    const p = work()
+    actionsRef.current.set(p, kind)
+    const forget = () => { actionsRef.current.delete(p) }
+    p.then(forget, forget)
+    return p
+  }, [])
 
   // Build cell values from data (derived; copied into `localCells` DURING RENDER by the
   // S147 hydration block below, not by an effect).
@@ -552,7 +577,10 @@ export function SkemaPage() {
   // Any month load in flight locks editing too (a reload — including one that first waits for
   // queued saves — will replace local state when it lands, so nothing typed meanwhile may count).
   const loadPending = loading && data != null
-  const editLocked = monthMismatch || busy || loadPending
+  // `pageSaves` holders ("Log ud", a switch, a renewal; QUAL-302, PC-5) are counted in the registry,
+  // not here: a holder may hold before this page mounted, and the page then starts locked.
+  const heldByRegistry = useSyncExternalStore(subscribePageSaves, isPageLocked)
+  const editLocked = monthMismatch || busy || loadPending || heldByRegistry
   const withBusy = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
     setBusyCount((c) => c + 1)
     try {
@@ -673,8 +701,8 @@ export function SkemaPage() {
       (the local refs still hold the edits, so a retry rebuilds from live state); once it has
       left the screen the save is DROPPED (the hook's persistent, month-labelled alert tells the
       person) — it is never replayed. */
-  const sendWorkTime = useCallback((env: MonthEnv, payload: WorkTimeDay[], clearedDates: string[] = []): Promise<boolean> => {
-    if (payload.length === 0 && clearedDates.length === 0) return Promise.resolve(true)
+  const sendWorkTime = useCallback((env: MonthEnv, payload: WorkTimeDay[], clearedDates: string[] = []): Promise<SaveOutcome> => {
+    if (payload.length === 0 && clearedDates.length === 0) return Promise.resolve('saved')
     const dates = [...payload.map((r) => r.date), ...clearedDates]
     const epoch = hydrationEpochRef.current
     const seq = ++saveSeqRef.current
@@ -705,7 +733,7 @@ export function SkemaPage() {
       if (!here) {
         // Not the data now held (month navigation, refetch): never touch the current local or
         // server-truth state with it. A failure is DROPPED (the alert comes from the hook).
-        return result.status !== 'failed'
+        return outcomeOf(result.status)
       }
       if (result.status === 'rejected') {
         // 422 — REVERT each affected day's work-time to the newest save still outstanding, else
@@ -725,7 +753,7 @@ export function SkemaPage() {
           restoreWorkTimeDays(revertDates, seq)
           reseedPanelRef.current(revertDates, seq)
         }
-        return true // resolved: reverted to the newest outstanding save, else server truth.
+        return 'refused' // resolved: reverted to the newest outstanding save, else server truth.
       }
       if (result.status === 'ok') {
         // S73 Step-7a cycle-2 B2 — ADVANCE server truth on a SUCCESSFUL save, so a later 422
@@ -748,7 +776,7 @@ export function SkemaPage() {
         // after this one that is still outstanding, else server truth (which this save advanced).
         const settled = dates.filter((d) => !workTimeDirtyRef.current.has(d))
         if (settled.length > 0) restoreWorkTimeDays(settled, seq, seq)
-        return true
+        return 'saved'
       }
       // status 'failed' (400/401/403/404/409/5xx/network) — re-queue the dirty dates (B2 retry;
       // the local refs still hold the edits), EXCEPT a day whose panel is half-typed: that day
@@ -767,11 +795,13 @@ export function SkemaPage() {
         for (const d of halfTyped) workTimeRemovedRef.current.delete(d)
         restoreWorkTimeDays(halfTyped, seq)
       }
-      return false
+      return 'failed'
     })
     workTimeSavesInFlightRef.current.set(save, env)
+    unsettledSavesRef.current.set(save, env)
     void save.finally(() => {
       workTimeSavesInFlightRef.current.delete(save)
+      unsettledSavesRef.current.delete(save)
       for (const d of dates) {
         const outstanding = workTimeInFlightRef.current.get(d)
         outstanding?.delete(seq)
@@ -786,9 +816,9 @@ export function SkemaPage() {
       removed (marked by `handleWorkIntervalsChange`) is posted as a removal; any other day with
       no interval is posted as NOTHING — the server refuses an empty posted day (400
       `skema_work_time_day_empty`), and a stale or half-typed day is not an intent to remove. */
-  const fireWorkTimeSave = useCallback((dates: string[]): Promise<boolean> => {
+  const fireWorkTimeSave = useCallback((dates: string[]): Promise<SaveOutcome> => {
     const env = dataMonthRef.current
-    if (!env) return Promise.resolve(true)
+    if (!env) return Promise.resolve('saved')
     const posted = dates.filter((d) => (workIntervalsRef.current.get(d)?.length ?? 0) > 0)
     const removed = dates.filter((d) => !posted.includes(d) && workTimeRemovedRef.current.has(d))
     return sendWorkTime(env, buildWorkTimePayload(posted, workIntervalsRef.current), removed)
@@ -800,8 +830,8 @@ export function SkemaPage() {
       counts as failed. Nothing is aborted or replayed. */
   const flushBounded = useCallback(
     async (
-      inFlightRef: { current: Map<Promise<boolean>, MonthEnv> },
-      body: (tracked: Map<Promise<boolean>, MonthEnv>, isAbandoned: () => boolean) => Promise<boolean>,
+      inFlightRef: { current: Map<Promise<SaveOutcome>, MonthEnv> },
+      body: (tracked: Map<Promise<SaveOutcome>, MonthEnv>, isAbandoned: () => boolean) => Promise<boolean>,
     ): Promise<boolean> => {
       const tracked = new Map(inFlightRef.current)
       let abandoned = false
@@ -836,7 +866,7 @@ export function SkemaPage() {
       // retry below picks them up in the same flush.
       let settledOk: boolean
       try {
-        settledOk = (await Promise.all([...tracked.keys()])).every(Boolean)
+        settledOk = (await Promise.all([...tracked.keys()])).every(isNotFailed)
       } catch {
         settledOk = false
       }
@@ -847,7 +877,7 @@ export function SkemaPage() {
       const before = new Set(workTimeSavesInFlightRef.current.keys())
       const fired = fireWorkTimeSave(dates)
       for (const [pr, env] of workTimeSavesInFlightRef.current) if (!before.has(pr)) tracked.set(pr, env)
-      const firedOk = await fired // always awaited (never short-circuited): a hung retry stays bounded
+      const firedOk = isNotFailed(await fired) // always awaited (never short-circuited): a hung retry stays bounded
       return settledOk && firedOk
     })
   }, [fireWorkTimeSave, flushBounded])
@@ -916,7 +946,7 @@ export function SkemaPage() {
 
       A change set is split by month; each group is one POST under its own envelope, with
       the classification (absence vs project) fixed when the edit was queued. */
-  const fireCellGroup = useCallback((changes: PendingCell[]): Promise<boolean> => {
+  const fireCellGroup = useCallback((changes: PendingCell[]): Promise<SaveOutcome> => {
     const env: MonthEnv = { year: changes[0].year, month: changes[0].month }
     const epoch = hydrationEpochRef.current
     const seq = ++saveSeqRef.current
@@ -939,7 +969,7 @@ export function SkemaPage() {
       if (!here) {
         // Not the data now held: never touch the current local or server-truth state with it.
         // A failure is DROPPED (the alert comes from the hook), never replayed.
-        return result.status !== 'failed'
+        return outcomeOf(result.status)
       }
       if (result.status === 'ok') {
         // S73 Step-7a cycle-2 B2 — ADVANCE server truth on a SUCCESSFUL cell save (symmetric
@@ -958,7 +988,7 @@ export function SkemaPage() {
           else serverCellsRef.current.set(cellKey, sent)
         }
         if (removedSomething) announceRemoval()
-        return true
+        return 'saved'
       }
       if (result.status === 'rejected') {
         // 422 — revert the affected cells to server truth, overlap-guarded.
@@ -990,7 +1020,7 @@ export function SkemaPage() {
           })
         }
         // Resolved: the rejected deltas dropped + reverted → nothing stale.
-        return true
+        return 'refused'
       }
       // status 'failed' — re-queue FROM LIVE LOCAL STATE (B2), retryable, keeping the row's
       // own envelope and classification.
@@ -1002,16 +1032,18 @@ export function SkemaPage() {
         const live = localCellsRef.current.get(`${c.rowKey}:${c.date}`)
         pendingChangesRef.current.push({ ...c, hours: live ?? null })
       }
-      return false
+      return 'failed'
     })
     cellSavesInFlightRef.current.set(save, env)
+    unsettledSavesRef.current.set(save, env)
     void save.finally(() => {
       cellSavesInFlightRef.current.delete(save)
+      unsettledSavesRef.current.delete(save)
     })
     return save
   }, [saveSerial, announceRemoval])
 
-  const fireCellSave = useCallback((changes: PendingCell[]): Promise<boolean> => {
+  const fireCellSave = useCallback((changes: PendingCell[]): Promise<SaveOutcome> => {
     const groups = new Map<string, PendingCell[]>()
     for (const c of changes) {
       const k = `${c.year}-${c.month}`
@@ -1019,7 +1051,7 @@ export function SkemaPage() {
       if (g) g.push(c)
       else groups.set(k, [c])
     }
-    return Promise.all([...groups.values()].map(fireCellGroup)).then((rs) => rs.every(Boolean))
+    return Promise.all([...groups.values()].map(fireCellGroup)).then(worstOutcome)
   }, [fireCellGroup])
 
   /** The absence-type keys of the data held — how a cell is classified when it is QUEUED. */
@@ -1081,7 +1113,7 @@ export function SkemaPage() {
     return flushBounded(cellSavesInFlightRef, async (tracked, isAbandoned) => {
       let settledOk: boolean
       try {
-        settledOk = (await Promise.all([...tracked.keys()])).every(Boolean)
+        settledOk = (await Promise.all([...tracked.keys()])).every(isNotFailed)
       } catch {
         settledOk = false
       }
@@ -1092,10 +1124,77 @@ export function SkemaPage() {
       const before = new Set(cellSavesInFlightRef.current.keys())
       const fired = fireCellSave(pending)
       for (const [pr, env] of cellSavesInFlightRef.current) if (!before.has(pr)) tracked.set(pr, env)
-      const firedOk = await fired // always awaited (never short-circuited): a hung retry stays bounded
+      const firedOk = isNotFailed(await fired) // always awaited (never short-circuited): a hung retry stays bounded
       return settledOk && firedOk
     })
   }, [fireCellSave, flushBounded])
+
+  /** The coordinated flush behind "Log ud" (QUAL-302, PC-4/PC-5), registered in `lib/pageSaves`.
+      At the call it captures every unsettled save of both kinds (the record, which keeps a save a
+      timeout stopped waiting for), fires the waiting ones at once, and adds the page's tracked
+      actions ("Godkend måned", a row-preference change). It keeps every outcome until all have
+      answered, under ONE SAVE_QUEUE_WAIT_MS deadline for the whole set. Outcome: failed if
+      anything failed or is unanswered at the deadline, else refused if anything was refused, else
+      saved; `kinds` names what did not settle as saved. At the deadline a hung save is named in
+      the "uvist" notice and released from the single flushes (it stays in the record); a hung
+      approval gets its own page alert. */
+  const flushAllSaves = useCallback(async (): Promise<SaveReport> => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    if (workTimeSaveTimerRef.current) {
+      clearTimeout(workTimeSaveTimerRef.current)
+      workTimeSaveTimerRef.current = null
+    }
+    const underWay = new Map(unsettledSavesRef.current)
+    const tracked = new Map(underWay)
+    const pending = [...pendingChangesRef.current]
+    pendingChangesRef.current = []
+    const dates = [...workTimeDirtyRef.current]
+    workTimeDirtyRef.current = new Set()
+    const entries: { kind: SaveKind; p: Promise<SaveOutcome> }[] = [...underWay.keys()].map((p) => ({ kind: 'save', p }))
+    for (const [p, kind] of actionsRef.current) entries.push({ kind, p })
+    if (pending.length > 0) entries.push({ kind: 'save', p: fireCellSave(pending) })
+    if (dates.length > 0) entries.push({ kind: 'save', p: fireWorkTimeSave(dates) })
+    for (const [pr, env] of unsettledSavesRef.current) {
+      if (!underWay.has(pr)) tracked.set(pr, env)
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const deadline = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), SAVE_QUEUE_WAIT_MS) })
+    const outcomes: (SaveOutcome | undefined)[] = []
+    const allAnswered = Promise.all(entries.map((e, i) => e.p.then((o) => { outcomes[i] = o }, () => { outcomes[i] = 'failed' }))).then(() => true)
+    const finished = await Promise.race([allAnswered, deadline])
+    clearTimeout(timer)
+    // No answer at the deadline counts as failed.
+    const final = entries.map((e, i) => ({ kind: e.kind, outcome: outcomes[i] ?? ('failed' as SaveOutcome) }))
+    const report: SaveReport = {
+      outcome: worstOutcome(final.map((f) => f.outcome)),
+      kinds: [...new Set(final.filter((f) => f.outcome !== 'saved').map((f) => f.kind))],
+    }
+    if (finished !== null) return report
+    const hung: MonthEnv[] = []
+    for (const [pr, env] of tracked) {
+      if (!unsettledSavesRef.current.has(pr)) continue // it did answer
+      hung.push(env)
+      // Stop waiting for it in the single flushes; it stays in `unsettledSavesRef` until it answers.
+      cellSavesInFlightRef.current.delete(pr)
+      workTimeSavesInFlightRef.current.delete(pr)
+    }
+    if (hung.length > 0) reportUnanswered(hung[0])
+    if (entries.some((e, i) => e.kind === 'approve' && outcomes[i] === undefined) && dataMonthRef.current) {
+      reportActionError({ kind: 'approve', message: 'Serveren svarede ikke inden for 15 sekunder', year: dataMonthRef.current.year, month: dataMonthRef.current.month, uncertain: true })
+    }
+    return report
+  }, [fireCellSave, fireWorkTimeSave, reportUnanswered, reportActionError])
+
+  // The page registers its coordinated flush for as long as it is mounted. Through a ref, so a
+  // re-created callback never leaves a gap in the registration.
+  const flushAllSavesRef = useRef(flushAllSaves)
+  useEffect(() => {
+    flushAllSavesRef.current = flushAllSaves
+  })
+  useEffect(() => registerPageSaves(() => flushAllSavesRef.current()), [])
 
   // On unmount (leaving the page) the pending debounced saves are SENT, not dropped — the
   // person typed them. `firePendingNow` also clears both timers. (It is defined below, so it
@@ -1308,7 +1407,7 @@ export function SkemaPage() {
         setPrefsSaveError(
           'ventende registreringer kunne ikke gemmes, så rækkerne blev ikke ændret. Prøv igen.',
         )
-        return
+        return 'failed' as SaveOutcome
       }
       const result = await putSkemaRowPreferences(
         employeeId,
@@ -1318,12 +1417,13 @@ export function SkemaPage() {
         setOptimisticPrefs(null) // revert — the server rejected the replacement
         if (result.invalid) {
           setRowPrefsError(result.invalid) // 422 offender list → the modal's Alert
-        } else {
-          setPrefsSaveError(result.error)
+          return 'refused' as SaveOutcome
         }
-        return
+        setPrefsSaveError(result.error)
+        return 'failed' as SaveOutcome
       }
       await refetch()
+      return 'saved' as SaveOutcome
     },
     [employeeId, flushCellSave, flushWorkTimeSave, refetch],
   )
@@ -1334,20 +1434,24 @@ export function SkemaPage() {
   // busy lock, which is a counter.
   const prefsTailRef = useRef<Promise<unknown>>(Promise.resolve())
   const persistRowPreferences = useCallback(
-    (next: SkemaRowPreferences) =>
-      withBusy(async () => {
+    (next: SkemaRowPreferences) => {
+      // A row-preference change runs both flushes and a PUT, so it leads to a save: refused while
+      // "Log ud" (or any other holder) holds the page (QUAL-302).
+      if (isPageLocked()) return Promise.resolve()
+      return trackAction('preferences', () => withBusy(async (): Promise<SaveOutcome> => {
         setOptimisticPrefs(next)
         const turn = prefsTailRef.current
         let finish!: () => void
         prefsTailRef.current = new Promise<void>((r) => { finish = r })
         try {
           await turn
-          await runPrefsSequence(next)
+          return await runPrefsSequence(next)
         } finally {
           finish()
         }
-      }),
-    [withBusy, runPrefsSequence],
+      }))
+    },
+    [withBusy, runPrefsSequence, trackAction],
   )
 
   const handleProjectsChange = useCallback(
@@ -1441,34 +1545,37 @@ export function SkemaPage() {
   const [approving, setApproving] = useState(false)
 
   const handleApprove = useCallback(
-    () =>
-      withBusy(async () => {
-        if (monthMismatch) return // S147: never approve the previous month under the new month's title
+    () => {
+      // A new "Godkend måned" cannot start while "Log ud" (any holder) holds the page (QUAL-302).
+      if (isPageLocked()) return Promise.resolve('saved' as SaveOutcome)
+      return trackAction('approve', () => withBusy(async (): Promise<SaveOutcome> => {
+        if (monthMismatch) return 'saved' // S147: never approve the previous month under the new month's title
         clearApprovalValidationError()
 
         // Flush any pending debounced saves (cells, then work-time) before approving
         const cellsSaved = await flushCellSave()
-        if (!cellsSaved) return
+        if (!cellsSaved) return 'failed'
         const workTimeSaved = await flushWorkTimeSave()
-        if (!workTimeSaved) return
+        if (!workTimeSaved) return 'failed'
 
         setApproving(true)
         try {
           if (data?.approval?.periodId) {
-            await employeeApprove(data.approval.periodId)
+            return outcomeOf(await employeeApprove(data.approval.periodId))
           } else {
             // S127 / TASK-12707 — the `orgId && agreementCode` guard is GONE with the
             // arguments it guarded. `/api/approval/send` resolves org, agreement code
             // and OK version server-side, so those two auth-context values are no
             // longer inputs — and the guard had become a silent dead end: a missing
             // agreementCode made "Godkend måned" do nothing at all, with no error.
-            await submitAndApprove()
+            return outcomeOf(await submitAndApprove())
           }
         } finally {
           setApproving(false)
         }
-      }),
-    [data, monthMismatch, employeeApprove, submitAndApprove, flushCellSave, flushWorkTimeSave, clearApprovalValidationError, withBusy],
+      }))
+    },
+    [data, monthMismatch, employeeApprove, submitAndApprove, flushCellSave, flushWorkTimeSave, clearApprovalValidationError, withBusy, trackAction],
   )
 
   if (loading && !data) {
