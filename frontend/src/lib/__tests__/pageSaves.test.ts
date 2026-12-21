@@ -58,6 +58,24 @@ describe('pageSaves', () => {
     expect(isPageLocked()).toBe(false)
   })
 
+  // TASK-15117 item 4. KIND R (a bare outcome from a flush keeps its meaning). Red conditions:
+  // a refused/failed flush reports no kind, or a saved one reports `save`. Mutation (named): the
+  // bare-outcome fallback answers `kinds: []` always.
+  it('a flush answering a bare outcome: refused and a throw name `save`, saved names nothing', async () => {
+    for (const [answer, outcome, kinds] of [['refused', 'refused', ['save']], ['saved', 'saved', []]] as const) {
+      const unregister = registerPageSaves(async () => answer)
+      const r = await flushAndLock()
+      expect({ outcome: r.outcome, kinds: r.kinds }).toEqual({ outcome, kinds })
+      r.release()
+      unregister()
+    }
+    const unregister = registerPageSaves(async () => { throw new Error('x') })
+    const r = await flushAndLock()
+    expect({ outcome: r.outcome, kinds: r.kinds }).toEqual({ outcome: 'failed', kinds: ['save'] })
+    r.release()
+    unregister()
+  })
+
   it('an unregistered page is no longer flushed', async () => {
     const flush = vi.fn(async () => 'failed' as const)
     registerPageSaves(flush)()
