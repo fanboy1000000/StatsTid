@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-21.** Step 0a is done (below). The opening change, TASK-15110, is made. R1 is done. The refinement is in Step 4: r7's cycle 1 was BLOCKED on both lenses and adjudicated; r8's cycle 2 was adjudicated; r9's cycle 3 is APPROVED-WITH-WARNINGS on both lenses, and r10 absorbs those warnings, verified by cycle 4. No plan yet. |
-| **Plan** | Not yet drafted. Order: R1 (done) → r7 (Step 4 cycle 1: both BLOCKED, adjudicated) → r8 → Step 4 cycle 2 → the plan for Part 1 → Step 0b → the waves. |
+| **Status** | **OPEN 2026-12-21.** Step 0a is done (below). The opening change, TASK-15110, is made. R1 is done. The refinement is in Step 4: r7's cycle 1 was BLOCKED on both lenses and adjudicated; r8's cycle 2 was adjudicated; **the refinement is READY at r11** (Step 4 closed at cycle 5: Codex APPROVED r10, Fable APPROVED r11). The `planner` is drafting the plan for Part 1. |
+| **Plan** | Being drafted: `.claude/plans/PLAN-s151.md`, by the `planner`, from the refinement r11. Then Step 0b on both lenses, then the waves. |
 | **Theme** | **First, the opening change** that S150's close left to S151 (OQ-K-1, and one closed tag's mention). **Then the test panel, Part 1: switch user** (the owner's direction, 2026-12-20). The panel is test equipment, not part of the product. It lets the owner switch between the demo people in one click, for example send a month as an employee, switch to the leader and approve it, through a real login each time. It exists only when started by its own command, never in a production build, in CI's browser tests or on the server side. Parts 2 (chat with Claude) and 3 (investigate a wrong number) are planned later, together. |
 | **Owner rulings in force** | **OQ-K-1** (2026-12-20): payroll's missing start-order dependency on the rule engine is S151's first change. **The owner's direction** (2026-12-20, after S150's close, `172e1881`): S151's theme is the test panel, Part 1 first, and R1 comes first. **The test panel's O-1 … O-3** (2026-12-18, `REFINEMENT-test-panel.md:12-16`): the owner is the only tester, on their own machine; from the chat Claude may explain, investigate and log, and may fix small display issues only on a separate branch after a yes, never pay or agreement rules; a wrong number gets a thorough analysis. **O-4** (Opus reviews) was a one-time thing for the refinement's r1 and r2 reviews on the other machine (owner, 2026-12-20, `44f178d2`): **S151 reviews on Fable as normal, and no review-floor waiver is owed.** **The Ponytail ideas are standing rules** (S150 C-5), with the line per `(unproven)` NOTE at each merge a checked step (`docs/WORKFLOW.md` Steps 5c and 7a). **Fix-now-or-later is told, not asked** (2026-12-19). **OR-F7** (2026-11-30): repository-level dependency hygiene waits, so Dependabot PRs #88 and #103 stay open. **QUAL-303** (2026-12-21, asked with options): what the app does when the login runs out with unsaved work is postponed to the full login with Statens SSO and Statens Brugeradministration; "Right now I want us to get the testing feature done". **Where the panel runs** (2026-12-21, asked with four options, the refinement Step 4 BLOCKER B-1): "My other machine". Docker does not run on this machine, so the owner uses the panel on their other machine, where Docker works; the panel's own local browser tests run there before the close, and the close records that run. |
 | **Predecessor** | S150: close `74087931`, **close run `50631446374` green** on all seven jobs. C-5 `d3bf98bc`: run `50672167747` green, with the close run's counts and test names. The owner's `172e1881` (the test-panel requirements merged, and the direction): run `50677547965` green, the same tests. |
@@ -92,12 +92,12 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 
 | | |
 |---|---|
-| **As of** | 2026-12-21: refinement Step 4, cycle 3 on r9 (`1cd3f37a`): both lenses APPROVED-WITH-WARNINGS, no blocker. r10, the Orchestrator's edits for those warnings, goes to cycle 4. R1, r7, r8 and cycles 1-2 are done; QUAL-302 and QUAL-303 are registered. TASK-15110 is committed (`a92944b2`). |
+| **As of** | 2026-12-21: **the refinement is READY at r11** (`7e9e79b0`); Step 4 took five cycles. The `planner` is drafting `PLAN-s151.md`. QUAL-302 and QUAL-303 are registered. TASK-15110 is committed (`a92944b2`). |
 | **Phase** | Open: refinement Step 4. |
-| **Pending gates** | Cycle 4 on r10 (a verification of the edits) → the plan for Part 1 → Step 0b. |
+| **Pending gates** | The plan for Part 1 → Step 0b (both lenses) → the waves → the CI checkpoints → the owner's run on the other machine (O-5) → Step 7a → the close. |
 | **CI** | None yet in S151. S150's last three runs are green (Predecessor, above). |
 | **Worktrees** | The main checkout only. |
-| **Next action** | Read cycle 4; if both lenses are clear, brief the `planner` for the Part 1 plan. |
+| **Next action** | Read the plan draft; run Step 0b on both lenses. |
 
 ## R1 — the test-panel refinement checked against S150 (2026-12-21)
 
@@ -207,6 +207,26 @@ resend safe. It also corrected the audit-log fact row: the audit step covers rea
   in r10's review record. Cycle 4 verifies them on both lenses.
 - **`(unproven)` NOTE Fable N-2** (a request slow in transit is the same case as a clock difference): **settled by
   wording.** The limit now names transit time too; no evidence is needed.
+
+**Cycle 4 on r10** (`7400a00a`, the edits only):
+- **Codex: APPROVED,** clean (`.claude/reviews/S151-refinement-codex-c4.raw.md`).
+- **Fable: APPROVED-WITH-WARNINGS,** 0 / 1 / 2 (`.claude/reviews/S151-refinement-reviewer-c4.md`). **W-1:** the two CI
+  cases for the guard still accepted handing the 401 to the page, which r10 had just forbidden. Two notes on wording.
+- **r11:** the Orchestrator's three edits for them. Cases 1 and 2 now require the resend, the final answer and the app
+  rendering. A request that is not re-sent ends as an ordinary failure. The resend is stated as the rule.
+
+**Cycle 5 on r11** (`7e9e79b0`, the internal lens only, the last cycle under the cap): **Fable APPROVED**, 0 / 0 / 1
+(`.claude/reviews/S151-refinement-reviewer-c5.md`). The report omitted its model line; the Orchestrator added it from
+the transcript, where every message is `claude-fable-5-2`. Its note goes to the plan: case 2's held answer must be
+delivered within the calendar read's 10-second limit (`useCalendarBootstrap.ts:40`).
+
+**The refinement is READY at r11.** Step 4 took five cycles. Both lenses' blockers came in the first two:
+- cycle 1: Fable's "nowhere to run the tests", answered by the owner (O-5);
+- cycle 1: Codex's "renewal after sleep";
+- cycle 2: Codex's "a replaced login's 401".
+
+Cycles 3 to 5 tightened tests and sentences. Codex's last word is APPROVED on r10, and r11 only tightened two of its
+tests and two sentences.
 
 ## Wave 0 — the opening change
 
