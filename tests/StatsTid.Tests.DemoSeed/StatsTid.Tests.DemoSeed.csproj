@@ -37,4 +37,10 @@
     <None Include="..\..\docker\postgres\99-demo-seed.sql" Link="Committed\99-demo-seed.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- S151 / TASK-15113-T: the test-panel cast file (the frontend's one list of demo people), linked into the test output so
+       TestPanelCastTests reads it rather than a copy. -->
+  <ItemGroup>
+    <None Include="..\..\frontend\src\testpanel\testpanel-cast.json" Link="Cast\testpanel-cast.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

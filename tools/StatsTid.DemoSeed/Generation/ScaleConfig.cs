@@ -62,14 +62,17 @@ internal sealed class ScaleConfig
     public required int MessyCaseCount { get; init; }
 
     /// <summary>
-    /// Curate the fixed demo personas the login screen advertises, so the manual-testing dataset
-    /// reliably demonstrates each role's surfaces. Two curations today, both in
-    /// <see cref="DemoGenerator"/>: (1) one dedicated ORG-scoped <c>LOCAL_ADMIN</c> per tree (the
-    /// demo world otherwise had no LocalAdmin — only the thin-data baseline); and (2) a guaranteed
-    /// pending (<c>EMPLOYEE_APPROVED</c>) member under the advertised Leder persona, so its Godkend
-    /// tid always has something to approve regardless of the random activity sample / month.
+    /// Curate the fixed demo people of the demo cast (<c>frontend/src/testpanel/testpanel-cast.json</c>),
+    /// so the manual-testing dataset reliably demonstrates each role's surfaces. Four curations today,
+    /// all in <see cref="DemoGenerator"/>: (1) one dedicated ORG-scoped <c>LOCAL_ADMIN</c> per tree (the
+    /// demo world otherwise had no LocalAdmin — only the thin-data baseline); and (2)–(4) three named
+    /// active non-manager reports of the leader persona each guaranteed a month in the activity month,
+    /// whatever the random activity sample drew: a sent month awaiting approval
+    /// (<c>EMPLOYEE_APPROVED</c>), a filled unsent month (<c>NONE</c>) and a rejected month
+    /// (<c>REJECTED</c>), the last two with no absence. A guarantee whose person is not such a report
+    /// in the draw is skipped and named (<c>DemoGenerator.SkippedGuarantees</c>).
     /// OPTIONAL and default-OFF so the golden-pinned legacy smoke clone (which omits this knob)
-    /// stays byte-identical; NEITHER curation consumes a <see cref="Random"/> draw, so the
+    /// stays byte-identical; NO curation consumes a <see cref="Random"/> draw, so the
     /// determinism pins are unaffected regardless. Enabled on <see cref="Full"/> only.
     /// </summary>
     public bool CurateDemoPersonas { get; init; }

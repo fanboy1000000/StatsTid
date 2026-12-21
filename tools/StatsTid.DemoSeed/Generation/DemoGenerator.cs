@@ -47,6 +47,7 @@ public sealed class DemoGenerator
     private readonly Random _rng;
     private readonly DateOnly _referenceDate;
     private readonly List<MovedAbsence> _movedAbsences = new();
+    private readonly List<SkippedGuarantee> _skippedGuarantees = new();
 
     public DemoGenerator(string scale, int seed, DateOnly referenceDate)
         : this(ScaleConfig.For(scale), seed, referenceDate)
@@ -371,9 +372,10 @@ public sealed class DemoGenerator
         //        administrator so testers can reach the LocalAdmin-gated surfaces (Projekter,
         //        Brugerrettigheder, Lokal OK-konfiguration) inside the rich demo world; the demo set
         //        otherwise had no LocalAdmin (only the thin-data baseline ladm0* users). Target the
-        //        SECOND active non-manager: the FIRST is the login screen's plain-Employee test
-        //        persona (…_0284), so Skip(1) keeps the two personas distinct. Deterministic (no
-        //        _rng draw) and gated by the config knob, so the golden/legacy smoke bytes are
+        //        SECOND active non-manager: at the default seed that is demo_styx1_0285, the local
+        //        admin in the demo cast (frontend/src/testpanel/testpanel-cast.json), and keeping
+        //        Skip(1) keeps the committed SQL byte-identical (CommittedDemoSeedTests). Deterministic
+        //        (no _rng draw) and gated by the config knob, so the golden/legacy smoke bytes are
         //        untouched. ──
         if (_config.CurateDemoPersonas)
         {
@@ -621,10 +623,31 @@ public sealed class DemoGenerator
         }
     }
 
-    /// <summary>The advertised Leder demo persona — mirrors the "Test-personaer" panel in
-    /// <c>frontend/src/pages/LoginPage.tsx</c>. The <see cref="ScaleConfig.CurateDemoPersonas"/>
-    /// guarantee below keeps its Godkend-tid roster populated regardless of the random sample.</summary>
+    // The demo people the generator names itself. Each id must match its person in the demo cast,
+    // frontend/src/testpanel/testpanel-cast.json, the one list of demo people; the DemoSeed tests
+    // compare the generated months with that file, so a drift on either side fails them.
+
+    /// <summary>The demo leader persona; the three below are among her active non-manager reports, so
+    /// their months land on her Godkend-tid roster.</summary>
     private const string LeaderPersonaUserId = "demo_styx1_0025";
+
+    /// <summary>Guaranteed a SENT month awaiting the leader's approval (<c>EMPLOYEE_APPROVED</c>).</summary>
+    private const string SentMonthPersonaUserId = "demo_styx1_0304";
+
+    /// <summary>Guaranteed a filled, allocated, UNSENT month (<c>NONE</c>) with no absence, to send.</summary>
+    private const string UnsentMonthPersonaUserId = "demo_styx1_1986";
+
+    /// <summary>Guaranteed a REJECTED month with no absence, to correct and send again.</summary>
+    private const string RejectedMonthPersonaUserId = "demo_styx1_1424";
+
+    /// <summary>One curated month guarantee the last <see cref="Generate"/> could not meet: whose, and why.</summary>
+    internal sealed record SkippedGuarantee(string UserId, string Reason);
+
+    /// <summary>Every curated month guarantee the last <see cref="Generate"/> skipped, in the order the
+    /// guarantees run. Read only; not part of the manifest or the dataset, so no emitted byte carries it.
+    /// The command line prints one line per entry; the exit code stays 0, and a DemoSeed test fails on a
+    /// skip at the default seed instead (FAIL-006).</summary>
+    internal IReadOnlyList<SkippedGuarantee> SkippedGuarantees => _skippedGuarantees;
 
     /// <summary>First day of the activity month — the previous (last complete) calendar month
     /// relative to <see cref="_referenceDate"/>. The SINGLE anchor shared by
@@ -707,46 +730,60 @@ public sealed class DemoGenerator
             });
         }
 
-        // ── Curated Leder-persona guarantee (CurateDemoPersonas, full scale). The advertised Leder
-        //    persona must ALWAYS have something to approve, but the activity sample above is random
-        //    and reshuffles per month (the day-picker's draw count is calendar-dependent), so no
-        //    fixed leader is reliably populated. Force ONE of its active non-manager reports — which
-        //    sit in its unit, hence its Godkend-tid roster — into an EMPLOYEE_APPROVED month. Runs
-        //    AFTER the random loop and consumes NO _rng (pure edit of one entry), so it perturbs
-        //    neither the golden smoke bytes (gated off) nor any full-scale draw; FillAllocatedMonths
-        //    later gives the entry balanced allocations like any other. ──
+        // ── The curated month guarantees (CurateDemoPersonas, full scale). The activity sample above
+        //    is random and reshuffles per month (the day-picker's draw count is calendar-dependent), so
+        //    it cannot be relied on to give the demo cast's people the month each is there to show.
+        //    Three named people, each an active non-manager report of the leader persona (so on her
+        //    Godkend-tid roster), get a fixed outcome in the activity month: their entry is edited, or
+        //    one is added. The unsent and the rejected month also lose their absences, so sending them
+        //    depends only on work time and allocation, which FillAllocatedMonths balances. A person who
+        //    is not such a report in this draw (another seed, a changed tree) is skipped and recorded in
+        //    SkippedGuarantees, never swapped for someone else. Runs AFTER the random loop and draws NO
+        //    _rng, so no other draw moves and the smoke bytes (gated off) stay put; the move pass and
+        //    the month fill later treat these entries like any other, so no work lands on a holiday or
+        //    a customary day off. ──
+        _skippedGuarantees.Clear();
         if (_config.CurateDemoPersonas)
         {
             var byId = users.ToDictionary(u => u.UserId, StringComparer.Ordinal);
-            var report = manifest.ReportingEdges
-                .Where(e => e.ManagerId == LeaderPersonaUserId)
-                .Select(e => byId.TryGetValue(e.EmployeeId, out var ru) ? ru : null)
-                .Where(ru => ru is { IsActive: true, IsManager: false })
-                .OrderBy(ru => ru!.UserId, StringComparer.Ordinal)
-                .FirstOrDefault();
 
-            if (report is not null)
+            void Guarantee(string userId, string outcome, bool clearAbsences)
             {
-                var existing = manifest.Activity.FirstOrDefault(a => a.EmployeeId == report.UserId);
+                if (!byId.TryGetValue(userId, out var person)
+                    || person is not { IsActive: true, IsManager: false }
+                    || !manifest.ReportingEdges.Any(e => e.EmployeeId == userId && e.ManagerId == LeaderPersonaUserId))
+                {
+                    _skippedGuarantees.Add(new SkippedGuarantee(userId,
+                        $"not an active non-manager report of {LeaderPersonaUserId}; the {outcome} month is not guaranteed"));
+                    return;
+                }
+
+                var existing = manifest.Activity.FirstOrDefault(a => a.EmployeeId == userId);
                 if (existing is not null)
                 {
-                    existing.PeriodOutcome = "EMPLOYEE_APPROVED";
+                    existing.PeriodOutcome = outcome;
+                    if (clearAbsences)
+                        existing.Absences.Clear();
                 }
                 else
                 {
                     manifest.Activity.Add(new DemoActivity
                     {
-                        EmployeeId = report.UserId,
-                        OrgId = report.PrimaryOrgId,
-                        AgreementCode = report.AgreementCode,
-                        OkVersion = report.OkVersion,
+                        EmployeeId = person.UserId,
+                        OrgId = person.PrimaryOrgId,
+                        AgreementCode = person.AgreementCode,
+                        OkVersion = person.OkVersion,
                         Year = year,
                         Month = month,
                         Absences = new List<DemoAbsence>(),
-                        PeriodOutcome = "EMPLOYEE_APPROVED",
+                        PeriodOutcome = outcome,
                     });
                 }
             }
+
+            Guarantee(SentMonthPersonaUserId, "EMPLOYEE_APPROVED", clearAbsences: false);
+            Guarantee(UnsentMonthPersonaUserId, "NONE", clearAbsences: true);
+            Guarantee(RejectedMonthPersonaUserId, "REJECTED", clearAbsences: true);
         }
     }
 
