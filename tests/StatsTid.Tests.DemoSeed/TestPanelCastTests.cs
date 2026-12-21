@@ -29,11 +29,12 @@ public sealed class TestPanelCastTests
         ["demo_styx1_1424"] = "REJECTED",          // Charlotte: rejected
     };
 
-    private static JsonElement[] ReadCast()
+    private static (string Password, JsonElement[] People) ReadCast()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Cast", "testpanel-cast.json");
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
-        return doc.RootElement.GetProperty("people").EnumerateArray().Select(p => p.Clone()).ToArray();
+        return (doc.RootElement.GetProperty("demoPassword").GetString()!,
+            doc.RootElement.GetProperty("people").EnumerateArray().Select(p => p.Clone()).ToArray());
     }
 
     /// <summary>
@@ -49,11 +50,13 @@ public sealed class TestPanelCastTests
     [InlineData(2026, 6, 15)]
     [InlineData(2026, 12, 1)]
     [InlineData(2027, 1, 1)]
+    [InlineData(2026, 4, 1)] // Dorte, Klaus have a random March 2026 month (Dorte REJECTED with 2 absences, Klaus APPROVED): pins the clearing and the outcome overwrite
     public void Full_Seed42_TheCastExistsAndTheThreeGuaranteedMonthsHold(int y, int m, int d)
     {
         var reference = new DateOnly(y, m, d);
         var ds = new DemoGenerator("full", 42, reference).Generate();
-        var cast = ReadCast();
+        var (castPassword, cast) = ReadCast();
+        Assert.Equal(castPassword, ds.Manifest.Password); // the panel's logins use the cast's password
 
         // Non-vacuity: the file was found and lists the seven cast people.
         Assert.Equal(7, cast.Length);
@@ -93,6 +96,11 @@ public sealed class TestPanelCastTests
                 var edit = Assert.Single(ds.Manifest.ProfileEdits, e => e.EmployeeId == id);
                 Assert.Equal(fraction.GetDecimal(), edit.PartTimeFraction);
             }
+            else
+            {
+                // No fraction in the cast means full time: the generator must not give this person one.
+                Assert.DoesNotContain(ds.Manifest.ProfileEdits, e => e.EmployeeId == id);
+            }
 
             if (!p.TryGetProperty("guaranteedMonth", out var guaranteed)) continue;
 
@@ -101,6 +109,10 @@ public sealed class TestPanelCastTests
             Assert.True(u.IsActive, $"{id} must be active");
             Assert.False(u.IsManager, $"{id} must be a non-manager");
             Assert.Contains(ds.Manifest.ReportingEdges, e => e.EmployeeId == id && e.ManagerId == leader);
+            // In the leader's unit too (DemoUnit.MemberUserIds of the unit keyed by the leader): her team page lists by unit.
+            Assert.NotNull(ds.Manifest.UnitPlans);
+            Assert.True(ds.Manifest.UnitPlans!.SelectMany(up => up.Units).Any(un => un.UnitKey == leader && un.MemberUserIds.Contains(id)),
+                $"{id} must be a member of the unit led by {leader}");
 
             var outcome = guaranteed.GetString()!;
             Assert.Equal(GuaranteedMonths[id], outcome); // the cast agrees with AC-4
