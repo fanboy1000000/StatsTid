@@ -5,7 +5,7 @@
 | **Status** | **OPEN 2026-12-21.** Step 0a is done (below). The opening change, TASK-15110, is made. **R1 is running:** a `trace` agent checks the test-panel refinement against S150's changes before any plan is drafted. No plan yet. |
 | **Plan** | Not yet drafted. Order: R1's census → the refinement revised (r7) → refinement Step 4 on both lenses → the plan for Part 1 → Step 0b → the waves. |
 | **Theme** | **First, the opening change** that S150's close left to S151 (OQ-K-1, and one closed tag's mention). **Then the test panel, Part 1: switch user** (the owner's direction, 2026-12-20). The panel is test equipment, not part of the product. It lets the owner switch between the demo people in one click, for example send a month as an employee, switch to the leader and approve it, through a real login each time. It exists only when started by its own command, never in a production build, in CI's browser tests or on the server side. Parts 2 (chat with Claude) and 3 (investigate a wrong number) are planned later, together. |
-| **Owner rulings in force** | **OQ-K-1** (2026-12-20): payroll's missing start-order dependency on the rule engine is S151's first change. **The owner's direction** (2026-12-20, after S150's close, `172e1881`): S151's theme is the test panel, Part 1 first, and R1 comes first. **The test panel's O-1 … O-3** (2026-12-18, `REFINEMENT-test-panel.md:12-16`): the owner is the only tester, on their own machine; from the chat Claude may explain, investigate and log, and may fix small display issues only on a separate branch after a yes, never pay or agreement rules; a wrong number gets a thorough analysis. **O-4** (Opus reviews) was a one-time thing for the refinement's r1 and r2 reviews on the other machine (owner, 2026-12-20, `44f178d2`): **S151 reviews on Fable as normal, and no review-floor waiver is owed.** **The Ponytail ideas are standing rules** (S150 C-5), with the line per `(unproven)` NOTE at each merge a checked step (`docs/WORKFLOW.md` Steps 5c and 7a). **Fix-now-or-later is told, not asked** (2026-12-19). **OR-F7** (2026-11-30): repository-level dependency hygiene waits, so Dependabot PRs #88 and #103 stay open. |
+| **Owner rulings in force** | **OQ-K-1** (2026-12-20): payroll's missing start-order dependency on the rule engine is S151's first change. **The owner's direction** (2026-12-20, after S150's close, `172e1881`): S151's theme is the test panel, Part 1 first, and R1 comes first. **The test panel's O-1 … O-3** (2026-12-18, `REFINEMENT-test-panel.md:12-16`): the owner is the only tester, on their own machine; from the chat Claude may explain, investigate and log, and may fix small display issues only on a separate branch after a yes, never pay or agreement rules; a wrong number gets a thorough analysis. **O-4** (Opus reviews) was a one-time thing for the refinement's r1 and r2 reviews on the other machine (owner, 2026-12-20, `44f178d2`): **S151 reviews on Fable as normal, and no review-floor waiver is owed.** **The Ponytail ideas are standing rules** (S150 C-5), with the line per `(unproven)` NOTE at each merge a checked step (`docs/WORKFLOW.md` Steps 5c and 7a). **Fix-now-or-later is told, not asked** (2026-12-19). **OR-F7** (2026-11-30): repository-level dependency hygiene waits, so Dependabot PRs #88 and #103 stay open. **QUAL-303** (2026-12-21, asked with options): what the app does when the login runs out with unsaved work is postponed to the full login with Statens SSO and Statens Brugeradministration; "Right now I want us to get the testing feature done". **Where the panel runs** (2026-12-21, asked with four options, the refinement Step 4 BLOCKER B-1): "My other machine". Docker does not run on this machine, so the owner uses the panel on their other machine, where Docker works; the panel's own local browser tests run there before the close, and the close records that run. |
 | **Predecessor** | S150: close `74087931`, **close run `50631446374` green** on all seven jobs. C-5 `d3bf98bc`: run `50672167747` green, with the close run's counts and test names. The owner's `172e1881` (the test-panel requirements merged, and the direction): run `50677547965` green, the same tests. |
 | **Base commit (Step 7a)** | **`74087931`**, the S150 close commit (`docs/WORKFLOW.md` step 7a). So the post-close commits `d3bf98bc`, `16704cbe`, `172e1881` and `44f178d2` fall inside S151's Step-7a diff. |
 | **Orchestrator model** | Opus 5.5 seat, never switched (owner ruling 2026-09-29). Census: `trace` (Sonnet 5.5). Drafting: `planner` (Opus 5.5). Judgment: `reviewer` on Fable 5.2, the floor; requirement questions go to the `adjudicator`. Implementation by role name, on Opus and cheaper. External lens: Codex. |
@@ -66,7 +66,7 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | **Pending gates** | r7 → refinement Step 4 (Fable and Codex) → the plan for Part 1 → Step 0b. |
 | **CI** | None yet in S151. S150's last three runs are green (Predecessor, above). |
 | **Worktrees** | The main checkout only. |
-| **Next action** | Read r7 and its change report; run refinement Step 4 on both lenses. |
+| **Next action** | The `adjudicator`'s rulings on cycle 1 → r8 → Step 4 cycle 2 on both lenses. |
 
 ## R1 — the test-panel refinement checked against S150 (2026-12-21)
 
@@ -94,6 +94,31 @@ A `trace` agent (Sonnet 5.5) read r6 against S150's changes (`5b557e1e..d3bf98bc
   that plan.
 - **Not established:** whether work time on a public holiday is refused on save; the full-scale draw for other dates;
   anything that needs Docker.
+
+## Refinement record (Step 4)
+
+**r7** (2026-12-21): drafted by the `planner` (Opus 5.5) from R1's census; change report
+`.claude/plans/s151/R7-change-report.md`. The Orchestrator registered the two losses the drafting found: QUAL-302's wording
+was tightened (only the app's first calendar read ends a session), and **QUAL-303** (a save after the 8-hour login runs out
+is lost on reload) was registered and put to the owner, who postponed it to the full login with Statens SSO.
+
+**Cycle 1, both lenses BLOCKED.**
+- **Internal (Fable 5.2):** 1 BLOCKER, 5 WARNING, 5 NOTE (`.claude/reviews/S151-refinement-reviewer-c1.md`).
+  - **B-1:** the tests that prove a switch never saves under another person's name need the Docker demo stack, which
+    does not run on this machine, and r7 keeps the panel out of CI. **Put to the owner, answered: "My other machine".**
+  - **W-1:** the product "Log ud" inherits the tester's strict rules.
+  - **W-2 … W-5:** the CI coverage of the logout mechanism, the calendar 401 test, retries, and the production-build check.
+  - **N-1 … N-5:** missing criteria, two `(unproven)` NOTEs (generation at other seeds; a save after sleep), and test owners.
+- **External (Codex):** 1 BLOCKER, 2 WARNING, 1 NOTE (`.claude/reviews/S151-refinement-codex-c1.raw.md`). The first run
+  failed before it started, because PowerShell 5.1 split the prompt at its quotation marks; it was re-run from Git Bash
+  with the prompt on standard input.
+  - **B1:** renewal after sleep can discard an edit typed in the last second.
+  - **W2:** no criterion proves the typing lock.
+  - **W3:** the calendar 401 test can exercise the harmless path.
+  - **N4 (unproven):** the production-build boundary.
+- **Both lenses agree** the design is sound: a switch is a real login from an empty page, with no "act as" path and no
+  server change. Every Part 1 file:line in r7 held when opened.
+- **Next:** the `adjudicator` rules every finding; the `planner` writes r8; cycle 2 verifies it on both lenses.
 
 ## Wave 0 — the opening change
 

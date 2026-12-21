@@ -254,7 +254,7 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
       first login? An unknown user must be refused, not given a default role.
     - **Multi-tenancy.** `cvr` maps the login to an institution, and so to StatsTid's org tree (ADR-025).
     - **Enforcement.** Require `assurancelevel` 3; decide whether `logonmethod` matters. Logout, session lifetime
-      and the existing 8 h token with no revocation (the rows below) need a ruling together. The guide does not
+      and the existing 8 h token with no revocation (the rows below) need a ruling together, as does QUAL-303 (unsaved work lost when the login runs out; the owner postponed it to this work on 2026-12-21). The guide does not
       cover single logout.
     - **Dev/test ergonomics.** The local login, demo users and Docker test harness must keep working without
       Statens SSO (see the owner's standing preference on dev/test ergonomics). Likely as an explicit non-production
