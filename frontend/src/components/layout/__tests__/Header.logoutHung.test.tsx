@@ -5,6 +5,7 @@
 // Route A: "Log ud" -> notice at 15 s -> "Bliv på siden" -> "Log ud" again. Route B: a timed-out
 // "Godkend måned", then a first "Log ud".
 //
+// MF-19 (the approval's own result ignored) is pinned by the 500 case.
 // The last three cases (fix-up 2): a page ACTION under way at the click ("Godkend måned", a row-preference
 // change) is waited for like a save, so its request leaves with the login. KIND F (red on ad91e4e2: the
 // request left after logout, with no Authorization). Mutation (named): the action is not registered with
@@ -231,6 +232,8 @@ const storedToken = () => localStorage.getItem(TOKEN_KEY)
 const notice = () => screen.queryByRole('dialog', { name: 'Ikke alt er gemt' })
 const loginPage = () => screen.queryByText('LOGIN PAGE')
 
+const makeMonthForTest = makeMonth
+
 describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
   it('timeout -> "Bliv på siden" -> "Log ud": the login is kept and the notice comes again', async () => {
     await renderLoaded()
@@ -275,11 +278,11 @@ describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
   function holdRequests(part: string, method: string) {
     const inner = mockFetch.getMockImplementation()!
     const auths: (string | null)[] = []
-    const answers: ((status: number) => void)[] = []
+    const answers: ((status: number, body?: unknown) => void)[] = []
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       if (url.includes(part) && (init?.method ?? 'GET') === method) {
         auths.push(((init?.headers ?? {}) as Record<string, string>)['Authorization'] ?? null)
-        return new Promise((resolve) => { answers.push((status) => resolve(json(status === 200 ? { periodId: 'per-1', status: 'EMPLOYEE_APPROVED' } : { error: 'boom' }, status))) })
+        return new Promise((resolve) => { answers.push((status, body) => resolve(json(body ?? (status === 200 ? { periodId: 'per-1', status: 'EMPLOYEE_APPROVED' } : { error: 'boom' }), status))) })
       }
       return inner(url, init)
     })
@@ -307,7 +310,12 @@ describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
     expect(notice()).toBeNull()
   })
 
-  it('the same with the approval answering 500: the login is kept and the notice shows', async () => {
+  const SAVE_LINE = 'Nogle af dine seneste registreringer blev ikke gemt.'
+  const APPROVE_LINE = 'Din måned er måske ikke sendt til godkendelse. Hvis du logger ud nu, kan afsendelsen gå tabt.'
+  const ROWS_LINE = 'Din ændring af rækkerne blev ikke gemt. Hvis du logger ud nu, kan den gå tabt.'
+
+  // Mutation (named, MF-21): the notice always shows the save line (kinds ignored).
+  it('the same with the approval answering 500: the login is kept and the notice names the approval, not the registrations', async () => {
     const send = holdRequests('/api/approval/send', 'POST')
     await renderLoaded()
     vi.useFakeTimers()
@@ -322,18 +330,75 @@ describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
     await advance(200)
     expect(send.auths).toEqual([BEARER])
     expect(storedToken()).toBe(TOKEN)
-    expect(notice()).not.toBeNull()
+    expect(notice()).toHaveTextContent(APPROVE_LINE)
+    expect(notice()).not.toHaveTextContent(SAVE_LINE)
   })
 
-  it('a row-preference PUT under way at the click carries the login', async () => {
+  // Mutation (named, MF-22): a refused row-preference change is reported as a save kind.
+  it('a refused row-preference change: the login is kept and the notice names the row change', async () => {
     const put = holdRequests('/row-preferences', 'PUT')
     await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Administrer projekter' }))
+    await screen.findByText('Administrer rækker')
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Fjern Drift & support' }))
+    await advance(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Log ud', hidden: true }))
+    await advance(200)
+    put.answers[0](422, { error: 'row_preferences_invalid', invalidProjectIds: ['x'], invalidAbsenceTypes: [], duplicateProjectIds: [], duplicateAbsenceTypes: [], message: 'Ugyldig.' })
+    await advance(200)
+    expect(storedToken()).toBe(TOKEN)
+    expect(notice()).toHaveTextContent(ROWS_LINE)
+    expect(notice()).not.toHaveTextContent(SAVE_LINE)
+  })
+
+  // Mutation (named, MF-23): the notice shows only the first kind.
+  it('a save and the approval both failing: the notice shows both lines, saves first', async () => {
+    policy = (c) => (c.index === 0 ? 'hold' : 500) // the page's retry of the failed save fails too
+    await renderLoaded()
+    vi.useFakeTimers()
+    await typeCellAndSend(10, '4')
+    fireEvent.click(screen.getByRole('button', { name: 'Godkend måned' }))
+    await advance(0)
+    clickLogOut()
+    await advance(0)
+    calls[0].settle(500)
+    await advance(200)
+    expect(storedToken()).toBe(TOKEN)
+    const text = notice()!.textContent ?? ''
+    expect(text).toContain(SAVE_LINE)
+    expect(text).toContain(APPROVE_LINE)
+    expect(text.indexOf(SAVE_LINE)).toBeLessThan(text.indexOf(APPROVE_LINE))
+  })
+
+  // Mutation (named, MF-24; the ruled one): the actions are awaited outside the deadline race.
+  it('an approval that is never answered: at 15 seconds the notice shows (the approval line) and the login is kept', async () => {
+    holdRequests('/api/approval/send', 'POST')
+    await renderLoaded()
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Godkend måned' }))
+    await advance(100)
+    clickLogOut()
+    await advance(14_000)
+    expect(notice()).toBeNull()
+    await advance(1_500)
+    expect(notice()).toHaveTextContent(APPROVE_LINE)
+    expect(storedToken()).toBe(TOKEN)
+  })
+
+  it('a row-preference PUT under way at the click carries the login, and "Log ud" waits for the refetch that follows', async () => {
+    const put = holdRequests('/row-preferences', 'PUT')
+    await renderLoaded()
+    const month = holdRequests('/api/skema/emp001/month', 'GET') // only the refetch after the PUT reaches it
     fireEvent.click(screen.getByRole('button', { name: 'Administrer projekter' }))
     await screen.findByText('Administrer rækker')
     vi.useFakeTimers()
     await typeCellAndSend(10, '4')
     fireEvent.click(screen.getByRole('button', { name: 'Fjern Drift & support' }))
     await advance(0)
+    // The manager is still open here (Radix hides the header from the accessibility tree, hence
+    // hidden: true). The code path is the one of the reachable order — remove a row, close the
+    // manager, "Log ud" — because "Log ud" reads the registered action, not the modal.
     fireEvent.click(screen.getByRole('button', { name: 'Log ud', hidden: true }))
     await advance(0)
     calls[0].settle(200)
@@ -341,6 +406,10 @@ describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
     expect(put.auths).toEqual([BEARER])
     expect(storedToken()).toBe(TOKEN)
     put.answers[0](200)
+    await advance(200)
+    expect(month.auths).toEqual([BEARER]) // the refetch left with the login ...
+    expect(storedToken()).toBe(TOKEN) // ... and "Log ud" waits for its answer
+    month.answers[0](200, makeMonthForTest())
     await advance(200)
     expect(storedToken()).toBeNull()
   })

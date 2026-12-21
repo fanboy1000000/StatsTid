@@ -66,7 +66,7 @@ import {
 import { Button } from '../components/ui/Button'
 import { hasMinRole } from '../lib/roles'
 import { formatMonthLabel } from '../lib/locale'
-import { isPageLocked, registerPageSaves, subscribePageSaves, worstOutcome, type SaveOutcome } from '../lib/pageSaves'
+import { isPageLocked, registerPageSaves, subscribePageSaves, worstOutcome, type SaveKind, type SaveOutcome, type SaveReport } from '../lib/pageSaves'
 import { entitlementBalanceLabel } from '../lib/entitlementConstants'
 import { Badge } from '../components/ui/Badge'
 import { Alert } from '../components/ui/Alert'
@@ -394,10 +394,10 @@ export function SkemaPage() {
       start to their last answer. "Log ud" waits for them under the same single deadline as the
       saves: such an action sends its request after its own flush, so a logout before it would
       send it without the login. Like the record above, only the action's own end removes it. */
-  const actionsRef = useRef<Set<Promise<SaveOutcome>>>(new Set())
-  const trackAction = useCallback((work: () => Promise<SaveOutcome>): Promise<SaveOutcome> => {
+  const actionsRef = useRef<Map<Promise<SaveOutcome>, Exclude<SaveKind, 'save'>>>(new Map())
+  const trackAction = useCallback((kind: Exclude<SaveKind, 'save'>, work: () => Promise<SaveOutcome>): Promise<SaveOutcome> => {
     const p = work()
-    actionsRef.current.add(p)
+    actionsRef.current.set(p, kind)
     const forget = () => { actionsRef.current.delete(p) }
     p.then(forget, forget)
     return p
@@ -1130,12 +1130,15 @@ export function SkemaPage() {
   }, [fireCellSave, flushBounded])
 
   /** The coordinated flush behind "Log ud" (QUAL-302, PC-4/PC-5), registered in `lib/pageSaves`.
-      At the call it captures BOTH save sets (every save of either kind already under way, and the
-      waiting ones, fired at once), keeps every outcome until all have answered, under ONE
-      SAVE_QUEUE_WAIT_MS deadline for the whole set. Outcome: failed if any save failed or is
-      unanswered at the deadline, else refused if any was refused, else saved. The unanswered ones
-      are released and named in the "uvist" notice, as the two single flushes do on timeout. */
-  const flushAllSaves = useCallback(async (): Promise<SaveOutcome> => {
+      At the call it captures every unsettled save of both kinds (the record, which keeps a save a
+      timeout stopped waiting for), fires the waiting ones at once, and adds the page's tracked
+      actions ("Godkend måned", a row-preference change). It keeps every outcome until all have
+      answered, under ONE SAVE_QUEUE_WAIT_MS deadline for the whole set. Outcome: failed if
+      anything failed or is unanswered at the deadline, else refused if anything was refused, else
+      saved; `kinds` names what did not settle as saved. At the deadline a hung save is named in
+      the "uvist" notice and released from the single flushes (it stays in the record); a hung
+      approval gets its own page alert. */
+  const flushAllSaves = useCallback(async (): Promise<SaveReport> => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
@@ -1150,17 +1153,26 @@ export function SkemaPage() {
     pendingChangesRef.current = []
     const dates = [...workTimeDirtyRef.current]
     workTimeDirtyRef.current = new Set()
-    const answers: Promise<SaveOutcome>[] = [...underWay.keys(), ...actionsRef.current]
-    if (pending.length > 0) answers.push(fireCellSave(pending))
-    if (dates.length > 0) answers.push(fireWorkTimeSave(dates))
+    const entries: { kind: SaveKind; p: Promise<SaveOutcome> }[] = [...underWay.keys()].map((p) => ({ kind: 'save', p }))
+    for (const [p, kind] of actionsRef.current) entries.push({ kind, p })
+    if (pending.length > 0) entries.push({ kind: 'save', p: fireCellSave(pending) })
+    if (dates.length > 0) entries.push({ kind: 'save', p: fireWorkTimeSave(dates) })
     for (const [pr, env] of unsettledSavesRef.current) {
       if (!underWay.has(pr)) tracked.set(pr, env)
     }
     let timer: ReturnType<typeof setTimeout> | undefined
     const deadline = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), SAVE_QUEUE_WAIT_MS) })
-    const result = await Promise.race([Promise.all(answers).then(worstOutcome, (): SaveOutcome => 'failed'), deadline])
+    const outcomes: (SaveOutcome | undefined)[] = []
+    const allAnswered = Promise.all(entries.map((e, i) => e.p.then((o) => { outcomes[i] = o }, () => { outcomes[i] = 'failed' }))).then(() => true)
+    const finished = await Promise.race([allAnswered, deadline])
     clearTimeout(timer)
-    if (result !== null) return result
+    // No answer at the deadline counts as failed.
+    const final = entries.map((e, i) => ({ kind: e.kind, outcome: outcomes[i] ?? ('failed' as SaveOutcome) }))
+    const report: SaveReport = {
+      outcome: worstOutcome(final.map((f) => f.outcome)),
+      kinds: [...new Set(final.filter((f) => f.outcome !== 'saved').map((f) => f.kind))],
+    }
+    if (finished !== null) return report
     const hung: MonthEnv[] = []
     for (const [pr, env] of tracked) {
       if (!unsettledSavesRef.current.has(pr)) continue // it did answer
@@ -1169,9 +1181,12 @@ export function SkemaPage() {
       cellSavesInFlightRef.current.delete(pr)
       workTimeSavesInFlightRef.current.delete(pr)
     }
-    reportUnanswered(hung[0] ?? null)
-    return 'failed'
-  }, [fireCellSave, fireWorkTimeSave, reportUnanswered])
+    if (hung.length > 0) reportUnanswered(hung[0])
+    if (entries.some((e, i) => e.kind === 'approve' && outcomes[i] === undefined) && dataMonthRef.current) {
+      reportActionError({ kind: 'approve', message: 'Serveren svarede ikke inden for 15 sekunder', year: dataMonthRef.current.year, month: dataMonthRef.current.month, uncertain: true })
+    }
+    return report
+  }, [fireCellSave, fireWorkTimeSave, reportUnanswered, reportActionError])
 
   // The page registers its coordinated flush for as long as it is mounted. Through a ref, so a
   // re-created callback never leaves a gap in the registration.
@@ -1423,7 +1438,7 @@ export function SkemaPage() {
       // A row-preference change runs both flushes and a PUT, so it leads to a save: refused while
       // "Log ud" (or any other holder) holds the page (QUAL-302).
       if (isPageLocked()) return Promise.resolve()
-      return trackAction(() => withBusy(async (): Promise<SaveOutcome> => {
+      return trackAction('preferences', () => withBusy(async (): Promise<SaveOutcome> => {
         setOptimisticPrefs(next)
         const turn = prefsTailRef.current
         let finish!: () => void
@@ -1533,7 +1548,7 @@ export function SkemaPage() {
     () => {
       // A new "Godkend måned" cannot start while "Log ud" (any holder) holds the page (QUAL-302).
       if (isPageLocked()) return Promise.resolve('saved' as SaveOutcome)
-      return trackAction(() => withBusy(async (): Promise<SaveOutcome> => {
+      return trackAction('approve', () => withBusy(async (): Promise<SaveOutcome> => {
         if (monthMismatch) return 'saved' // S147: never approve the previous month under the new month's title
         clearApprovalValidationError()
 

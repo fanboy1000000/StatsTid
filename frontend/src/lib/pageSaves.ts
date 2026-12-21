@@ -17,6 +17,16 @@
     failed > refused > saved. */
 export type SaveOutcome = 'saved' | 'refused' | 'failed'
 
+/** What did not settle as saved: waiting saves, the page's "send month", a row-preference change. */
+export type SaveKind = 'save' | 'approve' | 'preferences'
+
+/** A flush's full answer: the worst outcome and the kinds that did not settle (none when saved).
+    A flush may also answer a bare outcome; that reads as the `save` kind when not saved. */
+export interface SaveReport {
+  outcome: SaveOutcome
+  kinds: SaveKind[]
+}
+
 const rank: Record<SaveOutcome, number> = { saved: 0, refused: 1, failed: 2 }
 
 /** The worst of some outcomes; `saved` for none. */
@@ -26,7 +36,7 @@ export function worstOutcome(outcomes: Iterable<SaveOutcome>): SaveOutcome {
   return worst
 }
 
-type Flush = () => Promise<SaveOutcome>
+type Flush = () => Promise<SaveOutcome | SaveReport>
 
 let registeredFlush: Flush | null = null
 let holders = 0
@@ -75,13 +85,15 @@ export function lock(): () => void {
 
 /** Takes one holder's lock, then runs the page's coordinated flush. With no page registered the
     answer is `saved` at once; the holder still counts until `release` is called. */
-export async function flushAndLock(): Promise<{ outcome: SaveOutcome; release: () => void }> {
+export async function flushAndLock(): Promise<{ outcome: SaveOutcome; kinds: SaveKind[]; release: () => void }> {
   const release = take()
   const flush = registeredFlush
-  if (!flush) return { outcome: 'saved', release }
+  if (!flush) return { outcome: 'saved', kinds: [], release }
   try {
-    return { outcome: await flush(), release }
+    const answer = await flush()
+    if (typeof answer !== 'string') return { outcome: answer.outcome, kinds: answer.kinds, release }
+    return { outcome: answer, kinds: answer === 'saved' ? [] : ['save'], release }
   } catch {
-    return { outcome: 'failed', release }
+    return { outcome: 'failed', kinds: ['save'], release }
   }
 }
