@@ -1245,6 +1245,38 @@ fix-ups.
   - the own-answers group passed, run before the import removal; `ac1-strip` alone was re-run afterwards.
 - **Step 5a cycle 2** is running on `f6f9a4f6`, on both lenses.
 
+**TASK-15118 Step 5a cycle 2, on `f6f9a4f6`:**
+- **Codex: APPROVED-WITH-WARNINGS,** 0 / 1 / 2 (`.claude/reviews/S151-TASK-15118-5a-c2-codex.md`).
+  - **Its search:** every cycle-1 finding is fixed. No product layer that is fixed or portalled sits at z-index ≤ 50 or
+    has none.
+  - **W:** two test comments claim red runs that the report disproves.
+  - **Notes:** "Prøv igen" sits behind a product modal; the loading and error screens gain scroll.
+- **Fable 5.2: BLOCKED,** 1 / 1 / 4 (`.claude/reviews/S151-TASK-15118-5a-c2-reviewer.md`).
+  - **Confirmed:** the survey is complete, and the drawer, blank-scroll and hook pins are sound.
+  - **BLOCKER-1, new with this task:** `height … !important` on `#root > :first-child` also fixes the login page
+    wrapper's height. The roughly 1050 px of centred content then overflows above the document's top, so the title and
+    the "Log ind" heading are cut off and the notes stay under the strip. The ruled item 3's pin passes either way.
+  - **W-1:** the same false comments as Codex's W.
+  - **Notes:**
+    - the QUAL-BF-022 row describes the old rule;
+    - the notices under the new order stay within the trade-off;
+    - small leftovers.
+- **The Orchestrator's rulings, R-5a-7** (`.claude/plans/s151/rulings/r5a-15118-c2.md`). **Fix-up 2:**
+  - `max-height` instead of `height !important`, so the shell is clamped and the document-scrolled screens grow with
+    their content;
+  - two kind-F login pins at both sizes (the title's top at or below 0; the last note above the strip at the end),
+    red on `f6f9a4f6`;
+  - the "Log ud alligevel" case relabelled kind R;
+  - the comments made true;
+  - the `offsetHeight` getter restored;
+  - one full own-answers run;
+  - **merge local master first.**
+- **Accepted, not built:**
+  - "Prøv igen" can be pressed once a product overlay is closed. That is the ruled trade-off, and r11 point 5.1 (c)
+    holds.
+  - The cosmetic scroll on the loading and error screens.
+- **Fix-up 2** went back to TASK-15118's agent.
+
 **TASK-15116 fix-up 1 (returned 2026-12-21; `abd778bd`, the master merge `ec63f069`):** all nine ruled items are built.
 - **The clearing save** is typed as `SaveSkemaRequest`, with year and month.
 - **The demo-stack landing wait** is 30 s.
