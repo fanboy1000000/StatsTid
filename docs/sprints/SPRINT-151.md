@@ -97,7 +97,7 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | TASK-15115-T | DONE | `163b534e` | W2: the guard's test pass |
 | TASK-15116 | open | — | W3: the panel's browser tests and the one command for the owner's machine |
 | TASK-15117 | DONE | `f6b56205` | W1 fallout (told): the small items of the 15111 stack's Fable c3 — the uvist-alert pin, the unknown-approval alert text, the single alert slot, comments and a fallback unit test |
-| TASK-15118 | reserved | — | fallout id |
+| TASK-15118 | open | — | W3 fallout (told): the panel's strip must not cover the app page |
 | TASK-15119 | reserved | — | fallout id |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
@@ -1055,6 +1055,168 @@ fix-ups.
   - one late-401 case through `apiFetchWithEtag`;
   - Fable N-5 is closed as conformant.
 - **TASK-15116** (`ux`, a fresh spawn in an isolated worktree) was dispatched 2026-12-21.
+
+### TASK-15116 — the panel's browser tests and the one command (`ux`, Sonnet; returned 2026-12-21)
+
+- **Branch and report:**
+  - Branch `worktree-agent-a22b35bd8715c0dce`, tip `4c87b033` (`9922ce76`, the master merge `37963b04`, `4c87b033`).
+  - Report `.claude/plans/s151/reports/TASK-15116-report.md`, written to the scratchpad fallback and copied in.
+- **What it adds** (14 files, nothing under `frontend/src/`):
+  - `playwright.testpanel.config.ts`;
+  - `e2e-testpanel/own-answers/` (a fake server, helpers, 4 specs);
+  - `e2e-testpanel/demo-stack/` (support, 3 specs);
+  - `scripts/run-panel-tests.mjs`;
+  - `package.json`'s `test:panel` line;
+  - `tsconfig.e2e.json`.
+
+  `--list` shows 23 tests: 5 demo-stack and 18 own-answers, the latter being the brief's 16 plus the addendum's two.
+- **Measured here:**
+  - The own-answers group ran **three times with zero retries: 18/18 each.**
+  - Every own-answers test is red under at least one named break (TM-1 … TM-8).
+  - **MB-1 red:** with the guard off and the switch logging in inside the app, both late-401 tests failed on the new
+    login, with Klaus's stored login removed. The plan's "either half alone stays green" claim is shown for the
+    ordinary read only, because the constructed in-app variant cannot restart the held first calendar read.
+  - The command without Docker stops before any test, names Docker with its start command, and exits 1.
+  - `tsc`, lint, `typecheck:e2e`, build and the boundary script all exit 0; vitest 141 / 1806.
+- **Open items:**
+  - **TASK-15114 c1 Fable N-3 (unproven), refuted:** 45 tab-lock handovers over the three runs, and the second-tab
+    notice showed 0 times in the only tab. The limits are stated: one machine, and 3 full switch handovers per run.
+  - **Refinement c2 N-5** (can the other machine run it) stays open until the owner's first run.
+- **Not run:** the demo-stack group (AC-1, AC-1b, AC-2 ×3) is owner-pending, since Docker does not run here. Its
+  selectors come from the brief and the sources; none has executed against the real pages.
+- **Brief contradictions, all handled in the tests:**
+  - a locked grid renders read-only text, not disabled inputs;
+  - `Page.crash` kills the whole browser, so the test uses `chrome://crash`;
+  - a month read waits behind the held save.
+- **Found, not fixed (ruled in advance, Q-3):** **the strip covers "Godkend måned".** At 1280×720 the cast row wraps to
+  three rows, so the strip is 147 px tall (y 573-720), and the button sits at y 598-640. The page has no scroll room
+  left, and `click({ trial: true })` reports that the strip intercepts pointer events (screenshot
+  `.claude/plans/s151/reports/TASK-15116-covered-control.png`). AC-1 and AC-1b press it, so they would fail on the
+  owner's machine. It was not worked around.
+
+### TASK-15118 — the strip must not cover the app page (fallout, told; `ux`)
+
+- **Ruled in advance at W3 dispatch (Q-3) and told under the owner's fix-now rule.** r11 says only that "a coloured
+  strip shows who you are", drawn outside the loading gate; it fixes neither its position nor its height. So this is a
+  fix inside the requirement.
+- **Brief** `.claude/plans/s151/TASK-15118.md`, written by the Orchestrator:
+  - The rule: the strip never covers a control of the app page, at 1280×720 and 1024×768.
+  - The fix stays in the panel's files only, with no new text. If a product file would be needed, the agent stops.
+  - A kind-F browser test `ac1-strip.spec.ts` on TASK-15116's fake server, run red on `4c87b033` first.
+  - A regression pin: the strip is still visible on the loading screen.
+- **Dispatched 2026-12-21** in an isolated worktree on top of TASK-15116's tip. TASK-15116's Step 5α and Step 5a run in
+  parallel on both lenses. The reviewers are asked to check every demo-stack selector against the real code, since
+  the owner's run is the first time those tests execute.
+
+**TASK-15116's Step 5α: PASS.**
+- The database script refuses anything but a SELECT and reaches the database through the demo stack's container,
+  never this machine's own PostgreSQL service.
+- No product file changed.
+- The fixed waits and the `.first()` calls are noted for the reviewers.
+
+**Step 5a cycle 1, on `4c87b033`: BLOCKED on both lenses.**
+- **Codex: BLOCKED,** 1 BLOCKER, 3 WARNING, 1 NOTE (`.claude/reviews/S151-TASK-15116-5a-codex.md`).
+  - **B1:** AC-2's clearing save omits the required `year` and `month`, so all three demo AC-2 tests would fail in
+    setup.
+  - **The warnings:**
+    - a panel server already on port 3002 from another checkout would be tested while the command prints this
+      checkout's commit;
+    - the audit check counts rows rather than matching each save;
+    - a slow start can carry the 130-second-login tests into the renewal margin early.
+  - **The note:** the repairs restore journey prerequisites, not the seed's exact outcomes.
+- **Fable 5.2: BLOCKED,** 2 BLOCKER, 1 WARNING, 6 NOTE, 4 unproven (`.claude/reviews/S151-TASK-15116-5a-reviewer.md`).
+  - **B1:** the same as Codex B1.
+  - **B2:** the demo-stack landing check gives up at 5 s, while the switch correctly waits about 7.5 s for the two held
+    saves and the quiet time.
+  - **W1:** the not-up message prints a command that is not the recipe's Step 1 (the overlay added, `--build`
+    dropped).
+  - **The notes:**
+    - the default 30 s test limit;
+    - the tight 130-second login;
+    - port 3002;
+    - "refuted" is too strong for the tab-lock evidence;
+    - the killed-tab break is red at setup only;
+    - two wording points.
+  - **Its selector check:** every other selector, text, route, role and table in AC-1, AC-1b and AC-2 matches the
+    code.
+- **The Orchestrator's rulings, R-5a-5** (`.claude/plans/s151/rulings/r5a-15116-c1.md`). **Fix-up 1:**
+  1. the clearing save carries year and month, typed;
+  2. a 30 s landing wait;
+  3. `reuseExistingServer: false`, and the command refuses when port 3002 is busy, so the recorded commit is the code
+     tested;
+  4. each AC-2 save is matched to its own `audit_log` row by `correlation_id`;
+  5. the page clock is frozen before navigation;
+  6. the not-up message prints the recipe's Step 1 exactly;
+  7. a 90 s demo-stack limit;
+  8. start-state assertions, with the repairs described truthfully;
+  9. the wording points.
+- **Recorded:**
+  - **The tab-lock handover (TASK-15114 c1 N-3)** is **closed on evidence: not reproduced in 45 handovers** (9
+    app-to-blank, 36 blank-to-app and new-tab). The command prints the count on every run. This corrects the word
+    "refuted" above.
+  - **TM-1b** is red at setup only.
+- **Fix-up 1** went back to TASK-15116's agent.
+
+**TASK-15118 returned (2026-12-21;** branch `worktree-agent-afc15e58a6db75688`, `e263c29a` on top of `4c87b033`; report
+`.claude/plans/s151/reports/TASK-15118-report.md`**).**
+- **The fix:**
+  - **`Panel.tsx`** gains a `useReserveSpace` hook. While the strip is mounted it sets `--testpanel-strip-height` (the
+    measured height, kept current by a `ResizeObserver`) and `data-testpanel-reserved` on `<html>`, and removes both on
+    unmount.
+  - **`panel.module.css`** gains one rule that shortens the app's shell, `#root`'s direct child, to the window height
+    minus the strip.
+  - **Why the shell and not the body:** padding on the body was tried first and stayed red. `AppLayout.module.css:4`
+    makes the shell exactly one window tall, and it scrolls inside its own `.main`, so the page itself never scrolls.
+- **The tests:** `ac1-strip.spec.ts`.
+  - (a) and (b), kind F, are red on `4c87b033` with "intercepts pointer events" at 1280×720 and 1024×768, and green
+    after the fix.
+  - (c), kind R (the strip on the loading screen), is red under MR-1, where `start.tsx` does not render the panel.
+- **Gate:** all 0. vitest 141 / 1806, unedited; the own-answers group 21/21 with zero retries.
+- **Declared:**
+  - A `ResizeObserver` guard for jsdom. Without it, 20 of TASK-15114's unedited cases fail.
+  - **A shortcut, untagged in the code:** the rule assumes the shell is `#root`'s direct child, and uses `!important`
+    over its `height: 100vh`.
+  - The leader's page was not checked.
+- **The Orchestrator's observation at return:** product dialogs are fixed and centred on the window (`Dialog.module.css`:
+  `max-height: 85vh`, `z-index: 101`), and the strip is above them at 10000. A tall dialog's lower part may still sit
+  under the strip.
+- **TASK-15118's Step 5α and Step 5a cycle 1** are running on both lenses. Both lenses are asked about the dialogs,
+  toasts and the leader's detail view, and about the shortcut's tag.
+
+**TASK-15118's Step 5α: VIOLATIONS 1.**
+- **The violation:** the declared shortcut is untagged (PAT-032). The Orchestrator registered it as **QUAL-BF-022**
+  (`docs/operations/quality-finding-register.md`, Low, in no production build).
+- **Otherwise PASS:** three files changed, the boundary holds, and no frozen file or existing test changed.
+
+**Step 5a cycle 1, on `e263c29a`: BLOCKED on both lenses.**
+- **Codex: BLOCKED,** 1 BLOCKER, 1 NOTE (unproven) (`.claude/reviews/S151-TASK-15118-5a-codex.md`).
+  - **B1:** the day drawer is portalled to `body` and pinned to the window, so its footer is not inside the shortened
+    shell. "Færdig" sits at y 664–706 under the strip at 1280×720. The demo-stack AC-1b and AC-2 press it.
+- **Fable 5.2: BLOCKED,** 1 BLOCKER, 3 WARNING, 3 NOTE (`.claude/reviews/S151-TASK-15118-5a-reviewer.md`).
+  - **BLOCKER-1:** the same drawer case, plus every toast, which is drawn entirely under the strip.
+  - **W-1:** `#root > *` also stretches the toast library's hidden wrapper, `#root`'s second child, adding 426 px of
+    blank page scroll.
+  - **W-2:** nothing pins the hook's resize tracking or cleanup.
+  - **W-3:** the shortcut is untagged.
+  - **Notes:**
+    - tall dialogs and the login page's last cast entry (unproven);
+    - the loading screen, error screen, leader's detail, second tab and product build are confirmed fine;
+    - the report's account of the screens outside the layout is half right.
+- **The Orchestrator's rulings, R-5a-6** (`.claude/plans/s151/rulings/r5a-15118-c1.md`).
+  - **The design:** keep the shortened shell for the page, and put the strip's stacking order **below every layer the
+    product pins to the window**, so drawers, dialogs, toasts and popovers always show above it.
+    - **Alternatives set aside:** per-layer rules (brittle), and a containing block around `body` (non-standard DOM;
+      interferes with the scroll lock).
+    - **Given up:** the strip cannot be pressed while a product overlay is open.
+  - **Fix-up 1:**
+    - the stacking order;
+    - the shell rule targets the shell only;
+    - a page that scrolls can scroll its last part above the strip;
+    - kind-F pins for the drawer's "Færdig", the "Ikke alt er gemt" notice and a toast, at both sizes;
+    - the hook pinned in the browser and in vitest, with mutations A and B shown red;
+    - `shortcut(QUAL-BF-022)`;
+    - the comments corrected.
+- **Fix-up 1** went back to TASK-15118's agent.
 
 ## Wave 0 — the opening change
 
