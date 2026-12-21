@@ -31,7 +31,7 @@
 //   check: 30 s, still running inside its deadline, failed, no automatic retry ... M-12 (a failed state retries)
 //   check: after "Log ud" nothing is sent (the keeper read the login first) ... MR-4 (remembers what a check read)
 //   Log ud while a renewal hangs (a wake, inside the deadline) ................ M-4a (reconcile disabled)
-//   a settled state's answer does not touch the new state .................... M-4c (no epoch bump), M-10e (no epoch check)
+//   a settled state's answer does not touch the new state .................... M-4c (no epoch bump), M-10e (no epoch check, in the answer's test and before the settle in run())
 //   held first send / held resend, "Log ud", same-person C, renewal success .... M-9 (person-only comparison)
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -399,7 +399,7 @@ describe('stopping and the own holder', () => {
   })
 })
 
-describe('the keeper follows the stored login (fix-up 1)', () => {
+describe('the keeper follows the stored login (fix-ups 1 and 2)', () => {
   /** Kind N. Red conditions: M-3a (the lock and notice taken only when no renewal is in flight). */
   it('a held request that joins an hourly renewal locks the page and shows the notice', async () => {
     const near = jwt('emp001', 100) // inside the margin
@@ -432,8 +432,8 @@ describe('the keeper follows the stored login (fix-up 1)', () => {
   })
 
   /**
-   * Kind N. Red conditions: M-4c (the epoch bump removed from reconcile) and M-10e (no epoch check on
-   * a renewal's answer): the answer of a state that was settled as gone rejects the new state's held request.
+   * Kind N. Red conditions: M-4c (the epoch bump removed from reconcile) and M-10e (no epoch check, in
+   * the answer's test and before the settle in run()): the answer of a state that was settled as gone rejects the new state's held request.
    */
   it('the answer of a renewal whose state was settled as gone does not touch the new state', async () => {
     storeLogin(jwt('emp001', -10), 'emp001', 'medarbejder')

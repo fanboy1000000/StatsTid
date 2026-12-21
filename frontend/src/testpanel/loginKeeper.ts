@@ -48,7 +48,10 @@ export interface LoginKeeper {
   hold(authorization: string | null): Promise<string> | null
   /** What to do with a 401 answer to a request that carried `authorization`. */
   answer401(authorization: string | null): Verdict401
-  /** One renewal now, as the hourly timer does it (the guard's tests call it directly). */
+  /**
+   * Tests only: starts (or joins) one renewal unconditionally. Unlike the hourly timer it does not first check
+   * for a failed state, an ended login or a changed stored login; nothing in the product calls it.
+   */
   renewNow(): Promise<void>
   /** Ends the timers and listeners, releases the lock, fails held requests, clears the notice. */
   stop(): void
