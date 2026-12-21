@@ -41,3 +41,10 @@
   gap: var(--space-2);
   margin: 0;
 }
+
+/* The app's shell is one window tall (AppLayout's layoutRoot) and scrolls inside itself; while the
+   strip is mounted the shell ends where the strip starts. Test mode only: this file is loaded by
+   the panel alone. */
+:global(html[data-testpanel-reserved]) :global(#root) > :global(*) {
+  height: calc(100vh - var(--testpanel-strip-height)) !important;
+}
