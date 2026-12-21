@@ -14,7 +14,7 @@
     <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
     <!-- Direct pin over the transitive 10.0.2 (CVE-2026-128145, fixed in 10.0.16). This project does
          not reference StatsTid.Auth, which carries the same pin for everything else. -->
-    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <!-- S134 TASK-13404 (QUAL-003): the composed-stack calc-audit probe seeds an APPROVED period +
          reads audit_log / segment_manifests directly against the composed Postgres (localhost:5432),
          so this HTTP-only smoke suite also needs a Postgres client. Kept on the same Npgsql version as
