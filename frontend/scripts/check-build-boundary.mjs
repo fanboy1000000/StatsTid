@@ -6,8 +6,8 @@
 // carry none of ABSENT_TERMS and must carry every PRESENT_TERMS entry. It prints every term it
 // checked, and for each hit the file and the string that matched.
 //
-// A minifier may write non-ASCII characters as escapes (\u00e5, \xe5), so each term is matched in
-// its raw form and in the escaped forms, case-insensitively.
+// A minifier may write non-ASCII characters as escapes (\u00e5, \xe5), so file contents are decoded (decodeEscapes)
+// before they are case-folded and matched, which finds mixed encodings and upper-case letters too.
 //
 // Run from frontend/ after `npm run build`:  node scripts/check-build-boundary.mjs
 import { spawnSync } from 'node:child_process'
@@ -50,17 +50,12 @@ export const PRESENT_TERMS = ['Log ud alligevel']
 
 const TEXT_EXTENSIONS = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '.txt', '.map', '.webmanifest'])
 
-/** The forms a term can take in a bundle: raw, and with every non-ASCII character escaped. */
-export function termVariants(term) {
-  const raw = term.toLowerCase()
-  const variants = new Set([raw])
-  if (/[^\x00-\x7f]/.test(raw)) {
-    const hex = (n, w) => n.toString(16).padStart(w, '0')
-    variants.add(raw.replace(/[^\x00-\x7f]/g, c => `\\u${hex(c.charCodeAt(0), 4)}`))
-    variants.add(raw.replace(/[^\x00-\x7f]/g, c => `\\u{${c.codePointAt(0).toString(16)}}`))
-    variants.add(raw.replace(/[^\x00-\x7f]/g, c => (c.charCodeAt(0) < 256 ? `\\x${hex(c.charCodeAt(0), 2)}` : `\\u${hex(c.charCodeAt(0), 4)}`)))
-  }
-  return [...variants]
+/** Writes the escapes a bundle may use for a character as the character itself: \uXXXX, \u{…}, \xXX. */
+export function decodeEscapes(text) {
+  return text
+    .replace(/\\u\{([0-9a-fA-F]+)\}/g, (m, h) => (parseInt(h, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(h, 16)) : m))
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
 }
 
 function listFiles(dir) {
@@ -73,29 +68,23 @@ function listFiles(dir) {
   return out
 }
 
-/** Searches one build folder. Returns, per term, every hit: the file and the string that matched. */
-export function scanBuild(dir) {
-  const files = listFiles(dir).map(full => ({
-    full,
-    rel: path.relative(dir, full).split(path.sep).join('/'),
-  }))
+/** Searches files held in memory: `{ rel, text }` (text is undefined for a file that is not read as text, which
+    is matched by its name only). Returns, per term, every hit: the file and the string that matched. */
+export function scanFiles(files) {
   const contents = new Map()
   for (const f of files) {
-    if (TEXT_EXTENSIONS.has(path.extname(f.rel).toLowerCase())) {
-      contents.set(f.rel, fs.readFileSync(f.full, 'utf8').toLowerCase())
-    }
+    if (f.text !== undefined) contents.set(f.rel, decodeEscapes(f.text).toLowerCase())
   }
   const search = term => {
     const hits = []
-    for (const variant of termVariants(term)) {
-      for (const f of files) {
-        if (f.rel.toLowerCase().includes(variant)) hits.push({ file: f.rel, matched: variant, where: 'file name' })
-        const text = contents.get(f.rel)
-        const at = text === undefined ? -1 : text.indexOf(variant)
-        if (at >= 0) {
-          const snippet = text.slice(Math.max(0, at - 20), at + variant.length + 20).replace(/\s+/g, ' ')
-          hits.push({ file: f.rel, matched: variant, where: `…${snippet}…` })
-        }
+    const needle = term.toLowerCase()
+    for (const f of files) {
+      if (f.rel.toLowerCase().includes(needle)) hits.push({ file: f.rel, matched: needle, where: 'file name' })
+      const text = contents.get(f.rel)
+      const at = text === undefined ? -1 : text.indexOf(needle)
+      if (at >= 0) {
+        const snippet = text.slice(Math.max(0, at - 20), at + needle.length + 20).replace(/\s+/g, ' ')
+        hits.push({ file: f.rel, matched: needle, where: `…${snippet}…` })
       }
     }
     return hits
@@ -104,6 +93,17 @@ export function scanBuild(dir) {
     absent: ABSENT_TERMS.map(term => ({ term, hits: search(term) })),
     present: PRESENT_TERMS.map(term => ({ term, hits: search(term) })),
   }
+}
+
+/** Searches one build folder (see scanFiles). */
+export function scanBuild(dir) {
+  return scanFiles(
+    listFiles(dir).map(full => {
+      const rel = path.relative(dir, full).split(path.sep).join('/')
+      const isText = TEXT_EXTENSIONS.has(path.extname(rel).toLowerCase())
+      return { rel, text: isText ? fs.readFileSync(full, 'utf8') : undefined }
+    }),
+  )
 }
 
 /** Prints the build's checks; returns the number of failures. */

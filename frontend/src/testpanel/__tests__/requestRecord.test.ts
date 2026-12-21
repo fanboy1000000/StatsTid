@@ -1,5 +1,7 @@
 // The request record: what it notes, what counts as a write, the panel's own requests, removal.
 // Kind N (PC-1, PC-10, PC-15 of S151); each case has a named mutation in the report (TASK-15114).
+// Red conditions: each case goes red under its own named mutation (MN-5, R-a … R-e, L-a in the
+// TASK-15114 report), never by reverting the file.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installRequestRecorder, ownFetch, type RequestRecorder } from '../requestRecord'
 import { landingPath } from '../landing'

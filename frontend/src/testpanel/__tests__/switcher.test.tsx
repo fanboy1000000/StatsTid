@@ -19,7 +19,15 @@ let switcher: Switcher
 let navigate: Mock<(url: string) => void>
 let flushAnswer: SaveOutcome
 
-const flush = () => Promise.resolve(flushAnswer)
+let flushImpl: () => Promise<SaveOutcome> = () => Promise.resolve(flushAnswer)
+const flush = () => flushImpl()
+
+/** A flush the test resolves by hand: `answers[i](outcome)` answers the i-th call. */
+function handFlush() {
+  const answers: Array<(o: SaveOutcome) => void> = []
+  flushImpl = () => new Promise<SaveOutcome>(resolve => { answers.push(resolve) })
+  return answers
+}
 
 function setup() {
   render(<><MinimalPage flush={flush} /><Panel switcher={switcher} /></>)
@@ -47,6 +55,7 @@ beforeEach(() => {
   navigate = vi.fn<(url: string) => void>()
   switcher = createSwitcher(recorder, navigate)
   flushAnswer = 'saved'
+  flushImpl = () => Promise.resolve(flushAnswer)
   localStorage.clear()
   sessionStorage.clear()
 })
@@ -171,5 +180,67 @@ describe('the switch', () => {
     await tick(1500)
     expect(navigate).toHaveBeenCalledTimes(1)
     expect(screen.queryByText(SWITCH_STOPPED)).toBeNull()
+  })
+
+  it('the switch waits for the product flush: with no write open it does not leave until the flush answers', async () => {
+    const answers = handFlush()
+    setup()
+    await clickSwitch('Marianne Jensen')
+    await tick(3000)
+    expect(navigate).not.toHaveBeenCalled()
+    await act(async () => { answers[0]('saved') })
+    await tick(0)
+    expect(navigate).toHaveBeenCalledTimes(1)
+  })
+
+  it('a cancelled switch whose flush answers late releases its own holder, after a second switch was started', async () => {
+    const answers = handFlush()
+    setup()
+    sendWrite()
+    await act(async () => { fake.answer(500) }) // a failed write: every switch stops at once
+    await clickSwitch('Marianne Jensen') // attempt A: stops, its flush still unanswered
+    expect(screen.getByText(SWITCH_STOPPED)).toBeInTheDocument()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: STAY })) })
+    await clickSwitch('Marianne Jensen') // attempt B
+    expect(answers).toHaveLength(2)
+    await act(async () => { answers[0]('saved'); answers[1]('saved') })
+    expect(screen.getByText(SWITCH_STOPPED)).toBeInTheDocument()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: STAY })) })
+    expect(isPageLocked()).toBe(false)
+    expect(screen.getByLabelText('Timer')).toBeEnabled()
+  })
+
+  describe('"Skift alligevel" waits for the product flush', () => {
+    it('it is disabled and busy until the flush has answered, then leaves', async () => {
+      const answers = handFlush()
+      setup()
+      sendWrite()
+      await act(async () => { fake.answer(500) })
+      await clickSwitch('Marianne Jensen')
+      const button = screen.getByRole('button', { name: SWITCH_ANYWAY })
+      expect(button).toBeDisabled()
+      expect(button).toHaveAttribute('aria-busy', 'true')
+      await act(async () => { fireEvent.click(button) })
+      expect(navigate).not.toHaveBeenCalled()
+      await act(async () => { answers[0]('saved') })
+      expect(button).toBeEnabled()
+      expect(button).not.toHaveAttribute('aria-busy')
+      await act(async () => { fireEvent.click(button) })
+      expect(navigate).toHaveBeenCalledTimes(1)
+    })
+
+    it('it is enabled once the flush has had its 15 s without answering', async () => {
+      const answers = handFlush() // not answered within the test's 15 s
+      setup()
+      sendWrite()
+      await act(async () => { fake.answer(500) })
+      await clickSwitch('Marianne Jensen')
+      expect(screen.getByRole('button', { name: SWITCH_ANYWAY })).toBeDisabled()
+      await tick(15000)
+      expect(screen.getByRole('button', { name: SWITCH_ANYWAY })).toBeEnabled()
+      // The holder is released when the late answer comes in, so the test ends with none held.
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: STAY })) })
+      await act(async () => { answers[0]('saved') })
+    })
   })
 })

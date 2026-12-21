@@ -1,5 +1,5 @@
 // The blank page (`/__test/`, served by the dev server in test mode): leaves nothing of the app
-// running, logs in as the target person and lands on the page for their role. It uses no React.
+// running, logs in as the target person and lands on the page for their role. It uses no React. The entry that runs it is blankEntry.ts.
 //   /__test/?user=<username>[&year=<y>&month=<m>]
 import type { components } from '../lib/api-types'
 import { cast } from './cast'
@@ -23,9 +23,13 @@ function show(text: string, linkTo?: string) {
   }
 }
 
-export async function runBlankPage(): Promise<void> {
+/** Runs the switch's login. `locks` and `go` are injected so a test can drive it. */
+export async function runBlankPage(
+  locks: Pick<LockManager, 'request'> | undefined = navigator.locks,
+  go: (url: string) => void = url => window.location.replace(url),
+): Promise<void> {
   document.title = t.SWITCHING
-  const lock = await acquireTabLock()
+  const lock = await acquireTabLock(locks)
   if (!lock.granted) return show(t.SECOND_TAB)
 
   const params = new URLSearchParams(window.location.search)
@@ -46,10 +50,8 @@ export async function runBlankPage(): Promise<void> {
     if (!res.ok) return show(`${t.BLANK_FAILED}: HTTP ${res.status}`, '/')
     const data: LoginResponse = await res.json()
     storeLogin(data.token, data.employeeId, data.role)
-    window.location.replace(landingPath(data.role, known ? { year, month } : null))
+    go(landingPath(data.role, known ? { year, month } : null))
   } catch (err) {
     show(`${t.BLANK_FAILED}: ${err instanceof Error ? err.message : String(err)}`, '/')
   }
 }
-
-void runBlankPage()

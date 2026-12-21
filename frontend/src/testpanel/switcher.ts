@@ -23,7 +23,9 @@ export type StopReason = 'flush' | 'write'
 export type SwitchState =
   | { phase: 'idle' }
   | { phase: 'waiting'; target: string }
-  | { phase: 'stopped'; target: string; reason: StopReason }
+  /** `flushPending`: the product flush has not answered yet (and its 15 s have not passed), so
+      "Skift alligevel" must not cut off what it is still sending. */
+  | { phase: 'stopped'; target: string; reason: StopReason; flushPending: boolean }
 
 export interface Switcher {
   getState(): SwitchState
@@ -55,60 +57,83 @@ export function createSwitcher(
 ): Switcher {
   let state: SwitchState = { phase: 'idle' }
   const listeners = new Set<() => void>()
-  let clickAt = 0
-  let cameFrom: string | null = null
-  let flushOutcome: 'pending' | 'saved' | 'refused' | 'failed' = 'pending'
-  let release: (() => void) | null = null
-  let stayed = false
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let unsubscribe: (() => void) | null = null
+  // Everything one switch attempt owns, so a late flush answer belongs to its own attempt: a
+  // cancelled attempt releases its own holder when it settles, whatever attempt came after it.
+  interface Attempt {
+    target: string
+    clickAt: number
+    cameFrom: string | null
+    flush: 'pending' | 'saved' | 'refused' | 'failed'
+    flushDeadlinePassed: boolean
+    cancelled: boolean
+    release: (() => void) | null
+    timer: ReturnType<typeof setTimeout> | null
+    deadline: ReturnType<typeof setTimeout> | null
+    unsubscribe: (() => void) | null
+  }
+  let attempt: Attempt | null = null
 
   const set = (next: SwitchState) => {
     state = next
     for (const l of [...listeners]) l()
   }
 
-  const stopWatching = () => {
-    if (timer) clearTimeout(timer)
-    timer = null
-    unsubscribe?.()
-    unsubscribe = null
+  const stopWatching = (a: Attempt) => {
+    if (a.timer) clearTimeout(a.timer)
+    if (a.deadline) clearTimeout(a.deadline)
+    a.timer = null
+    a.deadline = null
+    a.unsubscribe?.()
+    a.unsubscribe = null
   }
 
-  const leave = (target: string) => {
-    stopWatching()
-    if (cameFrom) sessionStorage.setItem(CAME_FROM_KEY, cameFrom)
+  const flushPending = (a: Attempt) => a.flush === 'pending' && !a.flushDeadlinePassed
+
+  const leave = (a: Attempt) => {
+    stopWatching(a)
+    if (a.cameFrom) sessionStorage.setItem(CAME_FROM_KEY, a.cameFrom)
     else sessionStorage.removeItem(CAME_FROM_KEY)
-    navigate(switchUrl(target, recorder.month()))
+    navigate(switchUrl(a.target, recorder.month()))
   }
 
-  const stop = (target: string, reason: StopReason) => {
-    stopWatching()
-    set({ phase: 'stopped', target, reason })
+  const stop = (a: Attempt, reason: StopReason) => {
+    if (a.timer) clearTimeout(a.timer)
+    a.timer = null
+    a.unsubscribe?.()
+    a.unsubscribe = null
+    set({ phase: 'stopped', target: a.target, reason, flushPending: flushPending(a) })
   }
 
   const isBad = (e: RequestEntry, now: number) =>
     e.isWrite && (e.outcome === 'failed' || (e.outcome === 'open' && now - e.sentAt >= UNANSWERED_MS))
 
-  const evaluate = (target: string) => {
-    if (state.phase !== 'waiting') return
+  const evaluate = (a: Attempt) => {
+    if (a !== attempt || state.phase !== 'waiting') return
     const now = Date.now()
     const writes = recorder.entries().filter(e => e.isWrite)
     // A stop condition ends the wait at once; it is checked before the quiet time.
-    if (flushOutcome !== 'pending' && flushOutcome !== 'saved') return stop(target, 'flush')
-    if (writes.some(e => isBad(e, now))) return stop(target, 'write')
+    if (a.flush !== 'pending' && a.flush !== 'saved') return stop(a, 'flush')
+    if (writes.some(e => isBad(e, now))) return stop(a, 'write')
 
     const open = writes.filter(e => e.outcome === 'open')
     let next = Infinity
     for (const e of open) next = Math.min(next, e.sentAt + UNANSWERED_MS)
-    if (flushOutcome === 'saved' && open.length === 0) {
+    // The switch leaves only when the product flush has answered `saved`.
+    if (a.flush === 'saved' && open.length === 0) {
       const lastEnd = writes.reduce((t, e) => Math.max(t, e.endedAt ?? 0), 0)
-      const quietAt = Math.max(clickAt + QUIET_MS, lastEnd + QUIET_MS)
-      if (now >= quietAt) return leave(target)
+      const quietAt = Math.max(a.clickAt + QUIET_MS, lastEnd + QUIET_MS)
+      if (now >= quietAt) return leave(a)
       next = Math.min(next, quietAt)
     }
-    if (timer) clearTimeout(timer)
-    timer = next === Infinity ? null : setTimeout(() => evaluate(target), Math.max(next - now, 0))
+    if (a.timer) clearTimeout(a.timer)
+    a.timer = next === Infinity ? null : setTimeout(() => evaluate(a), Math.max(next - now, 0))
+  }
+
+  // Re-publishes the stopped state when what "Skift alligevel" waits for has changed.
+  const refreshStopped = (a: Attempt) => {
+    if (a === attempt && state.phase === 'stopped' && state.flushPending !== flushPending(a)) {
+      set({ ...state, flushPending: flushPending(a) })
+    }
   }
 
   return {
@@ -119,31 +144,47 @@ export function createSwitcher(
     },
     start(target, from) {
       if (state.phase !== 'idle') return
-      clickAt = Date.now()
-      cameFrom = from
-      flushOutcome = 'pending'
-      stayed = false
-      release = null
+      const a: Attempt = {
+        target,
+        clickAt: Date.now(),
+        cameFrom: from,
+        flush: 'pending',
+        flushDeadlinePassed: false,
+        cancelled: false,
+        release: null,
+        timer: null,
+        deadline: null,
+        unsubscribe: null,
+      }
+      attempt = a
       set({ phase: 'waiting', target })
-      unsubscribe = recorder.subscribe(() => evaluate(target))
+      a.unsubscribe = recorder.subscribe(() => evaluate(a))
+      // The product flush has its own 15 s deadline; after it the flush is no longer waited for.
+      a.deadline = setTimeout(() => {
+        a.flushDeadlinePassed = true
+        refreshStopped(a)
+      }, UNANSWERED_MS)
       // The holder is taken at this call, synchronously: typing is locked from the click.
       void flushAndLock().then(answer => {
-        release = answer.release
-        if (stayed) return answer.release()
-        flushOutcome = answer.outcome
-        evaluate(target)
+        a.release = answer.release
+        if (a.cancelled) return answer.release()
+        a.flush = answer.outcome
+        evaluate(a)
+        refreshStopped(a)
       })
-      evaluate(target)
+      evaluate(a)
     },
     proceed() {
-      if (state.phase === 'stopped') leave(state.target)
+      if (attempt && state.phase === 'stopped' && !state.flushPending) leave(attempt)
     },
     stay() {
-      if (state.phase === 'idle') return
-      stayed = true
-      stopWatching()
-      release?.()
-      release = null
+      const a = attempt
+      if (!a || state.phase === 'idle') return
+      a.cancelled = true
+      stopWatching(a)
+      a.release?.()
+      a.release = null
+      attempt = null
       set({ phase: 'idle' })
     },
   }

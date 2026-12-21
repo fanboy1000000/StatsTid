@@ -12,7 +12,7 @@ const BLANK_PAGE_PATH = '/__test/'
 function blankPage(): Plugin {
   const html =
     '<!doctype html><html lang="da"><head><meta charset="utf-8"></head>' +
-    '<body><script type="module" src="/src/testpanel/blank.ts"></script></body></html>'
+    '<body><script type="module" src="/src/testpanel/blankEntry.ts"></script></body></html>'
   return {
     name: 'testpanel-blank-page',
     configureServer(server) {

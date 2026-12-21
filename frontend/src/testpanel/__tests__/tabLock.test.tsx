@@ -1,4 +1,6 @@
 // One tab at a time (Web Locks), through a fake lock manager. Kind N (AC-2 of S151).
+// Red conditions: each case goes red under its own named mutation (MN-3, M-9, T-a in the TASK-15114
+// report), never by reverting the file.
 import { act, cleanup, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startPanel, type StartedPanel } from '../start'

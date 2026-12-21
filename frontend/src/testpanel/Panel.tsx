@@ -84,7 +84,9 @@ export function Panel({ switcher }: { switcher: Switcher }) {
         <div role="alert" className={styles.line}>
           <strong>{t.SWITCH_STOPPED}</strong>
           <span>{state.reason === 'flush' ? t.STOP_REASON_FLUSH : t.STOP_REASON_WRITE}</span>
-          <Button size="sm" variant="danger" onClick={switcher.proceed}>{t.SWITCH_ANYWAY}</Button>
+          <Button size="sm" variant="danger" disabled={state.flushPending} aria-busy={state.flushPending || undefined} onClick={switcher.proceed}>
+            {t.SWITCH_ANYWAY}
+          </Button>
           <Button size="sm" variant="secondary" onClick={switcher.stay}>{t.STAY}</Button>
         </div>
       )}

@@ -1,5 +1,7 @@
 // The strip's own rules: who is shown, and when the leader and "back" buttons exist.
 // Kind N (S151 point 3); mutations named in the report (TASK-15114).
+// Red conditions: each case goes red under its own named mutation (P-a, P-b, P-c in the TASK-15114
+// report), never by reverting the file.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Panel } from '../Panel'
