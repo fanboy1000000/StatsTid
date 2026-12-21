@@ -97,7 +97,7 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | TASK-15115-T | DONE | `163b534e` | W2: the guard's test pass |
 | TASK-15116 | open | — | W3: the panel's browser tests and the one command for the owner's machine |
 | TASK-15117 | DONE | `f6b56205` | W1 fallout (told): the small items of the 15111 stack's Fable c3 — the uvist-alert pin, the unknown-approval alert text, the single alert slot, comments and a fallback unit test |
-| TASK-15118 | reserved | — | fallout id |
+| TASK-15118 | open | — | W3 fallout (told): the panel's strip must not cover the app page |
 | TASK-15119 | reserved | — | fallout id |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
@@ -1055,6 +1055,58 @@ fix-ups.
   - one late-401 case through `apiFetchWithEtag`;
   - Fable N-5 is closed as conformant.
 - **TASK-15116** (`ux`, a fresh spawn in an isolated worktree) was dispatched 2026-12-21.
+
+### TASK-15116 — the panel's browser tests and the one command (`ux`, Sonnet; returned 2026-12-21)
+
+- **Branch and report:**
+  - Branch `worktree-agent-a22b35bd8715c0dce`, tip `4c87b033` (`9922ce76`, the master merge `37963b04`, `4c87b033`).
+  - Report `.claude/plans/s151/reports/TASK-15116-report.md`, written to the scratchpad fallback and copied in.
+- **What it adds** (14 files, nothing under `frontend/src/`):
+  - `playwright.testpanel.config.ts`;
+  - `e2e-testpanel/own-answers/` (a fake server, helpers, 4 specs);
+  - `e2e-testpanel/demo-stack/` (support, 3 specs);
+  - `scripts/run-panel-tests.mjs`;
+  - `package.json`'s `test:panel` line;
+  - `tsconfig.e2e.json`.
+
+  `--list` shows 23 tests: 5 demo-stack and 18 own-answers, the latter being the brief's 16 plus the addendum's two.
+- **Measured here:**
+  - The own-answers group ran **three times with zero retries: 18/18 each.**
+  - Every own-answers test is red under at least one named break (TM-1 … TM-8).
+  - **MB-1 red:** with the guard off and the switch logging in inside the app, both late-401 tests failed on the new
+    login, with Klaus's stored login removed. The plan's "either half alone stays green" claim is shown for the
+    ordinary read only, because the constructed in-app variant cannot restart the held first calendar read.
+  - The command without Docker stops before any test, names Docker with its start command, and exits 1.
+  - `tsc`, lint, `typecheck:e2e`, build and the boundary script all exit 0; vitest 141 / 1806.
+- **Open items:**
+  - **TASK-15114 c1 Fable N-3 (unproven), refuted:** 45 tab-lock handovers over the three runs, and the second-tab
+    notice showed 0 times in the only tab. The limits are stated: one machine, and 3 full switch handovers per run.
+  - **Refinement c2 N-5** (can the other machine run it) stays open until the owner's first run.
+- **Not run:** the demo-stack group (AC-1, AC-1b, AC-2 ×3) is owner-pending, since Docker does not run here. Its
+  selectors come from the brief and the sources; none has executed against the real pages.
+- **Brief contradictions, all handled in the tests:**
+  - a locked grid renders read-only text, not disabled inputs;
+  - `Page.crash` kills the whole browser, so the test uses `chrome://crash`;
+  - a month read waits behind the held save.
+- **Found, not fixed (ruled in advance, Q-3):** **the strip covers "Godkend måned".** At 1280×720 the cast row wraps to
+  three rows, so the strip is 147 px tall (y 573-720), and the button sits at y 598-640. The page has no scroll room
+  left, and `click({ trial: true })` reports that the strip intercepts pointer events (screenshot
+  `.claude/plans/s151/reports/TASK-15116-covered-control.png`). AC-1 and AC-1b press it, so they would fail on the
+  owner's machine. It was not worked around.
+
+### TASK-15118 — the strip must not cover the app page (fallout, told; `ux`)
+
+- **Ruled in advance at W3 dispatch (Q-3) and told under the owner's fix-now rule.** r11 says only that "a coloured
+  strip shows who you are", drawn outside the loading gate; it fixes neither its position nor its height. So this is a
+  fix inside the requirement.
+- **Brief** `.claude/plans/s151/TASK-15118.md`, written by the Orchestrator:
+  - The rule: the strip never covers a control of the app page, at 1280×720 and 1024×768.
+  - The fix stays in the panel's files only, with no new text. If a product file would be needed, the agent stops.
+  - A kind-F browser test `ac1-strip.spec.ts` on TASK-15116's fake server, run red on `4c87b033` first.
+  - A regression pin: the strip is still visible on the loading screen.
+- **Dispatched 2026-12-21** in an isolated worktree on top of TASK-15116's tip. TASK-15116's Step 5α and Step 5a run in
+  parallel on both lenses. The reviewers are asked to check every demo-stack selector against the real code, since
+  the owner's run is the first time those tests execute.
 
 ## Wave 0 — the opening change
 
