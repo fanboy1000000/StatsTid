@@ -37,6 +37,8 @@ type LoginResponse = components['schemas']['StatsTid.Backend.Api.Contracts.Login
 export const RENEW_MARGIN_MS = 120_000
 export const CHECK_MS = 30_000
 export const RENEW_EVERY_MS = 3_600_000
+/** The renewal's login request is given this long to answer. */
+export const LOGIN_DEADLINE_MS = 15_000
 
 export type Verdict401 = 'pass' | 'fail' | { resend: string }
 
@@ -92,6 +94,10 @@ export function createLoginKeeper(): LoginKeeper {
   let failed = false
   let noticeShown = false
   let stopped = false
+  // The stored login this state (a hold, a renewal in flight, a failed renewal) belongs to, and a
+  // counter that cancels renewal work whose state has been settled as gone.
+  let bound: string | null = null
+  let epoch = 0
 
   const lockPage = () => { release ??= lock() }
   const unlockPage = () => { release?.(); release = null }
@@ -103,25 +109,36 @@ export function createLoginKeeper(): LoginKeeper {
     if (noticeShown) clearPanelNotice()
     noticeShown = false
   }
+  const active = () => held.length > 0 || release !== null || failed || inflight !== null
+  const begin = () => { if (!active()) bound = storedLoginToken() }
 
-  const login = async (): Promise<Result> => {
+  const login = async (mine: number): Promise<Result> => {
     const sub = subjectOf(storedLoginToken())
     if (!sub) return 'gone'
+    // A renewal that never answers is a failed one, with the retry.
+    const deadline = new AbortController()
+    const timer = setTimeout(() => deadline.abort(), LOGIN_DEADLINE_MS)
     try {
       const res = await ownFetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: sub, password: cast.demoPassword }),
+        signal: deadline.signal,
       })
       if (!res.ok) return 'failed'
       const data: LoginResponse = await res.json()
-      // A "Log ud" or a switch during the request: the answer is not stored, or it would bring back a
-      // login the tester ended.
-      if (subjectOf(storedLoginToken()) !== sub) return 'gone'
+      // A stop, a "Log ud" or a switch during the request: the answer is not stored, or it would
+      // bring back a login the tester ended.
+      if (stopped || mine !== epoch || subjectOf(storedLoginToken()) !== sub) return 'gone'
+      // The answer must be the renewed person's.
+      if (subjectOf(data.token) !== sub) return 'failed'
       storeLogin(data.token, data.employeeId, data.role)
+      bound = data.token
       return 'ok'
     } catch {
       return 'failed'
+    } finally {
+      clearTimeout(timer)
     }
   }
 
@@ -136,7 +153,8 @@ export function createLoginKeeper(): LoginKeeper {
     failed = false
     const token = storedLoginToken()
     for (const h of held.splice(0)) {
-      const same = result === 'ok' && token !== null && subjectOf(bearer(h.carried)) === subjectOf(token)
+      const person = subjectOf(bearer(h.carried))
+      const same = result === 'ok' && token !== null && person !== null && person === subjectOf(token)
       if (same) h.resolve(`Bearer ${token}`)
       else h.reject(new TypeError(NETWORK_ERROR))
     }
@@ -144,32 +162,43 @@ export function createLoginKeeper(): LoginKeeper {
     clearNotice()
   }
 
+  /** The stored login is gone, or is a different token than this state belongs to: the state ends. */
+  const reconcile = () => {
+    if (!active() || storedLoginToken() === bound) return
+    epoch += 1
+    inflight = null
+    settle('gone')
+  }
+
   const run = () => {
-    inflight = login().finally(() => { inflight = null })
-    void inflight.then(settle)
+    const mine = epoch
+    const p: Promise<Result> = login(mine).finally(() => { if (inflight === p) inflight = null })
+    inflight = p
+    void p.then(result => { if (mine === epoch) settle(result) })
   }
 
   const retry = () => {
     if (stopped || inflight) return
+    reconcile()
+    if (!failed) return
     notice(t.RENEWING)
     run()
   }
 
-  /** Locks the page and renews at once; never starts a second renewal while one runs or after one failed. */
+  /** Locks the page and shows the notice at once, also while a renewal is already running (an
+      hourly one locks nothing); renews at once unless one runs or one failed (the retry's). */
   const startRenewal = () => {
-    if (stopped || inflight || failed) return
+    if (stopped || failed) return
+    begin()
     lockPage()
     notice(t.RENEWING)
-    run()
+    if (!inflight) run()
   }
 
   const check = () => {
     if (stopped) return
-    if (!storedLoginToken()) {
-      if (held.length > 0 || failed) settle('gone')
-      return
-    }
-    if (needsRenewal()) startRenewal()
+    reconcile()
+    if (storedLoginToken() && needsRenewal()) startRenewal()
   }
 
   const onVisible = () => { if (document.visibilityState === 'visible') check() }
@@ -178,6 +207,7 @@ export function createLoginKeeper(): LoginKeeper {
     const left = token ? endsInMs(token) : null
     // An ended login is the 30 s check's to renew; a stored one that is still valid is renewed here.
     if (stopped || inflight || failed || left === null || left <= 0) return
+    begin()
     run()
   }
 
@@ -188,8 +218,11 @@ export function createLoginKeeper(): LoginKeeper {
 
   return {
     hold(authorization) {
-      if (stopped || !authorization || !needsRenewal()) return null
+      if (stopped || !authorization) return null
+      reconcile()
+      if (!needsRenewal()) return null
       return new Promise<string>((resolve, reject) => {
+        begin()
         held.push({ carried: authorization, resolve, reject })
         startRenewal()
       })
@@ -205,11 +238,13 @@ export function createLoginKeeper(): LoginKeeper {
     },
     async renewNow() {
       if (stopped) return
+      begin()
       if (!inflight) run()
       await inflight
     },
     stop() {
       stopped = true
+      epoch += 1
       clearInterval(checkTimer)
       clearInterval(hourlyTimer)
       document.removeEventListener('visibilitychange', onVisible)

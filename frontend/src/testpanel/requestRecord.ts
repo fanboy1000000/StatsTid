@@ -160,9 +160,16 @@ export function installRequestRecorder(keeper?: LoginKeeper): RequestRecorder {
         const verdict = keeper.answer401(authorization)
         if (verdict === 'fail') throw new TypeError(NETWORK_ERROR)
         if (verdict !== 'pass') {
+          // The resend is a request like any other: held while the login to send with has ended or
+          // ends soon, and written with the stored login after the release.
           authorization = verdict.resend
+          const again = keeper.hold(authorization)
+          if (again) authorization = await again
           if (entry) entry.authorization = authorization
           res = await bound(input, withAuthorization(input, init, authorization))
+          // Its own 401 gets the same verdict: a login replaced meanwhile ends as an ordinary
+          // failure, never as a third request and never as the product's session end.
+          if (res.status === 401 && keeper.answer401(authorization) !== 'pass') throw new TypeError(NETWORK_ERROR)
         }
       }
       if (entry) recorder.settle(entry, res.status)

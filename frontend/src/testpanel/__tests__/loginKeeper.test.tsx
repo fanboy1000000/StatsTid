@@ -1,14 +1,37 @@
 // The login keeper (TASK-15115): hourly renewal, the hold of a request that would leave with an
 // ended login, the 30-second and wake checks, and the end of all of it after "Log ud".
-// Kind N (AC-3, AC-3c, DV-1 of S151); each case is shown red by a named mutation (report
-// TASK-15115), never by reverting. The real page-save registry, a minimal registered page, fake
-// timers, the panel's request record over a fake `fetch` that answers only when the test says so.
-// The guard of (e) has its own cases in replacedLoginGuard.test.tsx (TASK-15115-T); the one guard
-// case here is a smoke check of the wiring.
+// Kind N (AC-3, AC-3c, DV-1 of S151) for every case. Each is shown red by a named mutation of
+// loginKeeper.ts (or requestRecord.ts, or pageSaves.ts for MR-7), never by reverting; the mutations
+// are in the TASK-15115 report. The real page-save registry, a minimal registered page, fake timers,
+// the panel's request record over a fake `fetch` that answers only when the test says so.
+// The guard of (e) has its own cases in replacedLoginGuard.test.tsx (TASK-15115-T) and the resend's
+// in resendGuard.test.tsx; the one guard case here is a smoke check of the wiring.
+//
+// Red conditions, per case (a case is red when the named change is made and green again without it):
+//   hold: ended login held, page locked ........................ M-1 (an ended login does not count)
+//   hold: within 120 s held .................................... M-2 (margin 0)
+//   hold: more than 120 s goes out at once ..................... M-3 (a very large margin)
+//   hold: no Authorization is not held ......................... M-16 (the header requirement removed)
+//   hold: after renewal it goes out with the new login ......... MR-1 (released with the old login)
+//   hold: a failed renewal discards nothing .................... MR-6 (the failed branch rejects the held)
+//   hold: typing is blocked while held ......................... M-5 (the hold does not lock)
+//   hold: another person's request fails ....................... M-14 (no same-person comparison)
+//   hold: hold and switch overlap .............................. MR-7 (a release clears the lock outright)
+//   check: 30 s / visibilitychange / focus ..................... MR-5 (timer and wake listeners removed); M-focus
+//   check: a valid login is left alone ......................... M-19 (every login needs renewal)
+//   check: after "Log ud" nothing is sent ...................... MR-4 (the keeper keeps the last login it saw)
+//   hourly: renewed as the same person every hour .............. M-10 (the hourly renewal removed)
+//   hourly: a failed one leaves the page locked ................ M-11 (the failed branch does not lock)
+//   hourly: after "Log ud" the hour passes ..................... MR-4
+//   hourly: after "Log ud" a held request fails ................ M-13 (no check after the answer); MR-4
+//   hourly: held behind a failed renewal fails at next check ... M-13b / M-4a (settle as gone removed)
+//   own holder: the hold frees only its own holder ............. MR-7
+//   stop: fails what is held, releases the lock ................ M-18 (stop does not reject the held)
+//   fix-up 1: the cases of its own describe name theirs beside them.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushAndLock, isPageLocked, lock } from '../../lib/pageSaves'
-import { createLoginKeeper, CHECK_MS, RENEW_EVERY_MS, type LoginKeeper } from '../loginKeeper'
+import { createLoginKeeper, CHECK_MS, LOGIN_DEADLINE_MS, RENEW_EVERY_MS, type LoginKeeper } from '../loginKeeper'
 import { getPanelNotice } from '../notice'
 import { Panel } from '../Panel'
 import { installRequestRecorder, type RequestRecorder } from '../requestRecord'
@@ -64,7 +87,10 @@ beforeEach(() => {
   sent = []
   cleanups = []
   window.fetch = vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
-    new Promise<Response>((resolve, reject) => { sent.push({ url: String(url), init: init ?? {}, resolve, reject }) })) as unknown as typeof fetch
+    new Promise<Response>((resolve, reject) => {
+      sent.push({ url: String(url), init: init ?? {}, resolve, reject })
+      init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+    })) as unknown as typeof fetch
   keeper = createLoginKeeper()
   recorder = installRequestRecorder(keeper)
   localStorage.clear()
@@ -252,6 +278,13 @@ describe('the check that runs without a request', () => {
   })
 
   it('after "Log ud" neither the 30-second check nor a wake sends anything', async () => {
+    // A keeper that was started while an ended login was stored, then "Log ud" (the login is gone).
+    keeper.stop()
+    recorder.remove()
+    storeLogin(jwt('emp001', -10), 'emp001', 'medarbejder')
+    keeper = createLoginKeeper()
+    recorder = installRequestRecorder(keeper)
+    localStorage.clear()
     await tick(CHECK_MS * 2)
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'))
@@ -295,6 +328,7 @@ describe('the hourly renewal', () => {
 
   it('after "Log ud" the hour passes and no login request is sent', async () => {
     storeLogin(jwt('emp001', 8 * 3600), 'emp001', 'medarbejder')
+    await tick(CHECK_MS) // the keeper has seen the login
     localStorage.clear() // "Log ud"
     await tick(RENEW_EVERY_MS * 2)
     expect(sent).toHaveLength(0)
@@ -342,13 +376,94 @@ describe('stopping and the own holder', () => {
     expect(isPageLocked()).toBe(false)
   })
 
-  it('stop fails what is held and releases the lock', async () => {
-    storeLogin(jwt('emp001', -10), 'emp001', 'medarbejder')
-    const { state } = appSend(jwt('emp001', -10))
+  it('stop fails what is held and releases the lock, and an answer that arrives later stores nothing', async () => {
+    const old = jwt('emp001', -10)
+    storeLogin(old, 'emp001', 'medarbejder')
+    const { state } = appSend(old)
     keeper.stop()
     await tick(0)
     expect(state.done).toBe(true)
     expect(isPageLocked()).toBe(false)
+    loginAnswer(logins()[0], jwt('emp001', 3600)) // the renewal's answer, delivered after stop()
+    await tick(0)
+    expect(storedToken()).toBe(old)
+  })
+})
+
+describe('the keeper follows the stored login (fix-up 1)', () => {
+  /** Kind N. Red conditions: M-3a (the lock and notice taken only when no renewal is in flight). */
+  it('a held request that joins an hourly renewal locks the page and shows the notice', async () => {
+    const near = jwt('emp001', 100) // inside the margin
+    storeLogin(near, 'emp001', 'medarbejder')
+    void keeper.renewNow() // what the hourly timer does: renews, locks nothing
+    expect(isPageLocked()).toBe(false)
+    appSend(near)
+    expect(isPageLocked()).toBe(true)
+    expect(getPanelNotice()?.text).toBe(RENEWING)
+    expect(logins()).toHaveLength(1) // joined, not a second login request
+    loginAnswer(logins()[0], jwt('emp001', 3600))
+    await tick(0)
+    expect(isPageLocked()).toBe(false)
+  })
+
+  /** Kind N. Red conditions: M-4a (the keeper does not settle when the stored login is gone). */
+  it('a check that locked with nothing held releases the lock after "Log ud" while its renewal hangs', async () => {
+    storeLogin(jwt('emp001', -10), 'emp001', 'medarbejder')
+    await tick(CHECK_MS)
+    expect(isPageLocked()).toBe(true)
+    localStorage.clear() // "Log ud"; the login request has not answered
+    await tick(CHECK_MS)
+    expect(isPageLocked()).toBe(false)
+    expect(getPanelNotice()).toBeNull()
+    loginAnswer(logins()[0], jwt('emp001', 3600)) // the hanging answer arrives: nothing comes back
+    await tick(0)
+    expect(storedToken()).toBeNull()
+    expect(logins()).toHaveLength(1)
+  })
+
+  /** Kind N. Red conditions: M-4a; M-4b (only a missing login counts as gone, not a different token). */
+  it('a failed renewal, "Log ud", a new login as the same person: the next check clears the state and sends nothing under the new login', async () => {
+    const old = jwt('emp001', -10)
+    storeLogin(old, 'emp001', 'medarbejder')
+    const { state } = appSend(old)
+    logins()[0].resolve(new Response(null, { status: 500 }))
+    await tick(0)
+    expect(isPageLocked()).toBe(true)
+    localStorage.clear() // "Log ud"
+    const again = jwt('emp001', 3600)
+    storeLogin(again, 'emp001', 'medarbejder') // a new login within the 30 s
+    await tick(CHECK_MS)
+    expect(isPageLocked()).toBe(false)
+    expect(getPanelNotice()).toBeNull()
+    expect(state.done).toBe(true)
+    expect(state.error).toBeInstanceOf(TypeError)
+    expect(appRequests()).toHaveLength(0)
+    expect(logins()).toHaveLength(1)
+    expect(storedToken()).toBe(again)
+  })
+
+  /** Kind N. Red conditions: M-6 (no deadline on the renewal's login request). */
+  it('a renewal that never answers fails at its deadline, with the retry', async () => {
+    storeLogin(jwt('emp001', -10), 'emp001', 'medarbejder')
+    await tick(CHECK_MS)
+    expect(getPanelNotice()?.text).toBe(RENEWING)
+    await tick(LOGIN_DEADLINE_MS)
+    expect(getPanelNotice()?.text).toBe(RENEWAL_FAILED)
+    expect(getPanelNotice()?.action?.label).toBe(RENEWAL_RETRY)
+    expect(isPageLocked()).toBe(true)
+  })
+
+  /** Kind N. Red conditions: M-7 (the returned login's person is not checked). */
+  it("a renewal answered with another person's login fails and stores nothing", async () => {
+    const old = jwt('emp001', -10)
+    storeLogin(old, 'emp001', 'medarbejder')
+    const { state } = appSend(old)
+    loginAnswer(logins()[0], jwt('emp002', 3600))
+    await tick(0)
+    expect(storedToken()).toBe(old)
+    expect(getPanelNotice()?.text).toBe(RENEWAL_FAILED)
+    expect(state.done).toBe(false)
+    expect(appRequests()).toHaveLength(0)
   })
 })
 
