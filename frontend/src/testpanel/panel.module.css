@@ -3,7 +3,10 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 10000;
+  /* Below every layer the product pins to the window (lowest: the fixed scrims at 60, then
+     Dialog/Drawer 100, DropdownMenu/Select 110, Tooltip 150, Toast 200, SearchOverlay 9000), so
+     none of them can be covered by the strip. */
+  z-index: 50;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -42,9 +45,22 @@
   margin: 0;
 }
 
-/* The app's shell is one window tall (AppLayout's layoutRoot) and scrolls inside itself; while the
-   strip is mounted the shell ends where the strip starts. Test mode only: this file is loaded by
-   the panel alone. */
-:global(html[data-testpanel-reserved]) :global(#root) > :global(*) {
+/* While the strip is mounted the page ends where the strip starts. Test mode only: this file is
+   loaded by the panel alone.
+   - The app's shell is one window tall and scrolls inside itself (AppLayout's layoutRoot), so it
+     is made shorter by the strip's height. It is #root's first child; the second child is the
+     toast library's empty wrapper, which must not be stretched.
+   - The document gets the same height as bottom padding: the shell then fills the window exactly,
+     and a screen that scrolls the document (login, loading, error) can scroll its last part above
+     the strip.
+   shortcut(QUAL-BF-022): the shell rule relies on the app's shell being #root's first child with
+   height: 100vh (AppLayout.module.css:4), overridden with !important; layers pinned to the window
+   are handled by the strip's stacking order above. Upgrade when the app's mount or shell changes
+   shape, or the product gains a reserved-area hook. */
+:global(html[data-testpanel-reserved]) :global(#root) > :global(:first-child) {
   height: calc(100vh - var(--testpanel-strip-height)) !important;
+}
+
+:global(html[data-testpanel-reserved]) :global(body) {
+  padding-bottom: var(--testpanel-strip-height);
 }

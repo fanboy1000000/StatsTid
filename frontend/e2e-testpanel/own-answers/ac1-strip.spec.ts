@@ -1,5 +1,6 @@
+import type { Page } from '@playwright/test'
 import { DORTE, expect, strip, test } from './fakeServer'
-import { monthOf, noteHandover, openAs } from './helpers'
+import { monthOf, noteHandover, openAs, typeHours, typingDay } from './helpers'
 
 /**
  * AC-1 fallout, own answers: the strip never covers a control of the app page. As Dorte, on her
@@ -15,12 +16,86 @@ import { monthOf, noteHandover, openAs } from './helpers'
  * panel (`root.render(<Panel …/>)` removed), so no strip shows while "Henter dags dato…" does.
  */
 
-for (const size of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }]) {
-  test(`[AC-1] "Godkend måned" is clickable above the strip at ${size.width}x${size.height}`, async ({ page, server }) => {
+const SIZES = [{ width: 1280, height: 720 }, { width: 1024, height: 768 }]
+const trial = { trial: true, timeout: 10_000 }
+const godkend = (page: Page) => page.getByRole('button', { name: 'Godkend måned', exact: true })
+
+for (const size of SIZES) {
+  const at = `${size.width}x${size.height}`
+
+  test(`[AC-1] "Godkend måned" is clickable above the strip at ${at}`, async ({ page, server }) => {
     await page.setViewportSize(size)
     await openAs(page, server, DORTE)
-    await expect(page.getByRole('button', { name: 'Godkend måned', exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Godkend måned', exact: true }).click({ trial: true, timeout: 10_000 })
+    await expect(godkend(page)).toBeVisible()
+    await godkend(page).click(trial)
+  })
+
+  /**
+   * KIND F (fix-up 1; red on e263c29a, whose strip was above every layer and whose rule stretched
+   * every child of #root). The page's document is exactly the window tall: the shell fills the
+   * space above the strip, and the toast library's hidden wrapper (#root's second child) adds none.
+   */
+  test(`[AC-1] the page is exactly the window tall at ${at}`, async ({ page, server }) => {
+    await page.setViewportSize(size)
+    await openAs(page, server, DORTE)
+    const heights = await page.evaluate(() => ({ scroll: document.documentElement.scrollHeight, window: window.innerHeight }))
+    expect(heights.scroll).toBe(heights.window)
+  })
+
+  /** KIND F (red on e263c29a): the day drawer's "Færdig" sits in a footer pinned to the window. */
+  test(`[AC-1] the day drawer's "Færdig" is clickable above the strip at ${at}`, async ({ page, server }) => {
+    await page.setViewportSize(size)
+    await openAs(page, server, DORTE)
+    const { year, month } = monthOf(server)
+    const day = typingDay(server)
+    await page.getByRole('button', { name: `Registrér arbejdstid ${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, exact: true }).click()
+    await page.getByRole('button', { name: 'Færdig', exact: true }).click(trial)
+  })
+
+  /**
+   * KIND F (red on e263c29a only if the dialog's button reaches the strip; otherwise a pin kept
+   * green, red under mutation MD-1: the strip's z-index in panel.module.css raised to 10000): the
+   * "Ikke alt er gemt" notice's last button, with a save that never answers.
+   */
+  test(`[AC-1] "Log ud alligevel" is clickable above the strip at ${at}`, async ({ page, server }) => {
+    await page.clock.install()
+    await page.setViewportSize(size)
+    server.rule(r => (r.method === 'POST' && r.path.endsWith('/save') ? 'hold' : undefined))
+    await openAs(page, server, DORTE)
+    await typeHours(page, typingDay(server), '4')
+    await server.until(() => server.saves()[0], 'the save has left')
+    await page.getByRole('button', { name: 'Log ud', exact: true }).click()
+    await page.clock.fastForward(16_000)
+    await expect(page.getByText('Ikke alt er gemt')).toBeVisible()
+    await page.getByRole('button', { name: 'Log ud alligevel', exact: true }).click(trial)
+  })
+
+  /**
+   * KIND F (red on e263c29a: the document did not scroll, the strip covered the last cast entry
+   * if the page was taller than the window above it): the login page's last cast entry.
+   */
+  test(`[AC-1] the login page's last cast entry is clickable above the strip at ${at}`, async ({ page, server }) => {
+    await page.setViewportSize(size)
+    await page.goto('/login')
+    await expect(strip(page)).toBeVisible()
+    await page.getByRole('button', { name: 'Udfyld login som Demo Global Admin (demo_admin)', exact: true }).click(trial)
+    expect(server.unexpected).toEqual([])
+  })
+
+  /**
+   * KIND F (red under mutation MA-1: the observer in Panel.tsx's useReserveSpace is not created, so
+   * the height measured at mount stays): the window is narrowed after the panel mounted, the strip
+   * wraps onto more rows, and "Godkend måned" is clickable above the taller strip. (A switch's
+   * waiting line or stop notice would also grow the strip, but the page is locked then and the
+   * button is disabled, so the narrowing is the way to change the height of an unlocked page.)
+   */
+  test(`[AC-1] "Godkend måned" is clickable above a strip made taller after mount, narrowed to ${at}`, async ({ page, server }) => {
+    await page.setViewportSize({ width: 2400, height: size.height })
+    await openAs(page, server, DORTE)
+    const before = (await strip(page).boundingBox())!.height
+    await page.setViewportSize(size)
+    await expect.poll(async () => (await strip(page).boundingBox())!.height).toBeGreaterThan(before)
+    await godkend(page).click(trial)
   })
 }
 
