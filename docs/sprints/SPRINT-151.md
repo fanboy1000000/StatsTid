@@ -874,6 +874,62 @@ Read by hand:
 - **TASK-15115-T** was dispatched into 15115's worktree, on its branch, with only the "Seams" section of 15115's report
   pasted in (P-9).
 
+### TASK-15115-T — the guard's test pass (`ux`, Sonnet; returned 2026-12-21)
+
+- **`replacedLoginGuard.test.tsx`** (`8c428584`), six kind-N cases through the real `apiClient`, `AuthProvider` and
+  `RequireAuth` with its calendar hook:
+  - case 1: a write, renewal A → B, the 401 → B kept, resent with B, only the final answer;
+  - case 2: the same for the first calendar read;
+  - case 3: the controls, where a current-login 401 behaves as today;
+  - case 4: after "Log ud", or with C stored → nothing sent again.
+- **Mutations:**
+  - MR-2 (the guard off) turns cases 1, 2 and 4 red. Case 4 was unpredicted; Fable explains it is correct.
+  - MR-3 turns case 4(ii) red.
+  - Two named controls turn case 3 and case 4(i) red.
+- **Measured:** vitest 140 files / 1794 tests; every gate 0.
+
+**The stack's Step 5α: PASS.** One wording gap: `loginKeeper.test.tsx` states its kind but not the words "Red
+conditions".
+
+**Step 5a cycle 1, on `8c428584`:**
+- **Codex** (JWT/auth: renewal and 401 handling): **BLOCKED**, 2 BLOCKER, 3 WARNING (`.claude/reviews/S151-TASK-15115-5a-codex.md`).
+  - **B1:** a resend's own 401 bypasses the verdict, so a second replacement during the resend could end the newer
+    session.
+  - **B2:** a resend bypasses the expiry hold.
+  - **The warnings:**
+    - a hold joining an in-flight hourly renewal leaves typing unlocked;
+    - "Log ud" during a hanging renewal leaves the keeper's holder;
+    - a stopped keeper can still store a renewal's answer.
+- **Fable 5.2: APPROVED-WITH-WARNINGS,** 0 / 2 / 8, two `(unproven)` (`.claude/reviews/S151-TASK-15115-5a-reviewer.md`).
+  It traced every 401 path and found guarantee (e) holds within the stated limit, with no deadlock.
+  - **W-1:** a failed renewal's state outlives "Log ud" plus a new login within 30 s.
+  - **W-2:** DV-1's "after Log ud" case cannot fail.
+  - **The notes:**
+    - two that overlap Codex;
+    - a hanging renewal has no deadline;
+    - the returned token's subject is unchecked (unproven);
+    - a 401 to the still-stored login during renewal (unproven, conformant);
+    - `apiFetchWithEtag` is not exercised;
+    - red conditions;
+    - the report's stale "written to the scratchpad" line. It was written there; the Orchestrator copied it into the main
+      checkout.
+- **The Orchestrator's rulings, R-5a-3** (`.claude/plans/s151/rulings/r5a-15115-c1.md`):
+  - **Built in fix-up 1:**
+    1. a resend's own 401 passes the verdict;
+    2. a resend passes the hold;
+    3. a hold always locks;
+    4. the keeper's state follows the stored login's token;
+    5. `stop()` before storing;
+    6. a 15 s deadline on the renewal;
+    7. the returned token's subject checked;
+    8. DV-1's after-"Log ud" case made able to fail;
+    9. red conditions.
+  - **Recorded:**
+    - Fable N-5: open, the evidence is TASK-15116's sleep test;
+    - N-6: covered by TASK-15116's real pages;
+    - N-8.
+- **The fix-up** went back to TASK-15115's agent.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
