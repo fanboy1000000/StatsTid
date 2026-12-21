@@ -8,8 +8,8 @@ import { defineConfig, devices } from '@playwright/test'
  *   demo-stack   journeys against the demo stack (real demo people and months); the owner's other machine.
  *   own-answers  the test plays the server with `context.route`; no backend, no Docker.
  *
- * Zero retries (a retry turns an intermittent defect, for example the tab-lock handover, into a
- * green run) and one worker (the demo-stack journeys share one database, and the own-answers tests
+ * Every test runs once (a second attempt would turn an intermittent defect, for example the tab-lock
+ * handover, into a green run) and one worker (the demo-stack journeys share one database, and the own-answers tests
  * assert timings: parallel runs on a loaded machine would be the load-contention flake of FAIL-002).
  * Output goes only under the git-ignored test-results/ and playwright-report/ folders.
  */

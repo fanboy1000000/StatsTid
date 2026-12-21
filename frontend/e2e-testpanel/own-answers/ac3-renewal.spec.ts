@@ -9,7 +9,7 @@ import {
  * AC-3, own answers: the login is kept alive while the panel is on. The test moves the page's own
  * clock (page.clock) and plays the login route. Every case starts the app with a login of the
  * test's own making already stored (no blank page) and holds the clock, so a step is exactly the
- * step the test takes and the page's own 15 s save timers never fire by surprise. Zero retries.
+ * step the test takes and the page's own 15 s save timers never fire by surprise. No retries.
  *
  *   sleep           the clock jumps past the login's end; typing is refused BEFORE any save request is
  *                   seen (the input is disabled and the record of saves is empty), then the renewal's
@@ -33,7 +33,7 @@ import {
  *   TM-5 the hold off (`hold` returns null) -> the two "within the second" cases (the save leaves with the old login);
  *   TM-6 the retry ignored (`retry` returns at once) -> the 500 case and the never-answered case (they never save);
  *   TM-7 the deadline timer removed (loginKeeper.ts login(): no abort) -> the never-answered case;
- *   TM-8 the guard off (\`answer401\` returns 'pass' for every 401; MR-2's form) -> the three replaced-login cases.
+ *   TM-8 the guard off (`answer401` returns 'pass' for every 401; MR-2's form) -> the three replaced-login cases.
  */
 
 /** A seeded login lasting 8 hours: far from the margin until the test moves the clock. */

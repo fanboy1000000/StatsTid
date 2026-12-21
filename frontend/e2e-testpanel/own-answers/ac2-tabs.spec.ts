@@ -6,10 +6,12 @@ import { SECOND_TAB, landed, monthOf, openAs } from './helpers'
  * the login changes. Both tabs are opened in ONE browser context: the lock and the stored login
  * are shared within a context, not across contexts. Zero retries.
  *
- * KIND N (the tab lock is TASK-15114's). Red conditions, one named mutation for all three:
+ * KIND N (the tab lock is TASK-15114's). Red conditions, two named mutations:
  * TM-1, `acquireTabLock` in src/testpanel/tabLock.ts always answers `granted: true`: the second tab
  * starts the app, shows no notice and sends requests, so the notice and "sends nothing" assertions
- * fail, and (the killed-tab case aside) the "exactly one starts the app" assertion fails too.
+ * fail, and the "exactly one starts the app" assertion fails too. The killed-tab case stays green
+ * under TM-1 (a granted lock only helps it), so its own break is TM-1b: `acquireTabLock` never
+ * grants (`resolve(false)`), so the new tab shows the notice and the case fails.
  */
 
 const noRequestsFrom = (server: { seen: { page: unknown }[] }, tab: unknown) => server.seen.filter(r => r.page === tab)
