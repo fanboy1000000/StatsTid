@@ -49,8 +49,8 @@ dotnet run --project tools/StatsTid.DemoSeed -- load --scale full --base-url htt
 
 Use `--scale smoke` everywhere for a tiny (~30-user) end-to-end smoke of the whole pipeline.
 
-**Recent-month activity (recommended for manual testing).** The steps above use the pinned
-committed manifest (activity in May 2026, which goes stale as wall-clock advances). To make the
+**Recent-month activity (recommended for manual testing).** The steps above generate the manifest
+at the pinned reference date (activity in May 2026, which goes stale as wall-clock advances). To make the
 seeded activity land in the **previous (last complete) month** instead, generate a *rolling*
 manifest to a scratch path and load that — the committed `99-demo-seed.sql` stays pinned + mounted:
 
@@ -74,9 +74,9 @@ manifest loads cleanly onto the pinned SQL; only the activity month (and vikar d
 The demo people are listed in one file, the **cast**:
 [`frontend/src/testpanel/testpanel-cast.json`](../../frontend/src/testpanel/testpanel-cast.json).
 For each person it gives the username, name, role, agreement, who leads whom and the month the demo
-guarantees them. It is the one list of demo people, so this README does not repeat it. All of
-them sit in the big org STYX1: three employees, their leader `demo_styx1_0025`, HR, a local admin
-and `demo_admin`.
+guarantees them. It is the one list of demo people, so this README does not repeat it. The six
+`demo_styx1_*` people sit in the big org STYX1: three employees, their leader `demo_styx1_0025`, HR
+and a local admin. `demo_admin` is the global admin, homed at the ministry MINX.
 
 > 📅 **Three guaranteed months.** The reseed puts the seeded activity in the PREVIOUS (last complete)
 > month via `--reference-date rolling` (see "Recent-month activity" above), so it never goes stale.
