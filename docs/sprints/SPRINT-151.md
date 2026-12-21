@@ -1183,6 +1183,41 @@ fix-ups.
 - **TASK-15118's Step 5α and Step 5a cycle 1** are running on both lenses. Both lenses are asked about the dialogs,
   toasts and the leader's detail view, and about the shortcut's tag.
 
+**TASK-15118's Step 5α: VIOLATIONS 1.**
+- **The violation:** the declared shortcut is untagged (PAT-032). The Orchestrator registered it as **QUAL-BF-022**
+  (`docs/operations/quality-finding-register.md`, Low, in no production build).
+- **Otherwise PASS:** three files changed, the boundary holds, and no frozen file or existing test changed.
+
+**Step 5a cycle 1, on `e263c29a`: BLOCKED on both lenses.**
+- **Codex: BLOCKED,** 1 BLOCKER, 1 NOTE (unproven) (`.claude/reviews/S151-TASK-15118-5a-codex.md`).
+  - **B1:** the day drawer is portalled to `body` and pinned to the window, so its footer is not inside the shortened
+    shell. "Færdig" sits at y 664–706 under the strip at 1280×720. The demo-stack AC-1b and AC-2 press it.
+- **Fable 5.2: BLOCKED,** 1 BLOCKER, 3 WARNING, 3 NOTE (`.claude/reviews/S151-TASK-15118-5a-reviewer.md`).
+  - **BLOCKER-1:** the same drawer case, plus every toast, which is drawn entirely under the strip.
+  - **W-1:** `#root > *` also stretches the toast library's hidden wrapper, `#root`'s second child, adding 426 px of
+    blank page scroll.
+  - **W-2:** nothing pins the hook's resize tracking or cleanup.
+  - **W-3:** the shortcut is untagged.
+  - **Notes:**
+    - tall dialogs and the login page's last cast entry (unproven);
+    - the loading screen, error screen, leader's detail, second tab and product build are confirmed fine;
+    - the report's account of the screens outside the layout is half right.
+- **The Orchestrator's rulings, R-5a-6** (`.claude/plans/s151/rulings/r5a-15118-c1.md`).
+  - **The design:** keep the shortened shell for the page, and put the strip's stacking order **below every layer the
+    product pins to the window**, so drawers, dialogs, toasts and popovers always show above it.
+    - **Alternatives set aside:** per-layer rules (brittle), and a containing block around `body` (non-standard DOM;
+      interferes with the scroll lock).
+    - **Given up:** the strip cannot be pressed while a product overlay is open.
+  - **Fix-up 1:**
+    - the stacking order;
+    - the shell rule targets the shell only;
+    - a page that scrolls can scroll its last part above the strip;
+    - kind-F pins for the drawer's "Færdig", the "Ikke alt er gemt" notice and a toast, at both sizes;
+    - the hook pinned in the browser and in vitest, with mutations A and B shown red;
+    - `shortcut(QUAL-BF-022)`;
+    - the comments corrected.
+- **Fix-up 1** went back to TASK-15118's agent.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
