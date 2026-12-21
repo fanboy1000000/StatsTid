@@ -92,7 +92,7 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | TASK-15112 | DONE | `733ea31f` | W1: the leader's page reads `?year=&month=` (AC-1c); the cast file |
 | TASK-15113 | DONE | `c3ddb573` | W1: the generator's guarantees for Dorte, Klaus and Charlotte (point 2; PC-17); dispatched 2026-12-21 |
 | TASK-15113-T | DONE | `c3ddb573` | W1: AC-4's test pass on 15113's branch, with the skip list at seed 43 |
-| TASK-15114 | open | — | W2: the panel (gate, strip, tab lock, wrapper, switch, blank page, login page, boundary script) |
+| TASK-15114 | DONE | `6954a5b3` | W2: the panel (gate, strip, tab lock, wrapper, switch, blank page, login page, boundary script) |
 | TASK-15115 | open | — | W2: renewal, the hold and the replaced-login guard (point 5.1 (a)-(e)) |
 | TASK-15115-T | open | — | W2: the guard's test pass |
 | TASK-15116 | open | — | W3: the panel's browser tests and the one command for the owner's machine |
@@ -818,6 +818,36 @@ and the files state them.
 - **O-5:** AC-5's CI step "Test-panel build boundary (AC-5)" is added to `frontend-build` after "Build frontend"
   (`.github/workflows/ci.yml`). It is committed with the merge, since the script reaches master only then.
 - **The merge waits for CI-W1** (no W2 merge before it is green).
+
+### CI-W1 — **GREEN on all seven jobs** (run `50800795794` on `dc2d94b3`, draft PR #108)
+
+Read by hand:
+- **The C# suites:** Unit 2501, **DemoSeed 208** (203 + AC-4's five), **Regression 3536 / 3536**, PIN-1
+  (`DemoPayLinesPinTests`) 2 / 2.
+- **vitest:** 131 files / 1722.
+- **e2e: 8 passed, with `logout-waits.spec.ts` green.** "A work period and a project-hours value typed just before
+  'Log ud' are saved, not lost". The same test was red on all three attempts in CI-R1. **QUAL-302's fix is shown end to
+  end in a real browser against the stack.**
+- **Smoke, docs, gitleaks, lizard:** green.
+
+### TASK-15114 — **MERGED** `6954a5b3`
+
+- **Merge row:**
+  - TASK-15114 · branch `worktree-agent-ac0a87a254d9461df`;
+  - build ✓ · **5α:** one gap (red conditions), fixed in fix-up 1;
+  - **5a-R:** Fable c1 APPROVED-WITH-WARNINGS → c2 APPROVED (its notes absorbed, `d8fedf03`);
+  - **5a-C:** Codex c1 APPROVED-WITH-WARNINGS → c2 APPROVED (JWT/auth);
+  - **`(unproven)` count: 1** (below);
+  - mutations MN-1 … MN-7, F1 … F4, BL-1 … BL-3, VC-1 and the scanner's doubled-backslash case · merged `6954a5b3`,
+    which carries AC-5's CI step and QUAL-BF-021.
+- **The `(unproven)` NOTE:**
+  - **c1 N-3** (the tab lock's handover between the app page and the blank page may show the second-tab notice in the
+    only tab): **open.** The evidence is TASK-15116's own-answers switch test, run with zero retries.
+- **GATE on master `6954a5b3`:** `tsc`, lint, `typecheck:e2e` and build 0; **the boundary script: both builds clean**;
+  **vitest 138 files / 1766 tests**, all green. GOLDEN-CHECK printed nothing.
+- **The worktree is pruned,** its junction unlinked first.
+- **TASK-15115** (renewal, the hold and the replaced-login guard) was dispatched with the seams section of 15114's report
+  pasted in.
 
 ## Wave 0 — the opening change
 
