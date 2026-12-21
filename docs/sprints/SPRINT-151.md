@@ -1278,6 +1278,25 @@ fix-ups.
 
 The refinement's c2 N-5 (can the other machine run the command) stays open until the owner's first run (C-2b).
 
+**O-7 — the launch recipe (`.claude/skills/launch-demo-system/SKILL.md`), done 2026-12-21 at TASK-15116's merge:**
+- **The cast replaces the five logins.** The table of seven comes from `testpanel-cast.json`, with each person's use and
+  guaranteed month. `demo_admin` is homed at `MINX`, which corrects r11's "all in STYX1" slip; the refinement itself is
+  corrected at its next touch. Outside test mode the login page lists no one.
+- **Test mode:** the access table adds http://localhost:3002.
+- **Prerequisites:** `npm --prefix frontend ci` once, and Playwright's browser, using the command verified in
+  TASK-15116's fix-up.
+- **Step 3** adds `dev:test` → http://localhost:3002, with "stop it before Step 5".
+- **New Step 5, the panel's browser tests,** on the owner's other machine and recorded at each close that touches the
+  panel or login:
+  - fetch the named branch;
+  - **rebuild the stack at that commit** (Fable c2 N3 on TASK-15116);
+  - stop `dev:test`;
+  - run `npm --prefix frontend run test:panel` and send the whole output back, with the trace folder for any failure;
+  - "reload" means Step 2;
+  - without Docker, `--own-answers-only`.
+- **CI:** the "Typecheck Playwright layer" step's name in `.github/workflows/ci.yml` now names `e2e-testpanel/**` and
+  `playwright.testpanel.config.ts`, which `tsconfig.e2e.json` already includes. It is a name change only.
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
