@@ -1138,7 +1138,7 @@ export function SkemaPage() {
       anything failed or is unanswered at the deadline, else refused if anything was refused, else
       saved; `kinds` names what did not settle as saved. At the deadline a hung save is named in
       the "uvist" notice and released from the single flushes (it stays in the record); a hung
-      approval gets its own page alert. */
+      approval gets its own page alert when no save is hung (a hung save keeps the page's one alert). */
   const flushAllSaves = useCallback(async (): Promise<SaveReport> => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current)
