@@ -210,6 +210,7 @@ describe('the hold at the moment a request leaves', () => {
     } finally {
       // A failing case must not leave the switch's holder behind (the registry's count is module state).
       keeper.stop()
+      for (const s of appRequests()) s.reject(new TypeError('network error')) // the page's flush waits for its save
       void (await act(async () => switchStep!)).release()
     }
   })
