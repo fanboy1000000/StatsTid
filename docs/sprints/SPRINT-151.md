@@ -849,6 +849,31 @@ Read by hand:
 - **TASK-15115** (renewal, the hold and the replaced-login guard) was dispatched with the seams section of 15114's report
   pasted in.
 
+### TASK-15115 — renewal, the hold and the replaced-login guard (`ux`, Sonnet; returned 2026-12-21)
+
+- **Branch** `worktree-agent-a37e9a8c1ab5065c9`, tip `b36c2882`, which merges master `7bc274d0`. All under
+  `frontend/src/testpanel/`. Report `.claude/plans/s151/reports/TASK-15115-report.md`, written to the scratchpad
+  fallback (the harness refused the main-checkout write) and copied in.
+- **`loginKeeper.ts`, new:**
+  - hourly renewal as the same person (the stored login's `sub`), through `ownFetch`;
+  - **the hold:** a request that would leave with an ended login, or one ending within 120 s, is held, with `lock()`
+    only, never `flushAndLock()`, releasing only its own holder;
+  - the 30-second check, and the check on `visibilitychange` and `focus` (DV-1);
+  - **the verdict for a 401 to a replaced login:** it reaches neither session-ending path, and the request is resent
+    once with the same person's new login (guarantee (e)).
+- **The other changes:** `requestRecord.ts` takes the keeper (hold, header rewrite, at most one resend inside the same
+  call); `storedLogin.ts` gains `storedLoginToken()`; `start.tsx` wires the keeper. No new text.
+- **Measured:** vitest 139 files / 1788 tests (+22); `tsc`, lint, `typecheck:e2e`, build and the boundary script 0;
+  GOLDEN-CHECK nothing; `texts.ts` unchanged.
+- **Mutations:** MR-1, MR-4, MR-5, MR-6 and MR-7 (a temporary patch to `pageSaves.ts`, never committed), plus 14
+  named mutations, each red on its case. Case 8 (after "Log ud", neither the 30-second check nor a wake sends anything)
+  has no mutation of its own: it pins behaviour only.
+- **Its shortcut:** `loginKeeper.ts:33` `shortcut(QUAL-303)`. The login's end is judged by the browser's clock with a
+  120-second margin (r11's stated limit). It is tagged to the existing QUAL-303 row; O-6 adds the dated note there at
+  the merge.
+- **TASK-15115-T** was dispatched into 15115's worktree, on its branch, with only the "Seams" section of 15115's report
+  pasted in (P-9).
+
 ## Wave 0 — the opening change
 
 ### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)

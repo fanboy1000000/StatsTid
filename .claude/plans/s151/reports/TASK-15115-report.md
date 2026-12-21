@@ -1,0 +1,114 @@
+TASK-15115-REPORT
+
+(Written to the scratchpad: the harness refused the write to the main checkout's reports folder from this isolated worktree.)
+
+## First action
+- Worktree HEAD before: `172e1881`. LOCAL master was `8404e2a9` (TASK-15114 merged at `6954a5b3`). Fast-forwarded to `8404e2a9`. Before the gate I merged master again (`7bc274d0`, docs only) as `b36c2882`.
+- I made the `frontend/node_modules` junction from PowerShell (it worked).
+- Branch `worktree-agent-a37e9a8c1ab5065c9`, HEAD `b36c2882` (commits `8f16da53`, `82e75529`, `6b19499c`, then the merge). Not merged.
+
+## What changed
+- `frontend/src/testpanel/loginKeeper.ts` (new, 222 lines): `createLoginKeeper()`. It holds the hourly renewal (l.185), the 30 s check (l.184), the wake checks (l.186-187), the hold (`hold`), the 401 verdict (`answer401`, l.197-205), `renewNow` (l.206) and `stop`. The hold uses `lock()` only. It adds no text; it uses `RENEWING`, `RENEWAL_FAILED` and `RENEWAL_RETRY`.
+- `frontend/src/testpanel/requestRecord.ts` (l.5-8, 14-18, 83-90, 91, 120-170): `installRequestRecorder(keeper?)`. The hold and the header rewrite sit before the send. The 401 verdict and the one resend sit after it. `NETWORK_ERROR` is exported. With no keeper nothing changes (the send is still synchronous); 15114's tests are unedited and green.
+- `frontend/src/testpanel/storedLogin.ts`: added `storedLoginToken()`.
+- `frontend/src/testpanel/start.tsx`: creates the keeper, passes it to the recorder, calls `keeper.stop()` in `stop()`.
+- `frontend/src/testpanel/__tests__/loginKeeper.test.tsx` (new, 22 cases, kind N).
+- The `shortcut(QUAL-303)` comment is at `loginKeeper.ts:33`.
+
+## Seams for TASK-15115-T
+- **Install:**
+  - `const keeper = createLoginKeeper(); const recorder = installRequestRecorder(keeper)`. Both are exports of `frontend/src/testpanel/loginKeeper.ts` and `requestRecord.ts`.
+  - Put your fake on `window.fetch` first (assign it, or `vi.stubGlobal('fetch', …)`); the recorder wraps whatever `window.fetch` is current at install. Without the keeper argument there is no hold and no guard.
+  - Teardown: `keeper.stop(); recorder.remove(); window.fetch = original`.
+- **Stored login:**
+  - Keys: `localStorage` `statstid_token` (the JWT) and `statstid_user` (JSON `{employeeId, role}`).
+  - Set: `storeLogin(token, employeeId, role)` from `testpanel/storedLogin.ts`.
+  - Read: `storedLoginToken()` or `localStorage.getItem('statstid_token')`.
+  - "Log ud": `clearStoredLogin()` or `localStorage.clear()`.
+  - The JWT must decode with `decodeJwt`: three dot-separated parts, the middle one `btoa(JSON)` holding `sub` and `exp` (seconds). See `jwt()` in `__tests__/loginKeeper.test.tsx`.
+- **Call the renewal directly:** `await keeper.renewNow()`.
+  - It sends `POST /api/auth/login` through `ownFetch` (the fetch current at install, so your fake). Body `{"username": <sub of the stored login>, "password": "password"}`, header `Content-Type: application/json`.
+  - The fake must answer with a `Response` whose JSON is `{token, employeeId, role}`. On a 2xx the answer is stored with `storeLogin`.
+  - Nothing is sent when no login is stored.
+  - It resolves after the answer is settled, so start it without awaiting, answer the login from the test, then await it. Settling also releases anything the renewal held.
+- **Reset between tests:** `keeper.stop()`, `recorder.remove()`, restore `window.fetch`, `localStorage.clear()`.
+  - The page-save registry's holder count is module state. `keeper.stop()` releases the keeper's holder; release any `lock()` / `flushAndLock()` holder your test took.
+- **Timers:**
+  - `createLoginKeeper()` starts `setInterval(check, 30000)` and `setInterval(hourly, 3600000)`, and listens to `document` `visibilitychange` and `window` `focus`.
+  - Under `vi.useFakeTimers()` (installed before `createLoginKeeper()`) they fire only when you advance time. With real timers they do not fire within a test. Never advance 30 s or 1 h.
+  - The check acts only on a stored login that has ended or ends within 120 s.
+- **What the fake `fetch` returns:** a real `Response` (`new Response(body, {status})`), or a rejection with a `TypeError` for a network error.
+  - The wrapper reads `.status`; the keeper reads `.ok` and `.json()` on the login answer only.
+  - The fake is called as `fetch(url, init)`. `init.headers` is a `Headers` after a rewrite or a resend, otherwise the caller's own object. Read it with `new Headers(init.headers).get('Authorization')`.
+- **Globals read:** `window.fetch`, `localStorage`, `document` (`visibilityState`, a listener), `window` (a `focus` listener), `Date.now`, `setInterval` / `clearInterval`, and in the wrapper `window.location.origin` (`new URL(raw, window.location.origin)`).
+  - **Important:** the precedent harness replaces `window.location` with `{ reload }`, which has no `origin`. Then `describe()` throws, the wrapper treats the request as unreadable (sent unrecorded), the keeper is given `authorization = null`, and **neither the hold nor the guard acts**. Give the replacement an origin, `{ origin: 'http://localhost', reload }`, or spy on `reload` without replacing `window.location`.
+- **MR-2 (guard off):** `loginKeeper.ts:198`, in `answer401(authorization)`. Replace `if (!authorization) return 'pass'` with `return 'pass'` (before `const carried`). Every 401 then passes through. I applied it as `M-S` and it turned my smoke case red.
+- **MR-3 (same-person comparison widened):** `loginKeeper.ts:203`, `if (stored && person !== null && person === subjectOf(stored)) return { resend: … }`. Widen it by dropping `&& person !== null && person === subjectOf(stored)`, so any stored login is resent with.
+
+## Differences from TASK-15114's pasted seams
+None. One addition: `storedLoginToken()` in storedLogin.ts.
+
+## Mutations
+Patch method: the production change was committed first. Each mutation was applied by a script (scratchpad `mutate.mjs <id>`), the vitest file run with `VITEST_FS_MODULE_CACHE=false`, then `git checkout -- <file>`. `git status` was clean after each. Ids other than MR-1/4/5/6/7 are mutations I named (F-W6).
+
+| Id | Change | Cases red | First failure |
+|---|---|---|---|
+| MR-1 | release resolves with `h.carried` (the login it was held for) | "after renewal it goes out with the new login"; "a failed renewal discards nothing" (its retry leg); the overlap case | `expected 'Bearer header.eyJ…' to be 'Bearer header.eyJ…'` |
+| MR-4 | the keeper remembers the last stored login and keeps using it after "Log ud" | "after Log ud the hour passes…"; "after Log ud a held request fails…"; "held behind a failed renewal fails at the next check" | `expected [ { url: '/api/auth/login', …(3) } ] to have a length of +0 but got 1` |
+| MR-5 | 30 s timer and both wake listeners removed | the 30 s case; the visibilitychange case; the focus case; "held behind a failed renewal fails at the next check" | `expected false to be true` (page not locked) |
+| MR-6 | the failed branch also rejects the held requests | "a failed renewal discards nothing" | `expected true to be false` |
+| MR-7 | pageSaves release does `holders = 0` (temporary patch in `src/lib/pageSaves.ts`, reverted, never committed) | the overlap case; "the hold frees only its own holder" | `expected false to be true` |
+| M-1 (case 1) | ended login no longer counts (`left > 0 &&`) | the many cases that use an ended login (19), including "an ended login is held and the page locked" | `expected [ {url:'/api/skema/e1/save'…} ] to have a length of +0 but got 1` |
+| M-2 (case 2) | margin 0 | "ending within 120 s is held"; the focus case | same |
+| M-3 | margin 1 000 000 ms | "more than 120 s goes out at once" | `expected [] to have a length of 1 but got +0` |
+| M-5 (case 5) | `lockPage()` removed from `startRenewal` | ended-login hold; within-120 s hold; typing blocked; 30 s / visibilitychange / focus | `expected false to be true` |
+| M-10 (case 10) | hourly `run()` removed | "renewed as the same person every hour"; "a failed hourly renewal…" | `expected [] to have a length of 1 but got +0` |
+| M-11 (case 11) | `lockPage()` removed from the failed branch | "a failed hourly renewal leaves the page locked" | `expected false to be true` |
+| M-13 (case 13) | the "Log ud during the renewal" check removed | "after Log ud a held request fails…, no login stored again" | `expected false to be true` |
+| M-13b | the check's `(held or failed) -> settle('gone')` removed | "held behind a failed renewal fails at the next check" | `expected false to be true` |
+| M-14 | the same-person comparison on release removed | "a held request that carried another person's login fails" | `expected false to be true` |
+| M-16 | `!authorization` removed from `hold` | "a request that carries no login is not held" | `expected [] to have a length of 1 but got +0` |
+| M-18 | `stop()` no longer rejects held requests | "stop fails what is held" | `expected false to be true` |
+| M-19 | `needsRenewal` always true | still-valid-not-held; check leaves a valid login alone; the hourly case; the smoke case | `expected [] to have a length of 1 but got +0` |
+| M-focus | only the focus listener removed | the focus case | `expected false to be true` |
+| M-S | `answer401` always passes (guard off) | the wiring smoke case | `expected [ …save… ] to have a length of 2 but got 1` |
+
+- Case 8 ("after Log ud neither the 30-second check nor a wake sends anything") has no mutation of its own that turns it red: with nothing stored, no entry point reaches a login request, so MR-4 does not touch it (the remembered login is never reached by `needsRenewal` there). It pins that behaviour; I found no natural mutation for it.
+- The first batch of runs showed cascades: a failing overlap case left its switch holder behind (the registry's count is module state). I fixed the test to release its holders when it fails and re-ran MR-1 and MR-7; the rows above for those two are the clean re-runs. The M-1 count of 19 is direct, not a cascade: 19 cases use an ended login.
+- MR-2 and MR-3 are TASK-15115-T's.
+
+## Measured
+- Base (master per 15114's report): vitest 138 files / 1766 tests.
+- Now: **139 files / 1788 tests, all green** (+1 file, +22 cases).
+- `npx tsc --noEmit` 0, `npm run lint` 0, `npm run typecheck:e2e` 0, `npm run build` 0, `node scripts/check-build-boundary.mjs` 0 ("both builds clean").
+
+## What the Orchestrator's documents need (O-6, QUAL-303)
+In test mode only, the test panel (`frontend/src/testpanel/loginKeeper.ts`) keeps the login alive. It renews the login every hour as the same person; holds a request that would leave with an ended login (or one ending within 120 s) until a renewal succeeds, writing the new login into it; runs the same check every 30 s and on wake; and answers a 401 to a login the panel has since replaced by sending the request once more with the stored login (same person), or by failing it as a network error (another person, or none stored). The product (`api.ts`, `AuthContext`, `handle401`) is unchanged and QUAL-303 stays postponed. The limit is `shortcut(QUAL-303)` at `loginKeeper.ts:33`: it assumes the browser's and server's clocks agree within the 120 s margin plus the server's one minute.
+
+## Brief contradictions
+- None in the claims about the existing code. One practical point: the precedent `api.test.ts:21-26` harness (`window.location = { reload }`) leaves no `origin`, so it silently disables hold and guard in the wrapper (see Seams).
+
+## Declared deviations
+None. The hold applies only to requests that carry an `Authorization` header (contract item 10 proposal); I found no reason to hold the login request or the health reads.
+
+## Not built / not checked
+- No refresh token; no renewal across tabs (the tab lock gives one tab).
+- A `Request` object with a body passed to `fetch` cannot be sent again (its body is consumed); the resend would fail as a network error. The app passes strings, so this is not reached today.
+- While a renewal has failed, new near-end requests join the hold and no second login request is sent until "Prøv igen" is pressed; the 30 s check does not retry.
+- Not tried in a real browser (TASK-15116, wave 3).
+- I added one guard smoke case of my own ("wiring smoke: a replaced login's 401 …"); the real four are TASK-15115-T's.
+
+## Found, not fixed
+- Nothing outside the task.
+
+## Shortcuts taken
+- `frontend/src/testpanel/loginKeeper.ts:33`, `shortcut(QUAL-303)`: the login's end is judged by the browser's clock with a 120 s margin. Trigger: the login moves to Statens SSO. Severity estimate: low (test equipment).
+
+## Gate results
+- Gate 0: master merged (`b36c2882`).
+- Gate 1: tsc, lint, typecheck:e2e, build and boundary script all exit 0.
+- Gate 2: vitest 139 files / 1788 tests, 15114's tests unedited.
+- Gate 3: mutations above, each reverted; `git status` clean.
+- Gate 4: `git diff --stat 7bc274d0 HEAD -- . ':!frontend/src/testpanel'` prints nothing; the text module (`texts.ts`) is unchanged.
+- Gate 5: `git grep "shortcut(QUAL-303)" -- frontend/src` gives `frontend/src/testpanel/loginKeeper.ts:33` only.
+- Gate 6: GOLDEN-CHECK prints nothing.
