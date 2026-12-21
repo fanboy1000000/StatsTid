@@ -1277,6 +1277,27 @@ fix-ups.
   - The cosmetic scroll on the loading and error screens.
 - **Fix-up 2** went back to TASK-15118's agent.
 
+**TASK-15118 fix-up 2 (returned 2026-12-21; the master merge `7b6f976f` with no conflict, the change `0a31d506`):**
+- **A declared deviation from item 1, measured.** The ruled plain `#root > :first-child { max-height }` does not let
+  the login page grow: `min-height: 100vh` beats `max-height`, so the wrapper stays one window tall. The heading sat at
+  y −452 at the end of the scroll.
+- **The rule is now** `#root > :first-child:has(> header) { max-height: … }`, without `!important`. It matches the app
+  shell only: `AppLayout.tsx:12` renders the app's `<header>` as its direct child. The login, loading and error
+  screens and the toast wrapper keep `height: auto`. `:has()` is already used in `AppLayout.module.css`.
+- **Two kind-F login pins at both sizes,** each waiting for the lazily loaded cast list. They replace the old pin, which
+  passed either way.
+  - (a) The h1's top at or below 0 at scroll 0: red on `f6f9a4f6` at −218 and −194.
+  - (b) The last tester note above the strip at the end of the scroll: red at −92 and −124.
+  - Both are green now.
+- **"Log ud alligevel"** is relabelled kind R. The comments and the report are made true, and the `offsetHeight`
+  descriptor is restored.
+- **Gate:** all 0; vitest 142 / 1807; the own-answers group through the command `RESULT: PASS at 7b6f976f`, with AC-2
+  3/3, AC-3 15/15 and 26 handovers.
+- **The agent did not find Fable's cycle-2 file, again.** The Orchestrator saved each review file just after sending
+  the fix-up message, and the agent read the reviews folder first. From now on, review files are saved before the
+  fix-up is sent.
+- **Step 5a cycle 3** is running on `0a31d506`, on both lenses.
+
 **TASK-15116 fix-up 1 (returned 2026-12-21; `abd778bd`, the master merge `ec63f069`):** all nine ruled items are built.
 - **The clearing save** is typed as `SaveSkemaRequest`, with year and month.
 - **The demo-stack landing wait** is 30 s.

@@ -53,3 +53,18 @@ tsc 0; lint 0; typecheck:e2e 0 (after removing one unused import it had flagged)
 
 ## Not built / not checked
 (f) toast pin; a popover/dropdown pin; a dialog taller than the window; the demo-stack AC-1b / AC-2 presses of "Færdig" (owner-pending).
+
+# Fix-up 2 (Step 5a cycle 2)
+
+Merge first: local master merged into the branch (`7b6f976f`), no conflict, nothing resolved by hand. Fix-up commit: see below (one commit after the merge). The reviewer file `S151-TASK-15118-5a-c2-reviewer.md` did not exist in the main checkout when I looked; I worked from the ruling r5a-15118-c2.md.
+
+## Per item
+1. **Cap, not fix.** `panel.module.css`: `height … !important` replaced by `max-height: calc(100vh - var(--testpanel-strip-height))`, no `!important` (the shell has `height: 100vh`, so the cap alone shortens it; measured: window-tall pin green). **Declared deviation from the ruling's selector:** the ruling's plain `#root > :first-child { max-height }` does not keep the login page growing. I measured it (login at 1280x720, document height 954, wrapper 720 tall, h1 top -452 at the end of the scroll, cast note under the strip): `max-height` caps the login wrapper's growth too, because `min-height: 100vh` only raises the box to 720 and the 1050 px of centred content still overflows above the top. So the selector is `#root > :first-child:has(> header)`: the shell (AppLayout renders the app's `<header>` as a direct child, `AppLayout.tsx:12`) is matched; the login, loading and error screens and the toast wrapper are not. Everything else of the ruling stands.
+2. **Login pins** (replace the old one): (a) "the login page's heading is not cut off at the top" (h1 top >= 0 at scroll 0); (b) "the login page's last tester note scrolls above the strip" (note's bottom <= strip's top after scrolling to the end). Both wait for the lazily loaded cast list first (without that wait, (a) passed on the old code because the list had not rendered yet; I caught that on my first red run). Red on f6f9a4f6 (its CSS restored for the run), both sizes: (a) `Expected: >= 0 / Received: -218` (1280x720), `-194` (1024x768); (b) `Received: -92` and `-124`. Green with the fix. Both are kind F.
+3. **"Log ud alligevel"** relabelled kind R, saying the strip cannot turn it red (Radix's `pointer-events: none` on body, inherited by the strip); no mutation named.
+4. **Comments** now say what is true: the `shortcut(QUAL-BF-022)` comment (shell = #root's first child with a `<header>` child and `height: 100vh`; other first screens have no header and only a min-height; upgrade triggers unchanged), the hook comment in `Panel.tsx`, and this report's item 7 (below). Item 7 of fix-up 1's report ("they scroll the document, which the body padding lets reach above the strip") now stands, with the cause stated: they keep `height: auto` because the cap does not match them.
+5. **reserveSpace.test.tsx** restores jsdom's own `offsetHeight` descriptor in `afterEach` instead of deleting it.
+6. **Runs.** One full own-answers group through the command, zero retries: RESULT PASS at 7b6f976f, AC-2 3/3, AC-3 15/15, ac1-strip included, handovers 26. Gate: tsc 0; lint 0; typecheck:e2e 0; build 0; boundary 0; vitest 142 files / 1807 tests, exit 0 (equal to fix-up 1; no test added or removed in this fix-up). The own-answers files of TASK-15116 are unchanged (the merge brought them; I did not touch them).
+
+## Not built / not checked
+Items 7-8 of the ruling (accepted, not built). `:has()` needs a browser that supports it (every evergreen browser since 2023; the product's own CSS already uses it, `AppLayout.module.css`). The panel's second-tab notice and error screen not re-measured.
