@@ -59,14 +59,14 @@ describe('Header releases its holder of the page lock', () => {
 
   // Kind N. Mutation: drop the `unmountedRef` branch after the flush (the holder then leaks).
   it('unmounting during the wait releases the holder when the flush answers', async () => {
-    let answer!: (o: 'saved') => void
+    let answer!: (o: 'failed') => void
     const unregister = registerPageSaves(() => new Promise((r) => { answer = r }))
     const { unmount } = render(<Header />)
     fireEvent.click(screen.getByRole('button', { name: 'Log ud' }))
     expect(await screen.findByRole('button', { name: 'Logger ud…' })).toBeDisabled()
     expect(isPageLocked()).toBe(true)
     unmount()
-    await act(async () => { answer('saved') })
+    await act(async () => { answer('failed') })
     expect(isPageLocked()).toBe(false)
     unregister()
   })
