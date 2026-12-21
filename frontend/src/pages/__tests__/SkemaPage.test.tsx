@@ -46,6 +46,7 @@ import skemaPageSource from '../SkemaPage.tsx?raw'
 import skemaGridSource from '../../components/SkemaGrid.tsx?raw'
 import useBalanceSummarySource from '../../hooks/useBalanceSummary.ts?raw'
 import { SkemaPage } from '../SkemaPage'
+import { lock } from '../../lib/pageSaves'
 import {
   computeDayDiffs,
   computeMonthDiffTotal,
@@ -652,6 +653,23 @@ describe('SkemaPage — R11/R16 manager modal wiring', () => {
     await renderLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'Administrer projekter' }))
     expect(await screen.findByText('Administrer rækker')).toBeInTheDocument()
+  })
+
+  // QUAL-302 (S151, TASK-15111). Kind N (names `lib/pageSaves`); mutation: remove the `isPageLocked()`
+  // guard in `persistRowPreferences`. A row-preference change runs both flushes and a PUT, so it is
+  // refused while "Log ud" (any holder) holds the page.
+  it('a row-preference action is refused while a holder holds the page lock', async () => {
+    await renderLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Administrer projekter' }))
+    await screen.findByText('Administrer rækker')
+    const release = lock()
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Fjern Drift & support' }))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(putBodies.length).toBe(0)
+    } finally {
+      release()
+    }
   })
 
   it('R11: the modal opens from the day panel step-2 link', async () => {
