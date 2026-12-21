@@ -42,7 +42,6 @@ const storedToken = () => localStorage.getItem('statstid_token')
 const authOf = (c: Call) => new Headers(c.init.headers).get('Authorization')
 const to = (path: string) => calls.filter(c => c.url === path)
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
-const DAY = { today: '2026-03-15', secondsUntilNextMidnight: 3600 }
 const SAVE = '/api/skema/e1/save'
 const CALENDAR = '/api/calendar/today'
 const LOGIN = '/api/auth/login'
