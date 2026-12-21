@@ -31,14 +31,16 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'demo-stack', testDir: 'e2e-testpanel/demo-stack', use: { ...devices['Desktop Chrome'] } },
+    // 90 s: the first test of a run carries the dev server's cold first page load.
+    { name: 'demo-stack', testDir: 'e2e-testpanel/demo-stack', timeout: 90_000, use: { ...devices['Desktop Chrome'] } },
     { name: 'own-answers', testDir: 'e2e-testpanel/own-answers', use: { ...devices['Desktop Chrome'] } },
   ],
-  // The owner may already run `npm run dev:test` from this checkout; strictPort would make a second one fail.
+  // Always this checkout's own server: the command prints this checkout's commit, so a server left
+  // running from another checkout must not be reused (the command refuses an occupied port 3002).
   webServer: {
     command: 'npm run dev:test',
     port: 3002,
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 180_000,
   },
 })

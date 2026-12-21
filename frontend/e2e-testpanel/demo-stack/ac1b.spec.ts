@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { copenhagenToday } from '../../src/lib/copenhagenDate'
 import type { components } from '../../src/lib/api-types'
 import {
-  CHARLOTTE, MARIANNE, approveRow, guaranteedMonth, loginAs, loginThroughCastList, monthRead, reject, reopen, runNonce,
+  CHARLOTTE, MARIANNE, approveRow, expectStartState, guaranteedMonth, loginAs, loginThroughCastList, monthRead, reject, reopen, runNonce,
   send, sendFromPage, stepBackTo, stripButton, teamRow,
 } from './support'
 
@@ -31,6 +31,7 @@ test('[AC-1b] Charlotte corrects a rejected month and sends it again; Marianne a
 
   // Repair to "rejected with this run's own reason".
   let row = await teamRow(request, marianne, CHARLOTTE, target)
+  expectStartState(row, ['DRAFT', 'SUBMITTED', 'EMPLOYEE_APPROVED', 'APPROVED', 'REJECTED', 'none'], 'Charlotte', target)
   if (row && (row.status === 'APPROVED' || row.status === 'EMPLOYEE_APPROVED')) {
     await reopen(request, marianne, row)
     row = await teamRow(request, marianne, CHARLOTTE, target)
@@ -41,7 +42,9 @@ test('[AC-1b] Charlotte corrects a rejected month and sends it again; Marianne a
   if (!row?.periodId) throw new Error('Charlotte has no period for the guaranteed month after the send: reload the demo')
   await reject(request, marianne, row.periodId, reason)
   const rejected = await teamRow(request, marianne, CHARLOTTE, target)
-  expect(rejected?.status).toBe('REJECTED')
+  // The journey's prerequisite, asserted: REJECTED carrying this run's own reason (not the seed's
+  // "Demo: returneret til korrektion."; the repair rejects it again with the test's reason).
+  expectStartState(rejected, ['REJECTED'], 'Charlotte', target)
   expect(rejected?.rejectionReason).toBe(reason)
 
   // Charlotte sees the month and this run's reason.

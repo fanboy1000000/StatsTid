@@ -91,8 +91,9 @@ export function pageNotReloaded(page: Page): Promise<boolean> {
 
 /**
  * Starts the app with a login of the test's own making already stored (no blank page, so it counts
- * no handover), on a page whose clock the test controls. The clock runs by itself until
- * `pauseClock`. Returns the login stored.
+ * no handover), on a page whose clock the test controls. Unless `frozen` is set, the clock runs by
+ * itself until `pauseClock`; with `frozen`, it stands still from before navigation and moves only when
+ * the test moves it. Returns the login stored.
  */
 export async function startWithLogin(
   page: Page,
@@ -101,9 +102,13 @@ export async function startWithLogin(
   username: string,
   lifetimeSec: number,
   path: string,
+  frozen = false,
 ): Promise<ReturnType<typeof makeToken>> {
   const start = Date.now()
   await page.clock.install({ time: start })
+  // `frozen`: the clock stops before the page loads, so a slow start cannot spend the login's life;
+  // the test then advances it deliberately (`pumpUntil`, `runFor`).
+  if (frozen) await page.clock.pauseAt(start + 1)
   server.clockPage = page
   const made = makeToken(username, start, lifetimeSec)
   await context.addInitScript(login => {
@@ -113,6 +118,17 @@ export async function startWithLogin(
   }, made)
   await page.goto(path)
   return made
+}
+
+/**
+ * Lets a frozen page load: advances its clock 50 ms at a time, only until `ready` holds (a real
+ * poll costs at least 250 ms, so the page's clock runs at most a fifth as fast as the wall clock).
+ */
+export async function pumpUntil(page: Page, ready: () => Promise<unknown> | unknown): Promise<void> {
+  await expect(async () => {
+    await page.clock.runFor(50)
+    await ready()
+  }).toPass({ timeout: 60_000, intervals: [250] }) // in practice the 30 s test limit ends it first
 }
 
 /** The page's own clock reading, in milliseconds. */

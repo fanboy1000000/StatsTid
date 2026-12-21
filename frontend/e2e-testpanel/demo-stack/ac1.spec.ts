@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { copenhagenToday } from '../../src/lib/copenhagenDate'
 import {
-  DORTE, MARIANNE, approveRow, guaranteedMonth, landed, loginAs, loginThroughCastList, monthRead, reopen, sendFromPage,
+  DORTE, MARIANNE, approveRow, expectStartState, guaranteedMonth, landed, loginAs, loginThroughCastList, monthRead, reopen, sendFromPage,
   stepBackTo, stripButton, teamRow,
 } from './support'
 
@@ -25,7 +25,12 @@ test('[AC-1] Dorte sends, Marianne approves, Dorte sees it approved', async ({ p
 
   // The start state: a month an earlier run sent or approved is reopened to DRAFT; anything else is sendable.
   const before = await teamRow(request, marianne, DORTE, target)
-  if (before && (before.status === 'EMPLOYEE_APPROVED' || before.status === 'APPROVED')) await reopen(request, marianne, before)
+  if (before && (before.status === 'EMPLOYEE_APPROVED' || before.status === 'APPROVED')) {
+    await reopen(request, marianne, before)
+  }
+  // The journey's prerequisite, asserted: a month Dorte can send (DRAFT, or no period yet). This is
+  // not the seed's NONE restored: a reopened month is a DRAFT period.
+  expectStartState(await teamRow(request, marianne, DORTE, target), ['DRAFT', 'none'], 'Dorte', target)
 
   await loginThroughCastList(page, DORTE)
   const today = copenhagenToday()

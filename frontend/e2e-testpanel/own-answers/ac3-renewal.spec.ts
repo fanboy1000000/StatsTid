@@ -1,18 +1,18 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { DORTE, LAURA, bearerOf, expect, strip, subjectOfToken, test, type Decision, type FakeServer, type Seen } from './fakeServer'
 import {
-  RENEWAL_FAILED, RENEWING, cellOf, expectTypingRefused, letAutosaveGo, projectRow, markPage, monthOf, pageNotReloaded, pauseClock, savedHours,
+  RENEWAL_FAILED, RENEWING, cellOf, expectTypingRefused, letAutosaveGo, projectRow, pumpUntil, markPage, monthOf, pageNotReloaded, pauseClock, savedHours,
   sleepPastEnd, startWithLogin, stepIntoMargin, storedSubject, stripButton, typeHours, typingDay,
 } from './helpers'
 
 /**
  * AC-3, own answers: the login is kept alive while the panel is on. The test moves the page's own
  * clock (page.clock) and plays the login route. Every case starts the app with a login of the
- * test's own making already stored (no blank page) and holds the clock, so a step is exactly the
- * step the test takes and the page's own 15 s save timers never fire by surprise. No retries.
+ * test's own making already stored (no blank page) and holds the clock (the 130 s logins freeze it
+ * before the page loads), so a step is exactly the step the test takes and the page's own 15 s save timers never fire by surprise. No retries.
  *
  *   sleep           the clock jumps past the login's end; typing is refused BEFORE any save request is
- *                   seen (the input is disabled and the record of saves is empty), then the renewal's
+ *                   seen (a locked grid shows read-only text and has no input, and the record of saves is empty), then the renewal's
  *                   login is answered and the next entry is saved with the new login (F-W2).
  *   within a second the value is typed and the clock jumps in the same second: nothing leaves with the old login.
  *   login route 500 the value stays on screen, the page stays locked with the reason; after the route
@@ -38,17 +38,19 @@ import {
 
 /** A seeded login lasting 8 hours: far from the margin until the test moves the clock. */
 const LONG = 8 * 3600
-/** Long enough that the page loads before the margin; the step then enters it. */
+/** 130 s: outside the 120 s margin at the frozen start; the test's own step then enters it. */
 const SHORT = 130
 
 async function open(page: Page, context: BrowserContext, server: FakeServer, lifetimeSec: number, username = DORTE) {
   const { year, month } = monthOf(server)
   const path = username === DORTE ? `/tid/registrering?year=${year}&month=${month}` : `/admin/medarbejdere/${DORTE}/fratraedelse`
-  const first = await startWithLogin(page, context, server, username, lifetimeSec, path)
-  return first
+  // The short login's clock is frozen before the page loads (`frozen`), so a slow start cannot carry
+  // the test into the renewal margin before its first save.
+  return startWithLogin(page, context, server, username, lifetimeSec, path, lifetimeSec === SHORT)
 }
 
-async function appReady(page: Page) {
+async function appReady(page: Page, frozen = false) {
+  if (frozen) return pumpUntil(page, () => expect(page.getByRole('heading', { name: /\d{4}$/ })).toBeVisible({ timeout: 200 }))
   await expect(page.getByRole('heading', { name: new RegExp(`${monthOf({ today: new Date().toISOString() } as FakeServer).year}$`) })).toBeVisible()
 }
 
@@ -70,8 +72,8 @@ test('[AC-3] after sleep typing is locked until renewal (refused before any save
   await pauseClock(page)
 
   await sleepPastEnd(page, first)
-  // Typing is refused at once, before the page could send anything: the field is disabled, the strip
-  // says why, and the server has seen no save.
+  // Typing is refused at once, before the page could send anything: a locked grid shows read-only
+  // text and no input (a disabled one would do), the strip says why, and the server has seen no save.
   await expectTypingRefused(page, day)
   await expect(strip(page).getByText(RENEWING)).toBeVisible()
   expect(server.saves()).toHaveLength(0)
@@ -175,7 +177,7 @@ async function saveHeldThroughRenewal(page: Page, context: BrowserContext, serve
   // The first save is held; every later one is answered.
   server.rule(r => (r.method === 'POST' && r.path.endsWith('/save') ? (server.saves().indexOf(r) === 0 ? 'hold' : 200) : undefined))
   const first = await open(page, context, server, SHORT)
-  await appReady(page)
+  await appReady(page, true)
   const day = typingDay(server)
   await pauseClock(page)
   await markPage(page)
@@ -245,9 +247,8 @@ test("[AC-3] a replaced login's 401 through the second request function (apiFetc
   // (the page asks twice at start, as React's strict mode runs effects twice: both are held.)
   server.rule(r => (r.method === 'GET' && r.path === endDate && server.logins().every(l => l.answered !== 200) ? 'hold' : undefined))
   const first = await open(page, context, server, SHORT, LAURA)
+  await pumpUntil(page, () => expect(server.all('GET', endDate).length).toBeGreaterThan(0))
   await server.until(() => server.all('GET', endDate)[0], 'the read is out')
-  const held = server.all('GET', endDate)
-  expect(held.every(r => r.authorization === `Bearer ${first.token}`)).toBe(true)
   await pauseClock(page)
   await markPage(page)
 
@@ -257,6 +258,10 @@ test("[AC-3] a replaced login's 401 through the second request function (apiFetc
   const stored = await page.evaluate(() => localStorage.getItem('statstid_token'))
   expect(stored).not.toBe(first.token)
 
+  // Every read that was held with login A (counted now: both of the strict-mode reads have left).
+  const held = server.all('GET', endDate)
+  expect(held.length).toBeGreaterThan(0)
+  expect(held.every(r => r.authorization === `Bearer ${first.token}` && r.answered === null)).toBe(true)
   for (const r of held) await r.settle(401, { error: 'unauthorized' })
   // Every held read is sent once more, with the stored (new) login, inside the same call.
   await expect.poll(() => server.all('GET', endDate).filter(r => r.authorization === `Bearer ${stored}`).length).toBe(held.length)
