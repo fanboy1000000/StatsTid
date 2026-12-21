@@ -21,6 +21,7 @@ const recorder = {
 } satisfies RequestRecorder
 
 let height = 0
+const jsdomOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!
 let report: (() => void) | null = null
 const html = document.documentElement
 
@@ -39,7 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', jsdomOffsetHeight)
 })
 
 describe('the strip reserves its height', () => {

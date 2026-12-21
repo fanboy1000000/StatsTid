@@ -53,9 +53,9 @@ for (const size of SIZES) {
   })
 
   /**
-   * KIND F (red on e263c29a only if the dialog's button reaches the strip; otherwise a pin kept
-   * green, red under mutation MD-1: the strip's z-index in panel.module.css raised to 10000): the
-   * "Ikke alt er gemt" notice's last button, with a save that never answers.
+   * KIND R: a reachability pin of the dialog's own button ("Ikke alt er gemt", with a save that
+   * never answers). The strip cannot turn it red: Radix's modal sets pointer-events: none on
+   * <body>, which the strip inherits, so the strip never receives a click while the dialog is open.
    */
   test(`[AC-1] "Log ud alligevel" is clickable above the strip at ${at}`, async ({ page, server }) => {
     await page.clock.install()
@@ -71,15 +71,31 @@ for (const size of SIZES) {
   })
 
   /**
-   * KIND F (red on e263c29a: the document did not scroll, the strip covered the last cast entry
-   * if the page was taller than the window above it): the login page's last cast entry.
+   * KIND F (two cases, red on f6f9a4f6, whose shell rule fixed the login wrapper's height: its
+   * content, centred, overflowed above the document's top where no scroll reaches).
+   * (a) at scroll 0 the heading "StatsTid" is at or below the window's top;
+   * (b) scrolled to the end, the last tester note ends at or above the strip's top.
    */
-  test(`[AC-1] the login page's last cast entry is clickable above the strip at ${at}`, async ({ page, server }) => {
+  test(`[AC-1] the login page's heading is not cut off at the top at ${at}`, async ({ page, server }) => {
     await page.setViewportSize(size)
     await page.goto('/login')
     await expect(strip(page)).toBeVisible()
-    await page.getByRole('button', { name: 'Udfyld login som Demo Global Admin (demo_admin)', exact: true }).click(trial)
+    await expect(page.getByText('Højere roller ser også', { exact: false })).toBeVisible() // the cast list loads lazily
+    const top = await page.getByRole('heading', { name: 'StatsTid', level: 1 }).evaluate(el => el.getBoundingClientRect().top)
+    expect(top).toBeGreaterThanOrEqual(0)
     expect(server.unexpected).toEqual([])
+  })
+
+  test(`[AC-1] the login page's last tester note scrolls above the strip at ${at}`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await page.goto('/login')
+    await expect(strip(page)).toBeVisible()
+    await expect(page.getByText('Højere roller ser også', { exact: false })).toBeVisible() // the cast list loads lazily
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    const note = await page.getByText('Højere roller ser også', { exact: false }).evaluate(el => el.getBoundingClientRect().bottom)
+    const stripTop = (await strip(page).boundingBox())!.y
+    const gap = stripTop - note
+    expect(gap).toBeGreaterThanOrEqual(0)
   })
 
   /**

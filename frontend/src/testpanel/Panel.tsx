@@ -17,10 +17,11 @@ const RESERVED_ATTR = 'data-testpanel-reserved'
 const STRIP_HEIGHT_VAR = '--testpanel-strip-height'
 
 // The strip is fixed to the bottom of the window. The app's shell is exactly one window tall and
-// scrolls inside itself, and a screen outside the shell (login, loading, error) scrolls the
-// document. While the strip is mounted it publishes its own measured height; panel.module.css
-// makes the shell that much shorter and pads the document by it, so the page's controls can be
-// scrolled above the strip. Layers the product pins to the window (dialogs, drawers, toasts,
+// scrolls inside itself; a screen outside the shell (login, loading, error) grows with its
+// content and scrolls the document. While the strip is mounted it publishes its own measured
+// height; panel.module.css caps the shell's height by it (the other screens have no header and
+// only a min-height, so they are not matched and keep growing with their content) and pads the
+// document by it, so the page's controls can be scrolled above the strip. Layers the product pins to the window (dialogs, drawers, toasts,
 // dropdowns) are not reached by that: the strip sits below them (z-index in panel.module.css).
 // Both the attribute and the variable are removed when the panel unmounts.
 function useReserveSpace(strip: { current: HTMLElement | null }) {
