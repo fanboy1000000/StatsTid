@@ -227,7 +227,7 @@ if (!fs.existsSync(REPORT)) fail(['No report was written: the run did not finish
 const tests = collect(JSON.parse(fs.readFileSync(REPORT, 'utf8')))
 const groups = [
   ['demo stack', 'demo-stack', ['AC-1', 'AC-1b', 'AC-2']],
-  ['own answers', 'own-answers', ['AC-2', 'AC-3']],
+  ['own answers', 'own-answers', ['AC-1', 'AC-2', 'AC-3']],
 ]
 let ok = result.status === 0 && tests.length === expected
 let notRunTotal = 0
@@ -244,6 +244,10 @@ for (const [label, project, criteria] of groups) {
     console.log(`  ${label.padEnd(12)} ${criterion.padEnd(6)} ${c.passed} / ${c.total} passed${c.failed ? `, ${c.failed} failed` : ''}${c.notRun ? `, ${c.notRun} did not run` : ''}`)
   }
 }
+// A test under no row above would pass or fail unseen in the counts (it still decides RESULT through
+// Playwright's exit code): name how many there are.
+const rowless = tests.filter(t => !groups.some(([, project, criteria]) => t.project === project && criteria.includes(criterionOf(t.title))))
+if (rowless.length > 0) console.log(`  ${'other'.padEnd(12)} ${''.padEnd(6)} ${rowless.filter(t => t.status === 'expected').length} / ${rowless.length} passed (tests under no criterion row)`)
 const handovers = tests.reduce((n, t) => n + t.annotations.filter(a => a.type === 'handover').length, 0)
 console.log(`Handovers (a page handing the tab lock to the next; each asserted to show no second-tab notice): ${handovers}`)
 if (tests.length !== expected) console.log(`Tests that should have run: ${expected}; in the report: ${tests.length}`)

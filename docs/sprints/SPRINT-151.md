@@ -97,7 +97,7 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | TASK-15115-T | DONE | `163b534e` | W2: the guard's test pass |
 | TASK-15116 | DONE | `07901baf` | W3: the panel's browser tests and the one command for the owner's machine |
 | TASK-15117 | DONE | `f6b56205` | W1 fallout (told): the small items of the 15111 stack's Fable c3 — the uvist-alert pin, the unknown-approval alert text, the single alert slot, comments and a fallback unit test |
-| TASK-15118 | open | — | W3 fallout (told): the panel's strip must not cover the app page |
+| TASK-15118 | DONE | `bfac2be7` | W3 fallout (told): the panel's strip must not cover the app page |
 | TASK-15119 | reserved | — | fallout id |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
@@ -1297,6 +1297,43 @@ fix-ups.
   the fix-up message, and the agent read the reviews folder first. From now on, review files are saved before the
   fix-up is sent.
 - **Step 5a cycle 3** is running on `0a31d506`, on both lenses.
+
+**TASK-15118 Step 5a cycle 3, on `0a31d506`: both lenses APPROVED.**
+- **Codex: APPROVED, clean** (`.claude/reviews/S151-TASK-15118-5a-c3-codex.md`).
+  - **Its first attempt hit Codex's usage limit partway through.** The message said "try again at 7:24 PM"; the log is
+    kept as `.claude/reviews/S151-TASK-15118-5a-c3-codex-attempt1-usage-limit.log`. It was rerun after the reset on the
+    same tip and prompt.
+  - It confirmed that every protected route nests under the single `AppLayout`, whose first element is the `<header>`.
+    So the selector matches the shell only.
+- **Fable 5.2: APPROVED,** 0 / 0 / 4 (`.claude/reviews/S151-TASK-15118-5a-c3-reviewer.md`). It confirmed the agent's
+  deviation: its own cycle-2 `max-height` fix was wrong, because `min-height` wins over `max-height`.
+  - **NOTE-1:** the full run was recorded at the merge commit. Settled by the post-merge gate below.
+  - **NOTE-2:** the QUAL-BF-022 row was stale. It is rewritten for the merged rule: the cap, the padding and the
+    stacking, with both product facts it relies on.
+  - **NOTE-3:** pin (b) ran without the fake server. Absorbed.
+  - **NOTE-4:** an overlong comment line. Absorbed.
+- **The Orchestrator's absorbed changes** (`c758a9d3`): pin (b) asserts no unexpected request, and the comment is
+  re-wrapped.
+
+**The merge (`bfac2be7`, `--no-ff`) and the gate on master:**
+- vitest 142 / 1807; `tsc`, lint, `typecheck:e2e`, build and the boundary script all 0;
+- `npm run test:panel -- --own-answers-only`: 33 passed, 26 handovers, `RESULT: PASS (own answers only) at
+  bfac2be70ad3`.
+- **"Working folder not clean"** here is this checkout's long-standing untracked folders (`.claude/plans/s145/…`,
+  `.claude/plans/s146/ADR-043-draft.md`, "Tidligere udbud/"), not code.
+- TASK-15118 took 3 Step-5a cycles and 2 fix-ups.
+
+**Found at the gate and fixed by the Orchestrator (told; the small-task exception, one file, 5 lines):**
+- **The defect:** the command's summary had no row for own-answers AC-1, which TASK-15118's 15 strip tests carry. They
+  ran and decided the result through Playwright's exit code, but the recorded counts omitted them.
+- **The fix in `frontend/scripts/run-panel-tests.mjs`:** own answers now counts AC-1, AC-2 and AC-3, and any test under
+  no criterion row is printed as "other".
+- **The re-run:** own answers AC-1 15/15, AC-2 3/3, AC-3 15/15, `RESULT: PASS`; lint 0.
+
+**Merge checklist item 7 — `(unproven)` marks for TASK-15118: 2, none open.**
+- Codex c1 (other window-pinned surfaces): fixed by the stacking order, and Codex c2 found none at 50 or below.
+- Fable c3 NOTE-1 (the commit of the full run): settled by the gate above.
+- Fable c1 NOTE-1 is the same item as Codex c1.
 
 **TASK-15116 fix-up 1 (returned 2026-12-21; `abd778bd`, the master merge `ec63f069`):** all nine ruled items are built.
 - **The clearing save** is typed as `SaveSkemaRequest`, with year and month.
