@@ -7,8 +7,9 @@ namespace StatsTid.Tests.DemoSeed;
 
 /// <summary>
 /// S151 / AC-4 — the demo generator against the test-panel cast file (<c>frontend/src/testpanel/testpanel-cast.json</c>,
-/// the one list of demo people the frontend uses), at three reference dates: the pinned 2026-06-15, 2026-12-01 and
-/// 2027-01-01 (a year boundary). Full scale, seed 42. The cast file is read from the test output, never copied
+/// the one list of demo people the frontend uses), at four reference dates: the pinned 2026-06-15, 2026-12-01,
+/// 2027-01-01 (a year boundary) and 2026-04-01 (where Dorte has a random month with two absences, so it is the one
+/// row that pins her absences being cleared, `DemoGenerator.cs:785`, and the outcome overwrite, `:764`). Full scale, seed 42. The cast file is read from the test output, never copied
 /// (csproj link "Cast\testpanel-cast.json"), so the generator and the frontend cannot drift apart unnoticed.
 ///
 /// <para>The generator only PRINTS a skipped guarantee (FAIL-006: a printed warning reaches nobody); this test is what
@@ -43,8 +44,9 @@ public sealed class TestPanelCastTests
     /// Red conditions: a cast person missing or differing in name, role, agreement, OK version or Klaus' part-time
     /// fraction; a guaranteed person not an active non-manager report of the cast's leader; or, in the month before the
     /// reference date, Dorte not <c>NONE</c> or carrying an absence, Klaus not <c>EMPLOYEE_APPROVED</c>, Charlotte not
-    /// <c>REJECTED</c> or carrying an absence (a skipped guarantee is therefore red); or the cast file absent or not
-    /// listing its seven people.
+    /// <c>REJECTED</c> or carrying an absence (a skipped guarantee is therefore red); a guaranteed person outside the
+    /// leader's unit; a profile edit giving a part-time fraction to a cast person whose cast row has none; the cast's
+    /// password differing from the generator's; or the cast file absent or not listing its seven people.
     /// </summary>
     [Theory]
     [InlineData(2026, 6, 15)]
@@ -109,7 +111,9 @@ public sealed class TestPanelCastTests
             Assert.True(u.IsActive, $"{id} must be active");
             Assert.False(u.IsManager, $"{id} must be a non-manager");
             Assert.Contains(ds.Manifest.ReportingEdges, e => e.EmployeeId == id && e.ManagerId == leader);
-            // In the leader's unit too (DemoUnit.MemberUserIds of the unit keyed by the leader): her team page lists by unit.
+            // In the leader's unit too (DemoUnit.MemberUserIds of the unit keyed by the leader). Her team page lists her
+            // designated-approver set, which follows the reporting line (ApprovalEndpoints.cs:1146-1150), not the unit;
+            // the unit is pinned as well so the three also sit in her unit at the default seed.
             Assert.NotNull(ds.Manifest.UnitPlans);
             Assert.True(ds.Manifest.UnitPlans!.SelectMany(up => up.Units).Any(un => un.UnitKey == leader && un.MemberUserIds.Contains(id)),
                 $"{id} must be a member of the unit led by {leader}");
@@ -131,7 +135,7 @@ public sealed class TestPanelCastTests
     /// Red conditions: at seed 43 (reference 2026-12-01, full scale) Dorte, Klaus and Charlotte all report to leaders other than
     /// <c>demo_styx1_0025</c>, so all three guarantees must be recorded as skipped, each naming its person and giving a
     /// non-empty reason; red when a skip is not recorded, when a person other than the three is recorded, or when a reason
-    /// is empty. This is the only place the skip path runs (the three-date Theory has no skips).
+    /// is empty. This is the only place the skip path runs (the four-date Theory has no skips).
     /// </summary>
     [Fact]
     public void Full_Seed43_AllThreeGuaranteesAreRecordedAsSkipped()
