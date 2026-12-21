@@ -121,8 +121,9 @@ export async function loginThroughCastList(page: Page, username: string): Promis
   await page.goto('/login')
   await page.getByRole('button', { name: `Udfyld login som ${NAMES[username]} (${username})`, exact: true }).click()
   await page.getByRole('button', { name: 'Log ind', exact: true }).click()
-  await expect(page).toHaveURL(/\/tid\/registrering$/)
-  await expect(page.getByRole('button', { name: 'Log ud', exact: true })).toBeVisible()
+  // 30 s: the first test of a run meets the dev server's cold first page load (Step 5a c2, Fable N1).
+  await expect(page).toHaveURL(/\/tid\/registrering$/, { timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Log ud', exact: true })).toBeVisible({ timeout: 30_000 })
 }
 
 export const strip = (page: Page) => page.getByRole('region', { name: 'Testpanel' })

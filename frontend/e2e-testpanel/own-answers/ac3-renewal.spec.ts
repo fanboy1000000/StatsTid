@@ -38,7 +38,7 @@ import {
 
 /** A seeded login lasting 8 hours: far from the margin until the test moves the clock. */
 const LONG = 8 * 3600
-/** Long enough that the page loads before the margin; the step then enters it. */
+/** 130 s: outside the 120 s margin at the frozen start; the test's own step then enters it. */
 const SHORT = 130
 
 async function open(page: Page, context: BrowserContext, server: FakeServer, lifetimeSec: number, username = DORTE) {

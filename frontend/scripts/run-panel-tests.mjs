@@ -198,7 +198,7 @@ const expected = listedTests()
 // The commit printed below must be the code tested: Playwright always starts this checkout's own panel
 // server (reuseExistingServer is off), which needs port 3002 free.
 if (await portListening(3002)) {
-  fail(['A panel server is already running on port 3002 (for example `npm run dev:test` from this or another checkout).',
+  fail(['Something is already listening on port 3002, most likely a panel server (`npm run dev:test` from this or another checkout).',
     'Stop it and run the command again: the tests start their own server, so the commit printed is the code tested.',
     'Nothing was run.'])
 }

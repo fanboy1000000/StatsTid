@@ -91,8 +91,9 @@ export function pageNotReloaded(page: Page): Promise<boolean> {
 
 /**
  * Starts the app with a login of the test's own making already stored (no blank page, so it counts
- * no handover), on a page whose clock the test controls. The clock runs by itself until
- * `pauseClock`. Returns the login stored.
+ * no handover), on a page whose clock the test controls. Unless `frozen` is set, the clock runs by
+ * itself until `pauseClock`; with `frozen`, it stands still from before navigation and moves only when
+ * the test moves it. Returns the login stored.
  */
 export async function startWithLogin(
   page: Page,
@@ -127,7 +128,7 @@ export async function pumpUntil(page: Page, ready: () => Promise<unknown> | unkn
   await expect(async () => {
     await page.clock.runFor(50)
     await ready()
-  }).toPass({ timeout: 60_000, intervals: [250] })
+  }).toPass({ timeout: 60_000, intervals: [250] }) // in practice the 30 s test limit ends it first
 }
 
 /** The page's own clock reading, in milliseconds. */
