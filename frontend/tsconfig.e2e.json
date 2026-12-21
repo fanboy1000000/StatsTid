@@ -9,5 +9,5 @@
     // of the base's vitest/globals — `types` pins the set, it is not additive.
     "types": ["node"]
   },
-  "include": ["e2e", "playwright.config.ts"]
+  "include": ["e2e", "playwright.config.ts", "e2e-testpanel", "playwright.testpanel.config.ts"]
 }
