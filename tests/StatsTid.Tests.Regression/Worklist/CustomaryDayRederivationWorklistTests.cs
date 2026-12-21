@@ -122,7 +122,7 @@ public sealed class CustomaryDayWorklistNarrowingTests : CustomaryDayWriteTestBa
     /// as it was, one trigger per row, the first write's event). For an AC employee of the same organisation no agreement-scoped custom
     /// exists, so the second custom is the one that counts: their March and settled year <b>are</b> listed (the positive case), each with one
     /// trigger of the second write's event, dated 2026-03-11.
-    /// <para><b>Red conditions (F).</b> Before W2d-6 (<c>shortcut(QUAL-BF-013)</c>) the second write lists the HK employee too: a second trigger
+    /// <para><b>Red conditions (F).</b> Before W2d-6 (the limit QUAL-BF-013 recorded, closed at TASK-15051) the second write lists the HK employee too: a second trigger
     /// on each row fails the "as it was" assertion. Mutation <c>15051-T/L-7</c> (the precedence half of the day decision removed) does the same.</para>
     /// </summary>
     [Fact]

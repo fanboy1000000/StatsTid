@@ -102,6 +102,8 @@ services:
         condition: service_healthy
       mock-payroll:
         condition: service_started
+      rule-engine:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
       interval: 10s

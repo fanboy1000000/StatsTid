@@ -1,0 +1,93 @@
+# Sprint 151 — the test panel, Part 1: switch user (after the opening change)
+
+| | |
+|---|---|
+| **Status** | **OPEN 2026-12-21.** Step 0a is done (below). The opening change, TASK-15110, is made. **R1 is running:** a `trace` agent checks the test-panel refinement against S150's changes before any plan is drafted. No plan yet. |
+| **Plan** | Not yet drafted. Order: R1's census → the refinement revised (r7) → refinement Step 4 on both lenses → the plan for Part 1 → Step 0b → the waves. |
+| **Theme** | **First, the opening change** that S150's close left to S151 (OQ-K-1, and one closed tag's mention). **Then the test panel, Part 1: switch user** (the owner's direction, 2026-12-20). The panel is test equipment, not part of the product. It lets the owner switch between the demo people in one click, for example send a month as an employee, switch to the leader and approve it, through a real login each time. It exists only when started by its own command, never in a production build, in CI's browser tests or on the server side. Parts 2 (chat with Claude) and 3 (investigate a wrong number) are planned later, together. |
+| **Owner rulings in force** | **OQ-K-1** (2026-12-20): payroll's missing start-order dependency on the rule engine is S151's first change. **The owner's direction** (2026-12-20, after S150's close, `172e1881`): S151's theme is the test panel, Part 1 first, and R1 comes first. **The test panel's O-1 … O-3** (2026-12-18, `REFINEMENT-test-panel.md:12-16`): the owner is the only tester, on their own machine; from the chat Claude may explain, investigate and log, and may fix small display issues only on a separate branch after a yes, never pay or agreement rules; a wrong number gets a thorough analysis. **O-4** (Opus reviews) was a one-time thing for the refinement's r1 and r2 reviews on the other machine (owner, 2026-12-20, `44f178d2`): **S151 reviews on Fable as normal, and no review-floor waiver is owed.** **The Ponytail ideas are standing rules** (S150 C-5), with the line per `(unproven)` NOTE at each merge a checked step (`docs/WORKFLOW.md` Steps 5c and 7a). **Fix-now-or-later is told, not asked** (2026-12-19). **OR-F7** (2026-11-30): repository-level dependency hygiene waits, so Dependabot PRs #88 and #103 stay open. |
+| **Predecessor** | S150: close `74087931`, **close run `50631446374` green** on all seven jobs. C-5 `d3bf98bc`: run `50672167747` green, with the close run's counts and test names. The owner's `172e1881` (the test-panel requirements merged, and the direction): run `50677547965` green, the same tests. |
+| **Base commit (Step 7a)** | **`74087931`**, the S150 close commit (`docs/WORKFLOW.md` step 7a). So the post-close commits `d3bf98bc`, `16704cbe`, `172e1881` and `44f178d2` fall inside S151's Step-7a diff. |
+| **Orchestrator model** | Opus 5.5 seat, never switched (owner ruling 2026-09-29). Census: `trace` (Sonnet 5.5). Drafting: `planner` (Opus 5.5). Judgment: `reviewer` on Fable 5.2, the floor; requirement questions go to the `adjudicator`. Implementation by role name, on Opus and cheaper. External lens: Codex. |
+| **Trials and checks this sprint runs** | No trial is open: the Ponytail trial ended at S150's C-5 with all four parts kept. **New this sprint:** the per-NOTE line at every merge is checked (Step 5c), and Step 7a repeats the cross-check over the sprint. **FAIL-009's ruling is in force:** the routing guard fails closed. The model-routing register gets S151's row at the close. |
+| **Refinement** | `.claude/plans/test-panel/REFINEMENT-test-panel.md`, **r6** (2026-12-18), written against `5b557e1e` (S149's close). Reviewed on the other machine: Opus r1 (BLOCKED) and r2 (APPROVED-WITH-WARNINGS), by O-4; Codex r3 and r4 (BLOCKED) and r5 (APPROVED, 0 / 0 / 1). **The Fable lens has not seen it.** R1's census (`.claude/plans/s151/reports/R1-test-panel-vs-S150.md`) feeds r7, which goes through refinement Step 4 on both lenses. |
+| **Entropy scan (Step 0a)** | 2026-12-21 at `44f178d2`.<br>**Worktrees:** none beyond the main checkout; local branches: master only.<br>**Remote:** origin holds master and the two Dependabot branches of PRs #88 (NuGet; rebased by Dependabot after the close push, its CI green) and #103 (npm), both held by OR-F7. The `test-panel` branch was merged to master (`16704cbe`) and deleted by the owner. **DEBT, removed:** two stale local remote-tracking refs with no remote behind them, `local/master` (`1079924d`, S141) and `origin-local/master` (`d823d630`, S143), both already in master; deleted with `git update-ref -d`.<br>**Untracked:** `.claude/plans/s145/{b0,ca1,ca3,cb1,cb5}/`, `.claude/plans/s146/ADR-043-draft.md` and `Tidligere udbud/`, as at S150, none under `src/`, `tests/`, `tools/` or `frontend/`.<br>**Anti-patterns:** no `FindFirst("scopes")` (FAIL-001); only the two test projects reference the Rule Engine (PAT-005). S150 added six endpoints, and each declares its authorization: `CustomaryDayEndpoints.cs:445` (`LocalAdminOrAbove`), `EmployeeHrFactsEndpoints.cs:266` and `:345` (`HROrAbove`), `FlexCapExceptionEndpoints.cs:73`, `:110` and `:200` (`LeaderOrAbove`). Hard-coded localhost appears only in the frontend's health page (QUAL-023, registered) and the services' `launchSettings.json` development profiles. CLEAN.<br>**KB paths:** 21 citations do not resolve, none of them a new defect. 15 name gitignored `.claude/` files (14 refinements, 1 review pair), provenance pointers that are untracked by design. 5 are the known benign ones: ADR-018's never-created `EventStoreInterfaceTests.cs`, ADR-023's deleted `UserManagement.tsx`, and ADR-025's three unbuilt runbooks. 1 is new: ADR-014 `:95` cites `WeeklyCalculationPipeline.cs`, which S150 removed (TASK-15074, `dc5a27d3`), and the same sentence already carries the dated note that the pipeline is retired. CLEAN.<br>**Shortcuts (PAT-032):** 39 comments under 27 tags; no `shortcut(pending)`. Every tag's register row is open, narrowed or known, and SEC-059's FIXED row names its two comments as known residuals, **except one: DRIFT, fixed in TASK-15110:** `CustomaryDayRederivationWorklistTests.cs:125` named `shortcut(QUAL-BF-013)`, a tag closed at TASK-15051 (found at S150's C-5). After the fix: 26 tags. The comment count stays 39, because the line command never counted that docstring mention (it sits mid-line after `///`); only the tag count read it. The SMALLEST COMPLETE CHANGE block is identical in all nine places (`f57be923033c5ab9`).<br>**Freshness (soft, `tools/check_docs.py`, run locally at S150's C-5):** all hard checks pass. The same five anchored docs trail by more than three sprints: the security, quality and HR follow-up registers, `SPRINT-140.md`, and `docs/sprints/INDEX.md` (**DEBT**, as at S150). |
+| **Baseline** | S150 final (close run `50631446374`): Unit 2501 · DemoSeed 203 · Regression 3536 · Smoke 10 · vitest 126 files / 1679 · e2e 7. Build 0 errors / 145 warnings; CA2100 114 (baseline 114). Re-measured at the first gate, never carried forward. |
+| **Test Verified** | Pending: the first CI run on S151's work. |
+
+## Plain-language summary
+
+S151 does two things. **First, a one-line fix S150 left over.** In the test stack, the payroll service calls the rule
+engine but did not say it needs the rule engine started first, so the two could start in the wrong order. Now it says
+so. One test comment also still named a shortcut that S150 closed, and now it describes it as history.
+
+**Then, the first part of a test panel.** Testing a time-registration system by hand means following one month through
+several people: the employee sends it, the leader approves it, and HR follows up. Today that means logging out and in
+for every step, and knowing which demo people belong together. The panel will give the owner a coloured strip saying
+who they are, and one click to switch to "my leader" and back, with a real login each time, so access rules and the
+audit trail are tested as they are. It is test equipment: it exists only when started by its own command and never in
+the product.
+
+The requirements were written while S150 was still being built, and S150 changed the norm, flex and possibly the demo
+data. So before any plan is drafted, a check (R1) reads what S150 changed and what in the requirements it made stale.
+
+## Told, not asked (decisions recorded for the owner)
+
+1. **S151's task ids start at TASK-15110.** S150 used TASK-15000 … TASK-15100, so 15101 … 15109 stay unused and keep
+   the two sprints' ids apart.
+2. **The opening change is made by the Orchestrator under the Small Tasks Exception** (`CLAUDE.md`): three lines in
+   `docker/docker-compose.yml`, which is the Orchestrator's own file, and one comment line in a test. Neither changes
+   behaviour that a test measures, so no Step 5a review; Step 7a sees both. CI checks the stack still starts.
+3. **Two stale local Git references are deleted** (Step 0a, above). Both pointed at old commits already in master.
+4. **The O-4 correction** (`44f178d2`, committed after S150's close) rides S151's first push.
+
+## Task ledger
+
+*Filled as tasks are dispatched. The close guard requires every `TASK-<n>` this log names to appear here with DONE,
+CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cites S150's tasks TASK-15000, TASK-15020, TASK-15051, TASK-15074 and TASK-15100 (Step 0a, the told items and TASK-15110's record), all DONE in S150.*
+
+| Task | Disposition | Merge on master | Note |
+|---|---|---|---|
+| TASK-15110 | open | — | The opening change: payroll's `depends_on: rule-engine` (`condition: service_started`, OQ-K-1); the closed tag's mention at `CustomaryDayRederivationWorklistTests.cs:125` reworded as history |
+
+## Handoff (the Orchestrator rewrites this block at every gate)
+
+| | |
+|---|---|
+| **As of** | 2026-12-21: **the open.** Step 0a done; TASK-15110 made (uncommitted until it is recorded); R1 running. |
+| **Phase** | Open, before the refinement's revision. |
+| **Pending gates** | R1's census → r7 → refinement Step 4 (Fable and Codex) → the plan for Part 1 → Step 0b. |
+| **CI** | None yet in S151. S150's last three runs are green (Predecessor, above). |
+| **Worktrees** | The main checkout only. |
+| **Next action** | Read R1's report; brief the `planner` for r7. |
+
+## Wave 0 — the opening change
+
+### TASK-15110 — payroll's start order, and a closed tag's mention (Orchestrator, Small Tasks Exception)
+
+| Field | Value |
+|---|---|
+| **Status** | made 2026-12-21; validated by S151's first CI run |
+| **Agent** | Orchestrator |
+| **Components** | `docker/docker-compose.yml` (the test and demo stack); one Regression test's comment |
+| **KB refs** | PAT-032 (shortcut comments say what is true now) |
+| **Constraint Validator / Step 5a** | not run: the Small Tasks Exception. Step 7a covers the diff. |
+| **Not built / found / shortcuts** | none |
+| **(unproven) NOTEs** | none (no Step-5a review) |
+
+**What and why.** Payroll reads the rule engine at `http://rule-engine:8080` (`Program.cs:196`), but its `depends_on`
+named only Postgres and the mock payroll system. S150's Step 7a (Fable NOTE 2) found it; the owner ruled it S151's
+first change (OQ-K-1). The backend already declares the same dependency (S150, Fable NOTE 1 at the merge of
+`275454db`). The test comment's `shortcut(QUAL-BF-013)` named a tag closed at TASK-15051; the sentence is history, so
+it now says so without the tag, and CI's check 5 and the shortcut count stop reading it.
+
+**Validation.**
+- [x] The compose file parses (js-yaml), and every service's start order reads as intended: payroll now depends on
+  `postgres` (healthy), `mock-payroll` and `rule-engine` (started), as the backend and orchestrator already do.
+- [x] `git grep "shortcut(QUAL-BF-013)"` finds nothing in `src/` or `tests/`.
+- [ ] S151's first CI run: Smoke and E2E start the stack from this file.
+
+**Files changed.**
+- `docker/docker-compose.yml`: `rule-engine: condition: service_started` under payroll's `depends_on`.
+- `tests/StatsTid.Tests.Regression/Worklist/CustomaryDayRederivationWorklistTests.cs:125`: "(`shortcut(QUAL-BF-013)`)"
+  → "(the limit QUAL-BF-013 recorded, closed at TASK-15051)".
