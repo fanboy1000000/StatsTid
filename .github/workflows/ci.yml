@@ -318,6 +318,13 @@ jobs:
         run: npm run build
         working-directory: frontend
 
+      # S151 AC-5: the test panel (test equipment, `npm run dev:test` only) must be in no production build. The script
+      # builds the default production build and a `--mode testpanel` one (outside the repository) and fails on any of the
+      # panel's terms, file names and contents, escaped forms decoded; "Log ud alligevel" (product text) must be present.
+      - name: Test-panel build boundary (AC-5)
+        run: node scripts/check-build-boundary.mjs
+        working-directory: frontend
+
       - name: Run vitest
         run: npm run test
         working-directory: frontend
