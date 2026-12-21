@@ -3,7 +3,10 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 10000;
+  /* Below every layer the product pins to the window (lowest: the fixed scrims at 60, then
+     Dialog/Drawer 100, DropdownMenu/Select 110, Tooltip 150, Toast 200, SearchOverlay 9000), so
+     none of them can be covered by the strip. */
+  z-index: 50;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -40,4 +43,28 @@
   align-items: center;
   gap: var(--space-2);
   margin: 0;
+}
+
+/* While the strip is mounted the page ends where the strip starts. Test mode only: this file is
+   loaded by the panel alone.
+   - The app's shell is one window tall and scrolls inside itself (AppLayout's layoutRoot), so its
+     height is capped at the window minus the strip's height. The shell is #root's first child that
+     has a <header> child (the app's Header); the toast library's empty wrapper (#root's second
+     child) and the login, loading and error screens are not matched. Those screens set only a
+     min-height of 100vh and must keep growing with their content: a max-height on them would stop
+     the growth, and their centred content would then overflow above the document's top, where no
+     scroll reaches.
+   - The document gets the strip's height as bottom padding: the shell then fills the window
+     exactly, and a screen that scrolls the document can scroll its last part above the strip.
+   shortcut(QUAL-BF-022): the shell cap relies on the app's shell being #root's first child with a
+   <header> child and a height of 100vh (AppLayout.module.css:4, Header.tsx), and on the other
+   first screens having no <header> child and using min-height only;
+   layers pinned to the window are handled by the strip's stacking order above. Upgrade when the
+   app's mount or shell changes shape, or the product gains a reserved-area hook. */
+:global(html[data-testpanel-reserved]) :global(#root) > :global(:first-child:has(> header)) {
+  max-height: calc(100vh - var(--testpanel-strip-height));
+}
+
+:global(html[data-testpanel-reserved]) :global(body) {
+  padding-bottom: var(--testpanel-strip-height);
 }

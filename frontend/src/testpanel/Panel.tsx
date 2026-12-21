@@ -2,7 +2,7 @@
 // for any other demo user, the switch's waiting state and stop notice, and the notice slot the
 // login renewal uses. It lives in its own React root outside the app's providers and outside
 // RequireAuth's loading gate, so it is reachable while the loading screen shows.
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { cast, castPerson } from './cast'
@@ -12,11 +12,45 @@ import { storedLoginSubject } from './storedLogin'
 import * as t from './texts'
 import styles from './panel.module.css'
 
+// Shared with panel.module.css (the `html[data-testpanel-reserved]` rule and the variable it reads).
+const RESERVED_ATTR = 'data-testpanel-reserved'
+const STRIP_HEIGHT_VAR = '--testpanel-strip-height'
+
+// The strip is fixed to the bottom of the window. The app's shell is exactly one window tall and
+// scrolls inside itself; a screen outside the shell (login, loading, error) grows with its
+// content and scrolls the document. While the strip is mounted it publishes its own measured
+// height; panel.module.css caps the shell's height by it (the other screens have no header and
+// only a min-height, so they are not matched and keep growing with their content) and pads the
+// document by it, so the page's controls can be scrolled above the strip. Layers the product pins
+// to the window (dialogs, drawers, toasts, dropdowns) are not reached by that: the strip sits below
+// them (z-index in panel.module.css).
+// Both the attribute and the variable are removed when the panel unmounts.
+function useReserveSpace(strip: { current: HTMLElement | null }) {
+  useEffect(() => {
+    const el = strip.current
+    if (!el) return
+    const root = document.documentElement
+    const reserve = () => root.style.setProperty(STRIP_HEIGHT_VAR, `${el.offsetHeight}px`)
+    reserve()
+    root.setAttribute(RESERVED_ATTR, '')
+    // jsdom (the panel's unit tests) has no ResizeObserver; every real browser has.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reserve)
+    observer?.observe(el)
+    return () => {
+      observer?.disconnect()
+      root.removeAttribute(RESERVED_ATTR)
+      root.style.removeProperty(STRIP_HEIGHT_VAR)
+    }
+  }, [strip])
+}
+
 export function Panel({ switcher }: { switcher: Switcher }) {
   const state = useSyncExternalStore(switcher.subscribe, switcher.getState)
   const notice = useSyncExternalStore(subscribePanelNotice, getPanelNotice)
   const [sub, setSub] = useState(storedLoginSubject)
   const [other, setOther] = useState('')
+  const strip = useRef<HTMLElement>(null)
+  useReserveSpace(strip)
 
   // The login page and the app change the stored login without telling the panel.
   useEffect(() => {
@@ -36,7 +70,7 @@ export function Panel({ switcher }: { switcher: Switcher }) {
   }
 
   return (
-    <section aria-label={t.PANEL_TITLE} className={styles.strip}>
+    <section ref={strip} aria-label={t.PANEL_TITLE} className={styles.strip}>
       <div className={styles.row}>
         <strong>{t.PANEL_TITLE}</strong>
         <span>{sub ? `${t.STRIP_SIGNED_IN_AS} ${me?.name ?? sub}${me ? ` (${me.roleLabel})` : ''}` : t.STRIP_NOBODY}</span>
