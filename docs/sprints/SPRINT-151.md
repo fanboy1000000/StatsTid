@@ -2,15 +2,15 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-21.** Step 0a is done (below). The opening change, TASK-15110, is made. **R1 is running:** a `trace` agent checks the test-panel refinement against S150's changes before any plan is drafted. No plan yet. |
-| **Plan** | Not yet drafted. Order: R1's census → the refinement revised (r7) → refinement Step 4 on both lenses → the plan for Part 1 → Step 0b → the waves. |
+| **Status** | **OPEN 2026-12-21.** Step 0a is done (below). The opening change, TASK-15110, is made. R1 is done. The refinement is in Step 4: r7's cycle 1 was BLOCKED on both lenses and adjudicated; r8 is being drafted. No plan yet. |
+| **Plan** | Not yet drafted. Order: R1 (done) → r7 (Step 4 cycle 1: both BLOCKED, adjudicated) → r8 → Step 4 cycle 2 → the plan for Part 1 → Step 0b → the waves. |
 | **Theme** | **First, the opening change** that S150's close left to S151 (OQ-K-1, and one closed tag's mention). **Then the test panel, Part 1: switch user** (the owner's direction, 2026-12-20). The panel is test equipment, not part of the product. It lets the owner switch between the demo people in one click, for example send a month as an employee, switch to the leader and approve it, through a real login each time. It exists only when started by its own command, never in a production build, in CI's browser tests or on the server side. Parts 2 (chat with Claude) and 3 (investigate a wrong number) are planned later, together. |
 | **Owner rulings in force** | **OQ-K-1** (2026-12-20): payroll's missing start-order dependency on the rule engine is S151's first change. **The owner's direction** (2026-12-20, after S150's close, `172e1881`): S151's theme is the test panel, Part 1 first, and R1 comes first. **The test panel's O-1 … O-3** (2026-12-18, `REFINEMENT-test-panel.md:12-16`): the owner is the only tester, on their own machine; from the chat Claude may explain, investigate and log, and may fix small display issues only on a separate branch after a yes, never pay or agreement rules; a wrong number gets a thorough analysis. **O-4** (Opus reviews) was a one-time thing for the refinement's r1 and r2 reviews on the other machine (owner, 2026-12-20, `44f178d2`): **S151 reviews on Fable as normal, and no review-floor waiver is owed.** **The Ponytail ideas are standing rules** (S150 C-5), with the line per `(unproven)` NOTE at each merge a checked step (`docs/WORKFLOW.md` Steps 5c and 7a). **Fix-now-or-later is told, not asked** (2026-12-19). **OR-F7** (2026-11-30): repository-level dependency hygiene waits, so Dependabot PRs #88 and #103 stay open. **QUAL-303** (2026-12-21, asked with options): what the app does when the login runs out with unsaved work is postponed to the full login with Statens SSO and Statens Brugeradministration; "Right now I want us to get the testing feature done". **Where the panel runs** (2026-12-21, asked with four options, the refinement Step 4 BLOCKER B-1): "My other machine". Docker does not run on this machine, so the owner uses the panel on their other machine, where Docker works; the panel's own local browser tests run there before the close, and the close records that run. |
 | **Predecessor** | S150: close `74087931`, **close run `50631446374` green** on all seven jobs. C-5 `d3bf98bc`: run `50672167747` green, with the close run's counts and test names. The owner's `172e1881` (the test-panel requirements merged, and the direction): run `50677547965` green, the same tests. |
 | **Base commit (Step 7a)** | **`74087931`**, the S150 close commit (`docs/WORKFLOW.md` step 7a). So the post-close commits `d3bf98bc`, `16704cbe`, `172e1881` and `44f178d2` fall inside S151's Step-7a diff. |
 | **Orchestrator model** | Opus 5.5 seat, never switched (owner ruling 2026-09-29). Census: `trace` (Sonnet 5.5). Drafting: `planner` (Opus 5.5). Judgment: `reviewer` on Fable 5.2, the floor; requirement questions go to the `adjudicator`. Implementation by role name, on Opus and cheaper. External lens: Codex. |
 | **Trials and checks this sprint runs** | No trial is open: the Ponytail trial ended at S150's C-5 with all four parts kept. **New this sprint:** the per-NOTE line at every merge is checked (Step 5c), and Step 7a repeats the cross-check over the sprint. **FAIL-009's ruling is in force:** the routing guard fails closed. The model-routing register gets S151's row at the close. |
-| **Refinement** | `.claude/plans/test-panel/REFINEMENT-test-panel.md`, **r6** (2026-12-18), written against `5b557e1e` (S149's close). Reviewed on the other machine: Opus r1 (BLOCKED) and r2 (APPROVED-WITH-WARNINGS), by O-4; Codex r3 and r4 (BLOCKED) and r5 (APPROVED, 0 / 0 / 1). **The Fable lens has not seen it.** R1's census (`.claude/plans/s151/reports/R1-test-panel-vs-S150.md`) feeds r7, which goes through refinement Step 4 on both lenses. |
+| **Refinement** | `.claude/plans/test-panel/REFINEMENT-test-panel.md`, **r6** (2026-12-18), written against `5b557e1e` (S149's close). Reviewed on the other machine: Opus r1 (BLOCKED) and r2 (APPROVED-WITH-WARNINGS), by O-4; Codex r3 and r4 (BLOCKED) and r5 (APPROVED, 0 / 0 / 1). **r7** (2026-12-21) absorbed R1's census (`.claude/plans/s151/reports/R1-test-panel-vs-S150.md`); its Step 4 cycle 1 was the Fable lens's first look. **r8** absorbs the cycle-1 adjudication. See "Refinement record (Step 4)". |
 | **Entropy scan (Step 0a)** | 2026-12-21 at `44f178d2`.<br>**Worktrees:** none beyond the main checkout; local branches: master only.<br>**Remote:** origin holds master and the two Dependabot branches of PRs #88 (NuGet; rebased by Dependabot after the close push, its CI green) and #103 (npm), both held by OR-F7. The `test-panel` branch was merged to master (`16704cbe`) and deleted by the owner. **DEBT, removed:** two stale local remote-tracking refs with no remote behind them, `local/master` (`1079924d`, S141) and `origin-local/master` (`d823d630`, S143), both already in master; deleted with `git update-ref -d`.<br>**Untracked:** `.claude/plans/s145/{b0,ca1,ca3,cb1,cb5}/`, `.claude/plans/s146/ADR-043-draft.md` and `Tidligere udbud/`, as at S150, none under `src/`, `tests/`, `tools/` or `frontend/`.<br>**Anti-patterns:** no `FindFirst("scopes")` (FAIL-001); only the two test projects reference the Rule Engine (PAT-005). S150 added six endpoints, and each declares its authorization: `CustomaryDayEndpoints.cs:445` (`LocalAdminOrAbove`), `EmployeeHrFactsEndpoints.cs:266` and `:345` (`HROrAbove`), `FlexCapExceptionEndpoints.cs:73`, `:110` and `:200` (`LeaderOrAbove`). Hard-coded localhost appears only in the frontend's health page (QUAL-023, registered) and the services' `launchSettings.json` development profiles. CLEAN.<br>**KB paths:** 21 citations do not resolve, none of them a new defect. 15 name gitignored `.claude/` files (14 refinements, 1 review pair), provenance pointers that are untracked by design. 5 are the known benign ones: ADR-018's never-created `EventStoreInterfaceTests.cs`, ADR-023's deleted `UserManagement.tsx`, and ADR-025's three unbuilt runbooks. 1 is new: ADR-014 `:95` cites `WeeklyCalculationPipeline.cs`, which S150 removed (TASK-15074, `dc5a27d3`), and the same sentence already carries the dated note that the pipeline is retired. CLEAN.<br>**Shortcuts (PAT-032):** 39 comments under 27 tags; no `shortcut(pending)`. Every tag's register row is open, narrowed or known, and SEC-059's FIXED row names its two comments as known residuals, **except one: DRIFT, fixed in TASK-15110:** `CustomaryDayRederivationWorklistTests.cs:125` named `shortcut(QUAL-BF-013)`, a tag closed at TASK-15051 (found at S150's C-5). After the fix: 26 tags. The comment count stays 39, because the line command never counted that docstring mention (it sits mid-line after `///`); only the tag count read it. The SMALLEST COMPLETE CHANGE block is identical in all nine places (`f57be923033c5ab9`).<br>**Freshness (soft, `tools/check_docs.py`, run locally at S150's C-5):** all hard checks pass. The same five anchored docs trail by more than three sprints: the security, quality and HR follow-up registers, `SPRINT-140.md`, and `docs/sprints/INDEX.md` (**DEBT**, as at S150). |
 | **Baseline** | S150 final (close run `50631446374`): Unit 2501 · DemoSeed 203 · Regression 3536 · Smoke 10 · vitest 126 files / 1679 · e2e 7. Build 0 errors / 145 warnings; CA2100 114 (baseline 114). Re-measured at the first gate, never carried forward. |
 | **Test Verified** | Pending: the first CI run on S151's work. |
@@ -42,11 +42,28 @@ data. So before any plan is drafted, a check (R1) reads what S150 changed and wh
 4. **The O-4 correction** (`44f178d2`, committed after S150's close) rides S151's first push.
 5. **R3 is registered as QUAL-302 and fixed in S151 with Part 1** (the owner's 2026-12-19 rule): "Log ud" removes the
    login before the page sends its last typed value, so that value is refused and lost. The correct behaviour is not in
-   doubt: it is the switch order r6 already specifies (wait for the page's writes, and stop and say so if one failed).
-   It is one task with its test pass, reusing Part 1's machinery.
+   doubt: it is what "send month" already does before it sends (`SkemaPage.tsx:1449-1453`): send the page's waiting
+   saves, wait for the answers, and stop and say so if one failed (adjudication c1, ruling W-1). It is one task with
+   its test pass.
 6. **The launch recipe's step 1 is fixed** (`.claude/skills/launch-demo-system/SKILL.md`, the Orchestrator's file): it
    skipped the reseed whenever more than 3000 demo users were loaded, which is wrong for a database volume made before
    S150 changed `init.sql`. It now also checks that the volume's schema is current, and reseeds if not.
+7. **From the refinement's cycle-1 adjudication** (`.claude/reviews/S151-refinement-adjudication-c1.md`, the
+   `adjudicator` on Fable 5.2; no owner question):
+   - **"Log ud" follows the ordinary-user rule, not the tester's:** it stops only for a save still unsaved at the
+     click, and does not wait when nothing is pending. A save refused earlier and since corrected does not stop it.
+     The panel keeps its stricter switch rule on top.
+   - **A value typed just before the computer sleeps survives the panel's renewal:** in test mode a request is
+     checked when it is about to be sent and held if the login has ended; it is sent after renewal, and a failed
+     renewal discards nothing. Panel code only; the product's QUAL-303 stays postponed.
+   - **Charlotte's guaranteed rejected month carries no absence,** like Dorte's filled month, so both depend only on
+     work time and allocation.
+   - **If a guaranteed person is missing in a draw,** the generator skips the guarantee and names the person and the
+     reason; a CI test pins all three at the default seed. (Klaus' guarantee skips silently today,
+     `DemoGenerator.cs:728`, so the named line is new; found by the r8 drafter.)
+   - **A CI step searches the production build** for the panel's names and texts, and fails if one is there.
+   - **Growth:** Part 1 grows by one panel mechanism (hold and renew) and about six test cases in CI's existing jobs.
+     No new CI job.
 
 ## Task ledger
 
@@ -118,7 +135,26 @@ is lost on reload) was registered and put to the owner, who postponed it to the 
   - **N4 (unproven):** the production-build boundary.
 - **Both lenses agree** the design is sound: a switch is a real login from an empty page, with no "act as" path and no
   server change. Every Part 1 file:line in r7 held when opened.
-- **Next:** the `adjudicator` rules every finding; the `planner` writes r8; cycle 2 verifies it on both lenses.
+- **Adjudicated** (`.claude/reviews/S151-refinement-adjudication-c1.md`, `adjudicator` on Fable 5.2): every finding
+  accepted, most with the exact text r8 must carry, except one half: Fable W-4's "retries off in CI" is declined. CI's
+  two retries are an owner ruling (R3/OQ-2, `playwright.config.ts:20-22`), and a deterministic vitest twin carries
+  the ordering proof. No owner question; the told items are in "Told, not asked", item 7.
+- **`(unproven)` NOTEs, with their dispositions:**
+  - **Fable N-2** (the guarantee "fails by name" could break generation at another `--seed`): **refuted by design**.
+    The guarantee now skips with a named line instead of failing (Klaus' skips silently), and AC-4 pins the default
+    seed. No trace needed.
+  - **Fable N-4** (a save timer can fire with an ended login after sleep): **proved concrete** by Codex B1's case, and
+    absorbed by the hold-and-renew guarantee.
+  - **Codex N4** (the production-build boundary): **settled by design**. AC-5 becomes a named CI step with listed
+    strings, shown red once by a deliberate import.
+- **r8** (2026-12-21, the `planner`; change report `.claude/plans/s151/R8-change-report.md`) carries every ruling. The
+  drafter found that the page's flush treats a refused save (422) as settled: it puts the stored value back, shows the
+  reason and reports success (`SkemaPage.tsx:900-905`, `:963-993`). **The Orchestrator's reading of ruling W-1, for
+  cycle 2 to test:** a save refused during the logout's wait stops the logout, so the reason is not lost with the page,
+  and the flush must report refusals for that. A value refused before the click and never corrected does not stop it,
+  because the page has already put the stored value back and nothing is pending. QUAL-302's resolution now says "was
+  refused" too.
+- **Next:** Step 4 cycle 2 on both lenses.
 
 ## Wave 0 — the opening change
 
