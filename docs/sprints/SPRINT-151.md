@@ -86,7 +86,7 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 
 | Task | Disposition | Merge on master | Note |
 |---|---|---|---|
-| TASK-15110 | open | — | The opening change: payroll's `depends_on: rule-engine` (`condition: service_started`, OQ-K-1); the closed tag's mention at `CustomaryDayRederivationWorklistTests.cs:125` reworded as history |
+| TASK-15110 | DONE | `a92944b2` (master, local) | The opening change: payroll's `depends_on: rule-engine` (`condition: service_started`, OQ-K-1); the closed tag's mention at `CustomaryDayRederivationWorklistTests.cs:125` reworded as history |
 | TASK-15111-T | open | — | W1: "Log ud"'s tests, written first and shown failing on today's code (AC-3b; QUAL-302); dispatched 2026-12-21 |
 | TASK-15111 | open | — | W1: "Log ud" waits for the page's saves (QUAL-302; point 8); the page-save registry and per-holder lock |
 | TASK-15112 | DONE | `733ea31f` | W1: the leader's page reads `?year=&month=` (AC-1c); the cast file |
@@ -364,6 +364,23 @@ the FINAL plan), with the Orchestrator's rulings at dispatch (`.claude/plans/s15
 - `e2e-tests` red on exactly `logout-waits.spec.ts`;
 - `frontend-build` red at "Run vitest" on exactly the ten F cases;
 - every other job green, including Smoke and the E2E stack started from TASK-15110's compose file.
+
+**CI-R1, read by hand** (run `50789708665` on `c4c5e016`). The jobs that have finished are red or green exactly as
+planned:
+- **`e2e-tests`: red on exactly `logout-waits.spec.ts`,** on all three attempts (the configured retries). After the
+  fresh login the "Fra" field is empty (`expect(locator).toHaveValue(expected) failed … value=""`): the value typed
+  before "Log ud" was lost. This is QUAL-302's symptom, shown in a real browser against the stack. **7 passed:** every
+  other browser test.
+- **`frontend-build`: red at "Run vitest" on exactly the ten F cases** of `Header.logoutWaits.test.tsx`:
+  - "10 failed | 1682 passed (1692)";
+  - "1 failed | 126 passed (127)" test files.
+
+  The steps before it (OpenAPI freshness, lint, the e2e typecheck and the build) are green, so the test files compile
+  on the base.
+- **Smoke: green.** The E2E stack started too. Both use `docker/docker-compose.yml` with TASK-15110's start-order
+  line, so **TASK-15110 is DONE** (Q-5, ruled).
+- **Green:** `docs`, `gitleaks`, `lizard`.
+- **`build-and-test`:** still running at this reading; added when it finishes.
 
 **TASK-15111** (the fix) was dispatched into 15111-T's worktree, on its branch, as the brief names.
 
