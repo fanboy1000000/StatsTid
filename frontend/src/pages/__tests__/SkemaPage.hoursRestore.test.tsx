@@ -624,6 +624,20 @@ describe('Step 5a cycle 2: a cell whose stored value must be read is unknown', (
     expect(total()).toBe('7')
   })
 
+  // The read-back's own limit: without it the save it belongs to never ends.
+  it('a read-back that never answers does not hold up "Godkend måned" once the value has been read', async () => {
+    answers = (i) => (i === 1 ? 'refused' : 'ok')
+    await renderLoaded()
+    holdReads = true
+    await sevenThenColon(cell)
+    await advance(16_000)
+    holdReads = false
+    fireEvent.click(screen.getByRole('button', { name: 'Læs igen' }))
+    await advance(100)
+    await approve()
+    expect(sends).toBe(1)
+  })
+
   // Fable c2 B1, the concrete case: the older save lands while its read-back hangs.
   it('a late older save: not settled until the month has been read', async () => {
     answers = (i) => (i === 0 ? 'hold' : 'ok')
@@ -697,6 +711,18 @@ describe('Step 5a cycle 2: the order of two writes out is not proved', () => {
     expect(replacedText()).not.toBeNull()
     await approve()
     expect(sends).toBe(1)
+  })
+
+  // What was answered before a month is asked for is in the answer: no cell is read again.
+  it('a reload after an answered save reads no cell of its own', async () => {
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    const before = monthReads
+    await next('Forrige')
+    await next('Næste')
+    expect(monthReads).toBe(before + 2)
+    expect(cell().value).toBe('7')
   })
 
   it('another month without a blur restores too', async () => {

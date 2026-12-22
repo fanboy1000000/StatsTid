@@ -35,8 +35,6 @@ interface Write {
   restore: boolean
   /** The request's promise; null while the write still waits to be sent. */
   sent: Promise<unknown> | null
-  /** It has left for the server (a sent write may still wait in the page's queue). */
-  out: boolean
 }
 
 interface CellRecord {
@@ -60,7 +58,7 @@ export class CellRecords {
   private listeners = new Set<() => void>()
   private version = 0
   private seq = 0
-  /** The cells with a write out at any time since the month load now under way began. */
+  /** The cells with a write out at any time since the last month load was asked for. */
   private duringLoad = new Set<string>()
 
   subscribe = (listener: () => void): (() => void) => {
@@ -185,7 +183,7 @@ export class CellRecords {
     const r = this.at(key)
     for (const [seq, w] of r.writes) if (!w.sent) r.writes.delete(seq)
     const seq = ++this.seq
-    r.writes.set(seq, { restore, sent: null, out: false })
+    r.writes.set(seq, { restore, sent: null })
     r.newest = seq
     r.changes += 1
     r.notice = null
@@ -200,15 +198,14 @@ export class CellRecords {
     this.duringLoad.add(key)
   }
 
-  /** The write leaves for the server now. With another one out, or an older one still to leave (a
-      restore waits while what is queued behind it goes on), the order they are stored in is not
-      proved. */
+  /** The write leaves for the server now (until then it waits in the page's queue). With an older
+      one unanswered, out or still to leave (a restore waits while what is queued behind it goes on),
+      the order they are stored in is not proved. */
   departed(key: string, seq: number) {
     const r = this.cells.get(key)
     const w = r?.writes.get(seq)
     if (!r || !w) return
-    w.out = true
-    if ([...r.writes].some(([other, o]) => other < seq || (other > seq && o.out))) r.unordered = true
+    if ([...r.writes.keys()].some((other) => other < seq)) r.unordered = true
   }
 
   /** The requests a send of these cells must wait for, however long they take: when one of the
@@ -264,7 +261,7 @@ export class CellRecords {
 
   /** True when a read begun at `mark` can still say what is stored. */
   readable(key: string, mark: number | null): boolean {
-    return mark !== null && !this.writing(key) && (this.cells.get(key)?.changes ?? 0) === mark
+    return (this.cells.get(key)?.changes ?? 0) === mark
   }
 
   /** The stored value was read and is shown. */
@@ -288,9 +285,9 @@ export class CellRecords {
     this.changed()
   }
 
-  /** A month load is about to be asked for. */
+  /** A month load is about to be asked for: what was answered before now is in its answer. */
   loadBegins() {
-    for (const [key, r] of this.cells) if ([...r.writes.values()].some((w) => w.sent)) this.duringLoad.add(key)
+    this.duringLoad = new Set(this.keys((r) => [...r.writes.values()].some((w) => w.sent)))
   }
 
   /** A month was loaded: what waits to be sent is dropped with the data it was typed over. A write

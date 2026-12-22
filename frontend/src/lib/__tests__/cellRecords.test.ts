@@ -82,6 +82,14 @@ describe('when the month must be read, and the cell is unknown from then', () =>
     expect(r.answer(K, b, 'refused')).toBe(true)
   })
 
+  it('not a write answered before the load was asked for', () => {
+    const r = new CellRecords()
+    r.answer(K, sent(r), 'stored')
+    r.loadBegins()
+    r.hydrate()
+    expect(r.unsettledKeys()).toEqual([])
+  })
+
   it('not a write that only waits in the queue behind another', () => {
     const r = new CellRecords()
     const first = sent(r)
@@ -164,6 +172,16 @@ describe('the restore\'s time', () => {
 })
 
 describe('the field and its text', () => {
+  // Half of what is typed may be stored, but there is no known value from before to put back.
+  it('a field entered while its value is unknown saves nothing back', () => {
+    const r = new CellRecords()
+    r.lose(K)
+    r.enter(K, 8)
+    r.input(K, 7, false, { value: 7 })
+    r.input(K, 7, true)
+    expect(r.leave(K, 'grid')).toBeNull()
+  })
+
   it('leaving with a text that cannot be saved gives back the value from before', () => {
     const r = new CellRecords()
     r.enter(K, 8)
