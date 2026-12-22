@@ -32,6 +32,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
 import { MemoryRouter, Routes, Route, Navigate } from 'react-router'
 import { RequireAuth } from '../RequireAuth'
+import { currentLogin } from '../../../lib/pageSaves'
 import { useAuth } from '../../../contexts/AuthContext'
 import { useCalendarToday } from '../../../contexts/CalendarContext'
 
@@ -162,6 +163,8 @@ describe('RequireAuth — the calendar shell gate', () => {
   // a `<Navigate>` was rendered once.
   it('authenticated + a 401 on the read: ENDS THE SESSION for real — reaches /login without looping back, and without needing a page reload to get there', async () => {
     mockFetch.mockResolvedValueOnce(jsonResponse({}, 401))
+    // Fable N6: the ended session ends the login too, so nothing that still waits is sent later.
+    const before = currentLogin().epoch
     renderGated(<TodayProbe />)
 
     await waitFor(() => expect(screen.getByText('LOGIN PAGE')).toBeInTheDocument())
@@ -172,6 +175,7 @@ describe('RequireAuth — the calendar shell gate', () => {
     // never fires for this read — `logout()` (this component's own effect) is what ends the
     // session, so no reload was needed to reach a stable, correct `/login`.
     expect(mockReload).not.toHaveBeenCalled()
+    expect(currentLogin().epoch).toBeGreaterThan(before)
   })
 
   it('authenticated + a non-401 failure: shows the error screen (not login), and "Prøv igen" recovers', async () => {

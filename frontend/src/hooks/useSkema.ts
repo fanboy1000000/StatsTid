@@ -166,6 +166,9 @@ interface UseSkemaResult {
   dismissDroppedSave: (year: number, month: number) => void
   /** Let the page report a failure it detected itself (e.g. a save that never answered). */
   reportActionError: (error: SkemaActionError) => void
+  /** These days of the month are known to be stored after all (a read showed it): a save-failure
+      message that names no other day goes. */
+  confirmSaved: (year: number, month: number, dates: string[]) => void
   /** A load answered with the wrong month even after the one automatic retry (recoverable via refetch). */
   loadMismatch: boolean
   clearActionError: () => void
@@ -190,6 +193,7 @@ interface UseSkemaResult {
   ) => Promise<SaveMonthResult>
   /** S147 fix-up 3 — POST an already classified batch under ITS OWN month envelope. */
   saveBatch: (batch: SaveBatch) => Promise<SaveMonthResult>
+  readMonth: (year: number, month: number) => Promise<SkemaMonthData | null>
   employeeApprove: (periodId: string) => Promise<ApprovalAnswer>
   /** S127 / TASK-12707 — ZERO arguments. `/api/approval/send` takes only
       {employeeId, year, month}; org, agreement code and OK version are all
@@ -332,6 +336,13 @@ export function useSkema(
     },
     [],
   )
+  const confirmSaved = useCallback((y: number, m: number, dates: string[]) => {
+    setActionError((prev) =>
+      prev?.kind === 'save' && prev.year === y && prev.month === m && !!prev.dates?.length && prev.dates.every((d) => dates.includes(d))
+        ? null
+        : prev,
+    )
+  }, [])
   // A retryable save failure whose month the person has since left is DROPPED by the page (its
   // pending edits are cleared when the other month hydrates): move it to the persistent notices
   // instead of leaving it in the one slot any later failure would overwrite.
@@ -645,6 +656,19 @@ export function useSkema(
     [employeeId, year, month, fetchData, failAction, succeedAction]
   )
 
+  /** One read of a month, held by nobody: the page reads back a value it is unsure of. Null when it
+      cannot be read. */
+  const readMonth = useCallback(
+    async (y: number, m: number): Promise<SkemaMonthData | null> => {
+      const result = await apiClient.get('/api/skema/{employeeId}/month', {
+        params: { path: { employeeId } },
+        query: { year: y, month: m },
+      })
+      return result.ok && result.data?.year === y && result.data?.month === m ? result.data : null
+    },
+    [employeeId],
+  )
+
   const reopenPeriod = useCallback(
     async (periodId: string, reason?: string) => {
       const { year: ry, month: rm } = identityRef.current
@@ -662,7 +686,7 @@ export function useSkema(
     [fetchData, failAction, succeedAction]
   )
 
-  return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, employeeApprove, submitAndApprove, reopenPeriod }
+  return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1234,9 +1258,16 @@ function monthDateKeys(year: number, month: number): string[] {
   return keys
 }
 
+/** A served period carries `invalid` when the server cannot read it; it counts 0 hours. */
+export type ServedInterval = WorkTimeInterval & { invalid?: components['schemas']['StatsTid.Backend.Api.Contracts.SkemaWorkIntervalRow']['invalid'] }
+
+export function readableIntervals<T extends ServedInterval>(intervals: readonly T[] | undefined): T[] {
+  return (intervals ?? []).filter((iv) => !iv.invalid)
+}
+
 /** The day's worked hours from its clock periods, rounded once to 2 decimals (R2). */
 function workedOn(inputs: Pick<MonthDiffInputs, 'workIntervals'>, dateKey: string): number {
-  const intervals = inputs.workIntervals.get(dateKey) ?? []
+  const intervals = readableIntervals(inputs.workIntervals.get(dateKey))
   return periodsTotalHours(intervals.map((iv) => ({ from: iv.start, to: iv.end })))
 }
 

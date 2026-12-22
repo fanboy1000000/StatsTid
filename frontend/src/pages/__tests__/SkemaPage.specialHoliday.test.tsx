@@ -21,6 +21,7 @@ import { screen, waitFor, fireEvent, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
 
 vi.mock('../../contexts/AuthContext', () => ({
@@ -142,6 +143,8 @@ function gridRow(container: HTMLElement, label: string): HTMLElement | null {
   const rows = Array.from(container.querySelectorAll('tbody tr'))
   return (rows.find((r) => r.querySelector('td')?.textContent?.startsWith(label)) as HTMLElement) ?? null
 }
+
+beforeEach(() => { storeTestLogin() })
 
 describe('SkemaPage — AC-235-6: the served SPECIAL_HOLIDAY_ALLOWANCE row (B, boundary pin — holds today)', () => {
   it('shows the "Særlig feriedag" row and books an absence on it', async () => {

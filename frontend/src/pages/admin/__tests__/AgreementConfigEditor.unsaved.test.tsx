@@ -222,13 +222,18 @@ describe('leaving with unsaved edits asks first', () => {
 
   it('Log ud is told that something is not saved', async () => {
     await renderEditor()
-    const clean = await flushAndLock()
-    clean.release()
-    expect(clean.outcome).toBe('saved')
+    const flushed = async () => {
+      const held = flushAndLock()
+      const answer = await held.answer
+      held.release()
+      return answer
+    }
+    expect((await flushed()).outcome).toBe('saved')
     type('2')
-    const dirty = await flushAndLock()
-    dirty.release()
+    const dirty = await flushed()
     expect(dirty.outcome).not.toBe('saved')
+    // Fable W4 (a): the real editor names what is unsaved, so "Log ud" says the right sentence.
+    expect(dirty.kinds).toEqual(['agreement'])
   })
 
   it('the archive dialog says that the edits are lost', async () => {
