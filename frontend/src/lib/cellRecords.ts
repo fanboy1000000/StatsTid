@@ -200,14 +200,15 @@ export class CellRecords {
     this.duringLoad.add(key)
   }
 
-  /** The write leaves for the server now. With another one out, the order they are stored in is not
+  /** The write leaves for the server now. With another one out, or an older one still to leave (a
+      restore waits while what is queued behind it goes on), the order they are stored in is not
       proved. */
   departed(key: string, seq: number) {
     const r = this.cells.get(key)
     const w = r?.writes.get(seq)
     if (!r || !w) return
     w.out = true
-    if ([...r.writes.values()].filter((other) => other.out).length > 1) r.unordered = true
+    if ([...r.writes].some(([other, o]) => other < seq || (other > seq && o.out))) r.unordered = true
   }
 
   /** The requests a send of these cells must wait for, however long they take: when one of the

@@ -92,6 +92,17 @@ describe('when the month must be read, and the cell is unknown from then', () =>
     expect(r.answer(K, second, 'stored')).toBe(false)
   })
 
+  // Found by the model test.
+  it('a write that leaves before an older one has left', () => {
+    const r = new CellRecords()
+    const older = r.queue(K, false)
+    r.send(K, older, request())
+    const newer = sent(r)
+    expect(r.answer(K, newer, 'stored')).toBe(false)
+    r.departed(K, older)
+    expect(r.answer(K, older, 'stored')).toBe(true)
+  })
+
   it('a month loaded again while a write is out, or since the load began', () => {
     const r = new CellRecords()
     const seq = sent(r)
