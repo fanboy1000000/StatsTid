@@ -50,7 +50,7 @@ public sealed record PeriodRejectResponse(
 /// <summary>One element of the BARE-ARRAY responses of <c>GET /api/approval/pending</c> and
 /// <c>GET /api/approval/by-month</c> (declared
 /// <c>.Produces&lt;IEnumerable&lt;ApprovalPeriodListItem&gt;&gt;</c>). The two ops' elements are
-/// byte-identical (9 fields), and each op has TWO return sites (the my-reports branch and the
+/// byte-identical (10 fields), and each op has TWO return sites (the my-reports branch and the
 /// scope-aggregate branch) — ALL FOUR sites serialize this ONE record.
 /// <paramref name="SubmittedAt"/> is null for a not-yet-submitted period.</summary>
 public sealed record ApprovalPeriodListItem(
@@ -66,10 +66,12 @@ public sealed record ApprovalPeriodListItem(
     [property: AllowedValues("DRAFT", "SUBMITTED", "EMPLOYEE_APPROVED", "APPROVED", "REJECTED")]
     string Status,
     DateTime? SubmittedAt,
-    string AgreementCode);
+    string AgreementCode,
+    // The If-Match value for approve, reject and reopen (ADR-019; QUAL-309).
+    long Version);
 
 /// <summary>One element of the <c>GET /api/approval/{employeeId}</c> BARE ARRAY (declared
-/// <c>.Produces&lt;IEnumerable&lt;EmployeePeriodItem&gt;&gt;</c>) — the WIDER 14-field per-employee
+/// <c>.Produces&lt;IEnumerable&lt;EmployeePeriodItem&gt;&gt;</c>) — the WIDER 15-field per-employee
 /// period row (NOT shared with <see cref="ApprovalPeriodListItem"/>: it adds okVersion /
 /// approvedBy / approvedAt / rejectionReason / createdAt and orders agreementCode differently).
 /// The nullable scalars mirror the <c>ApprovalPeriod</c> model members the handler projects.</summary>
@@ -91,7 +93,9 @@ public sealed record EmployeePeriodItem(
     string? ApprovedBy,
     DateTime? ApprovedAt,
     string? RejectionReason,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    // The If-Match value for approve, reject and reopen (ADR-019; QUAL-309).
+    long Version);
 
 /// <summary>
 /// S146 / TASK-14607 (owner ruling OQ-5, plan ruling R-33 item 5) — the closed set of
@@ -134,6 +138,9 @@ public static class TeamOverviewFlexBalanceState
 /// </summary>
 public sealed record TeamOverviewEmployeeRow(
     Guid? PeriodId,
+    // The month's version, read in the same database snapshot as the row's figures: the If-Match value for
+    // approve, reject and reopen (ADR-019; QUAL-309). Null exactly when PeriodId is.
+    long? PeriodVersion,
     string EmployeeId,
     string DisplayName,
     string Agreement,
@@ -227,11 +234,14 @@ public sealed record AllocationBreakdownItem(
     decimal Hours);
 
 /// <summary>The <c>GET /api/approval/{employeeId}/allocation-breakdown</c> 200 envelope — the S88
-/// per-employee Fordeling detail the team-overview row lazy-fetches on expand.</summary>
+/// per-employee Fordeling detail the team-overview row lazy-fetches on expand.
+/// <paramref name="PeriodVersion"/> is the month's version, read in the same database snapshot as the hours: the
+/// <c>If-Match</c> value for approve, reject and reopen (ADR-019; QUAL-309). Null without a month.</summary>
 public sealed record AllocationBreakdownResponse(
     IReadOnlyList<AllocationBreakdownItem> Allocations,
     decimal Worked,
     decimal Allocated,
     decimal UnderAllocated,
     decimal OverAllocated,
-    bool HasAllocationImbalance);
+    bool HasAllocationImbalance,
+    long? PeriodVersion);

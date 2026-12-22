@@ -117,6 +117,8 @@ public static class HrDeadlineSources
 /// <param name="PeriodStatus">The persisted status, or <c>NONE</c> when no period row exists at all
 /// — "never sent" has no row (the send flow is the sole production writer), so it cannot be found
 /// by querying rows and there is no <c>OPEN</c> status to look for.</param>
+/// <param name="PeriodVersion">The period's version, the <c>If-Match</c> value for approve, reject and
+/// reopen (ADR-019; QUAL-309). Null exactly when there is no period row.</param>
 /// <param name="AgeAnchor">The date this item's age is measured FROM: the employee deadline for
 /// <see cref="HrApprovalMonthKinds.EmployeeLate"/>, otherwise the manager deadline (which is also
 /// the ratified payroll export cutoff).</param>
@@ -145,6 +147,7 @@ public sealed record HrApprovalMonthItem(
     int Month,
     string PeriodStatus,
     Guid? PeriodId,
+    long? PeriodVersion,
     DateOnly AgeAnchor,
     int DaysPastAnchor,
     string DeadlineSource,
@@ -336,6 +339,7 @@ public sealed class HrFollowUpApprovalReadRepository
                    c.month_end                              AS month_end,
                    c.employment_end_date                    AS employment_end_date,
                    ap.period_id                             AS period_id,
+                   ap.version                               AS period_version,
                    COALESCE(ap.status, 'NONE'::text)        AS period_status,
                    COALESCE(ap.employee_deadline, c.month_end + @submitDays)  AS eff_employee_deadline,
                    COALESCE(ap.manager_deadline,  c.month_end + @approveDays) AS eff_manager_deadline,
@@ -354,7 +358,7 @@ public sealed class HrFollowUpApprovalReadRepository
                   AND ap.period_end   = c.month_end
         )
         SELECT r.employee_id, r.display_name, r.org_id, r.year, r.month,
-               r.period_id, r.period_status,
+               r.period_id, r.period_version, r.period_status,
                CASE WHEN @kind = 'EMPLOYEE_LATE'
                     THEN r.eff_employee_deadline ELSE r.eff_manager_deadline END        AS age_anchor,
                CASE WHEN @kind = 'EMPLOYEE_LATE'
@@ -688,6 +692,7 @@ public sealed class HrFollowUpApprovalReadRepository
         var yearOrd = reader.GetOrdinal("year");
         var monthOrd = reader.GetOrdinal("month");
         var periodOrd = reader.GetOrdinal("period_id");
+        var versionOrd = reader.GetOrdinal("period_version");
         var statusOrd = reader.GetOrdinal("period_status");
         var anchorOrd = reader.GetOrdinal("age_anchor");
         var sourceOrd = reader.GetOrdinal("deadline_source");
@@ -707,6 +712,7 @@ public sealed class HrFollowUpApprovalReadRepository
                 Month: reader.GetInt32(monthOrd),
                 PeriodStatus: reader.GetString(statusOrd),
                 PeriodId: reader.IsDBNull(periodOrd) ? null : reader.GetGuid(periodOrd),
+                PeriodVersion: reader.IsDBNull(versionOrd) ? null : reader.GetInt64(versionOrd),
                 AgeAnchor: anchor,
                 DaysPastAnchor: today.DayNumber - anchor.DayNumber,
                 DeadlineSource: reader.GetString(sourceOrd),

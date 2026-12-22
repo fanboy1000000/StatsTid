@@ -1,5 +1,6 @@
 using StatsTid.Auth;
 using StatsTid.Backend.Api.Contracts;
+using StatsTid.Backend.Api.Services;
 using StatsTid.Infrastructure;
 using StatsTid.Infrastructure.Security;
 using StatsTid.SharedKernel.Calendar;
@@ -79,11 +80,6 @@ public static class BalanceEndpoints
             if (month < 1 || month > 12 || year < 2000 || year > 2100)
                 return Results.BadRequest(new { error = "Invalid year or month" });
 
-            // Get employee profile
-            var user = await userRepo.GetByIdAsync(employeeId, ct);
-            if (user is null)
-                return Results.NotFound(new { error = "Employee not found" });
-
             // Calculate working days (Mon-Fri) in the month
             var daysInMonth = DateTime.DaysInMonth(year, month);
             var monthStart = new DateOnly(year, month, 1);
@@ -101,384 +97,403 @@ public static class BalanceEndpoints
             // designated-edge branch on this endpoint, and this gate must NOT add one) is
             // untouched, the gate only SUBTRACTS within it; R6 = 403 via the shared Skema-shape
             // construction site. Fail-closed: no period row ⇒ withheld.
-            if (await ApprovalReadTier.IsLeaderTierReadAsync(scopeValidator, actor, employeeId, ct))
+            var leaderTierRead = await ApprovalReadTier.IsLeaderTierReadAsync(scopeValidator, actor, employeeId, ct);
+
+            // Every read about the employee below is inside the stable read, vacation included: a saved vacation
+            // day moves the balance, so the month's status is read again after the last of them (QUAL-309).
+            var read = await StableMonthRead.RunAsync<MonthStamp, IResult>(
+                token => MonthStamp.ReadAsync(
+                    approvalRepo, employeeId, monthStart, withPrevious: false, withNext: false, token),
+                stamp => !leaderTierRead || ApprovalVisibility.IsSubmittedToManager(stamp.Month?.Status),
+                ReadSummaryAsync, ct);
+            return read.Outcome switch
             {
-                var period = await approvalRepo.GetByEmployeeAndPeriodAsync(employeeId, monthStart, monthEnd, ct);
-                if (!ApprovalVisibility.IsSubmittedToManager(period?.Status))
-                    return ApprovalReadTier.MonthNotSubmittedForbidden();
-            }
+                StableMonthOutcome.Read => read.Content!,
+                StableMonthOutcome.NotAllowed => ApprovalReadTier.MonthNotSubmittedForbidden(),
+                _ => StableMonthRead.MonthChangingConflict(),
+            };
 
-            // S34 / TASK-3410 — ADR-023 D2 binding cutover for agreement_code on past-period
-            // queries. Source the month-effective agreement_code from the dated repository
-            // instead of the live `user.AgreementCode` cache. If admin changed agreement_code
-            // today, last month's summary must recompute against the agreement code that was
-            // in effect at the start of last month — not today's.
-            //
-            // ADR-023 D3 (Balance = graceful-fallback consumer): if the dated lookup returns
-            // null (defensive — shouldn't happen post-backfill but possible if user was
-            // created after the period being summarized + before backfill), fall through to
-            // the live `user.AgreementCode` cache. Balance is informational (not load-bearing
-            // for PCS replay); graceful degradation is correct per the ADR-023 D3 split
-            // (PCS fails-closed; HTTP consumers gracefully fall back).
-            var pastEffectiveAgreementCode = await userAgreementCodeRepo.GetByUserIdAtAsync(
-                employeeId, monthStart, ct);
-            var agreementCode = pastEffectiveAgreementCode ?? user.AgreementCode;
-
-            // ADR-023 D3: Balance is a pure-HTTP non-rule-engine consumer, graceful about a
-            // missing employment record: with no dated profile the month figure below uses the
-            // agreement above, central only, at fraction 1.0 (N-2), so a profile-less or
-            // soft-deleted employee's summary still renders, unlike the PCS-routed callers that
-            // fail-closed (ADR-023 D3 split). A failed configuration read is not graceful: it
-            // fails the summary through the Backend's one mapping (P-13, B4).
-            //
-            // S60 / TASK-6005 — the resolver can throw EmployeeProfileNotFoundException when an
-            // employee_profiles row exists but the dated user_agreement_codes row is missing
-            // (data-integrity fail-loud, EmploymentProfileResolver). The Balance summary MUST
-            // stay graceful (ADR-023 D3): a profile-less / inconsistent employee's summary still
-            // renders rather than 500ing. Tolerate both null AND the exception ⇒ no dated profile.
-            EmploymentProfile? datedProfile;
-            try
+            async Task<IResult> ReadSummaryAsync(MonthStamp stamp, CancellationToken ct)
             {
-                datedProfile = await profileResolver.GetByEmployeeIdAtAsync(
-                    employeeId, monthEnd, ct);
-            }
-            catch (EmployeeProfileNotFoundException)
-            {
-                datedProfile = null;
-            }
+                // Get employee profile
+                var user = await userRepo.GetByIdAsync(employeeId, ct);
+                if (user is null)
+                    return Results.NotFound(new { error = "Employee not found" });
 
-            // S60 / TASK-6005 — dated part-time fraction at the requested MONTH-END (the Balance
-            // seam's as-of anchor, matching the earned-to-date computation below). Graceful
-            // fallback to 1.0m when there is no dated profile (or the resolver fail-loud above),
-            // so a profile-less employee's summary renders without a 500. Replaces the prior
-            // hard-coded 1.0m.
-            var partTimeFraction = datedProfile?.PartTimeFraction ?? 1.0m;
+                // S34 / TASK-3410 — ADR-023 D2 binding cutover for agreement_code on past-period
+                // queries. Source the month-effective agreement_code from the dated repository
+                // instead of the live `user.AgreementCode` cache. If admin changed agreement_code
+                // today, last month's summary must recompute against the agreement code that was
+                // in effect at the start of last month — not today's.
+                //
+                // ADR-023 D3 (Balance = graceful-fallback consumer): if the dated lookup returns
+                // null (defensive — shouldn't happen post-backfill but possible if user was
+                // created after the period being summarized + before backfill), fall through to
+                // the live `user.AgreementCode` cache. Balance is informational (not load-bearing
+                // for PCS replay); graceful degradation is correct per the ADR-023 D3 split
+                // (PCS fails-closed; HTTP consumers gracefully fall back).
+                var pastEffectiveAgreementCode = await userAgreementCodeRepo.GetByUserIdAtAsync(
+                    employeeId, monthStart, ct);
+                var agreementCode = pastEffectiveAgreementCode ?? user.AgreementCode;
 
-            // The merarbejde flag: the agreement's central configuration in force at month end, at the
-            // month's OK version (ADR-040 D4, QUAL-147: never the live user.OkVersion), through the
-            // dated lookup; no position override or local profile changes it. No compiled value and no
-            // false floor (P-13).
-            var hasMerarbejde = (await dailyNormCalculator.ResolveCentralConfigAsync(
-                agreementCode, monthEnd, monthEnd, ct)).HasMerarbejde;
-
-            // The employee's OWN monthly norm (ADR-043 D1, QUAL-226; B-9, NR-20 (b)): over the month's days d,
-            // the sum of MonthNorm.ForDay(d, W_d, f_d), the function the Rule Engine settles flex with, each day
-            // rounded by the per-day helper (ADR-002 S145 amendment), so a weekday søgnehelligdag counts 0 here as
-            // on the payslip. W_d is the weekly norm the dated lookup gives for d with d's own dated record at d's
-            // OK version (the month-end record on a day none covers); f_d is d's own record's part-time fraction
-            // (S150 W2d-3), and the fraction at MONTH END read above only on a day no record covers. It agrees with
-            // payroll on every day of employment that a record covers. Outside the employment window it can exceed
-            // payroll's figure (S150 R-5a-142; QUAL-226's residual): a day no record covers before a mid-month hire
-            // is a stand-in, and after an exit a record can still cover a day that payroll skips as not employed,
-            // since hiding that day's norm would reveal the exit day (ADR-040 D7; W2d-14). No record at month end:
-            // the agreement above, central only, f = 1.0 (N-2). The same function as Teamoversigt's normExpected, so
-            // the two screens agree; the records are read once for the month and each configuration once per
-            // stretch (N-3).
-            StatsTid.Backend.Api.Services.DatedRecordTimeline datedRecords;
-            await using (var recordConn = connectionFactory.Create())
-            {
-                await recordConn.OpenAsync(ct);
-                datedRecords = await StatsTid.Backend.Api.Services.DatedRecordTimeline.ReadAsync(
-                    recordConn, new[] { employeeId }, monthStart, monthEnd, ct);
-            }
-
-            var normHoursExpected = await dailyNormCalculator.ComputeMonthNormAsync(
-                day => datedRecords.On(employeeId, day).Record,
-                monthStart, monthEnd, partTimeFraction, agreementCode, ct);
-
-            // Time entries: read from projection (date-range scoped to the month) — S27 TASK-2708.
-            // Read-your-write is satisfied because the atomic POST handler (TASK-2707) commits
-            // the projection row in the same transaction as the TimeEntryRegistered event.
-            var timeEntries = await timeEntryProjectionRepo.GetByEmployeeAndDateRangeAsync(
-                employeeId, monthStart, monthEnd, ct);
-            var normHoursActual = timeEntries.Sum(e => e.Hours);
-
-            // Absences: vacation days used over the entire calendar year — S27 TASK-2708.
-            // The date filter spans the whole year (not just the month), so use the full-stream
-            // read + client-side year filter rather than a date-range query.
-            var allAbsences = await absenceProjectionRepo.GetByEmployeeAsync(employeeId, ct);
-            var vacationDaysUsed = allAbsences
-                .Where(e => e.AbsenceType == AbsenceTypes.Vacation && e.Date.Year == year)
-                .Select(e => e.Date)
-                .Distinct()
-                .Count();
-
-            // S146 / TASK-14607 (refinement C5, AC-C9) — flex = the employee's latest RECORDED
-            // closing: the newest export record that carries balances (the Payroll-owned flex
-            // ledger, read read-only, ADR-034 D4), labelled with its month. Before, this read the
-            // latest flex-balance event, which nothing in the system ever wrote (S146 deletes the
-            // event type), so every employee saw 0. No ledger record ⇒ flexBalance and
-            // flexBalanceMonth are null — the UI's "ingen afregnet måned" ("no settled month"),
-            // never a made-up 0.
-            //
-            // The figure is NOT relative to the requested month: it is the latest settled month
-            // whichever month is being viewed, which is why its month travels with it.
-            //
-            // flexDelta keeps its wire type (decimal). It is the flex MOVEMENT IN THE MONTH NAMED BY
-            // flexBalanceMonth — closing − opening of that same ledger record — NOT the movement in
-            // the requested month; 0 when nothing is recorded. (It was the event's Delta, NewBalance
-            // − PreviousBalance; this is its ledger counterpart, so flexBalance − flexDelta is still
-            // the balance before the shown change.)
-            //
-            // flexOutcome is the same record's flex outcome (FlexOutcomeOf), null exactly when
-            // flexBalance is. It rides the checks above unchanged: the role policy, self-or-scope, the
-            // active-only subject and the leader month gate are all decided before this read (R11).
-            var recordedFlex = await flexLedgerRepo.GetLatestClosingAsync(employeeId, ct);
-            decimal? flexBalance = recordedFlex?.ClosingBalance;
-            var flexBalanceMonth = recordedFlex?.MonthLabel;
-            var flexDelta = recordedFlex?.Delta ?? 0m;
-            var flexOutcome = recordedFlex is null ? null : FlexOutcomeOf(recordedFlex);
-
-            // Overtime: max(0, actual - expected)
-            var overtimeHours = Math.Max(0m, normHoursActual - normHoursExpected);
-
-            // ── Overtime balance from DB ──
-            var overtimeBalance = await overtimeBalanceRepo.GetByEmployeeAndYearAsync(employeeId, year, ct);
-
-            // ── Entitlements: load configs and balances ──
-            // S30 TASK-3008 two-step pattern (ADR-021 D2 + ADR-016 D5b "fifth pattern").
-            // S81 / TASK-8102 (R2) — Step 1 is anchored on the OPERATION DATE (monthEnd, the same
-            // as-of the per-type year derivation + earned-to-date computation use), on BOTH
-            // dimensions: OkVersionResolver.ResolveVersion(monthEnd) + the agreement dated at
-            // monthEnd — NOT the live user.OkVersion + the month-start agreement. ResetMonth is
-            // frozen WITHIN a natural key by the TASK-3007 admin-scope 422 guard (ADR-021 D5), so
-            // reading the live-open row of the operation-date key is safe; for the unconstrained
-            // IMMEDIATE calendar types whose reset_month CAN diverge across keys after an
-            // OK/agreement change, the operation-date key is the correct-by-construction source of
-            // the consumed entitlement year (SPRINT-81 §Design decision — re-derivation).
-            //
-            // EffectiveTo IS NULL filter is load-bearing: GetByAgreementAsync returns ALL rows
-            // (open + closed predecessors). Post-supersession the bulk read contains 2 rows per
-            // natural key — without this filter the loop double-emits each entitlement and
-            // vacationDaysEntitlement gets overwritten with whichever row is visited last.
-            var opDateOkVersion = OkVersionResolver.ResolveVersion(monthEnd);
-            var opDateAgreement = await userAgreementCodeRepo.GetByUserIdAtAsync(
-                employeeId, monthEnd, ct) ?? user.AgreementCode;
-            var liveConfigs = (await entitlementConfigRepo.GetByAgreementAsync(
-                opDateAgreement, opDateOkVersion, ct))
-                .Where(c => c.EffectiveTo is null);
-
-            // S81 / TASK-8102 (R1) — the shared GRACEFUL dated-config resolver (year-overview path).
-            // The Step-2 quota read below resolves the year-start-dated OK + year-start-dated
-            // agreement through it. todayAgreementCode operand = opDateAgreement (the agreement the
-            // live rows were read under): when a year-start agreement equals it, the resolver returns
-            // the passed live row; when it differs, the historical agreement's own row is used.
-            var datedConfigResolver = datedConfigResolverFactory.Create(
-                employeeId, opDateOkVersion, user.AgreementCode, opDateAgreement);
-
-            // S60 / TASK-6005 — partTimeFraction is sourced from the dated employment profile at
-            // month-end (resolved above, graceful ?? 1.0m). Besides the monthly norm above (S146 /
-            // QUAL-198), it is used ONLY for the generic
-            // ProRateByPartTime totalQuota ternary below (config-driven — admin CRUD may set the
-            // flag on some types; ADR-023 D3 graceful ?? 1.0m polarity). As of S63 / ADR-031 every
-            // SEEDED entitlement type is ProRateByPartTime=false, so the fraction no longer scales
-            // any seeded quota; the earned-to-date figure is fraction-INDEPENDENT (flat day-count,
-            // Ferieloven §5) — see the earned computation below.
-
-            var entitlements = new List<BalanceEntitlementRow>(); // S120 / TASK-12000 — typed rows
-            decimal? vacationEntitlementFromConfig = null;
-
-            foreach (var live in liveConfigs)
-            {
-                // S80 / TASK-8001 (R2/R10) — the entitlement (accrual) year + its accrual-window start
-                // now come from the SHARED EntitlementPeriodResolver, anchored at the requested month-end
-                // (the same as-of the earned-to-date computation below uses). VACATION + every other type
-                // are BEHAVIOR-IDENTICAL to the old inline keying (reset_month==1 → calendar year; else
-                // "Month ≥ reset_month"). SPECIAL_HOLIDAY uses the two-calendar-year taking-window mapping
-                // (1 May Y+1 .. 30 Apr Y+2) and a 1-Jan accrual anchor (R1), neither expressible by raw
-                // reset_month.
-                var period = EntitlementPeriodResolver.Resolve(live.EntitlementType, live.ResetMonth, monthEnd);
-                var entitlementYear = period.EntitlementYear;
-
-                // Step 2 (S81 / TASK-8102 R1): dated read at the entitlement-year-START key — the
-                // year-start-dated OK version AND the year-start-dated agreement — via the shared
-                // resolver. This is the config row that was IN EFFECT when the current entitlement
-                // year started; its annual_quota / carryover_max define this year's quota for display.
-                // Per-type because each type may resolve to a DIFFERENT year-start (different
-                // reset_month / accrual geometry). The resolver encapsulates the ADR-023 D3 graceful
-                // fallback (never 500): a dated miss for a year-start OK that came into existence
-                // mid-year, or a year-start agreement with no dated row, falls through to the live
-                // row so the entitlement still appears in the summary with the current quota values.
-                var entitlementYearStart = period.AccrualStart;
-                var ec = await datedConfigResolver.ResolveDatedConfigAsync(
-                    live.EntitlementType, entitlementYearStart,
-                    OkVersionResolver.ResolveVersion(entitlementYearStart), live, ct);
-
-                // Look up balance for this employee + type + year (read from entitlement_balances
-                // — the balance projection is owned by Skema/Time POST handlers and is unchanged
-                // by Phase 4d-2 versioning of entitlement_configs).
-                var balance = await entitlementBalanceRepo.GetByEmployeeAndTypeAsync(
-                    employeeId, ec.EntitlementType, entitlementYear, ct);
-
-                var totalQuota = ec.ProRateByPartTime
-                    ? ec.AnnualQuota * partTimeFraction
-                    : ec.AnnualQuota;
-
-                var used = balance?.Used ?? 0m;
-                var planned = balance?.Planned ?? 0m;
-                var carryoverIn = balance?.CarryoverIn ?? 0m;
-
-                // ── S60 / TASK-6005 · S63 / TASK-6302 — earned-to-date for MONTHLY_ACCRUAL types ──
-                // VACATION + SPECIAL_HOLIDAY accrue monthly (ADR-030): the AVAILABLE ("rest") figure
-                // reflects what is EARNED-to-date (optjent), not the full annual quota the moment the
-                // ferieår starts. S63 / ADR-031 cutover: the earned day-count is FLAT —
-                // annualQuota × monthsElapsed / 12 — and INDEPENDENT of the part-time fraction
-                // (Ferieloven §5 stk.1: a part-timer earns the same NUMBER of vacation days as a
-                // full-timer; part-time affects consumption §6 stk.2 — S64 — and the monetary value
-                // only, neither computed here). ADR-031 supersedes ADR-030 D8's piecewise per-month
-                // fraction weighting. The 1.0m literal below is the DELIBERATE identity fraction —
-                // the day-count never scales by fraction. Mid-ferieår-hire pro-ration by
-                // months-elapsed is PRESERVED by threading user.EmploymentStartDate (ADR-030 D6;
-                // null ⇒ full-ferieår, never fail-closed). asOf = the requested MONTH-END (the same
-                // anchor as the Skema seam, so the two seams agree for the same as-of date).
-                // ferieaarStart = the entitlement-year start (reset_month). IMMEDIATE types keep
-                // their full quota as "earned". S137 / ADR-040 D9 — the HR-managed
-                // user.EmploymentEndDate is threaded as the end-cap so a leaver's RUNNING balance
-                // stops accruing at the last employed day (null ⇒ open-ended, unchanged).
-                var isMonthlyAccrual = string.Equals(
-                    ec.AccrualModel, MonthlyAccrualModel, StringComparison.Ordinal);
-
-                decimal earned;
-                if (isMonthlyAccrual)
+                // ADR-023 D3: Balance is a pure-HTTP non-rule-engine consumer, graceful about a
+                // missing employment record: with no dated profile the month figure below uses the
+                // agreement above, central only, at fraction 1.0 (N-2), so a profile-less or
+                // soft-deleted employee's summary still renders, unlike the PCS-routed callers that
+                // fail-closed (ADR-023 D3 split). A failed configuration read is not graceful: it
+                // fails the summary through the Backend's one mapping (P-13, B4).
+                //
+                // S60 / TASK-6005 — the resolver can throw EmployeeProfileNotFoundException when an
+                // employee_profiles row exists but the dated user_agreement_codes row is missing
+                // (data-integrity fail-loud, EmploymentProfileResolver). The Balance summary MUST
+                // stay graceful (ADR-023 D3): a profile-less / inconsistent employee's summary still
+                // renders rather than 500ing. Tolerate both null AND the exception ⇒ no dated profile.
+                EmploymentProfile? datedProfile;
+                try
                 {
-                    earned = AccrualMath.EarnedToDate(
-                        ec.AnnualQuota, 1.0m, entitlementYearStart,
-                        user.EmploymentStartDate, monthEnd, user.EmploymentEndDate);
+                    datedProfile = await profileResolver.GetByEmployeeIdAtAsync(
+                        employeeId, monthEnd, ct);
                 }
-                else
+                catch (EmployeeProfileNotFoundException)
                 {
-                    earned = totalQuota; // IMMEDIATE: full quota is "earned" up-front (unchanged).
+                    datedProfile = null;
                 }
 
-                // remaining ("rest") nets the EARNED amount + carryover − used − planned. For
-                // IMMEDIATE types earned == totalQuota, so remaining is byte-for-byte unchanged.
-                var remaining = earned + carryoverIn - used - planned;
+                // S60 / TASK-6005 — dated part-time fraction at the requested MONTH-END (the Balance
+                // seam's as-of anchor, matching the earned-to-date computation below). Graceful
+                // fallback to 1.0m when there is no dated profile (or the resolver fail-loud above),
+                // so a profile-less employee's summary renders without a 500. Replaces the prior
+                // hard-coded 1.0m.
+                var partTimeFraction = datedProfile?.PartTimeFraction ?? 1.0m;
 
-                // ── S68 / TASK-6807 (ADR-033 D6 clarification) — settled-year reader special-case ──
-                // A SETTLED / PENDING_REVIEW entitlement-year reads the RECORDED disposition off the
-                // ACTIVE (non-REVERSED) vacation_settlements row, NOT a live recompute (determinism;
-                // ADR-033 D3/D6). The per-bucket day-counts (transfer_days §21 / payout_days §24 /
-                // forfeit_days §34) on the row are pure functions of the immutable settle-time
-                // snapshot, so reading them IS reading the snapshot disposition. `used` is NEVER
-                // mutated by settlement (ADR-032 D2); only the displayed `remaining` changes. The
-                // lookup keys on (employee, type, entitlementYear) — for any type with no settlement
-                // (every non-VACATION type pre-slice-2, and any unsettled VACATION year) GetActiveAsync
-                // returns null ⇒ the unsettled path below, byte-identical to prior behavior.
-                var settlement = await settlementRepo.GetActiveAsync(
-                    employeeId, ec.EntitlementType, entitlementYear, ct);
+                // The merarbejde flag: the agreement's central configuration in force at month end, at the
+                // month's OK version (ADR-040 D4, QUAL-147: never the live user.OkVersion), through the
+                // dated lookup; no position override or local profile changes it. No compiled value and no
+                // false floor (P-13).
+                var hasMerarbejde = (await dailyNormCalculator.ResolveCentralConfigAsync(
+                    agreementCode, monthEnd, monthEnd, ct)).HasMerarbejde;
 
-                decimal displayedRemaining;
-                SettlementDispositionInfo? settlementInfo; // S120 / TASK-12000 — the shared 7-key record
-                if (settlement is null)
+                // The employee's OWN monthly norm (ADR-043 D1, QUAL-226; B-9, NR-20 (b)): over the month's days d,
+                // the sum of MonthNorm.ForDay(d, W_d, f_d), the function the Rule Engine settles flex with, each day
+                // rounded by the per-day helper (ADR-002 S145 amendment), so a weekday søgnehelligdag counts 0 here as
+                // on the payslip. W_d is the weekly norm the dated lookup gives for d with d's own dated record at d's
+                // OK version (the month-end record on a day none covers); f_d is d's own record's part-time fraction
+                // (S150 W2d-3), and the fraction at MONTH END read above only on a day no record covers. It agrees with
+                // payroll on every day of employment that a record covers. Outside the employment window it can exceed
+                // payroll's figure (S150 R-5a-142; QUAL-226's residual): a day no record covers before a mid-month hire
+                // is a stand-in, and after an exit a record can still cover a day that payroll skips as not employed,
+                // since hiding that day's norm would reveal the exit day (ADR-040 D7; W2d-14). No record at month end:
+                // the agreement above, central only, f = 1.0 (N-2). The same function as Teamoversigt's normExpected, so
+                // the two screens agree; the records are read once for the month and each configuration once per
+                // stretch (N-3).
+                StatsTid.Backend.Api.Services.DatedRecordTimeline datedRecords;
+                await using (var recordConn = connectionFactory.Create())
                 {
-                    // Unsettled — unchanged.
-                    displayedRemaining = Math.Round(remaining, 2);
-                    settlementInfo = null;
-                }
-                else if (string.Equals(settlement.SettlementState, "SETTLED", StringComparison.Ordinal))
-                {
-                    // SETTLED — the year is fully disposed: remaining reads 0, the disposition is the
-                    // recorded §21/§24/§34 partition (the FULL partition; a SUPERSET of the D9 expiring
-                    // figure, which is the §34 forfeit bucket alone — ADR-033 D6 clarification).
-                    //
-                    // S71 / TASK-7103 (SPRINT-71 R5) — the termination CLAIM disposition renders
-                    // DISTINCTLY: a WAIVED (slice-3b waive-in-full of the §7-shaped over-taken claim)
-                    // TERMINATION row carries reviewDisposition = "WAIVED" +
-                    // claimDispositionDays = the waived quantity, with forfeitDays CLEARED to 0 by
-                    // the resolve verb — the claim never reads as §34 forfeiture and never as a
-                    // positive pending remainder (remaining stays 0; the SETTLED zero-bucket
-                    // rendering for unwaived rows is unchanged: both new fields are null there).
-                    displayedRemaining = 0m;
-                    settlementInfo = new SettlementDispositionInfo(
-                        State: settlement.SettlementState,
-                        TransferDays: settlement.TransferDays,   // §21 — to next-year carryover_in
-                        PayoutDays: settlement.PayoutDays,       // §24 — auto-payout (day-count line, S69)
-                        ForfeitDays: settlement.ForfeitDays,     // §34 — == the D9 expiring bucket
-                        ForfeitPending: false,
-                        ReviewDisposition: settlement.ReviewDisposition,           // FORFEIT / WAIVED / null
-                        ClaimDispositionDays: settlement.ClaimDispositionDays);    // non-null iff MODREGNING/WAIVED
-                }
-                else
-                {
-                    // PENDING_REVIEW — the auto-resolved §21/§24 buckets are disposed, but the §34
-                    // forfeit_days remainder is UNRESOLVED (a human must adjudicate §34-vs-§22, ADR-033
-                    // D10). It is shown as STILL PENDING (flagged), NOT counted as 0 (Codex W): the
-                    // displayed remaining is exactly that unresolved §34 remainder. (S71: the two
-                    // claim fields are surfaced for shape-uniformity with the SETTLED branch — a
-                    // PENDING_REVIEW row can carry reviewDisposition only as the DEFER marker, and
-                    // claimDispositionDays is always null here by the 7100 pairing CHECK.)
-                    displayedRemaining = Math.Round(settlement.ForfeitDays, 2);
-                    settlementInfo = new SettlementDispositionInfo(
-                        State: settlement.SettlementState,
-                        TransferDays: settlement.TransferDays,
-                        PayoutDays: settlement.PayoutDays,
-                        ForfeitDays: settlement.ForfeitDays,
-                        ForfeitPending: true,
-                        ReviewDisposition: settlement.ReviewDisposition,           // DEFER / null
-                        ClaimDispositionDays: settlement.ClaimDispositionDays);    // always null (CHECK)
+                    await recordConn.OpenAsync(ct);
+                    datedRecords = await StatsTid.Backend.Api.Services.DatedRecordTimeline.ReadAsync(
+                        recordConn, new[] { employeeId }, monthStart, monthEnd, ct);
                 }
 
-                DanishLabels.TryGetValue(ec.EntitlementType, out var label);
+                var normHoursExpected = await dailyNormCalculator.ComputeMonthNormAsync(
+                    day => datedRecords.On(employeeId, day).Record,
+                    monthStart, monthEnd, partTimeFraction, agreementCode, ct);
 
-                entitlements.Add(new BalanceEntitlementRow(
-                    Type: ec.EntitlementType,
-                    Label: label ?? ec.EntitlementType,
-                    // totalQuota stays the ANNUAL entitlement (its invariant display meaning, P3) so
-                    // the card can show "X af Y" (earned-of-annual). The accrual change surfaces via
-                    // the new `earned` field + the now-earned-based `remaining`.
-                    TotalQuota: totalQuota,
-                    Earned: Math.Round(earned, 2),
-                    Used: used,
-                    Planned: planned,
-                    CarryoverIn: carryoverIn,
-                    Remaining: displayedRemaining,
-                    EntitlementYear: entitlementYear,
-                    // null for unsettled years (every current consumer sees the same shape + a new
-                    // optional field); the recorded disposition for a SETTLED/PENDING_REVIEW year.
-                    Settlement: settlementInfo));
+                // Time entries: read from projection (date-range scoped to the month) — S27 TASK-2708.
+                // Read-your-write is satisfied because the atomic POST handler (TASK-2707) commits
+                // the projection row in the same transaction as the TimeEntryRegistered event.
+                var timeEntries = await timeEntryProjectionRepo.GetByEmployeeAndDateRangeAsync(
+                    employeeId, monthStart, monthEnd, ct);
+                var normHoursActual = timeEntries.Sum(e => e.Hours);
 
-                // Derive vacationDaysEntitlement from config instead of hardcoded 25
-                if (ec.EntitlementType == "VACATION")
-                    vacationEntitlementFromConfig = totalQuota;
+                // Absences: vacation days used over the entire calendar year — S27 TASK-2708.
+                // The date filter spans the whole year (not just the month), so use the full-stream
+                // read + client-side year filter rather than a date-range query.
+                var allAbsences = await absenceProjectionRepo.GetByEmployeeAsync(employeeId, ct);
+                var vacationDaysUsed = allAbsences
+                    .Where(e => e.AbsenceType == AbsenceTypes.Vacation && e.Date.Year == year)
+                    .Select(e => e.Date)
+                    .Distinct()
+                    .Count();
+
+                // S146 / TASK-14607 (refinement C5, AC-C9) — flex = the employee's latest RECORDED
+                // closing: the newest export record that carries balances (the Payroll-owned flex
+                // ledger, read read-only, ADR-034 D4), labelled with its month. Before, this read the
+                // latest flex-balance event, which nothing in the system ever wrote (S146 deletes the
+                // event type), so every employee saw 0. No ledger record ⇒ flexBalance and
+                // flexBalanceMonth are null — the UI's "ingen afregnet måned" ("no settled month"),
+                // never a made-up 0.
+                //
+                // The figure is NOT relative to the requested month: it is the latest settled month
+                // whichever month is being viewed, which is why its month travels with it.
+                //
+                // flexDelta keeps its wire type (decimal). It is the flex MOVEMENT IN THE MONTH NAMED BY
+                // flexBalanceMonth — closing − opening of that same ledger record — NOT the movement in
+                // the requested month; 0 when nothing is recorded. (It was the event's Delta, NewBalance
+                // − PreviousBalance; this is its ledger counterpart, so flexBalance − flexDelta is still
+                // the balance before the shown change.)
+                //
+                // flexOutcome is the same record's flex outcome (FlexOutcomeOf), null exactly when
+                // flexBalance is. It rides the checks above unchanged: the role policy, self-or-scope, the
+                // active-only subject and the leader month gate are all decided before this read (R11).
+                var recordedFlex = await flexLedgerRepo.GetLatestClosingAsync(employeeId, ct);
+                decimal? flexBalance = recordedFlex?.ClosingBalance;
+                var flexBalanceMonth = recordedFlex?.MonthLabel;
+                var flexDelta = recordedFlex?.Delta ?? 0m;
+                var flexOutcome = recordedFlex is null ? null : FlexOutcomeOf(recordedFlex);
+
+                // Overtime: max(0, actual - expected)
+                var overtimeHours = Math.Max(0m, normHoursActual - normHoursExpected);
+
+                // ── Overtime balance from DB ──
+                var overtimeBalance = await overtimeBalanceRepo.GetByEmployeeAndYearAsync(employeeId, year, ct);
+
+                // ── Entitlements: load configs and balances ──
+                // S30 TASK-3008 two-step pattern (ADR-021 D2 + ADR-016 D5b "fifth pattern").
+                // S81 / TASK-8102 (R2) — Step 1 is anchored on the OPERATION DATE (monthEnd, the same
+                // as-of the per-type year derivation + earned-to-date computation use), on BOTH
+                // dimensions: OkVersionResolver.ResolveVersion(monthEnd) + the agreement dated at
+                // monthEnd — NOT the live user.OkVersion + the month-start agreement. ResetMonth is
+                // frozen WITHIN a natural key by the TASK-3007 admin-scope 422 guard (ADR-021 D5), so
+                // reading the live-open row of the operation-date key is safe; for the unconstrained
+                // IMMEDIATE calendar types whose reset_month CAN diverge across keys after an
+                // OK/agreement change, the operation-date key is the correct-by-construction source of
+                // the consumed entitlement year (SPRINT-81 §Design decision — re-derivation).
+                //
+                // EffectiveTo IS NULL filter is load-bearing: GetByAgreementAsync returns ALL rows
+                // (open + closed predecessors). Post-supersession the bulk read contains 2 rows per
+                // natural key — without this filter the loop double-emits each entitlement and
+                // vacationDaysEntitlement gets overwritten with whichever row is visited last.
+                var opDateOkVersion = OkVersionResolver.ResolveVersion(monthEnd);
+                var opDateAgreement = await userAgreementCodeRepo.GetByUserIdAtAsync(
+                    employeeId, monthEnd, ct) ?? user.AgreementCode;
+                var liveConfigs = (await entitlementConfigRepo.GetByAgreementAsync(
+                    opDateAgreement, opDateOkVersion, ct))
+                    .Where(c => c.EffectiveTo is null);
+
+                // S81 / TASK-8102 (R1) — the shared GRACEFUL dated-config resolver (year-overview path).
+                // The Step-2 quota read below resolves the year-start-dated OK + year-start-dated
+                // agreement through it. todayAgreementCode operand = opDateAgreement (the agreement the
+                // live rows were read under): when a year-start agreement equals it, the resolver returns
+                // the passed live row; when it differs, the historical agreement's own row is used.
+                var datedConfigResolver = datedConfigResolverFactory.Create(
+                    employeeId, opDateOkVersion, user.AgreementCode, opDateAgreement);
+
+                // S60 / TASK-6005 — partTimeFraction is sourced from the dated employment profile at
+                // month-end (resolved above, graceful ?? 1.0m). Besides the monthly norm above (S146 /
+                // QUAL-198), it is used ONLY for the generic
+                // ProRateByPartTime totalQuota ternary below (config-driven — admin CRUD may set the
+                // flag on some types; ADR-023 D3 graceful ?? 1.0m polarity). As of S63 / ADR-031 every
+                // SEEDED entitlement type is ProRateByPartTime=false, so the fraction no longer scales
+                // any seeded quota; the earned-to-date figure is fraction-INDEPENDENT (flat day-count,
+                // Ferieloven §5) — see the earned computation below.
+
+                var entitlements = new List<BalanceEntitlementRow>(); // S120 / TASK-12000 — typed rows
+                decimal? vacationEntitlementFromConfig = null;
+
+                foreach (var live in liveConfigs)
+                {
+                    // S80 / TASK-8001 (R2/R10) — the entitlement (accrual) year + its accrual-window start
+                    // now come from the SHARED EntitlementPeriodResolver, anchored at the requested month-end
+                    // (the same as-of the earned-to-date computation below uses). VACATION + every other type
+                    // are BEHAVIOR-IDENTICAL to the old inline keying (reset_month==1 → calendar year; else
+                    // "Month ≥ reset_month"). SPECIAL_HOLIDAY uses the two-calendar-year taking-window mapping
+                    // (1 May Y+1 .. 30 Apr Y+2) and a 1-Jan accrual anchor (R1), neither expressible by raw
+                    // reset_month.
+                    var period = EntitlementPeriodResolver.Resolve(live.EntitlementType, live.ResetMonth, monthEnd);
+                    var entitlementYear = period.EntitlementYear;
+
+                    // Step 2 (S81 / TASK-8102 R1): dated read at the entitlement-year-START key — the
+                    // year-start-dated OK version AND the year-start-dated agreement — via the shared
+                    // resolver. This is the config row that was IN EFFECT when the current entitlement
+                    // year started; its annual_quota / carryover_max define this year's quota for display.
+                    // Per-type because each type may resolve to a DIFFERENT year-start (different
+                    // reset_month / accrual geometry). The resolver encapsulates the ADR-023 D3 graceful
+                    // fallback (never 500): a dated miss for a year-start OK that came into existence
+                    // mid-year, or a year-start agreement with no dated row, falls through to the live
+                    // row so the entitlement still appears in the summary with the current quota values.
+                    var entitlementYearStart = period.AccrualStart;
+                    var ec = await datedConfigResolver.ResolveDatedConfigAsync(
+                        live.EntitlementType, entitlementYearStart,
+                        OkVersionResolver.ResolveVersion(entitlementYearStart), live, ct);
+
+                    // Look up balance for this employee + type + year (read from entitlement_balances
+                    // — the balance projection is owned by Skema/Time POST handlers and is unchanged
+                    // by Phase 4d-2 versioning of entitlement_configs).
+                    var balance = await entitlementBalanceRepo.GetByEmployeeAndTypeAsync(
+                        employeeId, ec.EntitlementType, entitlementYear, ct);
+
+                    var totalQuota = ec.ProRateByPartTime
+                        ? ec.AnnualQuota * partTimeFraction
+                        : ec.AnnualQuota;
+
+                    var used = balance?.Used ?? 0m;
+                    var planned = balance?.Planned ?? 0m;
+                    var carryoverIn = balance?.CarryoverIn ?? 0m;
+
+                    // ── S60 / TASK-6005 · S63 / TASK-6302 — earned-to-date for MONTHLY_ACCRUAL types ──
+                    // VACATION + SPECIAL_HOLIDAY accrue monthly (ADR-030): the AVAILABLE ("rest") figure
+                    // reflects what is EARNED-to-date (optjent), not the full annual quota the moment the
+                    // ferieår starts. S63 / ADR-031 cutover: the earned day-count is FLAT —
+                    // annualQuota × monthsElapsed / 12 — and INDEPENDENT of the part-time fraction
+                    // (Ferieloven §5 stk.1: a part-timer earns the same NUMBER of vacation days as a
+                    // full-timer; part-time affects consumption §6 stk.2 — S64 — and the monetary value
+                    // only, neither computed here). ADR-031 supersedes ADR-030 D8's piecewise per-month
+                    // fraction weighting. The 1.0m literal below is the DELIBERATE identity fraction —
+                    // the day-count never scales by fraction. Mid-ferieår-hire pro-ration by
+                    // months-elapsed is PRESERVED by threading user.EmploymentStartDate (ADR-030 D6;
+                    // null ⇒ full-ferieår, never fail-closed). asOf = the requested MONTH-END (the same
+                    // anchor as the Skema seam, so the two seams agree for the same as-of date).
+                    // ferieaarStart = the entitlement-year start (reset_month). IMMEDIATE types keep
+                    // their full quota as "earned". S137 / ADR-040 D9 — the HR-managed
+                    // user.EmploymentEndDate is threaded as the end-cap so a leaver's RUNNING balance
+                    // stops accruing at the last employed day (null ⇒ open-ended, unchanged).
+                    var isMonthlyAccrual = string.Equals(
+                        ec.AccrualModel, MonthlyAccrualModel, StringComparison.Ordinal);
+
+                    decimal earned;
+                    if (isMonthlyAccrual)
+                    {
+                        earned = AccrualMath.EarnedToDate(
+                            ec.AnnualQuota, 1.0m, entitlementYearStart,
+                            user.EmploymentStartDate, monthEnd, user.EmploymentEndDate);
+                    }
+                    else
+                    {
+                        earned = totalQuota; // IMMEDIATE: full quota is "earned" up-front (unchanged).
+                    }
+
+                    // remaining ("rest") nets the EARNED amount + carryover − used − planned. For
+                    // IMMEDIATE types earned == totalQuota, so remaining is byte-for-byte unchanged.
+                    var remaining = earned + carryoverIn - used - planned;
+
+                    // ── S68 / TASK-6807 (ADR-033 D6 clarification) — settled-year reader special-case ──
+                    // A SETTLED / PENDING_REVIEW entitlement-year reads the RECORDED disposition off the
+                    // ACTIVE (non-REVERSED) vacation_settlements row, NOT a live recompute (determinism;
+                    // ADR-033 D3/D6). The per-bucket day-counts (transfer_days §21 / payout_days §24 /
+                    // forfeit_days §34) on the row are pure functions of the immutable settle-time
+                    // snapshot, so reading them IS reading the snapshot disposition. `used` is NEVER
+                    // mutated by settlement (ADR-032 D2); only the displayed `remaining` changes. The
+                    // lookup keys on (employee, type, entitlementYear) — for any type with no settlement
+                    // (every non-VACATION type pre-slice-2, and any unsettled VACATION year) GetActiveAsync
+                    // returns null ⇒ the unsettled path below, byte-identical to prior behavior.
+                    var settlement = await settlementRepo.GetActiveAsync(
+                        employeeId, ec.EntitlementType, entitlementYear, ct);
+
+                    decimal displayedRemaining;
+                    SettlementDispositionInfo? settlementInfo; // S120 / TASK-12000 — the shared 7-key record
+                    if (settlement is null)
+                    {
+                        // Unsettled — unchanged.
+                        displayedRemaining = Math.Round(remaining, 2);
+                        settlementInfo = null;
+                    }
+                    else if (string.Equals(settlement.SettlementState, "SETTLED", StringComparison.Ordinal))
+                    {
+                        // SETTLED — the year is fully disposed: remaining reads 0, the disposition is the
+                        // recorded §21/§24/§34 partition (the FULL partition; a SUPERSET of the D9 expiring
+                        // figure, which is the §34 forfeit bucket alone — ADR-033 D6 clarification).
+                        //
+                        // S71 / TASK-7103 (SPRINT-71 R5) — the termination CLAIM disposition renders
+                        // DISTINCTLY: a WAIVED (slice-3b waive-in-full of the §7-shaped over-taken claim)
+                        // TERMINATION row carries reviewDisposition = "WAIVED" +
+                        // claimDispositionDays = the waived quantity, with forfeitDays CLEARED to 0 by
+                        // the resolve verb — the claim never reads as §34 forfeiture and never as a
+                        // positive pending remainder (remaining stays 0; the SETTLED zero-bucket
+                        // rendering for unwaived rows is unchanged: both new fields are null there).
+                        displayedRemaining = 0m;
+                        settlementInfo = new SettlementDispositionInfo(
+                            State: settlement.SettlementState,
+                            TransferDays: settlement.TransferDays,   // §21 — to next-year carryover_in
+                            PayoutDays: settlement.PayoutDays,       // §24 — auto-payout (day-count line, S69)
+                            ForfeitDays: settlement.ForfeitDays,     // §34 — == the D9 expiring bucket
+                            ForfeitPending: false,
+                            ReviewDisposition: settlement.ReviewDisposition,           // FORFEIT / WAIVED / null
+                            ClaimDispositionDays: settlement.ClaimDispositionDays);    // non-null iff MODREGNING/WAIVED
+                    }
+                    else
+                    {
+                        // PENDING_REVIEW — the auto-resolved §21/§24 buckets are disposed, but the §34
+                        // forfeit_days remainder is UNRESOLVED (a human must adjudicate §34-vs-§22, ADR-033
+                        // D10). It is shown as STILL PENDING (flagged), NOT counted as 0 (Codex W): the
+                        // displayed remaining is exactly that unresolved §34 remainder. (S71: the two
+                        // claim fields are surfaced for shape-uniformity with the SETTLED branch — a
+                        // PENDING_REVIEW row can carry reviewDisposition only as the DEFER marker, and
+                        // claimDispositionDays is always null here by the 7100 pairing CHECK.)
+                        displayedRemaining = Math.Round(settlement.ForfeitDays, 2);
+                        settlementInfo = new SettlementDispositionInfo(
+                            State: settlement.SettlementState,
+                            TransferDays: settlement.TransferDays,
+                            PayoutDays: settlement.PayoutDays,
+                            ForfeitDays: settlement.ForfeitDays,
+                            ForfeitPending: true,
+                            ReviewDisposition: settlement.ReviewDisposition,           // DEFER / null
+                            ClaimDispositionDays: settlement.ClaimDispositionDays);    // always null (CHECK)
+                    }
+
+                    DanishLabels.TryGetValue(ec.EntitlementType, out var label);
+
+                    entitlements.Add(new BalanceEntitlementRow(
+                        Type: ec.EntitlementType,
+                        Label: label ?? ec.EntitlementType,
+                        // totalQuota stays the ANNUAL entitlement (its invariant display meaning, P3) so
+                        // the card can show "X af Y" (earned-of-annual). The accrual change surfaces via
+                        // the new `earned` field + the now-earned-based `remaining`.
+                        TotalQuota: totalQuota,
+                        Earned: Math.Round(earned, 2),
+                        Used: used,
+                        Planned: planned,
+                        CarryoverIn: carryoverIn,
+                        Remaining: displayedRemaining,
+                        EntitlementYear: entitlementYear,
+                        // null for unsettled years (every current consumer sees the same shape + a new
+                        // optional field); the recorded disposition for a SETTLED/PENDING_REVIEW year.
+                        Settlement: settlementInfo));
+
+                    // Derive vacationDaysEntitlement from config instead of hardcoded 25
+                    if (ec.EntitlementType == "VACATION")
+                        vacationEntitlementFromConfig = totalQuota;
+                }
+
+                // S60 / TASK-6005 — legacy top-level fields disposition (refinement AC):
+                // `vacationDaysEntitlement` stays the ANNUAL entitlement (back-compat — it has always
+                // meant the full annual quota, and the FE/Oversigt consume it as such). The
+                // earned/available change is surfaced ONLY through the entitlements[] array's new
+                // `earned` field + its now-earned-based `remaining`, so no existing top-level
+                // consumer drifts. `vacationDaysUsed` (computed above from absences) is likewise
+                // unchanged. Carryover semantics are otherwise untouched (ADR-030).
+                var vacationDaysEntitlement = vacationEntitlementFromConfig ?? 25m;
+
+                // S120 / TASK-12000 — named record (BYTE-IDENTICAL wire JSON).
+                return Results.Ok(new BalanceSummaryResponse(
+                    EmployeeId: employeeId,
+                    Year: year,
+                    Month: month,
+                    FlexBalance: flexBalance,
+                    FlexBalanceMonth: flexBalanceMonth,
+                    FlexDelta: flexDelta,
+                    VacationDaysUsed: vacationDaysUsed,
+                    VacationDaysEntitlement: vacationDaysEntitlement,
+                    NormHoursExpected: normHoursExpected,
+                    NormHoursActual: normHoursActual,
+                    OvertimeHours: overtimeHours,
+                    AgreementCode: agreementCode,
+                    HasMerarbejde: hasMerarbejde,
+                    Entitlements: entitlements,
+                    OvertimeBalance: overtimeBalance is not null
+                        ? new BalanceSummaryOvertimeInfo(
+                            Accumulated: overtimeBalance.Accumulated,
+                            PaidOut: overtimeBalance.PaidOut,
+                            AfspadseringUsed: overtimeBalance.AfspadseringUsed,
+                            Remaining: overtimeBalance.Remaining,
+                            CompensationModel: overtimeBalance.CompensationModel)
+                        : null,
+                    PeriodVersion: stamp.Month?.Version,
+                    FlexOutcome: flexOutcome));
             }
-
-            // S60 / TASK-6005 — legacy top-level fields disposition (refinement AC):
-            // `vacationDaysEntitlement` stays the ANNUAL entitlement (back-compat — it has always
-            // meant the full annual quota, and the FE/Oversigt consume it as such). The
-            // earned/available change is surfaced ONLY through the entitlements[] array's new
-            // `earned` field + its now-earned-based `remaining`, so no existing top-level
-            // consumer drifts. `vacationDaysUsed` (computed above from absences) is likewise
-            // unchanged. Carryover semantics are otherwise untouched (ADR-030).
-            var vacationDaysEntitlement = vacationEntitlementFromConfig ?? 25m;
-
-            // S120 / TASK-12000 — named record (BYTE-IDENTICAL wire JSON).
-            return Results.Ok(new BalanceSummaryResponse(
-                EmployeeId: employeeId,
-                Year: year,
-                Month: month,
-                FlexBalance: flexBalance,
-                FlexBalanceMonth: flexBalanceMonth,
-                FlexDelta: flexDelta,
-                VacationDaysUsed: vacationDaysUsed,
-                VacationDaysEntitlement: vacationDaysEntitlement,
-                NormHoursExpected: normHoursExpected,
-                NormHoursActual: normHoursActual,
-                OvertimeHours: overtimeHours,
-                AgreementCode: agreementCode,
-                HasMerarbejde: hasMerarbejde,
-                Entitlements: entitlements,
-                OvertimeBalance: overtimeBalance is not null
-                    ? new BalanceSummaryOvertimeInfo(
-                        Accumulated: overtimeBalance.Accumulated,
-                        PaidOut: overtimeBalance.PaidOut,
-                        AfspadseringUsed: overtimeBalance.AfspadseringUsed,
-                        Remaining: overtimeBalance.Remaining,
-                        CompensationModel: overtimeBalance.CompensationModel)
-                    : null,
-                FlexOutcome: flexOutcome));
         }).RequireAuthorization("EmployeeOrAbove")
         .Produces<BalanceSummaryResponse>(StatusCodes.Status200OK) // S120 / TASK-12000
-        .Produces(StatusCodes.Status403Forbidden); // S128 / TASK-12804 — the leader-tier month gate
+        .Produces(StatusCodes.Status403Forbidden) // S128 / TASK-12804 — the leader-tier month gate
+        .Produces(StatusCodes.Status409Conflict); // the month kept changing while it was read (QUAL-309)
 
         // ── GET /api/balance/{employeeId}/series — per-month earned-to-date accrual curve ──
         //

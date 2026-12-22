@@ -118,10 +118,11 @@ public sealed record SkemaDayRow(
     bool OnFlexScheme,
     decimal? FlexDailyCreditCapHours);
 
-/// <summary>The month GET's <c>approval</c> member — the 6-key approval-period projection.
+/// <summary>The month GET's <c>approval</c> member — the 7-key approval-period projection.
 /// CLR-nullable on the parent (null when no approval period exists for the month) — the S117
 /// allOf nullable-complex wrapper's application #4. Minted NEW after the sibling-CHECK against
-/// ApprovalResponses.cs (no 6-key sibling exists).</summary>
+/// ApprovalResponses.cs (no sibling of the same shape exists). <paramref name="Version"/> belongs to the hours
+/// beside it: the <c>If-Match</c> value for approve, reject and reopen (ADR-019; QUAL-309).</summary>
 public sealed record SkemaApprovalInfo(
     Guid PeriodId,
     // Authority: the approval_periods status CHECK, docker/postgres/init.sql:1119 (5-state) —
@@ -131,7 +132,8 @@ public sealed record SkemaApprovalInfo(
     DateOnly? EmployeeDeadline,
     DateOnly? ManagerDeadline,
     DateTime? EmployeeApprovedAt,
-    string? RejectionReason);
+    string? RejectionReason,
+    long Version);
 
 /// <summary>One visible absence-type row of <see cref="SkemaRowPreferencesResponse"/> — the
 /// 3-member catalog row PLUS the dense effective <c>sortOrder</c>. A SEPARATE sibling of

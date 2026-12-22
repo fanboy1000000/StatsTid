@@ -133,9 +133,9 @@ public static class ApprovalEndpoints
 
     /// <summary>
     /// S87-8701 — reads the subset of <c>approval_periods</c> columns the team-overview row needs
-    /// (status / submitted_at / approved_at [the neutral decisionAt — rejects write it too] /
+    /// (status / version / submitted_at / approved_at [the neutral decisionAt — rejects write it too] /
     /// rejection_reason / agreement_code). A local minimal reader so the endpoint can batch the
-    /// non-null period ids with one <c>WHERE period_id = ANY(...)</c> query.
+    /// whole roster's month in one query.
     /// </summary>
     private static ApprovalPeriod ReadTeamOverviewPeriod(Npgsql.NpgsqlDataReader reader) => new()
     {
@@ -151,7 +151,21 @@ public static class ApprovalEndpoints
         RejectionReason = reader.IsDBNull(reader.GetOrdinal("rejection_reason")) ? null : reader.GetString(reader.GetOrdinal("rejection_reason")),
         AgreementCode = reader.GetString(reader.GetOrdinal("agreement_code")),
         OkVersion = reader.GetString(reader.GetOrdinal("ok_version")),
+        Version = reader.GetInt64(reader.GetOrdinal("version")),
     };
+
+    /// <summary>
+    /// A read-only transaction whose reads all see the database as it was at the first of them, so a month's
+    /// status, version and hours belong together (QUAL-309). <c>READ COMMITTED</c> would take a new snapshot for
+    /// every statement. <c>SET TRANSACTION</c> itself takes none.
+    /// </summary>
+    private static async Task<NpgsqlTransaction> BeginReadSnapshotAsync(NpgsqlConnection conn, CancellationToken ct)
+    {
+        var snapshot = await conn.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        await using var readOnly = new NpgsqlCommand("SET TRANSACTION READ ONLY", conn, snapshot);
+        await readOnly.ExecuteNonQueryAsync(ct);
+        return snapshot;
+    }
 
     /// <summary>
     /// The refusal of a month whose stored work time holds a period that cannot be read (<see cref="WorkClock"/>;
@@ -989,7 +1003,8 @@ public static class ApprovalEndpoints
                     PeriodType: p.PeriodType,
                     Status: p.Status,
                     SubmittedAt: p.SubmittedAt,
-                    AgreementCode: p.AgreementCode)).ToList();
+                    AgreementCode: p.AgreementCode,
+                    Version: p.Version)).ToList();
 
                 return Results.Ok(myResult);
             }
@@ -1039,7 +1054,8 @@ public static class ApprovalEndpoints
                 PeriodType: p.PeriodType,
                 Status: p.Status,
                 SubmittedAt: p.SubmittedAt,
-                AgreementCode: p.AgreementCode)).ToList();
+                AgreementCode: p.AgreementCode,
+                Version: p.Version)).ToList();
 
             return Results.Ok(result);
         }).RequireAuthorization("LeaderOrAbove")
@@ -1086,7 +1102,8 @@ public static class ApprovalEndpoints
                     PeriodType: p.PeriodType,
                     Status: p.Status,
                     SubmittedAt: p.SubmittedAt,
-                    AgreementCode: p.AgreementCode)).ToList();
+                    AgreementCode: p.AgreementCode,
+                    Version: p.Version)).ToList();
 
                 return Results.Ok(myResult);
             }
@@ -1136,7 +1153,8 @@ public static class ApprovalEndpoints
                 PeriodType: p.PeriodType,
                 Status: p.Status,
                 SubmittedAt: p.SubmittedAt,
-                AgreementCode: p.AgreementCode)).ToList();
+                AgreementCode: p.AgreementCode,
+                Version: p.Version)).ToList();
 
             return Results.Ok(result);
         }).RequireAuthorization("LeaderOrAbove")
@@ -1191,7 +1209,6 @@ public static class ApprovalEndpoints
                 return Results.Ok(new TeamOverviewResponse(Array.Empty<TeamOverviewEmployeeRow>()));
 
             var employeeIds = roster.Select(r => r.EmployeeId).Distinct().ToArray();
-            var periodIds = roster.Where(r => r.PeriodId is not null).Select(r => r.PeriodId!.Value).ToArray();
 
             var monthStart = new DateOnly(year, month, 1);
             var monthEnd = new DateOnly(year, month, DateTime.DaysInMonth(year, month));
@@ -1207,22 +1224,34 @@ public static class ApprovalEndpoints
 
             // (2) ONE bounded query per field, set-based over the team's employee-ids (≤ ~40 rows) —
             //     NOT a per-employee /summary loop, NOT a per-employee event replay.
+            //     Every read on this connection, (2a) to (2h2), sees one database snapshot: a month the
+            //     employee takes back meanwhile is shown as it was sent, never with the hours typed since
+            //     (QUAL-309). Read outside it: the roster (who is listed; its period id is not used), and the
+            //     part-time fractions and configurations behind the norm. None of them holds an hour.
             await using var conn = connectionFactory.Create();
             await conn.OpenAsync(ct);
+            await using var snapshot = await BeginReadSnapshotAsync(conn, ct);
 
-            // (2a) The full period rows for the non-null period ids (status / submittedAt /
-            //      decisionAt [= approved_at; rejects write it too] / rejectionReason / agreement).
-            var periodById = new Dictionary<Guid, ApprovalPeriod>();
-            if (periodIds.Length > 0)
+            // (2a) The month's period per employee (status / version / submittedAt / decisionAt [= approved_at;
+            //      rejects write it too] / rejectionReason / agreement): the roster's rule, the latest-starting
+            //      period that touches the month, asked again here so that the snapshot answers it.
+            var periodByEmployee = new Dictionary<string, ApprovalPeriod>(StringComparer.Ordinal);
+            await using (var cmd = new NpgsqlCommand(
+                """
+                SELECT DISTINCT ON (employee_id) *
+                FROM approval_periods
+                WHERE employee_id = ANY(@ids) AND period_start <= @end AND period_end >= @start
+                ORDER BY employee_id, period_start DESC
+                """, conn))
             {
-                await using var cmd = new NpgsqlCommand(
-                    "SELECT * FROM approval_periods WHERE period_id = ANY(@ids)", conn);
-                cmd.Parameters.AddWithValue("ids", periodIds);
+                cmd.Parameters.AddWithValue("ids", employeeIds);
+                cmd.Parameters.AddWithValue("start", monthStart);
+                cmd.Parameters.AddWithValue("end", monthEnd);
                 await using var reader = await cmd.ExecuteReaderAsync(ct);
                 while (await reader.ReadAsync(ct))
                 {
                     var p = ReadTeamOverviewPeriod(reader);
-                    periodById[p.PeriodId] = p;
+                    periodByEmployee[p.EmployeeId] = p;
                 }
             }
 
@@ -1332,9 +1361,13 @@ public static class ApprovalEndpoints
 
             // (2g) awayToday = an absence covering TODAY. PER-EMPLOYEE FAULT-ISOLATED: a failure of
             //      THIS read degrades EVERY row's awayToday to false (never a whole-table 500); a
-            //      successful read populates the set and a missing employee is simply false.
+            //      successful read populates the set and a missing employee is simply false. The savepoint
+            //      keeps the failure to this read: without it PostgreSQL refuses every later statement of
+            //      the snapshot transaction.
             var awayTodaySet = new HashSet<string>(StringComparer.Ordinal);
             var awayTodayAvailable = true;
+            const string awayTodaySavepoint = "away_today";
+            await snapshot.SaveAsync(awayTodaySavepoint, ct);
             try
             {
                 await using var cmd = new NpgsqlCommand(
@@ -1355,6 +1388,8 @@ public static class ApprovalEndpoints
                 // Fault-isolated: the awayToday signal is best-effort. Degrade the flag to false for
                 // ALL rows rather than failing the whole team-overview load.
                 awayTodayAvailable = false;
+                awayTodaySet.Clear();
+                await snapshot.RollbackAsync(awayTodaySavepoint, ct);
             }
 
             // (2g2) payrollExported = the employee has a payroll_export_records row for (year, month).
@@ -1425,12 +1460,13 @@ public static class ApprovalEndpoints
             //       without its agreement-code or organisation row counts as a day no record covers (ADR-023 D3:
             //       this screen renders).
             var datedRecords = await DatedRecordTimeline.ReadAsync(conn, employeeIds, monthStart, monthEnd, ct);
+            await snapshot.CommitAsync(ct);
 
             // (3) Assemble one row per roster employee.
             var employees = new List<TeamOverviewEmployeeRow>(roster.Count);
             foreach (var r in roster)
             {
-                ApprovalPeriod? period = r.PeriodId is not null && periodById.TryGetValue(r.PeriodId.Value, out var p) ? p : null;
+                var period = periodByEmployee.GetValueOrDefault(r.EmployeeId);
                 var status = period?.Status ?? "DRAFT";
                 var agreement = period?.AgreementCode ?? r.UsersAgreementCode;
 
@@ -1547,7 +1583,8 @@ public static class ApprovalEndpoints
                 // until S146 / TASK-14607 added flexBalanceMonth and flexBalanceState, 21 since S150 /
                 // TASK-15054 added flexOutcome).
                 employees.Add(new TeamOverviewEmployeeRow(
-                    PeriodId: r.PeriodId,
+                    PeriodId: period?.PeriodId,
+                    PeriodVersion: period?.Version,
                     EmployeeId: r.EmployeeId,
                     DisplayName: r.DisplayName,
                     Agreement: agreement,
@@ -1655,15 +1692,16 @@ public static class ApprovalEndpoints
             // has no self branch), R5 NARROW-ONLY (the edge-only population above is untouched;
             // this gate only SUBTRACTS within it), R6 = 403 (the Skema month-GET precedent shape,
             // one shared construction site). Fail-closed: no period row ⇒ withheld.
-            if (await ApprovalReadTier.IsLeaderTierReadAsync(scopeValidator, actor, employeeId, ct))
-            {
-                var period = await approvalRepo.GetByEmployeeAndPeriodAsync(employeeId, monthStart, monthEnd, ct);
-                if (!ApprovalVisibility.IsSubmittedToManager(period?.Status))
-                    return ApprovalReadTier.MonthNotSubmittedForbidden();
-            }
-
+            // The period is read for every caller, in the same database snapshot as the hours below: they are
+            // the hours of the version shown, and never those of a month taken back meanwhile (QUAL-309).
+            var leaderTierRead = await ApprovalReadTier.IsLeaderTierReadAsync(scopeValidator, actor, employeeId, ct);
             await using var conn = connectionFactory.Create();
             await conn.OpenAsync(ct);
+            await using var snapshot = await BeginReadSnapshotAsync(conn, ct);
+            var period = await approvalRepo.GetByEmployeeAndPeriodAsync(
+                conn, snapshot, employeeId, monthStart, monthEnd, ct);
+            if (leaderTierRead && !ApprovalVisibility.IsSubmittedToManager(period?.Status))
+                return ApprovalReadTier.MonthNotSubmittedForbidden();
 
             // (a) allocated(NORMAL + non-null TaskId) hours per DAY for this employee — same SQL as the
             //     aggregate's per-(employee,day) allocation read (:914-930), filtered to this employee.
@@ -1773,7 +1811,8 @@ public static class ApprovalEndpoints
                 Allocated: allocated,
                 UnderAllocated: Math.Round(underAllocated, 2),
                 OverAllocated: Math.Round(overAllocated, 2),
-                HasAllocationImbalance: hasAllocationImbalance));
+                HasAllocationImbalance: hasAllocationImbalance,
+                PeriodVersion: period?.Version));
         }).RequireAuthorization("LeaderOrAbove")
         .Produces<AllocationBreakdownResponse>(StatusCodes.Status200OK) // S116 / TASK-11600
         .Produces(StatusCodes.Status403Forbidden); // S128 / TASK-12804 — the leader-tier month gate
@@ -1803,7 +1842,7 @@ public static class ApprovalEndpoints
 
             var periods = await approvalRepo.GetByEmployeeAsync(employeeId, ct);
 
-            // S116 / TASK-11600 — named record (BYTE-IDENTICAL wire JSON; the WIDER 14-field
+            // S116 / TASK-11600 — named record (BYTE-IDENTICAL wire JSON; the WIDER 15-field
             // per-employee period row — deliberately NOT the shared pending/by-month element).
             var result = periods.Select(p => new EmployeePeriodItem(
                 PeriodId: p.PeriodId,
@@ -1819,7 +1858,8 @@ public static class ApprovalEndpoints
                 ApprovedBy: p.ApprovedBy,
                 ApprovedAt: p.ApprovedAt,
                 RejectionReason: p.RejectionReason,
-                CreatedAt: p.CreatedAt)).ToList();
+                CreatedAt: p.CreatedAt,
+                Version: p.Version)).ToList();
 
             return Results.Ok(result);
         }).RequireAuthorization("EmployeeOrAbove")

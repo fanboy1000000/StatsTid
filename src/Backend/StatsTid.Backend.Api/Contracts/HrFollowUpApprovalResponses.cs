@@ -37,6 +37,8 @@ namespace StatsTid.Backend.Api.Contracts;
 /// row, which is why these reads enumerate months rather than query rows.
 /// </param>
 /// <param name="PeriodId">Null exactly when <paramref name="PeriodStatus"/> is <c>NONE</c>.</param>
+/// <param name="PeriodVersion">The period's version, the <c>If-Match</c> value for approve, reject and reopen
+/// (ADR-019; QUAL-309). Null exactly when <paramref name="PeriodId"/> is.</param>
 /// <param name="AgeAnchor">
 /// The date this item's age is measured from: the EMPLOYEE deadline (month-end + 2) for the
 /// employee-late list, otherwise the MANAGER deadline (month-end + 5), which is also the ratified
@@ -75,6 +77,7 @@ public sealed record HrFollowUpMonthItem(
     int Month,
     [property: AllowedValues("NONE", "DRAFT", "EMPLOYEE_APPROVED", "SUBMITTED", "APPROVED", "REJECTED")] string PeriodStatus,
     Guid? PeriodId,
+    long? PeriodVersion,
     DateOnly AgeAnchor,
     int DaysPastAnchor,
     [property: AllowedValues("stored", "computed")] string DeadlineSource,

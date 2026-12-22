@@ -2165,7 +2165,8 @@ public sealed class ApprovalPeriodRepository
         OkVersion = reader.GetString(reader.GetOrdinal("ok_version")),
         DesignatedApproverId = reader.IsDBNull(reader.GetOrdinal("designated_approver_id")) ? null : reader.GetString(reader.GetOrdinal("designated_approver_id")),
         ApprovalMethod = reader.IsDBNull(reader.GetOrdinal("approval_method")) ? null : reader.GetString(reader.GetOrdinal("approval_method")),
-        CreatedAt = reader.GetDateTime(reader.GetOrdinal("created_at"))
+        CreatedAt = reader.GetDateTime(reader.GetOrdinal("created_at")),
+        Version = reader.GetInt64(reader.GetOrdinal("version")),
     };
 }
 
