@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-22, on branch `s152-review-fixes`; S151 is not closed yet.** The refinement is approved on both lenses (r4, Step 4 cycle 3; r5 and r6 are edits from the plan review). The plan is FINAL (Step 0b closed at cycle 3). W0 is under way. |
+| **Status** | **OPEN 2026-12-22, on branch `s152-review-fixes`; S151 is not closed yet.** The refinement is approved on both lenses (r4, Step 4 cycle 3; r5 and r6 are edits from the plan review). The plan is FINAL (Step 0b closed at cycle 3). CI-1 is read; the eight fixes that wait for nothing are merged, and CI-2 runs on them. The approval work is under way on `s152-approval`. |
 | **Plan** | `.claude/plans/PLAN-s152.md`, by the `planner`. Rulings: `.claude/plans/s152/rulings/`. |
 | **Theme** | The most serious findings of the 2026-12-22 whole-project review: places where the system does something other than what the person sees, and says nothing. Findings: QUAL-259, 276, 288, 304, 307, 309, 310, 311, 312, 313, 314 and SEC-077. |
 | **Owner rulings in force** | 2026-12-22: fix the findings in priority order. Role administration gets little work, because Statens Brugeradministration and SSO come before go-live. **OQ-1:** a missing pay code may be added back in time only to fill a gap. **OQ-2:** "7.30" is refused with "Skriv 7,30 eller 7:30". **OQ-3:** two sprints; payroll delivery (QUAL-305, 306, 258) is S153. 2026-11-19, option (a): QUAL-259 is closed by storing each line's pay code in the month's proof. Standing: reseed, never migrate; fix now or later is told, not asked. |
@@ -53,3 +53,62 @@
 ## Task ledger
 
 In the plan: `.claude/plans/PLAN-s152.md` § "Task ledger". Outcomes are recorded here as tasks are merged.
+
+**CI-1, the evidence run (`5643c95d`, run `51042188462`, 2026-12-22).** Red on exactly the 101 cases marked `S152=RED`, on today's code; no other of 6558 tests failed. Smoke, E2E, frontend and the CA2100 count green. The documentation check was red on the one temporary marker that branch carried. PR #110 closed unmerged.
+
+**Database evidence before each merge.** Docker does not run on this machine, so the Regression classes a task touches ran on a private PostgreSQL 16. Classes that start their own container ran only in CI-1, or run in CI-2.
+
+### TASK-15230: who may edit an agreement's quotas (`backend-infrastructure`, Opus; **MERGED** `0e265ee6`)
+
+- **Now true:** the ACTIVE version's quotas can be edited, or a draft's when none is ACTIVE; the read flag and the writes use one rule, decided under the lock a publish takes. Both routes check the same numbers (QUAL-310).
+- **Evidence:** 28 of 28 on the final head; six of six database mutations caught.
+- **Step 5a:** Fable and Codex APPROVED-WITH-WARNINGS, closed in the fix-up. `(unproven)`: 1 + 1.
+
+### TASK-15231: the agreement editor (`ux`, Sonnet; **MERGED** `f5bed21c`)
+
+- **Now true:** leaving, publishing, archiving and "Log ud" ask before unsaved edits are lost; an emptied number is refused, not stored as 0; fields are locked while a save is out; every refusal has a Danish sentence. The retired quota page is deleted (QUAL-310, 311).
+- **Evidence:** vitest 1880 of 1880. The browser's Back button still leaves without asking (QUAL-332).
+- **Step 5a:** Fable, three cycles, APPROVED. `(unproven)`: 0.
+
+### TASK-15220, with TASK-15200: missing pay codes (`payroll-integration`, Opus; **MERGED** `e9d73034`)
+
+- **Now true:** a month with a line that has no pay code is refused with 422 and the missing combinations; nothing is recorded or exported. The five missing codes of both AC variants are seeded (QUAL-304).
+- **Evidence:** 350 passed locally; ten of ten database mutations caught.
+- **Step 5a:** Codex BLOCKED (a race between the lookup and the gap read), then both APPROVED in cycle 2. `(unproven)`: 1 + 2.
+
+### TASK-15210: clock times (`backend-infrastructure`, Opus; **MERGED** `8ba9de09`)
+
+- **Now true:** one reading of clock times; the save, the send and the approval refuse an unreadable period; pages that read an old one count 0, mark it and log it. A cell over 24 hours is refused (QUAL-276, 288).
+- **Evidence:** 138 of 138 on the final head, 229 of 229 in the wider run just before it; eleven of eleven database mutations caught.
+- **Step 5a:** Codex BLOCKED twice, APPROVED in cycle 3; Fable APPROVED-WITH-WARNINGS, closed. `(unproven)`: 2 + 1.
+
+**Constraint validator on these four:** every code check passes; 20 files outside the ledger rows read and accepted (ruling 55).
+
+**An unsteady test found on the way:** `LeaverAccrualEndCapTests` raced the job that switches leavers off. The job is off in that class now (ruling 50).
+
+### TASK-15211: an Employee role gives no authority over others (`security`, Sonnet; **MERGED** `87781a68`)
+
+- **Now true:** reach over colleagues comes only from a role that is high enough in that organisation; one's own record keeps working (SEC-077). Reads that ask for no minimum role are named in the closing note.
+- **Evidence:** 567 passed in the wide run, whose one failure was the leaver race above; 65 of 65 on the final head; nine of nine mutations caught.
+- **Step 5a:** Fable BLOCKED, then APPROVED in cycle 2; Codex APPROVED-WITH-WARNINGS, closed. `(unproven)`: 2 + 1.
+
+### TASK-15221: a month keeps its pay codes (`payroll-integration`, Opus; **MERGED** `511cf98e`)
+
+- **Now true:** the month's proof stores each line's pay code, and a replay reads only those (QUAL-259).
+- **Evidence:** 142 passed; five of five database mutations caught.
+- **Step 5a:** Fable APPROVED; Codex BLOCKED (an empty code), APPROVED in cycle 2 on condition that 15222 merges with it, as it did. `(unproven)`: 1 + 1.
+
+### TASK-15222: filling a missing pay code (`payroll-integration`, Opus; **MERGED** `be2566e1`)
+
+- **Now true:** a missing code can be added back in time, only for days nothing covers; an empty code is refused. A mapping's version is never used twice, so a stale change cannot overwrite a newer one (QUAL-304, 282).
+- **Evidence:** 126 of 136 passed; the other ten need Docker and first run in CI-2. Both version mutations and Codex's own mutation caught.
+- **Step 5a:** Fable BLOCKED, APPROVED in cycles 2 and 3; Codex BLOCKED (QUAL-282), APPROVED in cycle 2. `(unproven)`: 2 + 2, Codex's last settled in ruling 59.
+
+### TASK-15223: the screen for it (`ux`, Sonnet; **MERGED** `0fbc4e7f`)
+
+- **Now true:** an administrator can fill a gap from the mapping page, with every refusal in Danish. Codex did not review it (not planned).
+- **Step 5a:** Fable APPROVED in cycle 2. `(unproven)`: 1.
+
+**Constraint validator:** every code check passes; files outside the rows accepted in ruling 61.
+
+**The merged code `0fbc4e7f`:** Unit 2578, DemoSeed 208, vitest 1914, CA2100 count 114 of 114, documentation check and API description in step. **CI-2 runs without TASK-15250,** which holds only tests and comes with CI-3.

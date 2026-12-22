@@ -234,8 +234,7 @@ public sealed class RetroactiveCorrectionTrailTests : IAsyncLifetime
         var calc = new PeriodCalculationService(
             new SingleClientFactory(new Segmentation.TestFixtures.StubHandler(
                 Segmentation.TestFixtures.DefaultRuleEngineHandler)),
-            new PayrollMappingService(
-                factory, NullLogger<PayrollMappingService>.Instance, new WageTypeMappingRepository(factory)),
+            new PayrollMappingService(factory),
             new PostgresSegmentManifestStore(factory, eventStore, eventStore),
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {

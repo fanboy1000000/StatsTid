@@ -184,7 +184,7 @@ Routes are defined in `frontend/src/App.tsx`. Unauthenticated → `/login`; auth
 | `/health` | `HealthDashboard` | any auth | Service health (hidden from nav) |
 | `*` | `NotFoundPage` | any auth | 404 fallback |
 
-Legacy/orphaned pages still in source but **not routed**: `EntitlementConfigEditor` (not imported by `App.tsx`). (`AbsenceRegistration` and `WeeklyView`, formerly listed here, have since been deleted from source, and so has `TimeRegistration`, deleted in S148 with the old time-entry route, TASK-14803. **`OvertimePreApprovalManagement` left this list in S140** — it was finished and unit-tested but had never been routed, so no user in any role could reach it, and it is now routed under the leader tier with a `Sidebar.tsx` entry in "Godkend tid"; quality row QUAL-162.)
+No page in source is unrouted. (`EntitlementConfigEditor` was deleted in S152, TASK-15231, with its hook: quotas are edited on the agreement's own page. `AbsenceRegistration` and `WeeklyView`, formerly listed here, have since been deleted from source, and so has `TimeRegistration`, deleted in S148 with the old time-entry route, TASK-14803. **`OvertimePreApprovalManagement` left this list in S140** — it was finished and unit-tested but had never been routed, so no user in any role could reach it, and it is now routed under the leader tier with a `Sidebar.tsx` entry in "Godkend tid"; quality row QUAL-162.)
 
 **New in S140 — the HR follow-up surface.** Route `/admin/opfoelgning` ("Opfølgning") inside the `RequireRole minRole="LocalHR"` group, with a `Sidebar.tsx` entry in the Administration group. It is the shape the owner ruled from the S139 HR follow-up register: **one landing page, one tile per process** (open count + age of the oldest item), each process's own list behind its tile. `pages/admin/opfoelgning/WorklistList.tsx` (the backdate worklist, S140) is the first of those lists and takes `{ onResolved }` so the landing page can refresh its tiles after a resolve. **The lists are read-only in S140** (owner ruling OQ-4): the four process actions they point at — reconcile payout, resolve a flagged settlement, record a §21 transfer agreement, settlement reversal — have no frontend yet and are S141 items, so those lists say so rather than offering a form. Two role rules to preserve when extending it: the payroll-recalculation card is Global-Admin-only, renders **no payload** and makes **no network call** (the browser genuinely cannot reach the Payroll host — `/api/*` proxies to the Backend only, and the typed client is generated from the Backend's specification alone), and, since S150 W3, it shows on every exported-month row for a Global Admin: the blocked notice that used to replace it is gone with the block mechanism (R-D91; TASK-15092, TASK-15075). Note also that `RequireRole` renders a **403 `ForbiddenPage` card and does not redirect** — pin that behaviour, not a redirect.
 
@@ -203,7 +203,6 @@ Legacy/orphaned pages still in source but **not routed**: `EntitlementConfigEdit
 | `useConfig` | Local configuration management |
 | `useDelegation` | Acting-manager delegation / vikariering |
 | `useEditPerson` | Multi-PUT save orchestration for the admin person drawer (per-section If-Match, partial-failure tolerant; S76b) |
-| `useEntitlementConfig` | Entitlement config (GlobalAdmin) |
 | `useEntitlementEligibility` | HR-only per-employee entitlement eligibility — CHILD_SICK opt-in + senior-day gate (ADR-029) |
 | ~~`useFlexBalance`~~ | Deleted in S146 (TASK-14608): the flex balance comes with `/summary`, the year overview and the team overview |
 | `useFlexCapException` | Read, grant and revoke one person's flex-cap exception for one month (`/api/flex-cap-exceptions/{employeeId}`, `If-Match` on revoke; S150) |
@@ -374,7 +373,7 @@ frontend/
       HealthDashboard.tsx      # Service health
       ForbiddenPage.tsx        # 403 display
       NotFoundPage.tsx         # 404 display
-      admin/                   # Admin pages (7 routed + 2 orphaned legacy)
+      admin/                   # Admin pages (9, all routed)
       approval/                # Approval pages (MyPeriods, ApprovalDashboard, ApprovalDetailPanel)
       delegation/              # DelegationPage (vikariering)
       config/                  # Config pages (ConfigManagement)

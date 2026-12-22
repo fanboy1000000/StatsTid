@@ -15,17 +15,10 @@ namespace StatsTid.Tests.Regression.Segmentation;
 /// id — proving replay and recomputation are distinct operations.
 ///
 /// <para>
-/// S29 / TASK-2909 D-test #6 (marquee) — closes the deferred WTM replay-determinism
-/// caveat by asserting byte-identical <c>ExportLines</c> (hours sum + per-line wage-type)
-/// across a mid-period WTM cross-day supersession: replay against the pre-mutation
-/// manifest returns the OLD wage types; a fresh forward calc against the SAME period
-/// after mutation returns the NEW wage types for lines after the supersession date.
-/// The dated wage-type-mapping lookup pinned to <c>segment.StartDate</c> in
-/// <c>PeriodCalculationService.MapSegmentToExportLinesAsync</c> (TASK-2907) is what
-/// makes this hold — the planner enrollment seam carries the natural-key triple in
-/// <c>segment.Snapshot.Values["WtmNaturalKey"]</c> + the repo's
-/// <see cref="WageTypeMappingRepository.GetByKeyAtAsync"/> dated read returns the row
-/// that was effective on the segment-start date.
+/// S29 / TASK-2909 D-test #6 (marquee) — the pay codes hold across a change of the mapping table too: a replay
+/// takes them from the month's proof (<c>PlanInputs.WageTypeCodes</c>, QUAL-259) and never reads the table, and a
+/// calculation looks them up on the segment's first day
+/// (<see cref="PayrollMappingService.GetWageTypesAtAsync"/>, ADR-020 D1).
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -62,7 +55,7 @@ public sealed class ReplayDeterminismTests : IAsyncLifetime
             sources: TestFixtures.OkStraddleSources(),
             options: PlannerOptions.Default,
             // F4-1: register the WtmNaturalKey enrollment the PCS export path requires (mirrors
-            // BuildPlanWithHistoriesAsync); without it MapSegmentToExportLinesAsync throws.
+            // BuildPlanWithHistoriesAsync); without it NaturalKeyOf throws.
             enrollment: TestFixtures.StraddleEnrollment(),
             profile: profile);
 
@@ -71,18 +64,9 @@ public sealed class ReplayDeterminismTests : IAsyncLifetime
         var hoursForward1 = forward1.ExportLines.Sum(l => l.Hours);
         Assert.True(hoursForward1 > 0, "Forward calculation must produce non-zero export hours for the determinism test to be meaningful.");
 
-        // Mutate the live DB: delete the OK24 NORMAL_HOURS mapping. A fresh forward
-        // calculation will skip the matching segment-1 entries (no mapping found),
-        // changing the export hours total. Replay must NOT see this change because
-        // wage-type mappings in the export-line stage are read at calculation time,
-        // and Replay re-evaluates against the same plan + same inputs.
-        //
-        // (Note: with the current PCS shim, wage-type mappings are not snapshotted,
-        // but Replay uses the same recorded snapshot semantics for rules. The mapping
-        // lookup in Replay's CalculateAsync still reads the live DB — so this is a
-        // narrower contract than full determinism. We assert the contract that IS
-        // truly locked down: ManifestId stability across replay, and the fact that
-        // a fresh CalculateAsync mints a different ManifestId.)
+        // Mutate the live DB: delete the OK24 NORMAL_HOURS mapping. A fresh calculation is then
+        // refused, because segment 1's lines have no pay code (QUAL-304), while a replay of the
+        // recorded month takes its codes from the proof (QUAL-259) and shows the same lines.
         await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
         {
             await conn.OpenAsync();
@@ -101,6 +85,9 @@ public sealed class ReplayDeterminismTests : IAsyncLifetime
         var replay = await pcs.ReplayAsync(plan1.ManifestId);
         Assert.True(replay.Success);
         Assert.All(replay.RuleResults, r => Assert.Equal(plan1.ManifestId, r.ManifestId));
+        Assert.Equal(
+            forward1.ExportLines.Select(l => (l.PeriodStart, l.SourceTimeType, l.WageType, l.Hours, l.Amount, l.ManifestId)),
+            replay.ExportLines.Select(l => (l.PeriodStart, l.SourceTimeType, l.WageType, l.Hours, l.Amount, l.ManifestId)));
 
         // A fresh forward calculation now produces a DIFFERENT manifest id —
         // recomputation is a new audit event, not a reuse.
@@ -115,15 +102,22 @@ public sealed class ReplayDeterminismTests : IAsyncLifetime
             sources: TestFixtures.OkStraddleSources(),
             options: PlannerOptions.Default,
             // F4-1: register the WtmNaturalKey enrollment the PCS export path requires (mirrors
-            // BuildPlanWithHistoriesAsync); without it MapSegmentToExportLinesAsync throws.
+            // BuildPlanWithHistoriesAsync); without it NaturalKeyOf throws.
             enrollment: TestFixtures.StraddleEnrollment(),
             profile: profile);
 
+        // Without the code the calculation is refused, naming it, and writes no manifest (counted below).
+        var refused = await Assert.ThrowsAsync<WageTypeCodesMissingException>(() => pcs.CalculateAsync(plan2, profile));
+        Assert.Equal(
+            new[] { new UnmappedPayLine("NORMAL_HOURS", "HK", "OK24", "", null, null) }, refused.UnmappedLines);
+
+        // With the code back the same calculation succeeds.
+        await TestFixtures.SeedWageTypeMappingsAsync(_harness.Factory);
         var forward2 = await pcs.CalculateAsync(plan2, profile);
         Assert.NotEqual(plan1.ManifestId, plan2.ManifestId);
         Assert.True(forward2.Success);
 
-        // Two manifest rows now in the projection — one per calculation run.
+        // Two manifest rows now in the projection — one per successful calculation.
         await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
         {
             await conn.OpenAsync();
@@ -151,14 +145,12 @@ public sealed class ReplayDeterminismTests : IAsyncLifetime
     ///   <item>Mutates: SupersedeAndCreateAsync closes the predecessor at
     ///   <c>effective_to='2026-01-15'</c> and INSERTs a new row at
     ///   <c>(2026-01-15, NULL, wage_type='SLS_POST')</c>.</item>
-    ///   <item>ReplayAsync(M1) — must read WTM via <c>GetByKeyAtAsync(asOfDate=segmentStart)</c>
-    ///   which returns the CLOSED predecessor (effective at 2026-01-01). Every replay line has
+    ///   <item>ReplayAsync(M1) — takes the codes stored in M1's proof. Every replay line has
     ///   <c>wage_type='SLS_PRE'</c>; hours sum is byte-identical to forward1.</item>
     ///   <item>Forward calc on the SAME period AFTER mutation — single segment starts at
     ///   2026-01-01, so the dated read at segment-start picks the OLD row (closed-predecessor
     ///   still wins because asOfDate=2026-01-01 is in its <c>[2020-01-01, 2026-01-15)</c>
-    ///   window). Verifies the determinism story: forward = dated-read-at-segment-start, and
-    ///   replay = same dated-read-at-segment-start.</item>
+    ///   window).</item>
     /// </list>
     /// </summary>
     [Fact]
@@ -191,9 +183,6 @@ public sealed class ReplayDeterminismTests : IAsyncLifetime
             await cmd.ExecuteNonQueryAsync();
         }
 
-        // Build PCS — TestFixtures.BuildPcs now wires the WageTypeMappingRepository into
-        // PayrollMappingService so the dated-read path works (per S29 TASK-2909 fixture
-        // update).
         var entries = TestFixtures.WeekdayEntriesForPeriod(profile.EmployeeId, periodStart, periodEnd);
         var absences = Array.Empty<AbsenceEntry>();
         // S145 R14: payroll reads its own hours — the same entries reach PCS through an
@@ -215,7 +204,7 @@ public sealed class ReplayDeterminismTests : IAsyncLifetime
         // PeriodCalculationResult does not surface ManifestId directly — every RuleResult
         // carries it (stamped per-result by PCS at L356-359 / WithManifestId) and every
         // ExportLine carries it (per the per-line stamping at PayrollMappingService /
-        // PCS.MapSegmentToExportLinesAsync). Pull it from RuleResults — they're always
+        // PCS.MapSegmentToExportLines). Pull it from RuleResults — they're always
         // present for a successful calc (rule outputs precede line mapping).
         var forward1ManifestId = forward1.RuleResults.First().ManifestId;
         Assert.NotEqual(Guid.Empty, forward1ManifestId);
@@ -247,8 +236,7 @@ public sealed class ReplayDeterminismTests : IAsyncLifetime
             await tx.CommitAsync();
         }
 
-        // Replay against M1 — must read the WTM via GetByKeyAtAsync(asOfDate = segment.StartDate
-        // = 2026-01-01), which returns the CLOSED predecessor (effective at 2026-01-01).
+        // Replay against M1 — the codes come from M1's proof, not from the changed table.
         // S145 R14: manifest id alone; the replay re-reads the same recorded rows by event id.
         var replay = await pcs.ReplayAsync(forward1ManifestId);
         Assert.True(replay.Success);

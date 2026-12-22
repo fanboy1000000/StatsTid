@@ -16,6 +16,8 @@ public sealed class WageTypeMappingCreatedAuditMapper : IAuditProjectionMapper<W
             okVersion = @event.OkVersion,
             agreementCode = @event.AgreementCode,
             position = @event.Position,
+            effectiveFrom = @event.EffectiveFrom,
+            effectiveTo = @event.EffectiveTo,
         };
         return new AuditProjectionRowData(
             VisibilityScope: AuditVisibilityScope.GlobalTenantVisible,

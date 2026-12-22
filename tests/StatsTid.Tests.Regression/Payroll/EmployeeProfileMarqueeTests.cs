@@ -155,7 +155,7 @@ public sealed class EmployeeProfileMarqueeTests : IAsyncLifetime
         // point S29 TASK-2909 marquee uses. The shim routes through
         // BuildPlanWithHistoriesAsync, which registers the WtmNaturalKey
         // hydrator on the plan's IPlannerEnrollment (S29) — required by
-        // PCS.MapSegmentToExportLinesAsync at L1236. Direct
+        // PCS.NaturalKeyOf. Direct
         // PeriodPlanner.Plan() bypasses this registration and fails replay.
 #pragma warning disable CS0618 // Obsolete shim is the public entry point for hydrator wiring.
         var baseline = await pcs.CalculateAsync(
@@ -228,7 +228,7 @@ public sealed class EmployeeProfileMarqueeTests : IAsyncLifetime
         var profileSeed = TestFixtures.Profile(EmployeeId);
 
         // Legacy shim — registers WtmNaturalKey hydrator via BuildPlanWithHistoriesAsync
-        // (S29 TASK-2909 precedent; required by PCS.MapSegmentToExportLinesAsync L1236).
+        // (S29 TASK-2909 precedent; required by PCS.NaturalKeyOf).
 #pragma warning disable CS0618
         var baseline = await pcs.CalculateAsync(
             profileSeed, PeriodStart, PeriodEnd);
@@ -373,9 +373,7 @@ public sealed class EmployeeProfileMarqueeTests : IAsyncLifetime
         // defect this task removes.
         var stubHandler = new TestFixtures.StubHandler(PartTimeSensitiveRuleEngineHandler);
         var httpFactory = new SingleClientFactory(stubHandler);
-        var wtmRepo = new WageTypeMappingRepository(_harness.Factory);
-        var mappingService = new PayrollMappingService(
-            _harness.Factory, NullLogger<PayrollMappingService>.Instance, wtmRepo);
+        var mappingService = new PayrollMappingService(_harness.Factory);
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {

@@ -11,7 +11,7 @@ namespace StatsTid.Infrastructure;
 ///
 /// <para><b>The key.</b> <c>(148, 1)</c> in PostgreSQL's TWO-integer key space. Every other advisory
 /// lock in the system is a single <c>hashtext</c> key (<c>employee-</c>, <c>payroll-ledger-</c>,
-/// <c>reporting-org-</c>, <c>unit-org-</c>, <c>position-override-</c>), and PostgreSQL keeps the two
+/// <c>reporting-org-</c>, <c>unit-org-</c>, <c>position-override-</c>, <c>wage-type-mapping-</c>), and PostgreSQL keeps the two
 /// spaces apart, so this key can never equal one of them. In <c>pg_locks</c> it shows as locktype
 /// <c>advisory</c>, classid 148, objid 1, objsubid 2. The key appears in this file only.</para>
 ///
@@ -27,6 +27,11 @@ namespace StatsTid.Infrastructure;
 /// its transaction; never inside a repository helper or a shared writer, and never on a separate
 /// connection's read: a request that holds it exclusive and reads on a second connection would
 /// otherwise wait for itself.</para>
+///
+/// <para><b>One exception.</b> The pay-code gap fill (<c>POST /api/admin/wage-type-mappings/gap-fills</c>)
+/// dates a pay code into the past and does not take this lock. A calculation reads all its codes in one
+/// statement, so it either refuses at the gap or records the filled code; a month already recorded is
+/// replayed with the codes in its own proof (QUAL-259).</para>
 ///
 /// <para><b>Why it cannot deadlock.</b> It comes first in every transaction that takes it, so a
 /// transaction waiting for it holds nothing yet, and a request waiting for it holds no lock on any

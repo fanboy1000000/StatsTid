@@ -164,7 +164,7 @@ describe('EntitlementSection — wire pins for the three mutations', () => {
 
   it('create with a FORCED type (CARE_DAY) → the derived fullDayOnly is TRUE (ruling #2, the type-forced derivation)', async () => {
     const calls = captureCalls(() => ({ body: careDayRow }))
-    renderSection()
+    renderSection(vi.fn(), [])
 
     fireEvent.click(screen.getByRole('button', { name: 'Tilfoej berettigelse' }))
     await screen.findByText('Tilfoej berettigelse', { selector: 'h2' })

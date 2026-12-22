@@ -1,5 +1,4 @@
-// Shared entitlement constants used by both the standalone
-// EntitlementConfigEditor page and the inline EntitlementSection component.
+// The entitlement types, accrual models and month names, with their Danish labels.
 
 export type EntitlementType =
   | 'VACATION'

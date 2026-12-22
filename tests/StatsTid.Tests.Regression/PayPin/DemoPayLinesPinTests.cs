@@ -20,8 +20,9 @@ namespace StatsTid.Tests.Regression.PayPin;
 /// when the loader's approved count differs from the generator's plan or it reports an outcome failure (FAIL-006); and
 /// (f), checked right after the world's SQL is applied, when the database does not hold the generated local profiles,
 /// customary days and HR facts, counted by the dataset's own ids (12, 6 and 31 in both worlds), so a dropped section
-/// cannot let the pay text pass for the wrong reason. Arm (f) is kind F (CI): on the base of S148's demo rows the world
-/// holds none of them and the arm fails naming the table; argued, not run locally (Testcontainers).
+/// cannot let the pay text pass for the wrong reason. A pay line with no pay code
+/// makes payroll refuse its month (422 <c>payroll-wage-type-unmapped</c>), which arm (a) reports (AC-23). Arm (f) is
+/// kind F (CI): on the base of S148's demo rows the world holds none of them and the arm fails naming the table; argued, not run locally (Testcontainers).
 /// </para>
 ///
 /// <para>

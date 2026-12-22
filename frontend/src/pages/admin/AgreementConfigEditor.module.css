@@ -158,6 +158,18 @@
   box-shadow: 0 0 0 1px var(--color-primary);
 }
 
+.input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.fieldError {
+  display: block;
+  margin-top: var(--space-1);
+  font-family: var(--font-family);
+  font-size: 12px;
+  color: var(--color-danger);
+}
+
 .input:read-only {
   background: var(--color-bg-muted);
   color: var(--color-text-secondary);
@@ -298,7 +310,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 90;
 }
 
 .dialog {

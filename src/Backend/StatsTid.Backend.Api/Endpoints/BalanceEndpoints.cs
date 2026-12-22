@@ -697,6 +697,7 @@ public static class BalanceEndpoints
             ConfigResolutionService configResolver,
             StatsTid.Backend.Api.Services.DailyNormCalculator dailyNormCalculator,
             OrgScopeValidator scopeValidator,
+            ILoggerFactory loggerFactory,
             TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
@@ -714,9 +715,9 @@ public static class BalanceEndpoints
             {
                 // S70 / TASK-7003 (SPRINT-70 R9c allowlist) — terminated-INCLUSIVE validator:
                 // HR reviewing a deactivated leaver's PENDING_REVIEW settlement needs this
-                // read-only overview (the S68 B2 fix). For an ACTIVE target the new validator is
-                // behavior-identical to ValidateEmployeeAccessAsync's non-Employee path (in-scope
-                // leader access preserved); a TERMINATED target additionally requires HROrAbove.
+                // read-only overview (the S68 B2 fix). For an active person who has not left it admits the same actors
+                // as ValidateEmployeeAccessAsync (one's own record, or a covering scope of LocalLeader
+                // or above; SEC-077); a TERMINATED target additionally requires HROrAbove.
                 var (allowed, reason) = await scopeValidator.ValidateEmployeeAccessIncludingTerminatedAsync(actor, employeeId, ct);
                 if (!allowed)
                     return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
@@ -886,7 +887,8 @@ public static class BalanceEndpoints
                 var workTimeRows = await workTimeProjectionRepo.GetByEmployeeAndDateRangeAsync(
                     employeeId, monthStart, monthEnd, ct);
                 var workedHours = Math.Round(
-                    workTimeRows.Sum(w => SumIntervalHours(w.Intervals)), 2);
+                    workTimeRows.Sum(w => StatsTid.Backend.Api.Services.WorkClock.StoredDayHours(
+                        loggerFactory, employeeId, w.Date, w.Intervals)), 2);
 
                 var normEntries = await dailyNormCalculator.ComputeRangeAsync(
                     employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct);
@@ -1503,39 +1505,5 @@ public static class BalanceEndpoints
         if (asOf < birthDate.AddYears(age))
             age--;
         return age;
-    }
-
-    /// <summary>
-    /// Sum the hours represented by a day's work intervals. Mirrors the frontend
-    /// <c>calcIntervalHours</c> + the Skema work-time validation: only positive-duration
-    /// intervals count; total seconds rounded to 2 decimals. "HH:MM"/"HH:MM:SS" wall-clock.
-    /// </summary>
-    private static decimal SumIntervalHours(IReadOnlyList<WorkInterval> intervals)
-    {
-        var totalSeconds = 0;
-        foreach (var iv in intervals)
-        {
-            if (TryParseTimeToSeconds(iv.Start, out var startSec)
-                && TryParseTimeToSeconds(iv.End, out var endSec)
-                && endSec > startSec)
-            {
-                totalSeconds += endSec - startSec;
-            }
-        }
-        return Math.Round(totalSeconds / 3600m, 2);
-    }
-
-    private static bool TryParseTimeToSeconds(string? value, out int seconds)
-    {
-        seconds = 0;
-        if (string.IsNullOrWhiteSpace(value)) return false;
-        var parts = value.Split(':');
-        if (parts.Length < 2) return false;
-        if (!int.TryParse(parts[0], out var h) || !int.TryParse(parts[1], out var m)) return false;
-        var s = 0;
-        if (parts.Length >= 3 && !int.TryParse(parts[2], out s)) return false;
-        if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59) return false;
-        seconds = h * 3600 + m * 60 + s;
-        return true;
     }
 }

@@ -25,3 +25,18 @@ public sealed record WageTypeMappingResponse(
     string Position,
     string? Description,
     long Version);
+
+/// <summary>
+/// The gap fill's 201: the mapping row plus the days it covers. <c>effectiveTo</c> is the first day not covered,
+/// <c>null</c> for an open-ended fill.
+/// </summary>
+public sealed record WageTypeMappingGapFillResponse(
+    string TimeType,
+    string WageType,
+    string OkVersion,
+    string AgreementCode,
+    string Position,
+    string? Description,
+    long Version,
+    DateOnly EffectiveFrom,
+    DateOnly? EffectiveTo);

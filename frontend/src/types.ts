@@ -95,9 +95,10 @@ export type SkemaCatalogs = Schemas['StatsTid.Backend.Api.Contracts.SkemaCatalog
     means no dated profile covers the day → NO snap (fail-closed server-side). */
 export type ConsumptionBasisDay = Schemas['StatsTid.Backend.Api.Contracts.SkemaDayHoursRow']
 
-export type WorkTimeInterval = Schemas['StatsTid.Backend.Api.Contracts.SkemaWorkIntervalRow']
+/** A period as typed and sent. Only a served period carries `invalid`: the server decides it. */
+export type WorkTimeInterval = Omit<Schemas['StatsTid.Backend.Api.Contracts.SkemaWorkIntervalRow'], 'invalid'>
 
-export type WorkTimeDay = Schemas['StatsTid.Backend.Api.Contracts.SkemaWorkTimeDayRow']
+export type WorkTimeDay = Omit<Schemas['StatsTid.Backend.Api.Contracts.SkemaWorkTimeDayRow'], 'intervals'> & { intervals: WorkTimeInterval[] }
 
 /** Per-day norm row: 0 on a weekend day and on a weekday public holiday; null where no dated
     profile covers a working day (render blank). Same spec record as the consumption basis rows. */

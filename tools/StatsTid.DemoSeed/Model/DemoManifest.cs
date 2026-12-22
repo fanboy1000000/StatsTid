@@ -165,7 +165,7 @@ public sealed class DemoAllocation
 }
 
 /// <summary>S127 — one day of self-recorded work time: wall-clock intervals only (no manual hours),
-/// so the persisted total is exactly <c>SumIntervalHours</c> of the intervals.</summary>
+/// so the persisted total is exactly <c>WorkClock.DayHours</c> of the intervals.</summary>
 public sealed class DemoWorkDay
 {
     /// <summary>ISO yyyy-MM-dd.</summary>
