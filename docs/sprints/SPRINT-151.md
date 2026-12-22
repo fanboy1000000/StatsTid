@@ -2,18 +2,18 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-21.** Step 0a is done (below). The opening change, TASK-15110, is made. R1 is done. The refinement is in Step 4: r7's cycle 1 was BLOCKED on both lenses and adjudicated; r8's cycle 2 was adjudicated; **the refinement is READY at r11** (Step 4 closed at cycle 5: Codex APPROVED r10, Fable APPROVED r11). The plan's draft 1 had Step 0b cycle 1 (Codex BLOCKED on one finding, Fable APPROVED-WITH-WARNINGS), ruled by the Orchestrator; draft 2 is being written. |
-| **Plan** | `.claude/plans/PLAN-s151.md`, by the `planner` from the refinement r11: draft 1 (`b311519f`, six tasks TASK-15111 … 15116, three paired passes, five CI runs); Step 0b cycle 1 ruled (`.claude/plans/s151/rulings/step0b-c1.md`); draft 2 being written. |
+| **Status** | **CLOSED 2026-12-22 (C-4)** (opened 2026-12-21). The opening change and Part 1 of the test panel are merged; every planned task is DONE and one unused id is DROPPED. **K is `68d5cab8`.** C-2 on K is green (`51123454105`); the owner's run on the other machine passed, 38 of 38; Step 7a had no blocker on either lens. **QUAL-302 is fixed while the month page is open; what remains is QUAL-337,** which S152 fixes. QUAL-303 is postponed by the owner to the SSO login. |
+| **Plan** | `.claude/plans/PLAN-s151.md`, **FINAL**, by the `planner` from the refinement r11; Step 0b's cycles and rulings are in "Plan Review (Step 0b)" and `.claude/plans/s151/rulings/`. |
 | **Theme** | **First, the opening change** that S150's close left to S151 (OQ-K-1, and one closed tag's mention). **Then the test panel, Part 1: switch user** (the owner's direction, 2026-12-20). The panel is test equipment, not part of the product. It lets the owner switch between the demo people in one click, for example send a month as an employee, switch to the leader and approve it, through a real login each time. It exists only when started by its own command, never in a production build, in CI's browser tests or on the server side. Parts 2 (chat with Claude) and 3 (investigate a wrong number) are planned later, together. |
 | **Owner rulings in force** | **OQ-K-1** (2026-12-20): payroll's missing start-order dependency on the rule engine is S151's first change. **The owner's direction** (2026-12-20, after S150's close, `172e1881`): S151's theme is the test panel, Part 1 first, and R1 comes first. **The test panel's O-1 … O-3** (2026-12-18, `REFINEMENT-test-panel.md:12-16`): the owner is the only tester, on their own machine; from the chat Claude may explain, investigate and log, and may fix small display issues only on a separate branch after a yes, never pay or agreement rules; a wrong number gets a thorough analysis. **O-4** (Opus reviews) was a one-time thing for the refinement's r1 and r2 reviews on the other machine (owner, 2026-12-20, `44f178d2`): **S151 reviews on Fable as normal, and no review-floor waiver is owed.** **The Ponytail ideas are standing rules** (S150 C-5), with the line per `(unproven)` NOTE at each merge a checked step (`docs/WORKFLOW.md` Steps 5c and 7a). **Fix-now-or-later is told, not asked** (2026-12-19). **OR-F7** (2026-11-30): repository-level dependency hygiene waits, so Dependabot PRs #88 and #103 stay open. **QUAL-303** (2026-12-21, asked with options): what the app does when the login runs out with unsaved work is postponed to the full login with Statens SSO and Statens Brugeradministration; "Right now I want us to get the testing feature done". **Where the panel runs** (2026-12-21, asked with four options, the refinement Step 4 BLOCKER B-1): "My other machine". Docker does not run on this machine, so the owner uses the panel on their other machine, where Docker works; the panel's own local browser tests run there before the close, and the close records that run. |
 | **Predecessor** | S150: close `74087931`, **close run `50631446374` green** on all seven jobs. C-5 `d3bf98bc`: run `50672167747` green, with the close run's counts and test names. The owner's `172e1881` (the test-panel requirements merged, and the direction): run `50677547965` green, the same tests. |
 | **Base commit (Step 7a)** | **`74087931`**, the S150 close commit (`docs/WORKFLOW.md` step 7a). So the post-close commits `d3bf98bc`, `16704cbe`, `172e1881` and `44f178d2` fall inside S151's Step-7a diff. |
 | **Orchestrator model** | Opus 5.5 seat, never switched (owner ruling 2026-09-29). Census: `trace` (Sonnet 5.5). Drafting: `planner` (Opus 5.5). Judgment: `reviewer` on Fable 5.2, the floor; requirement questions go to the `adjudicator`. Implementation by role name, on Opus and cheaper. External lens: Codex. |
 | **Trials and checks this sprint runs** | No trial is open: the Ponytail trial ended at S150's C-5 with all four parts kept. **New this sprint:** the per-NOTE line at every merge is checked (Step 5c), and Step 7a repeats the cross-check over the sprint. **FAIL-009's ruling is in force:** the routing guard fails closed. The model-routing register gets S151's row at the close. |
-| **Refinement** | `.claude/plans/test-panel/REFINEMENT-test-panel.md`, **r6** (2026-12-18), written against `5b557e1e` (S149's close). Reviewed on the other machine: Opus r1 (BLOCKED) and r2 (APPROVED-WITH-WARNINGS), by O-4; Codex r3 and r4 (BLOCKED) and r5 (APPROVED, 0 / 0 / 1). **r7** (2026-12-21) absorbed R1's census (`.claude/plans/s151/reports/R1-test-panel-vs-S150.md`); its Step 4 cycle 1 was the Fable lens's first look. **r8** absorbs the cycle-1 adjudication. See "Refinement record (Step 4)". |
+| **Refinement** | `.claude/plans/test-panel/REFINEMENT-test-panel.md`, **r11, READY** (Step 4 closed at cycle 5: Codex APPROVED r10, Fable APPROVED r11). Started on the other machine (r1 to r6); r7 absorbed R1's census. See "Refinement record (Step 4)". |
 | **Entropy scan (Step 0a)** | 2026-12-21 at `44f178d2`.<br>**Worktrees:** none beyond the main checkout; local branches: master only.<br>**Remote:** origin holds master and the two Dependabot branches of PRs #88 (NuGet; rebased by Dependabot after the close push, its CI green) and #103 (npm), both held by OR-F7. The `test-panel` branch was merged to master (`16704cbe`) and deleted by the owner. **DEBT, removed:** two stale local remote-tracking refs with no remote behind them, `local/master` (`1079924d`, S141) and `origin-local/master` (`d823d630`, S143), both already in master; deleted with `git update-ref -d`.<br>**Untracked:** `.claude/plans/s145/{b0,ca1,ca3,cb1,cb5}/`, `.claude/plans/s146/ADR-043-draft.md` and `Tidligere udbud/`, as at S150, none under `src/`, `tests/`, `tools/` or `frontend/`.<br>**Anti-patterns:** no `FindFirst("scopes")` (FAIL-001); only the two test projects reference the Rule Engine (PAT-005). S150 added six endpoints, and each declares its authorization: `CustomaryDayEndpoints.cs:445` (`LocalAdminOrAbove`), `EmployeeHrFactsEndpoints.cs:266` and `:345` (`HROrAbove`), `FlexCapExceptionEndpoints.cs:73`, `:110` and `:200` (`LeaderOrAbove`). Hard-coded localhost appears only in the frontend's health page (QUAL-023, registered) and the services' `launchSettings.json` development profiles. CLEAN.<br>**KB paths:** 21 citations do not resolve, none of them a new defect. 15 name gitignored `.claude/` files (14 refinements, 1 review pair), provenance pointers that are untracked by design. 5 are the known benign ones: ADR-018's never-created `EventStoreInterfaceTests.cs`, ADR-023's deleted `UserManagement.tsx`, and ADR-025's three unbuilt runbooks. 1 is new: ADR-014 `:95` cites `WeeklyCalculationPipeline.cs`, which S150 removed (TASK-15074, `dc5a27d3`), and the same sentence already carries the dated note that the pipeline is retired. CLEAN.<br>**Shortcuts (PAT-032):** 39 comments under 27 tags; no `shortcut(pending)`. Every tag's register row is open, narrowed or known, and SEC-059's FIXED row names its two comments as known residuals, **except one: DRIFT, fixed in TASK-15110:** `CustomaryDayRederivationWorklistTests.cs:125` named `shortcut(QUAL-BF-013)`, a tag closed at TASK-15051 (found at S150's C-5). After the fix: 26 tags. The comment count stays 39, because the line command never counted that docstring mention (it sits mid-line after `///`); only the tag count read it. The SMALLEST COMPLETE CHANGE block is identical in all nine places (`f57be923033c5ab9`).<br>**Freshness (soft, `tools/check_docs.py`, run locally at S150's C-5):** all hard checks pass. The same five anchored docs trail by more than three sprints: the security, quality and HR follow-up registers, `SPRINT-140.md`, and `docs/sprints/INDEX.md` (**DEBT**, as at S150). |
 | **Baseline** | S150 final (close run `50631446374`): Unit 2501 · DemoSeed 203 · Regression 3536 · Smoke 10 · vitest 126 files / 1679 · e2e 7. Build 0 errors / 145 warnings; CA2100 114 (baseline 114). Re-measured at the first gate, never carried forward. |
-| **Test Verified** | Pending: the first CI run on S151's work. |
+| **Test Verified** | **C-2 GREEN,** run `51123454105` on K `68d5cab8` (2026-12-22), all seven jobs green, read from the job logs and trx files: Unit 2501 · DemoSeed 208 · Regression 3536 / 3536 (none skipped) · Smoke 10 · vitest 142 files / 1807 · e2e 8 / 8, with `logout-waits.spec.ts` · the panel's build boundary "both builds clean" · CA2100 114 (baseline 114). **The panel's own tests: 38 of 38, no retries, at `3a38da81` on 2026-12-22, run by the owner on the other machine, not by CI.** K differs from that commit only under `docs/` and `.claude/`. |
 
 ## Plain-language summary
 
@@ -99,17 +99,19 @@ CUT, DEFERRED or DROPPED (`docs/WORKFLOW.md` step 7, gate 6).* *The log also cit
 | TASK-15117 | DONE | `f6b56205` | W1 fallout (told): the small items of the 15111 stack's Fable c3 — the uvist-alert pin, the unknown-approval alert text, the single alert slot, comments and a fallback unit test |
 | TASK-15118 | DONE | `bfac2be7` | W3 fallout (told): the panel's strip must not cover the app page |
 | TASK-15119 | DROPPED | — | fallout id, unused |
+| TASK-15241 | DEFERRED | S152 | QUAL-337, from this sprint's Step 7a, goes into S152's month-page task |
+| TASK-15244 | DEFERRED | S152 | the panel and test findings from this sprint's Step 7a |
 
 ## Handoff (the Orchestrator rewrites this block at every gate)
 
 | | |
 |---|---|
-| **As of** | 2026-12-21: **W3 done.** TASK-15116 (`07901baf`) and TASK-15118 (`bfac2be7`) merged; O-7 done; KB PAT-033 and PAT-034 written. **The early owner run (Q-2) is under way on the other machine** from branch `s151-early-run` (`3a38da81`, pushed with no PR, so no CI). Local master is not pushed. |
-| **Phase** | The close: C-1 records being written here while the owner runs the panel's browser tests on the other machine. |
-| **Pending gates** | The owner's early run returns (fixes made there come back on the branch and are merged here) → C-1 (K) → C-2 (CI on K) → C-2b (the recorded run on K, or a named line if K differs from the early run only in documents) → C-3 (Step 7a, both lenses, base `74087931`) → C-4 → C-5. |
-| **CI** | CI-R1 red as planned; CI-W1 green (`50800795794`). W2 and W3 have had no CI run (folded into C-2, Q-6); their local gates are green. |
-| **Worktrees** | The main checkout only. |
-| **Next action** | Write the C-1 records (QUALITY re-grade, the INDEX row, open NOTEs → rows, ledger dispositions); then wait for the owner's early run before cutting K. |
+| **As of** | 2026-12-22: **closing.** The owner's early run passed, 38 of 38; K is `68d5cab8`; Step 7a done on both lenses with no blocker. |
+| **Phase** | Closed (C-4); C-5 left. |
+| **Pending gates** | C-4 (the close commit and its CI run) → C-5. |
+| **CI** | CI-R1 red as planned; CI-W1 green (`50800795794`); **C-2 green (`51123454105`)**, the first CI run of W2 and W3. |
+| **Worktrees** | S152's work is parked as commits on its own branches while S151 closes. |
+| **Next action** | After the close: C-5, then S152's screens. |
 
 ## R1 — the test-panel refinement checked against S150 (2026-12-21)
 
@@ -779,7 +781,7 @@ and the files state them.
   - **Recorded:**
     - the lock handover, open until TASK-15116;
     - the QUAL-BF registration, at the merge;
-    - the plain-link switch, recorded beside Part 2's AC-8.
+    - the plain-link switch, recorded beside Part 2's AC-8 (the line was missing there until the close).
   - **The fix-up** went back to TASK-15114's agent.
 
 **Fix-up 1** (`447057eb`): items 1-7 built.
@@ -1469,9 +1471,12 @@ S151 built the test panel the owner asked for (Part 1 of the testing feature), a
   - the demo always holds a month to send (Dorte), one to approve (Klaus) and one to correct (Charlotte);
   - "Log ud" waits for the last saves everywhere, in the product too, and says what did not get through.
 - **The proof that the tool never ships:** CI searches two production builds for every text the panel shows, and the
-  search was shown to fail on a build that did carry the panel.
-- **The proof that it works:** 33 browser tests that play the server themselves, each shown red under its own break.
-  The 5 journeys against the real demo first run on the owner's other machine.
+  search was shown to fail on a build that did carry the panel. It proves the panel's texts and cast absent, not every
+  line of its code (PAT-033).
+- **The proof that it works:** 33 browser tests that play the server themselves. 30 were each shown red under
+  their own break. Of the other three, two are reachability checks no break was named for, and one (the killed tab)
+  was red only in its setup. The 5 journeys against the real demo passed on the owner's other machine; they have
+  never been shown red.
 
 **What Part 1 does not do:** the product's login still ends after 8 hours, and a save after that is lost (QUAL-303).
 The owner postponed this to the Statens SSO login. The panel works around it in test mode only.
@@ -1511,12 +1516,13 @@ The owner postponed this to the Statens SSO login. The panel works around it in 
 - **The close guard blocked one Orchestrator command:** a heredoc that carried this section's heading together with
   the sprint id. Nothing ran, since the hook blocks before the command. The section was then appended from a file.
 
-### Still to come (placeholders, filled as each step returns)
+### The close, step by step
 
 - **The early owner run (Q-2), on `s151-early-run` (`3a38da81`), 2026-12-22:** run by the owner on the other machine, not by CI. `RESULT: PASS`, 38 of 38 with no retries: demo stack AC-1 1, AC-1b 1, AC-2 3; own answers AC-1 15, AC-2 3, AC-3 15. The stack was rebuilt and reseeded at that commit. The refinement's c2 N-5 is settled: the other machine can run the command. Report: `.claude/plans/s151/reports/early-owner-run-2026-12-22.md`.
-- **Two owner findings came with it** (`.claude/plans/owner-findings/`): a blank weekday blocks the sending of a month, and the project admin page. Neither is part of S151; both are registered and planned after it.
+- **Two owner findings came with it** (`.claude/plans/owner-findings/`): a blank weekday blocks the sending of a month, and the project admin page. Neither is part of S151. They are registered on the S152 branch as QUAL-335 and QUAL-336.
 - **K:** the commit that writes this line. The early run asked for no fix.
-- **C-2, CI on K:** *pending.*
+- **C-2, CI on K:** run `51123454105` on K `68d5cab8` (2026-12-22), all seven jobs green, read from the job logs and trx files. Unit 2501 · DemoSeed 208 · Regression 3536 · Smoke 10 · vitest 142 files / 1807 · e2e 8. The boundary step printed "both builds clean", so the CI labels on AC-2, AC-3, AC-3c and AC-5 now hold.
 - **C-2b, the recorded run on K:** the early run counts as it. K differs from `3a38da81` only under `docs/` and `.claude/` (plans, records, two review agent definitions); no product code, test, tool or CI file changed.
-- **C-3, Step 7a on both lenses, base `74087931`:** *pending.*
-- **C-4 and C-5:** *pending.*
+- **C-3, Step 7a on both lenses, base `74087931`, on K:** Codex APPROVED-WITH-WARNINGS (two parts), Fable 5.2 APPROVED-WITH-WARNINGS. No blocker, one cycle. **The most important finding (QUAL-337):** a save still waiting when the person leaves the month page is lost at "Log ud", or sent under the next login. It is older than S151, but the records called it closed. The records are corrected here; the code and test fixes go to S152 (TASK-15241, TASK-15244), because a change to K would need a new CI run and a new run by the owner. Every finding's ruling: `.claude/plans/s151/rulings/step7a-c1.md`.
+- **C-4, the close:** documents only, on top of K. S152's work was parked as commits on its own branches and its worktrees removed first, so no waiver was needed.
+- **C-5:** the close run, the model-routing row and the handoff, after the close run is green.
