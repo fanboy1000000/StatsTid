@@ -81,6 +81,27 @@ public sealed class WageTypeMappingBlankCodeTests : IClassFixture<GapFillHostFix
         Assert.Equal("wage_type_mappings", refused.TableName);
     }
 
+    /// <summary>
+    /// A stored code cannot be blanked by SQL either.
+    /// <b>Red conditions.</b> Today the update succeeds: <c>Assert.Throws() Failure: No exception was thrown</c>.
+    /// </summary>
+    [Fact]
+    [Trait("S152", "RED")]
+    public async Task Table_RefusesBlankingAStoredCode()
+    {
+        var timeType = NewTimeType("BLANKUPD");
+        await SeedRowAsync(_fx.ConnectionString, timeType, Today, null);
+        await using var conn = new NpgsqlConnection(_fx.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE wage_type_mappings SET wage_type = ' ' WHERE time_type = @tt", conn);
+        cmd.Parameters.AddWithValue("tt", timeType);
+
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, refused.SqlState);
+    }
+
     private static object Body(string timeType, string wageType) => new
     {
         timeType,
