@@ -71,18 +71,11 @@ public sealed class ReplayDeterminismTests : IAsyncLifetime
         var hoursForward1 = forward1.ExportLines.Sum(l => l.Hours);
         Assert.True(hoursForward1 > 0, "Forward calculation must produce non-zero export hours for the determinism test to be meaningful.");
 
-        // Mutate the live DB: delete the OK24 NORMAL_HOURS mapping. A fresh forward
-        // calculation will skip the matching segment-1 entries (no mapping found),
-        // changing the export hours total. Replay must NOT see this change because
-        // wage-type mappings in the export-line stage are read at calculation time,
-        // and Replay re-evaluates against the same plan + same inputs.
-        //
-        // (Note: with the current PCS shim, wage-type mappings are not snapshotted,
-        // but Replay uses the same recorded snapshot semantics for rules. The mapping
-        // lookup in Replay's CalculateAsync still reads the live DB — so this is a
-        // narrower contract than full determinism. We assert the contract that IS
-        // truly locked down: ManifestId stability across replay, and the fact that
-        // a fresh CalculateAsync mints a different ManifestId.)
+        // Mutate the live DB: delete the OK24 NORMAL_HOURS mapping. A fresh calculation is then
+        // refused, because segment 1's lines have no pay code (QUAL-304), while a replay of the
+        // recorded month still succeeds. The replay reads the live mapping table and leaves such a
+        // line out (QUAL-259), so its pay lines are not compared here: the contract is the manifest
+        // id's stability across replay, and a different id for a fresh calculation.
         await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
         {
             await conn.OpenAsync();
@@ -119,11 +112,18 @@ public sealed class ReplayDeterminismTests : IAsyncLifetime
             enrollment: TestFixtures.StraddleEnrollment(),
             profile: profile);
 
+        // Without the code the calculation is refused, naming it, and writes no manifest (counted below).
+        var refused = await Assert.ThrowsAsync<WageTypeCodesMissingException>(() => pcs.CalculateAsync(plan2, profile));
+        Assert.Equal(
+            new[] { new UnmappedPayLine("NORMAL_HOURS", "HK", "OK24", "", null, null) }, refused.UnmappedLines);
+
+        // With the code back the same calculation succeeds.
+        await TestFixtures.SeedWageTypeMappingsAsync(_harness.Factory);
         var forward2 = await pcs.CalculateAsync(plan2, profile);
         Assert.NotEqual(plan1.ManifestId, plan2.ManifestId);
         Assert.True(forward2.Success);
 
-        // Two manifest rows now in the projection — one per calculation run.
+        // Two manifest rows now in the projection — one per successful calculation.
         await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
         {
             await conn.OpenAsync();
