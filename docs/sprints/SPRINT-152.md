@@ -122,3 +122,17 @@ In the plan: `.claude/plans/PLAN-s152.md` § "Task ledger". Outcomes are recorde
 - **Lost time:** the task stood still from 12:21 to 16:32 on a command that never ran (ruling 63).
 - **Found:** QUAL-333, QUAL-334.
 - **Not covered:** forced annual or weekly norm modes, pieces reaching outside the period, a month that mixes yearly and weekly pieces, a gap between two pieces.
+
+**CI-2 (`58da4614`, run `51087147946`):** one failure in 6718 tests, an outdated table copy in the test harness; corrected (`73c175be`, ruling 73). **S151 closed at `dbd02ed9` and is merged here** (`4e08125d`); vitest 1914 of 1914 on the merged code.
+
+### TASK-15212: the month's version (`backend-infrastructure`, Opus; **MERGED** into `s152-approval`, `88912d2b`)
+
+- **Now true on the approval branch:** every status change raises the month's version by one. Approve, reject and reopen act only on the version the person saw; otherwise 412. The audit row names the version before and after (QUAL-309, server part). A send carries no version (ruling 70).
+- **Evidence:** Unit 2593 of 2593. Database tests on the local PostgreSQL 16: every class that touches the month's tables or the pay code table, found by search, passes, except `MonthVersionReadsGateTests`, which needed TASK-15213. 68 tests need Docker and run in CI-3.
+- **Step 5a:** cycle 1 Codex APPROVED-WITH-WARNINGS, Fable BLOCKED (three test copies of `approval_periods` lacked the column). Cycle 2 Fable APPROVED, Codex APPROVED-WITH-WARNINGS; its audit-count warning fixed in `0274efff`, checked by the Orchestrator (ruling 76). `(unproven)` in cycle 2: 1 (Codex) + 1 (Fable), both closed by the records at close and by CI-3.
+- **Constraint check:** PASS.
+- **Reseed:** `approval_periods.version`, and `approval_audit.version_before` and `version_after`.
+
+### Port 5432 (ruling 78)
+
+A wide local test run reached the owner's database once, through a class with the address built in. It tried to delete its own invented ids and stopped. Such classes are now left out of every local run.
