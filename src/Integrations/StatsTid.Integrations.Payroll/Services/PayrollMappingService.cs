@@ -125,6 +125,39 @@ public sealed class PayrollMappingService
     }
 
     /// <summary>
+    /// The gap in the mapping history that <paramref name="asOfDate"/> falls in, for a day the dated
+    /// <see cref="GetMappingAsync"/> found no code on, by the same rule: the position's own rows and the general ones
+    /// both cover. <c>From</c> is the first day without a code, <c>null</c> when none existed before it; <c>To</c> is
+    /// the first day covered again, or <c>null</c>. A row whose two dates are equal covers no day and bounds nothing.
+    /// </summary>
+    public async Task<(DateOnly? From, DateOnly? To)> GetUncoveredRangeAsync(
+        string timeType, string okVersion, string agreementCode, string position, DateOnly asOfDate,
+        CancellationToken ct)
+    {
+        await using var conn = _connectionFactory.Create();
+        await conn.OpenAsync(ct);
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT max(effective_to) FILTER (WHERE effective_to <= @asOfDate),
+                   min(effective_from) FILTER (WHERE effective_from > @asOfDate)
+            FROM wage_type_mappings
+            WHERE time_type = @timeType AND ok_version = @okVersion AND agreement_code = @agreementCode
+              AND (position = @position OR position = '')
+              AND (effective_to IS NULL OR effective_to > effective_from)
+            """, conn);
+        cmd.Parameters.AddWithValue("timeType", timeType);
+        cmd.Parameters.AddWithValue("okVersion", okVersion);
+        cmd.Parameters.AddWithValue("agreementCode", agreementCode);
+        cmd.Parameters.AddWithValue("position", position);
+        cmd.Parameters.AddWithValue("asOfDate", asOfDate);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct); // an aggregate always answers one row
+        return (
+            reader.IsDBNull(0) ? null : reader.GetFieldValue<DateOnly>(0),
+            reader.IsDBNull(1) ? null : reader.GetFieldValue<DateOnly>(1));
+    }
+
+    /// <summary>
     /// Canonical <see cref="PayrollExportLine"/> shape constructor — the one source of truth for an export
     /// line's shape, used by <c>PeriodCalculationService.MapSegmentToExportLinesAsync</c> (the planner-driven,
     /// per-segment path) with the segment's dates and OK version. (Its per-line-date caller served only the

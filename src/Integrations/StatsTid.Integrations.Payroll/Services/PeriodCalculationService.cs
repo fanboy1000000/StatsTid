@@ -1031,7 +1031,7 @@ public sealed class PeriodCalculationService
         var outcome = await EvaluateAsync(
             admitted.Plan, inputs, admitted.Hours, profile.EmployeeId,
             opening?.Balance ?? 0m, opening?.Provenance,
-            authorizationHeader, correlationId, emitAuditEvents, ct);
+            authorizationHeader, correlationId, emitAuditEvents, isReplay: false, ct);
 
         return outcome with
         {
@@ -1660,6 +1660,13 @@ public sealed class PeriodCalculationService
     /// and the provenance says <c>UNTRACKED</c>; a replay of such a manifest drops them the same way (R-33 item 2). A
     /// <c>null</c> provenance (no EMPLOYED day, or a manifest frozen before S146) reports no balance at all.
     /// </para>
+    ///
+    /// <para>
+    /// <b>A pay line without a pay code (QUAL-304; ADR-018 D14).</b> A calculation is refused with
+    /// <see cref="WageTypeCodesMissingException"/>, naming every such line, before anything is written.
+    /// <paramref name="isReplay"/> is <c>true</c> only for <see cref="ReplayAsync"/>, which leaves the line out and
+    /// logs it: the month was already recorded, and a refusal would hide it.
+    /// </para>
     /// </summary>
     private async Task<PeriodCalculationOutcome> EvaluateAsync(
         PlannedCalculation plan,
@@ -1671,6 +1678,7 @@ public sealed class PeriodCalculationService
         string? authorizationHeader,
         Guid? correlationId,
         bool emitAuditEvents,
+        bool isReplay,
         CancellationToken ct)
     {
         // Belt + braces at the emission boundary: the manifest is about to be persisted as the
@@ -1830,6 +1838,7 @@ public sealed class PeriodCalculationService
         // ---------------------------------------------------------------
         var perSegmentRuleResults = new List<List<CalculationResult>>(plan.Segments.Count);
         var perSegmentExportLines = new List<List<PayrollExportLine>>(plan.Segments.Count);
+        var linesWithoutCode = new List<LineWithoutCode>();
 
         for (int s = 0; s < plan.Segments.Count; s++)
         {
@@ -1885,7 +1894,7 @@ public sealed class PeriodCalculationService
             // asOfDate = segment.StartDate to the dated wage-type-mapping lookup (ADR-016 D10
             // replay determinism closed for WTM).
             var segmentExportLines = await MapSegmentToExportLinesAsync(
-                segmentRuleResults, segmentProfile, segment, plan.ManifestId, ct);
+                segmentRuleResults, segmentProfile, segment, plan.ManifestId, linesWithoutCode, ct);
 
             perSegmentRuleResults.Add(segmentRuleResults);
             perSegmentExportLines.Add(segmentExportLines);
@@ -1940,6 +1949,32 @@ public sealed class PeriodCalculationService
             };
         }
 
+        // S146 TASK-14605 (R-14 case 3b; case 3a since S147 TASK-14715): a month before the ledger start, recorded or
+        // not, runs UNTRACKED — its flex is not tracked, so no payout may come from it: every FLEX_PAYOUT export line
+        // is dropped below (the rule report keeps what the engine computed). A replay of an UNTRACKED manifest drops
+        // them the same way (R-33 item 2).
+        var untracked = string.Equals(openingFlexProvenance, FlexLedgerOpening.Untracked, StringComparison.Ordinal);
+
+        // A pay line without a pay code would be hours missing from the export, so the calculation is refused before
+        // anything is written (QUAL-304). A payout line an UNTRACKED month drops anyway needs no code.
+        if (untracked)
+            linesWithoutCode.RemoveAll(l => l.TimeType == FlexLedgerOpening.FlexPayoutTimeType);
+        if (linesWithoutCode.Count > 0)
+        {
+            // Server log only: the segment's first day can be a hire date and never reaches a response (ADR-040 D7).
+            foreach (var line in linesWithoutCode.Distinct())
+            {
+                _logger.LogWarning(
+                    "No wage type mapping for {TimeType}/{OkVersion}/{Agreement}/{Position} at {AsOfDate}, manifest " +
+                    "{ManifestId}: {Consequence}",
+                    line.TimeType, line.Key.OkVersion, line.Key.AgreementCode, line.Key.Position, line.AsOfDate,
+                    plan.ManifestId, isReplay ? "the replay leaves the line out" : "the calculation is refused");
+            }
+
+            if (!isReplay)
+                throw await UnmappedRefusalAsync(plan.ManifestId, linesWithoutCode, ct);
+        }
+
         // ---------------------------------------------------------------
         // 4. Strategy-driven merge of per-segment rule results (ADR-016 D3 / D7). Each rule
         //    is merged according to the strategy resolved at registration time; when the
@@ -1964,11 +1999,6 @@ public sealed class PeriodCalculationService
             perSegmentRuleResults, ruleSet, employeeId, plan.ManifestId,
             timelineRows: timeline?.Results.ToDictionary(r => r.RuleId, StringComparer.Ordinal));
 
-        // S146 TASK-14605 (R-14 case 3b; case 3a since S147 TASK-14715): a month before the ledger start, recorded or
-        // not, runs UNTRACKED — its flex is not tracked, so no payout may come from it: every FLEX_PAYOUT export line
-        // is dropped (the rule report keeps what the engine computed). A replay of an UNTRACKED manifest drops them
-        // the same way (R-33 item 2).
-        var untracked = string.Equals(openingFlexProvenance, FlexLedgerOpening.Untracked, StringComparison.Ordinal);
         if (untracked)
         {
             allExportLines.RemoveAll(l =>
@@ -3609,7 +3639,7 @@ public sealed class PeriodCalculationService
         var outcome = await EvaluateAsync(
             plan, inputs, recordedHours, plan.EmployeeId,
             frozen.OpeningFlexBalance, frozen.OpeningFlexProvenance, authorizationHeader, correlationId,
-            emitAuditEvents: false, ct);
+            emitAuditEvents: false, isReplay: true, ct);
 
         // A failed engine call refused the result (R-6): there is no engine answer to compare.
         if (!outcome.Result.Success || outcome.PlanInputs is not { } replayed)
@@ -4924,11 +4954,45 @@ public sealed class PeriodCalculationService
         return new SegmentLaneResults(supplement, onCall, absence, failures, Attempted: 3);
     }
 
+    /// <summary>A pay line the wage-type lookup found no code for: what was looked up, and on which day.</summary>
+    private sealed record LineWithoutCode(string TimeType, WtmNaturalKey Key, DateOnly AsOfDate);
+
+    /// <summary>
+    /// The refusal of a calculation whose lines include some without a pay code: reads the gap each looked-up day falls
+    /// in and names every combination once. Two segments in one gap are one combination.
+    /// </summary>
+    private async Task<WageTypeCodesMissingException> UnmappedRefusalAsync(
+        Guid manifestId, IReadOnlyList<LineWithoutCode> linesWithoutCode, CancellationToken ct)
+    {
+        var unmapped = new List<UnmappedPayLine>();
+        foreach (var line in linesWithoutCode.Distinct())
+        {
+            var (from, to) = await _mappingService.GetUncoveredRangeAsync(
+                line.TimeType, line.Key.OkVersion, line.Key.AgreementCode, line.Key.Position, line.AsOfDate, ct);
+            unmapped.Add(new UnmappedPayLine(
+                line.TimeType, line.Key.AgreementCode, line.Key.OkVersion, line.Key.Position, from, to));
+        }
+
+        return new WageTypeCodesMissingException(manifestId, unmapped
+            .Distinct()
+            .OrderBy(l => l.TimeType, StringComparer.Ordinal)
+            .ThenBy(l => l.Position, StringComparer.Ordinal)
+            .ThenBy(l => l.UncoveredFrom) // null first
+            .ThenBy(l => l.AgreementCode, StringComparer.Ordinal)
+            .ThenBy(l => l.OkVersion, StringComparer.Ordinal)
+            .ToList());
+    }
+
+    /// <summary>
+    /// Maps one segment's line items to export lines. A line with no pay code on the segment's first day is added to
+    /// <paramref name="linesWithoutCode"/> instead; the caller decides what that means for the month.
+    /// </summary>
     private async Task<List<PayrollExportLine>> MapSegmentToExportLinesAsync(
         IReadOnlyList<CalculationResult> segmentRuleResults,
         EmploymentProfile segmentProfile,
         PlannedSegment plannedSegment,
         Guid manifestId,
+        List<LineWithoutCode> linesWithoutCode,
         CancellationToken ct)
     {
         var lines = new List<PayrollExportLine>();
@@ -5003,10 +5067,7 @@ public sealed class PeriodCalculationService
 
                 if (mapping is null)
                 {
-                    _logger.LogWarning(
-                        "No wage type mapping for {TimeType}/{OkVersion}/{Agreement} at {AsOfDate} — skipping line item from rule {RuleId}",
-                        lineItem.TimeType, wtmKey.OkVersion, wtmKey.AgreementCode,
-                        plannedSegment.StartDate, result.RuleId);
+                    linesWithoutCode.Add(new LineWithoutCode(lineItem.TimeType, wtmKey, plannedSegment.StartDate));
                     continue;
                 }
 

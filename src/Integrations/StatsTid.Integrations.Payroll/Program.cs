@@ -456,6 +456,12 @@ app.MapPost("/api/payroll/calculate-and-export", async (
         // exported. Fixed 503; the cause is in the calculation service's Error log.
         return ManifestNotPersisted();
     }
+    catch (WageTypeCodesMissingException ex)
+    {
+        // At least one pay line has no pay code (QUAL-304). Raised after the rules ran and before the manifest is
+        // written, so nothing was recorded or exported and the month can still be reopened. 422 naming each one.
+        return WageTypeCodesMissing(ex);
+    }
 
     // Thread the manifest id into HttpContext.Items BEFORE returning, so the AuditLoggingMiddleware —
     // which reads Items AFTER the endpoint runs (post-_next) — writes it into audit_log.details,
@@ -806,6 +812,13 @@ app.MapPost("/api/payroll/recalculate", async (
         // token is not short-circuited). Fixed 503, the same body as /calculate-and-export's.
         return ManifestNotPersisted();
     }
+    catch (WageTypeCodesMissingException ex)
+    {
+        // At least one pay line of the recalculation has no pay code (QUAL-304). Raised before the correction
+        // transaction opens, so the export record, its balances and the idempotency token are untouched: the same token
+        // works once the code is added. 422, the same body as /calculate-and-export's.
+        return WageTypeCodesMissing(ex);
+    }
 
     if (!result.Success)
         return Results.UnprocessableEntity(result);
@@ -928,6 +941,18 @@ static IResult ManifestNotPersisted() =>
         error = ManifestNotPersistedException.ErrorSentence,
         kind = ManifestNotPersistedException.KindValue
     }, statusCode: 503);
+
+// The ONE response for "a pay line has no pay code" (QUAL-304; WageTypeCodesMissingException). 422 because the month cannot
+// be paid as the mappings stand. No employee id, and no date but the bounds of each gap in the mapping history: the day a
+// code was looked up on can be a hire date (ADR-040 D7). Shared by /calculate-and-export and /recalculate.
+static IResult WageTypeCodesMissing(WageTypeCodesMissingException ex) =>
+    Results.Json(new
+    {
+        success = false,
+        error = WageTypeCodesMissingException.ErrorSentence,
+        kind = WageTypeCodesMissingException.KindValue,
+        unmappedLines = ex.UnmappedLines
+    }, statusCode: 422);
 
 // The ONE response for "this month's approval is not two people's decision" (QUAL-246; SEC-053, SEC-009). 409 because
 // the month is in a state the operator can fix (reopen it and have someone else approve it) and retry. Shared by
