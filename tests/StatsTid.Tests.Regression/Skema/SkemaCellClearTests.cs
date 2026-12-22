@@ -770,9 +770,9 @@ public sealed class SkemaCellClearTests : SkemaCellClearTestBase
     }
 
     /// <summary>
-    /// AC-CL-7 (3), W-a. A posted work-time day with no positive-duration interval is refused: 400
-    /// <c>skema_work_time_day_empty</c> naming its date, no row and no event. Both shapes: an empty <c>intervals</c>
-    /// array, and one interval of zero length (08:00-08:00). The day is also refused when it is posted over a stored
+    /// AC-CL-7 (3), W-a. A posted work-time day with no readable period is refused with 400, no row and no
+    /// event: an empty <c>intervals</c> array as <c>skema_work_time_day_empty</c> naming its date, and one period of zero
+    /// length (08:00-08:00) as <c>work_time_interval_unreadable</c> (S152 C3). The empty day is also refused when it is posted over a stored
     /// day: the stored 08:00-15:24 stands untouched.
     ///
     /// <para>Kind F. Red conditions: on base the empty day is stored (200, a row with no intervals), so the first
@@ -797,7 +797,7 @@ public sealed class SkemaCellClearTests : SkemaCellClearTestBase
 
         Assert.Equal("skema_work_time_day_empty", empty.GetProperty("error").GetString());
         Assert.Equal(D(Wed10), empty.GetProperty("date").GetString());
-        Assert.Equal("skema_work_time_day_empty", zeroLength.GetProperty("error").GetString());
+        Assert.Equal("work_time_interval_unreadable", zeroLength.GetProperty("error").GetString());
         Assert.Empty(await WorkAsync(emp));
         Assert.Empty(await OutboxAsync(emp));
 

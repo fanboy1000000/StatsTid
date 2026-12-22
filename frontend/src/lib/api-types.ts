@@ -7202,6 +7202,7 @@ export interface components {
         "StatsTid.Backend.Api.Contracts.SkemaWorkIntervalRow": {
             start: string;
             end: string;
+            invalid: boolean;
         };
         "StatsTid.Backend.Api.Contracts.SkemaWorkTimeDayRow": {
             /** Format: date */

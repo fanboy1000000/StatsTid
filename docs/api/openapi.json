@@ -11159,6 +11159,7 @@
       "StatsTid.Backend.Api.Contracts.SkemaWorkIntervalRow": {
         "required": [
           "end",
+          "invalid",
           "start"
         ],
         "type": "object",
@@ -11168,6 +11169,9 @@
           },
           "end": {
             "type": "string"
+          },
+          "invalid": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
