@@ -408,7 +408,8 @@ export function SkemaPage() {
   // for the reopen role check.)
   const { data: balanceData, loading: balanceLoading, error: balanceError, refetch: refetchBalance } = useBalanceSummary(employeeId, year, month)
   const { result: complianceResult, loading: complianceLoading, error: complianceError, refetch: refetchCompliance } = useCompliance(employeeId, year, month)
-  const sideChanging = monthChangingMessage(balanceError) ?? monthChangingMessage(complianceError)
+  const balanceChanging = monthChangingMessage(balanceError)
+  const complianceChanging = monthChangingMessage(complianceError)
 
   // Local cell values for immediate editing
   const [localCells, setLocalCells] = useState<Map<string, number>>(new Map())
@@ -1855,27 +1856,23 @@ export function SkemaPage() {
     )
   }
 
-  // A month that kept changing while it was read shows no hours at all (QUAL-309).
+  // A month that kept changing while it was read says so in the server's words (QUAL-309). A month
+  // already on screen stays: it holds the person's own typing.
   const monthChanging = monthChangingMessage(error)
-  if (error && (!data || monthChanging)) {
-    return (
-      <Alert variant="error">
-        {monthChanging ?? `Kunne ikke indlæse skema: ${error}`}
-        {monthChanging && <Button variant="ghost" size="sm" onClick={() => void refetch()}>Prøv igen</Button>}
-      </Alert>
-    )
-  }
+  const loadFailed = (
+    <Alert variant="error">
+      {monthChanging ?? `Kunne ikke indlæse skema: ${error}`}
+      {monthChanging && <Button variant="ghost" size="sm" onClick={() => void refetch()}>Prøv igen</Button>}
+    </Alert>
+  )
+  if (error && !data) return loadFailed
 
   return (
     <div className={styles.page}>
       {/* S147 fix-up 1 — a failed month LOAD keeps the previous month's data on screen
           (locked by monthMismatch); say so instead of leaving a silently read-only grid.
           `error` means a failed load and nothing else (action failures are `actionError`). */}
-      {error && data && (
-        <Alert variant="error">
-          Kunne ikke indlæse skema: {error}
-        </Alert>
-      )}
+      {error && data && loadFailed}
       {/* S147 fix-up 2 — a failed save / approve / send / reopen: its own dismissible alert,
           worded for the action, showing the server's message. Cleared by the next success of
           the same kind AND month (in the hook) or by the person. */}
@@ -1982,6 +1979,12 @@ export function SkemaPage() {
       </div>
 
       {/* The 4-card balance strip (R10 HYBRID: /summary headlines + month-GET-derived values) */}
+      {balanceChanging && (
+        <Alert variant="error">
+          Saldi kunne ikke hentes. {balanceChanging}
+          <Button variant="ghost" size="sm" onClick={() => void refetchBalance()}>Prøv igen</Button>
+        </Alert>
+      )}
       <BalanceSummary
         data={balanceData}
         loading={balanceLoading}
@@ -1993,12 +1996,10 @@ export function SkemaPage() {
 
       {/* Alerts row — ComplianceWarnings KEPT (R9: the server-derived EU-WTD signal) */}
       <ComplianceWarnings result={complianceResult} loading={complianceLoading} />
-      {sideChanging && (
+      {complianceChanging && (
         <Alert variant="error">
-          {sideChanging}
-          <Button variant="ghost" size="sm" onClick={() => { refetchBalance(); refetchCompliance() }}>
-            Prøv igen
-          </Button>
+          Advarslerne kunne ikke hentes. {complianceChanging}
+          <Button variant="ghost" size="sm" onClick={() => void refetchCompliance()}>Prøv igen</Button>
         </Alert>
       )}
 

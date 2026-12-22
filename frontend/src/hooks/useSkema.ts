@@ -186,7 +186,7 @@ interface UseSkemaResult {
   clearAbsenceRuleError: () => void
   clearAbsenceCapError: () => void
   clearApprovalValidationError: () => void
-  refetch: () => Promise<void>
+  refetch: () => Promise<unknown>
   /** S73 R4 — returns the discriminated outcome so the page can split revert (422)
       vs retry (other non-2xx) inside `fireCellSave`. */
   saveMonth: (
@@ -243,6 +243,14 @@ function batchDates(batch: SaveBatch): string[] {
   for (const a of batch.cleared?.absences ?? []) set.add(a.date)
   for (const w of batch.cleared?.workTime ?? []) set.add(w.date)
   return [...set].sort()
+}
+
+/** Why a reopen was refused, in Danish; the server's own body is never shown. */
+function reopenRefusal(status: number, errorBody: string, moved: boolean): string {
+  if (errorBody.includes('"payroll-locked"')) return 'Måneden er sendt til lønkørsel og kan ikke genåbnes.'
+  if (moved) return 'Måneden er ændret eller behandlet i mellemtiden.'
+  if (status === 403) return 'Du har ikke adgang til at genåbne måneden.'
+  return `Serveren afviste at genåbne måneden (${status}).`
 }
 
 export function useSkema(
@@ -412,6 +420,7 @@ export function useSkema(
       setError(result.error)
     }
     setLoading(false)
+    return result.ok ? result.data : undefined
   }, [])
 
   useEffect(() => {
@@ -687,11 +696,17 @@ export function useSkema(
       } else if (result.status === 412) {
         failAction('reopen', `${MONTH_CHANGED}.`, ry, rm)
         await fetchData()
-      } else if (result.status === 0) {
-        reportActionError({ kind: 'reopen', message: 'intet svar fra serveren', year: ry, month: rm, uncertain: true })
+      } else if (result.status === 0 || result.status >= 500) {
+        // A commit whose acknowledgement fails also answers 500.
+        const message = result.status === 0 ? 'intet svar fra serveren' : 'serveren svarede med en fejl'
+        reportActionError({ kind: 'reopen', message, year: ry, month: rm, uncertain: true })
         await fetchData()
       } else {
-        failAction('reopen', result.error, ry, rm)
+        // The server refuses a month that has moved on with 403 or 409 before it judges the version
+        // (C1), so the month is read again and the sentence follows from what it now is.
+        const fresh = result.status === 403 || result.status === 409 ? await fetchData() : undefined
+        const moved = fresh?.approval != null && fresh.approval.version !== version
+        failAction('reopen', reopenRefusal(result.status, result.error, moved), ry, rm)
       }
     },
     [fetchData, failAction, succeedAction, reportActionError]

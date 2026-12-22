@@ -246,11 +246,14 @@ function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { 
   const refuse = (r: { status: number; error: string }) =>
     setOutcome({ kind: 'error', text: leaverRefusalText(r.status, r.error) })
 
-  /** A refused or unanswered approve / reject. An old version (412) or no answer reloads the list. */
+  /** A refused or unanswered approve / reject. An old or missing version (412, 428), no answer and a
+      server fault (which may have stored it) reload the list. */
   const refuseDecision = (r: { status: number; error: string }, done: 'godkendt' | 'afvist') => {
     const who = `${item.displayName}, ${formatMonthLabel(item.year, item.month)}`
     if (r.status === 412) onStale(`${who}: ${MONTH_CHANGED}. Den er ikke ${done}.`)
+    else if (r.status === 428) onStale(`${who}: listen skal hentes igen og bliver det nu. Måneden er ikke ${done}.`)
     else if (r.status === 0) onStale(`${who}: intet svar fra serveren – det er uvist, om måneden blev ${done}.`)
+    else if (r.status >= 500) onStale(`${who}: serveren svarede med en fejl – det er uvist, om måneden blev ${done}.`)
     else refuse(r)
   }
 

@@ -138,6 +138,8 @@ interface Failures {
 /** Why an action was not confirmed, in Danish, from the server's answer (status 0 = no answer). */
 function refusalReason(status: number, errorBody: string, verb: Verb): string {
   if (status === 0) return 'intet svar fra serveren – se status i listen'
+  // A commit whose acknowledgement fails also answers 500, so a 5xx may have been stored.
+  if (status >= 500) return 'serveren svarede med en fejl – se status i listen'
   if (status === 412) return MONTH_CHANGED.charAt(0).toLowerCase() + MONTH_CHANGED.slice(1)
   let body: { reason?: string; message?: string; kind?: string } = {}
   try {
@@ -176,7 +178,7 @@ interface TeamRowDetailProps {
   /** The panel's reads do not agree with the row; the page reloads once, then leaves it to the person. */
   onStale: (periodId: string) => void
   onAgreed: (periodId: string) => void
-  onRetry: () => void
+  onRetry: (periodId: string) => void
   onApprove: (row: TeamOverviewRow) => void
   onReject: (row: TeamOverviewRow) => void
   onReopen: (row: TeamOverviewRow) => void
@@ -252,7 +254,14 @@ function TeamRowDetail({
     if (moved) onStale(periodId)
     else if (agreed) onAgreed(periodId)
   }, [periodId, moved, agreed, onStale, onAgreed])
-  const changing = monthChangingMessage(compError) ?? monthChangingMessage(skema.error)
+  const changing =
+    monthChangingMessage(bdError) ?? monthChangingMessage(compError) ?? monthChangingMessage(skema.error)
+  const notRead = [
+    bdError !== null && 'Fordelingen',
+    compError !== null && 'Advarslerne',
+    skema.error !== null && 'Skemaet',
+  ].filter(Boolean).join(' og ')
+  const retry = () => { if (periodId) onRetry(periodId) }
 
   const overtimeLabel = row.agreement === 'AC' ? 'Merarbejde' : 'Overarbejde'
 
@@ -275,6 +284,18 @@ function TeamRowDetail({
     : []
   // S147 / TASK-14707 — one month-level line for days the rest check could not measure.
   const restNotice = restNotCheckedNotice(compliance)
+
+  // A month that kept changing shows no hours at all here, only the sentence (QUAL-309).
+  if (changing) {
+    return (
+      <td colSpan={9} className={styles.detailCell} id={id}>
+        <div className={`${styles.detailAlert} ${styles.detailAlertWarn}`} role="status">
+          {changing}{' '}
+          <button type="button" className={styles.cancelBtn} onClick={retry}>Prøv igen</button>
+        </div>
+      </td>
+    )
+  }
 
   return (
     <td colSpan={9} className={styles.detailCell} id={id}>
@@ -445,14 +466,14 @@ function TeamRowDetail({
             data={skema.data}
             loading={skema.loading}
             error={skema.error}
-            onRetry={() => void skema.refetch()}
+            onRetry={retry}
           />
         </DetailSection>
 
         {settled && !agreed && row.periodVersion !== null && (
           <div className={`${styles.detailAlert} ${styles.detailAlertWarn}`} role="status">
-            {changing ?? (failed ? 'Måneden kunne ikke hentes helt.' : `${MONTH_CHANGED}.`)}{' '}
-            <button type="button" className={styles.cancelBtn} onClick={onRetry}>Prøv igen</button>
+            {failed ? `${notRead} kunne ikke hentes.` : `${MONTH_CHANGED}.`}{' '}
+            <button type="button" className={styles.cancelBtn} onClick={retry}>Prøv igen</button>
           </div>
         )}
 
@@ -581,9 +602,11 @@ export function TeamOversigt() {
   const [rejectReason, setRejectReason] = useState('')
   const [rejecting, setRejecting] = useState(false)
 
-  // Per-action busy + toast. A reject stays out when its dialog is cancelled, so it is counted.
-  const [busyId, setBusyId] = useState<string | null>(null)
-  const [rejectsOut, setRejectsOut] = useState(0)
+  // Per-action busy + toast. One single action at a time; a reject stays out when its dialog is
+  // cancelled, so writes are counted.
+  const [writesOut, setWritesOut] = useState(0)
+  // "Prøv igen" in the panel: a new number is a new panel, so its three reads are made again.
+  const [panelReads, setPanelReads] = useState(0)
   const [toast, setToast] = useState<string | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -600,6 +623,12 @@ export function TeamOversigt() {
     void reload()
   }, [reload])
   const handleAgreed = useCallback((periodId: string) => { reloadedForRef.current.delete(periodId) }, [])
+  // The person asked: the panel reads again, and may reload the list once more if it still disagrees.
+  const handleRetry = useCallback((periodId: string) => {
+    reloadedForRef.current.delete(periodId)
+    setPanelReads(n => n + 1)
+  }, [])
+  const writing = writesOut > 0 || bulkRunning
 
   // After each load: a tick goes when its month is no longer waiting for approval (so a month
   // reopened and sent again is not already ticked), and an "unknown" line goes when the month
@@ -760,7 +789,7 @@ export function TeamOversigt() {
           : await apiFetchWithEtag('/api/approval/{periodId}/reopen', { method: 'POST', params, ifMatch, body: { reason } })
       if (result.ok) return { outcome: 'approved' }
       return {
-        outcome: result.status === 409 || result.status === 412 ? 'conflict' : result.status === 0 ? 'unknown' : 'error',
+        outcome: result.status === 409 || result.status === 412 ? 'conflict' : result.status === 0 || result.status >= 500 ? 'unknown' : 'error',
         reason: refusalReason(result.status, result.error, verb),
       }
     } catch {
@@ -773,7 +802,7 @@ export function TeamOversigt() {
 
   const handleApprove = async (row: TeamOverviewRow) => {
     if (!row.periodId) return
-    setBusyId(row.employeeId)
+    setWritesOut(n => n + 1)
     setFailures(null)
     const runMonthLabel = formatMonthLabel(year, month).toLowerCase()
     try {
@@ -786,7 +815,7 @@ export function TeamOversigt() {
       }
       if (result.outcome !== 'error') await reload()
     } finally {
-      setBusyId(null)
+      setWritesOut(n => n - 1)
     }
   }
 
@@ -807,7 +836,7 @@ export function TeamOversigt() {
     const target = rejectTarget
     if (!target?.periodId) return
     setRejecting(true)
-    setRejectsOut(n => n + 1)
+    setWritesOut(n => n + 1)
     setFailures(null)
     const runMonthLabel = formatMonthLabel(year, month).toLowerCase()
     try {
@@ -818,18 +847,17 @@ export function TeamOversigt() {
       } else {
         fail(target, 'afvise', runMonthLabel, result)
       }
-      // Only this dialog: the leader may have cancelled it and opened another meanwhile.
-      setRejectTarget(open => (open === target ? null : open))
+      closeReject()
       if (result.outcome !== 'error') await reload()
     } finally {
-      setRejectsOut(n => n - 1)
+      setWritesOut(n => n - 1)
     }
   }
 
   // ── Reopen (leader+; S89 Phase 1 — was LocalHR+) ───────────────────────────
   const handleReopen = async (row: TeamOverviewRow) => {
     if (!row.periodId) return
-    setBusyId(row.employeeId)
+    setWritesOut(n => n + 1)
     setFailures(null)
     const runMonthLabel = formatMonthLabel(year, month).toLowerCase()
     try {
@@ -841,7 +869,7 @@ export function TeamOversigt() {
       }
       if (result.outcome !== 'error') await reload()
     } finally {
-      setBusyId(null)
+      setWritesOut(n => n - 1)
     }
   }
 
@@ -997,7 +1025,7 @@ export function TeamOversigt() {
             type="button"
             className={styles.bulkBtn}
             onClick={handleBulkApprove}
-            disabled={bulkRunning || loading || busyId !== null || rejectsOut > 0}
+            disabled={writing || loading}
           >
             {bulkRunning ? 'Godkender…' : `Godkend ${tickedVisible.length} valgte`}
           </button>
@@ -1154,7 +1182,7 @@ export function TeamOversigt() {
                               type="button"
                               className={styles.approveBtn}
                               onClick={() => handleApprove(row)}
-                              disabled={busyId === row.employeeId || bulkRunning || row.periodVersion === null}
+                              disabled={writing || row.periodVersion === null}
                             >
                               Godkend
                             </button>
@@ -1162,7 +1190,7 @@ export function TeamOversigt() {
                               type="button"
                               className={styles.rejectBtn}
                               onClick={() => openReject(row)}
-                              disabled={busyId === row.employeeId || bulkRunning || row.periodVersion === null}
+                              disabled={writing || row.periodVersion === null}
                             >
                               Afvis
                             </button>
@@ -1178,7 +1206,7 @@ export function TeamOversigt() {
                             type="button"
                             className={styles.reopenBtn}
                             onClick={() => handleReopen(row)}
-                            disabled={busyId === row.employeeId || row.periodVersion === null}
+                            disabled={writing || row.periodVersion === null}
                           >
                             Genåbn
                           </button>
@@ -1213,15 +1241,15 @@ export function TeamOversigt() {
                         <TeamRowDetail
                           // A new version of the row is a new panel: all three reads are made again, also
                           // when the list's reload is too quick to take the table down.
-                          key={`${row.periodId}:${row.periodVersion}`}
+                          key={`${row.periodId}:${row.periodVersion}:${panelReads}`}
                           onStale={handleStale}
                           onAgreed={handleAgreed}
-                          onRetry={() => void reload()}
+                          onRetry={handleRetry}
                           id={detailId}
                           row={row}
                           year={year}
                           month={month}
-                          busy={busyId === row.employeeId || bulkRunning}
+                          busy={writing}
                           onApprove={handleApprove}
                           onReject={openReject}
                           onReopen={handleReopen}
