@@ -134,6 +134,8 @@ public sealed class PayrollMappingService
         string timeType, string okVersion, string agreementCode, string position, DateOnly asOfDate,
         CancellationToken ct)
     {
+        // shortcut(pending): read after the lookup and on its own connection, so an edit of the codes in between can put
+        // the bounds off (the refusal stands, a retry corrects it); upgrade when codes are edited during pay runs.
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);
         await using var cmd = new NpgsqlCommand(
