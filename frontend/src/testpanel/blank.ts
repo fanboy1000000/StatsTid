@@ -2,7 +2,7 @@
 // running, logs in as the target person and lands on the page for their role. It uses no React. The entry that runs it is blankEntry.ts.
 //   /__test/?user=<username>[&year=<y>&month=<m>]
 import type { components } from '../lib/api-types'
-import { cast } from './cast'
+import { cast, isDemoUsername } from './cast'
 import { landingPath } from './landing'
 import { clearStoredLogin, storeLogin } from './storedLogin'
 import { acquireTabLock } from './tabLock'
@@ -37,6 +37,9 @@ export async function runBlankPage(
   const year = Number(params.get('year'))
   const month = Number(params.get('month'))
   const known = Number.isInteger(year) && year > 0 && Number.isInteger(month) && month >= 1 && month <= 12
+
+  // Refused before anything changes: the address can be typed by hand, past the strip's field.
+  if (!isDemoUsername(user)) return show(t.NOT_A_DEMO_USER, '/')
 
   // Nothing of the previous person remains, even if this login fails.
   clearStoredLogin()

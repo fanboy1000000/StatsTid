@@ -56,7 +56,7 @@
      scroll reaches.
    - The document gets the strip's height as bottom padding: the shell then fills the window
      exactly, and a screen that scrolls the document can scroll its last part above the strip.
-   shortcut(QUAL-BF-022): the shell cap relies on the app's shell being #root's first child with a
+   * shortcut(QUAL-BF-022): the shell cap relies on the app's shell being #root's first child with a
    <header> child and a height of 100vh (AppLayout.module.css:4, Header.tsx), and on the other
    first screens having no <header> child and using min-height only;
    layers pinned to the window are handled by the strip's stacking order above. Upgrade when the

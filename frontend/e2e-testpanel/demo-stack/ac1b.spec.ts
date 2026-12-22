@@ -13,8 +13,8 @@ import {
  * KIND N (a journey over the panel's switch). Owner-pending (needs the loaded demo stack);
  * not mutation-checked here (Docker).
  * Red conditions: the reason shown is not the one the rejection carried (the footer's "Afvist: ..."
- * differs from this run's own reason), the corrected send refused, or "Skift til min leder" not
- * landing Marianne on the same month.
+ * differs from this run's own reason), the corrected send refused, the sent month not holding the
+ * corrected period and allocation, or "Skift til min leder" not landing Marianne on the same month.
  * The start state is repaired first, always, whatever it is, so the reason shown can only be this
  * run's own: an approved or sent month is reopened (Marianne); a draft, rejected or not-yet-sent
  * month is sent by Charlotte and rejected by Marianne with a reason made from the run's nonce.
@@ -72,6 +72,8 @@ test('[AC-1b] Charlotte corrects a rejected month and sends it again; Marianne a
   await page.getByRole('button', { name: `Registrér arbejdstid ${day.date}`, exact: true }).click()
   const panel = page.getByRole('dialog', { name: /^Registrér tid/ })
   await expect(panel).toBeVisible()
+  // Not vacuous: the values read back after sending differ from what the month holds now.
+  expect(end).not.toBe(interval.end.slice(0, 5))
   await panel.getByLabel('Til', { exact: true }).first().fill(end)
   await panel.locator(`#alloc-${entry.projectCode}`).fill(String(hours).replace('.', ','))
   await expect(panel.getByText('Alt fordelt ✓')).toBeVisible()
@@ -79,6 +81,12 @@ test('[AC-1b] Charlotte corrects a rejected month and sends it again; Marianne a
   await expect(panel).toBeHidden()
 
   await sendFromPage(page)
+  // The correction is what was sent: the stored month holds the new period and allocation.
+  const sentRes = await request.get(`/api/skema/${CHARLOTTE}/month?year=${target.year}&month=${target.month}`, { headers: { Authorization: `Bearer ${charlotte}` } })
+  expect(sentRes.ok()).toBe(true)
+  const sent = (await sentRes.json()) as Month
+  expect(sent.workTime.find(w => w.date === day.date)?.intervals.map(i => [i.start.slice(0, 5), i.end.slice(0, 5)])).toEqual([[interval.start.slice(0, 5), end]])
+  expect(sent.entries.filter(e => e.date === day.date).map(e => [e.projectCode, e.hours])).toEqual([[entry.projectCode, hours]])
   await stripButton(page, 'Skift til min leder').click()
   await approveRow(page, CHARLOTTE, target)
 })

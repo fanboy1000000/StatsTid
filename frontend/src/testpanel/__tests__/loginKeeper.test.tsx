@@ -36,7 +36,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushAndLock, isPageLocked, lock } from '../../lib/pageSaves'
-import { createLoginKeeper, CHECK_MS, LOGIN_DEADLINE_MS, RENEW_EVERY_MS, type LoginKeeper } from '../loginKeeper'
+import { createLoginKeeper, CHECK_MS, LOGIN_DEADLINE_MS, type LoginKeeper } from '../loginKeeper'
 import { getPanelNotice } from '../notice'
 import { Panel } from '../Panel'
 import { installRequestRecorder, type RequestRecorder } from '../requestRecord'
@@ -304,10 +304,14 @@ describe('the check that runs without a request', () => {
   })
 })
 
+// "Every hour" is the criterion's number (AC-3c), written here and not read from the keeper, so a
+// changed setting fails these cases.
+const HOUR_MS = 3_600_000
+
 describe('the hourly renewal', () => {
   it('the login is renewed as the same person every hour while it is valid', async () => {
     storeLogin(jwt('emp007', 8 * 3600), 'emp007', 'medarbejder')
-    await tick(RENEW_EVERY_MS - 1)
+    await tick(HOUR_MS - 1)
     expect(logins()).toHaveLength(0)
     await tick(1)
     expect(logins()).toHaveLength(1)
@@ -317,7 +321,9 @@ describe('the hourly renewal', () => {
     loginAnswer(logins()[0], fresh)
     await tick(0)
     expect(storedToken()).toBe(fresh)
-    await tick(RENEW_EVERY_MS)
+    await tick(HOUR_MS - 1) // the second hour, counted from the first renewal's timer
+    expect(logins()).toHaveLength(1)
+    await tick(1)
     expect(logins()).toHaveLength(2)
     loginAnswer(logins()[1], jwt('emp007', 8 * 3600))
     await tick(0)
@@ -326,7 +332,7 @@ describe('the hourly renewal', () => {
   it('a failed hourly renewal leaves the page locked with the reason', async () => {
     const old = jwt('emp001', 8 * 3600)
     storeLogin(old, 'emp001', 'medarbejder')
-    await tick(RENEW_EVERY_MS)
+    await tick(HOUR_MS)
     logins()[0].resolve(new Response(null, { status: 500 }))
     await tick(0)
     expect(isPageLocked()).toBe(true)
@@ -339,7 +345,7 @@ describe('the hourly renewal', () => {
     storeLogin(jwt('emp001', 8 * 3600), 'emp001', 'medarbejder')
     await tick(CHECK_MS) // the keeper has seen the login
     localStorage.clear() // "Log ud"
-    await tick(RENEW_EVERY_MS * 2)
+    await tick(HOUR_MS * 2)
     expect(sent).toHaveLength(0)
     expect(isPageLocked()).toBe(false)
   })
