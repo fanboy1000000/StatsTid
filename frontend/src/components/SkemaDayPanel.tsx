@@ -25,7 +25,8 @@
 //   S58 — the relocated validation mirrors (7202 deleted the old dialog): overlap
 //         flagging + the 24h day cap, ADVISORY only — the backend 422 stays
 //         authoritative (R5: the save contract is frozen).
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { UNCONFIRMED_TITLE, CellRecords } from '../lib/cellRecords'
 import { Drawer } from './ui/Drawer'
 import { Alert } from './ui/Alert'
 import { Button } from './ui/Button'
@@ -44,8 +45,9 @@ import {
   type DayCells,
   type SkemaDayRow,
 } from '../hooks/useSkema'
+import type { WorkInterval } from './SkemaGrid'
 import { classifyAllocation, unallocated } from '../lib/allocation'
-import { DANISH_MONTHS, formatDanishNumber, parseDanishNumber } from '../lib/locale'
+import { DANISH_MONTHS, formatDanishNumber, readHours } from '../lib/locale'
 import type { DailyNormDay, WorkTimeDay } from '../types'
 import styles from './SkemaDayPanel.module.css'
 
@@ -54,6 +56,13 @@ export interface DayPanelPeriod extends ClockPeriod {
   id: string
   from: string
   to: string
+  /** The text a stored row was opened with, and whether the server cannot read it. */
+  stored?: { from: string; to: string; invalid: NonNullable<WorkInterval['invalid']> }
+}
+
+/** True while a row still shows a stored period the server cannot read, untouched. */
+export function isStoredInvalid(p: DayPanelPeriod): boolean {
+  return p.stored?.invalid === true && p.from === p.stored.from && p.to === p.stored.to
 }
 
 /** One VISIBLE project row for step 2 (key = projectCode), in preference order. */
@@ -93,6 +102,18 @@ interface SkemaDayPanelProps {
   /** hours: parsed exact value; null = cleared (the page posts it as a removal under
       `cleared`, ADR-043 cell clearing). */
   onAllocationChange: (date: string, projectKey: string, hours: number | null) => void
+  /** A field left unreadable gets the value from before it was entered back through this (absent:
+      `onAllocationChange`). */
+  onAllocationRestore?: (date: string, projectKey: string, hours: number | null) => void
+  /** The page's per-cell records, shared with the grid (absent: the panel's own). */
+  records?: CellRecords
+  /** The day's rows whose stored hours are unknown: shown empty and marked, and what rests on them
+      is shown as unknown. */
+  unknownKeys?: ReadonlySet<string>
+  /** The unknown rows that still show what the person typed, marked as not confirmed. */
+  unconfirmedKeys?: ReadonlySet<string>
+  /** The page takes no edits now: the fields can be read, not changed. */
+  locked?: boolean
   onClose: () => void
   /** The step-2 header's "Administrer projekter" link (wired by 7205). */
   onOpenManager: () => void
@@ -152,6 +173,11 @@ export function SkemaDayPanel({
   minimumRest,
   onPeriodsChange,
   onAllocationChange,
+  onAllocationRestore,
+  records: sharedRecords,
+  unknownKeys,
+  unconfirmedKeys,
+  locked = false,
   onClose,
   onOpenManager,
 }: SkemaDayPanelProps) {
@@ -174,8 +200,10 @@ export function SkemaDayPanel({
     onPeriodsChange(date, list.filter((_, i) => i !== index))
 
   // ── Derived (exact 2-decimal arithmetic; display rounds to 0,1 — R5) ──
-  const worked = periodsTotalHours(list)
-  const overlapping = overlappingPeriodIndices(list)
+  // A stored period the server cannot read counts 0, also where the screen could read its text.
+  const counted = useMemo(() => list.map((p) => (isStoredInvalid(p) ? { ...p, from: '', to: '' } : p)), [list])
+  const worked = periodsTotalHours(counted)
+  const overlapping = overlappingPeriodIndices(counted)
 
   // Allocated = Σ over ALL served allocations for the day (R3 — includes
   // projects hidden from the visible rows, so the panel agrees with the grid).
@@ -200,7 +228,7 @@ export function SkemaDayPanel({
   const { restWarnings, restZoneMissing } = useMemo(() => {
     const overlayDay: WorkTimeDay = {
       date,
-      intervals: list.map((p) => ({ start: p.from, end: p.to })),
+      intervals: counted.map((p) => ({ start: p.from, end: p.to })),
     }
     const overlay = [...monthWorkTime.filter((wt) => wt.date !== date), overlayDay]
     try {
@@ -209,13 +237,14 @@ export function SkemaDayPanel({
       if (e instanceof RestZoneUnavailableError) return { restWarnings: null, restZoneMissing: true }
       throw e
     }
-  }, [monthWorkTime, boundaryWorkTime, date, list, minimumByDate])
+  }, [monthWorkTime, boundaryWorkTime, date, counted, minimumByDate])
 
   // S58 advisory mirrors (backend 422 authoritative).
   const hasOverlap = overlapping.size > 0
   const over24 = worked > MAX_DAY_HOURS
 
   const stepTwoDisabled = worked <= 0
+  const dayUnknown = !!unknownKeys?.size
 
   // ── Step-2 raw-text editing overlay (decimal comma survives mid-typing;
   // committed values live in the page's state via onAllocationChange) ──
@@ -237,33 +266,77 @@ export function SkemaDayPanel({
     const seen = lastAllocSeenRef.current
     lastAllocSeenRef.current = { key: editingAlloc.key, value }
     if (!seen || seen.key !== editingAlloc.key || seen.value === value) return
-    const n = editingAlloc.raw === '' ? NaN : parseDanishNumber(editingAlloc.raw)
-    const typed = Number.isNaN(n) || n === 0 ? undefined : n
+    const reading = readHours(editingAlloc.raw)
+    const typed = reading.ok && reading.hours !== 0 ? (reading.hours ?? undefined) : undefined
     if (typed === value) return
     const propagated = propagatedAllocRef.current
     if (!propagated || propagated.key !== editingAlloc.key || propagated.raw !== editingAlloc.raw) return
     setEditingAlloc({ key: editingAlloc.key, raw: value != null && value !== 0 ? formatDanishNumber(value, 1) : '' })
   }, [allocations, editingAlloc])
 
+  // A text that cannot be read as hours is never passed on. As in the grid, it stays in its field
+  // while the allocation is still the one it was typed over (once it differs, the text is forgotten),
+  // and is marked only once the field is left. The text and the field's earlier value are kept per
+  // cell in `lib/cellRecords`, shared with the grid, which shows the text once the panel is closed.
+  const ownRecords = useMemo(() => new CellRecords(), [])
+  const records = sharedRecords ?? ownRecords
+  const version = useSyncExternalStore(records.subscribe, records.getVersion)
+  const cellKey = (key: string) => `${key}:${date}`
+  const unreadableText = (key: string): string | undefined => records.text(cellKey(key), 'panel', allocations.get(key))?.raw
+  const markedText = (key: string): string | undefined => {
+    const text = records.text(cellKey(key), 'panel', allocations.get(key))
+    return text?.marked ? text.raw : undefined
+  }
+  useEffect(() => {
+    const ofThisPanel = new Set(projectRows.map((p) => `${p.key}:${date}`))
+    records.forgetReplaced((id) => ofThisPanel.has(id), (id) => allocations.get(id.slice(0, -11)))
+  }, [records, version, allocations, projectRows, date])
+
   const allocDisplay = (key: string): string => {
     if (editingAlloc && editingAlloc.key === key) return editingAlloc.raw
+    const kept = unreadableText(key)
+    if (kept !== undefined) return kept
     const v = allocations.get(key)
-    return v != null && v !== 0 ? formatDanishNumber(v, 1) : ''
+    return v != null && v !== 0 && (!unknownKeys?.has(key) || unconfirmedKeys?.has(key)) ? formatDanishNumber(v, 1) : ''
   }
+
+  // Left with a text that cannot be saved (also by closing the panel, which fires no blur), the field
+  // gets the value from before it was entered saved again, since half of what was typed may already
+  // be stored.
+  const fieldRef = useRef<{ date: string; key: string } | null>(null)
+  const leaveField = () => {
+    const field = fieldRef.current
+    fieldRef.current = null
+    if (!field) return
+    const back = records.leave(`${field.key}:${field.date}`, 'panel')
+    if (back) (onAllocationRestore ?? onAllocationChange)(field.date, field.key, back.value ?? null)
+  }
+  const leaveRef = useRef(leaveField)
+  useEffect(() => { leaveRef.current = leaveField })
+  useEffect(() => () => {
+    leaveRef.current()
+    records.handOver(date)
+  }, [records, date])
 
   // S145/TASK-14516 — a negative allocation feeds the same Skema cell save, so it is
   // refused here too (flagged + announced, never propagated). `-0` is not negative.
   const [negativeAlloc, setNegativeAlloc] = useState<string | null>(null)
 
   const handleAllocInput = (key: string, raw: string) => {
+    if (locked) return
+    fieldRef.current = { date, key }
     setEditingAlloc({ key, raw })
-    const num = raw === '' ? null : parseDanishNumber(raw)
-    if (num !== null && !isNaN(num) && num < 0) {
+    const reading = readHours(raw)
+    const num = reading.ok ? reading.hours : null
+    const rejected = !reading.ok || (num !== null && num < 0)
+    records.input(cellKey(key), allocations.get(key), rejected, rejected ? undefined : { value: num === null || num === 0 ? undefined : num })
+    records.setText(cellKey(key), 'panel', reading.ok ? null : raw, allocations.get(key))
+    if (num !== null && num < 0) {
       setNegativeAlloc(key)
       return
     }
     setNegativeAlloc((cur) => (cur === key ? null : cur))
-    if (num !== null && isNaN(num)) return
+    if (!reading.ok) return // QUAL-312: unreadable text is not passed on
     propagatedAllocRef.current = { key, raw }
     onAllocationChange(date, key, num === 0 ? null : num)
   }
@@ -291,7 +364,7 @@ export function SkemaDayPanel({
                 : ''
           }`}
         >
-          {dayDiff !== null ? `${formatSignedHours1(dayDiff.diff)} t` : '—'}
+          {dayUnknown ? '?' : dayDiff !== null ? `${formatSignedHours1(dayDiff.diff)} t` : '—'}
         </span>
         {/* A day off the flex scheme: the figure is shown, uncoloured, and does not count toward flex,
             as the grid marks it (C3-R4; R-5a-146 NOTE 5). */}
@@ -336,13 +409,14 @@ export function SkemaDayPanel({
             {list.map((p, i) => {
               const h = periodHours(p)
               const typed = p.from !== '' || p.to !== ''
-              const invalid = (typed && h === null) || overlapping.has(i)
+              const invalid = (typed && h === null) || overlapping.has(i) || isStoredInvalid(p)
               return (
                 <div className={styles.periodRow} key={p.id}>
                   <Input
                     id={`period-${p.id}-fra`}
                     className={styles.timeField}
                     value={p.from}
+                    readOnly={locked}
                     placeholder="10:27"
                     inputMode="numeric"
                     error={invalid}
@@ -356,6 +430,7 @@ export function SkemaDayPanel({
                     id={`period-${p.id}-til`}
                     className={styles.timeField}
                     value={p.to}
+                    readOnly={locked}
                     placeholder="13:03"
                     inputMode="numeric"
                     error={invalid}
@@ -370,6 +445,7 @@ export function SkemaDayPanel({
                       type="button"
                       className={styles.iconButton}
                       onClick={() => removePeriod(i)}
+                      disabled={locked}
                       aria-label="Fjern periode"
                     >
                       <IconTrash />
@@ -378,7 +454,7 @@ export function SkemaDayPanel({
                 </div>
               )
             })}
-            <button type="button" className={styles.addRow} onClick={addPeriod}>
+            <button type="button" className={styles.addRow} onClick={addPeriod} disabled={locked}>
               + Tilføj periode
             </button>
             <div className={styles.workTotal}>
@@ -410,7 +486,15 @@ export function SkemaDayPanel({
             Fordel dagens arbejdstid på de projekter, du har arbejdet på.
           </p>
           <div className={styles.formTight}>
-            {projectRows.map((p) => (
+            {projectRows.map((p) => {
+              const reading = readHours(markedText(p.key) ?? '')
+              const describedBy = [
+                negativeAlloc === p.key ? 'alloc-negative-note' : null,
+                reading.ok ? null : `alloc-unreadable-${p.key}`,
+              ]
+                .filter((id) => id !== null)
+                .join(' ')
+              return (
               <div className={styles.allocRow} key={p.key}>
                 <span className={styles.allocName}>{p.label}</span>
                 <Input
@@ -420,23 +504,39 @@ export function SkemaDayPanel({
                   placeholder="0"
                   inputMode="decimal"
                   disabled={stepTwoDisabled}
+                  readOnly={locked}
                   onFocus={() => {
-                    // The seeded text counts as this input's remembered value (see the reset above).
-                    propagatedAllocRef.current = { key: p.key, raw: allocDisplay(p.key) }
+                    fieldRef.current = { date, key: p.key }
+                    records.enter(cellKey(p.key), allocations.get(p.key))
+                    // The seeded text counts as this input's remembered value (see the reset above);
+                    // unreadable text is never reset.
+                    propagatedAllocRef.current =
+                      unreadableText(p.key) === undefined ? { key: p.key, raw: allocDisplay(p.key) } : null
                     setEditingAlloc({ key: p.key, raw: allocDisplay(p.key) })
                   }}
                   onChange={(e) => handleAllocInput(p.key, e.target.value)}
                   onBlur={() => {
+                    leaveField()
                     setEditingAlloc(null)
                     setNegativeAlloc(null)
                   }}
-                  error={negativeAlloc === p.key}
-                  aria-describedby={negativeAlloc === p.key ? 'alloc-negative-note' : undefined}
+                  error={negativeAlloc === p.key || !reading.ok || unknownKeys?.has(p.key)}
+                  aria-describedby={describedBy || undefined}
+                  title={unconfirmedKeys?.has(p.key) ? UNCONFIRMED_TITLE : unknownKeys?.has(p.key) ? 'Den gemte værdi kendes ikke' : reading.ok ? undefined : reading.message}
                   aria-label={p.label}
                 />
                 <span className={styles.unit}>t</span>
               </div>
-            ))}
+              )
+            })}
+            {projectRows.map((p) => {
+              const reading = readHours(markedText(p.key) ?? '')
+              return reading.ok ? null : (
+                <p key={p.key} id={`alloc-unreadable-${p.key}`} role="alert" className={styles.negativeNote}>
+                  {`${p.label}: ${reading.message}`}
+                </p>
+              )
+            })}
             {negativeAlloc !== null && (
               <p id="alloc-negative-note" role="alert" className={styles.negativeNote}>
                 Timer kan ikke være negative
@@ -444,16 +544,20 @@ export function SkemaDayPanel({
             )}
             <div
               className={`${styles.remaining} ${
-                allocationState === 'balanced'
+                dayUnknown
+                  ? ''
+                  : allocationState === 'balanced'
                   ? styles.remainingOk
                   : allocationState === 'under'
                     ? styles.remainingLeft
                     : styles.remainingOver
               }`}
             >
-              <span>{allocationState === 'over' ? 'Overfordelt' : 'Resterende at fordele'}</span>
+              <span>{!dayUnknown && allocationState === 'over' ? 'Overfordelt' : 'Resterende at fordele'}</span>
               <span className={styles.strong}>
-                {allocationState === 'balanced'
+                {dayUnknown
+                  ? 'Ukendt'
+                  : allocationState === 'balanced'
                   ? 'Alt fordelt ✓'
                   : allocationState === 'under'
                     ? `${formatDanishNumber(remaining, 1)} t`

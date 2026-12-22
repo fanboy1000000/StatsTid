@@ -10,6 +10,7 @@ import { screen, waitFor, fireEvent, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
 import styles from '../SkemaPage.module.css'
 
 // vitest does not apply CSS, and its CSS plugin hands back an empty module even for `?raw` and
@@ -163,6 +164,8 @@ async function openDay(date: string) {
 
 const TEXT = 'Registreringen er fjernet'
 const spoken = () => announcement().textContent?.replace(/\s+/g, ' ').trim()
+
+beforeEach(() => { storeTestLogin() })
 
 describe('SkemaPage — the removal is announced once (AC-CL-30, F)', () => {
   it('the region is mounted and silent before any removal', async () => {

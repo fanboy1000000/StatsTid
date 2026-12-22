@@ -105,6 +105,19 @@ describe('the switch', () => {
     expect(navigate).toHaveBeenCalledTimes(1)
   })
 
+  // TASK-15244 point 1.
+  it('"Bliv på siden" unlocks at once, also while the flush is unanswered', async () => {
+    const answers = handFlush()
+    setup()
+    sendWrite()
+    await act(async () => { fake.answer(422) })
+    await clickSwitch('Marianne Jensen')
+    await tick(1)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: STAY })) })
+    expect(isPageLocked()).toBe(false)
+    await act(async () => { answers[0]('saved') })
+  })
+
   it('cancel restores editing', async () => {
     setup()
     sendWrite()

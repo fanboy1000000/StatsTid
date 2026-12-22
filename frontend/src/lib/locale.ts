@@ -24,12 +24,39 @@ export function formatYearMonthWord(ym: string | null | undefined): string | nul
   return `${DANISH_MONTHS[month - 1].toLowerCase()} ${m[1]}`
 }
 
+/** A typed hours text, read whole: `hours` (null = empty) or the Danish reason it cannot be read. */
+export type HoursReading = { ok: true; hours: number | null } | { ok: false; message: string }
+
+const UNREADABLE_HOURS_MESSAGE = 'Skriv timer som 7,5 eller 7:30'
+
 /**
- * Parse a numeric string that may use a Danish decimal comma (`7,4`).
- * Returns null for empty input, NaN-producing input handled by caller.
+ * The one reader of typed hours (QUAL-312): the whole text or nothing. `7,5`, `7.5` and `7:30`
+ * are 7.5; `7:20` is 7.33, rounded as clock times are. A dot before two digits that could be
+ * minutes (`7.30`) is refused, because it may mean 7,30 or 7:30 (owner ruling OQ-2). A trailing
+ * separator (`7,`) reads as the whole number, so typing a decimal is not flagged half way.
+ * A negative number is read; the fields refuse it with their own message. More than 24 hours is
+ * refused here: the server stores a project cell of any positive size, so "730" would be kept.
  */
-export function parseDanishNumber(value: string): number {
-  return parseFloat(value.replace(',', '.'))
+export function readHours(text: string): HoursReading {
+  const s = text.trim()
+  if (s === '') return { ok: true, hours: null }
+  const clock = /^(-?)(\d+):([0-5]\d)$/.exec(s)
+  if (clock) {
+    const hours = Math.round((Number(clock[2]) + Number(clock[3]) / 60) * 100) / 100
+    return withinADay(clock[1] ? -hours : hours)
+  }
+  const ambiguous = /^-?(\d*)\.([0-5]\d)$/.exec(s)
+  if (ambiguous) {
+    const h = ambiguous[1] || '0'
+    const m = ambiguous[2]
+    return { ok: false, message: `Skriv ${h},${m} eller ${h}:${m}` }
+  }
+  if (/^-?(\d+([.,]\d*)?|[.,]\d+)$/.test(s)) return withinADay(Number(s.replace(',', '.')))
+  return { ok: false, message: UNREADABLE_HOURS_MESSAGE }
+}
+
+function withinADay(hours: number): HoursReading {
+  return hours > 24 ? { ok: false, message: 'Et døgn har højst 24 timer' } : { ok: true, hours }
 }
 
 /** Format a number for display using a Danish decimal comma, trimming a trailing `,0`. */
