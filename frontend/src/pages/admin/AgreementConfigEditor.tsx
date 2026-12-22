@@ -114,6 +114,41 @@ function configToForm(config: AgreementConfig): ConfigForm {
 
 const UNSAVED_PUBLISH =
   'Du har ændringer, der ikke er gemt. Tryk Gem først: det er den gemte version, der publiceres.'
+const UNSAVED_QUOTA_PUBLISH = 'En kvote er ikke gemt. Gem eller annuller den først.'
+
+/** The fields the server refuses 0 for. */
+const ABOVE_ZERO: ReadonlySet<string> = new Set(['weeklyNormHours', 'annualNormHours'])
+
+// The server words its refusals in English; these are the sentences the screen shows.
+const REFUSALS: Record<string, string> = {
+  'WeeklyNormHours must be > 0 and <= 50': 'Ugentlige normtimer skal være over 0 og højst 50.',
+  'AnnualNormHours must be > 0': 'Årlige normtimer skal være over 0.',
+  'Supplement rates must be >= 0': 'Tillægssatser kan ikke være negative.',
+  'Rates must be >= 0': 'Satser kan ikke være negative.',
+  'CallInMinimumHours must be >= 0': 'Minimumstimer ved tilkald kan ikke være negative.',
+  'EveningStart must be 0-23': 'Aftentillæggets start skal være en time fra 0 til 23.',
+  'EveningEnd must be 0-23': 'Aftentillæggets slut skal være en time fra 0 til 23.',
+  'NightStart must be 0-23': 'Nattillæggets start skal være en time fra 0 til 23.',
+  'NightEnd must be 0-23': 'Nattillæggets slut skal være en time fra 0 til 23.',
+  'AgreementCode is required': 'Udfyld overenskomstkoden.',
+  'OkVersion is required': 'Udfyld OK-versionen.',
+  'Invalid normModel. Must be WEEKLY_HOURS or ANNUAL_ACTIVITY': 'Vælg en normmodel.',
+  'Agreement config not found': 'Overenskomsten findes ikke.',
+  'Source agreement config not found': 'Overenskomsten, der skulle klones, findes ikke.',
+  'Only DRAFT configs can be updated': 'Kun en kladde kan ændres. Genindlæs siden.',
+  "An agreement configuration's AgreementCode and OkVersion cannot change; clone it to the other key instead.":
+    'Overenskomstkode og OK-version kan ikke ændres. Klon overenskomsten til den anden kode i stedet.',
+  'Only a draft can be archived. Publish a successor to replace the active configuration.':
+    'Kun en kladde kan arkiveres. Publicer en efterfølger for at erstatte den aktive version.',
+}
+
+/** The Danish sentence for a refusal body, else the text as it came. */
+function refusalText(body: unknown, otherwise: string): string {
+  if (typeof body === 'object' && body !== null && 'error' in body) {
+    return REFUSALS[String(body.error)] ?? otherwise
+  }
+  return otherwise
+}
 
 /** True when the form shows something else than the baseline. An absent and an empty text are the
     same; an emptied number (NaN) differs from every stored one. */
@@ -172,16 +207,20 @@ export function AgreementConfigEditor() {
   const dirty =
     (isNew || config !== null) && formDiffers(form, config ? configToForm(config) : emptyForm())
   const hasEmptied = Object.values(form).some((v) => Number.isNaN(v))
-  // Where the user was heading when leaving was stopped to ask.
-  const [leaveTo, setLeaveTo] = useState<string | null>(null)
-  const leave = (to: string) => (dirty ? setLeaveTo(to) : navigate(to))
+  // Set by the quota section while its dialog holds a change.
+  const [quotaDirty, setQuotaDirty] = useState(false)
+  const unsaved = dirty || quotaDirty
+  const publishRefusal = dirty ? UNSAVED_PUBLISH : UNSAVED_QUOTA_PUBLISH
+  // What the user was about to do when the page stopped to ask.
+  const [pending, setPending] = useState<(() => void) | null>(null)
+  const ask = (action: () => void) => (unsaved ? setPending(() => action) : action())
 
   // While edits are unsaved, every way out asks first: in-app links, closing or reloading the tab,
   // and "Log ud" (which asks the page's registered saves).
-  // shortcut(pending): browser Back/Forward leaves without asking (BrowserRouter cannot block it);
+  // shortcut(QUAL-332): browser Back/Forward leaves without asking (BrowserRouter cannot block it);
   // upgrade when the app moves to a data router with useBlocker.
   useEffect(() => {
-    if (!dirty) return
+    if (!unsaved) return
     const onUnload = (e: BeforeUnloadEvent) => e.preventDefault()
     // Capture phase on document: runs before the router's own click handler, which then stands down.
     const onClick = (e: MouseEvent) => {
@@ -190,7 +229,8 @@ export function AgreementConfigEditor() {
       if (!(a instanceof HTMLAnchorElement) || a.target === '_blank') return
       if (a.origin !== window.location.origin) return
       e.preventDefault()
-      setLeaveTo(a.pathname + a.search + a.hash)
+      const to = a.pathname + a.search + a.hash
+      setPending(() => () => navigate(to))
     }
     const unregister = registerPageSaves(async () => 'failed')
     window.addEventListener('beforeunload', onUnload)
@@ -200,7 +240,7 @@ export function AgreementConfigEditor() {
       window.removeEventListener('beforeunload', onUnload)
       document.removeEventListener('click', onClick, true)
     }
-  }, [dirty])
+  }, [unsaved, navigate])
 
   // The publish date: today by default, never later (the server refuses a future date), never before
   // the newest published version of the key. The server stays the authority on all three date rules;
@@ -277,7 +317,7 @@ export function AgreementConfigEditor() {
         setEntitlementsReadOnly(data.entitlementsReadOnly)
       }
     } else {
-      setError(result.error)
+      setError(refusalText(result.body, result.error))
     }
     setLoading(false)
   }, [configId, isNew])
@@ -287,19 +327,19 @@ export function AgreementConfigEditor() {
   // After a quota write only the quotas are read again: the form, and the version the next save
   // checks against, stay as the user has them.
   const refreshEntitlements = async () => {
-    if (!configId) return
+    if (!configId) return true
     const requestId = ++latestEntitlementRequestId.current
     const result = await apiFetchWithEtag('/api/agreement-configs/{configId}', {
       method: 'GET',
       params: { path: { configId } },
     })
-    if (requestId !== latestEntitlementRequestId.current) return
+    // A newer read answers for this one.
+    if (requestId !== latestEntitlementRequestId.current) return true
     if (result.ok) {
       setEntitlements(result.data.data.entitlements)
       setEntitlementsReadOnly(result.data.data.entitlementsReadOnly)
-    } else {
-      setError('Berettigelserne kunne ikke hentes igen. Genindlæs siden for at se dem.')
     }
+    return result.ok
   }
 
   // Defence in depth: a dialog never stays open on a config that is no longer a draft. Not reachable
@@ -339,7 +379,9 @@ export function AgreementConfigEditor() {
           aria-describedby={emptied ? `ac-${key}-error` : undefined}
         />
         {emptied && (
-          <span className={styles.fieldError} id={`ac-${key}-error`}>Udfyld et tal (0 er tilladt).</span>
+          <span className={styles.fieldError} id={`ac-${key}-error`}>
+            {ABOVE_ZERO.has(key) ? 'Udfyld et tal over 0.' : 'Udfyld et tal (0 er tilladt).'}
+          </span>
         )}
       </>
     )
@@ -356,9 +398,23 @@ export function AgreementConfigEditor() {
     if (isConfigMutationError(err) && err.status === 412) {
       setStaleConflict({ expected: err.body?.expectedVersion, actual: err.body?.actualVersion })
     } else {
-      setError(err instanceof Error ? err.message : String(err))
+      const message = err instanceof Error ? err.message : String(err)
+      setError(isConfigMutationError(err) ? refusalText(err.body, message) : message)
     }
   }
+
+  // The fields are locked while a request is out; the focus it took away is given back after.
+  const focusBefore = useRef<Element | null>(null)
+  const startRequest = () => {
+    focusBefore.current = document.activeElement
+    setSaving(true)
+  }
+  useEffect(() => {
+    if (saving) return
+    const el = focusBefore.current
+    focusBefore.current = null
+    if (el instanceof HTMLElement && el.isConnected && document.activeElement === document.body) el.focus()
+  }, [saving])
 
   const handleStaleRefresh = async () => {
     setStaleConflict(null)
@@ -367,7 +423,7 @@ export function AgreementConfigEditor() {
 
   const handleSave = async () => {
     if (hasEmptied) return
-    setSaving(true)
+    startRequest()
     setError(null)
     setSuccess(null)
     setStaleConflict(null)
@@ -382,7 +438,8 @@ export function AgreementConfigEditor() {
         }
         await updateConfig(configId, etag, form)
         setSuccess('Konfiguration gemt')
-        await fetchConfig()
+        // Quiet, so the page stays mounted: the focus and an open quota row survive.
+        await fetchConfig(true)
       }
     } catch (err) {
       handleMutationError(err)
@@ -399,13 +456,13 @@ export function AgreementConfigEditor() {
     }
     if (publishBlocked) return
     // The form can be edited behind the open dialog (keyboard).
-    if (dirty) {
+    if (unsaved) {
       closeDialog()
-      setError(UNSAVED_PUBLISH)
+      setError(publishRefusal)
       return
     }
     const mine = interaction.current
-    setSaving(true)
+    startRequest()
     setError(null)
     setStaleConflict(null)
     setDateRefusal(null)
@@ -446,7 +503,7 @@ export function AgreementConfigEditor() {
       return
     }
     closeDialog()
-    setSaving(true)
+    startRequest()
     setError(null)
     setStaleConflict(null)
     try {
@@ -461,7 +518,7 @@ export function AgreementConfigEditor() {
 
   const handleClone = async () => {
     if (!configId) return
-    setSaving(true)
+    startRequest()
     setError(null)
     try {
       const result = await cloneConfig(configId)
@@ -512,7 +569,7 @@ export function AgreementConfigEditor() {
               <button
                 className={styles.secondaryBtn}
                 onClick={() => {
-                  if (dirty) { setSuccess(null); setError(UNSAVED_PUBLISH); return }
+                  if (unsaved) { setSuccess(null); setError(publishRefusal); return }
                   changed(); setPublishDate(null); setDateRefusal(null); setFloor(null); setConfirmDialog('publish')
                 }}
                 disabled={saving}
@@ -525,11 +582,11 @@ export function AgreementConfigEditor() {
             </>
           )}
           {!isNew && (status === 'ACTIVE' || status === 'ARCHIVED') && (
-            <button className={styles.secondaryBtn} onClick={handleClone} disabled={saving}>
+            <button className={styles.secondaryBtn} onClick={() => ask(handleClone)} disabled={saving}>
               Klon som kladde
             </button>
           )}
-          <button className={styles.secondaryBtn} onClick={() => leave('/global/overenskomster')}>
+          <button className={styles.secondaryBtn} onClick={() => ask(() => navigate('/global/overenskomster'))}>
             Tilbage
           </button>
         </div>
@@ -548,11 +605,13 @@ export function AgreementConfigEditor() {
         </div>
       )}
       {error && <div className={styles.alert} role="alert">{error}</div>}
-      {hasEmptied && <div className={styles.alert}>Gem er spærret: udfyld de tomme talfelter.</div>}
+      <div role="status" className={hasEmptied ? styles.alert : undefined}>
+        {hasEmptied && 'Gem er spærret: udfyld de tomme talfelter.'}
+      </div>
       {success && <div className={styles.success}>{success}</div>}
 
       {/* Grundlaeggende */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Grundlaeggende</legend>
         <div className={styles.fieldGrid}>
           <div className={styles.formField}>
@@ -579,7 +638,7 @@ export function AgreementConfigEditor() {
       </fieldset>
 
       {/* Normtid */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Normtid</legend>
         <div className={styles.fieldGrid}>
           <div className={styles.formField}>
@@ -594,7 +653,7 @@ export function AgreementConfigEditor() {
       </fieldset>
 
       {/* Overarbejde */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Overarbejde</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -609,7 +668,7 @@ export function AgreementConfigEditor() {
       </fieldset>
 
       {/* Aftentillaeg */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Aftentillaeg</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -632,7 +691,7 @@ export function AgreementConfigEditor() {
       </fieldset>
 
       {/* Nattillaeg */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Nattillaeg</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -655,7 +714,7 @@ export function AgreementConfigEditor() {
       </fieldset>
 
       {/* Weekendtillaeg */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Weekendtillaeg</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -674,7 +733,7 @@ export function AgreementConfigEditor() {
       </fieldset>
 
       {/* Helligdagstillaeg */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Helligdagstillaeg</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -689,7 +748,7 @@ export function AgreementConfigEditor() {
       </fieldset>
 
       {/* Radighedsvagt */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Radighedsvagt</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -704,7 +763,7 @@ export function AgreementConfigEditor() {
       </fieldset>
 
       {/* Tilkald */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Tilkald</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -723,7 +782,7 @@ export function AgreementConfigEditor() {
       </fieldset>
 
       {/* Rejsetid */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Rejsetid</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -773,18 +832,19 @@ export function AgreementConfigEditor() {
           entitlements={entitlements}
           readOnly={entitlementsReadOnly}
           onRefresh={refreshEntitlements}
+          onDirtyChange={setQuotaDirty}
         />
       )}
 
       <Dialog
-        open={leaveTo !== null}
-        onOpenChange={(open) => { if (!open) setLeaveTo(null) }}
+        open={pending !== null}
+        onOpenChange={(open) => { if (!open) setPending(null) }}
         title="Ændringer er ikke gemt"
         description="Hvis du forlader siden nu, går dine ændringer tabt."
       >
         <div className={styles.dialogActions}>
-          <Button variant="secondary" onClick={() => setLeaveTo(null)} autoFocus>Bliv på siden</Button>
-          <Button variant="danger" onClick={() => { setLeaveTo(null); if (leaveTo !== null) navigate(leaveTo) }}>
+          <Button variant="secondary" onClick={() => setPending(null)} autoFocus>Bliv på siden</Button>
+          <Button variant="danger" onClick={() => { setPending(null); pending?.() }}>
             Forlad uden at gemme
           </Button>
         </div>
@@ -806,7 +866,7 @@ export function AgreementConfigEditor() {
               {confirmDialog === 'publish'
                 ? 'Er du sikker pa, at du vil publicere denne konfiguration? Den kan ikke redigeres efter publicering.'
                 : 'Er du sikker pa, at du vil arkivere denne konfiguration?'}
-              {confirmDialog === 'archive' && dirty && ' Dine ændringer, der ikke er gemt, går tabt.'}
+              {confirmDialog === 'archive' && unsaved && ' Dine ændringer, der ikke er gemt, går tabt.'}
             </p>
             {confirmDialog === 'publish' && (
               <div className={styles.formField}>

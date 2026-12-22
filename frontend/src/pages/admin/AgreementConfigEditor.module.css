@@ -164,7 +164,8 @@
 
 .fieldError {
   display: block;
-  margin-top: 4px;
+  margin-top: var(--space-1);
+  font-family: var(--font-family);
   font-size: 12px;
   color: var(--color-danger);
 }
@@ -309,7 +310,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 90;
 }
 
 .dialog {

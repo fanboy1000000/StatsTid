@@ -79,7 +79,7 @@ describe('a conflict re-reads the quotas', () => {
 
 describe('the other refusals are Danish', () => {
   it.each([
-    [422, { error: 'CARE_DAY and SENIOR_DAY entitlement configs must carry full_day_only = true' }, 'Omsorgsdage og seniordage holdes som hele dage.'],
+    [422, { error: 'CARE_DAY and SENIOR_DAY entitlement configs must carry full_day_only = true', suppliedFullDayOnly: false }, 'Omsorgsdage og seniordage holdes som hele dage.'],
     [422, { error: 'reset_month and accrual_model are agreement-defining', immutable: ['reset_month'] }, 'Nulstillingsmåned og akkumuleringsmodel kan ikke ændres.'],
     [422, { error: 'effective_from must equal today', suppliedEffectiveFrom: '2026-01-01' }, 'Kvoten kan kun ændres med virkning fra i dag.'],
     [400, { error: 'Cannot supersede' }, 'Kvoten blev afvist (HTTP 400). Prøv igen.'],

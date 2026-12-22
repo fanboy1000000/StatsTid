@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { apiFetchWithEtag } from '../../lib/api'
 import type { components } from '../../lib/api-types'
@@ -11,7 +11,6 @@ import {
   MONTH_LABELS,
   entitlementTypeLabel,
   accrualModelLabel,
-  quotaRefusalText,
 } from '../../lib/entitlementConstants'
 import styles from './EntitlementSection.module.css'
 
@@ -63,7 +62,10 @@ interface EntitlementSectionProps {
   configId: string
   entitlements: Entitlement[]
   readOnly: boolean
-  onRefresh: () => void
+  /** Reads the quotas again; false when that failed. */
+  onRefresh: () => void | Promise<boolean>
+  /** True while an open quota dialog holds a change. */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 interface EntitlementFormState {
@@ -162,33 +164,35 @@ function formatDate(iso: string): string {
   }
 }
 
-/**
- * Classify an API error into an actionable message.
- * A 409 carries its own Danish `message`; 412 = stale version, 428 = missing If-Match.
- */
-function classifyError(status: number, body: unknown): string {
-  const refused = quotaRefusalText(status, body)
-  if (refused !== null) return refused
-  if (status === 412) {
-    return 'Data er aendret. Genindlaes og proev igen.'
-  }
-  if (status === 428) {
-    return 'Manglende versionstjek (If-Match). Genindlaes siden.'
-  }
-  if (status === 409) {
-    return typeof body === 'object' && body !== null && 'message' in body
-      ? String(body.message)
-      : 'Berettigelsen findes allerede eller er lukket i mellemtiden. Genindlæs siden.'
-  }
-  // Runtime narrowing (no `as` — PAT-012): `'error' in body` narrows the
-  // unknown payload to an object carrying the member.
-  if (typeof body === 'object' && body !== null && 'error' in body) {
-    return String(body.error)
-  }
-  return `Fejl (HTTP ${status})`
+const CONFLICT = 'Kvoterne er ændret af en anden og er hentet igen. Åbn rækken igen.'
+
+// The server words its refusals in English; these are the sentences the screen shows.
+const RANGE_REFUSALS: Record<string, string> = {
+  AnnualQuota: 'Årlig kvote kan ikke være negativ.',
+  CarryoverMax: 'Maks. overførsel kan ikke være negativ.',
+  ResetMonth: 'Nulstillingsmåneden skal være mellem 1 og 12.',
+  MinAge: 'Min. alder kan ikke være negativ.',
 }
 
-export function EntitlementSection({ configId, entitlements, readOnly, onRefresh }: EntitlementSectionProps) {
+/** The sentence for a refused write that is not a conflict. */
+function refusalText(status: number, body: unknown): string {
+  if (typeof body === 'object' && body !== null) {
+    if ('suppliedResetMonth' in body) {
+      return 'Ferie skal nulstilles i september (ferieåret går fra 1. september til 31. august).'
+    }
+    if ('suppliedFullDayOnly' in body) return 'Omsorgsdage og seniordage holdes som hele dage.'
+    if ('immutable' in body) return 'Nulstillingsmåned og akkumuleringsmodel kan ikke ændres.'
+    if ('suppliedEffectiveFrom' in body) return 'Kvoten kan kun ændres med virkning fra i dag.'
+    if (status === 400 && 'error' in body) {
+      const range = RANGE_REFUSALS[String(body.error).split(' ')[0]]
+      if (range) return range
+    }
+  }
+  if (status === 428) return 'Manglende versionstjek (If-Match). Genindlæs siden.'
+  return `Kvoten blev afvist (HTTP ${status}). Prøv igen.`
+}
+
+export function EntitlementSection({ configId, entitlements, readOnly, onRefresh, onDirtyChange }: EntitlementSectionProps) {
   const [showCreate, setShowCreate] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<EntitlementFormState>(emptyForm)
@@ -202,20 +206,41 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
     setError(null)
     setSuccess(null)
     setActiveConfigId(null)
+    setRetry(null)
   }
 
-  // A read-only refusal means the section on screen is out of date: close the dialog, say why, and
-  // read the quotas again.
-  const showRefusal = (status: number, body: unknown) => {
-    if (status === 409 && typeof body === 'object' && body !== null
-      && 'error' in body && body.error === 'entitlements_read_only') {
-      closeDialog()
+  // Set when the quotas could not be read again: what to say until, and after, a new try succeeds.
+  const [retry, setRetry] = useState<{ failed: string; done: string | null } | null>(null)
+
+  const reload = async (failed: string, done: string | null) => {
+    if ((await onRefresh()) === false) {
+      setError(failed)
+      setRetry({ failed, done })
+    } else {
+      setError(done)
+      setRetry(null)
+    }
+  }
+
+  // 404, 409 and 412 mean the row on screen is out of date: close the dialog and read the quotas
+  // again. Only the quotas, so the agreement's unsaved edits stay.
+  const showRefusal = async (status: number, body: unknown) => {
+    if (status !== 404 && status !== 409 && status !== 412) {
+      setError(refusalText(status, body))
+      return
+    }
+    closeDialog()
+    if (typeof body === 'object' && body !== null
+      && 'error' in body && body.error === 'entitlements_read_only' && 'message' in body) {
+      const message = String(body.message)
       if ('activeConfigId' in body && typeof body.activeConfigId === 'string') {
         setActiveConfigId(body.activeConfigId)
       }
-      onRefresh()
+      setError(message)
+      await reload(message, message)
+    } else {
+      await reload('Kvoterne er ændret af en anden, men kunne ikke hentes igen.', CONFLICT)
     }
-    setError(classifyError(status, body))
   }
 
   const emptiedProps = (value: string, id: string) =>
@@ -277,11 +302,11 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
         body: formToCreateBody(form),
       })
       if (!result.ok) {
-        showRefusal(result.status, result.body)
+        await showRefusal(result.status, result.body)
       } else {
         setSuccess('Berettigelse oprettet')
         closeDialog()
-        onRefresh()
+        await reload('Kvoterne kunne ikke hentes igen.', null)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -312,11 +337,11 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
         },
       )
       if (!result.ok) {
-        showRefusal(result.status, result.body)
+        await showRefusal(result.status, result.body)
       } else {
         setSuccess('Berettigelse opdateret')
         closeDialog()
-        onRefresh()
+        await reload('Kvoterne kunne ikke hentes igen.', null)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -343,10 +368,10 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
         },
       )
       if (!result.ok) {
-        showRefusal(result.status, result.body)
+        await showRefusal(result.status, result.body)
       } else {
         setSuccess('Berettigelse slettet')
-        onRefresh()
+        await reload('Kvoterne kunne ikke hentes igen.', null)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -358,6 +383,16 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
   const editingEntitlement = editingId ? entitlements.find((x) => x.configId === editingId) : null
   // When editing, frozen fields come from the entitlement being edited
   const isEditMode = editingId !== null && editingEntitlement !== null
+
+  // What the open dialog started from; null when no dialog shows.
+  const opened = showCreate ? emptyForm
+    : editingEntitlement ? entitlementToForm(editingEntitlement) : null
+  const changed = opened !== null && JSON.stringify(form) !== JSON.stringify(opened)
+
+  useEffect(() => {
+    onDirtyChange?.(changed)
+    return () => onDirtyChange?.(false)
+  }, [changed, onDirtyChange])
 
   return (
     <div className={styles.section}>
@@ -379,6 +414,9 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
           {error}
           {activeConfigId && (
             <> <Link to={`/global/overenskomster/${activeConfigId}`}>Gå til den aktive version</Link></>
+          )}
+          {retry && (
+            <> <button type="button" className={styles.actionBtn} onClick={() => reload(retry.failed, retry.done)}>Prøv igen</button></>
           )}
         </div>
       )}
@@ -426,7 +464,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
 
       {/* Create dialog */}
       {showCreate && (
-        <div className={styles.overlay} onClick={closeDialog}>
+        <div className={styles.overlay} onClick={changed ? undefined : closeDialog}>
           <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
             <h2 className={styles.dialogTitle}>Tilfoej berettigelse</h2>
             <div className={styles.dialogInfo}>
@@ -579,7 +617,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
 
       {/* Edit dialog */}
       {isEditMode && editingEntitlement && (
-        <div className={styles.overlay} onClick={closeDialog}>
+        <div className={styles.overlay} onClick={changed ? undefined : closeDialog}>
           <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
             <h2 className={styles.dialogTitle}>Rediger berettigelse</h2>
             <div className={styles.dialogInfo}>

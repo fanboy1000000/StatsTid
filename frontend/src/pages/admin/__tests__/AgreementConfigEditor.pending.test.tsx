@@ -109,7 +109,12 @@ describe('while a save or publish is out, the fields are locked', () => {
     expect(document.getElementById('ac-description')).toBeDisabled()
     expect(document.getElementById('hasOvertime')).toBeDisabled()
     expect(button('Publicer')).toBeDisabled()
-    gem.blur() // a browser drops the focus of a button that becomes disabled
+    // A browser drops the focus of a button that becomes disabled; jsdom does so only if asked, and
+    // ignores blur() on a disabled element.
+    gem.disabled = false
+    gem.blur()
+    gem.disabled = true
+    expect(document.activeElement).toBe(document.body)
 
     next = null
     server = { ...server, eveningRate: 2, version: 4 }
@@ -122,8 +127,8 @@ describe('while a save or publish is out, the fields are locked', () => {
     const confirm = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publicer' })
     await waitFor(() => expect(confirm).toBeEnabled())
     fireEvent.click(confirm)
-    await waitFor(() => expect(writes.at(-1)?.url).toContain('/publish'))
-    expect(writes.at(-1)?.headers['If-Match']).toBe('"4"')
+    await waitFor(() => expect(writes[writes.length - 1]?.url).toContain('/publish'))
+    expect(writes[writes.length - 1]?.headers['If-Match']).toBe('"4"')
   })
 
   it('a held and then failed save: the edit stays and Publicer is refused', async () => {

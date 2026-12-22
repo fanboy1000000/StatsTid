@@ -124,7 +124,7 @@ describe('C6: who may edit the quotas', () => {
     renderSection([])
     click('Tilfoej berettigelse')
     click('Opret')
-    expect((await screen.findAllByText(/findes allerede eller er lukket/)).length).toBeGreaterThan(0)
+    expect(await screen.findByText(/Kvoterne er ændret af en anden/)).toBeInTheDocument()
     expect(screen.queryByRole('link')).toBeNull()
   })
 
