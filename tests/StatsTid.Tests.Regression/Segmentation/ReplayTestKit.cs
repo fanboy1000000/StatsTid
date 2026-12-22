@@ -74,7 +74,12 @@ internal static class ReplayTestKit
         if (profileResolver is not null && windowResolver is null)
             windowResolver = new MutableWindowResolver(new EmploymentWindow(null, null));
 
-        var httpFactory = new SingleClientFactory(new TestFixtures.StubHandler(engine.Handle));
+        var httpFactory = new SingleClientFactory(new TestFixtures.StubHandler(request =>
+        {
+            var response = engine.Handle(request);
+            MapEchoedTimeTypes(harness, response);
+            return response;
+        }));
         var wtmRepo = new WageTypeMappingRepository(harness.Factory);
         var mappingService = new PayrollMappingService(
             harness.Factory, NullLogger<PayrollMappingService>.Instance, wtmRepo);
@@ -115,6 +120,37 @@ internal static class ReplayTestKit
             flexLedgerReader: ledger);
         Ledgers.Add(pcs, ledger);
         return pcs;
+    }
+
+    /// <summary>
+    /// Gives every <c>ECHO_</c> time type of an engine answer a pay code before payroll sees the answer. The echoed names
+    /// hold the request's own values, so they cannot be seeded up front, and a calculation with an unmapped line is
+    /// refused (QUAL-304). For the agreements and OK versions the kit's facts evaluate under.
+    /// </summary>
+    private static void MapEchoedTimeTypes(TestFixtures.DockerHarness harness, HttpResponseMessage response)
+    {
+        if (!response.IsSuccessStatusCode) return;
+        var root = JsonNode.Parse(response.Content.ReadAsStringAsync().GetAwaiter().GetResult())!;
+        var results = root["results"]?.AsArray().Select(r => r!) ?? new[] { root };
+        var echoed = results
+            .SelectMany(r => r["lineItems"]?.AsArray().Select(l => (string)l!["timeType"]!) ?? Array.Empty<string>())
+            .Where(t => t.StartsWith("ECHO_", StringComparison.Ordinal))
+            .Distinct()
+            .ToArray();
+        if (echoed.Length == 0) return;
+
+        using var conn = harness.Factory.Create();
+        conn.Open();
+        using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code, position, effective_from)
+            SELECT t, 'SLS_ECHO', ok, agreement, '', DATE '2020-01-01'
+            FROM unnest(@timeTypes) t, unnest(ARRAY['OK24', 'OK26']) ok, unnest(ARRAY['AC', 'HK']) agreement
+            ORDER BY t, ok, agreement
+            ON CONFLICT DO NOTHING
+            """, conn);
+        cmd.Parameters.AddWithValue("timeTypes", echoed);
+        cmd.ExecuteNonQuery();
     }
 
     /// <summary>The kit-owned ledger of each service <see cref="BuildPcs"/> built (see there).</summary>
