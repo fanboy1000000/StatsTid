@@ -107,6 +107,20 @@ public sealed class MonthVersionLoadTests
         Assert.Equal(1, result.PeriodOutcomeFailures);
     }
 
+    /// <summary>The same for a resumed month whose list item carries no version. Mutation: fall back to a constant.</summary>
+    [Fact]
+    [Trait("S152", "RED")]
+    public async Task AResumedMonthWithoutAVersion_IsAFailedOutcome_AndNothingIsApproved()
+    {
+        var api = new FakeApi();
+        api.Holds("e1", "EMPLOYEE_APPROVED", version: null);
+
+        var result = await LoadAsync(api, Row("e1", "APPROVED"));
+
+        Assert.DoesNotContain(api.Requests, r => r.Path.EndsWith("/approve", StringComparison.Ordinal));
+        Assert.Equal(1, result.PeriodOutcomeFailures);
+    }
+
     /// <summary>The Skema month may answer 409 <c>month_changing</c> (C2), which means "ask again": the loader does, and
     /// finds the month complete. Red conditions: before the change it asks once and saves the month again.
     /// Mutation: ask once.</summary>
@@ -135,6 +149,18 @@ public sealed class MonthVersionLoadTests
 
         Assert.Equal(3, api.Requests.Count(r => r.Path == "/api/skema/e1/month"));
         Assert.Single(api.Requests, r => r.Path == "/api/skema/e1/save");
+    }
+
+    /// <summary>Only <c>month_changing</c> means "ask again". Mutation: read again on every 409.</summary>
+    [Fact]
+    [Trait("S152", "GUARD")]
+    public async Task ASkemaMonthRefusedForAnotherReason_IsReadOnce()
+    {
+        var api = new FakeApi { ChangingReads = 5, ChangingError = "another_reason" };
+
+        await LoadAsync(api, WithOneAbsence(Row("e1", "NONE")));
+
+        Assert.Single(api.Requests, r => r.Path == "/api/skema/e1/month");
     }
 
     private static DemoActivity Row(string employee, string outcome) => new()
@@ -168,16 +194,17 @@ public sealed class MonthVersionLoadTests
     /// <summary>The few routes the activity stage calls, answered from memory; every request is kept.</summary>
     private sealed class FakeApi : HttpMessageHandler
     {
-        private readonly Dictionary<string, (Guid Id, string Status, long Version)> _held = new();
+        private readonly Dictionary<string, (Guid Id, string Status, long? Version)> _held = new();
         private readonly Dictionary<string, (Guid Id, long? Version)> _sends = new();
 
         public List<(string Path, string? IfMatch)> Requests { get; } = new();
         public HttpStatusCode DecisionStatus { get; init; } = HttpStatusCode.OK;
 
-        /// <summary>How many reads of the Skema month answer <c>month_changing</c> before one succeeds.</summary>
+        /// <summary>How many reads of the Skema month answer 409 with <see cref="ChangingError"/> before one succeeds.</summary>
         public int ChangingReads { get; set; }
+        public string ChangingError { get; init; } = "month_changing";
 
-        public Guid Holds(string employee, string status, long version)
+        public Guid Holds(string employee, string status, long? version)
         {
             var id = Guid.NewGuid();
             _held[employee] = (id, status, version);
@@ -205,12 +232,17 @@ public sealed class MonthVersionLoadTests
                 case "/api/auth/login":
                     return Json(HttpStatusCode.OK, new { token = "t" });
                 case "/api/approval/by-month":
-                    return Json(HttpStatusCode.OK, _held.Select(h => new
+                    return Json(HttpStatusCode.OK, _held.Select(h =>
                     {
-                        periodId = h.Value.Id,
-                        employeeId = h.Key,
-                        status = h.Value.Status,
-                        version = h.Value.Version,
+                        var item = new Dictionary<string, object>
+                        {
+                            ["periodId"] = h.Value.Id,
+                            ["employeeId"] = h.Key,
+                            ["status"] = h.Value.Status,
+                        };
+                        if (h.Value.Version is { } version)
+                            item["version"] = version;
+                        return item;
                     }));
                 case "/api/approval/send":
                     using (var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct)))
@@ -222,7 +254,7 @@ public sealed class MonthVersionLoadTests
                     }
                 case var p when p.EndsWith("/month", StringComparison.Ordinal):
                     return ChangingReads-- > 0
-                        ? Json(HttpStatusCode.Conflict, new { error = "month_changing", message = "Prøv igen." })
+                        ? Json(HttpStatusCode.Conflict, new { error = ChangingError, message = "Prøv igen." })
                         : Json(HttpStatusCode.OK, new { absences = new[] { 1 }, entries = Array.Empty<int>(), workTime = Array.Empty<int>() });
                 case var p when p.EndsWith("/save", StringComparison.Ordinal):
                     return Json(HttpStatusCode.OK, new { });
