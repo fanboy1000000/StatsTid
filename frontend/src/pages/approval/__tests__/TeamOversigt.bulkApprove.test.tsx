@@ -301,7 +301,9 @@ describe('TeamOversigt — failed approvals are named (AC-24)', () => {
     await screen.findByRole('alert')
 
     second = held()
-    await user.click(await screen.findByRole('button', { name: 'Godkend 1 valgte' }))
+    const again = await screen.findByRole('button', { name: 'Godkend 1 valgte' })
+    await waitFor(() => expect(again).toBeEnabled())
+    await user.click(again)
     expect(screen.queryByRole('alert')).toBeNull()
     await second.release(response({ status: 'APPROVED' }))
   })
@@ -419,7 +421,7 @@ describe('TeamOversigt — what a late or missing answer says (AC-24)', () => {
     [403, { reason: 'No scopes assigned' }, 'du har ikke adgang til at godkende måneden'],
     [404, { error: 'Period not found' }, 'perioden findes ikke længere'],
     [422, { message: 'Måneden ligger uden for ansættelsesperioden.' }, 'Måneden ligger uden for ansættelsesperioden.'],
-    [500, {}, 'serveren svarede med en fejl (500)'],
+    [400, {}, 'serveren svarede med en fejl (400)'],
   ])('words a %i refusal %j', async (status, body, text) => {
     const user = userEvent.setup()
     serve(() => response(body, status))

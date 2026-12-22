@@ -108,18 +108,59 @@ describe('a month that keeps changing (month_changing)', () => {
     await renderPage()
     expect(await screen.findByText(SENTENCE)).toBeInTheDocument()
     expect(screen.queryByRole('table')).toBeNull()
+    const reads = monthReads
+    fireEvent.click(screen.getByRole('button', { name: 'Prøv igen' }))
+    await waitFor(() => expect(monthReads).toBeGreaterThan(reads))
+    expect(await screen.findByText(SENTENCE)).toBeInTheDocument()
     changing = {}
     fireEvent.click(screen.getByRole('button', { name: 'Prøv igen' }))
     expect(await reopenButton()).toBeInTheDocument()
   })
 
-  // RED: after a reload that answers month_changing the previous grid stays beside the message.
-  it('a reload of a month already shown hides the old hours', async () => {
+  // A month already on screen holds the person's typing: it stays beside the sentence.
+  it('a reload of a month already shown keeps the grid, says so and can be retried', async () => {
     answer = () => { changing = { skema: true }; return response({ error: 'Concurrency precondition failed' }, 412) }
     await renderPage()
     fireEvent.click(await reopenButton())
     expect(await screen.findByText(SENTENCE)).toBeInTheDocument()
-    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    let reads = monthReads
+    fireEvent.click(screen.getByRole('button', { name: 'Prøv igen' }))
+    await waitFor(() => expect(monthReads).toBeGreaterThan(reads))
+    expect(await screen.findByText(SENTENCE)).toBeInTheDocument()
+    changing = {}
+    reads = monthReads
+    fireEvent.click(await screen.findByRole('button', { name: 'Prøv igen' }))
+    await waitFor(() => expect(screen.queryByText(SENTENCE)).toBeNull())
+    await waitFor(() => expect(monthReads).toBeGreaterThan(reads))
+    expect(await reopenButton()).toBeEnabled()
+  })
+
+  // RED: the raw JSON of the 403 or 409 is shown and the month is not read again.
+  it.each([
+    [403, { error: 'Access denied', reason: 'Employee can only reopen EMPLOYEE_APPROVED periods' }, true, 'Måneden er ændret eller behandlet i mellemtiden.'],
+    [409, { error: 'Cannot reopen a period with status APPROVED' }, true, 'Måneden er ændret eller behandlet i mellemtiden.'],
+    [403, { error: 'Access denied' }, false, 'Du har ikke adgang til at genåbne måneden.'],
+    [409, { error: 'locked', kind: 'payroll-locked' }, false, 'Måneden er sendt til lønkørsel og kan ikke genåbnes.'],
+  ])('a %i on reopen reads the month again and says it in Danish', async (status, body, moved, sentence) => {
+    answer = () => { if (moved) approvalVersion = 5; return response(body, status) }
+    await renderPage()
+    const button = await reopenButton()
+    const before = monthReads
+    fireEvent.click(button)
+    expect(await screen.findByText(new RegExp(sentence))).toBeInTheDocument()
+    expect(monthReads).toBeGreaterThan(before)
+    expect(screen.queryByText(/\{|Access denied/)).toBeNull()
+  })
+
+  it('a 500 is unknown and reads the month again', async () => {
+    answer = () => response({ error: 'x' }, 500)
+    await renderPage()
+    const button = await reopenButton()
+    const before = monthReads
+    fireEvent.click(button)
+    expect(await screen.findByText(/uvist, om måneden blev genåbnet/)).toBeInTheDocument()
+    await waitFor(() => expect(monthReads).toBeGreaterThan(before))
   })
 
   // RED: the previous month's balance stays beside the refusal.
@@ -128,16 +169,23 @@ describe('a month that keeps changing (month_changing)', () => {
     await screen.findAllByText(/4,2/)
     changing = { balance: true }
     fireEvent.click(screen.getByRole('button', { name: /Næste/ }))
-    expect(await screen.findByText(SENTENCE)).toBeInTheDocument()
+    expect(await screen.findByText(new RegExp(`Saldi kunne ikke hentes. ${SENTENCE}`))).toBeInTheDocument()
     expect(screen.queryByText(/4,2/)).toBeNull()
   })
 
-  it.each([['balance'], ['compliance']] as const)('the %s read: sentence and "Prøv igen"', async (which) => {
+  it.each([['balance', 'Saldi'], ['compliance', 'Advarslerne']] as const)('the %s read says so in its card; the grid stays', async (which, card) => {
     changing = { [which]: true }
     await renderPage()
-    expect(await screen.findByText(SENTENCE)).toBeInTheDocument()
+    const said = () => screen.findByText(new RegExp(`${card} kunne ikke hentes. ${SENTENCE}`))
+    expect(await said()).toBeInTheDocument()
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Prøv igen' }))
+    await waitFor(() => expect(screen.queryByText(new RegExp(SENTENCE))).toBeNull())
+    expect(await said()).toBeInTheDocument()
     changing = {}
     fireEvent.click(screen.getByRole('button', { name: 'Prøv igen' }))
-    await waitFor(() => expect(screen.queryByText(SENTENCE)).toBeNull())
+    await waitFor(() => expect(screen.queryByText(new RegExp(SENTENCE))).toBeNull())
+    if (which === 'balance') expect((await screen.findAllByText(/4,2/)).length).toBeGreaterThan(0)
+    else expect(screen.queryByRole('button', { name: 'Prøv igen' })).toBeNull()
   })
 })

@@ -1497,7 +1497,7 @@ describe('SkemaPage — QUAL-241: no day panel or edit starts from state not cop
     await renderLoaded()
     const base = mockFetch.getMockImplementation()!
     mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (String(url).includes('/reopen')) return jsonResponse({ error: 'nej' }, 500)
+      if (String(url).includes('/reopen')) return jsonResponse({ error: 'nej' }, 400)
       return base(url, init)
     })
     fireEvent.click(screen.getByRole('button', { name: 'Genåbn' }))

@@ -112,6 +112,29 @@ describe('leaver rows send the version (AC-29)', () => {
     expect(posts).toHaveLength(1)
   })
 
+  // RED: a 428 reads "Handlingen mislykkedes" and nothing is fetched; a 500 the same.
+  it.each([
+    [428, 'listen skal hentes igen'],
+    [500, 'det er uvist, om måneden blev godkendt'],
+  ])('a %i is explained and the list is fetched again', async (status, text) => {
+    answer = () => response({ error: 'x' }, status)
+    const onStale = vi.fn()
+    renderList([item()], onStale)
+    fireEvent.click(screen.getByTestId(id('approve')))
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    expect(onStale).toHaveBeenCalledTimes(1)
+  })
+
+  it('a 500 on reject is unknown', async () => {
+    answer = () => response({ error: 'x' }, 500)
+    const onStale = vi.fn()
+    renderList([item()], onStale)
+    fireEvent.click(screen.getByTestId(id('reject')))
+    fireEvent.click(screen.getByTestId(id('reject-confirm')))
+    expect(await screen.findByRole('alert')).toHaveTextContent('det er uvist, om måneden blev afvist')
+    expect(onStale).toHaveBeenCalledTimes(1)
+  })
+
   it('no answer is called unknown', async () => {
     answer = () => Promise.reject(new TypeError('Failed to fetch'))
     renderList([item()])
@@ -126,6 +149,8 @@ describe('leaver rows send the version (AC-29)', () => {
     const before = gets.length
     fireEvent.click(screen.getByRole('button', { name: 'Prøv igen' }))
     await waitFor(() => expect(gets.length).toBeGreaterThan(before))
+    // The retry meets the same answer, and says so again.
+    expect(await screen.findByText('Måneden er ved at blive ændret. Prøv igen.')).toBeInTheDocument()
   })
 
   // RED: the open list keeps the old version after a 412.

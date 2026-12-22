@@ -48,16 +48,20 @@ let team: TeamOverviewRow[]
 let versions: { breakdown: number; compliance: number; skema: number }
 let posts: { url: string; ifMatch: string | undefined }[]
 let answer: (url: string) => unknown
-let changing: { compliance?: boolean; skema?: boolean }
+let changing: { breakdown?: boolean; compliance?: boolean; skema?: boolean }
 let overviewReads = 0
+/** The hours the Skema read shows on 2 March: they differ with the month's version. */
+const hoursAt: Record<number, number> = { 3: 3.3, 5: 5.5 }
 
 const monthChanging = () => response({ error: 'month_changing', message: 'Måneden er ved at blive ændret. Prøv igen.' }, 409)
 const stale = () => response({ error: 'Concurrency precondition failed', expectedVersion: 3, actualVersion: 5, currentState: 'EMPLOYEE_APPROVED' }, 412)
 
 function skemaMonth() {
   return {
-    year: 2026, month: 3, daysInMonth: 31, projects: [], absenceTypes: [], entries: [], absences: [], workTime: [],
-    dailyNorm: [], rowPreferences: { configured: false, projects: [], absenceTypes: [] },
+    year: 2026, month: 3, daysInMonth: 31, absenceTypes: [], absences: [], workTime: [],
+    projects: [{ projectId: 'p', projectCode: 'P1', projectName: 'Projekt', sortOrder: 0 }],
+    entries: [{ date: '2026-03-02', projectCode: 'P1', hours: hoursAt[versions.skema] }],
+    dailyNorm: [], rowPreferences: null,
     catalogs: { projects: [], absenceTypes: [] }, boundaryWorkTime: [], fullDayNormAtMonthEnd: null,
     consumptionBasis: [], minimumRest: [], days: [], employeeDeadline: '2026-04-05', managerDeadline: '2026-04-10',
     approval: { status: 'EMPLOYEE_APPROVED', periodId: 'anna', version: versions.skema, employeeDeadline: null, managerDeadline: null, employeeApprovedAt: null, rejectionReason: null },
@@ -72,6 +76,7 @@ function serve() {
     }
     if (url.includes('team-overview')) { overviewReads++; return response({ employees: team.map(r => ({ ...r })) }) }
     if (url.includes('allocation-breakdown')) {
+      if (changing.breakdown) return monthChanging()
       return response({ allocations: [{ taskId: 'P1', hours: 1 }], worked: 1, allocated: 1, underAllocated: 0, overAllocated: 0, hasAllocationImbalance: false, periodVersion: versions.breakdown })
     }
     if (url.includes('/api/compliance/')) {
@@ -220,13 +225,30 @@ describe('an old version is a refusal the leader reads, then decides again (412)
     answer = () => Promise.reject(new TypeError('Failed to fetch'))
     const user = userEvent.setup()
     await renderPage()
+    const before = overviewReads
     await user.click(inRow('emp001', action))
     if (action === 'Afvis') await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Ukendt resultat for marts 2026')
     expect(alert).toHaveTextContent('intet svar fra serveren')
     // An unknown reopen of an approved month stays listed: the row still being approved proves nothing.
+    await waitFor(() => expect(overviewReads).toBe(before + 1))
+    await screen.findByText('Anna Berg', { selector: 'span' })
     expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
+
+  it.each([['Godkend'], ['Afvis'], ['Genåbn']])('a 500 on %s is unknown and reloads', async (action) => {
+    if (action === 'Genåbn') team = [row({ status: 'APPROVED' })]
+    answer = () => response({ error: 'x' }, 500)
+    const user = userEvent.setup()
+    await renderPage()
+    const before = overviewReads
+    await user.click(inRow('emp001', action))
+    if (action === 'Afvis') await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Ukendt resultat for marts 2026')
+    expect(alert).toHaveTextContent('serveren svarede med en fejl')
+    await waitFor(() => expect(overviewReads).toBe(before + 1))
   })
 
   it('a thrown error on one row of a bulk run is called unknown and the report still comes', async () => {
@@ -259,6 +281,18 @@ describe('a tick belongs to the version it was made on', () => {
   })
 })
 
+const gridShows = (hours: string) => within(screen.getByTestId('manager-skema-emp001')).queryAllByText(hours)
+/** Holds every Skema read from now on; the returned function answers them. */
+function holdSkema() {
+  const impl = mockFetch.getMockImplementation()!
+  const release: (() => void)[] = []
+  mockFetch.mockImplementation((url: string, init?: RequestInit) =>
+    url.includes('/api/skema/') && init?.method !== 'POST'
+      ? new Promise(resolve => release.push(() => resolve(impl(url, init))))
+      : impl(url, init))
+  return () => act(async () => { release.splice(0).forEach(r => r()) })
+}
+
 describe('the panel approves only what its three reads show (AC-27)', () => {
   // RED: the panel approves although its reads are of another version than the row.
   it('AC-27: after a re-send and a reload, the panel approves only with the new days, at their version', async () => {
@@ -266,14 +300,22 @@ describe('the panel approves only what its three reads show (AC-27)', () => {
     await renderPage()
     await openPanel(user)
     await waitFor(() => expect(panelButton('Godkend måned')).toBeEnabled())
+    expect(gridShows('3,3').length).toBeGreaterThan(0)
     team = [row({ periodVersion: 5 }), team[1]]
     versions = { breakdown: 5, compliance: 5, skema: 5 }
-    const reads = () => mockFetch.mock.calls.filter(c => String(c[0]).includes('/api/skema/')).length
-    const before = reads()
+    const release = holdSkema()
     await user.click(inRow('emp002', 'Godkend')) // approves Bo, which reloads the list
-    await waitFor(() => expect(reads()).toBeGreaterThan(before))
-    await waitFor(() => expect(panelButton('Godkend måned')).toBeEnabled())
+    await screen.findByText('Bo Dahl godkendt.')
+    await screen.findByText('Henter skema…')
+    await waitFor(() => expect(inRow('emp002', 'Godkend')).toBeEnabled()) // the write is over
+    expect(panelButton('Godkend måned')).toBeDisabled()
     posts = []
+    await user.click(panelButton('Godkend måned'))
+    expect(posts).toHaveLength(0)
+    await release()
+    await waitFor(() => expect(panelButton('Godkend måned')).toBeEnabled())
+    expect(gridShows('5,5').length).toBeGreaterThan(0)
+    expect(gridShows('3,3')).toHaveLength(0)
     await user.click(panelButton('Godkend måned'))
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0].ifMatch).toBe('"5"')
@@ -311,11 +353,37 @@ describe('the panel approves only what its three reads show (AC-27)', () => {
     expect(panel()).toHaveTextContent('Måneden er ændret, siden du åbnede den')
     expect(panelButton('Godkend måned')).toBeDisabled()
     expect(panelButton('Afvis måned')).toBeDisabled()
+    // "Prøv igen" reads the panel again and may reload the list once more, never oftener.
+    const skemaReads = () => mockFetch.mock.calls.filter(c => String(c[0]).includes('/api/skema/')).length
+    const read = skemaReads()
     fireEvent.click(within(panel()).getByRole('button', { name: 'Prøv igen' }))
     await waitFor(() => expect(overviewReads).toBe(before + 2))
     await act(async () => { await new Promise(r => setTimeout(r, 50)) })
     expect(overviewReads).toBe(before + 2)
+    expect(skemaReads()).toBeGreaterThan(read)
+    expect(panel()).toHaveTextContent('Måneden er ændret, siden du åbnede den')
+    expect(panelButton('Godkend måned')).toBeDisabled()
   })
+
+  it.each([['breakdown', 'Fordelingen'], ['compliance', 'Advarslerne'], ['skema', 'Skemaet']] as const)(
+    'a failed %s read is named; "Prøv igen" reads it again without reloading the list', async (which, name) => {
+      const path = { breakdown: 'allocation-breakdown', compliance: '/api/compliance/', skema: '/api/skema/' }[which]
+      const impl = mockFetch.getMockImplementation()!
+      let down = true
+      mockFetch.mockImplementation((url: string, init?: RequestInit) =>
+        down && url.includes(path) ? Promise.resolve(response({ error: 'x' }, 500)) : impl(url, init))
+      const user = userEvent.setup()
+      await renderPage()
+      const before = overviewReads
+      await openPanel(user)
+      await within(panel()).findByText(new RegExp(`${name} kunne ikke hentes`))
+      expect(panelButton('Godkend måned')).toBeDisabled()
+      down = false
+      await user.click(within(panel()).getByRole('button', { name: 'Prøv igen' }))
+      await waitFor(() => expect(panelButton('Godkend måned')).toBeEnabled())
+      expect(gridShows('3,3').length).toBeGreaterThan(0)
+      expect(overviewReads).toBe(before)
+    })
 
   it('the buttons are off while a read is still out', async () => {
     const impl = mockFetch.getMockImplementation()!
@@ -338,18 +406,27 @@ describe('the panel approves only what its three reads show (AC-27)', () => {
     await waitFor(() => expect(panelButton('Godkend måned')).toBeEnabled())
   })
 
-  it.each([['compliance'], ['skema']] as const)('month_changing on %s: the server sentence, "Prøv igen", no approve', async (which) => {
+  it.each([['breakdown'], ['compliance'], ['skema']] as const)('month_changing on %s: only the sentence and "Prøv igen", no hours', async (which) => {
     changing[which] = true
     const user = userEvent.setup()
     await renderPage()
     const before = overviewReads
     await openPanel(user)
-    await within(panel()).findAllByText('Måneden er ved at blive ændret. Prøv igen.')
-    expect(panelButton('Godkend måned')).toBeDisabled()
+    const onlySentence = async () => {
+      await waitFor(() => expect(panel().textContent?.replace(/\s+/g, ' ')).toBe('Måneden er ved at blive ændret. Prøv igen. Prøv igen'))
+      expect(screen.queryByTestId('manager-skema-emp001')).toBeNull()
+    }
+    await onlySentence()
     expect(overviewReads).toBe(before)
+    // The retry meets the same answer, then a good one.
+    const calls = mockFetch.mock.calls.length
+    await user.click(within(panel()).getByRole('button', { name: 'Prøv igen' }))
+    await waitFor(() => expect(mockFetch.mock.calls.length).toBeGreaterThanOrEqual(calls + 3))
+    await onlySentence()
     changing = {}
-    fireEvent.click(within(panel()).getAllByRole('button', { name: 'Prøv igen' })[0])
-    await waitFor(() => expect(screen.queryByText('Måneden er ved at blive ændret. Prøv igen.')).toBeNull())
+    await user.click(within(panel()).getByRole('button', { name: 'Prøv igen' }))
+    await waitFor(() => expect(panelButton('Godkend måned')).toBeEnabled())
+    expect(gridShows('3,3').length).toBeGreaterThan(0)
   })
 })
 
@@ -375,7 +452,7 @@ describe('messages and pop-ups', () => {
     await user.click(inRow('emp001', 'Godkend'))
     await screen.findByRole('alert')
     answer = () => new Promise(() => {})
-    await screen.findByText('Bo Dahl')
+    await waitFor(() => expect(inRow('emp002', 'Godkend')).toBeEnabled())
     await user.click(inRow('emp002', 'Godkend'))
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -395,16 +472,27 @@ describe('messages and pop-ups', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Godkend 1 valgte' })).toBeEnabled())
   })
 
-  it('a late reject answer does not close another dialog', async () => {
+  // RED: Bo's buttons are live while Anna's write is out.
+  it.each([['Godkend'], ['Afvis']])('one single action at a time: %s on Anna turns every other button off', async (action) => {
+    team = [row({}), row({ periodId: 'bo', periodVersion: 7, employeeId: 'emp002', displayName: 'Bo Dahl' }),
+      row({ periodId: 'cy', employeeId: 'emp003', displayName: 'Cy Friis', status: 'APPROVED' })]
     let release: (v: unknown) => void = () => {}
     answer = () => new Promise(r => { release = r })
     const user = userEvent.setup()
     await renderPage()
-    await user.click(inRow('emp001', 'Afvis'))
-    await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
-    await user.click(screen.getByRole('button', { name: 'Annullér' }))
-    await user.click(inRow('emp002', 'Afvis'))
-    await act(async () => { release(response({ status: 'REJECTED' })) })
-    expect(screen.getByRole('dialog')).toHaveTextContent('Bo Dahl')
+    await openPanel(user)
+    await waitFor(() => expect(panelButton('Godkend måned')).toBeEnabled())
+    await user.click(box('Bo Dahl'))
+    await user.click(inRow('emp001', action))
+    if (action === 'Afvis') {
+      await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
+      await user.click(screen.getByRole('button', { name: 'Annullér' }))
+    }
+    const others = () => [inRow('emp002', 'Godkend'), inRow('emp002', 'Afvis'), inRow('emp003', 'Genåbn'),
+      panelButton('Godkend måned'), panelButton('Afvis måned'), screen.getByRole('button', { name: 'Godkend 1 valgte' })]
+    others().forEach(b => expect(b).toBeDisabled())
+    await act(async () => { release(response({ status: 'APPROVED' })) })
+    await waitFor(() => expect(inRow('emp002', 'Godkend')).toBeEnabled())
+    expect(screen.getByRole('button', { name: 'Godkend 1 valgte' })).toBeEnabled()
   })
 })
