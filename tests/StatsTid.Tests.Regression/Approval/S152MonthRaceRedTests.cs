@@ -158,7 +158,8 @@ public sealed class S152MonthRaceRedTests : IAsyncLifetime
     /// read. No finding may rest on the new clock times; the leader is told the 1st was not checked, as for
     /// any unsent previous month.
     /// <para><b>Red conditions:</b> on the old code the 30 September 14:00-22:00 shift is judged and a
-    /// DAILY_REST finding dated 2025-10-01 is returned, so <c>Assert.Empty</c> fails.</para></summary>
+    /// DAILY_REST finding dated 2025-10-01 is returned, so <c>Assert.DoesNotContain</c> fails. After the fix,
+    /// leaving the neighbour months out of the second status read gives the same failure.</para></summary>
     [Fact]
     [Trait("S152", "RED")]
     public async Task Compliance_PreviousMonthReopenedDuringTheRead_ShowsNothingBuiltOnItsNewTimes()
@@ -187,6 +188,8 @@ public sealed class S152MonthRaceRedTests : IAsyncLifetime
     /// day is not served; the still-sent next month's is.
     /// <para><b>Red conditions:</b> on the old code <c>boundaryWorkTime</c> holds 2025-09-30 with the new
     /// times, so the date list is ["2025-09-30","2025-11-01"].</para></summary>
+    /// <remarks>After the fix, leaving the neighbour months out of the second status read gives the same
+    /// failure.</remarks>
     [Fact]
     [Trait("S152", "RED")]
     public async Task Skema_PreviousMonthReopenedDuringTheRead_OmitsItsNewEdgeDay() =>
@@ -195,6 +198,8 @@ public sealed class S152MonthRaceRedTests : IAsyncLifetime
     /// <summary>(c), Skema, the next month.
     /// <para><b>Red conditions:</b> on the old code <c>boundaryWorkTime</c> holds 2025-11-01 with the new
     /// times, so the date list is ["2025-09-30","2025-11-01"].</para></summary>
+    /// <remarks>After the fix, leaving the neighbour months out of the second status read gives the same
+    /// failure.</remarks>
     [Fact]
     [Trait("S152", "RED")]
     public async Task Skema_NextMonthReopenedDuringTheRead_OmitsItsNewEdgeDay() =>
@@ -203,7 +208,8 @@ public sealed class S152MonthRaceRedTests : IAsyncLifetime
     /// <summary>(d), balance: stopped at the vacation balance, after the hours have been read; the month is
     /// reopened, a vacation day saved and the used total raised.
     /// <para><b>Red conditions:</b> on the old code 200 with the raised total: "Expected: Forbidden" /
-    /// "Actual: OK".</para></summary>
+    /// "Actual: OK". After the fix, moving the second status read to just after the hours gives the same
+    /// failure, with the new total.</para></summary>
     [Fact]
     [Trait("S152", "RED")]
     public async Task Balance_VacationSavedAfterTheHoursWereRead_IsNeverShown()
