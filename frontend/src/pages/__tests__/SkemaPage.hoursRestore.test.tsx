@@ -339,7 +339,6 @@ describe('the grid and the day panel hold the same cell', () => {
 const totalRow = () => (screen.getByText('I alt').closest('tr') as HTMLTableRowElement).cells
 const total = () => totalRow()[10].textContent
 const unknownText = () => screen.queryByText(/Den gemte værdi kendes ikke/)
-const blockText = () => screen.queryByText(/Måneden blev ikke sendt til godkendelse/)
 function type(input: HTMLInputElement, value: string) {
   enter(input)
   fireEvent.change(input, { target: { value } })
@@ -417,19 +416,21 @@ describe('Step 5a: a cell with a write still out is not settled', () => {
 
   // Fable W3.
   it("an earlier restore's 15-second timer does nothing to a later one", async () => {
-    answers = (i) => (i === 3 ? 'hold' : 'ok')
+    answers = (i) => (i === 4 ? 'hold' : 'ok')
     await renderLoaded()
     await sevenThenColon(cell) // restore 1 at about 1.1 s
     await advance(10_800)
     type(cell(), '6')
     await advance(1100)
-    fireEvent.focus(cell())
-    fireEvent.change(cell(), { target: { value: '6:' } })
-    fireEvent.blur(cell()) // restore 2
+    enter(cell())
+    fireEvent.change(cell(), { target: { value: '5' } })
+    await advance(1100)
+    fireEvent.change(cell(), { target: { value: '5:' } })
+    fireEvent.blur(cell()) // restore 2, held
     await advance(2500) // past restore 1's 15 seconds
-    expect(saves).toHaveLength(4)
+    expect(saves).toHaveLength(5)
     expect(unknownText()).toBeNull()
-    expect(cell().value).toBe('6:')
+    expect(cell().value).toBe('5:')
     await approve()
     expect(sends).toBe(0)
   })

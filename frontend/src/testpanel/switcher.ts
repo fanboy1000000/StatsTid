@@ -58,7 +58,7 @@ export function createSwitcher(
   let state: SwitchState = { phase: 'idle' }
   const listeners = new Set<() => void>()
   // Everything one switch attempt owns, so a late flush answer belongs to its own attempt: a
-  // cancelled attempt releases its own holder when it settles, whatever attempt came after it.
+  // cancelled attempt has already released its own holder, and its answer is ignored.
   interface Attempt {
     target: string
     clickAt: number
@@ -165,10 +165,11 @@ export function createSwitcher(
         refreshStopped(a)
       }, UNANSWERED_MS)
       // The holder is taken at this call, synchronously: typing is locked from the click.
-      void flushAndLock().then(answer => {
-        a.release = answer.release
-        if (a.cancelled) return answer.release()
-        a.flush = answer.outcome
+      const { release, answer } = flushAndLock()
+      a.release = release
+      void answer.then(({ outcome }) => {
+        if (a.cancelled) return
+        a.flush = outcome
         evaluate(a)
         refreshStopped(a)
       })

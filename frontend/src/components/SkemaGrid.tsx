@@ -36,7 +36,8 @@
 //         leader-sees-the-full-record contract).
 //   Clearing — an emptied or 0 cell propagates null; the page posts it as a removal
 //         (`cleared`, ADR-043 cell clearing), so the grid itself adds no delete semantics.
-import { useState, useMemo, useCallback, useRef, useEffect, type ReactNode } from 'react'
+import { useState, useMemo, useCallback, useRef, useEffect, type ReactNode, useSyncExternalStore } from 'react'
+import { CellRecords } from '../lib/cellRecords'
 import { useCalendarToday } from '../contexts/CalendarContext'
 import type { SkemaRow, SkemaRowPreferences } from '../types'
 import { readHours, formatDanishNumber, DANISH_MONTHS } from '../lib/locale'
@@ -90,11 +91,8 @@ interface SkemaGridProps {
   /** A cell left unreadable gets the value from before it was entered back through this (absent:
       `onCellChange`). */
   onCellRestore?: (rowKey: string, date: string, hours: number | null) => void
-  /** The shown month's cells that hold a text which cannot be read. */
-  onUnreadableChange?: (cellKeys: string[]) => void
-  /** A cell that has just been given a value elsewhere (the day panel): its text here is forgotten.
-      `n` counts, so the same cell can be given one again. */
-  enteredElsewhere?: { key: string; n: number } | null
+  /** The page's per-cell records, shared with the day panel (absent: the grid's own). */
+  records?: CellRecords
   /** Cells whose stored value is unknown: shown empty and marked, never a guess. */
   unknownCells?: ReadonlySet<string>
   /** Served work-time intervals per day — feeds worked = clock periods (R2). */
@@ -229,8 +227,7 @@ export function SkemaGrid({
   readOnly,
   onCellChange,
   onCellRestore,
-  onUnreadableChange,
-  enteredElsewhere,
+  records: sharedRecords,
   unknownCells,
   workIntervals,
   dailyNorm,
@@ -346,61 +343,32 @@ export function SkemaGrid({
   const [negativeCell, setNegativeCell] = useState<string | null>(null)
 
   // A text that cannot be read as hours is never passed on. It stays in its cell as typed while the
-  // value is still the one it was typed over; once the value differs, it is forgotten. It is marked only once the
-  // cell is left, so a half-typed "7:" says nothing; a marked cell loses the mark as soon as its
-  // text can be read.
-  const [unreadable, setUnreadable] = useState<ReadonlyMap<string, { raw: string; over: number | undefined; marked: boolean }>>(new Map())
-  const keptEntry = (cellKey: string) => {
-    const kept = unreadable.get(cellKey)
-    return kept && kept.over === cellValues.get(cellKey) ? kept : undefined
+  // value is still the one it was typed over; once the value differs, it is forgotten. It is marked only
+  // once the cell is left, so a half-typed "7:" says nothing; a marked cell loses the mark as soon as
+  // its text can be read. The text, and the value from before the field was entered, are kept per cell
+  // in `lib/cellRecords`, which the day panel shares (QUAL-312).
+  const ownRecords = useMemo(() => new CellRecords(), [])
+  const records = sharedRecords ?? ownRecords
+  const version = useSyncExternalStore(records.subscribe, records.getVersion)
+  const unreadableText = (cellKey: string): string | undefined => records.text(cellKey, 'grid', cellValues.get(cellKey))?.raw
+  const markedText = (cellKey: string): string | undefined => {
+    const text = records.text(cellKey, 'grid', cellValues.get(cellKey))
+    return text?.marked ? text.raw : undefined
   }
-  const unreadableText = (cellKey: string): string | undefined => keptEntry(cellKey)?.raw
-  const markedText = (cellKey: string): string | undefined => (keptEntry(cellKey)?.marked ? keptEntry(cellKey)?.raw : undefined)
   // Only the shown month's values are held, so only its texts can be found replaced.
   useEffect(() => {
-    setUnreadable((cur) => {
-      const replaced = [...cur].filter(([key, e]) => dateKeys.includes(key.slice(-10)) && e.over !== cellValues.get(key))
-      if (replaced.length === 0) return cur
-      const next = new Map(cur)
-      for (const [key] of replaced) next.delete(key)
-      return next
-    })
-  }, [cellValues, dateKeys])
+    records.forgetReplaced((key) => dateKeys.includes(key.slice(-10)), (key) => cellValues.get(key))
+  }, [records, version, cellValues, dateKeys])
 
-  // A value entered for the cell elsewhere supersedes the text kept here, also the same number.
-  useEffect(() => {
-    if (!enteredElsewhere) return
-    setUnreadable((cur) => {
-      if (!cur.has(enteredElsewhere.key)) return cur
-      const next = new Map(cur)
-      next.delete(enteredElsewhere.key)
-      return next
-    })
-  }, [enteredElsewhere])
-
-  // A cell whose stored value is unknown shows nothing, so the text once typed there goes too.
-  useEffect(() => {
-    if (!unknownCells?.size) return
-    setUnreadable((cur) => {
-      if (![...unknownCells].some((key) => cur.has(key))) return cur
-      const next = new Map(cur)
-      for (const key of unknownCells) next.delete(key)
-      return next
-    })
-  }, [unknownCells])
-
-  useEffect(() => {
-    onUnreadableChange?.(
-      [...unreadable].filter(([key, e]) => dateKeys.includes(key.slice(-10)) && e.over === cellValues.get(key)).map(([key]) => key),
-    )
-  }, [unreadable, cellValues, dateKeys, onUnreadableChange])
-
-  /** The value the focused cell held before it was entered (QUAL-312: what a cell left
-      unreadable is saved back to, since half of what was typed may already be stored). */
-  const beforeRef = useRef<{ key: string; value: number | undefined } | null>(null)
-  const rememberBefore = (cellKey: string) => {
-    if (beforeRef.current?.key !== cellKey) beforeRef.current = { key: cellKey, value: cellValues.get(cellKey) }
-  }
+  // The days and rows of the shown month with a cell whose stored value is unknown: whatever rests
+  // on them is shown as unknown ("?"), never as a number.
+  const { unknownDates, unknownRows } = useMemo(() => {
+    const shown = [...(unknownCells ?? [])].filter((key) => dateKeys.includes(key.slice(-10)))
+    return {
+      unknownDates: new Set(shown.map((key) => key.slice(-10))),
+      unknownRows: new Set(shown.map((key) => key.slice(0, -11))),
+    }
+  }, [unknownCells, dateKeys])
 
   // ── Recently-changed flash (--color-success-light → transparent, 1.2s) ──
   const [recentKey, setRecentKey] = useState<string | null>(null)
@@ -593,7 +561,7 @@ export function SkemaGrid({
   const handleCellFocus = useCallback(
     (row: SkemaRow, dateKey: string, currentValue: number | undefined) => {
       const cellKey = `${row.key}:${dateKey}`
-      beforeRef.current = { key: cellKey, value: currentValue }
+      records.enter(cellKey, currentValue)
       const kept = unreadableText(cellKey)
       const fmt = kept ?? (currentValue != null && !unknownCells?.has(cellKey) ? formatCell(currentValue) : '')
       setNoBasisCell((cur) => (cur === cellKey ? null : cur))
@@ -603,7 +571,7 @@ export function SkemaGrid({
       // reset by a refusal, whichever input propagated last. Unreadable text is never reset.
       propagatedRawRef.current = kept === undefined ? { key: cellKey, raw: fmt } : null
     },
-    [unreadable, cellValues, unknownCells],
+    [records, cellValues, unknownCells],
   )
 
   // Keeps the RAW typed text in the focused input (decimal comma survives
@@ -624,7 +592,6 @@ export function SkemaGrid({
   // as an idempotent backstop.
   const handleCellInput = useCallback(
     (row: SkemaRow, cellKey: string, dateKey: string, value: string) => {
-      rememberBefore(cellKey)
       const reading = readHours(value)
       const num = reading.ok ? reading.hours : null
       const negative = num !== null && num < 0
@@ -665,15 +632,8 @@ export function SkemaGrid({
       if (negative) setNegativeCell(cellKey)
       else setNegativeCell((cur) => (cur === cellKey ? null : cur))
 
-      setUnreadable((cur) => {
-        if (reading.ok && !cur.has(cellKey)) return cur
-        const next = new Map(cur)
-        const over = cellValues.get(cellKey)
-        const was = cur.get(cellKey)
-        if (reading.ok) next.delete(cellKey)
-        else next.set(cellKey, { raw: value, over, marked: !!was?.marked && was.over === over })
-        return next
-      })
+      records.input(cellKey, cellValues.get(cellKey), !reading.ok || negative)
+      records.setText(cellKey, 'grid', reading.ok ? null : value, cellValues.get(cellKey))
       if (!reading.ok) return // QUAL-312: unreadable text is not passed on
       if (negative) return // S145 — refused at entry
       if (isFullDayEntry && !canSnap) return // BLOCK — never let a partial full-day autosave (→ 422)
@@ -684,7 +644,7 @@ export function SkemaGrid({
       }
       onCellChange(row.key, dateKey, num === 0 ? null : num)
     },
-    [onCellChange, consumptionBasis, cellValues],
+    [records, onCellChange, consumptionBasis, cellValues],
   )
 
   // On blur the cell reformats to 1 decimal (the display falls back to the
@@ -711,28 +671,11 @@ export function SkemaGrid({
         }
       }
       const readable = !editing || readHours(editing.raw).ok
-      if (editing && !readable) {
-        setUnreadable((cur) => {
-          const kept = cur.get(editing.key)
-          return kept ? new Map(cur).set(editing.key, { ...kept, marked: true }) : cur
-        })
-      }
-      // Left unreadable or negative: the value from before the field was entered is saved again.
-      // shortcut(pending): only leaving the cell (a blur) restores; a page that goes or locks with the
-      // cell focused (browser Back, the test panel's renewal) keeps what was last passed on; upgrade
-      // when leaving the page asks first (QUAL-332).
-      const before = beforeRef.current
-      beforeRef.current = null
-      if (editing && before?.key === editing.key) {
-        const reading = readHours(editing.raw)
-        const rejected = !reading.ok || (reading.hours !== null && reading.hours < 0)
-        if (rejected && cellValues.get(editing.key) !== before.value) {
-          ;(onCellRestore ?? onCellChange)(row.key, dateKey, before.value ?? null)
-          setUnreadable((cur) => {
-            const kept = cur.get(editing.key)
-            return kept ? new Map(cur).set(editing.key, { ...kept, over: before.value, marked: true }) : cur
-          })
-        }
+      // Left unreadable or negative: the value from before the field was entered is saved again (the
+      // page does the same for a cell left without a blur).
+      if (editing) {
+        const back = records.leave(editing.key, 'grid', { value: cellValues.get(editing.key) })
+        if (back) (onCellRestore ?? onCellChange)(row.key, dateKey, back.value ?? null)
       }
       // No green "changed" flash where nothing was passed on: a refused negative (S145), unreadable
       // text (QUAL-312) or a blocked full-day entry (S123).
@@ -743,7 +686,7 @@ export function SkemaGrid({
       setNoBasisCell(null)
       setNegativeCell(null)
     },
-    [editing, triggerFlash, consumptionBasis, onCellChange, onCellRestore, cellValues, negativeCell, noBasisCell],
+    [records, editing, triggerFlash, consumptionBasis, onCellChange, onCellRestore, cellValues, negativeCell, noBasisCell],
   )
 
   const toggleGroup = useCallback((id: 'projects' | 'absences') => {
@@ -793,7 +736,7 @@ export function SkemaGrid({
           // Inline cap/no-basis flag (aria-invalid + title). Absence cells on a day the save would refuse
           // (over the room it judges, or unpaid leave beside a whole day) are flagged; a full-day cell
           // with no resolvable basis is flagged while the user is mid-entry (the blocked partial).
-          const dayFlag = row.type === 'absence' && val != null && val !== 0 ? absenceFlag(dateKey) : null
+          const dayFlag = row.type === 'absence' && val != null && val !== 0 && !unknownDates.has(dateKey) ? absenceFlag(dateKey) : null
           const noBasis = noBasisCell === cellKey
           const negative = negativeCell === cellKey
           const invalid = dayFlag !== null || noBasis || negative || !reading.ok || unknown
@@ -832,7 +775,7 @@ export function SkemaGrid({
             </td>
           )
         })}
-        <td className={styles.sumCell}>{rowSum !== 0 ? formatCell(rowSum) : ''}</td>
+        <td className={styles.sumCell}>{unknownRows.has(row.key) ? '?' : rowSum !== 0 ? formatCell(rowSum) : ''}</td>
       </tr>
     )
   }
@@ -905,7 +848,7 @@ export function SkemaGrid({
   // The note of each marked cell of the month.
   const unreadableNotes = readOnly
     ? []
-    : [...unreadable.keys()].flatMap((cellKey) => {
+    : records.unreadableKeys((key) => cellValues.get(key)).flatMap((cellKey) => {
         const dateKey = cellKey.slice(-10)
         const reading = readHours(markedText(cellKey) ?? '')
         if (!dateKeys.includes(dateKey) || reading.ok) return []
@@ -949,6 +892,7 @@ export function SkemaGrid({
             {days.map((day) => {
               const dateKey = formatDateKey(day)
               const dayDiff = diffPerDay.get(dateKey)
+              if (unknownDates.has(dateKey)) return <td key={dateKey}>?</td>
               if (dayDiff === undefined) return <td key={dateKey} />
               // A day off the flex scheme keeps its difference, uncoloured and marked: it is not a
               // flex gain or loss, and the trailing total leaves it out (C3-R4).
@@ -969,7 +913,7 @@ export function SkemaGrid({
               )
             })}
             <td className={`${styles.sumCell} ${styles.diffGrand}`}>
-              {diffPerDay.size > 0 && (
+              {unknownDates.size > 0 ? '?' : diffPerDay.size > 0 && (
                 <span className={diffSum < 0 ? styles.diffNeg : styles.diffPos}>
                   {formatSignedDiff(diffSum)}
                 </span>
@@ -995,6 +939,8 @@ export function SkemaGrid({
                 // Teamoversigt row and in the detail panel's Fordeling column, so repeating the
                 // classification here would only obscure the number being reviewed.
                 content = worked > 0 ? formatHours1(worked) : ''
+              } else if (unknownDates.has(dateKey)) {
+                content = '?'
               } else if (state === 'balanced') {
                 content = '✓'
                 stateClass = styles.workBalanced
@@ -1033,7 +979,9 @@ export function SkemaGrid({
               )
             })}
             <td className={styles.sumCell}>
-              {amberTotal > 0 && <span className={styles.workUnder}>{formatHours1(amberTotal)}</span>}
+              {unknownDates.size > 0 && !showWorkedHours
+                ? '?'
+                : amberTotal > 0 && <span className={styles.workUnder}>{formatHours1(amberTotal)}</span>}
             </td>
           </tr>
 
@@ -1057,9 +1005,9 @@ export function SkemaGrid({
             {days.map((day) => {
               const dateKey = formatDateKey(day)
               const total = dayTotals.get(dateKey) ?? 0
-              return <td key={dateKey}>{total !== 0 ? formatCell(total) : ''}</td>
+              return <td key={dateKey}>{unknownDates.has(dateKey) ? '?' : total !== 0 ? formatCell(total) : ''}</td>
             })}
-            <td className={`${styles.sumCell} ${styles.grandTotal}`}>{formatCell(grandTotal)}</td>
+            <td className={`${styles.sumCell} ${styles.grandTotal}`}>{unknownDates.size > 0 ? '?' : formatCell(grandTotal)}</td>
           </tr>
         </tbody>
       </table>

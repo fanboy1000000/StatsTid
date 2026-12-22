@@ -46,12 +46,10 @@ export function Header() {
     if (startedRef.current) return
     startedRef.current = true
     setPhase('waiting')
-    const { outcome, kinds: unsettled, release: releaseHolder } = await flushAndLock()
-    if (unmountedRef.current) {
-      releaseHolder()
-      return
-    }
+    const { release: releaseHolder, answer } = flushAndLock()
     releaseRef.current = releaseHolder
+    const { outcome, kinds: unsettled } = await answer
+    if (unmountedRef.current) return // the unmount released the holder
     if (outcome === 'saved') {
       release()
       endLogin()

@@ -44,9 +44,11 @@ let registeredFlush: Flush | null = null
 let holders = 0
 const listeners = new Set<() => void>()
 
-/** Every save asked for and not yet answered, whichever page asked: the page may be gone while its
-    save still waits behind another (QUAL-337). */
-const unsettled = new Set<Promise<SaveOutcome>>()
+/** Every save (and "send month") asked for and not yet answered, whichever page asked: the page may
+    be gone while its save still waits behind another (QUAL-337). */
+const unsettled = new Map<Promise<SaveOutcome>, SaveKind>()
+/** What did not get through after its page was gone and has not yet been named to the person. */
+const lost = new Set<SaveKind>()
 /** Goes up at every "Log ud": a save typed before it is not sent after it. */
 let loginEpoch = 0
 
@@ -63,36 +65,47 @@ export function currentLogin(): LoginTag {
   return { person: storedLoginSubject(), epoch: loginEpoch }
 }
 
-/** False once that login is gone or replaced; the same person's renewed token still holds. */
+/** False with no login, or once that login is gone or replaced; the same person's renewed token
+    still holds. */
 export function loginHolds(tag: LoginTag): boolean {
-  return tag.epoch === loginEpoch && tag.person === storedLoginSubject()
+  return tag.person !== null && tag.epoch === loginEpoch && tag.person === storedLoginSubject()
 }
 
 /** The person logged out: what still waits is never sent, and is no longer waited for. */
 export function endLogin(): void {
   loginEpoch += 1
   unsettled.clear()
+  lost.clear()
 }
 
-// shortcut(pending): a save that fails after its page has gone, and before "Log ud" is pressed, is
-// reported to nobody and not retried; upgrade when save failures get a shell-wide notice.
-export function trackSave(save: Promise<SaveOutcome>): void {
-  unsettled.add(save)
-  const forget = () => { unsettled.delete(save) }
-  save.then(forget, forget)
+/** Counts a page's save until it is answered. One that does not end as saved after its page is gone
+    (`pageGone`) has nobody to tell the person, so it is kept here and named at "Log ud". */
+export function trackSave(save: Promise<SaveOutcome>, kind: SaveKind, pageGone: () => boolean): void {
+  const epoch = loginEpoch
+  unsettled.set(save, kind)
+  const settle = (outcome: SaveOutcome) => {
+    unsettled.delete(save)
+    if (outcome !== 'saved' && epoch === loginEpoch && pageGone()) lost.add(kind)
+  }
+  save.then(settle, () => settle('failed'))
 }
 
-/** The worst outcome of the saves now unsettled; one still unanswered at the deadline is failed. */
-function settleUnsettled(): Promise<SaveOutcome> {
+/** How the saves now unsettled end; one still unanswered at the deadline is failed. */
+async function settleUnsettled(): Promise<SaveReport> {
   const saves = [...unsettled]
-  if (saves.length === 0) return Promise.resolve('saved')
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve('failed'), FLUSH_DEADLINE_MS)
-    void Promise.all(saves.map((s) => s.catch((): SaveOutcome => 'failed'))).then((outcomes) => {
-      clearTimeout(timer)
-      resolve(worstOutcome(outcomes))
-    })
-  })
+  if (saves.length === 0) return { outcome: 'saved', kinds: [] }
+  const outcomes: (SaveOutcome | undefined)[] = []
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    Promise.all(saves.map(([save], i) => save.then((o) => { outcomes[i] = o }, () => { outcomes[i] = 'failed' }))),
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, FLUSH_DEADLINE_MS) }),
+  ])
+  clearTimeout(timer)
+  const final = saves.map(([, kind], i) => ({ kind, outcome: outcomes[i] ?? ('failed' as SaveOutcome) }))
+  return {
+    outcome: worstOutcome(final.map((f) => f.outcome)),
+    kinds: final.filter((f) => f.outcome !== 'saved').map((f) => f.kind),
+  }
 }
 
 function emit() {
@@ -136,16 +149,23 @@ export function lock(): () => void {
   return take()
 }
 
-/** Takes one holder's lock, then runs the page's coordinated flush and waits, under the same
-    deadline, for every save still unsettled, also one whose page has gone. With neither the answer
-    is `saved` at once; the holder still counts until `release` is called. */
-export async function flushAndLock(): Promise<{ outcome: SaveOutcome; kinds: SaveKind[]; release: () => void }> {
+/** Takes one holder's lock at once and hands out its release at once, so that it can be given up
+    while the answer is still waited for. `answer` is the page's coordinated flush together with,
+    under the same deadline, every save still unsettled, also one whose page has gone. With neither
+    it is `saved`. The holder counts until `release` is called. */
+export function flushAndLock(): { release: () => void; answer: Promise<SaveReport> } {
   const release = take()
   const earlier = settleUnsettled()
   const page = runFlush(registeredFlush)
-  const [waited, report] = await Promise.all([earlier, page])
-  const kinds = waited === 'saved' || report.kinds.includes('save') ? report.kinds : ['save' as const, ...report.kinds]
-  return { outcome: worstOutcome([waited, report.outcome]), kinds, release }
+  const answer = Promise.all([earlier, page]).then(([waited, report]): SaveReport => {
+    const gone = [...lost]
+    lost.clear() // named by this answer
+    return {
+      outcome: worstOutcome([waited.outcome, report.outcome, gone.length > 0 ? 'failed' : 'saved']),
+      kinds: [...new Set([...report.kinds, ...waited.kinds, ...gone])],
+    }
+  })
+  return { release, answer }
 }
 
 async function runFlush(flush: Flush | null): Promise<SaveReport> {

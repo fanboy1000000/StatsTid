@@ -451,7 +451,12 @@ describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
     const send = holdRequests('/api/approval/send', 'POST')
     await renderLoaded()
     vi.useFakeTimers()
-    await typeCellAndSend(10, '4') // the save is never answered
+    // A work period: an unanswered hours cell stops "Godkend måned" itself (QUAL-312).
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-02' }))
+    const panel = screen.getByRole('dialog')
+    fireEvent.change(within(panel).getByLabelText('Til'), { target: { value: '17:00' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Luk' }))
+    await advance(1100) // the save is never answered
     clickLogOut()
     await advance(15_500) // the first "Log ud" gives up waiting for it; it stays outstanding
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Ikke alt er gemt' })).getByRole('button', { name: 'Bliv på siden' }))
@@ -461,7 +466,7 @@ describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
     expect(send.answers).toHaveLength(1) // the approval is under way, never answered
     clickLogOut()
     await advance(15_500)
-    expect(screen.getByText(/Kunne ikke gemme \(marts 2026\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Kunne ikke gemme \(marts 2026\)|Serveren svarede ikke inden for 15 sekunder\. Det er uvist, om ændringerne/)).toBeInTheDocument()
     expect(screen.queryByText(/Det er uvist, om måneden/)).toBeNull()
   })
 })

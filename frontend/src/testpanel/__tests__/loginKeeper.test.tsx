@@ -233,7 +233,7 @@ describe('the hold at the moment a request leaves', () => {
       expect(screen.getByLabelText('Timer')).toBeDisabled()
 
       appRequests()[0].resolve(new Response(null, { status: 200 }))
-      const answer = await act(async () => switchStep!)
+      const answer = await act(async () => switchStep!.answer)
       expect(answer!.outcome).toBe('saved')
       expect(screen.getByLabelText('Timer')).toBeDisabled()
       await act(async () => { switchStep!.release() })

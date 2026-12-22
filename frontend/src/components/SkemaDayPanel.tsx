@@ -25,7 +25,8 @@
 //   S58 — the relocated validation mirrors (7202 deleted the old dialog): overlap
 //         flagging + the 24h day cap, ADVISORY only — the backend 422 stays
 //         authoritative (R5: the save contract is frozen).
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { CellRecords } from '../lib/cellRecords'
 import { Drawer } from './ui/Drawer'
 import { Alert } from './ui/Alert'
 import { Button } from './ui/Button'
@@ -104,7 +105,10 @@ interface SkemaDayPanelProps {
   /** A field left unreadable gets the value from before it was entered back through this (absent:
       `onAllocationChange`). */
   onAllocationRestore?: (date: string, projectKey: string, hours: number | null) => void
-  /** Projects whose stored hours for the day are unknown: shown empty and marked. */
+  /** The page's per-cell records, shared with the grid (absent: the panel's own). */
+  records?: CellRecords
+  /** The day's rows whose stored hours are unknown: shown empty and marked, and what rests on them
+      is shown as unknown. */
   unknownKeys?: ReadonlySet<string>
   onClose: () => void
   /** The step-2 header's "Administrer projekter" link (wired by 7205). */
@@ -166,6 +170,7 @@ export function SkemaDayPanel({
   onPeriodsChange,
   onAllocationChange,
   onAllocationRestore,
+  records: sharedRecords,
   unknownKeys,
   onClose,
   onOpenManager,
@@ -233,6 +238,7 @@ export function SkemaDayPanel({
   const over24 = worked > MAX_DAY_HOURS
 
   const stepTwoDisabled = worked <= 0
+  const dayUnknown = !!unknownKeys?.size
 
   // ── Step-2 raw-text editing overlay (decimal comma survives mid-typing;
   // committed values live in the page's state via onAllocationChange) ──
@@ -264,35 +270,21 @@ export function SkemaDayPanel({
 
   // A text that cannot be read as hours is never passed on. As in the grid, it stays in its field
   // while the allocation is still the one it was typed over (once it differs, the text is forgotten),
-  // and is marked only once the field is left.
-  const [unreadableAlloc, setUnreadableAlloc] = useState<ReadonlyMap<string, { raw: string; over: number | undefined; marked: boolean }>>(new Map())
-  const keptEntry = (key: string) => {
-    const kept = unreadableAlloc.get(`${date}:${key}`)
-    return kept && kept.over === allocations.get(key) ? kept : undefined
+  // and is marked only once the field is left. The text and the field's earlier value are kept per
+  // cell in `lib/cellRecords`, shared with the grid, which shows the text once the panel is closed.
+  const ownRecords = useMemo(() => new CellRecords(), [])
+  const records = sharedRecords ?? ownRecords
+  const version = useSyncExternalStore(records.subscribe, records.getVersion)
+  const cellKey = (key: string) => `${key}:${date}`
+  const unreadableText = (key: string): string | undefined => records.text(cellKey(key), 'panel', allocations.get(key))?.raw
+  const markedText = (key: string): string | undefined => {
+    const text = records.text(cellKey(key), 'panel', allocations.get(key))
+    return text?.marked ? text.raw : undefined
   }
-  const unreadableText = (key: string): string | undefined => keptEntry(key)?.raw
-  const markedText = (key: string): string | undefined => (keptEntry(key)?.marked ? keptEntry(key)?.raw : undefined)
   useEffect(() => {
-    const ofThisDay = `${date}:`
-    setUnreadableAlloc((cur) => {
-      const replaced = [...cur].filter(([id, e]) => id.startsWith(ofThisDay) && e.over !== allocations.get(id.slice(ofThisDay.length)))
-      if (replaced.length === 0) return cur
-      const next = new Map(cur)
-      for (const [id] of replaced) next.delete(id)
-      return next
-    })
-  }, [allocations, date])
-
-  // A field whose stored value is unknown shows nothing, so the text once typed there goes too.
-  useEffect(() => {
-    if (!unknownKeys?.size) return
-    setUnreadableAlloc((cur) => {
-      if (![...unknownKeys].some((key) => cur.has(`${date}:${key}`))) return cur
-      const next = new Map(cur)
-      for (const key of unknownKeys) next.delete(`${date}:${key}`)
-      return next
-    })
-  }, [unknownKeys, date])
+    const ofThisPanel = new Set(projectRows.map((p) => `${p.key}:${date}`))
+    records.forgetReplaced((id) => ofThisPanel.has(id), (id) => allocations.get(id.slice(0, -11)))
+  }, [records, version, allocations, projectRows, date])
 
   const allocDisplay = (key: string): string => {
     if (editingAlloc && editingAlloc.key === key) return editingAlloc.raw
@@ -302,53 +294,36 @@ export function SkemaDayPanel({
     return v != null && v !== 0 && !unknownKeys?.has(key) ? formatDanishNumber(v, 1) : ''
   }
 
-  // The field being entered: its value before, what has been passed on since, and whether the text
-  // now cannot be saved. Left that way (also by closing the panel, which fires no blur), the value
-  // from before is saved again, since half of what was typed may already be stored.
-  const entryRef = useRef<{ date: string; key: string; before: number | undefined; last: number | undefined; rejected: boolean } | null>(null)
-  const restoreRef = useRef(onAllocationRestore ?? onAllocationChange)
-  useEffect(() => { restoreRef.current = onAllocationRestore ?? onAllocationChange })
-  const enterField = (key: string) => {
-    const e = entryRef.current
-    if (e?.key === key && e.date === date) return
-    entryRef.current = { date, key, before: allocations.get(key), last: allocations.get(key), rejected: false }
-  }
+  // Left with a text that cannot be saved (also by closing the panel, which fires no blur), the field
+  // gets the value from before it was entered saved again, since half of what was typed may already
+  // be stored.
+  const fieldRef = useRef<{ date: string; key: string } | null>(null)
   const leaveField = () => {
-    const e = entryRef.current
-    entryRef.current = null
-    if (!e || !e.rejected || e.last === e.before) return
-    restoreRef.current(e.date, e.key, e.before ?? null)
-    setUnreadableAlloc((cur) => {
-      const id = `${e.date}:${e.key}`
-      const kept = cur.get(id)
-      return kept ? new Map(cur).set(id, { ...kept, over: e.before, marked: true }) : cur
-    })
+    const field = fieldRef.current
+    fieldRef.current = null
+    if (!field) return
+    const back = records.leave(`${field.key}:${field.date}`, 'panel')
+    if (back) (onAllocationRestore ?? onAllocationChange)(field.date, field.key, back.value ?? null)
   }
   const leaveRef = useRef(leaveField)
   useEffect(() => { leaveRef.current = leaveField })
-  useEffect(() => () => leaveRef.current(), [])
+  useEffect(() => () => {
+    leaveRef.current()
+    records.handOver(date)
+  }, [records, date])
 
   // S145/TASK-14516 — a negative allocation feeds the same Skema cell save, so it is
   // refused here too (flagged + announced, never propagated). `-0` is not negative.
   const [negativeAlloc, setNegativeAlloc] = useState<string | null>(null)
 
   const handleAllocInput = (key: string, raw: string) => {
-    enterField(key)
+    fieldRef.current = { date, key }
     setEditingAlloc({ key, raw })
     const reading = readHours(raw)
     const num = reading.ok ? reading.hours : null
-    const entry = entryRef.current
-    if (entry) entry.rejected = !reading.ok || (num !== null && num < 0)
-    setUnreadableAlloc((cur) => {
-      const id = `${date}:${key}`
-      if (reading.ok && !cur.has(id)) return cur
-      const next = new Map(cur)
-      const over = allocations.get(key)
-      const was = cur.get(id)
-      if (reading.ok) next.delete(id)
-      else next.set(id, { raw, over, marked: !!was?.marked && was.over === over })
-      return next
-    })
+    const rejected = !reading.ok || (num !== null && num < 0)
+    records.input(cellKey(key), allocations.get(key), rejected, rejected ? undefined : { value: num === null || num === 0 ? undefined : num })
+    records.setText(cellKey(key), 'panel', reading.ok ? null : raw, allocations.get(key))
     if (num !== null && num < 0) {
       setNegativeAlloc(key)
       return
@@ -356,7 +331,6 @@ export function SkemaDayPanel({
     setNegativeAlloc((cur) => (cur === key ? null : cur))
     if (!reading.ok) return // QUAL-312: unreadable text is not passed on
     propagatedAllocRef.current = { key, raw }
-    if (entry) entry.last = num === null || num === 0 ? undefined : num
     onAllocationChange(date, key, num === 0 ? null : num)
   }
 
@@ -383,7 +357,7 @@ export function SkemaDayPanel({
                 : ''
           }`}
         >
-          {dayDiff !== null ? `${formatSignedHours1(dayDiff.diff)} t` : '—'}
+          {dayUnknown ? '?' : dayDiff !== null ? `${formatSignedHours1(dayDiff.diff)} t` : '—'}
         </span>
         {/* A day off the flex scheme: the figure is shown, uncoloured, and does not count toward flex,
             as the grid marks it (C3-R4; R-5a-146 NOTE 5). */}
@@ -521,8 +495,8 @@ export function SkemaDayPanel({
                   inputMode="decimal"
                   disabled={stepTwoDisabled}
                   onFocus={() => {
-                    entryRef.current = null
-                    enterField(p.key)
+                    fieldRef.current = { date, key: p.key }
+                    records.enter(cellKey(p.key), allocations.get(p.key))
                     // The seeded text counts as this input's remembered value (see the reset above);
                     // unreadable text is never reset.
                     propagatedAllocRef.current =
@@ -531,11 +505,6 @@ export function SkemaDayPanel({
                   }}
                   onChange={(e) => handleAllocInput(p.key, e.target.value)}
                   onBlur={() => {
-                    setUnreadableAlloc((cur) => {
-                      const id = `${date}:${p.key}`
-                      const kept = cur.get(id)
-                      return kept && !kept.marked ? new Map(cur).set(id, { ...kept, marked: true }) : cur
-                    })
                     leaveField()
                     setEditingAlloc(null)
                     setNegativeAlloc(null)
@@ -564,16 +533,20 @@ export function SkemaDayPanel({
             )}
             <div
               className={`${styles.remaining} ${
-                allocationState === 'balanced'
+                dayUnknown
+                  ? ''
+                  : allocationState === 'balanced'
                   ? styles.remainingOk
                   : allocationState === 'under'
                     ? styles.remainingLeft
                     : styles.remainingOver
               }`}
             >
-              <span>{allocationState === 'over' ? 'Overfordelt' : 'Resterende at fordele'}</span>
+              <span>{!dayUnknown && allocationState === 'over' ? 'Overfordelt' : 'Resterende at fordele'}</span>
               <span className={styles.strong}>
-                {allocationState === 'balanced'
+                {dayUnknown
+                  ? 'Ukendt'
+                  : allocationState === 'balanced'
                   ? 'Alt fordelt ✓'
                   : allocationState === 'under'
                     ? `${formatDanishNumber(remaining, 1)} t`

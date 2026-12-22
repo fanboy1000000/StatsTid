@@ -66,6 +66,7 @@ import {
 import { Button } from '../components/ui/Button'
 import { hasMinRole } from '../lib/roles'
 import { formatMonthLabel } from '../lib/locale'
+import { CellRecords, type WriteAnswer } from '../lib/cellRecords'
 import { currentLogin, isPageLocked, loginHolds, registerPageSaves, subscribePageSaves, trackSave, worstOutcome, type SaveKind, type SaveOutcome, type SaveReport } from '../lib/pageSaves'
 import { entitlementBalanceLabel } from '../lib/entitlementConstants'
 import { Badge } from '../components/ui/Badge'
@@ -308,12 +309,10 @@ interface PendingCell {
   isAbsence: boolean
   /** A save that puts back the value from before a field was entered. */
   restore?: boolean
+  /** Its number in the cell's record (`lib/cellRecords`). */
+  seq: number
 }
 interface MonthEnv { year: number; month: number }
-
-/** Why a cell is not to be trusted as shown: its stored value is unknown, or the earlier value
-    could not be saved again. */
-type CellProblem = 'unknown' | 'refused'
 
 /** How long a restoring save may be unanswered before its cell stops showing a value. */
 const RESTORE_UNANSWERED_MS = 15_000
@@ -397,7 +396,7 @@ export function SkemaPage() {
   // Every month load awaits the page's save queue first (set below, once the queue exists).
   const savesIdleRef = useRef<() => Promise<void>>(() => Promise.resolve())
   const awaitSavesIdle = useCallback(() => savesIdleRef.current(), [])
-  const { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
+  const { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
   // S127 / TASK-12707 — the `useAuth()` read here is gone with the send body it
   // fed: `orgId`/`agreementCode` were only ever arguments to the retired
   // `/api/approval/submit` payload. (`ApprovalFooter` keeps its own `useAuth()`
@@ -453,6 +452,7 @@ export function SkemaPage() {
   const trackAction = useCallback((kind: Exclude<SaveKind, 'save'>, work: () => Promise<SaveOutcome>): Promise<SaveOutcome> => {
     const p = work()
     actionsRef.current.set(p, kind)
+    trackSave(p, kind, () => !mountedRef.current)
     const forget = () => { actionsRef.current.delete(p) }
     p.then(forget, forget)
     return p
@@ -575,25 +575,27 @@ export function SkemaPage() {
   const panelPeriodsRef = useRef<DayPanelPeriod[]>([])
   const sentRowsRef = useRef<Map<string, WorkInterval>>(new Map())
 
-  // Cells in doubt: what the person is told, the saves whose answer never came, and the restoring
-  // saves not yet settled. "Godkend måned" reads all three.
-  const [cellProblems, setCellProblems] = useState<ReadonlyMap<string, CellProblem>>(new Map())
-  const cellProblemsRef = useRef(cellProblems)
-  useLayoutEffect(() => { cellProblemsRef.current = cellProblems }, [cellProblems])
-  const lostCellsRef = useRef<Set<string>>(new Set())
-  const restoringRef = useRef<Set<string>>(new Set())
-  const latestCellSeqRef = useRef<Map<string, number>>(new Map())
-  const unreadableCellsRef = useRef<readonly string[]>([])
-  const handleUnreadableChange = useCallback((cellKeys: string[]) => { unreadableCellsRef.current = cellKeys }, [])
-  const markCell = useCallback((cellKey: string, problem: CellProblem | null) => {
-    setCellProblems((prev) => {
-      if ((prev.get(cellKey) ?? null) === problem) return prev
-      const next = new Map(prev)
-      if (problem === null) next.delete(cellKey)
-      else next.set(cellKey, problem)
-      return next
-    })
+  // One record per hours cell (`lib/cellRecords`): whether it is settled, what it held before it was
+  // entered and the text that cannot be read. "Godkend måned", "Log ud", the sums and the alerts
+  // ask it (QUAL-312).
+  const [records] = useState(() => new CellRecords())
+  const recordsVersion = useSyncExternalStore(records.subscribe, records.getVersion)
+
+  // A page whose login is gone or replaced sends nothing, and says so.
+  const [loginLost, setLoginLost] = useState(false)
+  const holds = useCallback(() => {
+    const ok = loginHolds(login)
+    if (!ok) setLoginLost(true)
+    return ok
+  }, [login])
+
+  // What a save or an action that does not get through is owed once the page is gone (QUAL-337).
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
   }, [])
+  const pageGone = useCallback(() => !mountedRef.current, [])
 
   // S147 / QUAL-241 — rehydrate ALL editable local state (cells, work intervals) from the served data DURING RENDER ("adjust state while rendering": React
   // discards this render and re-renders at once, before anything is committed). This used
@@ -637,12 +639,8 @@ export function SkemaPage() {
     cellAdvancedSeqRef.current = new Map()
     workTimeAdvancedSeqRef.current = new Map()
     hydrationEpochRef.current += 1
-    // A loaded month shows what is stored: nothing of the old one is in doubt.
-    latestCellSeqRef.current = new Map()
-    lostCellsRef.current = new Set()
-    restoringRef.current = new Set()
-    setCellProblems(new Map())
-  }, [data, hydratedFrom, cellsFromData, workIntervalsFromData])
+    records.hydrate()
+  }, [data, hydratedFrom, cellsFromData, workIntervalsFromData, records])
 
   // S147 / QUAL-241 fix-up 1 — the edit surfaces are locked while the displayed month and
   // the held `data` disagree. useSkema keeps the PREVIOUS month's data on screen while the
@@ -700,7 +698,7 @@ export function SkemaPage() {
       const serial = ++saveSerialNoRef.current
       const prev = saveTailRef.current
       const send = (): ReturnType<typeof saveBatch> =>
-        loginHolds(login)
+        holds()
           ? saveBatch(batch)
           : Promise.resolve({ status: 'failed', httpStatus: 401, error: 'Ikke sendt: du er ikke længere logget ind' })
       // `after`: saves that must have SETTLED first, however long they take (a restoring save must
@@ -716,7 +714,7 @@ export function SkemaPage() {
       run.then(forget, forget)
       return run
     },
-    [saveBatch, login],
+    [saveBatch, holds],
   )
   /** Tell the person a save never answered: "uvist", month-labelled with the month of the save
       that hung when known (else the month on screen). One notice, in the single action slot. */
@@ -889,7 +887,7 @@ export function SkemaPage() {
     })
     workTimeSavesInFlightRef.current.set(save, env)
     unsettledSavesRef.current.set(save, env)
-    trackSave(save)
+    trackSave(save, 'save', pageGone)
     void save.finally(() => {
       workTimeSavesInFlightRef.current.delete(save)
       unsettledSavesRef.current.delete(save)
@@ -900,7 +898,7 @@ export function SkemaPage() {
       }
     })
     return save
-  }, [saveSerial, announceRemoval, restoreWorkTimeDays])
+  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone])
 
   /** Fire a workTime save for the given dirty dates (the month on screen; the payload is built
       from the live refs NOW). A day with intervals is posted; a day whose period rows were all
@@ -1023,22 +1021,20 @@ export function SkemaPage() {
   // (the manager modal opens FROM the panel; closing it per action would lose the context).
   const panelBlocked = isPeriodReadOnly || monthMismatch
 
-  /** The newest unsettled save of each cell (older ones settle before it, or are waited for by it). */
-  const cellSaveOfRef = useRef<Map<string, Promise<SaveOutcome>>>(new Map())
-
-  /** Read the month back and show what the server holds for these cells. A cell with a newer edit
-      is left to that edit's own save. If the month cannot be read, the value is unknown and is not
-      shown. `failed`: the restoring save itself was not stored as asked. */
-  const readBack = useCallback(async (env: MonthEnv, cells: PendingCell[], seq: number, failed: boolean) => {
+  /** Read the month back and show what the server holds for these cells. A cell with a write out,
+      or a newer one since the read began, is left to that write's own answer. If the month cannot
+      be read, the value is unknown and is not shown. `refused`: the cells whose restoring save was
+      answered as not stored. */
+  const readBack = useCallback(async (env: MonthEnv, cells: { rowKey: string; date: string; hours: number | null; isAbsence: boolean }[], notStored: boolean) => {
     const epoch = hydrationEpochRef.current
-    const month = loginHolds(login) ? await readMonth(env.year, env.month) : null
+    const stamps = cells.map((c) => records.newest(`${c.rowKey}:${c.date}`))
+    const month = holds() ? await readMonth(env.year, env.month) : null
     if (epoch !== hydrationEpochRef.current) return
-    for (const c of cells) {
+    const confirmed: string[] = []
+    cells.forEach((c, i) => {
       const key = `${c.rowKey}:${c.date}`
-      const newer = (latestCellSeqRef.current.get(key) ?? 0) > seq ||
-        pendingChangesRef.current.some((p) => p.rowKey === c.rowKey && p.date === c.date)
-      if (newer) { restoringRef.current.delete(key); continue }
-      if (!month) { markCell(key, 'unknown'); continue }
+      if (!records.readable(key, stamps[i])) return
+      if (!month) { records.lose(key); return }
       const found = c.isAbsence
         ? month.absences.find((a) => a.absenceType === c.rowKey && a.date === c.date)?.hours
         : month.entries.find((e) => (e.projectCode ?? '') === c.rowKey && e.date === c.date)?.hours
@@ -1051,12 +1047,13 @@ export function SkemaPage() {
         else next.set(key, value)
         return next
       })
-      lostCellsRef.current.delete(key)
-      restoringRef.current.delete(key)
       const wanted = c.hours === 0 ? undefined : (c.hours ?? undefined)
-      markCell(key, failed && value !== wanted ? 'refused' : null)
-    }
-  }, [readMonth, markCell, login])
+      records.read(key, notStored && value !== wanted)
+      if (notStored && value === wanted) confirmed.push(c.date)
+    })
+    // What was asked for is stored after all: its "Ikke gemt" message goes.
+    if (confirmed.length > 0) confirmSaved(env.year, env.month, confirmed)
+  }, [readMonth, records, holds, confirmSaved])
 
   /** S73 R4 — fire a cell save for the given changes and split the rejected-save
       policy INSIDE the failure handler:
@@ -1083,11 +1080,8 @@ export function SkemaPage() {
       the classification (absence vs project) fixed when the edit was queued. */
   const fireCellGroup = useCallback((changes: PendingCell[]): Promise<SaveOutcome> => {
     const keys = changes.map((c) => `${c.rowKey}:${c.date}`)
-    const restores = changes.filter((c) => c.restore)
-    // A batch that touches a cell with a restore waits for every earlier save of its cells.
-    const after = keys.some((k) => restoringRef.current.has(k))
-      ? [...cellSaveOfRef.current].filter(([k]) => keys.includes(k)).map(([, p]) => p)
-      : undefined
+    // A batch that touches a cell being restored waits for every earlier write of its cells.
+    const after = records.earlier(keys)
     const env: MonthEnv = { year: changes[0].year, month: changes[0].month }
     const epoch = hydrationEpochRef.current
     const seq = ++saveSeqRef.current
@@ -1103,31 +1097,30 @@ export function SkemaPage() {
       else entries.push({ date: c.date, projectCode: c.rowKey, hours: c.hours })
     }
     const cleared = { entries: clearedEntries, absences: clearedAbsences, workTime: null }
-    for (const k of keys) latestCellSeqRef.current.set(k, seq)
     const save = saveSerial({ year: env.year, month: env.month, entries, absences, workTime: null, cleared, isDropped: () => epoch !== hydrationEpochRef.current }, after).then((result) => {
       const current = dataMonthRef.current
       const here =
         current != null && current.year === env.year && current.month === env.month && epoch === hydrationEpochRef.current
       // No answer, or a server fault: the save may or may not be stored.
-      if (result.status === 'failed' && (result.httpStatus === 0 || result.httpStatus >= 500))
-        for (const k of keys) lostCellsRef.current.add(k)
-      if (!here) {
-        // Not the data now held: never touch the current local or server-truth state with it.
-        // A failure is DROPPED (the alert comes from the hook), never replayed.
-        return outcomeOf(result.status)
+      const answer: WriteAnswer = result.status === 'ok' ? 'stored' : result.status === 'rejected' ? 'refused'
+        : result.httpStatus === 0 || result.httpStatus >= 500 ? 'lost' : 'failed'
+      /** Records the answer for each cell and reads back those it leaves in doubt. The read is part
+          of the save: a flush waits for it too. */
+      const settle = (): Promise<SaveOutcome> => {
+        const toRead = changes.filter((c) => records.answer(`${c.rowKey}:${c.date}`, c.seq, answer))
+        const shown = current != null && current.year === env.year && current.month === env.month
+        const outcome = outcomeOf(result.status)
+        if (toRead.length === 0 || !shown) return Promise.resolve(outcome)
+        const restores = toRead.filter((c) => c.restore)
+        const others = toRead.filter((c) => !c.restore)
+        return Promise.all([
+          restores.length > 0 ? readBack(env, restores, result.status !== 'ok') : null,
+          others.length > 0 ? readBack(env, others, false) : null,
+        ]).then(() => outcome)
       }
-      // A restoring save that was not answered "saved", or one whose cell has a lost answer behind
-      // it, is settled by reading the month back.
-      const inDoubt = restores.filter((c) => {
-        const k = `${c.rowKey}:${c.date}`
-        return result.status !== 'ok' || lostCellsRef.current.has(k)
-      })
-      // The cells this answer is the last word on: no later save was fired or is waiting for them.
-      const settled = keys.filter((k) =>
-        latestCellSeqRef.current.get(k) === seq &&
-        !pendingChangesRef.current.some((p) => `${p.rowKey}:${p.date}` === k) &&
-        !inDoubt.some((c) => `${c.rowKey}:${c.date}` === k))
-      if (result.status !== 'failed') for (const k of settled) restoringRef.current.delete(k)
+      // Not the data now held: never touch the current local or server-truth state with it. A
+      // failure is DROPPED (the alert comes from the hook), never replayed.
+      if (!here) return settle()
       if (result.status === 'ok') {
         // S73 Step-7a cycle-2 B2 — ADVANCE server truth on a SUCCESSFUL cell save (symmetric
         // to the work-time fix), even when a newer local edit exists. Saves settle in send
@@ -1145,20 +1138,14 @@ export function SkemaPage() {
           else serverCellsRef.current.set(cellKey, sent)
         }
         if (removedSomething) announceRemoval()
-        for (const k of settled) markCell(k, null)
-        // The read is part of the save: a flush waits for it too.
-        return inDoubt.length > 0 ? readBack(env, inDoubt, seq, false).then((): SaveOutcome => 'saved') : 'saved'
+        return settle()
       }
-      const readingBack = inDoubt.length > 0 ? readBack(env, inDoubt, seq, true) : null
       if (result.status === 'rejected') {
         // 422 — revert the affected cells to server truth, overlap-guarded.
         const reverts: { rowKey: string; date: string; hours: number | null }[] = []
         for (const c of changes) {
-          const hasNewer = pendingChangesRef.current.some(
-            (p) => p.rowKey === c.rowKey && p.date === c.date,
-          )
-          if (hasNewer) continue
           const cellKey = `${c.rowKey}:${c.date}`
+          if (records.newest(cellKey) > c.seq) continue // a newer write owns the cell
           const live = localCellsRef.current.get(cellKey)
           // The overlap guard: revert ONLY when the live value still equals what
           // was SENT (a newer edit owns the cell otherwise). `c.hours` null/0
@@ -1180,32 +1167,30 @@ export function SkemaPage() {
           })
         }
         // Resolved: the rejected deltas dropped + reverted → nothing stale.
-        return readingBack ? readingBack.then((): SaveOutcome => 'refused') : 'refused'
+        return settle()
       }
       // status 'failed' — re-queue FROM LIVE LOCAL STATE (B2), retryable, keeping the row's
       // own envelope and classification.
       for (const c of changes) {
-        const hasNewer = pendingChangesRef.current.some(
-          (p) => p.rowKey === c.rowKey && p.date === c.date,
-        )
-        // A restoring save is never sent again on its own: the read-back shows what is stored.
-        if (hasNewer || c.restore) continue
-        const live = localCellsRef.current.get(`${c.rowKey}:${c.date}`)
-        pendingChangesRef.current.push({ ...c, hours: live ?? null })
+        const cellKey = `${c.rowKey}:${c.date}`
+        // An older save is not sent again once a newer write owns the cell, and a restoring save is
+        // never sent again on its own: the read-back shows what is stored.
+        if (c.restore || records.newest(cellKey) !== c.seq) continue
+        const live = localCellsRef.current.get(cellKey)
+        pendingChangesRef.current.push({ ...c, hours: live ?? null, seq: records.queue(cellKey, false) })
       }
-      return readingBack ? readingBack.then((): SaveOutcome => 'failed') : 'failed'
+      return settle()
     })
     cellSavesInFlightRef.current.set(save, env)
     unsettledSavesRef.current.set(save, env)
-    trackSave(save)
-    for (const k of keys) cellSaveOfRef.current.set(k, save)
+    trackSave(save, 'save', pageGone)
+    for (const c of changes) records.send(`${c.rowKey}:${c.date}`, c.seq, save)
     void save.finally(() => {
       cellSavesInFlightRef.current.delete(save)
       unsettledSavesRef.current.delete(save)
-      for (const k of keys) if (cellSaveOfRef.current.get(k) === save) cellSaveOfRef.current.delete(k)
     })
     return save
-  }, [saveSerial, announceRemoval, markCell, readBack])
+  }, [saveSerial, announceRemoval, records, readBack, pageGone])
 
   const fireCellSave = useCallback((changes: PendingCell[]): Promise<SaveOutcome> => {
     const groups = new Map<string, PendingCell[]>()
@@ -1222,20 +1207,11 @@ export function SkemaPage() {
   const absenceTypeSet = useMemo(() => new Set((data?.absenceTypes ?? []).map((a) => a.type)), [data])
 
   // Debounced cell save (grid inline edits + the panel's step-2 allocations)
-  const handleCellChange = useCallback(
-    (rowKey: string, date: string, hours: number | null, restore?: boolean) => {
-      if (editLocked) return
+  const writeCell = useCallback(
+    (rowKey: string, date: string, hours: number | null, restore: boolean) => {
       const key = `${rowKey}:${date}`
-      if (restore) {
-        restoringRef.current.add(key)
-        const epoch = hydrationEpochRef.current
-        setTimeout(() => {
-          if (epoch === hydrationEpochRef.current && restoringRef.current.has(key)) markCell(key, 'unknown')
-        }, RESTORE_UNANSWERED_MS)
-      } else {
-        // A new value of the person's own ends the doubt about the old one.
-        markCell(key, null)
-      }
+      const seq = records.queue(key, restore)
+      if (restore) setTimeout(() => records.overdue(key, seq), RESTORE_UNANSWERED_MS)
       setLocalCells((prev) => {
         const next = new Map(prev)
         // 0 is an emptied cell, as null is: local state never holds a 0, so the 422 revert's
@@ -1249,7 +1225,7 @@ export function SkemaPage() {
       })
 
       // Track pending change — with its own envelope and classification, fixed NOW.
-      const row: PendingCell = { rowKey, date, hours, year, month, isAbsence: absenceTypeSet.has(rowKey), restore }
+      const row: PendingCell = { rowKey, date, hours, year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)), isAbsence: absenceTypeSet.has(rowKey), restore, seq }
       const idx = pendingChangesRef.current.findIndex(
         (c) => c.rowKey === rowKey && c.date === date
       )
@@ -1271,12 +1247,32 @@ export function SkemaPage() {
         void fireCellSave(changes)
       }, 1000)
     },
-    [fireCellSave, editLocked, year, month, absenceTypeSet, markCell]
+    [fireCellSave, absenceTypeSet, records]
   )
+  const handleCellChange = useCallback(
+    (rowKey: string, date: string, hours: number | null) => {
+      if (!editLocked) writeCell(rowKey, date, hours, false)
+    },
+    [writeCell, editLocked],
+  )
+  /** Saves the value from before a field was entered again. Not refused by the edit lock: it is how
+      a field is left while the lock is being taken. */
   const handleCellRestore = useCallback(
-    (rowKey: string, date: string, hours: number | null) => handleCellChange(rowKey, date, hours, true),
-    [handleCellChange],
+    (rowKey: string, date: string, hours: number | null) => writeCell(rowKey, date, hours, true),
+    [writeCell],
   )
+
+  /** Leaves every field whose text cannot be saved, as a blur would. For what takes the field away
+      without one: the page going (the browser's Back, another month) and a page lock. */
+  const settleFields = useCallback(() => {
+    for (const key of records.rejectedEntries()) {
+      const back = records.leave(key, openDayRef.current !== null && key.endsWith(`:${openDayRef.current}`) ? 'panel' : 'grid', { value: localCellsRef.current.get(key) })
+      if (back) handleCellRestore(key.slice(0, -11), key.slice(-10), back.value ?? null)
+    }
+  }, [records, handleCellRestore])
+  const settleFieldsRef = useRef(settleFields)
+  useEffect(() => { settleFieldsRef.current = settleFields })
+  useEffect(() => subscribePageSaves(() => { if (isPageLocked()) settleFieldsRef.current() }), [])
 
   /** Flush any pending debounced CELL saves (used before approve and before
       preference writes — R16). B2: fires the pending debounce immediately AND
@@ -1347,6 +1343,8 @@ export function SkemaPage() {
     clearTimeout(timer)
     // No answer at the deadline counts as failed.
     const final = entries.map((e, i) => ({ kind: e.kind, outcome: outcomes[i] ?? ('failed' as SaveOutcome) }))
+    // A cell that is not settled although every save has answered (its stored value is unknown).
+    if (records.unsettledKeys().length > 0) final.push({ kind: 'save', outcome: 'failed' })
     const report: SaveReport = {
       outcome: worstOutcome(final.map((f) => f.outcome)),
       kinds: [...new Set(final.filter((f) => f.outcome !== 'saved').map((f) => f.kind))],
@@ -1366,7 +1364,7 @@ export function SkemaPage() {
       reportActionError({ kind: 'approve', message: 'Serveren svarede ikke inden for 15 sekunder', year: dataMonthRef.current.year, month: dataMonthRef.current.month, uncertain: true })
     }
     return report
-  }, [fireCellSave, fireWorkTimeSave, reportUnanswered, reportActionError])
+  }, [fireCellSave, fireWorkTimeSave, reportUnanswered, reportActionError, records])
 
   // The page registers its coordinated flush for as long as it is mounted. Through a ref, so a
   // re-created callback never leaves a gap in the registration.
@@ -1395,6 +1393,7 @@ export function SkemaPage() {
       await the in-flight POSTs: the awaits are what let the month change slip in before the
       read.) */
   const firePendingNow = useCallback(() => {
+    settleFieldsRef.current()
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
@@ -1531,13 +1530,8 @@ export function SkemaPage() {
     [handleWorkIntervalsChange, restoreWorkTimeDays, restoreTarget, editLocked],
   )
 
-  const [enteredElsewhere, setEnteredElsewhere] = useState<{ key: string; n: number } | null>(null)
   const handlePanelAllocationChange = useCallback(
-    (date: string, projectKey: string, hours: number | null) => {
-      handleCellChange(projectKey, date, hours)
-      // A text the grid still holds for this cell is out of date, also when the number is the same.
-      setEnteredElsewhere((prev) => ({ key: `${projectKey}:${date}`, n: (prev?.n ?? 0) + 1 }))
-    },
+    (date: string, projectKey: string, hours: number | null) => handleCellChange(projectKey, date, hours),
     [handleCellChange],
   )
   const handlePanelAllocationRestore = useCallback(
@@ -1609,7 +1603,7 @@ export function SkemaPage() {
         )
         return 'failed' as SaveOutcome
       }
-      if (!loginHolds(login)) return 'failed' as SaveOutcome
+      if (!holds()) return 'failed' as SaveOutcome
       const result = await putSkemaRowPreferences(
         employeeId,
         toRowPreferencesPutBody(next.projects, next.absenceTypes),
@@ -1626,7 +1620,7 @@ export function SkemaPage() {
       await refetch()
       return 'saved' as SaveOutcome
     },
-    [employeeId, flushCellSave, flushWorkTimeSave, refetch, login],
+    [employeeId, flushCellSave, flushWorkTimeSave, refetch, holds],
   )
 
   // Preference sequences run ONE AT A TIME (flush → PUT → refetch), in click order, so the final
@@ -1697,6 +1691,13 @@ export function SkemaPage() {
     })
   }, [data, year, month, localCells, projectKeys, absenceKeys, localWorkIntervals, dailyNorm, servedDays])
 
+  // What cannot be trusted as shown, from the records.
+  const unknownCells = useMemo(
+    () => new Set(records.unknownKeys()),
+    [records, recordsVersion],
+  )
+  const monthUnknown = [...unknownCells].some((key) => key.slice(-10).startsWith(`${year}-${String(month).padStart(2, '0')}-`))
+
   // DV-9 — the saved absence rows whose credited hours differ from their stored hours, listed only
   // while the day on screen equals the served day (an unsaved edit hides the served credited figure).
   const creditedMarks = useMemo(
@@ -1745,12 +1746,8 @@ export function SkemaPage() {
   }, [openDayDate, rowBasis, localCells])
 
   const panelUnknownKeys = useMemo(
-    () => new Set([...cellProblems].filter(([k, p]) => p === 'unknown' && k.slice(-10) === openDayDate).map(([k]) => k.slice(0, -11))),
-    [cellProblems, openDayDate],
-  )
-  const unknownCells = useMemo(
-    () => new Set([...cellProblems].filter(([, p]) => p === 'unknown').map(([k]) => k)),
-    [cellProblems],
+    () => new Set([...unknownCells].filter((key) => key.slice(-10) === openDayDate).map((key) => key.slice(0, -11))),
+    [unknownCells, openDayDate],
   )
   const [approvalBlocked, setApprovalBlocked] = useState<string | null>(null)
 
@@ -1773,16 +1770,19 @@ export function SkemaPage() {
           setUnsavedDay(openDayRef.current)
           return 'refused'
         }
-        if (unreadableCellsRef.current.length > 0) return block('ret de timer, der er markeret, fordi de ikke kan læses.')
+        const shownMonth = `${year}-${String(month).padStart(2, '0')}-`
+        const ofMonth = (key: string) => key.slice(-10).startsWith(shownMonth)
+        if (records.unreadableKeys((key) => localCellsRef.current.get(key)).some(ofMonth))
+          return block('ret de timer, der er markeret, fordi de ikke kan læses.')
 
         // Flush any pending debounced saves (cells, then work-time) before approving
         const cellsSaved = await flushCellSave()
         if (!cellsSaved) return 'failed'
         const workTimeSaved = await flushWorkTimeSave()
         if (!workTimeSaved) return 'failed'
-        if (restoringRef.current.size > 0 || [...cellProblemsRef.current.values()].includes('unknown'))
+        if (records.unsettledKeys().some(ofMonth))
           return block('det vides endnu ikke, hvad der er gemt i mindst ét timefelt.')
-        if (!loginHolds(login)) return 'failed'
+        if (!holds()) return 'failed'
 
         setApproving(true)
         try {
@@ -1801,7 +1801,7 @@ export function SkemaPage() {
         }
       }))
     },
-    [data, monthMismatch, employeeApprove, submitAndApprove, flushCellSave, flushWorkTimeSave, clearApprovalValidationError, withBusy, trackAction, login],
+    [data, monthMismatch, employeeApprove, submitAndApprove, flushCellSave, flushWorkTimeSave, clearApprovalValidationError, withBusy, trackAction, holds, records, year, month],
   )
 
   if (loading && !data) {
@@ -1865,36 +1865,40 @@ export function SkemaPage() {
           Din ændring blev ikke gemt: en arbejdsperiode {formatDanishDate(unsavedDay)} er ikke skrevet færdig eller kan ikke læses.
         </Alert>
       )}
+      {loginLost && (
+        <Alert variant="error">
+          Ikke sendt: du er ikke længere logget ind. Genindlæs siden, og log ind igen.
+        </Alert>
+      )}
       {approvalBlocked && (
         <Alert variant="error" onDismiss={() => setApprovalBlocked(null)}>
           Måneden blev ikke sendt til godkendelse: {approvalBlocked}
         </Alert>
       )}
       {/* Hours cells in doubt (QUAL-312): these stay until the cell is settled or dismissed */}
-      {[...cellProblems]
-        .filter(([key]) => key.slice(-10).startsWith(`${year}-${String(month).padStart(2, '0')}-`))
-        .map(([key, problem]) => {
+      {[...unknownCells, ...records.refusedKeys().filter((key) => !unknownCells.has(key))]
+        .filter((key) => key.slice(-10).startsWith(`${year}-${String(month).padStart(2, '0')}-`))
+        .map((key) => {
           const rowKey = key.slice(0, -11)
           const date = key.slice(-10)
           const name = `${rows.find((r) => r.key === rowKey)?.label ?? rowKey} ${formatShortDate(date)}`
-          return problem === 'unknown' ? (
+          return unknownCells.has(key) ? (
             <Alert key={key} variant="error">
               {name}: Den gemte værdi kendes ikke.{' '}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void readBack(
-                  { year, month },
-                  [{ rowKey, date, hours: null, year, month, isAbsence: absenceTypeSet.has(rowKey) }],
-                  latestCellSeqRef.current.get(key) ?? 0,
-                  false,
-                )}
-              >
-                Læs igen
-              </Button>
+              {records.writing(key) ? (
+                'En ændring er stadig på vej.'
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void readBack({ year, month }, [{ rowKey, date, hours: null, isAbsence: absenceTypeSet.has(rowKey) }], false)}
+                >
+                  Læs igen
+                </Button>
+              )}
             </Alert>
           ) : (
-            <Alert key={key} variant="error" onDismiss={() => markCell(key, null)}>
+            <Alert key={key} variant="error" onDismiss={() => records.dismissRefused(key)}>
               {name}: Den tidligere værdi kunne ikke gemmes igen. Feltet viser det, der er gemt.
             </Alert>
           )
@@ -1931,7 +1935,7 @@ export function SkemaPage() {
         data={balanceData}
         loading={balanceLoading}
         month={month}
-        monthFlexDelta={monthFlexDelta}
+        monthFlexDelta={monthUnknown ? null : monthFlexDelta}
         fullDayNormAtMonthEnd={data?.fullDayNormAtMonthEnd ?? null}
         monthAbsenceUsage={monthAbsenceUsage}
       />
@@ -1999,8 +2003,7 @@ export function SkemaPage() {
         readOnly={isReadOnly}
         onCellChange={handleCellChange}
         onCellRestore={handleCellRestore}
-        onUnreadableChange={handleUnreadableChange}
-        enteredElsewhere={enteredElsewhere}
+        records={records}
         unknownCells={unknownCells}
         workIntervals={localWorkIntervals}
         dailyNorm={dailyNorm}
@@ -2041,6 +2044,7 @@ export function SkemaPage() {
           onPeriodsChange={handlePanelPeriodsChange}
           onAllocationChange={handlePanelAllocationChange}
           onAllocationRestore={handlePanelAllocationRestore}
+          records={records}
           unknownKeys={panelUnknownKeys}
           onClose={closePanel}
           onOpenManager={openManager}

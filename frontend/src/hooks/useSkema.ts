@@ -166,6 +166,9 @@ interface UseSkemaResult {
   dismissDroppedSave: (year: number, month: number) => void
   /** Let the page report a failure it detected itself (e.g. a save that never answered). */
   reportActionError: (error: SkemaActionError) => void
+  /** These days of the month are known to be stored after all (a read showed it): a save-failure
+      message that names no other day goes. */
+  confirmSaved: (year: number, month: number, dates: string[]) => void
   /** A load answered with the wrong month even after the one automatic retry (recoverable via refetch). */
   loadMismatch: boolean
   clearActionError: () => void
@@ -333,6 +336,13 @@ export function useSkema(
     },
     [],
   )
+  const confirmSaved = useCallback((y: number, m: number, dates: string[]) => {
+    setActionError((prev) =>
+      prev?.kind === 'save' && prev.year === y && prev.month === m && (prev.dates ?? []).every((d) => dates.includes(d))
+        ? null
+        : prev,
+    )
+  }, [])
   // A retryable save failure whose month the person has since left is DROPPED by the page (its
   // pending edits are cleared when the other month hydrates): move it to the persistent notices
   // instead of leaving it in the one slot any later failure would overwrite.
@@ -676,7 +686,7 @@ export function useSkema(
     [fetchData, failAction, succeedAction]
   )
 
-  return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
+  return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
