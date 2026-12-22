@@ -1837,8 +1837,6 @@ public sealed class PeriodCalculationService
         //    to the rule engine. The per-plan rows assigned to the segment join its result list.
         // ---------------------------------------------------------------
         var perSegmentRuleResults = new List<List<CalculationResult>>(plan.Segments.Count);
-        var perSegmentExportLines = new List<List<PayrollExportLine>>(plan.Segments.Count);
-        var linesWithoutCode = new List<LineWithoutCode>();
 
         for (int s = 0; s < plan.Segments.Count; s++)
         {
@@ -1846,7 +1844,6 @@ public sealed class PeriodCalculationService
             if (segment.EmploymentStatus == EmploymentWindowStatus.NOT_EMPLOYED)
             {
                 perSegmentRuleResults.Add(new List<CalculationResult>());
-                perSegmentExportLines.Add(new List<PayrollExportLine>());
                 continue;
             }
 
@@ -1887,17 +1884,7 @@ public sealed class PeriodCalculationService
                 segmentRuleResults[i] = WithManifestId(segmentRuleResults[i], plan.ManifestId);
             }
 
-            // Map this segment's line items to wage types using the segment's resolved OK version.
-            // The full PlannedSegment is threaded through so MapSegmentToExportLinesAsync can read
-            // the WtmNaturalKey replay-stable triple from segment.Snapshot.Values (ADR-020 D1 +
-            // S29 TASK-2907; dated per segment since S145 TASK-14512, A4) and pass
-            // asOfDate = segment.StartDate to the dated wage-type-mapping lookup (ADR-016 D10
-            // replay determinism closed for WTM).
-            var segmentExportLines = await MapSegmentToExportLinesAsync(
-                segmentRuleResults, segmentProfile, segment, plan.ManifestId, linesWithoutCode, ct);
-
             perSegmentRuleResults.Add(segmentRuleResults);
-            perSegmentExportLines.Add(segmentExportLines);
         }
 
         // If ANY rule-engine call failed, the calculation is refused: a month exported without one of
@@ -1955,14 +1942,30 @@ public sealed class PeriodCalculationService
         // them the same way (R-33 item 2).
         var untracked = string.Equals(openingFlexProvenance, FlexLedgerOpening.Untracked, StringComparison.Ordinal);
 
+        // Map each segment's line items to pay codes, looked up by the segment's WtmNaturalKey (the replay-stable triple
+        // of its snapshot, ADR-020 D1) on the segment's first day (ADR-016 D10). After the last rule-engine call and in
+        // one read, so every code and every gap named below is the mapping table at one moment.
+        var naturalKeys = plan.Segments
+            .Select(s => s.EmploymentStatus == EmploymentWindowStatus.NOT_EMPLOYED ? null : NaturalKeyOf(s, plan.ManifestId))
+            .ToList();
+        var lookups = naturalKeys.SelectMany((key, s) => perSegmentRuleResults[s]
+                .Where(r => r.Success)
+                .SelectMany(r => r.LineItems)
+                .Select(li => new WageTypeLookup(li.TimeType, key!, plan.Segments[s].StartDate)))
+            .ToHashSet();
+        IReadOnlyDictionary<WageTypeLookup, WageTypeAnswer> codes = lookups.Count == 0
+            ? new Dictionary<WageTypeLookup, WageTypeAnswer>()
+            : await _mappingService.GetWageTypesAtAsync(lookups, ct);
+        var linesWithoutCode = codes.Where(c => c.Value.WageType is null).ToList();
+
         // A pay line without a pay code would be hours missing from the export, so the calculation is refused before
         // anything is written (QUAL-304). A payout line an UNTRACKED month drops anyway needs no code.
         if (untracked)
-            linesWithoutCode.RemoveAll(l => l.TimeType == FlexLedgerOpening.FlexPayoutTimeType);
+            linesWithoutCode.RemoveAll(l => l.Key.TimeType == FlexLedgerOpening.FlexPayoutTimeType);
         if (linesWithoutCode.Count > 0)
         {
             // Server log only: the segment's first day can be a hire date and never reaches a response (ADR-040 D7).
-            foreach (var line in linesWithoutCode.Distinct())
+            foreach (var (line, _) in linesWithoutCode)
             {
                 _logger.LogWarning(
                     "No wage type mapping for {TimeType}/{OkVersion}/{Agreement}/{Position} at {AsOfDate}, manifest " +
@@ -1972,7 +1975,7 @@ public sealed class PeriodCalculationService
             }
 
             if (!isReplay)
-                throw await UnmappedRefusalAsync(plan.ManifestId, linesWithoutCode, ct);
+                throw UnmappedRefusal(plan.ManifestId, linesWithoutCode);
         }
 
         // ---------------------------------------------------------------
@@ -1994,7 +1997,9 @@ public sealed class PeriodCalculationService
         //    that reached this point was checked to carry each of its three rule ids exactly once
         //    (TimelineReplyDefect), so the map cannot collide; no timeline call (no EMPLOYED segment) → null.
         // ---------------------------------------------------------------
-        var allExportLines = perSegmentExportLines.SelectMany(s => s).ToList();
+        var allExportLines = plan.Segments.SelectMany((segment, s) => naturalKeys[s] is { } key
+            ? MapSegmentToExportLines(perSegmentRuleResults[s], segmentProfiles[s]!, segment, key, codes, plan.ManifestId)
+            : []).ToList();
         var allRuleResults = MergePerSegmentRuleResults(
             perSegmentRuleResults, ruleSet, employeeId, plan.ManifestId,
             timelineRows: timeline?.Results.ToDictionary(r => r.RuleId, StringComparer.Ordinal));
@@ -2916,8 +2921,8 @@ public sealed class PeriodCalculationService
         // ADR-020 D1 (S29 TASK-2907) — planner-enrollment seam for non-rule snapshot
         // contracts. Register the wage-type-mapping natural-key triple as a replay-stable
         // input keyed by "WtmNaturalKey"; the planner runs the hydrator once per EMPLOYED segment,
-        // and MapSegmentToExportLinesAsync reads the typed record back to drive the dated
-        // wage-type-mapping lookup (PayrollMappingService.GetMappingAsync(..., asOfDate: segmentStart)).
+        // and the export mapping reads the typed record back to drive the dated
+        // wage-type-mapping lookup (PayrollMappingService.GetWageTypesAtAsync, on the segment's start).
         //
         // S145 TASK-14512 (A4; amends ADR-020 D1 component 5 / D1.5): the hydrator is DATED. It
         // receives the segment's start and returns the key of the employee's dated record on that
@@ -2927,8 +2932,7 @@ public sealed class PeriodCalculationService
         // key (the increment that makes such splits plannable "MUST land the per-segment key first").
         //
         // Position is normalized to "" when null per the canonical empty-string fallback
-        // convention (PayrollMappingService.GetMappingAsync XML doc + S29 TASK-2904
-        // GetByKeyAtAsync replication).
+        // convention (PayrollMappingService.GetWageTypesAtAsync).
         var enrollment = new PlannerEnrollment();
         enrollment.RegisterSnapshotContract(
             "WtmNaturalKey",
@@ -4954,26 +4958,16 @@ public sealed class PeriodCalculationService
         return new SegmentLaneResults(supplement, onCall, absence, failures, Attempted: 3);
     }
 
-    /// <summary>A pay line the wage-type lookup found no code for: what was looked up, and on which day.</summary>
-    private sealed record LineWithoutCode(string TimeType, WtmNaturalKey Key, DateOnly AsOfDate);
-
     /// <summary>
-    /// The refusal of a calculation whose lines include some without a pay code: reads the gap each looked-up day falls
-    /// in and names every combination once. Two segments in one gap are one combination.
+    /// The refusal of a calculation whose lines include some without a pay code: every combination once. Two segments
+    /// in one gap are one combination.
     /// </summary>
-    private async Task<WageTypeCodesMissingException> UnmappedRefusalAsync(
-        Guid manifestId, IReadOnlyList<LineWithoutCode> linesWithoutCode, CancellationToken ct)
-    {
-        var unmapped = new List<UnmappedPayLine>();
-        foreach (var line in linesWithoutCode.Distinct())
-        {
-            var (from, to) = await _mappingService.GetUncoveredRangeAsync(
-                line.TimeType, line.Key.OkVersion, line.Key.AgreementCode, line.Key.Position, line.AsOfDate, ct);
-            unmapped.Add(new UnmappedPayLine(
-                line.TimeType, line.Key.AgreementCode, line.Key.OkVersion, line.Key.Position, from, to));
-        }
-
-        return new WageTypeCodesMissingException(manifestId, unmapped
+    private static WageTypeCodesMissingException UnmappedRefusal(
+        Guid manifestId, IEnumerable<KeyValuePair<WageTypeLookup, WageTypeAnswer>> linesWithoutCode) =>
+        new(manifestId, linesWithoutCode
+            .Select(l => new UnmappedPayLine(
+                l.Key.TimeType, l.Key.Key.AgreementCode, l.Key.Key.OkVersion, l.Key.Key.Position,
+                l.Value.UncoveredFrom, l.Value.UncoveredTo))
             .Distinct()
             .OrderBy(l => l.TimeType, StringComparer.Ordinal)
             .ThenBy(l => l.Position, StringComparer.Ordinal)
@@ -4981,22 +4975,10 @@ public sealed class PeriodCalculationService
             .ThenBy(l => l.AgreementCode, StringComparer.Ordinal)
             .ThenBy(l => l.OkVersion, StringComparer.Ordinal)
             .ToList());
-    }
 
-    /// <summary>
-    /// Maps one segment's line items to export lines. A line with no pay code on the segment's first day is added to
-    /// <paramref name="linesWithoutCode"/> instead; the caller decides what that means for the month.
-    /// </summary>
-    private async Task<List<PayrollExportLine>> MapSegmentToExportLinesAsync(
-        IReadOnlyList<CalculationResult> segmentRuleResults,
-        EmploymentProfile segmentProfile,
-        PlannedSegment plannedSegment,
-        Guid manifestId,
-        List<LineWithoutCode> linesWithoutCode,
-        CancellationToken ct)
+    /// <summary>The wage-type natural key of one EMPLOYED segment, from its replay-stable snapshot.</summary>
+    private static WtmNaturalKey NaturalKeyOf(PlannedSegment plannedSegment, Guid manifestId)
     {
-        var lines = new List<PayrollExportLine>();
-
         // ADR-020 D1 / Implications §1 + S29 TASK-2907 (LOCKED — REFINEMENT-s29-phase-4d1.md
         // L122 + L275 + cycle 2 R2-B2): read the wage-type-mapping natural-key triple from
         // the replay-stable segment snapshot, NOT from segmentProfile. The hydrator
@@ -5019,23 +5001,22 @@ public sealed class PeriodCalculationService
         // Snapshot-missing or unrecognised payload → throw. Pre-launch posture
         // (REFINEMENT-s29-phase-4d1.md Assumption #1) precludes legitimate manifest gaps;
         // replay against a pre-S29 manifest is out of scope per Phase 4d-1 deferred
-        // carry-forward. Test-direct callers exercising this method must EITHER supply a
-        // profile that the planner enrolls against OR not call MapSegmentToExportLinesAsync
-        // directly (the planner's null-profile clause silently skips hydrator invocation
+        // carry-forward. Test-direct callers exercising this method must supply a
+        // profile that the planner enrolls against (the planner's null-profile clause silently skips hydrator invocation
         // per ADR-020 D1.5).
         if (plannedSegment.Snapshot is null
             || !plannedSegment.Snapshot.Values.TryGetValue("WtmNaturalKey", out var wtmKeyObj)
             || wtmKeyObj is null)
         {
             throw new InvalidOperationException(
-                "PCS.MapSegmentToExportLinesAsync requires a WtmNaturalKey entry in the segment " +
+                "The export mapping requires a WtmNaturalKey entry in the segment " +
                 $"snapshot (ADR-020 D1 / Implications §1). Segment range: [{plannedSegment.StartDate:yyyy-MM-dd}, " +
                 $"{plannedSegment.EndDate:yyyy-MM-dd}]; ManifestId={manifestId}. This indicates either a " +
                 "manifest persisted before S29 or a test-direct caller that bypassed " +
                 "PCS.BuildPlanWithHistoriesAsync (where the WtmNaturalKey hydrator is registered).");
         }
 
-        WtmNaturalKey wtmKey = wtmKeyObj switch
+        return wtmKeyObj switch
         {
             WtmNaturalKey direct => direct,
             JsonElement el => el.Deserialize<WtmNaturalKey>(JsonOptions)
@@ -5048,35 +5029,34 @@ public sealed class PeriodCalculationService
                 $"expected WtmNaturalKey or JsonElement. Segment range: [{plannedSegment.StartDate:yyyy-MM-dd}, " +
                 $"{plannedSegment.EndDate:yyyy-MM-dd}]; ManifestId={manifestId}."),
         };
+    }
 
+    /// <summary>
+    /// Maps one segment's line items to export lines. A line with no pay code is left out: a calculation with one was
+    /// refused before this, so it is a replay's, or a payout line an UNTRACKED month drops anyway.
+    /// </summary>
+    private static List<PayrollExportLine> MapSegmentToExportLines(
+        IReadOnlyList<CalculationResult> segmentRuleResults,
+        EmploymentProfile segmentProfile,
+        PlannedSegment plannedSegment,
+        WtmNaturalKey wtmKey,
+        IReadOnlyDictionary<WageTypeLookup, WageTypeAnswer> codes,
+        Guid manifestId)
+    {
+        var lines = new List<PayrollExportLine>();
         foreach (var result in segmentRuleResults)
         {
             if (!result.Success) continue;
 
             foreach (var lineItem in result.LineItems)
             {
-                // ADR-020 D1 + ADR-016 D10 (S29 TASK-2907): dated wage-type-mapping lookup
-                // pinned to segment.StartDate. The natural-key triple comes from the
-                // replay-stable snapshot; asOfDate routes through
-                // WageTypeMappingRepository.GetByKeyAtAsync which carries the
-                // (position = @position OR position = '') fallback at the dated read
-                // (TASK-2904 / Assumption #17 in REFINEMENT-s29-phase-4d1.md).
-                var mapping = await _mappingService.GetMappingAsync(
-                    lineItem.TimeType, wtmKey.OkVersion, wtmKey.AgreementCode,
-                    wtmKey.Position, ct, asOfDate: plannedSegment.StartDate);
-
-                if (mapping is null)
-                {
-                    linesWithoutCode.Add(new LineWithoutCode(lineItem.TimeType, wtmKey, plannedSegment.StartDate));
+                if (codes[new WageTypeLookup(lineItem.TimeType, wtmKey, plannedSegment.StartDate)].WageType is not { } wageType)
                     continue;
-                }
 
                 // Per-segment semantics: PeriodStart/End = segment range, OkVersion =
-                // segment-resolved (NOT per-line). The line shape comes from
-                // PayrollMappingService.BuildLine (post-S20 cleanup; its per-line-date caller went
-                // with the raw export routes in S147 TASK-14716).
+                // segment-resolved (NOT per-line).
                 lines.Add(PayrollMappingService.BuildLine(
-                    lineItem, result, segmentProfile, mapping,
+                    lineItem, result, segmentProfile, wageType,
                     periodStart: plannedSegment.StartDate,
                     periodEnd: plannedSegment.EndDate,
                     okVersion: segmentProfile.OkVersion,
