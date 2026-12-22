@@ -5,7 +5,9 @@ namespace StatsTid.Tests.Unit.Rules;
 /// <summary>
 /// The evaluation-model marker a replay must match (<c>replay-evaluation-model-changed</c>, ADR-016 D10).
 /// Re-homed here from the retired fingerprint tests (S148 TASK-14830: the fingerprint check is gone, the
-/// marker stays). Kind R: a regression pin on an existing constant.
+/// marker stays). Kind R: a regression pin on an existing constant. What fails when the arithmetic
+/// changes under an unchanged marker is <see cref="FrozenMonthTests"/> (QUAL-307): bump the string here together
+/// with a new capture of the frozen months.
 /// </summary>
 public sealed class EvaluationModelMarkerTests
 {

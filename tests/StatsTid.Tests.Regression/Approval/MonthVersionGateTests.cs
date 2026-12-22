@@ -1,11 +1,13 @@
 using System.Net;
 using System.Text.Json;
+using Npgsql;
 
 namespace StatsTid.Tests.Regression.Approval;
 
 /// <summary>
 /// S152 / TASK-15212-T (AC-25, AC-26, plan contract C1) — GATE: these need the version the sprint creates.
-/// No version number is asserted, only "higher than before" and "the same as the column".
+/// Every action that changes the month raises the version by exactly one, answers with it, and writes it in the
+/// month's audit row (ADR-019 D8).
 /// </summary>
 [Trait("Category", "Docker")]
 [Trait("S152", "GATE")]
@@ -17,8 +19,8 @@ public sealed class MonthVersionGateTests : MonthVersionTestBase
     // ── AC-26: every action raises the version and answers with it ───────────────────────────────
 
     /// <summary>A first send. "1" is what the inserted row has before its status changes, so the sent month is
-    /// higher.
-    /// <para><b>Red conditions (mutation).</b> Drop the increment from the send's status change: "higher than
+    /// at 2; its audit row names no version before.
+    /// <para><b>Red conditions (mutation).</b> Drop the increment from the send's status change: "one higher than
     /// before" fails.</para></summary>
     [Fact]
     public async Task FirstSend_AnswersWithARaisedVersion()
@@ -27,10 +29,11 @@ public sealed class MonthVersionGateTests : MonthVersionTestBase
         await SeedEmployeeAsync(employeeId);
         await CoverMonthWithAbsencesAsync(employeeId);
 
-        await AssertRaisedAsync(await PostSendAsync(EmployeeClient(employeeId), employeeId), before: 1);
+        await AssertRaisedAsync(
+            await PostSendAsync(EmployeeClient(employeeId), employeeId), before: 1, auditedBefore: null);
     }
 
-    /// <summary><b>Red conditions (mutation).</b> Drop the increment from the send: "higher than before"
+    /// <summary><b>Red conditions (mutation).</b> Drop the increment from the send: "one higher than before"
     /// fails.</summary>
     [Fact]
     public async Task SendAgain_RaisesTheVersion()
@@ -43,7 +46,7 @@ public sealed class MonthVersionGateTests : MonthVersionTestBase
     }
 
     /// <summary>The by-id send route.
-    /// <para><b>Red conditions (mutation).</b> Drop the increment from the send: "higher than before"
+    /// <para><b>Red conditions (mutation).</b> Drop the increment from the send: "one higher than before"
     /// fails.</para></summary>
     [Fact]
     public async Task EmployeeApprove_RaisesTheVersion()
@@ -56,7 +59,7 @@ public sealed class MonthVersionGateTests : MonthVersionTestBase
             await PostEmployeeApproveAsync(EmployeeClient(employeeId), draft.PeriodId), before);
     }
 
-    /// <summary><b>Red conditions (mutation).</b> Drop the increment from the one action: "higher than
+    /// <summary><b>Red conditions (mutation).</b> Drop the increment from the one action: "one higher than
     /// before" fails for it. Run once per action.</summary>
     [Theory]
     [InlineData("approve", false)]
@@ -162,6 +165,18 @@ public sealed class MonthVersionGateTests : MonthVersionTestBase
 
     // ─────────────────────────────────────────────────────────────────────────────────────────────
 
+    private async Task<(long? Before, long? After)> ReadNewestAuditVersionsAsync(Guid periodId)
+    {
+        await using var conn = new NpgsqlConnection(Fx.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT version_before, version_after FROM approval_audit WHERE period_id = @id ORDER BY audit_id DESC LIMIT 1", conn);
+        cmd.Parameters.AddWithValue("id", periodId);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync(), "the month has no audit row");
+        return (reader.IsDBNull(0) ? null : reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetInt64(1));
+    }
+
     private async Task<long> ReadColumnVersionAsync(Guid periodId)
     {
         var version = await ReadVersionAsync(periodId);
@@ -169,13 +184,18 @@ public sealed class MonthVersionGateTests : MonthVersionTestBase
         return version.Value;
     }
 
-    /// <summary>200, the answer's <c>version</c> and ETag are the column's value, and it is higher than
-    /// <paramref name="before"/>.</summary>
-    private async Task AssertRaisedAsync(HttpResponseMessage rsp, long before)
+    private Task AssertRaisedAsync(HttpResponseMessage rsp, long before) => AssertRaisedAsync(rsp, before, before);
+
+    /// <summary>200, the answer's <c>version</c> and ETag are the column's value, it is one higher than
+    /// <paramref name="before"/>, and the month's newest audit row carries it with
+    /// <paramref name="auditedBefore"/>.</summary>
+    private async Task AssertRaisedAsync(HttpResponseMessage rsp, long before, long? auditedBefore)
     {
         var body = await BodyAsync(rsp, HttpStatusCode.OK);
-        var after = await ReadColumnVersionAsync(body.GetProperty("periodId").GetGuid());
-        Assert.True(after > before, $"the version must be higher than before ({before}), was {after}");
+        var periodId = body.GetProperty("periodId").GetGuid();
+        var after = await ReadColumnVersionAsync(periodId);
+        Assert.Equal(before + 1, after);
+        Assert.Equal((auditedBefore, (long?)after), await ReadNewestAuditVersionsAsync(periodId));
         Assert.True(body.TryGetProperty("version", out var answered) && answered.ValueKind == JsonValueKind.Number,
             "the answer carries no version");
         Assert.Equal(after, answered.GetInt64());

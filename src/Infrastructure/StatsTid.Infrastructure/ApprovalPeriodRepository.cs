@@ -2114,23 +2114,30 @@ public sealed class ApprovalPeriodRepository
     /// Appends an approval-audit row within the caller-supplied <paramref name="conn"/> +
     /// <paramref name="tx"/> so the audit write is atomic with the business mutation + outbox
     /// event (ADR-018 D3 transactional-outbox contract). The caller commits or rolls back;
-    /// this method does NOT.
+    /// this method does NOT. <paramref name="versionBefore"/> and <paramref name="versionAfter"/> are the
+    /// month's versions around the action, read from the locked row (ADR-019 D8); a first send has no
+    /// version before.
     /// </summary>
     public async Task AppendAuditAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
         Guid periodId, string action, string actorId, string actorRole,
+        long? versionBefore, long versionAfter,
         string? comment = null, CancellationToken ct = default)
     {
         await using var cmd = new NpgsqlCommand(
             """
-            INSERT INTO approval_audit (period_id, action, actor_id, actor_role, comment)
-            VALUES (@periodId, @action, @actorId, @actorRole, @comment)
+            INSERT INTO approval_audit
+                (period_id, action, actor_id, actor_role, comment, version_before, version_after)
+            VALUES (@periodId, @action, @actorId, @actorRole, @comment, @versionBefore, @versionAfter)
             """, conn, tx);
         cmd.Parameters.AddWithValue("periodId", periodId);
         cmd.Parameters.AddWithValue("action", action);
         cmd.Parameters.AddWithValue("actorId", actorId);
         cmd.Parameters.AddWithValue("actorRole", actorRole);
         cmd.Parameters.AddWithValue("comment", (object?)comment ?? DBNull.Value);
+        cmd.Parameters.Add(new NpgsqlParameter("versionBefore", NpgsqlDbType.Bigint)
+            { Value = (object?)versionBefore ?? DBNull.Value });
+        cmd.Parameters.AddWithValue("versionAfter", versionAfter);
         await cmd.ExecuteNonQueryAsync(ct);
     }
 

@@ -667,7 +667,8 @@ public static class ApprovalEndpoints
 
             // Write approval audit (in-tx).
             await approvalRepo.AppendAuditAsync(
-                conn, tx, periodId, "APPROVED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.LocalLeader, null, ct);
+                conn, tx, periodId, "APPROVED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.LocalLeader,
+                transition.PreviousVersion, transition.Version, null, ct);
 
             // Enqueue PeriodApproved event in the same transaction.
             var streamId = $"approval-{period.EmployeeId}-{period.PeriodStart:yyyy-MM-dd}";
@@ -926,7 +927,8 @@ public static class ApprovalEndpoints
 
             // Write approval audit (in-tx).
             await approvalRepo.AppendAuditAsync(
-                conn, tx, periodId, "REJECTED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.LocalLeader, request.Reason, ct);
+                conn, tx, periodId, "REJECTED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.LocalLeader,
+                transition.PreviousVersion, transition.Version, request.Reason, ct);
 
             // Enqueue PeriodRejected event in the same transaction.
             var streamId = $"approval-{period.EmployeeId}-{period.PeriodStart:yyyy-MM-dd}";
@@ -2217,7 +2219,7 @@ public static class ApprovalEndpoints
             // Write audit trail (in-tx).
             await approvalRepo.AppendAuditAsync(
                 conn, tx, periodId, "REOPENED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.Employee,
-                request.Reason, ct);
+                transition.PreviousVersion, transition.Version, request.Reason, ct);
 
             // Enqueue PeriodReopened event in the same transaction.
             var streamId = $"approval-{period.EmployeeId}-{period.PeriodStart:yyyy-MM-dd}";
@@ -2947,6 +2949,8 @@ public static class ApprovalEndpoints
         var isSelfSend = string.Equals(employeeId, actor.ActorId, StringComparison.Ordinal);
         await svc.ApprovalRepo.AppendAuditAsync(
             conn, tx, periodId, "SUBMITTED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.Employee,
+            // A first send creates the row above, so there was no version before it.
+            existing is null ? null : transition.PreviousVersion, transition.Version,
             isSelfSend
                 ? "Employee self-approval"
                 : $"Sent on behalf of {employeeId}",

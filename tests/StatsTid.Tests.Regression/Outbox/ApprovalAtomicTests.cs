@@ -72,7 +72,7 @@ public sealed class ApprovalAtomicTests : IAsyncLifetime
             await using var tx = await conn.BeginTransactionAsync();
 
             await _repo.UpdateStatusAsync(conn, tx, periodId, "APPROVED", "manager");
-            await _repo.AppendAuditAsync(conn, tx, periodId, "APPROVED", "manager", "LEADER", null);
+            await _repo.AppendAuditAsync(conn, tx, periodId, "APPROVED", "manager", "LEADER", 2, 3, null);
 
             var @event = new PeriodApproved
             {
@@ -115,7 +115,7 @@ public sealed class ApprovalAtomicTests : IAsyncLifetime
             await using var tx = await conn.BeginTransactionAsync();
 
             await _repo.UpdateStatusAsync(conn, tx, periodId, "REJECTED", "manager", "Insufficient detail");
-            await _repo.AppendAuditAsync(conn, tx, periodId, "REJECTED", "manager", "LEADER", "Insufficient detail");
+            await _repo.AppendAuditAsync(conn, tx, periodId, "REJECTED", "manager", "LEADER", 2, 3, "Insufficient detail");
 
             var @event = new PeriodRejected
             {
@@ -158,7 +158,7 @@ public sealed class ApprovalAtomicTests : IAsyncLifetime
             await using var tx = await conn.BeginTransactionAsync();
 
             await _repo.UpdateStatusAsync(conn, tx, periodId, "DRAFT", "manager");
-            await _repo.AppendAuditAsync(conn, tx, periodId, "REOPENED", "manager", "LEADER", "Re-evaluate hours");
+            await _repo.AppendAuditAsync(conn, tx, periodId, "REOPENED", "manager", "LEADER", 2, 3, "Re-evaluate hours");
 
             var @event = new PeriodReopened
             {

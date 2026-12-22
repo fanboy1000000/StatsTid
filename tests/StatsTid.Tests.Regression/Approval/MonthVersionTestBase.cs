@@ -102,19 +102,41 @@ public abstract class MonthVersionTestBase : SendCommandMatrixTestBase
         => (long?)await ScalarAsync(
             "SELECT (to_jsonb(p)->>'version')::bigint FROM approval_periods p WHERE period_id = @id", periodId);
 
-    /// <summary>Everything a refused action must leave alone: the whole row (the version included, once it
-    /// exists), the audit rows and the outbox events of the month.</summary>
-    protected async Task<(string Row, long Audit, long Outbox)> SnapshotAsync(Guid periodId, string employeeId)
-        => ((string)(await ScalarAsync(
-                "SELECT to_jsonb(p)::text FROM approval_periods p WHERE period_id = @id", periodId))!,
-            await CountApprovalAuditAsync(periodId),
-            await CountOutboxTotalAsync(StreamId(employeeId)));
+    /// <summary>Everything a refused action must leave alone, contents included: the month's row, its audit
+    /// rows, the audit projection, and the events of the approval stream and of the employee's reporting-line
+    /// stream. Left out: the outbox columns the publisher fills in by itself, and the published copy of an
+    /// outbox event (an event that is in no outbox row is included). <paramref name="within"/> reads on that
+    /// transaction, so it sees what the transaction has not committed yet.</summary>
+    protected async Task<string> SnapshotAsync(Guid periodId, string employeeId, Blocker? within = null)
+    {
+        await using var own = within is null ? new NpgsqlConnection(Fx.ConnectionString) : null;
+        if (own is not null)
+            await own.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT jsonb_build_object(
+                'month', (SELECT to_jsonb(p) FROM approval_periods p WHERE p.period_id = @id),
+                'audit', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.audit_id) FROM approval_audit a WHERE a.period_id = @id),
+                'projection', (SELECT jsonb_agg(to_jsonb(x) ORDER BY x.projection_id) FROM audit_projection x
+                               WHERE x.target_resource_id IN (@id::text, @emp) OR x.details->>'employeeId' = @emp),
+                'outbox', (SELECT jsonb_agg(to_jsonb(o) - ARRAY['published_at', 'stream_version', 'attempts', 'last_error', 'last_attempt_at']
+                                            ORDER BY o.outbox_id)
+                           FROM outbox_events o WHERE o.stream_id = ANY(@streams)),
+                'events', (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.global_position) FROM events e
+                           WHERE e.stream_id = ANY(@streams)
+                             AND NOT EXISTS (SELECT 1 FROM outbox_events o WHERE o.event_id = e.event_id)))::text
+            """, within?.Connection ?? own!);
+        cmd.Parameters.AddWithValue("id", periodId);
+        cmd.Parameters.AddWithValue("emp", employeeId);
+        cmd.Parameters.AddWithValue("streams", new[] { StreamId(employeeId), $"reporting-line-{employeeId}" });
+        return (string)(await cmd.ExecuteScalarAsync())!;
+    }
 
     private async Task<object?> ScalarAsync(string sql, Guid periodId)
     {
         await using var conn = new NpgsqlConnection(Fx.ConnectionString);
         await conn.OpenAsync();
-#pragma warning disable CA2100 // hardcoded literals at the two call sites above
+#pragma warning disable CA2100 // a hardcoded literal at the call site above
         await using var cmd = new NpgsqlCommand(sql, conn);
 #pragma warning restore CA2100
         cmd.Parameters.AddWithValue("id", periodId);
@@ -145,24 +167,39 @@ public abstract class MonthVersionTestBase : SendCommandMatrixTestBase
     // ── Holding the month's row (plan, "Pausing a request at the right moment") ──────────────────
 
     /// <summary>A transaction of the test's own that holds the month's row until it is disposed.</summary>
-    protected async Task<RowBlocker> HoldRowAsync(Guid periodId)
+    protected Task<Blocker> HoldRowAsync(Guid periodId)
+        => HoldAsync("SELECT 1 FROM approval_periods WHERE period_id = @id FOR UPDATE", periodId);
+
+    /// <summary>A transaction of the test's own that holds what <paramref name="lockSql"/> locks until it is
+    /// disposed. <paramref name="id"/> is its @id.</summary>
+    protected async Task<Blocker> HoldAsync(string lockSql, object id)
     {
         var conn = new NpgsqlConnection(Fx.ConnectionString);
         await conn.OpenAsync();
-        var tx = await conn.BeginTransactionAsync();
-        await using var cmd = new NpgsqlCommand(
-            "SELECT pg_backend_pid() FROM approval_periods WHERE period_id = @id FOR UPDATE", conn, tx);
-        cmd.Parameters.AddWithValue("id", periodId);
-        return new RowBlocker(conn, tx, (int)(await cmd.ExecuteScalarAsync())!);
+        var blocker = new Blocker(conn, await conn.BeginTransactionAsync());
+        await blocker.ExecuteAsync(lockSql, id);
+        return blocker;
     }
 
-    protected sealed class RowBlocker(NpgsqlConnection conn, NpgsqlTransaction tx, int pid) : IAsyncDisposable
+    protected sealed class Blocker(NpgsqlConnection conn, NpgsqlTransaction tx) : IAsyncDisposable
     {
         private bool _released;
 
-        public int Pid => pid;
+        public int Pid => conn.ProcessID;
 
-        /// <summary>Lets go without a change.</summary>
+        public NpgsqlConnection Connection => conn;
+
+        /// <summary>Runs a statement in the holding transaction; others see it once it is released.</summary>
+        public async Task ExecuteAsync(string sql, object id)
+        {
+#pragma warning disable CA2100 // hardcoded literals at the call sites; the value is a parameter
+            await using var cmd = new NpgsqlCommand(sql, conn, tx);
+#pragma warning restore CA2100
+            cmd.Parameters.AddWithValue("id", id);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        /// <summary>Commits and lets go.</summary>
         public async Task ReleaseAsync()
         {
             if (_released)
