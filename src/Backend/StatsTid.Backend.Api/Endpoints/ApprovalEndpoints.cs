@@ -963,6 +963,10 @@ public static class ApprovalEndpoints
 
             foreach (var scope in actor.Scopes)
             {
+                // SEC-077: a role below leader lists nobody's month, a GLOBAL scope included.
+                if (!StatsTidRoles.IsAtLeast(scope.Role, StatsTidRoles.LocalLeader))
+                    continue;
+
                 IReadOnlyList<ApprovalPeriod> scopePending;
 
                 if (scope.ScopeType == "GLOBAL")
@@ -1056,6 +1060,10 @@ public static class ApprovalEndpoints
 
             foreach (var scope in actor.Scopes)
             {
+                // SEC-077: a role below leader lists nobody's month, a GLOBAL scope included.
+                if (!StatsTidRoles.IsAtLeast(scope.Role, StatsTidRoles.LocalLeader))
+                    continue;
+
                 IReadOnlyList<ApprovalPeriod> scopePeriods;
 
                 if (scope.ScopeType == "GLOBAL")

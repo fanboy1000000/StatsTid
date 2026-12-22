@@ -98,20 +98,21 @@ public sealed class OrgScopeValidator
 
     /// <summary>
     /// Validates whether the actor has access to a specific employee's data.
-    /// Employee role can only access own data. Higher roles require org-scope coverage.
     ///
     /// <para>
-    /// <b>S76 / TASK-7600 B1 per-scope role floor (optional, defaulted off):</b> when
-    /// <paramref name="roleFloor"/> is supplied, a scope only admits the target if it ALSO clears
-    /// the floor (<see cref="StatsTidRoles.IsAtLeast"/> on <c>scope.Role</c>) — the same per-scope
-    /// gate <see cref="ValidateEmployeeAccessIncludingTerminatedAsync"/> applies to terminated
-    /// targets. This closes the mixed-role scope leak: an admin-policy endpoint must route through
-    /// the floored overload so that a non-admin scope covering org B can NEVER satisfy an admin
-    /// gate for B (FAIL-001: this validator binds to ANY covering scope, regardless of that
-    /// scope's role). <b>Default <c>null</c> = no floor = byte-identical legacy behavior</b> — the
-    /// Employee/Leader (EmployeeOrAbove) callers that rely on any-covering-scope admission are
-    /// untouched. The Employee own-data short-circuit is unchanged by the floor (an Employee-only
-    /// actor accessing OWN data is not gated by a role floor — ownership, not org-scope, admits).
+    /// <b>Another person's record</b> is admitted only by a covering scope whose OWN role is
+    /// LocalLeader or above; an Employee scope admits nobody, a GLOBAL one included (SEC-077).
+    /// </para>
+    /// <para>
+    /// <b>One's own record</b> is admitted by ownership, and only when the caller states no
+    /// <paramref name="roleFloor"/>: a stated minimum is never satisfied by owning the record.
+    /// An actor whose roles are all Employee is admitted without the target being read; every
+    /// other actor is admitted after the leaver rules, with the person's own organisation.
+    /// </para>
+    /// <para>
+    /// <b>Role floor</b> (optional; S76 / TASK-7600, FAIL-001): when supplied, a scope only admits
+    /// if it ALSO clears the floor (<see cref="StatsTidRoles.IsAtLeast"/> on <c>scope.Role</c>), so
+    /// a leader scope over org B can never satisfy an HR or admin gate for B.
     /// </para>
     /// </summary>
     public async Task<(bool Allowed, string? Reason)> ValidateEmployeeAccessAsync(
@@ -135,8 +136,9 @@ public sealed class OrgScopeValidator
     /// Sibling of the role-floored <see cref="ValidateEmployeeAccessAsync(ActorContext, string, string?, CancellationToken)"/>:
     /// the same check on the same single target read, which also returns the organisation it authorised.
     /// <c>AuthorisedOrgId</c> is the <c>PrimaryOrgId</c> of that read, set only when a scope admitted
-    /// through the scope loop (the GLOBAL branch included); null on every deny and on the Employee
-    /// own-data admit. <paramref name="roleFloor"/> null = no floor, as on the floored overload.
+    /// through the scope loop (the GLOBAL branch included) or by ownership; null on every deny and on
+    /// the admit of an all-Employee actor to their own record, which reads no target.
+    /// <paramref name="roleFloor"/> null = no floor, as on the floored overload.
     /// A write handler compares this value with its locked row, so one read serves both (SEC-062).
     /// </summary>
     public async Task<(bool Allowed, string? Reason, string? AuthorisedOrgId)> ValidateEmployeeAccessWithOrgAsync(
@@ -148,22 +150,22 @@ public sealed class OrgScopeValidator
     private async Task<(bool Allowed, string? Reason, string? AuthorisedOrgId)> CheckEmployeeAccessAsync(
         ActorContext actor, string targetEmployeeId, string? roleFloor, CancellationToken ct)
     {
-        // Ownership check: Employee accessing own data. The role floor does NOT apply to the
-        // own-data branch — ownership (not org-scope) is what admits here, and an actor reading
-        // their OWN record is never a privilege escalation. (No admin-policy caller routes here:
-        // admin endpoints carry an HROrAbove/LocalAdminOrAbove policy that excludes Employee
-        // tokens, so this branch is reached only by EmployeeOrAbove callers that pass roleFloor
-        // = null anyway.)
+        // Ownership admits only where the caller states no minimum role (SEC-077).
+        var ownRecord = roleFloor is null && DepartedSubject.IsSelf(actor.ActorId, targetEmployeeId);
+
+        // An all-Employee actor has their own record and nothing else. This admit reads no target and
+        // runs no leaver rule: the self-service sites carry their own departed-subject floor
+        // (TASK-14710).
         if (IsEmployeeOnly(actor))
         {
-            if (string.Equals(actor.ActorId, targetEmployeeId, StringComparison.Ordinal))
+            if (ownRecord)
                 return (true, null, null);
 
             return NoOrg(Deny(actor, targetEmployeeId, "Employee can only access own data"));
         }
 
         // Higher roles: resolve target employee's org and check scope coverage
-        if (actor.Scopes is null || actor.Scopes.Length == 0)
+        if (!ownRecord && (actor.Scopes is null || actor.Scopes.Length == 0))
             return NoOrg(Deny(actor, targetEmployeeId, "No scopes assigned"));
 
         var targetUser = await _userRepository.GetByIdAsync(targetEmployeeId, ct);
@@ -191,6 +193,10 @@ public sealed class OrgScopeValidator
         if (IsPastGraceByDate(targetUser, Today))
             return NoOrg(DenyPastGraceAsSwitchedOff(actor, targetEmployeeId, TargetNotFoundReason));
 
+        // One's own record, after the leaver rules above.
+        if (ownRecord)
+            return (true, null, targetUser.PrimaryOrgId);
+
         var targetOrg = await _organizationRepository.GetByIdAsync(targetUser.PrimaryOrgId, ct);
         if (targetOrg is null)
             return NoOrg(Deny(actor, targetEmployeeId, "Target organization not found"));
@@ -198,8 +204,12 @@ public sealed class OrgScopeValidator
         // Cache for scope org path lookups within this request
         var orgPathCache = new Dictionary<string, string?>(StringComparer.Ordinal);
 
-        foreach (var scope in actor.Scopes)
+        foreach (var scope in actor.Scopes!)
         {
+            // SEC-077: a role below leader gives no authority over others.
+            if (!StatsTidRoles.IsAtLeast(scope.Role, StatsTidRoles.LocalLeader))
+                continue;
+
             // S76 B1 per-scope floor: a scope below the policy floor never admits (continue —
             // the final Deny fires if no scope qualifies). Inert when roleFloor is null.
             if (roleFloor is not null && !StatsTidRoles.IsAtLeast(scope.Role, roleFloor))
@@ -263,16 +273,10 @@ public sealed class OrgScopeValidator
     /// untouched — every non-allowlisted caller still cannot see a terminated employee.
     ///
     /// <para>
-    /// <b>NO own-data branch exists on this surface (decision, R9b).</b> The Employee own-data
-    /// short-circuit is deliberately ABSENT: an Employee-only actor is denied outright, never
-    /// granted by ownership. Rationale: (1) without the role gate first, an Employee's ORG_ONLY
-    /// scope could satisfy the subtree loop for a same-org COLLEAGUE — the existing validator
-    /// prevents that exact privilege escalation via its own-data-only branch, and this validator
-    /// must be at least as strict; (2) the R9e matrix pins terminated-SELF behavior on the
-    /// EXISTING validator (own-data branch passes, the endpoint then 404s on the filtered
-    /// <c>GetByIdAsync</c>), not on this one. On the allowlisted write surfaces the
-    /// <c>HROrAbove</c> endpoint policy already excludes Employee tokens; this branch is the
-    /// defense-in-depth for any future read surface wired here.
+    /// <b>Own record and Employee roles (SEC-077).</b> One's own record is admitted when the caller
+    /// states no <c>roleFloor</c>, after the departed-self clause, so a leaver never reaches their own
+    /// departed data. Another person's record is never admitted by an all-Employee actor or by an
+    /// Employee scope.
     /// </para>
     ///
     /// <para>
@@ -282,7 +286,7 @@ public sealed class OrgScopeValidator
     /// (<see cref="StatsTidRoles.IsAtLeast"/> vs <see cref="StatsTidRoles.LocalHR"/> — the same
     /// GlobalAdmin/LocalAdmin/LocalHR set the <c>HROrAbove</c> endpoint policy admits). For an
     /// ACTIVE target this validator is deliberately behavior-identical to
-    /// <see cref="ValidateEmployeeAccessAsync"/>'s non-Employee path (scope subtree only, no HR
+    /// <see cref="ValidateEmployeeAccessAsync"/>'s scope check (scope subtree only, no HR
     /// floor): the year-overview surface is <c>EmployeeOrAbove</c>-policy and an in-scope
     /// LocalLeader's access to an ACTIVE subordinate is pre-existing, pinned behavior
     /// (<c>YearOverviewTests.Auth_LeaderInScope_Returns200</c>) that R9c's wiring must not
@@ -302,8 +306,8 @@ public sealed class OrgScopeValidator
     /// a terminated target (the loop continues; if no scope qualifies, the final subtree Deny
     /// fires). The early primary-role gate is KEPT as defense-in-depth/fail-fast. For an ACTIVE
     /// target the floor is inert — behavior remains identical to
-    /// <see cref="ValidateEmployeeAccessAsync"/>'s non-Employee path (any covering scope, no
-    /// role floor).
+    /// <see cref="ValidateEmployeeAccessAsync"/>'s scope check (any covering scope of
+    /// LocalLeader or above).
     /// </para>
     /// </summary>
     public async Task<(bool Allowed, string? Reason)> ValidateEmployeeAccessIncludingTerminatedAsync(
@@ -333,7 +337,7 @@ public sealed class OrgScopeValidator
     /// expressed via <paramref name="roleFloor"/> rather than a hard-coded LocalHR. Every admin
     /// HROrAbove caller passes <c>StatsTidRoles.LocalHR</c>, which equals the prior hard-coded
     /// floor for terminated targets and ADDS the same floor for active targets. <b>Default
-    /// <c>null</c></b> keeps the legacy any-covering-scope-for-active / hard-LocalHR-for-terminated
+    /// <c>null</c></b> keeps the any-covering-leader-scope-for-active / hard-LocalHR-for-terminated
     /// behavior — but no production caller passes null: the leader year-overview READS that must
     /// admit an in-scope leader for an ACTIVE report route through the no-floor 3-arg overload
     /// (<c>BalanceEndpoints</c> :633/:1224, pinned by
@@ -365,11 +369,14 @@ public sealed class OrgScopeValidator
     private async Task<(bool Allowed, string? Reason, string? AuthorisedOrgId)> CheckEmployeeAccessIncludingTerminatedAsync(
         ActorContext actor, string targetEmployeeId, string? roleFloor, CancellationToken ct)
     {
-        // No own-data branch (see XML doc): Employee-only actors are denied outright.
-        if (IsEmployeeOnly(actor))
+        // Ownership admits only where the caller states no minimum role (SEC-077).
+        var ownRecord = roleFloor is null && DepartedSubject.IsSelf(actor.ActorId, targetEmployeeId);
+
+        // An all-Employee actor reaches nobody else's record here.
+        if (!ownRecord && IsEmployeeOnly(actor))
             return NoOrg(Deny(actor, targetEmployeeId, "Employee role cannot use the terminated-inclusive access surface"));
 
-        if (actor.Scopes is null || actor.Scopes.Length == 0)
+        if (!ownRecord && (actor.Scopes is null || actor.Scopes.Length == 0))
             return NoOrg(Deny(actor, targetEmployeeId, "No scopes assigned"));
 
         // Terminated-INCLUSIVE target resolution — the single difference from the shared
@@ -390,6 +397,10 @@ public sealed class OrgScopeValidator
         // HR acting on someone ELSE who has left still reaches the gate and the scope loop as before.
         if (IsDepartedSelf(actor, targetEmployeeId, targetUser, Today))
             return NoOrg(DenyDepartedSelf(actor, targetEmployeeId));
+
+        // One's own record. A departed self was refused above, so this never opens a leaver's own data.
+        if (ownRecord)
+            return (true, null, targetUser.PrimaryOrgId);
 
         // S147 / TASK-14725 fix-up 1 (owner ruling 2026-11-05, "(a) Extend now") — "switched off" for
         // THIS overload's two HR gates below means: deactivated (is_active = FALSE), OR past the
@@ -422,8 +433,12 @@ public sealed class OrgScopeValidator
         // each scope must ALSO clear the R9f1 per-scope HROrAbove floor below before it can admit.
         var orgPathCache = new Dictionary<string, string?>(StringComparer.Ordinal);
 
-        foreach (var scope in actor.Scopes)
+        foreach (var scope in actor.Scopes!)
         {
+            // SEC-077: a role below leader gives no authority over others.
+            if (!StatsTidRoles.IsAtLeast(scope.Role, StatsTidRoles.LocalLeader))
+                continue;
+
             // R9f1 per-scope floor (Step-5a hardening, Codex B1): for a TERMINATED target the
             // scope that ADMITS must itself be LocalHR or above — the R9b primary-role gate
             // above is necessary but NOT sufficient (a mixed-role JWT with LocalHR in a disjoint
