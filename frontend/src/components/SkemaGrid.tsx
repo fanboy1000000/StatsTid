@@ -39,7 +39,7 @@
 import { useState, useMemo, useCallback, useRef, useEffect, type ReactNode } from 'react'
 import { useCalendarToday } from '../contexts/CalendarContext'
 import type { SkemaRow, SkemaRowPreferences } from '../types'
-import { parseDanishNumber, formatDanishNumber, DANISH_MONTHS } from '../lib/locale'
+import { readHours, formatDanishNumber, DANISH_MONTHS } from '../lib/locale'
 import { classifyAllocation, unallocated } from '../lib/allocation'
 import {
   computeDayDiffs,
@@ -186,6 +186,11 @@ function creditedNoteId(cellKey: string): string {
   return `skema-credited-${cellKey.replace(':', '-')}`
 }
 
+/** The id of the note under the grid that says why a cell's text cannot be read. */
+function unreadableNoteId(cellKey: string): string {
+  return `skema-unreadable-${cellKey.replace(':', '-')}`
+}
+
 /** Cell/total display: 1 decimal, Danish comma, trailing ",0" trimmed ("7,4" / "7"). */
 function formatCell(v: number): string {
   return formatDanishNumber(v, 1)
@@ -300,8 +305,8 @@ export function SkemaGrid({
     const seen = lastSeenRef.current
     lastSeenRef.current = { key: editing.key, value }
     if (!seen || seen.key !== editing.key || seen.value === value) return
-    const n = editing.raw === '' ? NaN : parseDanishNumber(editing.raw)
-    const typed = Number.isNaN(n) || n === 0 ? undefined : n
+    const reading = readHours(editing.raw)
+    const typed = reading.ok && reading.hours !== 0 ? (reading.hours ?? undefined) : undefined
     if (typed === value) return
     const propagated = propagatedRawRef.current
     if (!propagated || propagated.key !== editing.key || propagated.raw !== editing.raw) return
@@ -321,6 +326,14 @@ export function SkemaGrid({
   // flagged (aria-invalid) and a Danish message is announced (role=alert) until the
   // user changes the value or leaves the cell. `-0` is not negative (`-0 < 0` is false).
   const [negativeCell, setNegativeCell] = useState<string | null>(null)
+
+  // A text that cannot be read as hours stays in its cell as typed, and is never passed on. It is
+  // shown while the cell's value is still the one it was typed over; a value changed since wins.
+  const [unreadable, setUnreadable] = useState<ReadonlyMap<string, { raw: string; over: number | undefined }>>(new Map())
+  const unreadableText = (cellKey: string): string | undefined => {
+    const kept = unreadable.get(cellKey)
+    return kept && kept.over === cellValues.get(cellKey) ? kept.raw : undefined
+  }
 
   // ── Recently-changed flash (--color-success-light → transparent, 1.2s) ──
   const [recentKey, setRecentKey] = useState<string | null>(null)
@@ -513,15 +526,16 @@ export function SkemaGrid({
   const handleCellFocus = useCallback(
     (row: SkemaRow, dateKey: string, currentValue: number | undefined) => {
       const cellKey = `${row.key}:${dateKey}`
-      const fmt = currentValue != null ? formatCell(currentValue) : ''
+      const kept = unreadableText(cellKey)
+      const fmt = kept ?? (currentValue != null ? formatCell(currentValue) : '')
       setNoBasisCell((cur) => (cur === cellKey ? null : cur))
       setNegativeCell((cur) => (cur === cellKey ? null : cur))
       setEditing({ key: cellKey, raw: fmt, initial: fmt })
       // The seeded text counts as this input's remembered value: untouched since focus, it may be
-      // reset by a refusal, whichever input propagated last.
-      propagatedRawRef.current = { key: cellKey, raw: fmt }
+      // reset by a refusal, whichever input propagated last. Unreadable text is never reset.
+      propagatedRawRef.current = kept === undefined ? { key: cellKey, raw: fmt } : null
     },
-    [],
+    [unreadable, cellValues],
   )
 
   // Keeps the RAW typed text in the focused input (decimal comma survives
@@ -542,14 +556,13 @@ export function SkemaGrid({
   // as an idempotent backstop.
   const handleCellInput = useCallback(
     (row: SkemaRow, cellKey: string, dateKey: string, value: string) => {
-      const num = value === '' ? null : parseDanishNumber(value)
-      const unparsable = num !== null && isNaN(num)
-      const negative = num !== null && !isNaN(num) && num < 0
+      const reading = readHours(value)
+      const num = reading.ok ? reading.hours : null
+      const negative = num !== null && num < 0
       const isFullDayEntry =
         row.type === 'absence' &&
         !!row.fullDayOnly &&
         num !== null &&
-        !isNaN(num) &&
         !negative &&
         num !== 0
       const basis = isFullDayEntry ? consumptionBasis?.get(dateKey) : undefined
@@ -583,7 +596,14 @@ export function SkemaGrid({
       if (negative) setNegativeCell(cellKey)
       else setNegativeCell((cur) => (cur === cellKey ? null : cur))
 
-      if (unparsable) return // no propagation (shipped semantics)
+      setUnreadable((cur) => {
+        if (reading.ok && !cur.has(cellKey)) return cur
+        const next = new Map(cur)
+        if (reading.ok) next.delete(cellKey)
+        else next.set(cellKey, { raw: value, over: cellValues.get(cellKey) })
+        return next
+      })
+      if (!reading.ok) return // QUAL-312: unreadable text is not passed on
       if (negative) return // S145 — refused at entry
       if (isFullDayEntry && !canSnap) return // BLOCK — never let a partial full-day autosave (→ 422)
       propagatedRawRef.current = { key: cellKey, raw }
@@ -608,8 +628,8 @@ export function SkemaGrid({
   const handleCellBlur = useCallback(
     (row: SkemaRow, dateKey: string) => {
       if (row.type === 'absence' && row.fullDayOnly && editing) {
-        const num = editing.raw === '' ? null : parseDanishNumber(editing.raw)
-        const hasEntry = num !== null && !isNaN(num) && num > 0 // S145: never snap a negative
+        const reading = readHours(editing.raw)
+        const hasEntry = reading.ok && reading.hours !== null && reading.hours > 0 // S145: never snap a negative
         if (hasEntry) {
           const basis = consumptionBasis?.get(dateKey)
           // null basis → no snap (the on-input path blocked the partial); a
@@ -619,8 +639,8 @@ export function SkemaGrid({
           }
         }
       }
-      // S145: no green "changed" flash for a refused negative (the display reverts).
-      if (editing && editing.raw !== editing.initial && negativeCell !== editing.key) {
+      // No green "changed" flash for a refused negative (S145) or unreadable text (QUAL-312).
+      if (editing && editing.raw !== editing.initial && negativeCell !== editing.key && readHours(editing.raw).ok) {
         triggerFlash(editing.key)
       }
       setEditing(null)
@@ -671,20 +691,27 @@ export function SkemaGrid({
             )
           }
           const fmt = val != null ? formatCell(val) : ''
-          const display = editing && editing.key === cellKey ? editing.raw : fmt
+          const display = editing && editing.key === cellKey ? editing.raw : (unreadableText(cellKey) ?? fmt)
+          const reading = readHours(display)
           // Inline cap/no-basis flag (aria-invalid + title). Absence cells on a day the save would refuse
           // (over the room it judges, or unpaid leave beside a whole day) are flagged; a full-day cell
           // with no resolvable basis is flagged while the user is mid-entry (the blocked partial).
           const dayFlag = row.type === 'absence' && val != null && val !== 0 ? absenceFlag(dateKey) : null
           const noBasis = noBasisCell === cellKey
           const negative = negativeCell === cellKey
-          const invalid = dayFlag !== null || noBasis || negative
+          const invalid = dayFlag !== null || noBasis || negative || !reading.ok
           const invalidTitle = negative
             ? NEGATIVE_HOURS_MESSAGE
+            : !reading.ok
+            ? reading.message
             : noBasis
             ? 'Fuld-dags fravær: dagens normtid kan ikke findes — kan ikke registreres'
             : dayFlag ?? undefined
-          const describedBy = [negative ? NEGATIVE_NOTE_ID : null, credited !== undefined ? creditedNoteId(cellKey) : null]
+          const describedBy = [
+            negative ? NEGATIVE_NOTE_ID : null,
+            reading.ok ? null : unreadableNoteId(cellKey),
+            credited !== undefined ? creditedNoteId(cellKey) : null,
+          ]
             .filter((id) => id !== null)
             .join(' ')
           return (
@@ -776,6 +803,16 @@ export function SkemaGrid({
     const served = servedDays?.get(dateKey)
     return served?.customaryDay === true && served.customaryDayHours === null
   })
+  // Every shown cell that holds unreadable text, the one being typed in included, for the notes.
+  const unreadableNotes = readOnly
+    ? []
+    : [...new Set([...unreadable.keys(), ...(editing ? [editing.key] : [])])].flatMap((cellKey) => {
+        const dateKey = cellKey.slice(-10)
+        const text = editing?.key === cellKey ? editing.raw : unreadableText(cellKey)
+        const reading = text === undefined ? undefined : readHours(text)
+        if (!dateKeys.includes(dateKey) || !reading || reading.ok) return []
+        return [{ cellKey, text: `${rowLabelOf(cellKey.slice(0, -11))} ${dayText(dateKey)}: ${reading.message}` }]
+      })
   const markedRows = [...(creditedMarks ?? [])].filter(([cellKey]) => dateKeys.includes(cellKey.slice(-10)))
   // R-5a-144 item 3 — each shown day on the flex scheme whose work exceeds the served daily flex credit
   // cap: the hours above the cap do not count toward flex (useSkema.flexCountedWorked, payroll's rule).
@@ -931,6 +968,12 @@ export function SkemaGrid({
           {NEGATIVE_HOURS_MESSAGE}
         </p>
       )}
+
+      {unreadableNotes.map(({ cellKey, text }) => (
+        <p key={cellKey} id={unreadableNoteId(cellKey)} role="alert" className={styles.negativeNote}>
+          {text}
+        </p>
+      ))}
 
       {/* Flex membership (C3-R4): a wholly off month, or days marked "ikke flex" */}
       {monthOffFlexScheme ? (

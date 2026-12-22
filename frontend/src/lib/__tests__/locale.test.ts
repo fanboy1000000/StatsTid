@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseDanishNumber, formatDanishNumber, formatYearMonthWord } from '../locale'
+import { readHours, formatDanishNumber, formatYearMonthWord } from '../locale'
 
 // S146 / TASK-14608 (kind N — new helper) — the guarded month formatter behind the flex screens.
 describe('formatYearMonthWord', () => {
@@ -27,27 +27,24 @@ describe('formatYearMonthWord', () => {
   })
 })
 
-describe('parseDanishNumber', () => {
-  it('parses a Danish decimal comma', () => {
-    expect(parseDanishNumber('7,4')).toBe(7.4)
+describe('readHours', () => {
+  it.each([
+    ['7', 7], ['7,4', 7.4], ['7.4', 7.4], ['7,30', 7.3], ['7,456', 7.456], ['7.75', 7.75], ['0', 0], ['0,0', 0],
+    ['7:30', 7.5], ['7:20', 7.33], ['0:00', 0], [' 7,5 ', 7.5], ['7,', 7], [',5', 0.5], ['-2', -2], ['-7:30', -7.5],
+  ])('reads %s as %s', (text, hours) => {
+    expect(readHours(text)).toEqual({ ok: true, hours })
   })
 
-  it('parses a plain dot decimal unchanged', () => {
-    expect(parseDanishNumber('7.4')).toBe(7.4)
+  it('reads empty text as no hours', () => {
+    expect(readHours('')).toEqual({ ok: true, hours: null })
   })
 
-  it('parses an integer', () => {
-    expect(parseDanishNumber('8')).toBe(8)
+  it.each([['7.30', 'Skriv 7,30 eller 7:30'], ['8.15', 'Skriv 8,15 eller 8:15']])('refuses %s with its own text', (text, message) => {
+    expect(readHours(text)).toEqual({ ok: false, message })
   })
 
-  it('parses zero', () => {
-    expect(parseDanishNumber('0')).toBe(0)
-    expect(parseDanishNumber('0,0')).toBe(0)
-  })
-
-  it('returns NaN for non-numeric input (caller-handled)', () => {
-    expect(Number.isNaN(parseDanishNumber(''))).toBe(true)
-    expect(Number.isNaN(parseDanishNumber('abc'))).toBe(true)
+  it.each(['7:75', '7:', '7:3', ':30', '7,4,5', '1e2', 'abc', '7t', '-', ',', 'Infinity', '0x10'])('gives no value for %s', (text) => {
+    expect(readHours(text)).toEqual({ ok: false, message: 'Skriv timer som 7,5 eller 7:30' })
   })
 })
 
