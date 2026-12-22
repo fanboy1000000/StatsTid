@@ -694,9 +694,10 @@ public static class WageTypeMappingEndpoints
         // that dates a mapping back, and it only fills gaps: a stretch that touches a day payroll's lookup
         // already answers (the position's row, or the general one) is refused whole.
         //
-        // It does not take PayInputsLock: a recorded month has a code for every line, on days a fill cannot
-        // touch, and a replay reads the codes stored in the month's proof (QUAL-259). So a fill can only turn
-        // a refused month into an accepted one.
+        // It does not take PayInputsLock. A calculation reads all its codes in one statement, so it either
+        // refuses at the gap or records the filled code. A fill may cover days of a recorded month (its
+        // mapping was deleted afterwards); a replay of that month reads the codes stored in its proof
+        // (QUAL-259), while a later correction is a fresh calculation and may use the filled code.
         //
         // An empty row [from, from) holds the start date's unique key, so it is reopened (version + 1,
         // UPDATED audit, WageTypeMappingUpdated); otherwise a row is inserted (version 1, CREATED audit,

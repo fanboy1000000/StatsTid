@@ -303,8 +303,8 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
 
     /// <summary>
     /// A fill without a pay code is refused and writes nothing, also when it would reopen an empty row (ruling 36).
-    /// <para><b>Red conditions.</b> Mutation: drop the blank-code check from the fill: the table's CHECK answers instead,
-    /// so 500, not 422.</para>
+    /// <para><b>Red conditions.</b> Mutation: drop the blank-code check from the fill: 201 instead of 422 (this host's
+    /// table is the harness's own, without the CHECK; <see cref="WageTypeMappingBlankCodeTests"/> tests the CHECK).</para>
     /// </summary>
     [Theory]
     [Trait("S152", "GATE")]

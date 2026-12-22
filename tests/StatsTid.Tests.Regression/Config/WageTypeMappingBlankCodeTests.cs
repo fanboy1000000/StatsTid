@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Npgsql;
+using StatsTid.Tests.Regression.Hosting;
 using static StatsTid.Tests.Regression.Config.GapFill;
 
 namespace StatsTid.Tests.Regression.Config;
@@ -65,8 +66,10 @@ public sealed class WageTypeMappingBlankCodeTests : IClassFixture<GapFillHostFix
     }
 
     /// <summary>
-    /// The table refuses a blank code however it is written.
-    /// <b>Red conditions.</b> Today the row is stored: <c>Assert.Throws() Failure: No exception was thrown</c>.
+    /// The table refuses a blank code however it is written. Like the next test it runs on a database built from
+    /// <c>init.sql</c> alone: the harness creates its own copy of the table first, and that copy has no CHECK.
+    /// <b>Red conditions.</b> Remove the CHECK from <c>init.sql</c>: the row is stored,
+    /// <c>Assert.Throws() Failure: No exception was thrown</c>.
     /// </summary>
     [Theory]
     [Trait("S152", "RED")]
@@ -74,8 +77,10 @@ public sealed class WageTypeMappingBlankCodeTests : IClassFixture<GapFillHostFix
     [InlineData(" \t ")]
     public async Task Table_RefusesABlankCode(string wageType)
     {
+        var initSqlOnly = await CreateInitSqlDatabaseAsync();
+
         var refused = await Assert.ThrowsAsync<PostgresException>(() =>
-            SeedRowAsync(_fx.ConnectionString, NewTimeType("BLANKSQL"), Today, null, wageType: wageType));
+            SeedRowAsync(initSqlOnly, NewTimeType("BLANKSQL"), Today, null, wageType: wageType));
 
         Assert.Equal(PostgresErrorCodes.CheckViolation, refused.SqlState);
         Assert.Equal("wage_type_mappings", refused.TableName);
@@ -83,15 +88,17 @@ public sealed class WageTypeMappingBlankCodeTests : IClassFixture<GapFillHostFix
 
     /// <summary>
     /// A stored code cannot be blanked by SQL either.
-    /// <b>Red conditions.</b> Today the update succeeds: <c>Assert.Throws() Failure: No exception was thrown</c>.
+    /// <b>Red conditions.</b> Remove the CHECK from <c>init.sql</c>: the update succeeds,
+    /// <c>Assert.Throws() Failure: No exception was thrown</c>.
     /// </summary>
     [Fact]
     [Trait("S152", "RED")]
     public async Task Table_RefusesBlankingAStoredCode()
     {
         var timeType = NewTimeType("BLANKUPD");
-        await SeedRowAsync(_fx.ConnectionString, timeType, Today, null);
-        await using var conn = new NpgsqlConnection(_fx.ConnectionString);
+        var initSqlOnly = await CreateInitSqlDatabaseAsync();
+        await SeedRowAsync(initSqlOnly, timeType, Today, null);
+        await using var conn = new NpgsqlConnection(initSqlOnly);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
             "UPDATE wage_type_mappings SET wage_type = ' ' WHERE time_type = @tt", conn);
@@ -100,6 +107,26 @@ public sealed class WageTypeMappingBlankCodeTests : IClassFixture<GapFillHostFix
         var refused = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
 
         Assert.Equal(PostgresErrorCodes.CheckViolation, refused.SqlState);
+        Assert.Equal("wage_type_mappings", refused.TableName);
+    }
+
+    /// <summary>A new database on the fixture's server, built from <c>init.sql</c> alone.</summary>
+    private async Task<string> CreateInitSqlDatabaseAsync()
+    {
+        var name = "wtm_init_" + Guid.NewGuid().ToString("N")[..8];
+        await using (var admin = new NpgsqlConnection(_fx.ConnectionString))
+        {
+            await admin.OpenAsync();
+            // CA2100-justified (QUAL-073 ratchet): the name is generated here; an identifier cannot be a parameter.
+#pragma warning disable CA2100
+            await using var cmd = new NpgsqlCommand("CREATE DATABASE " + name, admin);
+#pragma warning restore CA2100
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        var connectionString = new NpgsqlConnectionStringBuilder(_fx.ConnectionString) { Database = name }.ConnectionString;
+        await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(connectionString);
+        return connectionString;
     }
 
     private static object Body(string timeType, string wageType) => new
