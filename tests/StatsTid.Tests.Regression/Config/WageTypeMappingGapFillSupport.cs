@@ -148,7 +148,10 @@ internal static class GapFill
     {
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync();
+        // CA2100-justified (QUAL-073 ratchet): the SQL text is written in the tests; values go in as parameters.
+#pragma warning disable CA2100
         await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
         cmd.Parameters.AddWithValue("tt", timeType);
         return Convert.ToInt64(await cmd.ExecuteScalarAsync());
     }
