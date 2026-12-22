@@ -174,6 +174,33 @@ public sealed class S152World
             """, ("m", managerId), ("v", standInId), ("o", OrgB));
     }
 
+    /// <summary>
+    /// What a refused write must leave as it was, as one JSON text to compare before and after. Whole rows that
+    /// name anything of this world (every id carries its suffix): overtime requests and balances, reporting lines
+    /// and their audit, the audit projection, the outbox (without the publisher's own columns) and the events.
+    /// The request log (<c>audit_log</c>) is left out: its only writers are the request-log middlewares, which
+    /// record refused requests on purpose.
+    /// </summary>
+    public Task<string> StoredStateAsync() => ScalarAsync(
+        """
+        SELECT jsonb_build_object(
+            'overtimeRequests', (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM overtime_pre_approvals p
+                                 WHERE to_jsonb(p)::text ~ @x),
+            'overtimeBalances', (SELECT jsonb_agg(to_jsonb(b) ORDER BY b.employee_id, b.period_year) FROM overtime_balances b
+                                 WHERE to_jsonb(b)::text ~ @x),
+            'lines', (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.reporting_line_id) FROM reporting_lines l
+                      WHERE to_jsonb(l)::text ~ @x),
+            'lineAudit', (SELECT jsonb_agg(to_jsonb(a) ORDER BY to_jsonb(a)::text) FROM reporting_line_audit a
+                          WHERE to_jsonb(a)::text ~ @x),
+            'audit', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.event_id) FROM audit_projection a
+                      WHERE to_jsonb(a)::text ~ @x),
+            'outbox', (SELECT jsonb_agg(to_jsonb(o) - ARRAY['published_at', 'stream_version', 'attempts', 'last_error',
+                                                            'last_attempt_at'] ORDER BY o.outbox_id)
+                       FROM outbox_events o WHERE to_jsonb(o)::text ~ @x),
+            'events', (SELECT jsonb_agg(to_jsonb(v) ORDER BY v.event_id) FROM events v
+                       WHERE to_jsonb(v)::text ~ @x))::text
+        """, ("x", _x));
+
     // ── SQL ──
 
     public async Task ExecAsync(string sql, params (string Name, object Value)[] args)

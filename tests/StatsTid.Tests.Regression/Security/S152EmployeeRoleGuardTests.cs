@@ -140,13 +140,17 @@ public sealed class S152EmployeeRoleGuardTests : IClassFixture<S152EmployeeRoleF
 
         Assert.Equal(403, await GetStatusAsync(me, $"/api/admin/employees/{w.Me}/employment-start-date"));
         Assert.Equal(403, await GetStatusAsync(me, $"/api/admin/employees/{w.Me}/employment-end-date"));
+        // A refused write records nothing (the request log apart; see StoredStateAsync).
+        var before = await w.StoredStateAsync();
         Assert.Equal(HttpStatusCode.Forbidden, await AssignApproverAsync(me, w.Me, approver));
+        Assert.Equal(before, await w.StoredStateAsync());
         Assert.Equal("0", await w.ScalarAsync("SELECT COUNT(*) FROM reporting_lines WHERE employee_id = @e", ("e", w.Me)));
 
         var control = w.Client(hrInB, StatsTidRoles.LocalHR, w.Hr(w.OrgB));
         Assert.Equal(200, await GetStatusAsync(control, $"/api/admin/employees/{w.Me}/employment-start-date"));
         Assert.Equal(200, await GetStatusAsync(control, $"/api/admin/employees/{w.Me}/employment-end-date"));
         Assert.Equal(HttpStatusCode.Created, await AssignApproverAsync(control, w.Me, approver));
+        Assert.NotEqual(before, await w.StoredStateAsync()); // the comparison does see an accepted write
     }
 
     private static async Task<HttpStatusCode> AssignApproverAsync(HttpClient client, string employeeId, string managerId)

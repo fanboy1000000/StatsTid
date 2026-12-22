@@ -95,7 +95,8 @@ public sealed class S152EmployeeRoleColleagueTests : IClassFixture<S152EmployeeR
     }
 
     /// <summary>
-    /// The person cannot decide or create overtime for a colleague in B, and nothing is written.
+    /// The person cannot decide or create overtime for a colleague in B, and nothing is written: no row, event,
+    /// outbox message or audit row (<see cref="S152World.StoredStateAsync"/> says what is compared and what is not).
     /// <para><b>Red conditions:</b> today the Employee scope admits, so the statuses are
     /// <c>approve=200, reject=200, compensate=200, create=201</c> instead of 403.</para>
     /// </summary>
@@ -107,6 +108,7 @@ public sealed class S152EmployeeRoleColleagueTests : IClassFixture<S152EmployeeR
         var toReject = await w.PendingPreApprovalAsync(w.ColleagueB);
         await w.OvertimeBalanceAsync(w.ColleagueB);
         var me = await w.LeaderInAEmployeeInBAsync();
+        var before = await w.StoredStateAsync();
 
         using var approve = await me.PutAsJsonAsync($"/api/overtime/pre-approval/{toApprove}/approve", new { reason = "x" });
         using var reject = await me.PutAsJsonAsync($"/api/overtime/pre-approval/{toReject}/reject", new { reason = "x" });
@@ -122,6 +124,7 @@ public sealed class S152EmployeeRoleColleagueTests : IClassFixture<S152EmployeeR
             $"approve={(int)approve.StatusCode} reject={(int)reject.StatusCode} " +
             $"compensate={(int)compensate.StatusCode} create={(int)create.StatusCode}");
 
+        Assert.Equal(before, await w.StoredStateAsync());
         Assert.Equal("PENDING,PENDING", await w.ScalarAsync(
             "SELECT string_agg(status, ',') FROM overtime_pre_approvals WHERE employee_id = @e", ("e", w.ColleagueB)));
         Assert.Equal("0", await w.ScalarAsync(
