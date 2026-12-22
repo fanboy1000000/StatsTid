@@ -52,11 +52,14 @@ public static class WageTypeMappingEndpoints
         // ═══════════════════════════════════════════
         // 3. POST /api/admin/wage-type-mappings — Create mapping
         //
+        // Every branch below takes the key's next version (never one an earlier row had), so an If-Match
+        // from before a delete, a change or a fill cannot match a later row (ADR-019).
+        //
         // S29 / TASK-2908 — ADR-020 D2 three-case routing under a same-tx natural-key
         // `SELECT ... FOR UPDATE WHERE effective_to = today` lock:
         //
         //   Case A (0 rows — no closed-on-today predecessor)
-        //     → fresh INSERT at version=1, CREATED audit, WageTypeMappingCreated outbox event.
+        //     → fresh INSERT, CREATED audit, WageTypeMappingCreated outbox event.
         //
         //   In every case the partial-unique-index `idx_wtm_natural_key_open WHERE effective_to
         //   IS NULL` enforces at-most-one-open-row: when an open row exists (a concurrent create or
@@ -64,7 +67,7 @@ public static class WageTypeMappingEndpoints
         //
         //   Case B (1 row, predecessor.effective_from < today)
         //     → predecessor stays closed at (predecessor.effective_from, today). Fresh INSERT
-        //     new open row at (effective_from=today, version=1). CREATED audit (the
+        //     new open row at (effective_from=today). CREATED audit (the
         //     predecessor's DELETED was already audited at its own DELETE request).
         //     WageTypeMappingCreated outbox event.
         //
@@ -191,7 +194,7 @@ public static class WageTypeMappingEndpoints
 
                 if (closedToday is null)
                 {
-                    // ── Case A — no closed-today predecessor → fresh INSERT (version=1).
+                    // ── Case A — no closed-today predecessor → fresh INSERT.
                     var mapping = new WageTypeMapping
                     {
                         TimeType = body.TimeType,
@@ -202,8 +205,7 @@ public static class WageTypeMappingEndpoints
                         Description = body.Description,
                         EffectiveFrom = today,
                     };
-                    await repo.CreateAsync(conn, tx, mapping, ct);
-                    persistedVersion = 1L;
+                    persistedVersion = await repo.CreateAsync(conn, tx, mapping, ct);
                     auditAction = "CREATED";
                     previousDataJson = null;
                     @event = new WageTypeMappingCreated
@@ -222,7 +224,7 @@ public static class WageTypeMappingEndpoints
                 else if (closedToday.EffectiveFrom < today)
                 {
                     // ── Case B — cross-day reopen. Predecessor stays closed at
-                    //     (effective_from, today); INSERT new open row at (today, NULL, v=1).
+                    //     (effective_from, today); INSERT new open row at (today, NULL).
                     //
                     //   Note: the predecessor's own DELETED audit was emitted at its DELETE
                     //   request; we do NOT re-audit it now. We audit ONLY the new row as
@@ -237,8 +239,7 @@ public static class WageTypeMappingEndpoints
                         Description = body.Description,
                         EffectiveFrom = today,
                     };
-                    await repo.CreateAsync(conn, tx, mapping, ct);
-                    persistedVersion = 1L;
+                    persistedVersion = await repo.CreateAsync(conn, tx, mapping, ct);
                     auditAction = "CREATED";
                     previousDataJson = null;
                     @event = new WageTypeMappingCreated
@@ -279,28 +280,15 @@ public static class WageTypeMappingEndpoints
                     };
                 }
 
-                // 3. Audit + outbox (ADR-018 D3 atomic — same conn+tx). Case A/B use the v2
-                //    overload (first-create, no prior version); Case C uses the v3 overload
-                //    (UPDATED records the version transition).
-                if (auditAction == "UPDATED")
-                {
-                    await repo.AppendAuditAsync(
-                        conn, tx,
-                        body.TimeType, body.OkVersion, body.AgreementCode, position,
-                        auditAction,
-                        previousDataJson,
-                        JsonSerializer.Serialize(body),
-                        actorId, actorRole,
-                        versionBefore: closedToday!.Version, versionAfter: persistedVersion, ct);
-                }
-                else
-                {
-                    await repo.AppendAuditAsync(
-                        conn, tx,
-                        body.TimeType, body.OkVersion, body.AgreementCode, position,
-                        auditAction, previousDataJson, JsonSerializer.Serialize(body),
-                        actorId, actorRole, ct);
-                }
+                // 3. Audit + outbox (ADR-018 D3 atomic — same conn+tx). A created row has no version
+                //    before it (null); a reopened one records the transition.
+                await repo.AppendAuditAsync(
+                    conn, tx,
+                    body.TimeType, body.OkVersion, body.AgreementCode, position,
+                    auditAction, previousDataJson, JsonSerializer.Serialize(body),
+                    actorId, actorRole,
+                    versionBefore: auditAction == "UPDATED" ? closedToday!.Version : null,
+                    versionAfter: persistedVersion, ct);
                 // S44 TASK-4413: capture outbox_id for audit_projection insert
                 // (ADR-026 D2 sync-in-tx projection write — atomic with the
                 // wage_type_mappings row + outbox row per ADR-018 D3/D13).
@@ -370,7 +358,7 @@ public static class WageTypeMappingEndpoints
         //
         //   Cross-day (predecessor.EffectiveFrom < today, body.EffectiveFrom == today)
         //     → close predecessor at (effective_to = today) + INSERT new open row at
-        //     (effective_from = today, version = 1; an empty row already on that day is reopened).
+        //     (effective_from = today; an empty row already on that day is reopened).
         //     SUPERSEDED audit; WageTypeMappingSuperseded outbox event. This is the typical admin
         //     flow for day-old / seed predecessors.
         //
@@ -694,12 +682,13 @@ public static class WageTypeMappingEndpoints
         // that dates a mapping back, and it only fills gaps: a stretch that touches a day payroll's lookup
         // already answers (the position's row, or the general one) is refused whole.
         //
-        // It does not take PayInputsLock: a recorded month has a code for every line, on days a fill cannot
-        // touch, and a replay reads the codes stored in the month's proof (QUAL-259). So a fill can only turn
-        // a refused month into an accepted one.
+        // It does not take PayInputsLock. A calculation reads all its codes in one statement, so it either
+        // refuses at the gap or records the filled code. A fill may cover days of a recorded month (its
+        // mapping was deleted afterwards); a replay of that month reads the codes stored in its proof
+        // (QUAL-259), while a later correction is a fresh calculation and may use the filled code.
         //
-        // An empty row [from, from) holds the start date's unique key, so it is reopened (version + 1,
-        // UPDATED audit, WageTypeMappingUpdated); otherwise a row is inserted (version 1, CREATED audit,
+        // An empty row [from, from) holds the start date's unique key, so it is reopened (UPDATED
+        // audit, WageTypeMappingUpdated); otherwise a row is inserted (CREATED audit,
         // WageTypeMappingCreated). ADR-018 D3 atomic write, as above.
         // ═══════════════════════════════════════════
         app.MapPost("/api/admin/wage-type-mappings/gap-fills", async (
@@ -767,7 +756,7 @@ public static class WageTypeMappingEndpoints
                 IDomainEvent @event;
                 if (emptyRow is null)
                 {
-                    await repo.CreateAsync(conn, tx, new WageTypeMapping
+                    persistedVersion = await repo.CreateAsync(conn, tx, new WageTypeMapping
                     {
                         TimeType = body.TimeType,
                         WageType = body.WageType,
@@ -778,12 +767,12 @@ public static class WageTypeMappingEndpoints
                         EffectiveFrom = body.EffectiveFrom,
                         EffectiveTo = body.EffectiveTo,
                     }, ct);
-                    persistedVersion = 1L;
                     await repo.AppendAuditAsync(
                         conn, tx,
                         body.TimeType, body.OkVersion, body.AgreementCode, position,
                         "CREATED", null, JsonSerializer.Serialize(body),
-                        actorId, actorRole, ct);
+                        actorId, actorRole,
+                        versionBefore: null, versionAfter: persistedVersion, ct);
                     @event = new WageTypeMappingCreated
                     {
                         TimeType = body.TimeType,

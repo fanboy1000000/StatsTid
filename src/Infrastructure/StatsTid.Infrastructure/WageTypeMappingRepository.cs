@@ -6,6 +6,18 @@ namespace StatsTid.Infrastructure;
 
 public sealed class WageTypeMappingRepository
 {
+    /// <summary>
+    /// The version every new or changed row takes: one above the highest of its key's rows, 1 for the key's first. All
+    /// rows of a key (time type, OK version, agreement, position) answer to one <c>If-Match</c> token, so a version that
+    /// repeated or went back would let a stale change or delete through. The writer holds <see cref="AcquireWriteLockAsync"/>.
+    /// </summary>
+    private const string NextVersionSql =
+        """
+        (SELECT COALESCE(MAX(k.version), 0) + 1 FROM wage_type_mappings k
+         WHERE k.time_type = @timeType AND k.ok_version = @okVersion
+           AND k.agreement_code = @agreementCode AND k.position = @position)
+        """;
+
     private readonly DbConnectionFactory _connectionFactory;
 
     public WageTypeMappingRepository(DbConnectionFactory connectionFactory)
@@ -174,8 +186,8 @@ public sealed class WageTypeMappingRepository
     }
 
     /// <summary>
-    /// Reopens a closed row in place: new code and description, a new end (<c>null</c> = open), version + 1. The caller
-    /// holds the row lock. Returns the new version.
+    /// Reopens a closed row in place: new code and description, a new end (<c>null</c> = open), the key's next version
+    /// (<see cref="NextVersionSql"/>). The caller holds the row lock. Returns the new version.
     /// </summary>
     public async Task<long> ReopenAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
@@ -183,13 +195,15 @@ public sealed class WageTypeMappingRepository
     {
         await using var cmd = new NpgsqlCommand(
             """
-            UPDATE wage_type_mappings SET
+            UPDATE wage_type_mappings m SET
                 wage_type    = @wageType,
                 description  = @description,
                 effective_to = @effectiveTo,
-                version      = version + 1
-            WHERE mapping_id = @mappingId
-            RETURNING version
+                version      = (SELECT MAX(k.version) + 1 FROM wage_type_mappings k
+                                WHERE k.time_type = m.time_type AND k.ok_version = m.ok_version
+                                  AND k.agreement_code = m.agreement_code AND k.position = m.position)
+            WHERE m.mapping_id = @mappingId
+            RETURNING m.version
             """, conn, tx);
         cmd.Parameters.AddWithValue("wageType", wageType);
         cmd.Parameters.AddWithValue("description", (object?)description ?? DBNull.Value);
@@ -200,7 +214,8 @@ public sealed class WageTypeMappingRepository
             ?? throw new InvalidOperationException("Reopening a mapping row updated no row despite the row lock."));
     }
 
-    public async Task<bool> CreateAsync(WageTypeMapping mapping, CancellationToken ct = default)
+    /// <summary>Inserts the row and returns its version (<see cref="NextVersionSql"/>).</summary>
+    public async Task<long> CreateAsync(WageTypeMapping mapping, CancellationToken ct = default)
     {
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);
@@ -211,20 +226,15 @@ public sealed class WageTypeMappingRepository
     /// In-transaction sibling overload of <see cref="CreateAsync(WageTypeMapping, CancellationToken)"/>.
     /// Reuses the caller-supplied <paramref name="conn"/> + <paramref name="tx"/> so the
     /// caller can extend the same transaction across audit + outbox writes
-    /// (ADR-018 D3 transactional-outbox contract). The caller commits or rolls back.
-    ///
-    /// <para>
-    /// Atomic-outbox primitive (S24 ForcedRollbackHarness consumer): preserved unchanged
-    /// across the S25 / TASK-2505 v3 migration. Create endpoint writes version=1 (DB
-    /// DEFAULT); the wire ETag for the 201 response is a static <c>"1"</c>.
-    /// </para>
+    /// (ADR-018 D3 transactional-outbox contract). The caller commits or rolls back, and
+    /// puts the returned version in the 201's ETag and the audit row.
     /// </summary>
-    public async Task<bool> CreateAsync(
+    public async Task<long> CreateAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
         WageTypeMapping mapping, CancellationToken ct = default)
         => await ExecuteCreateAsync(conn, tx, mapping, ct);
 
-    private static async Task<bool> ExecuteCreateAsync(
+    private static async Task<long> ExecuteCreateAsync(
         NpgsqlConnection conn, NpgsqlTransaction? tx,
         WageTypeMapping mapping, CancellationToken ct)
     {
@@ -234,14 +244,15 @@ public sealed class WageTypeMappingRepository
         // effective_to is NULL (currently open) unless the caller sets an end (a gap
         // fill) — at most one open row per natural key per idx_wtm_natural_key_open.
         var newMappingId = mapping.MappingId == Guid.Empty ? Guid.NewGuid() : mapping.MappingId;
-        var sql =
-            """
+        const string sql =
+            $"""
             INSERT INTO wage_type_mappings (
                 mapping_id, time_type, wage_type, ok_version, agreement_code, position,
-                description, effective_from, effective_to)
+                description, effective_from, effective_to, version)
             VALUES (
                 @mappingId, @timeType, @wageType, @okVersion, @agreementCode, @position,
-                @description, @effectiveFrom, @effectiveTo)
+                @description, @effectiveFrom, @effectiveTo, {NextVersionSql})
+            RETURNING version
             """;
         await using var cmd = tx is null ? new NpgsqlCommand(sql, conn) : new NpgsqlCommand(sql, conn, tx);
         cmd.Parameters.AddWithValue("mappingId", newMappingId);
@@ -256,8 +267,7 @@ public sealed class WageTypeMappingRepository
         {
             Value = (object?)mapping.EffectiveTo ?? DBNull.Value,
         });
-        var rows = await cmd.ExecuteNonQueryAsync(ct);
-        return rows > 0;
+        return (long)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
     /// <summary>
@@ -277,7 +287,7 @@ public sealed class WageTypeMappingRepository
     /// </summary>
     /// <returns>
     /// <see cref="SaveWageTypeMappingResult"/> with the updated mapping (post-write snapshot),
-    /// the new <c>version</c> (= prior version + 1), and <c>IsCreated: false</c>.
+    /// the new <c>version</c> (<see cref="NextVersionSql"/>), and <c>IsCreated: false</c>.
     /// </returns>
     /// <exception cref="KeyNotFoundException">
     /// Thrown when no currently-open row exists for the supplied natural key.
@@ -336,7 +346,7 @@ public sealed class WageTypeMappingRepository
     ///   <item><description>Cross-day (<c>newMapping.EffectiveFrom &gt; predecessor.EffectiveFrom</c>):
     ///     close the open row at <c>effective_to = newMapping.EffectiveFrom</c>, then INSERT
     ///     a new open row at <c>(effective_from = newMapping.EffectiveFrom, effective_to = NULL,
-    ///     version = 1)</c>. Single tx; S25 ETag/If-Match contract preserved on the version
+    ///     version = <see cref="NextVersionSql"/>)</c>. Single tx; S25 ETag/If-Match contract preserved on the version
     ///     check against the predecessor.</description></item>
     /// </list>
     ///
@@ -411,7 +421,7 @@ public sealed class WageTypeMappingRepository
         }
 
         // 4. Cross-day edit — close predecessor at end-exclusive newMapping.EffectiveFrom,
-        //    then INSERT new open row at version 1.
+        //    then INSERT the new open row at the key's next version.
         await CloseRowAsync(conn, tx, predecessor.MappingId, newMapping.EffectiveFrom, ct);
 
         var newMappingId = newMapping.MappingId == Guid.Empty ? Guid.NewGuid() : newMapping.MappingId;
@@ -688,8 +698,9 @@ public sealed class WageTypeMappingRepository
 
     /// <summary>
     /// Same-day UPDATE-in-place path (S22 D9 MODIFIED branch). Updates wage_type +
-    /// description, bumps version by one; mapping_id, effective_from, effective_to are
-    /// immutable across in-place edits. Caller must already hold the row lock acquired via
+    /// description, takes the key's next version (<see cref="NextVersionSql"/>); mapping_id,
+    /// effective_from, effective_to are immutable across in-place edits. The row's own version
+    /// + 1 would not do: a fill of past days may hold it. Caller must already hold the row lock acquired via
     /// <see cref="AcquireLockAsync"/>.
     /// </summary>
     private static async Task<SaveWageTypeMappingResult> UpdateInPlaceAsync(
@@ -697,11 +708,11 @@ public sealed class WageTypeMappingRepository
         WageTypeMapping mapping, long expectedVersion, CancellationToken ct)
     {
         await using var updateCmd = new NpgsqlCommand(
-            """
+            $"""
             UPDATE wage_type_mappings SET
                 wage_type = @wageType,
                 description = @description,
-                version = version + 1
+                version = {NextVersionSql}
             WHERE time_type = @timeType AND ok_version = @okVersion AND agreement_code = @agreementCode
               AND position = @position
               AND effective_to IS NULL
@@ -747,30 +758,30 @@ public sealed class WageTypeMappingRepository
     }
 
     /// <summary>
-    /// Inserts a new currently-open row (effective_to NULL) at version 1 with the supplied
-    /// <paramref name="newMappingId"/>. Cross-day supersession path — caller has already
+    /// Inserts a new currently-open row (effective_to NULL) at the key's next version
+    /// (<see cref="NextVersionSql"/>) with the supplied <paramref name="newMappingId"/>. Cross-day supersession path — caller has already
     /// closed the predecessor at the new row's <c>effective_from</c>. RETURNING * yields the
     /// post-write snapshot.
     /// <para>An empty row <c>[day, day)</c> on that start date (<see cref="GetEmptyRowAsync"/>) is reopened instead,
-    /// version + 1: a gap fill can put an open mapping beside one left there the same day.</para>
+    /// at the same version: a gap fill can put an open mapping beside one left there the same day.</para>
     /// </summary>
     private static async Task<WageTypeMapping> InsertSupersedingRowAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
         WageTypeMapping newMapping, Guid newMappingId, CancellationToken ct)
     {
         await using var insertCmd = new NpgsqlCommand(
-            """
+            $"""
             INSERT INTO wage_type_mappings (
                 mapping_id, time_type, wage_type, ok_version, agreement_code, position,
                 description, effective_from, effective_to, version)
             VALUES (
                 @mappingId, @timeType, @wageType, @okVersion, @agreementCode, @position,
-                @description, @effectiveFrom, NULL, 1)
+                @description, @effectiveFrom, NULL, {NextVersionSql})
             ON CONFLICT (time_type, ok_version, agreement_code, position, effective_from) DO UPDATE SET
                 wage_type    = EXCLUDED.wage_type,
                 description  = EXCLUDED.description,
                 effective_to = NULL,
-                version      = wage_type_mappings.version + 1
+                version      = EXCLUDED.version
             WHERE wage_type_mappings.effective_to = wage_type_mappings.effective_from
             RETURNING *
             """, conn, tx);
@@ -805,8 +816,8 @@ public sealed class WageTypeMappingRepository
 /// returns this shape; endpoints set <c>ETag: "&lt;Version&gt;"</c> on the response.
 /// </summary>
 /// <param name="Mapping">The persisted wage-type-mapping (post-mutation snapshot).</param>
-/// <param name="Version">The authoritative row-version after the save — first-insert is <c>1</c>;
-/// each in-place UPDATE bumps by one. The wire ETag is <c>"&lt;version&gt;"</c> (RFC 7232 quoted)
+/// <param name="Version">The authoritative row-version after the save: one above the key's highest.
+/// The wire ETag is <c>"&lt;version&gt;"</c> (RFC 7232 quoted)
 /// per ADR-018 D7.</param>
 /// <param name="IsCreated"><c>true</c> when this save inserted a new row (POST-style create);
 /// <c>false</c> when it updated an existing row (PUT-style edit).</param>

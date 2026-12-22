@@ -98,7 +98,7 @@ public sealed class WageTypeMappingGapFillRaceTests : IAsyncLifetime
     /// <summary>
     /// The other order, same key: an open-ended fill wins, and the ordinary create that loses keeps its 412.
     /// <para><b>Red conditions.</b> Mutation: drop the create's translation of the open-row key violation into 412: the
-    /// create answers 500. (The key index, not only the lock, stops this pair, so removing a lock does not trip it.)</para>
+    /// create answers 500. Removing the lock from either write trips it too.</para>
     /// </summary>
     [Fact]
     [Trait("S152", "GATE")]

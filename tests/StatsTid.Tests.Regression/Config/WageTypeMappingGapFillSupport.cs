@@ -185,6 +185,34 @@ internal static class GapFill
         return Convert.ToInt64(await cmd.ExecuteScalarAsync());
     }
 
+    /// <summary>
+    /// Everything a refused write must leave alone, as text with every column: the time type's mapping rows, its events and
+    /// mapping audit rows, and every audit projection row of the mapping events (whatever time type it names).
+    /// </summary>
+    internal static async Task<IReadOnlyList<string>> SnapshotAsync(string connectionString, string timeType)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT 'mapping ' || to_jsonb(m)::text FROM wage_type_mappings m WHERE m.time_type = @tt
+            UNION ALL
+            SELECT 'event ' || o.event_id || ' ' || o.event_type || ' ' || o.event_payload::text
+            FROM outbox_events o WHERE o.event_payload->>'timeType' = @tt
+            UNION ALL
+            SELECT 'audit ' || to_jsonb(a)::text FROM wage_type_mapping_audit a WHERE a.time_type = @tt
+            UNION ALL
+            SELECT 'projection ' || to_jsonb(p)::text FROM audit_projection p WHERE p.event_type LIKE 'WageTypeMapping%'
+            ORDER BY 1
+            """, conn);
+        cmd.Parameters.AddWithValue("tt", timeType);
+        var lines = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            lines.Add(reader.GetString(0));
+        return lines;
+    }
+
     internal static Task<long> EventCountAsync(string connectionString, string timeType) =>
         CountAsync(connectionString, "SELECT COUNT(*) FROM outbox_events WHERE event_payload->>'timeType' = @tt", timeType);
 
