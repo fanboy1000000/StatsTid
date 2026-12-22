@@ -1917,13 +1917,13 @@ public sealed class ApprovalPeriodRepository
         await using var cmd = BuildUpdateStatusCommand(
             conn, tx, periodId, status, actorId, rejectionReason, designatedApproverId, approvalMethod,
             allowedSourceStates);
-        // The conditional form RETURNs the captured pre-update status (BLOCKER 1) and the row's new
-        // version. A NULL status or no row
-        // means 0 rows matched the allowed source set → the caller returns a clean 409 (for APPROVED /
+        // The conditional form RETURNs the captured pre-update status and version (BLOCKER 1) and
+        // the row's new version. A NULL status or no row means 0 rows matched the allowed source set →
+        // the caller returns a clean 409 (for APPROVED /
         // REJECTED: or the four-eyes predicate refused the row — the caller re-reads to tell which).
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct) && !await reader.IsDBNullAsync(0, ct)
-            ? new ApprovalStatusTransition(reader.GetString(0), reader.GetInt64(1))
+            ? new ApprovalStatusTransition(reader.GetString(0), reader.GetInt64(1), reader.GetInt64(2))
             : null;
     }
 
@@ -1970,8 +1970,8 @@ public sealed class ApprovalPeriodRepository
             // filtered out, so a refusal there may take no lock.) The caller (approve / reject) can
             // therefore re-read the row in the same transaction and tell the four-eyes refusal (403)
             // from the source-state loser (409) against exactly the row it was refused on. The returned
-            // row holds the snapshotted old status and the new version when the row was updated, NULLs
-            // when it was refused for either reason; there is no row at all when the period does not exist.
+            // row holds the snapshotted old status and version and the new version when the row was updated,
+            // NULLs when it was refused for either reason; no row at all when the period does not exist.
             //
             // Its own command construction rather than a third value of the shared `sql` below:
             // CA2100 (a build error here) proves a command text constant by tracking the set of
@@ -1979,16 +1979,16 @@ public sealed class ApprovalPeriodRepository
             // (five SET clauses each); a third branch on the same variable overflowed it.
             var signatureSql = $"""
                 WITH prev AS MATERIALIZED (
-                    SELECT status AS old_status FROM approval_periods WHERE period_id = @periodId FOR UPDATE
+                    SELECT status AS old_status, version AS old_version FROM approval_periods WHERE period_id = @periodId FOR UPDATE
                 ), upd AS (
                     UPDATE approval_periods AS t
                     SET version = t.version + 1, {setClause}
                     FROM prev
                     WHERE t.period_id = @periodId AND t.status = ANY(@allowedSourceStates)
                       AND COALESCE(t.employee_approved_by, t.submitted_by) IS DISTINCT FROM @actorId
-                    RETURNING prev.old_status, t.version
+                    RETURNING prev.old_status, prev.old_version, t.version
                 )
-                SELECT upd.old_status, upd.version FROM prev LEFT JOIN upd ON TRUE
+                SELECT upd.old_status, upd.old_version, upd.version FROM prev LEFT JOIN upd ON TRUE
                 """;
             cmd = tx is null ? new NpgsqlCommand(signatureSql, conn) : new NpgsqlCommand(signatureSql, conn, tx);
         }
@@ -1998,16 +1998,17 @@ public sealed class ApprovalPeriodRepository
             if (conditional)
             {
                 // BLOCKER 1: snapshot the pre-update status in-statement (FOR UPDATE row-locks it before
-                // SET applies) and RETURN it, with the new version. The outer WHERE re-guards the same period AND the allowed
+                // SET applies) and RETURN it, with the version before and after. The outer WHERE re-guards
+                // the same period AND the allowed
                 // source set, so a row already moved out of the allowed states matches 0 rows → no row
                 // returned → the caller treats null as the 409 loser. `status = ANY(@allowedSourceStates)`
                 // is a bound parameter (the set is data, not interpolated SQL).
                 sql = $"""
                     UPDATE approval_periods AS t
                     SET version = t.version + 1, {setClause}
-                    FROM (SELECT status AS old_status FROM approval_periods WHERE period_id = @periodId FOR UPDATE) AS prev
+                    FROM (SELECT status AS old_status, version AS old_version FROM approval_periods WHERE period_id = @periodId FOR UPDATE) AS prev
                     WHERE t.period_id = @periodId AND t.status = ANY(@allowedSourceStates)
-                    RETURNING prev.old_status, t.version
+                    RETURNING prev.old_status, prev.old_version, t.version
                     """;
             }
             else
@@ -2354,11 +2355,7 @@ public sealed record TeamOverviewRosterRow(
 
 /// <summary>
 /// A status change that was carried out
-/// (<see cref="ApprovalPeriodRepository.TryUpdateStatusConditionalAsync"/>): the status the month had
-/// before it, and the version it has now. The change adds exactly 1 to the version, so
-/// <see cref="PreviousVersion"/> is the version of the locked row it was judged on.
+/// (<see cref="ApprovalPeriodRepository.TryUpdateStatusConditionalAsync"/>): the status
+/// and version of the locked row before it, and the version the month has now.
 /// </summary>
-public sealed record ApprovalStatusTransition(string PreviousStatus, long Version)
-{
-    public long PreviousVersion => Version - 1;
-}
+public sealed record ApprovalStatusTransition(string PreviousStatus, long PreviousVersion, long Version);
