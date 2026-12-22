@@ -64,11 +64,11 @@ public static class AgreementConfigEndpoints
             var entitlements = await entitlementConfigRepo.GetOpenByAgreementAsync(
                 entity.AgreementCode, entity.OkVersion, ct);
 
-            // Entitlements are read-only when another agreement_configs row shares the same
-            // (agreement_code, ok_version) — edits must target the canonical (ACTIVE) config.
+            // True exactly when the three quota writes would refuse this row: one rule decides both.
             var siblingConfigs = await agreementConfigRepo.GetByAgreementAsync(
                 entity.AgreementCode, entity.OkVersion, ct);
-            var entitlementsReadOnly = siblingConfigs.Count > 1;
+            var entitlementsReadOnly = !AgreementQuotaEditRule.Decide(
+                configId, siblingConfigs.Select(c => (c.ConfigId, c.Status)).ToList()).MayEdit;
 
             context.Response.Headers.ETag = $"\"{entity.Version}\"";
             return Results.Ok(MapEntityToResponseWithEntitlements(entity, entitlements, entitlementsReadOnly));

@@ -197,14 +197,8 @@ public static class EntitlementConfigEndpoints
             //     poller diverge from the dated-snapshot valuation (S68 Step-7a Codex c2 B1). Reject
             //     with a friendly 422 here; the DB CHECK entitlement_configs_vacation_reset_month is
             //     the data-layer backstop for any other write path.
-            if (string.Equals(body.EntitlementType, "VACATION", StringComparison.Ordinal) && body.ResetMonth != 9)
-            {
-                return Results.UnprocessableEntity(new
-                {
-                    error = "VACATION reset_month must be 9 (the statutory 1 Sep – 31 Aug ferieår).",
-                    suppliedResetMonth = body.ResetMonth,
-                });
-            }
+            if (RefuseVacationResetMonth(body.EntitlementType, body.ResetMonth) is { } resetMonthRefusal)
+                return resetMonthRefusal;
 
             // 1c. S73 / TASK-7301 (SPRINT-73 R2 construction-enforcement, the S68-B1 lesson):
             //     CARE_DAY + SENIOR_DAY are FULL-DAY-ONLY per the D-A owner ruling (2026-06-13)
@@ -852,6 +846,18 @@ public static class EntitlementConfigEndpoints
 
         return app;
     }
+
+    // ── Create check shared with AgreementEntitlementEndpoints ──
+
+    /// <summary>The 422 for a VACATION create whose <c>reset_month</c> is not 9; null otherwise.</summary>
+    internal static IResult? RefuseVacationResetMonth(string entitlementType, int resetMonth) =>
+        string.Equals(entitlementType, "VACATION", StringComparison.Ordinal) && resetMonth != 9
+            ? Results.UnprocessableEntity(new
+            {
+                error = "VACATION reset_month must be 9 (the statutory 1 Sep – 31 Aug ferieår).",
+                suppliedResetMonth = resetMonth,
+            })
+            : null;
 
     // ── Response Mapping ──
 
