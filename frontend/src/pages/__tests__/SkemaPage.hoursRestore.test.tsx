@@ -33,10 +33,10 @@ function dailyNorm() {
 // What the fake server holds for DRIFT on the 10th; the month answer is built from it.
 let stored: number | undefined
 
-function makeMonth(): SkemaMonthData {
+function makeMonth(month = 3): SkemaMonthData {
   return {
-    year: 2026, month: 3, daysInMonth: 31, projects: [drift], absenceTypes: [VACATION],
-    entries: stored === undefined ? [] : [{ date: DAY, projectCode: 'DRIFT', hours: stored }],
+    year: 2026, month, daysInMonth: month === 3 ? 31 : 30, projects: [drift], absenceTypes: [VACATION],
+    entries: stored === undefined || month !== 3 ? [] : [{ date: DAY, projectCode: 'DRIFT', hours: stored }],
     absences: [], approval: null, employeeDeadline: '2026-04-05', managerDeadline: '2026-04-10',
     workTime: [{ date: DAY, intervals: [{ start: '08:00', end: '16:00', invalid: false }] }],
     dailyNorm: dailyNorm(),
@@ -63,6 +63,10 @@ let saves: SaveBody[]
 let monthReads: number
 let readFails: boolean
 let sends: number
+/** While true, a month read is answered only when the test releases it (with what was stored when it
+    was asked). */
+let holdReads: boolean
+let heldReads: (() => void)[]
 
 function json(body: unknown, status = 200) {
   return { ok: status >= 200 && status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) }
@@ -75,6 +79,8 @@ beforeEach(() => {
   monthReads = 0
   readFails = false
   sends = 0
+  holdReads = false
+  heldReads = []
   answers = () => 'ok'
   localStorage.clear()
   storeTestLogin()
@@ -84,7 +90,9 @@ beforeEach(() => {
     if (url.includes('/api/skema/emp001/month')) {
       monthReads++
       if (readFails && monthReads > 1) throw new TypeError('Failed to fetch')
-      return json(makeMonth())
+      const answer = json(makeMonth(Number(new URL(url, 'http://x').searchParams.get('month') ?? 3)))
+      if (holdReads) return new Promise((r) => heldReads.push(() => r(answer)))
+      return answer
     }
     if (url.includes('/api/approval/send') && method === 'POST') {
       sends++
@@ -412,6 +420,7 @@ describe('Step 5a: a cell with a write still out is not settled', () => {
     await act(async () => { held[0]('ok') }) // the server stores 7 last
     await advance(100)
     expect(cell().value).toBe('7')
+    expect(replacedText()).not.toBeNull()
   })
 
   // Fable W3.
@@ -435,23 +444,20 @@ describe('Step 5a: a cell with a write still out is not settled', () => {
     expect(sends).toBe(0)
   })
 
-  // Fable N4.
-  it('a later save answered 200 ends the doubt of a lost one', async () => {
+  // Ruling 92: after a lost save only a read says what is stored, also when the retry is answered 200.
+  it('a lost save is read back after its retry', async () => {
     answers = (i) => (i === 0 ? 'lost' : 'ok')
     await renderLoaded()
     type(cell(), '7')
     await advance(1100)
+    const before = monthReads
     type(cell(), '6')
     await advance(1100)
-    const before = monthReads
-    enter(cell())
-    fireEvent.change(cell(), { target: { value: '5' } })
-    await advance(1100)
-    fireEvent.change(cell(), { target: { value: '5:' } })
-    fireEvent.blur(cell())
-    await advance(1100)
-    expect(stored).toBe(6)
-    expect(monthReads).toBe(before)
+    expect(monthReads).toBeGreaterThan(before)
+    expect(cell().value).toBe('6')
+    expect(unknownText()).toBeNull()
+    await approve()
+    expect(sends).toBe(1)
   })
 
   // Fable N3.
@@ -586,5 +592,161 @@ describe('Step 5a: the login', () => {
     await approve()
     expect(sends).toBe(0)
     expect(screen.getByText(/du er ikke længere logget ind/)).toBeInTheDocument()
+  })
+})
+
+const approveTwice = async () => {
+  await approve()
+  await advance(16_000)
+  await approve()
+  await advance(16_000)
+}
+const replacedText = () => screen.queryByText(/Der er gemt en anden værdi, end feltet viste/)
+const next = async (label: 'Forrige' | 'Næste') => {
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(label) }))
+  await advance(16_000)
+}
+
+describe('Step 5a cycle 2: a cell whose stored value must be read is unknown', () => {
+  // Codex c2-1, Fable c2 B1: the read-back is pending.
+  it('while the read-back is unanswered: shown as unknown, approval stopped; after 15 s "Læs igen"', async () => {
+    answers = (i) => (i === 1 ? 'refused' : 'ok')
+    await renderLoaded()
+    holdReads = true
+    await sevenThenColon(cell)
+    expect(total()).toBe('?')
+    await approveTwice()
+    expect(sends).toBe(0)
+    holdReads = false
+    fireEvent.click(screen.getByRole('button', { name: 'Læs igen' }))
+    await advance(100)
+    expect(cell().value).toBe('7')
+    expect(total()).toBe('7')
+  })
+
+  // Fable c2 B1, the concrete case: the older save lands while its read-back hangs.
+  it('a late older save: not settled until the month has been read', async () => {
+    answers = (i) => (i === 0 ? 'hold' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    type(cell(), '6')
+    await advance(17_000)
+    await approve()
+    await advance(16_000)
+    holdReads = true
+    await act(async () => { held[0]('ok') })
+    await advance(100)
+    expect(total()).toBe('?')
+    await approve()
+    expect(sends).toBe(0)
+  })
+
+  // Codex c2-1: a lost save waits to be sent again.
+  it('a lost save is unknown at once; "Læs igen" sends what waits and reads', async () => {
+    answers = (i) => (i === 0 ? 'dropped' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    expect(total()).toBe('?')
+    expect(unknownText()).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Læs igen' }))
+    await advance(1100)
+    expect(saves.map(posted)).toEqual([7, 7])
+    expect(stored).toBe(7)
+    expect(cell().value).toBe('7')
+    expect(unknownText()).toBeNull()
+  })
+})
+
+describe('Step 5a cycle 2: the order of two writes out is not proved', () => {
+  // Codex c2-2, first sequence.
+  it('a newer save refused, the older stored afterwards: the stored value is shown and approved', async () => {
+    answers = (i) => (i === 0 ? 'hold' : i === 1 ? 'refused' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    type(cell(), '6')
+    await advance(17_000)
+    expect(cell().value).toBe('8')
+    await act(async () => { held[0]('ok') })
+    await advance(100)
+    expect(stored).toBe(7)
+    expect(cell().value).toBe('7')
+    expect(replacedText()).not.toBeNull() // Fable c2 W2
+    await approve()
+    expect(sends).toBe(1)
+  })
+
+  // Codex c2-2, second sequence: the month was loaded again while the write was out.
+  it('a save answered after its month was left and loaded again is read back', async () => {
+    answers = (i) => (i === 0 ? 'hold' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    await next('Forrige')
+    await next('Næste')
+    expect(cell().value).toBe('8')
+    await approve()
+    await advance(16_000)
+    expect(sends).toBe(0)
+    await act(async () => { held[0]('ok') })
+    await advance(100)
+    expect(stored).toBe(7)
+    expect(cell().value).toBe('7')
+    expect(replacedText()).not.toBeNull()
+    await approve()
+    expect(sends).toBe(1)
+  })
+
+  it('another month without a blur restores too', async () => {
+    await renderLoaded()
+    enter(cell())
+    fireEvent.change(cell(), { target: { value: '7' } })
+    await advance(1100)
+    fireEvent.change(cell(), { target: { value: '7:' } })
+    await next('Forrige')
+    expect(saves.map(posted)).toEqual([7, 8])
+  })
+})
+
+describe('Step 5a cycle 2: a page lock reaches the day panel', () => {
+  // Codex c2-4.
+  it('nothing can be typed into the panel while the page is locked', async () => {
+    await renderLoaded()
+    const panel = await openPanel()
+    takeLock()
+    const field = within(panel).getByLabelText('Drift & support') as HTMLInputElement
+    expect(field).toHaveAttribute('readonly')
+    expect(within(panel).getByLabelText('Fra')).toHaveAttribute('readonly')
+    expect(within(panel).getByRole('button', { name: '+ Tilføj periode' })).toBeDisabled()
+    enter(field)
+    fireEvent.change(field, { target: { value: '7' } })
+    await advance(1100)
+    expect(saves).toHaveLength(0)
+    expect(field.value).toBe('8')
+  })
+})
+
+describe('Step 5a cycle 2: the stop says which cells and what to do', () => {
+  // Fable c2 W1, Codex c2-5.
+  it('names the cell and says to reload if it does not pass', async () => {
+    answers = (i) => (i === 0 ? 'hold' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    await approveTwice()
+    expect(sends).toBe(0)
+    expect(screen.getByText(/Måneden blev ikke sendt til godkendelse/).textContent).toContain(
+      'det vides endnu ikke, hvad der er gemt i: Drift & support 10. marts. Genindlæs siden, hvis det ikke går over.',
+    )
+  })
+
+  it('the unknown alert says it too while a save is out', async () => {
+    answers = (i) => (i === 1 ? 'hold' : 'ok')
+    await renderLoaded()
+    await sevenThenColon(cell)
+    await advance(16_000)
+    expect(unknownText()!.textContent).toContain('En ændring er stadig på vej. Genindlæs siden, hvis det ikke går over.')
   })
 })

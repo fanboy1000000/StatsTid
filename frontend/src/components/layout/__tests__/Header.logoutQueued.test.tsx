@@ -157,6 +157,12 @@ describe('"Log ud" and a save that waits after the month page is left (QUAL-337)
     await advance(0)
     expect(screen.getByRole('dialog', { name: 'Ikke alt er gemt' })).toHaveTextContent('Nogle af dine seneste registreringer blev ikke gemt.')
     expect(localStorage.getItem('statstid_token')).toBe(A)
+    // Shown once: after "Bliv på siden" it is not named again.
+    fireEvent.click(screen.getByRole('button', { name: 'Bliv på siden' }))
+    await advance(0)
+    logOut()
+    await advance(0)
+    expect(localStorage.getItem('statstid_token')).toBeNull()
     r.unmount()
   })
 

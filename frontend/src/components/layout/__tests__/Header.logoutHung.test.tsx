@@ -466,7 +466,7 @@ describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
     expect(send.answers).toHaveLength(1) // the approval is under way, never answered
     clickLogOut()
     await advance(15_500)
-    expect(screen.getByText(/Kunne ikke gemme \(marts 2026\)|Serveren svarede ikke inden for 15 sekunder\. Det er uvist, om ændringerne/)).toBeInTheDocument()
+    expect(screen.getByText(/Kunne ikke gemme \(marts 2026\)/)).toBeInTheDocument()
     expect(screen.queryByText(/Det er uvist, om måneden/)).toBeNull()
   })
 })

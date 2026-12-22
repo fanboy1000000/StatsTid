@@ -5,7 +5,7 @@
 // revert). MF-9: a release clears the lock outright. Red conditions: the first two cases go red
 // (the count is the contract).
 import { describe, it, expect, vi } from 'vitest'
-import { currentLogin, flushAndLock, isPageLocked, lock, loginHolds, registerPageSaves, worstOutcome } from '../pageSaves'
+import { currentLogin, endLogin, flushAndLock, isPageLocked, lock, loginHolds, registerPageSaves, trackSave, worstOutcome } from '../pageSaves'
 
 describe('pageSaves', () => {
   it('two holders, one releases: still locked', () => {
@@ -104,6 +104,19 @@ describe('pageSaves', () => {
     release()
     expect(isPageLocked()).toBe(false)
     unregister()
+  })
+
+  // Codex c2-3, Fable c2 N2: an answer nobody showed forgets nothing.
+  it('a failure after its page is gone is kept until it has been shown', async () => {
+    trackSave(Promise.resolve('failed'), 'save', () => true)
+    await Promise.resolve()
+    const unseen = flushAndLock()
+    unseen.release()
+    await unseen.answer
+    const again = flushAndLock()
+    again.release()
+    expect((await again.answer).kinds).toEqual(['save'])
+    endLogin()
   })
 
   it('the worst outcome wins: failed over refused over saved', () => {

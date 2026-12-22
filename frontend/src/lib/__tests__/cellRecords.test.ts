@@ -28,7 +28,9 @@ describe('settled: no write unanswered and the value known', () => {
     const first = sent(r)
     r.answer(K, sent(r), 'stored')
     expect(r.unsettledKeys()).toEqual([K])
-    r.answer(K, first, 'stored')
+    expect(r.answer(K, first, 'stored')).toBe(true) // two were out: only a read says which is stored
+    expect(r.unsettledKeys()).toEqual([K])
+    r.read(K, null)
     expect(r.unsettledKeys()).toEqual([])
   })
 
@@ -39,49 +41,63 @@ describe('settled: no write unanswered and the value known', () => {
     expect(r.unsettledKeys()).toEqual([])
   })
 
-  it('a read cannot be used while a write is out, or after a newer one', () => {
+  it('a read cannot be used while a write is out, or once the cell has changed', () => {
     const r = new CellRecords()
     const seq = sent(r)
-    const stamp = r.newest(K)
-    expect(r.readable(K, stamp)).toBe(false)
+    expect(r.beginRead(K)).toBeNull()
     r.answer(K, seq, 'stored')
+    const stamp = r.beginRead(K)
     expect(r.readable(K, stamp)).toBe(true)
     r.answer(K, sent(r), 'stored')
     expect(r.readable(K, stamp)).toBe(false)
   })
 })
 
-describe('when the month must be read', () => {
+describe('when the month must be read, and the cell is unknown from then', () => {
   it('a restore that was not stored', () => {
     const r = new CellRecords()
     expect(r.answer(K, sent(r, true), 'refused')).toBe(true)
+    expect(r.unknownKeys()).toEqual([K])
   })
 
-  it('a restore after a lost write, also when it is stored', () => {
+  it('a lost write, at once, and until a read succeeds', () => {
     const r = new CellRecords()
     const first = sent(r)
-    const restore = sent(r, true)
-    expect(r.answer(K, first, 'lost')).toBe(false) // the restore is still out
-    expect(r.answer(K, restore, 'stored')).toBe(true)
+    const retry = r.queue(K, false)
+    r.answer(K, first, 'lost')
+    expect(r.unknownKeys()).toEqual([K])
+    r.send(K, retry, request())
+    expect(r.answer(K, retry, 'stored')).toBe(true)
+    expect(r.unsettledKeys()).toEqual([K])
+    r.read(K, null)
+    expect(r.unsettledKeys()).toEqual([])
   })
 
-  it('a later value of the person\'s own answered as stored ends the doubt of a lost one', () => {
+  it('two writes out at once, whatever they answer and in any order', () => {
     const r = new CellRecords()
-    r.answer(K, sent(r), 'lost')
+    const [a, b] = [sent(r), sent(r)]
+    expect(r.answer(K, a, 'stored')).toBe(false) // the other is still out
+    expect(r.answer(K, b, 'refused')).toBe(true)
+  })
+
+  it('a month loaded again while a write is out, or since the load began', () => {
+    const r = new CellRecords()
+    const seq = sent(r)
+    r.hydrate()
+    expect(r.answer(K, seq, 'stored')).toBe(true)
+    r.read(K, null)
+
+    r.loadBegins()
+    r.answer(K, sent(r), 'stored') // sent and answered while the month loads
+    r.hydrate()
+    expect(r.unknownKeys()).toEqual([K])
+  })
+
+  it('one write at a time, stored or refused, leaves no doubt', () => {
+    const r = new CellRecords()
     expect(r.answer(K, sent(r), 'stored')).toBe(false)
-    expect(r.answer(K, sent(r, true), 'stored')).toBe(false)
-  })
-
-  it('an older write answered after a newer one was stored', () => {
-    const r = new CellRecords()
-    const first = sent(r)
-    r.answer(K, sent(r), 'stored')
-    expect(r.answer(K, first, 'stored')).toBe(true)
-  })
-
-  it('a refused write alone leaves no doubt', () => {
-    const r = new CellRecords()
     expect(r.answer(K, sent(r), 'refused')).toBe(false)
+    expect(r.unsettledKeys()).toEqual([])
   })
 })
 
@@ -152,7 +168,7 @@ describe('the field and its text', () => {
     expect(r.unreadableKeys(() => 8)).toEqual([])
   })
 
-  it('a loaded month keeps a write that is out, and drops the rest', () => {
+  it('a loaded month keeps a write that is out, and drops what was never sent', () => {
     const r = new CellRecords()
     sent(r)
     r.lose(K)
