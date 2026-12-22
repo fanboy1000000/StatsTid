@@ -17,7 +17,8 @@ namespace StatsTid.Tests.Regression.Migrations;
 /// TASK-14604 moving the manifest onto the outbox) and
 /// <c>PayrollExportRecordsTestSchema</c> (<c>payroll_export_records</c>, S146 / TASK-14601-T), and the
 /// copies of <c>approval_periods</c> and <c>approval_audit</c> (<c>TxContractTests</c>,
-/// <c>ForcedRollbackHarness</c>; <c>PayrollExportRecordsTestSchema</c> has the first only). A copy
+/// <c>ForcedRollbackHarness</c>; <c>PayrollExportRecordsTestSchema</c> has the first only), and the copies of
+/// <c>wage_type_mappings</c> (<c>TestFixtures.DockerHarness.SchemaDdl</c>, <c>ForcedRollbackHarness</c>). A copy
 /// that lags behind production breaks every test that writes a column the copy lacks, and it breaks
 /// them in setup, with an error that points at the test and not at the stale copy. S144's close went
 /// red on exactly that shape (<c>SPRINT-144.md</c> § C-5). This guard compares each copy with the real
@@ -37,7 +38,7 @@ namespace StatsTid.Tests.Regression.Migrations;
 /// <c>NUMERIC(8,4)</c>, which the same task corrected in the copies.</para>
 ///
 /// <para><b>Scope, stated.</b> Only the tables named on each row are compared. The other tables the
-/// same helpers create (<c>events</c>, <c>wage_type_mappings</c>, <c>work_time_projection</c>,
+/// same helpers create (<c>events</c>, <c>work_time_projection</c>,
 /// <c>entitlement_balances</c>, the <c>outbox_events</c> copy in <c>OutboxTestSchema</c>, the other
 /// <c>TxContractTests</c> and <c>ForcedRollbackHarness</c> tables) are not checked by this guard; the <c>DockerHarness</c> copy of
 /// <c>outbox_events</c> is (S146). Column order is not compared (a copy may list columns in its own order);
@@ -96,6 +97,7 @@ public sealed class HarnessDdlMatchesInitSqlTests : IAsyncLifetime
     private static readonly string[] PayrollExportTables = { "payroll_export_records" };
     private static readonly string[] OutboxTables = { "outbox_events" };
     private static readonly string[] ApprovalTables = { "approval_periods", "approval_audit" };
+    private static readonly string[] WageTypeMappingTables = { "wage_type_mappings" };
     private static readonly string[] ApprovalPeriodTables = { "approval_periods" };
 
     /// <summary>A Postgres container that hosts the two fresh databases of the row under test.</summary>
@@ -124,6 +126,8 @@ public sealed class HarnessDdlMatchesInitSqlTests : IAsyncLifetime
     [InlineData("TxContractTests.Approval")]
     [InlineData("ForcedRollbackHarness.Approval")]
     [InlineData("PayrollExportRecordsTestSchema.Approval")]
+    [InlineData("TestFixtures.DockerHarness.SchemaDdl.WageTypeMappings")]
+    [InlineData("ForcedRollbackHarness.WageTypeMappings")]
     public async Task HarnessDdl_Copies_MatchInitSqlSchema(string copy)
     {
         var (ddl, tables) = ResolveCopy(copy);
@@ -249,6 +253,8 @@ public sealed class HarnessDdlMatchesInitSqlTests : IAsyncLifetime
             StatsTid.Tests.Regression.PhaseE.AuditProjectionTestSchema.Ddl + "\n"
                 + StatsTid.Tests.Regression.Payroll.PayrollExportRecordsTestSchema.Ddl,
             ApprovalPeriodTables),
+        "TestFixtures.DockerHarness.SchemaDdl.WageTypeMappings" => (TestFixtures.DockerHarness.SchemaDdl, WageTypeMappingTables),
+        "ForcedRollbackHarness.WageTypeMappings" => (ForcedRollbackHarness.ForcedRollbackSchema, WageTypeMappingTables),
         _ => throw new ArgumentOutOfRangeException(nameof(copy), copy, "Unknown harness copy."),
     };
 

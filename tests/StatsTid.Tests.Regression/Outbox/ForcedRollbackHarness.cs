@@ -398,14 +398,14 @@ internal static class ForcedRollbackHarness
         CREATE TABLE IF NOT EXISTS wage_type_mappings (
             mapping_id      UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
             time_type       TEXT        NOT NULL,
-            wage_type       TEXT        NOT NULL,
+            wage_type       TEXT        NOT NULL CHECK (wage_type ~ '\S'),
             ok_version      TEXT        NOT NULL,
             agreement_code  TEXT        NOT NULL,
             position        TEXT        NOT NULL DEFAULT '',
             description     TEXT,
             created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             version         BIGINT      NOT NULL DEFAULT 1,
-            effective_from  DATE        NOT NULL DEFAULT '2020-01-01',
+            effective_from  DATE        NOT NULL,
             effective_to    DATE
         );
 
