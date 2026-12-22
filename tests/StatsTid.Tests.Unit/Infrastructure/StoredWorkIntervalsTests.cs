@@ -50,6 +50,26 @@ public sealed class StoredWorkIntervalsTests
         Assert.False(WorkClock.TryReadInterval(interval.Start, interval.End, out _));
     }
 
+    /// <summary>
+    /// PostgreSQL stores JSON nested to thousands of levels, so no depth may stop the reading.
+    ///
+    /// <para><b>Red conditions</b>: parse with the default depth limit of 64; the parse throws.</para>
+    /// </summary>
+    [Theory]
+    [InlineData(70)]
+    [InlineData(10_000)]
+    public void DeepNesting_IsOneUnreadablePeriod_AndItsSiblingCounts(int depth)
+    {
+        var nested = new string('[', depth) + new string(']', depth);
+
+        var besideAGoodOne = WorkTimeProjectionRepository.ReadIntervals($"[{Good},{nested}]");
+        var alone = WorkTimeProjectionRepository.ReadIntervals(nested);
+
+        Assert.Equal(new[] { true, false }, besideAGoodOne.Select(i => WorkClock.TryReadInterval(i.Start, i.End, out _)));
+        var only = Assert.Single(alone);
+        Assert.False(WorkClock.TryReadInterval(only.Start, only.End, out _));
+    }
+
     /// <summary><b>Red conditions</b> (mutation): replace every text by an empty one; the texts differ.</summary>
     [Fact]
     public void Texts_AreKeptAsStored_AndAnEmptyListIsAnEmptyDay()

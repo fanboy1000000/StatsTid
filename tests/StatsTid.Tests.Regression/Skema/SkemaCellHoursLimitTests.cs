@@ -32,13 +32,16 @@ public sealed class SkemaCellHoursLimitTests : SkemaCellClearTestBase, IClassFix
     /// The day's planned hours cap an absence too, but only where a dated profile covers the day, so the limit
     /// stands on the cell itself.
     ///
-    /// <para><b>Red conditions</b>: without the limit this day, which has a profile, answers 422
-    /// ("Total absence hours exceed norm day").</para>
+    /// <para><b>Red conditions</b>: without the limit the day with a profile answers 422 ("Total absence hours exceed
+    /// norm day"), and the day without one 200, storing 740 hours.</para>
     /// </summary>
-    [Fact]
-    public async Task AbsenceCellOver24_Is400NamingTheCell_AndStoresNothing()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AbsenceCellOver24_Is400NamingTheCell_AndStoresNothing(bool profileCoversTheDay)
     {
-        var body = await AssertRefusedAsync(Save(absences: new[] { (Mon8, "SICK_DAY", 740m) }), 740m);
+        var body = await AssertRefusedAsync(
+            Save(absences: new[] { (Mon8, "SICK_DAY", 740m) }), 740m, profileCoversTheDay);
 
         Assert.Equal("SICK_DAY", body.GetProperty("absenceType").GetString());
     }
@@ -54,9 +57,28 @@ public sealed class SkemaCellHoursLimitTests : SkemaCellClearTestBase, IClassFix
         Assert.Equal(24m, Assert.Single(await EntriesAsync(emp)).Hours);
     }
 
-    private async Task<JsonElement> AssertRefusedAsync(object save, decimal hours)
+    /// <summary>
+    /// An absence of exactly 24 passes the limit and meets the day's own cap, 7,4 h.
+    ///
+    /// <para><b>Red conditions</b> (mutation): refuse at 24 as well; 400 where 422 is expected.</para>
+    /// </summary>
+    [Fact]
+    public async Task AbsenceCellOfExactly24_IsLeftToTheDaysCap()
     {
         var emp = await SeedEmployeeAsync();
+
+        var body = await RefusalAsync(
+            await PostSaveAsync(EmployeeClient(emp), emp, Save(absences: new[] { (Mon8, "SICK_DAY", 24m) })),
+            HttpStatusCode.UnprocessableEntity);
+
+        Assert.Equal("Total absence hours exceed norm day", body.GetProperty("error").GetString());
+    }
+
+    private async Task<JsonElement> AssertRefusedAsync(object save, decimal hours, bool profileCoversTheDay = true)
+    {
+        var emp = await SeedEmployeeAsync();
+        if (!profileCoversTheDay)
+            await ExecAsync("DELETE FROM employee_profiles WHERE employee_id = @e", ("e", emp));
         var before = await StoredStateAsync(emp);
 
         var body = await RefusalAsync(await PostSaveAsync(EmployeeClient(emp), emp, save), HttpStatusCode.BadRequest);
@@ -66,8 +88,6 @@ public sealed class SkemaCellHoursLimitTests : SkemaCellClearTestBase, IClassFix
         Assert.Equal(hours, body.GetProperty("hours").GetDecimal());
         Assert.Equal("Timer for 08-06-2026 kan højst være 24.", body.GetProperty("message").GetString());
         Assert.Equal(before, await StoredStateAsync(emp));
-        Assert.Empty(await EntriesAsync(emp));
-        Assert.Empty(await AbsencesAsync(emp));
         return body;
     }
 }

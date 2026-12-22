@@ -343,11 +343,12 @@ public abstract class SkemaCellClearTestBase
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = @t AND target_resource_id = @e", ("t", eventType), ("e", emp));
 
     /// <summary>
-    /// What a refusal must leave as it was, as one text to compare before and after: the employee's whole period rows
-    /// (status, stamps and version), the work-time rows, and the ids of every approval-audit, audit-projection, event
-    /// and outbox row that names the employee or one of the periods. The event and outbox ids are one set, because the
-    /// publisher copies a row from the outbox to <c>events</c> at its own pace. The request log (<c>audit_log</c>) is
-    /// left out: it records refused requests too.
+    /// What a refusal must leave as it was, as one JSON text to compare before and after. Whole rows: the employee's
+    /// periods, work time, project hours and absences, and every approval-audit, audit-projection and outbox row
+    /// that names the employee or one of the periods. The publisher may run in between: its own columns on an outbox
+    /// row are left out, and <c>events</c> holds only what publishing does not explain, which is an event that is not
+    /// an exact copy of its outbox row, and a published outbox row without its event. The request log
+    /// (<c>audit_log</c>) is left out: it records refused requests too.
     /// </summary>
     protected async Task<string> StoredStateAsync(string emp)
     {
@@ -360,14 +361,24 @@ public abstract class SkemaCellClearTestBase
             SELECT jsonb_build_object(
                 'periods', (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.period_id) FROM approval_periods p WHERE p.employee_id = @e),
                 'work', (SELECT jsonb_agg(to_jsonb(w) ORDER BY w.date) FROM work_time_projection w WHERE w.employee_id = @e),
-                'approvalAudit', (SELECT jsonb_agg(a.audit_id ORDER BY a.audit_id) FROM approval_audit a, named
+                'entries', (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.event_id) FROM time_entries_projection t WHERE t.employee_id = @e),
+                'absences', (SELECT jsonb_agg(to_jsonb(b) ORDER BY b.event_id) FROM absences_projection b WHERE b.employee_id = @e),
+                'approvalAudit', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.audit_id) FROM approval_audit a, named
                                   WHERE to_jsonb(a)::text ~ named.pattern),
-                'audit', (SELECT jsonb_agg(a.event_id ORDER BY a.event_id) FROM audit_projection a, named
+                'audit', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.event_id) FROM audit_projection a, named
                           WHERE to_jsonb(a)::text ~ named.pattern),
-                'events', (SELECT jsonb_agg(x.event_id ORDER BY x.event_id) FROM (
-                               SELECT o.event_id FROM outbox_events o, named WHERE to_jsonb(o)::text ~ named.pattern
-                               UNION
-                               SELECT v.event_id FROM events v, named WHERE to_jsonb(v)::text ~ named.pattern) x))::text
+                'outbox', (SELECT jsonb_agg(to_jsonb(o) - ARRAY['published_at', 'stream_version', 'attempts', 'last_error',
+                                                                'last_attempt_at'] ORDER BY o.outbox_id)
+                           FROM outbox_events o, named WHERE to_jsonb(o)::text ~ named.pattern),
+                'events', jsonb_build_array(
+                    (SELECT jsonb_agg(to_jsonb(v) ORDER BY v.event_id) FROM events v, named
+                     WHERE to_jsonb(v)::text ~ named.pattern
+                       AND NOT EXISTS (SELECT 1 FROM outbox_events o
+                                       WHERE o.event_id = v.event_id AND o.stream_id = v.stream_id
+                                         AND o.event_type = v.event_type AND o.event_payload = v.data)),
+                    (SELECT jsonb_agg(o.event_id ORDER BY o.event_id) FROM outbox_events o, named
+                     WHERE to_jsonb(o)::text ~ named.pattern AND o.published_at IS NOT NULL
+                       AND NOT EXISTS (SELECT 1 FROM events v WHERE v.event_id = o.event_id))))::text
             """, r => state = r.GetString(0), ("e", emp));
         return state;
     }

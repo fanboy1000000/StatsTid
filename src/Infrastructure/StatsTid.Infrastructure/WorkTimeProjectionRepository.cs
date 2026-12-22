@@ -257,6 +257,10 @@ public sealed class WorkTimeProjectionRepository
         return rows;
     }
 
+    // The parser's own limit is 64 levels; PostgreSQL stores deeper values, and one such element must not hide the
+    // day's readable periods. The parser does not recurse, so depth costs no stack.
+    private static readonly JsonDocumentOptions AnyDepth = new() { MaxDepth = int.MaxValue };
+
     /// <summary>
     /// The one reading of the <c>intervals</c> column, for this repository and for the reads that select the column
     /// themselves. It never throws on a wrong shape, so one damaged row cannot take a page down (QUAL-276): a start
@@ -267,7 +271,7 @@ public sealed class WorkTimeProjectionRepository
     /// </summary>
     public static IReadOnlyList<WorkInterval> ReadIntervals(string intervalsJson)
     {
-        using var json = JsonDocument.Parse(intervalsJson);
+        using var json = JsonDocument.Parse(intervalsJson, AnyDepth);
         return json.RootElement.ValueKind == JsonValueKind.Array
             ? json.RootElement.EnumerateArray().Select(ReadInterval).ToList()
             : new[] { ReadInterval(default) };

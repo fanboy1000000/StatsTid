@@ -122,6 +122,15 @@ public abstract class WorkClockTestBase : SkemaCellClearTestBase
         return await LeaderClient(leader).SendAsync(request);
     }
 
+    /// <summary>The names of the parts of <see cref="SkemaCellClearTestBase.StoredStateAsync"/> that differ.</summary>
+    protected static string[] ChangedParts(string before, string after)
+    {
+        var old = JsonDocument.Parse(before).RootElement;
+        return JsonDocument.Parse(after).RootElement.EnumerateObject()
+            .Where(part => old.GetProperty(part.Name).GetRawText() != part.Value.GetRawText())
+            .Select(part => part.Name).Order(StringComparer.Ordinal).ToArray();
+    }
+
     /// <summary>The refusal of a send or an approval: 422 naming Monday 8 June, and nothing written.</summary>
     protected async Task AssertUnreadableAsync(HttpResponseMessage rsp, string emp, string before)
     {
