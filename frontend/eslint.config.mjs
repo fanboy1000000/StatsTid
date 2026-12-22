@@ -22,9 +22,9 @@
 // ban tier (useConfig / useProjects hooks, the api/profileApi.ts module and
 // the ProjectManagement page) — no deferred legacy call remains in any of
 // them, so no partial tier is needed this pass.
-// SPRINT-118 / TASK-11801 — Pass 5 bucket A: 5 switched files join the FULL
-// ban tier (useAgreementConfigs / useEntitlementConfig / usePositionOverrides
-// hooks + the AgreementConfigEditor / EntitlementConfigEditor pages);
+// SPRINT-118 / TASK-11801 — Pass 5 bucket A: these switched files join the FULL
+// ban tier (useAgreementConfigs / usePositionOverrides
+// hooks + the AgreementConfigEditor page);
 // `useWageTypeMappings.ts` and `components/admin/EntitlementSection.tsx`
 // joined on PARTIAL tiers — each hosted ONE deferred legacy If-Match PUT (a
 // NAMED DEFERRED DEFECT).
@@ -89,13 +89,11 @@ const TYPED_SLICE_FILES = [
   'src/pages/approval/MyPeriods.tsx',
   'src/pages/approval/TeamOversigt.tsx',
   'src/pages/admin/OvertimePreApprovalManagement.tsx',
-  // S118 — the Pass-5 bucket-A switched files (TASK-11801): the 3 fully
-  // drained hooks + the 2 admin pages hosting direct calls / error narrowing.
+  // S118 — the Pass-5 bucket-A switched files (TASK-11801): the fully
+  // drained hooks + the admin page hosting direct calls / error narrowing.
   'src/hooks/useAgreementConfigs.ts',
-  'src/hooks/useEntitlementConfig.ts',
   'src/hooks/usePositionOverrides.ts',
   'src/pages/admin/AgreementConfigEditor.tsx',
-  'src/pages/admin/EntitlementConfigEditor.tsx',
   // S119 — the Pass-6 bucket-B switched files (TASK-11901): the constraints +
   // profile + projects surface is FULLY drained (every call typed; the
   // profile PUT's flexible precondition rides the structured

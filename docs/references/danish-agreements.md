@@ -284,7 +284,7 @@ Per-agreement bundle SR row references: SR-AC-OK24-037 (AC bundle, 18 mappings) 
 > **S148 addition (2026-11-25; R-16, provisional):** `CHILD_SICK_CALL_HOME` and `CHILD_SICK_DAY` both map to
 > `SLS_0530` under OK26. The call-home day (the rest of the working day on which a child falls ill after the parent
 > has arrived at work; OK26 only) is credited toward the norm like a sick day since S148 (TASK-14811, QUAL-236), and
-> payroll skips a line with no mapping, so each agreement needed a row. StatsTid exported it under the child's first
+> payroll left out a line with no mapping (since S152 it refuses the month), so each agreement needed a row. StatsTid exported it under the child's first
 > sick day's code as a stated, provisional choice: the hours are right, only the payroll code may be wrong. The
 > Phase B payroll experts name the real wage type, and the five rows are then replaced (QUAL-249; the seed rows
 > carry `shortcut(QUAL-249)` in `docker/postgres/init.sql`).
@@ -323,6 +323,13 @@ Per-agreement bundle SR row references: SR-AC-OK24-037 (AC bundle, 18 mappings) 
 | LEAVE_WITHOUT_PAY | SLS_0560 | Leave without pay (corrected from SLS_0590 in S37) |
 | TRAVEL_WORK | SLS_0820 | Travel time (working) |
 | TRAVEL_NON_WORK | SLS_0830 | Travel time (non-working) |
+| PARENTAL_LEAVE | SLS_0540 | Parental leave (added in S152) |
+| SPECIAL_HOLIDAY_ALLOWANCE | SLS_0570 | Special holiday allowance (added in S152) |
+| FLEX_PAYOUT | SLS_0610 | Flex above the plus cap, paid 1:1 only under `PAY_1_1` (added in S152) |
+| ON_CALL_DUTY | SLS_0710 | On-call duty (added in S152; the rule is switched off) |
+| CALL_IN_WORK | SLS_0810 | Call-in work (added in S152; the rule is switched off) |
+
+Since S152 payroll refuses a month with a pay line that has no code (QUAL-304), so every time type a variant can produce needs a row here.
 
 All AC variant mappings now equal AC base. The `CHILD_SICK_DAY` rename also fixes a pre-existing pre-launch production-broken state where rule engine emitted `CHILD_SICK_DAY` per `AbsenceRule.cs:112-114` but AC variants seed only had `CHILD_SICK_1` (phantom row never consulted). *(S147 note: that `AbsenceRule.cs` switch was deleted by TASK-14708; the stored codes and their norm effect now live in `AbsenceClassification.cs`, see "Absence and the norm" above.)* See SR-AC_RESEARCH-OK24-006 + SR-AC_TEACHING-OK24-006 bug_correction_history.
 

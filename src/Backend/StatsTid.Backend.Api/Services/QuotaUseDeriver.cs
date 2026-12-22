@@ -137,6 +137,7 @@ public sealed class QuotaUseDeriver
     private readonly IOutboxEnqueue _outbox;
     private readonly IAuditProjectionMapper<EntitlementBalanceRevalued> _revaluedAuditMapper;
     private readonly AuditProjectionRepository _auditRepo;
+    private readonly ILoggerFactory _loggerFactory;
 
     public QuotaUseDeriver(
         ConsumptionCalculator consumptionCalculator,
@@ -150,7 +151,8 @@ public sealed class QuotaUseDeriver
         VacationSettlementRepository settlementRepo,
         IOutboxEnqueue outbox,
         IAuditProjectionMapper<EntitlementBalanceRevalued> revaluedAuditMapper,
-        AuditProjectionRepository auditRepo)
+        AuditProjectionRepository auditRepo,
+        ILoggerFactory loggerFactory)
     {
         _consumptionCalculator = consumptionCalculator;
         _profileResolver = profileResolver;
@@ -164,6 +166,7 @@ public sealed class QuotaUseDeriver
         _outbox = outbox;
         _revaluedAuditMapper = revaluedAuditMapper;
         _auditRepo = auditRepo;
+        _loggerFactory = loggerFactory;
     }
 
     /// <summary>
@@ -292,43 +295,6 @@ public sealed class QuotaUseDeriver
         row.Feriedage ?? Math.Round(row.Hours / EntitlementMapping.StandardDayHours, 4, MidpointRounding.AwayFromZero);
 
     /// <summary>
-    /// One work-time day's hours, the Skema convention (ADR-043 D10): positive-duration intervals only, their
-    /// seconds summed and converted to hours at 2 decimals. The one implementation behind the Skema save's worked
-    /// figure and the re-derivation of a stored day.
-    /// </summary>
-    public static decimal WorkTimeDayHours(IEnumerable<(string Start, string End)> intervals)
-    {
-        var seconds = 0;
-        foreach (var (start, end) in intervals)
-        {
-            if (TryParseTimeToSeconds(start, out var startSec)
-                && TryParseTimeToSeconds(end, out var endSec)
-                && endSec > startSec)
-                seconds += endSec - startSec;
-        }
-        return Math.Round(seconds / 3600m, 2);
-    }
-
-    /// <summary>
-    /// Parses an "HH:MM" / "HH:MM:SS" wall-clock string to seconds since midnight, as the frontend's
-    /// calcIntervalHours does (split on ':', seconds optional). False for a malformed or out-of-range value,
-    /// so such an interval is skipped (the frontend ignores intervals it cannot measure).
-    /// </summary>
-    public static bool TryParseTimeToSeconds(string? value, out int seconds)
-    {
-        seconds = 0;
-        if (string.IsNullOrWhiteSpace(value)) return false;
-        var parts = value.Split(':');
-        if (parts.Length < 2) return false;
-        if (!int.TryParse(parts[0], out var h) || !int.TryParse(parts[1], out var m)) return false;
-        var s = 0;
-        if (parts.Length >= 3 && !int.TryParse(parts[2], out s)) return false;
-        if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59) return false;
-        seconds = h * 3600 + m * 60 + s;
-        return true;
-    }
-
-    /// <summary>
     /// A dated writer's re-derivation (r3.1 REF:151): the profile PUT, the user edit, the agreement-code PUT, the
     /// agreement-config publish, the local profile, the four position-override writes and the four customary-day
     /// writes. Every quota row of the employee dated in <c>[from, toExclusive)</c> (null = open) on a day
@@ -419,7 +385,8 @@ public sealed class QuotaUseDeriver
             var dayRows = rows.Where(r => r.Date == date).ToList();
             var worked = Math.Max(
                 entries.Where(e => e.Date == date).Sum(e => e.Hours),
-                workTime.Where(w => w.Date == date).Sum(w => WorkTimeDayHours(w.Intervals.Select(i => (i.Start, i.End)))));
+                workTime.Where(w => w.Date == date).Sum(w =>
+                    WorkClock.StoredDayHours(_loggerFactory, employeeId, date, w.Intervals)));
             var uses = await _consumptionCalculator.DeriveUseAsync(
                 conn, tx, profile, date, profile.OrgId ?? fallbackOrgId, worked,
                 dayRows.Select(r => new QuotaUseRow(r.EventId, r.AbsenceType, r.Hours, r.Feriedage)).ToList(), ct);

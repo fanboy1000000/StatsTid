@@ -179,11 +179,16 @@ public static class OvertimeEndpoints
         {
             var actor = context.GetActorContext();
 
-            // Leaders create pre-approvals for their employees — validate scope. SEC-062: the sibling
-            // also returns the organisation it authorised, which the organisation-drift guard compares
-            // with the employee's locked row when the request is on another person's behalf.
+            // Leaders create pre-approvals for their employees — validate scope. SEC-077: for another
+            // person it takes a leader scope over them; one's own request states no minimum. SEC-062:
+            // the sibling also returns the organisation it authorised, which the organisation-drift
+            // guard compares with the employee's locked row when the request is on another person's
+            // behalf.
+            var createFloor = string.Equals(request.EmployeeId, actor.ActorId, StringComparison.Ordinal)
+                ? null
+                : StatsTidRoles.LocalLeader;
             var (allowed, reason, authorisedOrgId) = await scopeValidator.ValidateEmployeeAccessWithOrgAsync(
-                actor, request.EmployeeId, roleFloor: null, ct);
+                actor, request.EmployeeId, createFloor, ct);
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
@@ -356,6 +361,10 @@ public static class OvertimeEndpoints
 
             foreach (var scope in actor.Scopes)
             {
+                // SEC-077: a role below leader lists nobody's request, a GLOBAL scope included.
+                if (!StatsTidRoles.IsAtLeast(scope.Role, StatsTidRoles.LocalLeader))
+                    continue;
+
                 IReadOnlyList<OvertimePreApprovalAdminRow> scopeRows;
 
                 if (scope.ScopeType == "GLOBAL")
@@ -440,7 +449,7 @@ public static class OvertimeEndpoints
             // Validate scope access to the employee. SEC-062: the sibling also returns the organisation
             // it authorised, which the organisation-drift guard compares with the employee's locked row.
             var (allowed, reason, authorisedOrgId) = await scopeValidator.ValidateEmployeeAccessWithOrgAsync(
-                actor, existing.EmployeeId, roleFloor: null, ct);
+                actor, existing.EmployeeId, StatsTidRoles.LocalLeader, ct);
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
@@ -569,7 +578,7 @@ public static class OvertimeEndpoints
 
             // SEC-062: the sibling also returns the organisation it authorised (as on approve).
             var (allowed, reason, authorisedOrgId) = await scopeValidator.ValidateEmployeeAccessWithOrgAsync(
-                actor, existing.EmployeeId, roleFloor: null, ct);
+                actor, existing.EmployeeId, StatsTidRoles.LocalLeader, ct);
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
@@ -682,7 +691,7 @@ public static class OvertimeEndpoints
             // SEC-062: the sibling also returns the organisation it authorised, which the
             // organisation-drift guard compares with the employee's locked row.
             var (allowed, reason, authorisedOrgId) = await scopeValidator.ValidateEmployeeAccessWithOrgAsync(
-                actor, employeeId, roleFloor: null, ct);
+                actor, employeeId, StatsTidRoles.LocalLeader, ct);
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 

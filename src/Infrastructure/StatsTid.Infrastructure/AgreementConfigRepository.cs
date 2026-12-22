@@ -713,9 +713,10 @@ public sealed class AgreementConfigRepository
     /// key: the key columns never change). Its next statement, at READ COMMITTED, sees the publish it waited
     /// for. In Block C's lock order (S148 PIL) this is "the config row FOR UPDATE", the publish's second
     /// lock: the publish route takes the pay-inputs lock (<see cref="PayInputsLock"/>) first, at its
-    /// transaction head, and lands the worklist rows last.
+    /// transaction head, and lands the worklist rows last. An agreement's quota writes take this lock too,
+    /// before the quota row, so a publish and a quota write of one key take turns.
     /// </summary>
-    private static async Task LockKeyAsync(
+    public static async Task LockKeyAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, string agreementCode, string okVersion, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand(

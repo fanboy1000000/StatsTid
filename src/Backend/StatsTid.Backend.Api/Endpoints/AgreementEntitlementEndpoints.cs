@@ -3,6 +3,7 @@ using Npgsql;
 using StatsTid.Auth;
 using StatsTid.Backend.Api.Contracts;
 using StatsTid.Backend.Api.Endpoints.Helpers;
+using StatsTid.Backend.Api.Validation;
 using StatsTid.Infrastructure;
 using StatsTid.Infrastructure.Outbox;
 using StatsTid.SharedKernel.Audit;
@@ -24,9 +25,11 @@ namespace StatsTid.Backend.Api.Endpoints;
 /// </para>
 ///
 /// <para>
-/// All mutations check <c>entitlementsReadOnly</c> (count of sibling configs sharing the same
-/// agreement_code + ok_version &gt; 1) and return 409 if true -- edits must target the canonical
-/// (ACTIVE) config to avoid ambiguity about which config "owns" the entitlements.
+/// The entitlements belong to the (agreement_code, ok_version) key, not to one config row. All
+/// mutations ask <see cref="AgreementQuotaEditRule"/> whether the config in the URL may edit them
+/// (the ACTIVE one; any DRAFT when none is ACTIVE; an ARCHIVED one never) and answer 409
+/// <c>entitlements_read_only</c> if not. That refusal comes first, then the body's checks (the
+/// number checks shared with <see cref="EntitlementConfigEndpoints"/>), then the version.
 /// </para>
 ///
 /// <para>
@@ -95,21 +98,27 @@ public static class AgreementEntitlementEndpoints
             if (parent is null)
                 return Results.NotFound(new { error = "Agreement config not found" });
 
-            // 2. Check entitlementsReadOnly -- 409 if multiple sibling configs share this
-            //    (agreement_code, ok_version).
-            var siblingConfigs = await agreementConfigRepo.GetByAgreementAsync(
-                parent.AgreementCode, parent.OkVersion, ct);
-            if (siblingConfigs.Count > 1)
-            {
-                return Results.Conflict(new
-                {
-                    error = "Entitlements are read-only because multiple configs share this agreement code and version",
-                });
-            }
-
-            // 3. Derive agreement_code and ok_version from parent.
+            // Derive agreement_code and ok_version from parent.
             var agreementCode = parent.AgreementCode;
             var okVersion = parent.OkVersion;
+
+            await using var conn = connectionFactory.Create();
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+
+            // 2. May this version edit the quotas? Refused first, and decided in the transaction that
+            //    writes (AgreementQuotaEditRule). A return before the try below leaves the
+            //    transaction to its disposal, which rolls it back; nothing has been written.
+            var readOnlyRefusal = await AgreementQuotaEditRule.RefuseUnderLockAsync(
+                conn, tx, configId, agreementCode, okVersion, ct);
+            if (readOnlyRefusal is not null)
+                return readOnlyRefusal;
+
+            // 3. Numeric range validation (SEC-033, 400), before the 422 rules below.
+            var (rangesValid, rangeError) = EntitlementConfigValidator.ValidateRanges(
+                body.EntitlementType, body.AnnualQuota, body.CarryoverMax, body.ResetMonth, body.MinAge);
+            if (!rangesValid)
+                return Results.BadRequest(new { error = rangeError });
 
             // 4. Same-day-only-edit validator (cycle 3 symmetric forbid).
             //    S142 / TASK-14201 (census row 4): "today" is the EUROPE/COPENHAGEN calendar
@@ -130,6 +139,10 @@ public static class AgreementEntitlementEndpoints
                 });
             }
 
+            // 4a. VACATION starts in September (422; the check is the other route's).
+            if (EntitlementConfigEndpoints.RefuseVacationResetMonth(body.EntitlementType, body.ResetMonth) is { } resetMonthRefusal)
+                return resetMonthRefusal;
+
             // 4b. S73 / TASK-7301 (SPRINT-73 R2 construction-enforcement, the S68-B1 lesson):
             //     CARE_DAY/SENIOR_DAY are FULL-DAY-ONLY per the D-A owner ruling -- the SAME
             //     422 guard as the primary admin surface (one shared predicate; a guard on
@@ -139,9 +152,6 @@ public static class AgreementEntitlementEndpoints
 
             var streamId = $"entitlement-config-{body.EntitlementType}-{agreementCode}-{okVersion}";
 
-            await using var conn = connectionFactory.Create();
-            await conn.OpenAsync(ct);
-            await using var tx = await conn.BeginTransactionAsync(ct);
             try
             {
                 // 5. Acquire the natural-key lock on the currently-open row (if any).
@@ -192,6 +202,7 @@ public static class AgreementEntitlementEndpoints
                     return Results.Json(new
                     {
                         error = "Concurrency precondition failed",
+                        code = "quota_type_closed_today",
                         message = "A closed-today row already exists for this natural key; the history-uniqueness index forbids INSERT at the same effective_from.",
                     }, statusCode: 412);
                 }
@@ -305,19 +316,26 @@ public static class AgreementEntitlementEndpoints
             if (parent is null)
                 return Results.NotFound(new { error = "Agreement config not found" });
 
-            // 2. Check entitlementsReadOnly -- 409 if multiple sibling configs.
-            var siblingConfigs = await agreementConfigRepo.GetByAgreementAsync(
-                parent.AgreementCode, parent.OkVersion, ct);
-            if (siblingConfigs.Count > 1)
-            {
-                return Results.Conflict(new
-                {
-                    error = "Entitlements are read-only because multiple configs share this agreement code and version",
-                });
-            }
-
             var agreementCode = parent.AgreementCode;
             var okVersion = parent.OkVersion;
+
+            await using var conn = connectionFactory.Create();
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+
+            // 2. May this version edit the quotas? Refused first, and decided in the transaction that
+            //    writes (AgreementQuotaEditRule). A return before the try below leaves the
+            //    transaction to its disposal, which rolls it back; nothing has been written.
+            var readOnlyRefusal = await AgreementQuotaEditRule.RefuseUnderLockAsync(
+                conn, tx, configId, agreementCode, okVersion, ct);
+            if (readOnlyRefusal is not null)
+                return readOnlyRefusal;
+
+            // Numeric range validation (SEC-033, 400), before the 422 rules below.
+            var (rangesValid, rangeError) = EntitlementConfigValidator.ValidateRanges(
+                body.EntitlementType, body.AnnualQuota, body.CarryoverMax, body.ResetMonth, body.MinAge);
+            if (!rangesValid)
+                return Results.BadRequest(new { error = rangeError });
 
             // 3. Same-day-only-edit validator (cycle 3 symmetric forbid). S121 / TASK-12100
             //    (owner ruling #1): body.EffectiveFrom is now OPTIONAL — omitted defaults to
@@ -351,9 +369,6 @@ public static class AgreementEntitlementEndpoints
 
             var streamId = $"entitlement-config-{body.EntitlementType}-{agreementCode}-{okVersion}";
 
-            await using var conn = connectionFactory.Create();
-            await conn.OpenAsync(ct);
-            await using var tx = await conn.BeginTransactionAsync(ct);
             try
             {
                 // 5. Acquire the natural-key lock on the open row. PUT requires a predecessor;
@@ -597,19 +612,20 @@ public static class AgreementEntitlementEndpoints
             if (parent is null)
                 return Results.NotFound(new { error = "Agreement config not found" });
 
-            // 2. Check entitlementsReadOnly -- 409 if multiple sibling configs.
-            var siblingConfigs = await agreementConfigRepo.GetByAgreementAsync(
-                parent.AgreementCode, parent.OkVersion, ct);
-            if (siblingConfigs.Count > 1)
-            {
-                return Results.Conflict(new
-                {
-                    error = "Entitlements are read-only because multiple configs share this agreement code and version",
-                });
-            }
-
             var agreementCode = parent.AgreementCode;
             var okVersion = parent.OkVersion;
+
+            await using var conn = connectionFactory.Create();
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+
+            // 2. May this version edit the quotas? Refused first, and decided in the transaction that
+            //    writes (AgreementQuotaEditRule). A return before the try below leaves the
+            //    transaction to its disposal, which rolls it back; nothing has been written.
+            var readOnlyRefusal = await AgreementQuotaEditRule.RefuseUnderLockAsync(
+                conn, tx, configId, agreementCode, okVersion, ct);
+            if (readOnlyRefusal is not null)
+                return readOnlyRefusal;
 
             // 3. Admin-strict If-Match parse.
             if (!EtagHeaderHelper.TryParseIfMatch(
@@ -622,9 +638,6 @@ public static class AgreementEntitlementEndpoints
             // the row a day early for any admin deleting after Danish midnight.
             var today = CopenhagenBusinessDate.Today(timeProvider);
 
-            await using var conn = connectionFactory.Create();
-            await conn.OpenAsync(ct);
-            await using var tx = await conn.BeginTransactionAsync(ct);
             try
             {
                 // 4. Look up the row by entitlementConfigId under SELECT ... FOR UPDATE.

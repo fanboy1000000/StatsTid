@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using StatsTid.Auth;
+using StatsTid.Backend.Api.Services;
 using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Security;
 using StatsTid.Tests.Regression.Hosting;
@@ -1887,40 +1888,11 @@ public sealed class YearOverviewTests : IAsyncLifetime
         return await rsp.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    /// <summary>
-    /// Reproduces <c>BalanceEndpoints.SumIntervalHours</c> over a Skema <c>workTime</c> row's
-    /// <c>intervals</c> JSON array (each element <c>{ start, end }</c> "HH:MM"/"HH:MM:SS"): only
-    /// positive-duration intervals count; total seconds rounded to 2 decimals. Used to reconstruct
-    /// the Skema seam's worked-hours total identically to the year-overview's aggregation.
-    /// </summary>
-    private static decimal SumSkemaIntervalHours(JsonElement intervals)
-    {
-        var totalSeconds = 0;
-        foreach (var iv in intervals.EnumerateArray())
-        {
-            if (TryParseTimeToSeconds(iv.GetProperty("start").GetString(), out var s)
-                && TryParseTimeToSeconds(iv.GetProperty("end").GetString(), out var e)
-                && e > s)
-            {
-                totalSeconds += e - s;
-            }
-        }
-        return Math.Round(totalSeconds / 3600m, 2);
-    }
-
-    private static bool TryParseTimeToSeconds(string? value, out int seconds)
-    {
-        seconds = 0;
-        if (string.IsNullOrWhiteSpace(value)) return false;
-        var parts = value.Split(':');
-        if (parts.Length < 2) return false;
-        if (!int.TryParse(parts[0], out var h) || !int.TryParse(parts[1], out var m)) return false;
-        var s = 0;
-        if (parts.Length >= 3 && !int.TryParse(parts[2], out s)) return false;
-        if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59) return false;
-        seconds = h * 3600 + m * 60 + s;
-        return true;
-    }
+    /// <summary>One day's worked hours from a Skema <c>workTime</c> row's <c>intervals</c>, by the Backend's own
+    /// <see cref="WorkClock.DayHours"/>: the fact compares the two routes, not two readings of a clock time.</summary>
+    private static decimal SumSkemaIntervalHours(JsonElement intervals) =>
+        WorkClock.DayHours(intervals.EnumerateArray()
+            .Select(i => (i.GetProperty("start").GetString()!, i.GetProperty("end").GetString()!)));
 
     private static JsonElement GetCategory(JsonElement body, string type)
     {

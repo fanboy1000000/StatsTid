@@ -249,7 +249,7 @@ public sealed class BoundaryCauseEncodingTests : IAsyncLifetime
     //
     //     Scope note: this does NOT assert the PCS live-write's explicit "snapshot":null byte-shape.
     //     That shape cannot be produced through the real calc path (a null-snapshot segment makes
-    //     MapSegmentToExportLinesAsync throw before the projection is ever written), and asserting a
+    //     PeriodCalculationService.NaturalKeyOf throw before the projection is ever written), and asserting a
     //     hand-fabricated PCS string would be a claim not backed by real code — it would keep passing
     //     even if PCS later gained WhenWritingNull. The PCS-side explicit-null behavior is documented
     //     (not asserted) in PeriodCalculationService.JsonOptions. Not a RED-on-old leg.

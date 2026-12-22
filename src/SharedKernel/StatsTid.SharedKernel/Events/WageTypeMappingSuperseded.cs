@@ -3,7 +3,7 @@ namespace StatsTid.SharedKernel.Events;
 /// <summary>
 /// Emitted when a wage type mapping is superseded by a cross-day edit:
 /// the predecessor row is closed (effective_to set) and a new history row is
-/// inserted with effective_from = today, version = 1. Distinct from
+/// inserted with effective_from = today and the key's next version. Distinct from
 /// <see cref="WageTypeMappingUpdated"/> (same-day in-place edit, no new history row).
 /// Per ADR-020 D2 + Sprint 29 / Phase 4d-1.
 /// </summary>

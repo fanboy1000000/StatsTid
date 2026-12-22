@@ -95,7 +95,7 @@ public sealed class WageTypeMappingRegressionTests : IAsyncLifetime
         }
 
         _factory = new DbConnectionFactory(_container.GetConnectionString());
-        _service = new PayrollMappingService(_factory, NullLogger<PayrollMappingService>.Instance);
+        _service = new PayrollMappingService(_factory);
     }
 
     public async Task DisposeAsync()
@@ -104,6 +104,15 @@ public sealed class WageTypeMappingRegressionTests : IAsyncLifetime
         {
             await _container.DisposeAsync();
         }
+    }
+
+    /// <summary>The service's code for one key on a day every seeded row covers, or null. Each seeded row has a code of its
+    /// own, so the code tells which row answered.</summary>
+    private async Task<string?> CodeAsync(string timeType, string okVersion, string agreementCode, string? position)
+    {
+        var lookup = new WageTypeLookup(
+            timeType, new WtmNaturalKey(okVersion, agreementCode, position!), new DateOnly(2026, 1, 1));
+        return (await _service.GetWageTypesAtAsync(new HashSet<WageTypeLookup> { lookup }, CancellationToken.None))[lookup].WageType;
     }
 
     private static async Task SeedAsync(NpgsqlConnection conn)
@@ -152,11 +161,7 @@ public sealed class WageTypeMappingRegressionTests : IAsyncLifetime
     [Fact]
     public async Task GenericLookup_WithNullPosition_ResolvesGenericRow()
     {
-        var mapping = await _service.GetMappingAsync("OVERTIME_50", "OK24", "HK", position: null);
-
-        Assert.NotNull(mapping);
-        Assert.Equal("SLS_0210", mapping!.WageType);
-        Assert.Equal("", mapping.Position);
+        Assert.Equal("SLS_0210", await CodeAsync("OVERTIME_50", "OK24", "HK", position: null));
     }
 
     /// <summary>
@@ -166,10 +171,7 @@ public sealed class WageTypeMappingRegressionTests : IAsyncLifetime
     [Fact]
     public async Task GenericLookup_WithEmptyStringPosition_ResolvesGenericRow()
     {
-        var mapping = await _service.GetMappingAsync("OVERTIME_50", "OK24", "HK", position: "");
-
-        Assert.NotNull(mapping);
-        Assert.Equal("SLS_0210", mapping!.WageType);
+        Assert.Equal("SLS_0210", await CodeAsync("OVERTIME_50", "OK24", "HK", position: ""));
     }
 
     /// <summary>
@@ -180,11 +182,7 @@ public sealed class WageTypeMappingRegressionTests : IAsyncLifetime
     [Fact]
     public async Task PositionLookup_PrefersPositionSpecificOverGeneric()
     {
-        var mapping = await _service.GetMappingAsync("NORMAL_HOURS", "OK24", "AC", position: "RESEARCHER");
-
-        Assert.NotNull(mapping);
-        Assert.Equal("SLS_0110R", mapping!.WageType);
-        Assert.Equal("RESEARCHER", mapping.Position);
+        Assert.Equal("SLS_0110R", await CodeAsync("NORMAL_HOURS", "OK24", "AC", position: "RESEARCHER"));
     }
 
     /// <summary>
@@ -195,11 +193,7 @@ public sealed class WageTypeMappingRegressionTests : IAsyncLifetime
     public async Task PositionLookup_FallsBackToGenericWhenNoPositionRow()
     {
         // No "DEPARTMENT_HEAD"-specific row exists for HK/OVERTIME_50; generic must win.
-        var mapping = await _service.GetMappingAsync("OVERTIME_50", "OK24", "HK", position: "DEPARTMENT_HEAD");
-
-        Assert.NotNull(mapping);
-        Assert.Equal("SLS_0210", mapping!.WageType);
-        Assert.Equal("", mapping.Position);
+        Assert.Equal("SLS_0210", await CodeAsync("OVERTIME_50", "OK24", "HK", position: "DEPARTMENT_HEAD"));
     }
 
     /// <summary>
@@ -209,11 +203,8 @@ public sealed class WageTypeMappingRegressionTests : IAsyncLifetime
     [Fact]
     public async Task UnknownCombination_ReturnsNull()
     {
-        var generic = await _service.GetMappingAsync("DOES_NOT_EXIST", "OK24", "AC", position: null);
-        var specific = await _service.GetMappingAsync("DOES_NOT_EXIST", "OK24", "AC", position: "RESEARCHER");
-
-        Assert.Null(generic);
-        Assert.Null(specific);
+        Assert.Null(await CodeAsync("DOES_NOT_EXIST", "OK24", "AC", position: null));
+        Assert.Null(await CodeAsync("DOES_NOT_EXIST", "OK24", "AC", position: "RESEARCHER"));
     }
 
     /// <summary>
@@ -224,12 +215,8 @@ public sealed class WageTypeMappingRegressionTests : IAsyncLifetime
     public async Task PositionOnlyRow_NotReturnedByGenericLookup()
     {
         // TEACHING has only a PROFESSOR-specific row, no generic.
-        var nullLookup = await _service.GetMappingAsync("TEACHING", "OK24", "AC", position: null);
-        var specific = await _service.GetMappingAsync("TEACHING", "OK24", "AC", position: "PROFESSOR");
-
-        Assert.Null(nullLookup);
-        Assert.NotNull(specific);
-        Assert.Equal("SLS_0410", specific!.WageType);
+        Assert.Null(await CodeAsync("TEACHING", "OK24", "AC", position: null));
+        Assert.Equal("SLS_0410", await CodeAsync("TEACHING", "OK24", "AC", position: "PROFESSOR"));
     }
 
     /// <summary>
@@ -257,13 +244,9 @@ public sealed class WageTypeMappingRegressionTests : IAsyncLifetime
             EffectiveFrom = SeedEffectiveFrom,
         };
 
-        var created = await repo.CreateAsync(mapping);
-        Assert.True(created);
+        Assert.Equal(1L, await repo.CreateAsync(mapping));
 
-        var resolved = await _service.GetMappingAsync("HOLIDAY_PAY", "OK26", "PROSA", position: null);
-        Assert.NotNull(resolved);
-        Assert.Equal("SLS_0998", resolved!.WageType);
-        Assert.Equal("", resolved.Position);
+        Assert.Equal("SLS_0998", await CodeAsync("HOLIDAY_PAY", "OK26", "PROSA", position: null));
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -277,7 +260,7 @@ public sealed class WageTypeMappingRegressionTests : IAsyncLifetime
     // ═════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// QUAL-013: the SHIPPED <see cref="PayrollMappingService.GetMappingAsync"/> returns
+    /// QUAL-013: the SHIPPED <see cref="PayrollMappingService.GetWageTypesAtAsync"/> returns
     /// EXACTLY the wage type seeded for the natural key — the real translation the payroll
     /// export depends on. This is falsifiable in the way the unit theater was not:
     /// <b>mutation → RED</b> — change the seed's wage type (e.g. SLS_0110 → SLS_9999) OR
@@ -289,14 +272,7 @@ public sealed class WageTypeMappingRegressionTests : IAsyncLifetime
     {
         // AC/NORMAL_HOURS generic was seeded as SLS_0110. A generic (null-position) lookup
         // must resolve to precisely that wage type.
-        var mapping = await _service.GetMappingAsync("NORMAL_HOURS", "OK24", "AC", position: null);
-
-        Assert.NotNull(mapping);
-        Assert.Equal("SLS_0110", mapping!.WageType);
-        Assert.Equal("NORMAL_HOURS", mapping.TimeType);
-        Assert.Equal("OK24", mapping.OkVersion);
-        Assert.Equal("AC", mapping.AgreementCode);
-        Assert.Equal("", mapping.Position);
+        Assert.Equal("SLS_0110", await CodeAsync("NORMAL_HOURS", "OK24", "AC", position: null));
     }
 
     // ═════════════════════════════════════════════════════════════════════════

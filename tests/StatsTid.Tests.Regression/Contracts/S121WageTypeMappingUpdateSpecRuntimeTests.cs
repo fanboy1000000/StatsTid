@@ -127,8 +127,8 @@ public sealed class S121WageTypeMappingUpdateSpecRuntimeTests : IAsyncLifetime
 
     /// <summary>The ruling #1 pin, cross-day branch: a predecessor whose
     /// <c>effective_from &lt; today</c> (seeded via SQL backdate — a fresh container has no
-    /// aged rows) is CLOSED at today and a NEW open row INSERTs at version 1 — from a PUT
-    /// body that OMITS <c>effectiveFrom</c>. Matcher-asserted 200, ETag "1" (the new row),
+    /// aged rows) is CLOSED at today and a NEW open row INSERTs at version 2 — from a PUT
+    /// body that OMITS <c>effectiveFrom</c>. Matcher-asserted 200, ETag "2" (the new row),
     /// close+insert proven row-wise, and the SUPERSEDED audit row LANDS.</summary>
     [Fact]
     public async Task Update_Put200_CrossDaySupersede_EffectiveFromOmitted_CloseInsertAndSupersededAuditLands()
@@ -158,8 +158,8 @@ public sealed class S121WageTypeMappingUpdateSpecRuntimeTests : IAsyncLifetime
         var root = JsonDocument.Parse(body).RootElement;
         S118ContractAssert.AssertExactKeySet(root, EntityKeys, "WTM PUT 200 (cross-day supersede)");
         Assert.Equal("SLS_S121B", root.GetProperty("wageType").GetString());
-        Assert.Equal(1L, root.GetProperty("version").GetInt64());            // the NEW row's version
-        Assert.Equal(1L, S118ContractAssert.EtagVersion(response));
+        Assert.Equal(2L, root.GetProperty("version").GetInt64());            // the NEW row's version
+        Assert.Equal(2L, S118ContractAssert.EtagVersion(response));
 
         // Close + insert: the predecessor is CLOSED at today, the successor OPEN at today.
         Assert.Equal(2L, await ScalarLongAsync(
@@ -178,11 +178,11 @@ public sealed class S121WageTypeMappingUpdateSpecRuntimeTests : IAsyncLifetime
             """
             SELECT COUNT(*) FROM wage_type_mappings
             WHERE time_type = @tt AND ok_version = @ok AND agreement_code = @ac AND position = ''
-              AND effective_from = @today AND effective_to IS NULL AND version = 1
+              AND effective_from = @today AND effective_to IS NULL AND version = 2
               AND wage_type = 'SLS_S121B'
             """, ("tt", "S121_TT_XDAY"), ("ok", OkVersion), ("ac", AgreementCode), ("today", today)));
         // The SUPERSEDED audit row landed (and no UPDATED row — the branch routing pin).
-        Assert.Equal(1L, await CountAuditRowsAsync("S121_TT_XDAY", "SUPERSEDED", versionBefore: 1, versionAfter: 1));
+        Assert.Equal(1L, await CountAuditRowsAsync("S121_TT_XDAY", "SUPERSEDED", versionBefore: 1, versionAfter: 2));
         Assert.Equal(0L, await CountAuditRowsAsync("S121_TT_XDAY", "UPDATED"));
     }
 

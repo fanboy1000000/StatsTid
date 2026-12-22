@@ -48,6 +48,7 @@ public sealed class SettlementReversalQuotaUse : ISettlementReversalQuotaUse
     private readonly IOutboxEnqueue _outbox;
     private readonly IAuditProjectionMapper<EntitlementBalanceRevalued> _revaluedAuditMapper;
     private readonly AuditProjectionRepository _auditRepo;
+    private readonly ILoggerFactory _loggerFactory;
 
     public SettlementReversalQuotaUse(
         ConsumptionCalculator consumptionCalculator,
@@ -59,7 +60,8 @@ public sealed class SettlementReversalQuotaUse : ISettlementReversalQuotaUse
         EntitlementBalanceRepository entitlementBalanceRepo,
         IOutboxEnqueue outbox,
         IAuditProjectionMapper<EntitlementBalanceRevalued> revaluedAuditMapper,
-        AuditProjectionRepository auditRepo)
+        AuditProjectionRepository auditRepo,
+        ILoggerFactory loggerFactory)
     {
         _consumptionCalculator = consumptionCalculator;
         _quotaUseDeriver = quotaUseDeriver;
@@ -71,6 +73,7 @@ public sealed class SettlementReversalQuotaUse : ISettlementReversalQuotaUse
         _outbox = outbox;
         _revaluedAuditMapper = revaluedAuditMapper;
         _auditRepo = auditRepo;
+        _loggerFactory = loggerFactory;
     }
 
     /// <inheritdoc />
@@ -123,7 +126,7 @@ public sealed class SettlementReversalQuotaUse : ISettlementReversalQuotaUse
                 var worked = Math.Max(
                     entries.Where(e => e.Date == date).Sum(e => e.Hours),
                     workTime.Where(w => w.Date == date)
-                        .Sum(w => QuotaUseDeriver.WorkTimeDayHours(w.Intervals.Select(i => (i.Start, i.End)))));
+                        .Sum(w => WorkClock.StoredDayHours(_loggerFactory, employeeId, date, w.Intervals)));
                 var uses = await _consumptionCalculator.DeriveUseAsync(
                     conn, tx, profile, date, profile.OrgId ?? employeeOrgId, worked,
                     dayRows.Select(r => new QuotaUseRow(r.EventId, r.AbsenceType, r.Hours, r.Feriedage)).ToList(), ct);

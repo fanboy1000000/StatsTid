@@ -91,7 +91,7 @@ describe('ManagerSkemaGrid — the served day rows (W2d)', () => {
       absenceTypes: [{ type: 'VACATION', label: 'Ferie', fullDayOnly: false }],
       catalogs: { projects: [], absenceTypes: [{ type: 'VACATION', label: 'Ferie', fullDayOnly: false }] },
       absences: [{ date: '2026-03-03', absenceType: 'VACATION', hours: 7.4, feriedage: 1, creditedHours: 7.0 }],
-      workTime: [{ date: '2026-03-06', intervals: [{ start: '08:00:00', end: '11:00:00' }] }],
+      workTime: [{ date: '2026-03-06', intervals: [{ start: '08:00:00', end: '11:00:00', invalid: false }] }],
       dailyNorm: [
         { date: '2026-03-03', hours: 7.0 },
         { date: '2026-03-05', hours: 7.4 },

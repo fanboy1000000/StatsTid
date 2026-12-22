@@ -242,3 +242,30 @@
   color: var(--color-text-secondary);
   font-size: 14px;
 }
+
+.headerActions {
+  display: flex;
+  gap: 8px;
+}
+
+/* A fieldset only to lock a form while its request is out. */
+.fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.fieldError {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-error);
+  font-size: 12px;
+}
+
+.fieldHint {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}

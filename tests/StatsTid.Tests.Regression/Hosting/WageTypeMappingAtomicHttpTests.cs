@@ -88,6 +88,40 @@ public sealed class WageTypeMappingAtomicHttpTests : IAsyncLifetime
         await ForcedRollbackHarness.AssertNoEventRowAsync(_harness.ConnectionString, streamId);
     }
 
+    // ───────────────────────────────────────── GAP FILL ──────────────────────────────────────
+
+    /// <summary>
+    /// <c>POST /api/admin/wage-type-mappings/gap-fills</c>: row, audit row, event and audit projection share one
+    /// transaction. The throwing outbox faults the enqueue, so nothing is stored. Goes RED if <c>CommitAsync</c> moves
+    /// before the enqueue, or if the INSERT runs on a connection of its own.
+    /// </summary>
+    [Fact]
+    [Trait("S152", "GATE")]
+    public async Task GapFill_RealEndpoint_OutboxThrows_RollsBackWholeFill()
+    {
+        var timeType = "FR_WTM_F_HTTP_" + Rand();
+        var streamId = StreamId(timeType);
+
+        using var throwingHost = _factory.WithThrowingOutbox();
+        var rsp = await ThrowingClient(throwingHost).PostAsJsonAsync("/api/admin/wage-type-mappings/gap-fills", new
+        {
+            timeType,
+            wageType = "SLS_0110",
+            okVersion = OkVersion,
+            agreementCode = AgreementCode,
+            effectiveFrom = "2025-01-01",
+            effectiveTo = "2025-02-01",
+        });
+
+        AssertServerError(rsp);
+        await ForcedRollbackHarness.AssertNoStateMutationAsync(
+            _harness.ConnectionString, "wage_type_mappings", $"time_type = '{timeType}'");
+        await ForcedRollbackHarness.AssertNoAuditRowAsync(
+            _harness.ConnectionString, "wage_type_mapping_audit", $"time_type = '{timeType}'");
+        await ForcedRollbackHarness.AssertNoOutboxRowAsync(_harness.ConnectionString, streamId);
+        await ForcedRollbackHarness.AssertNoEventRowAsync(_harness.ConnectionString, streamId);
+    }
+
     // ───────────────────────────────────────── UPDATE ────────────────────────────────────────
 
     /// <summary>

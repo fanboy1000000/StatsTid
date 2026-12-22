@@ -183,9 +183,7 @@ public sealed class EmploymentEdgesTimelineTests : IAsyncLifetime
     /// readers: an EMPTY hours reader (the entries are not asserted here, C-E1) and the R26 fake.</summary>
     private PeriodCalculationService BuildPcs(RecordingTimelineEngine engine)
     {
-        var wtmRepo = new WageTypeMappingRepository(_harness.Factory);
-        var mappingService = new PayrollMappingService(
-            _harness.Factory, NullLogger<PayrollMappingService>.Instance, wtmRepo);
+        var mappingService = new PayrollMappingService(_harness.Factory);
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ServiceUrls:RuleEngine"] = "http://rule-engine.test" })
             .Build();

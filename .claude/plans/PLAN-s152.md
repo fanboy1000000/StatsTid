@@ -170,7 +170,7 @@ Task<StableMonthResult<TStamp, TContent>> RunAsync<TStamp, TContent>(
 **Why not the existing POST?** It refuses every date but today, and that refusal is a protection: a screen that sends yesterday by mistake is stopped, and two tests hold it in place (`WageTypeMappingEndpointTests.cs:196, 349`). If a past date meant "fill", the same mistake would silently write a row back in time. A route of its own makes the intention explicit and leaves today's route unchanged. The price is that its tests cannot be red for the right reason before it exists, so each has a named mutation.
 
 - **Body:** `timeType`, `wageType`, `okVersion`, `agreementCode`, `position` (optional), `description` (optional), `effectiveFrom` (required), `effectiveTo` (optional, the first day **not** covered; left out means open-ended).
-- **Answer:** 201 with `ETag: "<version>"` and the mapping's seven members plus `effectiveFrom` and `effectiveTo`. A reopened row keeps its row and its version goes up by 1.
+- **Answer:** 201 with `ETag: "<version>"` and the mapping's seven members plus `effectiveFrom` and `effectiveTo`. A reopened row keeps its row. Every new, changed or reopened row takes its key's highest version + 1 (ruling 52, QUAL-282), so a version is never used twice.
 
 | Refusal | Answer |
 |---|---|
@@ -309,7 +309,7 @@ A mutation is one deliberate, temporary error in the finished code. "Trips" name
 | 8 one parser | RED | The source check finds the lax shared one and three copies |
 | 9 the figures (Unit: `DayHours` and `AllocationBalance.Evaluate`) | GATE | Round each period instead of the day: 3.01 becomes 3.00 (three times 1.00) |
 | 9 the three routes: 3.01 balanced, 3.00 not | GUARD | Let one route round each period itself: that route's verdict. Once per route |
-| 13 the ACTIVE row edits; two drafts edit; flag; publish and archive | RED | 409, and the flag is true, as soon as a second row exists |
+| 13 the ACTIVE row edits; two drafts edit; flag; publish, and archive of a draft | RED | 409, and the flag is true, as soon as a second row exists |
 | 13 a draft beside an ACTIVE row is refused | GUARD | Drop the "is this the ACTIVE row" test: the 409 |
 | 13 stale write | RED | 409 for the wrong cause; 412 is never reached |
 | 14 agreement's route | RED | No number check: -5 is not answered 400, nor start month 1 with 422 |
@@ -473,7 +473,7 @@ The approval branch stands or falls as a whole. If it is cut, the sprint branch 
 
 | When | Record |
 |---|---|
-| 15220 to 15222 | ADR-020 D1 and D2; ADR-018 D14; ADR-016 D10 and D5b; `audit-projection-catalog.md`; QUAL-304 and 259 rows; the HR follow-up row for a refused month; the expert list (`SLS_0540`) |
+| 15220 to 15222 | ADR-020 D1 and D2; ADR-018 D14; ADR-016 D10 and D5b; `audit-projection-catalog.md`; QUAL-304 and 259 rows; the HR follow-up row for a refused month; the expert list (`SLS_0540`); `docs/references/danish-agreements.md` |
 | 15210, 15230, 15231, 15201 | QUAL-276, 288, 310, 311 and 312 rows; ADR-012; SEC-033's correction |
 | 15211 | SEC-077; R9b's remark; `docs/SECURITY.md:169` |
 | 15212, 15213 | ADR-019's list; `db-schema.md`; QUAL-309's row (the `SUBMITTED` note and Fable's N5); SEC-006 (what the older reads still show) |
@@ -515,7 +515,7 @@ From drafts 1 and 2:
 | 1 (order of refusals) | C1: 428 first, 412 last, one table per action; combined cases in the test list | 73-130, 374-381 |
 | 2 (unreadable time on approve) | C1's table; C3; its test row | 95, 155, 380 |
 | 3 (locking read) | C1, the checks after a lost race; the contradiction below | 128, 497 |
-| 4 (`position`) | C4; 15223 opens filled in | 159, 223, 498 |
+| 4 (`position`) | C4; opening the fill filled in is S153 (step0b-c2, ruling 11) | 159, 223, 498 |
 | 5 (damaged list) | C4; three rows for AC-36 | 161-162, 342-344 |
 | 6 (retries) | C2's helper; AC-41's rows; the first limit | 134-148, 392-393, 442 |
 | 7 (schedules) | Two rules for reading the table; the table; mutations for 28 (c) and (d) | 390-391, 416-438, 440 |

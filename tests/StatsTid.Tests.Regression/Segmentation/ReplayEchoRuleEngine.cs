@@ -23,8 +23,8 @@ namespace StatsTid.Tests.Regression.Segmentation;
 ///
 /// <para>
 /// <b>What it encodes</b> (all as <c>CalculationLineItem</c>s whose <c>TimeType</c> is a
-/// self-describing string; the time types are deliberately unmapped, so payroll's wage-type mapping
-/// skips them and only the rule results carry the echo):
+/// self-describing string; payroll refuses a calculation with a line that has no pay code, so
+/// <see cref="ReplayTestKit.BuildPcs"/> gives each echoed time type a code and the export lines carry the echo too):
 /// </para>
 /// <list type="bullet">
 ///   <item><description><c>POST /api/rules/evaluate-timeline</c>: three results in the fixed order

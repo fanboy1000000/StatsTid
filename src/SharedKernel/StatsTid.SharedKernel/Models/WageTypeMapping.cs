@@ -12,7 +12,7 @@ public sealed class WageTypeMapping
     /// <summary>
     /// Row-version optimistic-concurrency token (ADR-018 D7 + ADR-019 pending). Mirrors the
     /// <see cref="LocalAgreementProfile.Version"/> pattern: BIGINT (long) row-version, first-
-    /// insert is <c>1</c>; each in-place UPDATE bumps it by one. Combined with
+    /// insert is <c>1</c>; every later row or change of the key takes one above its highest. Combined with
     /// <c>If-Match: "&lt;version&gt;"</c> on PUT (RFC 7232 quoted), this provides optimistic-
     /// concurrency control on admin-config edits per ADR-019 (D2.2 propagation).
     ///

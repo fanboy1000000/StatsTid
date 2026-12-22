@@ -149,7 +149,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 90;
 }
 
 .dialog {
@@ -181,6 +181,11 @@
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 14px;
   margin-bottom: 14px;
+  /* a fieldset, so it can be disabled as one; without the fieldset's own frame */
+  border: 0;
+  padding: 0;
+  margin-inline: 0;
+  min-width: 0;
 }
 
 .formField {
@@ -316,4 +321,16 @@
 .saveBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.fieldError {
+  display: block;
+  margin-top: var(--space-1);
+  font-family: var(--font-family);
+  font-size: 12px;
+  color: var(--color-danger);
 }
