@@ -23,6 +23,12 @@ export interface Cast {
 
 export const cast: Cast = castFile
 
+/** The demo load's usernames (`demo_admin`, `demo_<organisation>_<number>`): the only people the panel
+    logs in as. The shared password also opens other test accounts, which are not the panel's. */
+export function isDemoUsername(username: string): boolean {
+  return /^demo_(admin|[a-z0-9]+_\d{4,})$/.test(username)
+}
+
 export function castPerson(username: string | null | undefined): CastPerson | undefined {
   return cast.people.find(p => p.username === username)
 }

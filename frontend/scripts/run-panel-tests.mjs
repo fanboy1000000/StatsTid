@@ -12,7 +12,8 @@
 // months in the database (read only), then the tests. Nothing here writes to the database.
 // `--own-answers-only` skips the demo stack's checks (Docker, .NET, the manifest, the database):
 // the own-answers tests supply their own answers and need none of them.
-// Exit status: 0 only when every prerequisite is there, every test ran, and every test passed.
+// Exit status: 0 only when every prerequisite is there, every test ran, and every test passed: a
+// skipped test, one that did not run and one expected to fail each fail the run, in any group.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
@@ -155,7 +156,7 @@ function collect(report) {
   const walk = suite => {
     for (const spec of suite.specs ?? []) {
       for (const t of spec.tests ?? []) {
-        tests.push({ title: spec.title, project: t.projectName, status: t.status, annotations: t.annotations ?? [], results: t.results ?? [] })
+        tests.push({ title: spec.title, project: t.projectName, status: t.status, expectedStatus: t.expectedStatus, annotations: t.annotations ?? [], results: t.results ?? [] })
       }
     }
     for (const child of suite.suites ?? []) walk(child)
@@ -166,9 +167,17 @@ function collect(report) {
 
 const criterionOf = title => /^\[(AC-\d+b?)\]/.exec(title)?.[1] ?? 'other'
 
+/** Why a test does not count as passed, or null when it does. */
+function problemOf(t) {
+  if (t.expectedStatus === 'failed') return 'is expected to fail'
+  if (t.status === 'skipped') return 'was skipped or did not run'
+  if (t.results.length === 0) return 'did not run'
+  return t.status === 'expected' ? null : 'failed'
+}
+
 function tally(tests, project, criterion) {
   const mine = tests.filter(t => t.project === project && criterionOf(t.title) === criterion)
-  const passed = mine.filter(t => t.status === 'expected').length
+  const passed = mine.filter(t => problemOf(t) === null).length
   const notRun = mine.filter(t => t.status === 'skipped' || t.results.length === 0).length
   return { total: mine.length, passed, notRun, failed: mine.length - passed - notRun }
 }
@@ -205,9 +214,15 @@ if (await portListening(3002)) {
 
 const commit = out(run('git', ['rev-parse', 'HEAD'], { cwd: repo }))
 const dirty = (run('git', ['status', '--porcelain'], { cwd: repo }).stdout ?? '').split(/\r?\n/).filter(Boolean)
+// Tracked files only, printed in full: whether the code tested differs from the commit.
+const tracked = run('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: repo })
 console.log(`Commit:  ${commit}`)
 console.log(`Working folder: ${dirty.length === 0 ? 'clean' : `NOT clean (${dirty.length} paths)`}`)
 for (const line of dirty.slice(0, 20)) console.log(`  ${line}`)
+console.log('git status --porcelain --untracked-files=no:')
+if (tracked.status !== 0) console.log(`  (failed: ${(tracked.stderr ?? tracked.error ?? '').toString().trim()})`)
+else if (out(tracked) === '') console.log('  (printed nothing)')
+else console.log(tracked.stdout.trimEnd())
 console.log(`Started: ${new Date().toString()}`)
 if (month) {
   console.log(`Guaranteed month (from the manifest): ${month.year}-${String(month.month).padStart(2, '0')}`)
@@ -230,7 +245,6 @@ const groups = [
   ['own answers', 'own-answers', ['AC-1', 'AC-2', 'AC-3']],
 ]
 let ok = result.status === 0 && tests.length === expected
-let notRunTotal = 0
 console.log(`Counts per criterion (passed / total):`)
 for (const [label, project, criteria] of groups) {
   for (const criterion of criteria) {
@@ -239,19 +253,23 @@ for (const [label, project, criteria] of groups) {
       continue
     }
     const c = tally(tests, project, criterion)
-    notRunTotal += c.notRun
     if (c.passed !== c.total || c.total === 0) ok = false
     console.log(`  ${label.padEnd(12)} ${criterion.padEnd(6)} ${c.passed} / ${c.total} passed${c.failed ? `, ${c.failed} failed` : ''}${c.notRun ? `, ${c.notRun} did not run` : ''}`)
   }
 }
-// A test under no row above would pass or fail unseen in the counts (it still decides RESULT through
-// Playwright's exit code): name how many there are.
+// A test under no row above is not in the counts: name how many there are.
 const rowless = tests.filter(t => !groups.some(([, project, criteria]) => t.project === project && criteria.includes(criterionOf(t.title))))
-if (rowless.length > 0) console.log(`  ${'other'.padEnd(12)} ${''.padEnd(6)} ${rowless.filter(t => t.status === 'expected').length} / ${rowless.length} passed (tests under no criterion row)`)
+if (rowless.length > 0) console.log(`  ${'other'.padEnd(12)} ${''.padEnd(6)} ${rowless.filter(t => problemOf(t) === null).length} / ${rowless.length} passed (tests under no criterion row)`)
 const handovers = tests.reduce((n, t) => n + t.annotations.filter(a => a.type === 'handover').length, 0)
 console.log(`Handovers (a page handing the tab lock to the next; each asserted to show no second-tab notice): ${handovers}`)
 if (tests.length !== expected) console.log(`Tests that should have run: ${expected}; in the report: ${tests.length}`)
-if (notRunTotal > 0) console.log(`${notRunTotal} test(s) did not run.`)
+// Every collected test, under a row or not: Playwright exits 0 for a skipped or expected-to-fail one.
+const notPassed = tests.filter(t => problemOf(t) !== null)
+if (notPassed.length > 0) {
+  ok = false
+  console.log(`${notPassed.length} test(s) not passed:`)
+  for (const t of notPassed) console.log(`  ${t.project}: ${t.title} (${problemOf(t)})`)
+}
 console.log(`Finished: ${new Date().toString()}`)
 console.log(`RESULT: ${ok ? 'PASS' : 'FAIL'}${ownOnly ? ' (own answers only)' : ''} at ${commit.slice(0, 12)}, working folder ${dirty.length === 0 ? 'clean' : 'not clean'}`)
 process.exit(ok ? 0 : 1)

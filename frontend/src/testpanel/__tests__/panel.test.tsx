@@ -69,9 +69,36 @@ describe('the strip', () => {
   it('a user typed into "Anden demobruger" is switched to as typed', async () => {
     const navigate = vi.fn()
     render(<Panel switcher={createSwitcher(recorder, navigate)} />)
-    fireEvent.change(screen.getByLabelText('Anden demobruger'), { target: { value: ' emp001 ' } })
+    fireEvent.change(screen.getByLabelText('Anden demobruger'), { target: { value: ' demo_styx1_0007 ' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Skift til anden demobruger' })) })
     await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
-    expect(navigate.mock.calls[0][0]).toContain('user=emp001')
+    expect(navigate.mock.calls[0][0]).toContain('user=demo_styx1_0007')
+  })
+
+  it.each(['emp001', 'ADM001', 'demo_styx1_0007x', 'xdemo_admin'])(
+    '"Anden demobruger" refuses %s, says why and does not switch',
+    async name => {
+      const navigate = vi.fn()
+      render(<Panel switcher={createSwitcher(recorder, navigate)} />)
+      fireEvent.change(screen.getByLabelText('Anden demobruger'), { target: { value: name } })
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Skift til anden demobruger' })) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+      expect(navigate).not.toHaveBeenCalled()
+      expect(screen.queryByText(/Skifter bruger/)).toBeNull()
+      expect(screen.getByRole('alert')).toHaveTextContent('kun demobrugere kan vælges')
+    },
+  )
+
+  it('"Anden demobruger" takes demo_admin, and typing again clears the refusal', async () => {
+    const navigate = vi.fn()
+    render(<Panel switcher={createSwitcher(recorder, navigate)} />)
+    const field = screen.getByLabelText('Anden demobruger')
+    fireEvent.change(field, { target: { value: 'emp001' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Skift til anden demobruger' })) })
+    fireEvent.change(field, { target: { value: 'demo_admin' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Skift til anden demobruger' })) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+    expect(navigate.mock.calls[0][0]).toContain('user=demo_admin')
   })
 })
