@@ -170,7 +170,7 @@ Task<StableMonthResult<TStamp, TContent>> RunAsync<TStamp, TContent>(
 **Why not the existing POST?** It refuses every date but today, and that refusal is a protection: a screen that sends yesterday by mistake is stopped, and two tests hold it in place (`WageTypeMappingEndpointTests.cs:196, 349`). If a past date meant "fill", the same mistake would silently write a row back in time. A route of its own makes the intention explicit and leaves today's route unchanged. The price is that its tests cannot be red for the right reason before it exists, so each has a named mutation.
 
 - **Body:** `timeType`, `wageType`, `okVersion`, `agreementCode`, `position` (optional), `description` (optional), `effectiveFrom` (required), `effectiveTo` (optional, the first day **not** covered; left out means open-ended).
-- **Answer:** 201 with `ETag: "<version>"` and the mapping's seven members plus `effectiveFrom` and `effectiveTo`. A reopened row keeps its row and its version goes up by 1.
+- **Answer:** 201 with `ETag: "<version>"` and the mapping's seven members plus `effectiveFrom` and `effectiveTo`. A reopened row keeps its row. Every new, changed or reopened row takes its key's highest version + 1 (ruling 52, QUAL-282), so a version is never used twice.
 
 | Refusal | Answer |
 |---|---|
