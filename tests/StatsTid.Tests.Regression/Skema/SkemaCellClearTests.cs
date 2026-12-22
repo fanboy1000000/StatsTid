@@ -342,6 +342,47 @@ public abstract class SkemaCellClearTestBase
         await ScalarLongAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = @t AND target_resource_id = @e", ("t", eventType), ("e", emp));
 
+    /// <summary>
+    /// What a refusal must leave as it was, as one JSON text to compare before and after. Whole rows: the employee's
+    /// periods, work time, project hours and absences, and every approval-audit, audit-projection and outbox row
+    /// that names the employee or one of the periods. The publisher may run in between: its own columns on an outbox
+    /// row are left out, and <c>events</c> holds only what publishing does not explain, which is an event that is not
+    /// an exact copy of its outbox row, and a published outbox row without its event. The request log
+    /// (<c>audit_log</c>) is left out: it records refused requests too.
+    /// </summary>
+    protected async Task<string> StoredStateAsync(string emp)
+    {
+        var state = "";
+        await ReadAsync(
+            """
+            WITH named AS (
+                SELECT @e || COALESCE((SELECT string_agg('|' || period_id::text, '' ORDER BY period_id)
+                                       FROM approval_periods WHERE employee_id = @e), '') AS pattern)
+            SELECT jsonb_build_object(
+                'periods', (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.period_id) FROM approval_periods p WHERE p.employee_id = @e),
+                'work', (SELECT jsonb_agg(to_jsonb(w) ORDER BY w.date) FROM work_time_projection w WHERE w.employee_id = @e),
+                'entries', (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.event_id) FROM time_entries_projection t WHERE t.employee_id = @e),
+                'absences', (SELECT jsonb_agg(to_jsonb(b) ORDER BY b.event_id) FROM absences_projection b WHERE b.employee_id = @e),
+                'approvalAudit', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.audit_id) FROM approval_audit a, named
+                                  WHERE to_jsonb(a)::text ~ named.pattern),
+                'audit', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.event_id) FROM audit_projection a, named
+                          WHERE to_jsonb(a)::text ~ named.pattern),
+                'outbox', (SELECT jsonb_agg(to_jsonb(o) - ARRAY['published_at', 'stream_version', 'attempts', 'last_error',
+                                                                'last_attempt_at'] ORDER BY o.outbox_id)
+                           FROM outbox_events o, named WHERE to_jsonb(o)::text ~ named.pattern),
+                'events', jsonb_build_array(
+                    (SELECT jsonb_agg(to_jsonb(v) ORDER BY v.event_id) FROM events v, named
+                     WHERE to_jsonb(v)::text ~ named.pattern
+                       AND NOT EXISTS (SELECT 1 FROM outbox_events o
+                                       WHERE o.event_id = v.event_id AND o.stream_id = v.stream_id
+                                         AND o.event_type = v.event_type AND o.event_payload = v.data)),
+                    (SELECT jsonb_agg(o.event_id ORDER BY o.event_id) FROM outbox_events o, named
+                     WHERE to_jsonb(o)::text ~ named.pattern AND o.published_at IS NOT NULL
+                       AND NOT EXISTS (SELECT 1 FROM events v WHERE v.event_id = o.event_id))))::text
+            """, r => state = r.GetString(0), ("e", emp));
+        return state;
+    }
+
     protected async Task<long> ScalarLongAsync(string sql, params (string Name, object? Value)[] ps)
     {
         await using var conn = new NpgsqlConnection(Fx.ConnectionString);
@@ -770,9 +811,9 @@ public sealed class SkemaCellClearTests : SkemaCellClearTestBase
     }
 
     /// <summary>
-    /// AC-CL-7 (3), W-a. A posted work-time day with no positive-duration interval is refused: 400
-    /// <c>skema_work_time_day_empty</c> naming its date, no row and no event. Both shapes: an empty <c>intervals</c>
-    /// array, and one interval of zero length (08:00-08:00). The day is also refused when it is posted over a stored
+    /// AC-CL-7 (3), W-a. A posted work-time day with no readable period is refused with 400, no row and no
+    /// event: an empty <c>intervals</c> array as <c>skema_work_time_day_empty</c> naming its date, and one period of zero
+    /// length (08:00-08:00) as <c>work_time_interval_unreadable</c> (S152 C3). The empty day is also refused when it is posted over a stored
     /// day: the stored 08:00-15:24 stands untouched.
     ///
     /// <para>Kind F. Red conditions: on base the empty day is stored (200, a row with no intervals), so the first
@@ -797,7 +838,7 @@ public sealed class SkemaCellClearTests : SkemaCellClearTestBase
 
         Assert.Equal("skema_work_time_day_empty", empty.GetProperty("error").GetString());
         Assert.Equal(D(Wed10), empty.GetProperty("date").GetString());
-        Assert.Equal("skema_work_time_day_empty", zeroLength.GetProperty("error").GetString());
+        Assert.Equal("work_time_interval_unreadable", zeroLength.GetProperty("error").GetString());
         Assert.Empty(await WorkAsync(emp));
         Assert.Empty(await OutboxAsync(emp));
 

@@ -27,7 +27,7 @@ namespace StatsTid.Tests.Unit.Rules;
 /// <c>vacation-listed-before-sick-on-7.0</c> and <c>entries-3.33-against-intervals-3.3333</c> (and its interval
 /// twin). <see cref="NoCoveringProfile_LeavesEveryQuotaRowAsRecorded"/> is kind F (REF:148's third sentence).
 /// The rounding facts are kind R for the allocation (the engine lane's M-4 covers it) and N for
-/// <see cref="QuotaUseDeriver.WorkTimeDayHours"/>.</para>
+/// <see cref="WorkClock.DayHours"/>.</para>
 ///
 /// <para>Red conditions: for each row, the derived use (index for index, null for a non-quota code) must equal the
 /// table's <c>use</c>; a table with a row lacking <c>use</c> fails the non-vacuity fact.</para>
@@ -116,7 +116,7 @@ public class QuotaUseCaseTableTests
     }
 
     /// <summary>
-    /// Kind N (<see cref="QuotaUseDeriver.WorkTimeDayHours"/>; AC-0.9, the Backend lane of REF:281). The same day with
+    /// Kind N (<see cref="WorkClock.DayHours"/>; AC-0.9, the Backend lane of REF:281). The same day with
     /// its work as clock periods instead of saved entries: the periods are measured the way the Skema save
     /// measures them (their minutes as hours, at 2 decimals) and the use is the table's again. For the entries
     /// 3.33 h / interval 09:00-12:20 row: 200 min = 3.3333 h, 3.33 h after rounding, so the vacation row's use is
@@ -128,7 +128,7 @@ public class QuotaUseCaseTableTests
     public void DeriveDay_WorkGivenAsIntervals_GetsTheSameTableUse(string id)
     {
         var c = Case(id);
-        var worked = QuotaUseDeriver.WorkTimeDayHours(c.Intervals);
+        var worked = WorkClock.DayHours(c.Intervals);
 
         var uses = QuotaUseDeriver.DeriveDay(c.Planned, worked, UseRows(c), c.CustomHours); // S150 R-D64: the row's custom
 

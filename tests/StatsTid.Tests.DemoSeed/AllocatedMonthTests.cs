@@ -22,7 +22,7 @@ namespace StatsTid.Tests.DemoSeed;
 /// are holidays; June 2026: 5 June is a custom): only they hold those days. The class's own world is May 2026.</para>
 ///
 /// <para><b>The worked side is computed from the CLOCK STRINGS</b>, exactly as the server does
-/// (<c>SumIntervalHours</c>: summed second-deltas ÷ 3600), never from the manifest's own
+/// (<c>WorkClock.DayHours</c>: summed second-deltas ÷ 3600), never from the manifest's own
 /// <c>hours</c> field. Trusting that field would make the balance assertion compare the builder's
 /// arithmetic against itself, and a mistyped interval ("08:00"–"15:25" declared as 7.4) would sail
 /// through. The two are cross-checked separately.</para>
@@ -54,7 +54,7 @@ public sealed class AllocatedMonthTests
 
     private static DateOnly D(string iso) => DateOnly.Parse(iso, CultureInfo.InvariantCulture);
 
-    /// <summary>The server's work-time summation (<c>ApprovalEndpoints.SumIntervalHours</c>):
+    /// <summary>The server's work-time summation (<c>WorkClock.UnroundedDayHours</c>):
     /// second-deltas of positive intervals, divided by 3600 in decimal.</summary>
     private static decimal IntervalHours(string start, string end)
     {
