@@ -1971,6 +1971,13 @@ export interface paths {
                         "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.SkemaMonthResponse"];
                     };
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         put?: never;
@@ -4109,6 +4116,13 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         put?: never;
@@ -4225,11 +4239,18 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["StatsTid.SharedKernel.Models.ComplianceCheckResult"];
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.CompliancePeriodResponse"];
                     };
                 };
                 /** @description Forbidden */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5857,6 +5878,8 @@ export interface components {
             /** Format: double */
             overAllocated: number;
             hasAllocationImbalance: boolean;
+            /** Format: int64 */
+            periodVersion: number | null;
         };
         "StatsTid.Backend.Api.Contracts.ApprovalPeriodListItem": {
             /** Format: uuid */
@@ -5874,6 +5897,8 @@ export interface components {
             /** Format: date-time */
             submittedAt: string | null;
             agreementCode: string;
+            /** Format: int64 */
+            version: number;
         };
         "StatsTid.Backend.Api.Contracts.AuditLogResponse": {
             rows: components["schemas"]["StatsTid.Backend.Api.Contracts.AuditLogRow"][];
@@ -6050,6 +6075,8 @@ export interface components {
             hasMerarbejde: boolean;
             entitlements: components["schemas"]["StatsTid.Backend.Api.Contracts.BalanceEntitlementRow"][];
             overtimeBalance: components["schemas"]["StatsTid.Backend.Api.Contracts.BalanceSummaryOvertimeInfo"] | null;
+            /** Format: int64 */
+            periodVersion: number | null;
             flexOutcome: components["schemas"]["StatsTid.Backend.Api.Contracts.FlexOutcomeInfo"] | null;
         };
         "StatsTid.Backend.Api.Contracts.BirthDateResponse": {
@@ -6094,6 +6121,16 @@ export interface components {
             status: "PENDING" | "GRANTED" | "EXPIRED";
             /** Format: date-time */
             createdAt: string;
+        };
+        "StatsTid.Backend.Api.Contracts.CompliancePeriodResponse": {
+            ruleId: string;
+            employeeId: string;
+            success: boolean;
+            violations: components["schemas"]["StatsTid.SharedKernel.Models.ComplianceViolation"][];
+            warnings: components["schemas"]["StatsTid.SharedKernel.Models.ComplianceViolation"][];
+            restNotCheckedDays: string[];
+            /** Format: int64 */
+            periodVersion: number | null;
         };
         "StatsTid.Backend.Api.Contracts.ConfigConstraintResponse": {
             agreementCode: string;
@@ -6263,6 +6300,8 @@ export interface components {
             rejectionReason: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: int64 */
+            version: number;
         };
         "StatsTid.Backend.Api.Contracts.EmployeeProfileNotFoundResponse": {
             error?: string;
@@ -6519,6 +6558,8 @@ export interface components {
             periodStatus: "NONE" | "DRAFT" | "EMPLOYEE_APPROVED" | "SUBMITTED" | "APPROVED" | "REJECTED";
             /** Format: uuid */
             periodId: string | null;
+            /** Format: int64 */
+            periodVersion: number | null;
             /** Format: date */
             ageAnchor: string;
             /** Format: int32 */
@@ -7168,6 +7209,8 @@ export interface components {
             /** Format: date-time */
             employeeApprovedAt: string | null;
             rejectionReason: string | null;
+            /** Format: int64 */
+            version: number;
         };
         "StatsTid.Backend.Api.Contracts.SkemaCatalogs": {
             projects: components["schemas"]["StatsTid.Backend.Api.Contracts.ProjectResponse"][];
@@ -7255,6 +7298,8 @@ export interface components {
         "StatsTid.Backend.Api.Contracts.TeamOverviewEmployeeRow": {
             /** Format: uuid */
             periodId: string | null;
+            /** Format: int64 */
+            periodVersion: number | null;
             employeeId: string;
             displayName: string;
             agreement: string;

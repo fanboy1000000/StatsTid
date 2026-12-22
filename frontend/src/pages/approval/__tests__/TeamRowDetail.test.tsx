@@ -55,6 +55,7 @@ Object.defineProperty(window, 'location', { value: { reload: mockReload }, writa
 function row(over: Partial<TeamOverviewRow> = {}): TeamOverviewRow {
   return {
     periodId: 'p-1',
+    periodVersion: 2,
     employeeId: 'emp001',
     displayName: 'Anna Berg',
     agreement: 'AC',
@@ -695,7 +696,7 @@ describe("TeamRowDetail - the inline read-only employee skema (S124 / TASK-12403
     const user = userEvent.setup()
     mockRoutes({
       overview: [row({
-        periodId: null, employeeId: "emp009", displayName: "Withheld Person", status: "DRAFT",
+        periodId: null, periodVersion: null, employeeId: "emp009", displayName: "Withheld Person", status: "DRAFT",
         normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null,
       })],
     })

@@ -23,6 +23,7 @@ import type { SkemaDayRow } from '../../hooks/useSkema'
 // pin changed — only the mock SHAPE grew to the wire truth.
 const summaryData: BalanceSummaryData = {
   employeeId: 'emp001',
+  periodVersion: 2,
   year: 2026,
   month: 3,
   flexBalance: 4.2,

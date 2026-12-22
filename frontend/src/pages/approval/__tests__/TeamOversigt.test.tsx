@@ -64,6 +64,7 @@ Object.defineProperty(window, 'location', { value: { reload: mockReload }, writa
 function row(over: Partial<TeamOverviewRow> = {}): TeamOverviewRow {
   return {
     periodId: 'p-1',
+    periodVersion: 2,
     employeeId: 'emp001',
     displayName: 'Jesper Andersen',
     agreement: 'AC',
@@ -111,7 +112,7 @@ const team = [
   // the derived overtime + warning, the flex balance and the ferie USED count. The old fixture said
   // `normRegistered: 0` — the server no longer sends that, and the fabricated zero was the very lie
   // this task removes. Only the DENOMINATORS survive (normExpected, ferieTotal) plus awayToday.
-  row({ periodId: null, employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT', normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null }),
+  row({ periodId: null, periodVersion: null, employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT', normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null }),
   row({ periodId: 'p-5', employeeId: 'emp005', displayName: 'Emil Holm', status: 'EMPLOYEE_APPROVED', flexBalance: 8.0, normRegistered: 130, hasWarning: true }),
 ]
 
@@ -418,7 +419,7 @@ describe('TeamOversigt — flex balance: withheld / none / recorded (S146 TASK-1
     row({ periodId: 'p-1', employeeId: 'emp001', displayName: 'Anna Berg', flexBalance: 12.5, flexBalanceMonth: '2026-09', flexBalanceState: 'recorded' }),
     row({ periodId: 'p-2', employeeId: 'emp002', displayName: 'Bo Dahl', flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'none' }),
     row({
-      periodId: null, employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT',
+      periodId: null, periodVersion: null, employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT',
       normRegistered: null, overtime: null, hasWarning: null, ferieUsed: null,
       flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld',
     }),
@@ -527,8 +528,8 @@ describe('TeamOversigt — KPI band (full team)', () => {
     // An all-draft team: averaging nothing and printing "0%" would assert the team registered
     // nothing — the same fabricated zero the row-level withholding removes.
     mockOverview([
-      row({ periodId: null, employeeId: 'emp010', displayName: 'Frida Munk', status: 'DRAFT', normRegistered: null, overtime: null, hasWarning: null }),
-      row({ periodId: null, employeeId: 'emp011', displayName: 'Gorm Nyborg', status: 'DRAFT', normRegistered: null, overtime: null, hasWarning: null }),
+      row({ periodId: null, periodVersion: null, employeeId: 'emp010', displayName: 'Frida Munk', status: 'DRAFT', normRegistered: null, overtime: null, hasWarning: null }),
+      row({ periodId: null, periodVersion: null, employeeId: 'emp011', displayName: 'Gorm Nyborg', status: 'DRAFT', normRegistered: null, overtime: null, hasWarning: null }),
     ])
     renderPage()
     await waitFor(() => expect(screen.getByText('Frida Munk')).toBeInTheDocument())
@@ -1084,7 +1085,7 @@ describe('TeamOversigt — the recorded month\'s flex outcome (S150 TASK-15053)'
   }
   const recorded = row({ periodId: 'p-1', employeeId: 'emp001', displayName: 'Anna Berg', flexBalanceState: 'recorded', flexOutcome: OUT })
   const withheld = row({
-    periodId: null, employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT',
+    periodId: null, periodVersion: null, employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT',
     normRegistered: null, overtime: null, hasWarning: null, ferieUsed: null,
     flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', flexOutcome: OUT,
   })

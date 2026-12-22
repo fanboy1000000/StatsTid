@@ -180,6 +180,7 @@ function makeMonthData(overrides: Partial<SkemaMonthData> = {}): SkemaMonthData 
 function makeSummaryData(): BalanceSummaryData {
   return {
     employeeId: 'emp001',
+    periodVersion: 2,
     year: 2026,
     month: 3,
     flexBalance: 4.2,
@@ -1252,6 +1253,7 @@ describe('SkemaPage — QUAL-241: no day panel or edit starts from state not cop
     monthData = makeMonthData({
       approval: {
         periodId: 'per-1',
+        version: 2,
         status: 'EMPLOYEE_APPROVED',
         employeeDeadline: null,
         managerDeadline: null,
@@ -1481,6 +1483,7 @@ describe('SkemaPage — QUAL-241: no day panel or edit starts from state not cop
     monthData = makeMonthData({
       approval: {
         periodId: 'per-1',
+        version: 2,
         status: 'EMPLOYEE_APPROVED',
         employeeDeadline: null,
         managerDeadline: null,
@@ -2013,6 +2016,7 @@ describe('SkemaPage — R5 locked months', () => {
     monthData = makeMonthData({
       approval: {
         periodId: 'per-1',
+        version: 2,
         status: 'EMPLOYEE_APPROVED',
         employeeDeadline: null,
         managerDeadline: null,

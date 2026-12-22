@@ -1872,6 +1872,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -4076,6 +4079,9 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -4204,13 +4210,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StatsTid.SharedKernel.Models.ComplianceCheckResult"
+                  "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.CompliancePeriodResponse"
                 }
               }
             }
           },
           "403": {
             "description": "Forbidden"
+          },
+          "409": {
+            "description": "Conflict"
           }
         }
       }
@@ -6260,6 +6269,7 @@
           "allocations",
           "hasAllocationImbalance",
           "overAllocated",
+          "periodVersion",
           "underAllocated",
           "worked"
         ],
@@ -6289,6 +6299,11 @@
           },
           "hasAllocationImbalance": {
             "type": "boolean"
+          },
+          "periodVersion": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -6303,7 +6318,8 @@
           "periodStart",
           "periodType",
           "status",
-          "submittedAt"
+          "submittedAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -6349,6 +6365,10 @@
           },
           "agreementCode": {
             "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "additionalProperties": false
@@ -6880,6 +6900,7 @@
           "normHoursExpected",
           "overtimeBalance",
           "overtimeHours",
+          "periodVersion",
           "vacationDaysEntitlement",
           "vacationDaysUsed",
           "year"
@@ -6949,6 +6970,11 @@
                 "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.BalanceSummaryOvertimeInfo"
               }
             ],
+            "nullable": true
+          },
+          "periodVersion": {
+            "type": "integer",
+            "format": "int64",
             "nullable": true
           },
           "flexOutcome": {
@@ -7101,6 +7127,54 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Contracts.CompliancePeriodResponse": {
+        "required": [
+          "employeeId",
+          "periodVersion",
+          "restNotCheckedDays",
+          "ruleId",
+          "success",
+          "violations",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string"
+          },
+          "employeeId": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTid.SharedKernel.Models.ComplianceViolation"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTid.SharedKernel.Models.ComplianceViolation"
+            }
+          },
+          "restNotCheckedDays": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "periodVersion": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -7628,7 +7702,8 @@
           "periodType",
           "rejectionReason",
           "status",
-          "submittedAt"
+          "submittedAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -7694,6 +7769,10 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "additionalProperties": false
@@ -8579,6 +8658,7 @@
           "orgId",
           "periodId",
           "periodStatus",
+          "periodVersion",
           "year"
         ],
         "type": "object",
@@ -8614,6 +8694,11 @@
           "periodId": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          },
+          "periodVersion": {
+            "type": "integer",
+            "format": "int64",
             "nullable": true
           },
           "ageAnchor": {
@@ -10857,7 +10942,8 @@
           "managerDeadline",
           "periodId",
           "rejectionReason",
-          "status"
+          "status",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -10893,6 +10979,10 @@
           "rejectionReason": {
             "type": "string",
             "nullable": true
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "additionalProperties": false
@@ -11255,6 +11345,7 @@
           "payrollExported",
           "payrollExportedAt",
           "periodId",
+          "periodVersion",
           "rejectionReason",
           "status",
           "submittedAt"
@@ -11264,6 +11355,11 @@
           "periodId": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          },
+          "periodVersion": {
+            "type": "integer",
+            "format": "int64",
             "nullable": true
           },
           "employeeId": {

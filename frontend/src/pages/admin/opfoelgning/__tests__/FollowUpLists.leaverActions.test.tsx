@@ -61,7 +61,7 @@ const PID = '11111111-1111-1111-1111-111111111111'
 function item(over: Partial<HrFollowUpMonthItem> = {}): HrFollowUpMonthItem {
   return {
     employeeId: 'mette', displayName: 'Mette Leaver', orgId: 'org1', year: 2026, month: 3,
-    periodStatus: 'EMPLOYEE_APPROVED', periodId: PID,
+    periodStatus: 'EMPLOYEE_APPROVED', periodId: PID, periodVersion: 2,
     ageAnchor: '2026-04-10', daysPastAnchor: 4, deadlineSource: 'stored',
     lastManagerDay: '2026-03-18', firstHrOnlyDay: '2026-03-19',
     ...over,
@@ -119,7 +119,7 @@ describe('LeaverFinalMonthList row actions', () => {
 
   it('shows the server message for a month outside the employment period (422)', async () => {
     api.post.mockResolvedValue(refusal(422, { error: 'month_outside_employment_period', kind: 'employment-window', message: 'Måneden ligger uden for ansættelsesperioden.' }))
-    renderList([item({ periodId: null, periodStatus: 'NONE' })])
+    renderList([item({ periodId: null, periodVersion: null, periodStatus: 'NONE' })])
     fireEvent.click(screen.getByTestId(id('send')))
     const out = await screen.findByTestId(id('outcome'))
     expect(out).toHaveTextContent('Måneden ligger uden for ansættelsesperioden.')
@@ -137,7 +137,7 @@ describe('LeaverFinalMonthList row actions', () => {
 
   it('lists the missing days on a coverage 422', async () => {
     api.post.mockResolvedValue(refusal(422, { kind: 'coverage', missingDays: ['2026-03-02', '2026-03-03'], coveredDays: 19, totalWorkdays: 21 }))
-    renderList([item({ periodId: null, periodStatus: 'NONE' })])
+    renderList([item({ periodId: null, periodVersion: null, periodStatus: 'NONE' })])
     fireEvent.click(screen.getByTestId(id('send')))
     const out = await screen.findByTestId(id('outcome'))
     expect(out).toHaveTextContent('der mangler registreringer for')
@@ -147,7 +147,7 @@ describe('LeaverFinalMonthList row actions', () => {
   it('send posts the employee and month, then the row takes the returned status', async () => {
     api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'EMPLOYEE_APPROVED' } })
     api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'APPROVED' } })
-    renderList([item({ periodId: null, periodStatus: 'NONE' })])
+    renderList([item({ periodId: null, periodVersion: null, periodStatus: 'NONE' })])
     fireEvent.click(screen.getByTestId(id('send')))
     const approve = await screen.findByTestId(id('approve'))
     expect(api.post).toHaveBeenCalledWith('/api/approval/send', { body: { employeeId: 'mette', year: 2026, month: 3 } })
@@ -184,7 +184,7 @@ describe('LeaverFinalMonthList row actions', () => {
     const onResolved = vi.fn()
     api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'EMPLOYEE_APPROVED' } })
     api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'APPROVED' } })
-    renderList([item({ periodId: null, periodStatus: 'NONE' })], onResolved)
+    renderList([item({ periodId: null, periodVersion: null, periodStatus: 'NONE' })], onResolved)
     fireEvent.click(screen.getByTestId(id('send')))
     const approve = await screen.findByTestId(id('approve'))
     expect(onResolved).toHaveBeenCalledTimes(1)
