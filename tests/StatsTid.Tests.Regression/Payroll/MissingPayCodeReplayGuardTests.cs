@@ -20,8 +20,8 @@ public sealed class MissingPayCodeReplayGuardTests : IAsyncLifetime
 
     /// <summary>
     /// June with a sick day is exported, then the sick-day code is removed. Replaying the recorded month still
-    /// succeeds, and every line of another time type is what was exported. (What the replay does with the sick-day
-    /// line itself is TASK-15221's: today it is skipped, afterwards it carries the stored code.)
+    /// succeeds, and every line of another time type is what was exported. (The sick-day line itself
+    /// carries its stored code: <c>MissingPayCodeEdgeTests.Replay_AfterACodeIsRemoved_ShowsTheExportedLines</c>.)
     ///
     /// <para><b>Guard conditions.</b> Passes today. Mutation: run the C4 refusal in replay too (the unmapped-lines
     /// check is not restricted to calculations): the replay fails and <c>Assert.True(replay.Success)</c> trips.</para>

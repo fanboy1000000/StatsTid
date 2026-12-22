@@ -11,9 +11,10 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// the export uses the same record the rule engine evaluated with (ADR-020 D1 amendment; it
 /// replaced the D1.5 uniform-per-plan binding). A NOT_EMPLOYED segment carries no key. The planner
 /// lands the record at
-/// <c>SegmentSnapshot.Values["WtmNaturalKey"]</c>; the export mapping
+/// <c>SegmentSnapshot.Values["WtmNaturalKey"]</c>; a calculation's export mapping
 /// reads it back to drive the dated wage-type-mapping lookup via
-/// <c>PayrollMappingService.GetWageTypesAtAsync</c>, on the segment's start.
+/// <c>PayrollMappingService.GetWageTypesAtAsync</c>, on the segment's start. A replay does not: it
+/// takes the codes from the month's proof (<c>PlanInputs.WageTypeCodes</c>, QUAL-259).
 /// </para>
 ///
 /// <para>

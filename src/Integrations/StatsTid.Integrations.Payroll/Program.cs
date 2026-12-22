@@ -35,7 +35,7 @@ builder.Services.AddSingleton<IOutboxEnqueue>(sp => sp.GetRequiredService<Postgr
 builder.Services.AddHostedService<OutboxPublisher>();
 
 builder.Services.AddHttpClient();
-// The settlement export's dated pay-code lookup (ADR-020 D1), and an optional dependency of PayrollMappingService.
+// The settlement export's dated pay-code lookup (ADR-020 D1).
 builder.Services.AddSingleton<WageTypeMappingRepository>();
 // S69 TASK-6904 + S71 TASK-7105 (ADR-033 D4; SPRINT-71 R6/R7/R9): the settlement-export
 // consumer + its data-access seam. SettlementExportEmitter is ONE BackgroundService with a

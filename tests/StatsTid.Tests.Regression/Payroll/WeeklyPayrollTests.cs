@@ -953,8 +953,7 @@ public sealed class WeeklyPayrollTests : IAsyncLifetime
     /// hours reader and the REAL approval adapter (R26, R25).</summary>
     private PeriodCalculationService BuildPcs(HttpMessageHandler engineHandler, bool productionConfigLookup = false)
     {
-        var wtmRepo = new WageTypeMappingRepository(_db);
-        var mappingService = new PayrollMappingService(_db, NullLogger<PayrollMappingService>.Instance, wtmRepo);
+        var mappingService = new PayrollMappingService(_db);
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ServiceUrls:RuleEngine"] = "http://rule-engine.test" })
             .Build();

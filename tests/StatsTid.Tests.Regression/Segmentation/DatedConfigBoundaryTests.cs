@@ -187,7 +187,7 @@ public sealed class DatedConfigBoundaryTests : IAsyncLifetime
 
     private PeriodCalculationService BuildPcs()
     {
-        var mappingService = new PayrollMappingService(_harness.Factory, NullLogger<PayrollMappingService>.Instance);
+        var mappingService = new PayrollMappingService(_harness.Factory);
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ServiceUrls:RuleEngine"] = "http://rule-engine.test" })
             .Build();

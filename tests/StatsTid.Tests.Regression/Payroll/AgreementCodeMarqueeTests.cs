@@ -200,9 +200,7 @@ public sealed class AgreementCodeMarqueeTests : IAsyncLifetime
     {
         var stubHandler = new TestFixtures.StubHandler(AgreementCodeBranchingRuleHandler);
         var httpFactory = new SingleClientFactory(stubHandler);
-        var wtmRepo = new WageTypeMappingRepository(_harness.Factory);
-        var mappingService = new PayrollMappingService(
-            _harness.Factory, NullLogger<PayrollMappingService>.Instance, wtmRepo);
+        var mappingService = new PayrollMappingService(_harness.Factory);
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {

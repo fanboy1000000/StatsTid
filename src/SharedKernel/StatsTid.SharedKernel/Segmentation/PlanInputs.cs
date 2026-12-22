@@ -14,7 +14,8 @@ namespace StatsTid.SharedKernel.Segmentation;
 /// <para>
 /// In plain terms: every input the calculation was paid on is stored with it or pinned by id: each
 /// piece's part-time fraction, agreement, position and organisation, the agreement configuration
-/// sent with each piece (<see cref="ConfigRuns"/>), the opening flex balance and the hours rows.
+/// sent with each piece (<see cref="ConfigRuns"/>), the opening flex balance, the hours rows and the
+/// pay codes its lines were given (<see cref="WageTypeCodes"/>).
 /// Agreement configurations are data that administrators publish and date (ADR-043 D12), so they
 /// are frozen by value, and a replay sends exactly these and never looks them up again
 /// (ADR-016 D10). Only the arithmetic is code: its version is recorded
@@ -32,6 +33,7 @@ namespace StatsTid.SharedKernel.Segmentation;
 /// required: a null cutoff is legitimate (R41) and is written as an omitted key.
 /// <see cref="ConfigRuns"/> is not required either, for the opposite reason: its absence marks a
 /// record written before the configurations were frozen, which a replay refuses by name (R-5).
+/// <see cref="WageTypeCodes"/> is optional for the same reason.
 /// </para>
 ///
 /// <para>
@@ -144,7 +146,37 @@ public sealed record PlanInputs(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<FrozenMembershipRow>? MembershipTimeline { get; init; }
+
+    /// <summary>
+    /// The pay codes the calculation gave its lines (QUAL-259): one <see cref="FrozenWageTypeCode"/> per segment and
+    /// time type that produced a line, sorted by date, then time type. Pay codes are data that administrators edit, so
+    /// a replay reads them here and never in the mapping table (ADR-016 D10): a code changed, deleted or filled in
+    /// since does not change what the replay shows.
+    ///
+    /// <para>
+    /// A month without lines holds an empty list. Null means a record written before the codes were stored, which a
+    /// replay refuses by name (<c>replay-manifest-without-frozen-inputs</c>). Optional, NOT <c>[JsonRequired]</c> and
+    /// omitted when null, so such a record still decodes, on the projection row and on the event alike.
+    /// </para>
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<FrozenWageTypeCode>? WageTypeCodes { get; init; }
 }
+
+/// <summary>
+/// One pay code of <see cref="PlanInputs.WageTypeCodes"/>: lines of <paramref name="TimeType"/> in the segment starting
+/// on <paramref name="SegmentStart"/> were exported under <paramref name="WageType"/>.
+///
+/// <para>
+/// A calculation always stores all three. They are nullable and NOT <c>[JsonRequired]</c> on purpose: a required member
+/// that is missing makes the whole event undecodable, which a replay reports as "manifest not found". As null it reaches
+/// the replay's completeness check, which refuses the damaged record by name.
+/// </para>
+/// </summary>
+/// <param name="SegmentStart">The segment's first day, the day the code was looked up on.</param>
+/// <param name="TimeType">The time type of the lines.</param>
+/// <param name="WageType">The pay code.</param>
+public sealed record FrozenWageTypeCode(DateOnly? SegmentStart, string? TimeType, string? WageType);
 
 /// <summary>
 /// One row of <see cref="PlanInputs.MembershipTimeline"/>: from <paramref name="From"/> (inclusive) the person's
