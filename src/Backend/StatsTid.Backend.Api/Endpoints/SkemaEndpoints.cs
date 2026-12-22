@@ -21,6 +21,7 @@ using StatsTid.SharedKernel.Security;
 // its LabelFor (label, else the code itself), so that fallback is spelled in one place; this alias
 // replaces the former private dictionary field of the same name, which shadowed the class.
 using AbsenceTypeLabels = StatsTid.Backend.Api.Services.AbsenceTypeLabels;
+using WorkClock = StatsTid.Backend.Api.Services.WorkClock;
 
 namespace StatsTid.Backend.Api.Endpoints;
 
@@ -448,10 +449,12 @@ public static class SkemaEndpoints
             // WorkTimeRegistered event). Intervals are already deserialized by the repo.
             var workTimeRows = await workTimeProjectionRepo.GetByEmployeeAndDateRangeAsync(
                 employeeId, monthStart, monthEnd, ct);
+            foreach (var row in workTimeRows)
+                WorkClock.LogUnreadable(loggerFactory, employeeId, row.Date, row.Intervals);
             var workTime = workTimeRows
                 .Select(w => new SkemaWorkTimeDayRow(
                     Date: w.Date,
-                    Intervals: w.Intervals.Select(i => new SkemaWorkIntervalRow(i.Start, i.End)).ToList()))
+                    Intervals: w.Intervals.Select(ToIntervalRow).ToList()))
                 .ToList();
 
             // ── TASK-5603 per-day norm (dailyNorm) ──
@@ -617,8 +620,7 @@ public static class SkemaEndpoints
                 var worked = Math.Max(
                     entriesRows.Where(e => e.Date == absenceDay.Key).Sum(e => e.Hours),
                     workTimeRows.Where(w => w.Date == absenceDay.Key).Sum(w =>
-                        StatsTid.Backend.Api.Services.QuotaUseDeriver.WorkTimeDayHours(
-                            w.Intervals.Select(i => (i.Start, i.End)))));
+                        WorkClock.DayHours(w.Intervals.Select(i => (i.Start, i.End)))));
                 var allocated = StatsTid.Backend.Api.Services.QuotaUseDeriver.AllocateDay(
                     RoundBasis(planned)!.Value, worked, dayBasis.Custom.Credit,
                     dayRows.Select(r => new StatsTid.Backend.Api.Services.QuotaUseRow(r.EventId, r.AbsenceType, r.Hours, r.Feriedage))
@@ -694,10 +696,12 @@ public static class SkemaEndpoints
                 ? await workTimeProjectionRepo.GetByEmployeeAndDateRangeAsync(
                     employeeId, nextBoundaryDay, nextBoundaryDay, ct)
                 : Array.Empty<WorkTimeProjectionRow>();
+            foreach (var row in prevBoundaryRows.Concat(nextBoundaryRows))
+                WorkClock.LogUnreadable(loggerFactory, employeeId, row.Date, row.Intervals);
             var boundaryWorkTime = prevBoundaryRows.Concat(nextBoundaryRows)
                 .Select(w => new SkemaWorkTimeDayRow(
                     Date: w.Date,
-                    Intervals: w.Intervals.Select(i => new SkemaWorkIntervalRow(i.Start, i.End)).ToList()))
+                    Intervals: w.Intervals.Select(ToIntervalRow).ToList()))
                 .ToList();
 
             // ── S0-4 — the minimum rest in force on each day of [monthStart, monthEnd + 1] (RR-7) ──
@@ -1199,25 +1203,25 @@ public static class SkemaEndpoints
                     // interval would otherwise double-count); (3) the day's interval hours
                     // cannot exceed 24h. Exactly 24,0 t is allowed. There is no check (1):
                     // it guarded manual hours, which are retired; the labels are kept so
-                    // existing cites stay valid. Interval-hour computation mirrors the
-                    // frontend calcIntervalHours (positive end>start diffs, total seconds
-                    // rounded to 2 decimals) so UI and server agree.
+                    // existing cites stay valid.
 
-                    // Parse to (startSec, endSec) keeping only positive-duration intervals,
-                    // matching the frontend's `if (diff > 0)` filter.
-                    var parsedIntervals = new List<(int Start, int End)>();
+                    // Every period must be readable (WorkClock; QUAL-276): what is checked below is
+                    // exactly what is stored. A period sent as JSON null is unreadable too.
+                    var parsedIntervals = new List<(TimeOnly Start, TimeOnly End)>();
                     foreach (var iv in day.Intervals ?? Array.Empty<SkemaWorkInterval>())
                     {
-                        if (TryParseTimeToSeconds(iv.Start, out var startSec)
-                            && TryParseTimeToSeconds(iv.End, out var endSec)
-                            && endSec > startSec)
-                        {
-                            parsedIntervals.Add((startSec, endSec));
-                        }
+                        if (!WorkClock.TryReadInterval(iv?.Start, iv?.End, out TimeOnly start, out TimeOnly end))
+                            return Results.BadRequest(new
+                            {
+                                error = "work_time_interval_unreadable",
+                                date = day.Date,
+                                message = $"Arbejdstiden for {day.Date:dd-MM-yyyy} har en arbejdsperiode, der ikke kan læses. Skriv start og slut som tt:mm, med slut efter start."
+                            });
+                        parsedIntervals.Add((start, end));
                     }
 
                     // (W-a, owner Q2; addendum A1 D-1 rule 5, NR-A3) A posted day must hold at least
-                    // one positive-duration interval. A day is emptied by a clear (cleared.workTime),
+                    // one period. A day is emptied by a clear (cleared.workTime),
                     // never by posting it empty: an empty day is what a client sends by mistake (a
                     // stale or mid-typing send), and the server does not read it as an intent to
                     // remove. It is also the work-time form of the posted-hours <= 0 rule above: no
@@ -1245,12 +1249,11 @@ public static class SkemaEndpoints
                     }
 
                     // (3) Total worked hours > 24, on interval hours alone. A backstop that no
-                    // input and no test reaches today: TryParseTimeToSeconds accepts hours 0-23
+                    // input and no test reaches today: WorkClock accepts hours 0-23
                     // only and check (2) refuses overlaps first, so a day's intervals top out at
                     // 86 399 s, which rounds to 24,00. It guards the 24-hour rule in case the
                     // interval parser changes.
-                    var intervalSeconds = parsedIntervals.Sum(p => p.End - p.Start);
-                    var totalHours = Math.Round(intervalSeconds / 3600m, 2);
+                    var totalHours = WorkClock.DayHours(day.Intervals!.Select(i => (i.Start, i.End)));
                     if (totalHours > 24m)
                         return Results.Json(new
                         {
@@ -2379,12 +2382,6 @@ public static class SkemaEndpoints
                     AbsenceClassification.IsCredit(absenceType) || AbsenceClassification.IsReduction(absenceType);
             }
 
-            // One work-time day's hours by the work-time check's convention above (positive-duration
-            // intervals only, seconds to hours at 2 dp), rounded as that check's 24-hour total is: the one
-            // implementation the quota-use derivation of a stored day reads too (QuotaUseDeriver).
-            static decimal WorkTimeDayHours(IEnumerable<(string Start, string End)> intervals) =>
-                StatsTid.Backend.Api.Services.QuotaUseDeriver.WorkTimeDayHours(intervals);
-
             // The stored project entries and work-time days of [from, to] that the save's worked figure
             // reads. Inside the lock the entries are read on the save's own (conn, tx); before the
             // transaction on a pooled connection (advisory only). Work time has only a self-connecting
@@ -2401,6 +2398,8 @@ public static class SkemaEndpoints
                         employeeId, from, to, ct);
                 var storedWorkTime = await workTimeProjectionRepo.GetByEmployeeAndDateRangeAsync(
                     employeeId, from, to, ct);
+                foreach (var row in storedWorkTime)
+                    WorkClock.LogUnreadable(loggerFactory, employeeId, row.Date, row.Intervals);
                 return (storedEntries, storedWorkTime);
             }
 
@@ -2411,7 +2410,7 @@ public static class SkemaEndpoints
             // ends at its later value) plus the stored entries no posted cell replaces and no cleared cell
             // empties (a posted or cleared entry retires the current Skema row of its (date, task);
             // TIME_POST rows always count). Interval hours: the posted work-time day, else 0 for a
-            // cleared day, else the stored one, by WorkTimeDayHours's convention.
+            // cleared day, else the stored one, each by WorkClock.DayHours.
             decimal WorkedHoursOnDay(
                 DateOnly date, IReadOnlyList<TimeEntryProjectionRow> storedEntries,
                 IReadOnlyList<WorkTimeProjectionRow> storedWorkTime)
@@ -2428,13 +2427,13 @@ public static class SkemaEndpoints
 
                 var postedDay = (request.WorkTime ?? Array.Empty<SkemaWorkTimeDay>()).LastOrDefault(d => d.Date == date);
                 var intervalHours = postedDay is not null
-                    ? WorkTimeDayHours(
+                    ? WorkClock.DayHours(
                         (postedDay.Intervals ?? Array.Empty<SkemaWorkInterval>()).Select(i => (i.Start, i.End)))
                     : clearedWorkTimeDates.Contains(date)
                         ? 0m
                         : storedWorkTime
                             .Where(w => w.Date == date)
-                            .Sum(w => WorkTimeDayHours(w.Intervals.Select(i => (i.Start, i.End))));
+                            .Sum(w => WorkClock.DayHours(w.Intervals.Select(i => (i.Start, i.End))));
 
                 return Math.Max(projectHours, intervalHours);
             }
@@ -3278,7 +3277,7 @@ public static class SkemaEndpoints
                             // The registration whose outbox id the row held at step 1; the clear below
                             // advances that id to its own (addendum A1 D-3).
                             ClearedEventId = day.RegisteredEventId,
-                            ClearedHours = WorkTimeDayHours(day.Intervals.Select(i => (i.Start, i.End))),
+                            ClearedHours = WorkClock.StoredDayHours(loggerFactory, employeeId, day.Date, day.Intervals),
                             ActorId = actor.ActorId,
                             ActorRole = actor.ActorRole,
                             CorrelationId = actor.CorrelationId
@@ -3958,11 +3957,9 @@ public static class SkemaEndpoints
 
     // ── S58 TASK-5802 work-time validation helpers ──
 
-    // Parse an "HH:MM" / "HH:MM:SS" wall-clock string to seconds-since-midnight (false for a malformed or
-    // out-of-range value, which is skipped): the one parser the work-time checks and the quota-use
-    // derivation share (QuotaUseDeriver.TryParseTimeToSeconds).
-    private static bool TryParseTimeToSeconds(string? value, out int seconds) =>
-        StatsTid.Backend.Api.Services.QuotaUseDeriver.TryParseTimeToSeconds(value, out seconds);
+    // A stored period as the month read serves it: its text untouched, marked when it cannot be read.
+    private static SkemaWorkIntervalRow ToIntervalRow(WorkInterval i) =>
+        new(i.Start, i.End, Invalid: !WorkClock.TryReadInterval(i.Start, i.End, out _));
 
     // Danish "Xt Ym" formatting for validation messages (e.g. 25.5 -> "25t 30m").
     private static string FormatHoursMinutes(decimal hours)

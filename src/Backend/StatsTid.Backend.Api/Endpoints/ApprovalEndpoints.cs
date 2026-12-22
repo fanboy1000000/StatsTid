@@ -164,34 +164,25 @@ public static class ApprovalEndpoints
     };
 
     /// <summary>
-    /// Sums work-interval hours for a day, mirroring the frontend grid calc
-    /// (SkemaGrid.tsx <c>calcIntervalHours</c>): each {start,end} is parsed as a
-    /// wall-clock "HH:mm" / "HH:mm:ss" string into seconds, only positive
-    /// (end - start) deltas are counted, and the total is converted to hours.
+    /// The refusal of a month whose stored work time holds a period that cannot be read (<see cref="WorkClock"/>;
+    /// QUAL-276), naming each such day, or null when every period is readable. Shared by the send and the approval;
+    /// <paramref name="message"/> says what the caller must do about it.
     /// </summary>
-    private static decimal SumIntervalHours(IReadOnlyList<WorkInterval> intervals)
+    private static IResult? UnreadableWorkTimeRefusal(
+        IReadOnlyList<WorkTimeProjectionRow> workTimeRows, ILoggerFactory loggerFactory, Func<string, string> message)
     {
-        long totalSec = 0;
-        foreach (var iv in intervals)
-        {
-            if (string.IsNullOrEmpty(iv.Start) || string.IsNullOrEmpty(iv.End))
-                continue;
-            var startSec = ParseToSeconds(iv.Start);
-            var endSec = ParseToSeconds(iv.End);
-            var diff = endSec - startSec;
-            if (diff > 0)
-                totalSec += diff;
-        }
-        return totalSec / 3600m;
-    }
-
-    private static long ParseToSeconds(string hhmmss)
-    {
-        var parts = hhmmss.Split(':');
-        long h = parts.Length > 0 ? long.Parse(parts[0]) : 0;
-        long m = parts.Length > 1 ? long.Parse(parts[1]) : 0;
-        long s = parts.Length > 2 ? long.Parse(parts[2]) : 0;
-        return h * 3600 + m * 60 + s;
+        var days = workTimeRows
+            .Where(row => WorkClock.LogUnreadable(loggerFactory, row.EmployeeId, row.Date, row.Intervals))
+            .Select(row => row.Date)
+            .ToList();
+        return days.Count == 0
+            ? null
+            : Results.UnprocessableEntity(new
+            {
+                error = "work_time_interval_unreadable",
+                days = days.Select(d => d.ToString("yyyy-MM-dd")).ToList(),
+                message = message(string.Join(", ", days.Select(d => d.ToString("dd-MM-yyyy")))),
+            });
     }
 
     /// <summary>
@@ -347,6 +338,7 @@ public static class ApprovalEndpoints
             IAuditProjectionMapper<PeriodApproved> auditMapper,
             AuditProjectionRepository auditRepo,
             UserRepository userRepo,
+            WorkTimeProjectionRepository workTimeRepo,
             // S147 / TASK-14713 (R-15) — the employed-month bound's window read.
             IEmploymentWindowResolver windowResolver,
             ILoggerFactory loggerFactory,
@@ -615,6 +607,17 @@ public static class ApprovalEndpoints
                 }
                 return Results.Conflict(new { error = "Period status changed concurrently; refresh and retry." });
             }
+
+            // A month with a clock period that cannot be read is not approved (QUAL-276): last of the
+            // refusals, on the row the UPDATE above has locked, and before any audit or outbox row.
+            // Returning without a commit rolls the UPDATE back. The work time cannot move under this read:
+            // the Skema save refuses a sent month, and only a reopen, which needs this row, unlocks it.
+            var workTimeRows = await workTimeRepo.GetByEmployeeAndDateRangeAsync(
+                period.EmployeeId, period.PeriodStart, period.PeriodEnd, ct);
+            if (UnreadableWorkTimeRefusal(workTimeRows, loggerFactory, dates =>
+                    $"Måneden kan ikke godkendes: arbejdstiden kan ikke læses på {dates}. Måneden skal genåbnes og arbejdsperioderne rettes, før den kan godkendes.")
+                is { } unreadable)
+                return unreadable;
 
             // Emit FallbackTraversalWarning if depth > 3 (ADR-027 D5). AFTER the conditional UPDATE so a
             // 0-row loser writes no warning.
@@ -1254,7 +1257,7 @@ public static class ApprovalEndpoints
                     var intervalsJson = reader.GetString(2);
                     var intervals = System.Text.Json.JsonSerializer.Deserialize<List<WorkInterval>>(
                         intervalsJson, TeamOverviewIntervalsJsonOptions) ?? new List<WorkInterval>();
-                    var worked = SumIntervalHours(intervals);
+                    var worked = WorkClock.StoredDayHours(loggerFactory, empId, date, intervals);
                     var key = (empId, date);
                     workedByEmployeeDay[key] = workedByEmployeeDay.TryGetValue(key, out var ex) ? ex + worked : worked;
                 }
@@ -1579,6 +1582,7 @@ public static class ApprovalEndpoints
             // tier classification (ApprovalReadTier) and the period resolution for this month.
             OrgScopeValidator scopeValidator,
             ApprovalPeriodRepository approvalRepo,
+            ILoggerFactory loggerFactory,
             // S140 / TASK-14001 — the server-"today" seam (TimeProvider.System in production).
             TimeProvider timeProvider,
             HttpContext context,
@@ -1672,7 +1676,8 @@ public static class ApprovalEndpoints
                     var intervalsJson = reader.GetString(1);
                     var intervals = System.Text.Json.JsonSerializer.Deserialize<List<WorkInterval>>(
                         intervalsJson, TeamOverviewIntervalsJsonOptions) ?? new List<WorkInterval>();
-                    var workedDay = SumIntervalHours(intervals);
+                    WorkClock.LogUnreadable(loggerFactory, employeeId, date, intervals);
+                    var workedDay = WorkClock.UnroundedDayHours(intervals.Select(i => (i.Start, i.End)));
                     workedByDay[date] = workedByDay.TryGetValue(date, out var ex) ? ex + workedDay : workedDay;
                 }
             }
@@ -2712,10 +2717,18 @@ public static class ApprovalEndpoints
         // worked(day): interval hours from work_time_projection.
         var workTimeRows = await svc.WorkTimeRepo.GetByEmployeeAndDateRangeAsync(
             employeeId, monthStart, monthEnd, ct);
+
+        // A period that cannot be read would count 0 below, so it is refused by name before the
+        // comparison can blame the project hours for it (QUAL-276).
+        if (UnreadableWorkTimeRefusal(workTimeRows, svc.LoggerFactory, dates =>
+                $"Måneden kan ikke sendes til godkendelse: arbejdstiden kan ikke læses på {dates}. Ret arbejdsperioderne, og send måneden igen.")
+            is { } unreadable)
+            return unreadable;
+
         var workedByDay = new Dictionary<DateOnly, decimal>();
         foreach (var row in workTimeRows)
         {
-            var worked = SumIntervalHours(row.Intervals);
+            var worked = WorkClock.DayHours(row.Intervals.Select(i => (i.Start, i.End)));
             workedByDay[row.Date] = workedByDay.TryGetValue(row.Date, out var existingWorked)
                 ? existingWorked + worked
                 : worked;

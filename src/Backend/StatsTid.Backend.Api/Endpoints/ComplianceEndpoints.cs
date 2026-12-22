@@ -225,9 +225,9 @@ public static class ComplianceEndpoints
             // The rest checks' input (ADR-043 D10, QUAL-234): the clock intervals the employee typed
             // in Skema, current days only, over the entries' dates (the leader exception below). Read after
             // the access, month and employment-window gates above, so a refused or windowless
-            // request reads none. Each interval is kept by Skema's own positive-duration rule —
-            // both ends parse as a clock time and the end is after the start, the rule the Skema
-            // save applies — and is sent on the date it was entered on (ADR-039's per-day rule);
+            // request reads none. Each interval WorkClock can read, the rule the Skema
+            // save applies, is sent on the date it was entered on (ADR-039's per-day rule); one it
+            // cannot read is left out and logged;
             // the rule engine joins a night shift's two halves at midnight itself.
             //
             // A manager sees nothing of a month the employee has not submitted (RES-002), and the
@@ -251,18 +251,12 @@ public static class ComplianceEndpoints
             var monthStartHasKeptInterval = false;
             foreach (var row in workTimeRows)
             {
+                Services.WorkClock.LogUnreadable(loggerFactory, employeeId, row.Date, row.Intervals);
                 foreach (var iv in row.Intervals)
                 {
-                    if (TryParseTimeToSeconds(iv.Start, out var startSec)
-                        && TryParseTimeToSeconds(iv.End, out var endSec)
-                        && endSec > startSec)
+                    if (Services.WorkClock.TryReadInterval(iv.Start, iv.End, out TimeOnly start, out TimeOnly end))
                     {
-                        workIntervals.Add(new
-                        {
-                            date = row.Date,
-                            start = new TimeOnly(startSec * TimeSpan.TicksPerSecond),
-                            end = new TimeOnly(endSec * TimeSpan.TicksPerSecond),
-                        });
+                        workIntervals.Add(new { date = row.Date, start, end });
                         if (row.Date == monthStart)
                             monthStartHasKeptInterval = true;
                     }
@@ -394,10 +388,7 @@ public static class ComplianceEndpoints
             // the handler before the engine call and the Backend's one mapping answers it (B4).
             var daysWithWork = normalizedEntries.Select(entry => entry.Date)
                 .Concat(workTimeRows
-                    .Where(row => row.Intervals.Any(iv =>
-                        TryParseTimeToSeconds(iv.Start, out var startSec)
-                        && TryParseTimeToSeconds(iv.End, out var endSec)
-                        && endSec > startSec))
+                    .Where(row => row.Intervals.Any(iv => Services.WorkClock.TryReadInterval(iv.Start, iv.End, out _)))
                     .Select(row => row.Date))
                 .Where(date => date <= monthEnd)
                 .Distinct()
@@ -530,23 +521,5 @@ public static class ComplianceEndpoints
         .Produces<IEnumerable<CompensatoryRestItem>>(StatusCodes.Status200OK); // S120 / TASK-12000
 
         return app;
-    }
-
-    // Skema's clock-time parse, the same code as SkemaEndpoints' (private there; BalanceEndpoints
-    // holds the same copy): "HH:mm" or "HH:mm:ss", hours 0-23, minutes and seconds 0-59, to
-    // seconds since midnight. Returns false for anything else, so the compliance read drops such
-    // an interval exactly as the Skema save and the screen do.
-    private static bool TryParseTimeToSeconds(string? value, out int seconds)
-    {
-        seconds = 0;
-        if (string.IsNullOrWhiteSpace(value)) return false;
-        var parts = value.Split(':');
-        if (parts.Length < 2) return false;
-        if (!int.TryParse(parts[0], out var h) || !int.TryParse(parts[1], out var m)) return false;
-        var s = 0;
-        if (parts.Length >= 3 && !int.TryParse(parts[2], out s)) return false;
-        if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59) return false;
-        seconds = h * 3600 + m * 60 + s;
-        return true;
     }
 }
