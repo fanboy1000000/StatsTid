@@ -11,12 +11,12 @@ public sealed class AgreementQuotaGuardTests : AgreementQuotaFixture
 {
     /// <summary>
     /// AC-13. A draft beside an ACTIVE row: flag true, all three writes 409, nothing written.
-    /// <para><b>Kind: GUARD</b>. <b>Red conditions</b> (mutation): drop the "is this the ACTIVE row" test from
+    /// <para><b>Kind: GATE</b> (the 409's body is new in TASK-15230). <b>Red conditions</b> (mutation): drop the "is this the ACTIVE row" test from
     /// the shared rule, so any draft may edit: "draft beside the ACTIVE row: entitlementsReadOnly must be true",
     /// or, when only the writes drop it, "draft beside the ACTIVE row: create: expected 409, got 201".</para>
     /// </summary>
     [Fact]
-    [Trait("S152", "GUARD")]
+    [Trait("S152", "GATE")]
     public async Task DraftBesideActive_Refused_NothingWritten()
     {
         using var client = AdminAt(Today);
