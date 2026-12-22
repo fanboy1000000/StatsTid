@@ -82,6 +82,12 @@ seen red for the right reason.
   if the bundler provably erases it, and prefer not to.
 - **Changing the gate's condition:** re-run the boundary script on both builds and show the red run again.
 
+## What the search does not prove (S151 Step 7a, Fable W-2)
+The search finds the panel's **texts and cast**, not all of its code. Four panel files (`requestRecord.ts`,
+`storedLogin.ts`, `landing.ts`, `notice.ts`) hold no listed term, so a product file that imported one of them would pass.
+At the S151 close only the two entry points above reach the panel, checked by reading. A test that fails on any other
+import of `testpanel/`, or any other use of `__TESTPANEL__`, is planned for S152.
+
 ## Rationale
 Keeping test equipment out of a shipped build is a security and access-control matter: demo logins and a person
 switcher. It is also an architectural-integrity matter: the product must not depend on its test harness. A compile-time
