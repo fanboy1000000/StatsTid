@@ -231,6 +231,31 @@ public sealed class AgreementQuotaRuleTests : AgreementQuotaFixture
     }
 
     /// <summary>
+    /// A quota type deleted today cannot be created again the same day: 412 with the code the screen explains it
+    /// by, and the refusal stores nothing.
+    /// <para><b>Red conditions</b>: without the route's <c>code</c> member the body's names differ (no "code").</para>
+    /// </summary>
+    [Fact]
+    [Trait("S152", "GATE")]
+    public async Task CreateAgainTheDayItWasDeleted_412QuotaTypeClosedToday_NothingWritten()
+    {
+        using var client = AdminAt(Today);
+        var code = UniqueCode("Q_AGAIN_");
+        var (draft, _) = await CreateDraftAsync(client, ConfigBody(code));
+        var quota = await CreateQuotaAsync(client, draft, Quota("CHILD_SICK"), "create");
+        using (var delete = await SendAsync(client, HttpMethod.Delete, ChildUrl(draft, quota), ifMatch: 1))
+            await ExpectAsync(delete, HttpStatusCode.NoContent, "delete");
+        var before = await QuotaStateAsync(code);
+
+        using var again = await SendAsync(client, HttpMethod.Post, ChildUrl(draft), Quota("CHILD_SICK"));
+        var root = await ExpectAsync(again, HttpStatusCode.PreconditionFailed, "create again");
+
+        Assert.Equal(new[] { "error", "code", "message" }, root.EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.Equal("quota_type_closed_today", root.GetProperty("code").GetString());
+        Assert.Equal(before, await QuotaStateAsync(code));
+    }
+
+    /// <summary>
     /// An archived row never edits its quotas, also when nothing is ACTIVE; <c>activeConfigId</c> is then null.
     /// <para><b>Red conditions</b> (mutation): let any row edit when none is ACTIVE: "archived row: expected 409,
     /// got 201".</para>

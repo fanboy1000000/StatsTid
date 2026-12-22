@@ -202,6 +202,7 @@ public static class AgreementEntitlementEndpoints
                     return Results.Json(new
                     {
                         error = "Concurrency precondition failed",
+                        code = "quota_type_closed_today",
                         message = "A closed-today row already exists for this natural key; the history-uniqueness index forbids INSERT at the same effective_from.",
                     }, statusCode: 412);
                 }
