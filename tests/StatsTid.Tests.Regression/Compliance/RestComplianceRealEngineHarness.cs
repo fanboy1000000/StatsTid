@@ -159,6 +159,9 @@ public sealed class RestComplianceRealEngineHarness : IAsyncDisposable
         return client;
     }
 
+    /// <summary>The per-harness database, for suites that seed organisations of their own.</summary>
+    public string ConnectionString => _harness.ConnectionString;
+
     /// <summary>The org the seeded employees belong to, for building scopes.</summary>
     public static string EmployeeOrgId => OrgId;
 
