@@ -192,9 +192,9 @@ public sealed class EmploymentHistoryAccessTests : IAsyncLifetime
     /// <b>An employee may not read their OWN history here.</b> Not an oversight — a recorded decision:
     /// this is an HR surface, and whether an employee should see their own dated history is a separate
     /// product question nobody has ruled on. The <c>HROrAbove</c> policy refuses the token, and the
-    /// terminated-inclusive validator behind it deliberately has no own-data branch either, so the
-    /// answer would be 403 even if the policy were widened. RED if an own-data short-circuit were added
-    /// to either layer without a ruling.
+    /// terminated-inclusive validator behind it is called with a LocalHR minimum, which owning the
+    /// record never satisfies, so the answer would be 403 even if the policy were widened. RED if both
+    /// layers were relaxed without a ruling.
     /// </summary>
     [Fact]
     public async Task Access_EmployeeReadingOwnHistory_Returns403()

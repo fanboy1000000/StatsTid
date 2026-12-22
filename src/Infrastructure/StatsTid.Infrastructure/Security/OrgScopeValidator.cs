@@ -355,8 +355,8 @@ public sealed class OrgScopeValidator
     /// <summary>
     /// Sibling of the role-floored <see cref="ValidateEmployeeAccessIncludingTerminatedAsync(ActorContext, string, string?, CancellationToken)"/>:
     /// the same check on the same single target read, which also returns the organisation it authorised.
-    /// <c>AuthorisedOrgId</c> is the <c>PrimaryOrgId</c> of that read, set only when a scope admitted
-    /// through the scope loop (the GLOBAL branch included); null on every deny.
+    /// <c>AuthorisedOrgId</c> is the <c>PrimaryOrgId</c> of that read, set when a scope admitted
+    /// through the scope loop (the GLOBAL branch included) or by ownership; null on every deny.
     /// <paramref name="roleFloor"/> null = no floor, as on the floored overload.
     /// A write handler compares this value with its locked row, so one read serves both (SEC-062).
     /// </summary>

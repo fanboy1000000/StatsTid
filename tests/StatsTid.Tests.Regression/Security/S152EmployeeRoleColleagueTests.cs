@@ -40,7 +40,7 @@ public sealed class S152EmployeeRoleColleagueTests : IClassFixture<S152EmployeeR
         ("balance-series", $"/api/balance/{emp}/series?year=2026&month=3"),
         ("time-entries", $"/api/time-entries/{emp}"),
         ("absences", $"/api/absences/{emp}"),
-        ("overtime-balance", $"/api/overtime/{emp}/balance?periodYear=2026"),
+        ("overtime-balance", $"/api/overtime/{emp}/balance?year=2026"),
         ("overtime-pre-approvals", $"/api/overtime/{emp}/pre-approvals"),
         ("compensation-choice", $"/api/overtime/{emp}/compensation-choice?periodYear=2026"),
         ("reporting-line", $"/api/admin/reporting-lines/{emp}"),

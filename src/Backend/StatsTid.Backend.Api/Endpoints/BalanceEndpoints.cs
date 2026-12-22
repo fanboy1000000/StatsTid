@@ -715,9 +715,9 @@ public static class BalanceEndpoints
             {
                 // S70 / TASK-7003 (SPRINT-70 R9c allowlist) — terminated-INCLUSIVE validator:
                 // HR reviewing a deactivated leaver's PENDING_REVIEW settlement needs this
-                // read-only overview (the S68 B2 fix). For an ACTIVE target the new validator is
-                // behavior-identical to ValidateEmployeeAccessAsync's non-Employee path (in-scope
-                // leader access preserved); a TERMINATED target additionally requires HROrAbove.
+                // read-only overview (the S68 B2 fix). For an ACTIVE target it admits the same actors
+                // as ValidateEmployeeAccessAsync (one's own record, or a covering scope of LocalLeader
+                // or above; SEC-077); a TERMINATED target additionally requires HROrAbove.
                 var (allowed, reason) = await scopeValidator.ValidateEmployeeAccessIncludingTerminatedAsync(actor, employeeId, ct);
                 if (!allowed)
                     return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
