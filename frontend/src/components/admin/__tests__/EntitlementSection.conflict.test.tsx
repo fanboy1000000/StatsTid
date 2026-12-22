@@ -111,8 +111,8 @@ describe('the dialog while its save is out', () => {
     release()
     // Released: a dialog still open is editable, a closed one leaves the row buttons usable.
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rediger' })).toBeEnabled())
-    const quota = screen.queryByLabelText(/^Aarlig kvote/)
-    if (quota) expect(quota).toBeEnabled()
+    if (status === 400 || status === 500) expect(screen.getByLabelText(/^Aarlig kvote/)).toBeEnabled()
+    else expect(screen.queryByLabelText(/^Aarlig kvote/)).toBeNull()
   })
 })
 
@@ -147,5 +147,34 @@ describe('a refusal no new try can help', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Overenskomsten findes ikke længere.')
     expect(onRefresh).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: 'Prøv igen' })).toBeNull()
+  })
+})
+
+describe('focus after a refusal that leaves the dialog open', () => {
+  it.each([['Rediger', 'Gem'], ['Tilfoej berettigelse', 'Opret']])('%s: it returns to the field it was on', async (open, save) => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((r) => { release = r })
+    mockFetch.mockImplementation(async () => {
+      await held
+      const body = { error: 'x' }
+      return { ok: false, status: 400, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) }
+    })
+    render(<EntitlementSection configId="cfg-1" entitlements={[row]} readOnly={false} onRefresh={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: open }))
+    const field = screen.getByLabelText(/^Aarlig kvote/) as HTMLInputElement
+    field.focus()
+    // Enter in the field submits the dialog.
+    fireEvent.click(screen.getByRole('button', { name: save }))
+    await waitFor(() => expect(field).toBeDisabled())
+    // A browser drops the focus of a control that becomes disabled; jsdom ignores blur() on one.
+    const fields = field.closest('fieldset') as HTMLFieldSetElement
+    fields.disabled = false
+    field.blur()
+    fields.disabled = true
+    expect(document.activeElement).toBe(document.body)
+
+    release()
+    await waitFor(() => expect(field).toBeEnabled())
+    expect(document.activeElement).toBe(field)
   })
 })

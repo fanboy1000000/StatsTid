@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { apiFetchWithEtag } from '../../lib/api'
+import { useKeepFocus } from '../../hooks/useKeepFocus'
 import type { components } from '../../lib/api-types'
 import { formatVersionAsIfMatch } from '../../lib/etag'
 import {
@@ -199,6 +200,8 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
   const [editing, setEditing] = useState<Entitlement | null>(null)
   const [form, setForm] = useState<EntitlementFormState>(emptyForm)
   const [submitting, setSubmitting] = useState(false)
+  // A refusal can leave the dialog open; its fields were locked meanwhile.
+  const keepFocus = useKeepFocus(submitting)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   // Set by a read-only refusal: the version that may edit the quotas.
@@ -317,6 +320,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault()
     if (hasEmptied) return
+    keepFocus()
     setSubmitting(true)
     clearMessages()
     try {
@@ -345,6 +349,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
   const handleUpdate = async (e: FormEvent) => {
     e.preventDefault()
     if (!editing || hasEmptied) return
+    keepFocus()
     setSubmitting(true)
     clearMessages()
     try {

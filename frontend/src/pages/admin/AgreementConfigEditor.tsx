@@ -7,6 +7,7 @@ import type { AgreementConfig } from '../../hooks/useAgreementConfigs'
 import { EntitlementSection, type Entitlement } from '../../components/admin/EntitlementSection'
 import { Button, Dialog, Spinner } from '../../components/ui'
 import { registerPageSaves } from '../../lib/pageSaves'
+import { useKeepFocus } from '../../hooks/useKeepFocus'
 import { useCalendarToday } from '../../contexts/CalendarContext'
 import { formatEffectiveDateLong } from './editPerson/EffectiveDatePicker'
 import { dateBoundRefusal, dateRefusalFrom, isCalendarDate, laterDate, predecessorFloor, type DateRefusal } from './nearestMondayOffer'
@@ -404,17 +405,11 @@ export function AgreementConfigEditor() {
   }
 
   // The fields are locked while a request is out; the focus it took away is given back after.
-  const focusBefore = useRef<Element | null>(null)
+  const keepFocus = useKeepFocus(saving)
   const startRequest = () => {
-    focusBefore.current = document.activeElement
+    keepFocus()
     setSaving(true)
   }
-  useEffect(() => {
-    if (saving) return
-    const el = focusBefore.current
-    focusBefore.current = null
-    if (el instanceof HTMLElement && el.isConnected && document.activeElement === document.body) el.focus()
-  }, [saving])
 
   const handleStaleRefresh = async () => {
     setStaleConflict(null)
