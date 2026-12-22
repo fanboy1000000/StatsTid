@@ -195,7 +195,7 @@ No page in source is unrouted. (`EntitlementConfigEditor` was deleted in S152, T
 | `useAdmin` | Admin CRUD operations (orgs, users, roles) |
 | `useAgreementConfigs` | Agreement config CRUD for GlobalAdmin |
 | `useAllocationBreakdown` | Per-employee project-time allocation breakdown for the leader Teamoversigt detail row (S88) |
-| `useApprovals` | Period approval workflow (submit, approve, reject, reopen) |
+| `useApprovals` | Lists of months for approval; reads only. The decisions are sent by the screens themselves, with the month's version (see "The month's version on screen") |
 | `useAuth` | Legacy auth hook (prefer AuthContext) |
 | `useBalanceSummary` | Employee balance summary — norm, flex, absence (typed contract, S120); since S150 with the latest settled month's flex outcome (`flexOutcome`) |
 | `useCompensationChoice` | Overtime compensation-model choice |
@@ -218,7 +218,8 @@ No page in source is unrouted. (`EntitlementConfigEditor` was deleted in S152, T
 | `useTeamOverview` | Leader Teamoversigt aggregate rows (S87); since S150 each row carries the recorded flex outcome, withheld exactly as the balance is |
 | `useTimeEntries` | Read-only list of an employee's time entries (`GET /api/time-entries/{employeeId}`). Its register call left with the retired `POST /api/time-entries` (S148, TASK-14803), and since then **no production code uses it**: its only caller is its typed-wire test (`hooks/__tests__/employeeTypedWire.test.ts`) |
 | `useUnitMutations` | Unit structure mutations — create/rename/move/delete, If-Match (ADR-038; S108) |
-| `useWageTypeMappings` | Wage type mapping CRUD for GlobalAdmin |
+| `useKeepFocus` | Gives the focus back to the control that had it, after a save that disabled it (S152) |
+| `useWageTypeMappings` | Wage type mapping CRUD for GlobalAdmin, and the gap fill for past days without a code (S152) |
 | `useYearOverview` | Read-only year overview for ArsoversigtPage (S65) |
 
 > Removed S56: `useTimer` (timer retired, ADR-028). 33 hook files total (excluding tests; S150 added `useFlexCapException`). Not yet described above: `useCalendarBootstrap`, `useEmploymentHistory`, `useHrBackdateWorklist`, `useHrFollowUp`, `useTermination`. A previously-listed `useAbsences` does not exist on disk (absence entry rides the skema/time-entry hooks).
@@ -292,11 +293,14 @@ once, so a value typed in the last second left without a login, was refused and 
 
 - **The registry** `src/lib/pageSaves.ts` is a module, not a React context, so the test panel's separate React root
   reaches the same instance. The month grid registers one coordinated flush. Callers take a lock on the page:
-  - `lock()` (synchronous, sends nothing) or `flushAndLock()` (lock, then the coordinated flush), which answers
-    `{ outcome: 'saved' | 'refused' | 'failed', kinds, release }`;
+  - `lock()` (synchronous, sends nothing) or `flushAndLock()` (lock, then the coordinated flush), which hands
+    out `{ release, answer, shown }` at once (S152). `release` works while the answer is still awaited, so "Bliv på
+    siden" unlocks at once. `answer` is `{ outcome: 'saved' | 'refused' | 'failed', kinds }`. The caller calls
+    `shown` when it has told the person what failed;
   - the page is locked while any holder holds. A holder counts whether or not a page is registered, and each release
     frees only its own holder, once;
-  - `kinds` names what did not get through: `save`, `approve` ("Godkend måned") or `preferences` (a row change).
+  - `kinds` names what did not get through: `save`, `approve` ("Godkend måned"), `preferences` (a row change) or
+    `agreement` (unsaved edits in the agreement editor, S152).
 - **The coordinated flush** captures every unsettled save of both kinds (cells and work time), including one an
   earlier timeout stopped waiting for, plus any "Godkend måned" or row-preference action under way. It waits for all
   of them under **one 15-second deadline**. Outcome: failed beats refused beats saved; no answer by the deadline is
@@ -307,11 +311,41 @@ once, so a value typed in the last second left without a login, was refused and 
     (saves first), **"Log ud alligevel"** and **"Bliv på siden"**. Escape, ✕ and the overlay act as "Bliv på siden".
   - While it waits, the button reads "Logger ud…" with `aria-busy`.
   - The header releases its holder on every path, including its own unmount.
+- **A save outlives its page and belongs to one login (S152, QUAL-337).** Unanswered saves are counted in the registry
+  (`trackSave`), so "Log ud" waits for them after the person has left the month page too. Each save is tied to the login
+  it was typed under, and is never sent without it or under another person's.
 - **"Send month" and the preference flush** keep their own flushes and order; for them a refused save still reads as
   settled.
 - **Tests:** `components/layout/__tests__/Header.logoutWaits.test.tsx` (13 contract cases, written first),
   `Header.logoutHung.test.tsx`, `Header.release.test.tsx`, `lib/__tests__/pageSaves.test.ts`, and the CI browser test
   `e2e/logout-waits.spec.ts`, red in CI-R1 and green in CI-W1.
+
+## The cell record: the month page never guesses what is stored (S152, QUAL-312)
+
+**Why.** When an answer is lost, the page cannot know whether the hours were stored. Showing a guess could send a month
+with other hours than the person saw.
+
+- `src/lib/cellRecords.ts` keeps one record per hours cell, shared by the grid and the day panel: the value before the
+  cell was entered, the writes not yet answered, whether the stored value is known, and text that cannot be read.
+- **A cell is settled only when no write is unanswered and the stored value is known.** Only a read makes an unknown
+  value known. Until then the sums show "?", "Godkend måned" is stopped, and typed hours stay on screen marked "Ikke
+  bekræftet". "Læs igen" reads the month again.
+- **Hours are read by `readHours`** (`src/lib/locale.ts`). "7:30" and "7,30" are 7,5; "7.30" is refused with "Skriv 7,30
+  eller 7:30". Text that cannot be read is marked, and the earlier value is kept.
+- **Tests:** `src/lib/__tests__/cellRecords.model.test.ts` generates random orders of typing, answers and reads. One
+  order only the server can close is QUAL-338.
+
+## The month's version on screen (S152, QUAL-309)
+
+- Approve, reject and reopen send the version of the month that was shown (`If-Match`): the leader's row, bulk action and
+  panel, HR's leaver list, and the employee's own reopen. A tick holds the version it was made on.
+- **412:** the screen says "Måneden er ændret, siden du åbnede den", loads the month again and sends nothing by itself.
+  403 and 409 can mean the same, because the server judges access and status first.
+- **409 `month_changing` on a read:** the month kept changing while it was read. The screen shows the server's sentence
+  and "Prøv igen". The leader's panel then shows no hours beside it. The employee's own page keeps its grid,
+  which holds their own typing; a side card that could not be read says so.
+- The leader's panel lets a decision through only when its three reads agree with the row.
+- The texts are in `src/lib/monthVersion.ts`.
 
 ## Test mode: the test panel (S151; test equipment, never in a production build)
 

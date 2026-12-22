@@ -279,7 +279,8 @@ Per-agreement bundle SR row references: SR-AC-OK24-037 (AC bundle, 18 mappings) 
 > is correct against the real SLS wage catalogue: the two mappings entered in different sprints, no
 > source-register row records them jointly, and no test asserts either code. Treat as an open
 > source-verification item for the Phase B expert pass (see `agreement-source-register.md`, which
-> registered the analogous `MERARBEJDE`/`OVERTIME_50 → SLS_0210` collision but not this one).
+> registered the analogous `MERARBEJDE`/`OVERTIME_50 → SLS_0210` collision but not this one). Since S152 it is item 22 on
+> ADR-043's list of provisional items; the AC research and teaching rows added in S152 follow AC here.
 >
 > **S148 addition (2026-11-25; R-16, provisional):** `CHILD_SICK_CALL_HOME` and `CHILD_SICK_DAY` both map to
 > `SLS_0530` under OK26. The call-home day (the rest of the working day on which a child falls ill after the parent

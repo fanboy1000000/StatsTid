@@ -208,3 +208,10 @@ These are explicitly NOT settled by ADR-020:
 ## Note 2026-11-25 — D2 and cancelled zero-length rows (QUAL-268, QUAL-269, QUAL-270)
 
 A close keeps a cancelled future change as a zero-length row ([d, d)), and the shared timeline writer still treats it as a boundary. On the employee-profile timeline that produces a phantom "planned change" after a repair (QUAL-269) and a gap fill that stops at d (QUAL-270). The owner ruled (2026-11-25) "C later, A now": both stay registered and test-pinned, and the root fix — the writer steps over cancelled rows — is a ROADMAP item that will amend D2. Since S148 a pre-image that covered no day counts as a change for revaluation and the worklist (`.claude/reviews/S148-QUAL268-stack-5a-adjudication-c1.md` ruling 1).
+
+## Note 2026-12-23 — D1 and D2 for the wage-type mapping (S152, QUAL-259, QUAL-282, QUAL-304)
+
+- **D1:** the key stored per segment still tells the calculation which code to look up. A replay no longer uses it; it reads the code stored in the month's proof (ADR-016 D10's note).
+- **D2, versions:** a new row does not start at 1. It takes the key's highest version + 1, and so does a reopened row, which can therefore jump (1 to 3, for example). An old `If-Match` can then never fit a newer row.
+- **D2, a further case, the gap fill:** past days that have no code can be given one. The whole stretch is refused if any day already has a code. A zero-length row on the start date is reopened; otherwise a row is inserted. All writers of an agreement, OK version and time type take one lock.
+- **Why the fill needs no `PayInputsLock`:** a calculation reads all its codes in one statement, so it either refuses at the gap or records the filled code. A replay reads the proof, and a later correction is a fresh calculation.

@@ -293,6 +293,8 @@ App-side increment (not trigger) rationale:
 
 ETag header value becomes the quoted version per RFC 7232: `ETag: "<version>"` (e.g., the literal wire bytes `ETag: "5"`, with quotes). The frontend's `If-Match: "5"` header asserts "I read at version 5; only proceed if that's still current." Both ETag (response) and If-Match (request) carry the quoted form on the wire; the frontend's `parseVersionFromETag` / `formatVersionAsIfMatch` helpers (see "Implications → For Frontend") translate between the wire format and the in-memory numeric `version`. This replaces ADR-017 D2.1's `If-Match: <profile_id>` shape — `profile_id` was an immutable identifier per row, so ETag-via-profile_id worked only for the close-then-insert path; UPDATE-in-place needs a mutable token.
 
+**D7 note 2026-12-23 (S152).** Two additions; the column and the header are unchanged. (1) The approval month has a version too: see ADR-019's note of the same date. (2) **A key's version never repeats or goes back** (ruling 52). A successor row that restarts at 1 lets an old `If-Match` pass against a row its sender never saw. S152 built this for the wage-type mapping (QUAL-282). The local profile this decision describes still restarts at 1 (QUAL-261, decided, not built).
+
 ### D8 — End-exclusive `effective_to` semantics + migration (Q8)
 
 ADR-018 amends ADR-017 D2: `effective_to` becomes end-exclusive. A row with `effective_from = X, effective_to = Y` is active for `[X, Y)` (inclusive lower, exclusive upper). Predecessor close becomes:
@@ -501,6 +503,14 @@ Added in S29 / TASK-2910 as an additive amendment within the already-accepted AD
 **Open** (deferred to Phase 4d-2 / Phase 4d-3 / Phase 4e):
 - Future-dated PUT support — S29 forbids future-dated edits per the symmetric validator; Phase 4d-2 may revisit when entitlement_configs / employees join the versioned-history family.
 - `BoundaryCause.WageTypeMappingChange` planner enrollment — deferred per ADR-020 Open Q6; the current pattern reads `wage_type_mappings` only at the export boundary, NOT at the planner boundary, so no `BoundaryCause` entry is needed for S29.
+
+**D14 note 2026-12-23 (S152; QUAL-259, QUAL-304, QUAL-282).** The dated lookup stands. Four statements above no longer hold:
+- **"A snapshot adds no value."** It does for a month recorded before it has ended, because the mapping can be edited before the later days are replayed. The code found is now stored in the month's proof (ADR-016 D10's note).
+- **"Log-and-skip."** A pay line without a code refuses the whole month, export and correction alike: 422 `payroll-wage-type-unmapped`. Nothing is recorded.
+- **Only today's date.** That rule stays for create and change. A separate route, `POST /api/admin/wage-type-mappings/gap-fills`, gives past days a code, and only days that have none (owner, OQ-1).
+- **Names.** `GetMappingAsync` is now `GetWageTypesAtAsync`, one lookup for a list; `MapSegmentToExportLinesAsync` is now `MapSegmentToExportLines`.
+
+A new row takes the key's highest version + 1 (D7's note).
 - Clock abstraction — endpoint reads `DateOnly.FromDateTime(DateTime.UtcNow.Date)` directly (mirrors S22 `LocalAgreementProfileRepository.cs:584` precedent); Phase 4e candidate per ADR-020 Open §clock-abstraction.
 - Frontend history view UX — deferred to Phase 5 per ADR-020 Open §Phase-4d-1-frontend-view-history.
 

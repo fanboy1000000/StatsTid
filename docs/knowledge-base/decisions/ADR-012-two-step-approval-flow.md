@@ -73,3 +73,11 @@ The three **manager** transitions (`approve`, `reject`, `reopen` — the Leader+
 - New events: `PeriodEmployeeApproved`, `PeriodReopened`
 - Frontend Skema page enforces read-only mode based on period status
 - ApprovalEndpoints gains 2 new routes (employee-approve, reopen)
+
+## Note 2026-12-23 — a decision is tied to the version the person saw (S152, QUAL-309, QUAL-276)
+
+The two steps are unchanged. Three things are added.
+
+- **Approve, reject and reopen carry the month's version** (`If-Match`). If the month has changed status since the person opened it, the answer is 412 and nothing happens. A send carries no version. How the version works is in ADR-019's note of the same date.
+- **Unreadable clock times stop a send and an approval** (422 `work_time_interval_unreadable`, naming the days). Reopen and reject stay possible, so the month can be corrected.
+- **`SUBMITTED` is still accepted on old rows but written by nothing.** Saves stay open in that status (S127 R6), so a route that wrote it would let hours change under the approver. A source check, `ApprovalStatusSubmittedGuardTests`, fails if one does.

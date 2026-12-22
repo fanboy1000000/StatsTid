@@ -86,7 +86,8 @@ seen red for the right reason.
 The search finds the panel's **texts and cast**, not all of its code. Four panel files (`requestRecord.ts`,
 `storedLogin.ts`, `landing.ts`, `notice.ts`) hold no listed term, so a product file that imported one of them would pass.
 At the S151 close only the two entry points above reach the panel, checked by reading. A test that fails on any other
-import of `testpanel/`, or any other use of `__TESTPANEL__`, is planned for S152.
+import of `testpanel/`, or any other use of `__TESTPANEL__`, runs since S152 (TASK-15244, `8fc32099`):
+`src/testpanel/__tests__/panelImports.test.ts`. It reads the source text, comments removed.
 
 ## Rationale
 Keeping test equipment out of a shipped build is a security and access-control matter: demo logins and a person
