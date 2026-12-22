@@ -30,6 +30,10 @@ export type WageTypeMappingCreateRequest =
 export type WageTypeMappingUpdateRequest =
   components['schemas']['StatsTid.Backend.Api.Endpoints.WageTypeMappingEndpoints.UpdateWageTypeMappingRequest']
 
+/** A gap fill: `effectiveTo` is the first day NOT covered; left out or null means open-ended. */
+export type WageTypeMappingGapFillRequest =
+  components['schemas']['StatsTid.Backend.Api.Endpoints.WageTypeMappingEndpoints.FillWageTypeMappingGapRequest']
+
 export type WithEtag<T> = T & { etag: string; version: number }
 
 export interface WageTypeMappingMutationError extends Error {
@@ -39,6 +43,7 @@ export interface WageTypeMappingMutationError extends Error {
     expectedVersion?: number
     actualVersion?: number
     currentState?: unknown
+    coveredDate?: string
   }
 }
 
@@ -144,5 +149,18 @@ export function useWageTypeMappings() {
     await fetchAll()
   }
 
-  return { data, loading, error, refetch: fetchAll, create, updateMapping, deleteMapping }
+  // The one write that dates a mapping back; unconditioned, like create. A fill with an end date is
+  // not in the list (the list holds open rows only).
+  const fillGap = async (body: WageTypeMappingGapFillRequest): Promise<void> => {
+    const result = await apiFetchWithEtag('/api/admin/wage-type-mappings/gap-fills', {
+      method: 'POST',
+      body,
+    })
+    if (!result.ok) {
+      throw makeMutationError(result.status, result.error, result.body)
+    }
+    await fetchAll()
+  }
+
+  return { data, loading, error, refetch: fetchAll, create, updateMapping, deleteMapping, fillGap }
 }
