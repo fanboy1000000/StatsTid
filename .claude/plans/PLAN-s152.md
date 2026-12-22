@@ -473,7 +473,7 @@ The approval branch stands or falls as a whole. If it is cut, the sprint branch 
 
 | When | Record |
 |---|---|
-| 15220 to 15222 | ADR-020 D1 and D2; ADR-018 D14; ADR-016 D10 and D5b; `audit-projection-catalog.md`; QUAL-304 and 259 rows; the HR follow-up row for a refused month; the expert list (`SLS_0540`) |
+| 15220 to 15222 | ADR-020 D1 and D2; ADR-018 D14; ADR-016 D10 and D5b; `audit-projection-catalog.md`; QUAL-304 and 259 rows; the HR follow-up row for a refused month; the expert list (`SLS_0540`); `docs/references/danish-agreements.md` |
 | 15210, 15230, 15231, 15201 | QUAL-276, 288, 310, 311 and 312 rows; ADR-012; SEC-033's correction |
 | 15211 | SEC-077; R9b's remark; `docs/SECURITY.md:169` |
 | 15212, 15213 | ADR-019's list; `db-schema.md`; QUAL-309's row (the `SUBMITTED` note and Fable's N5); SEC-006 (what the older reads still show) |
