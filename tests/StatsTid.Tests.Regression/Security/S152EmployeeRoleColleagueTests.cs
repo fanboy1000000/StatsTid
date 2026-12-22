@@ -44,6 +44,8 @@ public sealed class S152EmployeeRoleColleagueTests : IClassFixture<S152EmployeeR
         ("overtime-pre-approvals", $"/api/overtime/{emp}/pre-approvals"),
         ("compensation-choice", $"/api/overtime/{emp}/compensation-choice?periodYear=2026"),
         ("reporting-line", $"/api/admin/reporting-lines/{emp}"),
+        ("approval-periods", $"/api/approval/{emp}"),
+        ("direct-reports", $"/api/admin/reporting-lines/{emp}/reports"),
     };
 
     /// <summary>
