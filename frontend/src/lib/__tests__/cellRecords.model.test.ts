@@ -167,7 +167,8 @@ function run(seed: number, steps: number): string | null {
       if (chance(0.5)) store(r)
       answer(r, r.stored ? 'stored' : 'refused')
     }
-    if (load) { load.snapshot ??= { value: server }; finishLoad() }
+    const loading = load as { snapshot?: { value: CellValue } } | null // assigned inside the operations
+    if (loading) { loading.snapshot ??= { value: server }; finishLoad() }
     for (const x of [...reads]) { x.snapshot ??= { value: server }; resolveRead(x, false) }
     readAgain()
     if (differs()) return fail('settled with another value than stored, while draining')
