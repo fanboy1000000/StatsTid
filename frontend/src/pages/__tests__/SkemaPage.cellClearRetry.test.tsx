@@ -54,7 +54,7 @@ function makeMonth(over: Partial<SkemaMonthData> = {}): SkemaMonthData {
     approval: null,
     employeeDeadline: '2026-04-05',
     managerDeadline: '2026-04-10',
-    workTime: [{ date: '2026-03-02', intervals: [{ start: '08:00', end: '16:00' }] }],
+    workTime: [{ date: '2026-03-02', intervals: [{ start: '08:00', end: '16:00', invalid: false }] }],
     dailyNorm: dailyNorm(),
     rowPreferences: { configured: true, projects: [drift], absenceTypes: [{ ...VACATION, sortOrder: 0 }] },
     catalogs: { projects: [drift], absenceTypes: [VACATION] },

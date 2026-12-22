@@ -38,7 +38,7 @@ namespace StatsTid.Tools.DemoSeed.Generation;
 internal static class AllocatedMonthBuilder
 {
     /// <summary>The day shapes, cycled per employee-day. Every end-minus-start is an exact
-    /// 2-decimal hour count, so <c>SumIntervalHours</c> (<c>totalSec / 3600m</c>) returns it
+    /// 2-decimal hour count, so the Backend's <c>WorkClock.DayHours</c> returns it
     /// without rounding drift: 8h00 = 8.0, 7h24 = 7.4, 6h30 = 6.5.</summary>
     private static readonly (string Start, string End, decimal Hours)[] DayShapes =
     {

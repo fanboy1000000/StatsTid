@@ -59,10 +59,12 @@ public sealed record SkemaAbsenceRow(
     decimal? Feriedage,
     decimal? CreditedHours);
 
-/// <summary>One wall-clock work interval ("HH:mm" / "HH:mm:ss" strings, no date part).</summary>
+/// <summary>One wall-clock work interval ("HH:mm" / "HH:mm:ss" strings, no date part), as stored.
+/// <paramref name="Invalid"/>: the period cannot be read (<c>WorkClock</c>), so it counts 0.</summary>
 public sealed record SkemaWorkIntervalRow(
     string Start,
-    string End);
+    string End,
+    bool Invalid);
 
 /// <summary>One day's self-recorded work time — the shape of BOTH <c>workTime</c> and
 /// <c>boundaryWorkTime</c> rows (identical projections; sibling rule).</summary>
