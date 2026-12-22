@@ -20,7 +20,7 @@ namespace StatsTid.Tests.Regression.Config;
 ///   <item><b>#7</b>: PUT with stale <c>If-Match: 5</c> against current version=6 → 412;
 ///   PUT without <c>If-Match</c> → 428; DELETE without <c>If-Match</c> → 428; DELETE with
 ///   matching <c>If-Match</c> → 204; after cross-day supersession the response carries a
-///   new ETag for the new row (the predecessor's version + 1).</item>
+///   new ETag for the new row (the key's next version).</item>
 ///   <item><b>#12</b>: POST with <c>effective_from</c> in the past → 422 with
 ///   <c>suppliedEffectiveFrom</c> + <c>today</c> in the body; PUT with future
 ///   <c>effective_from</c> → 422 with the same shape; POST with
