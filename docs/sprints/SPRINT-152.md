@@ -131,7 +131,7 @@ In the plan: `.claude/plans/PLAN-s152.md` § "Task ledger". Outcomes are recorde
 - **Evidence:** Unit 2593 of 2593. Database tests on the local PostgreSQL 16: every class that touches the month's tables or the pay code table, found by search, passes, except `MonthVersionReadsGateTests`, which needed TASK-15213. 68 tests need Docker and run in CI-3.
 - **Step 5a:** cycle 1 Codex APPROVED-WITH-WARNINGS, Fable BLOCKED (three test copies of `approval_periods` lacked the column). Cycle 2 Fable APPROVED, Codex APPROVED-WITH-WARNINGS; its audit-count warning fixed in `0274efff`, checked by the Orchestrator (ruling 76). `(unproven)` in cycle 2: 1 (Codex) + 1 (Fable), both closed by the records at close and by CI-3.
 - **Constraint check:** PASS.
-- **Reseed:** `approval_periods.version`, and `approval_audit.version_before` and `version_after`.
+- **Reseed (the whole sprint):** `approval_periods.version`; `approval_audit.version_before` and `version_after`; the CHECK against a blank `wage_type_mappings.wage_type` and 20 new mapping rows; and the stored proof's new content, `wageTypeCodes` in `plan_inputs_jsonb`. A month recorded before S152 cannot be replayed.
 
 ### Port 5432 (ruling 78)
 

@@ -1,0 +1,326 @@
+[
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-259 fixed",
+  "old": "| Replay re-reads the live wage-type mapping | D-audit | M | ",
+  "new": "| Replay re-reads the live wage-type mapping | D-audit | M | **FIXED (S152, TASK-15221, merged `511cf98e`; with TASK-15222, `be2566e1`).** The month's proof stores the pay code of each kind of line per segment (`PlanInputs.WageTypeCodes`), and a replay reads it there, never in the mapping. A month recorded before S152 has no stored codes, so its replay is refused (`replay-manifest-without-frozen-inputs`). Was: "
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-261: the decision is taken, the row stays open",
+  "old": "| Profile version restarts at 1 after supersession | D-correctness | M | ",
+  "new": "| Profile version restarts at 1 after supersession | D-correctness | M | **OPEN, decided (2026-12-22, S152 ruling 52):** the version of a key never repeats or goes back: a successor gets its predecessor's + 1, any other new row the key's highest + 1. The ETag keeps its format. S152 built this for the wage-type mapping only (QUAL-282); the local profile is still to be built. Was: "
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-276 fixed",
+  "old": "| Four private copies of the clock-time parse | D-maintainability | M | ",
+  "new": "| Four private copies of the clock-time parse | D-maintainability | M | **FIXED (S152, TASK-15210, merged `8ba9de09`; with QUAL-288).** One reader (`WorkClock`) serves every Backend route. A save with a time that cannot be read is refused, and so is sending or approving a month that already holds one (422 `work_time_interval_unreadable`); the reads mark the period instead of failing. Two readers remain in the frontend (QUAL-344). Was: "
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-282 fixed",
+  "old": "| Wage-type mapping's stale If-Match passes after a supersession | D-correctness | M | ",
+  "new": "| Wage-type mapping's stale If-Match passes after a supersession | D-correctness | M | **FIXED (S152, TASK-15222, merged `be2566e1`; ruling 52).** A mapping key's version never repeats or goes back, so an old `If-Match` is answered 412. Was: "
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-288 fixed",
+  "old": "| Work-time parser copied three times | D-maintainability | M (one copy diverges in rounding; drift risk across approval, balance and compliance reads) | ",
+  "new": "| Work-time parser copied three times | D-maintainability | M (one copy diverges in rounding; drift risk across approval, balance and compliance reads) | **FIXED (S152, TASK-15210, merged `8ba9de09`; see QUAL-276).** Was: "
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-302: its remainder is fixed",
+  "old": "**That holds while the month page is open; what remains after leaving it is QUAL-337.**",
+  "new": "**That holds while the month page is open; what remains after leaving it is QUAL-337.** **The rest was fixed in S152 (QUAL-337, TASK-15241, merged `37eff4c1`).**"
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-304 fixed",
+  "old": "| Unmapped pay line silently dropped | D-correctness | H (pay) | ",
+  "new": "| Unmapped pay line silently dropped | D-correctness | H (pay) | **FIXED (S152: TASK-15220 with TASK-15200 `e9d73034`, TASK-15222 `be2566e1`, TASK-15223 `0fbc4e7f`).** An export or a correction with a pay line that has no code is refused whole, 422 `payroll-wage-type-unmapped`, and names each missing code and the days without one. The missing AC research and teaching codes are seeded, and a global administrator can give past days without a code one. **Not covered:** settlement lines that gave up for a missing code (QUAL-066), and opening the fill form from a refused month; both are S153's input. Was: "
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-307 fixed",
+  "old": "| Evaluation-model marker has no worked-month test | D3 | H (replay of pay) | ",
+  "new": "| Evaluation-model marker has no worked-month test | D3 | H (replay of pay) | **FIXED (S152, TASK-15250, merged `1a95422b`).** 25 worked months are frozen with their full answers, 13 of them worked out by hand. **Not covered:** forced annual or weekly norm modes, pieces outside the period, a month that mixes yearly and weekly pieces, a gap between two pieces. Was: "
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-309 fixed; the five reads, never more",
+  "old": "| Approve and reject not tied to the version seen | D-correctness | H | ",
+  "new": "| Approve and reject not tied to the version seen | D-correctness | H | **FIXED (S152: TASK-15212 `88912d2b`, TASK-15213 `9935d80b`, TASK-15214 `fe4b8196`, TASK-15243 `892e62f8`, on `s152-approval`).** The month has a version that rises at every status change. Approve, reject and reopen act only on the version the person saw (428 without one, 412 for an old one), and every screen sends it. On **the five reads** (team overview, allocation breakdown, Skema month, compliance, balance summary) the version shown belongs to the hours beside it. A send carries no version. Other reads are SEC-006. Limits (a) and (b) below stand; (b)'s source check is `ApprovalStatusSubmittedGuardTests`. Was: "
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-310 fixed",
+  "old": "| Entitlements locked after clone or publish; route lacks range checks | D-correctness | H | ",
+  "new": "| Entitlements locked after clone or publish; route lacks range checks | D-correctness | H | **FIXED (S152: TASK-15230 `0e265ee6`, TASK-15231 `f5bed21c`).** The ACTIVE version can be edited, a draft only when none is ACTIVE, an archived one never. The route has the same number checks as its twin, and the screen has one message per refusal. Was: "
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-311 fixed",
+  "old": "| Publish ignores unsaved edits; emptied rate becomes 0 | D-frontend | H (pay rules) | ",
+  "new": "| Publish ignores unsaved edits; emptied rate becomes 0 | D-frontend | H (pay rules) | **FIXED (S152, TASK-15231, merged `f5bed21c`).** \"Publicer\" is refused while there are unsaved edits, and an empty rate stays empty and is not saved. The browser's Back still leaves without asking (QUAL-332). Was: "
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-331: the leftover page is gone, the route remains",
+  "old": "; the leftover page `EntitlementConfigEditor.tsx` and `useEntitlementConfig.ts` | Remove the leftover page in S152 (TASK-15231). Then retire the route,",
+  "new": "; the leftover page and its hook were deleted by TASK-15231 (`f5bed21c`) | Retire the route,"
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-334 is on ADR-043's list",
+  "old": "| A question for ADR-043's expert list. Then one norm,",
+  "new": "| Item 21 on ADR-043's list of provisional items (added at the S152 close). Then one norm,"
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "QUAL-BF-018 widened",
+  "old": "no +50 % and no overtime account until stage 2 records decided hours (the `shortcut(QUAL-BF-018)` comment at `:232-233`).",
+  "new": "no +50 % and no overtime account until stage 2 records decided hours (the `shortcut(QUAL-BF-018)` comment at `:275`). **Widened at the S152 close:** for a person off the flex scheme, hours above the norm earn nothing at all. That is right for hours nobody ordered; an ordered hour would be owed overtime, and it cannot be recorded before stage 2 (ADR-043 D3). Frozen months 08 and 25 show it (TASK-15250)."
+ },
+ {
+  "file": "docs/operations/quality-finding-register.md",
+  "why": "New rows QUAL-339 to QUAL-345, inserted before QUAL-338's row (row order in the table does not carry meaning)",
+  "old": "| QUAL-338 | **A save whose connection broke can be stored",
+  "new": "| QUAL-339 | **A screen reader is not told which field an error belongs to, and hears \"Close\" in English.** The shared form field shows its error as an alert, but the text has no id, so the input cannot point to it. Someone who returns to the field hears nothing about the error. The shared dialog's and toast's close buttons are named \"Close\" on Danish pages. | Shared form field, dialog and toast: accessibility | D-frontend | L | **REGISTERED (2026-12-23, S152 close; the reports of TASK-15223 and TASK-15231, ruling 46; read in the code).** Older than S152. | `frontend/src/components/ui/FormField.tsx`; `ui/Dialog.tsx:43`; `ui/Toast.tsx:78` | → give the error an id and tie it to the input (`aria-describedby`, `aria-invalid`); \"Luk\" in both. |\n| QUAL-340 | **Several admin pages write Danish without æ, ø and å.** The person reads \"ae\", \"oe\" and \"aa\" on the agreement, position-override, quota, profile and project pages and in the Monday date picker. | Danish text without Danish letters | D-frontend | L | **REGISTERED (2026-12-23, S152 close; ruling 46; found by search, so the list may not be complete).** Older than S152. | `AgreementConfigList.tsx:60`, `:232`, `:238`; `PositionOverrideManagement.tsx:209`, `:353`, `:359`; `AgreementConfigEditor.tsx`; `EntitlementSection.tsx`; `ProfileEditor.tsx`; `MondayDatePicker.tsx`; `ProjectManagement.tsx:60` | → correct the texts in one pass, together with the tests that quote them. |\n| QUAL-341 | **The server stores spaces around a pay code or its key.** The mapping page removes them; the server refuses only a blank code. Another caller can store \" SLS_0110\", which would go to payroll as written, or a key with a space, which no lookup finds. | Wage-type mapping keeps surrounding spaces | D-correctness | L (global administrator, outside the page) | **REGISTERED (2026-12-23, S152 close; ruling 46; read in the code, not run).** | `WageTypeMappingEndpoints.cs:129`, `:415`, `:725` (on `s152-approval`) | → refuse such a value with 422 on create, change and gap fill; do not trim silently. |\n| QUAL-342 | **Text typed in one form on the pay-code page is lost when the other form is opened.** \"Create\" and \"fill a gap\" share the page and open one at a time. Switching replaces the text without asking. | Mapping page: switching forms drops typed text | D-frontend | L | **REGISTERED (2026-12-23, S152 close; TASK-15223, ruling 46).** Same family as QUAL-332: unsaved text is left without a question. | `frontend/src/pages/admin/WageTypeMappingManagement.tsx:300-307` (on `s152-approval`) | → keep each form's text, or ask first. Take it with QUAL-332. |\n| QUAL-343 | **Two repository methods can write a pay code outside the rules the routes follow.** One creates a mapping on its own connection without the key's lock; the other deletes a row for good, which would remove history. Only tests call them, so nothing is wrong today. A new caller would bypass the lock that keeps versions from repeating (QUAL-282). | Unlocked create and hard delete left in the mapping repository | D-maintainability | L | **REGISTERED (2026-12-23, S152 close; TASK-15222 Step 5a, both lenses; ruling 59).** | `src/Infrastructure/StatsTid.Infrastructure/WageTypeMappingRepository.cs:218` (`CreateAsync(mapping)`), `:432` (`DeleteAsync`) (on `s152-approval`) | → move the tests to the locked create and to the soft delete, then remove both. |\n| QUAL-344 | **The month page reads clock times in two ways.** The grid's day total splits the text and adds it up without checking the range; the day panel and the rest of the page use the strict reader. No difference is known for times the server accepts, but a change to the rule must be made twice. | Two clock-time readers in the frontend | D-maintainability | L | **REGISTERED (2026-12-23, S152 close; the frontend's half of QUAL-276; read in the code).** | `frontend/src/components/SkemaGrid.tsx:179` (`calcIntervalHours`); `frontend/src/hooks/useSkema.ts:794` (`periodsTotalHours`) | → let the grid use `periodsTotalHours`. |\n| QUAL-345 | **The demo loader can leave a sent month undecided and still report success.** On a resumed load it asks which months were already sent. If that question fails, it treats them as new; the send then answers 409, is counted as \"already sent\", and the approval that should follow is never made. The exit code is 0 unless the separate check is run. | Demo loader: failed probe leaves a month undecided | D-tooling | L (demo data only) | **REGISTERED (2026-12-23, S152 close; TASK-15214 Step 5a, Fable N4; ruling 88; read in the code, not run).** Older than S152. | `tools/StatsTid.DemoSeed/Loading/DemoLoader.cs:583-600`, `:765` (on `s152-approval`) | → count a failed probe as a failure, or read the month again after a 409. |\n| QUAL-338 | **A save whose connection broke can be stored"
+ },
+ {
+  "file": "docs/operations/security-finding-register.md",
+  "why": "SEC-006 gains the year-overview case (ruling 85)",
+  "old": "Nine sibling read endpoints were not fully tier-gated; 3 gated at S128, 9 remain (7 lack month params).",
+  "new": "Nine sibling read endpoints were not fully tier-gated; 3 gated at S128, 9 remain (7 lack month params). **Case added 2026-12-23 (S152, Codex on TASK-15213; ruling 85):** in the year overview a leader sees the worked hours of a month the employee has not sent, because the route never reads the month's status. S152 covers five other reads only (QUAL-309); the owner has postponed this one."
+ },
+ {
+  "file": "docs/operations/security-finding-register.md",
+  "why": "SEC-033: the claim about all write surfaces was wrong",
+  "old": "**FIXED (S130, 2026-08-17, app-layer)** — server-side range/negativity + domain-set validation added at all 3 write surfaces (POST+PUT), closing the user-reachable corruption incl. the `MinimumRestHours=0` flagship;",
+  "new": "**FIXED (S130, 2026-08-17, app-layer)** — server-side range/negativity + domain-set validation added at all 3 write surfaces (POST+PUT), closing the user-reachable corruption incl. the `MinimumRestHours=0` flagship; *(Corrected 2026-12-23: not every write surface. The agreement's own quota route, `AgreementEntitlementEndpoints.cs`, had no number checks until S152, TASK-15230, `0e265ee6`; QUAL-310.)*"
+ },
+ {
+  "file": "docs/operations/security-finding-register.md",
+  "why": "SEC-042: status brought in line with S134 (NOT named by the plan or a ruling; see NOTES.md)",
+  "old": "**OPEN — owner-mirrored 2026-08-20**; remediation = QUAL-011 in S132",
+  "new": "**FIXED (S134, 2026-08-25, TASK-13405a; with QUAL-011; this row was not updated then, corrected 2026-12-23).** Was: **OPEN — owner-mirrored 2026-08-20**; remediation = QUAL-011 in S132"
+ },
+ {
+  "file": "docs/operations/security-finding-register.md",
+  "why": "SEC-051 is fixed by TASK-15210 (not on the brief's list; see NOTES.md)",
+  "old": "| Skema time-entry hours have no upper bound | S145 Step 7a, internal lens N-8 (a) | Low | A04 Insecure Design (input validation) / Tampering | ",
+  "new": "| Skema time-entry hours have no upper bound | S145 Step 7a, internal lens N-8 (a) | Low | A04 Insecure Design (input validation) / Tampering | **FIXED (S152, TASK-15210, merged `8ba9de09`; rulings 26 and 31).** A cell over 24 hours, hours or absence, is refused with 400 `skema_cell_hours_over_24`. There is no limit on a day's sum across cells. Was: "
+ },
+ {
+  "file": "docs/operations/security-finding-register.md",
+  "why": "SEC-077 closed",
+  "old": "| Employee scope counts as leader authority | whole-project review, 2026-12-22 | High | A01 / Elevation of privilege | ",
+  "new": "| Employee scope counts as leader authority | whole-project review, 2026-12-22 | High | A01 / Elevation of privilege | **FIXED (S152, TASK-15211, merged `87781a68`).** In `OrgScopeValidator` only a LocalLeader scope or higher gives access to another person's record; an Employee scope gives none, a global one included. A person reaches their own record because it is theirs, and only where the route states no minimum role. Overtime approve, reject and compensate state LocalLeader themselves. **Open on purpose:** reads about an organisation, not a person (its configuration, absence types and projects), still accept an Employee scope. Was: "
+ },
+ {
+  "file": "docs/SECURITY.md",
+  "why": "The sentence about the no-floor overloads was false after SEC-077",
+  "old": "The no-floor overloads remain for genuinely non-admin callers (Employee/Leader reads admit via any covering scope by design).",
+  "new": "The no-floor overloads remain for non-admin callers, but since S152 (SEC-077, TASK-15211) \"no floor\" means LocalLeader for another person's record: an Employee scope gives access to nobody else, a global one included. A person reaches their own record because it is theirs, never through a scope, and never where the route states a floor. Reads about an organisation, not a person (its configuration, absence types and projects), still accept an Employee scope on purpose."
+ },
+ {
+  "file": "docs/SECURITY.md",
+  "why": "Stale line number; the rule itself is unchanged",
+  "old": "(`OrgScopeValidator.cs:385`)",
+  "new": "(`OrgScopeValidator`, the `terminatedTarget` check in the terminated-inclusive core)"
+ },
+ {
+  "file": "docs/knowledge-base/decisions/ADR-012-two-step-approval-flow.md",
+  "why": "Dated note (file end)",
+  "old": "- ApprovalEndpoints gains 2 new routes (employee-approve, reopen)",
+  "new": "- ApprovalEndpoints gains 2 new routes (employee-approve, reopen)\r\n\r\n## Note 2026-12-23 — a decision is tied to the version the person saw (S152, QUAL-309, QUAL-276)\r\n\r\nThe two steps are unchanged. Three things are added.\r\n\r\n- **Approve, reject and reopen carry the month's version** (`If-Match`). If the month has changed status since the person opened it, the answer is 412 and nothing happens. A send carries no version. How the version works is in ADR-019's note of the same date.\r\n- **Unreadable clock times stop a send and an approval** (422 `work_time_interval_unreadable`, naming the days). Reopen and reject stay possible, so the month can be corrected.\r\n- **`SUBMITTED` is still accepted on old rows but written by nothing.** Saves stay open in that status (S127 R6), so a route that wrote it would let hours change under the approver. A source check, `ApprovalStatusSubmittedGuardTests`, fails if one does."
+ },
+ {
+  "file": "docs/knowledge-base/decisions/ADR-016-temporal-period-handling.md",
+  "why": "D5b note: the lookup no longer serves replay",
+  "old": "for the full WTM-specific decision.",
+  "new": "for the full WTM-specific decision.\n\n**D5b note 2026-12-23 (S152, TASK-15221, QUAL-259):** the dated lookup of the fourth pattern now serves the calculation only. A replay reads the pay codes stored in the month's proof (D10's note of the same date)."
+ },
+ {
+  "file": "docs/knowledge-base/decisions/ADR-016-temporal-period-handling.md",
+  "why": "D10 note: pay codes are frozen; the recorded exception ends",
+  "old": "so no frozen config can hold one (the Orchestrator's ruling on TASK-14830-T's round-trip arm (2)).",
+  "new": "so no frozen config can hold one (the Orchestrator's ruling on TASK-14830-T's round-trip arm (2)).\n\n**D10 note 2026-12-23 (S152, TASK-15221, merged `511cf98e`; QUAL-259; owner ruling 2026-11-19, option (a)) — pay codes are frozen too.** In plain words: a pay code edited after a month was recorded no longer changes what a replay of that month shows. The proof holds one `FrozenWageTypeCode(SegmentStart, TimeType, WageType)` per segment and kind of line (`PlanInputs.WageTypeCodes`), and a replay never reads the mapping table. This ends the wage-type exception recorded since S145.\n- A month recorded before S152 has no stored codes, so its replay is refused: `replay-manifest-without-frozen-inputs`. Databases are reseeded, not migrated.\n- A line without a stored code is refused as `replay-wage-type-code-missing`, after the check of the arithmetic.\n- The evaluation-model marker stays `monthly-norm-v1`: no arithmetic changed."
+ },
+ {
+  "file": "docs/knowledge-base/decisions/ADR-018-transactional-outbox-and-row-version-optimistic-concurrency.md",
+  "why": "D7 note: pointer to ADR-019, and versions that never repeat",
+  "old": "UPDATE-in-place needs a mutable token.",
+  "new": "UPDATE-in-place needs a mutable token.\n\n**D7 note 2026-12-23 (S152).** Two additions; the column and the header are unchanged. (1) The approval month has a version too: see ADR-019's note of the same date. (2) **A key's version never repeats or goes back** (ruling 52). A successor row that restarts at 1 lets an old `If-Match` pass against a row its sender never saw. S152 built this for the wage-type mapping (QUAL-282). The local profile this decision describes still restarts at 1 (QUAL-261, decided, not built)."
+ },
+ {
+  "file": "docs/knowledge-base/decisions/ADR-018-transactional-outbox-and-row-version-optimistic-concurrency.md",
+  "why": "D14 note: stored codes, refusal instead of log-and-skip, gap fill, renamed methods",
+  "old": "NOT at the planner boundary, so no `BoundaryCause` entry is needed for S29.",
+  "new": "NOT at the planner boundary, so no `BoundaryCause` entry is needed for S29.\n\n**D14 note 2026-12-23 (S152; QUAL-259, QUAL-304, QUAL-282).** The dated lookup stands. Four statements above no longer hold:\n- **\"A snapshot adds no value.\"** It does for a month recorded before it has ended, because the mapping can be edited before the later days are replayed. The code found is now stored in the month's proof (ADR-016 D10's note).\n- **\"Log-and-skip.\"** A pay line without a code refuses the whole month, export and correction alike: 422 `payroll-wage-type-unmapped`. Nothing is recorded.\n- **Only today's date.** That rule stays for create and change. A separate route, `POST /api/admin/wage-type-mappings/gap-fills`, gives past days a code, and only days that have none (owner, OQ-1).\n- **Names.** `GetMappingAsync` is now `GetWageTypesAtAsync`, one lookup for a list; `MapSegmentToExportLinesAsync` is now `MapSegmentToExportLines`.\n\nA new row takes the key's highest version + 1 (D7's note)."
+ },
+ {
+  "file": "docs/knowledge-base/decisions/ADR-019-optimistic-concurrency-via-row-version.md",
+  "why": "Dated note (file end): the month's version; ruling 70 and Fable N1 (ruling 75)",
+  "old": "so no edit can re-create a profile from state. See `.claude/reviews/S148-QUAL268-briefs-adjudication.md` ruling 1.",
+  "new": "so no edit can re-create a profile from state. See `.claude/reviews/S148-QUAL268-briefs-adjudication.md` ruling 1.\r\n\r\n## Note 2026-12-23 — the approval month joins (S152, QUAL-309)\r\n\r\n`approval_periods.version` is the first token here that an ordinary employee sends, not only leaders, HR and administrators. Approve, reject and reopen take `If-Match`; a send does not.\r\n\r\n- **What raises it:** a status change, by exactly 1. Typed hours do not, and cannot while the month is sent. A change by an administrator that moves a figure does not either (QUAL-309, limit (a)).\r\n- **Order of refusals:** 428 for a missing or malformed header comes first. 412 comes last, after access and status, so a month that has moved on often answers 403 or 409. The version is compared on the locked row, after the update and before the commit; a mismatch rolls back.\r\n- **Audit (D8):** `approval_audit` is a fourth audit table with `version_before` and `version_after`. A first send writes NULL before and **2** after, because it creates the month and changes its status in one step; so NULL there does not mean an old row. `audit_projection` carries no version.\r\n- **D8's convention for create:** a new wage-type mapping row now records its `version_after`, and that is not always 1 (ADR-018 D7's note)."
+ },
+ {
+  "file": "docs/knowledge-base/decisions/ADR-020-versioned-config-design-foundations.md",
+  "why": "Dated note (file end): D1 and D2",
+  "old": "counts as a change for revaluation and the worklist (`.claude/reviews/S148-QUAL268-stack-5a-adjudication-c1.md` ruling 1).",
+  "new": "counts as a change for revaluation and the worklist (`.claude/reviews/S148-QUAL268-stack-5a-adjudication-c1.md` ruling 1).\r\n\r\n## Note 2026-12-23 — D1 and D2 for the wage-type mapping (S152, QUAL-259, QUAL-282, QUAL-304)\r\n\r\n- **D1:** the key stored per segment still tells the calculation which code to look up. A replay no longer uses it; it reads the code stored in the month's proof (ADR-016 D10's note).\r\n- **D2, versions:** a new row does not start at 1. It takes the key's highest version + 1, and so does a reopened row, which can therefore jump (1 to 3, for example). An old `If-Match` can then never fit a newer row.\r\n- **D2, a further case, the gap fill:** past days that have no code can be given one. The whole stretch is refused if any day already has a code. A zero-length row on the start date is reopened; otherwise a row is inserted. All writers of an agreement, OK version and time type take one lock.\r\n- **Why the fill needs no `PayInputsLock`:** a calculation reads all its codes in one statement, so it either refuses at the gap or records the filled code. A replay reads the proof, and a later correction is a fresh calculation."
+ },
+ {
+  "file": "docs/knowledge-base/decisions/ADR-021-entitlement-policy-versioned-history.md",
+  "why": "Naming note",
+  "old": "keeps the architectural lineage honest.",
+  "new": "keeps the architectural lineage honest. *(2026-12-23, S152: the method named here is now `MapSegmentToExportLines`.)*"
+ },
+ {
+  "file": "docs/knowledge-base/decisions/ADR-023-employee-profile-versioning-emission-and-rule-engine-cutover.md",
+  "why": "Naming note",
+  "old": "is the natural site because `segmentProfile` is the variable that flows into `EvaluateSegmentAsync(client, segmentProfile, ...)` at line 344.",
+  "new": "is the natural site because `segmentProfile` is the variable that flows into `EvaluateSegmentAsync(client, segmentProfile, ...)` at line 344. *(2026-12-23, S152: `MapSegmentToExportLinesAsync`, named here and in the Context, is now `MapSegmentToExportLines`. It still runs after rule evaluation.)*"
+ },
+ {
+  "file": "docs/knowledge-base/decisions/ADR-024-role-within-agreement-modeling.md",
+  "why": "Naming note",
+  "old": "(that's a separate orchestration on PayrollMappingService, not PCS).",
+  "new": "(that's a separate orchestration on PayrollMappingService, not PCS). *(2026-12-23, S152: the method is now `MapSegmentToExportLines`.)*"
+ },
+ {
+  "file": "docs/knowledge-base/decisions/ADR-043-overtime-flex-monthly-norm.md",
+  "why": "Items 21 and 22 on the expert list",
+  "old": "20. *Expert question.* Fixed days off for part-timers (V1's exception) while the fraction is spread over five weekdays. — \"What this ADR does not decide\".",
+  "new": "20. *Expert question.* Fixed days off for part-timers (V1's exception) while the fraction is spread over five weekdays. — \"What this ADR does not decide\".\n21. *Expert question.* A person on a yearly norm gets two different monthly norms. For September 2026 at 0.811 the norm row says 128.249… hours and the flex calculation 132.00. Are both meant, and is such a person on monthly flex at all? — D1; QUAL-334; frozen month 18. *(Added 2026-12-23, S152.)*\n22. *Default: `SLS_0540` for both parental leave and sickness.* No source says that payroll wants one code for the two. S152 gave AC research and teaching staff the same parental-leave code as AC, because payroll now refuses a month with a missing code. The hours are right; only the code may be wrong. — `docs/references/danish-agreements.md`, shared-code note. *(Added 2026-12-23, S152.)*"
+ },
+ {
+  "file": "docs/operations/audit-projection-catalog.md",
+  "why": "details_shape of WageTypeMappingCreated gained both dates",
+  "old": "| `WageTypeMappingCreated` | GLOBAL_TENANT_VISIBLE | NULL | `(timeType:agreementCode:okVersion:position)` | `{timeType, wageType, okVersion, agreementCode, position",
+  "new": "| `WageTypeMappingCreated` | GLOBAL_TENANT_VISIBLE | NULL | `(timeType:agreementCode:okVersion:position)` | `{timeType, wageType, okVersion, agreementCode, position, effectiveFrom, effectiveTo"
+ },
+ {
+  "file": "docs/operations/audit-projection-catalog.md",
+  "why": "details_shape of WageTypeMappingUpdated gained both dates",
+  "old": "| `WageTypeMappingUpdated` | GLOBAL_TENANT_VISIBLE | NULL | `(timeType:agreementCode:okVersion:position)` | `{timeType, wageType, okVersion, agreementCode, position",
+  "new": "| `WageTypeMappingUpdated` | GLOBAL_TENANT_VISIBLE | NULL | `(timeType:agreementCode:okVersion:position)` | `{timeType, wageType, okVersion, agreementCode, position, effectiveFrom, effectiveTo"
+ },
+ {
+  "file": "docs/operations/audit-projection-catalog.md",
+  "why": "One note: the version trail of a reopened empty row (ruling 44)",
+  "old": "Both are non-blocking. The projection's scope, organisation resolution, subject and payload keys are unchanged.",
+  "new": "Both are non-blocking. The projection's scope, organisation resolution, subject and payload keys are unchanged.\n\n## S152 note (2026-12-23)\n\nWhen a wage-type mapping change reopens an empty (zero-length) row, the event is `WageTypeMappingUpdated` and the audit row shows that row's own version before and the key's next version after, so the number can jump (1 to 3, for example) without a missing entry. `WageTypeMappingCreated` and `WageTypeMappingUpdated` now carry both dates, because a gap fill can date a mapping back."
+ },
+ {
+  "file": "docs/operations/legacy-db-upgrade-runbook.md",
+  "why": "S152 row",
+  "old": "the `-- S148 C-13`, `-- S148 C-10` and `-- S148 C-11` comments; `cleared_by_outbox_id` |",
+  "new": "the `-- S148 C-13`, `-- S148 C-10` and `-- S148 C-11` comments; `cleared_by_outbox_id` |\n| S152 | approval_periods, approval_audit, wage_type_mappings, segment_manifests | **New columns, written inside `CREATE TABLE`:** `approval_periods.version BIGINT NOT NULL DEFAULT 1`; `approval_audit.version_before` and `version_after`. `wage_type_mappings.wage_type` gains a CHECK that refuses a blank code, and 20 rows are seeded for AC research and teaching. **Changed content, same column:** `segment_manifests.plan_inputs_jsonb` (and the event) now holds the month's pay codes, `wageTypeCodes`. There is no guarded `ALTER`, so applying the current init.sql to an older database adds neither the columns nor the CHECK, and every status change of a month would then fail (by reading, `(unproven)`). A month recorded before S152 cannot be replayed. **Pre-S152 databases are reseeded, not upgraded.** | search `version_before` under `CREATE TABLE IF NOT EXISTS approval_audit`; `CHECK (wage_type ~` |"
+ },
+ {
+  "file": "docs/sprints/SPRINT-152.md",
+  "why": "Reseed line completed",
+  "old": "- **Reseed:** `approval_periods.version`, and `approval_audit.version_before` and `version_after`.",
+  "new": "- **Reseed (the whole sprint):** `approval_periods.version`; `approval_audit.version_before` and `version_after`; the CHECK against a blank `wage_type_mappings.wage_type` and 20 new mapping rows; and the stored proof's new content, `wageTypeCodes` in `plan_inputs_jsonb`. A month recorded before S152 cannot be replayed."
+ },
+ {
+  "file": "docs/operations/hr-follow-up-process-register.md",
+  "why": "HRP-031 inserted after HRP-022",
+  "old": "| **HRP-024** *(added S145, 2026-10-20; retires with F1",
+  "new": "| **HRP-031** *(added S152, 2026-12-23; TASK-15220, TASK-15222, TASK-15223)* | **Give a missing pay code, so that a refused month can go to payroll** | payroll refuses a month in which some kind of hours has no pay code: 422 `payroll-wage-type-unmapped` from `POST /api/payroll/calculate-and-export` and `/recalculate`. Nothing is recorded. Before S152 the line was left out and the month went through | **Global Admin** adds the code (`/api/admin/wage-type-mappings`, `GlobalAdminOnly`); a Local Admin starts the export and is the one who sees the refusal | **NONE stated**; in effect the export's own cutoff (HRP-022) | **only the answer to the request.** It names each missing code and the days without one, but no screen calls the export, so nobody sees it on a page; S153 takes this up | none | the administrator fills the gap on the pay-code page (only days without a code) and the export is started again. The fill writes an audit row and an event, `WageTypeMappingCreated` or `WageTypeMappingUpdated`, with both dates | **silent state** | **READY** for the action; the surfacing waits for S153 | list refused months beside HRP-022's \"approved, not exported\", with a link that opens the fill form filled in |\n| **HRP-024** *(added S145, 2026-10-20; retires with F1"
+ },
+ {
+  "file": "docs/operations/hr-follow-up-process-register.md",
+  "why": "Heading count",
+  "old": "and the flex half of HRP-027, and retired HRP-001b and HRP-024)",
+  "new": "and the flex half of HRP-027, and retired HRP-001b and HRP-024; S152 added HRP-031)"
+ },
+ {
+  "file": "docs/references/danish-agreements.md",
+  "why": "Pointer to the expert list",
+  "old": "> registered the analogous `MERARBEJDE`/`OVERTIME_50 → SLS_0210` collision but not this one).",
+  "new": "> registered the analogous `MERARBEJDE`/`OVERTIME_50 → SLS_0210` collision but not this one). Since S152 it is item 22 on\r\n> ADR-043's list of provisional items; the AC research and teaching rows added in S152 follow AC here."
+ },
+ {
+  "file": "docs/knowledge-base/patterns/PAT-033-test-only-code-behind-one-compile-time-gate-proven-absent-by-a-two-build-search.md",
+  "why": "The import test is built",
+  "old": "import of `testpanel/`, or any other use of `__TESTPANEL__`, is planned for S152.",
+  "new": "import of `testpanel/`, or any other use of `__TESTPANEL__`, runs since S152 (TASK-15244, `8fc32099`):\r\n`src/testpanel/__tests__/panelImports.test.ts`. It reads the source text, comments removed."
+ },
+ {
+  "file": "docs/FRONTEND.md",
+  "why": "useApprovals only reads now",
+  "old": "| `useApprovals` | Period approval workflow (submit, approve, reject, reopen) |",
+  "new": "| `useApprovals` | Lists of months for approval; reads only. The decisions are sent by the screens themselves, with the month's version (see \"The month's version on screen\") |"
+ },
+ {
+  "file": "docs/FRONTEND.md",
+  "why": "Gap fill",
+  "old": "| `useWageTypeMappings` | Wage type mapping CRUD for GlobalAdmin |",
+  "new": "| `useWageTypeMappings` | Wage type mapping CRUD for GlobalAdmin, and the gap fill for past days without a code (S152) |"
+ },
+ {
+  "file": "docs/FRONTEND.md",
+  "why": "New hook",
+  "old": "| `useUnitMutations` | Unit structure mutations — create/rename/move/delete, If-Match (ADR-038; S108) |",
+  "new": "| `useUnitMutations` | Unit structure mutations — create/rename/move/delete, If-Match (ADR-038; S108) |\r\n| `useKeepFocus` | Gives the focus back to the control that had it, after a save that disabled it (S152) |"
+ },
+ {
+  "file": "docs/FRONTEND.md",
+  "why": "flushAndLock's new return shape",
+  "old": "`flushAndLock()` (lock, then the coordinated flush), which answers\r\n    `{ outcome: 'saved' | 'refused' | 'failed', kinds, release }`;",
+  "new": "`flushAndLock()` (lock, then the coordinated flush), which hands\r\n    out `{ release, answer, shown }` at once (S152). `release` works while the answer is still awaited, so \"Bliv på\r\n    siden\" unlocks at once. `answer` is `{ outcome: 'saved' | 'refused' | 'failed', kinds }`. The caller calls\r\n    `shown` when it has told the person what failed;"
+ },
+ {
+  "file": "docs/FRONTEND.md",
+  "why": "New kind of unsaved work",
+  "old": "`kinds` names what did not get through: `save`, `approve` (\"Godkend måned\") or `preferences` (a row change).",
+  "new": "`kinds` names what did not get through: `save`, `approve` (\"Godkend måned\"), `preferences` (a row change) or\r\n    `agreement` (unsaved edits in the agreement editor, S152)."
+ },
+ {
+  "file": "docs/FRONTEND.md",
+  "why": "Saves outlive the page and belong to a login",
+  "old": "- **\"Send month\" and the preference flush** keep",
+  "new": "- **A save outlives its page and belongs to one login (S152, QUAL-337).** Unanswered saves are counted in the registry\r\n  (`trackSave`), so \"Log ud\" waits for them after the person has left the month page too. Each save is tied to the login\r\n  it was typed under, and is never sent without it or under another person's.\r\n- **\"Send month\" and the preference flush** keep"
+ },
+ {
+  "file": "docs/FRONTEND.md",
+  "why": "Two new sections: the cell record and the month's version",
+  "old": "## Test mode: the test panel (S151; test equipment, never in a production build)",
+  "new": "## The cell record: the month page never guesses what is stored (S152, QUAL-312)\r\n\r\n**Why.** When an answer is lost, the page cannot know whether the hours were stored. Showing a guess could send a month\r\nwith other hours than the person saw.\r\n\r\n- `src/lib/cellRecords.ts` keeps one record per hours cell, shared by the grid and the day panel: the value before the\r\n  cell was entered, the writes not yet answered, whether the stored value is known, and text that cannot be read.\r\n- **A cell is settled only when no write is unanswered and the stored value is known.** Only a read makes an unknown\r\n  value known. Until then the sums show \"?\", \"Godkend måned\" is stopped, and typed hours stay on screen marked \"Ikke\r\n  bekræftet\". \"Læs igen\" reads the month again.\r\n- **Hours are read by `readHours`** (`src/lib/locale.ts`). \"7:30\" and \"7,30\" are 7,5; \"7.30\" is refused with \"Skriv 7,30\r\n  eller 7:30\". Text that cannot be read is marked, and the earlier value is kept.\r\n- **Tests:** `src/lib/__tests__/cellRecords.model.test.ts` generates random orders of typing, answers and reads. One\r\n  order only the server can close is QUAL-338.\r\n\r\n## The month's version on screen (S152, QUAL-309)\r\n\r\n- Approve, reject and reopen send the version of the month that was shown (`If-Match`): the leader's row, bulk action and\r\n  panel, HR's leaver list, and the employee's own reopen. A tick holds the version it was made on.\r\n- **412:** the screen says \"Måneden er ændret, siden du åbnede den\", loads the month again and sends nothing by itself.\r\n  403 and 409 can mean the same, because the server judges access and status first.\r\n- **409 `month_changing` on a read:** the month kept changing while it was read. The screen shows the server's sentence\r\n  and \"Prøv igen\", and no hours beside it.\r\n- The leader's panel lets a decision through only when its three reads agree with the row.\r\n- The texts are in `src/lib/monthVersion.ts`.\r\n\r\n## Test mode: the test panel (S151; test equipment, never in a production build)"
+ },
+ {
+  "file": "ROADMAP.md",
+  "why": "Status words",
+  "old": "(S149, the dependency refresh, closed; S150, stage 1, next)",
+  "new": "(S152, the top findings of the whole-project review, closed; S153, payroll delivery, next)"
+ },
+ {
+  "file": "ROADMAP.md",
+  "why": "Item 1: what S153 still owes",
+  "old": "1. **No hours lost on the way to payroll** (L): refuse a month with an unmapped pay line, QUAL-304 (M). Store and\r\n   queue correction lines, QUAL-305 (M). Send again after a failed delivery, QUAL-306 with QUAL-258 (M).",
+  "new": "1. **S153: nothing is lost on the way to payroll** (L). Send again after a failed delivery, QUAL-306 with QUAL-258 (M);\r\n   then store and queue correction lines, QUAL-305 (M). Also to decide: how settlement lines that gave up for a missing\r\n   pay code start again (QUAL-066), and a fill form that opens filled in from a refused month (HRP-031). Input:\r\n   `.claude/plans/s153/INPUT-payroll-delivery.md`."
+ },
+ {
+  "file": "ROADMAP.md",
+  "why": "Item 2: SEC-077 is done",
+  "old": "2. **Access** (M): an employee role must not count as leader, SEC-077. StatsTid keeps deciding what a role may see,\r\n   wherever the role comes from. **The role-administration findings",
+  "new": "2. **Access:** StatsTid keeps deciding what a role may see, wherever the role comes from. **The role-administration findings"
+ },
+ {
+  "file": "ROADMAP.md",
+  "why": "Items 3 to 6 are finished; item 7 keeps its number",
+  "old": "3. **Skema must not lose or change hours** (M): \"7:30\" becoming 7, QUAL-312 (S). A period deleted while retyped,\r\n   QUAL-313 (S). Unreadable clock times stored, QUAL-276 with QUAL-288 (S).\r\n4. **A leader approves only what they saw** (M): bulk approval limited to the screen, QUAL-314 (S). Approval tied to\r\n   the month's version, QUAL-309 (M).\r\n5. **Agreements can be maintained safely** (M): \"Publicer\" refuses unsaved edits, QUAL-311 (S). Quotas editable after\r\n   a publish, with number checks, QUAL-310 (S to M).\r\n6. **Worked months frozen as a test, before ADR-043 stage 2** (M): QUAL-307.\r\n7. **Vacation",
+  "new": "\r\nItems 3 to 6 were finished in S152 (`docs/sprints/SPRINT-152.md`). What it left:\r\n- **A save that arrives out of order** (M): only the server can refuse it, QUAL-338.\r\n- **The local profile's version must not restart** (S): decided, not built, QUAL-261.\r\n- **The old quota route** (S): retire it, QUAL-331.\r\n- **Unsaved text on admin pages** (M): Back in the agreement editor, QUAL-332; switching forms, QUAL-342.\r\n\r\n7. **Vacation"
+ },
+ {
+  "file": "ROADMAP.md",
+  "why": "QUAL-335 no longer waits",
+  "old": "QUAL-335. After S152's approval work, which rewrites the same path.",
+  "new": "QUAL-335. It waited for S152's approval work, which is done."
+ }
+]

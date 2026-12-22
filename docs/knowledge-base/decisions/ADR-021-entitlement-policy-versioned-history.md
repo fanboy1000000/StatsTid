@@ -35,7 +35,7 @@ The 4 questions ADR-021 settles:
 
 ### D1 — Planner-enrollment from ADR-020 does NOT transfer
 
-Entitlement consumption is HTTP-endpoint-direct, not planner-routed. There is no `SegmentManifest` to populate with entitlement values, no `PeriodCalculationService.MapSegmentToExportLinesAsync` analog for entitlements. The `IPlannerEnrollment` seam introduced in ADR-020 D1 is consumed at planner-time by export-line construction; entitlement consumers (Skema POST quota check + Balance summary GET) run outside the PCS path entirely. Filing ADR-021 as a sibling to ADR-020 — rather than as a D4 amendment — keeps the architectural lineage honest.
+Entitlement consumption is HTTP-endpoint-direct, not planner-routed. There is no `SegmentManifest` to populate with entitlement values, no `PeriodCalculationService.MapSegmentToExportLinesAsync` analog for entitlements. The `IPlannerEnrollment` seam introduced in ADR-020 D1 is consumed at planner-time by export-line construction; entitlement consumers (Skema POST quota check + Balance summary GET) run outside the PCS path entirely. Filing ADR-021 as a sibling to ADR-020 — rather than as a D4 amendment — keeps the architectural lineage honest. *(2026-12-23, S152: the method named here is now `MapSegmentToExportLines`.)*
 
 **Binding invariant**: `EntitlementConfigRepository` exposes dated-read methods (`GetByTypeAtAsync`, `GetByAgreementAtAsync`) directly to HTTP-endpoint consumers. There is no planner enrollment, no `SegmentSnapshot.Values["EntitlementXxx"]`, no S29-style snapshot contract.
 

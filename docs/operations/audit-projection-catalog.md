@@ -98,8 +98,8 @@ The future Test #1 (catalog ↔ DI registrations ↔ EventSerializer parity) par
 | `PositionOverrideUpdated` | GLOBAL_TENANT_VISIBLE | NULL | `override_id` | `{overrideId, agreementCode, okVersion, positionCode}` | interface | S44c |
 | `PositionOverrideActivated` | GLOBAL_TENANT_VISIBLE | NULL | `override_id` | `{overrideId, agreementCode, okVersion, positionCode}` | interface | S44c |
 | `PositionOverrideDeactivated` | GLOBAL_TENANT_VISIBLE | NULL | `override_id` | `{overrideId, agreementCode, okVersion, positionCode}` | interface | S44c |
-| `WageTypeMappingCreated` | GLOBAL_TENANT_VISIBLE | NULL | `(timeType:agreementCode:okVersion:position)` | `{timeType, wageType, okVersion, agreementCode, position}` | interface | S44c |
-| `WageTypeMappingUpdated` | GLOBAL_TENANT_VISIBLE | NULL | `(timeType:agreementCode:okVersion:position)` | `{timeType, wageType, okVersion, agreementCode, position}` | interface | S44c |
+| `WageTypeMappingCreated` | GLOBAL_TENANT_VISIBLE | NULL | `(timeType:agreementCode:okVersion:position)` | `{timeType, wageType, okVersion, agreementCode, position, effectiveFrom, effectiveTo}` | interface | S44c |
+| `WageTypeMappingUpdated` | GLOBAL_TENANT_VISIBLE | NULL | `(timeType:agreementCode:okVersion:position)` | `{timeType, wageType, okVersion, agreementCode, position, effectiveFrom, effectiveTo}` | interface | S44c |
 | `WageTypeMappingDeleted` | GLOBAL_TENANT_VISIBLE | NULL | `(timeType:agreementCode:okVersion:position)` | `{timeType, okVersion, agreementCode, position}` | interface | S44c |
 | `WageTypeMappingSuperseded` | GLOBAL_TENANT_VISIBLE | NULL | `(timeType:agreementCode:okVersion:position)` | `{timeType, wageType, okVersion, agreementCode, position}` | interface | S44c |
 | `EntitlementConfigSeeded` | GLOBAL_TENANT_VISIBLE | NULL | `(agreementCode:okVersion)` | `{agreementCode, okVersion, configCount}` | interface (mapper-only, no emit site) | S44c |
@@ -207,3 +207,7 @@ No new event type and no projection-shape change; two events gain senders or mea
   - `CUSTOMARY_DAY_CHANGE` (TASK-15011): event = the write's own `CustomaryDayChanged`; effective-from = the write's first reached day;
   - `HR_FACTS_CHANGE` (TASK-15012): event = the write's own `EmployeeHrFactsChanged`; effective-from = the day before the earliest day whose resolved flex-scheme membership changed.
   - Both are non-blocking. The projection's scope, organisation resolution, subject and payload keys are unchanged.
+
+## S152 note (2026-12-23)
+
+When a wage-type mapping change reopens an empty (zero-length) row, the event is `WageTypeMappingUpdated` and the audit row shows that row's own version before and the key's next version after, so the number can jump (1 to 3, for example) without a missing entry. `WageTypeMappingCreated` and `WageTypeMappingUpdated` now carry both dates, because a gap fill can date a mapping back.

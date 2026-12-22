@@ -210,3 +210,12 @@ External Codex review on full sprint diff vs S24 close (`3728ccc`) deferred to S
 ## Note 2026-11-25 — the employee-profile PUT joins the create-only precondition family (QUAL-268)
 
 Since S148 (owner ruling 2026-11-24, "Build repair route now"), `PUT /api/admin/employee-profiles/{employeeId}` takes `If-None-Match: *` as a **re-create** of a closed profile, besides `If-Match` as an edit. A missing, malformed or doubled precondition answers 428; an `If-Match` on a person no row covers still answers 404, so no edit can re-create a profile from state. See `.claude/reviews/S148-QUAL268-briefs-adjudication.md` ruling 1.
+
+## Note 2026-12-23 — the approval month joins (S152, QUAL-309)
+
+`approval_periods.version` is the first token here that an ordinary employee sends, not only leaders, HR and administrators. Approve, reject and reopen take `If-Match`; a send does not.
+
+- **What raises it:** a status change, by exactly 1. Typed hours do not, and cannot while the month is sent. A change by an administrator that moves a figure does not either (QUAL-309, limit (a)).
+- **Order of refusals:** 428 for a missing or malformed header comes first. 412 comes last, after access and status, so a month that has moved on often answers 403 or 409. The version is compared on the locked row, after the update and before the commit; a mismatch rolls back.
+- **Audit (D8):** `approval_audit` is a fourth audit table with `version_before` and `version_after`. A first send writes NULL before and **2** after, because it creates the month and changes its status in one step; so NULL there does not mean an old row. `audit_projection` carries no version.
+- **D8's convention for create:** a new wage-type mapping row now records its `version_after`, and that is not always 1 (ADR-018 D7's note).
