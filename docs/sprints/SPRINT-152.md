@@ -136,3 +136,11 @@ In the plan: `.claude/plans/PLAN-s152.md` § "Task ledger". Outcomes are recorde
 ### Port 5432 (ruling 78)
 
 A wide local test run reached the owner's database once, through a class with the address built in. It tried to delete its own invented ids and stopped. Such classes are now left out of every local run.
+
+### TASK-15242: the leader's overview (`ux`, Sonnet; **MERGED** `80707ecb`)
+
+- **Now true:** "Godkend valgte" approves only the ticked months on screen, and the number on it is the number sent. Ticks go when the month changes and when a row is no longer waiting for approval. Failures are named with person and reason and stay; an answer that never came is called unknown (QUAL-314).
+- **Found and fixed:** an approval that finished after a month change loaded the old month's people under the new month's heading.
+- **Evidence:** vitest 1942 of 1942 in 148 files; types, lint and build clean. Each new test was seen red.
+- **Step 5a:** Fable APPROVED-WITH-WARNINGS (4), all fixed; cycle 2 APPROVED. `(unproven)`: 1 + 2, taken by TASK-15243 (ruling 84). **Constraint check:** PASS.
+- **Not checked:** the screen in a real browser.
