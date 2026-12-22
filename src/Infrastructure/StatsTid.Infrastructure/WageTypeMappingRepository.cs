@@ -1,4 +1,5 @@
 using Npgsql;
+using NpgsqlTypes;
 using StatsTid.SharedKernel.Models;
 
 namespace StatsTid.Infrastructure;
@@ -50,26 +51,15 @@ public sealed class WageTypeMappingRepository
     }
 
     /// <summary>
-    /// S29 / TASK-2904 — replay-deterministic dated read (ADR-020 D1 + Implications §7).
-    /// Returns the row whose effective range <c>[effective_from, effective_to)</c> covers
-    /// <paramref name="asOfDate"/>, or <c>null</c> if no row was effective at that date.
+    /// Dated read (ADR-020 D1), used by the settlement export. Returns the row whose range
+    /// <c>[effective_from, effective_to)</c> covers <paramref name="asOfDate"/>, or <c>null</c> if
+    /// no row was effective at that date.
     ///
     /// <para>
-    /// Replicates the <c>(position = @position OR position = '')</c> position-fallback semantic
-    /// from <see cref="PayrollMappingService"/>'s current-row lookup (cycle 1 R-B1 absorption,
-    /// LOCKED at refinement L62-86). When <paramref name="position"/> is non-empty, both the
-    /// position-specific row AND the generic-fallback row are candidates — <c>ORDER BY (position = '') ASC</c>
-    /// puts the position-specific row first; <c>LIMIT 1</c> picks it. When <paramref name="position"/>
-    /// is empty, the predicate folds to <c>position = ''</c> only (same as forward-calc for
-    /// generic-only lookup).
-    /// </para>
-    ///
-    /// <para>
-    /// Combined with the dated predicate (<c>effective_from &lt;= asOfDate AND
-    /// (effective_to IS NULL OR effective_to &gt; asOfDate)</c>), the candidate set at
-    /// <paramref name="asOfDate"/> mathematically matches what forward-calc consumed: any
-    /// position-specific row added later (effective_from &gt; asOfDate) is filtered out, so
-    /// the generic-fallback row that forward-calc actually used is what replay returns.
+    /// The position's own row wins over the general one (empty position), and both cover: the same
+    /// rule as the payroll calculation's lookup, <c>PayrollMappingService.GetWageTypesAtAsync</c>. A
+    /// replay of a recorded month reads neither; it uses the codes stored in the month's proof
+    /// (QUAL-259).
     /// </para>
     /// </summary>
     public async Task<WageTypeMapping?> GetByKeyAtAsync(
@@ -99,6 +89,115 @@ public sealed class WageTypeMappingRepository
         cmd.Parameters.AddWithValue("asOfDate", asOfDate);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct) ? ReadMapping(reader) : null;
+    }
+
+    /// <summary>
+    /// The one lock of every write to the mappings of an agreement, OK version and time type: create, change, delete and
+    /// gap fill take it as the FIRST statement of their READ COMMITTED transaction, before they read anything. It spans
+    /// the positions, because a position's days are also covered by the general mapping. A row lock cannot do this: a
+    /// gap has no row to lock. Released at commit or rollback. A transaction holding it takes no other advisory lock.
+    /// </summary>
+    public static async Task AcquireWriteLockAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string agreementCode, string okVersion, string timeType, CancellationToken ct = default)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT pg_advisory_xact_lock(hashtext('wage-type-mapping-' || @agreementCode || '|' || @okVersion || '|' || @timeType))",
+            conn, tx);
+        cmd.Parameters.AddWithValue("agreementCode", agreementCode);
+        cmd.Parameters.AddWithValue("okVersion", okVersion);
+        cmd.Parameters.AddWithValue("timeType", timeType);
+        await cmd.ExecuteScalarAsync(ct);
+    }
+
+    /// <summary>The open row of the natural key, read and row-locked in the caller's transaction; <c>null</c> when none.</summary>
+    public Task<WageTypeMapping?> GetByKeyAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string timeType, string okVersion, string agreementCode, string position, CancellationToken ct = default)
+        => AcquireLockAsync(conn, tx, timeType, okVersion, agreementCode, position, ct);
+
+    /// <summary>
+    /// The first day in <c>[from, to)</c> (<paramref name="to"/> null = no end) that already has a pay code, or
+    /// <c>null</c> when the whole stretch is a gap. "Covered" is payroll's own lookup: the position's row or the general
+    /// one (<see cref="GetByKeyAtAsync"/>). A row whose two dates are equal covers no day.
+    /// </summary>
+    public async Task<DateOnly?> GetFirstCoveredDayAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string timeType, string okVersion, string agreementCode, string position,
+        DateOnly from, DateOnly? to, CancellationToken ct = default)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT MIN(GREATEST(effective_from, @from))
+            FROM wage_type_mappings
+            WHERE time_type = @timeType AND ok_version = @okVersion AND agreement_code = @agreementCode
+              AND (position = @position OR position = '')
+              AND (@to IS NULL OR effective_from < @to)
+              AND (effective_to IS NULL OR (effective_to > @from AND effective_to > effective_from))
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("timeType", timeType);
+        cmd.Parameters.AddWithValue("okVersion", okVersion);
+        cmd.Parameters.AddWithValue("agreementCode", agreementCode);
+        cmd.Parameters.AddWithValue("position", position);
+        cmd.Parameters.AddWithValue("from", from);
+        cmd.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.Date) { Value = (object?)to ?? DBNull.Value });
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        return reader.IsDBNull(0) ? null : reader.GetFieldValue<DateOnly>(0);
+    }
+
+    /// <summary>
+    /// The empty row <c>[day, day)</c> of the natural key, left by a mapping created and deleted on the same day, or
+    /// <c>null</c>. It covers nothing but holds the key's start date (<c>idx_wtm_natural_key_history</c>), so a mapping
+    /// that is to start that day must reopen it (<see cref="ReopenAsync"/>).
+    /// </summary>
+    public async Task<WageTypeMapping?> GetEmptyRowAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string timeType, string okVersion, string agreementCode, string position,
+        DateOnly day, CancellationToken ct = default)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT * FROM wage_type_mappings
+            WHERE time_type = @timeType AND ok_version = @okVersion AND agreement_code = @agreementCode
+              AND position = @position
+              AND effective_from = @day AND effective_to = @day
+            FOR UPDATE
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("timeType", timeType);
+        cmd.Parameters.AddWithValue("okVersion", okVersion);
+        cmd.Parameters.AddWithValue("agreementCode", agreementCode);
+        cmd.Parameters.AddWithValue("position", position);
+        cmd.Parameters.AddWithValue("day", day);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? ReadMapping(reader) : null;
+    }
+
+    /// <summary>
+    /// Reopens a closed row in place: new code and description, a new end (<c>null</c> = open), version + 1. The caller
+    /// holds the row lock. Returns the new version.
+    /// </summary>
+    public async Task<long> ReopenAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        Guid mappingId, string wageType, string? description, DateOnly? effectiveTo, CancellationToken ct = default)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """
+            UPDATE wage_type_mappings SET
+                wage_type    = @wageType,
+                description  = @description,
+                effective_to = @effectiveTo,
+                version      = version + 1
+            WHERE mapping_id = @mappingId
+            RETURNING version
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("wageType", wageType);
+        cmd.Parameters.AddWithValue("description", (object?)description ?? DBNull.Value);
+        cmd.Parameters.Add(new NpgsqlParameter("effectiveTo", NpgsqlDbType.Date) { Value = (object?)effectiveTo ?? DBNull.Value });
+        cmd.Parameters.AddWithValue("mappingId", mappingId);
+        // Defense-in-depth: unreachable while the caller holds the row lock.
+        return (long)(await cmd.ExecuteScalarAsync(ct)
+            ?? throw new InvalidOperationException("Reopening a mapping row updated no row despite the row lock."));
     }
 
     public async Task<bool> CreateAsync(WageTypeMapping mapping, CancellationToken ct = default)
@@ -132,8 +231,8 @@ public sealed class WageTypeMappingRepository
         // S29 / TASK-2904: bind effective-dating columns (mapping_id surrogate PK +
         // effective_from). mapping_id is generated client-side when Empty (mirrors
         // LocalAgreementProfileRepository.SupersedeAndCreateAsync L312 precedent);
-        // effective_to is NULL (currently open) — at most one open row per natural
-        // key per idx_wtm_natural_key_open.
+        // effective_to is NULL (currently open) unless the caller sets an end (a gap
+        // fill) — at most one open row per natural key per idx_wtm_natural_key_open.
         var newMappingId = mapping.MappingId == Guid.Empty ? Guid.NewGuid() : mapping.MappingId;
         var sql =
             """
@@ -142,7 +241,7 @@ public sealed class WageTypeMappingRepository
                 description, effective_from, effective_to)
             VALUES (
                 @mappingId, @timeType, @wageType, @okVersion, @agreementCode, @position,
-                @description, @effectiveFrom, NULL)
+                @description, @effectiveFrom, @effectiveTo)
             """;
         await using var cmd = tx is null ? new NpgsqlCommand(sql, conn) : new NpgsqlCommand(sql, conn, tx);
         cmd.Parameters.AddWithValue("mappingId", newMappingId);
@@ -153,6 +252,10 @@ public sealed class WageTypeMappingRepository
         cmd.Parameters.AddWithValue("position", mapping.Position ?? "");
         cmd.Parameters.AddWithValue("description", (object?)mapping.Description ?? DBNull.Value);
         cmd.Parameters.AddWithValue("effectiveFrom", mapping.EffectiveFrom);
+        cmd.Parameters.Add(new NpgsqlParameter("effectiveTo", NpgsqlDbType.Date)
+        {
+            Value = (object?)mapping.EffectiveTo ?? DBNull.Value,
+        });
         var rows = await cmd.ExecuteNonQueryAsync(ct);
         return rows > 0;
     }
@@ -349,9 +452,8 @@ public sealed class WageTypeMappingRepository
 
     /// <summary>
     /// S29 / TASK-2904 — soft-delete via <c>effective_to = closeDate</c> on the currently-open
-    /// row (ADR-020 D2). Replaces the v3 hard <c>DeleteAsync</c> overload — replay determinism
-    /// requires the closed row to remain queryable via <see cref="GetByKeyAtAsync"/> for any
-    /// <c>asOfDate</c> within its prior effective range.
+    /// row (ADR-020 D2). The closed row stays, so a calculation of an earlier day still finds
+    /// its code (<see cref="GetByKeyAtAsync"/>).
     ///
     /// <para>
     /// Reads the current open row under <c>SELECT ... FOR UPDATE</c>, validates
@@ -649,6 +751,8 @@ public sealed class WageTypeMappingRepository
     /// <paramref name="newMappingId"/>. Cross-day supersession path — caller has already
     /// closed the predecessor at the new row's <c>effective_from</c>. RETURNING * yields the
     /// post-write snapshot.
+    /// <para>An empty row <c>[day, day)</c> on that start date (<see cref="GetEmptyRowAsync"/>) is reopened instead,
+    /// version + 1: a gap fill can put an open mapping beside one left there the same day.</para>
     /// </summary>
     private static async Task<WageTypeMapping> InsertSupersedingRowAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
@@ -662,6 +766,12 @@ public sealed class WageTypeMappingRepository
             VALUES (
                 @mappingId, @timeType, @wageType, @okVersion, @agreementCode, @position,
                 @description, @effectiveFrom, NULL, 1)
+            ON CONFLICT (time_type, ok_version, agreement_code, position, effective_from) DO UPDATE SET
+                wage_type    = EXCLUDED.wage_type,
+                description  = EXCLUDED.description,
+                effective_to = NULL,
+                version      = wage_type_mappings.version + 1
+            WHERE wage_type_mappings.effective_to = wage_type_mappings.effective_from
             RETURNING *
             """, conn, tx);
         insertCmd.Parameters.AddWithValue("mappingId", newMappingId);
@@ -675,7 +785,8 @@ public sealed class WageTypeMappingRepository
         await using var reader = await insertCmd.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct))
         {
-            // Defense-in-depth — INSERT ... RETURNING * always yields one row on success.
+            // Defense-in-depth — no row means a non-empty row already starts that day, which the closed
+            // predecessor (open until a moment ago) rules out.
             throw new InvalidOperationException(
                 $"InsertSupersedingRowAsync produced no row for (time_type='{newMapping.TimeType}', " +
                 $"ok_version='{newMapping.OkVersion}', agreement_code='{newMapping.AgreementCode}', " +

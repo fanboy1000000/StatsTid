@@ -116,6 +116,61 @@ public sealed class WageTypeMappingGapFillRaceTests : IAsyncLifetime
         Assert.Equal(("SLS_FILL", new DateOnly(2025, 1, 1), (DateOnly?)null), (row.WageType, row.From, row.To));
     }
 
+    /// <summary>
+    /// A change that waited for an open-ended fill of the same key sees the filled row: it ends that row today and starts
+    /// a new one.
+    /// <para><b>Red conditions.</b> Mutation: remove the lock from the change (or read the row before it): the change
+    /// finds no row and answers 404 instead of 200.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S152", "GATE")]
+    public async Task FillThenChange_SameKey_ChangeSeesTheFilledRow()
+    {
+        var timeType = NewTimeType("RACECHANGE");
+
+        var (fill, change) = await RaceAsync(
+            () => FillAsync(_client, FillBody(timeType, new(2025, 1, 1), null)),
+            () => ChangeAsync(_client, timeType, "SLS_CHANGED", version: 1));
+
+        await AssertStatusAsync(201, fill);
+        await AssertStatusAsync(200, change);
+        Assert.Equal(
+            new[]
+            {
+                ("SLS_FILL", new DateOnly(2025, 1, 1), (DateOnly?)Today),
+                ("SLS_CHANGED", Today, (DateOnly?)null),
+            },
+            (await RowsAsync(_harness.ConnectionString, timeType)).Select(r => (r.WageType, r.From, r.To)).ToArray());
+    }
+
+    /// <summary>
+    /// The general mapping, created today, is deleted; an open-ended fill for one position waited for the delete, so it
+    /// finds today free. The two rows have different keys.
+    /// <para><b>Red conditions.</b> Mutation: remove the lock from the delete: the fill reads the mapping as still open
+    /// and answers 409 instead of 201.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S152", "GATE")]
+    public async Task GeneralDelete_ThenPositionFill_FillSeesTheFreedDay()
+    {
+        var timeType = NewTimeType("RACEDELETE");
+        await SeedRowAsync(_harness.ConnectionString, timeType, Today, null);
+
+        var (delete, fill) = await RaceAsync(
+            () => DeleteAsync(_client, timeType, version: 1),
+            () => FillAsync(_client, FillBody(timeType, new(2025, 1, 1), null, position: "SPECIALIST")));
+
+        await AssertStatusAsync(204, delete);
+        await AssertStatusAsync(201, fill);
+        Assert.Equal(
+            new[]
+            {
+                ("SPECIALIST", new DateOnly(2025, 1, 1), (DateOnly?)null),
+                ("", Today, (DateOnly?)Today),
+            },
+            (await RowsAsync(_harness.ConnectionString, timeType)).Select(r => (r.Position, r.From, r.To)).ToArray());
+    }
+
     // ── Helpers ──
 
     private Task<HttpResponseMessage> CreateAsync(string timeType) =>

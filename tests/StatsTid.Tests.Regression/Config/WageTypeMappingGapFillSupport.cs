@@ -66,6 +66,35 @@ internal static class GapFill
     internal static Task<HttpResponseMessage> FillAsync(HttpClient client, Dictionary<string, object?> body) =>
         client.PostAsJsonAsync(Route, body);
 
+    /// <summary>An ordinary change of the open general mapping, from the host's today.</summary>
+    internal static async Task<HttpResponseMessage> ChangeAsync(
+        HttpClient client, string timeType, string wageType, long version)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, CreateRoute)
+        {
+            Content = JsonContent.Create(new
+            {
+                timeType,
+                wageType,
+                okVersion = Ok,
+                agreementCode = Agreement,
+                effectiveFrom = Iso(GapFillHostFixture.Today),
+            }),
+        };
+        request.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{version}\""));
+        return await client.SendAsync(request);
+    }
+
+    /// <summary>An ordinary delete of the open general mapping, from the host's today.</summary>
+    internal static async Task<HttpResponseMessage> DeleteAsync(
+        HttpClient client, string timeType, long version, string ok = Ok)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete,
+            $"{CreateRoute}?timeType={timeType}&okVersion={ok}&agreementCode={Agreement}");
+        request.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{version}\""));
+        return await client.SendAsync(request);
+    }
+
     internal static async Task<JsonElement> JsonAsync(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();

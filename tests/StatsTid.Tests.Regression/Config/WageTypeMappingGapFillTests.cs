@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 using Npgsql;
 using StatsTid.SharedKernel.Security;
@@ -300,6 +301,101 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
         await AssertUnchangedAsync(timeType, seededRows: 0);
     }
 
+    /// <summary>
+    /// A fill without a pay code is refused and writes nothing, also when it would reopen an empty row (ruling 36).
+    /// <para><b>Red conditions.</b> Mutation: drop the blank-code check from the fill: the table's CHECK answers instead,
+    /// so 500, not 422.</para>
+    /// </summary>
+    [Theory]
+    [Trait("S152", "GATE")]
+    [InlineData("", false)]
+    [InlineData("  ", false)]
+    [InlineData("", true)]
+    public async Task FillWithABlankCode_Is422_AndWritesNothing(string wageType, bool overAnEmptyRow)
+    {
+        var timeType = NewTimeType("BLANKFILL");
+        if (overAnEmptyRow)
+            await SeedRowAsync(_fx.ConnectionString, timeType, D(2, 1), D(2, 1));
+        var before = await RowsAsync(_fx.ConnectionString, timeType);
+
+        var response = await FillAsync(_fx.Client, FillBody(timeType, D(2, 1), D(3, 1), wageType: wageType));
+
+        await AssertStatusAsync(422, response);
+        var json = await JsonAsync(response);
+        Assert.Equal("wage_type_missing", json.GetProperty("error").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(json.GetProperty("message").GetString()));
+        Assert.Equal(before, await RowsAsync(_fx.ConnectionString, timeType));
+        await AssertUnchangedAsync(timeType, seededRows: overAnEmptyRow ? 1 : 0);
+    }
+
+    // ── The other writes beside a fill, when today holds an empty row (created and deleted today) ──
+
+    /// <summary>
+    /// An open-ended fill may lie beside an empty row on today. Changing the filled mapping today then ends it today and
+    /// reopens the empty row with the new code.
+    /// <para><b>Red conditions.</b> Mutation: remove <c>ON CONFLICT</c> from the change's insert: the history key is
+    /// violated, so 500 instead of 200.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S152", "GATE")]
+    public async Task ChangeAfterAnOpenFill_WithAnEmptyRowToday_ReopensThatRow()
+    {
+        var timeType = NewTimeType("EMPTYCHANGE");
+        var emptyId = await SeedRowAsync(_fx.ConnectionString, timeType, Today, Today, version: 2);
+        await AssertStatusAsync(201, await FillAsync(_fx.Client, FillBody(timeType, D(2, 1), null)));
+
+        var response = await ChangeAsync(_fx.Client, timeType, "SLS_CHANGED", version: 1);
+
+        await AssertStatusAsync(200, response);
+        Assert.Equal("\"3\"", response.Headers.ETag?.Tag);
+        var rows = await RowsAsync(_fx.ConnectionString, timeType);
+        Assert.Equal(
+            new[] { ("SLS_FILL", D(2, 1), (DateOnly?)Today, 1L), ("SLS_CHANGED", Today, (DateOnly?)null, 3L) },
+            rows.Select(r => (r.WageType, r.From, r.To, r.Version)).ToArray());
+        Assert.Equal(emptyId, rows[1].MappingId);
+    }
+
+    /// <summary>
+    /// A fill ending today beside an empty row on today: two rows end today, and the ordinary create reopens the empty one.
+    /// <para><b>Red conditions.</b> Mutation: order the create's closed-today read by <c>effective_from</c> ascending: it
+    /// takes the filled row and inserts, the history key is violated, so 500 instead of 201.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S152", "GATE")]
+    public async Task CreateAfterAFillEndingToday_WithAnEmptyRowToday_ReopensThatRow()
+    {
+        var timeType = NewTimeType("EMPTYCREATE");
+        var emptyId = await SeedRowAsync(_fx.ConnectionString, timeType, Today, Today);
+        await AssertStatusAsync(201, await FillAsync(_fx.Client, FillBody(timeType, D(2, 1), Today)));
+
+        var response = await CreateAsync(_fx.Client, timeType);
+
+        await AssertStatusAsync(201, response);
+        var rows = await RowsAsync(_fx.ConnectionString, timeType);
+        Assert.Equal(
+            new[] { (D(2, 1), (DateOnly?)Today), (Today, (DateOnly?)null) }, rows.Select(r => (r.From, r.To)).ToArray());
+        Assert.Equal((emptyId, 2L), (rows[1].MappingId, rows[1].Version));
+    }
+
+    /// <summary>
+    /// An open-ended fill beside an empty row on today: the ordinary create meets an open mapping and answers its 412.
+    /// <para><b>Red conditions.</b> Mutation: translate the open-row key violation only around the insert, not the reopen:
+    /// 500 instead of 412.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S152", "GATE")]
+    public async Task CreateBesideAnOpenFill_WithAnEmptyRowToday_Is412()
+    {
+        var timeType = NewTimeType("EMPTYOPEN");
+        await SeedRowAsync(_fx.ConnectionString, timeType, Today, Today);
+        await AssertStatusAsync(201, await FillAsync(_fx.Client, FillBody(timeType, D(2, 1), null)));
+        var before = await RowsAsync(_fx.ConnectionString, timeType);
+
+        await AssertStatusAsync(412, await CreateAsync(_fx.Client, timeType));
+
+        Assert.Equal(before, await RowsAsync(_fx.ConnectionString, timeType));
+    }
+
     // ── Access (contract C5: GlobalAdminOnly) ──
 
     /// <summary>
@@ -373,7 +469,36 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
         await AssertDatedRecordAsync(timeType, "WageTypeMappingUpdated", "UPDATED", "2025-04-01", "2025-05-01");
     }
 
+    /// <summary>
+    /// The ordinary writes use the same two events, so they carry the row's dates too: from today, no end.
+    /// <para><b>Red conditions.</b> Mutation: leave <c>EffectiveFrom</c> off the event in the create, and separately in the
+    /// same-day change: <c>effectiveFrom</c> is missing.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S152", "GATE")]
+    public async Task OrdinaryCreateAndSameDayChange_EventAndAudit_CarryTheRowsDates()
+    {
+        var created = NewTimeType("AUDCREATE");
+        await AssertStatusAsync(201, await CreateAsync(_fx.Client, created));
+        await AssertDatedRecordAsync(created, "WageTypeMappingCreated", "CREATED", Iso(Today), null);
+
+        var changed = NewTimeType("AUDCHANGE");
+        await SeedRowAsync(_fx.ConnectionString, changed, Today, null);
+        await AssertStatusAsync(200, await ChangeAsync(_fx.Client, changed, "SLS_CHANGED", version: 1));
+        await AssertDatedRecordAsync(changed, "WageTypeMappingUpdated", "UPDATED", Iso(Today), null);
+    }
+
     // ── Helpers ──
+
+    private static Task<HttpResponseMessage> CreateAsync(HttpClient client, string timeType) =>
+        client.PostAsJsonAsync(CreateRoute, new
+        {
+            timeType,
+            wageType = "SLS_CREATE",
+            okVersion = Ok,
+            agreementCode = Agreement,
+            effectiveFrom = Iso(Today),
+        });
 
     private async Task AssertUnchangedAsync(string timeType, int seededRows)
     {
