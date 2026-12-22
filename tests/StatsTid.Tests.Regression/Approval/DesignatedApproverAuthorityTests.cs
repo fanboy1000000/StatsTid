@@ -365,12 +365,12 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
 
         // ACT (approve): Mgr is the designated PRIMARY approver of Emp → DESIGNATED_MANAGER (no
         // fallback 428) → 200. Post-flatten Mgr also org-scope-covers Emp, but the edge classifies it.
-        var approveRsp = await client.PostAsync($"/api/approval/{periodId}/approve", null);
+        var approveRsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.OK, approveRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(periodId));
 
         // ACT (reopen, Leader arm): the edge grants the reopen too → back to DRAFT.
-        var reopenRsp = await client.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "edge-reopen" });
+        var reopenRsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "edge-reopen" });
         Assert.Equal(HttpStatusCode.OK, reopenRsp.StatusCode);
         Assert.Equal("DRAFT", await ReadStatusAsync(periodId));
     }
@@ -396,7 +396,7 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
         Assert.Contains(vikPending, p => p == periodId);
 
         // …and can approve it.
-        var approveRsp = await vikClient.PostAsync($"/api/approval/{periodId}/approve", null);
+        var approveRsp = await vikClient.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.OK, approveRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(periodId));
     }
@@ -438,13 +438,13 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
         // ── period-1: SUBMITTED → APPROVE → REOPEN (proves approve + reopen-Leader-arm) ──
         var p1 = await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
 
-        var approveRsp = await vikClient.PostAsync($"/api/approval/{p1}/approve", null);
+        var approveRsp = await vikClient.PostMonthActionAsync(_harness.ConnectionString, p1, "approve");
         Assert.Equal(HttpStatusCode.OK, approveRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(p1));
 
         // reopen (Leader arm): the vikar edge grants it (Vik + Emp both on STY02) → APPROVED → DRAFT.
-        var reopenRsp = await vikClient.PostAsJsonAsync(
-            $"/api/approval/{p1}/reopen", new { reason = "vikar-reopen" });
+        var reopenRsp = await vikClient.PostMonthActionAsync(
+            _harness.ConnectionString, p1, "reopen", new { reason = "vikar-reopen" });
         Assert.Equal(HttpStatusCode.OK, reopenRsp.StatusCode);
         Assert.Equal("DRAFT", await ReadStatusAsync(p1));
 
@@ -452,8 +452,8 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
         var p2 = await InsertPeriodWithRangeAsync(
             Emp, "STY02", "SUBMITTED", new DateOnly(2026, 4, 1), new DateOnly(2026, 4, 30));
 
-        var rejectRsp = await vikClient.PostAsJsonAsync(
-            $"/api/approval/{p2}/reject", new { reason = "vikar-reject" });
+        var rejectRsp = await vikClient.PostMonthActionAsync(
+            _harness.ConnectionString, p2, "reject", new { reason = "vikar-reject" });
         Assert.Equal(HttpStatusCode.OK, rejectRsp.StatusCode);
         Assert.Equal("REJECTED", await ReadStatusAsync(p2));
     }
@@ -472,7 +472,7 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", MintLeaderToken(Mgr, "STY02"));
 
-        var rejectRsp = await client.PostAsJsonAsync($"/api/approval/{periodId}/reject", new { reason = "edge-reject" });
+        var rejectRsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reject", new { reason = "edge-reject" });
         Assert.Equal(HttpStatusCode.OK, rejectRsp.StatusCode);
         Assert.Equal("REJECTED", await ReadStatusAsync(periodId));
     }
@@ -654,7 +654,7 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
         Assert.DoesNotContain(pending, p => p == periodId);
 
         // …and the approve is denied (org-scope no + edge no → 403). ADR-027 D2 holds.
-        var approveRsp = await client.PostAsync($"/api/approval/{periodId}/approve", null);
+        var approveRsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, approveRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(periodId));
     }
@@ -747,7 +747,7 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
         Assert.Contains(pending, p => p == periodId);
 
         // …and APPROVES it (authority) — precedence step 1 grants both see and act.
-        var approveRsp = await vikClient.PostAsync($"/api/approval/{periodId}/approve", null);
+        var approveRsp = await vikClient.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.OK, approveRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(periodId));
     }
@@ -802,7 +802,7 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
         Assert.DoesNotContain(pending, p => p == periodId);
 
         // …and the approve is denied (org-scope no + edge denied by Layer 2 → 403). D2 holds.
-        var approveRsp = await mgrxClient.PostAsync($"/api/approval/{periodId}/approve", null);
+        var approveRsp = await mgrxClient.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, approveRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(periodId));
     }
@@ -889,7 +889,7 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", MintLeaderToken(Other, "STY01"));
 
-        var approveRsp = await client.PostAsync($"/api/approval/{periodId}/approve", null);
+        var approveRsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, approveRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(periodId));
     }
@@ -916,7 +916,7 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
         var mgrClient = fixedHost.CreateClient(); // PAT-008 boot order: the FIXED host boots before any HTTP call below.
         mgrClient.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", MintLeaderToken(Mgr, "STY02"));
-        var approveRsp = await mgrClient.PostAsync($"/api/approval/{periodId}/approve", null);
+        var approveRsp = await mgrClient.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, approveRsp.StatusCode);
 
         // And Mgr does not SEE it on my-reports (see == act): the designated edge resolves to Vik.
@@ -947,7 +947,7 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
         var pending = await GetMyReportsAsync(client);
         Assert.Contains(pending, p => p == periodId); // sees
 
-        var approveRsp = await client.PostAsync($"/api/approval/{periodId}/approve", null);
+        var approveRsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.OK, approveRsp.StatusCode); // acts
     }
 
@@ -976,7 +976,7 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
             new AuthenticationHeaderValue("Bearer", MintLeaderToken(Mgr, "STY02"));
 
         // The non-designated leader is DENIED (403) — no edge, and the leader-org-scope branch is retired.
-        var rsp = await client.PostAsync($"/api/approval/{periodId}/approve", null);
+        var rsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(periodId));
     }
@@ -1046,7 +1046,7 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
         empClient.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", MintEmployeeToken(Emp, "STY02"));
 
-        var rsp = await empClient.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "x" });
+        var rsp = await empClient.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "x" });
         Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
         Assert.Equal("EMPLOYEE_APPROVED", await ReadStatusAsync(periodId));
     }
@@ -1120,15 +1120,15 @@ public sealed class DesignatedApproverAuthorityTests : IAsyncLifetime
         var client = fixedHost.CreateClient(); // PAT-008 boot order: the FIXED host boots before any HTTP call below.
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", MintLeaderToken(Mgr, "STY01"));
-        var approveRsp = await client.PostAsync($"/api/approval/{approvePeriod}/approve", null);
+        var approveRsp = await client.PostMonthActionAsync(_harness.ConnectionString, approvePeriod, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, approveRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(approvePeriod));
 
         // REJECT is denied too — a SEPARATE period (reject needs SUBMITTED/EMPLOYEE_APPROVED).
         var rejectPeriod = await InsertPeriodWithRangeAsync(
             Emp, "STY02", "SUBMITTED", new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30));
-        var rejectRsp = await client.PostAsJsonAsync(
-            $"/api/approval/{rejectPeriod}/reject", new { reason = "should-be-denied" });
+        var rejectRsp = await client.PostMonthActionAsync(
+            _harness.ConnectionString, rejectPeriod, "reject", new { reason = "should-be-denied" });
         Assert.Equal(HttpStatusCode.Forbidden, rejectRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(rejectPeriod));
     }

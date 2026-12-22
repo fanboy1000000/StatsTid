@@ -145,8 +145,8 @@ public sealed class ApprovalConcurrencyHardeningTests : IAsyncLifetime
         Task<HttpResponseMessage> legA, legB;
         try
         {
-            legA = client.PostAsync($"/api/approval/{periodId}/approve", null);
-            legB = client.PostAsync($"/api/approval/{periodId}/approve", null);
+            legA = client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
+            legB = client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
 
             // Both legs must reach and WAIT on our tree advisory key (proves they take the lock in-tx).
             Assert.True(await WaitForAdvisoryLockWaiterCountAsync(TreeRootSty02, minWaiters: 2),
@@ -291,8 +291,8 @@ public sealed class ApprovalConcurrencyHardeningTests : IAsyncLifetime
         Task<HttpResponseMessage> approveLeg, reopenLeg;
         try
         {
-            approveLeg = client.PostAsync($"/api/approval/{periodId}/approve", null);
-            reopenLeg = client.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "race" });
+            approveLeg = client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
+            reopenLeg = client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "race" });
 
             // Both legs must reach and WAIT on our tree advisory key (proves they serialize on the lock —
             // a sequentially-run pair could not both be observed waiting).
@@ -354,8 +354,8 @@ public sealed class ApprovalConcurrencyHardeningTests : IAsyncLifetime
         var periodId = await InsertPeriodAsync(Emp, "STY02", "EMPLOYEE_APPROVED");
         var empClient = EmployeeClient(Emp, "STY02");
 
-        var legA = empClient.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "a" });
-        var legB = empClient.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "b" });
+        var legA = empClient.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "a" });
+        var legB = empClient.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "b" });
         var responses = await Task.WhenAll(legA, legB);
         var codes = responses.Select(r => r.StatusCode).ToArray();
 
@@ -383,8 +383,8 @@ public sealed class ApprovalConcurrencyHardeningTests : IAsyncLifetime
         Task<HttpResponseMessage> legA, legB;
         try
         {
-            legA = client.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "a" });
-            legB = client.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "b" });
+            legA = client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "a" });
+            legB = client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "b" });
 
             Assert.True(await WaitForAdvisoryLockWaiterCountAsync(TreeRootSty02, minWaiters: 2),
                 "Expected both leader-reopen legs to block on the STY02 tree advisory lock.");
@@ -425,7 +425,7 @@ public sealed class ApprovalConcurrencyHardeningTests : IAsyncLifetime
         var (holdConn, holdTx) = await AcquireTreeLockOnSideConnAsync(TreeRootSty02);
         try
         {
-            var approveLeg = client.PostAsync($"/api/approval/{periodId}/approve", null);
+            var approveLeg = client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
 
             // The endpoint's backend must be WAITING on OUR advisory key (it took it in-tx).
             Assert.True(await WaitForAdvisoryLockWaiterAsync(TreeRootSty02),
@@ -491,7 +491,7 @@ public sealed class ApprovalConcurrencyHardeningTests : IAsyncLifetime
         try
         {
             // Fire the approve: pre-tx edge check PASSES (vikar active), then it parks on our held key.
-            var approveLeg = vikClient.PostAsync($"/api/approval/{periodId}/approve", null);
+            var approveLeg = vikClient.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
 
             // Prove it reached and BLOCKED ON the lock AFTER passing its pre-tx check (a merely-slow or
             // sequentially-run request can't satisfy this — the pre-tx check has already run).
@@ -568,7 +568,7 @@ public sealed class ApprovalConcurrencyHardeningTests : IAsyncLifetime
         Task<HttpResponseMessage> approveLeg, vikarCreateLeg;
         try
         {
-            approveLeg = approveClient.PostAsync($"/api/approval/{periodId}/approve", null);
+            approveLeg = approveClient.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
             // The REAL revoker: plant Cov as Mgr's vikar (Cov is LOCAL_LEADER @ STY02 → covers Mgr's
             // only report, Emp on STY02). This endpoint keys on Mgr's current tree root = STY02.
             vikarCreateLeg = adminClient.PostAsJsonAsync(
@@ -656,7 +656,7 @@ public sealed class ApprovalConcurrencyHardeningTests : IAsyncLifetime
         var (holdConn, holdTx) = await AcquireTreeLockOnSideConnAsync(TreeRootSty02);
         try
         {
-            var approveLeg = client.PostAsync($"/api/approval/{periodId}/approve", null);
+            var approveLeg = client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
 
             Assert.True(await WaitForAdvisoryLockWaiterAsync(TreeRootSty02),
                 "The designated-manager approve did not block on the STY02 tree advisory in-tx.");

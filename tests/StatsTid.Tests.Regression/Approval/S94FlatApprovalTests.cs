@@ -110,7 +110,7 @@ public sealed class S94FlatApprovalTests : IAsyncLifetime
         var periodId = await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
         var client = LeaderClient(Leader, "STY02");
 
-        var rsp = await client.PostAsync($"/api/approval/{periodId}/approve", null);
+        var rsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(periodId));
     }
@@ -125,7 +125,7 @@ public sealed class S94FlatApprovalTests : IAsyncLifetime
         var periodId = await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
         var client = LeaderClient(Leader, "STY02");
 
-        var rsp = await client.PostAsJsonAsync($"/api/approval/{periodId}/reject", new { reason = "x" });
+        var rsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reject", new { reason = "x" });
         Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(periodId));
     }
@@ -145,7 +145,7 @@ public sealed class S94FlatApprovalTests : IAsyncLifetime
         var periodId = await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
         var client = AdminRoleClient(StatsTidRoles.LocalHR, Hr, "STY02");
 
-        var rsp = await client.PostAsync($"/api/approval/{periodId}/approve", null);
+        var rsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(periodId));
         Assert.Equal("ORG_SCOPE_FALLBACK", await ReadColumnAsync(periodId, "approval_method"));
@@ -161,7 +161,7 @@ public sealed class S94FlatApprovalTests : IAsyncLifetime
         var periodId = await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
         var client = AdminRoleClient(StatsTidRoles.LocalAdmin, Admin, "STY02");
 
-        var rsp = await client.PostAsync($"/api/approval/{periodId}/approve", null);
+        var rsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(periodId));
     }
@@ -182,7 +182,7 @@ public sealed class S94FlatApprovalTests : IAsyncLifetime
         var periodId = await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
         var client = AdminRoleClient(StatsTidRoles.LocalHR, HrOos, "STY05");
 
-        var rsp = await client.PostAsync($"/api/approval/{periodId}/approve", null);
+        var rsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(periodId));
     }
@@ -202,7 +202,7 @@ public sealed class S94FlatApprovalTests : IAsyncLifetime
         var periodId = await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
         var client = LeaderClient(Mgr, "STY02");
 
-        var rsp = await client.PostAsync($"/api/approval/{periodId}/approve", null);
+        var rsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(periodId));
         Assert.Equal("DESIGNATED_MANAGER", await ReadColumnAsync(periodId, "approval_method"));
@@ -224,13 +224,13 @@ public sealed class S94FlatApprovalTests : IAsyncLifetime
         var p1 = await InsertPeriodWithRangeAsync(
             Emp, "STY02", "APPROVED", new DateOnly(2026, 5, 1), new DateOnly(2026, 5, 31));
         var leaderClient = LeaderClient(Leader, "STY02");
-        var leaderRsp = await leaderClient.PostAsJsonAsync($"/api/approval/{p1}/reopen", new { reason = "x" });
+        var leaderRsp = await leaderClient.PostMonthActionAsync(_harness.ConnectionString, p1, "reopen", new { reason = "x" });
         Assert.Equal(HttpStatusCode.Forbidden, leaderRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(p1));
 
         // Leg 2: an in-scope HR (the fallback) reopens the same period → DRAFT.
         var hrClient = AdminRoleClient(StatsTidRoles.LocalHR, Hr, "STY02");
-        var hrRsp = await hrClient.PostAsJsonAsync($"/api/approval/{p1}/reopen", new { reason = "hr-reopen" });
+        var hrRsp = await hrClient.PostMonthActionAsync(_harness.ConnectionString, p1, "reopen", new { reason = "hr-reopen" });
         Assert.Equal(HttpStatusCode.OK, hrRsp.StatusCode);
         Assert.Equal("DRAFT", await ReadStatusAsync(p1));
     }
@@ -252,7 +252,7 @@ public sealed class S94FlatApprovalTests : IAsyncLifetime
         var pLeader = await InsertPeriodWithRangeAsync(
             Orphan, "STY02", "SUBMITTED", new DateOnly(2026, 4, 1), new DateOnly(2026, 4, 30));
         var leaderClient = LeaderClient(Leader, "STY02");
-        var leaderRsp = await leaderClient.PostAsync($"/api/approval/{pLeader}/approve", null);
+        var leaderRsp = await leaderClient.PostMonthActionAsync(_harness.ConnectionString, pLeader, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, leaderRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pLeader));
 
@@ -260,7 +260,7 @@ public sealed class S94FlatApprovalTests : IAsyncLifetime
         var pHr = await InsertPeriodWithRangeAsync(
             Orphan, "STY02", "SUBMITTED", new DateOnly(2026, 5, 1), new DateOnly(2026, 5, 31));
         var hrClient = AdminRoleClient(StatsTidRoles.LocalHR, Hr, "STY02");
-        var hrRsp = await hrClient.PostAsync($"/api/approval/{pHr}/approve", null);
+        var hrRsp = await hrClient.PostMonthActionAsync(_harness.ConnectionString, pHr, "approve");
         Assert.Equal(HttpStatusCode.OK, hrRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pHr));
     }

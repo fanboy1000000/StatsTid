@@ -303,8 +303,8 @@ public sealed class SenderSeparationTests : SendCommandMatrixTestBase
         return (Guid)(await cmd.ExecuteScalarAsync())!;
     }
 
-    private static Task<HttpResponseMessage> PostRejectAsync(HttpClient client, Guid periodId, string reason)
-        => client.PostAsJsonAsync($"/api/approval/{periodId}/reject", new { reason });
+    private Task<HttpResponseMessage> PostRejectAsync(HttpClient client, Guid periodId, string reason)
+        => client.PostMonthActionAsync(Fx.ConnectionString, periodId, "reject", new { reason });
 
     /// <summary>The four-eyes denial: 403 AND the exact date-free reason (which tells the four-eyes guard
     /// from SEC-009's "segregation of duties" 403 and from any authorization 403).</summary>

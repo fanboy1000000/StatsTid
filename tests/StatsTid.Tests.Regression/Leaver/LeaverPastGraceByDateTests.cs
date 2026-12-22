@@ -130,7 +130,7 @@ public sealed class LeaverPastGraceByDateTests : IAsyncLifetime
         await SetEndDateAsync(Leaver, EndDay6);
         var period = await InsertPeriodAsync(Leaver, "EMPLOYEE_APPROVED");
 
-        var mgr = await Client(Mgr).PostAsync($"/api/approval/{period}/approve", null);
+        var mgr = await Client(Mgr).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
         var mgrBody = await mgr.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.Forbidden, mgr.StatusCode);
@@ -139,7 +139,7 @@ public sealed class LeaverPastGraceByDateTests : IAsyncLifetime
         Assert.Equal("EMPLOYEE_APPROVED", await ReadStatusAsync(period));
         Assert.True(await IsActiveAsync(Leaver), "the fixture must be the window: still is_active = TRUE");
 
-        var hr = await Client(Hr, StatsTidRoles.LocalHR).PostAsync($"/api/approval/{period}/approve", null);
+        var hr = await Client(Hr, StatsTidRoles.LocalHR).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
         Assert.Equal(HttpStatusCode.OK, hr.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(period));
     }
@@ -161,7 +161,7 @@ public sealed class LeaverPastGraceByDateTests : IAsyncLifetime
         await SetEndDateAsync(LeaverU, EndDay6);
         var period = await InsertPeriodAsync(LeaverU, "EMPLOYEE_APPROVED");
 
-        var rsp = await Client(UnitLeader).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(UnitLeader).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
 
         Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
         Assert.Equal("EMPLOYEE_APPROVED", await ReadStatusAsync(period));
@@ -188,8 +188,8 @@ public sealed class LeaverPastGraceByDateTests : IAsyncLifetime
         var pEdge = await InsertPeriodAsync(Leaver, "EMPLOYEE_APPROVED");
         var pUnit = await InsertPeriodAsync(LeaverU, "EMPLOYEE_APPROVED");
 
-        Assert.Equal(HttpStatusCode.OK, (await Client(Mgr).PostAsync($"/api/approval/{pEdge}/approve", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Client(UnitLeader).PostAsync($"/api/approval/{pUnit}/approve", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Client(Mgr).PostMonthActionAsync(_harness.ConnectionString, pEdge, "approve")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Client(UnitLeader).PostMonthActionAsync(_harness.ConnectionString, pUnit, "approve")).StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pEdge));
         Assert.Equal("APPROVED", await ReadStatusAsync(pUnit));
     }
@@ -325,7 +325,7 @@ public sealed class LeaverPastGraceByDateTests : IAsyncLifetime
         await SetEndDateAsync(Leaver, EndDay6);
         var period = await InsertPeriodAsync(Leaver, "EMPLOYEE_APPROVED");
 
-        var mgr = await Client(Mgr).PostAsJsonAsync($"/api/approval/{period}/reject", new { reason = "s147 past-grace pin" });
+        var mgr = await Client(Mgr).PostMonthActionAsync(_harness.ConnectionString, period, "reject", new { reason = "s147 past-grace pin" });
         var mgrBody = await mgr.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.Forbidden, mgr.StatusCode);
@@ -334,7 +334,7 @@ public sealed class LeaverPastGraceByDateTests : IAsyncLifetime
         Assert.Equal("EMPLOYEE_APPROVED", await ReadStatusAsync(period));
         Assert.True(await IsActiveAsync(Leaver), "the fixture must be the window: still is_active = TRUE");
 
-        var hr = await Client(Hr, StatsTidRoles.LocalHR).PostAsJsonAsync($"/api/approval/{period}/reject", new { reason = "s147 past-grace pin" });
+        var hr = await Client(Hr, StatsTidRoles.LocalHR).PostMonthActionAsync(_harness.ConnectionString, period, "reject", new { reason = "s147 past-grace pin" });
         Assert.Equal(HttpStatusCode.OK, hr.StatusCode);
         Assert.Equal("REJECTED", await ReadStatusAsync(period));
     }
@@ -397,7 +397,7 @@ public sealed class LeaverPastGraceByDateTests : IAsyncLifetime
         await SetEndDateAsync(LeaverH, EndDay6);
         var period = await InsertPeriodAsync(LeaverH, "EMPLOYEE_APPROVED");
 
-        var rsp = await Client(HrMgr, StatsTidRoles.LocalHR).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(HrMgr, StatsTidRoles.LocalHR).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(period));
@@ -423,7 +423,7 @@ public sealed class LeaverPastGraceByDateTests : IAsyncLifetime
         var period = await InsertPeriodAsync(LeaverV, "EMPLOYEE_APPROVED");
 
         var rsp = await Client(HrUnitLdr, StatsTidRoles.LocalHR)
-            .PostAsJsonAsync($"/api/approval/{period}/reject", new { reason = "s147 fix-up 2 pin" });
+            .PostMonthActionAsync(_harness.ConnectionString, period, "reject", new { reason = "s147 fix-up 2 pin" });
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("REJECTED", await ReadStatusAsync(period));
@@ -444,7 +444,7 @@ public sealed class LeaverPastGraceByDateTests : IAsyncLifetime
         await SetEndDateAsync(LeaverH, EndDay5);
         var period = await InsertPeriodAsync(LeaverH, "EMPLOYEE_APPROVED");
 
-        var rsp = await Client(HrMgr, StatsTidRoles.LocalHR).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(HrMgr, StatsTidRoles.LocalHR).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(period));
@@ -469,7 +469,7 @@ public sealed class LeaverPastGraceByDateTests : IAsyncLifetime
         await SetActiveAsync(LeaverH, false);
         var period = await InsertPeriodAsync(LeaverH, "EMPLOYEE_APPROVED");
 
-        var rsp = await Client(HrMgr, StatsTidRoles.LocalHR).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(HrMgr, StatsTidRoles.LocalHR).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(period));
@@ -517,13 +517,13 @@ public sealed class LeaverPastGraceByDateTests : IAsyncLifetime
 
         await SetEndDateAsync(Leaver, EndDay6);
         var period = await InsertPeriodAsync(Leaver, "EMPLOYEE_APPROVED");
-        var refused = await Client(Vik).PostAsync($"/api/approval/{period}/approve", null);
+        var refused = await Client(Vik).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.Equal("EMPLOYEE_APPROVED", await ReadStatusAsync(period));
         Assert.True(await IsActiveAsync(Leaver), "the fixture must be the window: still is_active = TRUE");
 
         await SetEndDateAsync(Leaver, EndDay5);
-        var admitted = await Client(Vik).PostAsync($"/api/approval/{period}/approve", null);
+        var admitted = await Client(Vik).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
         Assert.Equal(HttpStatusCode.OK, admitted.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(period));
         Assert.Equal("ACTING_MANAGER", await ReadMethodAsync(period));
@@ -550,7 +550,7 @@ public sealed class LeaverPastGraceByDateTests : IAsyncLifetime
         await SetActiveAsync(LeaverM, false);
         var period = await InsertPeriodAsync(LeaverM, "EMPLOYEE_APPROVED");
 
-        var rsp = await Client(HrMgr, StatsTidRoles.LocalHR).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(HrMgr, StatsTidRoles.LocalHR).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(period));

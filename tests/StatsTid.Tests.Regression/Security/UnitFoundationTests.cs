@@ -302,17 +302,17 @@ public sealed class UnitFoundationTests : IAsyncLifetime
         var pending = await GetMyReportsAsync(mgrClient);
         Assert.Contains(pending, p => p == p1);
 
-        var approve = await mgrClient.PostAsync($"/api/approval/{p1}/approve", null);
+        var approve = await mgrClient.PostMonthActionAsync(_harness.ConnectionString, p1, "approve");
         Assert.Equal(HttpStatusCode.OK, approve.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(p1));
 
-        var reopen = await mgrClient.PostAsJsonAsync($"/api/approval/{p1}/reopen", new { reason = "t103-reopen" });
+        var reopen = await mgrClient.PostMonthActionAsync(_harness.ConnectionString, p1, "reopen", new { reason = "t103-reopen" });
         Assert.Equal(HttpStatusCode.OK, reopen.StatusCode);
         Assert.Equal("DRAFT", await ReadStatusAsync(p1));
 
         // ── period-2 (distinct range): SUBMITTED → REJECT ──
         var p2 = await InsertPeriodAsync(Emp, new DateOnly(2026, 4, 1), new DateOnly(2026, 4, 30));
-        var reject = await mgrClient.PostAsJsonAsync($"/api/approval/{p2}/reject", new { reason = "t103-reject" });
+        var reject = await mgrClient.PostMonthActionAsync(_harness.ConnectionString, p2, "reject", new { reason = "t103-reject" });
         Assert.Equal(HttpStatusCode.OK, reject.StatusCode);
         Assert.Equal("REJECTED", await ReadStatusAsync(p2));
 

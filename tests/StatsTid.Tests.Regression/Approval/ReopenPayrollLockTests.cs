@@ -89,7 +89,7 @@ public sealed class ReopenPayrollLockTests : IAsyncLifetime
         var periodId = await InsertApprovedPeriodAsync();
         var client = LeaderClient(Mgr, "STY02");
 
-        var rsp = await client.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "pre-export" });
+        var rsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "pre-export" });
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("DRAFT", await ReadStatusAsync(periodId));
@@ -111,7 +111,7 @@ public sealed class ReopenPayrollLockTests : IAsyncLifetime
         await InsertExportRecordAsync(periodId, Emp, 2026, 5);
         var client = LeaderClient(Mgr, "STY02");
 
-        var rsp = await client.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "post-export" });
+        var rsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "post-export" });
 
         Assert.Equal(HttpStatusCode.Conflict, rsp.StatusCode);
         Assert.Equal("payroll-locked", await ReadKindAsync(rsp));
@@ -131,7 +131,7 @@ public sealed class ReopenPayrollLockTests : IAsyncLifetime
         await InsertExportRecordAsync(periodId, Emp, 2026, 5);
         var client = HrClient(Hr, "STY02");
 
-        var rsp = await client.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "hr" });
+        var rsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "hr" });
 
         Assert.Equal(HttpStatusCode.Conflict, rsp.StatusCode);
         Assert.Equal("payroll-locked", await ReadKindAsync(rsp));
@@ -149,7 +149,7 @@ public sealed class ReopenPayrollLockTests : IAsyncLifetime
         await InsertExportRecordAsync(periodId, Emp, 2026, 5);
         var client = GlobalAdminClient(Ga);
 
-        var rsp = await client.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "ga" });
+        var rsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "ga" });
 
         Assert.Equal(HttpStatusCode.Conflict, rsp.StatusCode);
         Assert.Equal("payroll-locked", await ReadKindAsync(rsp));
@@ -171,14 +171,14 @@ public sealed class ReopenPayrollLockTests : IAsyncLifetime
         // approval_periods (employee_id, period_start, period_end) UNIQUE.
         var draftId = await InsertPeriodAsync("DRAFT", new DateOnly(2026, 4, 1), new DateOnly(2026, 4, 30));
         var client = LeaderClient(Mgr, "STY02");
-        var statusRsp = await client.PostAsJsonAsync($"/api/approval/{draftId}/reopen", new { reason = "x" });
+        var statusRsp = await client.PostMonthActionAsync(_harness.ConnectionString, draftId, "reopen", new { reason = "x" });
         Assert.Equal(HttpStatusCode.Conflict, statusRsp.StatusCode);
         Assert.Null(await ReadKindAsync(statusRsp)); // no discriminator on the status-conflict 409
 
         // An exported, APPROVED period → the payroll-lock 409 (kind="payroll-locked").
         var exportedId = await InsertApprovedPeriodAsync();
         await InsertExportRecordAsync(exportedId, Emp, 2026, 5);
-        var lockRsp = await client.PostAsJsonAsync($"/api/approval/{exportedId}/reopen", new { reason = "y" });
+        var lockRsp = await client.PostMonthActionAsync(_harness.ConnectionString, exportedId, "reopen", new { reason = "y" });
         Assert.Equal(HttpStatusCode.Conflict, lockRsp.StatusCode);
         Assert.Equal("payroll-locked", await ReadKindAsync(lockRsp));
     }
@@ -198,7 +198,7 @@ public sealed class ReopenPayrollLockTests : IAsyncLifetime
         await InsertExportRecordAsync(periodId, Emp, 2026, 5); // committed BEFORE the reopen
         var client = LeaderClient(Mgr, "STY02");
 
-        var rsp = await client.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "race" });
+        var rsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "race" });
 
         Assert.Equal(HttpStatusCode.Conflict, rsp.StatusCode);
         Assert.Equal("payroll-locked", await ReadKindAsync(rsp));
