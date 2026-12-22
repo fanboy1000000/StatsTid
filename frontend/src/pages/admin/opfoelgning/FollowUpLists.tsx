@@ -20,6 +20,7 @@ import { Alert, Badge, Button, Spinner, Table, Textarea } from '../../../compone
 import { useLeaverMonthActions } from '../../../hooks/useHrFollowUp'
 import { ManagerSkemaGrid } from '../../approval/ManagerSkemaGrid'
 import { formatMonthLabel } from '../../../lib/locale'
+import { MONTH_CHANGED } from '../../../lib/monthVersion'
 import { daysLabel, formatDaDate, formatDaLongDate } from './followUpFormat'
 import type {
   HrPastDeadlineResponse,
@@ -223,11 +224,19 @@ export function leaverTurnText(item: HrFollowUpMonthItem): string | null {
 
 type RowOutcome = { kind: 'success' | 'error'; text: string } | null
 
-function LeaverMonthRow({ item, testId, onResolved }: { item: HrFollowUpMonthItem; testId: string; onResolved: () => void }) {
+/** What a row's approve or reject hands to the list: the list reloads, so the row cannot keep it. */
+interface RowStale {
+  onActionStart: () => void
+  onStale: (text: string) => void
+}
+
+function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { item: HrFollowUpMonthItem; testId: string; onResolved: () => void } & RowStale) {
   const actions = useLeaverMonthActions()
   const key = `${item.employeeId}-${item.year}-${item.month}`
   const [periodId, setPeriodId] = useState<string | null>(item.periodId)
   const [status, setStatus] = useState(item.periodStatus)
+  // The version the row shows: the list's, or the send answer's right after HR sent the month.
+  const [version, setVersion] = useState(item.periodVersion)
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<RowOutcome>(null)
   const [monthOpen, setMonthOpen] = useState(false)
@@ -237,37 +246,49 @@ function LeaverMonthRow({ item, testId, onResolved }: { item: HrFollowUpMonthIte
   const refuse = (r: { status: number; error: string }) =>
     setOutcome({ kind: 'error', text: leaverRefusalText(r.status, r.error) })
 
+  /** A refused or unanswered approve / reject. An old version (412) or no answer reloads the list. */
+  const refuseDecision = (r: { status: number; error: string }, done: 'godkendt' | 'afvist') => {
+    const who = `${item.displayName}, ${formatMonthLabel(item.year, item.month)}`
+    if (r.status === 412) onStale(`${who}: ${MONTH_CHANGED}. Den er ikke ${done}.`)
+    else if (r.status === 0) onStale(`${who}: intet svar fra serveren – det er uvist, om måneden blev ${done}.`)
+    else refuse(r)
+  }
+
   const send = async () => {
     setBusy(true)
     setOutcome(null)
+    onActionStart()
     const r = await actions.sendMonth(item.employeeId, item.year, item.month)
     setBusy(false)
     if (r.ok) {
       setPeriodId(r.data.periodId)
       setStatus(r.data.status)
+      setVersion(r.data.version)
       setOutcome({ kind: 'success', text: `${item.displayName}: måneden er sendt.` })
       onResolved()
     } else refuse(r)
   }
 
   const approve = async () => {
-    if (!periodId) return
+    if (!periodId || version === null) return
     setBusy(true)
     setOutcome(null)
-    const r = await actions.approvePeriod(periodId)
+    onActionStart()
+    const r = await actions.approvePeriod(periodId, version)
     setBusy(false)
     if (r.ok) {
       setStatus('APPROVED')
       setOutcome({ kind: 'success', text: `${item.displayName}: måneden er godkendt.` })
       onResolved()
-    } else refuse(r)
+    } else refuseDecision(r, 'godkendt')
   }
 
   const reject = async () => {
-    if (!periodId) return
+    if (!periodId || version === null) return
     setBusy(true)
     setOutcome(null)
-    const r = await actions.rejectPeriod(periodId, reason.trim())
+    onActionStart()
+    const r = await actions.rejectPeriod(periodId, version, reason.trim())
     setBusy(false)
     if (r.ok) {
       setStatus('REJECTED')
@@ -275,7 +296,7 @@ function LeaverMonthRow({ item, testId, onResolved }: { item: HrFollowUpMonthIte
       setReason('')
       setOutcome({ kind: 'success', text: `${item.displayName}: måneden er afvist.` })
       onResolved()
-    } else refuse(r)
+    } else refuseDecision(r, 'afvist')
   }
 
   const turn = leaverTurnText(item)
@@ -320,13 +341,13 @@ function LeaverMonthRow({ item, testId, onResolved }: { item: HrFollowUpMonthIte
           )}
           {canDecide && (
             <>
-              <Button size="sm" disabled={busy} onClick={approve} data-testid={`${testId}-approve-${key}`}>
+              <Button size="sm" disabled={busy || version === null} onClick={approve} data-testid={`${testId}-approve-${key}`}>
                 Godkend
               </Button>
               <Button
                 size="sm"
                 variant="danger"
-                disabled={busy}
+                disabled={busy || version === null}
                 aria-expanded={rejecting}
                 aria-controls={`${testId}-reason-${key}`}
                 onClick={() => {
@@ -351,14 +372,14 @@ function LeaverMonthRow({ item, testId, onResolved }: { item: HrFollowUpMonthIte
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
-            <Button size="sm" variant="danger" disabled={busy} onClick={reject} data-testid={`${testId}-reject-confirm-${key}`}>
+            <Button size="sm" variant="danger" disabled={busy || version === null} onClick={reject} data-testid={`${testId}-reject-confirm-${key}`}>
               Bekræft afvisning
             </Button>
           </div>
         )}
         {outcome && (
           <div data-testid={`${testId}-outcome-${key}`}>
-            <Alert variant={outcome.kind === 'success' ? 'success' : 'error'}>{outcome.text}</Alert>
+            <Alert variant={outcome.kind === 'success' ? 'success' : 'error'} onDismiss={() => setOutcome(null)}>{outcome.text}</Alert>
           </div>
         )}
       </td>
@@ -366,7 +387,8 @@ function LeaverMonthRow({ item, testId, onResolved }: { item: HrFollowUpMonthIte
     {monthOpen && (
       <tr>
         <td colSpan={7} id={`${testId}-grid-${key}`} data-testid={`${testId}-grid-${key}`}>
-          <ManagerSkemaGrid employeeId={item.employeeId} year={item.year} month={item.month} />
+          {/* A new version is read again. */}
+          <ManagerSkemaGrid key={version} employeeId={item.employeeId} year={item.year} month={item.month} />
         </td>
       </tr>
     )}
@@ -374,11 +396,11 @@ function LeaverMonthRow({ item, testId, onResolved }: { item: HrFollowUpMonthIte
   )
 }
 
-function LeaverMonthsTable({ items, testId, onResolved }: { items: HrFollowUpMonthItem[]; testId: string; onResolved: () => void }) {
+function LeaverMonthsTable({ items, testId, onResolved, onActionStart, onStale }: { items: HrFollowUpMonthItem[]; testId: string; onResolved: () => void } & RowStale) {
   return (
     <Table headers={['Medarbejder', 'Måned', 'Status', 'Frist overskredet med', 'Fristkilde', 'Hvis tur', 'Handlinger']}>
       {items.map((item) => (
-        <LeaverMonthRow key={`${item.employeeId}-${item.year}-${item.month}`} item={item} testId={testId} onResolved={onResolved} />
+        <LeaverMonthRow key={`${item.employeeId}-${item.year}-${item.month}`} item={item} testId={testId} onResolved={onResolved} onActionStart={onActionStart} onStale={onStale} />
       ))}
     </Table>
   )
@@ -387,12 +409,16 @@ function LeaverMonthsTable({ items, testId, onResolved }: { items: HrFollowUpMon
 // ── Leaver's final month (HRP-011) ──────────────────────────────────────────
 
 /** `onResolved` runs after each successful send, approve or reject, so the landing tiles can refresh
-    their counts (S147 tidy item 23b; mirrors `WorklistList`'s prop). */
+    their counts (S147 tidy item 23b; mirrors `WorklistList`'s prop). `onStale` runs when the list on
+    screen is old or a decision got no answer: the page fetches it again. */
 export function LeaverFinalMonthList({
-  data, loading, error, onResolved,
-}: { data: HrLeaverFinalMonthResponse | null; loading: boolean; error: string | null; onResolved: () => void }) {
+  data, loading, error, onResolved, onStale,
+}: { data: HrLeaverFinalMonthResponse | null; loading: boolean; error: string | null; onResolved: () => void; onStale: () => void }) {
   const items = data?.items ?? []
+  const [notice, setNotice] = useState<string | null>(null)
   return (
+    <>
+    {notice && <Alert variant="error" onDismiss={() => setNotice(null)}>{notice}</Alert>}
     <ListShell
       testId="list-leaver-final-month"
       heading="Sidste måned ved fratrædelse"
@@ -404,7 +430,13 @@ export function LeaverFinalMonthList({
       floorNote={data ? `Ser 12 måneder tilbage (fra ${data.lookbackFloor}).` : undefined}
       actionNote="Fra dag 6 efter fratrædelsen er det kun HR, der kan godkende, afvise eller genåbne måneden. Handlingerne ligger på hver række."
     >
-      <LeaverMonthsTable items={items} testId="list-leaver-final-month" onResolved={onResolved} />
+      <LeaverMonthsTable
+        items={items}
+        testId="list-leaver-final-month"
+        onResolved={onResolved}
+        onActionStart={() => setNotice(null)}
+        onStale={(text) => { setNotice(text); onStale() }}
+      />
       <p className={styles.caveat} data-testid="list-leaver-final-month-caveat">
         En fratrådt medarbejders sidste måned kan optræde her OG under "Forbi frist" — de to lister
         hører til forskellige roller, og tallene må ikke lægges sammen.
@@ -415,6 +447,7 @@ export function LeaverFinalMonthList({
         til løn. Her vises intet tal, for der er endnu ikke gemt noget for disse måneder.
       </p>
     </ListShell>
+    </>
   )
 }
 

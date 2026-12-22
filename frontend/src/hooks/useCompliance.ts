@@ -61,6 +61,10 @@ export type ComplianceViolation =
 export type ComplianceCheckResult =
   components['schemas']['StatsTid.SharedKernel.Models.ComplianceCheckResult']
 
+/** What the period route answers: the result and the version of the month it judged (C1). */
+export type CompliancePeriodResult =
+  components['schemas']['StatsTid.Backend.Api.Contracts.CompliancePeriodResponse']
+
 /** GET /api/compliance/{employeeId}/compensatory-rest row (7 members; the
     deleted hand-written interface was value-faithful — same members, same
     `status` value set, now spec-declared). */
@@ -68,14 +72,14 @@ export type CompensatoryRestEntry =
   components['schemas']['StatsTid.Backend.Api.Contracts.CompensatoryRestItem']
 
 interface UseComplianceResult {
-  result: ComplianceCheckResult | null
+  result: CompliancePeriodResult | null
   loading: boolean
   error: string | null
   refetch: () => void
 }
 
 export function useCompliance(employeeId: string, year: number, month: number): UseComplianceResult {
-  const [result, setResult] = useState<ComplianceCheckResult | null>(null)
+  const [result, setResult] = useState<CompliancePeriodResult | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

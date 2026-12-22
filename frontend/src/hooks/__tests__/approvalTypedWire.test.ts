@@ -296,7 +296,7 @@ describe('useSkema approval slice — typed mutations (incl. THE named no-body d
   it('reopenPeriod: POST /api/approval/{periodId}/reopen with the default reason body', async () => {
     const calls = skemaCalls()
     const { result } = await mountSkema()
-    await act(async () => { await result.current.reopenPeriod('p-1') })
+    await act(async () => { await result.current.reopenPeriod('p-1', 3) })
     const post = calls.find(c => c.method === 'POST')!
     expect(post.url).toBe('/api/approval/p-1/reopen')
     expect(post.body).toEqual({ reason: 'Genåbnet af medarbejder' })

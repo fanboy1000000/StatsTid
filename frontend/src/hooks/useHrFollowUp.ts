@@ -16,7 +16,8 @@
 // Every call rides the GENERATED spec-keyed typed client (PAT-012) — no
 // hand-written wire shapes.
 import { useCallback } from 'react'
-import { apiClient } from '../lib/api'
+import { apiClient, apiFetchWithEtag } from '../lib/api'
+import { formatVersionAsIfMatch } from '../lib/etag'
 import type { components } from '../lib/api-types'
 
 type Schemas = components['schemas']
@@ -106,13 +107,16 @@ export function useLeaverMonthActions() {
     return apiClient.post('/api/approval/send', { body: { employeeId, year, month } })
   }, [])
 
-  const approvePeriod = useCallback((periodId: string) => {
-    return apiClient.post('/api/approval/{periodId}/approve', { params: { path: { periodId } } })
+  // `version` is the version of the month the row shows (If-Match; QUAL-309).
+  const approvePeriod = useCallback((periodId: string, version: number) => {
+    return apiFetchWithEtag('/api/approval/{periodId}/approve', {
+      method: 'POST', params: { path: { periodId } }, ifMatch: formatVersionAsIfMatch(version),
+    })
   }, [])
 
-  const rejectPeriod = useCallback((periodId: string, reason: string) => {
-    return apiClient.post('/api/approval/{periodId}/reject', {
-      params: { path: { periodId } },
+  const rejectPeriod = useCallback((periodId: string, version: number, reason: string) => {
+    return apiFetchWithEtag('/api/approval/{periodId}/reject', {
+      method: 'POST', params: { path: { periodId } }, ifMatch: formatVersionAsIfMatch(version),
       body: { reason },
     })
   }, [])

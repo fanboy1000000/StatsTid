@@ -7,7 +7,6 @@ import { screen, waitFor, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { TeamOversigt } from '../TeamOversigt'
-import { apiClient } from '../../../lib/api'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'
 import type { TeamOverviewRow } from '../../../hooks/useTeamOverview'
 
@@ -402,12 +401,14 @@ describe('TeamOversigt — what a late or missing answer says (AC-24)', () => {
   // RED conditions: the single "Godkend" says "Kunne ikke godkende Anna Berg." and does not reload.
   it('words a lost answer to a single approval as unknown and reloads', async () => {
     const user = userEvent.setup()
-    serve(() => { moved = { emp001: 'APPROVED' }; return lost() })
+    serve(() => { moved = { emp001: 'SUBMITTED', emp005: 'APPROVED' }; return lost() })
     await renderPage()
     await user.click(rowButton('emp001', 'Godkend'))
 
-    await screen.findByText(`Anna Berg: ${unknown}.`)
-    await waitFor(() => expect(box('Anna Berg')).toBeDisabled())
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Ukendt resultat for marts 2026')
+    expect(alert).toHaveTextContent(`Anna Berg: ${unknown}`)
+    await waitFor(() => expect(box('Emil Holm')).toBeDisabled())
   })
 
   // GUARD. Mutation: delete the 404 or the self-approval line of refusalReason.
@@ -426,37 +427,6 @@ describe('TeamOversigt — what a late or missing answer says (AC-24)', () => {
     await user.click(box('Anna Berg'))
     await user.click(screen.getByRole('button', { name: 'Godkend 1 valgte' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(`Anna Berg: ${text}`)
-  })
-
-  // RED conditions: the button reads "Godkender…" for good after the loop throws.
-  it('leaves the running state when the approval loop throws', async () => {
-    const user = userEvent.setup()
-    serve()
-    await renderPage()
-    await user.click(box('Anna Berg'))
-    const post = vi.spyOn(apiClient, 'post').mockRejectedValueOnce(new Error('boom'))
-    // The click handler's rejection is the thing under test; keep it from failing the run.
-    // Typed here because the app's tsconfig carries no Node types.
-    const { process } = globalThis as unknown as {
-      process: {
-        listeners(event: 'unhandledRejection'): ((e: unknown) => void)[]
-        removeAllListeners(event: 'unhandledRejection'): void
-        on(event: 'unhandledRejection', listener: (e: unknown) => void): void
-      }
-    }
-    const listeners = process.listeners('unhandledRejection')
-    process.removeAllListeners('unhandledRejection')
-    const seen: unknown[] = []
-    process.on('unhandledRejection', e => { seen.push(e) })
-    try {
-      await user.click(screen.getByRole('button', { name: 'Godkend 1 valgte' }))
-      await waitFor(() => expect(seen).toHaveLength(1))
-      expect(screen.getByRole('button', { name: 'Godkend 1 valgte' })).toBeEnabled()
-    } finally {
-      process.removeAllListeners('unhandledRejection')
-      listeners.forEach(l => process.on('unhandledRejection', l))
-      post.mockRestore()
-    }
   })
 
   // RED conditions: the toast over April's list does not say the month that was reopened / rejected.

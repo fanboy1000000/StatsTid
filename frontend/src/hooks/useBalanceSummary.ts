@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import type { components } from '../lib/api-types'
 import { apiClient } from '../lib/api'
+import { monthChangingMessage } from '../lib/monthVersion'
 import { computeDayDiffs, computeMonthDiffTotal, type MonthDiffInputs } from './useSkema'
 
 // S120 / TASK-12001 (Typed API Contract retrofit Pass 7, PAT-012) — the
@@ -56,6 +57,8 @@ export function useBalanceSummary(employeeId: string, year: number, month: numbe
     if (result.ok) {
       setData(result.data)
     } else {
+      // A month that kept changing leaves no earlier figures beside the refusal (QUAL-309).
+      if (monthChangingMessage(result.error)) setData(null)
       setError(result.error)
     }
     setLoading(false)

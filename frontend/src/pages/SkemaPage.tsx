@@ -52,6 +52,7 @@ import { SkemaDayPanel, isStoredInvalid, type DayPanelPeriod, type DayPanelProje
 import { SkemaProjectManager } from '../components/SkemaProjectManager'
 import { BalanceSummary } from '../components/BalanceSummary'
 import { ComplianceWarnings } from '../components/ComplianceWarnings'
+import { monthChangingMessage } from '../lib/monthVersion'
 import {
   useBalanceSummary,
   computeMonthFlexDelta,
@@ -287,6 +288,7 @@ function formatActionError(e: SkemaActionError): string {
       if (e.uncertain) return `Det er uvist, om måneden blev sendt til godkendelse (${monthText}): ${e.message}.`
       return `Kunne ikke godkende måneden (${monthText}): ${e.message}`
     case 'reopen':
+      if (e.uncertain) return `Det er uvist, om måneden blev genåbnet (${monthText}): ${e.message}.`
       return `Kunne ikke genåbne måneden (${monthText}): ${e.message}`
   }
 }
@@ -404,8 +406,9 @@ export function SkemaPage() {
   // fed: `orgId`/`agreementCode` were only ever arguments to the retired
   // `/api/approval/submit` payload. (`ApprovalFooter` keeps its own `useAuth()`
   // for the reopen role check.)
-  const { data: balanceData, loading: balanceLoading } = useBalanceSummary(employeeId, year, month)
-  const { result: complianceResult, loading: complianceLoading } = useCompliance(employeeId, year, month)
+  const { data: balanceData, loading: balanceLoading, error: balanceError, refetch: refetchBalance } = useBalanceSummary(employeeId, year, month)
+  const { result: complianceResult, loading: complianceLoading, error: complianceError, refetch: refetchCompliance } = useCompliance(employeeId, year, month)
+  const sideChanging = monthChangingMessage(balanceError) ?? monthChangingMessage(complianceError)
 
   // Local cell values for immediate editing
   const [localCells, setLocalCells] = useState<Map<string, number>>(new Map())
@@ -1848,10 +1851,13 @@ export function SkemaPage() {
     )
   }
 
-  if (error && !data) {
+  // A month that kept changing while it was read shows no hours at all (QUAL-309).
+  const monthChanging = monthChangingMessage(error)
+  if (error && (!data || monthChanging)) {
     return (
       <Alert variant="error">
-        Kunne ikke indlæse skema: {error}
+        {monthChanging ?? `Kunne ikke indlæse skema: ${error}`}
+        {monthChanging && <Button variant="ghost" size="sm" onClick={() => void refetch()}>Prøv igen</Button>}
       </Alert>
     )
   }
@@ -1983,6 +1989,14 @@ export function SkemaPage() {
 
       {/* Alerts row — ComplianceWarnings KEPT (R9: the server-derived EU-WTD signal) */}
       <ComplianceWarnings result={complianceResult} loading={complianceLoading} />
+      {sideChanging && (
+        <Alert variant="error">
+          {sideChanging}
+          <Button variant="ghost" size="sm" onClick={() => { refetchBalance(); refetchCompliance() }}>
+            Prøv igen
+          </Button>
+        </Alert>
+      )}
 
       {/* Quota error */}
       {quotaError && (
@@ -2113,6 +2127,7 @@ export function SkemaPage() {
 interface ApprovalFooterProps {
   approval: {
     periodId: string
+    version: number
     status: string
     employeeDeadline: string | null
     managerDeadline: string | null
@@ -2120,7 +2135,7 @@ interface ApprovalFooterProps {
     rejectionReason: string | null
   } | null
   onApprove: () => void
-  onReopen: (periodId: string, reason?: string) => Promise<void>
+  onReopen: (periodId: string, version: number, reason?: string) => Promise<void>
   approving?: boolean
   /** S147 fix-up 1 — the held data is for another month than the one shown: approve, send
       and reopen are DISABLED (not enabled-but-ignored) until the right month is in. */
@@ -2132,15 +2147,15 @@ function ApprovalFooter({ approval, onApprove, onReopen, approving, locked = fal
   const { role } = useAuth()
 
   const handleReopen = useCallback(async () => {
-    if (locked || !approval?.periodId) return
+    if (locked || !approval?.periodId || approval.version == null) return
     setReopening(true)
     try {
       const reason = approval.status === 'APPROVED' ? 'Genåbnet af leder' : undefined
-      await onReopen(approval.periodId, reason)
+      await onReopen(approval.periodId, approval.version, reason)
     } finally {
       setReopening(false)
     }
-  }, [approval?.periodId, approval?.status, onReopen, locked])
+  }, [approval?.periodId, approval?.version, approval?.status, onReopen, locked])
 
   // S127 / TASK-12707 — REJECTED keeps its own branch and must be tested FIRST:
   // it is unlocked (so it is sendable) but it also owes the employee the
@@ -2189,7 +2204,7 @@ function ApprovalFooter({ approval, onApprove, onReopen, approving, locked = fal
             Lederfrist: {formatDeadline(approval.managerDeadline)}
           </span>
         )}
-        <Button variant="secondary" onClick={handleReopen} disabled={reopening || locked}>
+        <Button variant="secondary" onClick={handleReopen} disabled={reopening || locked || approval.version == null}>
           {reopening ? 'Genåbner...' : 'Genåbn'}
         </Button>
       </div>
@@ -2202,7 +2217,7 @@ function ApprovalFooter({ approval, onApprove, onReopen, approving, locked = fal
       <div className={styles.footerContent}>
         <Badge variant="success">Godkendt</Badge>
         {canReopen && (
-          <Button variant="secondary" onClick={handleReopen} disabled={reopening || locked}>
+          <Button variant="secondary" onClick={handleReopen} disabled={reopening || locked || approval.version == null}>
             {reopening ? 'Genåbner...' : 'Genåbn'}
           </Button>
         )}

@@ -1,5 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
-import { apiClient } from '../lib/api'
+import { apiClient, apiFetchWithEtag } from '../lib/api'
+import { formatVersionAsIfMatch } from '../lib/etag'
+import { MONTH_CHANGED } from '../lib/monthVersion'
 import type { components } from '../lib/api-types'
 import type { SkemaMonthData, SkemaRow, WorkTimeDay, WorkTimeInterval } from '../types'
 
@@ -199,7 +201,7 @@ interface UseSkemaResult {
       {employeeId, year, month}; org, agreement code and OK version are all
       server-resolved, so the old `(orgId, agreementCode)` pair is gone. */
   submitAndApprove: () => Promise<ApprovalAnswer>
-  reopenPeriod: (periodId: string, reason?: string) => Promise<void>
+  reopenPeriod: (periodId: string, version: number, reason?: string) => Promise<void>
 }
 
 /** Parse a 422 approval-gate body into a discriminated ApprovalValidationError, or null. */
@@ -669,21 +671,30 @@ export function useSkema(
     [employeeId],
   )
 
+  // `version` is the version of the month on screen (If-Match; QUAL-309).
   const reopenPeriod = useCallback(
-    async (periodId: string, reason?: string) => {
+    async (periodId: string, version: number, reason?: string) => {
       const { year: ry, month: rm } = identityRef.current
-      const result = await apiClient.post('/api/approval/{periodId}/reopen', {
+      const result = await apiFetchWithEtag('/api/approval/{periodId}/reopen', {
+        method: 'POST',
         params: { path: { periodId } },
+        ifMatch: formatVersionAsIfMatch(version),
         body: { reason: reason ?? 'Genåbnet af medarbejder' },
       })
       if (result.ok) {
         succeedAction('reopen', ry, rm)
         await fetchData()
+      } else if (result.status === 412) {
+        failAction('reopen', `${MONTH_CHANGED}.`, ry, rm)
+        await fetchData()
+      } else if (result.status === 0) {
+        reportActionError({ kind: 'reopen', message: 'intet svar fra serveren', year: ry, month: rm, uncertain: true })
+        await fetchData()
       } else {
         failAction('reopen', result.error, ry, rm)
       }
     },
-    [fetchData, failAction, succeedAction]
+    [fetchData, failAction, succeedAction, reportActionError]
   )
 
   return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
