@@ -246,7 +246,8 @@ export function SkemaDayPanel({
   }, [allocations, editingAlloc])
 
   // A text that cannot be read as hours is never passed on. As in the grid, it stays in its field
-  // while the allocation is still the one it was typed over, and is marked only once the field is left.
+  // while the allocation is still the one it was typed over (once it differs, the text is forgotten),
+  // and is marked only once the field is left.
   const [unreadableAlloc, setUnreadableAlloc] = useState<ReadonlyMap<string, { raw: string; over: number | undefined; marked: boolean }>>(new Map())
   const keptEntry = (key: string) => {
     const kept = unreadableAlloc.get(`${date}:${key}`)
@@ -254,6 +255,16 @@ export function SkemaDayPanel({
   }
   const unreadableText = (key: string): string | undefined => keptEntry(key)?.raw
   const markedText = (key: string): string | undefined => (keptEntry(key)?.marked ? keptEntry(key)?.raw : undefined)
+  useEffect(() => {
+    const ofThisDay = `${date}:`
+    setUnreadableAlloc((cur) => {
+      const replaced = [...cur].filter(([id, e]) => id.startsWith(ofThisDay) && e.over !== allocations.get(id.slice(ofThisDay.length)))
+      if (replaced.length === 0) return cur
+      const next = new Map(cur)
+      for (const [id] of replaced) next.delete(id)
+      return next
+    })
+  }, [allocations, date])
 
   const allocDisplay = (key: string): string => {
     if (editingAlloc && editingAlloc.key === key) return editingAlloc.raw

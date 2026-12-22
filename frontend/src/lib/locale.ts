@@ -34,7 +34,8 @@ const UNREADABLE_HOURS_MESSAGE = 'Skriv timer som 7,5 eller 7:30'
  * are 7.5; `7:20` is 7.33, rounded as clock times are. A dot before two digits that could be
  * minutes (`7.30`) is refused, because it may mean 7,30 or 7:30 (owner ruling OQ-2). A trailing
  * separator (`7,`) reads as the whole number, so typing a decimal is not flagged half way.
- * A negative number is read; the fields refuse it with their own message.
+ * A negative number is read; the fields refuse it with their own message. More than 24 hours is
+ * refused here: the server stores a project cell of any positive size, so "730" would be kept.
  */
 export function readHours(text: string): HoursReading {
   const s = text.trim()
@@ -42,15 +43,20 @@ export function readHours(text: string): HoursReading {
   const clock = /^(-?)(\d+):([0-5]\d)$/.exec(s)
   if (clock) {
     const hours = Math.round((Number(clock[2]) + Number(clock[3]) / 60) * 100) / 100
-    return { ok: true, hours: clock[1] ? -hours : hours }
+    return withinADay(clock[1] ? -hours : hours)
   }
-  const ambiguous = /^-?(\d+)\.([0-5]\d)$/.exec(s)
+  const ambiguous = /^-?(\d*)\.([0-5]\d)$/.exec(s)
   if (ambiguous) {
-    const [, h, m] = ambiguous
+    const h = ambiguous[1] || '0'
+    const m = ambiguous[2]
     return { ok: false, message: `Skriv ${h},${m} eller ${h}:${m}` }
   }
-  if (/^-?(\d+([.,]\d*)?|[.,]\d+)$/.test(s)) return { ok: true, hours: Number(s.replace(',', '.')) }
+  if (/^-?(\d+([.,]\d*)?|[.,]\d+)$/.test(s)) return withinADay(Number(s.replace(',', '.')))
   return { ok: false, message: UNREADABLE_HOURS_MESSAGE }
+}
+
+function withinADay(hours: number): HoursReading {
+  return hours > 24 ? { ok: false, message: 'Et døgn har højst 24 timer' } : { ok: true, hours }
 }
 
 /** Format a number for display using a Danish decimal comma, trimming a trailing `,0`. */

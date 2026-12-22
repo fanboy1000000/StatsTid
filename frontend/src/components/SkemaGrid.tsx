@@ -328,7 +328,7 @@ export function SkemaGrid({
   const [negativeCell, setNegativeCell] = useState<string | null>(null)
 
   // A text that cannot be read as hours is never passed on. It stays in its cell as typed while the
-  // value is still the one it was typed over; a value changed since wins. It is marked only once the
+  // value is still the one it was typed over; once the value differs, it is forgotten. It is marked only once the
   // cell is left, so a half-typed "7:" says nothing; a marked cell loses the mark as soon as its
   // text can be read.
   const [unreadable, setUnreadable] = useState<ReadonlyMap<string, { raw: string; over: number | undefined; marked: boolean }>>(new Map())
@@ -338,6 +338,16 @@ export function SkemaGrid({
   }
   const unreadableText = (cellKey: string): string | undefined => keptEntry(cellKey)?.raw
   const markedText = (cellKey: string): string | undefined => (keptEntry(cellKey)?.marked ? keptEntry(cellKey)?.raw : undefined)
+  // Only the shown month's values are held, so only its texts can be found replaced.
+  useEffect(() => {
+    setUnreadable((cur) => {
+      const replaced = [...cur].filter(([key, e]) => dateKeys.includes(key.slice(-10)) && e.over !== cellValues.get(key))
+      if (replaced.length === 0) return cur
+      const next = new Map(cur)
+      for (const [key] of replaced) next.delete(key)
+      return next
+    })
+  }, [cellValues, dateKeys])
 
   // ── Recently-changed flash (--color-success-light → transparent, 1.2s) ──
   const [recentKey, setRecentKey] = useState<string | null>(null)

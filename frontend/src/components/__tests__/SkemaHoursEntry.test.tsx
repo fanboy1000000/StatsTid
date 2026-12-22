@@ -11,6 +11,8 @@ const ROWS: SkemaRow[] = [{ type: 'project', key: 'DRIFT', label: 'Drift' }]
 const DOT_MESSAGE = 'Skriv 7,30 eller 7:30'
 const GENERIC_MESSAGE = 'Skriv timer som 7,5 eller 7:30'
 
+const LIMIT_MESSAGE = 'Et døgn har højst 24 timer'
+
 const READABLE: [string, number][] = [['7,5', 7.5], ['7.5', 7.5], ['7:30', 7.5], ['7:20', 7.33]]
 const UNREADABLE: [string, string][] = [
   ['7.30', DOT_MESSAGE],
@@ -19,6 +21,10 @@ const UNREADABLE: [string, string][] = [
   ['7,4,5', GENERIC_MESSAGE],
   ['1e2', GENERIC_MESSAGE],
   ['abc', GENERIC_MESSAGE],
+  ['.30', 'Skriv 0,30 eller 0:30'],
+  ['730', LIMIT_MESSAGE],
+  ['25', LIMIT_MESSAGE],
+  ['24:30', LIMIT_MESSAGE],
 ]
 
 function GridHarness({ onCellChange, initial }: { onCellChange: (h: number | null) => void; initial?: number }) {
@@ -197,5 +203,36 @@ describe('AC-1 grid: a blocked full-day cell saved nothing', () => {
     fireEvent.blur(input)
     expect(spy).not.toHaveBeenCalled()
     expect((input.closest('td') as HTMLElement).className).not.toContain('recent')
+  })
+})
+
+// A replaced text is forgotten: it must not return when the stored value goes back to what it was
+// typed over.
+describe.each([
+  ['grid cell', 'Drift dag 2', (stored: number | undefined) => (
+    <CalendarTestProvider today="2026-03-15">
+      <SkemaGrid year={2026} month={3} rows={ROWS} readOnly={false} onCellChange={vi.fn()}
+        cellValues={new Map(stored === undefined ? [] : [['DRIFT:2026-03-02', stored]])} />
+    </CalendarTestProvider>
+  )],
+  ['day panel field', 'Drift', (stored: number | undefined) => (
+    <SkemaDayPanel open date="2026-03-02" periods={[{ id: 'p1', from: '08:00', to: '16:00' }]}
+      projectRows={[{ key: 'DRIFT', label: 'Drift' }]}
+      allocations={new Map(stored === undefined ? [] : [['DRIFT', stored]])}
+      dailyNorm={7.4} servedDay={undefined} dayCells={{ absence: 0, wholeDay: false, allocated: 0 }}
+      monthWorkTime={[]} onPeriodsChange={vi.fn()} onAllocationChange={vi.fn()} onClose={vi.fn()} onOpenManager={vi.fn()} />
+  )],
+] as const)('AC-1 %s: a replaced text never comes back', (_name, label, ui) => {
+  it('abc, then 5 stored, then cleared: empty and unmarked', () => {
+    const { rerender } = render(ui(undefined))
+    const field = () => screen.getByLabelText(label) as HTMLInputElement
+    type(field(), 'abc')
+    fireEvent.blur(field())
+    rerender(ui(5))
+    expect(field().value).toBe('5')
+    rerender(ui(undefined))
+    expect(field().value).toBe('')
+    expect(field().getAttribute('aria-invalid')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

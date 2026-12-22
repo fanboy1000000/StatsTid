@@ -30,7 +30,7 @@ describe('formatYearMonthWord', () => {
 describe('readHours', () => {
   it.each([
     ['7', 7], ['7,4', 7.4], ['7.4', 7.4], ['7,30', 7.3], ['7,456', 7.456], ['7.75', 7.75], ['0', 0], ['0,0', 0],
-    ['7:30', 7.5], ['7:20', 7.33], ['0:00', 0], [' 7,5 ', 7.5], ['7,', 7], [',5', 0.5], ['-2', -2], ['-7:30', -7.5],
+    ['7:30', 7.5], ['7:20', 7.33], ['0:00', 0], [' 7,5 ', 7.5], ['7,', 7], [',5', 0.5], ['-2', -2], ['-7:30', -7.5], ['.5', 0.5], ['.75', 0.75], ['24', 24], ['24:00', 24],
   ])('reads %s as %s', (text, hours) => {
     expect(readHours(text)).toEqual({ ok: true, hours })
   })
@@ -39,8 +39,12 @@ describe('readHours', () => {
     expect(readHours('')).toEqual({ ok: true, hours: null })
   })
 
-  it.each([['7.30', 'Skriv 7,30 eller 7:30'], ['8.15', 'Skriv 8,15 eller 8:15']])('refuses %s with its own text', (text, message) => {
+  it.each([['7.30', 'Skriv 7,30 eller 7:30'], ['8.15', 'Skriv 8,15 eller 8:15'], ['.30', 'Skriv 0,30 eller 0:30'], ['-.30', 'Skriv 0,30 eller 0:30']])('refuses %s with its own text', (text, message) => {
     expect(readHours(text)).toEqual({ ok: false, message })
+  })
+
+  it.each(['730', '25', '24:30', '24,01'])('refuses %s as more than a day', (text) => {
+    expect(readHours(text)).toEqual({ ok: false, message: 'Et døgn har højst 24 timer' })
   })
 
   it.each(['7:75', '7:', '7:3', ':30', '7,4,5', '1e2', 'abc', '7t', '-', ',', 'Infinity', '0x10'])('gives no value for %s', (text) => {
