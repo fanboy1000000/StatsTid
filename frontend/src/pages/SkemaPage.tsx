@@ -1039,12 +1039,17 @@ export function SkemaPage() {
       await waitBounded(readMonth(env.year, env.month).then((m) => { month = m }), SAVE_QUEUE_WAIT_MS)
     }
     const answered = month as Awaited<ReturnType<typeof readMonth>>
-    if (epoch !== hydrationEpochRef.current) return
+    // A month no longer shown is settled in the records only; the shown cells are another month's.
+    const current = dataMonthRef.current
+    const onScreen = current != null && current.year === env.year && current.month === env.month
+    // The same month loaded again is left to that load's own read.
+    if (onScreen && epoch !== hydrationEpochRef.current) return
     const confirmed: string[] = []
     cells.forEach((c, i) => {
       const key = `${c.rowKey}:${c.date}`
       if (!records.readable(key, marks[i])) return
       if (!answered) { records.lose(key); return }
+      if (!onScreen) { records.read(key, null); return }
       const found = c.isAbsence
         ? answered.absences.find((a) => a.absenceType === c.rowKey && a.date === c.date)?.hours
         : answered.entries.find((e) => (e.projectCode ?? '') === c.rowKey && e.date === c.date)?.hours
@@ -1121,9 +1126,8 @@ export function SkemaPage() {
           of the save: a flush waits for it too. */
       const settle = (): Promise<SaveOutcome> => {
         const toRead = changes.filter((c) => records.answer(`${c.rowKey}:${c.date}`, c.seq, answer))
-        const shown = current != null && current.year === env.year && current.month === env.month
         const outcome = outcomeOf(result.status)
-        if (toRead.length === 0 || !shown) return Promise.resolve(outcome)
+        if (toRead.length === 0) return Promise.resolve(outcome)
         const restores = toRead.filter((c) => c.restore)
         const others = toRead.filter((c) => !c.restore)
         return Promise.all([
@@ -1923,7 +1927,7 @@ export function SkemaPage() {
               {records.sending(key) ? (
                 `En ændring er stadig på vej. ${RELOAD_HINT}`
               ) : (<>
-                {unconfirmedCells.has(key) && 'De sendes igen, når du trykker »Læs igen«, »Godkend måned« eller retter i et felt. '}
+                {unconfirmedCells.has(key) && 'De sendes igen, når du trykker »Læs igen«, »Godkend måned« eller retter timer i et felt. '}
                 <Button
                   variant="ghost"
                   size="sm"

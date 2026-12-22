@@ -2,8 +2,14 @@
 // success, refusal, lost and late answers, reads and month reloads, from a fixed seed.
 //
 // THE PROPERTY: whenever the record says a cell is settled, the value shown is the value the server
-// holds; and once every write and read has answered, the cell becomes settled. A value shown marked
-// as not confirmed is always the last one the person typed.
+// holds. A value shown marked as not confirmed is always the last one the person typed; and an
+// unknown cell whose newest write is the person's own and unanswered always shows it, marked.
+// Once every write has answered and reads succeed, the cell becomes settled.
+//
+// Assumed, and not covered: the server never stores a save after its answer was lost (QUAL-338: no
+// page can see that); the month stays the same one (no other month on screen when an answer comes);
+// only the record is checked, not what is drawn or approved; one cell, grid only; and settling needs
+// a read that succeeds (the last phase lets every read succeed).
 //
 // The driver restates the page's own rules for what it shows (SkemaPage: `writeCell`, `fireCellGroup`,
 // `readBack`, hydration); the page's tests cover the page itself. The server stores a write at any
@@ -47,6 +53,8 @@ function run(seed: number, steps: number): string | null {
   let shown: CellValue = 1
   let truth: CellValue = 1
   let own: CellValue = 1
+  // The newest write of the loaded month, while it is unanswered and the person typed it.
+  let waiting: number | null = null
   let advanced = 0
   let epoch = 0
   let pending: { seq: number; restore: boolean; value: CellValue } | null = null
@@ -57,6 +65,7 @@ function run(seed: number, steps: number): string | null {
 
   const write = (value: CellValue, restore: boolean) => {
     pending = { seq: records.queue(K, restore), restore, value }
+    waiting = restore ? null : pending.seq
     shown = value
   }
   const type = (value: CellValue) => {
@@ -95,6 +104,9 @@ function run(seed: number, steps: number): string | null {
     if (here && how === 'refused' && records.newest(K) === r.seq && shown === r.value) shown = truth
     if (here && (how === 'failed' || how === 'lost') && !r.restore && records.newest(K) === r.seq) {
       pending = { seq: records.queue(K, false), restore: false, value: shown }
+      waiting = pending.seq
+    } else if (waiting === r.seq) {
+      waiting = null
     }
     if (records.answer(K, r.seq, how)) startRead(r.restore && how !== 'stored')
   }
@@ -121,6 +133,7 @@ function run(seed: number, steps: number): string | null {
     shown = truth = load.snapshot.value
     load = null
     pending = null
+    waiting = null
     advanced = 0
     epoch += 1
     records.hydrate()
@@ -160,6 +173,7 @@ function run(seed: number, steps: number): string | null {
     log.push(name)
     if (differs()) return fail('settled with another value than stored')
     if (records.unconfirmedKeys().includes(K) && shown !== own) return fail(`marked as typed, but ${own} was typed`)
+    if (waiting !== null && records.unknownKeys().includes(K) && !records.unconfirmedKeys().includes(K)) return fail('the typed value waits, without its mark')
   }
 
   // Everything is answered, and every read succeeds.

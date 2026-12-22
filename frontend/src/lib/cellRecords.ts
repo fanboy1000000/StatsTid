@@ -38,8 +38,6 @@ interface Write {
   restore: boolean
   /** The request's promise; null while the write still waits to be sent. */
   sent: Promise<unknown> | null
-  /** A month was loaded while it was out: the field no longer shows its value. */
-  replaced?: boolean
 }
 
 interface CellRecord {
@@ -55,8 +53,8 @@ interface CellRecord {
   /** The order of the writes out is not proved: the last answer is followed by a read. */
   unordered: boolean
   unknown: boolean
-  /** The field shows the person's own typed value, not confirmed as stored (display only). */
-  typed: boolean
+  /** The field shows the person's own typed value, not one loaded or read (display only). */
+  own: boolean
   notice: CellNotice | null
 }
 
@@ -83,7 +81,7 @@ export class CellRecords {
   private at(key: string): CellRecord {
     let r = this.cells.get(key)
     if (!r) {
-      r = { entry: null, text: {}, writes: new Map(), newest: 0, changes: 0, unordered: false, unknown: false, typed: false, notice: null }
+      r = { entry: null, text: {}, writes: new Map(), newest: 0, changes: 0, unordered: false, unknown: false, own: false, notice: null }
       this.cells.set(key, r)
     }
     return r
@@ -193,7 +191,7 @@ export class CellRecords {
     r.writes.set(seq, { restore, sent: null })
     r.newest = seq
     r.changes += 1
-    r.typed = !restore && r.unknown
+    r.own = !restore
     r.notice = null
     this.changed()
     return seq
@@ -230,15 +228,11 @@ export class CellRecords {
     const r = this.cells.get(key)
     const w = r?.writes.get(seq)
     if (!r || !w) return false
-    // The field still shows what the person typed when their newest value is one that was not
-    // confirmed: not under a restore, a refusal, or a month loaded while the write was out.
-    const theirs = !w.restore && !w.replaced && (seq === r.newest || r.writes.get(r.newest)?.restore === false)
     r.writes.delete(seq)
     r.changes += 1
     const last = r.writes.size === 0
-    if (answer === 'lost' && theirs) r.typed = true
-    // Refused, or an order that is not proved: nothing of the person's waits to be sent.
-    if ((answer === 'refused' && seq === r.newest) || (answer !== 'lost' && last && r.unordered)) r.typed = false
+    // Refused, or an order that is not proved at the last answer: nothing of the person's waits.
+    if ((answer === 'refused' && seq === r.newest) || (last && r.unordered)) r.own = false
     if (answer === 'lost' || (w.restore && answer !== 'stored') || (last && r.unordered)) r.unknown = true
     if (last) r.unordered = false
     this.changed()
@@ -282,7 +276,7 @@ export class CellRecords {
   read(key: string, notice: CellNotice | null) {
     const r = this.at(key)
     r.unknown = false
-    r.typed = false
+    r.own = false
     r.notice = notice
     this.changed()
   }
@@ -291,7 +285,7 @@ export class CellRecords {
   lose(key: string) {
     const r = this.at(key)
     r.unknown = true
-    r.typed = false
+    r.own = false
     r.text = {}
     this.changed()
   }
@@ -313,8 +307,7 @@ export class CellRecords {
     for (const [key, r] of this.cells) {
       for (const [seq, w] of r.writes) if (!w.sent) r.writes.delete(seq)
       r.notice = null
-      r.typed = false
-      for (const w of r.writes.values()) w.replaced = true
+      r.own = false
       if (r.writes.size > 0) r.unordered = true
       else if (r.unordered || this.duringLoad.has(key)) {
         r.unordered = false
@@ -332,7 +325,7 @@ export class CellRecords {
   /** The unknown cells whose field still shows what the person typed: their own work, waiting to be
       sent again or read back. Shown, marked as not confirmed; nothing is computed from it. */
   unconfirmedKeys(): string[] {
-    return this.keys((r) => r.unknown && r.typed)
+    return this.keys((r) => r.unknown && r.own)
   }
 
   notices(): [string, CellNotice][] {
