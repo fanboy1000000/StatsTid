@@ -266,8 +266,17 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
       }))
     }
 
+  // The server holds one open row per type, and these are the open rows: only the other types can be
+  // added. The add dialog starts on the first of them, with its month.
+  const freeTypes = TYPE_OPTIONS.filter((t) => !entitlements.some((e) => e.entitlementType === t))
+  const newForm: EntitlementFormState = {
+    ...emptyForm,
+    entitlementType: freeTypes[0] ?? emptyForm.entitlementType,
+    resetMonth: (freeTypes[0] ?? 'VACATION') === 'VACATION' ? '9' : '1',
+  }
+
   const openCreate = () => {
-    setForm(emptyForm)
+    setForm(newForm)
     clearMessages()
     setShowCreate(true)
     setEditingId(null)
@@ -385,7 +394,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
   const isEditMode = editingId !== null && editingEntitlement !== null
 
   // What the open dialog started from; null when no dialog shows.
-  const opened = showCreate ? emptyForm
+  const opened = showCreate ? newForm
     : editingEntitlement ? entitlementToForm(editingEntitlement) : null
   const changed = opened !== null && JSON.stringify(form) !== JSON.stringify(opened)
 
@@ -402,7 +411,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
           <span className={styles.readOnlyNote}>
             Skrivebeskyttet: kvoter redigeres på overenskomstens aktive version, eller på en kladde, når ingen er aktiv. En arkiveret version kan ikke redigeres.
           </span>
-        ) : (
+        ) : freeTypes.length > 0 && (
           <button className={styles.addBtn} onClick={openCreate} disabled={submitting}>
             Tilfoej berettigelse
           </button>
@@ -482,7 +491,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     value={form.entitlementType}
                     onChange={setField('entitlementType')}
                   >
-                    {TYPE_OPTIONS.map((t) => (
+                    {freeTypes.map((t) => (
                       <option key={t} value={t}>{TYPE_LABELS[t]}</option>
                     ))}
                   </select>
