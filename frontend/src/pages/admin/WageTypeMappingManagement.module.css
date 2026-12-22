@@ -262,3 +262,10 @@
   color: var(--color-error);
   font-size: 12px;
 }
+
+.fieldHint {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}

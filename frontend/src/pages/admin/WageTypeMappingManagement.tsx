@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   useWageTypeMappings,
   type WageTypeMappingGapFillRequest,
@@ -7,7 +7,7 @@ import {
   type WithEtag,
 } from '../../hooks/useWageTypeMappings'
 import { Alert, Button, Dialog, FormField, Input, Spinner } from '../../components/ui'
-import { copenhagenToday } from '../../lib/copenhagenDate'
+import { useCalendarToday } from '../../contexts/CalendarContext'
 import styles from './WageTypeMappingManagement.module.css'
 
 interface CreateForm {
@@ -26,6 +26,28 @@ const emptyForm: CreateForm = {
   agreementCode: '',
   position: '',
   description: '',
+}
+
+/** The key and code as they are sent: without stray spaces. The fields keep what was typed. */
+function trimmed(v: CreateForm): CreateForm {
+  return {
+    ...v,
+    timeType: v.timeType.trim(),
+    wageType: v.wageType.trim(),
+    okVersion: v.okVersion.trim(),
+    agreementCode: v.agreementCode.trim(),
+    position: v.position.trim(),
+  }
+}
+
+/** Moves the focus to the element once `when` turns true. Deferred: a closing dialog first puts
+    the focus back where it was, on an element that may be gone. */
+function useFocusWhen(when: boolean, id: string) {
+  useEffect(() => {
+    if (!when) return
+    const t = setTimeout(() => document.getElementById(id)?.focus(), 0)
+    return () => clearTimeout(t)
+  }, [when, id])
 }
 
 const WAGE_TYPE_MISSING = 'Skriv en lønart.'
@@ -53,7 +75,7 @@ function gapFillErrorText(err: unknown): string {
   if (e.body?.error === 'gap_fill_day_covered' && e.body.coveredDate) {
     return `Der er allerede en lønart den ${danishDate(e.body.coveredDate)}. Kun dage uden lønart kan udfyldes. Intet er gemt.`
   }
-  return `Udfyldningen kunne ikke gemmes: ${e.message}`
+  return 'Udfyldningen blev ikke gemt. Prøv igen.'
 }
 
 /** What a refused change or delete says in its row. Only a known refusal names a cause. */
@@ -67,16 +89,25 @@ function rowErrorText(action: 'change' | 'delete', status: number | undefined): 
 
 const emptyFill = { ...emptyForm, firstDay: '', lastDay: '' }
 
-const fillFields: { name: keyof typeof emptyFill; label: string; required?: boolean; date?: boolean; hint?: string }[] = [
+const fillFields: {
+  name: keyof typeof emptyFill
+  label: string
+  required?: boolean
+  date?: boolean
+  /** Shown inside an empty text field. */
+  hint?: string
+  /** Shown under the field; a date field draws no placeholder. */
+  help?: string
+}[] = [
   { name: 'timeType', label: 'Tidstype *', required: true },
-  // Not `required`: an empty pay code is answered by the server, with the sentence at the field.
+  // Not `required`: an empty pay code gets its own sentence at the field.
   { name: 'wageType', label: 'Lønart *' },
   { name: 'okVersion', label: 'OK Version *', required: true },
   { name: 'agreementCode', label: 'Aftale *', required: true },
   { name: 'position', label: 'Stilling', hint: 'Tom = generel' },
   { name: 'description', label: 'Beskrivelse' },
   { name: 'firstDay', label: 'Første dag *', required: true, date: true },
-  { name: 'lastDay', label: 'Sidste dag', date: true, hint: 'Tom = uden slutdato' },
+  { name: 'lastDay', label: 'Sidste dag', date: true, help: 'Lad feltet stå tomt, hvis hullet går til og med i dag.' },
 ]
 
 interface GapFillFormProps {
@@ -96,19 +127,27 @@ function GapFillForm({ busy, setBusy, fillGap, onFilled, onCancel, onOrdinaryCre
   const [refusal, setRefusal] = useState<string | null>(null)
   const [wageTypeMissing, setWageTypeMissing] = useState(false)
 
-  const { firstDay, lastDay, ...mapping } = values
+  const { firstDay, lastDay, ...typed } = values
+  const mapping = trimmed(typed)
+  const today = useCalendarToday()
   // A fill must start before today, so a gap starting today is the ordinary create's job.
-  const startsToday = firstDay === copenhagenToday()
+  const startsToday = firstDay === today
+  useFocusWhen(wageTypeMissing && !busy, 'gf-wageType')
 
   const review = (e: FormEvent) => {
     e.preventDefault()
     if (startsToday) return
-    if (!values.timeType || !values.okVersion || !values.agreementCode || !firstDay) {
+    if (!mapping.timeType || !mapping.okVersion || !mapping.agreementCode || !firstDay) {
       setRefusal('Udfyld tidstype, OK-version, aftale og første dag.')
       return
     }
     setRefusal(null)
-    setWageTypeMissing(false)
+    if (!mapping.wageType) {
+      setWageTypeMissing(true)
+      // Also when the sentence already stands, where the effect does not run again.
+      document.getElementById('gf-wageType')?.focus()
+      return
+    }
     setConfirming(true)
   }
 
@@ -132,7 +171,7 @@ function GapFillForm({ busy, setBusy, fillGap, onFilled, onCancel, onOrdinaryCre
     }
   }
 
-  const position = values.position ? `stilling ${values.position}` : 'generel'
+  const position = mapping.position ? `stilling ${mapping.position}` : 'generel'
   const period = lastDay
     ? `fra og med ${danishDate(firstDay)} til og med ${danishDate(lastDay)}`
     : `fra og med ${danishDate(firstDay)} og uden slutdato`
@@ -143,7 +182,7 @@ function GapFillForm({ busy, setBusy, fillGap, onFilled, onCancel, onOrdinaryCre
       <form onSubmit={review}>
         <fieldset className={styles.fieldset} disabled={busy}>
           <div className={styles.formGrid}>
-            {fillFields.map(({ name, label, required, date, hint }) => {
+            {fillFields.map(({ name, label, required, date, hint, help }) => {
               const invalid = name === 'wageType' && wageTypeMissing
               return (
                 <FormField key={name} label={label} htmlFor={`gf-${name}`}>
@@ -155,7 +194,8 @@ function GapFillForm({ busy, setBusy, fillGap, onFilled, onCancel, onOrdinaryCre
                     placeholder={hint}
                     title={hint}
                     error={invalid}
-                    aria-describedby={invalid ? `gf-${name}-error` : undefined}
+                    aria-required={name === 'wageType' || undefined}
+                    aria-describedby={invalid ? `gf-${name}-error` : help ? `gf-${name}-help` : undefined}
                     value={values[name]}
                     onChange={(e) => {
                       const { value } = e.target
@@ -163,6 +203,11 @@ function GapFillForm({ busy, setBusy, fillGap, onFilled, onCancel, onOrdinaryCre
                       if (name === 'wageType') setWageTypeMissing(false)
                     }}
                   />
+                  {help && (
+                    <span id={`gf-${name}-help`} className={styles.fieldHint}>
+                      {help}
+                    </span>
+                  )}
                   {invalid && (
                     <span id={`gf-${name}-error`} className={styles.fieldError} role="alert">
                       {WAGE_TYPE_MISSING}
@@ -177,7 +222,7 @@ function GapFillForm({ busy, setBusy, fillGap, onFilled, onCancel, onOrdinaryCre
             <Alert variant="info">
               En udfyldning skal starte før i dag. Et hul, der starter i dag, udfyldes med en almindelig
               tilknytning.{' '}
-              <Button type="button" variant="secondary" size="sm" onClick={() => onOrdinaryCreate(mapping)}>
+              <Button type="button" variant="secondary" size="sm" onClick={() => onOrdinaryCreate(typed)}>
                 Opret almindelig tilknytning
               </Button>
             </Alert>
@@ -201,7 +246,7 @@ function GapFillForm({ busy, setBusy, fillGap, onFilled, onCancel, onOrdinaryCre
         open={confirming}
         onOpenChange={(open) => { if (!open && !busy) setConfirming(false) }}
         title="Bekræft udfyldningen"
-        description={`Lønart ${values.wageType} gemmes for ${values.timeType} (${values.agreementCode}, ${values.okVersion}, ${position}) ${period}. En udfyldning kan ikke rettes bagud.`}
+        description={`Lønart ${mapping.wageType} gemmes for ${mapping.timeType} (${mapping.agreementCode}, ${mapping.okVersion}, ${position}) ${period}. En udfyldning kan ikke rettes bagud.`}
       >
         <div className={styles.formActions}>
           <Button type="button" variant="ghost" onClick={() => setConfirming(false)} disabled={busy}>
@@ -239,6 +284,13 @@ export function WageTypeMappingManagement() {
 
   // A refused change or delete is said in the row it was made from.
   const [rowError, setRowError] = useState<{ key: string; text: string } | null>(null)
+  // The create form was opened from the fill, so its first field takes the focus.
+  const [fromFill, setFromFill] = useState(false)
+
+  useFocusWhen(filled, 'gf-filled')
+  useFocusWhen(fromFill, 'wt-timetype')
+  useFocusWhen(createMissing && !submitting, 'wt-wagetype')
+  useFocusWhen(editMissing && !submitting, 'wt-edit-wagetype')
 
   const handleChange = (field: keyof CreateForm) => (e: ChangeEvent<HTMLInputElement>) => {
     setForm((f) => ({ ...f, [field]: e.target.value }))
@@ -253,21 +305,13 @@ export function WageTypeMappingManagement() {
     setFormError(null)
     setCreateMissing(false)
     setForm(values)
-  }
-
-  const handleMutationError = (err: unknown) => {
-    const e = err as Error & { status?: number; body?: { expectedVersion?: number; actualVersion?: number } }
-    if (e.status === 412) {
-      setStaleConflict({ expected: e.body?.expectedVersion, actual: e.body?.actualVersion })
-    } else {
-      setFormError(err instanceof Error ? err.message : String(err))
-    }
+    setFromFill(false)
   }
 
   const handleRowError = (item: WageTypeMappingItem, action: 'change' | 'delete', err: unknown) => {
-    const { status } = err as Partial<WageTypeMappingMutationError>
+    const { status, body } = err as Partial<WageTypeMappingMutationError>
     // A stale version also raises the banner, which holds the reload.
-    if (status === 412) handleMutationError(err)
+    if (status === 412) setStaleConflict({ expected: body?.expectedVersion, actual: body?.actualVersion })
     setRowError({ key: mappingKey(item), text: rowErrorText(action, status) })
   }
 
@@ -280,7 +324,8 @@ export function WageTypeMappingManagement() {
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault()
     // An empty pay code is left to the server, which every write shares (`wage_type_missing`).
-    if (!form.timeType || !form.okVersion || !form.agreementCode) {
+    const sent = trimmed(form)
+    if (!sent.timeType || !sent.okVersion || !sent.agreementCode) {
       setFormError('Udfyld venligst alle påkrævede felter.')
       return
     }
@@ -288,19 +333,15 @@ export function WageTypeMappingManagement() {
     setFormError(null)
     setCreateMissing(false)
     try {
-      await create({
-        timeType: form.timeType,
-        wageType: form.wageType,
-        okVersion: form.okVersion,
-        agreementCode: form.agreementCode,
-        position: form.position,
-        description: form.description || null,
-      })
-      setForm(emptyForm)
-      setShowCreate(false)
+      await create({ ...sent, description: sent.description || null })
+      openCreate(false)
     } catch (err) {
+      const { status, body } = err as Partial<WageTypeMappingMutationError>
       if (isWageTypeMissing(err)) setCreateMissing(true)
-      else handleMutationError(err)
+      // A create sends no version, so a 412 without one means the key is taken.
+      else if (status === 412 && body?.expectedVersion === undefined) {
+        setFormError('Der findes allerede en tilknytning for denne kombination.')
+      } else setFormError('Tilknytningen blev ikke oprettet. Prøv igen.')
     } finally {
       setSubmitting(false)
     }
@@ -330,7 +371,7 @@ export function WageTypeMappingManagement() {
     try {
       await updateMapping(item.etag, {
         timeType: item.timeType,
-        wageType: editForm.wageType,
+        wageType: editForm.wageType.trim(),
         okVersion: item.okVersion,
         agreementCode: item.agreementCode,
         position: item.position,
@@ -379,9 +420,11 @@ export function WageTypeMappingManagement() {
       </div>
 
       {filled && (
-        <Alert variant="success" onDismiss={() => setFilled(false)}>
-          Udfyldningen er gemt. Listen viser kun tilknytninger uden slutdato.
-        </Alert>
+        <div id="gf-filled" tabIndex={-1}>
+          <Alert variant="success" onDismiss={() => setFilled(false)}>
+            Udfyldningen er gemt. Listen viser kun tilknytninger uden slutdato.
+          </Alert>
+        </div>
       )}
 
       {showFill && (
@@ -394,7 +437,10 @@ export function WageTypeMappingManagement() {
             setFilled(true)
           }}
           onCancel={() => setShowFill(false)}
-          onOrdinaryCreate={(values) => openCreate(true, values)}
+          onOrdinaryCreate={(values) => {
+            openCreate(true, values)
+            setFromFill(true)
+          }}
         />
       )}
 
@@ -558,8 +604,10 @@ export function WageTypeMappingManagement() {
                     {isEditing ? (
                       <>
                         <input
+                          id="wt-edit-wagetype"
                           className={styles.inlineInput}
                           type="text"
+                          aria-required="true"
                           aria-label={`Lønart for ${item.timeType} (${item.agreementCode} ${item.okVersion})`}
                           aria-invalid={editMissing || undefined}
                           aria-describedby={editMissing ? 'wt-edit-wagetype-error' : undefined}
