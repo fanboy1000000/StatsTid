@@ -61,6 +61,7 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
         "vacationDaysEntitlement", "normHoursExpected", "normHoursActual", "overtimeHours",
         "agreementCode", "hasMerarbejde", "entitlements", "overtimeBalance",
         "flexOutcome", // S150 R-D70: TASK-15054's nested member; the fixture has no ledger record, so it is null here
+        "periodVersion", // S152, plan contract C1: null without a month
     };
 
     /// <summary>The EXACT 10 members of a <c>BalanceEntitlementRow</c>.</summary>

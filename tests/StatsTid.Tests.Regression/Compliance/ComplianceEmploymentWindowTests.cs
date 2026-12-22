@@ -145,7 +145,7 @@ public sealed class ComplianceEmploymentWindowTests : IAsyncLifetime
         // The exact key set is unchanged — no new wire field (e.g. no employment date) leaked in.
         Assert.Equal(
             // S147 T7 (QUAL-234 interim): the served member `restNotCheckedDays` joins the key set (empty array here).
-            new HashSet<string> { "ruleId", "employeeId", "success", "violations", "warnings", "restNotCheckedDays" },
+            new HashSet<string> { "ruleId", "employeeId", "success", "violations", "warnings", "restNotCheckedDays", "periodVersion" },
             body.EnumerateObject().Select(p => p.Name).ToHashSet());
 
         Assert.Empty(_profileRecorder.AsOfDates);

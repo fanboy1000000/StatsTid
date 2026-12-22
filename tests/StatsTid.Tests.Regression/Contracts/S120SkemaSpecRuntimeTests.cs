@@ -58,9 +58,9 @@ public sealed class S120SkemaSpecRuntimeTests : IAsyncLifetime
     private static readonly string[] DayRowKeys =
         { "date", "plannedHours", "closureDay", "customaryDay", "customaryDayHours", "onFlexScheme", "flexDailyCreditCapHours" };
 
-    /// <summary>The EXACT 6 members of <c>SkemaApprovalInfo</c> (the wrapper's 4th member).</summary>
+    /// <summary>The EXACT 7 members of <c>SkemaApprovalInfo</c> (the wrapper's 4th member).</summary>
     private static readonly string[] ApprovalKeys =
-        { "periodId", "status", "employeeDeadline", "managerDeadline", "employeeApprovedAt", "rejectionReason" };
+        { "periodId", "status", "employeeDeadline", "managerDeadline", "employeeApprovedAt", "rejectionReason", "version" };
 
     /// <summary>The EXACT 3 members of the SHARED <c>SkemaRowPreferencesResponse</c> (month GET
     /// member AND the PUT 200 body — the sibling rule).</summary>
