@@ -46,9 +46,10 @@ internal static class GoldenFile
 
     /// <summary>
     /// Compares <paramref name="actual"/> with the data file: same names, same values. A missing file is
-    /// captured (see the class remarks) and fails.
+    /// captured (see the class remarks) and fails. <paramref name="onDifference"/> tells the reader
+    /// of either failure what to do.
     /// </summary>
-    public static void AssertMatches(string file, IReadOnlyDictionary<string, string> actual)
+    public static void AssertMatches(string file, IReadOnlyDictionary<string, string> actual, string? onDifference = null)
     {
         foreach (var kv in actual)
             Assert.False(kv.Key.Contains('\t') || kv.Value.Contains('\n') || kv.Value.Contains('\r'),
@@ -63,7 +64,7 @@ internal static class GoldenFile
                 .Select(kv => $"{kv.Key}\t{kv.Value}\n"));
             var target = Path.Combine(dir, file);
             File.WriteAllText(target, text, new UTF8Encoding(false));
-            Assert.Fail($"golden capture: '{file}' is absent; the actual text ({actual.Count} entries) was written to {target}.");
+            Assert.Fail($"golden capture: '{file}' is absent; the actual text ({actual.Count} entries) was written to {target}. {onDifference}");
         }
 
         var expected = Load(file);
@@ -75,6 +76,6 @@ internal static class GoldenFile
         foreach (var kv in actual)
             if (expected.TryGetValue(kv.Key, out var want) && !string.Equals(want, kv.Value, StringComparison.Ordinal))
                 problems.Add($"{kv.Key}\n   golden: {want}\n   actual: {kv.Value}");
-        Assert.True(problems.Count == 0, $"golden '{file}' differs in {problems.Count} entries:\n" + string.Join("\n", problems));
+        Assert.True(problems.Count == 0, $"golden '{file}' differs in {problems.Count} entries. {onDifference}\n" + string.Join("\n", problems));
     }
 }
