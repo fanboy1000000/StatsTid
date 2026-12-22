@@ -141,7 +141,7 @@ public static class EtagHeaderHelper
 
         if (hasIfNoneMatch)
         {
-            errorMessage = "If-None-Match is not accepted on this endpoint — admin mutating endpoints require If-Match: \"<version>\". Use POST /create for new rows.";
+            errorMessage = "If-None-Match is not accepted here. Send If-Match: \"<version>\".";
             return false;
         }
         if (!hasIfMatch)

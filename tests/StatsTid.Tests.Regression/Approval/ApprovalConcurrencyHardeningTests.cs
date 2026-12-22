@@ -24,7 +24,8 @@ namespace StatsTid.Tests.Regression.Approval;
 /// <c>UPDATE … WHERE status = ANY(allowed)</c> issued as the FIRST mutation in the tx. A concurrent
 /// double-transition (approve-vs-approve, approve-vs-reopen) yields exactly ONE winner; the loser sees
 /// 0 rows affected → a clean 409 with NO audit row, NO outbox event, and NO FallbackTraversalWarning
-/// written (the reorder before the side-effects guarantees this).</description></item>
+/// written (the reorder before the side-effects guarantees this). A reopen that loses to an approve is
+/// refused by the month's version instead → 412, with nothing written either.</description></item>
 /// <item><description><b>R1 — in-lock edge-auth re-evaluation.</b> The action tx takes the
 /// period-employee's <c>reporting-tree</c> advisory (drift-guarded) as its first lock-bearing
 /// statement, THEN re-evaluates the designated edge. (a) MUTUAL EXCLUSION: a side connection holding the
@@ -253,91 +254,69 @@ public sealed class ApprovalConcurrencyHardeningTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// approve-vs-reopen race on the SAME EMPLOYEE_APPROVED period, queued behind a held tree key so BOTH
-    /// verbs PARK on the advisory and provably SERIALIZE on it (both take <c>reporting-tree</c> in-tx). It
-    /// is the ONE shared source state where BOTH verbs are legal — approve: {SUBMITTED, EMPLOYEE_APPROVED};
-    /// leader-reopen: {EMPLOYEE_APPROVED, APPROVED} — so after release WHICHEVER acquires the lock first
-    /// commits its conditional UPDATE, then the loser re-reads the locked-in status.
+    /// Approve and leader-reopen of the SAME EMPLOYEE_APPROVED month, both carrying the version of that
+    /// month: exactly one succeeds, in either order.
     ///
-    /// <para>Post-S78-7801, there is NO "never both 200" invariant: the allowed-source sets OVERLAP only on
-    /// EMPLOYEE_APPROVED, but they also CHAIN —</para>
+    /// <para>The order is certain, not raced: the test holds the tree advisory key, sends the first request,
+    /// waits until it is parked on the key, then sends the second and waits until both are parked.
+    /// PostgreSQL grants the key in the order it was asked for, so the first request commits before the
+    /// second passes its lock. Both have read EMPLOYEE_APPROVED and the same version by then.</para>
     /// <list type="bullet">
-    /// <item><description><b>approve wins the lock first</b> → EMPLOYEE_APPROVED→APPROVED (200). The reopen
-    /// then sees APPROVED, which is in its {EMPLOYEE_APPROVED, APPROVED} source set → it LEGALLY takes
-    /// APPROVED→DRAFT (200). BOTH 200 — a valid two-step sequence — and the reopen's
-    /// <c>PeriodReopened.PreviousStatus</c> must be the LOCKED-IN <b>APPROVED</b> (the BLOCKER-1
-    /// <c>RETURNING</c> fix), NOT the stale pre-tx read of EMPLOYEE_APPROVED.</description></item>
-    /// <item><description><b>reopen wins the lock first</b> → EMPLOYEE_APPROVED→DRAFT (200), recording
-    /// <c>PreviousStatus = EMPLOYEE_APPROVED</c>. The approve then sees DRAFT (outside its
-    /// {SUBMITTED, EMPLOYEE_APPROVED} set) → 0 rows → a clean 409.</description></item>
+    /// <item><description><b>Approve first</b>: 200, and the reopen gets 412. APPROVED is a status a leader may
+    /// reopen, so only the version stops it (QUAL-309). The month stays APPROVED, with no
+    /// <c>PeriodReopened</c> event and no REOPENED audit row.</description></item>
+    /// <item><description><b>Reopen first</b>: 200, recording <c>previousStatus = EMPLOYEE_APPROVED</c>, and the
+    /// approve gets 409, because DRAFT cannot be approved: the status is judged before the version. The
+    /// month ends DRAFT, with no APPROVED audit row.</description></item>
     /// </list>
-    ///
-    /// <para>So the REAL invariant is: <c>okCount ∈ {1, 2}</c>, the non-200s are clean 409s (never 5xx), and
-    /// the terminal status is APPROVED or DRAFT (DRAFT whenever reopen returned 200 — never a torn
-    /// intermediate). We additionally VERIFY the BLOCKER-1 fix by reading the emitted
-    /// <c>PeriodReopened</c> outbox payload's <c>previousStatus</c> and asserting it equals the LOCKED-IN
-    /// prior status (APPROVED when approve also won → committed first; EMPLOYEE_APPROVED when approve 409'd
-    /// → reopen won first), which the stale pre-tx read would get wrong in the both-200 branch.</para>
+    /// <para><b>Red conditions (mutation).</b> Leave out the version comparison: approve first then answers 200
+    /// to both, and the reopen's 412 fails.</para>
     /// </summary>
-    [Fact]
-    public async Task R2_ConcurrentApproveVsReopen_SerializeOnLock_NoTornState_ReopenRecordsLockedInPrevStatus()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task R2_ConcurrentApproveVsReopen_SameVersion_ExactlyOneSucceeds(bool approveFirst)
     {
         var periodId = await InsertPeriodAsync(Emp, "STY02", "EMPLOYEE_APPROVED");
         var client = LeaderClient(Mgr, "STY02");
+        Task<HttpResponseMessage> Approve() =>
+            client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
+        Task<HttpResponseMessage> Reopen() =>
+            client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "race" });
 
-        // HOLD the STY02 tree key so BOTH verbs park on the advisory (both take it in-tx) → they serialize
-        // on the lock; whichever acquires first arbitrates the chained transition.
         var (holdConn, holdTx) = await AcquireTreeLockOnSideConnAsync(TreeRootSty02);
-        Task<HttpResponseMessage> approveLeg, reopenLeg;
+        Task<HttpResponseMessage> first, second;
         try
         {
-            approveLeg = client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
-            reopenLeg = client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "race" });
-
-            // Both legs must reach and WAIT on our tree advisory key (proves they serialize on the lock —
-            // a sequentially-run pair could not both be observed waiting).
+            first = approveFirst ? Approve() : Reopen();
+            Assert.True(await WaitForAdvisoryLockWaiterCountAsync(TreeRootSty02, minWaiters: 1),
+                "Expected the first request to block on the STY02 tree advisory lock.");
+            second = approveFirst ? Reopen() : Approve();
             Assert.True(await WaitForAdvisoryLockWaiterCountAsync(TreeRootSty02, minWaiters: 2),
-                "Expected both the approve and reopen legs to block on the STY02 tree advisory lock.");
+                "Expected both requests to block on the STY02 tree advisory lock.");
 
             await holdTx.RollbackAsync();
-            await holdConn.DisposeAsync();
         }
         finally
         {
             await holdConn.DisposeAsync();
         }
 
-        var approveRsp = await approveLeg;
-        var reopenRsp = await reopenLeg;
-
-        // Both valid outcomes accepted: okCount ∈ {1, 2}; the non-200s are CLEAN 409s (never 5xx).
-        var statuses = new[] { approveRsp.StatusCode, reopenRsp.StatusCode };
-        var okCount = statuses.Count(c => c == HttpStatusCode.OK);
-        var conflictCount = statuses.Count(c => c == HttpStatusCode.Conflict);
-        Assert.Contains(okCount, new[] { 1, 2 });
-        Assert.Equal(2 - okCount, conflictCount);
-        Assert.DoesNotContain(statuses, c => (int)c >= 500);
-
-        // No torn state: terminal status ∈ {APPROVED, DRAFT}, and is DRAFT whenever reopen returned 200
-        // (reopen's transition always lands on DRAFT; if it won at all, DRAFT is the terminal status).
-        var finalStatus = await ReadStatusAsync(periodId);
-        Assert.Contains(finalStatus, new[] { "APPROVED", "DRAFT" });
-        if (reopenRsp.StatusCode == HttpStatusCode.OK)
-            Assert.Equal("DRAFT", finalStatus);
-
-        // BLOCKER-1 verification: when reopen won (200), its emitted PeriodReopened event must record the
-        // LOCKED-IN prior status (the RETURNING value), NOT the stale pre-tx read.
-        if (reopenRsp.StatusCode == HttpStatusCode.OK)
-        {
-            var recordedPrev = await ReadOutboxPayloadFieldAsync(
-                ApprovalStream(Emp, new DateOnly(2026, 5, 1)), "PeriodReopened", "previousStatus");
-
-            // approve also 200 → approve committed EMPLOYEE_APPROVED→APPROVED first, so reopen's locked-in
-            // prior is APPROVED (the stale pre-tx read would wrongly record EMPLOYEE_APPROVED).
-            // approve 409 → reopen won first directly from EMPLOYEE_APPROVED.
-            var expectedPrev = approveRsp.StatusCode == HttpStatusCode.OK ? "APPROVED" : "EMPLOYEE_APPROVED";
-            Assert.Equal(expectedPrev, recordedPrev);
-        }
+        var stream = ApprovalStream(Emp, new DateOnly(2026, 5, 1));
+        Assert.Equal(HttpStatusCode.OK, (await first).StatusCode);
+        Assert.Equal(
+            approveFirst ? HttpStatusCode.PreconditionFailed : HttpStatusCode.Conflict, (await second).StatusCode);
+        Assert.Equal(approveFirst ? "APPROVED" : "DRAFT", await ReadStatusAsync(periodId));
+        Assert.Equal(approveFirst ? 0 : 1, await CountAsync(
+            "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'PeriodReopened'",
+            ("s", stream)));
+        Assert.Equal(approveFirst ? 0 : 1, await CountAsync(
+            "SELECT COUNT(*) FROM approval_audit WHERE period_id = @id AND action = 'REOPENED'", ("id", periodId)));
+        Assert.Equal(approveFirst ? 1 : 0, await CountAsync(
+            "SELECT COUNT(*) FROM approval_audit WHERE period_id = @id AND action = 'APPROVED'", ("id", periodId)));
+        if (!approveFirst)
+            Assert.Equal("EMPLOYEE_APPROVED",
+                await ReadOutboxPayloadFieldAsync(stream, "PeriodReopened", "previousStatus"));
     }
 
     /// <summary>
