@@ -145,6 +145,8 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
 
         var root = JsonDocument.Parse(before).RootElement;
         S118ContractAssert.AssertExactKeySet(root, SummaryKeys, "balance summary (unsettled)");
+        // The employee has no approval period for the month. Red: `?? 1` on the version in the summary.
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("periodVersion").ValueKind);
         Assert.Equal(emp, root.GetProperty("employeeId").GetString());
         Assert.Equal(2026, root.GetProperty("year").GetInt32());
         Assert.Equal(3, root.GetProperty("month").GetInt32());

@@ -1166,8 +1166,8 @@ public static class ApprovalEndpoints
         //
         // GET /api/approval/team-overview?year=&month= (LeaderOrAbove). One row per employee in the
         // ACTOR's designated-act-authority set (ADR-027 D13 see == act): the roster comes from the
-        // SAME designated-candidate CTE → R5 predicate the approval queries use, LEFT JOINed to the
-        // (year,month) period so a zero-period report still appears as a DRAFT row (periodId=null).
+        // SAME designated-candidate CTE → R5 predicate the approval queries use, and it reads no
+        // period, so a report without one in the month still appears as a DRAFT row (periodId=null).
         // It is NOT org-scope and NOT /reports — a non-leader / a leader with no reports gets an
         // empty set. The balance/norm/ferie/flex/warning fields are computed via BATCHED, set-based
         // reads over the team's employee-ids (NOT 40× the full /summary; NOT a re-implementation of
@@ -1200,11 +1200,11 @@ public static class ApprovalEndpoints
             if (string.IsNullOrEmpty(actor.ActorId))
                 return Results.Json(new { error = "Access denied", reason = "No actor identity" }, statusCode: 403);
 
-            // (1) The roster = the actor's designated-act-authority set for (year, month), with
-            //     zero-period DRAFT rows. The repo derives it from the candidate CTE → R5 predicate
+            // (1) The roster = the actor's designated-act-authority set, whether or not a person has a
+            //     period this month (none = a DRAFT row). The repo derives it from the candidate CTE → R5 predicate
             //     (NOT org-scope, NOT /reports), so this is inherently designated-approver-scoped: a
             //     non-approver / a leader with no reports gets an empty roster (NOT an org-scope leak).
-            var roster = await approvalRepo.GetTeamOverviewRosterAsync(actor.ActorId, year, month, ct);
+            var roster = await approvalRepo.GetTeamOverviewRosterAsync(actor.ActorId, ct);
             if (roster.Count == 0)
                 // S116 / TASK-11600 — named record; the empty-roster early return serializes the
                 // SAME envelope shape ({ employees: [] }) as the assembled site below.
@@ -1228,15 +1228,15 @@ public static class ApprovalEndpoints
             //     NOT a per-employee /summary loop, NOT a per-employee event replay.
             //     Every read on this connection, (2a) to (2h2), sees one database snapshot: a month the
             //     employee takes back meanwhile is shown as it was sent, never with the hours typed since
-            //     (QUAL-309). Read outside it: the roster (who is listed; its period id is not used), and the
+            //     (QUAL-309). Read outside it: the roster (who is listed), and the
             //     part-time fractions and configurations behind the norm. None of them holds an hour.
             await using var conn = connectionFactory.Create();
             await conn.OpenAsync(ct);
             await using var snapshot = await BeginReadSnapshotAsync(conn, ct);
 
             // (2a) The month's period per employee (status / version / submittedAt / decisionAt [= approved_at;
-            //      rejects write it too] / rejectionReason / agreement): the roster's rule, the latest-starting
-            //      period that touches the month, asked again here so that the snapshot answers it.
+            //      rejects write it too] / rejectionReason / agreement): the latest-starting period that touches the
+            //      month. No entry = no period, the zero-period DRAFT row.
             var periodByEmployee = new Dictionary<string, ApprovalPeriod>(StringComparer.Ordinal);
             await using (var cmd = new NpgsqlCommand(
                 """

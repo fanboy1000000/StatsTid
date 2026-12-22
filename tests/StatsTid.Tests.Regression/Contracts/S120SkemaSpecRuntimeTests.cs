@@ -17,7 +17,7 @@ namespace StatsTid.Tests.Regression.Contracts;
 ///
 /// <para><b>The 4th allOf wrapper member (<c>skemaMonth.approval</c>) BOTH branches:</b> NULL
 /// when no approval period exists for the month, and POPULATED after a REAL send through
-/// <c>POST /api/approval/send</c> — the matcher recurses THROUGH the wrapper into the 6-member
+/// <c>POST /api/approval/send</c> — the matcher recurses THROUGH the wrapper into the 7-member
 /// <c>SkemaApprovalInfo</c> (inner required + the 5-state <c>status</c> enum on the live
 /// "EMPLOYEE_APPROVED"). S127 / TASK-12712: <c>/api/approval/submit</c> is retired and SUBMITTED
 /// is no longer producible by any route, so the send transitions straight to EMPLOYEE_APPROVED.</para>
@@ -201,7 +201,7 @@ public sealed class S120SkemaSpecRuntimeTests : IAsyncLifetime
 
     /// <summary>The 4th wrapper member's POPULATED branch via REAL choreography: the employee sends
     /// the March approval period through <c>POST /api/approval/send</c>, and the month GET then serves
-    /// <c>approval</c> as the exact 6-member <c>SkemaApprovalInfo</c> — matcher-recursed through the
+    /// <c>approval</c> as the exact 7-member <c>SkemaApprovalInfo</c> — matcher-recursed through the
     /// wrapper, the 5-state <c>status</c> enum exercised on the live "EMPLOYEE_APPROVED".
     ///
     /// <para>S127 / TASK-12712: <c>/api/approval/submit</c> is retired; <c>/send</c> gates on workday

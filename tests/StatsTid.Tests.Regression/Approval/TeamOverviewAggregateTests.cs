@@ -481,6 +481,8 @@ public sealed class TeamOverviewAggregateTests : IAsyncLifetime
         var row = rows.Single(r => EmployeeId(r) == EmpNoPeriod);
 
         Assert.Equal(JsonValueKind.Null, row.GetProperty("periodId").ValueKind);
+        // Red: `?? 1` on the version in the row's assembly.
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("periodVersion").ValueKind);
         Assert.Equal("DRAFT", row.GetProperty("status").GetString());
         // Name + agreement come from users for a no-period row.
         Assert.Equal("T87 EmpNP", row.GetProperty("displayName").GetString());
