@@ -113,6 +113,7 @@ vi.mock('../../components/SkemaDayPanel', () => ({ SkemaDayPanel: () => null }))
 vi.mock('../../components/SkemaProjectManager', () => ({ SkemaProjectManager: () => null }))
 
 import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
 
 // No `?year=&month=` param — every mount below relies purely on the calendar seam's default.
 function renderFresh(today: string) {
@@ -127,6 +128,8 @@ function renderFresh(today: string) {
 beforeEach(() => {
   vi.useRealTimers()
 })
+
+beforeEach(() => { storeTestLogin() })
 
 describe('SkemaPage — a first mount that lands after the day has already rolled over', () => {
   it('opens on the NEW month, not the one confirmed before midnight', () => {

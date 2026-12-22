@@ -7,6 +7,8 @@ import { screen, fireEvent, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
+import { lock } from '../../lib/pageSaves'
+import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
 
 vi.mock('../../contexts/AuthContext', () => ({
@@ -53,8 +55,8 @@ type SaveBody = {
 const posted = (b: SaveBody) => (b.entries?.[0] ? b.entries[0].hours : b.cleared?.entries?.[0] ? null : undefined)
 
 /** How the i-th save ends: 'ok' stores and answers 200; 'lost' stores and drops the answer;
-    'refused' answers 422; 'hold' waits for the test. */
-type Answer = 'ok' | 'lost' | 'refused'
+    'refused' answers 422; 'dropped' stores nothing and drops the answer; 'hold' waits for the test. */
+type Answer = 'ok' | 'lost' | 'refused' | 'dropped'
 let answers: (i: number) => Answer | 'hold'
 let held: ((a: Answer) => void)[]
 let saves: SaveBody[]
@@ -75,6 +77,7 @@ beforeEach(() => {
   sends = 0
   answers = () => 'ok'
   localStorage.clear()
+  storeTestLogin()
   mockFetch.mockReset()
   mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -92,6 +95,7 @@ beforeEach(() => {
       const i = saves.push(body) - 1
       const finish = (a: Answer) => {
         if (a === 'refused') return json({ error: 'nope' }, 422)
+        if (a === 'dropped') throw new TypeError('Failed to fetch')
         stored = posted(body) ?? undefined
         if (a === 'lost') throw new TypeError('Failed to fetch')
         return json({})
@@ -105,12 +109,16 @@ beforeEach(() => {
     return json({})
   })
 })
-afterEach(() => { vi.useRealTimers() })
+// A test that fails while it holds the page lock must not leave the next one locked.
+const releases: (() => void)[] = []
+afterEach(() => { act(() => { while (releases.length) releases.pop()!() }); vi.useRealTimers() })
+const takeLock = () => { let release!: () => void; act(() => { release = lock() }); releases.push(release); return release }
 
 async function renderLoaded() {
-  renderWithCalendar('2026-03-15', <MemoryRouter initialEntries={['/x?year=2026&month=3']}><SkemaPage /></MemoryRouter>)
+  const page = renderWithCalendar('2026-03-15', <MemoryRouter initialEntries={['/x?year=2026&month=3']}><SkemaPage /></MemoryRouter>)
   await screen.findByLabelText('Drift & support dag 10')
   vi.useFakeTimers()
+  return page
 }
 const advance = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms) }) }
 const cell = () => screen.getByLabelText('Drift & support dag 10') as HTMLInputElement
@@ -197,7 +205,8 @@ describe('AC-2: leaving an unreadable hours field saves the earlier value again'
     fireEvent.change(field, { target: { value: '7' } })
     await advance(1100)
     fireEvent.change(field, { target: { value: '7:' } })
-    fireEvent.click(within(panel).getByRole('button', { name: 'Luk' }))
+    fireEvent.keyDown(panel, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
     await advance(1100)
     expect(saves.map(posted)).toEqual([7, 8])
   })
@@ -239,6 +248,7 @@ describe('AC-3: a refused or lost restore', () => {
     await sevenThenColon(cell)
     expect(monthReads).toBeGreaterThan(before)
     expect(saves).toHaveLength(2) // not sent again behind the person's back
+    expect(total()).toBe('8')
     expect(screen.queryByText(/Den gemte værdi kendes ikke/)).toBeNull()
     expect(screen.queryByText(/Den tidligere værdi kunne ikke gemmes igen/)).toBeNull()
   })
@@ -277,13 +287,21 @@ describe('"Godkend måned" and an hours cell that is not settled', () => {
     expect(screen.getByText(/Måneden blev ikke sendt til godkendelse/)).toBeInTheDocument()
   })
 
-  it('stopped while the restoring save is unanswered', async () => {
+  // Fable W4 (b), Codex W9: a readable value replaces the text, so only the unanswered save can stop the
+  // second press (the first is stopped by the flush's own timeout).
+  it('stopped while the restoring save is unanswered, also on the next press', async () => {
     answers = (i) => (i === 1 ? 'hold' : 'ok')
     await renderLoaded()
     await sevenThenColon(cell)
+    enter(cell())
+    fireEvent.change(cell(), { target: { value: '6' } })
+    fireEvent.blur(cell())
+    await advance(1100) // the new value is queued, behind the restore
     await approve()
     await advance(16_000)
+    await approve()
     expect(sends).toBe(0)
+    expect(screen.getByText(/Måneden blev ikke sendt til godkendelse/)).toBeInTheDocument()
   })
 
   it('not stopped once the text is replaced by a readable value', async () => {
@@ -314,5 +332,256 @@ describe('the grid and the day panel hold the same cell', () => {
     await advance(100)
     expect(cell().value).toBe('8')
     expect(cell()).not.toHaveAttribute('aria-invalid')
+  })
+})
+
+/** The 10th's "I alt" cell, the row's sum and the month's total. */
+const totalRow = () => (screen.getByText('I alt').closest('tr') as HTMLTableRowElement).cells
+const total = () => totalRow()[10].textContent
+const unknownText = () => screen.queryByText(/Den gemte værdi kendes ikke/)
+const blockText = () => screen.queryByText(/Måneden blev ikke sendt til godkendelse/)
+function type(input: HTMLInputElement, value: string) {
+  enter(input)
+  fireEvent.change(input, { target: { value } })
+  fireEvent.blur(input)
+}
+
+describe('Step 5a: a cell with a write still out is not settled', () => {
+  // Codex B1 (Fable W2).
+  it('"Læs igen" and the flush timeout do not settle it while the restoring save is out', async () => {
+    answers = (i) => (i === 1 ? 'hold' : 'ok')
+    await renderLoaded()
+    await sevenThenColon(cell)
+    await advance(16_000)
+    await approve()
+    await advance(16_000)
+    const again = screen.queryByRole('button', { name: 'Læs igen' })
+    if (again) fireEvent.click(again)
+    await advance(100)
+    expect(screen.getByText(/En ændring er stadig på vej/)).toBeInTheDocument()
+    await approve()
+    expect(sends).toBe(0)
+    await act(async () => { held[0]('ok') })
+    await advance(100)
+    expect(unknownText()).toBeNull()
+    await approve()
+    expect(sends).toBe(1)
+  })
+
+  // Codex B2.
+  it('the restoring save waits for every earlier save of the cell, not only the newest', async () => {
+    answers = (i) => (i === 0 ? 'hold' : 'ok')
+    await renderLoaded()
+    enter(cell())
+    keys(cell(), '7')
+    await advance(1100)
+    fireEvent.change(cell(), { target: { value: '7.3' } })
+    await advance(17_000) // past the queue bound: 7.3 is sent and stored while 7 hangs
+    expect(saves.map(posted)).toEqual([7, 7.3])
+    fireEvent.change(cell(), { target: { value: '7.30' } })
+    fireEvent.blur(cell())
+    await advance(17_000)
+    expect(saves.map(posted)).toEqual([7, 7.3])
+    await act(async () => { held[0]('ok') })
+    await advance(100)
+    expect(saves.map(posted)).toEqual([7, 7.3, 8])
+    expect(stored).toBe(8)
+  })
+
+  // Codex B3.
+  it('a failed older save is not sent again behind a restore that was refused', async () => {
+    answers = (i) => (i === 0 ? 'hold' : i === 1 ? 'refused' : 'ok')
+    await renderLoaded()
+    await sevenThenColon(cell)
+    await act(async () => { held[0]('lost') })
+    await advance(1100)
+    expect(cell().value).toBe('7')
+    expect(screen.getByText(/Den tidligere værdi kunne ikke gemmes igen/)).toBeInTheDocument()
+    await approve()
+    expect(saves.map(posted)).toEqual([7, 8])
+  })
+
+  // Found while building the record: an older save answered after a newer one may be what is stored.
+  it('an older save answered after a newer one is read back', async () => {
+    answers = (i) => (i === 0 ? 'hold' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    type(cell(), '6')
+    await advance(17_000)
+    expect(saves.map(posted)).toEqual([7, 6])
+    await act(async () => { held[0]('ok') }) // the server stores 7 last
+    await advance(100)
+    expect(cell().value).toBe('7')
+  })
+
+  // Fable W3.
+  it("an earlier restore's 15-second timer does nothing to a later one", async () => {
+    answers = (i) => (i === 3 ? 'hold' : 'ok')
+    await renderLoaded()
+    await sevenThenColon(cell) // restore 1 at about 1.1 s
+    await advance(10_800)
+    type(cell(), '6')
+    await advance(1100)
+    fireEvent.focus(cell())
+    fireEvent.change(cell(), { target: { value: '6:' } })
+    fireEvent.blur(cell()) // restore 2
+    await advance(2500) // past restore 1's 15 seconds
+    expect(saves).toHaveLength(4)
+    expect(unknownText()).toBeNull()
+    expect(cell().value).toBe('6:')
+    await approve()
+    expect(sends).toBe(0)
+  })
+
+  // Fable N4.
+  it('a later save answered 200 ends the doubt of a lost one', async () => {
+    answers = (i) => (i === 0 ? 'lost' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    type(cell(), '6')
+    await advance(1100)
+    const before = monthReads
+    enter(cell())
+    fireEvent.change(cell(), { target: { value: '5' } })
+    await advance(1100)
+    fireEvent.change(cell(), { target: { value: '5:' } })
+    fireEvent.blur(cell())
+    await advance(1100)
+    expect(stored).toBe(6)
+    expect(monthReads).toBe(before)
+  })
+
+  // Fable N3.
+  it('a good read-back takes the "Ikke gemt" alert with it', async () => {
+    answers = (i) => (i === 1 ? 'lost' : 'ok')
+    await renderLoaded()
+    await sevenThenColon(cell)
+    expect(screen.queryByText(/ikke gemt|uvist/)).toBeNull()
+  })
+
+  // Codex W9: a lost restore the server never stored: the server's value is what is shown.
+  it('a restoring save that is lost and not stored shows the server value', async () => {
+    answers = (i) => (i === 1 ? 'dropped' : 'ok')
+    await renderLoaded()
+    await sevenThenColon(cell)
+    expect(cell().value).toBe('7')
+    expect(screen.getByText(/Den tidligere værdi kunne ikke gemmes igen/)).toBeInTheDocument()
+  })
+})
+
+describe('Step 5a: leaving without a blur settles the field', () => {
+  async function sevenColonNoBlur(input: () => HTMLInputElement) {
+    enter(input())
+    fireEvent.change(input(), { target: { value: '7' } })
+    await advance(1100)
+    fireEvent.change(input(), { target: { value: '7:' } })
+  }
+
+  // Codex B4: the browser's Back unmounts the page.
+  it('unmount restores', async () => {
+    const page = await renderLoaded()
+    await sevenColonNoBlur(cell)
+    page.unmount()
+    await advance(1100)
+    expect(saves.map(posted)).toEqual([7, 8])
+  })
+
+  // Codex B4: a renewal or "Log ud" takes the page lock.
+  it('a page lock restores, and the text stays marked', async () => {
+    await renderLoaded()
+    await sevenColonNoBlur(cell)
+    const release = takeLock()
+    await advance(1100)
+    expect(saves.map(posted)).toEqual([7, 8])
+    act(() => release())
+    expect(cell().value).toBe('7:')
+    expect(cell()).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('a page lock restores the panel field too', async () => {
+    await renderLoaded()
+    const panel = await openPanel()
+    await sevenColonNoBlur(() => within(panel).getByLabelText('Drift & support') as HTMLInputElement)
+    const release = takeLock()
+    await advance(1100)
+    expect(saves.map(posted)).toEqual([7, 8])
+    act(() => release())
+  })
+})
+
+describe('Step 5a: unreadable text typed in the day panel', () => {
+  // Codex W8.
+  it('stops "Godkend måned" while the panel is open', async () => {
+    await renderLoaded()
+    const panel = await openPanel()
+    const field = within(panel).getByLabelText('Drift & support') as HTMLInputElement
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'x' } })
+    fireEvent.blur(field)
+    fireEvent.click(screen.getByRole('button', { name: 'Godkend måned', hidden: true }))
+    await advance(1000)
+    expect(sends).toBe(0)
+  })
+
+  // Fable N2.
+  it('is in the grid once the panel is closed, and still stops it', async () => {
+    await renderLoaded()
+    const panel = await openPanel()
+    const field = within(panel).getByLabelText('Drift & support') as HTMLInputElement
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: 'x' } })
+    fireEvent.keyDown(panel, { key: 'Escape' })
+    await advance(100)
+    expect(cell().value).toBe('x')
+    expect(cell()).toHaveAttribute('aria-invalid', 'true')
+    await approve()
+    expect(sends).toBe(0)
+  })
+})
+
+describe('Step 5a: what rests on an unknown value is shown as unknown', () => {
+  // Codex W7, Fable N1.
+  it('sums and ticks of its day and row are "?", and the panel does not say what is left', async () => {
+    answers = (i) => (i === 1 ? 'lost' : 'ok')
+    readFails = true
+    await renderLoaded()
+    await sevenThenColon(cell)
+    expect(total()).toBe('?')
+    expect(totalRow()[totalRow().length - 1].textContent).toBe('?')
+    const driftRow = (cell().closest('tr') as HTMLTableRowElement).cells
+    expect(driftRow[driftRow.length - 1].textContent).toBe('?')
+    expect(screen.getByRole('button', { name: `Registrér arbejdstid ${DAY}` }).textContent).toBe('?')
+    const panel = await openPanel()
+    expect(within(panel).getByText('Resterende at fordele').parentElement).toHaveTextContent('Resterende at fordeleUkendt')
+  })
+})
+
+describe('Step 5a: the login', () => {
+  // Codex B6.
+  it('with no login stored nothing is sent', async () => {
+    localStorage.clear()
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    expect(saves).toHaveLength(0)
+  })
+
+  // Fable W1.
+  it('a page whose login is gone says so when it would have saved', async () => {
+    await renderLoaded()
+    localStorage.clear()
+    type(cell(), '7')
+    await advance(1100)
+    expect(screen.getByText(/du er ikke længere logget ind/)).toBeInTheDocument()
+  })
+
+  it('and when the month is sent', async () => {
+    await renderLoaded()
+    storeTestLogin('emp002')
+    await approve()
+    expect(sends).toBe(0)
+    expect(screen.getByText(/du er ikke længere logget ind/)).toBeInTheDocument()
   })
 })

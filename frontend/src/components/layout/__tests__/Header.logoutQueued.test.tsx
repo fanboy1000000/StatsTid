@@ -23,10 +23,12 @@ const month = {
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
 const json = (body: unknown) => ({ ok: true, status: 200, headers: new Headers(), json: async () => body, text: async () => '' })
-let saves: { auth: string | null; answer: () => void }[]
+let saves: { auth: string | null; answer: () => void; fail: () => void }[]
+let sends: number
 
 beforeEach(() => {
   saves = []
+  sends = 0
   localStorage.clear()
   localStorage.setItem('statstid_token', A)
   localStorage.setItem('statstid_user', JSON.stringify({ employeeId: 'emp001', role: 'Employee' }))
@@ -38,10 +40,11 @@ beforeEach(() => {
     if (url.includes('/month')) return json(month)
     if (url.includes('/save')) {
       const auth = (init?.headers as Record<string, string>)['Authorization'] ?? null
-      return new Promise((resolve) => saves.push({ auth, answer: () => resolve(json({})) }))
+      return new Promise((resolve, reject) => saves.push({ auth, answer: () => resolve(json({})), fail: () => reject(new TypeError('Failed to fetch')) }))
     }
     if (url.includes('/api/compliance/')) return json({ ruleId: 'x', employeeId: 'emp001', success: true, violations: [], warnings: [] })
     if (url.includes('/api/balance/')) return json({ entitlements: [] })
+    if (url.includes('/api/approval/send')) { sends++; return json({ periodId: 'p', status: 'EMPLOYEE_APPROVED' }) }
     if (url.includes('/api/approval/')) return json([])
     return json({})
   })
@@ -140,6 +143,33 @@ describe('"Log ud" and a save that waits after the month page is left (QUAL-337)
     await act(async () => { saves[0].answer() })
     await advance(0)
     expect(saves).toHaveLength(1)
+    r.unmount()
+  })
+
+  // Codex B5: the failure came before "Log ud" was pressed, and its page was gone.
+  it('a save that failed after its page was left is named', async () => {
+    const r = await renderApp()
+    await typeAndSend(10, '4')
+    await leavePage()
+    await act(async () => { saves[0].fail() })
+    await advance(100)
+    logOut()
+    await advance(0)
+    expect(screen.getByRole('dialog', { name: 'Ikke alt er gemt' })).toHaveTextContent('Nogle af dine seneste registreringer blev ikke gemt.')
+    expect(localStorage.getItem('statstid_token')).toBe(A)
+    r.unmount()
+  })
+
+  // Fable N7.
+  it('a "Godkend måned" still waiting when the page was left is named', async () => {
+    const r = await renderApp()
+    await typeAndSend(10, '4')
+    fireEvent.click(screen.getByRole('button', { name: 'Godkend måned' }))
+    await advance(100)
+    await leavePage()
+    logOut()
+    await advance(15_000)
+    expect(screen.getByRole('dialog', { name: 'Ikke alt er gemt' })).toHaveTextContent('Din måned er måske ikke sendt til godkendelse.')
     r.unmount()
   })
 

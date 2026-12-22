@@ -10,6 +10,7 @@ import { screen, waitFor, fireEvent, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
 
 vi.mock('../../contexts/AuthContext', () => ({
@@ -143,6 +144,8 @@ const answers: [string, { status: number; body: unknown } | 'network'][] = [
   ['500', { status: 500, body: { error: 'boom' } }],
   ['network failure', 'network'],
 ]
+
+beforeEach(() => { storeTestLogin() })
 
 describe('SkemaPage — a failed clear keeps the cell empty and retries (AC-CL-29 (2), F)', () => {
   it.each(answers)('%s: the cell stays empty, the not-saved alert shows, and the removal is re-queued', async (_name, answer) => {

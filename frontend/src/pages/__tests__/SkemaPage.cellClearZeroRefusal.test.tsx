@@ -12,6 +12,7 @@ import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
 
 vi.mock('../../contexts/AuthContext', () => ({
@@ -99,6 +100,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
 })
+
+beforeEach(() => { storeTestLogin() })
 
 describe('SkemaPage — a 0-edit removal refused with 422 restores the stored value (F)', () => {
   it('posts cleared.entries for the 0, then puts the stored 3 back', async () => {

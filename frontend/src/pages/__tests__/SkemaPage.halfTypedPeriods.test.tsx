@@ -5,6 +5,7 @@ import { screen, fireEvent, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
 
 vi.mock('../../contexts/AuthContext', () => ({
@@ -46,6 +47,7 @@ beforeEach(() => {
   saves = []
   sends = 0
   localStorage.clear()
+  storeTestLogin()
   mockFetch.mockReset()
   mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     if (url.includes('/api/skema/emp001/month')) return json(makeMonth())
@@ -143,6 +145,18 @@ describe('AC-5: a half-typed row is reported when the panel closes', () => {
     await advance()
     expect(notSaved()).not.toBeNull()
     expect(sends).toBe(0)
+  })
+
+  // Fable W4 (c): the order a person can do it in (the scrim covers the button). The panel's kept
+  // values are what is stored, so the month is sent, and the message that the edit was not saved stays.
+  it('closed first: the month is sent with the stored periods and the message stays', async () => {
+    const panel = await renderPanel()
+    erase(field(panel, 'Fra', 0), 3)
+    close(panel)
+    fireEvent.click(screen.getByRole('button', { name: 'Godkend måned' }))
+    await advance()
+    expect(sends).toBe(1)
+    expect(notSaved()).not.toBeNull()
   })
 })
 

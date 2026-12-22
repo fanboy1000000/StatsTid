@@ -9,6 +9,7 @@ import { screen, waitFor, fireEvent, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
 
 vi.mock('../../contexts/AuthContext', () => ({
@@ -141,6 +142,8 @@ async function openDay(date: string) {
   fireEvent.click(await screen.findByRole('button', { name: `Registrér arbejdstid ${date}` }))
   return screen.findByRole('dialog')
 }
+
+beforeEach(() => { storeTestLogin() })
 
 describe('SkemaPage — a refused clear restores the value (AC-CL-29 (1), F)', () => {
   it('a 422 on an emptied absence cell puts 7,4 back and shows the server message', async () => {
