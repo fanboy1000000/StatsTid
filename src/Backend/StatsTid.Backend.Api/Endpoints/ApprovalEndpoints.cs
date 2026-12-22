@@ -995,7 +995,7 @@ public static class ApprovalEndpoints
                     actor.ActorId!, actor.Scopes, ct);
 
                 // S116 / TASK-11600 — named record (BYTE-IDENTICAL wire JSON; the shared
-                // pending/by-month 9-field element).
+                // pending/by-month element).
                 var myResult = myReportPeriods.Select(p => new ApprovalPeriodListItem(
                     PeriodId: p.PeriodId,
                     EmployeeId: p.EmployeeId,
@@ -1094,7 +1094,7 @@ public static class ApprovalEndpoints
                     actor.ActorId!, actor.Scopes, year, month, ct);
 
                 // S116 / TASK-11600 — named record (BYTE-IDENTICAL wire JSON; the shared
-                // pending/by-month 9-field element).
+                // pending/by-month element).
                 var myResult = myReportPeriods.Select(p => new ApprovalPeriodListItem(
                     PeriodId: p.PeriodId,
                     EmployeeId: p.EmployeeId,
