@@ -10,18 +10,44 @@ const sources = import.meta.glob('../../**/*.{ts,tsx,js,jsx}', { query: '?raw', 
 
 /** A quoted module path with a `testpanel` segment (`import`, `import()`, `export from`), or the gate. */
 const NAMES_THE_PANEL = /['"`][^'"`\n]*\/testpanel(?:\/[^'"`\n]*)?['"`]|__TESTPANEL__/
-const COMMENT_LINE = /^\s*(\/\/|\/\*|\*)/
+/** In order: an escaped character (a regex literal's `\/`), a string, a block comment, a line comment.
+    Escapes and strings are matched first so that a `//` or `/*` inside them starts no comment. */
+const TOKEN = /(\\.|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g
+
+/** The lines of a source text that name the panel in code. */
+function linesNamingThePanel(text: string): string[] {
+  return text
+    .replace(TOKEN, (_comment, code: string | undefined) => code ?? ' ')
+    .split(/\r?\n/)
+    .filter(line => NAMES_THE_PANEL.test(line))
+    .map(line => line.trim())
+}
 
 describe('product code and the test panel', () => {
+  const IMPORT = "import { installRequestRecorder } from '../testpanel/requestRecord'"
+
+  it('sees an import behind a block comment on the same line', () => {
+    const line = `/* eslint-disable-next-line */ ${IMPORT}`
+    expect(linesNamingThePanel(line)).toEqual([IMPORT])
+  })
+
+  it('sees code after a string that holds //, /* or an escaped quote', () => {
+    for (const before of ["const a = 'http://x';", 'const b = "/*";', 'const c = `it\\\`s // here`;', 'const d = /^\\/api\\/*/;']) {
+      expect(linesNamingThePanel(`${before} ${IMPORT}`), before).toHaveLength(1)
+    }
+  })
+
+  it('does not count what a comment says', () => {
+    const text = [`// ${IMPORT}`, '/* __TESTPANEL__', `   ${IMPORT}`, '*/', `const x = 1 // ${IMPORT}`, `const y = /* ${IMPORT} */ 2`]
+    expect(linesNamingThePanel(text.join('\n'))).toEqual([])
+  })
+
   it('names the panel only in the gated lines of main.tsx and LoginPage.tsx', () => {
     const product = Object.entries(sources).filter(([path]) => path.startsWith('../../'))
     // Not vacuous: the product's files are read, with their contents.
     expect(product.length).toBeGreaterThan(100)
     const found = product.flatMap(([path, text]) =>
-      text
-        .split(/\r?\n/)
-        .filter(line => !COMMENT_LINE.test(line) && NAMES_THE_PANEL.test(line))
-        .map(line => `${path.slice('../../'.length)}: ${line.trim()}`),
+      linesNamingThePanel(text).map(line => `${path.slice('../../'.length)}: ${line}`),
     )
     expect(found.sort()).toEqual([
       "main.tsx: if (__TESTPANEL__) {",
