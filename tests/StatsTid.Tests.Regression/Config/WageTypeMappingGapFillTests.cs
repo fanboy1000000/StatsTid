@@ -186,11 +186,12 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
         var timeType = NewTimeType("COVER");
         await SeedRowAsync(_fx.ConnectionString, timeType, D(4, 1), D(5, 1));
         await SeedRowAsync(_fx.ConnectionString, timeType, D(7, 1), D(8, 1));
+        var before = await SnapshotAsync(_fx.ConnectionString, timeType);
 
         var response = await FillAsync(_fx.Client, FillBody(timeType, D(2, 1), D(9, 1)));
 
         await AssertCoveredAsync(response, D(4, 1));
-        await AssertUnchangedAsync(timeType, seededRows: 2);
+        await AssertUnchangedAsync(timeType, before);
     }
 
     /// <summary>
@@ -204,11 +205,12 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
     {
         var timeType = NewTimeType("COVERFIRST");
         await SeedRowAsync(_fx.ConnectionString, timeType, D(4, 1), D(5, 1));
+        var before = await SnapshotAsync(_fx.ConnectionString, timeType);
 
         var response = await FillAsync(_fx.Client, FillBody(timeType, D(4, 10), D(6, 1)));
 
         await AssertCoveredAsync(response, D(4, 10));
-        await AssertUnchangedAsync(timeType, seededRows: 1);
+        await AssertUnchangedAsync(timeType, before);
     }
 
     /// <summary>
@@ -221,11 +223,12 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
     {
         var timeType = NewTimeType("OPENLATER");
         await SeedRowAsync(_fx.ConnectionString, timeType, D(5, 1), D(6, 1));
+        var before = await SnapshotAsync(_fx.ConnectionString, timeType);
 
         var response = await FillAsync(_fx.Client, FillBody(timeType, D(1, 1), null));
 
         await AssertCoveredAsync(response, D(5, 1));
-        await AssertUnchangedAsync(timeType, seededRows: 1);
+        await AssertUnchangedAsync(timeType, before);
     }
 
     /// <summary>
@@ -239,11 +242,12 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
     {
         var timeType = NewTimeType("GENCOVER");
         await SeedRowAsync(_fx.ConnectionString, timeType, D(4, 1), D(5, 1), position: "");
+        var before = await SnapshotAsync(_fx.ConnectionString, timeType);
 
         var response = await FillAsync(_fx.Client, FillBody(timeType, D(2, 1), D(6, 1), position: "SPECIALIST"));
 
         await AssertCoveredAsync(response, D(4, 1));
-        await AssertUnchangedAsync(timeType, seededRows: 1);
+        await AssertUnchangedAsync(timeType, before);
     }
 
     /// <summary>
@@ -257,11 +261,12 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
     {
         var timeType = NewTimeType("OWNCOVER");
         await SeedRowAsync(_fx.ConnectionString, timeType, D(4, 1), D(5, 1), position: "SPECIALIST");
+        var before = await SnapshotAsync(_fx.ConnectionString, timeType);
 
         var response = await FillAsync(_fx.Client, FillBody(timeType, D(2, 1), D(6, 1), position: "SPECIALIST"));
 
         await AssertCoveredAsync(response, D(4, 1));
-        await AssertUnchangedAsync(timeType, seededRows: 1);
+        await AssertUnchangedAsync(timeType, before);
     }
 
     // ── Refusals: the dates ──
@@ -284,6 +289,7 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
         var timeType = NewTimeType("DATES");
         var from = Today.AddDays(fromOffset);
         DateOnly? to = toOffset is null ? null : Today.AddDays(toOffset.Value);
+        var before = await SnapshotAsync(_fx.ConnectionString, timeType);
 
         var response = await FillAsync(_fx.Client, FillBody(timeType, from, to));
 
@@ -298,7 +304,7 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
             Assert.Equal(Iso(to.Value), suppliedTo.GetString());
         Assert.Equal(Iso(Today), json.GetProperty("today").GetString());
         Assert.False(string.IsNullOrWhiteSpace(json.GetProperty("message").GetString()));
-        await AssertUnchangedAsync(timeType, seededRows: 0);
+        await AssertUnchangedAsync(timeType, before);
     }
 
     /// <summary>
@@ -316,7 +322,7 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
         var timeType = NewTimeType("BLANKFILL");
         if (overAnEmptyRow)
             await SeedRowAsync(_fx.ConnectionString, timeType, D(2, 1), D(2, 1));
-        var before = await RowsAsync(_fx.ConnectionString, timeType);
+        var before = await SnapshotAsync(_fx.ConnectionString, timeType);
 
         var response = await FillAsync(_fx.Client, FillBody(timeType, D(2, 1), D(3, 1), wageType: wageType));
 
@@ -324,8 +330,7 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
         var json = await JsonAsync(response);
         Assert.Equal("wage_type_missing", json.GetProperty("error").GetString());
         Assert.False(string.IsNullOrWhiteSpace(json.GetProperty("message").GetString()));
-        Assert.Equal(before, await RowsAsync(_fx.ConnectionString, timeType));
-        await AssertUnchangedAsync(timeType, seededRows: overAnEmptyRow ? 1 : 0);
+        await AssertUnchangedAsync(timeType, before);
     }
 
     // ── The other writes beside a fill, when today holds an empty row (created and deleted today) ──
@@ -389,11 +394,11 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
         var timeType = NewTimeType("EMPTYOPEN");
         await SeedRowAsync(_fx.ConnectionString, timeType, Today, Today);
         await AssertStatusAsync(201, await FillAsync(_fx.Client, FillBody(timeType, D(2, 1), null)));
-        var before = await RowsAsync(_fx.ConnectionString, timeType);
+        var before = await SnapshotAsync(_fx.ConnectionString, timeType);
 
         await AssertStatusAsync(412, await CreateAsync(_fx.Client, timeType));
 
-        Assert.Equal(before, await RowsAsync(_fx.ConnectionString, timeType));
+        await AssertUnchangedAsync(timeType, before);
     }
 
     // ── Access (contract C5: GlobalAdminOnly) ──
@@ -410,11 +415,12 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
     {
         var timeType = NewTimeType("AUTHZ");
         using var localAdmin = _fx.ClientFor(StatsTidRoles.LocalAdmin);
+        var before = await SnapshotAsync(_fx.ConnectionString, timeType);
 
         var response = await FillAsync(localAdmin, FillBody(timeType, D(2, 1), D(3, 1)));
 
         await AssertStatusAsync(403, response);
-        await AssertUnchangedAsync(timeType, seededRows: 0);
+        await AssertUnchangedAsync(timeType, before);
     }
 
     // ── Dates on the event and in the audit (AC-22) ──
@@ -500,12 +506,9 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
             effectiveFrom = Iso(Today),
         });
 
-    private async Task AssertUnchangedAsync(string timeType, int seededRows)
-    {
-        Assert.Equal(seededRows, (await RowsAsync(_fx.ConnectionString, timeType)).Count);
-        Assert.Equal(0L, await EventCountAsync(_fx.ConnectionString, timeType));
-        Assert.Equal(0L, await AuditCountAsync(_fx.ConnectionString, timeType));
-    }
+    /// <summary>The refused fill changed no column of any row, and recorded nothing.</summary>
+    private async Task AssertUnchangedAsync(string timeType, IReadOnlyList<string> before) =>
+        Assert.Equal(before, await SnapshotAsync(_fx.ConnectionString, timeType));
 
     private async Task AssertDatedRecordAsync(
         string timeType, string eventType, string auditAction, string from, string? to)
