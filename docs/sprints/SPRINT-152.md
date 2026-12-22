@@ -112,3 +112,13 @@ In the plan: `.claude/plans/PLAN-s152.md` § "Task ledger". Outcomes are recorde
 **Constraint validator:** every code check passes; files outside the rows accepted in ruling 61.
 
 **The merged code `0fbc4e7f`:** Unit 2578, DemoSeed 208, vitest 1914, CA2100 count 114 of 114, documentation check and API description in step. **CI-2 runs without TASK-15250,** which holds only tests and comes with CI-3.
+
+### TASK-15250: frozen worked months (`test-qa`, Sonnet; **MERGED** `1a95422b`)
+
+- **Now true:** 25 fixed months, 13 of them worked out by hand before they were run, fail when the monthly arithmetic changes under the same model marker (QUAL-307). The figures say "unchanged"; known errors and provisional defaults among them are named in the tests.
+- **Evidence:** Unit 2592 of 2592 on the merged code; seven temporary errors in the arithmetic, each caught. The first 20 months missed one of them (the rounding of a day), which is why there are more.
+- **Step 5a:** Codex and Fable APPROVED-WITH-WARNINGS; Fable again in cycle 2, whose one warning is closed and was checked by the Orchestrator. Both worked out the hand months themselves. `(unproven)`: 1 + 3.
+- **Constraint check:** the change is eight test files; the checklist was run by the Orchestrator, not by the validator. PASS.
+- **Lost time:** the task stood still from 12:21 to 16:32 on a command that never ran (ruling 63).
+- **Found:** QUAL-333, QUAL-334.
+- **Not covered:** forced annual or weekly norm modes, pieces reaching outside the period, a month that mixes yearly and weekly pieces, a gap between two pieces.
