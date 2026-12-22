@@ -487,13 +487,13 @@ public sealed class AllocationBreakdownEndpointTests : IAsyncLifetime
         Assert.Equal(7.4m, b.GetProperty("worked").GetDecimal());
     }
 
-    /// <summary>HR may read a month that has no approval period. Its version is a JSON null, not a number: there
-    /// is nothing to approve (plan contract C1).
+    /// <summary>An approver who is also HR may read a month that has no approval period. Its version is a JSON
+    /// null, not a number: there is nothing to approve (plan contract C1).
     /// <para><b>Red condition (mutation):</b> <c>?? 1</c> on the version in the breakdown's answer.</para></summary>
     [Fact]
-    public async Task Breakdown_Hr_MonthWithoutAPeriod_PeriodVersionIsNull()
+    public async Task Breakdown_ApproverWithHrRole_MonthWithoutAPeriod_PeriodVersionIsNull()
     {
-        var rsp = await GetBreakdownRawAsync(HrOrg, Emp, 2026, 5, StatsTidRoles.LocalHR);
+        var rsp = await GetBreakdownRawAsync(Mgr, Emp, 2026, 5, StatsTidRoles.LocalHR);
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();

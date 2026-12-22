@@ -72,7 +72,8 @@ public sealed class ComplianceEmploymentWindowTests : IAsyncLifetime
     {
         _harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
-        _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString);
+        // No leaver job: its first pass would switch off the person whose last day has passed, while the test runs.
+        _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString, withoutLeaverJob: true);
         _ = _factory.CreateClient(); // boot the seeders once
 
         // The ONE derived host every test uses — built BEFORE per-test seeding so its boot-time
