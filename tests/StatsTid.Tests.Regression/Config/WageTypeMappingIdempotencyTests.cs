@@ -112,7 +112,7 @@ public sealed class WageTypeMappingIdempotencyTests : IAsyncLifetime
         Assert.Null(beforeEdit[0].EffectiveTo);
 
         // Admin-edit: cross-day supersession via SupersedeAndCreateAsync. Predecessor
-        // becomes (2020-01-01, today); new row at (today, NULL, version=1).
+        // becomes (2020-01-01, today); new row at (today, NULL, version=2).
         var repo = new WageTypeMappingRepository(_harness.Factory);
         await using (var conn = _harness.Factory.Create())
         {

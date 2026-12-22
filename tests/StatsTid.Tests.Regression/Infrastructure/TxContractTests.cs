@@ -750,8 +750,8 @@ public sealed class TxContractTests : IAsyncLifetime
         await conn.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
 
-        var ok = await repo.CreateAsync(conn, tx, mapping);
-        Assert.True(ok);
+        var version = await repo.CreateAsync(conn, tx, mapping);
+        Assert.Equal(1L, version);
         await AssertTxStillUsable(conn, tx);
         Assert.Equal(1L, await CountInsideTx(
             conn, tx,

@@ -159,7 +159,7 @@ public sealed class WageTypeMappingSupersessionTests : IAsyncLifetime
             effectiveFrom: today, ifMatchValue: "1");
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
-        Assert.Equal("\"1\"", rsp.Headers.ETag!.Tag); // the new open row starts at version 1
+        Assert.Equal("\"2\"", rsp.Headers.ETag!.Tag); // the new open row takes the key's next version
 
         // State: 2 rows — closed predecessor + new open row.
         Assert.Equal(2L, await CountRowsForNaturalKeyAsync(timeType));
@@ -174,14 +174,14 @@ public sealed class WageTypeMappingSupersessionTests : IAsyncLifetime
         Assert.NotNull(newRow);
         Assert.Null(newRow!.EffectiveTo);
         Assert.Equal("new", newRow.Description);
-        Assert.Equal(1L, newRow.Version);
+        Assert.Equal(2L, newRow.Version);
 
-        // Audit produced by the endpoint: exactly one SUPERSEDED with version pair 1 → 1.
+        // Audit produced by the endpoint: exactly one SUPERSEDED with version pair 1 → 2.
         var audits = await ReadAllAuditAsync(timeType);
         var superseded = audits.Where(a => a.Action == "SUPERSEDED").ToList();
         Assert.Single(superseded);
         Assert.Equal(1L, superseded[0].VersionBefore);
-        Assert.Equal(1L, superseded[0].VersionAfter);
+        Assert.Equal(2L, superseded[0].VersionAfter);
 
         // Outbox produced by the endpoint's real IOutboxEnqueue.
         Assert.Equal(1L, await CountOutboxAsync(StreamId(timeType), "WageTypeMappingSuperseded"));
@@ -261,11 +261,11 @@ public sealed class WageTypeMappingSupersessionTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, delRsp.StatusCode);
 
         // POST re-create same natural key — Case B: closed-today predecessor with
-        // effective_from < today → fresh INSERT at version 1; CREATED audit + Created outbox.
+        // effective_from < today → fresh INSERT at the key's next version; CREATED audit + Created outbox.
         var postRsp = await PostAsync(client, timeType,
             wageType: "SLS_0110", description: "recreated-case-B", effectiveFrom: today);
         Assert.Equal(HttpStatusCode.Created, postRsp.StatusCode);
-        Assert.Equal("\"1\"", postRsp.Headers.ETag!.Tag);
+        Assert.Equal("\"2\"", postRsp.Headers.ETag!.Tag);
 
         // State: 2 rows — closed predecessor + new open row.
         Assert.Equal(2L, await CountRowsForNaturalKeyAsync(timeType));
@@ -277,7 +277,7 @@ public sealed class WageTypeMappingSupersessionTests : IAsyncLifetime
         Assert.NotNull(newRow);
         Assert.Null(newRow!.EffectiveTo);
         Assert.Equal("recreated-case-B", newRow.Description);
-        Assert.Equal(1L, newRow.Version);
+        Assert.Equal(2L, newRow.Version);
 
         // Audit chain produced by the endpoints: DELETED then CREATED, never SUPERSEDED.
         var audits = await ReadAllAuditAsync(timeType);

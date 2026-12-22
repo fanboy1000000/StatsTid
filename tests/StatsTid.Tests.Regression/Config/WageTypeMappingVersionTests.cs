@@ -65,11 +65,11 @@ public sealed class WageTypeMappingVersionTests : IClassFixture<GapFillHostFixtu
         await AssertStatusAsync(204, await DeleteAsync(_fx.Client, timeType, version: 1));
         var created = await CreateAsync(timeType);
         await AssertStatusAsync(201, created);
-        Assert.Equal("\"2\"", created.Headers.ETag?.Tag);
-        Assert.Equal(2L, (await JsonAsync(created)).GetProperty("version").GetInt64());
 
         await AssertRefusedAsync(timeType, () => ChangeAsync(_fx.Client, timeType, "SLS_STALE", version: 1));
 
+        Assert.Equal("\"2\"", created.Headers.ETag?.Tag);
+        Assert.Equal(2L, (await JsonAsync(created)).GetProperty("version").GetInt64());
         Assert.Equal([("DELETED", 1L, 1L), ("CREATED", null, 2L)], await AuditVersionsAsync(timeType));
     }
 
@@ -86,11 +86,11 @@ public sealed class WageTypeMappingVersionTests : IClassFixture<GapFillHostFixtu
         await AssertStatusAsync(204, await DeleteAsync(_fx.Client, timeType, version: 1));
         var filled = await FillAsync(_fx.Client, FillBody(timeType, Feb, null));
         await AssertStatusAsync(201, filled);
-        Assert.Equal("\"2\"", filled.Headers.ETag?.Tag);
-        Assert.Equal(2L, (await JsonAsync(filled)).GetProperty("version").GetInt64());
 
         await AssertRefusedAsync(timeType, () => ChangeAsync(_fx.Client, timeType, "SLS_STALE", version: 1));
 
+        Assert.Equal("\"2\"", filled.Headers.ETag?.Tag);
+        Assert.Equal(2L, (await JsonAsync(filled)).GetProperty("version").GetInt64());
         Assert.Equal(
             [("CREATED", null, 1L), ("DELETED", 1L, 1L), ("CREATED", null, 2L)], await AuditVersionsAsync(timeType));
     }

@@ -349,13 +349,13 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
         var emptyId = await SeedRowAsync(_fx.ConnectionString, timeType, Today, Today, version: 2);
         await AssertStatusAsync(201, await FillAsync(_fx.Client, FillBody(timeType, D(2, 1), null)));
 
-        var response = await ChangeAsync(_fx.Client, timeType, "SLS_CHANGED", version: 1);
+        var response = await ChangeAsync(_fx.Client, timeType, "SLS_CHANGED", version: 3);
 
         await AssertStatusAsync(200, response);
-        Assert.Equal("\"3\"", response.Headers.ETag?.Tag);
+        Assert.Equal("\"4\"", response.Headers.ETag?.Tag);
         var rows = await RowsAsync(_fx.ConnectionString, timeType);
         Assert.Equal(
-            new[] { ("SLS_FILL", D(2, 1), (DateOnly?)Today, 1L), ("SLS_CHANGED", Today, (DateOnly?)null, 3L) },
+            new[] { ("SLS_FILL", D(2, 1), (DateOnly?)Today, 3L), ("SLS_CHANGED", Today, (DateOnly?)null, 4L) },
             rows.Select(r => (r.WageType, r.From, r.To, r.Version)).ToArray());
         Assert.Equal(emptyId, rows[1].MappingId);
     }
@@ -379,7 +379,7 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
         var rows = await RowsAsync(_fx.ConnectionString, timeType);
         Assert.Equal(
             new[] { (D(2, 1), (DateOnly?)Today), (Today, (DateOnly?)null) }, rows.Select(r => (r.From, r.To)).ToArray());
-        Assert.Equal((emptyId, 2L), (rows[1].MappingId, rows[1].Version));
+        Assert.Equal((emptyId, 3L), (rows[1].MappingId, rows[1].Version));
     }
 
     /// <summary>

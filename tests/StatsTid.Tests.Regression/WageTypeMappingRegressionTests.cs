@@ -244,8 +244,7 @@ public sealed class WageTypeMappingRegressionTests : IAsyncLifetime
             EffectiveFrom = SeedEffectiveFrom,
         };
 
-        var created = await repo.CreateAsync(mapping);
-        Assert.True(created);
+        Assert.Equal(1L, await repo.CreateAsync(mapping));
 
         Assert.Equal("SLS_0998", await CodeAsync("HOLIDAY_PAY", "OK26", "PROSA", position: null));
     }
