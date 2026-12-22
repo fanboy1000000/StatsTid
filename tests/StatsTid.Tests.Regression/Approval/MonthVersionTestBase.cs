@@ -208,9 +208,10 @@ public abstract class MonthVersionTestBase : SendCommandMatrixTestBase
             await tx.CommitAsync();
         }
 
+        /// <summary>Rolls back what was not released.</summary>
         public async ValueTask DisposeAsync()
         {
-            await ReleaseAsync();
+            await tx.DisposeAsync();
             await conn.DisposeAsync();
         }
     }
