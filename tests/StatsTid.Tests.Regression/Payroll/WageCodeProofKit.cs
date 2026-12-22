@@ -20,7 +20,10 @@ internal static class WageCodeProofKit
     {
         await using var conn = fx.Db.Create();
         await conn.OpenAsync();
+        // CA2100-justified (QUAL-073 ratchet): the SQL text is written in the tests; values go in as parameters.
+#pragma warning disable CA2100
         await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
         foreach (var (name, value) in args)
             cmd.Parameters.AddWithValue(name, value);
         return await cmd.ExecuteNonQueryAsync();
@@ -30,7 +33,10 @@ internal static class WageCodeProofKit
     {
         await using var conn = fx.Db.Create();
         await conn.OpenAsync();
+        // CA2100-justified (QUAL-073 ratchet): the SQL text is written in the tests; values go in as parameters.
+#pragma warning disable CA2100
         await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
         foreach (var (name, value) in args)
             cmd.Parameters.AddWithValue(name, value);
         return await cmd.ExecuteScalarAsync();
