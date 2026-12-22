@@ -7,14 +7,14 @@ using StatsTid.Tests.Unit.Serialization.Goldens;
 namespace StatsTid.Tests.Unit.Rules;
 
 /// <summary>
-/// Twenty fixed months and the engine's full answer for each (QUAL-307, S152 AC-33).
+/// Twenty-one fixed months and the engine's full answer for each (QUAL-307, S152 AC-33).
 ///
 /// <para>
 /// <b>Why.</b> A stored payroll month names the arithmetic it was calculated with
 /// (<see cref="MonthlyTimelineCore.EvaluationModel"/>), and a replay refuses another marker (ADR-016 D10).
 /// Nothing else notices a change to the arithmetic under an unchanged marker; these months do. The
 /// captured answers are in <c>Serialization/Goldens/frozen-months.&lt;marker&gt;.golden</c>, one month a
-/// line. They prove "unchanged", not "right"; eight months are also worked out by hand
+/// line. They prove "unchanged", not "right"; nine months are also worked out by hand
 /// (<see cref="FrozenMonthHandWorkedTests"/>).
 /// </para>
 ///

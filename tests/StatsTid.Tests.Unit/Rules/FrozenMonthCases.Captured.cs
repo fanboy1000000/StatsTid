@@ -30,6 +30,7 @@ internal static partial class FrozenMonthCases
         AnnualNormResearcher(),
         EasterMarch2027(),
         LeavesSchemeAtPeriodEnd(),
+        PartTime0625HalfEvenSeptember2026(),
     ];
 
     // Skaertorsdag 2, Langfredag 3, 2. Paaskedag 6 April; work on the 3rd, a sick day the 7th.

@@ -3,7 +3,7 @@ using StatsTid.SharedKernel.Models;
 namespace StatsTid.Tests.Unit.Rules;
 
 /// <summary>
-/// Eight of the frozen months, worked out by hand from the agreement rules before the engine was run
+/// Nine of the frozen months, worked out by hand from the agreement rules before the engine was run
 /// (QUAL-307, S152 AC-33). A captured answer proves a month is unchanged; these figures say it is right.
 ///
 /// <para>
@@ -18,7 +18,7 @@ namespace StatsTid.Tests.Unit.Rules;
 /// </para>
 ///
 /// <para>
-/// <b>Red conditions</b> (mutation): DayNorm.ForWeekday rounding to 1 decimal fails 02 (and others);
+/// <b>Red conditions</b> (mutation): DayNorm.ForWeekday rounding to 1 decimal fails 21;
 /// removing 2. Pinsedag from DanishCalendar fails 01. Each assertion is an exact figure.
 /// </para>
 /// </summary>
@@ -97,6 +97,20 @@ public sealed class FrozenMonthHandWorkedTests
         AssertNorm(a, 162.80m, 155.40m);
         AssertFlex(a, 155.40m, 7.40m, 162.80m, 0m, 0m);
         Assert.Empty(a.Absence);
+        AssertNoOvertimeSupplementOrPayout(a);
+    }
+
+    // Fraction 0.625: a day is round(37 x 0.625 / 5 = 4.625), half to even: 4.62. Norm 22 x 4.62 = 101.64.
+    // Sick 1 Sep stored at 0 hours: one day = 4.62. Worked 21 x 5.00 = 105.00.
+    // Delta 105.00 + 4.62 - 101.64 = +7.98.
+    [Fact]
+    public void PartTime0625_HalfEvenDay_September2026()
+    {
+        var a = FrozenMonthCases.Run(FrozenMonthCases.PartTime0625HalfEvenSeptember2026());
+
+        AssertNorm(a, 101.64m, 105.00m);
+        AssertFlex(a, 105.00m, 4.62m, 101.64m, 7.98m, 7.98m);
+        Assert.Equal(new[] { ("SICK_DAY", 4.62m, 1.0m, Sep(1)) }, Lines(a.Absence));
         AssertNoOvertimeSupplementOrPayout(a);
     }
 

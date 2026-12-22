@@ -68,6 +68,12 @@ internal static partial class FrozenMonthCases
         opening: 1.40m,
         cutoff: D(2026, 9, 15));
 
+    public static FrozenMonthCase PartTime0625HalfEvenSeptember2026() => Month(
+        "21-part-time-0625-half-even-day-september-2026", 2026, 9,
+        [Piece(D(2026, 9, 1), D(2026, 9, 30), Config("HK", D(2026, 9, 1)), 0.625m)],
+        Work(2026, 9, 5.00m, Sep26Weekdays.Except([1]).ToArray()),
+        absences: [Absent(D(2026, 9, 1), AbsenceTypes.SickDay, 0m)]);
+
     public static FrozenMonthCase LeaveAndReenterFlexSeptember2026()
     {
         var config = Config("HK", D(2026, 9, 1));
