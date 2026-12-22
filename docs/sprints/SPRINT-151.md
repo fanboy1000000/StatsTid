@@ -1513,9 +1513,10 @@ The owner postponed this to the Statens SSO login. The panel works around it in 
 
 ### Still to come (placeholders, filled as each step returns)
 
-- **The early owner run (Q-2), on `s151-early-run` (`3a38da81`):** *pending.*
-- **K:** *the close candidate, cut after the early run's fixes, if any, are merged.*
+- **The early owner run (Q-2), on `s151-early-run` (`3a38da81`), 2026-12-22:** run by the owner on the other machine, not by CI. `RESULT: PASS`, 38 of 38 with no retries: demo stack AC-1 1, AC-1b 1, AC-2 3; own answers AC-1 15, AC-2 3, AC-3 15. The stack was rebuilt and reseeded at that commit. The refinement's c2 N-5 is settled: the other machine can run the command. Report: `.claude/plans/s151/reports/early-owner-run-2026-12-22.md`.
+- **Two owner findings came with it** (`.claude/plans/owner-findings/`): a blank weekday blocks the sending of a month, and the project admin page. Neither is part of S151; both are registered and planned after it.
+- **K:** the commit that writes this line. The early run asked for no fix.
 - **C-2, CI on K:** *pending.*
-- **C-2b, the recorded run on K:** *pending, or a named line if K differs from the early run only in documents.*
+- **C-2b, the recorded run on K:** the early run counts as it. K differs from `3a38da81` only under `docs/` and `.claude/` (plans, records, two review agent definitions); no product code, test, tool or CI file changed.
 - **C-3, Step 7a on both lenses, base `74087931`:** *pending.*
 - **C-4 and C-5:** *pending.*
