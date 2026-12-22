@@ -610,8 +610,8 @@ public static class ApprovalEndpoints
 
             // A month with a clock period that cannot be read is not approved (QUAL-276): last of the
             // refusals, on the row the UPDATE above has locked, and before any audit or outbox row.
-            // Returning without a commit rolls the UPDATE back. The work time cannot move under this read:
-            // the Skema save refuses a sent month, and only a reopen, which needs this row, unlocks it.
+            // Returning without a commit rolls the UPDATE back. The read needs no employee lock: the
+            // Skema save stores no unreadable period, so none can appear after it.
             var workTimeRows = await workTimeRepo.GetByEmployeeAndDateRangeAsync(
                 period.EmployeeId, period.PeriodStart, period.PeriodEnd, ct);
             if (UnreadableWorkTimeRefusal(workTimeRows, loggerFactory, dates =>
