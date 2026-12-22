@@ -2883,6 +2883,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/wage-type-mappings/gap-fills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StatsTid.Backend.Api.Endpoints.WageTypeMappingEndpoints.FillWageTypeMappingGapRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.WageTypeMappingGapFillResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/entitlement-configs": {
         parameters: {
             query?: never;
@@ -7506,6 +7545,20 @@ export interface components {
             /** Format: int32 */
             count: number;
         };
+        "StatsTid.Backend.Api.Contracts.WageTypeMappingGapFillResponse": {
+            timeType: string;
+            wageType: string;
+            okVersion: string;
+            agreementCode: string;
+            position: string;
+            description: string | null;
+            /** Format: int64 */
+            version: number;
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: date */
+            effectiveTo: string | null;
+        };
         "StatsTid.Backend.Api.Contracts.WageTypeMappingResponse": {
             timeType: string;
             wageType: string;
@@ -8107,6 +8160,18 @@ export interface components {
             description?: string | null;
             /** Format: date */
             effectiveFrom?: string | null;
+        };
+        "StatsTid.Backend.Api.Endpoints.WageTypeMappingEndpoints.FillWageTypeMappingGapRequest": {
+            timeType: string;
+            wageType: string;
+            okVersion: string;
+            agreementCode: string;
+            position?: string | null;
+            description?: string | null;
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: date */
+            effectiveTo?: string | null;
         };
         "StatsTid.Backend.Api.Endpoints.WageTypeMappingEndpoints.UpdateWageTypeMappingRequest": {
             timeType: string;

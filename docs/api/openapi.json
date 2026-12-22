@@ -2805,6 +2805,35 @@
         }
       }
     },
+    "/api/admin/wage-type-mappings/gap-fills": {
+      "post": {
+        "tags": [
+          "StatsTid.Backend.Api"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatsTid.Backend.Api.Endpoints.WageTypeMappingEndpoints.FillWageTypeMappingGapRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.WageTypeMappingGapFillResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/entitlement-configs": {
       "get": {
         "tags": [
@@ -12234,6 +12263,55 @@
         },
         "additionalProperties": false
       },
+      "StatsTid.Backend.Api.Contracts.WageTypeMappingGapFillResponse": {
+        "required": [
+          "agreementCode",
+          "description",
+          "effectiveFrom",
+          "effectiveTo",
+          "okVersion",
+          "position",
+          "timeType",
+          "version",
+          "wageType"
+        ],
+        "type": "object",
+        "properties": {
+          "timeType": {
+            "type": "string"
+          },
+          "wageType": {
+            "type": "string"
+          },
+          "okVersion": {
+            "type": "string"
+          },
+          "agreementCode": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "StatsTid.Backend.Api.Contracts.WageTypeMappingResponse": {
         "required": [
           "agreementCode",
@@ -14184,6 +14262,48 @@
             "nullable": true
           },
           "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Endpoints.WageTypeMappingEndpoints.FillWageTypeMappingGapRequest": {
+        "required": [
+          "agreementCode",
+          "effectiveFrom",
+          "okVersion",
+          "timeType",
+          "wageType"
+        ],
+        "type": "object",
+        "properties": {
+          "timeType": {
+            "type": "string"
+          },
+          "wageType": {
+            "type": "string"
+          },
+          "okVersion": {
+            "type": "string"
+          },
+          "agreementCode": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "effectiveTo": {
             "type": "string",
             "format": "date",
             "nullable": true
