@@ -74,6 +74,8 @@ export function endLogin(): void {
   unsettled.clear()
 }
 
+// shortcut(pending): a save that fails after its page has gone, and before "Log ud" is pressed, is
+// reported to nobody and not retried; upgrade when save failures get a shell-wide notice.
 export function trackSave(save: Promise<SaveOutcome>): void {
   unsettled.add(save)
   const forget = () => { unsettled.delete(save) }

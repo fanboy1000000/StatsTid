@@ -718,6 +718,9 @@ export function SkemaGrid({
         })
       }
       // Left unreadable or negative: the value from before the field was entered is saved again.
+      // shortcut(pending): only leaving the cell (a blur) restores; a page that goes or locks with the
+      // cell focused (browser Back, the test panel's renewal) keeps what was last passed on; upgrade
+      // when leaving the page asks first (QUAL-332).
       const before = beforeRef.current
       beforeRef.current = null
       if (editing && before?.key === editing.key) {
