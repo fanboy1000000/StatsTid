@@ -1050,6 +1050,9 @@ public static class SkemaEndpoints
             //       NORMAL_HOURS line, so a cell never stores 0: emptying it is a clear (the
             //       Cleared member), which inserts no row at all. 0 never means "remove" here, so a
             //       hand-built or stale request carrying 0 cannot delete silently.
+            //       Nor more than 24: "730" typed for 7:30 is not 730 hours. An absence has the limit
+            //       too, because the day's planned hours cap it only where a dated profile covers the
+            //       day.
             //   (2) an entry, posted or cleared, whose projectCode is null, empty or whitespace
             //       (IsNullOrWhiteSpace). `required string` only demands that the property is
             //       PRESENT, so an explicit JSON null passes model binding and would key a cell by
@@ -1077,6 +1080,15 @@ public static class SkemaEndpoints
                         hours = entry.Hours,
                         message = $"Timer for {entry.Date:dd-MM-yyyy} skal være større end 0."
                     });
+                if (entry.Hours > 24m)
+                    return Results.BadRequest(new
+                    {
+                        error = "skema_cell_hours_over_24",
+                        date = entry.Date,
+                        projectCode = entry.ProjectCode,
+                        hours = entry.Hours,
+                        message = $"Timer for {entry.Date:dd-MM-yyyy} kan højst være 24."
+                    });
             }
             foreach (var absence in request.Absences ?? Array.Empty<SkemaAbsence>())
             {
@@ -1088,6 +1100,15 @@ public static class SkemaEndpoints
                         absenceType = absence.AbsenceType,
                         hours = absence.Hours,
                         message = $"Timer for {absence.Date:dd-MM-yyyy} skal være større end 0."
+                    });
+                if (absence.Hours > 24m)
+                    return Results.BadRequest(new
+                    {
+                        error = "skema_cell_hours_over_24",
+                        date = absence.Date,
+                        absenceType = absence.AbsenceType,
+                        hours = absence.Hours,
+                        message = $"Timer for {absence.Date:dd-MM-yyyy} kan højst være 24."
                     });
             }
             foreach (var cleared in clearedEntries)
