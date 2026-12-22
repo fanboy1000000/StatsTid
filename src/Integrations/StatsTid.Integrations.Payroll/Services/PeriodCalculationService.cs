@@ -96,7 +96,8 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// (<see cref="PlanInputs.ConfigRuns"/>; configurations and customs are data, ADR-043 D12, D9), the person's
 /// membership timeline from the ledger start to the month's last day plus one (<see cref="PlanInputs.MembershipTimeline"/>),
 /// the settlement cutoff, the opening flex balance, the hours rows' event ids, the
-/// as-of outbox id and the rows' lossless digests; the arithmetic, which is code, is recorded as the Rule
+/// as-of outbox id, the rows' lossless digests and the pay code of each segment and time type with a line
+/// (<see cref="PlanInputs.WageTypeCodes"/>, QUAL-259); the arithmetic, which is code, is recorded as the Rule
 /// Engine's evaluation-model marker. The engine requests carry the frozen customs and membership (R-D43): the timeline
 /// call each piece's membership, the day-after value and the month's customs, the absence call its segment's customs.
 /// The membership timeline is not sent: payroll cuts each record's membership text from it
@@ -107,7 +108,7 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// <c>segment_manifests</c> projection first, the event store as fallback), reconstructs the
 /// <see cref="PlannedCalculation"/> through <see cref="PeriodPlanner.FromManifest"/>, re-reads the recorded
 /// hours rows by event id, verifies them, evaluates from the frozen inputs only (the frozen configurations
-/// included; it never resolves one), and refuses when the engine's marker no longer matches. The result
+/// and pay codes included; it never looks one up), and refuses when the engine's marker no longer matches. The result
 /// carries the <em>same</em> manifest id; no new manifest is minted.
 /// </para>
 ///
@@ -1031,7 +1032,7 @@ public sealed class PeriodCalculationService
         var outcome = await EvaluateAsync(
             admitted.Plan, inputs, admitted.Hours, profile.EmployeeId,
             opening?.Balance ?? 0m, opening?.Provenance,
-            authorizationHeader, correlationId, emitAuditEvents, isReplay: false, ct);
+            authorizationHeader, correlationId, emitAuditEvents, storedCodes: null, ct);
 
         return outcome with
         {
@@ -1632,7 +1633,7 @@ public sealed class PeriodCalculationService
     /// <b>The frozen inputs (S145 / TASK-14513).</b> A successful evaluation records what it ran on as one
     /// <see cref="PlanInputs"/> (<see cref="FreezePlanInputs"/>): the pieces, the configuration sent with each
     /// and the cutoff it was given, the opening balance, the hours rows' event ids, highest outbox id and
-    /// lossless digests, and the engine's marker. A forward calculation writes it onto the manifest; every
+    /// lossless digests, the engine's marker and the pay codes its lines were given. A forward calculation writes it onto the manifest; every
     /// outcome carries it, and a replay compares its marker with the manifest's record. A refused evaluation
     /// records nothing.
     /// </para>
@@ -1655,17 +1656,20 @@ public sealed class PeriodCalculationService
     /// the month settled stretch by stretch, never cut down to a cap; ADR-043 D6) and the provenance, and with them the
     /// engine's flex outcome (the cap state and removed hours, the dated exits and their sums, the minus-cap breach and
     /// the daily-cap excess, copied under the same names) and the month's membership stretches
-    /// (<see cref="FlexMembershipStretches"/>). Under <c>UNTRACKED</c> every <c>FLEX_PAYOUT</c> export line is dropped (a
+    /// (<see cref="FlexMembershipStretches"/>). Under <c>UNTRACKED</c> no <c>FLEX_PAYOUT</c> line is exported (a
     /// payout from a balance that is not tracked would be money from nowhere), the balance and outcome members are null
-    /// and the provenance says <c>UNTRACKED</c>; a replay of such a manifest drops them the same way (R-33 item 2). A
+    /// and the provenance says <c>UNTRACKED</c>; a replay of such a manifest leaves them out the same way (R-33 item 2). A
     /// <c>null</c> provenance (no EMPLOYED day, or a manifest frozen before S146) reports no balance at all.
     /// </para>
     ///
     /// <para>
-    /// <b>A pay line without a pay code (QUAL-304; ADR-018 D14).</b> A calculation is refused with
-    /// <see cref="WageTypeCodesMissingException"/>, naming every such line, before anything is written.
-    /// <paramref name="isReplay"/> is <c>true</c> only for <see cref="ReplayAsync"/>, which leaves the line out and
-    /// logs it: the month was already recorded, and a refusal would hide it.
+    /// <b>The pay codes (QUAL-259, QUAL-304; ADR-018 D14).</b> Each segment and time type with a line gets one code. A
+    /// calculation (<paramref name="storedCodes"/> is <c>null</c>) looks it up in the mapping table, and is refused with
+    /// <see cref="WageTypeCodesMissingException"/>, naming every line without one, before anything is written. A replay
+    /// passes its manifest's <see cref="PlanInputs.WageTypeCodes"/> and never reads the table. A code its proof lacks is
+    /// an entry with a <c>null</c> <see cref="FrozenWageTypeCode.WageType"/> in the outcome's
+    /// <see cref="PeriodCalculationOutcome.PlanInputs"/>, for which <see cref="ReplayAsync"/> refuses once it has
+    /// compared the engine's marker; a replay's inputs are never written.
     /// </para>
     /// </summary>
     private async Task<PeriodCalculationOutcome> EvaluateAsync(
@@ -1678,7 +1682,7 @@ public sealed class PeriodCalculationService
         string? authorizationHeader,
         Guid? correlationId,
         bool emitAuditEvents,
-        bool isReplay,
+        IReadOnlyList<FrozenWageTypeCode>? storedCodes,
         CancellationToken ct)
     {
         // Belt + braces at the emission boundary: the manifest is about to be persisted as the
@@ -1937,46 +1941,26 @@ public sealed class PeriodCalculationService
         }
 
         // S146 TASK-14605 (R-14 case 3b; case 3a since S147 TASK-14715): a month before the ledger start, recorded or
-        // not, runs UNTRACKED — its flex is not tracked, so no payout may come from it: every FLEX_PAYOUT export line
-        // is dropped below (the rule report keeps what the engine computed). A replay of an UNTRACKED manifest drops
-        // them the same way (R-33 item 2).
+        // not, runs UNTRACKED — its flex is not tracked, so no payout may come from it: its FLEX_PAYOUT lines need no
+        // pay code, get none and are not exported (the rule report keeps what the engine computed). A replay of an
+        // UNTRACKED manifest leaves them out the same way (R-33 item 2).
         var untracked = string.Equals(openingFlexProvenance, FlexLedgerOpening.Untracked, StringComparison.Ordinal);
 
-        // Map each segment's line items to pay codes, looked up by the segment's WtmNaturalKey (the replay-stable triple
-        // of its snapshot, ADR-020 D1) on the segment's first day (ADR-016 D10). After the last rule-engine call and in
-        // one read, so every code and every gap named below is the mapping table at one moment.
-        var naturalKeys = plan.Segments
-            .Select(s => s.EmploymentStatus == EmploymentWindowStatus.NOT_EMPLOYED ? null : NaturalKeyOf(s, plan.ManifestId))
-            .ToList();
-        var lookups = naturalKeys.SelectMany((key, s) => perSegmentRuleResults[s]
+        // One pay code per segment and time type with a line, in the order the proof stores them. The exported lines and
+        // the proof both take their code from this one list, so they cannot disagree (QUAL-259).
+        var coded = employedIndices
+            .SelectMany(s => perSegmentRuleResults[s]
                 .Where(r => r.Success)
                 .SelectMany(r => r.LineItems)
-                .Select(li => new WageTypeLookup(li.TimeType, key!, plan.Segments[s].StartDate)))
-            .ToHashSet();
-        IReadOnlyDictionary<WageTypeLookup, WageTypeAnswer> codes = lookups.Count == 0
-            ? new Dictionary<WageTypeLookup, WageTypeAnswer>()
-            : await _mappingService.GetWageTypesAtAsync(lookups, ct);
-        var linesWithoutCode = codes.Where(c => c.Value.WageType is null).ToList();
-
-        // A pay line without a pay code would be hours missing from the export, so the calculation is refused before
-        // anything is written (QUAL-304). A payout line an UNTRACKED month drops anyway needs no code.
-        if (untracked)
-            linesWithoutCode.RemoveAll(l => l.Key.TimeType == FlexLedgerOpening.FlexPayoutTimeType);
-        if (linesWithoutCode.Count > 0)
-        {
-            // Server log only: the segment's first day can be a hire date and never reaches a response (ADR-040 D7).
-            foreach (var (line, _) in linesWithoutCode)
-            {
-                _logger.LogWarning(
-                    "No wage type mapping for {TimeType}/{OkVersion}/{Agreement}/{Position} at {AsOfDate}, manifest " +
-                    "{ManifestId}: {Consequence}",
-                    line.TimeType, line.Key.OkVersion, line.Key.AgreementCode, line.Key.Position, line.AsOfDate,
-                    plan.ManifestId, isReplay ? "the replay leaves the line out" : "the calculation is refused");
-            }
-
-            if (!isReplay)
-                throw UnmappedRefusal(plan.ManifestId, linesWithoutCode);
-        }
+                .Where(li => !(untracked && li.TimeType == FlexLedgerOpening.FlexPayoutTimeType))
+                .Select(li => (SegmentStart: plan.Segments[s].StartDate, li.TimeType)))
+            .Distinct()
+            .OrderBy(c => c.SegmentStart)
+            .ThenBy(c => c.TimeType, StringComparer.Ordinal)
+            .ToList();
+        var wageTypeCodes = storedCodes is null
+            ? await LookUpWageTypeCodesAsync(plan, coded, ct)
+            : StoredWageTypeCodes(coded, storedCodes);
 
         // ---------------------------------------------------------------
         // 4. Strategy-driven merge of per-segment rule results (ADR-016 D3 / D7). Each rule
@@ -1997,18 +1981,13 @@ public sealed class PeriodCalculationService
         //    that reached this point was checked to carry each of its three rule ids exactly once
         //    (TimelineReplyDefect), so the map cannot collide; no timeline call (no EMPLOYED segment) → null.
         // ---------------------------------------------------------------
-        var allExportLines = plan.Segments.SelectMany((segment, s) => naturalKeys[s] is { } key
-            ? MapSegmentToExportLines(perSegmentRuleResults[s], segmentProfiles[s]!, segment, key, codes, plan.ManifestId)
-            : []).ToList();
+        var allExportLines = employedIndices
+            .SelectMany(s => MapSegmentToExportLines(
+                perSegmentRuleResults[s], segmentProfiles[s]!, plan.Segments[s], wageTypeCodes, plan.ManifestId))
+            .ToList();
         var allRuleResults = MergePerSegmentRuleResults(
             perSegmentRuleResults, ruleSet, employeeId, plan.ManifestId,
             timelineRows: timeline?.Results.ToDictionary(r => r.RuleId, StringComparer.Ordinal));
-
-        if (untracked)
-        {
-            allExportLines.RemoveAll(l =>
-                string.Equals(l.SourceTimeType, FlexLedgerOpening.FlexPayoutTimeType, StringComparison.Ordinal));
-        }
 
         // S146 TASK-14605 (C1): the month's balances and, with them, its flex outcome (ADR-043 D6). The closing is the
         // engine's NewBalance, the identity's closing: closing = opening + delta − cap-removed − exit-forfeited +
@@ -2043,11 +2022,12 @@ public sealed class PeriodCalculationService
 
         // ---------------------------------------------------------------
         // 5. Freeze what this evaluation ran on (refinement A7; ADR-043 D12, ADR-016 D10): every input as a
-        //    stored value, the configuration sent with each piece included, and the arithmetic as the engine's
-        //    marker. A replay re-runs exactly this.
+        //    stored value, the configuration sent with each piece and the pay codes included, and the arithmetic as
+        //    the engine's marker. A replay re-runs exactly this.
         //    S146 TASK-14605 (R-33 item 2): with the opening's provenance, so a replay reproduces it.
         // ---------------------------------------------------------------
-        var planInputs = FreezePlanInputs(inputs, recordedHours, openingFlexBalance, openingFlexProvenance, timeline);
+        var planInputs = FreezePlanInputs(
+            inputs, recordedHours, openingFlexBalance, openingFlexProvenance, timeline, wageTypeCodes);
 
         // ---------------------------------------------------------------
         // 6. Persist the proof (ADR-016 D10): the SegmentManifestCreated event, carrying the frozen
@@ -2169,7 +2149,9 @@ public sealed class PeriodCalculationService
     /// <item><see cref="PlanInputs.EntriesDigest"/> / <see cref="PlanInputs.AbsencesDigest"/> — the lossless
     /// digests of the rows as read, before normalization (R15, <see cref="HoursDigest"/>);</item>
     /// <item><see cref="PlanInputs.EvaluationModel"/> — what the Rule Engine returned for the timeline call; for
-    /// a plan that made no call (no EMPLOYED segment), <see cref="NoEngineCallEvaluationModel"/>.</item>
+    /// a plan that made no call (no EMPLOYED segment), <see cref="NoEngineCallEvaluationModel"/>;</item>
+    /// <item><see cref="PlanInputs.WageTypeCodes"/> — the codes the export lines carry, one per segment and time type
+    /// with a line, empty when the month has none (QUAL-259).</item>
     /// </list>
     /// Pure: it reads nothing. Only called on the success path, where a missing timeline answer can only mean
     /// that no call was made (a failed call refuses the calculation before this point, R-6).
@@ -2179,7 +2161,8 @@ public sealed class PeriodCalculationService
         RecordedHours recordedHours,
         decimal openingFlexBalance,
         string? openingFlexProvenance,
-        TimelineEvaluationResponse? timeline)
+        TimelineEvaluationResponse? timeline,
+        IReadOnlyList<FrozenWageTypeCode> wageTypeCodes)
     {
         var maxEntryOutboxId = recordedHours.Entries.Count > 0 ? recordedHours.Entries.Max(r => r.OutboxId) : 0L;
         var maxAbsenceOutboxId = recordedHours.Absences.Count > 0 ? recordedHours.Absences.Max(r => r.OutboxId) : 0L;
@@ -2203,6 +2186,7 @@ public sealed class PeriodCalculationService
                 { CustomaryDays = inputs.CustomaryDays[i] })
                 .ToArray(),
             MembershipTimeline = inputs.MembershipTimeline,
+            WageTypeCodes = wageTypeCodes,
         };
     }
 
@@ -2404,8 +2388,9 @@ public sealed class PeriodCalculationService
 
             // Only the pieces (their membership and the month's flex-cap exception included), their configuration runs (their
             // customs included), the cutoff and the membership timeline of this form are compared. The hours are not read
-            // again (they are pinned by event id and digest), so the frozen form is built with none.
-            fresh = FreezePlanInputs(inputs, new RecordedHours([], []), 0m, null, null);
+            // again (they are pinned by event id and digest), so the frozen form is built with none. Nor are the pay codes:
+            // the code recorded is the code calculated, whatever the mapping table says now (QUAL-259).
+            fresh = FreezePlanInputs(inputs, new RecordedHours([], []), 0m, null, null, []);
         }
         catch (ConfigLookupUnavailableException ex)
         {
@@ -3530,7 +3515,8 @@ public sealed class PeriodCalculationService
     /// re-runs the evaluation. The hours rows are checked against their record. The agreement configurations are
     /// on the manifest by value, so the replay sends exactly the ones the month was paid on and never looks one up
     /// again (ADR-043 D12, ADR-016 D10): a configuration published since, even one dated back into the month,
-    /// changes nothing here; it reaches a paid month only through an explicit correction. The arithmetic version
+    /// changes nothing here; it reaches a paid month only through an explicit correction. The same holds for the pay
+    /// codes: the manifest holds the ones that were sent, and the mapping table is never read (QUAL-259). The arithmetic version
     /// is checked through the marker the Rule Engine returns. Anything that no longer matches refuses the replay
     /// by name instead of producing a different figure.
     /// </para>
@@ -3543,9 +3529,11 @@ public sealed class PeriodCalculationService
     /// <see cref="InvalidOperationException"/>, as before;</item>
     /// <item>no complete frozen inputs on the manifest (<see cref="IsComplete"/>) — every pre-S145 manifest (the
     /// ADR-016:242 exception), a manifest written before the configurations were frozen (no
-    /// <see cref="PlanInputs.ConfigRuns"/>, or a piece without an organisation; S148 ruling R-5), a null or empty
+    /// <see cref="PlanInputs.ConfigRuns"/>, or a piece without an organisation; S148 ruling R-5) or before the pay
+    /// codes were stored (no <see cref="PlanInputs.WageTypeCodes"/>; QUAL-259), a null or empty
     /// member — or frozen inputs that do not fit together (<see cref="FrozenInputsDefect"/>: configurations that
-    /// do not match the pieces one for one, or an EMPLOYED segment no piece covers) →
+    /// do not match the pieces one for one, an EMPLOYED segment no piece covers, or two pay codes for one segment and
+    /// time type) →
     /// <see cref="ReplayRefusedException.ManifestWithoutFrozenInputs"/>. Every frozen-input check is here, before
     /// any Rule Engine call (the classifications included) and before the hours read;</item>
     /// <item>the plan from the manifest (<see cref="PeriodPlanner.FromManifest"/>), and the evaluation inputs from
@@ -3556,9 +3544,12 @@ public sealed class PeriodCalculationService
     /// <see cref="ReplayRefusedException.EntriesDigestMismatch"/> /
     /// <see cref="ReplayRefusedException.AbsencesDigestMismatch"/>;</item>
     /// <item>evaluation (<see cref="EvaluateAsync"/>, no manifest minted), on the frozen opening balance, with
-    /// each piece's frozen configuration;</item>
+    /// each piece's frozen configuration and the stored pay codes;</item>
     /// <item>the engine's marker compared with the record →
-    /// <see cref="ReplayRefusedException.EvaluationModelChanged"/>.</item>
+    /// <see cref="ReplayRefusedException.EvaluationModelChanged"/>;</item>
+    /// <item>a line the stored codes hold no code for →
+    /// <see cref="ReplayRefusedException.WageTypeCodeMissing"/>. After the marker, so changed arithmetic, which can
+    /// produce other lines, is refused as what it is.</item>
     /// </list>
     /// A failed rule-engine call returns the refused result (<c>Success == false</c>, no figure; S145 ruling
     /// R-6), exactly as a forward calculation does: an engine that cannot be reached proves nothing either way.
@@ -3572,8 +3563,9 @@ public sealed class PeriodCalculationService
     /// agreement-code repository, the <see cref="IEmploymentWindowResolver"/>, the
     /// <see cref="IEmploymentProfileResolver"/>, the <see cref="IOrganisationHistoryReader"/>, the
     /// <see cref="IAgreementConfigLookup"/>, the <see cref="IEmployeeHrFactsReader"/>, the <see cref="ICustomaryDayReader"/>,
-    /// the <see cref="IFlexCapExceptionReader"/> or <see cref="IRecordedHoursReader.ReadCurrentAsync"/>, and a replay on a
-    /// service built without a configuration lookup or any of those three readers succeeds. The planner's refusal and
+    /// the <see cref="IFlexCapExceptionReader"/>, the <see cref="PayrollMappingService"/> or
+    /// <see cref="IRecordedHoursReader.ReadCurrentAsync"/>, and a replay on a service built without a configuration
+    /// lookup, a pay-code lookup or any of those three readers succeeds. The planner's refusal and
     /// the ledger's months-in-order refusals are calculation rules.
     /// </para>
     ///
@@ -3617,7 +3609,8 @@ public sealed class PeriodCalculationService
                 manifest.PlanInputs is null
                     ? "the manifest carries no frozen inputs (a manifest written before S145, or a projection row whose plan_inputs_jsonb is NULL)"
                     : "the manifest's frozen inputs are incomplete (a member is null or empty, or the frozen agreement " +
-                      "configurations or a piece's organisation are absent: a manifest written before they were frozen)");
+                      "configurations, a piece's organisation or the pay codes are absent: a manifest written before " +
+                      "they were frozen)");
         if (FrozenInputsDefect(frozen, manifest.Segments) is { } defect)
             throw Refuse(ReplayRefusedException.ManifestWithoutFrozenInputs, manifestId, manifest.EmployeeId, defect);
 
@@ -3640,10 +3633,11 @@ public sealed class PeriodCalculationService
         //    same derivation a forward calculation uses (R-12), so a replay needs no caller profile (R14).
         //    S146 TASK-14605 (R-33 item 2): the frozen provenance goes with it, so the replay's result carries it
         //    and an UNTRACKED replay drops FLEX_PAYOUT as the forward run did. The ledger is never read (R42).
+        //    The pay codes are the stored ones; the mapping table is never read (QUAL-259).
         var outcome = await EvaluateAsync(
             plan, inputs, recordedHours, plan.EmployeeId,
             frozen.OpeningFlexBalance, frozen.OpeningFlexProvenance, authorizationHeader, correlationId,
-            emitAuditEvents: false, isReplay: true, ct);
+            emitAuditEvents: false, storedCodes: frozen.WageTypeCodes, ct);
 
         // A failed engine call refused the result (R-6): there is no engine answer to compare.
         if (!outcome.Result.Success || outcome.PlanInputs is not { } replayed)
@@ -3652,6 +3646,9 @@ public sealed class PeriodCalculationService
         // 5. The arithmetic: the engine's marker must still be the recorded one. The configurations need no check:
         //    the replay sent exactly the frozen ones.
         EnsureEvaluationModelUnchanged(plan, frozen, replayed);
+
+        // 6. The pay codes: every line has its stored one. Only now, so changed arithmetic is refused as such above.
+        EnsureEveryLineHasAStoredCode(plan, replayed);
 
         return outcome.Result;
     }
@@ -3671,14 +3668,19 @@ public sealed class PeriodCalculationService
     /// JSON so that a manifest written before they existed decodes the same way on the projection row and on the
     /// event; here such a manifest is refused by name, before the plan is built and before any engine call. A
     /// replay without them would have to look the configurations up again, which it never does (ADR-016 D10,
-    /// R42). Whether the members fit together (the configurations match the pieces one for one) is checked next,
-    /// at the same step (<see cref="FrozenInputsDefect"/>).
+    /// R42). <see cref="PlanInputs.WageTypeCodes"/> and the three members of each entry are optional for the same
+    /// reason (QUAL-259): a list that is absent, or an entry with a member that is absent, null or empty, is refused
+    /// here. Whether the members fit together (the configurations match the pieces one for one, no pay code is given
+    /// twice) is checked next, at the same step (<see cref="FrozenInputsDefect"/>).
     /// </para>
     /// </summary>
     private static bool IsComplete(PlanInputs planInputs) =>
         planInputs.Pieces is not null
         && planInputs.Pieces.All(piece => piece is not null && !string.IsNullOrEmpty(piece.OrgId))
         && planInputs.ConfigRuns is not null
+        && planInputs.WageTypeCodes is not null
+        && planInputs.WageTypeCodes.All(code => code?.SegmentStart is not null
+            && !string.IsNullOrEmpty(code.TimeType) && !string.IsNullOrEmpty(code.WageType))
         && planInputs.EntryEventIds is not null
         && planInputs.AbsenceEventIds is not null
         && !string.IsNullOrEmpty(planInputs.EntriesDigest)
@@ -3699,7 +3701,9 @@ public sealed class PeriodCalculationService
     /// is not that of the piece's days;</item>
     /// <item>an entry whose configuration names another agreement code or OK version than the entry itself (the
     /// Rule Engine refuses such a configuration, <c>RuleRegistry.IsOwnConfig</c>);</item>
-    /// <item>an EMPLOYED segment whose first day no piece covers.</item>
+    /// <item>an EMPLOYED segment whose first day no piece covers;</item>
+    /// <item>two pay codes for one segment and time type, also when they agree: a calculation stores one
+    /// (QUAL-259). An entry no line needs is no defect.</item>
     /// </list>
     /// Pure. <see cref="ReplayAsync(Guid, string?, Guid?, CancellationToken)"/> calls it at step 1, so a damaged
     /// record is refused by name before any Rule Engine call (the classifications included) and before the hours
@@ -3742,6 +3746,9 @@ public sealed class PeriodCalculationService
                 return $"no frozen piece covers the first day of EMPLOYED segment {s}";
             }
         }
+
+        if (frozen.WageTypeCodes!.DistinctBy(code => (code.SegmentStart, code.TimeType)).Count() != frozen.WageTypeCodes!.Count)
+            return "the stored pay codes hold two entries for one segment and time type";
 
         return null;
     }
@@ -3901,9 +3908,8 @@ public sealed class PeriodCalculationService
     /// S145 / TASK-14513 (refinement A7) — the replay's evaluation-model marker (what the engine answers now, or
     /// <see cref="NoEngineCallEvaluationModel"/> again for a plan that makes no call) must equal the recorded one.
     /// An engine whose arithmetic changed is refused, never silently recomputed
-    /// (<see cref="ReplayRefusedException.EvaluationModelChanged"/>). It is the replay's one check after
-    /// evaluation: the agreement configurations need none, because the replay sent exactly the frozen ones
-    /// (ADR-043 D12, ADR-016 D10).
+    /// (<see cref="ReplayRefusedException.EvaluationModelChanged"/>). The agreement configurations need no check
+    /// after evaluation, because the replay sent exactly the frozen ones (ADR-043 D12, ADR-016 D10).
     /// </summary>
     private void EnsureEvaluationModelUnchanged(PlannedCalculation plan, PlanInputs frozen, PlanInputs replayed)
     {
@@ -3914,6 +3920,21 @@ public sealed class PeriodCalculationService
             ReplayRefusedException.EvaluationModelChanged, plan.ManifestId, plan.EmployeeId,
             $"the calculation was evaluated by '{frozen.EvaluationModel}' and the Rule Engine now answers " +
             $"'{replayed.EvaluationModel}'");
+    }
+
+    /// <summary>
+    /// Every line of the replay found its pay code in the proof; otherwise the replay is refused
+    /// <see cref="ReplayRefusedException.WageTypeCodeMissing"/>, never shown with fewer lines (QUAL-259).
+    /// </summary>
+    private void EnsureEveryLineHasAStoredCode(PlannedCalculation plan, PlanInputs replayed)
+    {
+        var missing = replayed.WageTypeCodes!.Where(code => code.WageType is null).Select(code => code.TimeType).Distinct().ToList();
+        if (missing.Count == 0)
+            return;
+
+        throw Refuse(
+            ReplayRefusedException.WageTypeCodeMissing, plan.ManifestId, plan.EmployeeId,
+            $"the stored pay codes hold none for a line of: {string.Join(", ", missing)}");
     }
 
     /// <summary>
@@ -4976,73 +4997,91 @@ public sealed class PeriodCalculationService
             .ThenBy(l => l.OkVersion, StringComparer.Ordinal)
             .ToList());
 
-    /// <summary>The wage-type natural key of one EMPLOYED segment, from its replay-stable snapshot.</summary>
+    /// <summary>
+    /// A calculation's pay codes: <paramref name="coded"/> looked up by each segment's <see cref="WtmNaturalKey"/>
+    /// (ADR-020 D1) on the segment's first day (ADR-016 D10), in one read after the last rule-engine call, so every code
+    /// and every gap a refusal names is the mapping table at one moment. A line without a code would be hours missing
+    /// from the export, so the calculation is refused before anything is written (QUAL-304).
+    /// </summary>
+    private async Task<IReadOnlyList<FrozenWageTypeCode>> LookUpWageTypeCodesAsync(
+        PlannedCalculation plan, IReadOnlyList<(DateOnly SegmentStart, string TimeType)> coded, CancellationToken ct)
+    {
+        // Read for every EMPLOYED segment, with lines or not: a plan without the key is a defect in this service.
+        var naturalKeys = plan.Segments
+            .Where(s => s.EmploymentStatus != EmploymentWindowStatus.NOT_EMPLOYED)
+            .ToDictionary(s => s.StartDate, s => NaturalKeyOf(s, plan.ManifestId));
+        if (coded.Count == 0)
+            return [];
+
+        var lookups = coded.Select(c => new WageTypeLookup(c.TimeType, naturalKeys[c.SegmentStart], c.SegmentStart)).ToList();
+        var answers = await _mappingService.GetWageTypesAtAsync(lookups.ToHashSet(), ct);
+        var linesWithoutCode = answers.Where(a => a.Value.WageType is null).ToList();
+        if (linesWithoutCode.Count > 0)
+        {
+            // Server log only: the segment's first day can be a hire date and never reaches a response (ADR-040 D7).
+            foreach (var (line, _) in linesWithoutCode)
+            {
+                _logger.LogWarning(
+                    "No wage type mapping for {TimeType}/{OkVersion}/{Agreement}/{Position} at {AsOfDate}, manifest " +
+                    "{ManifestId}: the calculation is refused",
+                    line.TimeType, line.Key.OkVersion, line.Key.AgreementCode, line.Key.Position, line.AsOfDate,
+                    plan.ManifestId);
+            }
+
+            throw UnmappedRefusal(plan.ManifestId, linesWithoutCode);
+        }
+
+        return lookups.Select(l => new FrozenWageTypeCode(l.AsOfDate, l.TimeType, answers[l].WageType)).ToArray();
+    }
+
+    /// <summary>
+    /// A replay's pay codes: <paramref name="coded"/> read from the manifest's <paramref name="stored"/> ones, with a
+    /// <c>null</c> code where they hold none. A stored code no line needs is left out.
+    /// </summary>
+    private static IReadOnlyList<FrozenWageTypeCode> StoredWageTypeCodes(
+        IReadOnlyList<(DateOnly SegmentStart, string TimeType)> coded, IReadOnlyList<FrozenWageTypeCode> stored)
+    {
+        var codes = stored.ToDictionary(c => (c.SegmentStart!.Value, c.TimeType!), c => c.WageType);
+        return coded.Select(c => new FrozenWageTypeCode(c.SegmentStart, c.TimeType, codes.GetValueOrDefault(c))).ToArray();
+    }
+
+    /// <summary>The wage-type natural key of one EMPLOYED segment, from its snapshot.</summary>
     private static WtmNaturalKey NaturalKeyOf(PlannedSegment plannedSegment, Guid manifestId)
     {
-        // ADR-020 D1 / Implications §1 + S29 TASK-2907 (LOCKED — REFINEMENT-s29-phase-4d1.md
-        // L122 + L275 + cycle 2 R2-B2): read the wage-type-mapping natural-key triple from
-        // the replay-stable segment snapshot, NOT from segmentProfile. The hydrator
-        // registered in planning (BuildPlanWithHistoriesAsync) lands a WtmNaturalKey record at
-        // Snapshot.Values["WtmNaturalKey"] — since S145 TASK-14512 (A4) the key of the employee's
-        // dated record at THIS segment's start. Reading from segmentProfile would revert
-        // to the pre-S29 profile-drift risk (the replay of that era took a caller-supplied profile
-        // that could differ from the forward-calc profile). Since S145 TASK-14513 a replay takes no
-        // profile at all and builds segmentProfile from the frozen piece, but the key still comes from
-        // the snapshot: the manifest records it per segment, and that record is what replay reproduces.
-        //
-        // Two paths reach this site:
-        //   - Forward calc: the hydrator just ran in-process; the value is a typed
-        //     WtmNaturalKey reference.
-        //   - Replay: the value round-tripped through segments_jsonb (or the event). Snapshot.Values is
-        //     IReadOnlyDictionary<string, object?>, so System.Text.Json materialises the
-        //     entry as JsonElement on load. Deserialize using the same JsonOptions that
-        //     was used to write it (line 974) so the triple is byte-stable.
-        //
-        // Snapshot-missing or unrecognised payload → throw. Pre-launch posture
-        // (REFINEMENT-s29-phase-4d1.md Assumption #1) precludes legitimate manifest gaps;
-        // replay against a pre-S29 manifest is out of scope per Phase 4d-1 deferred
-        // carry-forward. Test-direct callers exercising this method must supply a
-        // profile that the planner enrolls against (the planner's null-profile clause silently skips hydrator invocation
-        // per ADR-020 D1.5).
+        // ADR-020 D1: the hydrator registered in planning (BuildPlanWithHistoriesAsync) lands the key of the
+        // employee's dated record at THIS segment's start in the snapshot, which the manifest records. Only a
+        // calculation reads it, on the plan it just made, so the value is the typed record; a replay takes its codes
+        // from the proof (QUAL-259). A plan without it was made without the hydrator, or without a profile (the
+        // planner then skips hydrators, ADR-020 D1.5): refused, never guessed.
         if (plannedSegment.Snapshot is null
             || !plannedSegment.Snapshot.Values.TryGetValue("WtmNaturalKey", out var wtmKeyObj)
-            || wtmKeyObj is null)
+            || wtmKeyObj is not WtmNaturalKey wtmKey)
         {
             throw new InvalidOperationException(
                 "The export mapping requires a WtmNaturalKey entry in the segment " +
                 $"snapshot (ADR-020 D1 / Implications §1). Segment range: [{plannedSegment.StartDate:yyyy-MM-dd}, " +
-                $"{plannedSegment.EndDate:yyyy-MM-dd}]; ManifestId={manifestId}. This indicates either a " +
-                "manifest persisted before S29 or a test-direct caller that bypassed " +
-                "PCS.BuildPlanWithHistoriesAsync (where the WtmNaturalKey hydrator is registered).");
+                $"{plannedSegment.EndDate:yyyy-MM-dd}]; ManifestId={manifestId}. The plan was made without " +
+                "PCS.BuildPlanWithHistoriesAsync, where the WtmNaturalKey hydrator is registered.");
         }
 
-        return wtmKeyObj switch
-        {
-            WtmNaturalKey direct => direct,
-            JsonElement el => el.Deserialize<WtmNaturalKey>(JsonOptions)
-                ?? throw new InvalidOperationException(
-                    "WtmNaturalKey JsonElement in segment snapshot deserialised to null. " +
-                    $"Segment range: [{plannedSegment.StartDate:yyyy-MM-dd}, {plannedSegment.EndDate:yyyy-MM-dd}]; " +
-                    $"ManifestId={manifestId}; payload={el.GetRawText()}."),
-            _ => throw new InvalidOperationException(
-                $"WtmNaturalKey entry in segment snapshot is of unexpected type {wtmKeyObj.GetType().FullName}; " +
-                $"expected WtmNaturalKey or JsonElement. Segment range: [{plannedSegment.StartDate:yyyy-MM-dd}, " +
-                $"{plannedSegment.EndDate:yyyy-MM-dd}]; ManifestId={manifestId}."),
-        };
+        return wtmKey;
     }
 
     /// <summary>
-    /// Maps one segment's line items to export lines. A line with no pay code is left out: a calculation with one was
-    /// refused before this, so it is a replay's, or a payout line an UNTRACKED month drops anyway.
+    /// Maps one segment's line items to export lines, each under the segment's code for its time type in
+    /// <paramref name="wageTypeCodes"/>. A line without one is left out: it is a payout line an UNTRACKED month does not
+    /// export, or a line of a replay that is about to be refused (<see cref="EnsureEveryLineHasAStoredCode"/>).
     /// </summary>
     private static List<PayrollExportLine> MapSegmentToExportLines(
         IReadOnlyList<CalculationResult> segmentRuleResults,
         EmploymentProfile segmentProfile,
         PlannedSegment plannedSegment,
-        WtmNaturalKey wtmKey,
-        IReadOnlyDictionary<WageTypeLookup, WageTypeAnswer> codes,
+        IReadOnlyList<FrozenWageTypeCode> wageTypeCodes,
         Guid manifestId)
     {
+        var codes = wageTypeCodes
+            .Where(c => c.SegmentStart == plannedSegment.StartDate)
+            .ToDictionary(c => c.TimeType!, c => c.WageType, StringComparer.Ordinal);
         var lines = new List<PayrollExportLine>();
         foreach (var result in segmentRuleResults)
         {
@@ -5050,7 +5089,7 @@ public sealed class PeriodCalculationService
 
             foreach (var lineItem in result.LineItems)
             {
-                if (codes[new WageTypeLookup(lineItem.TimeType, wtmKey, plannedSegment.StartDate)].WageType is not { } wageType)
+                if (codes.GetValueOrDefault(lineItem.TimeType) is not { } wageType)
                     continue;
 
                 // Per-segment semantics: PeriodStart/End = segment range, OkVersion =

@@ -151,6 +151,27 @@ public sealed class StoredWageCodeGateTests : IClassFixture<FlexLedgerHostFixtur
         Assert.Equal(calls, _fx.Engine.CallCountFor(employeeId));
     }
 
+    /// <summary>
+    /// <b>GATE (S152 ruling 8, an unreadable date in the list on the table row).</b> The row was found, so it is refused by name:
+    /// <c>replay-manifest-without-frozen-inputs</c>, before any engine call.
+    /// <para><b>Red conditions (mutation).</b> As for the event above: with <c>segmentStart</c> typed as a string and no check of
+    /// it, the proof decodes and the replay ends in another refusal.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S152", "GATE")]
+    public async Task EmptyDateInTheList_OnTheRow_IsRefusedByName_BeforeTheEngine()
+    {
+        var (employeeId, manifestId) = await ProofWorld.RecordAsync(_fx, ProofSource.Projection, withHours: true);
+        await RequireOneStoredCodeAsync(ProofSource.Projection, manifestId);
+        await ProofWorld.DamageAsync(_fx, ProofSource.Projection, manifestId, "jsonb_set(d, '{wageTypeCodes,0,segmentStart}', '\"\"')");
+        var calls = _fx.Engine.CallCountFor(employeeId);
+
+        var refused = await Assert.ThrowsAsync<ReplayRefusedException>(() => ReplayStubAsync(_fx, manifestId));
+
+        Assert.Equal("replay-manifest-without-frozen-inputs", refused.Reason);
+        Assert.Equal(calls, _fx.Engine.CallCountFor(employeeId));
+    }
+
     private async Task RequireOneStoredCodeAsync(ProofSource source, Guid manifestId)
     {
         // Non-vacuity: the recorded proof holds exactly the one entry the damage removes or extends.

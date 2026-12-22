@@ -7,7 +7,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 
 /// <summary>
 /// S152 / TASK-15221-T (AC-35; contract C4) - a recorded proof without pay codes is refused by name, with no engine call, from
-/// the projection row and from the event alike; a month without lines replays; an unreadable date on the event is "not found".
+/// the projection row and from the event alike; a month without lines replays; an unreadable date is refused, on the event as
+/// "not found" and on the row by name.
 ///
 /// <para><b>In plain language.</b> Months recorded before pay codes were stored cannot be replayed: guessing the code from today's
 /// table is what this sprint removes. The proof lives in two places (the fast table and the permanent event log), so both are
@@ -68,7 +69,7 @@ public sealed class StoredWageCodeProofRefusalTests : IClassFixture<FlexLedgerHo
 
     /// <summary>
     /// <b>GUARD (C4, an unreadable date).</b> On the event path a proof with an unreadable stored date is refused as "manifest not
-    /// found" before any engine call. (The projection row's answer for an unreadable date is not pinned here; see the task report.)
+    /// found" before any engine call. (The projection row's answer is the next fact's.)
     /// <para><b>Red conditions (mutation).</b> "Catch the decode failure of the event and replay without frozen inputs" (or answer a
     /// refusal of another name): the exception type and "not found" assertions fail.</para>
     /// </summary>
@@ -83,6 +84,27 @@ public sealed class StoredWageCodeProofRefusalTests : IClassFixture<FlexLedgerHo
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => ReplayStubAsync(_fx, manifestId));
 
         Assert.Contains("not found", refused.Message);
+        Assert.Equal(calls, _fx.Engine.CallCountFor(employeeId));
+    }
+
+    /// <summary>
+    /// <b>GUARD (S152 ruling 8, an unreadable date in the table row).</b> The row was found, so its damage is named: refused
+    /// <c>replay-manifest-without-frozen-inputs</c> before any engine call, never answered from the event.
+    /// <para><b>Red conditions (mutation).</b> In <c>PostgresSegmentManifestStore.DecodeProjectionRow</c> delete the <c>throw</c>
+    /// and return <c>null</c> after the warning (or fall back to the event): the replay throws "not found"
+    /// (<c>InvalidOperationException</c>) or succeeds.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S152", "GUARD")]
+    public async Task UnreadableDateOnTheRow_IsRefusedByName_BeforeTheEngine()
+    {
+        var (employeeId, manifestId) = await ProofWorld.RecordAsync(_fx, ProofSource.Projection, withHours: true);
+        await ProofWorld.DamageAsync(_fx, ProofSource.Projection, manifestId, "jsonb_set(d, '{pieces,0,from}', '\"\"')");
+        var calls = _fx.Engine.CallCountFor(employeeId);
+
+        var refused = await Assert.ThrowsAsync<ReplayRefusedException>(() => ReplayStubAsync(_fx, manifestId));
+
+        Assert.Equal("replay-manifest-without-frozen-inputs", refused.Reason);
         Assert.Equal(calls, _fx.Engine.CallCountFor(employeeId));
     }
 }

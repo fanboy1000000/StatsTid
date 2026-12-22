@@ -12,8 +12,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 
 /// <summary>
 /// S152 TASK-15220 (QUAL-304; PLAN C4) - the edges of the missing-pay-code refusal: the payout line before and after the flex
-/// ledger starts, a month cut in two, a row that covers no day, codes edited while a month is calculated, a replay, and
-/// the AC variants' own codes. Docker-gated: CI-pending, never run locally.
+/// ledger starts, a month cut in two, a row that covers no day, codes edited while a month is calculated, a replay after a
+/// code is removed (QUAL-259), and the AC variants' own codes. Docker-gated: CI-pending, never run locally.
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class MissingPayCodeEdgeTests : IAsyncLifetime
@@ -30,7 +30,7 @@ public sealed class MissingPayCodeEdgeTests : IAsyncLifetime
     /// The flex ledger starts in June, so April's flex is not tracked and the engine's 2 h payout line is dropped. It
     /// needs no pay code: with none, April still exports, without that line.
     ///
-    /// <para><b>Guard conditions.</b> Mutation: remove the <c>if (untracked) linesWithoutCode.RemoveAll(…)</c> statement in
+    /// <para><b>Guard conditions.</b> Mutation: remove the <c>.Where(li => !(untracked &amp;&amp; …))</c> from <c>coded</c> in
     /// <c>PeriodCalculationService.EvaluateAsync</c>: the export answers 422 and <c>AssertOk</c> trips.</para>
     /// </summary>
     [Fact]
@@ -59,8 +59,8 @@ public sealed class MissingPayCodeEdgeTests : IAsyncLifetime
     /// The other side of that exception: June's flex IS tracked, so its 2 h payout line needs a code. With none the export
     /// is refused naming <c>FLEX_PAYOUT</c> and nothing is recorded; with the code back the same export holds the line.
     ///
-    /// <para><b>Guard conditions.</b> Mutation: in <c>PeriodCalculationService.EvaluateAsync</c> drop the
-    /// <c>if (untracked)</c> before <c>linesWithoutCode.RemoveAll(…)</c> and keep the <c>RemoveAll</c>: the export answers
+    /// <para><b>Guard conditions.</b> Mutation: in <c>PeriodCalculationService.EvaluateAsync</c> drop
+    /// <c>untracked &amp;&amp;</c> from the <c>Where</c> of <c>coded</c> and keep the rest: the export answers
     /// 200 without the payout line and the refusal assertion trips.</para>
     /// </summary>
     [Fact]
@@ -162,16 +162,17 @@ public sealed class MissingPayCodeEdgeTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A month with a sick day is exported and the sick-day code removed. The replay's lines are the exported ones without
-    /// the sick-day line and with nothing in its place, although the rules still produced it, and one warning says so.
+    /// A month with a sick day is exported and the sick-day code removed. The replay's lines are the exported ones, the
+    /// sick-day line included, because it takes the codes from the month's proof (QUAL-259); it never looks for the
+    /// removed one, so no missing code is logged.
     ///
-    /// <para><b>Guard conditions.</b> Mutations in <c>PeriodCalculationService</c>: delete the <c>LogWarning</c> call in
-    /// <c>EvaluateAsync</c>, and the warning assertion trips; give the line a made-up code instead of <c>continue</c> in
-    /// <c>MapSegmentToExportLines</c>, and the line comparison trips.</para>
+    /// <para><b>Red conditions.</b> A replay that reads the mapping table: in <c>PeriodCalculationService.ReplayAsync</c> pass
+    /// <c>storedCodes: null</c>, and the replay is refused as a calculation would be
+    /// (<c>WageTypeCodesMissingException</c>).</para>
     /// </summary>
     [Fact]
     [Trait("S152", "GUARD")]
-    public async Task Replay_LeavesTheLineWithoutACodeOut_AndLogsIt()
+    public async Task Replay_AfterACodeIsRemoved_ShowsTheExportedLines()
     {
         var employeeId = await _w.NewEmployeeAsync("HK");
         await _w.SaveAbsenceAsync(employeeId, "HK", (SkemaPayrollScenario.AbsenceDay, AbsenceTypes.SickDay, 7.4m));
@@ -190,14 +191,8 @@ public sealed class MissingPayCodeEdgeTests : IAsyncLifetime
             recorded.RuleResults.First().ManifestId, "Bearer " + FlexLedgerHostFixture.MintGlobalAdminToken());
 
         Assert.True(replay.Success, replay.ErrorMessage);
-        Assert.Contains(replay.RuleResults.SelectMany(r => r.LineItems), l => l.TimeType == AbsenceTypes.SickDay);
-        Assert.Equal(
-            Lines(recorded).Where(l => l.TimeType != AbsenceTypes.SickDay).ToList(),
-            Lines(replay));
-        var warning = Assert.Single(logs.Snapshot(), l => l.Message.Contains("No wage type mapping for", StringComparison.Ordinal));
-        Assert.Equal(LogLevel.Warning, warning.Level);
-        Assert.Contains($"{AbsenceTypes.SickDay}/{Ok26}/HK/", warning.Message);
-        Assert.Contains("the replay leaves the line out", warning.Message);
+        Assert.Equal(Lines(recorded), Lines(replay));
+        Assert.DoesNotContain(logs.Snapshot(), l => l.Message.Contains("No wage type mapping for", StringComparison.Ordinal));
 
         static List<(string? TimeType, string WageType, decimal Hours, decimal Amount)> Lines(PeriodCalculationResult r) =>
             r.ExportLines.Select(l => (l.SourceTimeType, l.WageType, l.Hours, l.Amount))

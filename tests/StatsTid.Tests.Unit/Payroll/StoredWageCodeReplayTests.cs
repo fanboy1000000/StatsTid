@@ -48,7 +48,7 @@ public sealed class StoredWageCodeReplayTests
     /// <b>RED (AC-37).</b> A replay on a service with no mapping lookup, whose proof holds the code of its one line, succeeds and
     /// exports that code.
     /// <para><b>Red conditions.</b> Today the replay calls the lookup, which this service lacks: a
-    /// <c>NullReferenceException</c> from <c>MapSegmentToExportLinesAsync</c>.</para>
+    /// <c>NullReferenceException</c> from <c>PeriodCalculationService.EvaluateAsync</c>.</para>
     /// </summary>
     [Fact]
     [Trait("S152", "RED")]
