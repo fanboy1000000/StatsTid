@@ -309,7 +309,7 @@ A mutation is one deliberate, temporary error in the finished code. "Trips" name
 | 8 one parser | RED | The source check finds the lax shared one and three copies |
 | 9 the figures (Unit: `DayHours` and `AllocationBalance.Evaluate`) | GATE | Round each period instead of the day: 3.01 becomes 3.00 (three times 1.00) |
 | 9 the three routes: 3.01 balanced, 3.00 not | GUARD | Let one route round each period itself: that route's verdict. Once per route |
-| 13 the ACTIVE row edits; two drafts edit; flag; publish and archive | RED | 409, and the flag is true, as soon as a second row exists |
+| 13 the ACTIVE row edits; two drafts edit; flag; publish, and archive of a draft | RED | 409, and the flag is true, as soon as a second row exists |
 | 13 a draft beside an ACTIVE row is refused | GUARD | Drop the "is this the ACTIVE row" test: the 409 |
 | 13 stale write | RED | 409 for the wrong cause; 412 is never reached |
 | 14 agreement's route | RED | No number check: -5 is not answered 400, nor start month 1 with 422 |
