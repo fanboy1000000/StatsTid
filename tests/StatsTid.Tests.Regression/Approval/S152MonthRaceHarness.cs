@@ -313,7 +313,10 @@ public sealed class S152MonthRaceHarness : IAsyncDisposable
     {
         await using var conn = new NpgsqlConnection(ConnectionString);
         await conn.OpenAsync();
+        // CA2100-justified (QUAL-073 ratchet): the SQL text is written in the tests; values go in as parameters.
+#pragma warning disable CA2100
         await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
         foreach (var (name, value) in parameters)
             cmd.Parameters.AddWithValue(name, value);
         await cmd.ExecuteNonQueryAsync();
@@ -323,7 +326,10 @@ public sealed class S152MonthRaceHarness : IAsyncDisposable
     {
         await using var conn = new NpgsqlConnection(ConnectionString);
         await conn.OpenAsync();
+        // CA2100-justified (QUAL-073 ratchet): the SQL text is written in the tests; values go in as parameters.
+#pragma warning disable CA2100
         await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
         return await cmd.ExecuteScalarAsync();
     }
 }

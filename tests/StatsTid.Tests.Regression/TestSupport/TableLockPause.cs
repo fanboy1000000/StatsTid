@@ -73,7 +73,10 @@ public sealed class TableLockPause : IAsyncDisposable
 
     public async Task ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
     {
+        // CA2100-justified (QUAL-073 ratchet): the SQL text is written in the tests; values go in as parameters.
+#pragma warning disable CA2100
         await using var cmd = new NpgsqlCommand(sql, _conn, _tx);
+#pragma warning restore CA2100
         foreach (var (name, value) in parameters)
             cmd.Parameters.AddWithValue(name, value);
         await cmd.ExecuteNonQueryAsync();
@@ -97,7 +100,10 @@ public sealed class TableLockPause : IAsyncDisposable
 
     private async Task LockAsync()
     {
+        // CA2100-justified (QUAL-073 ratchet): the SQL text is written in the tests; values go in as parameters.
+#pragma warning disable CA2100
         await using var cmd = new NpgsqlCommand($"LOCK TABLE {Table} IN ACCESS EXCLUSIVE MODE", _conn, _tx);
+#pragma warning restore CA2100
         await cmd.ExecuteNonQueryAsync();
     }
 
@@ -111,7 +117,10 @@ public sealed class TableLockPause : IAsyncDisposable
         var deadline = DateTime.UtcNow + Limit;
         while (true)
         {
+            // CA2100-justified (QUAL-073 ratchet): the SQL text is written in the tests; values go in as parameters.
+#pragma warning disable CA2100
             await using (var cmd = new NpgsqlCommand(countSql, conn))
+#pragma warning restore CA2100
             {
                 if ((long)(await cmd.ExecuteScalarAsync())! > 0)
                     return;
