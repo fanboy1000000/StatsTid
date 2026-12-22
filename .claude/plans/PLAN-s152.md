@@ -515,7 +515,7 @@ From drafts 1 and 2:
 | 1 (order of refusals) | C1: 428 first, 412 last, one table per action; combined cases in the test list | 73-130, 374-381 |
 | 2 (unreadable time on approve) | C1's table; C3; its test row | 95, 155, 380 |
 | 3 (locking read) | C1, the checks after a lost race; the contradiction below | 128, 497 |
-| 4 (`position`) | C4; 15223 opens filled in | 159, 223, 498 |
+| 4 (`position`) | C4; opening the fill filled in is S153 (step0b-c2, ruling 11) | 159, 223, 498 |
 | 5 (damaged list) | C4; three rows for AC-36 | 161-162, 342-344 |
 | 6 (retries) | C2's helper; AC-41's rows; the first limit | 134-148, 392-393, 442 |
 | 7 (schedules) | Two rules for reading the table; the table; mutations for 28 (c) and (d) | 390-391, 416-438, 440 |
