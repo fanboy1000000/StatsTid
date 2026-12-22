@@ -49,6 +49,8 @@ import {
   flexCountedWorked,
   isMonthOffFlexScheme,
   unpaidLeaveCrowdedOut,
+  readableIntervals,
+  type ServedInterval,
   type SkemaDayRow,
 } from '../hooks/useSkema'
 import styles from './SkemaGrid.module.css'
@@ -63,6 +65,8 @@ const NOT_FLEX_MARK = 'ikke flex'
 export interface WorkInterval {
   start: string  // "HH:mm" or "HH:mm:ss"
   end: string    // "HH:mm" or "HH:mm:ss"
+  /** Served only: the server cannot read the stored period; it counts 0 and is marked "ugyldig". */
+  invalid?: ServedInterval['invalid']
 }
 
 export type WorkIntervalsMap = Map<string, WorkInterval[]>  // dateKey -> intervals
@@ -83,6 +87,16 @@ interface SkemaGridProps {
   cellValues: Map<string, number>
   readOnly: boolean
   onCellChange: (rowKey: string, date: string, hours: number | null) => void
+  /** A cell left unreadable gets the value from before it was entered back through this (absent:
+      `onCellChange`). */
+  onCellRestore?: (rowKey: string, date: string, hours: number | null) => void
+  /** The shown month's cells that hold a text which cannot be read. */
+  onUnreadableChange?: (cellKeys: string[]) => void
+  /** A cell that has just been given a value elsewhere (the day panel): its text here is forgotten.
+      `n` counts, so the same cell can be given one again. */
+  enteredElsewhere?: { key: string; n: number } | null
+  /** Cells whose stored value is unknown: shown empty and marked, never a guess. */
+  unknownCells?: ReadonlySet<string>
   /** Served work-time intervals per day — feeds worked = clock periods (R2). */
   workIntervals?: WorkIntervalsMap
   /** Legacy pre-S72 page wiring ("Tilføj periode" dialog) — accepted for prop
@@ -164,7 +178,7 @@ function isWeekend(date: Date): boolean {
 
 function calcIntervalHours(intervals: WorkInterval[]): number {
   let totalSec = 0
-  for (const iv of intervals) {
+  for (const iv of readableIntervals(intervals)) {
     if (iv.start && iv.end) {
       const sp = iv.start.split(':').map(Number)
       const ep = iv.end.split(':').map(Number)
@@ -214,6 +228,10 @@ export function SkemaGrid({
   cellValues,
   readOnly,
   onCellChange,
+  onCellRestore,
+  onUnreadableChange,
+  enteredElsewhere,
+  unknownCells,
   workIntervals,
   dailyNorm,
   consumptionBasis,
@@ -348,6 +366,41 @@ export function SkemaGrid({
       return next
     })
   }, [cellValues, dateKeys])
+
+  // A value entered for the cell elsewhere supersedes the text kept here, also the same number.
+  useEffect(() => {
+    if (!enteredElsewhere) return
+    setUnreadable((cur) => {
+      if (!cur.has(enteredElsewhere.key)) return cur
+      const next = new Map(cur)
+      next.delete(enteredElsewhere.key)
+      return next
+    })
+  }, [enteredElsewhere])
+
+  // A cell whose stored value is unknown shows nothing, so the text once typed there goes too.
+  useEffect(() => {
+    if (!unknownCells?.size) return
+    setUnreadable((cur) => {
+      if (![...unknownCells].some((key) => cur.has(key))) return cur
+      const next = new Map(cur)
+      for (const key of unknownCells) next.delete(key)
+      return next
+    })
+  }, [unknownCells])
+
+  useEffect(() => {
+    onUnreadableChange?.(
+      [...unreadable].filter(([key, e]) => dateKeys.includes(key.slice(-10)) && e.over === cellValues.get(key)).map(([key]) => key),
+    )
+  }, [unreadable, cellValues, dateKeys, onUnreadableChange])
+
+  /** The value the focused cell held before it was entered (QUAL-312: what a cell left
+      unreadable is saved back to, since half of what was typed may already be stored). */
+  const beforeRef = useRef<{ key: string; value: number | undefined } | null>(null)
+  const rememberBefore = (cellKey: string) => {
+    if (beforeRef.current?.key !== cellKey) beforeRef.current = { key: cellKey, value: cellValues.get(cellKey) }
+  }
 
   // ── Recently-changed flash (--color-success-light → transparent, 1.2s) ──
   const [recentKey, setRecentKey] = useState<string | null>(null)
@@ -540,8 +593,9 @@ export function SkemaGrid({
   const handleCellFocus = useCallback(
     (row: SkemaRow, dateKey: string, currentValue: number | undefined) => {
       const cellKey = `${row.key}:${dateKey}`
+      beforeRef.current = { key: cellKey, value: currentValue }
       const kept = unreadableText(cellKey)
-      const fmt = kept ?? (currentValue != null ? formatCell(currentValue) : '')
+      const fmt = kept ?? (currentValue != null && !unknownCells?.has(cellKey) ? formatCell(currentValue) : '')
       setNoBasisCell((cur) => (cur === cellKey ? null : cur))
       setNegativeCell((cur) => (cur === cellKey ? null : cur))
       setEditing({ key: cellKey, raw: fmt, initial: fmt })
@@ -549,7 +603,7 @@ export function SkemaGrid({
       // reset by a refusal, whichever input propagated last. Unreadable text is never reset.
       propagatedRawRef.current = kept === undefined ? { key: cellKey, raw: fmt } : null
     },
-    [unreadable, cellValues],
+    [unreadable, cellValues, unknownCells],
   )
 
   // Keeps the RAW typed text in the focused input (decimal comma survives
@@ -570,6 +624,7 @@ export function SkemaGrid({
   // as an idempotent backstop.
   const handleCellInput = useCallback(
     (row: SkemaRow, cellKey: string, dateKey: string, value: string) => {
+      rememberBefore(cellKey)
       const reading = readHours(value)
       const num = reading.ok ? reading.hours : null
       const negative = num !== null && num < 0
@@ -662,6 +717,20 @@ export function SkemaGrid({
           return kept ? new Map(cur).set(editing.key, { ...kept, marked: true }) : cur
         })
       }
+      // Left unreadable or negative: the value from before the field was entered is saved again.
+      const before = beforeRef.current
+      beforeRef.current = null
+      if (editing && before?.key === editing.key) {
+        const reading = readHours(editing.raw)
+        const rejected = !reading.ok || (reading.hours !== null && reading.hours < 0)
+        if (rejected && cellValues.get(editing.key) !== before.value) {
+          ;(onCellRestore ?? onCellChange)(row.key, dateKey, before.value ?? null)
+          setUnreadable((cur) => {
+            const kept = cur.get(editing.key)
+            return kept ? new Map(cur).set(editing.key, { ...kept, over: before.value, marked: true }) : cur
+          })
+        }
+      }
       // No green "changed" flash where nothing was passed on: a refused negative (S145), unreadable
       // text (QUAL-312) or a blocked full-day entry (S123).
       if (editing && editing.raw !== editing.initial && readable && negativeCell !== editing.key && noBasisCell !== editing.key) {
@@ -671,7 +740,7 @@ export function SkemaGrid({
       setNoBasisCell(null)
       setNegativeCell(null)
     },
-    [editing, triggerFlash, consumptionBasis, onCellChange, negativeCell, noBasisCell],
+    [editing, triggerFlash, consumptionBasis, onCellChange, onCellRestore, cellValues, negativeCell, noBasisCell],
   )
 
   const toggleGroup = useCallback((id: 'projects' | 'absences') => {
@@ -709,12 +778,13 @@ export function SkemaGrid({
           if (readOnly) {
             return (
               <td key={dateKey} className={tdClasses.join(' ')}>
-                <span className={styles.cellDisplay}>{val != null ? formatCell(val) : ''}</span>
+                <span className={styles.cellDisplay}>{unknownCells?.has(cellKey) ? '?' : val != null ? formatCell(val) : ''}</span>
                 {creditedMark}
               </td>
             )
           }
-          const fmt = val != null ? formatCell(val) : ''
+          const unknown = unknownCells?.has(cellKey) ?? false
+          const fmt = val != null && !unknown ? formatCell(val) : ''
           const display = editing && editing.key === cellKey ? editing.raw : (unreadableText(cellKey) ?? fmt)
           const reading = readHours(markedText(cellKey) ?? '')
           // Inline cap/no-basis flag (aria-invalid + title). Absence cells on a day the save would refuse
@@ -723,8 +793,10 @@ export function SkemaGrid({
           const dayFlag = row.type === 'absence' && val != null && val !== 0 ? absenceFlag(dateKey) : null
           const noBasis = noBasisCell === cellKey
           const negative = negativeCell === cellKey
-          const invalid = dayFlag !== null || noBasis || negative || !reading.ok
-          const invalidTitle = negative
+          const invalid = dayFlag !== null || noBasis || negative || !reading.ok || unknown
+          const invalidTitle = unknown
+            ? 'Den gemte værdi kendes ikke'
+            : negative
             ? NEGATIVE_HOURS_MESSAGE
             : !reading.ok
             ? reading.message
@@ -933,6 +1005,9 @@ export function SkemaGrid({
               const tdClasses = [styles.workCell]
               if (interactive) tdClasses.push(styles.workClickable)
               if (isWeekend(day)) tdClasses.push(styles.weekend)
+              const invalidMark = workIntervals?.get(dateKey)?.some((iv) => iv.invalid) ? (
+                <span className={styles.addHint}>ugyldig</span>
+              ) : null
               return (
                 <td key={dateKey} className={tdClasses.join(' ')}>
                   {interactive ? (
@@ -945,10 +1020,11 @@ export function SkemaGrid({
                     >
                       {/* An empty day shows a muted "+" so it reads as "add time here"; decorative —
                           the button's aria-label already names the action. */}
-                      {content || <span className={styles.addHint} aria-hidden="true">+</span>}
+                      {content || (!invalidMark && <span className={styles.addHint} aria-hidden="true">+</span>)}
+                      {invalidMark}
                     </button>
                   ) : (
-                    <span className={`${styles.workDisplay} ${stateClass}`}>{content}</span>
+                    <span className={`${styles.workDisplay} ${stateClass}`}>{content}{invalidMark}</span>
                   )}
                 </td>
               )

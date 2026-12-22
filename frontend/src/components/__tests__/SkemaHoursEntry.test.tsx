@@ -161,13 +161,14 @@ describe.each([
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('a text refused after an earlier readable one stays as typed; the earlier value was the only one passed on', () => {
+  // AC-2: the field was empty before, so leaving it unreadable passes "empty" on again.
+  it('a text refused after an earlier readable one stays as typed; the value from before is passed on again', () => {
     const spy = vi.fn()
     render(ui(spy))
     type(field(), '7')
     fireEvent.change(field(), { target: { value: '7:' } })
     fireEvent.blur(field())
-    expect(spy.mock.calls).toEqual([[7]])
+    expect(spy.mock.calls).toEqual([[7], [null]])
     expect(field().value).toBe('7:')
   })
 })
