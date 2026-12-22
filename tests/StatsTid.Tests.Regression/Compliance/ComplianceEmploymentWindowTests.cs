@@ -72,7 +72,8 @@ public sealed class ComplianceEmploymentWindowTests : IAsyncLifetime
     {
         _harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
-        _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString);
+        // No leaver job: its first pass would switch off the person whose last day has passed, while the test runs.
+        _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString, withoutLeaverJob: true);
         _ = _factory.CreateClient(); // boot the seeders once
 
         // The ONE derived host every test uses — built BEFORE per-test seeding so its boot-time
@@ -142,11 +143,12 @@ public sealed class ComplianceEmploymentWindowTests : IAsyncLifetime
         Assert.True(body.GetProperty("success").GetBoolean());
         Assert.Empty(body.GetProperty("violations").EnumerateArray());
         Assert.Empty(body.GetProperty("warnings").EnumerateArray());
-        // The exact key set is unchanged — no new wire field (e.g. no employment date) leaked in.
+        // The exact key set: the rule engine's members and the month's version, and no employment date.
         Assert.Equal(
-            // S147 T7 (QUAL-234 interim): the served member `restNotCheckedDays` joins the key set (empty array here).
-            new HashSet<string> { "ruleId", "employeeId", "success", "violations", "warnings", "restNotCheckedDays" },
+            new HashSet<string> { "ruleId", "employeeId", "success", "violations", "warnings", "restNotCheckedDays", "periodVersion" },
             body.EnumerateObject().Select(p => p.Name).ToHashSet());
+        // The person has no approval period for the month. Red: `?? 1` on the version in ComplianceEndpoints.ToResponse.
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("periodVersion").ValueKind);
 
         Assert.Empty(_profileRecorder.AsOfDates);
         Assert.Empty(_ruleEngineRecorder.Requests(CheckCompliancePath));

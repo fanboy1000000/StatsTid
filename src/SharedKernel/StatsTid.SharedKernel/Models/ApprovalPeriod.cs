@@ -33,4 +33,9 @@ public sealed class ApprovalPeriod
     /// </summary>
     public string? ApprovalMethod { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    /// <summary>
+    /// The month's concurrency token (ADR-019; QUAL-309): every status change adds 1. Set when the row is read;
+    /// the database assigns it to a new row, so a period built to be inserted leaves it out.
+    /// </summary>
+    public long Version { get; init; }
 }

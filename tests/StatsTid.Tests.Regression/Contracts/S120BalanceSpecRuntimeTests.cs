@@ -61,6 +61,7 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
         "vacationDaysEntitlement", "normHoursExpected", "normHoursActual", "overtimeHours",
         "agreementCode", "hasMerarbejde", "entitlements", "overtimeBalance",
         "flexOutcome", // S150 R-D70: TASK-15054's nested member; the fixture has no ledger record, so it is null here
+        "periodVersion", // S152, plan contract C1: null without a month
     };
 
     /// <summary>The EXACT 10 members of a <c>BalanceEntitlementRow</c>.</summary>
@@ -144,6 +145,8 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
 
         var root = JsonDocument.Parse(before).RootElement;
         S118ContractAssert.AssertExactKeySet(root, SummaryKeys, "balance summary (unsettled)");
+        // The employee has no approval period for the month. Red: `?? 1` on the version in the summary.
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("periodVersion").ValueKind);
         Assert.Equal(emp, root.GetProperty("employeeId").GetString());
         Assert.Equal(2026, root.GetProperty("year").GetInt32());
         Assert.Equal(3, root.GetProperty("month").GetInt32());

@@ -15,7 +15,7 @@ namespace StatsTid.Tests.Regression.Contracts;
 
 /// <summary>
 /// S120 / TASK-12002 — the per-route spec≡runtime gate for the COMPLIANCE family drained in
-/// retrofit Pass 7 (TASK-12000): the period + governance passthroughs of the NAMED SharedKernel
+/// retrofit Pass 7 (TASK-12000): the period and governance answers built on the NAMED SharedKernel
 /// <c>ComplianceCheckResult</c> (ONE model, TWO ops) and the compensatory-rest bare array.
 ///
 /// <para><b>OWNER RULING #3 (dead-branch class, the S118-ruling-#1 lineage — ONE ruling, TWO
@@ -49,6 +49,9 @@ public sealed class S120ComplianceSpecRuntimeTests : IAsyncLifetime
     /// <summary>The EXACT 6 members of the NAMED <c>ComplianceCheckResult</c>.</summary>
     // S147 T7 (QUAL-234 interim): 5 -> 6 keys; the member `restNotCheckedDays` is served (empty array by default).
     private static readonly string[] ResultKeys = { "ruleId", "employeeId", "success", "violations", "warnings", "restNotCheckedDays" };
+
+    /// <summary>The period read's members: the engine's, plus the month's version (S152, plan contract C1).</summary>
+    private static readonly string[] PeriodKeys = [.. ResultKeys, "periodVersion"];
 
     /// <summary>The EXACT 7 members of a <c>ComplianceViolation</c> row.</summary>
     private static readonly string[] ViolationKeys =
@@ -119,7 +122,7 @@ public sealed class S120ComplianceSpecRuntimeTests : IAsyncLifetime
             "/api/compliance/{employeeId}/period", "get");
 
         var root = JsonDocument.Parse(body).RootElement;
-        S118ContractAssert.AssertExactKeySet(root, ResultKeys, "compliance period result");
+        S118ContractAssert.AssertExactKeySet(root, PeriodKeys, "compliance period result");
         Assert.Equal("S120_STUB_RULE", root.GetProperty("ruleId").GetString()); // CLR round-trip passthrough
         Assert.Equal("s120c-stub-echo", root.GetProperty("employeeId").GetString());
         Assert.False(root.GetProperty("success").GetBoolean());

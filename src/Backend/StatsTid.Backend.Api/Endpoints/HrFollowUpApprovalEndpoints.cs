@@ -322,6 +322,7 @@ public static class HrFollowUpApprovalEndpoints
             Month: row.Month,
             PeriodStatus: row.PeriodStatus,
             PeriodId: row.PeriodId,
+            PeriodVersion: row.PeriodVersion,
             AgeAnchor: row.AgeAnchor,
             DaysPastAnchor: row.DaysPastAnchor,
             DeadlineSource: row.DeadlineSource,

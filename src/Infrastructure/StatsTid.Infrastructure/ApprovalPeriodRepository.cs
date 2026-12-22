@@ -114,13 +114,13 @@ public sealed class ApprovalPeriodRepository
     }
 
     /// <summary>
-    /// S127 / TASK-12702 — in-transaction sibling overload of
+    /// In-transaction sibling overload of
     /// <see cref="GetByEmployeeAndPeriodAsync(string, DateOnly, DateOnly, CancellationToken)"/>.
     /// Reuses the caller-supplied <paramref name="conn"/> + <paramref name="tx"/>; the caller commits
     /// or rolls back, this method does NOT.
     ///
     /// <para>
-    /// <b>Why the natural key rather than a by-id read.</b> This is the AUTHORITATIVE in-lock read for
+    /// <b>Why the natural key rather than a by-id read.</b> For the writers this is the AUTHORITATIVE in-lock read, for
     /// the send command and for Skema's in-transaction re-read: both hold
     /// <c>EmployeeConsumptionLock</c> (<c>pg_advisory_xact_lock</c>, per-employee) and then need to
     /// know what row exists for (employee, month) — including the case where NO row existed at
@@ -130,9 +130,11 @@ public sealed class ApprovalPeriodRepository
     /// </para>
     ///
     /// <para>
-    /// <b>Isolation prerequisite.</b> Seeing a concurrently-committed row requires the caller's
-    /// transaction to be <c>ReadCommitted</c> — under <c>RepeatableRead</c> the snapshot is pinned
-    /// before the advisory lock is granted and this read would still miss the winner's INSERT.
+    /// <b>The isolation is the caller's choice, and it decides what this read sees.</b> A caller that holds the
+    /// lock must be <c>ReadCommitted</c>: under <c>RepeatableRead</c> the snapshot is pinned before the advisory
+    /// lock is granted, and this read would still miss the winner's INSERT. A read-only caller that shows the
+    /// period beside the month's hours (the allocation breakdown) uses <c>RepeatableRead</c> on purpose, so that
+    /// both come from one snapshot (QUAL-309).
     /// </para>
     /// </summary>
     public async Task<ApprovalPeriod?> GetByEmployeeAndPeriodAsync(
@@ -478,10 +480,9 @@ public sealed class ApprovalPeriodRepository
     /// <summary>
     /// S87-8701 — the roster backing the leader Teamoversigt aggregate
     /// (<c>GET /api/approval/team-overview</c>). One row per employee in the actor's
-    /// <b>designated-act-authority set</b> (ADR-027 D13 "see == act"), for the requested
-    /// (<paramref name="year"/>, <paramref name="month"/>), <b>extended to emit zero-period
-    /// reports</b>: an employee the leader may act on who has NO <c>approval_periods</c> row this
-    /// month still appears, with a null period (a DRAFT row, no actions).
+    /// <b>designated-act-authority set</b> (ADR-027 D13 "see == act"), <b>zero-period reports
+    /// included</b>: it says who is listed and reads no <c>approval_periods</c> row, so an employee with
+    /// no period in the month shown still appears. The endpoint reads the periods in its own snapshot.
     ///
     /// <para>
     /// <b>Roster derivation (the correctness crux — NOT <c>/reports</c>, NOT period-first):</b>
@@ -492,77 +493,59 @@ public sealed class ApprovalPeriodRepository
     /// <item><description>each candidate is filtered through the canonical R5 predicate
     /// (<see cref="DesignatedApproverAuthorizer.IsEffectiveDesignatedApproverAsync"/>) at
     /// <c>today</c> — keeps EXACTLY the employees the leader can act on, the SAME code the action
-    /// endpoints authorize through (no see/act drift);</description></item>
-    /// <item><description>each surviving employee is LEFT JOINed (in-memory) to their (year,month)
-    /// <c>approval_periods</c> row — an employee with no period emits a row with a null period.</description></item>
+    /// endpoints authorize through (no see/act drift).</description></item>
     /// </list>
     /// </para>
     ///
     /// <para>
     /// Distinct from <see cref="GetByMonthForDesignatedReportsAsync"/> (period-FIRST: it joins
     /// <c>approval_periods</c> to the candidate CTE, so it can never surface a zero-period employee).
-    /// This method enumerates the candidate EMPLOYEES (not their periods) and the LEFT JOIN to the
-    /// month period is what makes the zero-period DRAFT row possible. <c>displayName</c> +
+    /// This method enumerates the candidate EMPLOYEES (not their periods), which is what makes the
+    /// zero-period DRAFT row possible. <c>displayName</c> +
     /// <c>usersAgreementCode</c> come from <c>users</c> so a no-period row can still render a name +
     /// agreement. Read-only / additive — touches no write path and emits no events.
     /// </para>
     /// </summary>
     /// <param name="actorId">The acting leader (the JWT subject).</param>
-    /// <param name="year">The requested year (validated by the caller).</param>
-    /// <param name="month">The requested month 1–12 (validated by the caller).</param>
     public async Task<List<TeamOverviewRosterRow>> GetTeamOverviewRosterAsync(
-        string actorId, int year, int month, CancellationToken ct = default)
+        string actorId, CancellationToken ct = default)
     {
-        var monthStart = new DateOnly(year, month, 1);
-        var nextMonthStart = monthStart.AddMonths(1);
         // S140 / TASK-14001 — ONE date for this roster read, off the injected TimeProvider seam
         // (PAT-028 / PAT-008). Bound as @today into the candidate CTE and reused by the R5 filter.
         // S142 / TASK-14203 — the COPENHAGEN calendar day, matching the team-overview handler's own.
         var today = CopenhagenBusinessDate.Today(_timeProvider);
 
-        // (1) Candidate EMPLOYEES (tree-root-bounded superset) + their users name/agreement, LEFT
-        //     JOINed to the (year,month) period. One styrelse-tree-bounded query. The LEFT JOIN to
-        //     approval_periods is what lets a candidate with NO period this month still come back
-        //     (period_id NULL → the DRAFT zero-period row). DISTINCT ON (employee_id) collapses the
-        //     (rare) multi-period-per-month case to the latest-starting period, deterministically.
+        // (1) Candidate EMPLOYEES (tree-root-bounded superset) + their users name/agreement, one row
+        //     each. One styrelse-tree-bounded query.
         var sql = $"""
             {DesignatedCandidateEmployeesCte}
             SELECT DISTINCT ON (u.user_id)
                    u.user_id                AS employee_id,
                    u.display_name           AS display_name,
-                   u.agreement_code         AS users_agreement_code,
-                   ap.period_id             AS period_id
+                   u.agreement_code         AS users_agreement_code
             FROM candidate_employees ce
             JOIN users u ON u.user_id = ce.employee_id
-            LEFT JOIN approval_periods ap
-                ON ap.employee_id = u.user_id
-               AND ap.period_start < @nextMonthStart
-               AND ap.period_end >= @monthStart
-            ORDER BY u.user_id, ap.period_start DESC
+            ORDER BY u.user_id
             """;
 
-        var candidateRows = new List<(string EmployeeId, string DisplayName, string UsersAgreementCode, Guid? PeriodId)>();
+        var candidateRows = new List<TeamOverviewRosterRow>();
         await using (var conn = _connectionFactory.Create())
         {
             await conn.OpenAsync(ct);
             await using var cmd = new NpgsqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("actorId", actorId);
             cmd.Parameters.AddWithValue("today", today);
-            cmd.Parameters.AddWithValue("monthStart", monthStart);
-            cmd.Parameters.AddWithValue("nextMonthStart", nextMonthStart);
 
             await using var reader = await cmd.ExecuteReaderAsync(ct);
             var empOrd = reader.GetOrdinal("employee_id");
             var nameOrd = reader.GetOrdinal("display_name");
             var agrOrd = reader.GetOrdinal("users_agreement_code");
-            var pidOrd = reader.GetOrdinal("period_id");
             while (await reader.ReadAsync(ct))
             {
-                candidateRows.Add((
-                    reader.GetString(empOrd),
-                    reader.GetString(nameOrd),
-                    reader.GetString(agrOrd),
-                    reader.IsDBNull(pidOrd) ? null : reader.GetGuid(pidOrd)));
+                candidateRows.Add(new TeamOverviewRosterRow(
+                    EmployeeId: reader.GetString(empOrd),
+                    DisplayName: reader.GetString(nameOrd),
+                    UsersAgreementCode: reader.GetString(agrOrd)));
             }
         }
 
@@ -582,11 +565,7 @@ public sealed class ApprovalPeriodRepository
                 actorId, row.EmployeeId, asOf: today, ct: ct);
             if (!isApprover)
                 continue;
-            result.Add(new TeamOverviewRosterRow(
-                EmployeeId: row.EmployeeId,
-                DisplayName: row.DisplayName,
-                UsersAgreementCode: row.UsersAgreementCode,
-                PeriodId: row.PeriodId));
+            result.Add(row);
         }
         return result;
     }
@@ -2172,7 +2151,8 @@ public sealed class ApprovalPeriodRepository
         OkVersion = reader.GetString(reader.GetOrdinal("ok_version")),
         DesignatedApproverId = reader.IsDBNull(reader.GetOrdinal("designated_approver_id")) ? null : reader.GetString(reader.GetOrdinal("designated_approver_id")),
         ApprovalMethod = reader.IsDBNull(reader.GetOrdinal("approval_method")) ? null : reader.GetString(reader.GetOrdinal("approval_method")),
-        CreatedAt = reader.GetDateTime(reader.GetOrdinal("created_at"))
+        CreatedAt = reader.GetDateTime(reader.GetOrdinal("created_at")),
+        Version = reader.GetInt64(reader.GetOrdinal("version")),
     };
 }
 
@@ -2348,17 +2328,14 @@ public sealed record OverlayPersonRow(
 /// <summary>
 /// S87-8701 — one roster entry for the leader Teamoversigt aggregate
 /// (<see cref="ApprovalPeriodRepository.GetTeamOverviewRosterAsync"/>). One per employee in the
-/// leader's designated-act-authority set for the requested month. <paramref name="PeriodId"/> is
-/// <c>null</c> when the employee has NO <c>approval_periods</c> row that month (the zero-period
-/// DRAFT row — no actions). <paramref name="DisplayName"/> + <paramref name="UsersAgreementCode"/>
+/// leader's designated-act-authority set. <paramref name="DisplayName"/> + <paramref name="UsersAgreementCode"/>
 /// come from <c>users</c> so a no-period row can still render a name + agreement (the endpoint
 /// prefers the PERIOD's agreement_code when a period exists, else this users fallback).
 /// </summary>
 public sealed record TeamOverviewRosterRow(
     string EmployeeId,
     string DisplayName,
-    string UsersAgreementCode,
-    Guid? PeriodId);
+    string UsersAgreementCode);
 
 /// <summary>
 /// A status change that was carried out

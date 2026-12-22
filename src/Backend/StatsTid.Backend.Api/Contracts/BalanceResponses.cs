@@ -149,7 +149,9 @@ public sealed record FlexOutcomeInfo(
 /// hours removed at the cap, the month's exits, the minus-cap breach, the daily excess; see
 /// <see cref="FlexOutcomeInfo"/>), so a balance that dropped can be shown with its reason. It is
 /// null exactly when <paramref name="FlexBalance"/> is: no settled month. It travels under the same
-/// checks as the balance; none is added or changed (S150 TASK-15054, R11).</para></summary>
+/// checks as the balance; none is added or changed (S150 TASK-15054, R11).</para>
+/// <para><paramref name="PeriodVersion"/> is the version of the requested month's approval period, and belongs
+/// to the figures beside it (ADR-019; QUAL-309). Null when the month has no period.</para></summary>
 public sealed record BalanceSummaryResponse(
     string EmployeeId,
     int Year,
@@ -166,6 +168,7 @@ public sealed record BalanceSummaryResponse(
     bool HasMerarbejde,
     IReadOnlyList<BalanceEntitlementRow> Entitlements,
     BalanceSummaryOvertimeInfo? OvertimeBalance,
+    long? PeriodVersion,
     // Last and optional so an existing construction compiles unchanged (R-D69); the handler sets it.
     FlexOutcomeInfo? FlexOutcome = null);
 

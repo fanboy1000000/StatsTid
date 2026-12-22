@@ -21,6 +21,9 @@ using StatsTid.SharedKernel.Security;
 // its LabelFor (label, else the code itself), so that fallback is spelled in one place; this alias
 // replaces the former private dictionary field of the same name, which shadowed the class.
 using AbsenceTypeLabels = StatsTid.Backend.Api.Services.AbsenceTypeLabels;
+using MonthStamp = StatsTid.Backend.Api.Services.MonthStamp;
+using StableMonthOutcome = StatsTid.Backend.Api.Services.StableMonthOutcome;
+using StableMonthRead = StatsTid.Backend.Api.Services.StableMonthRead;
 using WorkClock = StatsTid.Backend.Api.Services.WorkClock;
 
 namespace StatsTid.Backend.Api.Endpoints;
@@ -336,316 +339,9 @@ public static class SkemaEndpoints
                 }
             }
 
-            // Get employee profile.
-            //
-            // S147 / TASK-14713 (QUAL-230 T5b) — read TERMINATED-INCLUSIVE (an R9c read) so HR can open a
-            // switched-off leaver's month. Who may see a switched-off employee here is decided by the
-            // tier above, not by this read: only an actor the HR check admitted (hrTierRead). Everyone
-            // else who reaches this line for a switched-off employee — the person themselves (the self
-            // short-circuit never consults a validator) — gets exactly the 404 the active-only read
-            // gave them before. (The leader tier never reaches it for a switched-off employee: its
-            // access check above answers 403.)
-            var user = await userRepo.GetByIdIncludingTerminatedAsync(employeeId, ct);
-            if (user is null || (!user.IsActive && !hrTierRead))
-                return Results.NotFound(new { error = "Employee not found" });
-
             var daysInMonth = DateTime.DaysInMonth(year, month);
             var monthStart = new DateOnly(year, month, 1);
             var monthEnd = new DateOnly(year, month, daysInMonth);
-
-            // S147 / TASK-14713 (R-15) — the employed-month bound, AFTER the tier-and-access block and
-            // beside the subject read: a switched-off employee is shown to HR only for a month that holds
-            // an employed day; any other month answers ADR-040 D3's date-free 422. An active employee is
-            // unaffected (the shared bound returns null for them).
-            if (await ApprovalEndpoints.EmployedMonthBoundAsync(
-                    user, windowResolver, loggerFactory, actor, monthStart, monthEnd,
-                    "GET /api/skema/{employeeId}/month", ct) is { } monthBoundRefusal)
-                return monthBoundRefusal;
-
-            // S34 / TASK-3411 — ADR-023 D2 binding cutover for agreement_code on past-month
-            // queries. The absence-types list shown for a past month must reflect the
-            // agreement that was in effect at the START of that month (e.g. a user who
-            // switched AC → HK today should still see, when viewing September, the absence
-            // types AC's dated entitlement configs gave, not HK's, applied retroactively).
-            //
-            // ADR-023 D3 (Skema = graceful-fallback consumer on the GET path): null dated
-            // lookup falls through to live `user.AgreementCode`. Defensive only — the
-            // TASK-3403 backfill seeder guarantees every user has a covering row, but the
-            // fallback keeps the GET informational even if a user was created after the
-            // period being viewed.
-            var pastEffectiveAgreementCode = await userAgreementCodeRepo.GetByUserIdAtAsync(
-                employeeId, monthStart, ct);
-            var agreementCode = pastEffectiveAgreementCode ?? user.AgreementCode;
-
-            // ── The employee's project rows (S72 / Step-5a B1+B2 rework) ──
-            // The R4 container state is read FIRST because BOTH the legacy `projects`
-            // field's condition and the selection read's ORDER BY depend on it.
-            var preferencesConfigured = await rowPreferenceRepo.ContainerExistsAsync(employeeId, ct);
-
-            // B2: container present ⇒ the PER-USER order (ups.sort_order, project_code —
-            // the user's chosen order, frozen against later org reorders); container-less ⇒
-            // the LIVE org order (p.sort_order, project_code) — pre-S72-identical even
-            // after an admin reorders org sort_order post-migration (the TASK-7200
-            // backfilled ups.sort_order is a one-shot snapshot, deliberately NOT consulted
-            // for container-less users). The named R4 zero-behavior-change regression class
-            // pins both behaviors.
-            var selectedProjects = await projectRepo.GetSelectedByEmployeeAsync(
-                employeeId, user.PrimaryOrgId, orderByUserPreference: preferencesConfigured, ct);
-
-            // B1: when the container EXISTS the selections are authoritative EVEN WHEN
-            // EMPTY (R4) — the legacy `projects` field serves the SAME visible set as
-            // `rowPreferences.projects` below (catalog ∩ selections, possibly EMPTY; no
-            // fallback). The all-org fallback applies ONLY when the container does not
-            // exist (the pre-S72 population, whose behavior is unchanged). Pre-B1 the
-            // fallback keyed off selectedProjects.Count alone, so a configured-empty (or
-            // configured-with-only-stale-selections) user was served ALL org projects on
-            // this row-serving read path — violating container-authoritative-even-empty.
-            var projects = preferencesConfigured || selectedProjects.Count > 0
-                ? selectedProjects
-                : await projectRepo.GetByOrgAsync(user.PrimaryOrgId, ct);
-
-            // Build absence types list (filtered by agreement, org visibility, then
-            // per-employee eligibility). S72 / TASK-7201: the chain itself moved VERBATIM
-            // into ComputeAbsenceCatalogAsync (one copy, also consumed by the new
-            // row-preferences PUT validation + the `catalogs` field below); the served shape
-            // and order are byte-identical to the pre-S72 inline block. Anchor = MONTH-END
-            // (the established S59 display anchor).
-            // shortcut(QUAL-BF-011): the særlige-feriedage row is decided once, at month end, so a config ending mid-month offers no row that month, even on the days it still covers; upgrade when the catalogue is decided per day
-            var absenceCatalog = await ComputeAbsenceCatalogAsync(
-                employeeId, agreementCode, user, monthEnd,
-                visibilityRepo, eligibilityRepo, entitlementConfigRepo, ct);
-            // S73 / TASK-7301 (R3): every absence-type DTO surface carries fullDayOnly — this
-            // legacy field is the same projection as catalogs.absenceTypes below (one
-            // computation, two projections; keeping them identical prevents the S72-B1
-            // cross-surface-drift class).
-            var absenceTypes = absenceCatalog
-                .Select(c => new SkemaAbsenceTypeRow(c.Type, c.Label, c.FullDayOnly))
-                .ToList();
-
-            // S27 TASK-2706 GET migration: read time entries + absences from the
-            // sync-in-tx projections (committed in the same atomic tx as the
-            // outbox enqueue per ADR-018 D12) instead of the event stream. This
-            // eliminates the post-S26 read-your-write gap that surfaced when the
-            // POST handler was made atomic but reads still waited for publisher
-            // drain. ORDER BY outbox_id ASC (inside the repos) preserves
-            // per-employee monotonic ordering across rows on the same date.
-            var entriesRows = await timeEntryProjectionRepo.GetByEmployeeAndDateRangeAsync(
-                employeeId, monthStart, monthEnd, ct);
-            var entries = entriesRows
-                .Select(e => new SkemaEntryRow(
-                    Date: e.Date,
-                    ProjectCode: e.TaskId,
-                    Hours: e.Hours))
-                .ToList();
-
-            // The rows are served below, after the day's planned hours and customary day, which their
-            // credited hours read.
-            var absencesRows = await absenceProjectionRepo.GetByEmployeeAndDateRangeAsync(
-                employeeId, monthStart, monthEnd, ct);
-
-            // ── TASK-5603 self-recorded work time ("Arbejdstid") ──
-            // Latest-wins per-day rows from work_time_projection (read-your-write
-            // satisfied: the atomic POST upserts in the same tx as the
-            // WorkTimeRegistered event). Intervals are already deserialized by the repo.
-            var workTimeRows = await workTimeProjectionRepo.GetByEmployeeAndDateRangeAsync(
-                employeeId, monthStart, monthEnd, ct);
-            foreach (var row in workTimeRows)
-                WorkClock.LogUnreadable(loggerFactory, employeeId, row.Date, row.Intervals);
-            var workTime = workTimeRows
-                .Select(w => new SkemaWorkTimeDayRow(
-                    Date: w.Date,
-                    Intervals: w.Intervals.Select(ToIntervalRow).ToList()))
-                .ToList();
-
-            // ── TASK-5603 per-day norm (dailyNorm) ──
-            // PURE READ — no rule-engine HTTP call, no rule logic (P2). Each day's share of the month norm
-            // (DailyNormCalculator: MonthNorm.ForDay under the day's dated record, configuration and OK version):
-            // 0 on a weekend day or a søgnehelligdag, null on a working day no dated profile covers, the
-            // configured weekly norm × the fraction ÷ 5 otherwise, for every norm model. The function the
-            // engine settles flex with (ADR-043 D1; QUAL-226), so the screen and the payslip agree day by day on every
-            // day of employment a record covers; outside the employment window they can differ (DailyNormCalculator's
-            // remark; S150 R-5a-142).
-            var dailyNormEntries = await dailyNormCalculator.ComputeRangeAsync(
-                employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct);
-            var dailyNorm = dailyNormEntries
-                .Select(n => new SkemaDayHoursRow(n.Date, n.Hours))
-                .ToList();
-
-            // ── S72 / TASK-7201 — R4 catalog-vs-visible row preferences ──
-            // TWO server-computed sets (SPRINT-72 R4):
-            //   • CATALOG (addable) — selection-INDEPENDENT: the org's active projects (the
-            //     existing org read) + the existing filtered absence-type chain exactly as
-            //     served in `absenceTypes` above. Removed rows stay re-addable.
-            //   • VISIBLE — container present ⇒ catalog ∩ selections (authoritative EVEN WHEN
-            //     EMPTY; stale selections never resurrect org-hidden/inactive/ineligible
-            //     rows); container absent ⇒ today's fallback (selections if any, else the
-            //     full catalog — exactly what the legacy `projects` field serves).
-            // Served sortOrder = the DENSE effective position (0..n-1) in the R4 read order,
-            // not the raw stored value (raw legacy-backfilled values may carry duplicates).
-            // (preferencesConfigured was read ABOVE, before the selection read — B1+B2.)
-
-            // Catalog projects: always the full org read. `projects` can be reused ONLY in
-            // the container-less-no-selections case, where it already IS the org read (no
-            // second query); for configured users `projects` is the visible set (possibly
-            // empty) and must never masquerade as the catalog.
-            var catalogProjects = preferencesConfigured || selectedProjects.Count > 0
-                ? await projectRepo.GetByOrgAsync(user.PrimaryOrgId, ct)
-                : projects;
-
-            // Visible projects: identical to the legacy `projects` field BY CONSTRUCTION
-            // post-B1 (configured ⇒ selections authoritative even when empty — the
-            // GetSelectedByEmployeeAsync JOIN is catalog ∩ selections; container-less ⇒
-            // today's fallback). One set, two projections.
-            var visibleProjects = projects;
-
-            // Visible absence rows: container present ⇒ selections ∩ catalog in selection
-            // order; container absent ⇒ the full filtered catalog in its served order.
-            var catalogTypeSet = new HashSet<string>(
-                absenceCatalog.Select(c => c.Type), StringComparer.Ordinal);
-            var visibleAbsenceTypes = preferencesConfigured
-                ? (await rowPreferenceRepo.GetAbsenceSelectionsAsync(employeeId, ct))
-                    .Where(s => catalogTypeSet.Contains(s.AbsenceType))
-                    .Select(s => s.AbsenceType)
-                    .ToList()
-                : absenceCatalog.Select(c => c.Type).ToList();
-
-            // S73 / TASK-7301 (R3): the visible rows carry the SAME fullDayOnly the catalog
-            // serves — one resolution (inside ComputeAbsenceCatalogAsync), N projections.
-            // Every visible type is in the catalog by construction (the ∩ above), so the
-            // lookup always hits; the false fallback is defensive only.
-            var fullDayOnlyByType = absenceCatalog.ToDictionary(
-                c => c.Type, c => c.FullDayOnly, StringComparer.Ordinal);
-
-            // S120 / TASK-12000 — the project rows REUSE the S119 ProjectResponse (byte-identical
-            // 4-member shape; sibling rule); the container record is SHARED with the
-            // row-preferences PUT's 200 body (one shape, two surfaces).
-            var rowPreferences = new SkemaRowPreferencesResponse(
-                Configured: preferencesConfigured,
-                Projects: visibleProjects
-                    .Select((p, i) => new ProjectResponse(
-                        ProjectId: p.ProjectId,
-                        ProjectCode: p.ProjectCode,
-                        ProjectName: p.ProjectName,
-                        SortOrder: i))
-                    .ToList(),
-                AbsenceTypes: visibleAbsenceTypes
-                    .Select((t, i) => new SkemaRowPreferenceAbsenceRow(
-                        Type: t,
-                        Label: AbsenceTypeLabels.LabelFor(t),
-                        FullDayOnly: fullDayOnlyByType.TryGetValue(t, out var fdo) && fdo,
-                        SortOrder: i))
-                    .ToList());
-
-            var catalogs = new SkemaCatalogs(
-                // Addable projects in the org read's order; sortOrder here is the ORG-level
-                // sort (mirrors the existing `projects` field's meaning for this value).
-                Projects: catalogProjects
-                    .Select(p => new ProjectResponse(
-                        ProjectId: p.ProjectId,
-                        ProjectCode: p.ProjectCode,
-                        ProjectName: p.ProjectName,
-                        SortOrder: p.SortOrder))
-                    .ToList(),
-                // The SAME filtered chain (and order) the existing `absenceTypes` field
-                // serves — one computation, two projections. S73 / TASK-7301 (R3): the
-                // catalog surface carries fullDayOnly.
-                AbsenceTypes: absenceCatalog
-                    .Select(c => new SkemaAbsenceTypeRow(c.Type, c.Label, c.FullDayOnly))
-                    .ToList());
-
-            // ── S72 / TASK-7201 — R10 fullDayNormAtMonthEnd scalar ──
-            // The employee's WEEKDAY full-day norm (WeeklyNorm × fraction / 5, 2 decimals)
-            // resolved via the dated profile + config at the viewed month's LAST day,
-            // INDEPENDENT of that day's weekend placement (the calculator applies no
-            // weekend-0 short-circuit here). Null when no dated employment profile covers the
-            // day (or it has no covering agreement row) or for ANNUAL_ACTIVITY — fail-soft, the
-            // FE em-dashes the hours headline. A configuration-lookup refusal is not fail-soft:
-            // it fails the whole month read through the Backend's one mapping, a 503 or the
-            // named 500 config_not_in_force (P-13).
-            // PURE READ (P2): dated stores only, no rule-engine call.
-            var fullDayNormAtMonthEnd = await dailyNormCalculator.ComputeWeekdayNormAtAsync(
-                employeeId, monthEnd, user.PrimaryOrgId, ct);
-
-            // ── S73 / TASK-7301 — the R3 per-day dated consumptionBasis array; S150 P-3 the day's custom ──
-            // One entry per day of the viewed month: { date, hours|null } where hours is the day's
-            // planned hours (ADR-043 D2) from THE SAME ConsumptionCalculator path the full-day save
-            // guard, the day bound and the vacation divisor read (0 on a weekend day or a søgnehelligdag,
-            // null where no dated profile covers a working day, PlannedHours.ForDay otherwise, for every
-            // norm model), rounded through the SHARED RoundBasis site — the served value IS the guard's
-            // requiredHours (the R3 served==guard identity). The FE snap reads consumptionBasis[date]; it
-            // never does client norm math. Neither dailyNorm (the norm share) nor the
-            // fullDayNormAtMonthEnd scalar is overloaded for this (R3). The same read gives the day's
-            // customary day (CustomOfTheDay: payroll's keys, each organisation's customs read once), which
-            // the days member and the absences' credited hours serve below. Fail-soft like the R10
-            // scalar above: the S34 data-integrity fail-loud (profile row without a covering
-            // agreement row) must never 500 a read — that day serves null and no custom, and the
-            // save-path guards keep fail-louding.
-            var customs = consumptionCalculator.CustomReader();
-            var basisByDate = new Dictionary<DateOnly, StatsTid.Backend.Api.Services.ConsumptionCalculator.DayBasis>();
-            var consumptionBasis = new List<SkemaDayHoursRow>(daysInMonth);
-            for (var basisDay = monthStart; basisDay <= monthEnd; basisDay = basisDay.AddDays(1))
-            {
-                StatsTid.Backend.Api.Services.ConsumptionCalculator.DayBasis basis;
-                try
-                {
-                    basis = await consumptionCalculator.DayBasisAsync(
-                        employeeId, basisDay, user.PrimaryOrgId, customs, ct);
-                }
-                catch (EmployeeProfileNotFoundException)
-                {
-                    basis = default;
-                }
-                basisByDate[basisDay] = basis;
-                consumptionBasis.Add(new SkemaDayHoursRow(basisDay, RoundBasis(basis.Planned)));
-            }
-
-            // ── The saved absence rows, each with the hours its day credits it (S150 DV-9) ──
-            // Per day: DayAllocation over the day's stored rows in event-id order (QuotaUseDeriver.AllocateDay,
-            // the call the recorded use is derived with), the day's planned hours, the worked figure the
-            // stored-day derivation reads (the larger of the day's project hours and its interval hours,
-            // QuotaUseDeriver's) and the customary day's claim (a custom whose hours cannot be computed claims 0,
-            // W2d-4). A day no dated profile covers serves null.
-            var creditedByEventId = new Dictionary<Guid, decimal?>();
-            foreach (var absenceDay in absencesRows.GroupBy(r => r.Date))
-            {
-                var dayRows = absenceDay.ToList();
-                var dayBasis = basisByDate.GetValueOrDefault(absenceDay.Key);
-                if (dayBasis.Planned is not { } planned)
-                {
-                    foreach (var row in dayRows)
-                        creditedByEventId[row.EventId] = null;
-                    continue;
-                }
-
-                var worked = Math.Max(
-                    entriesRows.Where(e => e.Date == absenceDay.Key).Sum(e => e.Hours),
-                    workTimeRows.Where(w => w.Date == absenceDay.Key).Sum(w =>
-                        WorkClock.DayHours(w.Intervals.Select(i => (i.Start, i.End)))));
-                var allocated = StatsTid.Backend.Api.Services.QuotaUseDeriver.AllocateDay(
-                    RoundBasis(planned)!.Value, worked, dayBasis.Custom.Credit,
-                    dayRows.Select(r => new StatsTid.Backend.Api.Services.QuotaUseRow(r.EventId, r.AbsenceType, r.Hours, r.Feriedage))
-                        .ToList()).Allocated;
-                for (var k = 0; k < dayRows.Count; k++)
-                    creditedByEventId[dayRows[k].EventId] = allocated[k];
-            }
-
-            var absences = absencesRows
-                .Select(e => new SkemaAbsenceRow(
-                    Date: e.Date,
-                    AbsenceType: e.AbsenceType,
-                    Hours: e.Hours,
-                    // S72 / TASK-7201 (R10) — the ADR-032 recorded per-absence feriedage,
-                    // served verbatim from absences_projection (nullable passthrough: ADR-032
-                    // persists null on zero-norm days / non-entitlement rows; the FE skips
-                    // null-valued rows when summing — SPRINT-72 R10 / Reviewer N4).
-                    Feriedage: e.Feriedage,
-                    CreditedHours: creditedByEventId.GetValueOrDefault(e.EventId)))
-                .ToList();
-
-            // Get approval period for this month. S120 / TASK-12000 — the nullable-complex
-            // member (the S117 allOf wrapper's application #4); minted new after the
-            // sibling-CHECK against the S116 ApprovalResponses family (no 6-key sibling).
-            var period = await approvalRepo.GetByEmployeeAndPeriodAsync(employeeId, monthStart, monthEnd, ct);
 
             // ── S124 / TASK-12405 — THE LEADER MONTH GATE (Step-7a Codex BLOCKER) ──────────────
             // A leader may read this month's grid ONLY once the employee has SENT it. Both this gate
@@ -656,171 +352,483 @@ public static class SkemaEndpoints
             //   • no period at all → nothing was ever sent → denied.
             //   • DRAFT (i.e. a reopened month, since the create path submits in the same tx) → denied.
             // Fail-CLOSED: an unrecognised future status is NOT readable by a leader.
-            if (leaderTierRead)
+            //
+            // Every read about the employee below is inside the stable read, and the status is read again after
+            // the last of them, so the hours shown are those of the version shown (QUAL-309). A leader is also
+            // shown the neighbouring months' edge days, so their status is read the same way.
+            var read = await StableMonthRead.RunAsync<MonthStamp, IResult>(
+                token => MonthStamp.ReadAsync(
+                    approvalRepo, employeeId, monthStart, withPrevious: leaderTierRead, withNext: leaderTierRead, token),
+                stamp => !leaderTierRead || ApprovalVisibility.IsSubmittedToManager(stamp.Month?.Status),
+                ReadMonthAsync, ct);
+            return read.Outcome switch
             {
-                var sentToLeader = ApprovalVisibility.IsSubmittedToManager(period?.Status);
-                if (!sentToLeader)
+                StableMonthOutcome.Read => read.Content!,
+                StableMonthOutcome.NotAllowed => ApprovalReadTier.MonthNotSubmittedForbidden(),
+                _ => StableMonthRead.MonthChangingConflict(),
+            };
+
+            async Task<IResult> ReadMonthAsync(MonthStamp stamp, CancellationToken ct)
+            {
+                // Get employee profile.
+                //
+                // S147 / TASK-14713 (QUAL-230 T5b) — read TERMINATED-INCLUSIVE (an R9c read) so HR can open a
+                // switched-off leaver's month. Who may see a switched-off employee here is decided by the
+                // tier above, not by this read: only an actor the HR check admitted (hrTierRead). Everyone
+                // else who reaches this line for a switched-off employee — the person themselves (the self
+                // short-circuit never consults a validator) — gets exactly the 404 the active-only read
+                // gave them before. (The leader tier never reaches it for a switched-off employee: its
+                // access check above answers 403.)
+                var user = await userRepo.GetByIdIncludingTerminatedAsync(employeeId, ct);
+                if (user is null || (!user.IsActive && !hrTierRead))
+                    return Results.NotFound(new { error = "Employee not found" });
+
+                // S147 / TASK-14713 (R-15) — the employed-month bound, AFTER the tier-and-access block and
+                // beside the subject read: a switched-off employee is shown to HR only for a month that holds
+                // an employed day; any other month answers ADR-040 D3's date-free 422. An active employee is
+                // unaffected (the shared bound returns null for them).
+                if (await ApprovalEndpoints.EmployedMonthBoundAsync(
+                        user, windowResolver, loggerFactory, actor, monthStart, monthEnd,
+                        "GET /api/skema/{employeeId}/month", ct) is { } monthBoundRefusal)
+                    return monthBoundRefusal;
+
+                // S34 / TASK-3411 — ADR-023 D2 binding cutover for agreement_code on past-month
+                // queries. The absence-types list shown for a past month must reflect the
+                // agreement that was in effect at the START of that month (e.g. a user who
+                // switched AC → HK today should still see, when viewing September, the absence
+                // types AC's dated entitlement configs gave, not HK's, applied retroactively).
+                //
+                // ADR-023 D3 (Skema = graceful-fallback consumer on the GET path): null dated
+                // lookup falls through to live `user.AgreementCode`. Defensive only — the
+                // TASK-3403 backfill seeder guarantees every user has a covering row, but the
+                // fallback keeps the GET informational even if a user was created after the
+                // period being viewed.
+                var pastEffectiveAgreementCode = await userAgreementCodeRepo.GetByUserIdAtAsync(
+                    employeeId, monthStart, ct);
+                var agreementCode = pastEffectiveAgreementCode ?? user.AgreementCode;
+
+                // ── The employee's project rows (S72 / Step-5a B1+B2 rework) ──
+                // The R4 container state is read FIRST because BOTH the legacy `projects`
+                // field's condition and the selection read's ORDER BY depend on it.
+                var preferencesConfigured = await rowPreferenceRepo.ContainerExistsAsync(employeeId, ct);
+
+                // B2: container present ⇒ the PER-USER order (ups.sort_order, project_code —
+                // the user's chosen order, frozen against later org reorders); container-less ⇒
+                // the LIVE org order (p.sort_order, project_code) — pre-S72-identical even
+                // after an admin reorders org sort_order post-migration (the TASK-7200
+                // backfilled ups.sort_order is a one-shot snapshot, deliberately NOT consulted
+                // for container-less users). The named R4 zero-behavior-change regression class
+                // pins both behaviors.
+                var selectedProjects = await projectRepo.GetSelectedByEmployeeAsync(
+                    employeeId, user.PrimaryOrgId, orderByUserPreference: preferencesConfigured, ct);
+
+                // B1: when the container EXISTS the selections are authoritative EVEN WHEN
+                // EMPTY (R4) — the legacy `projects` field serves the SAME visible set as
+                // `rowPreferences.projects` below (catalog ∩ selections, possibly EMPTY; no
+                // fallback). The all-org fallback applies ONLY when the container does not
+                // exist (the pre-S72 population, whose behavior is unchanged). Pre-B1 the
+                // fallback keyed off selectedProjects.Count alone, so a configured-empty (or
+                // configured-with-only-stale-selections) user was served ALL org projects on
+                // this row-serving read path — violating container-authoritative-even-empty.
+                var projects = preferencesConfigured || selectedProjects.Count > 0
+                    ? selectedProjects
+                    : await projectRepo.GetByOrgAsync(user.PrimaryOrgId, ct);
+
+                // Build absence types list (filtered by agreement, org visibility, then
+                // per-employee eligibility). S72 / TASK-7201: the chain itself moved VERBATIM
+                // into ComputeAbsenceCatalogAsync (one copy, also consumed by the new
+                // row-preferences PUT validation + the `catalogs` field below); the served shape
+                // and order are byte-identical to the pre-S72 inline block. Anchor = MONTH-END
+                // (the established S59 display anchor).
+                // shortcut(QUAL-BF-011): the særlige-feriedage row is decided once, at month end, so a config ending mid-month offers no row that month, even on the days it still covers; upgrade when the catalogue is decided per day
+                var absenceCatalog = await ComputeAbsenceCatalogAsync(
+                    employeeId, agreementCode, user, monthEnd,
+                    visibilityRepo, eligibilityRepo, entitlementConfigRepo, ct);
+                // S73 / TASK-7301 (R3): every absence-type DTO surface carries fullDayOnly — this
+                // legacy field is the same projection as catalogs.absenceTypes below (one
+                // computation, two projections; keeping them identical prevents the S72-B1
+                // cross-surface-drift class).
+                var absenceTypes = absenceCatalog
+                    .Select(c => new SkemaAbsenceTypeRow(c.Type, c.Label, c.FullDayOnly))
+                    .ToList();
+
+                // S27 TASK-2706 GET migration: read time entries + absences from the
+                // sync-in-tx projections (committed in the same atomic tx as the
+                // outbox enqueue per ADR-018 D12) instead of the event stream. This
+                // eliminates the post-S26 read-your-write gap that surfaced when the
+                // POST handler was made atomic but reads still waited for publisher
+                // drain. ORDER BY outbox_id ASC (inside the repos) preserves
+                // per-employee monotonic ordering across rows on the same date.
+                var entriesRows = await timeEntryProjectionRepo.GetByEmployeeAndDateRangeAsync(
+                    employeeId, monthStart, monthEnd, ct);
+                var entries = entriesRows
+                    .Select(e => new SkemaEntryRow(
+                        Date: e.Date,
+                        ProjectCode: e.TaskId,
+                        Hours: e.Hours))
+                    .ToList();
+
+                // The rows are served below, after the day's planned hours and customary day, which their
+                // credited hours read.
+                var absencesRows = await absenceProjectionRepo.GetByEmployeeAndDateRangeAsync(
+                    employeeId, monthStart, monthEnd, ct);
+
+                // ── TASK-5603 self-recorded work time ("Arbejdstid") ──
+                // Latest-wins per-day rows from work_time_projection (read-your-write
+                // satisfied: the atomic POST upserts in the same tx as the
+                // WorkTimeRegistered event). Intervals are already deserialized by the repo.
+                var workTimeRows = await workTimeProjectionRepo.GetByEmployeeAndDateRangeAsync(
+                    employeeId, monthStart, monthEnd, ct);
+                foreach (var row in workTimeRows)
+                    WorkClock.LogUnreadable(loggerFactory, employeeId, row.Date, row.Intervals);
+                var workTime = workTimeRows
+                    .Select(w => new SkemaWorkTimeDayRow(
+                        Date: w.Date,
+                        Intervals: w.Intervals.Select(ToIntervalRow).ToList()))
+                    .ToList();
+
+                // ── TASK-5603 per-day norm (dailyNorm) ──
+                // PURE READ — no rule-engine HTTP call, no rule logic (P2). Each day's share of the month norm
+                // (DailyNormCalculator: MonthNorm.ForDay under the day's dated record, configuration and OK version):
+                // 0 on a weekend day or a søgnehelligdag, null on a working day no dated profile covers, the
+                // configured weekly norm × the fraction ÷ 5 otherwise, for every norm model. The function the
+                // engine settles flex with (ADR-043 D1; QUAL-226), so the screen and the payslip agree day by day on every
+                // day of employment a record covers; outside the employment window they can differ (DailyNormCalculator's
+                // remark; S150 R-5a-142).
+                var dailyNormEntries = await dailyNormCalculator.ComputeRangeAsync(
+                    employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct);
+                var dailyNorm = dailyNormEntries
+                    .Select(n => new SkemaDayHoursRow(n.Date, n.Hours))
+                    .ToList();
+
+                // ── S72 / TASK-7201 — R4 catalog-vs-visible row preferences ──
+                // TWO server-computed sets (SPRINT-72 R4):
+                //   • CATALOG (addable) — selection-INDEPENDENT: the org's active projects (the
+                //     existing org read) + the existing filtered absence-type chain exactly as
+                //     served in `absenceTypes` above. Removed rows stay re-addable.
+                //   • VISIBLE — container present ⇒ catalog ∩ selections (authoritative EVEN WHEN
+                //     EMPTY; stale selections never resurrect org-hidden/inactive/ineligible
+                //     rows); container absent ⇒ today's fallback (selections if any, else the
+                //     full catalog — exactly what the legacy `projects` field serves).
+                // Served sortOrder = the DENSE effective position (0..n-1) in the R4 read order,
+                // not the raw stored value (raw legacy-backfilled values may carry duplicates).
+                // (preferencesConfigured was read ABOVE, before the selection read — B1+B2.)
+
+                // Catalog projects: always the full org read. `projects` can be reused ONLY in
+                // the container-less-no-selections case, where it already IS the org read (no
+                // second query); for configured users `projects` is the visible set (possibly
+                // empty) and must never masquerade as the catalog.
+                var catalogProjects = preferencesConfigured || selectedProjects.Count > 0
+                    ? await projectRepo.GetByOrgAsync(user.PrimaryOrgId, ct)
+                    : projects;
+
+                // Visible projects: identical to the legacy `projects` field BY CONSTRUCTION
+                // post-B1 (configured ⇒ selections authoritative even when empty — the
+                // GetSelectedByEmployeeAsync JOIN is catalog ∩ selections; container-less ⇒
+                // today's fallback). One set, two projections.
+                var visibleProjects = projects;
+
+                // Visible absence rows: container present ⇒ selections ∩ catalog in selection
+                // order; container absent ⇒ the full filtered catalog in its served order.
+                var catalogTypeSet = new HashSet<string>(
+                    absenceCatalog.Select(c => c.Type), StringComparer.Ordinal);
+                var visibleAbsenceTypes = preferencesConfigured
+                    ? (await rowPreferenceRepo.GetAbsenceSelectionsAsync(employeeId, ct))
+                        .Where(s => catalogTypeSet.Contains(s.AbsenceType))
+                        .Select(s => s.AbsenceType)
+                        .ToList()
+                    : absenceCatalog.Select(c => c.Type).ToList();
+
+                // S73 / TASK-7301 (R3): the visible rows carry the SAME fullDayOnly the catalog
+                // serves — one resolution (inside ComputeAbsenceCatalogAsync), N projections.
+                // Every visible type is in the catalog by construction (the ∩ above), so the
+                // lookup always hits; the false fallback is defensive only.
+                var fullDayOnlyByType = absenceCatalog.ToDictionary(
+                    c => c.Type, c => c.FullDayOnly, StringComparer.Ordinal);
+
+                // S120 / TASK-12000 — the project rows REUSE the S119 ProjectResponse (byte-identical
+                // 4-member shape; sibling rule); the container record is SHARED with the
+                // row-preferences PUT's 200 body (one shape, two surfaces).
+                var rowPreferences = new SkemaRowPreferencesResponse(
+                    Configured: preferencesConfigured,
+                    Projects: visibleProjects
+                        .Select((p, i) => new ProjectResponse(
+                            ProjectId: p.ProjectId,
+                            ProjectCode: p.ProjectCode,
+                            ProjectName: p.ProjectName,
+                            SortOrder: i))
+                        .ToList(),
+                    AbsenceTypes: visibleAbsenceTypes
+                        .Select((t, i) => new SkemaRowPreferenceAbsenceRow(
+                            Type: t,
+                            Label: AbsenceTypeLabels.LabelFor(t),
+                            FullDayOnly: fullDayOnlyByType.TryGetValue(t, out var fdo) && fdo,
+                            SortOrder: i))
+                        .ToList());
+
+                var catalogs = new SkemaCatalogs(
+                    // Addable projects in the org read's order; sortOrder here is the ORG-level
+                    // sort (mirrors the existing `projects` field's meaning for this value).
+                    Projects: catalogProjects
+                        .Select(p => new ProjectResponse(
+                            ProjectId: p.ProjectId,
+                            ProjectCode: p.ProjectCode,
+                            ProjectName: p.ProjectName,
+                            SortOrder: p.SortOrder))
+                        .ToList(),
+                    // The SAME filtered chain (and order) the existing `absenceTypes` field
+                    // serves — one computation, two projections. S73 / TASK-7301 (R3): the
+                    // catalog surface carries fullDayOnly.
+                    AbsenceTypes: absenceCatalog
+                        .Select(c => new SkemaAbsenceTypeRow(c.Type, c.Label, c.FullDayOnly))
+                        .ToList());
+
+                // ── S72 / TASK-7201 — R10 fullDayNormAtMonthEnd scalar ──
+                // The employee's WEEKDAY full-day norm (WeeklyNorm × fraction / 5, 2 decimals)
+                // resolved via the dated profile + config at the viewed month's LAST day,
+                // INDEPENDENT of that day's weekend placement (the calculator applies no
+                // weekend-0 short-circuit here). Null when no dated employment profile covers the
+                // day (or it has no covering agreement row) or for ANNUAL_ACTIVITY — fail-soft, the
+                // FE em-dashes the hours headline. A configuration-lookup refusal is not fail-soft:
+                // it fails the whole month read through the Backend's one mapping, a 503 or the
+                // named 500 config_not_in_force (P-13).
+                // PURE READ (P2): dated stores only, no rule-engine call.
+                var fullDayNormAtMonthEnd = await dailyNormCalculator.ComputeWeekdayNormAtAsync(
+                    employeeId, monthEnd, user.PrimaryOrgId, ct);
+
+                // ── S73 / TASK-7301 — the R3 per-day dated consumptionBasis array; S150 P-3 the day's custom ──
+                // One entry per day of the viewed month: { date, hours|null } where hours is the day's
+                // planned hours (ADR-043 D2) from THE SAME ConsumptionCalculator path the full-day save
+                // guard, the day bound and the vacation divisor read (0 on a weekend day or a søgnehelligdag,
+                // null where no dated profile covers a working day, PlannedHours.ForDay otherwise, for every
+                // norm model), rounded through the SHARED RoundBasis site — the served value IS the guard's
+                // requiredHours (the R3 served==guard identity). The FE snap reads consumptionBasis[date]; it
+                // never does client norm math. Neither dailyNorm (the norm share) nor the
+                // fullDayNormAtMonthEnd scalar is overloaded for this (R3). The same read gives the day's
+                // customary day (CustomOfTheDay: payroll's keys, each organisation's customs read once), which
+                // the days member and the absences' credited hours serve below. Fail-soft like the R10
+                // scalar above: the S34 data-integrity fail-loud (profile row without a covering
+                // agreement row) must never 500 a read — that day serves null and no custom, and the
+                // save-path guards keep fail-louding.
+                var customs = consumptionCalculator.CustomReader();
+                var basisByDate = new Dictionary<DateOnly, StatsTid.Backend.Api.Services.ConsumptionCalculator.DayBasis>();
+                var consumptionBasis = new List<SkemaDayHoursRow>(daysInMonth);
+                for (var basisDay = monthStart; basisDay <= monthEnd; basisDay = basisDay.AddDays(1))
                 {
-                    // S128 / TASK-12804 — the 403 body moved VERBATIM into the shared construction
-                    // site (one wire shape across this gate + the RES-002 sibling gates).
-                    return ApprovalReadTier.MonthNotSubmittedForbidden();
+                    StatsTid.Backend.Api.Services.ConsumptionCalculator.DayBasis basis;
+                    try
+                    {
+                        basis = await consumptionCalculator.DayBasisAsync(
+                            employeeId, basisDay, user.PrimaryOrgId, customs, ct);
+                    }
+                    catch (EmployeeProfileNotFoundException)
+                    {
+                        basis = default;
+                    }
+                    basisByDate[basisDay] = basis;
+                    consumptionBasis.Add(new SkemaDayHoursRow(basisDay, RoundBasis(basis.Planned)));
                 }
+
+                // ── The saved absence rows, each with the hours its day credits it (S150 DV-9) ──
+                // Per day: DayAllocation over the day's stored rows in event-id order (QuotaUseDeriver.AllocateDay,
+                // the call the recorded use is derived with), the day's planned hours, the worked figure the
+                // stored-day derivation reads (the larger of the day's project hours and its interval hours,
+                // QuotaUseDeriver's) and the customary day's claim (a custom whose hours cannot be computed claims 0,
+                // W2d-4). A day no dated profile covers serves null.
+                var creditedByEventId = new Dictionary<Guid, decimal?>();
+                foreach (var absenceDay in absencesRows.GroupBy(r => r.Date))
+                {
+                    var dayRows = absenceDay.ToList();
+                    var dayBasis = basisByDate.GetValueOrDefault(absenceDay.Key);
+                    if (dayBasis.Planned is not { } planned)
+                    {
+                        foreach (var row in dayRows)
+                            creditedByEventId[row.EventId] = null;
+                        continue;
+                    }
+
+                    var worked = Math.Max(
+                        entriesRows.Where(e => e.Date == absenceDay.Key).Sum(e => e.Hours),
+                        workTimeRows.Where(w => w.Date == absenceDay.Key).Sum(w =>
+                            WorkClock.DayHours(w.Intervals.Select(i => (i.Start, i.End)))));
+                    var allocated = StatsTid.Backend.Api.Services.QuotaUseDeriver.AllocateDay(
+                        RoundBasis(planned)!.Value, worked, dayBasis.Custom.Credit,
+                        dayRows.Select(r => new StatsTid.Backend.Api.Services.QuotaUseRow(r.EventId, r.AbsenceType, r.Hours, r.Feriedage))
+                            .ToList()).Allocated;
+                    for (var k = 0; k < dayRows.Count; k++)
+                        creditedByEventId[dayRows[k].EventId] = allocated[k];
+                }
+
+                var absences = absencesRows
+                    .Select(e => new SkemaAbsenceRow(
+                        Date: e.Date,
+                        AbsenceType: e.AbsenceType,
+                        Hours: e.Hours,
+                        // S72 / TASK-7201 (R10) — the ADR-032 recorded per-absence feriedage,
+                        // served verbatim from absences_projection (nullable passthrough: ADR-032
+                        // persists null on zero-norm days / non-entitlement rows; the FE skips
+                        // null-valued rows when summing — SPRINT-72 R10 / Reviewer N4).
+                        Feriedage: e.Feriedage,
+                        CreditedHours: creditedByEventId.GetValueOrDefault(e.EventId)))
+                    .ToList();
+
+                // The month's approval period, null when the month has none. SkemaApprovalInfo is its own record:
+                // no record in ApprovalResponses.cs has the same members.
+                var period = stamp.Month;
+
+                // ── S72 / TASK-7201 — boundary-day workTime (SPRINT-72 R6 input) ──
+                // EXACTLY three extra days — the last two days of the previous month and the first day
+                // of the next month — so the client-side §J 11-hour rest analysis has the
+                // adjacent registrations at month edges: a work end on the 1st is judged on the 24
+                // hours before it, and the day before the 1st can be 23 hours long (QUAL-253). Same row
+                // shape as `workTime`, in ascending date order; days without a registration serve no
+                // row (consistent with the month array).
+                // Each boundary day belongs to its own month, and a manager sees nothing of a month
+                // the employee has not submitted (RES-002): for a leader-tier read boundary rows are
+                // served only when their month is submitted, by the month gate's own predicate
+                // (ApprovalVisibility.IsSubmittedToManager, above); one previous-month status decides
+                // both previous days. The employee and HR-or-above get all three.
+                // Read after the month gate above, so a leader refused there costs none of these reads.
+                var prevBoundaryDay = monthStart.AddDays(-1);
+                var nextBoundaryDay = monthEnd.AddDays(1);
+                var servePrevBoundary = !leaderTierRead || ApprovalVisibility.IsSubmittedToManager(stamp.Previous?.Status);
+                var serveNextBoundary = !leaderTierRead || ApprovalVisibility.IsSubmittedToManager(stamp.Next?.Status);
+                var prevBoundaryRows = servePrevBoundary
+                    ? await workTimeProjectionRepo.GetByEmployeeAndDateRangeAsync(
+                        employeeId, monthStart.AddDays(-2), prevBoundaryDay, ct)
+                    : Array.Empty<WorkTimeProjectionRow>();
+                var nextBoundaryRows = serveNextBoundary
+                    ? await workTimeProjectionRepo.GetByEmployeeAndDateRangeAsync(
+                        employeeId, nextBoundaryDay, nextBoundaryDay, ct)
+                    : Array.Empty<WorkTimeProjectionRow>();
+                foreach (var row in prevBoundaryRows.Concat(nextBoundaryRows))
+                    WorkClock.LogUnreadable(loggerFactory, employeeId, row.Date, row.Intervals);
+                var boundaryWorkTime = prevBoundaryRows.Concat(nextBoundaryRows)
+                    .Select(w => new SkemaWorkTimeDayRow(
+                        Date: w.Date,
+                        Intervals: w.Intervals.Select(ToIntervalRow).ToList()))
+                    .ToList();
+
+                // ── S0-4 — the minimum rest in force on each day of [monthStart, monthEnd + 1] (RR-7) ──
+                // The screen's instant rest warning judges each work end by the minimum rest of its own date,
+                // as the compliance check does; a finding can be dated monthEnd + 1 (a night shift begun on the
+                // month's last day) and never before the month (ruling 17). The month's days use the daily-norm
+                // rows' resolution (each day's own dated record, the full chain; null where no dated record covers
+                // the day), so a lookup refusal fails the month through the Backend's one mapping (B4). A record gap
+                // (a profile row without its agreement-code or organisation row) serves null on a weekend day or a
+                // søgnehelligdag only: a working-day gap already fails the month through the daily-norm rows above
+                // (5a ruling T8), which read no record on a day that carries no norm.
+                // monthEnd + 1 never fails the month: its next OK version's configuration may not be published
+                // yet, so no record or no configuration in force there serves null; an unreadable configuration
+                // still propagates. Configuration values, not registrations: served to a leader too (RES-002). The same
+                // per-day configurations give each day's flex daily credit cap below (days[]).
+                var monthConfigs = await dailyNormCalculator.ResolveConfigsAsync(
+                    employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct);
+                var minimumRest = monthConfigs
+                    .Select(d => new SkemaDayHoursRow(d.Date, d.Config?.MinimumRestHours))
+                    .ToList();
+                decimal? nextBoundaryMinimumRest;
+                try
+                {
+                    nextBoundaryMinimumRest = (await dailyNormCalculator.ResolveConfigsAsync(
+                        employeeId, nextBoundaryDay, nextBoundaryDay, user.PrimaryOrgId, ct))[0].Config?.MinimumRestHours;
+                }
+                catch (NoConfigInForceException)
+                {
+                    // Ruling 17: a ruled catch of a lookup refusal (B4's exception), this type on this day only. The
+                    // lookup's Error log line for this refusal is expected: the month is still served (5a ruling T11).
+                    nextBoundaryMinimumRest = null;
+                }
+                minimumRest.Add(new SkemaDayHoursRow(nextBoundaryDay, nextBoundaryMinimumRest));
+
+                // ── S150 P-3 — what the screen needs to count each day as payroll does (C3-R3, C3-R4) ──
+                // Per day: the planned hours (the consumptionBasis figure), the customary day read above (a closure
+                // day; a paid day off given to everyone with its hours unclipped, null when they cannot be computed,
+                // W2d-4) and the flex membership of HR's dated record (null, or no record, is on; the resolution
+                // payroll freezes). Read after the month gate, so a leader refused there costs none of these reads;
+                // configuration, membership and credit figures of the month only, no employment date (ADR-040 D7).
+                // The person's HR-facts rows overlapping the month are read in one statement, so every day is resolved
+                // from one committed state, never a mix of before and after an HR write (S150 R-5a-142). Each day takes
+                // GetCoveringAsync's row: in force on the day (end-exclusive), the latest start winning; the rows come
+                // ordered by start, so that is the last one in force.
+                // The day's flex daily credit cap (S150 R-5a-144) is the day's own configuration's, from monthConfigs
+                // above: each day's own dated record, the same full-chain key (organisation, agreement, position, the
+                // day's OK version) and the request's stretches the day's norm and planned hours are resolved from, the
+                // configuration payroll freezes for the day (ADR-043 D12; R-D30). Every day a record covers carries it,
+                // weekend days and søgnehelligdage included, as payroll caps work on them too; null where no cap is
+                // configured or no record covers the day. Display only: the bound, the allocation and creditedHours
+                // never read it.
+                var hrFactsRows = await hrFactsRepo.GetOverlappingAsync(employeeId, monthStart, monthEnd, ct);
+                var days = new List<SkemaDayRow>(daysInMonth);
+                for (var factsDay = monthStart; factsDay <= monthEnd; factsDay = factsDay.AddDays(1))
+                {
+                    var dayBasis = basisByDate[factsDay];
+                    var hrFacts = hrFactsRows.LastOrDefault(row =>
+                        row.EffectiveFrom <= factsDay && (row.EffectiveTo is null || row.EffectiveTo > factsDay));
+                    days.Add(new SkemaDayRow(
+                        Date: factsDay,
+                        PlannedHours: RoundBasis(dayBasis.Planned),
+                        ClosureDay: dayBasis.Custom.IsClosureDay,
+                        CustomaryDay: dayBasis.Custom.IsPaidDayOff,
+                        CustomaryDayHours: dayBasis.Custom.IsPaidDayOff ? dayBasis.Custom.Hours : 0m,
+                        OnFlexScheme: hrFacts?.OnFlexScheme ?? true,
+                        FlexDailyCreditCapHours: monthConfigs[factsDay.DayNumber - monthStart.DayNumber].Config?.FlexDailyCreditCapHours));
+                }
+
+                SkemaApprovalInfo? approval = period is not null
+                    ? new SkemaApprovalInfo(
+                        PeriodId: period.PeriodId,
+                        Status: period.Status,
+                        EmployeeDeadline: period.EmployeeDeadline,
+                        ManagerDeadline: period.ManagerDeadline,
+                        EmployeeApprovedAt: period.EmployeeApprovedAt,
+                        RejectionReason: period.RejectionReason,
+                        Version: period.Version)
+                    : null;
+
+                // Compute deadlines. S140 / TASK-14004: the +2 / +5 offsets are no longer written
+                // literally here — they come from InstitutionalDeadlines (SharedKernel), the ONE named
+                // source of truth the send flow's stamping site and the new HR follow-up reads' computed
+                // fallback also consume. The values are the owner-ratified PROVISIONAL institutional
+                // defaults (SYSTEM_TARGET §G names cutoff dates as per-institution configuration that
+                // does not exist yet); nothing about this read's behaviour changes.
+                var (employeeDeadline, managerDeadline) = InstitutionalDeadlines.ForMonthEnd(monthEnd);
+
+                // S120 / TASK-12000 — named record (BYTE-IDENTICAL wire JSON; the skema family
+                // carries NO ruled delta).
+                return Results.Ok(new SkemaMonthResponse(
+                    Year: year,
+                    Month: month,
+                    DaysInMonth: daysInMonth,
+                    Projects: projects.Select(p => new ProjectResponse(
+                        ProjectId: p.ProjectId,
+                        ProjectCode: p.ProjectCode,
+                        ProjectName: p.ProjectName,
+                        SortOrder: p.SortOrder)).ToList(),
+                    AbsenceTypes: absenceTypes,
+                    Entries: entries,
+                    Absences: absences,
+                    WorkTime: workTime,
+                    DailyNorm: dailyNorm,
+                    Approval: approval,
+                    EmployeeDeadline: employeeDeadline,
+                    ManagerDeadline: managerDeadline,
+                    // ── S72 / TASK-7201 additive fields (ALL existing fields above are
+                    // byte-unchanged; the redesigned FE consumes these four) ──
+                    RowPreferences: rowPreferences,
+                    Catalogs: catalogs,
+                    BoundaryWorkTime: boundaryWorkTime,
+                    FullDayNormAtMonthEnd: fullDayNormAtMonthEnd,
+                    // ── S73 / TASK-7301 additive field (SPRINT-73 R3) ──
+                    ConsumptionBasis: consumptionBasis,
+                    // ── S0-4 — the minimum rest in force per day (RR-7, ruling 17) ──
+                    MinimumRest: minimumRest,
+                    // ── S150 P-3 — each day's planned hours, customary day and flex membership ──
+                    Days: days));
             }
-
-            // ── S72 / TASK-7201 — boundary-day workTime (SPRINT-72 R6 input) ──
-            // EXACTLY three extra days — the last two days of the previous month and the first day
-            // of the next month — so the client-side §J 11-hour rest analysis has the
-            // adjacent registrations at month edges: a work end on the 1st is judged on the 24
-            // hours before it, and the day before the 1st can be 23 hours long (QUAL-253). Same row
-            // shape as `workTime`, in ascending date order; days without a registration serve no
-            // row (consistent with the month array).
-            // Each boundary day belongs to its own month, and a manager sees nothing of a month
-            // the employee has not submitted (RES-002): for a leader-tier read boundary rows are
-            // served only when their month is submitted, by the month gate's own predicate
-            // (ApprovalVisibility.IsSubmittedToManager, above); one previous-month status decides
-            // both previous days. The employee and HR-or-above get all three.
-            // Read after the month gate above, so a leader refused there costs none of these reads.
-            var prevBoundaryDay = monthStart.AddDays(-1);
-            var nextBoundaryDay = monthEnd.AddDays(1);
-            var servePrevBoundary = !leaderTierRead || ApprovalVisibility.IsSubmittedToManager(
-                (await approvalRepo.GetByEmployeeAndPeriodAsync(
-                    employeeId, monthStart.AddMonths(-1), prevBoundaryDay, ct))?.Status);
-            var serveNextBoundary = !leaderTierRead || ApprovalVisibility.IsSubmittedToManager(
-                (await approvalRepo.GetByEmployeeAndPeriodAsync(
-                    employeeId, nextBoundaryDay, nextBoundaryDay.AddMonths(1).AddDays(-1), ct))?.Status);
-            var prevBoundaryRows = servePrevBoundary
-                ? await workTimeProjectionRepo.GetByEmployeeAndDateRangeAsync(
-                    employeeId, monthStart.AddDays(-2), prevBoundaryDay, ct)
-                : Array.Empty<WorkTimeProjectionRow>();
-            var nextBoundaryRows = serveNextBoundary
-                ? await workTimeProjectionRepo.GetByEmployeeAndDateRangeAsync(
-                    employeeId, nextBoundaryDay, nextBoundaryDay, ct)
-                : Array.Empty<WorkTimeProjectionRow>();
-            foreach (var row in prevBoundaryRows.Concat(nextBoundaryRows))
-                WorkClock.LogUnreadable(loggerFactory, employeeId, row.Date, row.Intervals);
-            var boundaryWorkTime = prevBoundaryRows.Concat(nextBoundaryRows)
-                .Select(w => new SkemaWorkTimeDayRow(
-                    Date: w.Date,
-                    Intervals: w.Intervals.Select(ToIntervalRow).ToList()))
-                .ToList();
-
-            // ── S0-4 — the minimum rest in force on each day of [monthStart, monthEnd + 1] (RR-7) ──
-            // The screen's instant rest warning judges each work end by the minimum rest of its own date,
-            // as the compliance check does; a finding can be dated monthEnd + 1 (a night shift begun on the
-            // month's last day) and never before the month (ruling 17). The month's days use the daily-norm
-            // rows' resolution (each day's own dated record, the full chain; null where no dated record covers
-            // the day), so a lookup refusal fails the month through the Backend's one mapping (B4). A record gap
-            // (a profile row without its agreement-code or organisation row) serves null on a weekend day or a
-            // søgnehelligdag only: a working-day gap already fails the month through the daily-norm rows above
-            // (5a ruling T8), which read no record on a day that carries no norm.
-            // monthEnd + 1 never fails the month: its next OK version's configuration may not be published
-            // yet, so no record or no configuration in force there serves null; an unreadable configuration
-            // still propagates. Configuration values, not registrations: served to a leader too (RES-002). The same
-            // per-day configurations give each day's flex daily credit cap below (days[]).
-            var monthConfigs = await dailyNormCalculator.ResolveConfigsAsync(
-                employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct);
-            var minimumRest = monthConfigs
-                .Select(d => new SkemaDayHoursRow(d.Date, d.Config?.MinimumRestHours))
-                .ToList();
-            decimal? nextBoundaryMinimumRest;
-            try
-            {
-                nextBoundaryMinimumRest = (await dailyNormCalculator.ResolveConfigsAsync(
-                    employeeId, nextBoundaryDay, nextBoundaryDay, user.PrimaryOrgId, ct))[0].Config?.MinimumRestHours;
-            }
-            catch (NoConfigInForceException)
-            {
-                // Ruling 17: a ruled catch of a lookup refusal (B4's exception), this type on this day only. The
-                // lookup's Error log line for this refusal is expected: the month is still served (5a ruling T11).
-                nextBoundaryMinimumRest = null;
-            }
-            minimumRest.Add(new SkemaDayHoursRow(nextBoundaryDay, nextBoundaryMinimumRest));
-
-            // ── S150 P-3 — what the screen needs to count each day as payroll does (C3-R3, C3-R4) ──
-            // Per day: the planned hours (the consumptionBasis figure), the customary day read above (a closure
-            // day; a paid day off given to everyone with its hours unclipped, null when they cannot be computed,
-            // W2d-4) and the flex membership of HR's dated record (null, or no record, is on; the resolution
-            // payroll freezes). Read after the month gate, so a leader refused there costs none of these reads;
-            // configuration, membership and credit figures of the month only, no employment date (ADR-040 D7).
-            // The person's HR-facts rows overlapping the month are read in one statement, so every day is resolved
-            // from one committed state, never a mix of before and after an HR write (S150 R-5a-142). Each day takes
-            // GetCoveringAsync's row: in force on the day (end-exclusive), the latest start winning; the rows come
-            // ordered by start, so that is the last one in force.
-            // The day's flex daily credit cap (S150 R-5a-144) is the day's own configuration's, from monthConfigs
-            // above: each day's own dated record, the same full-chain key (organisation, agreement, position, the
-            // day's OK version) and the request's stretches the day's norm and planned hours are resolved from, the
-            // configuration payroll freezes for the day (ADR-043 D12; R-D30). Every day a record covers carries it,
-            // weekend days and søgnehelligdage included, as payroll caps work on them too; null where no cap is
-            // configured or no record covers the day. Display only: the bound, the allocation and creditedHours
-            // never read it.
-            var hrFactsRows = await hrFactsRepo.GetOverlappingAsync(employeeId, monthStart, monthEnd, ct);
-            var days = new List<SkemaDayRow>(daysInMonth);
-            for (var factsDay = monthStart; factsDay <= monthEnd; factsDay = factsDay.AddDays(1))
-            {
-                var dayBasis = basisByDate[factsDay];
-                var hrFacts = hrFactsRows.LastOrDefault(row =>
-                    row.EffectiveFrom <= factsDay && (row.EffectiveTo is null || row.EffectiveTo > factsDay));
-                days.Add(new SkemaDayRow(
-                    Date: factsDay,
-                    PlannedHours: RoundBasis(dayBasis.Planned),
-                    ClosureDay: dayBasis.Custom.IsClosureDay,
-                    CustomaryDay: dayBasis.Custom.IsPaidDayOff,
-                    CustomaryDayHours: dayBasis.Custom.IsPaidDayOff ? dayBasis.Custom.Hours : 0m,
-                    OnFlexScheme: hrFacts?.OnFlexScheme ?? true,
-                    FlexDailyCreditCapHours: monthConfigs[factsDay.DayNumber - monthStart.DayNumber].Config?.FlexDailyCreditCapHours));
-            }
-
-            SkemaApprovalInfo? approval = period is not null
-                ? new SkemaApprovalInfo(
-                    PeriodId: period.PeriodId,
-                    Status: period.Status,
-                    EmployeeDeadline: period.EmployeeDeadline,
-                    ManagerDeadline: period.ManagerDeadline,
-                    EmployeeApprovedAt: period.EmployeeApprovedAt,
-                    RejectionReason: period.RejectionReason)
-                : null;
-
-            // Compute deadlines. S140 / TASK-14004: the +2 / +5 offsets are no longer written
-            // literally here — they come from InstitutionalDeadlines (SharedKernel), the ONE named
-            // source of truth the send flow's stamping site and the new HR follow-up reads' computed
-            // fallback also consume. The values are the owner-ratified PROVISIONAL institutional
-            // defaults (SYSTEM_TARGET §G names cutoff dates as per-institution configuration that
-            // does not exist yet); nothing about this read's behaviour changes.
-            var (employeeDeadline, managerDeadline) = InstitutionalDeadlines.ForMonthEnd(monthEnd);
-
-            // S120 / TASK-12000 — named record (BYTE-IDENTICAL wire JSON; the skema family
-            // carries NO ruled delta).
-            return Results.Ok(new SkemaMonthResponse(
-                Year: year,
-                Month: month,
-                DaysInMonth: daysInMonth,
-                Projects: projects.Select(p => new ProjectResponse(
-                    ProjectId: p.ProjectId,
-                    ProjectCode: p.ProjectCode,
-                    ProjectName: p.ProjectName,
-                    SortOrder: p.SortOrder)).ToList(),
-                AbsenceTypes: absenceTypes,
-                Entries: entries,
-                Absences: absences,
-                WorkTime: workTime,
-                DailyNorm: dailyNorm,
-                Approval: approval,
-                EmployeeDeadline: employeeDeadline,
-                ManagerDeadline: managerDeadline,
-                // ── S72 / TASK-7201 additive fields (ALL existing fields above are
-                // byte-unchanged; the redesigned FE consumes these four) ──
-                RowPreferences: rowPreferences,
-                Catalogs: catalogs,
-                BoundaryWorkTime: boundaryWorkTime,
-                FullDayNormAtMonthEnd: fullDayNormAtMonthEnd,
-                // ── S73 / TASK-7301 additive field (SPRINT-73 R3) ──
-                ConsumptionBasis: consumptionBasis,
-                // ── S0-4 — the minimum rest in force per day (RR-7, ruling 17) ──
-                MinimumRest: minimumRest,
-                // ── S150 P-3 — each day's planned hours, customary day and flex membership ──
-                Days: days));
         }).RequireAuthorization("EmployeeOrAbove")
-        .Produces<SkemaMonthResponse>(StatusCodes.Status200OK); // S120 / TASK-12000
+        .Produces<SkemaMonthResponse>(StatusCodes.Status200OK) // S120 / TASK-12000
+        .Produces(StatusCodes.Status409Conflict); // the month kept changing while it was read (QUAL-309)
 
         // ── POST /api/skema/{employeeId}/save — Batch save entries and absences ──
 
