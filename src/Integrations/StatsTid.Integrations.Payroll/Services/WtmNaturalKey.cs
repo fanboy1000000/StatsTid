@@ -11,9 +11,9 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// the export uses the same record the rule engine evaluated with (ADR-020 D1 amendment; it
 /// replaced the D1.5 uniform-per-plan binding). A NOT_EMPLOYED segment carries no key. The planner
 /// lands the record at
-/// <c>SegmentSnapshot.Values["WtmNaturalKey"]</c>; <c>MapSegmentToExportLinesAsync</c>
+/// <c>SegmentSnapshot.Values["WtmNaturalKey"]</c>; the export mapping
 /// reads it back to drive the dated wage-type-mapping lookup via
-/// <c>PayrollMappingService.GetMappingAsync(..., asOfDate: segmentStart)</c>.
+/// <c>PayrollMappingService.GetWageTypesAtAsync</c>, on the segment's start.
 /// </para>
 ///
 /// <para>
@@ -25,5 +25,5 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// <param name="OkVersion">OK version the mapping was resolved against.</param>
 /// <param name="AgreementCode">Agreement code (e.g. "AC", "HK", "PROSA").</param>
 /// <param name="Position">Position code or empty string for the generic-fallback row
-/// (canonical convention per <c>PayrollMappingService.GetMappingAsync</c>).</param>
+/// (canonical convention per <c>PayrollMappingService.GetWageTypesAtAsync</c>).</param>
 public sealed record WtmNaturalKey(string OkVersion, string AgreementCode, string Position);

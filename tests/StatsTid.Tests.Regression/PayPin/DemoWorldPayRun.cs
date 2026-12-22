@@ -140,7 +140,7 @@ internal static class DemoWorldPayRun
                 var json = await response.Content.ReadAsStringAsync(cts.Token);
                 var label = $"{month.EmployeeId} {start:yyyy-MM}";
 
-                // (a) any APPROVED month refused.
+                // (a) any APPROVED month refused, a month with a pay line that has no pay code included (AC-23).
                 if (response.StatusCode != HttpStatusCode.OK)
                 {
                     problems.Add($"{label}: refused with {(int)response.StatusCode} (kind '{Kind(json)}'): {json}");

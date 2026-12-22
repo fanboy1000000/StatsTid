@@ -1410,6 +1410,8 @@ ON CONFLICT DO NOTHING;
 -- (2) MERARBEJDE → SLS_0210 collision with HK/PROSA OVERTIME_50 → SLS_0210 (now both flow to distinct codes);
 -- (3) 4 other divergent SLS codes (CARE_DAY/SENIOR_DAY/LEAVE_WITH_PAY/LEAVE_WITHOUT_PAY) realigned to AC base.
 -- Bug-with-no-past-impact under pre-launch posture. See SR-AC_RESEARCH-OK24-006 + SR-AC_TEACHING-OK24-006.
+-- The variants hold a code for every time type they can produce, on-call and call-in included though their shipped
+-- configuration switches both off: payroll refuses a month with a pay line that has no code (QUAL-304).
 
 -- AC_RESEARCH OK24
 INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code, description, effective_from) VALUES
@@ -1425,7 +1427,12 @@ INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code
     ('LEAVE_WITH_PAY',    'SLS_0565', 'OK24', 'AC_RESEARCH', 'Leave with pay',                     '2020-01-01'),
     ('LEAVE_WITHOUT_PAY', 'SLS_0560', 'OK24', 'AC_RESEARCH', 'Leave without pay',                  '2020-01-01'),
     ('TRAVEL_WORK',       'SLS_0820', 'OK24', 'AC_RESEARCH', 'Travel time (working)',              '2020-01-01'),
-    ('TRAVEL_NON_WORK',   'SLS_0830', 'OK24', 'AC_RESEARCH', 'Travel time (non-working)',          '2020-01-01')
+    ('TRAVEL_NON_WORK',   'SLS_0830', 'OK24', 'AC_RESEARCH', 'Travel time (non-working)',          '2020-01-01'),
+    ('PARENTAL_LEAVE', 'SLS_0540', 'OK24', 'AC_RESEARCH', 'Parental leave', '2020-01-01'),
+    ('SPECIAL_HOLIDAY_ALLOWANCE', 'SLS_0570', 'OK24', 'AC_RESEARCH', 'Special holiday allowance', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'AC_RESEARCH', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
+    ('ON_CALL_DUTY', 'SLS_0710', 'OK24', 'AC_RESEARCH', 'On-call duty compensation', '2020-01-01'),
+    ('CALL_IN_WORK', 'SLS_0810', 'OK24', 'AC_RESEARCH', 'Call-in work compensation', '2020-01-01')
 ON CONFLICT (time_type, ok_version, agreement_code, position, effective_from) DO NOTHING;
 
 -- AC_RESEARCH OK26
@@ -1444,7 +1451,12 @@ INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code
     ('LEAVE_WITH_PAY',    'SLS_0565', 'OK26', 'AC_RESEARCH', 'Leave with pay',                     '2020-01-01'),
     ('LEAVE_WITHOUT_PAY', 'SLS_0560', 'OK26', 'AC_RESEARCH', 'Leave without pay',                  '2020-01-01'),
     ('TRAVEL_WORK',       'SLS_0820', 'OK26', 'AC_RESEARCH', 'Travel time (working)',              '2020-01-01'),
-    ('TRAVEL_NON_WORK',   'SLS_0830', 'OK26', 'AC_RESEARCH', 'Travel time (non-working)',          '2020-01-01')
+    ('TRAVEL_NON_WORK',   'SLS_0830', 'OK26', 'AC_RESEARCH', 'Travel time (non-working)',          '2020-01-01'),
+    ('PARENTAL_LEAVE', 'SLS_0540', 'OK26', 'AC_RESEARCH', 'Parental leave', '2020-01-01'),
+    ('SPECIAL_HOLIDAY_ALLOWANCE', 'SLS_0570', 'OK26', 'AC_RESEARCH', 'Special holiday allowance', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'AC_RESEARCH', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
+    ('ON_CALL_DUTY', 'SLS_0710', 'OK26', 'AC_RESEARCH', 'On-call duty compensation', '2020-01-01'),
+    ('CALL_IN_WORK', 'SLS_0810', 'OK26', 'AC_RESEARCH', 'Call-in work compensation', '2020-01-01')
 ON CONFLICT (time_type, ok_version, agreement_code, position, effective_from) DO NOTHING;
 
 -- AC_TEACHING OK24
@@ -1461,7 +1473,12 @@ INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code
     ('LEAVE_WITH_PAY',    'SLS_0565', 'OK24', 'AC_TEACHING', 'Leave with pay',                     '2020-01-01'),
     ('LEAVE_WITHOUT_PAY', 'SLS_0560', 'OK24', 'AC_TEACHING', 'Leave without pay',                  '2020-01-01'),
     ('TRAVEL_WORK',       'SLS_0820', 'OK24', 'AC_TEACHING', 'Travel time (working)',              '2020-01-01'),
-    ('TRAVEL_NON_WORK',   'SLS_0830', 'OK24', 'AC_TEACHING', 'Travel time (non-working)',          '2020-01-01')
+    ('TRAVEL_NON_WORK',   'SLS_0830', 'OK24', 'AC_TEACHING', 'Travel time (non-working)',          '2020-01-01'),
+    ('PARENTAL_LEAVE', 'SLS_0540', 'OK24', 'AC_TEACHING', 'Parental leave', '2020-01-01'),
+    ('SPECIAL_HOLIDAY_ALLOWANCE', 'SLS_0570', 'OK24', 'AC_TEACHING', 'Special holiday allowance', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK24', 'AC_TEACHING', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
+    ('ON_CALL_DUTY', 'SLS_0710', 'OK24', 'AC_TEACHING', 'On-call duty compensation', '2020-01-01'),
+    ('CALL_IN_WORK', 'SLS_0810', 'OK24', 'AC_TEACHING', 'Call-in work compensation', '2020-01-01')
 ON CONFLICT (time_type, ok_version, agreement_code, position, effective_from) DO NOTHING;
 
 -- AC_TEACHING OK26
@@ -1480,7 +1497,12 @@ INSERT INTO wage_type_mappings (time_type, wage_type, ok_version, agreement_code
     ('LEAVE_WITH_PAY',    'SLS_0565', 'OK26', 'AC_TEACHING', 'Leave with pay',                     '2020-01-01'),
     ('LEAVE_WITHOUT_PAY', 'SLS_0560', 'OK26', 'AC_TEACHING', 'Leave without pay',                  '2020-01-01'),
     ('TRAVEL_WORK',       'SLS_0820', 'OK26', 'AC_TEACHING', 'Travel time (working)',              '2020-01-01'),
-    ('TRAVEL_NON_WORK',   'SLS_0830', 'OK26', 'AC_TEACHING', 'Travel time (non-working)',          '2020-01-01')
+    ('TRAVEL_NON_WORK',   'SLS_0830', 'OK26', 'AC_TEACHING', 'Travel time (non-working)',          '2020-01-01'),
+    ('PARENTAL_LEAVE', 'SLS_0540', 'OK26', 'AC_TEACHING', 'Parental leave', '2020-01-01'),
+    ('SPECIAL_HOLIDAY_ALLOWANCE', 'SLS_0570', 'OK26', 'AC_TEACHING', 'Special holiday allowance', '2020-01-01'),
+    ('FLEX_PAYOUT', 'SLS_0610', 'OK26', 'AC_TEACHING', 'Flex above plus cap paid 1:1 (PAY_1_1 only)', '2020-01-01'),
+    ('ON_CALL_DUTY', 'SLS_0710', 'OK26', 'AC_TEACHING', 'On-call duty compensation', '2020-01-01'),
+    ('CALL_IN_WORK', 'SLS_0810', 'OK26', 'AC_TEACHING', 'Call-in work compensation', '2020-01-01')
 ON CONFLICT (time_type, ok_version, agreement_code, position, effective_from) DO NOTHING;
 
 -- ============================================================
