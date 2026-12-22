@@ -181,7 +181,7 @@ A wide local test run reached the owner's database once, through a class with th
 - **The page never guesses what is stored.** After a lost answer it reads the month. Until then "Godkend måned" is stopped, sums show "?", and hours the person typed stay on
   screen, marked "Ikke bekræftet". One record per cell holds this (`lib/cellRecords.ts`).
 - **Saves survive leaving the page** and are never sent without a login or under another person's (QUAL-337). "Bliv på siden" unlocks at once, which closes S151's last panel warning.
-- **Evidence:** vitest 2095 of 2095 at `ddb91785`. A generated test runs 4,000 random orders of typing, answers and reads against a model server; it found two holes the reviews had not.
+- **Evidence:** vitest 2095 of 2095 at `ddb91785`. A generated test runs 4,000 random orders of typing, answers and reads against a model server; it found one hole the reviews had not (a restore stored last and never read).
 - **Step 5a, four cycles:** Codex BLOCKED 6 / 3, BLOCKED 3 / 2, BLOCKED 1 / 2, APPROVED; Fable 4 W, BLOCKED 1 / 2, 2 W, APPROVED (rulings 82, 92 to 94). `(unproven)`: 3 + 3. **Constraint check:** PASS.
 - **Left open, told to the owner:** a save whose connection broke can land after the read-back; only the server can refuse it (QUAL-338).
 - **Not checked:** a real browser. The owner's panel run should include a renewal lock arriving with "7:" in a focused cell (Fable N3).
