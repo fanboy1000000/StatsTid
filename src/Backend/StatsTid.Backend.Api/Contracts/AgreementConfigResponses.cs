@@ -90,8 +90,8 @@ public sealed record AgreementConfigResponse(
 /// <see cref="AgreementConfigResponse"/>, in its order, PLUS the inline
 /// <c>entitlements</c> array (each row the shared 16-member <see cref="EntitlementConfigResponse"/>,
 /// carrying its own <c>version</c> for child If-Match composition) and the
-/// <c>entitlementsReadOnly</c> flag (true when sibling configs share the
-/// (agreement_code, ok_version) natural key). The row members include <c>appliesFrom</c> under the
+/// <c>entitlementsReadOnly</c> flag (true unless this is the ACTIVE row of its
+/// (agreement_code, ok_version) key, or a DRAFT when the key has no ACTIVE row). The row members include <c>appliesFrom</c> under the
 /// row's rule (null until published, always present; QUAL-182, S148 Step 5a ruling 1.2), because the
 /// editor stores this body as a row. Per owner ruling #2 (S118, the drift-repair
 /// class) the embedded rows now carry <c>fullDayOnly</c> — the previously-drifted inline
