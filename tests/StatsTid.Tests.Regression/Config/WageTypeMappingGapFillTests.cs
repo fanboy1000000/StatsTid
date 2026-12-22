@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Npgsql;
+using StatsTid.SharedKernel.Security;
 using static StatsTid.Tests.Regression.Config.GapFill;
 
 namespace StatsTid.Tests.Regression.Config;
@@ -296,6 +297,27 @@ public sealed class WageTypeMappingGapFillTests : IClassFixture<GapFillHostFixtu
             Assert.Equal(Iso(to.Value), suppliedTo.GetString());
         Assert.Equal(Iso(Today), json.GetProperty("today").GetString());
         Assert.False(string.IsNullOrWhiteSpace(json.GetProperty("message").GetString()));
+        await AssertUnchangedAsync(timeType, seededRows: 0);
+    }
+
+    // ── Access (contract C5: GlobalAdminOnly) ──
+
+    /// <summary>
+    /// The fill writes pay codes back in time, so only a global administrator may: a local administrator is 403 and
+    /// nothing is written.
+    /// <para><b>Red conditions.</b> Mutation: authorise the route for local administrators (or for any signed-in
+    /// user): 201 instead of 403.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S152", "GATE")]
+    public async Task FillByALocalAdmin_Is403_AndWritesNothing()
+    {
+        var timeType = NewTimeType("AUTHZ");
+        using var localAdmin = _fx.ClientFor(StatsTidRoles.LocalAdmin);
+
+        var response = await FillAsync(localAdmin, FillBody(timeType, D(2, 1), D(3, 1)));
+
+        await AssertStatusAsync(403, response);
         await AssertUnchangedAsync(timeType, seededRows: 0);
     }
 

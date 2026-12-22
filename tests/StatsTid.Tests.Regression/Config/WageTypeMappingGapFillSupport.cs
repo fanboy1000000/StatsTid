@@ -28,7 +28,8 @@ internal static class GapFill
 
     internal static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd");
 
-    internal static HttpClient AdminClient(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory)
+    internal static HttpClient AdminClient(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory,
+        string role = StatsTidRoles.GlobalAdmin)
     {
         var client = factory.CreateClient();
         var tokens = new JwtTokenService(new JwtSettings
@@ -39,7 +40,7 @@ internal static class GapFill
             ExpirationMinutes = 60,
         });
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.GenerateToken(
-            employeeId: ActorId, name: "S152 gap fill admin", role: StatsTidRoles.GlobalAdmin, agreementCode: Agreement));
+            employeeId: ActorId, name: "S152 gap fill actor", role: role, agreementCode: Agreement));
         return client;
     }
 
@@ -172,6 +173,9 @@ public sealed class GapFillHostFixture : IAsyncLifetime
     internal string ConnectionString => _harness.ConnectionString;
 
     internal HttpClient Client { get; private set; } = null!;
+
+    /// <summary>A client for another role on the same pinned host.</summary>
+    internal HttpClient ClientFor(string role) => GapFill.AdminClient(_pinned, role);
 
     public async Task InitializeAsync()
     {
