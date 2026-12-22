@@ -183,7 +183,7 @@ def check_freshness() -> None:
         print(f"[ok] freshness: checked {anchored} anchored doc(s) against S{head}")
 
 
-SHORTCUT_EXTS = {".cs", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".sql", ".ps1",
+SHORTCUT_EXTS = {".css", ".cs", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".sql", ".ps1",
                  ".psm1", ".py", ".sh", ".yml", ".yaml"}
 # A comment marker (`*` only as the first non-blank character, so multiplication and
 # globs do not trigger), then the keyword and `:` or `(`. Group 1 starts at the keyword.

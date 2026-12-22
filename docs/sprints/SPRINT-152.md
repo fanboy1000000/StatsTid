@@ -122,3 +122,36 @@ In the plan: `.claude/plans/PLAN-s152.md` § "Task ledger". Outcomes are recorde
 - **Lost time:** the task stood still from 12:21 to 16:32 on a command that never ran (ruling 63).
 - **Found:** QUAL-333, QUAL-334.
 - **Not covered:** forced annual or weekly norm modes, pieces reaching outside the period, a month that mixes yearly and weekly pieces, a gap between two pieces.
+
+**CI-2 (`58da4614`, run `51087147946`):** one failure in 6718 tests, an outdated table copy in the test harness; corrected (`73c175be`, ruling 73). **S151 closed at `dbd02ed9` and is merged here** (`4e08125d`); vitest 1914 of 1914 on the merged code.
+
+### TASK-15212: the month's version (`backend-infrastructure`, Opus; **MERGED** into `s152-approval`, `88912d2b`)
+
+- **Now true on the approval branch:** every status change raises the month's version by one. Approve, reject and reopen act only on the version the person saw; otherwise 412. The audit row names the version before and after (QUAL-309, server part). A send carries no version (ruling 70).
+- **Evidence:** Unit 2593 of 2593. Database tests on the local PostgreSQL 16: every class that touches the month's tables or the pay code table, found by search, passes, except `MonthVersionReadsGateTests`, which needed TASK-15213. 68 tests need Docker and run in CI-3.
+- **Step 5a:** cycle 1 Codex APPROVED-WITH-WARNINGS, Fable BLOCKED (three test copies of `approval_periods` lacked the column). Cycle 2 Fable APPROVED, Codex APPROVED-WITH-WARNINGS; its audit-count warning fixed in `0274efff`, checked by the Orchestrator (ruling 76). `(unproven)` in cycle 2: 1 (Codex) + 1 (Fable), both closed by the records at close and by CI-3.
+- **Constraint check:** PASS.
+- **Reseed:** `approval_periods.version`, and `approval_audit.version_before` and `version_after`.
+
+### Port 5432 (ruling 78)
+
+A wide local test run reached the owner's database once, through a class with the address built in. It tried to delete its own invented ids and stopped. Such classes are now left out of every local run.
+
+### TASK-15242: the leader's overview (`ux`, Sonnet; **MERGED** `80707ecb`)
+
+- **Now true:** "Godkend valgte" approves only the ticked months on screen, and the number on it is the number sent. Ticks go when the month changes and when a row is no longer waiting for approval. Failures are named with person and reason and stay; an answer that never came is called unknown (QUAL-314).
+- **Found and fixed:** an approval that finished after a month change loaded the old month's people under the new month's heading.
+- **Evidence:** vitest 1942 of 1942 in 148 files; types, lint and build clean. Each new test was seen red.
+- **Step 5a:** Fable APPROVED-WITH-WARNINGS (4), all fixed; cycle 2 APPROVED. `(unproven)`: 1 + 2, taken by TASK-15243 (ruling 84). **Constraint check:** PASS.
+- **Not checked:** the screen in a real browser.
+
+### TASK-15244: the test panel's checks (`ux`, Sonnet; **MERGED** `8fc32099`)
+
+- **Now true:** the panel switches only to demo people, by every path. A test fails on any import of the panel from product code,
+  also after a comment on the same line. The panel command passes only when exactly the expected number of tests ran and
+  every one passed. AC-1b reads the correction back from the server; the logout test holds every save itself.
+- **Closes S151's Step 7a warnings on the panel,** except "Bliv på siden" unlocking at once, which TASK-15241 builds.
+- **S151's open question:** the browser's Back does not bring the previous person's page back. Refuted for Chromium; other browsers not checked.
+- **Evidence:** vitest 1935 of 1935 in 149 files at `55e60195`; own answers 33 of 33 on the committed head `d5849808`.
+- **Step 5a:** Fable APPROVED-WITH-WARNINGS twice (2, then 2), all fixed; the last fix was read by the Orchestrator (ruling 87). `(unproven)`: 2 + 0. **Checklist:** PASS.
+- **Not checked:** the 5 demo-stack tests, incl. AC-1b's new read-back. They need Docker and come with the owner's next panel run.
