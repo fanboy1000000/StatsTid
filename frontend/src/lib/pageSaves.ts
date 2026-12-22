@@ -12,13 +12,15 @@
 // (the count outlives a logout, because logout does not reload), so a page that registers while a
 // holder holds starts locked.
 
+import { storedLoginSubject } from './api'
+
 /** How one save, or a whole set of saves, ended. `refused` is the server's 422 (the page has put
     the stored value back); `failed` is every other failure or no answer in time. Worst wins:
     failed > refused > saved. */
 export type SaveOutcome = 'saved' | 'refused' | 'failed'
 
 /** What did not settle as saved: waiting saves, the page's "send month", a row-preference change. */
-export type SaveKind = 'save' | 'approve' | 'preferences'
+export type SaveKind = 'save' | 'approve' | 'preferences' | 'agreement'
 
 /** A flush's full answer: the worst outcome and the kinds that did not settle (none when saved).
     A flush may also answer a bare outcome; that reads as the `save` kind when not saved. */
@@ -41,6 +43,55 @@ type Flush = () => Promise<SaveOutcome | SaveReport>
 let registeredFlush: Flush | null = null
 let holders = 0
 const listeners = new Set<() => void>()
+
+/** Every save asked for and not yet answered, whichever page asked: the page may be gone while its
+    save still waits behind another (QUAL-337). */
+const unsettled = new Set<Promise<SaveOutcome>>()
+/** Goes up at every "Log ud": a save typed before it is not sent after it. */
+let loginEpoch = 0
+
+/** The one limit on a flush and on the saves it waits for. */
+export const FLUSH_DEADLINE_MS = 15_000
+
+/** The login something was typed under. */
+export interface LoginTag {
+  person: string | null
+  epoch: number
+}
+
+export function currentLogin(): LoginTag {
+  return { person: storedLoginSubject(), epoch: loginEpoch }
+}
+
+/** False once that login is gone or replaced; the same person's renewed token still holds. */
+export function loginHolds(tag: LoginTag): boolean {
+  return tag.epoch === loginEpoch && tag.person === storedLoginSubject()
+}
+
+/** The person logged out: what still waits is never sent, and is no longer waited for. */
+export function endLogin(): void {
+  loginEpoch += 1
+  unsettled.clear()
+}
+
+export function trackSave(save: Promise<SaveOutcome>): void {
+  unsettled.add(save)
+  const forget = () => { unsettled.delete(save) }
+  save.then(forget, forget)
+}
+
+/** The worst outcome of the saves now unsettled; one still unanswered at the deadline is failed. */
+function settleUnsettled(): Promise<SaveOutcome> {
+  const saves = [...unsettled]
+  if (saves.length === 0) return Promise.resolve('saved')
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve('failed'), FLUSH_DEADLINE_MS)
+    void Promise.all(saves.map((s) => s.catch((): SaveOutcome => 'failed'))).then((outcomes) => {
+      clearTimeout(timer)
+      resolve(worstOutcome(outcomes))
+    })
+  })
+}
 
 function emit() {
   for (const l of [...listeners]) l()
@@ -83,17 +134,25 @@ export function lock(): () => void {
   return take()
 }
 
-/** Takes one holder's lock, then runs the page's coordinated flush. With no page registered the
-    answer is `saved` at once; the holder still counts until `release` is called. */
+/** Takes one holder's lock, then runs the page's coordinated flush and waits, under the same
+    deadline, for every save still unsettled, also one whose page has gone. With neither the answer
+    is `saved` at once; the holder still counts until `release` is called. */
 export async function flushAndLock(): Promise<{ outcome: SaveOutcome; kinds: SaveKind[]; release: () => void }> {
   const release = take()
-  const flush = registeredFlush
-  if (!flush) return { outcome: 'saved', kinds: [], release }
+  const earlier = settleUnsettled()
+  const page = runFlush(registeredFlush)
+  const [waited, report] = await Promise.all([earlier, page])
+  const kinds = waited === 'saved' || report.kinds.includes('save') ? report.kinds : ['save' as const, ...report.kinds]
+  return { outcome: worstOutcome([waited, report.outcome]), kinds, release }
+}
+
+async function runFlush(flush: Flush | null): Promise<SaveReport> {
+  if (!flush) return { outcome: 'saved', kinds: [] }
   try {
     const answer = await flush()
-    if (typeof answer !== 'string') return { outcome: answer.outcome, kinds: answer.kinds, release }
-    return { outcome: answer, kinds: answer === 'saved' ? [] : ['save'], release }
+    if (typeof answer !== 'string') return answer
+    return { outcome: answer, kinds: answer === 'saved' ? [] : ['save'] }
   } catch {
-    return { outcome: 'failed', kinds: ['save'], release }
+    return { outcome: 'failed', kinds: ['save'] }
   }
 }
