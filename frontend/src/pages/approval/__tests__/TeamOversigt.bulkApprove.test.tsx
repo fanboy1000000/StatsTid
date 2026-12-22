@@ -228,7 +228,28 @@ describe('TeamOversigt — failed approvals are named (AC-24)', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 
-  // RED conditions: the loop finishing in March deletes, by employee, the tick made in April.
+  // RED conditions: the reload after the approval asks for the month the button was pressed in,
+  // so March's rows replace April's under the April heading.
+  it('reloads the month on screen when a single approval ends after a month change', async () => {
+    const user = userEvent.setup()
+    let release: (v: unknown) => void = () => {}
+    serve(() => new Promise(resolve => { release = resolve }))
+    await renderPage()
+    await user.click(within(screen.getByTestId('team-row-emp001')).getByRole('button', { name: 'Godkend' }))
+
+    await user.click(screen.getByRole('button', { name: /Næste/ }))
+    await screen.findByText('Anna Berg')
+    mockFetch.mockClear()
+    await act(async () => { release(response({ status: 'APPROVED' })) })
+
+    await screen.findByText('Anna Berg godkendt.')
+    const reloads = mockFetch.mock.calls.map(c => String(c[0])).filter(u => u.includes('team-overview'))
+    expect(reloads).toHaveLength(1)
+    expect(reloads[0]).toMatch(/month=4(?!\d)/)
+  })
+
+  // RED conditions: the loop finishing in March deletes, by employee, the tick made in April, and
+  // reloads March under the April heading.
   it('keeps a tick made in another month while a bulk approval is still running', async () => {
     const user = userEvent.setup()
     let release: (v: unknown) => void = () => {}

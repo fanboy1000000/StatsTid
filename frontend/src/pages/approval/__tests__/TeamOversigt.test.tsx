@@ -669,8 +669,10 @@ describe('TeamOversigt — bulk approve (sequential, status-aware)', () => {
     await waitFor(() => expect(screen.getByText('Anna Berg')).toBeInTheDocument())
     await user.click(screen.getByRole('checkbox', { name: 'Vælg Anna Berg' }))
     await user.click(await screen.findByRole('button', { name: /Godkend 1 valgte/ }))
-    // The 409 is surfaced as a toast ("sprang over").
-    await waitFor(() => expect(screen.getByText(/sprang over/)).toBeInTheDocument())
+    // The 409 is surfaced in the failure message, by name.
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Anna Berg: måneden er ændret eller behandlet i mellemtiden',
+    )
   })
 })
 
