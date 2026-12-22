@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -5,7 +6,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
+using StatsTid.Integrations.Payroll.Services;
 using StatsTid.RuleEngine.Api.Contracts;
 using StatsTid.RuleEngine.Api.Rules;
 using StatsTid.SharedKernel.Models;
@@ -106,10 +109,15 @@ internal static class DemoWorldPayRun
         // The month's norm per employee-month, from the calculation answer (the record stores none).
         var norms = new Dictionary<(string Employee, int Year, int Month), decimal>();
 
+        var skippedLines = new SkippedPayLineLog();
+
         await using (var payrollBase = new PayrollHostFactory(connectionString, new RuleRegistry().GetAll(), useRealRuleEngine: true))
         await using (var payroll = payrollBase.WithWebHostBuilder(builder =>
                          builder.ConfigureTestServices(services =>
-                             services.AddSingleton<TimeProvider>(new FixedTimeProvider(world.ReferenceDate)))))
+                         {
+                             services.AddSingleton<TimeProvider>(new FixedTimeProvider(world.ReferenceDate));
+                             services.AddSingleton<ILoggerProvider>(skippedLines);
+                         })))
         {
             using var client = payroll.CreateClient();
             client.DefaultRequestHeaders.Authorization =
@@ -171,6 +179,9 @@ internal static class DemoWorldPayRun
                     problems.Add($"{label}: calculated and exported with no pay line");
                 lines.AddRange(result.ExportLines);
             }
+
+            // (g) payroll dropped no pay line for want of a pay code (AC-23): it only logs a warning when it does.
+            problems.AddRange(skippedLines.Read(payroll.Services).Select(w => $"skipped pay line: {w}"));
         }
 
         // (b) the number calculated is not below the loader's.
@@ -370,6 +381,57 @@ internal static class DemoWorldPayRun
                 Content = new StringContent(
                     JsonSerializer.Serialize(result, Camel), Encoding.UTF8, "application/json"),
             };
+        }
+    }
+}
+
+/// <summary>
+/// Counts the payroll host's "skipping line item" warnings. A pay line with no pay code is dropped from the export with
+/// only that warning (<c>PeriodCalculationService.MapSegmentToExportLinesAsync</c>), so the log is the one place a
+/// dropped line shows.
+/// </summary>
+internal sealed class SkippedPayLineLog : ILoggerProvider
+{
+    private const string Marker = "skipping line item";
+
+    private readonly ConcurrentQueue<string> _warnings = new();
+
+    /// <summary>
+    /// The skipped-line warnings so far. A zero proves nothing if the log is not reaching this provider, so this first
+    /// takes the count, then sends one warning of that text through the host's own logger and fails unless exactly that
+    /// one arrives. The probe is not part of the returned list.
+    /// </summary>
+    internal IReadOnlyList<string> Read(IServiceProvider hostServices)
+    {
+        var skipped = _warnings.ToList();
+        hostServices.GetRequiredService<ILogger<PeriodCalculationService>>()
+            .LogWarning("capture probe: {Marker}", Marker);
+        var arrived = _warnings.Count - skipped.Count;
+        if (arrived != 1)
+            Assert.Fail($"the skipped-pay-line count cannot be trusted: a probe warning sent through the payroll " +
+                        $"host's logger arrived {arrived} times; expected exactly 1.");
+        return skipped;
+    }
+
+    public ILogger CreateLogger(string categoryName) => new Collector(_warnings);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Collector(ConcurrentQueue<string> warnings) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            var message = formatter(state, exception);
+            if (IsEnabled(logLevel) && message.Contains(Marker, StringComparison.Ordinal))
+                warnings.Enqueue(message);
         }
     }
 }
