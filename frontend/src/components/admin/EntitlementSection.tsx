@@ -1,5 +1,7 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { apiFetchWithEtag } from '../../lib/api'
+import { useKeepFocus } from '../../hooks/useKeepFocus'
 import type { components } from '../../lib/api-types'
 import { formatVersionAsIfMatch } from '../../lib/etag'
 import {
@@ -61,7 +63,10 @@ interface EntitlementSectionProps {
   configId: string
   entitlements: Entitlement[]
   readOnly: boolean
-  onRefresh: () => void
+  /** Reads the quotas again; false when that failed. */
+  onRefresh: () => void | Promise<boolean>
+  /** True while an open quota dialog holds a change. */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 interface EntitlementFormState {
@@ -80,7 +85,7 @@ const emptyForm: EntitlementFormState = {
   entitlementType: 'VACATION',
   annualQuota: '0',
   accrualModel: 'IMMEDIATE',
-  resetMonth: '1',
+  resetMonth: '9', // VACATION's statutory month, the default type
   carryoverMax: '0',
   proRateByPartTime: false,
   isPerEpisode: false,
@@ -160,35 +165,109 @@ function formatDate(iso: string): string {
   }
 }
 
-/**
- * Classify an API error into an actionable message.
- * 409 = read-only conflict, 412 = stale version, 428 = missing If-Match.
- */
-function classifyError(status: number, body: unknown): string {
-  if (status === 412) {
-    return 'Data er aendret. Genindlaes og proev igen.'
-  }
-  if (status === 428) {
-    return 'Manglende versionstjek (If-Match). Genindlaes siden.'
-  }
-  if (status === 409) {
-    return 'Berettigelser er skrivebeskyttede for denne konfiguration (delt aftale-kode/OK-version).'
-  }
-  // Runtime narrowing (no `as` — PAT-012): `'error' in body` narrows the
-  // unknown payload to an object carrying the member.
-  if (typeof body === 'object' && body !== null && 'error' in body) {
-    return String(body.error)
-  }
-  return `Fejl (HTTP ${status})`
+const CONFLICT = 'Kvoterne er ændret af en anden og er hentet igen. Åbn rækken igen.'
+
+// The server words its refusals in English; these are the sentences the screen shows.
+const RANGE_REFUSALS: Record<string, string> = {
+  AnnualQuota: 'Årlig kvote kan ikke være negativ.',
+  CarryoverMax: 'Maks. overførsel kan ikke være negativ.',
+  ResetMonth: 'Nulstillingsmåneden skal være mellem 1 og 12.',
+  MinAge: 'Min. alder kan ikke være negativ.',
 }
 
-export function EntitlementSection({ configId, entitlements, readOnly, onRefresh }: EntitlementSectionProps) {
+/** The sentence for a refused write that is not a conflict. */
+function refusalText(status: number, body: unknown): string {
+  if (typeof body === 'object' && body !== null) {
+    if ('suppliedResetMonth' in body) {
+      return 'Ferie skal nulstilles i september (ferieåret går fra 1. september til 31. august).'
+    }
+    if ('suppliedFullDayOnly' in body) return 'Omsorgsdage og seniordage holdes som hele dage.'
+    if ('immutable' in body) return 'Nulstillingsmåned og akkumuleringsmodel kan ikke ændres.'
+    if ('suppliedEffectiveFrom' in body) return 'Kvoten kan kun ændres med virkning fra i dag.'
+    if (status === 400 && 'error' in body) {
+      const range = RANGE_REFUSALS[String(body.error).split(' ')[0]]
+      if (range) return range
+    }
+  }
+  if (status === 428) return 'Manglende versionstjek (If-Match). Genindlæs siden.'
+  return `Kvoten blev afvist (HTTP ${status}).`
+}
+
+export function EntitlementSection({ configId, entitlements, readOnly, onRefresh, onDirtyChange }: EntitlementSectionProps) {
   const [showCreate, setShowCreate] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
+  // The row as it was when the edit dialog opened: the save sends this version, so a change made
+  // meanwhile answers as a conflict instead of being overwritten.
+  const [editing, setEditing] = useState<Entitlement | null>(null)
   const [form, setForm] = useState<EntitlementFormState>(emptyForm)
   const [submitting, setSubmitting] = useState(false)
+  // A refusal can leave the dialog open; its fields were locked meanwhile.
+  const keepFocus = useKeepFocus(submitting)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  // Set by a read-only refusal: the version that may edit the quotas.
+  const [activeConfigId, setActiveConfigId] = useState<string | null>(null)
+
+  const clearMessages = () => {
+    setError(null)
+    setSuccess(null)
+    setActiveConfigId(null)
+    setRetry(null)
+  }
+
+  // Set when the quotas could not be read again: what to say until, and after, a new try succeeds.
+  const [retry, setRetry] = useState<{ failed: string; done: string | null } | null>(null)
+
+  const reload = async (failed: string, done: string | null) => {
+    if ((await onRefresh()) === false) {
+      setError(failed)
+      setRetry({ failed, done })
+    } else {
+      setError(done)
+      setRetry(null)
+    }
+  }
+
+  // 404, 409 and 412 mean the row on screen is out of date: close the dialog and read the quotas
+  // again. Only the quotas, so the agreement's unsaved edits stay.
+  const showRefusal = async (status: number, body: unknown) => {
+    if (typeof body === 'object' && body !== null) {
+      // Neither is cured by reading the quotas again or by another try.
+      const final = status === 404 && 'error' in body && body.error === 'Agreement config not found'
+        ? 'Overenskomsten findes ikke længere.'
+        : 'code' in body && body.code === 'quota_type_closed_today'
+          ? 'Typen er slettet i dag og kan først oprettes igen i morgen.'
+          : null
+      if (final !== null) {
+        closeDialog()
+        setError(final)
+        return
+      }
+    }
+    if (status !== 404 && status !== 409 && status !== 412) {
+      setError(refusalText(status, body))
+      return
+    }
+    closeDialog()
+    if (typeof body === 'object' && body !== null
+      && 'error' in body && body.error === 'entitlements_read_only' && 'message' in body) {
+      const message = String(body.message)
+      if ('activeConfigId' in body && typeof body.activeConfigId === 'string') {
+        setActiveConfigId(body.activeConfigId)
+      }
+      setError(message)
+      await reload(message, message)
+    } else {
+      await reload('Kvoterne er ændret af en anden, men kunne ikke hentes igen.', CONFLICT)
+    }
+  }
+
+  const emptiedProps = (value: string, id: string) =>
+    value === '' ? { 'aria-invalid': true, 'aria-describedby': `${id}-error` } : {}
+  const emptiedNote = (value: string, id: string) =>
+    value === '' && (
+      <span className={styles.fieldError} id={`${id}-error`}>Udfyld et tal (0 er tilladt).</span>
+    )
+  const hasEmptied = form.annualQuota === '' || form.carryoverMax === ''
 
   const setField = (key: keyof EntitlementFormState) =>
     (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -197,28 +276,40 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
         target instanceof HTMLInputElement && target.type === 'checkbox'
           ? target.checked
           : target.value
-      setForm((f) => ({ ...f, [key]: value }))
+      setForm((f) => ({
+        ...f,
+        [key]: value,
+        // The start month follows the type: September for vacation, else January.
+        ...(key === 'entitlementType' ? { resetMonth: value === 'VACATION' ? '9' : '1' } : {}),
+      }))
     }
 
+  // The server holds one open row per type, and these are the open rows: only the other types can be
+  // added. The add dialog starts on the first of them, with its month.
+  const freeTypes = TYPE_OPTIONS.filter((t) => !entitlements.some((e) => e.entitlementType === t))
+  const newForm: EntitlementFormState = {
+    ...emptyForm,
+    entitlementType: freeTypes[0] ?? emptyForm.entitlementType,
+    resetMonth: (freeTypes[0] ?? 'VACATION') === 'VACATION' ? '9' : '1',
+  }
+
   const openCreate = () => {
-    setForm(emptyForm)
-    setError(null)
-    setSuccess(null)
+    setForm(newForm)
+    clearMessages()
     setShowCreate(true)
-    setEditingId(null)
+    setEditing(null)
   }
 
   const openEdit = (ent: Entitlement) => {
     setForm(entitlementToForm(ent))
-    setError(null)
-    setSuccess(null)
-    setEditingId(ent.configId)
+    clearMessages()
+    setEditing(ent)
     setShowCreate(false)
   }
 
   const closeDialog = () => {
     setShowCreate(false)
-    setEditingId(null)
+    setEditing(null)
     setForm(emptyForm)
     setError(null)
   }
@@ -228,9 +319,10 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
   // (server-defaulted today) — see the header note.
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault()
+    if (hasEmptied) return
+    keepFocus()
     setSubmitting(true)
-    setError(null)
-    setSuccess(null)
+    clearMessages()
     try {
       const result = await apiFetchWithEtag('/api/agreement-configs/{configId}/entitlements', {
         method: 'POST',
@@ -238,11 +330,11 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
         body: formToCreateBody(form),
       })
       if (!result.ok) {
-        setError(classifyError(result.status, result.body))
+        await showRefusal(result.status, result.body)
       } else {
         setSuccess('Berettigelse oprettet')
         closeDialog()
-        onRefresh()
+        await reload('Kvoterne kunne ikke hentes igen.', null)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -256,29 +348,27 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
   // `effectiveFrom` omitted (server-defaulted today).
   const handleUpdate = async (e: FormEvent) => {
     e.preventDefault()
-    if (!editingId) return
-    const ent = entitlements.find((x) => x.configId === editingId)
-    if (!ent) return
+    if (!editing || hasEmptied) return
+    keepFocus()
     setSubmitting(true)
-    setError(null)
-    setSuccess(null)
+    clearMessages()
     try {
-      const ifMatch = formatVersionAsIfMatch(ent.version)
+      const ifMatch = formatVersionAsIfMatch(editing.version)
       const result = await apiFetchWithEtag(
         '/api/agreement-configs/{configId}/entitlements/{entitlementConfigId}',
         {
           method: 'PUT',
-          params: { path: { configId, entitlementConfigId: editingId } },
+          params: { path: { configId, entitlementConfigId: editing.configId } },
           ifMatch,
-          body: formToUpdateBody(form, ent.fullDayOnly),
+          body: formToUpdateBody(form, editing.fullDayOnly),
         },
       )
       if (!result.ok) {
-        setError(classifyError(result.status, result.body))
+        await showRefusal(result.status, result.body)
       } else {
         setSuccess('Berettigelse opdateret')
         closeDialog()
-        onRefresh()
+        await reload('Kvoterne kunne ikke hentes igen.', null)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -293,8 +383,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
     const ok = window.confirm(`Slet berettigelsen "${label}"?`)
     if (!ok) return
     setSubmitting(true)
-    setError(null)
-    setSuccess(null)
+    clearMessages()
     try {
       const ifMatch = formatVersionAsIfMatch(ent.version)
       const result = await apiFetchWithEtag(
@@ -306,10 +395,10 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
         },
       )
       if (!result.ok) {
-        setError(classifyError(result.status, result.body))
+        await showRefusal(result.status, result.body)
       } else {
         setSuccess('Berettigelse slettet')
-        onRefresh()
+        await reload('Kvoterne kunne ikke hentes igen.', null)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -318,26 +407,43 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
     }
   }
 
-  const editingEntitlement = editingId ? entitlements.find((x) => x.configId === editingId) : null
-  // When editing, frozen fields come from the entitlement being edited
-  const isEditMode = editingId !== null && editingEntitlement !== null
+
+  // What the open dialog started from; null when no dialog shows.
+  const opened = showCreate ? newForm
+    : editing ? entitlementToForm(editing) : null
+  const changed = opened !== null && JSON.stringify(form) !== JSON.stringify(opened)
+
+  useEffect(() => {
+    onDirtyChange?.(changed)
+    return () => onDirtyChange?.(false)
+  }, [changed, onDirtyChange])
 
   return (
     <div className={styles.section}>
       <div className={styles.sectionHeader}>
         <h3 className={styles.sectionTitle}>Berettigelser</h3>
         {readOnly ? (
-          <span className={styles.readOnlyNote} title="Berettigelser er skrivebeskyttede naar flere overenskomster deler denne aftale-kode og OK-version">
-            Skrivebeskyttet (delt aftale-kode/OK-version)
+          <span className={styles.readOnlyNote}>
+            Skrivebeskyttet: kvoter redigeres på overenskomstens aktive version, eller på en kladde, når ingen er aktiv. En arkiveret version kan ikke redigeres.
           </span>
-        ) : (
+        ) : freeTypes.length > 0 && (
           <button className={styles.addBtn} onClick={openCreate} disabled={submitting}>
             Tilfoej berettigelse
           </button>
         )}
       </div>
 
-      {error && <div className={styles.alert}>{error}</div>}
+      {error && (
+        <div className={styles.alert} role="alert">
+          {error}
+          {activeConfigId && (
+            <> <Link to={`/global/overenskomster/${activeConfigId}`}>Gå til den aktive version</Link></>
+          )}
+          {retry && (
+            <> <button type="button" className={styles.actionBtn} onClick={() => reload(retry.failed, retry.done)}>Prøv igen</button></>
+          )}
+        </div>
+      )}
       {success && <div className={styles.success}>{success}</div>}
 
       {entitlements.length === 0 ? (
@@ -382,14 +488,14 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
 
       {/* Create dialog */}
       {showCreate && (
-        <div className={styles.overlay} onClick={closeDialog}>
+        <div className={styles.overlay} onClick={changed ? undefined : closeDialog}>
           <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
             <h2 className={styles.dialogTitle}>Tilfoej berettigelse</h2>
             <div className={styles.dialogInfo}>
               Gaeldende fra-dato saettes af serveren. Type, akkumuleringsmodel og nulstillingsmaaned er fastlaaste efter oprettelse.
             </div>
             <form onSubmit={handleCreate}>
-              <div className={styles.formGrid}>
+              <fieldset className={styles.formGrid} disabled={submitting}>
                 <div className={styles.formField}>
                   <label className={styles.formLabel} htmlFor="es-type">
                     Type <span className={styles.required}>*</span>
@@ -400,7 +506,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     value={form.entitlementType}
                     onChange={setField('entitlementType')}
                   >
-                    {TYPE_OPTIONS.map((t) => (
+                    {freeTypes.map((t) => (
                       <option key={t} value={t}>{TYPE_LABELS[t]}</option>
                     ))}
                   </select>
@@ -444,11 +550,12 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     id="es-quota"
                     type="number"
                     required
-                    min={0}
                     step={0.01}
                     value={form.annualQuota}
                     onChange={setField('annualQuota')}
+                    {...emptiedProps(form.annualQuota, 'es-quota')}
                   />
+                  {emptiedNote(form.annualQuota, 'es-quota')}
                 </div>
                 <div className={styles.formField}>
                   <label className={styles.formLabel} htmlFor="es-carryover">
@@ -458,11 +565,12 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     className={styles.input}
                     id="es-carryover"
                     type="number"
-                    min={0}
                     step={0.01}
                     value={form.carryoverMax}
                     onChange={setField('carryoverMax')}
+                    {...emptiedProps(form.carryoverMax, 'es-carryover')}
                   />
+                  {emptiedNote(form.carryoverMax, 'es-carryover')}
                 </div>
                 <div className={styles.formField}>
                   <label className={styles.formLabel} htmlFor="es-minage">
@@ -472,7 +580,6 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     className={styles.input}
                     id="es-minage"
                     type="number"
-                    min={0}
                     step={1}
                     value={form.minAge}
                     onChange={setField('minAge')}
@@ -515,7 +622,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     placeholder="Valgfri beskrivelse"
                   />
                 </div>
-              </div>
+              </fieldset>
 
               {error && <div className={styles.alert}>{error}</div>}
 
@@ -523,7 +630,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                 <button type="button" className={styles.cancelBtn} onClick={closeDialog}>
                   Annuller
                 </button>
-                <button type="submit" className={styles.saveBtn} disabled={submitting}>
+                <button type="submit" className={styles.saveBtn} disabled={submitting || hasEmptied}>
                   {submitting ? 'Opretter...' : 'Opret'}
                 </button>
               </div>
@@ -533,16 +640,16 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
       )}
 
       {/* Edit dialog */}
-      {isEditMode && editingEntitlement && (
-        <div className={styles.overlay} onClick={closeDialog}>
+      {editing && (
+        <div className={styles.overlay} onClick={changed ? undefined : closeDialog}>
           <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
             <h2 className={styles.dialogTitle}>Rediger berettigelse</h2>
             <div className={styles.dialogInfo}>
-              {entitlementTypeLabel(editingEntitlement.entitlementType)} — gaeldende fra {formatDate(editingEntitlement.effectiveFrom)} (version {editingEntitlement.version}).
+              {entitlementTypeLabel(editing.entitlementType)} — gaeldende fra {formatDate(editing.effectiveFrom)} (version {editing.version}).
               Type, akkumuleringsmodel og nulstillingsmaaned er fastlaaste.
             </div>
             <form onSubmit={handleUpdate}>
-              <div className={styles.formGrid}>
+              <fieldset className={styles.formGrid} disabled={submitting}>
                 <div className={styles.formField}>
                   <label className={styles.formLabel}>
                     Type
@@ -551,7 +658,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                   <input
                     className={`${styles.input} ${styles.readOnly}`}
                     type="text"
-                    value={entitlementTypeLabel(editingEntitlement.entitlementType)}
+                    value={entitlementTypeLabel(editing.entitlementType)}
                     readOnly
                     aria-readonly="true"
                   />
@@ -564,7 +671,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                   <input
                     className={`${styles.input} ${styles.readOnly}`}
                     type="text"
-                    value={accrualModelLabel(editingEntitlement.accrualModel)}
+                    value={accrualModelLabel(editing.accrualModel)}
                     readOnly
                     aria-readonly="true"
                   />
@@ -577,7 +684,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                   <input
                     className={`${styles.input} ${styles.readOnly}`}
                     type="text"
-                    value={MONTH_LABELS[editingEntitlement.resetMonth] ?? String(editingEntitlement.resetMonth)}
+                    value={MONTH_LABELS[editing.resetMonth] ?? String(editing.resetMonth)}
                     readOnly
                     aria-readonly="true"
                   />
@@ -591,11 +698,12 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     id="es-edit-quota"
                     type="number"
                     required
-                    min={0}
                     step={0.01}
                     value={form.annualQuota}
                     onChange={setField('annualQuota')}
+                    {...emptiedProps(form.annualQuota, 'es-edit-quota')}
                   />
+                  {emptiedNote(form.annualQuota, 'es-edit-quota')}
                 </div>
                 <div className={styles.formField}>
                   <label className={styles.formLabel} htmlFor="es-edit-carryover">
@@ -605,11 +713,12 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     className={styles.input}
                     id="es-edit-carryover"
                     type="number"
-                    min={0}
                     step={0.01}
                     value={form.carryoverMax}
                     onChange={setField('carryoverMax')}
+                    {...emptiedProps(form.carryoverMax, 'es-edit-carryover')}
                   />
+                  {emptiedNote(form.carryoverMax, 'es-edit-carryover')}
                 </div>
                 <div className={styles.formField}>
                   <label className={styles.formLabel} htmlFor="es-edit-minage">
@@ -619,7 +728,6 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     className={styles.input}
                     id="es-edit-minage"
                     type="number"
-                    min={0}
                     step={1}
                     value={form.minAge}
                     onChange={setField('minAge')}
@@ -662,7 +770,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     placeholder="Valgfri beskrivelse"
                   />
                 </div>
-              </div>
+              </fieldset>
 
               {error && <div className={styles.alert}>{error}</div>}
 
@@ -670,7 +778,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                 <button type="button" className={styles.cancelBtn} onClick={closeDialog}>
                   Annuller
                 </button>
-                <button type="submit" className={styles.saveBtn} disabled={submitting}>
+                <button type="submit" className={styles.saveBtn} disabled={submitting || hasEmptied}>
                   {submitting ? 'Gemmer...' : 'Gem'}
                 </button>
               </div>

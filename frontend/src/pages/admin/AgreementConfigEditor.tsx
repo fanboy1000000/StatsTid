@@ -5,7 +5,9 @@ import { formatVersionAsIfMatch, resolveEtag } from '../../lib/etag'
 import { useAgreementConfigActions, useNewestVersionDate, isConfigMutationError } from '../../hooks/useAgreementConfigs'
 import type { AgreementConfig } from '../../hooks/useAgreementConfigs'
 import { EntitlementSection, type Entitlement } from '../../components/admin/EntitlementSection'
-import { Spinner } from '../../components/ui'
+import { Button, Dialog, Spinner } from '../../components/ui'
+import { registerPageSaves } from '../../lib/pageSaves'
+import { useKeepFocus } from '../../hooks/useKeepFocus'
 import { useCalendarToday } from '../../contexts/CalendarContext'
 import { formatEffectiveDateLong } from './editPerson/EffectiveDatePicker'
 import { dateBoundRefusal, dateRefusalFrom, isCalendarDate, laterDate, predecessorFloor, type DateRefusal } from './nearestMondayOffer'
@@ -111,6 +113,52 @@ function configToForm(config: AgreementConfig): ConfigForm {
   }
 }
 
+const UNSAVED_PUBLISH =
+  'Du har ændringer, der ikke er gemt. Tryk Gem først: det er den gemte version, der publiceres.'
+const UNSAVED_QUOTA_PUBLISH = 'En kvote er ikke gemt. Gem eller annuller den først.'
+
+/** The fields the server refuses 0 for. */
+const ABOVE_ZERO: ReadonlySet<string> = new Set(['weeklyNormHours', 'annualNormHours'])
+
+// The server words its refusals in English; these are the sentences the screen shows.
+const REFUSALS: Record<string, string> = {
+  'WeeklyNormHours must be > 0 and <= 50': 'Ugentlige normtimer skal være over 0 og højst 50.',
+  'AnnualNormHours must be > 0': 'Årlige normtimer skal være over 0.',
+  'Supplement rates must be >= 0': 'Tillægssatser kan ikke være negative.',
+  'Rates must be >= 0': 'Satser kan ikke være negative.',
+  'CallInMinimumHours must be >= 0': 'Minimumstimer ved tilkald kan ikke være negative.',
+  'EveningStart must be 0-23': 'Aftentillæggets start skal være en time fra 0 til 23.',
+  'EveningEnd must be 0-23': 'Aftentillæggets slut skal være en time fra 0 til 23.',
+  'NightStart must be 0-23': 'Nattillæggets start skal være en time fra 0 til 23.',
+  'NightEnd must be 0-23': 'Nattillæggets slut skal være en time fra 0 til 23.',
+  'AgreementCode is required': 'Udfyld overenskomstkoden.',
+  'OkVersion is required': 'Udfyld OK-versionen.',
+  'Invalid normModel. Must be WEEKLY_HOURS or ANNUAL_ACTIVITY': 'Vælg en normmodel.',
+  'Agreement config not found': 'Overenskomsten findes ikke.',
+  'Source agreement config not found': 'Overenskomsten, der skulle klones, findes ikke.',
+  'Only DRAFT configs can be updated': 'Kun en kladde kan ændres. Genindlæs siden.',
+  "An agreement configuration's AgreementCode and OkVersion cannot change; clone it to the other key instead.":
+    'Overenskomstkode og OK-version kan ikke ændres. Klon overenskomsten til den anden kode i stedet.',
+  'Only a draft can be archived. Publish a successor to replace the active configuration.':
+    'Kun en kladde kan arkiveres. Publicer en efterfølger for at erstatte den aktive version.',
+}
+
+/** The Danish sentence for a refusal body, else the text as it came. */
+function refusalText(body: unknown, otherwise: string): string {
+  if (typeof body === 'object' && body !== null && 'error' in body) {
+    return REFUSALS[String(body.error)] ?? otherwise
+  }
+  return otherwise
+}
+
+/** True when the form shows something else than the baseline. An absent and an empty text are the
+    same; an emptied number (NaN) differs from every stored one. */
+function formDiffers(form: ConfigForm, baseline: ConfigForm): boolean {
+  return Object.entries(baseline).some(
+    ([key, value]) => !Object.is(Reflect.get(form, key) ?? '', value ?? ''),
+  )
+}
+
 function formatDateTime(dateStr: string | null): string {
   if (!dateStr) return '\u2014'
   try {
@@ -157,6 +205,44 @@ export function AgreementConfigEditor() {
 
   const isReadOnly = config !== null && config.status !== 'DRAFT'
 
+  const dirty =
+    (isNew || config !== null) && formDiffers(form, config ? configToForm(config) : emptyForm())
+  const hasEmptied = Object.values(form).some((v) => Number.isNaN(v))
+  // Set by the quota section while its dialog holds a change.
+  const [quotaDirty, setQuotaDirty] = useState(false)
+  const unsaved = dirty || quotaDirty
+  const publishRefusal = dirty ? UNSAVED_PUBLISH : UNSAVED_QUOTA_PUBLISH
+  // What the user was about to do when the page stopped to ask.
+  const [pending, setPending] = useState<(() => void) | null>(null)
+  const ask = (action: () => void) => (unsaved ? setPending(() => action) : action())
+
+  // While edits are unsaved, every way out asks first: in-app links, closing or reloading the tab,
+  // and "Log ud" (which asks the page's registered saves).
+  // shortcut(QUAL-332): browser Back/Forward leaves without asking (BrowserRouter cannot block it);
+  // upgrade when the app moves to a data router with useBlocker.
+  useEffect(() => {
+    if (!unsaved) return
+    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault()
+    // Capture phase on document: runs before the router's own click handler, which then stands down.
+    const onClick = (e: MouseEvent) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const a = e.target instanceof Element ? e.target.closest('a[href]') : null
+      if (!(a instanceof HTMLAnchorElement) || a.target === '_blank') return
+      if (a.origin !== window.location.origin) return
+      e.preventDefault()
+      const to = a.pathname + a.search + a.hash
+      setPending(() => () => navigate(to))
+    }
+    const unregister = registerPageSaves(async () => 'failed')
+    window.addEventListener('beforeunload', onUnload)
+    document.addEventListener('click', onClick, true)
+    return () => {
+      unregister()
+      window.removeEventListener('beforeunload', onUnload)
+      document.removeEventListener('click', onClick, true)
+    }
+  }, [unsaved, navigate])
+
   // The publish date: today by default, never later (the server refuses a future date), never before
   // the newest published version of the key. The server stays the authority on all three date rules;
   // a refusal is shown with the dates it would accept (nearestMondayOffer.ts).
@@ -201,11 +287,14 @@ export function AgreementConfigEditor() {
   // handler also sets the ETag — so a stale landing would arm the NEXT If-Match with the wrong
   // version, turning a display race into a failed or misdirected write.
   const latestConfigRequestId = useRef(0)
+  // The quotas have their own counter: a quota reload must not cancel a load of the whole page.
+  const latestEntitlementRequestId = useRef(0)
 
   // `quiet`: read again without replacing the page with the spinner, so an open dialog is not remounted.
   const fetchConfig = useCallback(async (quiet = false) => {
     if (isNew || !configId) return
     const requestId = ++latestConfigRequestId.current
+    const entitlementRequestId = ++latestEntitlementRequestId.current
     if (!quiet) setLoading(true)
     setError(null)
     // S25 / TASK-2506: capture the by-id ETag header for the next If-Match
@@ -224,15 +313,35 @@ export function AgreementConfigEditor() {
       setConfig(data)
       setEtag(resolvedEtag ?? formatVersionAsIfMatch(data.version))
       setForm(configToForm(data))
-      setEntitlements(data.entitlements)
-      setEntitlementsReadOnly(data.entitlementsReadOnly)
+      if (entitlementRequestId === latestEntitlementRequestId.current) {
+        setEntitlements(data.entitlements)
+        setEntitlementsReadOnly(data.entitlementsReadOnly)
+      }
     } else {
-      setError(result.error)
+      setError(refusalText(result.body, result.error))
     }
     setLoading(false)
   }, [configId, isNew])
 
   useEffect(() => { fetchConfig() }, [fetchConfig])
+
+  // After a quota write only the quotas are read again: the form, and the version the next save
+  // checks against, stay as the user has them.
+  const refreshEntitlements = async () => {
+    if (!configId) return true
+    const requestId = ++latestEntitlementRequestId.current
+    const result = await apiFetchWithEtag('/api/agreement-configs/{configId}', {
+      method: 'GET',
+      params: { path: { configId } },
+    })
+    // A newer read answers for this one.
+    if (requestId !== latestEntitlementRequestId.current) return true
+    if (result.ok) {
+      setEntitlements(result.data.data.entitlements)
+      setEntitlementsReadOnly(result.data.data.entitlementsReadOnly)
+    }
+    return result.ok
+  }
 
   // Defence in depth: a dialog never stays open on a config that is no longer a draft. Not reachable
   // from the screen today (Publicer and Arkiver only show for a draft, and a late publish success
@@ -250,7 +359,33 @@ export function AgreementConfigEditor() {
   }
 
   const handleNumberChange = (key: keyof ConfigForm) => (e: ChangeEvent<HTMLInputElement>) => {
-    setField(key, parseFloat(e.target.value) || 0)
+    // An emptied field stays empty (NaN) until a number is typed; Gem is blocked meanwhile.
+    setField(key, parseFloat(e.target.value))
+  }
+
+  const numberInput = (key: keyof ConfigForm, step: string) => {
+    const value = form[key]
+    const emptied = Number.isNaN(value)
+    return (
+      <>
+        <input
+          id={`ac-${key}`}
+          className={styles.input}
+          type="number"
+          step={step}
+          value={typeof value === 'number' && !emptied ? value : ''}
+          onChange={handleNumberChange(key)}
+          readOnly={isReadOnly}
+          aria-invalid={emptied || undefined}
+          aria-describedby={emptied ? `ac-${key}-error` : undefined}
+        />
+        {emptied && (
+          <span className={styles.fieldError} id={`ac-${key}-error`}>
+            {ABOVE_ZERO.has(key) ? 'Udfyld et tal over 0.' : 'Udfyld et tal (0 er tilladt).'}
+          </span>
+        )}
+      </>
+    )
   }
 
   const handleCheckboxChange = (key: keyof ConfigForm) => (e: ChangeEvent<HTMLInputElement>) => {
@@ -264,8 +399,16 @@ export function AgreementConfigEditor() {
     if (isConfigMutationError(err) && err.status === 412) {
       setStaleConflict({ expected: err.body?.expectedVersion, actual: err.body?.actualVersion })
     } else {
-      setError(err instanceof Error ? err.message : String(err))
+      const message = err instanceof Error ? err.message : String(err)
+      setError(isConfigMutationError(err) ? refusalText(err.body, message) : message)
     }
+  }
+
+  // The fields are locked while a request is out; the focus it took away is given back after.
+  const keepFocus = useKeepFocus(saving)
+  const startRequest = () => {
+    keepFocus()
+    setSaving(true)
   }
 
   const handleStaleRefresh = async () => {
@@ -274,7 +417,8 @@ export function AgreementConfigEditor() {
   }
 
   const handleSave = async () => {
-    setSaving(true)
+    if (hasEmptied) return
+    startRequest()
     setError(null)
     setSuccess(null)
     setStaleConflict(null)
@@ -289,7 +433,8 @@ export function AgreementConfigEditor() {
         }
         await updateConfig(configId, etag, form)
         setSuccess('Konfiguration gemt')
-        await fetchConfig()
+        // Quiet, so the page stays mounted: the focus and an open quota row survive.
+        await fetchConfig(true)
       }
     } catch (err) {
       handleMutationError(err)
@@ -305,8 +450,14 @@ export function AgreementConfigEditor() {
       return
     }
     if (publishBlocked) return
+    // The form can be edited behind the open dialog (keyboard).
+    if (unsaved) {
+      closeDialog()
+      setError(publishRefusal)
+      return
+    }
     const mine = interaction.current
-    setSaving(true)
+    startRequest()
     setError(null)
     setStaleConflict(null)
     setDateRefusal(null)
@@ -347,7 +498,7 @@ export function AgreementConfigEditor() {
       return
     }
     closeDialog()
-    setSaving(true)
+    startRequest()
     setError(null)
     setStaleConflict(null)
     try {
@@ -362,7 +513,7 @@ export function AgreementConfigEditor() {
 
   const handleClone = async () => {
     if (!configId) return
-    setSaving(true)
+    startRequest()
     setError(null)
     try {
       const result = await cloneConfig(configId)
@@ -404,7 +555,7 @@ export function AgreementConfigEditor() {
         </div>
         <div className={styles.headerActions}>
           {(isNew || status === 'DRAFT') && (
-            <button className={styles.primaryBtn} onClick={handleSave} disabled={saving}>
+            <button className={styles.primaryBtn} onClick={handleSave} disabled={saving || hasEmptied}>
               {saving ? 'Gemmer...' : 'Gem'}
             </button>
           )}
@@ -412,7 +563,10 @@ export function AgreementConfigEditor() {
             <>
               <button
                 className={styles.secondaryBtn}
-                onClick={() => { changed(); setPublishDate(null); setDateRefusal(null); setFloor(null); setConfirmDialog('publish') }}
+                onClick={() => {
+                  if (unsaved) { setSuccess(null); setError(publishRefusal); return }
+                  changed(); setPublishDate(null); setDateRefusal(null); setFloor(null); setConfirmDialog('publish')
+                }}
                 disabled={saving}
               >
                 Publicer
@@ -423,11 +577,11 @@ export function AgreementConfigEditor() {
             </>
           )}
           {!isNew && (status === 'ACTIVE' || status === 'ARCHIVED') && (
-            <button className={styles.secondaryBtn} onClick={handleClone} disabled={saving}>
+            <button className={styles.secondaryBtn} onClick={() => ask(handleClone)} disabled={saving}>
               Klon som kladde
             </button>
           )}
-          <button className={styles.secondaryBtn} onClick={() => navigate('/global/overenskomster')}>
+          <button className={styles.secondaryBtn} onClick={() => ask(() => navigate('/global/overenskomster'))}>
             Tilbage
           </button>
         </div>
@@ -445,11 +599,14 @@ export function AgreementConfigEditor() {
           </button>
         </div>
       )}
-      {error && <div className={styles.alert}>{error}</div>}
+      {error && <div className={styles.alert} role="alert">{error}</div>}
+      <div role="status" className={hasEmptied ? styles.alert : undefined}>
+        {hasEmptied && 'Gem er spærret: udfyld de tomme talfelter.'}
+      </div>
       {success && <div className={styles.success}>{success}</div>}
 
       {/* Grundlaeggende */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Grundlaeggende</legend>
         <div className={styles.fieldGrid}>
           <div className={styles.formField}>
@@ -476,22 +633,22 @@ export function AgreementConfigEditor() {
       </fieldset>
 
       {/* Normtid */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Normtid</legend>
         <div className={styles.fieldGrid}>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-weeklyNormHours">Ugentlige normtimer</label>
-            <input id="ac-weeklyNormHours" className={styles.input} type="number" step="0.01" value={form.weeklyNormHours} onChange={handleNumberChange('weeklyNormHours')} readOnly={isReadOnly} />
+            {numberInput('weeklyNormHours', '0.01')}
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-annualNormHours">Arlige normtimer</label>
-            <input id="ac-annualNormHours" className={styles.input} type="number" step="0.01" value={form.annualNormHours} onChange={handleNumberChange('annualNormHours')} readOnly={isReadOnly} />
+            {numberInput('annualNormHours', '0.01')}
           </div>
         </div>
       </fieldset>
 
       {/* Overarbejde */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Overarbejde</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -506,7 +663,7 @@ export function AgreementConfigEditor() {
       </fieldset>
 
       {/* Aftentillaeg */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Aftentillaeg</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -515,21 +672,21 @@ export function AgreementConfigEditor() {
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-eveningStart">Start (time)</label>
-            <input id="ac-eveningStart" className={styles.input} type="number" step="1" value={form.eveningStart} onChange={handleNumberChange('eveningStart')} readOnly={isReadOnly} />
+            {numberInput('eveningStart', '1')}
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-eveningEnd">Slut (time)</label>
-            <input id="ac-eveningEnd" className={styles.input} type="number" step="1" value={form.eveningEnd} onChange={handleNumberChange('eveningEnd')} readOnly={isReadOnly} />
+            {numberInput('eveningEnd', '1')}
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-eveningRate">Sats</label>
-            <input id="ac-eveningRate" className={styles.input} type="number" step="0.01" value={form.eveningRate} onChange={handleNumberChange('eveningRate')} readOnly={isReadOnly} />
+            {numberInput('eveningRate', '0.01')}
           </div>
         </div>
       </fieldset>
 
       {/* Nattillaeg */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Nattillaeg</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -538,21 +695,21 @@ export function AgreementConfigEditor() {
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-nightStart">Start (time)</label>
-            <input id="ac-nightStart" className={styles.input} type="number" step="1" value={form.nightStart} onChange={handleNumberChange('nightStart')} readOnly={isReadOnly} />
+            {numberInput('nightStart', '1')}
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-nightEnd">Slut (time)</label>
-            <input id="ac-nightEnd" className={styles.input} type="number" step="1" value={form.nightEnd} onChange={handleNumberChange('nightEnd')} readOnly={isReadOnly} />
+            {numberInput('nightEnd', '1')}
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-nightRate">Sats</label>
-            <input id="ac-nightRate" className={styles.input} type="number" step="0.01" value={form.nightRate} onChange={handleNumberChange('nightRate')} readOnly={isReadOnly} />
+            {numberInput('nightRate', '0.01')}
           </div>
         </div>
       </fieldset>
 
       {/* Weekendtillaeg */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Weekendtillaeg</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -561,17 +718,17 @@ export function AgreementConfigEditor() {
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-weekendSaturdayRate">Lordagssats</label>
-            <input id="ac-weekendSaturdayRate" className={styles.input} type="number" step="0.01" value={form.weekendSaturdayRate} onChange={handleNumberChange('weekendSaturdayRate')} readOnly={isReadOnly} />
+            {numberInput('weekendSaturdayRate', '0.01')}
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-weekendSundayRate">Sondagssats</label>
-            <input id="ac-weekendSundayRate" className={styles.input} type="number" step="0.01" value={form.weekendSundayRate} onChange={handleNumberChange('weekendSundayRate')} readOnly={isReadOnly} />
+            {numberInput('weekendSundayRate', '0.01')}
           </div>
         </div>
       </fieldset>
 
       {/* Helligdagstillaeg */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Helligdagstillaeg</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -580,13 +737,13 @@ export function AgreementConfigEditor() {
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-holidayRate">Sats</label>
-            <input id="ac-holidayRate" className={styles.input} type="number" step="0.01" value={form.holidayRate} onChange={handleNumberChange('holidayRate')} readOnly={isReadOnly} />
+            {numberInput('holidayRate', '0.01')}
           </div>
         </div>
       </fieldset>
 
       {/* Radighedsvagt */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Radighedsvagt</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -595,13 +752,13 @@ export function AgreementConfigEditor() {
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-onCallDutyRate">Sats</label>
-            <input id="ac-onCallDutyRate" className={styles.input} type="number" step="0.01" value={form.onCallDutyRate} onChange={handleNumberChange('onCallDutyRate')} readOnly={isReadOnly} />
+            {numberInput('onCallDutyRate', '0.01')}
           </div>
         </div>
       </fieldset>
 
       {/* Tilkald */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Tilkald</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -610,17 +767,17 @@ export function AgreementConfigEditor() {
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-callInMinimumHours">Minimumstimer</label>
-            <input id="ac-callInMinimumHours" className={styles.input} type="number" step="0.01" value={form.callInMinimumHours} onChange={handleNumberChange('callInMinimumHours')} readOnly={isReadOnly} />
+            {numberInput('callInMinimumHours', '0.01')}
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-callInRate">Sats</label>
-            <input id="ac-callInRate" className={styles.input} type="number" step="0.01" value={form.callInRate} onChange={handleNumberChange('callInRate')} readOnly={isReadOnly} />
+            {numberInput('callInRate', '0.01')}
           </div>
         </div>
       </fieldset>
 
       {/* Rejsetid */}
-      <fieldset className={styles.fieldset}>
+      <fieldset className={styles.fieldset} disabled={saving}>
         <legend>Rejsetid</legend>
         <div className={styles.fieldGrid}>
           <div className={`${styles.checkboxField} ${styles.fieldGridFull}`}>
@@ -629,11 +786,11 @@ export function AgreementConfigEditor() {
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-workingTravelRate">Arbejdsrejse-sats</label>
-            <input id="ac-workingTravelRate" className={styles.input} type="number" step="0.01" value={form.workingTravelRate} onChange={handleNumberChange('workingTravelRate')} readOnly={isReadOnly} />
+            {numberInput('workingTravelRate', '0.01')}
           </div>
           <div className={styles.formField}>
             <label className={styles.formLabel} htmlFor="ac-nonWorkingTravelRate">Ikke-arbejdsrejse-sats</label>
-            <input id="ac-nonWorkingTravelRate" className={styles.input} type="number" step="0.01" value={form.nonWorkingTravelRate} onChange={handleNumberChange('nonWorkingTravelRate')} readOnly={isReadOnly} />
+            {numberInput('nonWorkingTravelRate', '0.01')}
           </div>
         </div>
       </fieldset>
@@ -669,9 +826,24 @@ export function AgreementConfigEditor() {
           configId={configId}
           entitlements={entitlements}
           readOnly={entitlementsReadOnly}
-          onRefresh={() => fetchConfig()}
+          onRefresh={refreshEntitlements}
+          onDirtyChange={setQuotaDirty}
         />
       )}
+
+      <Dialog
+        open={pending !== null}
+        onOpenChange={(open) => { if (!open) setPending(null) }}
+        title="Ændringer er ikke gemt"
+        description="Hvis du forlader siden nu, går dine ændringer tabt."
+      >
+        <div className={styles.dialogActions}>
+          <Button variant="secondary" onClick={() => setPending(null)} autoFocus>Bliv på siden</Button>
+          <Button variant="danger" onClick={() => { setPending(null); pending?.() }}>
+            Forlad uden at gemme
+          </Button>
+        </div>
+      </Dialog>
 
       {/* Confirm dialogs */}
       {confirmDialog && (
@@ -689,6 +861,7 @@ export function AgreementConfigEditor() {
               {confirmDialog === 'publish'
                 ? 'Er du sikker pa, at du vil publicere denne konfiguration? Den kan ikke redigeres efter publicering.'
                 : 'Er du sikker pa, at du vil arkivere denne konfiguration?'}
+              {confirmDialog === 'archive' && unsaved && ' Dine ændringer, der ikke er gemt, går tabt.'}
             </p>
             {confirmDialog === 'publish' && (
               <div className={styles.formField}>
