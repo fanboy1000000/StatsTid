@@ -43,8 +43,7 @@ public sealed class FlexLedgerReplayTests : IClassFixture<FlexLedgerHostFixture>
     {
         var factory = _fx.Db;
         var eventStore = new PostgresEventStore(factory, new OutboxServiceContext("payroll"));
-        var mapping = new PayrollMappingService(
-            factory, NullLogger<PayrollMappingService>.Instance, new WageTypeMappingRepository(factory));
+        var mapping = new PayrollMappingService(factory);
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ServiceUrls:RuleEngine"] = "http://rule-engine.test" })
             .Build();

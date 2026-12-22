@@ -149,7 +149,7 @@ public sealed class ProfileBoundaryHydrationTests : IAsyncLifetime
     {
         // Mirror TestFixtures.BuildPcs but with the LocalAgreementProfileRepository wired
         // in (D9c hydration depends on the repo being non-null).
-        var mappingService = new PayrollMappingService(_harness.Factory, NullLogger<PayrollMappingService>.Instance);
+        var mappingService = new PayrollMappingService(_harness.Factory);
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {

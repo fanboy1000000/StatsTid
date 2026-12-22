@@ -12,8 +12,8 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// <b>Why refusals have names (plain language).</b> A replay either gives back exactly what was calculated,
 /// or says precisely why it cannot: a recorded hours row is gone, a row's content changed, the arithmetic
 /// changed, or the manifest lacks a frozen input the current contract requires. The agreement configurations
-/// are frozen on the manifest and sent as frozen (ADR-043 D12, ADR-016 D10), so a configuration published
-/// since cannot refuse a replay. Silently recomputing from today's data would produce a different payslip
+/// and the pay codes are frozen on the manifest and used as frozen (ADR-043 D12, ADR-016 D10, QUAL-259), so a
+/// configuration published or a pay code changed since cannot refuse a replay. Silently recomputing from today's data would produce a different payslip
 /// labelled as the old one, which is the one thing a replay must never do. <see cref="Reason"/> carries the
 /// name; <see cref="Exception.Message"/> starts with it too.
 /// </para>
@@ -41,9 +41,14 @@ public sealed class ReplayRefusedException : Exception
 
     /// <summary>The manifest lacks a frozen input the current contract requires: every manifest written before
     /// S145, a projection row whose <c>plan_inputs_jsonb</c> is NULL, a manifest written before the agreement
-    /// configurations were frozen (no configurations, or a piece without an organisation; S148 ruling R-5), or a
-    /// damaged record.</summary>
+    /// configurations were frozen (no configurations, or a piece without an organisation; S148 ruling R-5) or before
+    /// the pay codes were (QUAL-259), or a damaged record.</summary>
     public const string ManifestWithoutFrozenInputs = "replay-manifest-without-frozen-inputs";
+
+    /// <summary>The manifest's pay codes are readable but hold none for a line the replay produced (QUAL-259). The code
+    /// is never looked up and the line never left out. Compared after the evaluation-model marker, so changed
+    /// arithmetic keeps its own refusal.</summary>
+    public const string WageTypeCodeMissing = "replay-wage-type-code-missing";
 
     public ReplayRefusedException(string reason, Guid manifestId, string message)
         : base($"{reason}: {message}")

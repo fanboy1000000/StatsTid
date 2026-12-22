@@ -29,9 +29,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 ///   closing is -2,50, not +1,00: <b>only the credit fact</b> trips, at its closing assertion. The export fact stays
 ///   green.</description></item>
 ///   <item><description><b>M-23</b> (drop the five call-home <c>wage_type_mappings</c> rows from <c>init.sql</c>; CI-M2b).
-///   Payroll skips an unmapped line with a warning (<c>PeriodCalculationService.cs:3956-3963</c>), so the export holds no
-///   <c>CHILD_SICK_CALL_HOME</c> line: <b>only the export fact</b> trips, at its line assertion. The credit fact stays
-///   green, because the credit is arithmetic and does not read the mapping.</description></item>
+///   Payroll refuses a month with an unmapped line (422 <c>payroll-wage-type-unmapped</c>, QUAL-304), so BOTH facts trip
+///   at the export's own 200 assertion (<c>AssertOk</c>), before either half's figures are reached.</description></item>
 /// </list>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -59,7 +58,8 @@ public sealed class ChildSickCallHomePayrollTests : IClassFixture<FlexLedgerHost
     /// time, so 10 June closes at 3,90 + 3,50 - 7,40 = 0.
     ///
     /// <para><b>Red conditions.</b> Under M-22 the hours are not credited: 10 June closes at 3,90 - 7,40 = -3,50 and the
-    /// month at <b>-2,50</b>, failing <c>closing == screen total</c>. Under M-8 the save itself answers 422 and the
+    /// month at <b>-2,50</b>, failing <c>closing == screen total</c>. Under M-23 the month is refused with 422, failing
+    /// <c>AssertOk</c>. Under M-8 the save itself answers 422 and the
     /// fact fails at <c>SaveCallHomeAsync</c>'s 200 assertion.</para>
     /// </summary>
     [Fact]
@@ -82,8 +82,8 @@ public sealed class ChildSickCallHomePayrollTests : IClassFixture<FlexLedgerHost
     /// AC-S0-2e, the export half (kind N; M-8 at CI-M2 and M-23 at CI-M2b, see the class docstring). The export holds
     /// exactly one line with source time type <c>CHILD_SICK_CALL_HOME</c>, wage type <c>SLS_0530</c> and 3,50 hours.
     ///
-    /// <para><b>Red conditions.</b> Under M-23 the line is unmapped and skipped: no line carries the source time type,
-    /// failing <c>Assert.Single</c>. Under M-8 the save itself answers 422 and the fact fails at
+    /// <para><b>Red conditions.</b> Under M-23 the line is unmapped and the month refused with 422, failing
+    /// <c>AssertOk</c>. Under M-8 the save itself answers 422 and the fact fails at
     /// <c>SaveCallHomeAsync</c>'s 200 assertion. Under M-22 it stays green (the engine emits the line whatever the
     /// classification).</para>
     /// </summary>
