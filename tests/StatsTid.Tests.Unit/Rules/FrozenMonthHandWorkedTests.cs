@@ -23,7 +23,8 @@ namespace StatsTid.Tests.Unit.Rules;
 /// <para>
 /// <b>Red conditions</b> (mutation): DayNorm.ForWeekday rounding to 1 decimal fails 21;
 /// removing 2. Pinsedag from DanishCalendar fails 01; an HOURS custom credited 0 fails 10; PlannedHours
-/// ignoring the office-hours basis fails 11; no cap test at an exit fails 22; a day before the first
+/// ignoring the office-hours basis fails 11; a customary day's credit not limited by the room
+/// left after work fails 11; no cap test at an exit fails 22; a day before the first
 /// piece counted as covered fails 23. Each assertion is an exact figure.
 /// </para>
 /// </summary>
@@ -141,17 +142,18 @@ public sealed class FrozenMonthHandWorkedTests
 
     // June 2026, fraction 0.5: 22 working days (5 June is one). Norm 22 x 3.70 = 81.40; office hours do
     // not change the norm. A day's planned hours are the window 460 minutes x 0.5 / 60 = 3.83.
-    // 5 June: from 12:00 is 220 minutes x 0.5 / 60 = 1.83; 1.00 worked leaves room 2.83, so 1.83 counts.
+    // 5 June: from 12:00 is 220 minutes x 0.5 / 60 = 1.83; 2.50 worked leaves room 3.83 - 2.50 = 1.33, so
+    // only 1.33 counts (QUAL-BF-019).
     // 11 June: a care day is the whole day, 3.83, and is paid as 3.83.
-    // Worked 20 x 3.70 + 1.00 = 75.00. Delta 75.00 + 1.83 + 3.83 - 81.40 = -0.74.
+    // Worked 20 x 3.70 + 2.50 = 76.50. Delta 76.50 + 1.33 + 3.83 - 81.40 = +0.26.
     // Default: window x fraction is ADR-043 provisional item 14.
     [Fact]
     public void OfficeHoursBasis_June2026()
     {
         var a = FrozenMonthCases.Run(FrozenMonthCases.OfficeHoursAndCustomFromTime());
 
-        AssertNorm(a, 81.40m, 75.00m);
-        AssertFlex(a, 75.00m, 5.66m, 81.40m, -0.74m, -0.74m);
+        AssertNorm(a, 81.40m, 76.50m);
+        AssertFlex(a, 76.50m, 5.16m, 81.40m, 0.26m, 0.26m);
         Assert.Equal(new[] { ("CARE_DAY", 3.83m, 1.0m, new DateOnly(2026, 6, 11)) }, Lines(a.Absence));
         Assert.Empty(Clipped(a));
         AssertNoOvertimeSupplementOrPayout(a);
@@ -262,6 +264,7 @@ public sealed class FrozenMonthHandWorkedTests
     // Off week: 50.00 worked, counts for nothing in flex.
     // Second stretch: 8 working days, 56.00 worked, norm 59.20: -3.20 from 0, closing -3.20.
     // Flex sums: worked 128.00, norm 125.80, delta +2.20. Norm row: all days, 162.80 against 178.00.
+    // Default: forfeiting the 4.40 at the exit is ADR-043 provisional item 8.
     [Fact]
     public void LeavesAndReentersFlex_September2026()
     {

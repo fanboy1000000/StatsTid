@@ -20,8 +20,12 @@ namespace StatsTid.Tests.Unit.Rules;
 ///
 /// <para>
 /// <b>Frozen on purpose, known wrong or not built yet.</b> Month 17: on-call hours paid and also counted as
-/// worked (QUAL-232). Months 02 and 09: no supplement for work on a holiday (QUAL-BF-020). Month 08: hours
-/// worked off the scheme earn nothing, as no hour is yet recorded as ordered (QUAL-BF-018).
+/// worked (QUAL-232). Months 02 and 09: no supplement for work on a holiday (QUAL-BF-020). Month 08 (and 25):
+/// hours above the norm off the scheme earn nothing. That is the rule for hours nobody ordered; an ordered
+/// hour would be owed overtime, which cannot be recorded before stage 2 (ADR-043 D3). QUAL-BF-018 is the same
+/// gap for hours on the scheme. Month 24: a 0-hour absence is counted from a 37-hour week (QUAL-333). Month
+/// 18: whether the unrounded yearly norm on the norm row, beside flex's 132.00, is meant is an open question
+/// (QUAL-334).
 /// </para>
 ///
 /// <para>

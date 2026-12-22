@@ -96,7 +96,7 @@ internal static partial class FrozenMonthCases
                 Config("PROSA", D(2026, 6, 1), creditBasis: "OFFICE_HOURS", officeHours: windows), 0.5m)],
             [
                 .. Work(2026, 6, 3.70m, 1, 2, 3, 4, 8, 9, 10, 12, 15, 16, 17, 18, 19, 22, 23, 24, 25, 26, 29, 30),
-                .. Work(2026, 6, 1.00m, 5),
+                .. Work(2026, 6, 2.50m, 5),
             ],
             absences: [Absent(D(2026, 6, 11), AbsenceTypes.CareDay, 0m)],
             customs: [PaidDayOff(D(2026, 6, 5), "FROM_TIME", fromTime: new TimeOnly(12, 0))]);
