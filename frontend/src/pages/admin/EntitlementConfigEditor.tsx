@@ -16,6 +16,7 @@ import {
   MONTH_LABELS,
   entitlementTypeLabel,
   accrualModelLabel,
+  quotaRefusalText,
 } from '../../lib/entitlementConstants'
 import { Spinner } from '../../components/ui'
 import styles from './EntitlementConfigEditor.module.css'
@@ -157,7 +158,10 @@ export function EntitlementConfigEditor() {
         `Felterne ${err.body.immutable.join(', ')} er fastlaast og kan ikke aendres via dette administratorbillede. Opret en ny OK-version i stedet.`,
       )
     } else {
-      setFormError(err instanceof Error ? err.message : String(err))
+      const refused = isEntitlementConfigMutationError(err)
+        ? quotaRefusalText(err.status, err.body)
+        : null
+      setFormError(refused ?? (err instanceof Error ? err.message : String(err)))
     }
   }
 

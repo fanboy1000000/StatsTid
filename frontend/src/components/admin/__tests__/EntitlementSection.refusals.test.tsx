@@ -119,6 +119,15 @@ describe('C6: who may edit the quotas', () => {
       'Skrivebeskyttet: kvoter redigeres på overenskomstens aktive version, eller på en kladde, når ingen er aktiv. En arkiveret version kan ikke redigeres.')
   })
 
+  it('another 409 does not claim that the quotas are read-only', async () => {
+    answer(409, { error: 'An open entitlement config already exists for this natural key; use PUT to edit.' })
+    renderSection([])
+    click('Tilfoej berettigelse')
+    click('Opret')
+    expect((await screen.findAllByText(/findes allerede eller er lukket/)).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
   it.each([['Rediger'], ['Slet']])('%s: a 409 shows the reason, links the active version and reads the quotas again', async (open) => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const message = 'Kvoterne kan kun redigeres på den aktive version af overenskomsten.'

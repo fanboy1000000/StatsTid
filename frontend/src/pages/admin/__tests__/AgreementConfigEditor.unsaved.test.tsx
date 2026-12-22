@@ -32,7 +32,7 @@ const quota = {
 
 type Call = { url: string; method: string; body: Record<string, unknown> | undefined }
 let calls: Call[] = []
-let server: typeof draftConfig & { entitlements: unknown[] }
+let server: Omit<typeof draftConfig, 'entitlements'> & { entitlements: unknown[] }
 
 beforeEach(() => {
   calls = []
