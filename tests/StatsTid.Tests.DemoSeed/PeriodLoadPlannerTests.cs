@@ -21,7 +21,7 @@ public sealed class PeriodLoadPlannerTests
     };
 
     private static PeriodLoadPlanner.ObservedPeriod Observed(string status)
-        => new(Guid.NewGuid(), status);
+        => new(Guid.NewGuid(), status, Version: 2);
 
     // ── (a) The re-run: observed == target ⇒ ZERO writes, including REJECTED ──
 
