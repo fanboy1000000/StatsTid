@@ -392,6 +392,8 @@ internal static class DemoWorldPayRun
 /// </summary>
 internal sealed class SkippedPayLineLog : ILoggerProvider
 {
+    // shortcut(pending): the count matches the warning's text, so a reworded product warning would count zero; upgrade when
+    // a skipped line stops being a log message (TASK-15220 refuses the calculation and removes this counter).
     private const string Marker = "skipping line item";
 
     private readonly ConcurrentQueue<string> _warnings = new();
