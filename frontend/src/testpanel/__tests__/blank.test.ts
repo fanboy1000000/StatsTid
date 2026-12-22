@@ -42,6 +42,16 @@ describe('the blank page', () => {
     await other.release()
   })
 
+  it('refuses a person who is not a demo person: says so, sends nothing and keeps the stored login', async () => {
+    history.replaceState({}, '', '/__test/?user=emp001')
+    localStorage.setItem('statstid_token', 'old')
+    await runBlankPage(createFakeLocks(), go)
+    expect(fetchStub).not.toHaveBeenCalled()
+    expect(localStorage.getItem('statstid_token')).toBe('old')
+    expect(document.body.textContent).toContain('kun demobrugere kan vælges')
+    expect(go).not.toHaveBeenCalled()
+  })
+
   it('removes the stored login before it asks for the new one, and a failed login leaves nobody logged in', async () => {
     localStorage.setItem('statstid_token', 'old')
     localStorage.setItem('statstid_user', '{"employeeId":"x","role":"Employee"}')

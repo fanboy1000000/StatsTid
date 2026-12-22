@@ -13,6 +13,7 @@ export const CAST_GROUP_LABEL = 'Testpanel: demobrugere'
 
 export const OTHER_USER_LABEL = 'Anden demobruger'
 export const OTHER_USER_BUTTON = 'Skift til anden demobruger'
+export const NOT_A_DEMO_USER = 'Testpanel: kun demobrugere kan vælges (brugernavnet begynder med demo_)'
 export const SWITCH_TO_LEADER = 'Skift til min leder'
 export const BACK_TO_EMPLOYEE = 'Tilbage til medarbejderen'
 

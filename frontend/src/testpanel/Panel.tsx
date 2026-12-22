@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
-import { cast, castPerson } from './cast'
+import { cast, castPerson, isDemoUsername } from './cast'
 import { getPanelNotice, subscribePanelNotice } from './notice'
 import { readCameFrom, type Switcher } from './switcher'
 import { storedLoginSubject } from './storedLogin'
@@ -49,6 +49,7 @@ export function Panel({ switcher }: { switcher: Switcher }) {
   const notice = useSyncExternalStore(subscribePanelNotice, getPanelNotice)
   const [sub, setSub] = useState(storedLoginSubject)
   const [other, setOther] = useState('')
+  const [refused, setRefused] = useState(false)
   const strip = useRef<HTMLElement>(null)
   useReserveSpace(strip)
 
@@ -66,7 +67,9 @@ export function Panel({ switcher }: { switcher: Switcher }) {
   const submitOther = (e: FormEvent) => {
     e.preventDefault()
     const name = other.trim()
-    if (name) switcher.start(name, null)
+    if (!name) return
+    if (!isDemoUsername(name)) return setRefused(true)
+    switcher.start(name, null)
   }
 
   return (
@@ -103,14 +106,19 @@ export function Panel({ switcher }: { switcher: Switcher }) {
           <Input
             id="testpanel-other-user"
             value={other}
-            onChange={e => setOther(e.target.value)}
+            onChange={e => { setOther(e.target.value); setRefused(false) }}
             disabled={busy}
+            error={refused}
+            aria-describedby={refused ? 'testpanel-other-user-error' : undefined}
           />
           <Button type="submit" size="sm" disabled={busy || other.trim() === ''}>
             {t.OTHER_USER_BUTTON}
           </Button>
         </form>
       </div>
+      {refused && (
+        <p id="testpanel-other-user-error" role="alert" className={styles.line}>{t.NOT_A_DEMO_USER}</p>
+      )}
       {state.phase === 'waiting' && (
         <p role="status" className={styles.line}>{t.SWITCHING} …</p>
       )}
