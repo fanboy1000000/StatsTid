@@ -577,8 +577,7 @@ internal static class TestFixtures
     ///   mirror them here.</description></item>
     ///   <item><description><c>wage_type_mappings</c> is the base <c>CREATE</c> already carrying the
     ///   S29 additions (S144 post-close W). Against production's final table it has a
-    ///   <c>DEFAULT '2020-01-01'</c> on <c>effective_from</c> that production lacks, and it omits
-    ///   <c>idx_wtm_natural_key_history</c>. (Its <c>version BIGINT NOT NULL DEFAULT 1</c> column
+    ///   <c>DEFAULT '2020-01-01'</c> on <c>effective_from</c> that production lacks. (Its <c>version BIGINT NOT NULL DEFAULT 1</c> column
     ///   matches production's final table: <c>init.sql</c> adds it in an S25 block (ADR-019, ledger key `s25-d2-2-version`), so it differs
     ///   from the base <c>CREATE</c> only.) Nothing checks this table against
     ///   <c>init.sql</c>.</description></item>
@@ -653,6 +652,9 @@ internal static class TestFixtures
             CREATE UNIQUE INDEX IF NOT EXISTS idx_wtm_natural_key_open
                 ON wage_type_mappings (time_type, ok_version, agreement_code, position)
                 WHERE effective_to IS NULL;
+
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_wtm_natural_key_history
+                ON wage_type_mappings (time_type, ok_version, agreement_code, position, effective_from);
 
             -- S146 R-24: the outbox table, so a store built with an OutboxServiceContext can enqueue here.
             -- In S146 the segment manifest moves onto the transactional outbox (written to outbox_events in
