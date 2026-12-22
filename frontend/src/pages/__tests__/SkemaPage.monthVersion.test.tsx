@@ -122,6 +122,16 @@ describe('a month that keeps changing (month_changing)', () => {
     expect(screen.queryByRole('table')).toBeNull()
   })
 
+  // RED: the previous month's balance stays beside the refusal.
+  it('a balance refused for the next month leaves no earlier figures', async () => {
+    await renderPage()
+    await screen.findAllByText(/4,2/)
+    changing = { balance: true }
+    fireEvent.click(screen.getByRole('button', { name: /Næste/ }))
+    expect(await screen.findByText(SENTENCE)).toBeInTheDocument()
+    expect(screen.queryByText(/4,2/)).toBeNull()
+  })
+
   it.each([['balance'], ['compliance']] as const)('the %s read: sentence and "Prøv igen"', async (which) => {
     changing = { [which]: true }
     await renderPage()

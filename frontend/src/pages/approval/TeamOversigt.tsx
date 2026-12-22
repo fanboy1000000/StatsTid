@@ -1211,7 +1211,8 @@ export function TeamOversigt() {
                     {isExpanded && (
                       <tr className={styles.detailRow} data-testid={`team-detail-row-${row.employeeId}`}>
                         <TeamRowDetail
-                          // A new version of the row is a new panel: all three reads are made again.
+                          // A new version of the row is a new panel: all three reads are made again, also
+                          // when the list's reload is too quick to take the table down.
                           key={`${row.periodId}:${row.periodVersion}`}
                           onStale={handleStale}
                           onAgreed={handleAgreed}
