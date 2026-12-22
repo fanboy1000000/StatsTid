@@ -45,7 +45,7 @@ import {
   type SkemaDayRow,
 } from '../hooks/useSkema'
 import { classifyAllocation, unallocated } from '../lib/allocation'
-import { DANISH_MONTHS, formatDanishNumber, parseDanishNumber } from '../lib/locale'
+import { DANISH_MONTHS, formatDanishNumber, readHours } from '../lib/locale'
 import type { DailyNormDay, WorkTimeDay } from '../types'
 import styles from './SkemaDayPanel.module.css'
 
@@ -237,16 +237,39 @@ export function SkemaDayPanel({
     const seen = lastAllocSeenRef.current
     lastAllocSeenRef.current = { key: editingAlloc.key, value }
     if (!seen || seen.key !== editingAlloc.key || seen.value === value) return
-    const n = editingAlloc.raw === '' ? NaN : parseDanishNumber(editingAlloc.raw)
-    const typed = Number.isNaN(n) || n === 0 ? undefined : n
+    const reading = readHours(editingAlloc.raw)
+    const typed = reading.ok && reading.hours !== 0 ? (reading.hours ?? undefined) : undefined
     if (typed === value) return
     const propagated = propagatedAllocRef.current
     if (!propagated || propagated.key !== editingAlloc.key || propagated.raw !== editingAlloc.raw) return
     setEditingAlloc({ key: editingAlloc.key, raw: value != null && value !== 0 ? formatDanishNumber(value, 1) : '' })
   }, [allocations, editingAlloc])
 
+  // A text that cannot be read as hours is never passed on. As in the grid, it stays in its field
+  // while the allocation is still the one it was typed over (once it differs, the text is forgotten),
+  // and is marked only once the field is left.
+  const [unreadableAlloc, setUnreadableAlloc] = useState<ReadonlyMap<string, { raw: string; over: number | undefined; marked: boolean }>>(new Map())
+  const keptEntry = (key: string) => {
+    const kept = unreadableAlloc.get(`${date}:${key}`)
+    return kept && kept.over === allocations.get(key) ? kept : undefined
+  }
+  const unreadableText = (key: string): string | undefined => keptEntry(key)?.raw
+  const markedText = (key: string): string | undefined => (keptEntry(key)?.marked ? keptEntry(key)?.raw : undefined)
+  useEffect(() => {
+    const ofThisDay = `${date}:`
+    setUnreadableAlloc((cur) => {
+      const replaced = [...cur].filter(([id, e]) => id.startsWith(ofThisDay) && e.over !== allocations.get(id.slice(ofThisDay.length)))
+      if (replaced.length === 0) return cur
+      const next = new Map(cur)
+      for (const [id] of replaced) next.delete(id)
+      return next
+    })
+  }, [allocations, date])
+
   const allocDisplay = (key: string): string => {
     if (editingAlloc && editingAlloc.key === key) return editingAlloc.raw
+    const kept = unreadableText(key)
+    if (kept !== undefined) return kept
     const v = allocations.get(key)
     return v != null && v !== 0 ? formatDanishNumber(v, 1) : ''
   }
@@ -257,13 +280,24 @@ export function SkemaDayPanel({
 
   const handleAllocInput = (key: string, raw: string) => {
     setEditingAlloc({ key, raw })
-    const num = raw === '' ? null : parseDanishNumber(raw)
-    if (num !== null && !isNaN(num) && num < 0) {
+    const reading = readHours(raw)
+    const num = reading.ok ? reading.hours : null
+    setUnreadableAlloc((cur) => {
+      const id = `${date}:${key}`
+      if (reading.ok && !cur.has(id)) return cur
+      const next = new Map(cur)
+      const over = allocations.get(key)
+      const was = cur.get(id)
+      if (reading.ok) next.delete(id)
+      else next.set(id, { raw, over, marked: !!was?.marked && was.over === over })
+      return next
+    })
+    if (num !== null && num < 0) {
       setNegativeAlloc(key)
       return
     }
     setNegativeAlloc((cur) => (cur === key ? null : cur))
-    if (num !== null && isNaN(num)) return
+    if (!reading.ok) return // QUAL-312: unreadable text is not passed on
     propagatedAllocRef.current = { key, raw }
     onAllocationChange(date, key, num === 0 ? null : num)
   }
@@ -410,7 +444,15 @@ export function SkemaDayPanel({
             Fordel dagens arbejdstid på de projekter, du har arbejdet på.
           </p>
           <div className={styles.formTight}>
-            {projectRows.map((p) => (
+            {projectRows.map((p) => {
+              const reading = readHours(markedText(p.key) ?? '')
+              const describedBy = [
+                negativeAlloc === p.key ? 'alloc-negative-note' : null,
+                reading.ok ? null : `alloc-unreadable-${p.key}`,
+              ]
+                .filter((id) => id !== null)
+                .join(' ')
+              return (
               <div className={styles.allocRow} key={p.key}>
                 <span className={styles.allocName}>{p.label}</span>
                 <Input
@@ -421,22 +463,39 @@ export function SkemaDayPanel({
                   inputMode="decimal"
                   disabled={stepTwoDisabled}
                   onFocus={() => {
-                    // The seeded text counts as this input's remembered value (see the reset above).
-                    propagatedAllocRef.current = { key: p.key, raw: allocDisplay(p.key) }
+                    // The seeded text counts as this input's remembered value (see the reset above);
+                    // unreadable text is never reset.
+                    propagatedAllocRef.current =
+                      unreadableText(p.key) === undefined ? { key: p.key, raw: allocDisplay(p.key) } : null
                     setEditingAlloc({ key: p.key, raw: allocDisplay(p.key) })
                   }}
                   onChange={(e) => handleAllocInput(p.key, e.target.value)}
                   onBlur={() => {
+                    setUnreadableAlloc((cur) => {
+                      const id = `${date}:${p.key}`
+                      const kept = cur.get(id)
+                      return kept && !kept.marked ? new Map(cur).set(id, { ...kept, marked: true }) : cur
+                    })
                     setEditingAlloc(null)
                     setNegativeAlloc(null)
                   }}
-                  error={negativeAlloc === p.key}
-                  aria-describedby={negativeAlloc === p.key ? 'alloc-negative-note' : undefined}
+                  error={negativeAlloc === p.key || !reading.ok}
+                  aria-describedby={describedBy || undefined}
+                  title={reading.ok ? undefined : reading.message}
                   aria-label={p.label}
                 />
                 <span className={styles.unit}>t</span>
               </div>
-            ))}
+              )
+            })}
+            {projectRows.map((p) => {
+              const reading = readHours(markedText(p.key) ?? '')
+              return reading.ok ? null : (
+                <p key={p.key} id={`alloc-unreadable-${p.key}`} role="alert" className={styles.negativeNote}>
+                  {`${p.label}: ${reading.message}`}
+                </p>
+              )
+            })}
             {negativeAlloc !== null && (
               <p id="alloc-negative-note" role="alert" className={styles.negativeNote}>
                 Timer kan ikke være negative
