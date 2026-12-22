@@ -933,9 +933,8 @@ public static class SkemaEndpoints
                 // behavior-identical for ACTIVE targets under the same writeFloor (the S124 floor +
                 // self-exemption above are byte-preserved) and admits a TERMINATED subject only via
                 // its R9b/R9f1 gates: the ADMITTING scope must itself be LocalHR or above.
-                // Employee-role actors never reach this branch (handled above); Employee-SHAPED
-                // actors (no role / all-Employee scopes) are denied outright by the validator's
-                // no-own-data-branch decision (R9b) — strictly fail-closed vs the old validator.
+                // Employee-role actors never reach this branch (handled above); an actor with no
+                // role or only Employee scopes is admitted to nobody's record but their own (SEC-077).
                 var writeFloor = string.Equals(employeeId, actor.ActorId, StringComparison.Ordinal)
                     ? null
                     : StatsTidRoles.LocalHR;
@@ -3823,12 +3822,8 @@ public static class SkemaEndpoints
             // them — a DELIBERATE deviation from the save endpoint's authorization family:
             // the covering-scope branch is removed for this WRITE only (the month GET's
             // read auth is untouched; leaders still review the full record per R12, and
-            // preference filtering never applies to the approval surface anyway). This also
-            // closes the S70-R9f1-shaped mixed-role hole: a JWT carrying an elevated
-            // primary role in a DISJOINT org plus an Employee-level scope covering the
-            // victim would have passed the old covering-scope branch
-            // (ValidateEmployeeAccessAsync admits ANY covering scope without requiring the
-            // admitting scope to be elevated) and written another employee's preferences.
+            // preference filtering never applies to the approval surface anyway). No role scope,
+            // however senior, writes another person's preferences.
             // Ordinal comparison; a null ActorId never equals a route id (fail-closed).
             if (!string.Equals(actor.ActorId, employeeId, StringComparison.Ordinal))
                 return Results.Json(new { error = "Access denied", reason = "Row preferences are self-service only" }, statusCode: 403);

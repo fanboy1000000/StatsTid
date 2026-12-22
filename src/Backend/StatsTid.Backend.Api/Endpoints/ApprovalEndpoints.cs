@@ -963,6 +963,10 @@ public static class ApprovalEndpoints
 
             foreach (var scope in actor.Scopes)
             {
+                // SEC-077: a role below leader lists nobody's month, a GLOBAL scope included.
+                if (!StatsTidRoles.IsAtLeast(scope.Role, StatsTidRoles.LocalLeader))
+                    continue;
+
                 IReadOnlyList<ApprovalPeriod> scopePending;
 
                 if (scope.ScopeType == "GLOBAL")
@@ -1056,6 +1060,10 @@ public static class ApprovalEndpoints
 
             foreach (var scope in actor.Scopes)
             {
+                // SEC-077: a role below leader lists nobody's month, a GLOBAL scope included.
+                if (!StatsTidRoles.IsAtLeast(scope.Role, StatsTidRoles.LocalLeader))
+                    continue;
+
                 IReadOnlyList<ApprovalPeriod> scopePeriods;
 
                 if (scope.ScopeType == "GLOBAL")
@@ -2428,10 +2436,8 @@ public static class ApprovalEndpoints
             // same floor (the S127 R2/R4 matrix is byte-preserved, self-exemption included) and
             // additionally admits a TERMINATED subject only through a scope that is ITSELF LocalHR
             // or above (R9b primary-role gate + R9f1 per-scope floor, GLOBAL and CoversOrg branches
-            // alike). Employee-role actors never reach this branch (handled above); Employee-SHAPED
-            // actors (no role / all-Employee scopes) are denied outright by its no-own-data-branch
-            // decision — strictly fail-closed relative to the old validator. Same swap, same
-            // reasoning, as SkemaEndpoints.cs (S136 / TASK-13603).
+            // alike). Employee-role actors never reach this branch (handled above); an actor with no role
+            // or only Employee scopes is admitted to nobody's record but their own (SEC-077).
             var sendFloor = string.Equals(employeeId, actor.ActorId, StringComparison.Ordinal)
                 ? null
                 : StatsTidRoles.LocalHR;
