@@ -1,5 +1,5 @@
 // AC-19 (the screen): giving past days without a pay code a code, and the answer to an empty pay
-// code on all three writes. Server contract: S152 plan C5, `WageTypeMappingEndpoints.cs`.
+// code on all three writes; what a refused change or delete says; the page's Danish text. Server contract: S152 plan C5, `WageTypeMappingEndpoints.cs`.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -141,9 +141,9 @@ describe('filling a missing pay code', () => {
     const user = await openFill('2025-06-16', '')
     expect(screen.queryByRole('button', { name: 'Videre' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Opret almindelig tilknytning' }))
-    expect(screen.getByRole('heading', { name: 'Opret lonartstilknytning' })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Opret lønartstilknytning' })).toBeDefined()
     expect(field(/^Tidstype/).value).toBe('PARENTAL_LEAVE')
-    expect(field(/^Lonart/).value).toBe('SLS_0200')
+    expect(field(/^Lønart/).value).toBe('SLS_0200')
     expect(field(/^Stilling/).value).toBe('RESEARCHER')
     expect(writes()).toHaveLength(0)
   })
@@ -173,13 +173,13 @@ describe('an empty pay code', () => {
     await screen.findByText('SLS_0110')
     await user.click(screen.getByRole('button', { name: 'Opret ny' }))
     type(/^Tidstype/, 'VACATION')
-    type(/^Lonart/, typed)
+    type(/^Lønart/, typed)
     type(/^OK Version/, 'OK24')
     type(/^Aftale/, 'AC')
     await user.click(screen.getByRole('button', { name: 'Opret' }))
     await screen.findByText('Skriv en lønart.')
-    expectAtField(field(/^Lonart/))
-    expect(field(/^Lonart/).value).toBe(typed)
+    expectAtField(field(/^Lønart/))
+    expect(field(/^Lønart/).value).toBe(typed)
     expect(field(/^Tidstype/).value).toBe('VACATION')
   })
 
@@ -190,11 +190,11 @@ describe('an empty pay code', () => {
     await screen.findByText('SLS_0110')
     await user.click(screen.getByRole('button', { name: 'Opret ny' }))
     type(/^Tidstype/, 'VACATION')
-    type(/^Lonart/, 'SLS_1')
+    type(/^Lønart/, 'SLS_1')
     type(/^OK Version/, 'OK24')
     type(/^Aftale/, 'AC')
     await user.click(screen.getByRole('button', { name: 'Opret' }))
-    expect(field(/^Lonart/).matches(':disabled')).toBe(true)
+    expect(field(/^Lønart/).matches(':disabled')).toBe(true)
   })
 
   it('change: shows the sentence at the field, keeps what was typed, and clears it on cancel', async () => {
@@ -212,5 +212,82 @@ describe('an empty pay code', () => {
     const table = screen.getByRole('table')
     await user.click(within(table).getByRole('button', { name: 'Annuller' }))
     await waitFor(() => expect(screen.queryByText('Skriv en lønart.')).toBeNull())
+  })
+})
+
+describe('a refused change or delete, with the create form closed', () => {
+  const rowOf = () => screen.getByText('NORMAL_WORK').closest('tr') as HTMLTableRowElement
+
+  async function open(write: () => unknown) {
+    serve(write)
+    const user = userEvent.setup()
+    render(<WageTypeMappingManagement />)
+    await screen.findByText('SLS_0110')
+    return user
+  }
+
+  async function change(write: () => unknown) {
+    const user = await open(write)
+    await user.click(screen.getByRole('button', { name: 'Rediger' }))
+    type(/^Lønart for NORMAL_WORK/, 'SLS_0999')
+    await user.click(screen.getByRole('button', { name: 'Gem' }))
+    return user
+  }
+
+  async function remove(write: () => unknown) {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const user = await open(write)
+    await user.click(screen.getByRole('button', { name: 'Slet' }))
+    return user
+  }
+
+  it.each([
+    [500, { error: 'boom' }, 'Ændringen blev ikke gemt. Prøv igen.'],
+    [404, { error: 'Wage type mapping not found' }, 'Ændringen blev ikke gemt. Tilknytningen findes ikke længere.'],
+    [412, { expectedVersion: 3, actualVersion: 4 }, 'Ændringen blev ikke gemt. Tilknytningen er ændret i mellemtiden.'],
+  ])('change answered %i: says so in the row and keeps what was typed', async (status, body, sentence) => {
+    await change(() => answer(status, body))
+    await waitFor(() => expect(within(rowOf()).getByText(sentence)).toBeDefined())
+    expect(field(/^Lønart for NORMAL_WORK/).value).toBe('SLS_0999')
+    expect(document.body.textContent).not.toContain('{"')
+  })
+
+  it.each([
+    [500, { error: 'boom' }, 'Tilknytningen blev ikke slettet. Prøv igen.'],
+    [404, { error: 'Wage type mapping not found' }, 'Tilknytningen blev ikke slettet. Den findes ikke længere.'],
+    [412, { expectedVersion: 3, actualVersion: 4 }, 'Tilknytningen blev ikke slettet. Den er ændret i mellemtiden.'],
+  ])('delete answered %i: says so in the row', async (status, body, sentence) => {
+    await remove(() => answer(status, body))
+    await waitFor(() => expect(within(rowOf()).getByText(sentence)).toBeDefined())
+    expect(document.body.textContent).not.toContain('{"')
+  })
+
+  it('drops the sentence when the change is cancelled', async () => {
+    const user = await change(() => answer(500, {}))
+    await screen.findByText('Ændringen blev ikke gemt. Prøv igen.')
+    await user.click(within(rowOf()).getByRole('button', { name: 'Annuller' }))
+    expect(screen.queryByText('Ændringen blev ikke gemt. Prøv igen.')).toBeNull()
+  })
+
+  it('writes the page in Danish letters, the stale banner included', async () => {
+    await change(() => answer(412, { expectedVersion: 3, actualVersion: 4 }))
+    const banner = await screen.findByTestId('stale-conflict-banner')
+    expect(banner.textContent).toContain('Din handling var baseret på en forældet tilstand.')
+    expect(within(banner).getByRole('button', { name: 'Genindlæs' })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Lønartstilknytninger')
+    expect(screen.getByRole('columnheader', { name: 'Lønart' })).toBeDefined()
+  })
+
+  it('writes the empty list and the create form in Danish letters', async () => {
+    mockFetch.mockImplementation(async () => answer(200, []))
+    const user = userEvent.setup()
+    render(<WageTypeMappingManagement />)
+    await screen.findByText('Ingen lønartstilknytninger fundet')
+    await user.click(screen.getByRole('button', { name: 'Opret ny' }))
+    await user.type(field(/^Tidstype/), ' ')
+    fireEvent.submit(field(/^Tidstype/).closest('form') as HTMLFormElement)
+    expect(screen.getByRole('heading', { name: 'Opret lønartstilknytning' })).toBeDefined()
+    expect(field(/^Lønart/)).toBeDefined()
+    expect(screen.getByText('Udfyld venligst alle påkrævede felter.')).toBeDefined()
   })
 })

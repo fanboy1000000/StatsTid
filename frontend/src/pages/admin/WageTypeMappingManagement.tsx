@@ -56,6 +56,15 @@ function gapFillErrorText(err: unknown): string {
   return `Udfyldningen kunne ikke gemmes: ${e.message}`
 }
 
+/** What a refused change or delete says in its row. Only a known refusal names a cause. */
+function rowErrorText(action: 'change' | 'delete', status: number | undefined): string {
+  const failed = action === 'change' ? 'Ændringen blev ikke gemt.' : 'Tilknytningen blev ikke slettet.'
+  const subject = action === 'change' ? 'Tilknytningen' : 'Den'
+  if (status === 404) return `${failed} ${subject} findes ikke længere.`
+  if (status === 412) return `${failed} ${subject} er ændret i mellemtiden.`
+  return `${failed} Prøv igen.`
+}
+
 const emptyFill = { ...emptyForm, firstDay: '', lastDay: '' }
 
 const fillFields: { name: keyof typeof emptyFill; label: string; required?: boolean; date?: boolean; hint?: string }[] = [
@@ -225,8 +234,11 @@ export function WageTypeMappingManagement() {
   const [editForm, setEditForm] = useState<{ wageType: string; description: string }>({ wageType: '', description: '' })
   // S25 / TASK-2506 (ADR-019 pending) banner-with-retry precedent
   // (mirrors ProfileEditor.tsx:135). 412 from update / delete sets
-  // `staleConflict`; the "Genindlaes" button refetches the list and clears it.
+  // `staleConflict`; the "Genindlæs" button refetches the list and clears it.
   const [staleConflict, setStaleConflict] = useState<{ expected?: number; actual?: number } | null>(null)
+
+  // A refused change or delete is said in the row it was made from.
+  const [rowError, setRowError] = useState<{ key: string; text: string } | null>(null)
 
   const handleChange = (field: keyof CreateForm) => (e: ChangeEvent<HTMLInputElement>) => {
     setForm((f) => ({ ...f, [field]: e.target.value }))
@@ -252,8 +264,16 @@ export function WageTypeMappingManagement() {
     }
   }
 
+  const handleRowError = (item: WageTypeMappingItem, action: 'change' | 'delete', err: unknown) => {
+    const { status } = err as Partial<WageTypeMappingMutationError>
+    // A stale version also raises the banner, which holds the reload.
+    if (status === 412) handleMutationError(err)
+    setRowError({ key: mappingKey(item), text: rowErrorText(action, status) })
+  }
+
   const handleStaleRefresh = async () => {
     setStaleConflict(null)
+    setRowError(null)
     await refetch()
   }
 
@@ -261,7 +281,7 @@ export function WageTypeMappingManagement() {
     e.preventDefault()
     // An empty pay code is left to the server, which every write shares (`wage_type_missing`).
     if (!form.timeType || !form.okVersion || !form.agreementCode) {
-      setFormError('Udfyld venligst alle paakraevede felter.')
+      setFormError('Udfyld venligst alle påkrævede felter.')
       return
     }
     setSubmitting(true)
@@ -289,6 +309,7 @@ export function WageTypeMappingManagement() {
   const startEdit = (item: WithEtag<WageTypeMappingItem>) => {
     setEditingKey(mappingKey(item))
     setEditMissing(false)
+    setRowError(null)
     setEditForm({
       wageType: item.wageType,
       description: item.description ?? '',
@@ -298,12 +319,14 @@ export function WageTypeMappingManagement() {
   const cancelEdit = () => {
     setEditingKey(null)
     setEditMissing(false)
+    setRowError(null)
     setEditForm({ wageType: '', description: '' })
   }
 
   const saveEdit = async (item: WithEtag<WageTypeMappingItem>) => {
     setSubmitting(true)
     setEditMissing(false)
+    setRowError(null)
     try {
       await updateMapping(item.etag, {
         timeType: item.timeType,
@@ -316,7 +339,7 @@ export function WageTypeMappingManagement() {
       cancelEdit()
     } catch (err) {
       if (isWageTypeMissing(err)) setEditMissing(true)
-      else handleMutationError(err)
+      else handleRowError(item, 'change', err)
     } finally {
       setSubmitting(false)
     }
@@ -326,17 +349,18 @@ export function WageTypeMappingManagement() {
     if (!window.confirm(`Slet tilknytning for ${item.timeType} (${item.agreementCode} ${item.okVersion})?`)) {
       return
     }
+    setRowError(null)
     try {
       await deleteMapping(item.timeType, item.okVersion, item.agreementCode, item.position, item.etag)
     } catch (err) {
-      handleMutationError(err)
+      handleRowError(item, 'delete', err)
     }
   }
 
   return (
     <div className={styles.page}>
       <div className={styles.header}>
-        <h1 className={styles.title}>Lonartstilknytninger</h1>
+        <h1 className={styles.title}>Lønartstilknytninger</h1>
         <div className={styles.headerActions}>
           <button
             className={styles.cancelBtn}
@@ -376,13 +400,13 @@ export function WageTypeMappingManagement() {
 
       {staleConflict && (
         <div className={styles.alert} role="alert" data-testid="stale-conflict-banner">
-          Din handling var baseret paa en foraeldet tilstand. Listen er blevet opdateret siden.
+          Din handling var baseret på en forældet tilstand. Listen er blevet opdateret siden.
           {staleConflict.expected !== undefined && staleConflict.actual !== undefined && (
             <> {' '}(Forventet version {staleConflict.expected}, aktuel version {staleConflict.actual}.)</>
           )}
           {' '}
           <button type="button" className={styles.actionBtn} onClick={handleStaleRefresh}>
-            Genindlaes
+            Genindlæs
           </button>
         </div>
       )}
@@ -390,7 +414,7 @@ export function WageTypeMappingManagement() {
 
       {showCreate && (
         <div className={styles.createForm}>
-          <h2 className={styles.createFormTitle}>Opret lonartstilknytning</h2>
+          <h2 className={styles.createFormTitle}>Opret lønartstilknytning</h2>
           <form onSubmit={handleCreate}>
             <fieldset className={styles.fieldset} disabled={submitting}>
             <div className={styles.formGrid}>
@@ -410,7 +434,7 @@ export function WageTypeMappingManagement() {
               </div>
               <div className={styles.formField}>
                 <label className={styles.formLabel} htmlFor="wt-wagetype">
-                  Lonart <span className={styles.required}>*</span>
+                  Lønart <span className={styles.required}>*</span>
                 </label>
                 <input
                   className={styles.input}
@@ -507,7 +531,7 @@ export function WageTypeMappingManagement() {
       {loading && <div className={styles.spinner}><Spinner size="lg" /></div>}
 
       {!loading && !error && data.length === 0 && (
-        <div className={styles.emptyState}>Ingen lonartstilknytninger fundet</div>
+        <div className={styles.emptyState}>Ingen lønartstilknytninger fundet</div>
       )}
 
       {!loading && data.length > 0 && (
@@ -515,7 +539,7 @@ export function WageTypeMappingManagement() {
           <thead>
             <tr>
               <th>Tidstype</th>
-              <th>Lonart</th>
+              <th>Lønart</th>
               <th>OK Version</th>
               <th>Aftale</th>
               <th>Stilling</th>
@@ -603,6 +627,11 @@ export function WageTypeMappingManagement() {
                           Slet
                         </button>
                       </>
+                    )}
+                    {rowError?.key === key && (
+                      <span className={styles.fieldError} role="alert">
+                        {rowError.text}
+                      </span>
                     )}
                   </td>
                 </tr>
