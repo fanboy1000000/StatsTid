@@ -7,9 +7,9 @@ import { registrationDay } from './helpers/workingDay'
  * QUAL-302 / AC-3b (S151, TASK-15111-T) — "Log ud" waits for the page's saves. Panel off.
  *
  * The month grid saves a typed value one second after the typing stops. A value typed in the second
- * before "Log ud" used to be sent without a login, refused (401) and lost. The journey: log in, type a
- * work period and a project-hours value on a working day, press "Log ud" within one second while every
- * save is held for 3 seconds, log in afresh: both values must be there.
+ * before "Log ud" is lost unless "Log ud" waits for it. The journey: log in, type a work period and a
+ * project-hours value on a working day, press "Log ud" while the test holds every save unanswered,
+ * check that the login is still there, answer the saves, log in afresh: both values must be there.
  *
  * WHO AND WHEN (disjoint from every other spec). The employee is emp003 (Lars Pedersen, PROSA, STY02,
  * baseline): no other spec logs in as emp003 (skema-registration and approval write emp001; organisation
@@ -24,15 +24,14 @@ import { registrationDay } from './helpers/workingDay'
  *
  * Retries stay as configured (playwright.config.ts, owner ruling R3/OQ-2).
  *
- * KIND F. Red conditions: on today's code (before TASK-15111) "Log ud" removes the stored login at once,
- * so the two saves held for 3 seconds leave without a login, are refused (401) and lost; after the
- * fresh login the work period and the project hours are not there and the assertions below fail.
- * Shown red in CI-R1 (ci/s151-r1 = c4c5e016, PR #107). Green once "Log ud" waits for the page's saves.
+ * KIND F. Red conditions: a "Log ud" that does not wait removes the stored login (and shows /login)
+ * while the saves are unanswered, which fails the assertions made before the saves are released.
  */
 
 const EMPLOYEE = 'emp003'
 const PROJECT_CODE = 'DRIFT-01'
-const SAVE_DELAY_MS = 3_000
+/** How long the saves stay unanswered after the click: time for a "Log ud" that does not wait to leave. */
+const HELD_AFTER_CLICK_MS = 2_000
 
 const DANISH_MONTHS = [
   'januar', 'februar', 'marts', 'april', 'maj', 'juni',
@@ -79,11 +78,23 @@ test('a work period and a project-hours value typed just before "Log ud" are sav
   const isoDay = registrationDay(nonce, year, month)
   const monthLabel = `${DANISH_MONTHS[month - 1]} ${year}`
 
-  // Every save is held for 3 seconds before it goes on to the server.
+  // Every save is held, unanswered, until the test releases it.
+  const isSave = (url: string, method: string) => method === 'POST' && new URL(url).pathname === `/api/skema/${EMPLOYEE}/save`
+  let release!: () => void
+  const released = new Promise<void>((resolve) => { release = resolve })
+  let held = 0
+  const answers: number[] = []
+  page.on('response', (resp) => {
+    if (isSave(resp.url(), resp.request().method())) answers.push(resp.status())
+  })
   await page.route(`**/api/skema/${EMPLOYEE}/save`, async (route) => {
-    if (route.request().method() === 'POST') await new Promise((resolve) => setTimeout(resolve, SAVE_DELAY_MS))
+    if (route.request().method() === 'POST') {
+      held++
+      await released
+    }
     await route.continue()
   })
+  const storedToken = () => page.evaluate(() => localStorage.getItem('statstid_token'))
 
   await login(page, EMPLOYEE)
   await openSkemaMonth(page, year, month, monthLabel)
@@ -96,13 +107,24 @@ test('a work period and a project-hours value typed just before "Log ud" are sav
   await panel.getByLabel('Til', { exact: true }).first().fill(to)
   await panel.locator(`#alloc-${PROJECT_CODE}`).fill(hours)
 
-  // "Log ud" within the second after the last value: close the panel (the scrim covers the header),
-  // then press it. Both saves are still waiting on their one-second timers.
+  // Close the panel (the scrim covers the header), then "Log ud". No save is answered at the click.
   await panel.getByRole('button', { name: 'Færdig' }).click()
+  expect(answers).toEqual([])
   await page.getByRole('button', { name: 'Log ud' }).click()
 
-  // Today's code is at /login at once; the fix waits for the 3-second answers first.
+  // A save is on its way and unanswered, and the login stays while it is.
+  await expect.poll(() => held).toBeGreaterThan(0)
+  await page.waitForTimeout(HELD_AFTER_CLICK_MS)
+  expect(answers).toEqual([])
+  expect(await storedToken()).not.toBeNull()
+  await expect(page).not.toHaveURL(/\/login$/)
+
+  // Answered (well inside the app's 15-second limit): every save succeeds and only then the login goes.
+  release()
   await expect(page).toHaveURL(/\/login$/, { timeout: 30_000 })
+  expect(await storedToken()).toBeNull()
+  expect(answers.length).toBe(held)
+  expect(answers.filter((status) => status >= 300)).toEqual([])
 
   // A fresh login: both exact values of this attempt are there.
   await login(page, EMPLOYEE)
