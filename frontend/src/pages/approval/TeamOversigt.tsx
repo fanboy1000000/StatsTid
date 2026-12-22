@@ -117,19 +117,21 @@ type FilterKey = 'alle' | 'afventer' | 'godkendt' | 'advarsel'
 type SortKey = 'navn' | 'status' | 'norm' | 'flex'
 type SortDir = 'asc' | 'desc'
 
-/** One approval's answer: done, or refused with the reason to show the leader. */
+/** One approval's answer: done, refused (with the reason to show the leader), or `unknown` when
+ *  no answer arrived, so the month may or may not be approved. */
 type ApproveResult =
   | { outcome: 'approved' }
-  | { outcome: 'conflict' | 'error'; reason: string }
+  | { outcome: 'conflict' | 'error' | 'unknown'; reason: string }
 
-/** The months a bulk approval could not approve, with the month they belong to. */
+/** The months a bulk approval did not confirm, with the month they belong to. */
 interface BulkFailures {
   monthLabel: string
-  items: { periodId: string; name: string; reason: string; conflict: boolean }[]
+  items: { periodId: string; name: string; reason: string; outcome: 'conflict' | 'error' | 'unknown' }[]
 }
 
-/** Why an approval was refused, in Danish, from the server's answer (status 0 = no answer). */
+/** Why an approval was not confirmed, in Danish, from the server's answer (status 0 = no answer). */
 function refusalReason(status: number, errorBody: string): string {
+  if (status === 0) return 'intet svar fra serveren – se status i listen'
   let body: { reason?: string; message?: string } = {}
   try {
     body = JSON.parse(errorBody) ?? {}
@@ -145,7 +147,6 @@ function refusalReason(status: number, errorBody: string): string {
   if (status === 404) return 'perioden findes ikke længere'
   // A 422 carries the server's own Danish explanation.
   if (body.message) return body.message
-  if (status === 0) return 'ingen forbindelse til serveren'
   return `serveren svarede med en fejl (${status})`
 }
 
@@ -498,6 +499,11 @@ export function TeamOversigt() {
   const refetchRef = useRef(refetch)
   useEffect(() => { refetchRef.current = refetch }, [refetch])
   const reload = useCallback(() => refetchRef.current(), [])
+  // The month on screen now, for a message about an approval that ended after a change of month.
+  const shownMonthRef = useRef('')
+  useEffect(() => { shownMonthRef.current = formatMonthLabel(year, month).toLowerCase() }, [year, month])
+  const forMonth = (runMonthLabel: string) =>
+    runMonthLabel === shownMonthRef.current ? '' : ` for ${runMonthLabel}`
 
   // Toolbar / view state
   const [search, setSearch] = useState('')
@@ -530,6 +536,24 @@ export function TeamOversigt() {
   // Bulk state
   const [bulkRunning, setBulkRunning] = useState(false)
   const [bulkFailures, setBulkFailures] = useState<BulkFailures | null>(null)
+
+  // After each load: a tick goes when its month is no longer waiting for approval (so a month
+  // reopened and sent again is not already ticked), and an "unknown" line goes when the month
+  // turns out to be approved.
+  useEffect(() => {
+    const pending = new Set(rows.filter(r => statusMeta(r.status).isPending).map(r => r.periodId))
+    setSelected(prev => {
+      const kept = Object.entries(prev).filter(([id]) => pending.has(id))
+      return kept.length === Object.keys(prev).length ? prev : Object.fromEntries(kept)
+    })
+    const approved = new Set(rows.filter(r => r.status === 'APPROVED').map(r => r.periodId))
+    setBulkFailures(prev => {
+      if (!prev) return prev
+      const items = prev.items.filter(i => !(i.outcome === 'unknown' && approved.has(i.periodId)))
+      if (items.length === prev.items.length) return prev
+      return items.length > 0 ? { ...prev, items } : null
+    })
+  }, [rows])
 
   const showToast = useCallback((message: string, variant: 'success' | 'error') => {
     setToast({ message, variant })
@@ -661,7 +685,7 @@ export function TeamOversigt() {
     })
     if (result.ok) return { outcome: 'approved' }
     return {
-      outcome: result.status === 409 ? 'conflict' : 'error',
+      outcome: result.status === 409 ? 'conflict' : result.status === 0 ? 'unknown' : 'error',
       reason: refusalReason(result.status, result.error),
     }
   }, [])
@@ -670,14 +694,19 @@ export function TeamOversigt() {
     if (!row.periodId) return
     setBusyId(row.employeeId)
     setBulkFailures(null)
+    const runMonthLabel = formatMonthLabel(year, month).toLowerCase()
     try {
-      const { outcome } = await approveOne(row)
+      const result = await approveOne(row)
+      const { outcome } = result
       if (outcome === 'approved') {
         clearSelection(row.periodId)
-        showToast(`${row.displayName} godkendt.`, 'success')
+        showToast(`${row.displayName} godkendt${forMonth(runMonthLabel)}.`, 'success')
         await reload()
       } else if (outcome === 'conflict') {
         showToast(`${row.displayName}: perioden er ændret af en anden. Genindlæser.`, 'error')
+        await reload()
+      } else if (result.outcome === 'unknown') {
+        showToast(`${row.displayName}: ${result.reason}.`, 'error')
         await reload()
       } else if (outcome === 'error') {
         showToast(`Kunne ikke godkende ${row.displayName}.`, 'error')
@@ -702,6 +731,7 @@ export function TeamOversigt() {
     if (!rejectTarget || !rejectTarget.periodId) return
     setRejecting(true)
     const reason = rejectReason.trim()
+    const runMonthLabel = formatMonthLabel(year, month).toLowerCase()
     // S116 typed switch (call-form verified) — body `{reason}` byte-identical.
     const result = await apiClient.post('/api/approval/{periodId}/reject', {
       params: { path: { periodId: rejectTarget.periodId } },
@@ -709,7 +739,7 @@ export function TeamOversigt() {
     })
     if (result.ok) {
       clearSelection(rejectTarget.periodId)
-      showToast(`${rejectTarget.displayName} afvist.`, 'success')
+      showToast(`${rejectTarget.displayName} afvist${forMonth(runMonthLabel)}.`, 'success')
       closeReject()
       await reload()
       return
@@ -728,6 +758,7 @@ export function TeamOversigt() {
   const handleReopen = async (row: TeamOverviewRow) => {
     if (!row.periodId) return
     setBusyId(row.employeeId)
+    const runMonthLabel = formatMonthLabel(year, month).toLowerCase()
     try {
       // S116 typed switch (call-form verified) — body `{reason}` byte-identical.
       const result = await apiClient.post('/api/approval/{periodId}/reopen', {
@@ -735,7 +766,7 @@ export function TeamOversigt() {
         body: { reason: 'Genåbnet af leder' },
       })
       if (result.ok) {
-        showToast(`${row.displayName} genåbnet.`, 'success')
+        showToast(`${row.displayName} genåbnet${forMonth(runMonthLabel)}.`, 'success')
         await reload()
       } else {
         showToast(`Kunne ikke genåbne ${row.displayName}.`, 'error')
@@ -755,20 +786,19 @@ export function TeamOversigt() {
     setBulkFailures(null)
     const failed: BulkFailures['items'] = []
     const succeeded: string[] = []
-    for (const row of targets) {
-      // Sequential by design (same tree advisory lock) — do NOT parallelize.
-      const result = await approveOne(row)
-      if (result.outcome === 'approved') {
-        succeeded.push(row.periodId!)
-      } else {
-        // The row stays ticked, so it can be retried if it is still pending.
-        failed.push({
-          periodId: row.periodId!,
-          name: row.displayName,
-          reason: result.reason,
-          conflict: result.outcome === 'conflict',
-        })
+    try {
+      for (const row of targets) {
+        // Sequential by design (same tree advisory lock) — do NOT parallelize.
+        const result = await approveOne(row)
+        if (result.outcome === 'approved') {
+          succeeded.push(row.periodId!)
+        } else {
+          // The row stays ticked, so it can be retried if it is still pending.
+          failed.push({ periodId: row.periodId!, name: row.displayName, reason: result.reason, outcome: result.outcome })
+        }
       }
+    } finally {
+      setBulkRunning(false)
     }
     // Clear selection of the succeeded rows.
     setSelected(prev => {
@@ -777,8 +807,7 @@ export function TeamOversigt() {
       return next
     })
     setBulkFailures(failed.length > 0 ? { monthLabel: runMonthLabel, items: failed } : null)
-    setBulkRunning(false)
-    if (succeeded.length > 0) showToast(`${succeeded.length} godkendt`, 'success')
+    if (succeeded.length > 0) showToast(`${succeeded.length} godkendt${forMonth(runMonthLabel)}`, 'success')
     await reload()
   }
 
@@ -822,12 +851,19 @@ export function TeamOversigt() {
 
       {bulkFailures && (
         <Alert variant="error" onDismiss={() => setBulkFailures(null)}>
-          Kunne ikke godkende for {bulkFailures.monthLabel}:
-          <ul>
-            {bulkFailures.items.map(item => (
-              <li key={item.periodId}>{item.name}: {item.reason}</li>
-            ))}
-          </ul>
+          {[
+            { heading: 'Kunne ikke godkende', items: bulkFailures.items.filter(i => i.outcome !== 'unknown') },
+            { heading: 'Ukendt resultat', items: bulkFailures.items.filter(i => i.outcome === 'unknown') },
+          ].filter(group => group.items.length > 0).map(group => (
+            <Fragment key={group.heading}>
+              {group.heading} for {bulkFailures.monthLabel}:
+              <ul>
+                {group.items.map(item => (
+                  <li key={item.periodId}>{item.name}: {item.reason}</li>
+                ))}
+              </ul>
+            </Fragment>
+          ))}
         </Alert>
       )}
 
@@ -892,7 +928,7 @@ export function TeamOversigt() {
             type="button"
             className={styles.bulkBtn}
             onClick={handleBulkApprove}
-            disabled={bulkRunning}
+            disabled={bulkRunning || loading || busyId !== null}
           >
             {bulkRunning ? 'Godkender…' : `Godkend ${tickedVisible.length} valgte`}
           </button>
@@ -941,7 +977,7 @@ export function TeamOversigt() {
                   ? ''
                   : ratio >= 1 ? styles.barGreen : ratio >= 0.95 ? styles.barInfo : styles.barWarn
                 const checked = !!(row.periodId && selected[row.periodId])
-                const lostRace = !!bulkFailures?.items.some(f => f.conflict && f.periodId === row.periodId)
+                const lostRace = !!bulkFailures?.items.some(f => f.outcome === 'conflict' && f.periodId === row.periodId)
                 // Expandable only when there is a sent period to inspect. Keyed on the withheld
                 // marker, so it can never drift from what the server actually released.
                 const canExpand = row.normRegistered !== null
