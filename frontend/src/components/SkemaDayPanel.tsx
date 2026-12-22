@@ -26,7 +26,7 @@
 //         flagging + the 24h day cap, ADVISORY only — the backend 422 stays
 //         authoritative (R5: the save contract is frozen).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { CellRecords } from '../lib/cellRecords'
+import { UNCONFIRMED_TITLE, CellRecords } from '../lib/cellRecords'
 import { Drawer } from './ui/Drawer'
 import { Alert } from './ui/Alert'
 import { Button } from './ui/Button'
@@ -110,6 +110,8 @@ interface SkemaDayPanelProps {
   /** The day's rows whose stored hours are unknown: shown empty and marked, and what rests on them
       is shown as unknown. */
   unknownKeys?: ReadonlySet<string>
+  /** The unknown rows that still show what the person typed, marked as not confirmed. */
+  unconfirmedKeys?: ReadonlySet<string>
   /** The page takes no edits now: the fields can be read, not changed. */
   locked?: boolean
   onClose: () => void
@@ -174,6 +176,7 @@ export function SkemaDayPanel({
   onAllocationRestore,
   records: sharedRecords,
   unknownKeys,
+  unconfirmedKeys,
   locked = false,
   onClose,
   onOpenManager,
@@ -294,7 +297,7 @@ export function SkemaDayPanel({
     const kept = unreadableText(key)
     if (kept !== undefined) return kept
     const v = allocations.get(key)
-    return v != null && v !== 0 && !unknownKeys?.has(key) ? formatDanishNumber(v, 1) : ''
+    return v != null && v !== 0 && (!unknownKeys?.has(key) || unconfirmedKeys?.has(key)) ? formatDanishNumber(v, 1) : ''
   }
 
   // Left with a text that cannot be saved (also by closing the panel, which fires no blur), the field
@@ -519,7 +522,7 @@ export function SkemaDayPanel({
                   }}
                   error={negativeAlloc === p.key || !reading.ok || unknownKeys?.has(p.key)}
                   aria-describedby={describedBy || undefined}
-                  title={unknownKeys?.has(p.key) ? 'Den gemte værdi kendes ikke' : reading.ok ? undefined : reading.message}
+                  title={unconfirmedKeys?.has(p.key) ? UNCONFIRMED_TITLE : unknownKeys?.has(p.key) ? 'Den gemte værdi kendes ikke' : reading.ok ? undefined : reading.message}
                   aria-label={p.label}
                 />
                 <span className={styles.unit}>t</span>

@@ -657,19 +657,21 @@ describe('Step 5a cycle 2: a cell whose stored value must be read is unknown', (
   })
 
   // Codex c2-1: a lost save waits to be sent again.
-  it('a lost save is unknown at once; "Læs igen" sends what waits and reads', async () => {
+  it('a lost save is unknown at once and keeps the typed value; "Læs igen" sends what waits and reads', async () => {
     answers = (i) => (i === 0 ? 'dropped' : 'ok')
     await renderLoaded()
     type(cell(), '7')
     await advance(1100)
     expect(total()).toBe('?')
-    expect(unknownText()).not.toBeNull()
+    expect(cell().value).toBe('7')
+    expect(screen.getByText(/Dine timer er måske ikke gemt/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Læs igen' }))
     await advance(1100)
     expect(saves.map(posted)).toEqual([7, 7])
     expect(stored).toBe(7)
     expect(cell().value).toBe('7')
     expect(unknownText()).toBeNull()
+    expect(screen.queryByText(/måske ikke gemt/)).toBeNull()
   })
 })
 
@@ -774,5 +776,53 @@ describe('Step 5a cycle 2: the stop says which cells and what to do', () => {
     await sevenThenColon(cell)
     await advance(16_000)
     expect(unknownText()!.textContent).toContain('En ændring er stadig på vej. Genindlæs siden, hvis det ikke går over.')
+  })
+})
+
+// A typed value waiting to be sent again is the person's own work, not a guess: it stays in its
+// field, marked as not confirmed, while everything that rests on the stored value is unknown.
+describe('a typed value that waits to be sent again', () => {
+  const NOT_SAVED = 'Drift & support 10. marts: Dine timer er måske ikke gemt. De sendes igen, når du trykker »Læs igen«, »Godkend måned« eller retter i et felt.'
+
+  it('stays in the grid and the panel, marked, with sums unknown; "Læs igen" sends it and clears the mark', async () => {
+    answers = (i) => (i === 0 ? 'dropped' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    expect(cell().value).toBe('7')
+    expect(cell()).toHaveAttribute('aria-invalid', 'true')
+    expect(cell().title).toBe('Ikke bekræftet: dine timer er måske ikke gemt')
+    expect(total()).toBe('?')
+    expect(unknownText()).toBeNull()
+    expect(screen.getByText(/Dine timer er måske ikke gemt/).textContent).toContain(NOT_SAVED)
+    const panel = await openPanel()
+    const field = within(panel).getByLabelText('Drift & support') as HTMLInputElement
+    expect(field.value).toBe('7')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(field.title).toBe('Ikke bekræftet: dine timer er måske ikke gemt')
+    expect(within(panel).getByText('Resterende at fordele').parentElement).toHaveTextContent('Resterende at fordeleUkendt')
+    fireEvent.keyDown(panel, { key: 'Escape' })
+    const release = takeLock() // a locked page shows the same value, with the mark in words
+    expect(screen.getByTitle('Ikke bekræftet: dine timer er måske ikke gemt')).toHaveTextContent('7 (ikke bekræftet)')
+    act(() => release())
+    fireEvent.click(screen.getByRole('button', { name: 'Læs igen' }))
+    await advance(1100)
+    expect(saves.map(posted)).toEqual([7, 7])
+    expect(cell().value).toBe('7')
+    expect(cell()).not.toHaveAttribute('aria-invalid')
+    expect(total()).toBe('7')
+    expect(screen.queryByText(/måske ikke gemt/)).toBeNull()
+  })
+
+  it('a lost restore stays empty', async () => {
+    answers = (i) => (i === 1 ? 'dropped' : 'ok')
+    await renderLoaded()
+    holdReads = true
+    await sevenThenColon(cell)
+    const readOnlyText = () => (cell().value === '7:' ? '' : cell().value) // the unread text stays
+    expect(readOnlyText()).toBe('')
+    expect(total()).toBe('?')
+    expect(unknownText()).not.toBeNull()
+    expect(screen.queryByText(/måske ikke gemt/)).toBeNull()
   })
 })

@@ -37,7 +37,7 @@
 //   Clearing — an emptied or 0 cell propagates null; the page posts it as a removal
 //         (`cleared`, ADR-043 cell clearing), so the grid itself adds no delete semantics.
 import { useState, useMemo, useCallback, useRef, useEffect, type ReactNode, useSyncExternalStore } from 'react'
-import { CellRecords } from '../lib/cellRecords'
+import { UNCONFIRMED_TITLE, CellRecords } from '../lib/cellRecords'
 import { useCalendarToday } from '../contexts/CalendarContext'
 import type { SkemaRow, SkemaRowPreferences } from '../types'
 import { readHours, formatDanishNumber, DANISH_MONTHS } from '../lib/locale'
@@ -95,6 +95,8 @@ interface SkemaGridProps {
   records?: CellRecords
   /** Cells whose stored value is unknown: shown empty and marked, never a guess. */
   unknownCells?: ReadonlySet<string>
+  /** The unknown cells that still show what the person typed, marked as not confirmed. */
+  unconfirmedCells?: ReadonlySet<string>
   /** Served work-time intervals per day — feeds worked = clock periods (R2). */
   workIntervals?: WorkIntervalsMap
   /** Legacy pre-S72 page wiring ("Tilføj periode" dialog) — accepted for prop
@@ -229,6 +231,7 @@ export function SkemaGrid({
   onCellRestore,
   records: sharedRecords,
   unknownCells,
+  unconfirmedCells,
   workIntervals,
   dailyNorm,
   consumptionBasis,
@@ -563,7 +566,7 @@ export function SkemaGrid({
       const cellKey = `${row.key}:${dateKey}`
       records.enter(cellKey, currentValue)
       const kept = unreadableText(cellKey)
-      const fmt = kept ?? (currentValue != null && !unknownCells?.has(cellKey) ? formatCell(currentValue) : '')
+      const fmt = kept ?? (currentValue != null && (!unknownCells?.has(cellKey) || unconfirmedCells?.has(cellKey)) ? formatCell(currentValue) : '')
       setNoBasisCell((cur) => (cur === cellKey ? null : cur))
       setNegativeCell((cur) => (cur === cellKey ? null : cur))
       setEditing({ key: cellKey, raw: fmt, initial: fmt })
@@ -571,7 +574,7 @@ export function SkemaGrid({
       // reset by a refusal, whichever input propagated last. Unreadable text is never reset.
       propagatedRawRef.current = kept === undefined ? { key: cellKey, raw: fmt } : null
     },
-    [records, cellValues, unknownCells],
+    [records, cellValues, unknownCells, unconfirmedCells],
   )
 
   // Keeps the RAW typed text in the focused input (decimal comma survives
@@ -724,13 +727,18 @@ export function SkemaGrid({
           if (readOnly) {
             return (
               <td key={dateKey} className={tdClasses.join(' ')}>
-                <span className={styles.cellDisplay}>{unknownCells?.has(cellKey) ? '?' : val != null ? formatCell(val) : ''}</span>
+                <span className={styles.cellDisplay} title={unconfirmedCells?.has(cellKey) ? UNCONFIRMED_TITLE : undefined}>
+                  {unconfirmedCells?.has(cellKey)
+                    ? `${val != null ? formatCell(val) : ''} (ikke bekræftet)`
+                    : unknownCells?.has(cellKey) ? '?' : val != null ? formatCell(val) : ''}
+                </span>
                 {creditedMark}
               </td>
             )
           }
           const unknown = unknownCells?.has(cellKey) ?? false
-          const fmt = val != null && !unknown ? formatCell(val) : ''
+          const unconfirmed = unconfirmedCells?.has(cellKey) ?? false
+          const fmt = val != null && (!unknown || unconfirmed) ? formatCell(val) : ''
           const display = editing && editing.key === cellKey ? editing.raw : (unreadableText(cellKey) ?? fmt)
           const reading = readHours(markedText(cellKey) ?? '')
           // Inline cap/no-basis flag (aria-invalid + title). Absence cells on a day the save would refuse
@@ -740,7 +748,9 @@ export function SkemaGrid({
           const noBasis = noBasisCell === cellKey
           const negative = negativeCell === cellKey
           const invalid = dayFlag !== null || noBasis || negative || !reading.ok || unknown
-          const invalidTitle = unknown
+          const invalidTitle = unconfirmed
+            ? UNCONFIRMED_TITLE
+            : unknown
             ? 'Den gemte værdi kendes ikke'
             : negative
             ? NEGATIVE_HOURS_MESSAGE

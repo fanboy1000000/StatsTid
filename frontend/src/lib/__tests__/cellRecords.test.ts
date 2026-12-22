@@ -219,3 +219,53 @@ describe('the field and its text', () => {
     expect(r.unknownKeys()).toEqual([K])
   })
 })
+
+// What an unknown cell's field may show: only the person's own typed value.
+describe('a typed value not confirmed as stored', () => {
+  const typed = () => {
+    const records = new CellRecords()
+    const seq = records.queue(K, false)
+    records.send(K, seq, new Promise(() => {}))
+    records.departed(K, seq)
+    return { records, seq }
+  }
+
+  it('is shown after a lost answer until a read answers or fails', () => {
+    for (const done of [(r: CellRecords) => r.read(K, null), (r: CellRecords) => r.lose(K)]) {
+      const { records, seq } = typed()
+      records.answer(K, seq, 'lost')
+      expect(records.unconfirmedKeys()).toEqual([K])
+      done(records)
+      expect(records.unconfirmedKeys()).toEqual([])
+    }
+  })
+
+  it('is not shown after a lost restore, a refusal, or a month loaded while the write was out', () => {
+    const records = new CellRecords()
+    const restore = records.queue(K, true)
+    records.send(K, restore, new Promise(() => {}))
+    records.answer(K, restore, 'lost')
+    expect(records.unconfirmedKeys()).toEqual([])
+    const again = records.queue(K, false)
+    expect(records.unconfirmedKeys()).toEqual([K]) // typed into an unknown cell
+    records.answer(K, again, 'refused')
+    expect(records.unconfirmedKeys()).toEqual([])
+
+    const loaded = typed()
+    loaded.records.hydrate()
+    loaded.records.answer(K, loaded.seq, 'lost')
+    expect(loaded.records.unconfirmedKeys()).toEqual([])
+  })
+
+  it('is not shown when the order of the writes is not proved and nothing waits', () => {
+    const { records, seq } = typed()
+    const newer = records.queue(K, false)
+    records.send(K, newer, new Promise(() => {}))
+    records.departed(K, newer)
+    records.answer(K, seq, 'lost')
+    expect(records.unconfirmedKeys()).toEqual([K])
+    records.answer(K, newer, 'stored')
+    expect(records.unknownKeys()).toEqual([K])
+    expect(records.unconfirmedKeys()).toEqual([])
+  })
+})

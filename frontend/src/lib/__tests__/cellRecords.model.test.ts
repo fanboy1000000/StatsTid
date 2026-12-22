@@ -2,7 +2,8 @@
 // success, refusal, lost and late answers, reads and month reloads, from a fixed seed.
 //
 // THE PROPERTY: whenever the record says a cell is settled, the value shown is the value the server
-// holds; and once every write and read has answered, the cell becomes settled.
+// holds; and once every write and read has answered, the cell becomes settled. A value shown marked
+// as not confirmed is always the last one the person typed.
 //
 // The driver restates the page's own rules for what it shows (SkemaPage: `writeCell`, `fireCellGroup`,
 // `readBack`, hydration); the page's tests cover the page itself. The server stores a write at any
@@ -45,6 +46,7 @@ function run(seed: number, steps: number): string | null {
   let server: CellValue = 1
   let shown: CellValue = 1
   let truth: CellValue = 1
+  let own: CellValue = 1
   let advanced = 0
   let epoch = 0
   let pending: { seq: number; restore: boolean; value: CellValue } | null = null
@@ -60,6 +62,7 @@ function run(seed: number, steps: number): string | null {
   const type = (value: CellValue) => {
     if (load) return // the page takes no edits while a month loads
     records.input(K, shown, false, { value })
+    own = value
     write(value, false)
   }
   const typeUnreadable = () => {
@@ -156,6 +159,7 @@ function run(seed: number, steps: number): string | null {
     op()
     log.push(name)
     if (differs()) return fail('settled with another value than stored')
+    if (records.unconfirmedKeys().includes(K) && shown !== own) return fail(`marked as typed, but ${own} was typed`)
   }
 
   // Everything is answered, and every read succeeds.

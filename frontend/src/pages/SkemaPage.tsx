@@ -1710,6 +1710,10 @@ export function SkemaPage() {
     () => new Set(records.unknownKeys()),
     [records, recordsVersion],
   )
+  const unconfirmedCells = useMemo(
+    () => new Set(records.unconfirmedKeys()),
+    [records, recordsVersion],
+  )
   const monthUnknown = [...unknownCells].some((key) => key.slice(-10).startsWith(`${year}-${String(month).padStart(2, '0')}-`))
 
   // DV-9 — the saved absence rows whose credited hours differ from their stored hours, listed only
@@ -1915,10 +1919,11 @@ export function SkemaPage() {
           const name = cellName(key)
           return unknownCells.has(key) ? (
             <Alert key={key} variant="error">
-              {name}: Den gemte værdi kendes ikke.{' '}
+              {name}: {unconfirmedCells.has(key) ? 'Dine timer er måske ikke gemt.' : 'Den gemte værdi kendes ikke.'}{' '}
               {records.sending(key) ? (
                 `En ændring er stadig på vej. ${RELOAD_HINT}`
-              ) : (
+              ) : (<>
+                {unconfirmedCells.has(key) && 'De sendes igen, når du trykker »Læs igen«, »Godkend måned« eller retter i et felt. '}
                 <Button
                   variant="ghost"
                   size="sm"
@@ -1929,7 +1934,7 @@ export function SkemaPage() {
                 >
                   Læs igen
                 </Button>
-              )}
+              </>)}
             </Alert>
           ) : (
             <Alert key={key} variant="error" onDismiss={() => records.dismissNotice(key)}>
@@ -2041,6 +2046,7 @@ export function SkemaPage() {
         onCellRestore={handleCellRestore}
         records={records}
         unknownCells={unknownCells}
+        unconfirmedCells={unconfirmedCells}
         workIntervals={localWorkIntervals}
         dailyNorm={dailyNorm}
         consumptionBasis={consumptionBasis}
@@ -2083,6 +2089,7 @@ export function SkemaPage() {
           locked={editLocked}
           records={records}
           unknownKeys={panelUnknownKeys}
+          unconfirmedKeys={new Set([...unconfirmedCells].filter((key) => key.slice(-10) === openDayDate).map((key) => key.slice(0, -11)))}
           onClose={closePanel}
           onOpenManager={openManager}
         />
