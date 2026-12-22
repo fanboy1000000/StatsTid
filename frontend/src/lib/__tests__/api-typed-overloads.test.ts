@@ -478,6 +478,7 @@ describe('S112 typed derivation — real committed spec', () => {
       | '/api/admin/position-overrides/{overrideId}/deactivate'
       | '/api/admin/position-overrides/{overrideId}/activate'
       | '/api/admin/wage-type-mappings'
+      | '/api/admin/wage-type-mappings/gap-fills'
       | '/api/admin/entitlement-configs'
       | '/api/agreement-configs/{configId}/entitlements'
       | '/api/projects/{orgId}'
