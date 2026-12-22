@@ -173,3 +173,15 @@ A wide local test run reached the owner's database once, through a class with th
 
 **CI-3 started 2026-12-22:** run `51177205540` on `5db71307` (PR #113). The combined branch: Unit 2600, DemoSeed 222, vitest 1968 in 150 files. One browser test is expected red
 (`approval.spec.ts`, where the leader rejects), because the screens do not send the version yet.
+
+### TASK-15241 with 15201: hours on the month page (`ux`, Sonnet; **MERGED** `37eff4c1`)
+
+- **Now true:** "7:30" and "7,30" are 7,5 hours; "7.30" is refused with its own text. Text that cannot be read is marked, and the earlier value is saved back.
+  A half-typed period leaves the stored one alone (QUAL-312, 313).
+- **The page never guesses what is stored.** After a lost answer it reads the month. Until then "Godkend måned" is stopped, sums show "?", and hours the person typed stay on
+  screen, marked "Ikke bekræftet". One record per cell holds this (`lib/cellRecords.ts`).
+- **Saves survive leaving the page** and are never sent without a login or under another person's (QUAL-337). "Bliv på siden" unlocks at once, which closes S151's last panel warning.
+- **Evidence:** vitest 2095 of 2095 at `ddb91785`. A generated test runs 4,000 random orders of typing, answers and reads against a model server; it found two holes the reviews had not.
+- **Step 5a, four cycles:** Codex BLOCKED 6 / 3, BLOCKED 3 / 2, BLOCKED 1 / 2, APPROVED; Fable 4 W, BLOCKED 1 / 2, 2 W, APPROVED (rulings 82, 92 to 94). `(unproven)`: 3 + 3. **Constraint check:** PASS.
+- **Left open, told to the owner:** a save whose connection broke can land after the read-back; only the server can refuse it (QUAL-338).
+- **Not checked:** a real browser. The owner's panel run should include a renewal lock arriving with "7:" in a focused cell (Fable N3).
