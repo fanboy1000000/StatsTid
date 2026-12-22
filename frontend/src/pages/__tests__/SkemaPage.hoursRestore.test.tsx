@@ -7,7 +7,7 @@ import { screen, fireEvent, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
-import { lock } from '../../lib/pageSaves'
+import { flushAndLock, lock } from '../../lib/pageSaves'
 import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
 
@@ -55,8 +55,9 @@ type SaveBody = {
 const posted = (b: SaveBody) => (b.entries?.[0] ? b.entries[0].hours : b.cleared?.entries?.[0] ? null : undefined)
 
 /** How the i-th save ends: 'ok' stores and answers 200; 'lost' stores and drops the answer;
-    'refused' answers 422; 'dropped' stores nothing and drops the answer; 'hold' waits for the test. */
-type Answer = 'ok' | 'lost' | 'refused' | 'dropped'
+    'refused' answers 422; 'dropped' stores nothing and drops the answer; 'fault' stores and answers
+    500; 'hold' waits for the test. */
+type Answer = 'ok' | 'lost' | 'refused' | 'dropped' | 'fault'
 let answers: (i: number) => Answer | 'hold'
 let held: ((a: Answer) => void)[]
 let saves: SaveBody[]
@@ -106,6 +107,7 @@ beforeEach(() => {
         if (a === 'dropped') throw new TypeError('Failed to fetch')
         stored = posted(body) ?? undefined
         if (a === 'lost') throw new TypeError('Failed to fetch')
+        if (a === 'fault') return json({ error: 'boom' }, 500)
         return json({})
       }
       const d = answers(i)
@@ -782,7 +784,7 @@ describe('Step 5a cycle 2: the stop says which cells and what to do', () => {
 // A typed value waiting to be sent again is the person's own work, not a guess: it stays in its
 // field, marked as not confirmed, while everything that rests on the stored value is unknown.
 describe('a typed value that waits to be sent again', () => {
-  const NOT_SAVED = 'Drift & support 10. marts: Dine timer er måske ikke gemt. De sendes igen, når du trykker »Læs igen«, »Godkend måned« eller retter i et felt.'
+  const NOT_SAVED = 'Drift & support 10. marts: Dine timer er måske ikke gemt. De sendes igen, når du trykker »Læs igen«, »Godkend måned« eller retter timer i et felt.'
 
   it('stays in the grid and the panel, marked, with sums unknown; "Læs igen" sends it and clears the mark', async () => {
     answers = (i) => (i === 0 ? 'dropped' : 'ok')
@@ -819,10 +821,87 @@ describe('a typed value that waits to be sent again', () => {
     await renderLoaded()
     holdReads = true
     await sevenThenColon(cell)
-    const readOnlyText = () => (cell().value === '7:' ? '' : cell().value) // the unread text stays
-    expect(readOnlyText()).toBe('')
     expect(total()).toBe('?')
     expect(unknownText()).not.toBeNull()
     expect(screen.queryByText(/måske ikke gemt/)).toBeNull()
+    // The grid keeps the unread text; the panel has none, so it shows what lies under it.
+    const panel = await openPanel()
+    expect((within(panel).getByLabelText('Drift & support') as HTMLInputElement).value).toBe('')
+  })
+
+  it('a 500 may have stored the value: it is marked, and read before the month is approved', async () => {
+    answers = (i) => (i === 0 ? 'fault' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    expect(stored).toBe(7)
+    expect(cell().value).toBe('7')
+    expect(cell().title).toBe('Ikke bekræftet: dine timer er måske ikke gemt')
+    expect(total()).toBe('?')
+    holdReads = true
+    await approve()
+    expect(saves.map(posted)).toEqual([7, 7])
+    expect(sends).toBe(0)
+    expect(heldReads).toHaveLength(1)
+    holdReads = false
+    await act(async () => { heldReads[0]() })
+    await advance(100)
+    expect(sends).toBe(1)
+  })
+
+  // Codex c3-2: the write that fails is from before the month was loaded again; the newer value is
+  // the person's all the same.
+  it('typed again while the older save from before a reload is still out, then lost: shown, marked', async () => {
+    answers = (i) => (i === 0 ? 'hold' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    await next('Næste')
+    await next('Forrige')
+    expect(cell().value).toBe('8')
+    type(cell(), '6')
+    await act(async () => { held[0]('dropped') })
+    await advance(10)
+    expect(saves.map(posted)).toEqual([7])
+    expect(cell().value).toBe('6')
+    expect(cell().title).toBe('Ikke bekræftet: dine timer er måske ikke gemt')
+  })
+})
+
+describe('a month that is no longer shown', () => {
+  const logOutWarns = async () => {
+    let flushed!: Awaited<ReturnType<typeof flushAndLock>>
+    await act(async () => { const p = flushAndLock(); await vi.advanceTimersByTimeAsync(20_000); flushed = await p })
+    flushed.release()
+    return flushed.answer
+  }
+
+  it('its read-back settles the cell also when it answers after the next month is loaded', async () => {
+    answers = (i) => (i === 0 ? 'dropped' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    holdReads = true
+    fireEvent.click(screen.getByRole('button', { name: 'Læs igen' })) // the retry is answered; its read is held
+    await advance(100)
+    holdReads = false
+    fireEvent.click(screen.getByRole('button', { name: /Næste/ }))
+    await advance(2000)
+    expect(heldReads).toHaveLength(1)
+    await act(async () => { heldReads[0]() })
+    await advance(100)
+    expect((await logOutWarns()).outcome).toBe('saved')
+  })
+
+  it('a retry answered after the next month is loaded is read back too', async () => {
+    answers = (i) => (i === 0 ? 'dropped' : i === 1 ? 'hold' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    fireEvent.click(screen.getByRole('button', { name: /Næste/ }))
+    await advance(20_000)
+    await act(async () => { held[0]('ok') })
+    await advance(100)
+    expect((await logOutWarns()).outcome).toBe('saved')
   })
 })
