@@ -251,6 +251,27 @@ describe('an old version is a refusal the leader reads, then decides again (412)
     await waitFor(() => expect(overviewReads).toBe(before + 1))
   })
 
+  // RED: "du har ikke adgang til at genåbne måneden".
+  it('a refused reopen of one\'s own approved month says so', async () => {
+    team = [row({ status: 'APPROVED' })]
+    answer = () => response({ error: 'Access denied', reason: 'self-reopen of an approved period is not permitted (segregation of duties)' }, 403)
+    const user = userEvent.setup()
+    await renderPage()
+    await user.click(inRow('emp001', 'Genåbn'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('du kan ikke genåbne din egen godkendte måned')
+  })
+
+  it('all three failed reads are named in one sentence', async () => {
+    const impl = mockFetch.getMockImplementation()!
+    mockFetch.mockImplementation((url: string, init?: RequestInit) =>
+      ['allocation-breakdown', '/api/compliance/', '/api/skema/'].some(p => url.includes(p))
+        ? Promise.resolve(response({ error: 'x' }, 500)) : impl(url, init))
+    const user = userEvent.setup()
+    await renderPage()
+    await openPanel(user)
+    expect(await within(panel()).findByText(/Fordelingen, advarslerne og skemaet kunne ikke hentes\./)).toBeInTheDocument()
+  })
+
   it('a thrown error on one row of a bulk run is called unknown and the report still comes', async () => {
     let calls = 0
     answer = () => { if (++calls === 1) throwOnce = true; return response({ status: 'APPROVED' }) }

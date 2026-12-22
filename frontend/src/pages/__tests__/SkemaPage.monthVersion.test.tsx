@@ -1,7 +1,7 @@
 // TASK-15243 (AC-29, AC-41; QUAL-309) - the employee's page: their own reopen sends the version of
 // the month shown, and a month that keeps changing shows the server's sentence and no old hours.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { storeTestLogin } from '../../test/login'
@@ -24,6 +24,8 @@ let changing: { skema?: boolean; balance?: boolean; compliance?: boolean }
 let posts: { url: string; ifMatch: string | undefined }[]
 let answer: () => unknown
 let monthReads: number
+let complianceReads: number
+let balanceReads: number
 let approvalVersion: number
 
 const month = () => ({
@@ -46,6 +48,8 @@ beforeEach(() => {
   changing = {}
   posts = []
   monthReads = 0
+  complianceReads = 0
+  balanceReads = 0
   approvalVersion = 3
   answer = () => response({ periodId: 'p-1', status: 'DRAFT', version: 4 })
   mockFetch.mockReset()
@@ -55,8 +59,8 @@ beforeEach(() => {
       return answer()
     }
     if (url.includes('/api/skema/')) { monthReads++; return changing.skema ? changingAnswer() : response(month()) }
-    if (url.includes('/api/balance/')) return changing.balance ? changingAnswer() : response(summary)
-    if (url.includes('/api/compliance/')) return changing.compliance ? changingAnswer() : response(compliance)
+    if (url.includes('/api/balance/') && ++balanceReads) return changing.balance ? changingAnswer() : response(summary)
+    if (url.includes('/api/compliance/') && ++complianceReads) return changing.compliance ? changingAnswer() : response(compliance)
     return response({})
   })
 })
@@ -153,6 +157,46 @@ describe('a month that keeps changing (month_changing)', () => {
     expect(screen.queryByText(/\{|Access denied/)).toBeNull()
   })
 
+  // RED: "Du har ikke adgang til at genåbne måneden."
+  it('a refused reopen of one\'s own approved month says so', async () => {
+    answer = () => response({ error: 'Access denied', reason: 'self-reopen of an approved period is not permitted (segregation of duties)' }, 403)
+    await renderPage()
+    fireEvent.click(await reopenButton())
+    expect(await screen.findByText(/Du kan ikke genåbne din egen godkendte måned\./)).toBeInTheDocument()
+  })
+
+  // RED: a month that could not be read again is judged anyway.
+  it.each([[403], [409]])('a %i whose second read fails says to reload', async (status) => {
+    answer = () => { changing = { skema: true }; return response({ error: 'x' }, status) }
+    await renderPage()
+    fireEvent.click(await reopenButton())
+    expect(await screen.findByText(/Måneden kunne ikke genåbnes\. Genindlæs siden for at se dens status\./)).toBeInTheDocument()
+  })
+
+  // RED: the next month's version is compared with the reopened month's.
+  it('a 403 answered after the month was changed does not judge by the other month', async () => {
+    const impl = mockFetch.getMockImplementation()!
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST' && url.includes('/api/skema/') && url.includes('month=4')) {
+        monthReads++
+        approvalVersion = 9
+        return Promise.resolve(response({ ...month(), month: 4, daysInMonth: 30 }))
+      }
+      return impl(url, init)
+    })
+    let release: (v: unknown) => void = () => {}
+    answer = () => new Promise(r => { release = r })
+    await renderPage()
+    fireEvent.click(await reopenButton())
+    await waitFor(() => expect(posts).toHaveLength(1))
+    const before = monthReads
+    fireEvent.click(screen.getByRole('button', { name: /Næste/ }))
+    await waitFor(() => expect(monthReads).toBeGreaterThan(before))
+    await act(async () => { release(response({ error: 'x' }, 403)) })
+    expect(await screen.findByText(/Måneden kunne ikke genåbnes\. Genindlæs siden/)).toBeInTheDocument()
+    expect(screen.queryByText(/ændret eller behandlet/)).toBeNull()
+  })
+
   it('a 500 is unknown and reads the month again', async () => {
     answer = () => response({ error: 'x' }, 500)
     await renderPage()
@@ -179,12 +223,19 @@ describe('a month that keeps changing (month_changing)', () => {
     const said = () => screen.findByText(new RegExp(`${card} kunne ikke hentes. ${SENTENCE}`))
     expect(await said()).toBeInTheDocument()
     expect(screen.getByRole('table')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Prøv igen' }))
-    await waitFor(() => expect(screen.queryByText(new RegExp(SENTENCE))).toBeNull())
+    // The message clears when a read starts, so each retry waits for its answer before judging.
+    const reads = () => (which === 'balance' ? balanceReads : complianceReads)
+    const retry = async () => {
+      const before = reads()
+      fireEvent.click(screen.getByRole('button', { name: 'Prøv igen' }))
+      await waitFor(() => expect(reads()).toBeGreaterThan(before))
+      await act(async () => { await new Promise(r => setTimeout(r, 50)) })
+    }
+    await retry()
     expect(await said()).toBeInTheDocument()
     changing = {}
-    fireEvent.click(screen.getByRole('button', { name: 'Prøv igen' }))
-    await waitFor(() => expect(screen.queryByText(new RegExp(SENTENCE))).toBeNull())
+    await retry()
+    expect(screen.queryByText(new RegExp(SENTENCE))).toBeNull()
     if (which === 'balance') expect((await screen.findAllByText(/4,2/)).length).toBeGreaterThan(0)
     else expect(screen.queryByRole('button', { name: 'Prøv igen' })).toBeNull()
   })
