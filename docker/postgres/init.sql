@@ -1073,6 +1073,9 @@ CREATE TABLE IF NOT EXISTS approval_periods (
     agreement_code      TEXT        NOT NULL,
     ok_version          TEXT        NOT NULL,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    -- The concurrency token of the month (ADR-019; QUAL-309): approve, reject and reopen send it as
+    -- If-Match. Every status change adds 1 (ApprovalPeriodRepository); nothing else changes it.
+    version             BIGINT      NOT NULL DEFAULT 1,
     UNIQUE (employee_id, period_start, period_end)
 );
 CREATE INDEX IF NOT EXISTS idx_approval_employee ON approval_periods(employee_id);
@@ -1088,7 +1091,10 @@ CREATE TABLE IF NOT EXISTS approval_audit (
     actor_id            TEXT        NOT NULL,
     actor_role          TEXT        NOT NULL,
     comment             TEXT,
-    timestamp           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    timestamp           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    -- The month's version before and after the action (ADR-019 D8). A first send has no version before.
+    version_before      BIGINT      NULL,
+    version_after       BIGINT      NULL
 );
 CREATE INDEX IF NOT EXISTS idx_approval_audit_period ON approval_audit(period_id);
 

@@ -58,7 +58,7 @@ public sealed class SenderSeparationRaceTests : SendCommandMatrixTestBase
         var periodId = await SeedEmployeeSentRowAsync(subject);
 
         var rsp = await RunRaceAsync(hrB, subject, periodId,
-            client => client.PostAsync($"/api/approval/{periodId}/approve", content: null));
+            client => client.PostMonthActionAsync(Fx.ConnectionString, periodId, "approve"));
 
         await AssertFourEyesDeniedAsync(rsp);
         var row = (await ReadRowAsync(periodId))!;
@@ -85,7 +85,7 @@ public sealed class SenderSeparationRaceTests : SendCommandMatrixTestBase
         var periodId = await SeedEmployeeSentRowAsync(subject);
 
         var rsp = await RunRaceAsync(hrB, subject, periodId,
-            client => client.PostAsJsonAsync($"/api/approval/{periodId}/reject", new { reason = "race" }));
+            client => client.PostMonthActionAsync(Fx.ConnectionString, periodId, "reject", new { reason = "race" }));
 
         await AssertFourEyesDeniedAsync(rsp);
         var row = (await ReadRowAsync(periodId))!;

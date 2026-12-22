@@ -575,18 +575,11 @@ internal static class TestFixtures
     ///   none of production's six <c>idx_events_*</c> indexes is created. Schema drift in those
     ///   columns will NOT auto-surface — when adding columns to <c>events</c> in production,
     ///   mirror them here.</description></item>
-    ///   <item><description><c>wage_type_mappings</c> is the base <c>CREATE</c> already carrying the
-    ///   S29 additions (S144 post-close W). Against production's final table it has a
-    ///   <c>DEFAULT '2020-01-01'</c> on <c>effective_from</c> that production lacks. (Its <c>version BIGINT NOT NULL DEFAULT 1</c> column
-    ///   matches production's final table: <c>init.sql</c> adds it in an S25 block (ADR-019, ledger key `s25-d2-2-version`), so it differs
-    ///   from the base <c>CREATE</c> only.) Nothing checks this table against
-    ///   <c>init.sql</c>.</description></item>
-    ///   <item><description><c>segment_manifests</c> and <c>outbox_events</c> (the latter via the guard
-    ///   row <c>TestFixtures.DockerHarness.SchemaDdl.Outbox</c>) — and the two hours projection tables copied in
-    ///   <c>Outbox.ProjectionSchemaTestFixture</c> and <c>Infrastructure.TxContractTests</c> — are
-    ///   checked column-by-column, index-by-index against a database built from <c>init.sql</c>
-    ///   alone by <c>Migrations.HarnessDdlMatchesInitSqlTests</c>, so drift there fails CI with a
-    ///   name.</description></item>
+    ///   <item><description><c>segment_manifests</c>, <c>outbox_events</c> and <c>wage_type_mappings</c> — and
+    ///   the two hours projection tables copied in <c>Outbox.ProjectionSchemaTestFixture</c> and
+    ///   <c>Infrastructure.TxContractTests</c> — are checked column-by-column, index-by-index against a
+    ///   database built from <c>init.sql</c> alone by <c>Migrations.HarnessDdlMatchesInitSqlTests</c>, so
+    ///   drift there fails CI with a name.</description></item>
     /// </list>
     /// </para>
     /// </summary>
@@ -638,14 +631,14 @@ internal static class TestFixtures
             CREATE TABLE IF NOT EXISTS wage_type_mappings (
                 mapping_id      UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
                 time_type       TEXT        NOT NULL,
-                wage_type       TEXT        NOT NULL,
+                wage_type       TEXT        NOT NULL CHECK (wage_type ~ '\S'),
                 ok_version      TEXT        NOT NULL,
                 agreement_code  TEXT        NOT NULL,
                 position        TEXT        NOT NULL DEFAULT '',
                 description     TEXT,
                 created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 version         BIGINT      NOT NULL DEFAULT 1,
-                effective_from  DATE        NOT NULL DEFAULT '2020-01-01',
+                effective_from  DATE        NOT NULL,
                 effective_to    DATE
             );
 

@@ -11,7 +11,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <para>
 /// Copies <c>docker/postgres/init.sql</c>'s CREATE of <c>payroll_export_records</c> text for text (the columns, their
 /// column CHECKs and the paired CHECK <c>payroll_export_records_balances_paired</c>); the harness-drift guard
-/// (<c>HarnessDdlMatchesInitSqlTests</c>) compares <c>payroll_export_records</c>. <c>approval_periods.org_id</c> FKs <c>organizations</c>, supplied
+/// (<c>HarnessDdlMatchesInitSqlTests</c>) compares both <c>payroll_export_records</c> and <c>approval_periods</c>. <c>approval_periods.org_id</c> FKs <c>organizations</c>, supplied
 /// by <see cref="PhaseE.AuditProjectionTestSchema"/> (applied alongside in the test fixture).
 /// Schema drift between this DDL and production must be mirrored here.
 /// </para>
@@ -86,20 +86,31 @@ internal static class PayrollExportRecordsTestSchema
             period_start        DATE        NOT NULL,
             period_end          DATE        NOT NULL,
             period_type         TEXT        NOT NULL CHECK (period_type IN ('WEEKLY', 'MONTHLY')),
-            status              TEXT        NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED')),
+            status              TEXT        NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'EMPLOYEE_APPROVED', 'SUBMITTED', 'APPROVED', 'REJECTED')),
             submitted_at        TIMESTAMPTZ,
             submitted_by        TEXT,
             approved_by         TEXT,
             approved_at         TIMESTAMPTZ,
             rejection_reason    TEXT,
+            employee_approved_at TIMESTAMPTZ,
+            -- The payroll export's four-eyes re-check reads COALESCE(employee_approved_by, submitted_by) (SEC-053).
+            employee_approved_by TEXT,
+            employee_deadline   DATE,
+            manager_deadline    DATE,
+            designated_approver_id TEXT,
+            approval_method     TEXT        DEFAULT 'PRE_REPORTING_LINE'
+                                            CHECK (approval_method IN ('DESIGNATED_MANAGER', 'ORG_SCOPE_FALLBACK', 'ACTING_MANAGER', 'PRE_REPORTING_LINE', 'UNIT_LEADER', 'UNIT_LEADER_VIKAR')),
             agreement_code      TEXT        NOT NULL,
             ok_version          TEXT        NOT NULL,
             created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            -- S147 OQ-1 (SEC-053): the payroll export's four-eyes re-check reads the sender stamp
-            -- COALESCE(employee_approved_by, submitted_by); same definition as init.sql:1138.
-            employee_approved_by TEXT,
+            version             BIGINT      NOT NULL DEFAULT 1,
             UNIQUE (employee_id, period_start, period_end)
         );
+        CREATE INDEX IF NOT EXISTS idx_approval_employee ON approval_periods(employee_id);
+        CREATE INDEX IF NOT EXISTS idx_approval_org ON approval_periods(org_id);
+        CREATE INDEX IF NOT EXISTS idx_approval_status ON approval_periods(status);
+        CREATE INDEX IF NOT EXISTS idx_approval_period ON approval_periods(period_start, period_end);
+        CREATE INDEX IF NOT EXISTS idx_approval_employee_period_end ON approval_periods (employee_id, period_end DESC);
 
         -- The post-commit best-effort delivery envelope (UNCHANGED delivery path; the lock does
         -- NOT depend on it). Mirrors init.sql:74-85.

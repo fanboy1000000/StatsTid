@@ -104,14 +104,14 @@ public sealed class S116ApprovalSpecRuntimeTests : IAsyncLifetime
         // EMPLOYEE_APPROVED, and approve accepts it).
         _e1Approved = await SendAsync(admin, "s116a_e1");
         // S147 OQ-1 (SEC-053): approved by the second admin, not the sender.
-        await PostActionAsync(approver, $"/api/approval/{_e1Approved}/approve", jsonBody: null);
+        await PostActionAsync(approver, $"/api/approval/{_e1Approved}/approve", jsonBody: null, await VersionAsync(_e1Approved));
 
         // e2: send → reject ⇒ REJECTED (rejectionReason populated; decisionAt written; reject accepts
         // EMPLOYEE_APPROVED).
         _e2Rejected = await SendAsync(admin, "s116a_e2");
         // S147 OQ-1 (SEC-053): rejected by the second admin, not the sender.
         await PostActionAsync(approver, $"/api/approval/{_e2Rejected}/reject",
-            """{ "reason": "S116 afvist — dokumentation mangler" }""");
+            """{ "reason": "S116 afvist — dokumentation mangler" }""", await VersionAsync(_e2Rejected));
 
         // e4: send ⇒ EMPLOYEE_APPROVED (submittedAt POPULATED — the pending/by-month populated state;
         // the reachable manager-visible state now that SUBMITTED is un-producible).
@@ -122,7 +122,7 @@ public sealed class S116ApprovalSpecRuntimeTests : IAsyncLifetime
         // surfaced on /by-month, which does not filter by status.
         _e5ReopenedDraft = await SendAsync(admin, "s116a_e5");
         await PostActionAsync(admin, $"/api/approval/{_e5ReopenedDraft}/reopen",
-            """{ "reason": "S116 genåbnet for DRAFT null-submittedAt state" }""");
+            """{ "reason": "S116 genåbnet for DRAFT null-submittedAt state" }""", await VersionAsync(_e5ReopenedDraft));
     }
 
     public async Task DisposeAsync()
@@ -457,7 +457,8 @@ public sealed class S116ApprovalSpecRuntimeTests : IAsyncLifetime
         var periodId = await SendAsync(admin, "s116a_m2"); // → EMPLOYEE_APPROVED, then manager-approve
         var body = await SpecRuntimeTestSupport.AssertOperationMatchesRuntimeAsync(
             _spec, approver,
-            SpecRuntimeTestSupport.JsonRequest(HttpMethod.Post, $"/api/approval/{periodId}/approve"),
+            SpecRuntimeTestSupport.JsonRequest(HttpMethod.Post, $"/api/approval/{periodId}/approve",
+                ifMatchVersion: await VersionAsync(periodId)),
             "/api/approval/{periodId}/approve", "post");
         var root = JsonDocument.Parse(body).RootElement;
         Assert.Equal("APPROVED", root.GetProperty("status").GetString());
@@ -474,7 +475,7 @@ public sealed class S116ApprovalSpecRuntimeTests : IAsyncLifetime
         using var admin = SpecRuntimeTestSupport.CreateGlobalAdminClient(_factory, GlobalAdminId, Mao);
         var periodId = await SendAsync(admin, "s116a_m3");
         await PostActionAsync(admin, $"/api/approval/{periodId}/reopen",
-            """{ "reason": "S116 employee-approve-op setup" }""");
+            """{ "reason": "S116 employee-approve-op setup" }""", await VersionAsync(periodId));
         var body = await SpecRuntimeTestSupport.AssertOperationMatchesRuntimeAsync(
             _spec, admin,
             SpecRuntimeTestSupport.JsonRequest(HttpMethod.Post, $"/api/approval/{periodId}/employee-approve"),
@@ -494,7 +495,7 @@ public sealed class S116ApprovalSpecRuntimeTests : IAsyncLifetime
         var body = await SpecRuntimeTestSupport.AssertOperationMatchesRuntimeAsync(
             _spec, approver,
             SpecRuntimeTestSupport.JsonRequest(HttpMethod.Post, $"/api/approval/{periodId}/reject",
-                """{ "reason": "S116 reject-op afvisningsgrund" }"""),
+                """{ "reason": "S116 reject-op afvisningsgrund" }""", await VersionAsync(periodId)),
             "/api/approval/{periodId}/reject", "post");
         var root = JsonDocument.Parse(body).RootElement;
         Assert.Equal("REJECTED", root.GetProperty("status").GetString());
@@ -509,12 +510,16 @@ public sealed class S116ApprovalSpecRuntimeTests : IAsyncLifetime
         var body = await SpecRuntimeTestSupport.AssertOperationMatchesRuntimeAsync(
             _spec, admin,
             SpecRuntimeTestSupport.JsonRequest(HttpMethod.Post, $"/api/approval/{periodId}/reopen",
-                """{ "reason": "S116 reopen-op" }"""),
+                """{ "reason": "S116 reopen-op" }""", await VersionAsync(periodId)),
             "/api/approval/{periodId}/reopen", "post");
         Assert.Equal("DRAFT", JsonDocument.Parse(body).RootElement.GetProperty("status").GetString());
     }
 
     // ── Support ──
+
+    /// <summary>The version approve, reject and reopen must name (<c>If-Match</c>).</summary>
+    private Task<long> VersionAsync(Guid periodId)
+        => MonthVersionHeader.CurrentAsync(_harness.ConnectionString, periodId);
 
     private static string SendBody(string employeeId) =>
         $$"""{ "employeeId": "{{employeeId}}", "year": {{SendYear}}, "month": {{SendMonth}} }""";
@@ -563,10 +568,11 @@ public sealed class S116ApprovalSpecRuntimeTests : IAsyncLifetime
 
     /// <summary>A REAL state-machine transition call (setup, not the op under test): POST and
     /// require 200, surfacing the response body on failure (seed/authority diagnostics).</summary>
-    private static async Task<string> PostActionAsync(HttpClient client, string url, string? jsonBody)
+    private static async Task<string> PostActionAsync(
+        HttpClient client, string url, string? jsonBody, long? ifMatchVersion = null)
     {
         using var response = await client.SendAsync(
-            SpecRuntimeTestSupport.JsonRequest(HttpMethod.Post, url, jsonBody));
+            SpecRuntimeTestSupport.JsonRequest(HttpMethod.Post, url, jsonBody, ifMatchVersion));
         var body = await response.Content.ReadAsStringAsync();
         if ((int)response.StatusCode != 200)
             throw new XunitException($"State-machine setup call POST {url} returned {(int)response.StatusCode}: {body}");

@@ -382,22 +382,22 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
     {
         // Grandparent-unit leader → DENIED (the ≥2-level pin).
         var pGrand = await InsertSubmittedPeriodAsync(Emp);
-        var grandRsp = await LeaderClient(GrandLdr).PostAsync($"/api/approval/{pGrand}/approve", null);
+        var grandRsp = await LeaderClient(GrandLdr).PostMonthActionAsync(_harness.ConnectionString, pGrand, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, grandRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pGrand));
 
         // Parent-unit leader → DENIED.
-        var parentRsp = await LeaderClient(ParentLdr).PostAsync($"/api/approval/{pGrand}/approve", null);
+        var parentRsp = await LeaderClient(ParentLdr).PostMonthActionAsync(_harness.ConnectionString, pGrand, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, parentRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pGrand));
 
         // Sibling-unit leader → DENIED.
-        var sibRsp = await LeaderClient(SibLdr).PostAsync($"/api/approval/{pGrand}/approve", null);
+        var sibRsp = await LeaderClient(SibLdr).PostMonthActionAsync(_harness.ConnectionString, pGrand, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, sibRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pGrand));
 
         // Positive control: the DIRECT leader of Emp's own unit approves → 200, UNIT_LEADER.
-        var directRsp = await LeaderClient(DirectLdr).PostAsync($"/api/approval/{pGrand}/approve", null);
+        var directRsp = await LeaderClient(DirectLdr).PostMonthActionAsync(_harness.ConnectionString, pGrand, "approve");
         Assert.Equal(HttpStatusCode.OK, directRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pGrand));
         Assert.Equal("UNIT_LEADER", await ReadColumnAsync(pGrand, "approval_method"));
@@ -441,13 +441,13 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
     public async Task SecondaryUnitLeader_ApprovesAndRejects_DirectMember_RecordsUnitLeader()
     {
         var pApprove = await InsertSubmittedPeriodAsync(Emp);
-        var approveRsp = await LeaderClient(DirectLdr).PostAsync($"/api/approval/{pApprove}/approve", null);
+        var approveRsp = await LeaderClient(DirectLdr).PostMonthActionAsync(_harness.ConnectionString, pApprove, "approve");
         Assert.Equal(HttpStatusCode.OK, approveRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pApprove));
         Assert.Equal("UNIT_LEADER", await ReadColumnAsync(pApprove, "approval_method"));
 
         var pReject = await InsertSubmittedPeriodAsync(Emp, new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30));
-        var rejectRsp = await LeaderClient(DirectLdr).PostAsJsonAsync($"/api/approval/{pReject}/reject", new { reason = "needs fixing" });
+        var rejectRsp = await LeaderClient(DirectLdr).PostMonthActionAsync(_harness.ConnectionString, pReject, "reject", new { reason = "needs fixing" });
         Assert.Equal(HttpStatusCode.OK, rejectRsp.StatusCode);
         Assert.Equal("REJECTED", await ReadStatusAsync(pReject));
         Assert.Equal("UNIT_LEADER", await ReadColumnAsync(pReject, "approval_method"));
@@ -468,7 +468,7 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
     {
         var pSelf = await InsertSubmittedPeriodAsync(DirectLdr);
 
-        var selfRsp = await LeaderClient(DirectLdr).PostAsync($"/api/approval/{pSelf}/approve", null);
+        var selfRsp = await LeaderClient(DirectLdr).PostMonthActionAsync(_harness.ConnectionString, pSelf, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, selfRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pSelf));
 
@@ -515,19 +515,19 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
         var pSelf = await InsertSubmittedPeriodAsync(DirectLdr);
 
         // The leader may not approve their own period (the S105 rule, unchanged).
-        var selfRsp = await LeaderClient(DirectLdr).PostAsync($"/api/approval/{pSelf}/approve", null);
+        var selfRsp = await LeaderClient(DirectLdr).PostMonthActionAsync(_harness.ConnectionString, pSelf, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, selfRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pSelf));
 
         // THE RULING: neither may the vikar that leader appointed. Was 200 OK / APPROVED.
-        var vikarRsp = await LeaderClient(VikarUsr).PostAsync($"/api/approval/{pSelf}/approve", null);
+        var vikarRsp = await LeaderClient(VikarUsr).PostMonthActionAsync(_harness.ConnectionString, pSelf, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, vikarRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pSelf));
 
         // AND THE POINT: the period is NOT stranded. A peer leader of the same unit still approves it,
         // exactly as they would if the leader were at their desk — which is the owner's argument made
         // executable. Without this arm the ruling would look like it costs availability.
-        var peerRsp = await LeaderClient(DirectLdr2).PostAsync($"/api/approval/{pSelf}/approve", null);
+        var peerRsp = await LeaderClient(DirectLdr2).PostMonthActionAsync(_harness.ConnectionString, pSelf, "approve");
         Assert.Equal(HttpStatusCode.OK, peerRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pSelf));
     }
@@ -543,7 +543,7 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
     public async Task RES_003_OwnDelegate_StillApproves_TheAbsentLeadersUnitMembers()
     {
         var pMember = await InsertSubmittedPeriodAsync(Emp);
-        var rsp = await LeaderClient(VikarUsr).PostAsync($"/api/approval/{pMember}/approve", null);
+        var rsp = await LeaderClient(VikarUsr).PostMonthActionAsync(_harness.ConnectionString, pMember, "approve");
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pMember));
     }
@@ -556,7 +556,7 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
     public async Task VikarOfUnitLeader_Approves_RecordsUnitLeaderVikar_BadVikarDenied()
     {
         var pVikar = await InsertSubmittedPeriodAsync(Emp);
-        var vikarRsp = await LeaderClient(VikarUsr).PostAsync($"/api/approval/{pVikar}/approve", null);
+        var vikarRsp = await LeaderClient(VikarUsr).PostMonthActionAsync(_harness.ConnectionString, pVikar, "approve");
         Assert.Equal(HttpStatusCode.OK, vikarRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pVikar));
         Assert.Equal("UNIT_LEADER_VIKAR", await ReadColumnAsync(pVikar, "approval_method"));
@@ -564,7 +564,7 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
         // BadVikar is an EMPLOYEE-role vikar → below the floor → denied (and stays SUBMITTED). It is sent
         // with an EMPLOYEE token, which the LeaderOrAbove policy rejects (403) — either way, no approval.
         var pBad = await InsertSubmittedPeriodAsync(Emp, new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30));
-        var badRsp = await EmployeeClient(BadVikar).PostAsync($"/api/approval/{pBad}/approve", null);
+        var badRsp = await EmployeeClient(BadVikar).PostMonthActionAsync(_harness.ConnectionString, pBad, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, badRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pBad));
     }
@@ -599,7 +599,7 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
         foreach (var seen in new[] { Emp, DirectLdr2 })
         {
             var p = await InsertSubmittedPeriodAsync(seen, new DateOnly(2026, 7, 1), new DateOnly(2026, 7, 31));
-            var rsp = await LeaderClient(DirectLdr).PostAsync($"/api/approval/{p}/approve", null);
+            var rsp = await LeaderClient(DirectLdr).PostMonthActionAsync(_harness.ConnectionString, p, "approve");
             Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         }
 
@@ -611,7 +611,7 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
         Assert.DoesNotContain(Emp, hrByMonth);
         // ...but Hr CAN act (the fallback) — proving see(my-reports) ⊊ act for HR (no drift for the unit-leader).
         var pHr = await InsertSubmittedPeriodAsync(Emp, new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 31));
-        var hrActRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostAsync($"/api/approval/{pHr}/approve", null);
+        var hrActRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostMonthActionAsync(_harness.ConnectionString, pHr, "approve");
         Assert.Equal(HttpStatusCode.OK, hrActRsp.StatusCode);
     }
 
@@ -637,16 +637,16 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
         // ACTION: each negative is denied the approve; Emp's period stays SUBMITTED.
         var pEmpRole = await InsertSubmittedPeriodAsync(Emp);
         Assert.Equal(HttpStatusCode.Forbidden,
-            (await EmployeeClient(EmpRoleLdr).PostAsync($"/api/approval/{pEmpRole}/approve", null)).StatusCode);
+            (await EmployeeClient(EmpRoleLdr).PostMonthActionAsync(_harness.ConnectionString, pEmpRole, "approve")).StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pEmpRole));
 
         Assert.Equal(HttpStatusCode.Forbidden,
-            (await LeaderClient(ExpiredLdr).PostAsync($"/api/approval/{pEmpRole}/approve", null)).StatusCode);
+            (await LeaderClient(ExpiredLdr).PostMonthActionAsync(_harness.ConnectionString, pEmpRole, "approve")).StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pEmpRole));
 
         // The inactive leader: even with a LocalLeader token the authorizer's active-user floor denies it.
         Assert.Equal(HttpStatusCode.Forbidden,
-            (await LeaderClient(InactiveLdr).PostAsync($"/api/approval/{pEmpRole}/approve", null)).StatusCode);
+            (await LeaderClient(InactiveLdr).PostMonthActionAsync(_harness.ConnectionString, pEmpRole, "approve")).StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pEmpRole));
     }
 
@@ -674,7 +674,7 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
         var committed = false;
         try
         {
-            var approveTask = LeaderClient(DirectLdr).PostAsync($"/api/approval/{periodId}/approve", null);
+            var approveTask = LeaderClient(DirectLdr).PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
 
             Assert.True(await WaitForUnitOrgLockWaiterAsync(OrgA),
                 "No backend was observed WAITING on the STY02 unit-org advisory — the approve did not serialize on the unit-org lock (the BLOCKER-fix advisory is missing).");
@@ -709,7 +709,7 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
     public async Task CrossOrgUnitLeaderDesignation_CannotApprove()
     {
         var periodId = await InsertSubmittedPeriodAsync(Emp);
-        var rsp = await LeaderClient(CrossLdr, OrgB).PostAsync($"/api/approval/{periodId}/approve", null);
+        var rsp = await LeaderClient(CrossLdr, OrgB).PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(periodId));
     }
@@ -726,12 +726,12 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
     public async Task Orphan_NoEdgeNoUnitLeader_RoutesToHr_DeniedToUnitLeader()
     {
         var pLeader = await InsertSubmittedPeriodAsync(Orphan);
-        var leaderRsp = await LeaderClient(DirectLdr).PostAsync($"/api/approval/{pLeader}/approve", null);
+        var leaderRsp = await LeaderClient(DirectLdr).PostMonthActionAsync(_harness.ConnectionString, pLeader, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, leaderRsp.StatusCode);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pLeader));
 
         var pHr = await InsertSubmittedPeriodAsync(Orphan, new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30));
-        var hrRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostAsync($"/api/approval/{pHr}/approve", null);
+        var hrRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostMonthActionAsync(_harness.ConnectionString, pHr, "approve");
         Assert.Equal(HttpStatusCode.OK, hrRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pHr));
     }
@@ -747,12 +747,12 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
     public async Task HrAdminFallback_AndEdge_Unchanged()
     {
         var pHr = await InsertSubmittedPeriodAsync(Emp);
-        var hrRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostAsync($"/api/approval/{pHr}/approve", null);
+        var hrRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostMonthActionAsync(_harness.ConnectionString, pHr, "approve");
         Assert.Equal(HttpStatusCode.OK, hrRsp.StatusCode);
         Assert.Equal("ORG_SCOPE_FALLBACK", await ReadColumnAsync(pHr, "approval_method"));
 
         var pEdge = await InsertSubmittedPeriodAsync(Emp, new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30));
-        var edgeRsp = await LeaderClient(PrimaryMgr).PostAsync($"/api/approval/{pEdge}/approve", null);
+        var edgeRsp = await LeaderClient(PrimaryMgr).PostMonthActionAsync(_harness.ConnectionString, pEdge, "approve");
         Assert.Equal(HttpStatusCode.OK, edgeRsp.StatusCode);
         Assert.Equal("DESIGNATED_MANAGER", await ReadColumnAsync(pEdge, "approval_method"));
     }
@@ -769,12 +769,12 @@ public sealed class S105UnitLeaderApprovalTests : IAsyncLifetime
     public async Task LeaderlessUnit_ApprovalRoutesToHrAndEdge_NoDeadEnd()
     {
         var pHr = await InsertSubmittedPeriodAsync(LeaderlessM);
-        var hrRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostAsync($"/api/approval/{pHr}/approve", null);
+        var hrRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostMonthActionAsync(_harness.ConnectionString, pHr, "approve");
         Assert.Equal(HttpStatusCode.OK, hrRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pHr));
 
         var pEdge = await InsertSubmittedPeriodAsync(LeaderlessM, new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30));
-        var edgeRsp = await LeaderClient(PrimaryMgr).PostAsync($"/api/approval/{pEdge}/approve", null);
+        var edgeRsp = await LeaderClient(PrimaryMgr).PostMonthActionAsync(_harness.ConnectionString, pEdge, "approve");
         Assert.Equal(HttpStatusCode.OK, edgeRsp.StatusCode);
         Assert.Equal("DESIGNATED_MANAGER", await ReadColumnAsync(pEdge, "approval_method"));
     }

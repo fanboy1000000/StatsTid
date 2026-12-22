@@ -264,13 +264,13 @@ public abstract class SendCommandMatrixTestBase
         => await client.PostAsync($"/api/approval/{periodId}/employee-approve", content: null);
 
     /// <summary>The manager approve (AC-18 legacy bypass, R6). No body.</summary>
-    protected static async Task<HttpResponseMessage> PostApproveAsync(HttpClient client, Guid periodId)
-        => await client.PostAsync($"/api/approval/{periodId}/approve", content: null);
+    protected async Task<HttpResponseMessage> PostApproveAsync(HttpClient client, Guid periodId)
+        => await client.PostMonthActionAsync(Fx.ConnectionString, periodId, "approve");
 
     /// <summary>Reopen (used only to reach the reopen→re-send arm of AC-8; the EMPLOYEE arm reopens
     /// its own EMPLOYEE_APPROVED period → DRAFT, taking no advisory/tree lock).</summary>
-    protected static async Task<HttpResponseMessage> PostReopenAsync(HttpClient client, Guid periodId, string reason)
-        => await client.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason });
+    protected async Task<HttpResponseMessage> PostReopenAsync(HttpClient client, Guid periodId, string reason)
+        => await client.PostMonthActionAsync(Fx.ConnectionString, periodId, "reopen", new { reason });
 
     // ── Response assertions ────────────────────────────────────────────────────────────────────────
 

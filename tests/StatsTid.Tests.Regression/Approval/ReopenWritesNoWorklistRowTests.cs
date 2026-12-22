@@ -123,7 +123,7 @@ public sealed class ReopenWritesNoWorklistRowTests : IAsyncLifetime
     /// </summary>
     private async Task<Guid> ReopenAsync(Guid periodId, DateOnly periodStart)
     {
-        var rsp = await LeaderClient().PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "S145 pin" });
+        var rsp = await LeaderClient().PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "S145 pin" });
         var body = await rsp.Content.ReadAsStringAsync();
         Assert.True(rsp.StatusCode == HttpStatusCode.OK, $"reopen answered {(int)rsp.StatusCode}: {body}");
         Assert.Equal("DRAFT", await ReadStatusAsync(periodId));

@@ -13,12 +13,14 @@ namespace StatsTid.Backend.Api.Contracts;
 // SUBMITTED / APPROVED / REJECTED; the team-overview row's synthetic "DRAFT" is a member); period
 // type = the approval_periods period_type CHECK (init.sql:882 — WEEKLY / MONTHLY).
 
-/// <summary>The shared <c>{ periodId, status }</c> action receipt — serialized by
+/// <summary>The shared <c>{ periodId, status, version }</c> action receipt — serialized by
 /// <c>POST /api/approval/send</c> and <c>POST .../{periodId}/employee-approve</c> (both
 /// EMPLOYEE_APPROVED — the two adapters over the S127 send command),
 /// <c>POST .../{periodId}/approve</c> (APPROVED) and <c>POST .../{periodId}/reopen</c> (DRAFT).
 /// Sibling handlers emitting the identical shape share ONE record (PAT-012 paved road step 1).
 /// Reject is NOT a member — it adds <c>reason</c> (<see cref="PeriodRejectResponse"/>).
+/// <paramref name="Version"/> is the month's version after the action, also sent as <c>ETag</c>: the
+/// <c>If-Match</c> value the next approve, reject or reopen must carry (ADR-019; QUAL-309).
 /// <para>S127 / TASK-12703: <c>POST /api/approval/submit</c> is RETIRED, so no production route
 /// serializes <c>"SUBMITTED"</c> into this record any more. The literal stays in the
 /// <c>[AllowedValues]</c> set below because it stays a legal <c>approval_periods.status</c> value —
@@ -29,7 +31,8 @@ public sealed record PeriodActionResponse(
     Guid PeriodId,
     // Authority: approval_periods status CHECK, init.sql:1119 (5-state).
     [property: AllowedValues("DRAFT", "SUBMITTED", "EMPLOYEE_APPROVED", "APPROVED", "REJECTED")]
-    string Status);
+    string Status,
+    long Version);
 
 /// <summary>The <c>POST /api/approval/{periodId}/reject</c> 200 body — the
 /// <see cref="PeriodActionResponse"/> shape PLUS the non-null <c>reason</c> echoed from the
@@ -41,7 +44,8 @@ public sealed record PeriodRejectResponse(
     // Authority: approval_periods status CHECK, init.sql:1119 (5-state).
     [property: AllowedValues("DRAFT", "SUBMITTED", "EMPLOYEE_APPROVED", "APPROVED", "REJECTED")]
     string Status,
-    string Reason);
+    string Reason,
+    long Version);
 
 /// <summary>One element of the BARE-ARRAY responses of <c>GET /api/approval/pending</c> and
 /// <c>GET /api/approval/by-month</c> (declared

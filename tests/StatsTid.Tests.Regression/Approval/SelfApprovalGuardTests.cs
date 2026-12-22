@@ -266,13 +266,13 @@ public sealed class SelfApprovalGuardTests : IClassFixture<SelfApprovalGuardFixt
 
         // SELF (RED-on-old): Hr approving their own period is denied by the SoD guard.
         var pSelf = await InsertPeriodAsync(Hr, "SUBMITTED", y, 1);
-        var selfRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostAsync($"/api/approval/{pSelf}/approve", null);
+        var selfRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostMonthActionAsync(_fx.ConnectionString, pSelf, "approve");
         await AssertSelfDeniedAsync(selfRsp);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pSelf));
 
         // OTHER: Hr approves Emp via the org-scope fallback → 200, ORG_SCOPE_FALLBACK (no regression).
         var pOther = await InsertPeriodAsync(Emp, "SUBMITTED", y, 2);
-        var otherRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostAsync($"/api/approval/{pOther}/approve", null);
+        var otherRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostMonthActionAsync(_fx.ConnectionString, pOther, "approve");
         Assert.Equal(HttpStatusCode.OK, otherRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pOther));
         Assert.Equal("ORG_SCOPE_FALLBACK", await ReadColumnAsync(pOther, "approval_method"));
@@ -286,12 +286,12 @@ public sealed class SelfApprovalGuardTests : IClassFixture<SelfApprovalGuardFixt
         const int y = 2021;
 
         var pSelf = await InsertPeriodAsync(PrimaryMgr, "SUBMITTED", y, 1);
-        var selfRsp = await LeaderClient(PrimaryMgr).PostAsync($"/api/approval/{pSelf}/approve", null);
+        var selfRsp = await LeaderClient(PrimaryMgr).PostMonthActionAsync(_fx.ConnectionString, pSelf, "approve");
         await AssertSelfDeniedAsync(selfRsp);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pSelf));
 
         var pOther = await InsertPeriodAsync(Emp, "SUBMITTED", y, 2);
-        var otherRsp = await LeaderClient(PrimaryMgr).PostAsync($"/api/approval/{pOther}/approve", null);
+        var otherRsp = await LeaderClient(PrimaryMgr).PostMonthActionAsync(_fx.ConnectionString, pOther, "approve");
         Assert.Equal(HttpStatusCode.OK, otherRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pOther));
         Assert.Equal("DESIGNATED_MANAGER", await ReadColumnAsync(pOther, "approval_method"));
@@ -306,12 +306,12 @@ public sealed class SelfApprovalGuardTests : IClassFixture<SelfApprovalGuardFixt
         const int y = 2022;
 
         var pSelf = await InsertPeriodAsync(DirectLdr, "SUBMITTED", y, 1);
-        var selfRsp = await LeaderClient(DirectLdr).PostAsync($"/api/approval/{pSelf}/approve", null);
+        var selfRsp = await LeaderClient(DirectLdr).PostMonthActionAsync(_fx.ConnectionString, pSelf, "approve");
         await AssertSelfDeniedAsync(selfRsp);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pSelf));
 
         var pOther = await InsertPeriodAsync(Emp, "SUBMITTED", y, 2);
-        var otherRsp = await LeaderClient(DirectLdr).PostAsync($"/api/approval/{pOther}/approve", null);
+        var otherRsp = await LeaderClient(DirectLdr).PostMonthActionAsync(_fx.ConnectionString, pOther, "approve");
         Assert.Equal(HttpStatusCode.OK, otherRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pOther));
         Assert.Equal("UNIT_LEADER", await ReadColumnAsync(pOther, "approval_method"));
@@ -326,12 +326,12 @@ public sealed class SelfApprovalGuardTests : IClassFixture<SelfApprovalGuardFixt
         const int y = 2023;
 
         var pSelf = await InsertPeriodAsync(VikarUsr, "SUBMITTED", y, 1);
-        var selfRsp = await LeaderClient(VikarUsr).PostAsync($"/api/approval/{pSelf}/approve", null);
+        var selfRsp = await LeaderClient(VikarUsr).PostMonthActionAsync(_fx.ConnectionString, pSelf, "approve");
         await AssertSelfDeniedAsync(selfRsp);
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pSelf));
 
         var pOther = await InsertPeriodAsync(Emp, "SUBMITTED", y, 2);
-        var otherRsp = await LeaderClient(VikarUsr).PostAsync($"/api/approval/{pOther}/approve", null);
+        var otherRsp = await LeaderClient(VikarUsr).PostMonthActionAsync(_fx.ConnectionString, pOther, "approve");
         Assert.Equal(HttpStatusCode.OK, otherRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadStatusAsync(pOther));
         Assert.Equal("UNIT_LEADER_VIKAR", await ReadColumnAsync(pOther, "approval_method"));
@@ -393,12 +393,12 @@ public sealed class SelfApprovalGuardTests : IClassFixture<SelfApprovalGuardFixt
         const int y = 2024;
 
         var pApprove = await InsertPeriodAsync(Hr, "SUBMITTED", y, 1);
-        await AssertSelfDeniedAsync(await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostAsync($"/api/approval/{pApprove}/approve", null));
+        await AssertSelfDeniedAsync(await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostMonthActionAsync(_fx.ConnectionString, pApprove, "approve"));
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pApprove));
 
         var pReject = await InsertPeriodAsync(Hr, "SUBMITTED", y, 2);
         await AssertSelfDeniedAsync(await AdminRoleClient(StatsTidRoles.LocalHR, Hr)
-            .PostAsJsonAsync($"/api/approval/{pReject}/reject", new { reason = "self" }));
+            .PostMonthActionAsync(_fx.ConnectionString, pReject, "reject", new { reason = "self" }));
         Assert.Equal("SUBMITTED", await ReadStatusAsync(pReject));
     }
 
@@ -417,14 +417,14 @@ public sealed class SelfApprovalGuardTests : IClassFixture<SelfApprovalGuardFixt
 
         // DRAFT — the status check would 409 ("Only SUBMITTED or EMPLOYEE_APPROVED …"); the guard wins.
         var pDraft = await InsertPeriodAsync(Hr, "DRAFT", y, 1);
-        var draftRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostAsync($"/api/approval/{pDraft}/approve", null);
+        var draftRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostMonthActionAsync(_fx.ConnectionString, pDraft, "approve");
         await AssertSelfDeniedAsync(draftRsp);
         Assert.NotEqual(HttpStatusCode.Conflict, draftRsp.StatusCode);
         Assert.Equal("DRAFT", await ReadStatusAsync(pDraft));
 
         // Already-APPROVED — the status check would also 409; the guard still wins with a 403.
         var pApproved = await InsertPeriodAsync(Hr, "APPROVED", y, 2);
-        var approvedRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostAsync($"/api/approval/{pApproved}/approve", null);
+        var approvedRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr).PostMonthActionAsync(_fx.ConnectionString, pApproved, "approve");
         await AssertSelfDeniedAsync(approvedRsp);
         Assert.NotEqual(HttpStatusCode.Conflict, approvedRsp.StatusCode);
     }
@@ -447,14 +447,14 @@ public sealed class SelfApprovalGuardTests : IClassFixture<SelfApprovalGuardFixt
         // APPROVED self-reopen → DENIED.
         var pApproved = await InsertPeriodAsync(Hr, "APPROVED", y, 1);
         var deniedRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr)
-            .PostAsJsonAsync($"/api/approval/{pApproved}/reopen", new { reason = "self" });
+            .PostMonthActionAsync(_fx.ConnectionString, pApproved, "reopen", new { reason = "self" });
         await AssertSelfDeniedAsync(deniedRsp);
         Assert.Equal("APPROVED", await ReadStatusAsync(pApproved));
 
         // EMPLOYEE_APPROVED self-reopen → ALLOWED (pre-approval self-undo).
         var pEmpApproved = await InsertPeriodAsync(Hr, "EMPLOYEE_APPROVED", y, 2);
         var allowedRsp = await AdminRoleClient(StatsTidRoles.LocalHR, Hr)
-            .PostAsJsonAsync($"/api/approval/{pEmpApproved}/reopen", new { reason = "self-undo" });
+            .PostMonthActionAsync(_fx.ConnectionString, pEmpApproved, "reopen", new { reason = "self-undo" });
         Assert.Equal(HttpStatusCode.OK, allowedRsp.StatusCode);
         Assert.Equal("DRAFT", await ReadStatusAsync(pEmpApproved));
     }
@@ -466,7 +466,7 @@ public sealed class SelfApprovalGuardTests : IClassFixture<SelfApprovalGuardFixt
     public async Task ReopenEmployeeArm_Unchanged_EmployeeSelfReopenEmployeeApproved_Allowed()
     {
         var pEmpApproved = await InsertPeriodAsync(Emp, "EMPLOYEE_APPROVED", 2028, 1);
-        var rsp = await EmployeeClient(Emp).PostAsJsonAsync($"/api/approval/{pEmpApproved}/reopen", new { reason = "fix" });
+        var rsp = await EmployeeClient(Emp).PostMonthActionAsync(_fx.ConnectionString, pEmpApproved, "reopen", new { reason = "fix" });
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("DRAFT", await ReadStatusAsync(pEmpApproved));
     }

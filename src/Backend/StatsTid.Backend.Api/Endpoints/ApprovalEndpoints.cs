@@ -176,6 +176,23 @@ public static class ApprovalEndpoints
     }
 
     /// <summary>
+    /// The 412 of an approve, reject or reopen sent for an old version of the month (ADR-019 D2; QUAL-309),
+    /// or null when the caller saw the month as it was. Every other refusal comes first. The transition has
+    /// run and holds the row's lock, so this judges the locked row; the caller returns without a commit,
+    /// which rolls the transition back.
+    /// </summary>
+    private static IResult? StaleVersionRefusal(long expectedVersion, ApprovalStatusTransition transition)
+        => expectedVersion == transition.PreviousVersion
+            ? null
+            : Results.Json(new
+            {
+                error = "Concurrency precondition failed",
+                expectedVersion,
+                actualVersion = transition.PreviousVersion,
+                currentState = transition.PreviousStatus,
+            }, statusCode: 412);
+
+    /// <summary>
     /// Derives the persisted <c>approval_method</c> for an approve/reject from the resolved designated
     /// approver AND the S105 / ADR-038 D4 unit-leader classification. Precedence (mirrors the D4
     /// CanApprove order): the EDGE first — when the actor IS the resolved designated approver, the
@@ -305,7 +322,7 @@ public static class ApprovalEndpoints
                 DateTime.DaysInMonth(request.Year, request.Month));
 
             return await ExecuteSendAsync(
-                context.GetActorContext(), request.EmployeeId, monthStart, monthEnd,
+                context.GetActorContext(), context.Response, request.EmployeeId, monthStart, monthEnd,
                 new SendCommandServices(
                     approvalRepo, userRepo, userAgreementCodeRepo, scopeValidator, connectionFactory,
                     timeEntryRepo, absenceRepo, workTimeRepo, outbox, auditMapper, auditRepo,
@@ -343,6 +360,11 @@ public static class ApprovalEndpoints
         // drift check precedes the conditional UPDATE and every mutation) and re-runs on a fresh tx.
         await TreeRootDriftRetry.RunAsync(async () =>
         {
+            // The version of the month the caller saw (ADR-019 D2; QUAL-309): judged first when it is
+            // missing, and last of all when it is old (StaleVersionRefusal).
+            if (!EtagHeaderHelper.TryParseIfMatch(context.Request, out var expectedVersion, out var headerError))
+                return Results.Json(new { error = headerError }, statusCode: 428);
+
             var actor = context.GetActorContext();
             var logger = loggerFactory.CreateLogger(SelfGuardLogCategory);
 
@@ -565,9 +587,8 @@ public static class ApprovalEndpoints
             // S78 R2 — the CONDITIONAL status transition is the FIRST mutation in the tx (BEFORE the
             // FallbackTraversalWarning enqueue, audit insert, and action outbox), so a concurrent
             // double-transition loser (null return = 0 rows) short-circuits to a clean 409 with NO side
-            // effects. BLOCKER 1: it RETURNs the locked-in pre-update status atomically (unused here — the
-            // approve event carries no previousStatus — but proves the accurate old status was captured).
-            var oldStatus = await approvalRepo.TryUpdateStatusConditionalAsync(
+            // effects. BLOCKER 1: it RETURNs the locked-in pre-update status and the version atomically.
+            var transition = await approvalRepo.TryUpdateStatusConditionalAsync(
                 conn, tx, periodId, "APPROVED",
                 allowedSourceStates: new[] { "SUBMITTED", "EMPLOYEE_APPROVED" },
                 actorId: actor.ActorId,
@@ -575,7 +596,7 @@ public static class ApprovalEndpoints
                 designatedApproverId: designatedManagerId,
                 approvalMethod: approvalMethod,
                 ct: ct);
-            if (oldStatus is null)
+            if (transition is null)
             {
                 // S147 / TASK-14704 (SEC-053) — the conditional UPDATE now refuses a row for TWO reasons:
                 // the source state moved (the S78 double-transition loser → 409), or the locked row's
@@ -599,7 +620,8 @@ public static class ApprovalEndpoints
             }
 
             // A month with a clock period that cannot be read is not approved (QUAL-276): last of the
-            // refusals, on the row the UPDATE above has locked, and before any audit or outbox row.
+            // refusals but the old version, on the row the UPDATE above has locked, and before any audit
+            // or outbox row.
             // Returning without a commit rolls the UPDATE back. The read needs no employee lock: the
             // Skema save stores no unreadable period, so none can appear after it.
             var workTimeRows = await workTimeRepo.GetByEmployeeAndDateRangeAsync(
@@ -608,6 +630,9 @@ public static class ApprovalEndpoints
                     $"Måneden kan ikke godkendes: arbejdstiden kan ikke læses på {dates}. Måneden skal genåbnes og arbejdsperioderne rettes, før den kan godkendes.")
                 is { } unreadable)
                 return unreadable;
+
+            if (StaleVersionRefusal(expectedVersion, transition) is { } stale)
+                return stale;
 
             // Emit FallbackTraversalWarning if depth > 3 (ADR-027 D5). AFTER the conditional UPDATE so a
             // 0-row loser writes no warning.
@@ -628,7 +653,8 @@ public static class ApprovalEndpoints
 
             // Write approval audit (in-tx).
             await approvalRepo.AppendAuditAsync(
-                conn, tx, periodId, "APPROVED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.LocalLeader, null, ct);
+                conn, tx, periodId, "APPROVED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.LocalLeader,
+                transition.PreviousVersion, transition.Version, null, ct);
 
             // Enqueue PeriodApproved event in the same transaction.
             var streamId = $"approval-{period.EmployeeId}-{period.PeriodStart:yyyy-MM-dd}";
@@ -666,7 +692,8 @@ public static class ApprovalEndpoints
             await tx.CommitAsync(ct);
 
             // S116 / TASK-11600 — named record, swapped INSIDE the retry lambda (S115 precedent).
-            return Results.Ok(new PeriodActionResponse(PeriodId: periodId, Status: "APPROVED"));
+            context.Response.Headers.ETag = $"\"{transition.Version}\"";
+            return Results.Ok(new PeriodActionResponse(PeriodId: periodId, Status: "APPROVED", Version: transition.Version));
         })).RequireAuthorization("LeaderOrAbove") // S78 R1: extra ) closes TreeRootDriftRetry.RunAsync
         .Produces<PeriodActionResponse>(StatusCodes.Status200OK); // S116 / TASK-11600
 
@@ -695,6 +722,11 @@ public static class ApprovalEndpoints
         // S78 R1 — bounded drift-retry wrapper (same shape as approve).
         await TreeRootDriftRetry.RunAsync(async () =>
         {
+            // The version of the month the caller saw (ADR-019 D2; QUAL-309): judged first when it is
+            // missing, and last of all when it is old (StaleVersionRefusal).
+            if (!EtagHeaderHelper.TryParseIfMatch(context.Request, out var expectedVersion, out var headerError))
+                return Results.Json(new { error = headerError }, statusCode: 428);
+
             var actor = context.GetActorContext();
             var logger = loggerFactory.CreateLogger(SelfGuardLogCategory);
 
@@ -833,7 +865,7 @@ public static class ApprovalEndpoints
             // S78 R2 — the CONDITIONAL status transition is the FIRST mutation (BEFORE the warning, audit,
             // and outbox), so a null (0-row) double-transition loser short-circuits to a clean 409, no side
             // effects. BLOCKER 1: it RETURNs the locked-in pre-update status (the accurate old status).
-            var oldStatus = await approvalRepo.TryUpdateStatusConditionalAsync(
+            var transition = await approvalRepo.TryUpdateStatusConditionalAsync(
                 conn, tx, periodId, "REJECTED",
                 allowedSourceStates: new[] { "SUBMITTED", "EMPLOYEE_APPROVED" },
                 actorId: actor.ActorId,
@@ -841,7 +873,7 @@ public static class ApprovalEndpoints
                 designatedApproverId: designatedManagerId,
                 approvalMethod: approvalMethod,
                 ct: ct);
-            if (oldStatus is null)
+            if (transition is null)
             {
                 // S147 / TASK-14704 (SEC-053) — tell the four-eyes refusal (403) from the source-state
                 // loser (409) by re-reading the row the conditional statement left locked (same shape
@@ -859,6 +891,9 @@ public static class ApprovalEndpoints
                 }
                 return Results.Conflict(new { error = "Period status changed concurrently; refresh and retry." });
             }
+
+            if (StaleVersionRefusal(expectedVersion, transition) is { } stale)
+                return stale;
 
             // Emit FallbackTraversalWarning if depth > 3 (ADR-027 D5). AFTER the conditional UPDATE.
             if (depth > 3)
@@ -878,7 +913,8 @@ public static class ApprovalEndpoints
 
             // Write approval audit (in-tx).
             await approvalRepo.AppendAuditAsync(
-                conn, tx, periodId, "REJECTED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.LocalLeader, request.Reason, ct);
+                conn, tx, periodId, "REJECTED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.LocalLeader,
+                transition.PreviousVersion, transition.Version, request.Reason, ct);
 
             // Enqueue PeriodRejected event in the same transaction.
             var streamId = $"approval-{period.EmployeeId}-{period.PeriodStart:yyyy-MM-dd}";
@@ -915,7 +951,9 @@ public static class ApprovalEndpoints
             await tx.CommitAsync(ct);
 
             // S116 / TASK-11600 — named record, swapped INSIDE the retry lambda (S115 precedent).
-            return Results.Ok(new PeriodRejectResponse(PeriodId: periodId, Status: "REJECTED", Reason: request.Reason));
+            context.Response.Headers.ETag = $"\"{transition.Version}\"";
+            return Results.Ok(new PeriodRejectResponse(
+                PeriodId: periodId, Status: "REJECTED", Reason: request.Reason, Version: transition.Version));
         })).RequireAuthorization("LeaderOrAbove") // S78 R1: extra ) closes TreeRootDriftRetry.RunAsync
         .Produces<PeriodRejectResponse>(StatusCodes.Status200OK); // S116 / TASK-11600
 
@@ -1862,7 +1900,7 @@ public static class ApprovalEndpoints
                 });
 
             return await ExecuteSendAsync(
-                context.GetActorContext(), period.EmployeeId, period.PeriodStart, period.PeriodEnd,
+                context.GetActorContext(), context.Response, period.EmployeeId, period.PeriodStart, period.PeriodEnd,
                 new SendCommandServices(
                     approvalRepo, userRepo, userAgreementCodeRepo, scopeValidator, connectionFactory,
                     timeEntryRepo, absenceRepo, workTimeRepo, outbox, auditMapper, auditRepo,
@@ -1899,6 +1937,11 @@ public static class ApprovalEndpoints
         // Leader arm, so the drift-retry only ever fires for the Leader arm.
         await TreeRootDriftRetry.RunAsync(async () =>
         {
+            // The version of the month the caller saw (ADR-019 D2; QUAL-309): judged first when it is
+            // missing, and last of all when it is old (StaleVersionRefusal).
+            if (!EtagHeaderHelper.TryParseIfMatch(context.Request, out var expectedVersion, out var headerError))
+                return Results.Json(new { error = headerError }, statusCode: 428);
+
             var actor = context.GetActorContext();
             var logger = loggerFactory.CreateLogger(SelfGuardLogCategory);
 
@@ -2122,18 +2165,21 @@ public static class ApprovalEndpoints
             // actually present at the locked transition — NOT the stale pre-tx read (period.Status). This
             // resolves the approve-then-reopen flip: when a concurrent approve commits between this request's
             // pre-tx read and its locked UPDATE, the reopen's allowed source set still includes APPROVED so
-            // it wins and accurately records previousStatus=APPROVED; if the approve has NOT yet committed it
-            // sees the pre-tx status (e.g. EMPLOYEE_APPROVED) — and a row already moved fully out of the
-            // allowed set returns null → a clean 409.
-            var previousStatus = await approvalRepo.TryUpdateStatusConditionalAsync(
+            // the transition runs and reports APPROVED, and the version is what refuses it (412). If the
+            // approve has NOT yet committed, it sees the pre-tx status (e.g. EMPLOYEE_APPROVED); a row
+            // already moved fully out of the allowed set returns null → a clean 409.
+            var transition = await approvalRepo.TryUpdateStatusConditionalAsync(
                 conn, tx, periodId, "DRAFT", allowedSourceStates, actor.ActorId, ct: ct);
-            if (previousStatus is null)
+            if (transition is null)
                 return Results.Conflict(new { error = "Period status changed concurrently; refresh and retry." });
+
+            if (StaleVersionRefusal(expectedVersion, transition) is { } stale)
+                return stale;
 
             // Write audit trail (in-tx).
             await approvalRepo.AppendAuditAsync(
                 conn, tx, periodId, "REOPENED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.Employee,
-                request.Reason, ct);
+                transition.PreviousVersion, transition.Version, request.Reason, ct);
 
             // Enqueue PeriodReopened event in the same transaction.
             var streamId = $"approval-{period.EmployeeId}-{period.PeriodStart:yyyy-MM-dd}";
@@ -2145,7 +2191,7 @@ public static class ApprovalEndpoints
                 PeriodStart = period.PeriodStart,
                 PeriodEnd = period.PeriodEnd,
                 Reason = request.Reason,
-                PreviousStatus = previousStatus,
+                PreviousStatus = transition.PreviousStatus,
                 ActorId = actor.ActorId,
                 ActorRole = actor.ActorRole,
                 CorrelationId = actor.CorrelationId
@@ -2172,7 +2218,8 @@ public static class ApprovalEndpoints
             await tx.CommitAsync(ct);
 
             // S116 / TASK-11600 — named record, swapped INSIDE the retry lambda (S115 precedent).
-            return Results.Ok(new PeriodActionResponse(PeriodId: periodId, Status: "DRAFT"));
+            context.Response.Headers.ETag = $"\"{transition.Version}\"";
+            return Results.Ok(new PeriodActionResponse(PeriodId: periodId, Status: "DRAFT", Version: transition.Version));
         })).RequireAuthorization("EmployeeOrAbove") // S78 R1: extra ) closes TreeRootDriftRetry.RunAsync
         .Produces<PeriodActionResponse>(StatusCodes.Status200OK); // S116 / TASK-11600
 
@@ -2345,10 +2392,12 @@ public static class ApprovalEndpoints
     /// floor (S138), then coverage, then allocation → (6) conditional transition, follow-up UPDATE,
     /// event, audit.</para>
     /// </summary>
+    /// <param name="response">Receives the month's new version as <c>ETag</c> when the send succeeds.</param>
     /// <param name="monthStart">The first day of the month. Server-derived on both adapters.</param>
     /// <param name="monthEnd">The last day of that same month.</param>
     private static async Task<IResult> ExecuteSendAsync(
         ActorContext actor,
+        HttpResponse response,
         string employeeId,
         DateOnly monthStart,
         DateOnly monthEnd,
@@ -2820,9 +2869,9 @@ public static class ApprovalEndpoints
         //
         // On the create arm this transitions the row this transaction just INSERTed; FOR UPDATE on
         // one's own uncommitted row is legal and returns 'DRAFT'.
-        var previousStatus = await svc.ApprovalRepo.TryUpdateStatusConditionalAsync(
+        var transition = await svc.ApprovalRepo.TryUpdateStatusConditionalAsync(
             conn, tx, periodId, "EMPLOYEE_APPROVED", AllowedSendSourceStates, actor.ActorId, ct: ct);
-        if (previousStatus is null)
+        if (transition is null)
             return Results.Conflict(new { error = "Period status changed concurrently; refresh and retry." });
 
         // THE FOLLOW-UP UPDATE. Two jobs the status switch cannot do:
@@ -2860,6 +2909,8 @@ public static class ApprovalEndpoints
         var isSelfSend = string.Equals(employeeId, actor.ActorId, StringComparison.Ordinal);
         await svc.ApprovalRepo.AppendAuditAsync(
             conn, tx, periodId, "SUBMITTED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.Employee,
+            // A first send creates the row above, so there was no version before it.
+            existing is null ? null : transition.PreviousVersion, transition.Version,
             isSelfSend
                 ? "Employee self-approval"
                 : $"Sent on behalf of {employeeId}",
@@ -2901,8 +2952,9 @@ public static class ApprovalEndpoints
 
         await tx.CommitAsync(ct);
 
-        // S116 / TASK-11600 — named record (BYTE-IDENTICAL wire JSON; the shared action receipt).
-        return Results.Ok(new PeriodActionResponse(PeriodId: periodId, Status: "EMPLOYEE_APPROVED"));
+        response.Headers.ETag = $"\"{transition.Version}\"";
+        return Results.Ok(new PeriodActionResponse(
+            PeriodId: periodId, Status: "EMPLOYEE_APPROVED", Version: transition.Version));
     }
 
     // ── Request DTOs ──
