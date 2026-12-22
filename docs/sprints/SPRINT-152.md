@@ -185,3 +185,16 @@ A wide local test run reached the owner's database once, through a class with th
 - **Step 5a, four cycles:** Codex BLOCKED 6 / 3, BLOCKED 3 / 2, BLOCKED 1 / 2, APPROVED; Fable 4 W, BLOCKED 1 / 2, 2 W, APPROVED (rulings 82, 92 to 94). `(unproven)`: 3 + 3. **Constraint check:** PASS.
 - **Left open, told to the owner:** a save whose connection broke can land after the read-back; only the server can refuse it (QUAL-338).
 - **Not checked:** a real browser. The owner's panel run should include a renewal lock arriving with "7:" in a focused cell (Fable N3).
+
+### TASK-15243: every screen approves the month it showed (`ux`, Sonnet; **MERGED into `s152-approval`** `892e62f8`)
+
+- **Now true:** approve, reject and reopen send the version of the month on screen: the leader's row, bulk and panel, HR's leaver list, the employee's own reopen, and the
+  test panel's helper. The agent's own search for callers gave the same list as the refinement.
+- **When the month has changed since,** the screen says "Måneden er ændret, siden du åbnede den", loads it again and sends nothing by itself. A tick holds the version it was made on.
+- **The leader's panel** lets a decision through only when its three reads agree with the row. It shows no hours beside "Måneden er ved at blive ændret".
+- **One decision at a time.** An answer that never came, or a server fault, is called unknown and the list is loaded again.
+- **Evidence:** vitest 2208 of 2208 in 160 files at `7cba5237`; 31 mutations caught. **Step 5a:** Codex BLOCKED (1 / 3), then APPROVED; Fable APPROVED-WITH-WARNINGS (4), then APPROVED
+  (rulings 96 to 98). Neither found an order that approves an unseen version. `(unproven)`: 2 + 2. **Constraint check:** PASS.
+- **Not checked:** a real browser. CI-4 runs the browser test that was red in CI-3; the owner's panel run covers the helper.
+
+**The whole of S152 is together at `892e62f8`:** its server code is CI-3's, its frontend is `7cba5237`'s, byte for byte.
