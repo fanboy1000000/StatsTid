@@ -189,12 +189,14 @@ function refusalText(status: number, body: unknown): string {
     }
   }
   if (status === 428) return 'Manglende versionstjek (If-Match). Genindlæs siden.'
-  return `Kvoten blev afvist (HTTP ${status}). Prøv igen.`
+  return `Kvoten blev afvist (HTTP ${status}).`
 }
 
 export function EntitlementSection({ configId, entitlements, readOnly, onRefresh, onDirtyChange }: EntitlementSectionProps) {
   const [showCreate, setShowCreate] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
+  // The row as it was when the edit dialog opened: the save sends this version, so a change made
+  // meanwhile answers as a conflict instead of being overwritten.
+  const [editing, setEditing] = useState<Entitlement | null>(null)
   const [form, setForm] = useState<EntitlementFormState>(emptyForm)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -225,6 +227,19 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
   // 404, 409 and 412 mean the row on screen is out of date: close the dialog and read the quotas
   // again. Only the quotas, so the agreement's unsaved edits stay.
   const showRefusal = async (status: number, body: unknown) => {
+    if (typeof body === 'object' && body !== null) {
+      // Neither is cured by reading the quotas again or by another try.
+      const final = status === 404 && 'error' in body && body.error === 'Agreement config not found'
+        ? 'Overenskomsten findes ikke længere.'
+        : 'code' in body && body.code === 'quota_type_closed_today'
+          ? 'Typen er slettet i dag og kan først oprettes igen i morgen.'
+          : null
+      if (final !== null) {
+        closeDialog()
+        setError(final)
+        return
+      }
+    }
     if (status !== 404 && status !== 409 && status !== 412) {
       setError(refusalText(status, body))
       return
@@ -279,19 +294,19 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
     setForm(newForm)
     clearMessages()
     setShowCreate(true)
-    setEditingId(null)
+    setEditing(null)
   }
 
   const openEdit = (ent: Entitlement) => {
     setForm(entitlementToForm(ent))
     clearMessages()
-    setEditingId(ent.configId)
+    setEditing(ent)
     setShowCreate(false)
   }
 
   const closeDialog = () => {
     setShowCreate(false)
-    setEditingId(null)
+    setEditing(null)
     setForm(emptyForm)
     setError(null)
   }
@@ -329,20 +344,18 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
   // `effectiveFrom` omitted (server-defaulted today).
   const handleUpdate = async (e: FormEvent) => {
     e.preventDefault()
-    if (!editingId || hasEmptied) return
-    const ent = entitlements.find((x) => x.configId === editingId)
-    if (!ent) return
+    if (!editing || hasEmptied) return
     setSubmitting(true)
     clearMessages()
     try {
-      const ifMatch = formatVersionAsIfMatch(ent.version)
+      const ifMatch = formatVersionAsIfMatch(editing.version)
       const result = await apiFetchWithEtag(
         '/api/agreement-configs/{configId}/entitlements/{entitlementConfigId}',
         {
           method: 'PUT',
-          params: { path: { configId, entitlementConfigId: editingId } },
+          params: { path: { configId, entitlementConfigId: editing.configId } },
           ifMatch,
-          body: formToUpdateBody(form, ent.fullDayOnly),
+          body: formToUpdateBody(form, editing.fullDayOnly),
         },
       )
       if (!result.ok) {
@@ -389,13 +402,10 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
     }
   }
 
-  const editingEntitlement = editingId ? entitlements.find((x) => x.configId === editingId) : null
-  // When editing, frozen fields come from the entitlement being edited
-  const isEditMode = editingId !== null && editingEntitlement !== null
 
   // What the open dialog started from; null when no dialog shows.
   const opened = showCreate ? newForm
-    : editingEntitlement ? entitlementToForm(editingEntitlement) : null
+    : editing ? entitlementToForm(editing) : null
   const changed = opened !== null && JSON.stringify(form) !== JSON.stringify(opened)
 
   useEffect(() => {
@@ -480,7 +490,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
               Gaeldende fra-dato saettes af serveren. Type, akkumuleringsmodel og nulstillingsmaaned er fastlaaste efter oprettelse.
             </div>
             <form onSubmit={handleCreate}>
-              <div className={styles.formGrid}>
+              <fieldset className={styles.formGrid} disabled={submitting}>
                 <div className={styles.formField}>
                   <label className={styles.formLabel} htmlFor="es-type">
                     Type <span className={styles.required}>*</span>
@@ -607,7 +617,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     placeholder="Valgfri beskrivelse"
                   />
                 </div>
-              </div>
+              </fieldset>
 
               {error && <div className={styles.alert}>{error}</div>}
 
@@ -625,16 +635,16 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
       )}
 
       {/* Edit dialog */}
-      {isEditMode && editingEntitlement && (
+      {editing && (
         <div className={styles.overlay} onClick={changed ? undefined : closeDialog}>
           <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
             <h2 className={styles.dialogTitle}>Rediger berettigelse</h2>
             <div className={styles.dialogInfo}>
-              {entitlementTypeLabel(editingEntitlement.entitlementType)} — gaeldende fra {formatDate(editingEntitlement.effectiveFrom)} (version {editingEntitlement.version}).
+              {entitlementTypeLabel(editing.entitlementType)} — gaeldende fra {formatDate(editing.effectiveFrom)} (version {editing.version}).
               Type, akkumuleringsmodel og nulstillingsmaaned er fastlaaste.
             </div>
             <form onSubmit={handleUpdate}>
-              <div className={styles.formGrid}>
+              <fieldset className={styles.formGrid} disabled={submitting}>
                 <div className={styles.formField}>
                   <label className={styles.formLabel}>
                     Type
@@ -643,7 +653,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                   <input
                     className={`${styles.input} ${styles.readOnly}`}
                     type="text"
-                    value={entitlementTypeLabel(editingEntitlement.entitlementType)}
+                    value={entitlementTypeLabel(editing.entitlementType)}
                     readOnly
                     aria-readonly="true"
                   />
@@ -656,7 +666,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                   <input
                     className={`${styles.input} ${styles.readOnly}`}
                     type="text"
-                    value={accrualModelLabel(editingEntitlement.accrualModel)}
+                    value={accrualModelLabel(editing.accrualModel)}
                     readOnly
                     aria-readonly="true"
                   />
@@ -669,7 +679,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                   <input
                     className={`${styles.input} ${styles.readOnly}`}
                     type="text"
-                    value={MONTH_LABELS[editingEntitlement.resetMonth] ?? String(editingEntitlement.resetMonth)}
+                    value={MONTH_LABELS[editing.resetMonth] ?? String(editing.resetMonth)}
                     readOnly
                     aria-readonly="true"
                   />
@@ -755,7 +765,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     placeholder="Valgfri beskrivelse"
                   />
                 </div>
-              </div>
+              </fieldset>
 
               {error && <div className={styles.alert}>{error}</div>}
 

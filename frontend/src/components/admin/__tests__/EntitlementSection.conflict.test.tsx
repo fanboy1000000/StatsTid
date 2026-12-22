@@ -82,11 +82,70 @@ describe('the other refusals are Danish', () => {
     [422, { error: 'CARE_DAY and SENIOR_DAY entitlement configs must carry full_day_only = true', suppliedFullDayOnly: false }, 'Omsorgsdage og seniordage holdes som hele dage.'],
     [422, { error: 'reset_month and accrual_model are agreement-defining', immutable: ['reset_month'] }, 'Nulstillingsmåned og akkumuleringsmodel kan ikke ændres.'],
     [422, { error: 'effective_from must equal today', suppliedEffectiveFrom: '2026-01-01' }, 'Kvoten kan kun ændres med virkning fra i dag.'],
-    [400, { error: 'Cannot supersede' }, 'Kvoten blev afvist (HTTP 400). Prøv igen.'],
-    [500, 'boom', 'Kvoten blev afvist (HTTP 500). Prøv igen.'],
+    [400, { error: 'Cannot supersede' }, 'Kvoten blev afvist (HTTP 400).'],
+    [500, 'boom', 'Kvoten blev afvist (HTTP 500).'],
   ])('%i %o', async (status, body, sentence) => {
     answer(status, body)
     write('change')
     expect((await screen.findAllByText(sentence)).length).toBeGreaterThan(0)
+  })
+})
+
+describe('the dialog while its save is out', () => {
+  it.each([200, 400, 412, 500])('its fields are locked, and released on a %i', async (status) => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((r) => { release = r })
+    mockFetch.mockImplementation(async () => {
+      await held
+      const body = status === 200 ? row : { error: 'x' }
+      return { ok: status === 200, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) }
+    })
+    render(<EntitlementSection configId="cfg-1" entitlements={[row]} readOnly={false} onRefresh={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Rediger' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gem' }))
+    await waitFor(() => expect(screen.getByLabelText(/^Aarlig kvote/)).toBeDisabled())
+    expect(screen.getByLabelText(/^Maks overfoersel/)).toBeDisabled()
+    expect(screen.getByLabelText('Beskrivelse')).toBeDisabled()
+    expect(screen.getByLabelText('Pro-rata for deltid')).toBeDisabled()
+
+    release()
+    // Released: a dialog still open is editable, a closed one leaves the row buttons usable.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rediger' })).toBeEnabled())
+    const quota = screen.queryByLabelText(/^Aarlig kvote/)
+    if (quota) expect(quota).toBeEnabled()
+  })
+})
+
+describe('a type deleted today', () => {
+  it('says so and blames no other user', async () => {
+    answer(412, { error: 'Concurrency precondition failed', code: 'quota_type_closed_today' })
+    write('create')
+    expect((await screen.findByRole('alert')).textContent)
+      .toBe('Typen er slettet i dag og kan først oprettes igen i morgen.')
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  })
+})
+
+describe('the version the dialog was opened with', () => {
+  it("is what is sent, although the list has a newer one by then", async () => {
+    answer(412, { error: 'Concurrency precondition failed' })
+    const onRefresh = vi.fn(async () => true)
+    const props = { configId: 'cfg-1', readOnly: false, onRefresh }
+    const view = render(<EntitlementSection {...props} entitlements={[row]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Rediger' }))
+    view.rerender(<EntitlementSection {...props} entitlements={[{ ...row, annualQuota: 9, version: 5 }]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Gem' }))
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1))
+    expect(mockFetch.mock.calls[0][1].headers['If-Match']).toBe('"4"')
+  })
+})
+
+describe('a refusal no new try can help', () => {
+  it('the agreement is gone: says so, offers nothing and does not re-read', async () => {
+    answer(404, { error: 'Agreement config not found' })
+    const onRefresh = write('change')
+    expect((await screen.findByRole('alert')).textContent).toBe('Overenskomsten findes ikke længere.')
+    expect(onRefresh).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Prøv igen' })).toBeNull()
   })
 })

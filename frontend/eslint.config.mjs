@@ -89,8 +89,8 @@ const TYPED_SLICE_FILES = [
   'src/pages/approval/MyPeriods.tsx',
   'src/pages/approval/TeamOversigt.tsx',
   'src/pages/admin/OvertimePreApprovalManagement.tsx',
-  // S118 — the Pass-5 bucket-A switched files (TASK-11801): the 3 fully
-  // drained hooks + the 2 admin pages hosting direct calls / error narrowing.
+  // S118 — the Pass-5 bucket-A switched files (TASK-11801): the fully
+  // drained hooks + the admin page hosting direct calls / error narrowing.
   'src/hooks/useAgreementConfigs.ts',
   'src/hooks/usePositionOverrides.ts',
   'src/pages/admin/AgreementConfigEditor.tsx',

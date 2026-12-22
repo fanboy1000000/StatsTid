@@ -181,6 +181,11 @@
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 14px;
   margin-bottom: 14px;
+  /* a fieldset, so it can be disabled as one; without the fieldset's own frame */
+  border: 0;
+  padding: 0;
+  margin-inline: 0;
+  min-width: 0;
 }
 
 .formField {
