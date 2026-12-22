@@ -1,5 +1,4 @@
-// Shared entitlement constants used by both the standalone
-// EntitlementConfigEditor page and the inline EntitlementSection component.
+// The entitlement types, accrual models and month names, with their Danish labels.
 
 export type EntitlementType =
   | 'VACATION'
@@ -70,25 +69,6 @@ export function entitlementBalanceLabel(value: string): string {
 
 export function accrualModelLabel(value: string): string {
   return isAccrualModel(value) ? ACCRUAL_LABELS[value] : value
-}
-
-// The server answers a refused number in English; these are the sentences the screens show.
-const RANGE_REFUSALS: Record<string, string> = {
-  AnnualQuota: 'Årlig kvote kan ikke være negativ.',
-  CarryoverMax: 'Maks. overførsel kan ikke være negativ.',
-  ResetMonth: 'Nulstillingsmåneden skal være mellem 1 og 12.',
-  MinAge: 'Min. alder kan ikke være negativ.',
-}
-
-/** The Danish sentence for a quota number the server refused, or null for any other answer. Both
-    quota routes send the same bodies: 400 `<Field> must be ...`, and 422 with `suppliedResetMonth`. */
-export function quotaRefusalText(status: number, body: unknown): string | null {
-  if (typeof body !== 'object' || body === null) return null
-  if (status === 422 && 'suppliedResetMonth' in body) {
-    return 'Ferie skal nulstilles i september (ferieåret går fra 1. september til 31. august).'
-  }
-  if (status !== 400 || !('error' in body)) return null
-  return RANGE_REFUSALS[String(body.error).split(' ')[0]] ?? null
 }
 
 export const MONTH_LABELS: Record<number, string> = {

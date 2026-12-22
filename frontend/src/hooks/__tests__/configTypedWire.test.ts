@@ -31,7 +31,6 @@ import {
 } from '../useAgreementConfigs'
 import { usePositionOverrides } from '../usePositionOverrides'
 import { useWageTypeMappings } from '../useWageTypeMappings'
-import { useEntitlementConfigList, useEntitlementConfigActions } from '../useEntitlementConfig'
 
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
@@ -486,89 +485,6 @@ describe('useWageTypeMappings — precondition fidelity + the S121 deliberate-om
       '/api/admin/wage-type-mappings?timeType=NORMAL_WORK&okVersion=OK24&agreementCode=AC&position=',
     )
     expect(del.headers['If-Match']).toBe('"1"')
-    expect(del.body).toBeUndefined()
-  })
-})
-
-// ── useEntitlementConfig (admin family) ──────────────────────────────────────
-
-describe('useEntitlementConfig — precondition fidelity per the demand map', () => {
-  const configRow = {
-    configId: 'ec-1',
-    entitlementType: 'CARE_DAY',
-    agreementCode: 'AC',
-    okVersion: 'OK24',
-    annualQuota: 2,
-    accrualModel: 'IMMEDIATE',
-    resetMonth: 1,
-    carryoverMax: 0,
-    proRateByPartTime: false,
-    isPerEpisode: false,
-    minAge: null,
-    description: null,
-    fullDayOnly: true,
-    effectiveFrom: '2026-04-01',
-    effectiveTo: null,
-    version: 4,
-  }
-
-  function configCalls() {
-    return captureCalls((_url, method) => {
-      if (method === 'GET') return { body: [configRow] }
-      if (method === 'DELETE') return { status: 204 }
-      return { body: configRow, etag: '"5"' }
-    })
-  }
-
-  it('list → GET /api/admin/entitlement-configs', async () => {
-    const calls = configCalls()
-    const { result } = renderHook(() => useEntitlementConfigList())
-    await waitFor(() => expect(result.current.loading).toBe(false))
-    expect(calls[0].url).toBe('/api/admin/entitlement-configs')
-  })
-
-  it('createConfig → POST, UNCONDITIONED; updateConfig → PUT with If-Match; deleteConfig → DELETE with If-Match, no body', async () => {
-    const calls = configCalls()
-    const { result } = renderHook(() => useEntitlementConfigActions())
-    const createBody = {
-      entitlementType: 'CARE_DAY',
-      agreementCode: 'AC',
-      okVersion: 'OK24',
-      annualQuota: 2,
-      accrualModel: 'IMMEDIATE',
-      resetMonth: 1,
-      carryoverMax: 0,
-      proRateByPartTime: false,
-      isPerEpisode: false,
-      minAge: null,
-      description: null,
-      fullDayOnly: true,
-    }
-    await act(async () => {
-      await result.current.createConfig(createBody)
-      await result.current.updateConfig('ec-1', '"4"', createBody)
-      await result.current.deleteConfig('ec-1', '"5"')
-    })
-    const [post, put, del] = calls
-    expect(post.url).toBe('/api/admin/entitlement-configs')
-    expect(post.method).toBe('POST')
-    expect(post.headers['If-Match']).toBeUndefined()
-    expect(post.headers['If-None-Match']).toBeUndefined()
-    expect(post.body).toEqual(createBody)
-    expect(put.url).toBe('/api/admin/entitlement-configs/ec-1')
-    expect(put.method).toBe('PUT')
-    expect(put.headers['If-Match']).toBe('"4"')
-    // S121 UPDATE pin (the S118 presence pin inverted by ruling #1): the
-    // primary editor's PUT now OMITS `effectiveFrom` — the server defaults it
-    // to today — while `fullDayOnly` (binder-REQUIRED post-ruling #3) still
-    // travels round-trip, so a regression toward the child-PUT defect class
-    // is still caught.
-    expect(put.body).toEqual(createBody)
-    expect(put.body).toHaveProperty('fullDayOnly', true)
-    expect(put.body).not.toHaveProperty('effectiveFrom')
-    expect(del.url).toBe('/api/admin/entitlement-configs/ec-1')
-    expect(del.method).toBe('DELETE')
-    expect(del.headers['If-Match']).toBe('"5"')
     expect(del.body).toBeUndefined()
   })
 })
