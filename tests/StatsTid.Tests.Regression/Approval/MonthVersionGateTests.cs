@@ -30,7 +30,8 @@ public sealed class MonthVersionGateTests : MonthVersionTestBase
         await CoverMonthWithAbsencesAsync(employeeId);
 
         await AssertRaisedAsync(
-            await PostSendAsync(EmployeeClient(employeeId), employeeId), before: 1, auditedBefore: null);
+            await PostSendAsync(EmployeeClient(employeeId), employeeId),
+            new Before(Version: 1, Audit: []), "SUBMITTED", employeeId, firstSend: true);
     }
 
     /// <summary><b>Red conditions (mutation).</b> Drop the increment from the send: "one higher than before"
@@ -40,9 +41,10 @@ public sealed class MonthVersionGateTests : MonthVersionTestBase
     {
         const string employeeId = "s152_mv_up_resend";
         var draft = await DraftMonthAsync(employeeId);
-        var before = await ReadColumnVersionAsync(draft.PeriodId);
+        var before = await ReadBeforeAsync(draft.PeriodId);
 
-        await AssertRaisedAsync(await PostSendAsync(EmployeeClient(employeeId), employeeId), before);
+        await AssertRaisedAsync(
+            await PostSendAsync(EmployeeClient(employeeId), employeeId), before, "SUBMITTED", employeeId);
     }
 
     /// <summary>The by-id send route.
@@ -53,27 +55,29 @@ public sealed class MonthVersionGateTests : MonthVersionTestBase
     {
         const string employeeId = "s152_mv_up_employee_approve";
         var draft = await DraftMonthAsync(employeeId);
-        var before = await ReadColumnVersionAsync(draft.PeriodId);
+        var before = await ReadBeforeAsync(draft.PeriodId);
 
         await AssertRaisedAsync(
-            await PostEmployeeApproveAsync(EmployeeClient(employeeId), draft.PeriodId), before);
+            await PostEmployeeApproveAsync(EmployeeClient(employeeId), draft.PeriodId), before, "SUBMITTED", employeeId);
     }
 
     /// <summary><b>Red conditions (mutation).</b> Drop the increment from the one action: "one higher than
     /// before" fails for it. Run once per action.</summary>
     [Theory]
-    [InlineData("approve", false)]
-    [InlineData("reject", false)]
-    [InlineData("reopen", false)]
-    [InlineData("reopen", true)]
-    public async Task Decision_RaisesTheVersion(string action, bool byEmployee)
+    [InlineData("approve", false, "APPROVED")]
+    [InlineData("reject", false, "REJECTED")]
+    [InlineData("reopen", false, "REOPENED")]
+    [InlineData("reopen", true, "REOPENED")]
+    public async Task Decision_RaisesTheVersion(string action, bool byEmployee, string audited)
     {
         var employeeId = $"s152_mv_up_{action}_{(byEmployee ? "own" : "hr")}";
         var month = await SentMonthAsync(employeeId);
-        var before = await ReadColumnVersionAsync(month.PeriodId);
-        var client = byEmployee ? EmployeeClient(employeeId) : Hr("s152_mv_up_boss");
+        var before = await ReadBeforeAsync(month.PeriodId);
+        var actorId = byEmployee ? employeeId : "s152_mv_up_boss";
+        var client = byEmployee ? EmployeeClient(actorId) : Hr(actorId);
 
-        await AssertRaisedAsync(await ActAsync(client, month.PeriodId, action, month.IfMatch), before);
+        await AssertRaisedAsync(
+            await ActAsync(client, month.PeriodId, action, month.IfMatch), before, audited, actorId);
     }
 
     // ── AC-25: after reloading, the action works ─────────────────────────────────────────────────
@@ -165,16 +169,29 @@ public sealed class MonthVersionGateTests : MonthVersionTestBase
 
     // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-    private async Task<(long? Before, long? After)> ReadNewestAuditVersionsAsync(Guid periodId)
+    private sealed record AuditRow(string Action, string ActorId, long? VersionBefore, long? VersionAfter);
+
+    private sealed record Before(long Version, AuditRow[] Audit);
+
+    private async Task<Before> ReadBeforeAsync(Guid periodId)
+        => new(await ReadColumnVersionAsync(periodId), await ReadAuditAsync(periodId));
+
+    /// <summary>The month's audit rows, oldest first.</summary>
+    private async Task<AuditRow[]> ReadAuditAsync(Guid periodId)
     {
         await using var conn = new NpgsqlConnection(Fx.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
-            "SELECT version_before, version_after FROM approval_audit WHERE period_id = @id ORDER BY audit_id DESC LIMIT 1", conn);
+            "SELECT action, actor_id, version_before, version_after FROM approval_audit WHERE period_id = @id ORDER BY audit_id", conn);
         cmd.Parameters.AddWithValue("id", periodId);
         await using var reader = await cmd.ExecuteReaderAsync();
-        Assert.True(await reader.ReadAsync(), "the month has no audit row");
-        return (reader.IsDBNull(0) ? null : reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetInt64(1));
+        var rows = new List<AuditRow>();
+        while (await reader.ReadAsync())
+        {
+            rows.Add(new AuditRow(reader.GetString(0), reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetInt64(2), reader.IsDBNull(3) ? null : reader.GetInt64(3)));
+        }
+        return rows.ToArray();
     }
 
     private async Task<long> ReadColumnVersionAsync(Guid periodId)
@@ -184,18 +201,18 @@ public sealed class MonthVersionGateTests : MonthVersionTestBase
         return version.Value;
     }
 
-    private Task AssertRaisedAsync(HttpResponseMessage rsp, long before) => AssertRaisedAsync(rsp, before, before);
-
     /// <summary>200, the answer's <c>version</c> and ETag are the column's value, it is one higher than
-    /// <paramref name="before"/>, and the month's newest audit row carries it with
-    /// <paramref name="auditedBefore"/>.</summary>
-    private async Task AssertRaisedAsync(HttpResponseMessage rsp, long before, long? auditedBefore)
+    /// before, and the month has exactly one new audit row, which names the action, the actor and both
+    /// versions. A first send has no version before.</summary>
+    private async Task AssertRaisedAsync(
+        HttpResponseMessage rsp, Before before, string action, string actorId, bool firstSend = false)
     {
         var body = await BodyAsync(rsp, HttpStatusCode.OK);
         var periodId = body.GetProperty("periodId").GetGuid();
         var after = await ReadColumnVersionAsync(periodId);
-        Assert.Equal(before + 1, after);
-        Assert.Equal((auditedBefore, (long?)after), await ReadNewestAuditVersionsAsync(periodId));
+        Assert.Equal(before.Version + 1, after);
+        var written = new AuditRow(action, actorId, firstSend ? null : before.Version, after);
+        Assert.Equal(before.Audit.Append(written).ToArray(), await ReadAuditAsync(periodId));
         Assert.True(body.TryGetProperty("version", out var answered) && answered.ValueKind == JsonValueKind.Number,
             "the answer carries no version");
         Assert.Equal(after, answered.GetInt64());
