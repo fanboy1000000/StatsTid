@@ -26,7 +26,7 @@ public sealed class AgreementQuotaGuardTests : AgreementQuotaFixture
         await PublishOkAsync(client, first, firstVersion, PreviousMonday);
         var (draft, _) = await CreateDraftAsync(client, ConfigBody(code));
 
-        await AssertMayNotEditAsync(client, draft, code, quota, "CHILD_SICK", 1, activeConfigId: null,
+        await AssertMayNotEditAsync(client, draft, code, quota, "CHILD_SICK", 1, activeConfigId: first,
             "draft beside the ACTIVE row");
     }
 

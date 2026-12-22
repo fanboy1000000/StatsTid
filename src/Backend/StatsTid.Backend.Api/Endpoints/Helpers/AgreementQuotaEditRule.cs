@@ -1,4 +1,5 @@
 using Npgsql;
+using StatsTid.Infrastructure;
 using StatsTid.SharedKernel.Models;
 
 namespace StatsTid.Backend.Api.Endpoints.Helpers;
@@ -36,9 +37,9 @@ public static class AgreementQuotaEditRule
 
     /// <summary>
     /// The writes' check, decided under a lock the caller's transaction keeps until it ends: null when
-    /// <paramref name="configId"/> may edit, otherwise the 409. It locks every row of the key in id order, the
-    /// lock a publish takes (<c>AgreementConfigRepository.LockKeyAsync</c>), so a publish either has finished
-    /// before the decision or waits for this write. The statuses are read by a second statement, because at
+    /// <paramref name="configId"/> may edit, otherwise the 409. It takes the key lock a publish takes
+    /// (<see cref="AgreementConfigRepository.LockKeyAsync"/>), so a publish either has finished before the
+    /// decision or waits for this write. The statuses are read by a second statement, because at
     /// READ COMMITTED only a new statement sees a row created while the first one waited. Lock order: the key's
     /// rows, then the quota row.
     /// </summary>
@@ -46,18 +47,7 @@ public static class AgreementQuotaEditRule
         NpgsqlConnection conn, NpgsqlTransaction tx,
         Guid configId, string agreementCode, string okVersion, CancellationToken ct)
     {
-        await using (var lockCmd = new NpgsqlCommand(
-            """
-            SELECT config_id FROM agreement_configs
-            WHERE agreement_code = @agreementCode AND ok_version = @okVersion
-            ORDER BY config_id
-            FOR UPDATE
-            """, conn, tx))
-        {
-            lockCmd.Parameters.AddWithValue("agreementCode", agreementCode);
-            lockCmd.Parameters.AddWithValue("okVersion", okVersion);
-            await lockCmd.ExecuteNonQueryAsync(ct);
-        }
+        await AgreementConfigRepository.LockKeyAsync(conn, tx, agreementCode, okVersion, ct);
 
         var versions = new List<(Guid, AgreementConfigStatus)>();
         await using (var readCmd = new NpgsqlCommand(
