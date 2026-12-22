@@ -155,3 +155,21 @@ A wide local test run reached the owner's database once, through a class with th
 - **Evidence:** vitest 1935 of 1935 in 149 files at `55e60195`; own answers 33 of 33 on the committed head `d5849808`.
 - **Step 5a:** Fable APPROVED-WITH-WARNINGS twice (2, then 2), all fixed; the last fix was read by the Orchestrator (ruling 87). `(unproven)`: 2 + 0. **Checklist:** PASS.
 - **Not checked:** the 5 demo-stack tests, incl. AC-1b's new read-back. They need Docker and come with the owner's next panel run.
+
+### TASK-15213: a leader's five reads of a changing month (`backend-infrastructure`, Opus; **MERGED into `s152-approval`** `9935d80b`)
+
+- **Now true, on five reads** (team overview, allocation breakdown, Skema month, compliance, balance summary): a leader never sees hours typed
+  after a month was taken back, and the version shown belongs to the hours beside it. A month that keeps changing answers 409 `month_changing` after three tries.
+- **Not covered:** the older reads without a sent-month rule, among them the year overview (SEC-006, postponed by the owner). In the team overview, the
+  norm's configuration is read just after the hours.
+- **Evidence:** Unit 2600 of 2600; 27 database classes on a private PostgreSQL 16, 301 of 303, and the two test faults fixed and rerun green. The database results are CI-pending.
+- **Step 5a:** Codex BLOCKED (1 / 2), its blocker outside the task (ruling 85); Fable APPROVED-WITH-WARNINGS (1), fixed. `(unproven)`: 1 + 1. **Constraint check:** PASS.
+- **Port 5432:** one wide run touched the owner's database once; nothing was changed in it (ruling 78).
+
+### TASK-15214: the demo loader sends the month's version (`backend-infrastructure`, Opus; **MERGED into `s152-approval`** `fe4b8196`)
+
+- **Now true:** the loader approves or rejects the version it sent itself, or the one it read on a resumed load. A refusal counts as a failure.
+- **Evidence:** DemoSeed 222 of 222; 13 mutations caught. PIN-1 is CI-pending. **Step 5a:** Fable APPROVED; its two notes became tests. **Checklist:** PASS.
+
+**CI-3 started 2026-12-22:** run `51177205540` on `5db71307` (PR #113). The combined branch: Unit 2600, DemoSeed 222, vitest 1968 in 150 files. One browser test is expected red
+(`approval.spec.ts`, where the leader rejects), because the screens do not send the version yet.
