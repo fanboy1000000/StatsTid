@@ -548,12 +548,14 @@ describe('Step 5a: what rests on an unknown value is shown as unknown', () => {
     answers = (i) => (i === 1 ? 'lost' : 'ok')
     readFails = true
     await renderLoaded()
+    expect(screen.getByText('Denne måned', { exact: false }).textContent).not.toBe('Denne måned —')
     await sevenThenColon(cell)
     expect(total()).toBe('?')
     expect(totalRow()[totalRow().length - 1].textContent).toBe('?')
     const driftRow = (cell().closest('tr') as HTMLTableRowElement).cells
     expect(driftRow[driftRow.length - 1].textContent).toBe('?')
     expect(screen.getByRole('button', { name: `Registrér arbejdstid ${DAY}` }).textContent).toBe('?')
+    expect(screen.getByText('Denne måned', { exact: false }).textContent).toBe('Denne måned —') // the flex card
     const panel = await openPanel()
     expect(within(panel).getByText('Resterende at fordele').parentElement).toHaveTextContent('Resterende at fordeleUkendt')
   })

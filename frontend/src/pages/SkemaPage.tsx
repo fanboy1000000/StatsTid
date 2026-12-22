@@ -1305,14 +1305,15 @@ export function SkemaPage() {
   }, [fireCellSave, flushBounded])
 
   /** The coordinated flush behind "Log ud" (QUAL-302, PC-4/PC-5), registered in `lib/pageSaves`.
-      At the call it captures every unsettled save of both kinds (the record, which keeps a save a
-      timeout stopped waiting for), fires the waiting ones at once, and adds the page's tracked
+      At the call it captures every unsettled save of both kinds (`unsettledSavesRef`, which keeps a
+      save a timeout stopped waiting for), fires the waiting ones at once, and adds the page's tracked
       actions ("Godkend måned", a row-preference change). It keeps every outcome until all have
       answered, under ONE SAVE_QUEUE_WAIT_MS deadline for the whole set. Outcome: failed if
       anything failed or is unanswered at the deadline, else refused if anything was refused, else
       saved; `kinds` names what did not settle as saved. At the deadline a hung save is named in
-      the "uvist" notice and released from the single flushes (it stays in the record); a hung
-      approval gets its own page alert when no save is hung (a hung save keeps the page's one alert). */
+      the "uvist" notice and released from the single flushes (it stays in `unsettledSavesRef`); a hung
+      approval gets its own page alert when no save is hung (a hung save keeps the page's one alert).
+      A cell whose stored value is still unknown when all have answered also counts as failed. */
   const flushAllSaves = useCallback(async (): Promise<SaveReport> => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current)
