@@ -132,16 +132,6 @@ public static class ApprovalEndpoints
     // roster-wide scan per employee. See AllocationBalance's summary for the full argument.
 
     /// <summary>
-    /// S87-8701 — camelCase JSON options matching the <c>work_time_projection.intervals</c> JSONB
-    /// shape (the same casing <see cref="StatsTid.Infrastructure.WorkTimeProjectionRepository"/>
-    /// persists/reads with: <c>[{"start":"08:00","end":"12:00"}]</c>).
-    /// </summary>
-    private static readonly System.Text.Json.JsonSerializerOptions TeamOverviewIntervalsJsonOptions = new()
-    {
-        PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
-    };
-
-    /// <summary>
     /// S87-8701 — reads the subset of <c>approval_periods</c> columns the team-overview row needs
     /// (status / submitted_at / approved_at [the neutral decisionAt — rejects write it too] /
     /// rejection_reason / agreement_code). A local minimal reader so the endpoint can batch the
@@ -1254,9 +1244,7 @@ public static class ApprovalEndpoints
                 {
                     var empId = reader.GetString(0);
                     var date = DateOnly.FromDateTime(reader.GetDateTime(1));
-                    var intervalsJson = reader.GetString(2);
-                    var intervals = System.Text.Json.JsonSerializer.Deserialize<List<WorkInterval>>(
-                        intervalsJson, TeamOverviewIntervalsJsonOptions) ?? new List<WorkInterval>();
+                    var intervals = WorkTimeProjectionRepository.ReadIntervals(reader.GetString(2));
                     var worked = WorkClock.StoredDayHours(loggerFactory, empId, date, intervals);
                     var key = (empId, date);
                     workedByEmployeeDay[key] = workedByEmployeeDay.TryGetValue(key, out var ex) ? ex + worked : worked;
@@ -1673,9 +1661,7 @@ public static class ApprovalEndpoints
                 while (await reader.ReadAsync(ct))
                 {
                     var date = DateOnly.FromDateTime(reader.GetDateTime(0));
-                    var intervalsJson = reader.GetString(1);
-                    var intervals = System.Text.Json.JsonSerializer.Deserialize<List<WorkInterval>>(
-                        intervalsJson, TeamOverviewIntervalsJsonOptions) ?? new List<WorkInterval>();
+                    var intervals = WorkTimeProjectionRepository.ReadIntervals(reader.GetString(1));
                     WorkClock.LogUnreadable(loggerFactory, employeeId, date, intervals);
                     var workedDay = WorkClock.UnroundedDayHours(intervals.Select(i => (i.Start, i.End)));
                     workedByDay[date] = workedByDay.TryGetValue(date, out var ex) ? ex + workedDay : workedDay;

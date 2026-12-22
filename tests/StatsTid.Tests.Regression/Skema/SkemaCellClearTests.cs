@@ -342,6 +342,36 @@ public abstract class SkemaCellClearTestBase
         await ScalarLongAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = @t AND target_resource_id = @e", ("t", eventType), ("e", emp));
 
+    /// <summary>
+    /// What a refusal must leave as it was, as one text to compare before and after: the employee's whole period rows
+    /// (status, stamps and version), the work-time rows, and the ids of every approval-audit, audit-projection, event
+    /// and outbox row that names the employee or one of the periods. The event and outbox ids are one set, because the
+    /// publisher copies a row from the outbox to <c>events</c> at its own pace. The request log (<c>audit_log</c>) is
+    /// left out: it records refused requests too.
+    /// </summary>
+    protected async Task<string> StoredStateAsync(string emp)
+    {
+        var state = "";
+        await ReadAsync(
+            """
+            WITH named AS (
+                SELECT @e || COALESCE((SELECT string_agg('|' || period_id::text, '' ORDER BY period_id)
+                                       FROM approval_periods WHERE employee_id = @e), '') AS pattern)
+            SELECT jsonb_build_object(
+                'periods', (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.period_id) FROM approval_periods p WHERE p.employee_id = @e),
+                'work', (SELECT jsonb_agg(to_jsonb(w) ORDER BY w.date) FROM work_time_projection w WHERE w.employee_id = @e),
+                'approvalAudit', (SELECT jsonb_agg(a.audit_id ORDER BY a.audit_id) FROM approval_audit a, named
+                                  WHERE to_jsonb(a)::text ~ named.pattern),
+                'audit', (SELECT jsonb_agg(a.event_id ORDER BY a.event_id) FROM audit_projection a, named
+                          WHERE to_jsonb(a)::text ~ named.pattern),
+                'events', (SELECT jsonb_agg(x.event_id ORDER BY x.event_id) FROM (
+                               SELECT o.event_id FROM outbox_events o, named WHERE to_jsonb(o)::text ~ named.pattern
+                               UNION
+                               SELECT v.event_id FROM events v, named WHERE to_jsonb(v)::text ~ named.pattern) x))::text
+            """, r => state = r.GetString(0), ("e", emp));
+        return state;
+    }
+
     protected async Task<long> ScalarLongAsync(string sql, params (string Name, object? Value)[] ps)
     {
         await using var conn = new NpgsqlConnection(Fx.ConnectionString);

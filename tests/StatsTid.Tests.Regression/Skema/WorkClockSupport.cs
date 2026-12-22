@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using StatsTid.SharedKernel.Security;
@@ -24,7 +25,11 @@ public abstract class WorkClockTestBase : SkemaCellClearTestBase
 
     protected WorkClockTestBase(SkemaCellClearFixture fx) : base(fx) { }
 
-    protected async Task<(string Employee, string Leader)> SeedMonthAsync(params (string Start, string End)[] intervals)
+    protected Task<(string Employee, string Leader)> SeedMonthAsync(params (string Start, string End)[] intervals) =>
+        SeedMonthAsync(IntervalsJson(intervals));
+
+    /// <summary>The same month with Monday 8 June's stored JSON given as it stands.</summary>
+    protected async Task<(string Employee, string Leader)> SeedMonthAsync(string intervalsJson)
     {
         CalendarAssert.NoHoliday(new DateOnly(Year, Month, 1), new DateOnly(Year, Month, 30));
         var (emp, leader) = await SeedEmployeeUnderLeaderAsync();
@@ -32,7 +37,7 @@ public abstract class WorkClockTestBase : SkemaCellClearTestBase
             if (d != Mon8 && d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
                 await InsertCoverageAbsenceAsync(emp, d);
         await InsertProjectHoursAsync(emp, Mon8, 7.4m);
-        await InsertIntervalsAsync(emp, Mon8, intervals);
+        await InsertIntervalsAsync(emp, Mon8, intervalsJson);
         return (emp, leader);
     }
 
@@ -43,13 +48,18 @@ public abstract class WorkClockTestBase : SkemaCellClearTestBase
         VALUES (gen_random_uuid(), @e, @d, @h, 'S152-TASK', 'NORMAL', 'HK', 'OK26', FALSE, NOW(), @seq)
         """, ("e", emp), ("d", date), ("h", hours), ("seq", Interlocked.Increment(ref _seq)));
 
-    protected Task InsertIntervalsAsync(string emp, DateOnly date, params (string Start, string End)[] intervals) => ExecAsync(
+    protected Task InsertIntervalsAsync(string emp, DateOnly date, params (string Start, string End)[] intervals) =>
+        InsertIntervalsAsync(emp, date, IntervalsJson(intervals));
+
+    private static string IntervalsJson((string Start, string End)[] intervals) =>
+        JsonSerializer.Serialize(intervals.Select(i => new { start = i.Start, end = i.End }));
+
+    private Task InsertIntervalsAsync(string emp, DateOnly date, string intervalsJson) => ExecAsync(
         """
         INSERT INTO work_time_projection (employee_id, date, intervals, occurred_at, outbox_id)
         VALUES (@e, @d, @i::jsonb, NOW(), @seq)
         """, ("e", emp), ("d", date),
-        ("i", JsonSerializer.Serialize(intervals.Select(i => new { start = i.Start, end = i.End }))),
-        ("seq", Interlocked.Increment(ref _seq)));
+        ("i", intervalsJson), ("seq", Interlocked.Increment(ref _seq)));
 
     protected HttpClient SelfClient(string emp) => ClientFor(emp, StatsTidRoles.Employee, LeaderOrg, "HK");
 
@@ -104,6 +114,21 @@ public abstract class WorkClockTestBase : SkemaCellClearTestBase
         return (Guid)(await cmd.ExecuteScalarAsync())!;
     }
 
-    protected Task<long> PeriodCountAsync(string emp, string status) => ScalarLongAsync(
-        "SELECT COUNT(*) FROM approval_periods WHERE employee_id = @e AND status = @s", ("e", emp), ("s", status));
+    /// <summary>Approve as the reader of a period row written by SQL, whose version is 1 (plan C1).</summary>
+    protected async Task<HttpResponseMessage> ApproveAsync(string leader, string emp)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/approval/{await PeriodIdAsync(emp)}/approve");
+        request.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
+        return await LeaderClient(leader).SendAsync(request);
+    }
+
+    /// <summary>The refusal of a send or an approval: 422 naming Monday 8 June, and nothing written.</summary>
+    protected async Task AssertUnreadableAsync(HttpResponseMessage rsp, string emp, string before)
+    {
+        var body = await RefusalAsync(rsp, HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("work_time_interval_unreadable", body.GetProperty("error").GetString());
+        Assert.Equal(new[] { D(Mon8) }, body.GetProperty("days").EnumerateArray().Select(d => d.GetString()).ToArray());
+        Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("message").GetString()));
+        Assert.Equal(before, await StoredStateAsync(emp));
+    }
 }

@@ -189,9 +189,7 @@ public sealed class WorkTimeProjectionRepository
             if (reader.IsDBNull(3))
                 throw new InvalidOperationException(
                     $"work_time_projection row ({employeeId}, {date:yyyy-MM-dd}) holds outbox_id {outboxId}, which no outbox row has.");
-            var intervals = JsonSerializer.Deserialize<List<WorkInterval>>(reader.GetString(1), IntervalsJsonOptions)
-                ?? new List<WorkInterval>();
-            days.Add(new CurrentWorkTimeDay(date, intervals, outboxId, reader.GetGuid(3)));
+            days.Add(new CurrentWorkTimeDay(date, ReadIntervals(reader.GetString(1)), outboxId, reader.GetGuid(3)));
         }
         return days;
     }
@@ -249,16 +247,42 @@ public sealed class WorkTimeProjectionRepository
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {
-            var intervalsJson = reader.GetString(reader.GetOrdinal("intervals"));
-            var intervals = JsonSerializer.Deserialize<List<WorkInterval>>(intervalsJson, IntervalsJsonOptions)
-                ?? new List<WorkInterval>();
             rows.Add(new WorkTimeProjectionRow
             {
                 EmployeeId = reader.GetString(reader.GetOrdinal("employee_id")),
                 Date = DateOnly.FromDateTime(reader.GetDateTime(reader.GetOrdinal("date"))),
-                Intervals = intervals,
+                Intervals = ReadIntervals(reader.GetString(reader.GetOrdinal("intervals"))),
             });
         }
         return rows;
     }
+
+    /// <summary>
+    /// The one reading of the <c>intervals</c> column, for this repository and for the reads that select the column
+    /// themselves. It never throws on a wrong shape, so one damaged row cannot take a page down (QUAL-276): a start
+    /// or end that is missing or not a text becomes an empty text, an element that is not an object becomes a period
+    /// of two empty texts, and so does a value that is not a list. An empty text is no clock time, so
+    /// <c>WorkClock</c>, which alone decides what is readable, refuses such a period and the day's other periods
+    /// still count.
+    /// </summary>
+    public static IReadOnlyList<WorkInterval> ReadIntervals(string intervalsJson)
+    {
+        using var json = JsonDocument.Parse(intervalsJson);
+        return json.RootElement.ValueKind == JsonValueKind.Array
+            ? json.RootElement.EnumerateArray().Select(ReadInterval).ToList()
+            : new[] { ReadInterval(default) };
+    }
+
+    private static WorkInterval ReadInterval(JsonElement element) => new()
+    {
+        Start = TextOrEmpty(element, "start"),
+        End = TextOrEmpty(element, "end"),
+    };
+
+    private static string TextOrEmpty(JsonElement element, string member) =>
+        element.ValueKind == JsonValueKind.Object
+        && element.TryGetProperty(member, out var value)
+        && value.ValueKind == JsonValueKind.String
+            ? value.GetString()!
+            : "";
 }

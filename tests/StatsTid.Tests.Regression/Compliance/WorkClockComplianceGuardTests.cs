@@ -38,10 +38,26 @@ public sealed class WorkClockComplianceGuardTests : IAsyncLifetime
     [InlineData("DRAFT")]
     [InlineData("EMPLOYEE_APPROVED")]
     [InlineData("APPROVED")]
-    public async Task Compliance_Answers200_AndJudgesTheGoodPeriod(string status)
+    public Task Compliance_Answers200_AndJudgesTheGoodPeriod(string status) =>
+        AssertGoodPeriodJudgedAsync(status, """{"start":"ab:cd","end":"21:00"}""");
+
+    /// <summary>
+    /// The same when the bad element is not a period at all: no start, a null start, a null element.
+    ///
+    /// <para><b>Red conditions</b>: read the stored JSON as typed <c>WorkInterval</c> objects; the missing start
+    /// throws while reading, the null element in the reader's own code.</para>
+    /// </summary>
+    [Theory]
+    [InlineData("""{"end":"21:00"}""")]
+    [InlineData("""{"start":null,"end":"21:00"}""")]
+    [InlineData("null")]
+    public Task Compliance_WithAnElementOfTheWrongShape_JudgesTheGoodPeriod(string bad) =>
+        AssertGoodPeriodJudgedAsync("EMPLOYEE_APPROVED", bad);
+
+    private async Task AssertGoodPeriodJudgedAsync(string status, string bad)
     {
         var emp = await _h.SeedEmployeeAsync();
-        await _h.InsertWorkTimeAsync(emp, new DateOnly(2026, 6, 9), ("06:00", "20:00"), ("ab:cd", "21:00"));
+        await _h.InsertWorkTimeAsync(emp, new DateOnly(2026, 6, 9), $$"""[{"start":"06:00","end":"20:00"},{{bad}}]""");
         await _h.InsertPeriodAsync(emp, status, 2026, 6);
 
         var rsp = await _h.Client(emp).GetAsync($"/api/compliance/{emp}/period?year=2026&month=6");

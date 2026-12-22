@@ -1,6 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json;
 
 namespace StatsTid.Tests.Regression.Skema;
 
@@ -89,10 +87,9 @@ public sealed class WorkClockStoredUnreadableRefusalTests : WorkClockTestBase, I
     {
         var (emp, _) = await SeedMonthAsync((GoodStart, GoodEnd), (start, end));
 
-        var rsp = await SendAsync(emp);
+        var before = await StoredStateAsync(emp);
 
-        await AssertUnreadableAsync(rsp);
-        Assert.Equal(0L, await ScalarLongAsync("SELECT COUNT(*) FROM approval_periods WHERE employee_id = @e", ("e", emp)));
+        await AssertUnreadableAsync(await SendAsync(emp), emp, before);
     }
 
     /// <summary>
@@ -105,11 +102,11 @@ public sealed class WorkClockStoredUnreadableRefusalTests : WorkClockTestBase, I
     {
         var (emp, _) = await SeedMonthAsync((GoodStart, GoodEnd), ("ab:cd", "12:00"));
         await InsertPeriodAsync(emp, "DRAFT", LeaderOrg, "HK");
+        var before = await StoredStateAsync(emp);
 
         var rsp = await SelfClient(emp).PostAsync($"/api/approval/{await PeriodIdAsync(emp)}/employee-approve", null);
 
-        await AssertUnreadableAsync(rsp);
-        Assert.Equal(1L, await PeriodCountAsync(emp, "DRAFT"));
+        await AssertUnreadableAsync(rsp, emp, before);
     }
 
     /// <summary>
@@ -127,20 +124,29 @@ public sealed class WorkClockStoredUnreadableRefusalTests : WorkClockTestBase, I
     {
         var (emp, leader) = await SeedMonthAsync((GoodStart, GoodEnd), (start, end));
         await InsertPeriodAsync(emp, status, LeaderOrg, "HK");
+        var before = await StoredStateAsync(emp);
 
-        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/approval/{await PeriodIdAsync(emp)}/approve");
-        request.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
-        var rsp = await LeaderClient(leader).SendAsync(request);
-
-        await AssertUnreadableAsync(rsp);
-        Assert.Equal(1L, await PeriodCountAsync(emp, status));
+        await AssertUnreadableAsync(await ApproveAsync(leader, emp), emp, before);
     }
 
-    private static async Task AssertUnreadableAsync(HttpResponseMessage rsp)
+    /// <summary>
+    /// The order of approve's refusals: the leader who sent the month for the employee is refused as its sender
+    /// (403, four eyes), and is not told that a day cannot be read.
+    ///
+    /// <para><b>Red conditions</b> (mutation): move the unreadable-work refusal to the top of the approve route;
+    /// 422 where 403 is expected.</para>
+    /// </summary>
+    [Fact]
+    public async Task Approve_ByTheSender_Is403_NotUnreadable()
     {
-        JsonElement body = await RefusalAsync(rsp, HttpStatusCode.UnprocessableEntity);
-        Assert.Equal("work_time_interval_unreadable", body.GetProperty("error").GetString());
-        Assert.Equal(new[] { D(Mon8) }, body.GetProperty("days").EnumerateArray().Select(d => d.GetString()).ToArray());
-        Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("message").GetString()));
+        var (emp, leader) = await SeedMonthAsync((GoodStart, GoodEnd), ("ab:cd", "12:00"));
+        await InsertPeriodAsync(emp, "EMPLOYEE_APPROVED", LeaderOrg, "HK");
+        await ExecAsync("UPDATE approval_periods SET employee_approved_by = @l WHERE employee_id = @e", ("l", leader), ("e", emp));
+        var before = await StoredStateAsync(emp);
+
+        var body = await RefusalAsync(await ApproveAsync(leader, emp), HttpStatusCode.Forbidden);
+
+        Assert.Contains("four-eyes", body.GetProperty("reason").GetString());
+        Assert.Equal(before, await StoredStateAsync(emp));
     }
 }

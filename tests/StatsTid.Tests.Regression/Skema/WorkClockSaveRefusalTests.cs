@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 
 namespace StatsTid.Tests.Regression.Skema;
 
@@ -33,13 +34,9 @@ public sealed class WorkClockSaveRefusalTests : SkemaCellClearTestBase, IClassFi
     [InlineData("ab:cd", "12:00")]
     public async Task GoodAndUnreadablePeriod_Is400NamingTheDate_AndStoresNothing(string start, string end)
     {
-        var emp = await SeedEmployeeAsync();
-
-        var rsp = await PostSaveAsync(EmployeeClient(emp), emp, Body(
+        await AssertRefusedAsync(Body(
             (Mon8, new[] { ("13:00", "15:00"), (start, end) }),
             (Tue9, new[] { ("08:00", "10:00") })));
-
-        await AssertRefusedAsync(rsp, emp);
     }
 
     /// <summary>
@@ -52,21 +49,40 @@ public sealed class WorkClockSaveRefusalTests : SkemaCellClearTestBase, IClassFi
     [Fact]
     public async Task OnlyUnreadablePeriod_IsNamedUnreadable_NotEmpty()
     {
-        var emp = await SeedEmployeeAsync();
-
-        var rsp = await PostSaveAsync(EmployeeClient(emp), emp, Body((Mon8, new[] { ("ab:cd", "12:00") })));
-
-        await AssertRefusedAsync(rsp, emp);
+        await AssertRefusedAsync(Body((Mon8, new[] { ("ab:cd", "12:00") })));
     }
 
-    private async Task AssertRefusedAsync(HttpResponseMessage rsp, string emp)
+    /// <summary>
+    /// A period sent as JSON null, or with a null start, is refused like any other unreadable period.
+    ///
+    /// <para><b>Red conditions</b> (mutation): remove a <c>?</c> from <c>iv?.Start</c> in the save's check; the
+    /// null period throws. Let the parser accept a null text; the null start is stored (200).</para>
+    /// </summary>
+    [Theory]
+    [InlineData("[null]")]
+    [InlineData("""[{"start":null,"end":"12:00"}]""")]
+    public async Task NullPeriodOrNullStart_IsRefused(string intervals)
     {
+        await AssertRefusedAsync(new
+        {
+            year = 2026,
+            month = 6,
+            workTime = new[] { new { date = D(Mon8), intervals = JsonNode.Parse(intervals) } },
+        });
+    }
+
+    private async Task AssertRefusedAsync(object save)
+    {
+        var emp = await SeedEmployeeAsync();
+        var before = await StoredStateAsync(emp);
+
+        var rsp = await PostSaveAsync(EmployeeClient(emp), emp, save);
+
         var body = await RefusalAsync(rsp, HttpStatusCode.BadRequest);
         Assert.Equal("work_time_interval_unreadable", body.GetProperty("error").GetString());
         Assert.Equal(D(Mon8), body.GetProperty("date").GetString());
         Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("message").GetString()));
-        Assert.Empty(await WorkAsync(emp));
-        Assert.Empty(await OutboxAsync(emp));
+        Assert.Equal(before, await StoredStateAsync(emp));
     }
 
     private static object Body(params (DateOnly Date, (string Start, string End)[] Intervals)[] days) => new
