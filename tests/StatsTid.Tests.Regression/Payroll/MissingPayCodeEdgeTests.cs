@@ -171,7 +171,7 @@ public sealed class MissingPayCodeEdgeTests : IAsyncLifetime
     /// (<c>WageTypeCodesMissingException</c>).</para>
     /// </summary>
     [Fact]
-    [Trait("S152", "GUARD")]
+    [Trait("S152", "GATE")]
     public async Task Replay_AfterACodeIsRemoved_ShowsTheExportedLines()
     {
         var employeeId = await _w.NewEmployeeAsync("HK");
