@@ -154,7 +154,7 @@ describe('SkemaPage — a failed clear keeps the cell empty and retries (AC-CL-2
     await editCell('Drift & support dag 5', '')
     await waitFor(() => expect(saveBodies).toHaveLength(1))
     expect(saveBodies[0].cleared?.entries).toEqual([{ date: '2026-03-05', projectCode: 'DRIFT' }])
-    await screen.findByRole('alert')
+    await screen.findByText(/Kunne ikke gemme/) // beside the cell's own "kendes ikke" (QUAL-312)
     expect((screen.getByLabelText('Drift & support dag 5') as HTMLInputElement).value).toBe('')
 
     // The failure re-queued the removal from live state; the next fire posts it again.

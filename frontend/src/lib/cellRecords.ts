@@ -3,9 +3,13 @@
 // the value from before the field was entered, every write not yet answered, whether the stored
 // value is known, and the text that could not be read.
 //
-// A CELL IS SETTLED ONLY WHEN NO WRITE IS UNANSWERED AND THE STORED VALUE IS KNOWN. A read never
-// settles it while a write is out. A write stops counting only when it is answered, also when a
-// flush has stopped waiting for it.
+// A CELL IS SETTLED ONLY WHEN NO WRITE IS UNANSWERED AND THE STORED VALUE IS KNOWN. A write stops
+// counting only when it is answered, also when a flush has stopped waiting for it.
+//
+// THE VALUE IS UNKNOWN FROM THE MOMENT IT HAS TO BE READ, and only a read makes it known again. It
+// has to be read after a lost answer, after a restore that was not stored, and whenever the order in
+// which the server stored the writes is not proved: the cell had more than one write out at once, or
+// its month was loaded while a write was out.
 
 export type CellValue = number | undefined
 
@@ -15,6 +19,10 @@ export type WriteAnswer = 'stored' | 'refused' | 'failed' | 'lost'
 
 /** The two places a cell is typed in. Each keeps its own text while both are shown. */
 export type CellSurface = 'grid' | 'panel'
+
+/** What a read left to say about a cell: the value from before could not be saved again, or what is
+    stored is another value than the field showed. */
+export type CellNotice = 'restore' | 'replaced'
 
 /** Text that cannot be read as hours, kept in its field while the value is still `over`. */
 export interface CellText {
@@ -27,22 +35,24 @@ interface Write {
   restore: boolean
   /** The request's promise; null while the write still waits to be sent. */
   sent: Promise<unknown> | null
+  /** It has left for the server (a sent write may still wait in the page's queue). */
+  out: boolean
 }
 
 interface CellRecord {
   /** The field being entered: its value before, the last value passed on, and whether the text now
       cannot be saved. */
-  entry: { before: CellValue; last: CellValue; rejected: boolean } | null
+  entry: { before: CellValue; last: CellValue; rejected: boolean; blind: boolean } | null
   text: Partial<Record<CellSurface, CellText>>
   writes: Map<number, Write>
-  /** The number of the newest write ever asked for, and of the newest one answered as stored. */
+  /** The number of the newest write ever asked for. */
   newest: number
-  stored: number
-  /** A write may have landed that the answers do not show: the newest answer must be read back. */
-  doubt: boolean
+  /** Goes up at every write asked for or answered: a read begun before is out of date. */
+  changes: number
+  /** The order of the writes out is not proved: the last answer is followed by a read. */
+  unordered: boolean
   unknown: boolean
-  /** The restored value was not stored; the field shows what is. */
-  refused: boolean
+  notice: CellNotice | null
 }
 
 export class CellRecords {
@@ -50,6 +60,8 @@ export class CellRecords {
   private listeners = new Set<() => void>()
   private version = 0
   private seq = 0
+  /** The cells with a write out at any time since the month load now under way began. */
+  private duringLoad = new Set<string>()
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -66,7 +78,7 @@ export class CellRecords {
   private at(key: string): CellRecord {
     let r = this.cells.get(key)
     if (!r) {
-      r = { entry: null, text: {}, writes: new Map(), newest: 0, stored: 0, doubt: false, unknown: false, refused: false }
+      r = { entry: null, text: {}, writes: new Map(), newest: 0, changes: 0, unordered: false, unknown: false, notice: null }
       this.cells.set(key, r)
     }
     return r
@@ -78,9 +90,10 @@ export class CellRecords {
 
   // ── The field and its text ──
 
-  /** The field is entered: `value` is what it holds now. */
+  /** The field is entered: `value` is what it holds now. An unknown value is no value to save back. */
   enter(key: string, value: CellValue) {
-    this.at(key).entry = { before: value, last: value, rejected: false }
+    const r = this.at(key)
+    r.entry = { before: value, last: value, rejected: false, blind: r.unknown }
   }
 
   /** What the field now holds: whether it can be saved, and the value passed on, if one was. A value
@@ -119,7 +132,7 @@ export class CellRecords {
     if (!r) return null
     const entry = r.entry
     r.entry = null
-    const back = entry && entry.rejected && (current ? current.value : entry.last) !== entry.before
+    const back = entry && entry.rejected && !entry.blind && (current ? current.value : entry.last) !== entry.before
       ? { value: entry.before }
       : null
     const text = r.text[surface]
@@ -166,23 +179,35 @@ export class CellRecords {
 
   // ── Writes ──
 
-  /** A new write waits to be sent; it replaces one of the cell that was never sent. A value of the
-      person's own (not a restore) ends what was said about the old one. Returns its number. */
+  /** A new write waits to be sent; it replaces one of the cell that was never sent. Returns its
+      number. */
   queue(key: string, restore: boolean): number {
     const r = this.at(key)
     for (const [seq, w] of r.writes) if (!w.sent) r.writes.delete(seq)
     const seq = ++this.seq
-    r.writes.set(seq, { restore, sent: null })
+    r.writes.set(seq, { restore, sent: null, out: false })
     r.newest = seq
-    r.refused = false
-    if (!restore) r.unknown = false
+    r.changes += 1
+    r.notice = null
     this.changed()
     return seq
   }
 
   send(key: string, seq: number, request: Promise<unknown>) {
     const w = this.cells.get(key)?.writes.get(seq)
-    if (w) w.sent = request
+    if (!w) return
+    w.sent = request
+    this.duringLoad.add(key)
+  }
+
+  /** The write leaves for the server now. With another one out, the order they are stored in is not
+      proved. */
+  departed(key: string, seq: number) {
+    const r = this.cells.get(key)
+    const w = r?.writes.get(seq)
+    if (!r || !w) return
+    w.out = true
+    if ([...r.writes.values()].filter((other) => other.out).length > 1) r.unordered = true
   }
 
   /** The requests a send of these cells must wait for, however long they take: when one of the
@@ -193,21 +218,19 @@ export class CellRecords {
     return writes.flatMap((w) => (w.sent ? [w.sent] : []))
   }
 
-  /** Records a write's answer. True when the month must now be read to know what is stored: no
-      write is out, and a lost answer, an answer out of order or a restore not stored is behind. */
+  /** Records a write's answer. True when the month must now be read: no write is out and the cell's
+      value is unknown. */
   answer(key: string, seq: number, answer: WriteAnswer): boolean {
     const r = this.cells.get(key)
     const w = r?.writes.get(seq)
     if (!r || !w) return false
     r.writes.delete(seq)
-    const overtaken = seq < r.stored && answer !== 'refused'
-    if (answer === 'lost' || overtaken || (w.restore && answer !== 'stored')) r.doubt = true
-    if (answer === 'stored') {
-      r.stored = Math.max(r.stored, seq)
-      if (!w.restore && !overtaken && seq === r.newest) r.doubt = false
-    }
+    r.changes += 1
+    const last = r.writes.size === 0
+    if (answer === 'lost' || (w.restore && answer !== 'stored') || (last && r.unordered)) r.unknown = true
+    if (last) r.unordered = false
     this.changed()
-    return r.writes.size === 0 && (r.doubt || r.unknown)
+    return last && r.unknown
   }
 
   /** The restore `seq` has had its time without an answer. It says nothing about a later write. */
@@ -222,22 +245,32 @@ export class CellRecords {
     return this.cells.get(key)?.newest ?? 0
   }
 
+  /** True while a write of the cell is sent and unanswered. */
+  sending(key: string): boolean {
+    return [...(this.cells.get(key)?.writes.values() ?? [])].some((w) => w.sent)
+  }
+
   /** True while any write of the cell is unanswered. */
   writing(key: string): boolean {
     return (this.cells.get(key)?.writes.size ?? 0) > 0
   }
 
-  /** True when a read begun when the newest write was `stamp` can still say what is stored. */
-  readable(key: string, stamp: number): boolean {
-    return !this.writing(key) && this.newest(key) === stamp
+  /** The mark to give `readable` when the read answers; null while a write is out, when no read can
+      say what is stored. */
+  beginRead(key: string): number | null {
+    return this.writing(key) ? null : (this.cells.get(key)?.changes ?? 0)
+  }
+
+  /** True when a read begun at `mark` can still say what is stored. */
+  readable(key: string, mark: number | null): boolean {
+    return mark !== null && !this.writing(key) && (this.cells.get(key)?.changes ?? 0) === mark
   }
 
   /** The stored value was read and is shown. */
-  read(key: string, refused: boolean) {
+  read(key: string, notice: CellNotice | null) {
     const r = this.at(key)
     r.unknown = false
-    r.doubt = false
-    r.refused = refused
+    r.notice = notice
     this.changed()
   }
 
@@ -249,18 +282,30 @@ export class CellRecords {
     this.changed()
   }
 
-  dismissRefused(key: string) {
-    this.at(key).refused = false
+  dismissNotice(key: string) {
+    this.at(key).notice = null
     this.changed()
   }
 
-  /** A month was loaded: what waits to be sent is dropped with the data it was typed over, and a
-      cell with no write out shows what is stored. A write already sent stays until answered. */
+  /** A month load is about to be asked for. */
+  loadBegins() {
+    for (const [key, r] of this.cells) if ([...r.writes.values()].some((w) => w.sent)) this.duringLoad.add(key)
+  }
+
+  /** A month was loaded: what waits to be sent is dropped with the data it was typed over. A write
+      already sent stays until answered. A cell that had a write out while the month was loaded must be
+      read again; so must one already unknown, which only a read of its own settles. */
   hydrate() {
-    for (const r of this.cells.values()) {
+    for (const [key, r] of this.cells) {
       for (const [seq, w] of r.writes) if (!w.sent) r.writes.delete(seq)
-      if (r.writes.size === 0) r.unknown = r.doubt = r.refused = false
+      r.notice = null
+      if (r.writes.size > 0) r.unordered = true
+      else if (r.unordered || this.duringLoad.has(key)) {
+        r.unordered = false
+        r.unknown = true
+      }
     }
+    this.duringLoad = new Set()
     this.changed()
   }
 
@@ -268,8 +313,8 @@ export class CellRecords {
     return this.keys((r) => r.unknown)
   }
 
-  refusedKeys(): string[] {
-    return this.keys((r) => r.refused)
+  notices(): [string, CellNotice][] {
+    return [...this.cells].flatMap(([key, r]): [string, CellNotice][] => (r.notice ? [[key, r.notice]] : []))
   }
 
   /** The cells that are not settled. */

@@ -46,7 +46,7 @@ export function Header() {
     if (startedRef.current) return
     startedRef.current = true
     setPhase('waiting')
-    const { release: releaseHolder, answer } = flushAndLock()
+    const { release: releaseHolder, answer, shown } = flushAndLock()
     releaseRef.current = releaseHolder
     const { outcome, kinds: unsettled } = await answer
     if (unmountedRef.current) return // the unmount released the holder
@@ -59,6 +59,7 @@ export function Header() {
     }
     setKinds(unsettled.length > 0 ? unsettled : ['save'])
     setPhase('notice')
+    shown()
   }
 
   const stay = () => {

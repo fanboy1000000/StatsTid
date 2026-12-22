@@ -151,21 +151,24 @@ export function lock(): () => void {
 
 /** Takes one holder's lock at once and hands out its release at once, so that it can be given up
     while the answer is still waited for. `answer` is the page's coordinated flush together with,
-    under the same deadline, every save still unsettled, also one whose page has gone. With neither
+    under the same deadline, every save still unsettled, also one whose page has gone, and the failures
+    of gone pages; the caller calls `shown` once it has told the person about them. With neither
     it is `saved`. The holder counts until `release` is called. */
-export function flushAndLock(): { release: () => void; answer: Promise<SaveReport> } {
+export function flushAndLock(): { release: () => void; answer: Promise<SaveReport>; shown: () => void } {
   const release = take()
   const earlier = settleUnsettled()
   const page = runFlush(registeredFlush)
+  let gone: SaveKind[] = []
   const answer = Promise.all([earlier, page]).then(([waited, report]): SaveReport => {
-    const gone = [...lost]
-    lost.clear() // named by this answer
+    gone = [...lost]
     return {
       outcome: worstOutcome([waited.outcome, report.outcome, gone.length > 0 ? 'failed' : 'saved']),
       kinds: [...new Set([...report.kinds, ...waited.kinds, ...gone])],
     }
   })
-  return { release, answer }
+  // Only what has been put in front of the person is forgotten.
+  const shown = () => { for (const kind of gone) lost.delete(kind) }
+  return { release, answer, shown }
 }
 
 async function runFlush(flush: Flush | null): Promise<SaveReport> {

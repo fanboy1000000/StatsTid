@@ -9,6 +9,7 @@ const request = () => Promise.resolve()
 function sent(records: CellRecords, restore = false) {
   const seq = records.queue(K, restore)
   records.send(K, seq, request())
+  records.departed(K, seq)
   return seq
 }
 
@@ -67,6 +68,7 @@ describe('when the month must be read, and the cell is unknown from then', () =>
     r.answer(K, first, 'lost')
     expect(r.unknownKeys()).toEqual([K])
     r.send(K, retry, request())
+    r.departed(K, retry)
     expect(r.answer(K, retry, 'stored')).toBe(true)
     expect(r.unsettledKeys()).toEqual([K])
     r.read(K, null)
@@ -78,6 +80,16 @@ describe('when the month must be read, and the cell is unknown from then', () =>
     const [a, b] = [sent(r), sent(r)]
     expect(r.answer(K, a, 'stored')).toBe(false) // the other is still out
     expect(r.answer(K, b, 'refused')).toBe(true)
+  })
+
+  it('not a write that only waits in the queue behind another', () => {
+    const r = new CellRecords()
+    const first = sent(r)
+    const second = r.queue(K, false)
+    r.send(K, second, request())
+    r.answer(K, first, 'stored')
+    r.departed(K, second)
+    expect(r.answer(K, second, 'stored')).toBe(false)
   })
 
   it('a month loaded again while a write is out, or since the load began', () => {

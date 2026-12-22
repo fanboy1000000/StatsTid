@@ -314,6 +314,9 @@ interface PendingCell {
 }
 interface MonthEnv { year: number; month: number }
 
+/** The way out of a wait that does not end: a new page asks the server again. */
+const RELOAD_HINT = 'Genindlæs siden, hvis det ikke går over.'
+
 /** How long a restoring save may be unanswered before its cell stops showing a value. */
 const RESTORE_UNANSWERED_MS = 15_000
 
@@ -694,13 +697,14 @@ export function SkemaPage() {
   const saveSerialNoRef = useRef(0)
   const reportedUpToRef = useRef(0)
   const saveSerial = useCallback(
-    (batch: SaveBatch, after?: Promise<unknown>[]) => {
+    (batch: SaveBatch, after?: Promise<unknown>[], onLeave?: () => void) => {
       const serial = ++saveSerialNoRef.current
       const prev = saveTailRef.current
-      const send = (): ReturnType<typeof saveBatch> =>
-        holds()
-          ? saveBatch(batch)
-          : Promise.resolve({ status: 'failed', httpStatus: 401, error: 'Ikke sendt: du er ikke længere logget ind' })
+      const send = (): ReturnType<typeof saveBatch> => {
+        if (!holds()) return Promise.resolve({ status: 'failed', httpStatus: 401, error: 'Ikke sendt: du er ikke længere logget ind' })
+        onLeave?.()
+        return saveBatch(batch)
+      }
       // `after`: saves that must have SETTLED first, however long they take (a restoring save must
       // not overtake the save it undoes).
       const run = (after ? Promise.allSettled(after).then(() => prev) : prev).then(send)
@@ -738,6 +742,7 @@ export function SkemaPage() {
       const answered = await waitBounded(saveTailRef.current, SAVE_QUEUE_WAIT_MS)
       const [hung] = [...hungSavesRef.current.values()]
       hungSavesRef.current.clear() // named once, not at every later load
+      records.loadBegins() // the load is asked for when this answers
       if (hung) reportUnanswered(hung)
       else if (!answered) {
         const [live] = [...cellSavesInFlightRef.current.values(), ...workTimeSavesInFlightRef.current.values()]
@@ -745,7 +750,7 @@ export function SkemaPage() {
         reportUnanswered(live ?? null)
       }
     }
-  }, [reportUnanswered])
+  }, [reportUnanswered, records])
 
   /** What a day's grid value should be: the newest unanswered save (other than `exceptSeq`) that is
       not SUPERSEDED, else server truth. A save is superseded once a newer save for the day has
@@ -1027,17 +1032,22 @@ export function SkemaPage() {
       answered as not stored. */
   const readBack = useCallback(async (env: MonthEnv, cells: { rowKey: string; date: string; hours: number | null; isAbsence: boolean }[], notStored: boolean) => {
     const epoch = hydrationEpochRef.current
-    const stamps = cells.map((c) => records.newest(`${c.rowKey}:${c.date}`))
-    const month = holds() ? await readMonth(env.year, env.month) : null
+    const marks = cells.map((c) => records.beginRead(`${c.rowKey}:${c.date}`))
+    // Bounded: a read that does not answer leaves the value unknown, and "Læs igen" is the way out.
+    let month: Awaited<ReturnType<typeof readMonth>> = null
+    if (holds()) {
+      await waitBounded(readMonth(env.year, env.month).then((m) => { month = m }), SAVE_QUEUE_WAIT_MS)
+    }
+    const answered = month as Awaited<ReturnType<typeof readMonth>>
     if (epoch !== hydrationEpochRef.current) return
     const confirmed: string[] = []
     cells.forEach((c, i) => {
       const key = `${c.rowKey}:${c.date}`
-      if (!records.readable(key, stamps[i])) return
-      if (!month) { records.lose(key); return }
+      if (!records.readable(key, marks[i])) return
+      if (!answered) { records.lose(key); return }
       const found = c.isAbsence
-        ? month.absences.find((a) => a.absenceType === c.rowKey && a.date === c.date)?.hours
-        : month.entries.find((e) => (e.projectCode ?? '') === c.rowKey && e.date === c.date)?.hours
+        ? answered.absences.find((a) => a.absenceType === c.rowKey && a.date === c.date)?.hours
+        : answered.entries.find((e) => (e.projectCode ?? '') === c.rowKey && e.date === c.date)?.hours
       const value = found === 0 ? undefined : found
       if (value === undefined) serverCellsRef.current.delete(key)
       else serverCellsRef.current.set(key, value)
@@ -1048,7 +1058,9 @@ export function SkemaPage() {
         return next
       })
       const wanted = c.hours === 0 ? undefined : (c.hours ?? undefined)
-      records.read(key, notStored && value !== wanted)
+      // Said when what is stored is not what was asked for or what the field last showed.
+      const shown = localCellsRef.current.get(key)
+      records.read(key, notStored && value !== wanted ? 'restore' : value !== shown ? 'replaced' : null)
       if (notStored && value === wanted) confirmed.push(c.date)
     })
     // What was asked for is stored after all: its "Ikke gemt" message goes.
@@ -1097,7 +1109,8 @@ export function SkemaPage() {
       else entries.push({ date: c.date, projectCode: c.rowKey, hours: c.hours })
     }
     const cleared = { entries: clearedEntries, absences: clearedAbsences, workTime: null }
-    const save = saveSerial({ year: env.year, month: env.month, entries, absences, workTime: null, cleared, isDropped: () => epoch !== hydrationEpochRef.current }, after).then((result) => {
+    const save = saveSerial({ year: env.year, month: env.month, entries, absences, workTime: null, cleared, isDropped: () => epoch !== hydrationEpochRef.current }, after,
+      () => { for (const c of changes) records.departed(`${c.rowKey}:${c.date}`, c.seq) }).then((result) => {
       const current = dataMonthRef.current
       const here =
         current != null && current.year === env.year && current.month === env.month && epoch === hydrationEpochRef.current
@@ -1750,9 +1763,25 @@ export function SkemaPage() {
     () => new Set([...unknownCells].filter((key) => key.slice(-10) === openDayDate).map((key) => key.slice(0, -11))),
     [unknownCells, openDayDate],
   )
+  /** "Drift 10. marts": a cell as the person knows it. */
+  const cellName = useCallback(
+    (key: string) => `${rows.find((r) => r.key === key.slice(0, -11))?.label ?? key.slice(0, -11)} ${formatShortDate(key.slice(-10))}`,
+    [rows],
+  )
+  const notices = new Map(records.notices())
   const [approvalBlocked, setApprovalBlocked] = useState<string | null>(null)
 
   const [approving, setApproving] = useState(false)
+
+  // A month has been loaded: a cell of it that is still unknown is settled only by a read of its own.
+  useEffect(() => {
+    if (!data) return
+    const shown = `${data.year}-${String(data.month).padStart(2, '0')}-`
+    const cells = records.unknownKeys()
+      .filter((key) => key.slice(-10).startsWith(shown) && !records.writing(key))
+      .map((key) => ({ rowKey: key.slice(0, -11), date: key.slice(-10), hours: null, isAbsence: absenceTypeSet.has(key.slice(0, -11)) }))
+    if (cells.length > 0) void readBack({ year: data.year, month: data.month }, cells, false)
+  }, [data, records, readBack, absenceTypeSet])
 
   const handleApprove = useCallback(
     () => {
@@ -1781,8 +1810,9 @@ export function SkemaPage() {
         if (!cellsSaved) return 'failed'
         const workTimeSaved = await flushWorkTimeSave()
         if (!workTimeSaved) return 'failed'
-        if (records.unsettledKeys().some(ofMonth))
-          return block('det vides endnu ikke, hvad der er gemt i mindst ét timefelt.')
+        const unsettled = records.unsettledKeys().filter(ofMonth)
+        if (unsettled.length > 0)
+          return block(`det vides endnu ikke, hvad der er gemt i: ${unsettled.map(cellName).join(', ')}. ${RELOAD_HINT}`)
         if (!holds()) return 'failed'
 
         setApproving(true)
@@ -1802,7 +1832,7 @@ export function SkemaPage() {
         }
       }))
     },
-    [data, monthMismatch, employeeApprove, submitAndApprove, flushCellSave, flushWorkTimeSave, clearApprovalValidationError, withBusy, trackAction, holds, records, year, month],
+    [data, monthMismatch, employeeApprove, submitAndApprove, flushCellSave, flushWorkTimeSave, clearApprovalValidationError, withBusy, trackAction, holds, records, year, month, cellName],
   )
 
   if (loading && !data) {
@@ -1877,30 +1907,35 @@ export function SkemaPage() {
         </Alert>
       )}
       {/* Hours cells in doubt (QUAL-312): these stay until the cell is settled or dismissed */}
-      {[...unknownCells, ...records.refusedKeys().filter((key) => !unknownCells.has(key))]
+      {[...new Set([...unknownCells, ...notices.keys()])]
         .filter((key) => key.slice(-10).startsWith(`${year}-${String(month).padStart(2, '0')}-`))
         .map((key) => {
           const rowKey = key.slice(0, -11)
           const date = key.slice(-10)
-          const name = `${rows.find((r) => r.key === rowKey)?.label ?? rowKey} ${formatShortDate(date)}`
+          const name = cellName(key)
           return unknownCells.has(key) ? (
             <Alert key={key} variant="error">
               {name}: Den gemte værdi kendes ikke.{' '}
-              {records.writing(key) ? (
-                'En ændring er stadig på vej.'
+              {records.sending(key) ? (
+                `En ændring er stadig på vej. ${RELOAD_HINT}`
               ) : (
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => void readBack({ year, month }, [{ rowKey, date, hours: null, isAbsence: absenceTypeSet.has(rowKey) }], false)}
+                  // A save that waits to be sent again is sent first; its answer reads the month.
+                  onClick={() => void (records.writing(key)
+                    ? flushCellSave()
+                    : readBack({ year, month }, [{ rowKey, date, hours: null, isAbsence: absenceTypeSet.has(rowKey) }], false))}
                 >
                   Læs igen
                 </Button>
               )}
             </Alert>
           ) : (
-            <Alert key={key} variant="error" onDismiss={() => records.dismissRefused(key)}>
-              {name}: Den tidligere værdi kunne ikke gemmes igen. Feltet viser det, der er gemt.
+            <Alert key={key} variant="error" onDismiss={() => records.dismissNotice(key)}>
+              {name}: {notices.get(key) === 'restore'
+                ? 'Den tidligere værdi kunne ikke gemmes igen.'
+                : 'Der er gemt en anden værdi, end feltet viste.'} Feltet viser det, der er gemt.
             </Alert>
           )
         })}
@@ -2045,6 +2080,7 @@ export function SkemaPage() {
           onPeriodsChange={handlePanelPeriodsChange}
           onAllocationChange={handlePanelAllocationChange}
           onAllocationRestore={handlePanelAllocationRestore}
+          locked={editLocked}
           records={records}
           unknownKeys={panelUnknownKeys}
           onClose={closePanel}

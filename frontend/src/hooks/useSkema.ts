@@ -338,7 +338,7 @@ export function useSkema(
   )
   const confirmSaved = useCallback((y: number, m: number, dates: string[]) => {
     setActionError((prev) =>
-      prev?.kind === 'save' && prev.year === y && prev.month === m && (prev.dates ?? []).every((d) => dates.includes(d))
+      prev?.kind === 'save' && prev.year === y && prev.month === m && !!prev.dates?.length && prev.dates.every((d) => dates.includes(d))
         ? null
         : prev,
     )

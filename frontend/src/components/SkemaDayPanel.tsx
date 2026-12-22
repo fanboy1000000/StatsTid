@@ -110,6 +110,8 @@ interface SkemaDayPanelProps {
   /** The day's rows whose stored hours are unknown: shown empty and marked, and what rests on them
       is shown as unknown. */
   unknownKeys?: ReadonlySet<string>
+  /** The page takes no edits now: the fields can be read, not changed. */
+  locked?: boolean
   onClose: () => void
   /** The step-2 header's "Administrer projekter" link (wired by 7205). */
   onOpenManager: () => void
@@ -172,6 +174,7 @@ export function SkemaDayPanel({
   onAllocationRestore,
   records: sharedRecords,
   unknownKeys,
+  locked = false,
   onClose,
   onOpenManager,
 }: SkemaDayPanelProps) {
@@ -317,6 +320,7 @@ export function SkemaDayPanel({
   const [negativeAlloc, setNegativeAlloc] = useState<string | null>(null)
 
   const handleAllocInput = (key: string, raw: string) => {
+    if (locked) return
     fieldRef.current = { date, key }
     setEditingAlloc({ key, raw })
     const reading = readHours(raw)
@@ -409,6 +413,7 @@ export function SkemaDayPanel({
                     id={`period-${p.id}-fra`}
                     className={styles.timeField}
                     value={p.from}
+                    readOnly={locked}
                     placeholder="10:27"
                     inputMode="numeric"
                     error={invalid}
@@ -422,6 +427,7 @@ export function SkemaDayPanel({
                     id={`period-${p.id}-til`}
                     className={styles.timeField}
                     value={p.to}
+                    readOnly={locked}
                     placeholder="13:03"
                     inputMode="numeric"
                     error={invalid}
@@ -436,6 +442,7 @@ export function SkemaDayPanel({
                       type="button"
                       className={styles.iconButton}
                       onClick={() => removePeriod(i)}
+                      disabled={locked}
                       aria-label="Fjern periode"
                     >
                       <IconTrash />
@@ -444,7 +451,7 @@ export function SkemaDayPanel({
                 </div>
               )
             })}
-            <button type="button" className={styles.addRow} onClick={addPeriod}>
+            <button type="button" className={styles.addRow} onClick={addPeriod} disabled={locked}>
               + Tilføj periode
             </button>
             <div className={styles.workTotal}>
@@ -494,6 +501,7 @@ export function SkemaDayPanel({
                   placeholder="0"
                   inputMode="decimal"
                   disabled={stepTwoDisabled}
+                  readOnly={locked}
                   onFocus={() => {
                     fieldRef.current = { date, key: p.key }
                     records.enter(cellKey(p.key), allocations.get(p.key))
