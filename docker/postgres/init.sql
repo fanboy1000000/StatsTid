@@ -1091,7 +1091,10 @@ CREATE TABLE IF NOT EXISTS approval_audit (
     actor_id            TEXT        NOT NULL,
     actor_role          TEXT        NOT NULL,
     comment             TEXT,
-    timestamp           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    timestamp           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    -- The month's version before and after the action (ADR-019 D8). A first send has no version before.
+    version_before      BIGINT      NULL,
+    version_after       BIGINT      NULL
 );
 CREATE INDEX IF NOT EXISTS idx_approval_audit_period ON approval_audit(period_id);
 

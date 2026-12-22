@@ -201,19 +201,22 @@ internal static class ForcedRollbackHarness
             employee_approved_by TEXT,
             employee_deadline   DATE,
             manager_deadline    DATE,
-            -- S49 / ADR-027 Phase 3 approval-routing columns (KEPT for audit; ORG_SCOPE_FALLBACK
-            -- stays a valid classification). ApprovalPeriodRepository.UpdateStatusAsync writes both
-            -- on the APPROVED/REJECTED paths. S94 (TASK-9403/9406): the REQUIRED-mode
-            -- explicit_fallback_confirmation column was DROPPED — REQUIRED-mode enforcement is retired
-            -- (ADR-035 OQ6). Mirrors init.sql.
+            -- The approval-routing columns ApprovalPeriodRepository.UpdateStatusAsync writes on the
+            -- APPROVED/REJECTED paths (ADR-027).
             designated_approver_id TEXT,
             approval_method     TEXT        DEFAULT 'PRE_REPORTING_LINE'
-                                            CHECK (approval_method IN ('DESIGNATED_MANAGER', 'ORG_SCOPE_FALLBACK', 'ACTING_MANAGER', 'PRE_REPORTING_LINE')),
+                                            CHECK (approval_method IN ('DESIGNATED_MANAGER', 'ORG_SCOPE_FALLBACK', 'ACTING_MANAGER', 'PRE_REPORTING_LINE', 'UNIT_LEADER', 'UNIT_LEADER_VIKAR')),
             agreement_code      TEXT        NOT NULL,
             ok_version          TEXT        NOT NULL,
             created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            version             BIGINT      NOT NULL DEFAULT 1,
             UNIQUE (employee_id, period_start, period_end)
         );
+        CREATE INDEX IF NOT EXISTS idx_approval_employee ON approval_periods(employee_id);
+        CREATE INDEX IF NOT EXISTS idx_approval_org ON approval_periods(org_id);
+        CREATE INDEX IF NOT EXISTS idx_approval_status ON approval_periods(status);
+        CREATE INDEX IF NOT EXISTS idx_approval_period ON approval_periods(period_start, period_end);
+        CREATE INDEX IF NOT EXISTS idx_approval_employee_period_end ON approval_periods (employee_id, period_end DESC);
 
         CREATE TABLE IF NOT EXISTS approval_audit (
             audit_id            BIGSERIAL   PRIMARY KEY,
@@ -222,8 +225,11 @@ internal static class ForcedRollbackHarness
             actor_id            TEXT        NOT NULL,
             actor_role          TEXT        NOT NULL,
             comment             TEXT,
-            timestamp           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            timestamp           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            version_before      BIGINT      NULL,
+            version_after       BIGINT      NULL
         );
+        CREATE INDEX IF NOT EXISTS idx_approval_audit_period ON approval_audit(period_id);
 
         CREATE TABLE IF NOT EXISTS agreement_configs (
             config_id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),

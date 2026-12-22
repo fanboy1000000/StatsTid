@@ -94,11 +94,20 @@ public sealed class TxContractTests : IAsyncLifetime
             employee_approved_by TEXT,
             employee_deadline   DATE,
             manager_deadline    DATE,
+            designated_approver_id TEXT,
+            approval_method     TEXT        DEFAULT 'PRE_REPORTING_LINE'
+                                            CHECK (approval_method IN ('DESIGNATED_MANAGER', 'ORG_SCOPE_FALLBACK', 'ACTING_MANAGER', 'PRE_REPORTING_LINE', 'UNIT_LEADER', 'UNIT_LEADER_VIKAR')),
             agreement_code      TEXT        NOT NULL,
             ok_version          TEXT        NOT NULL,
             created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            version             BIGINT      NOT NULL DEFAULT 1,
             UNIQUE (employee_id, period_start, period_end)
         );
+        CREATE INDEX IF NOT EXISTS idx_approval_employee ON approval_periods(employee_id);
+        CREATE INDEX IF NOT EXISTS idx_approval_org ON approval_periods(org_id);
+        CREATE INDEX IF NOT EXISTS idx_approval_status ON approval_periods(status);
+        CREATE INDEX IF NOT EXISTS idx_approval_period ON approval_periods(period_start, period_end);
+        CREATE INDEX IF NOT EXISTS idx_approval_employee_period_end ON approval_periods (employee_id, period_end DESC);
 
         CREATE TABLE IF NOT EXISTS approval_audit (
             audit_id            BIGSERIAL   PRIMARY KEY,
@@ -107,8 +116,11 @@ public sealed class TxContractTests : IAsyncLifetime
             actor_id            TEXT        NOT NULL,
             actor_role          TEXT        NOT NULL,
             comment             TEXT,
-            timestamp           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            timestamp           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            version_before      BIGINT      NULL,
+            version_after       BIGINT      NULL
         );
+        CREATE INDEX IF NOT EXISTS idx_approval_audit_period ON approval_audit(period_id);
 
         CREATE TABLE IF NOT EXISTS agreement_configs (
             config_id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -469,7 +481,7 @@ public sealed class TxContractTests : IAsyncLifetime
         await conn.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
 
-        await repo.AppendAuditAsync(conn, tx, periodId, "SUBMITTED", "tester", "EMPLOYEE", null);
+        await repo.AppendAuditAsync(conn, tx, periodId, "SUBMITTED", "tester", "EMPLOYEE", null, 2);
 
         await AssertTxStillUsable(conn, tx);
         Assert.Equal(1L, await CountInsideTx(conn, tx, "approval_audit", "period_id", periodId));

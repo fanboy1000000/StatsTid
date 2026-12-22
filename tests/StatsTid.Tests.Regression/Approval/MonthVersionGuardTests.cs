@@ -1,4 +1,9 @@
 using System.Net;
+using Npgsql;
+using StatsTid.Infrastructure;
+using StatsTid.Infrastructure.Security;
+using StatsTid.SharedKernel.Security;
+using ReportingLineModel = StatsTid.SharedKernel.Models.ReportingLine;
 
 namespace StatsTid.Tests.Regression.Approval;
 
@@ -168,6 +173,122 @@ public sealed class MonthVersionGuardTests : MonthVersionTestBase
         var statuses = new[] { (await one).StatusCode, (await two).StatusCode };
         Assert.Equal(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }, statuses.Order().ToArray());
         Assert.Equal(1L, await CountApprovalAuditAsync(month.PeriodId, "APPROVED"));
+    }
+
+    /// <summary>
+    /// The refusals approve, reject and reopen give inside their transaction, each reached with an old version.
+    /// The request passes its first checks and waits for a lock the test holds; the test's transaction makes the
+    /// change that refuses it and commits. The payroll lock is
+    /// <see cref="SentToPayroll_Reopen_WithAnOldVersion_Stays409PayrollLocked"/>, the unreadable clock time
+    /// <see cref="MonthVersionGateTests.UnreadableTime_AndAnOldVersion_Answers422"/>.
+    ///
+    /// <para><b>Red conditions (mutation).</b> Judge the version, on the row as it stands, before the one
+    /// refusal: 412 where its own answer is asserted.</para>
+    /// </summary>
+    [Theory]
+    [InlineData("approve", "organisation")]
+    [InlineData("reject", "organisation")]
+    [InlineData("reopen", "organisation")]
+    [InlineData("approve", "authority")]
+    [InlineData("reject", "authority")]
+    [InlineData("reopen", "authority")]
+    [InlineData("approve", "sender")]
+    [InlineData("reject", "sender")]
+    [InlineData("approve", "status")]
+    [InlineData("reject", "status")]
+    [InlineData("reopen", "status")]
+    [InlineData("reopen", "status-own")]
+    public async Task RefusedInsideTheTransaction_WithAnOldVersion_KeepsItsAnswer(string action, string changed)
+    {
+        var employeeId = $"s152_mv_intx_{action}_{changed}";
+        var actorId = employeeId + "_actor";
+        var month = await SentMonthAsync(employeeId);
+        if (changed == "authority")
+            await SeedLeaderAsync(actorId, employeeId);
+        var client = changed switch
+        {
+            "authority" => ClientForRole(actorId, StatsTidRoles.LocalLeader),
+            "status-own" => EmployeeClient(employeeId),
+            _ => Hr(actorId),
+        };
+
+        // The organisation must change between the scope check's read of it and the lock; the employee's own
+        // reopen takes no organisation lock and waits for the month's row.
+        await using var hold = changed switch
+        {
+            "organisation" => await HoldAsync("LOCK TABLE organizations IN ACCESS EXCLUSIVE MODE", employeeId),
+            "status-own" => await HoldRowAsync(month.PeriodId),
+            _ => await HoldAsync("SELECT pg_advisory_xact_lock(hashtext('reporting-org-' || @id))", Org),
+        };
+        var request = ActAsync(client, month.PeriodId, action, Stale);
+        await WaitForBlockedAsync(hold.Pid, 1, $"the {action} waiting for the lock the test holds", request);
+        switch (changed)
+        {
+            case "organisation":
+                await hold.ExecuteAsync("UPDATE users SET primary_org_id = 'STY01', version = version + 1 WHERE user_id = @id", employeeId);
+                break;
+            case "authority":
+                await hold.ExecuteAsync("DELETE FROM reporting_lines WHERE employee_id = @id", employeeId);
+                break;
+            case "sender":
+                await hold.ExecuteAsync(
+                    "UPDATE approval_periods SET employee_approved_by = employee_id || '_actor', version = version + 2 WHERE period_id = @id",
+                    month.PeriodId);
+                break;
+            default:
+                await hold.ExecuteAsync(
+                    "UPDATE approval_periods SET status = 'DRAFT', version = version + 1 WHERE period_id = @id", month.PeriodId);
+                break;
+        }
+        var before = await SnapshotAsync(month.PeriodId, employeeId, hold);
+        await hold.ReleaseAsync();
+
+        var refusedAs = changed is "authority" or "sender" ? HttpStatusCode.Forbidden : HttpStatusCode.Conflict;
+        var body = await BodyAsync(await request, refusedAs);
+        switch (changed)
+        {
+            case "organisation":
+                Assert.Equal(OrgScopeValidator.OrganisationDriftReason, body.GetProperty("error").GetString());
+                break;
+            case "authority":
+                Assert.Equal("Access denied", body.GetProperty("error").GetString());
+                Assert.NotEqual(SenderReason, body.GetProperty("reason").GetString());
+                break;
+            case "sender":
+                Assert.Equal(SenderReason, body.GetProperty("reason").GetString());
+                break;
+            default:
+                Assert.Equal("Period status changed concurrently; refresh and retry.", body.GetProperty("error").GetString());
+                break;
+        }
+        Assert.Equal(before, await SnapshotAsync(month.PeriodId, employeeId));
+    }
+
+    /// <summary>A leader whose authority over the employee is one reporting line.</summary>
+    private async Task SeedLeaderAsync(string leaderId, string employeeId)
+    {
+        await SeedEmployeeAsync(leaderId);
+        await using (var conn = new NpgsqlConnection(Fx.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "INSERT INTO role_assignments (user_id, role_id, org_id, scope_type, assigned_by) " +
+                "VALUES (@id, 'LOCAL_LEADER', 'STY02', 'ORG_ONLY', 'TEST')", conn);
+            cmd.Parameters.AddWithValue("id", leaderId);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await new ReportingLineRepository(Fx.Db).AssignAsync(null, new ReportingLineModel
+        {
+            ReportingLineId = Guid.Empty,
+            EmployeeId = employeeId,
+            ManagerId = leaderId,
+            OrganisationId = Org,
+            Relationship = "PRIMARY",
+            EffectiveFrom = new DateOnly(2026, 1, 1),
+            Source = "MANUAL",
+            Version = 0,
+            CreatedBy = "TEST",
+        });
     }
 
     private Task AssertNoAuthorityAsync(Sent month, string employeeId, string action)

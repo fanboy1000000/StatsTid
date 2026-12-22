@@ -83,6 +83,47 @@ public sealed class ApprovalFourEyesPredicateTests : IClassFixture<ApprovalPerio
         Assert.Equal(Other, approvedByAfterAdmit);
     }
 
+    /// <summary>
+    /// <b>The versions returned are those of the row the update wrote (ADR-019 D8, QUAL-309).</b> Another
+    /// transaction has changed the month's status and raised its version, uncommitted; the status change under
+    /// test waits for that row. After the commit it must report the other transaction's status and version as the
+    /// previous ones. Both statement shapes: with the four-eyes rule (approve) and without it (reopen).
+    ///
+    /// <para><b>Red conditions (mutation).</b> Read the previous version without <c>FOR UPDATE</c>: it is 1
+    /// where 2 is asserted.</para>
+    /// </summary>
+    [Theory]
+    [InlineData("APPROVED")]
+    [InlineData("DRAFT")]
+    public async Task WaitsBehindAStatusChange_ReportsTheVersionThatChangeLeft(string to)
+    {
+        var periodId = await SeedLegacySubmittedRowAsync($"s152_wait_{to}");
+
+        await using var side = _fx.Factory.Create();
+        await side.OpenAsync();
+        await using var sideTx = await side.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+        await using (var send = new NpgsqlCommand(
+            "UPDATE approval_periods SET status = 'EMPLOYEE_APPROVED', employee_approved_by = submitted_by, version = version + 1 WHERE period_id = @id",
+            side, sideTx))
+        {
+            send.Parameters.AddWithValue("id", periodId);
+            Assert.Equal(1, await send.ExecuteNonQueryAsync());
+        }
+
+        await using var conn = _fx.Factory.Create();
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+        var waiting = _repo.TryUpdateStatusConditionalAsync(
+            conn, tx, periodId, to, new[] { "SUBMITTED", "EMPLOYEE_APPROVED" }, Other);
+        Assert.True(await IsBlockedByAsync(conn.ProcessID, side.ProcessID, waiting),
+            "the status change did not wait for the row the other transaction holds");
+        await sideTx.CommitAsync();
+
+        Assert.Equal(new ApprovalStatusTransition("EMPLOYEE_APPROVED", 2, 3), await waiting);
+        await tx.CommitAsync();
+        Assert.Equal(to, (await ReadRowAsync(periodId)).Status);
+    }
+
     // ── Seeding and reads ───────────────────────────────────────────────────────────────────
 
     /// <summary>A legacy row: <c>SUBMITTED</c>, <c>submitted_by</c> = <see cref="Sender"/>, no
@@ -109,6 +150,25 @@ public sealed class ApprovalFourEyesPredicateTests : IClassFixture<ApprovalPerio
         var id = await cmd.ExecuteScalarAsync();
         Assert.NotNull(id);
         return (Guid)id!;
+    }
+
+    /// <summary>Waits, at most 10 seconds, until <paramref name="pid"/> is blocked by
+    /// <paramref name="holder"/>; false when the call ends first.</summary>
+    private async Task<bool> IsBlockedByAsync(int pid, int holder, Task call)
+    {
+        await using var conn = _fx.Factory.Create();
+        await conn.OpenAsync();
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline && !call.IsCompleted)
+        {
+            await using var cmd = new NpgsqlCommand("SELECT @holder = ANY(pg_blocking_pids(@pid))", conn);
+            cmd.Parameters.AddWithValue("holder", holder);
+            cmd.Parameters.AddWithValue("pid", pid);
+            if ((bool)(await cmd.ExecuteScalarAsync())!)
+                return true;
+            await Task.Delay(50);
+        }
+        return false;
     }
 
     private async Task<(string Status, string? ApprovedBy)> ReadRowAsync(Guid periodId)

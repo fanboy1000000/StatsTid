@@ -190,7 +190,7 @@ public sealed class WorkTimeProjectionAtomicTests : IAsyncLifetime
             var periodId = await _approvalRepo.CreateAsync(conn, tx, period);
             await _approvalRepo.UpdateStatusAsync(conn, tx, periodId, "EMPLOYEE_APPROVED", "tester");
             await _approvalRepo.AppendAuditAsync(
-                conn, tx, periodId, "SUBMITTED", "tester", "EMPLOYEE", "Employee self-approval");
+                conn, tx, periodId, "SUBMITTED", "tester", "EMPLOYEE", null, 2, "Employee self-approval");
             await tx.CommitAsync();
         }
 
