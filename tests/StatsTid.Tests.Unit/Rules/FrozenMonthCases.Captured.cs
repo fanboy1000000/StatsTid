@@ -31,6 +31,8 @@ internal static partial class FrozenMonthCases
         EasterMarch2027(),
         LeavesSchemeAtPeriodEnd(),
         PartTime0625HalfEvenSeptember2026(),
+        LeaverWithCapAndExceptionSeptember2026(),
+        StartsMidMonthSeptember2026(),
     ];
 
     // Skaertorsdag 2, Langfredag 3, 2. Paaskedag 6 April; work on the 3rd, a sick day the 7th.
@@ -40,34 +42,6 @@ internal static partial class FrozenMonthCases
         Work(2026, 4, 7.75m, 1, 3, 8, 9, 10, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 27, 28, 29, 30),
         opening: 3.35m,
         absences: [Absent(D(2026, 4, 7), AbsenceTypes.SickDay, 7.4m)]);
-
-    // AC at half time; 24 December a half day given as full-time hours (3.25 x 0.5 = 1.625).
-    private static FrozenMonthCase ChristmasCustomaryHoursDecember2026() => Month(
-        "10-half-time-ac-december-2026-customary-hours", 2026, 12,
-        [Piece(D(2026, 12, 1), D(2026, 12, 31), Config("AC", D(2026, 12, 1)), 0.5m)],
-        Work(2026, 12, 3.70m, 1, 2, 3, 4, 7, 8, 9, 10, 11, 14, 15, 16, 17, 18, 21, 22, 23, 24, 28, 29, 30),
-        absences: [Absent(D(2026, 12, 31), AbsenceTypes.Vacation, 3.7m)],
-        customs: [PaidDayOff(D(2026, 12, 24), "HOURS", hours: 3.25m)]);
-
-    // Office hours 08:00-15:40 are the credit basis; paid from 12:00 on 5 June (220 minutes x 0.5 = 1.83).
-    private static FrozenMonthCase OfficeHoursAndCustomFromTime()
-    {
-        var windows = new[]
-        {
-            DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday,
-        }.Select(day => new OfficeHoursWindow(day, new TimeOnly(8, 0), new TimeOnly(15, 40))).ToList();
-
-        return Month(
-            "11-office-hours-basis-and-custom-from-time-june-2026", 2026, 6,
-            [Piece(D(2026, 6, 1), D(2026, 6, 30),
-                Config("PROSA", D(2026, 6, 1), creditBasis: "OFFICE_HOURS", officeHours: windows), 0.5m)],
-            [
-                .. Work(2026, 6, 3.70m, 1, 2, 3, 4, 8, 9, 10, 12, 15, 16, 17, 18, 19, 22, 23, 24, 25, 26, 29, 30),
-                .. Work(2026, 6, 1.00m, 5),
-            ],
-            absences: [Absent(D(2026, 6, 11), AbsenceTypes.SickDay, 0m)],
-            customs: [PaidDayOff(D(2026, 6, 5), "FROM_TIME", fromTime: new TimeOnly(12, 0))]);
-    }
 
     // 30 hours (0.811) until 15 September, half time from the 16th.
     private static FrozenMonthCase FractionChangeMidMonth()

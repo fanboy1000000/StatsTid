@@ -3,8 +3,11 @@ using StatsTid.SharedKernel.Models;
 namespace StatsTid.Tests.Unit.Rules;
 
 /// <summary>
-/// Nine of the frozen months, worked out by hand from the agreement rules before the engine was run
-/// (QUAL-307, S152 AC-33). A captured answer proves a month is unchanged; these figures say it is right.
+/// Thirteen of the frozen months, worked out by hand before the engine was run on them (QUAL-307, S152
+/// AC-33). A captured answer proves a month is unchanged; these figures are checked against the rules
+/// below. Some rest on a labelled default or on an engine convention rather than an agreement text, and
+/// the month's comment says which. When a figure here fails, work it out again from the rule, and never
+/// copy the engine's answer.
 ///
 /// <para>
 /// <b>The rules used.</b> ADR-043 D1: the norm is the calendar month's, the sum over working days of
@@ -19,7 +22,9 @@ namespace StatsTid.Tests.Unit.Rules;
 ///
 /// <para>
 /// <b>Red conditions</b> (mutation): DayNorm.ForWeekday rounding to 1 decimal fails 21;
-/// removing 2. Pinsedag from DanishCalendar fails 01. Each assertion is an exact figure.
+/// removing 2. Pinsedag from DanishCalendar fails 01; an HOURS custom credited 0 fails 10; PlannedHours
+/// ignoring the office-hours basis fails 11; no cap test at an exit fails 22; a day before the first
+/// piece counted as covered fails 23. Each assertion is an exact figure.
 /// </para>
 /// </summary>
 [Trait("S152", "GATE")]
@@ -47,6 +52,8 @@ public sealed class FrozenMonthHandWorkedTests
     private static (DateOnly, string, decimal, decimal)[] Clipped(FrozenMonthAnswer a) =>
         a.Timeline.Core.ClippedAbsences.Select(c => (c.Date, c.AbsenceType, c.Stored, c.Credited)).ToArray();
 
+    // What the system does today, not the rule: no overtime line (QUAL-BF-018) and no supplement line
+    // (QUAL-BF-020) is produced before stage 2.
     private static void AssertNoOvertimeSupplementOrPayout(FrozenMonthAnswer a)
     {
         Assert.Empty(a.Timeline.Core.Overtime.LineItems);
@@ -73,6 +80,7 @@ public sealed class FrozenMonthHandWorkedTests
     // Worked 18 x 6.00 = 108.00, plus 4.00 on the holiday 14 May = 112.00.
     // Sick 4 May stored at 0 hours: one day = 6.00 credited. Vacation on the holiday 25 May: planned 0,
     // so nothing is credited or paid and the stored 7.4 is named as clipped.
+    // Engine convention: the norm row (norm against hours worked, without credits) stands beside flex.
     // Delta 112.00 + 6.00 - 114.00 = +4.00.
     [Fact]
     public void PartTime0811_HolidayMonth_May2026()
@@ -103,6 +111,7 @@ public sealed class FrozenMonthHandWorkedTests
     // Fraction 0.625: a day is round(37 x 0.625 / 5 = 4.625), half to even: 4.62. Norm 22 x 4.62 = 101.64.
     // Sick 1 Sep stored at 0 hours: one day = 4.62. Worked 21 x 5.00 = 105.00.
     // Delta 105.00 + 4.62 - 101.64 = +7.98.
+    // Default: rounding half to even to 2 decimals is ADR-043 provisional item 6.
     [Fact]
     public void PartTime0625_HalfEvenDay_September2026()
     {
@@ -114,11 +123,78 @@ public sealed class FrozenMonthHandWorkedTests
         AssertNoOvertimeSupplementOrPayout(a);
     }
 
+    // December 2026, fraction 0.5: a day is 3.70. 23 weekdays less Christmas Day Fri 25: 22 working days
+    // (24 and 31 are working days). Norm 22 x 3.70 = 81.40.
+    // 24 Dec, not worked: the custom is 3.25 x 0.5 = 1.625, half to even 1.62. 31 Dec: vacation 3.7.
+    // Worked 20 x 3.70 = 74.00. Delta 74.00 + 1.62 + 3.70 - 81.40 = -2.08.
+    // Default: scaling an HOURS custom by the fraction is ADR-043 provisional item 15.
+    [Fact]
+    public void CustomaryHours_December2026()
+    {
+        var a = FrozenMonthCases.Run(FrozenMonthCases.ChristmasCustomaryHoursDecember2026());
+
+        AssertNorm(a, 81.40m, 74.00m);
+        AssertFlex(a, 74.00m, 5.32m, 81.40m, -2.08m, -2.08m);
+        Assert.Equal(new[] { ("VACATION", 3.7m, 1.0m, new DateOnly(2026, 12, 31)) }, Lines(a.Absence));
+        AssertNoOvertimeSupplementOrPayout(a);
+    }
+
+    // June 2026, fraction 0.5: 22 working days (5 June is one). Norm 22 x 3.70 = 81.40; office hours do
+    // not change the norm. A day's planned hours are the window 460 minutes x 0.5 / 60 = 3.83.
+    // 5 June: from 12:00 is 220 minutes x 0.5 / 60 = 1.83; 1.00 worked leaves room 2.83, so 1.83 counts.
+    // 11 June: a care day is the whole day, 3.83, and is paid as 3.83.
+    // Worked 20 x 3.70 + 1.00 = 75.00. Delta 75.00 + 1.83 + 3.83 - 81.40 = -0.74.
+    // Default: window x fraction is ADR-043 provisional item 14.
+    [Fact]
+    public void OfficeHoursBasis_June2026()
+    {
+        var a = FrozenMonthCases.Run(FrozenMonthCases.OfficeHoursAndCustomFromTime());
+
+        AssertNorm(a, 81.40m, 75.00m);
+        AssertFlex(a, 75.00m, 5.66m, 81.40m, -0.74m, -0.74m);
+        Assert.Equal(new[] { ("CARE_DAY", 3.83m, 1.0m, new DateOnly(2026, 6, 11)) }, Lines(a.Absence));
+        Assert.Empty(Clipped(a));
+        AssertNoOvertimeSupplementOrPayout(a);
+    }
+
+    // As 07 (delta +6.60, opening 1.40: balance 8.00), with a plus cap of 5 paid 1:1 and a manager's
+    // exception. The exception is honoured by the month-end cap test only (ADR-043 D6, S150 note), so
+    // the test before the exit pays 3.00 on 15 Sep; the 5.00 left is forfeited at the exit.
+    // Default: forfeiting it is ADR-043 provisional item 8.
+    [Fact]
+    public void LeaverWithCapAndException_September2026()
+    {
+        var a = FrozenMonthCases.Run(FrozenMonthCases.LeaverWithCapAndExceptionSeptember2026());
+
+        var f = a.Timeline.Core.Flex;
+        AssertNorm(a, 81.40m, 88.00m);
+        AssertFlex(a, 88.00m, 0m, 81.40m, 6.60m, 0m);
+        Assert.Equal((3.00m, 3.00m, "PAID_1_1"), (f.CapRemovedHours!.Value, f.ExcessForPayout, f.CapState));
+        Assert.Equal(new[] { ("FLEX_PAYOUT", 3.00m, 1.0m, Sep(15)) }, Lines(a.Timeline.Core.FlexPayouts));
+        Assert.Equal(new[] { (Sep(15), "LEAVER", 5.00m) }, f.Exits.Select(e => (e.Date, e.Kind, e.Balance)).ToArray());
+        Assert.Equal((5.00m, 0m), (f.ExitForfeitedHours!.Value, f.ExitDeficitHours!.Value));
+    }
+
+    // Employed 16-30 Sep: working days 16-18, 21-25, 28-30 = 11. Norm 81.40.
+    // Worked 11 x 8.00 = 88.00; the 7.40 on 15 Sep is before employment and counts nowhere.
+    // Delta +6.60, closing 6.60.
+    [Fact]
+    public void StartsMidMonth_September2026()
+    {
+        var a = FrozenMonthCases.Run(FrozenMonthCases.StartsMidMonthSeptember2026());
+
+        AssertNorm(a, 81.40m, 88.00m);
+        AssertFlex(a, 88.00m, 0m, 81.40m, 6.60m, 6.60m);
+        AssertNoOvertimeSupplementOrPayout(a);
+    }
+
     // September 2026: 22 working days, norm 162.80.
     // 7 Sep: 3.00 worked, vacation stored 7.4: at most 7.40 - 3.00 = 4.40 counts.
     // 8 Sep: unpaid leave 7.4, fits, lowers the norm by 7.40.
     // Worked 20 x 7.40 + 3.00 = 151.00. Effective norm 162.80 - 7.40 = 155.40.
     // Delta 151.00 + 4.40 - 155.40 = 0.
+    // Default: the 4.40 bound is ADR-043 provisional item 7. Engine convention: unpaid leave produces a
+    // pay line of its hours.
     [Fact]
     public void ReducedAbsence_September2026()
     {
@@ -136,6 +212,7 @@ public sealed class FrozenMonthHandWorkedTests
     // 21 x 7.40 = 155.40 plus 15.00 on 9 Sep = 170.40 registered. Daily credit cap 13: 2.00 does not
     // count, 168.40 does. Delta 168.40 - 162.80 = +5.60. Opening 2.00 gives 7.60. Plus cap 5, paid 1:1:
     // 2.60 paid on the month's last day, closing 5.00.
+    // Default: the daily cap is applied day by day (S150 refinement r3.1, Assumption 4).
     [Fact]
     public void DailyCap_AndCapPaidOut_September2026()
     {
@@ -166,6 +243,7 @@ public sealed class FrozenMonthHandWorkedTests
     // Last day Tue 15 Sep: working days 1-4, 7-11, 14, 15 = 11. Norm 11 x 7.40 = 81.40.
     // Worked 11 x 8.00 = 88.00 (the entry on 16 Sep is after employment). Delta +6.60, opening 1.40
     // gives 8.00, forfeited at the exit, closing 0.
+    // Default: forfeiting a leaver's positive balance is ADR-043 provisional item 8.
     [Fact]
     public void Leaver_September2026()
     {
