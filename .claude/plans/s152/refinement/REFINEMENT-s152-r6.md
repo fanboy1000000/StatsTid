@@ -206,7 +206,7 @@ Docker tests run in CI. "vitest" is a frontend test, "Unit" needs no database, "
 - [ ] AC-10 With an unsaved edit, "Publicer" sends nothing and says why; after "Gem" it publishes. *vitest*
 - [ ] AC-11 An emptied rate or quota is marked and cannot be saved; a typed 0 can. *vitest*
 - [ ] AC-12 Adding, changing or removing a quota keeps unsaved edits. *vitest*
-- [ ] AC-13 With an ACTIVE row, only it can edit quotas. With two drafts and no ACTIVE row, both can, and a stale write is refused. Publishing one draft locks the other; archiving the ACTIVE row opens the drafts. All three writes and the read flag agree. *Regression*
+- [ ] AC-13 With an ACTIVE row, only it can edit quotas. With two drafts and no ACTIVE row, both can, and a stale write is refused. Publishing one draft locks the other. Archiving a draft leaves the remaining draft editable. (An ACTIVE row cannot be archived, only replaced by publishing a successor; that refusal stays.) All three writes and the read flag agree. *Regression*
 - [ ] AC-14 A quota of -5 answers 400 and vacation with start month 1 answers 422, on both routes, each with its own Danish sentence. *Regression and vitest*
 
 **Pay codes**

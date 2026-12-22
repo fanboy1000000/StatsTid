@@ -75,7 +75,7 @@ public sealed class ApprovalFourEyesPredicateTests : IClassFixture<ApprovalPerio
             await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
             var admitted = await _repo.TryUpdateStatusConditionalAsync(
                 conn, tx, periodId, "APPROVED", new[] { "SUBMITTED" }, Other);
-            Assert.Equal("SUBMITTED", admitted);
+            Assert.Equal("SUBMITTED", admitted?.PreviousStatus);
             await tx.CommitAsync();
         }
         var (statusAfterAdmit, approvedByAfterAdmit) = await ReadRowAsync(periodId);

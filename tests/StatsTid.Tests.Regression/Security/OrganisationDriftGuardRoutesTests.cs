@@ -159,9 +159,10 @@ public sealed class OrganisationDriftGuardRoutesTests : IClassFixture<DepartedSe
     {
         var person = await SeedPersonAsync(Cs, "STY01", "HK");
         var period = await InsertPeriodAsync(person, "SUBMITTED", Oct1, Oct31);
+        var version = await MonthVersionHeader.CurrentAsync(Cs, period);
 
         var raced = await RaceOrganisationsTableAsync(person, HrClient(),
-            () => new HttpRequestMessage(HttpMethod.Post, $"/api/approval/{period}/approve"));
+            () => IfMatchJson(HttpMethod.Post, $"/api/approval/{period}/approve", null, version));
 
         await AssertDriftRefusedAsync(raced);
         Assert.Equal("SUBMITTED", await PeriodStatusAsync(period));
@@ -179,9 +180,10 @@ public sealed class OrganisationDriftGuardRoutesTests : IClassFixture<DepartedSe
     {
         var person = await SeedPersonAsync(Cs, "STY01", "HK");
         var period = await InsertPeriodAsync(person, "SUBMITTED", Oct1, Oct31);
+        var version = await MonthVersionHeader.CurrentAsync(Cs, period);
 
         var raced = await RaceOrganisationsTableAsync(person, HrClient(), () =>
-            Json(HttpMethod.Post, $"/api/approval/{period}/reject", new { reason = "s148 drift race" }));
+            IfMatchJson(HttpMethod.Post, $"/api/approval/{period}/reject", new { reason = "s148 drift race" }, version));
 
         await AssertDriftRefusedAsync(raced);
         Assert.Equal("SUBMITTED", await PeriodStatusAsync(period));
@@ -200,9 +202,10 @@ public sealed class OrganisationDriftGuardRoutesTests : IClassFixture<DepartedSe
     {
         var person = await SeedPersonAsync(Cs, "STY01", "HK");
         var period = await InsertPeriodAsync(person, "APPROVED", Oct1, Oct31);
+        var version = await MonthVersionHeader.CurrentAsync(Cs, period);
 
         var raced = await RaceOrganisationsTableAsync(person, HrClient(), () =>
-            Json(HttpMethod.Post, $"/api/approval/{period}/reopen", new { reason = "s148 drift race" }));
+            IfMatchJson(HttpMethod.Post, $"/api/approval/{period}/reopen", new { reason = "s148 drift race" }, version));
 
         await AssertDriftRefusedAsync(raced);
         Assert.Equal("APPROVED", await PeriodStatusAsync(period));

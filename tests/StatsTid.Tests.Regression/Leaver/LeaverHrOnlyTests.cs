@@ -130,7 +130,7 @@ public sealed class LeaverHrOnlyTests : IClassFixture<StepAFixture>
         Assert.True(await WaitForInactiveAsync(cs, mette), "Step A must switch Mette off on D+6 (the job's first poll).");
 
         using var client = WithBearer(host.CreateClient(), RoleToken(manager, StatsTidRoles.LocalLeader));
-        var (_, reason) = await AssertForbiddenAsync(await ApproveAsync(client, periodId), "the manager's approve on D+6");
+        var (_, reason) = await AssertForbiddenAsync(await client.PostMonthActionAsync(cs, periodId, "approve"), "the manager's approve on D+6");
 
         Assert.Equal(BelowHrReason, reason);
         var row = await ReadPeriodAsync(cs, periodId);
@@ -162,7 +162,7 @@ public sealed class LeaverHrOnlyTests : IClassFixture<StepAFixture>
         Assert.True(await WaitForInactiveAsync(cs, mette), "Step A must switch Mette off on D+6 (the job's first poll).");
 
         using var client = WithBearer(host.CreateClient(), RoleToken(hr, StatsTidRoles.LocalHR));
-        var rsp = await ApproveAsync(client, periodId);
+        var rsp = await client.PostMonthActionAsync(cs, periodId, "approve");
 
         await AssertStatusAsync(rsp, HttpStatusCode.OK, "HR's approve of Mette's March on D+6");
         using (var doc = JsonDocument.Parse(await rsp.Content.ReadAsStringAsync()))

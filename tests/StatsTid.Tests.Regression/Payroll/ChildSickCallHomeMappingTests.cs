@@ -7,9 +7,9 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <summary>
 /// S148 / TASK-14811-T (QUAL-236), AC-S0-2e's mapping rows — every agreement has a payroll mapping for the child's
 /// call-home day. In plain terms: payroll turns each kind of hours into a wage code through the
-/// <c>wage_type_mappings</c> table, and a line with no mapping row is skipped with only a log warning
-/// (<c>PeriodCalculationService.cs:3956-3963</c>). So if one agreement lacked its row, that agreement's call-home hours
-/// would go unpaid without any export failing. From 1 April 2026 (OK26) the call-home hours are exported under
+/// <c>wage_type_mappings</c> table, and a month with a line that has no mapping row is refused
+/// (422 <c>payroll-wage-type-unmapped</c>, QUAL-304). So if one agreement lacked its row, no month with call-home hours
+/// under that agreement could be exported. From 1 April 2026 (OK26) the call-home hours are exported under
 /// <c>SLS_0530</c> (provisional, the code the child's first sick day uses), so each of the five agreements needs an OK26
 /// row.
 ///

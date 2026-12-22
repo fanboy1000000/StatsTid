@@ -465,7 +465,7 @@ public sealed class TeamOverviewAggregateTests : IAsyncLifetime
 
         // The same period is approvable by the vikar via the vikar EDGE (EmpVik + Vik both on STY02).
         var client = LeaderClient(Vik, "STY02");
-        var approveRsp = await client.PostAsync($"/api/approval/{periodId}/approve", null);
+        var approveRsp = await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         Assert.Equal(HttpStatusCode.OK, approveRsp.StatusCode);
     }
 

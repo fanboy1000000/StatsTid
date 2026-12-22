@@ -103,9 +103,9 @@ public sealed class LeaverGraceTests : IAsyncLifetime
         using var client = LeaderClient(host, manager);
         var rsp = action switch
         {
-            "approve" => await client.PostAsync($"/api/approval/{periodId}/approve", content: null),
-            "reject" => await client.PostAsJsonAsync($"/api/approval/{periodId}/reject", new { reason = "s147 grace pin" }),
-            _ => await client.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "s147 grace pin" }),
+            "approve" => await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve"),
+            "reject" => await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reject", new { reason = "s147 grace pin" }),
+            _ => await client.PostMonthActionAsync(_harness.ConnectionString, periodId, "reopen", new { reason = "s147 grace pin" }),
         };
         var raw = await rsp.Content.ReadAsStringAsync();
         Assert.True(rsp.StatusCode == HttpStatusCode.OK,
@@ -192,7 +192,7 @@ public sealed class LeaverGraceTests : IAsyncLifetime
         var periodId = await SeedPeriodAsync(mette, "EMPLOYEE_APPROVED");
 
         using var leader = LeaderClient(host, manager);
-        var approve = await leader.PostAsync($"/api/approval/{periodId}/approve", content: null);
+        var approve = await leader.PostMonthActionAsync(_harness.ConnectionString, periodId, "approve");
         var approveRaw = await approve.Content.ReadAsStringAsync();
         Assert.True(approve.StatusCode == HttpStatusCode.OK,
             $"the manager's approve on D+1 must be 200, got {(int)approve.StatusCode}: {approveRaw}");

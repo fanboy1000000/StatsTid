@@ -212,7 +212,7 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
 
         var clear = await PostSaveAsync(client, emp, Save(clearEntries: new[] { (Wed10, "PRJ-1") }));
         var reopen = await ClientFor(leader, StatsTidRoles.LocalLeader, LeaderOrg, "HK")
-            .PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "S148 pin" });
+            .PostMonthActionAsync(Fx.ConnectionString, periodId, "reopen", new { reason = "S148 pin" });
 
         await AssertStatusAsync(clear, HttpStatusCode.Conflict, "the clear in an exported month");
         var locked = await RefusalAsync(reopen, HttpStatusCode.Conflict);
@@ -266,7 +266,7 @@ public sealed class SkemaCellClearPayrollTests : SkemaCellClearTestBase, IAsyncL
         await SeedMonthAsync(emp, LeaderOrg, "HK", 2026, 10, "APPROVED", exported: true, ledgerStart: true);
         var exportBefore = await ExportSnapshotAsync(emp);
         var reopen = await ClientFor(leader, StatsTidRoles.LocalLeader, LeaderOrg, "HK")
-            .PostAsJsonAsync($"/api/approval/{september}/reopen", new { reason = "S148 pin" });
+            .PostMonthActionAsync(Fx.ConnectionString, september, "reopen", new { reason = "S148 pin" });
         await AssertStatusAsync(reopen, HttpStatusCode.OK, "the September reopen");
         Assert.Equal(0L, await ScalarLongAsync("SELECT COUNT(*) FROM hr_backdate_worklist WHERE employee_id = @e", ("e", emp)));
         Assert.Equal(exportBefore, await ExportSnapshotAsync(emp));

@@ -58,7 +58,7 @@ public sealed class LeaverAccrualEndCapTests : IAsyncLifetime
     {
         _harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
-        _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString);
+        _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString, withoutLeaverJob: true); // the job would switch the leavers off mid-test
         _ = _factory.CreateClient(); // boot seeders (entitlement + agreement configs)
 
         _fixedTodayHost = _factory.WithWebHostBuilder(builder =>

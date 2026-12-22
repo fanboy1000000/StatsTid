@@ -598,9 +598,7 @@ public sealed class RecalcBlockedLiveRulesetTests : IAsyncLifetime
         IRecordedHoursReader hoursReader, IReadOnlyList<RuleClassification>? classifications = null)
     {
         var httpFactory = new SingleClientFactory(new TestFixtures.StubHandler(TestFixtures.DefaultRuleEngineHandler));
-        var wtmRepo = new WageTypeMappingRepository(_harness.Factory);
-        var mappingService = new PayrollMappingService(
-            _harness.Factory, NullLogger<PayrollMappingService>.Instance, wtmRepo);
+        var mappingService = new PayrollMappingService(_harness.Factory);
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {

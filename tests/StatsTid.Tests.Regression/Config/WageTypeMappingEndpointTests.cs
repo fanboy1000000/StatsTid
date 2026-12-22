@@ -20,7 +20,7 @@ namespace StatsTid.Tests.Regression.Config;
 ///   <item><b>#7</b>: PUT with stale <c>If-Match: 5</c> against current version=6 → 412;
 ///   PUT without <c>If-Match</c> → 428; DELETE without <c>If-Match</c> → 428; DELETE with
 ///   matching <c>If-Match</c> → 204; after cross-day supersession the response carries a
-///   new ETag for the new row (<c>version=1</c>).</item>
+///   new ETag for the new row (the key's next version).</item>
 ///   <item><b>#12</b>: POST with <c>effective_from</c> in the past → 422 with
 ///   <c>suppliedEffectiveFrom</c> + <c>today</c> in the body; PUT with future
 ///   <c>effective_from</c> → 422 with the same shape; POST with
@@ -164,7 +164,7 @@ public sealed class WageTypeMappingEndpointTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Put_CrossDaySupersession_Returns200_AndEmitsNewETagForVersion1()
+    public async Task Put_CrossDaySupersession_Returns200_AndEmitsNewETagForVersion2()
     {
         var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", MintAdminToken());
@@ -183,9 +183,9 @@ public sealed class WageTypeMappingEndpointTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
 
-        // ETag on the response = "1" (the new row's version after the cross-day INSERT).
+        // ETag on the response = "2" (the new row's version: one above the seed row's).
         Assert.NotNull(rsp.Headers.ETag);
-        Assert.Equal("\"1\"", rsp.Headers.ETag!.Tag);
+        Assert.Equal("\"2\"", rsp.Headers.ETag!.Tag);
     }
 
     // ═════════════════════════════════════════════════════════════════════════

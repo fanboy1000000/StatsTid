@@ -192,7 +192,7 @@ public sealed class DepartedApproverTests : IAsyncLifetime
         await SetEndDateAsync(Mette, Yesterday);
         var period = await InsertPeriodAsync(R, "EMPLOYEE_APPROVED");
 
-        var rsp = await Client(Mette).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(Mette).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
         var body = await rsp.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
@@ -212,7 +212,7 @@ public sealed class DepartedApproverTests : IAsyncLifetime
         await SetEndDateAsync(Mette, Yesterday);
         var period = await InsertPeriodAsync(R4, "EMPLOYEE_APPROVED");
 
-        var rsp = await Client(Mette).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(Mette).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
 
         Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
         Assert.Equal("EMPLOYEE_APPROVED", await ReadColumnAsync(period, "status"));
@@ -232,8 +232,8 @@ public sealed class DepartedApproverTests : IAsyncLifetime
         var pEdge = await InsertPeriodAsync(R, "EMPLOYEE_APPROVED");
         var pUnit = await InsertPeriodAsync(R4, "EMPLOYEE_APPROVED");
 
-        Assert.Equal(HttpStatusCode.OK, (await Client(Mette).PostAsync($"/api/approval/{pEdge}/approve", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Client(Mette).PostAsync($"/api/approval/{pUnit}/approve", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Client(Mette).PostMonthActionAsync(_harness.ConnectionString, pEdge, "approve")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Client(Mette).PostMonthActionAsync(_harness.ConnectionString, pUnit, "approve")).StatusCode);
         Assert.Equal("APPROVED", await ReadColumnAsync(pEdge, "status"));
         Assert.Equal("APPROVED", await ReadColumnAsync(pUnit, "status"));
     }
@@ -254,7 +254,7 @@ public sealed class DepartedApproverTests : IAsyncLifetime
         }
         var period = await InsertPeriodAsync(R, "EMPLOYEE_APPROVED");
 
-        var rsp = await Client(Mette).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(Mette).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
 
         Assert.Equal(HttpStatusCode.Forbidden, rsp.StatusCode);
         Assert.Equal("EMPLOYEE_APPROVED", await ReadColumnAsync(period, "status"));
@@ -281,7 +281,7 @@ public sealed class DepartedApproverTests : IAsyncLifetime
         var resolved = await repo.ResolveDesignatedApproverAsync(R, default, asOf: F);
         Assert.Equal(Gudrun, resolved.ManagerId);
 
-        var rsp = await Client(Gudrun).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(Gudrun).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("APPROVED", await ReadColumnAsync(period, "status"));
         Assert.Equal(Gudrun, await ReadColumnAsync(period, "designated_approver_id"));
@@ -392,7 +392,7 @@ public sealed class DepartedApproverTests : IAsyncLifetime
         var period = await InsertPeriodAsync(R, "EMPLOYEE_APPROVED");
         // The pending-list stand-in leg too: the month shows on the stand-in's list (Opus 5a c2 N-4).
         Assert.Contains(R, await PendingEmployeesAsync(Vikar));
-        var rsp = await Client(Vikar).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(Vikar).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("APPROVED", await ReadColumnAsync(period, "status"));
@@ -415,7 +415,7 @@ public sealed class DepartedApproverTests : IAsyncLifetime
         await SetEndDateAsync(Mette, Yesterday);
 
         var period = await InsertPeriodAsync(R, "EMPLOYEE_APPROVED");
-        var rsp = await Client(Vikar).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(Vikar).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("APPROVED", await ReadColumnAsync(period, "status"));
@@ -437,7 +437,7 @@ public sealed class DepartedApproverTests : IAsyncLifetime
         await SetEndDateAsync(Mette, Yesterday);
 
         var period = await InsertPeriodAsync(R4, "EMPLOYEE_APPROVED");
-        var rsp = await Client(Vikar).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(Vikar).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("APPROVED", await ReadColumnAsync(period, "status"));
@@ -463,7 +463,7 @@ public sealed class DepartedApproverTests : IAsyncLifetime
 
         var period = await InsertPeriodAsync(R, "EMPLOYEE_APPROVED");
 
-        var vikarRsp = await Client(Vikar).PostAsync($"/api/approval/{period}/approve", null);
+        var vikarRsp = await Client(Vikar).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
         Assert.Equal(HttpStatusCode.Forbidden, vikarRsp.StatusCode);
         Assert.Equal("EMPLOYEE_APPROVED", await ReadColumnAsync(period, "status"));
 
@@ -473,7 +473,7 @@ public sealed class DepartedApproverTests : IAsyncLifetime
         Assert.Contains(R, await PendingEmployeesAsync(Mette));
         Assert.DoesNotContain(R, await PendingEmployeesAsync(Vikar));
 
-        var metteRsp = await Client(Mette).PostAsync($"/api/approval/{period}/approve", null);
+        var metteRsp = await Client(Mette).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
         Assert.Equal(HttpStatusCode.OK, metteRsp.StatusCode);
         Assert.Equal("APPROVED", await ReadColumnAsync(period, "status"));
     }
@@ -495,7 +495,7 @@ public sealed class DepartedApproverTests : IAsyncLifetime
         await SetEndDateAsync(Hana, Yesterday);
         var period = await InsertPeriodAsync(R, "EMPLOYEE_APPROVED");
 
-        var rsp = await Client(Hana, StatsTidRoles.LocalHR).PostAsync($"/api/approval/{period}/approve", null);
+        var rsp = await Client(Hana, StatsTidRoles.LocalHR).PostMonthActionAsync(_harness.ConnectionString, period, "approve");
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
     }

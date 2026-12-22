@@ -113,9 +113,13 @@ public sealed class RestComplianceRealEngineHarness : IAsyncDisposable
     }
 
     /// <summary>One current work-time row: the day's intervals as Skema stores them ("HH:mm" pairs).</summary>
-    public async Task InsertWorkTimeAsync(string employeeId, DateOnly date, params (string Start, string End)[] intervals)
+    public Task InsertWorkTimeAsync(string employeeId, DateOnly date, params (string Start, string End)[] intervals) =>
+        InsertWorkTimeAsync(employeeId, date,
+            "[" + string.Join(",", intervals.Select(i => $$"""{"start":"{{i.Start}}","end":"{{i.End}}"}""")) + "]");
+
+    /// <summary>One current work-time row whose stored JSON is given as it stands.</summary>
+    public async Task InsertWorkTimeAsync(string employeeId, DateOnly date, string json)
     {
-        var json = "[" + string.Join(",", intervals.Select(i => $$"""{"start":"{{i.Start}}","end":"{{i.End}}"}""")) + "]";
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
@@ -158,6 +162,9 @@ public sealed class RestComplianceRealEngineHarness : IAsyncDisposable
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
     }
+
+    /// <summary>The per-harness database, for suites that seed organisations of their own.</summary>
+    public string ConnectionString => _harness.ConnectionString;
 
     /// <summary>The org the seeded employees belong to, for building scopes.</summary>
     public static string EmployeeOrgId => OrgId;

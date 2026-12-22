@@ -488,7 +488,7 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
         var eventStore = new PostgresEventStore(factory, new OutboxServiceContext("payroll"));
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>()).Build();
-        var mapping = new PayrollMappingService(factory, NullLogger<PayrollMappingService>.Instance);
+        var mapping = new PayrollMappingService(factory);
         var calc = new PeriodCalculationService(
             new NoopHttpClientFactory(),
             mapping,

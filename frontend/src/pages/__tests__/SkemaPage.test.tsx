@@ -137,7 +137,7 @@ function makeMonthData(overrides: Partial<SkemaMonthData> = {}): SkemaMonthData 
     employeeDeadline: '2026-04-05',
     managerDeadline: '2026-04-10',
     workTime: [
-      { date: '2026-03-02', intervals: [{ start: '08:00', end: '17:30' }] },
+      { date: '2026-03-02', intervals: [{ start: '08:00', end: '17:30', invalid: false }] },
     ],
     dailyNorm: buildDailyNorm(),
     rowPreferences: {
@@ -537,7 +537,7 @@ describe('SkemaPage — the served day rows reach the grid and "Denne måned" (W
   // AC-2.17, kind N (red under M-31): a whole-day paid custom with 3 h worked (served) credits 4,4.
   it('a whole-day paid custom with 3 h worked is the day\'s row at 4,4 and the day shows 0,0', async () => {
     monthData = makeMonthData({
-      workTime: [...makeMonthData().workTime, { date: '2026-03-05', intervals: [{ start: '08:00', end: '11:00' }] }],
+      workTime: [...makeMonthData().workTime, { date: '2026-03-05', intervals: [{ start: '08:00', end: '11:00', invalid: false }] }],
       days: withDay('2026-03-05', { customaryDay: true, customaryDayHours: 7.4 }),
     })
     const { container } = await renderLoaded()
@@ -571,7 +571,7 @@ describe('SkemaPage — the served day rows reach the grid and "Denne måned" (W
   //     4 March's vacation cell, unsaved, the panel shows 0 + 2 − 7,4 = −5,4.
   it("the day panel shows the grid's difference for its day, from the served row and the cells on screen", async () => {
     monthData = makeMonthData({
-      workTime: [...makeMonthData().workTime, { date: '2026-03-05', intervals: [{ start: '08:00', end: '11:00' }] }],
+      workTime: [...makeMonthData().workTime, { date: '2026-03-05', intervals: [{ start: '08:00', end: '11:00', invalid: false }] }],
       days: buildDays().map((d) =>
         d.date === '2026-03-05'
           ? { ...d, customaryDay: true, customaryDayHours: 7.4 }
@@ -1126,7 +1126,7 @@ describe('SkemaPage — QUAL-241: no day panel or edit starts from state not cop
       entries: [],
       absences: [],
       dailyNorm: [],
-      workTime: [{ date: '2026-04-01', intervals: [{ start: '09:00', end: '12:00' }] }],
+      workTime: [{ date: '2026-04-01', intervals: [{ start: '09:00', end: '12:00', invalid: false }] }],
     })
     let release!: () => void
     const gate = new Promise<void>((r) => { release = r })

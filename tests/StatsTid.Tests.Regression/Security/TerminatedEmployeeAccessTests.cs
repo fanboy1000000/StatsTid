@@ -202,8 +202,8 @@ public sealed class TerminatedEmployeeAccessTests : IAsyncLifetime
 
     /// <summary>New-validator matrix, terminated target: HR-in-subtree allowed; HR-disjoint
     /// denied; in-scope LocalLeader denied (the R9b HROrAbove gate on terminated data);
-    /// Employee-only denied outright (NO own-data branch on this surface — decision documented
-    /// on the validator). ACTIVE-target parity: an in-scope LocalLeader is still allowed (the
+    /// Employee-only on their own terminated record denied (departed-self clause).
+    /// ACTIVE-target parity: an in-scope LocalLeader is still allowed (the
     /// new validator must not regress the pre-existing leader read surface it now fronts).</summary>
     [Fact]
     public async Task Validator_IncludingTerminated_Matrix()
@@ -227,13 +227,13 @@ public sealed class TerminatedEmployeeAccessTests : IAsyncLifetime
             LeaderActor("ldr_v", OrgId), terminated);
         Assert.False(leader.Allowed);
 
-        // Employee-only actor → denied outright, even for their own id (no own-data branch).
+        // Employee-only actor on their own terminated record → denied by the departed-self clause.
         var self = await validator.ValidateEmployeeAccessIncludingTerminatedAsync(
             EmployeeActor(terminated, OrgId), terminated);
         Assert.False(self.Allowed);
 
         // ACTIVE-target parity: in-scope leader still allowed (identical to the shared
-        // validator's non-Employee path — the R9c wiring must not strip leader access
+        // validator's scope check — the R9c wiring must not strip leader access
         // to ACTIVE employees on the year-overview surface).
         var leaderActive = await validator.ValidateEmployeeAccessIncludingTerminatedAsync(
             LeaderActor("ldr_v2", OrgId), active);

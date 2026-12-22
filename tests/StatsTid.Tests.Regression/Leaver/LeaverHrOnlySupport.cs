@@ -386,31 +386,11 @@ internal static class LeaverHrOnly
     // Backend HTTP
     // ══════════════════════════════════════════════════════════════════════
 
-    public static Task<HttpResponseMessage> ApproveAsync(HttpClient c, Guid periodId)
-        => c.PostAsync($"/api/approval/{periodId}/approve", content: null);
-
-    public static Task<HttpResponseMessage> RejectAsync(HttpClient c, Guid periodId)
-        => c.PostAsJsonAsync($"/api/approval/{periodId}/reject", new { reason = "s147 hr-only pin" });
-
-    public static Task<HttpResponseMessage> ReopenAsync(HttpClient c, Guid periodId)
-        => c.PostAsJsonAsync($"/api/approval/{periodId}/reopen", new { reason = "s147 hr-only pin" });
-
     public static Task<HttpResponseMessage> SendAsync(HttpClient c, string employeeId, int month = 3)
         => c.PostAsJsonAsync("/api/approval/send", new { employeeId, year = 2026, month });
 
     public static Task<HttpResponseMessage> SkemaMonthAsync(HttpClient c, string employeeId, int month)
         => c.GetAsync($"/api/skema/{employeeId}/month?year=2026&month={month}");
-
-    /// <summary>The three decision handlers and the Skema month view behind one switch, so a fact can be run per handler.</summary>
-    public static Task<HttpResponseMessage> ActAsync(string handler, HttpClient c, string employeeId, Guid periodId, int month)
-        => handler switch
-        {
-            "approve" => ApproveAsync(c, periodId),
-            "reject" => RejectAsync(c, periodId),
-            "reopen" => ReopenAsync(c, periodId),
-            "skema" => SkemaMonthAsync(c, employeeId, month),
-            _ => throw new ArgumentOutOfRangeException(nameof(handler), handler, null),
-        };
 
     /// <summary>The status a successful decision leaves on the month (the Skema view changes nothing).</summary>
     public static string StatusAfter(string handler) => handler switch
@@ -620,6 +600,26 @@ public abstract class LeaverHrOnlyTestBase
     protected LeaverHrOnlyTestBase(LeaverHrOnlyFixture fx) => Fx = fx;
 
     protected string Cs => Fx.ConnectionString;
+
+    protected Task<HttpResponseMessage> ApproveAsync(HttpClient c, Guid periodId)
+        => c.PostMonthActionAsync(Cs, periodId, "approve");
+
+    protected Task<HttpResponseMessage> RejectAsync(HttpClient c, Guid periodId)
+        => c.PostMonthActionAsync(Cs, periodId, "reject", new { reason = "s147 hr-only pin" });
+
+    protected Task<HttpResponseMessage> ReopenAsync(HttpClient c, Guid periodId)
+        => c.PostMonthActionAsync(Cs, periodId, "reopen", new { reason = "s147 hr-only pin" });
+
+    /// <summary>The three decision handlers and the Skema month view behind one switch, so a fact can be run per handler.</summary>
+    protected Task<HttpResponseMessage> ActAsync(string handler, HttpClient c, string employeeId, Guid periodId, int month)
+        => handler switch
+        {
+            "approve" => ApproveAsync(c, periodId),
+            "reject" => RejectAsync(c, periodId),
+            "reopen" => ReopenAsync(c, periodId),
+            "skema" => LeaverHrOnly.SkemaMonthAsync(c, employeeId, month),
+            _ => throw new ArgumentOutOfRangeException(nameof(handler), handler, null),
+        };
 
     /// <summary>A client on the Backend host whose clock is pinned to <paramref name="day"/>.</summary>
     protected HttpClient ClientAt(DateOnly day, string token)

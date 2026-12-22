@@ -1878,7 +1878,8 @@ public sealed class ApprovalPeriodRepository
     /// NOT a stale pre-tx read that a concurrent committed transition may have already moved past. The
     /// returned value is:
     /// <list type="bullet">
-    /// <item><description>the <b>old status string</b> (e.g. <c>"SUBMITTED"</c>, <c>"APPROVED"</c>) when
+    /// <item><description>the transition (<see cref="ApprovalStatusTransition"/>) with the <b>old status
+    /// string</b> (e.g. <c>"SUBMITTED"</c>, <c>"APPROVED"</c>) when
     /// the transition won the race (exactly one row matched the allowed source set); the caller uses THIS
     /// for the audit <c>previous_status</c> / the event <c>PreviousStatus</c> — accurate even when a
     /// concurrent transition committed between the pre-tx read and the locked UPDATE;</description></item>
@@ -1898,8 +1899,15 @@ public sealed class ApprovalPeriodRepository
     /// apart by re-reading the row in the same transaction. Every other target status keeps the
     /// statement it had.
     /// </para>
+    ///
+    /// <para>
+    /// <b>The version is not judged here.</b> A caller acting on an <c>If-Match</c> version (approve,
+    /// reject, reopen) compares it with <see cref="ApprovalStatusTransition.PreviousVersion"/> afterwards
+    /// and rolls back when they differ, so an old version is refused last, after the status and the
+    /// four-eyes rule (QUAL-309). The comparison is safe because the row stays locked until then.
+    /// </para>
     /// </summary>
-    public async Task<string?> TryUpdateStatusConditionalAsync(
+    public async Task<ApprovalStatusTransition?> TryUpdateStatusConditionalAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
         Guid periodId, string status, IReadOnlyList<string> allowedSourceStates, string? actorId = null,
         string? rejectionReason = null,
@@ -1909,11 +1917,14 @@ public sealed class ApprovalPeriodRepository
         await using var cmd = BuildUpdateStatusCommand(
             conn, tx, periodId, status, actorId, rejectionReason, designatedApproverId, approvalMethod,
             allowedSourceStates);
-        // The conditional form RETURNs the captured pre-update status (BLOCKER 1). A NULL/absent scalar
-        // means 0 rows matched the allowed source set → the caller returns a clean 409 (for APPROVED /
+        // The conditional form RETURNs the captured pre-update status and version (BLOCKER 1) and
+        // the row's new version. A NULL status or no row means 0 rows matched the allowed source set →
+        // the caller returns a clean 409 (for APPROVED /
         // REJECTED: or the four-eyes predicate refused the row — the caller re-reads to tell which).
-        var result = await cmd.ExecuteScalarAsync(ct);
-        return result is string s ? s : null;
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) && !await reader.IsDBNullAsync(0, ct)
+            ? new ApprovalStatusTransition(reader.GetString(0), reader.GetInt64(1), reader.GetInt64(2))
+            : null;
     }
 
     private static NpgsqlCommand BuildUpdateStatusCommand(
@@ -1929,6 +1940,8 @@ public sealed class ApprovalPeriodRepository
         // `FROM (SELECT status … FOR UPDATE)` snapshot of the row's PRE-update status, guards on the
         // allowed source set, and RETURNs that snapshotted old status — so the caller records the
         // status that was actually present at the locked UPDATE, not a stale pre-tx read.
+        // Every shape adds 1 to the version, and no other statement does: a status change is what makes
+        // the month a new one to whoever is looking at it (QUAL-309).
         var setClause = status switch
         {
             "SUBMITTED" => "status = 'SUBMITTED', submitted_at = NOW(), submitted_by = @actorId",
@@ -1957,8 +1970,8 @@ public sealed class ApprovalPeriodRepository
             // filtered out, so a refusal there may take no lock.) The caller (approve / reject) can
             // therefore re-read the row in the same transaction and tell the four-eyes refusal (403)
             // from the source-state loser (409) against exactly the row it was refused on. The returned
-            // scalar keeps its contract: the snapshotted old status when the row was updated, NULL when
-            // it was refused for either reason, no row at all when the period does not exist.
+            // row holds the snapshotted old status and version and the new version when the row was updated,
+            // NULLs when it was refused for either reason; no row at all when the period does not exist.
             //
             // Its own command construction rather than a third value of the shared `sql` below:
             // CA2100 (a build error here) proves a command text constant by tracking the set of
@@ -1966,16 +1979,16 @@ public sealed class ApprovalPeriodRepository
             // (five SET clauses each); a third branch on the same variable overflowed it.
             var signatureSql = $"""
                 WITH prev AS MATERIALIZED (
-                    SELECT status AS old_status FROM approval_periods WHERE period_id = @periodId FOR UPDATE
+                    SELECT status AS old_status, version AS old_version FROM approval_periods WHERE period_id = @periodId FOR UPDATE
                 ), upd AS (
                     UPDATE approval_periods AS t
-                    SET {setClause}
+                    SET version = t.version + 1, {setClause}
                     FROM prev
                     WHERE t.period_id = @periodId AND t.status = ANY(@allowedSourceStates)
                       AND COALESCE(t.employee_approved_by, t.submitted_by) IS DISTINCT FROM @actorId
-                    RETURNING prev.old_status
+                    RETURNING prev.old_status, prev.old_version, t.version
                 )
-                SELECT upd.old_status FROM prev LEFT JOIN upd ON TRUE
+                SELECT upd.old_status, upd.old_version, upd.version FROM prev LEFT JOIN upd ON TRUE
                 """;
             cmd = tx is null ? new NpgsqlCommand(signatureSql, conn) : new NpgsqlCommand(signatureSql, conn, tx);
         }
@@ -1985,23 +1998,23 @@ public sealed class ApprovalPeriodRepository
             if (conditional)
             {
                 // BLOCKER 1: snapshot the pre-update status in-statement (FOR UPDATE row-locks it before
-                // SET applies) and RETURN it. The outer WHERE re-guards the same period AND the allowed
-                // source set, so a row already moved out of the allowed states matches 0 rows → no scalar
+                // SET applies) and RETURN it, with the version before and after. The outer WHERE re-guards
+                // the same period AND the allowed
+                // source set, so a row already moved out of the allowed states matches 0 rows → no row
                 // returned → the caller treats null as the 409 loser. `status = ANY(@allowedSourceStates)`
                 // is a bound parameter (the set is data, not interpolated SQL).
                 sql = $"""
                     UPDATE approval_periods AS t
-                    SET {setClause}
-                    FROM (SELECT status AS old_status FROM approval_periods WHERE period_id = @periodId FOR UPDATE) AS prev
+                    SET version = t.version + 1, {setClause}
+                    FROM (SELECT status AS old_status, version AS old_version FROM approval_periods WHERE period_id = @periodId FOR UPDATE) AS prev
                     WHERE t.period_id = @periodId AND t.status = ANY(@allowedSourceStates)
-                    RETURNING prev.old_status
+                    RETURNING prev.old_status, prev.old_version, t.version
                     """;
             }
             else
             {
-                // The UNCONDITIONAL legacy path (submit / employee-approve / sequential reopen) —
-                // unchanged shape, no RETURNING, ExecuteNonQuery by the non-conditional callers.
-                sql = $"UPDATE approval_periods SET {setClause} WHERE period_id = @periodId";
+                // The UNCONDITIONAL path (UpdateStatusAsync, test-only): no RETURNING, ExecuteNonQuery.
+                sql = $"UPDATE approval_periods SET version = version + 1, {setClause} WHERE period_id = @periodId";
             }
 
             cmd = tx is null ? new NpgsqlCommand(sql, conn) : new NpgsqlCommand(sql, conn, tx);
@@ -2035,6 +2048,10 @@ public sealed class ApprovalPeriodRepository
     /// <c>submitted_at</c>, and its <c>DRAFT</c> branch NULLs it. That pairing is exactly what makes a
     /// reopened month's null-submitted state reachable. Folding the stamp into the switch would
     /// destroy the reopen semantics to gain nothing; a second statement leaves the switch untouched.
+    /// </para>
+    ///
+    /// <para>
+    /// <b>The version is left alone:</b> the transition before it has already raised it for this send.
     /// </para>
     ///
     /// <para>
@@ -2335,3 +2352,10 @@ public sealed record TeamOverviewRosterRow(
     string DisplayName,
     string UsersAgreementCode,
     Guid? PeriodId);
+
+/// <summary>
+/// A status change that was carried out
+/// (<see cref="ApprovalPeriodRepository.TryUpdateStatusConditionalAsync"/>): the status
+/// and version of the locked row before it, and the version the month has now.
+/// </summary>
+public sealed record ApprovalStatusTransition(string PreviousStatus, long PreviousVersion, long Version);
