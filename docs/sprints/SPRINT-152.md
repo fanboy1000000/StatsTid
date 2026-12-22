@@ -1,0 +1,55 @@
+# Sprint 152 — the top findings of the whole-project review
+
+| | |
+|---|---|
+| **Status** | **OPEN 2026-12-22, on branch `s152-review-fixes`; S151 is not closed yet.** The refinement is approved on both lenses (r4, Step 4 cycle 3; r5 and r6 are edits from the plan review). The plan is FINAL (Step 0b closed at cycle 3). W0 is under way. |
+| **Plan** | `.claude/plans/PLAN-s152.md`, by the `planner`. Rulings: `.claude/plans/s152/rulings/`. |
+| **Theme** | The most serious findings of the 2026-12-22 whole-project review: places where the system does something other than what the person sees, and says nothing. Findings: QUAL-259, 276, 288, 304, 307, 309, 310, 311, 312, 313, 314 and SEC-077. |
+| **Owner rulings in force** | 2026-12-22: fix the findings in priority order. Role administration gets little work, because Statens Brugeradministration and SSO come before go-live. **OQ-1:** a missing pay code may be added back in time only to fill a gap. **OQ-2:** "7.30" is refused with "Skriv 7,30 eller 7:30". **OQ-3:** two sprints; payroll delivery (QUAL-305, 306, 258) is S153. 2026-11-19, option (a): QUAL-259 is closed by storing each line's pay code in the month's proof. Standing: reseed, never migrate; fix now or later is told, not asked. |
+| **Predecessor** | S151, open: it waits for the owner's run on the other machine, then K, CI, Step 7a and the close. |
+| **Base commit (Step 7a)** | S151's close commit, which does not exist yet. Work starts from `71b3615c`. |
+| **Orchestrator model** | Opus 5.6 seat, never switched. Drafting: `planner`. Judgment: `reviewer` on Fable 5.2, the floor. Implementation by role name. External lens: Codex. |
+| **Baseline** | S151's final counts, re-measured at the first gate, never carried forward. |
+| **Test Verified** | Pending: the first CI run on S152's work. |
+
+## Told, not asked (decisions recorded for the owner)
+
+1. **QUAL-259 is built in this sprint.** Filling a gap back in time is only safe when a recorded month keeps its own pay codes.
+2. **The old `SUBMITTED` status stays unlocked for saves** (S127 R6 stands). Nothing writes it, and a source check keeps it that way.
+3. **The approval work is one unit** and is merged only as a whole, so approving never stops working on the sprint branch.
+4. **Older reads that show a leader hours with no sent-month rule stay as they are** (SEC-006).
+
+## Entropy Scan Findings
+
+2026-12-22 at `71b3615c`. The whole-project review of the same day read the code itself; this scan covers the checklist.
+
+- **CLEAN, patterns:** no `FindFirst("scopes")`, no hardcoded localhost address and no project reference to the rule engine under `src`; the only endpoint file without an authorization call is the login. Counted by file, not route by route.
+- **CLEAN, KB paths:** no tracked file was deleted or renamed since S150's close, so no reference went stale in that time. Older references were not re-checked.
+- **CLEAN, shortcuts:** 41, all registered; none pending. Their rows were not re-read one by one.
+- **CLEAN, worktrees and disk:** none beyond the main checkout; 156 GB free.
+- **DEBT:** report-only freshness warnings from `tools/check_docs.py` on five documents. Three remote branches belong to the open S151 (`ci/s151-r1`, `ci/s151-w1`, `s151-early-run`).
+- **Not done:** orphan detection, and the re-run of PAT-032's identity check.
+
+## Plan Review (Step 0b)
+
+**Refinement, Step 4.** Codex judged source inlined in its prompt throughout, because its shell cannot read files here in read-only mode; it did not search the repository itself.
+
+| Cycle | Fable | Codex | Outcome |
+|---|---|---|---|
+| 1 (r1) | BLOCKED 3 / 5 / 7 | BLOCKED 2 / 6 / 3 | `step4-c1.md`; QUAL-259 brought in |
+| 2 (r3) | APPROVED-WITH-WARNINGS 0 / 1 / 6 | BLOCKED 1 / 0 / 3 | `step4-c2.md`; a leader could be shown unsent hours |
+| 3 (r4) | APPROVED-WITH-WARNINGS 0 / 1 / 0 | APPROVED 0 / 0 / 1 | `step0b-c1.md`; one text edit |
+
+**Plan, Step 0b.**
+
+| Cycle | Fable | Codex | Outcome |
+|---|---|---|---|
+| 1 (draft 1) | APPROVED-WITH-WARNINGS 0 / 3 / 5 | BLOCKED 1 / 4 / 1 | `step0b-c1.md`; the approval work becomes one unit on its own branch |
+| 2 (draft 2) | APPROVED-WITH-WARNINGS 0 / 4 / 7 | BLOCKED 1 / 4 / 1 | `step0b-c2.md`; every existing refusal keeps its place |
+| 3 (draft 3) | APPROVED 0 / 0 / 4 | APPROVED-WITH-WARNINGS 0 / 1 / 1 | `step0b-c3.md`; FINAL |
+
+**`(unproven)` NOTEs carried.** Codex cycle 3: rounding tolerance, which routes use which validator core, event-to-audit dates, the view fixture's clean-up, the single expected browser failure. Open; each is settled at the Step 5a or CI run the plan names.
+
+## Task ledger
+
+In the plan: `.claude/plans/PLAN-s152.md` § "Task ledger". Outcomes are recorded here as tasks are merged.
