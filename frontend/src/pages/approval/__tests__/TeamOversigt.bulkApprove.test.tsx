@@ -7,6 +7,7 @@ import { screen, waitFor, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { TeamOversigt } from '../TeamOversigt'
+import { apiClient } from '../../../lib/api'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'
 import type { TeamOverviewRow } from '../../../hooks/useTeamOverview'
 
@@ -44,13 +45,18 @@ function row(over: Partial<TeamOverviewRow>): TeamOverviewRow {
   }
 }
 
+/** Statuses the server has moved on from the fixture's, by employee id. */
+let moved: Record<string, TeamOverviewRow['status']> = {}
+/** When set, the overview answers with this promise instead. */
+let heldOverview: Promise<unknown> | null = null
+
 /** The same three people every month, with that month's own period ids. */
 function teamFor(month: number): TeamOverviewRow[] {
   return [
     row({ periodId: `anna-${month}`, employeeId: 'emp001', displayName: 'Anna Berg' }),
     row({ periodId: `emil-${month}`, employeeId: 'emp005', displayName: 'Emil Holm', hasWarning: true }),
     row({ periodId: `bo-${month}`, employeeId: 'emp002', displayName: 'Bo Dahl', status: 'APPROVED' }),
-  ]
+  ].map(r => ({ ...r, status: moved[r.employeeId] ?? r.status }))
 }
 
 function response(body: unknown, status = 200) {
@@ -66,7 +72,10 @@ function response(body: unknown, status = 200) {
 let approved: string[] = []
 
 /** Serve the month the URL asks for; `approve` answers each approval. */
-function serve(approve: (periodId: string) => unknown = () => response({ status: 'APPROVED' })) {
+function serve(
+  approve: (periodId: string) => unknown = () => response({ status: 'APPROVED' }),
+  other: () => unknown = () => response({}),
+) {
   mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     const m = /\/api\/approval\/([^/]+)\/approve/.exec(url)
     if (m && init?.method === 'POST') {
@@ -74,8 +83,8 @@ function serve(approve: (periodId: string) => unknown = () => response({ status:
       return approve(m[1])
     }
     const overview = /team-overview.*[?&]month=(\d+)/.exec(url)
-    if (overview) return response({ employees: teamFor(Number(overview[1])) })
-    return response({})
+    if (overview) return heldOverview ?? response({ employees: teamFor(Number(overview[1])) })
+    return other()
   })
 }
 
@@ -86,10 +95,21 @@ async function renderPage() {
 
 const box = (name: string) => screen.getByRole('checkbox', { name: `Vælg ${name}` })
 const bulkButton = () => screen.queryByRole('button', { name: /Godkend \d+ valgte/ })
+const rowButton = (employeeId: string, name: string) =>
+  within(screen.getByTestId(`team-row-${employeeId}`)).getByRole('button', { name })
+
+/** A server answer the test releases itself. */
+function held() {
+  let release: (v: unknown) => void = () => {}
+  const promise = new Promise(resolve => { release = resolve })
+  return { promise, release: (v: unknown) => act(async () => { release(v) }) }
+}
 
 beforeEach(() => {
   mockFetch.mockReset()
   approved = []
+  moved = {}
+  heldOverview = null
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -110,6 +130,64 @@ describe('TeamOversigt — ticks belong to one month and to visible rows (AC-24)
 
     await user.click(screen.getByRole('button', { name: /Forrige/ }))
     await screen.findByText('Anna Berg')
+    expect(box('Anna Berg')).not.toBeChecked()
+    expect(bulkButton()).toBeNull()
+
+    await user.click(box('Anna Berg'))
+    await user.click(screen.getByRole('button', { name: /Forrige/ }))
+    await screen.findByText('Anna Berg')
+    await user.click(screen.getByRole('button', { name: /Næste/ }))
+    await screen.findByText('Anna Berg')
+    expect(box('Anna Berg')).not.toBeChecked()
+    expect(bulkButton()).toBeNull()
+  })
+
+  // RED conditions: the button stays enabled while the table is replaced by "Henter teamoversigt…".
+  it('disables the bulk button while the list loads', async () => {
+    const user = userEvent.setup()
+    serve()
+    await renderPage()
+    await user.click(box('Anna Berg'))
+    await user.click(rowButton('emp005', 'Afvis'))
+    const reload = held()
+    heldOverview = reload.promise
+    await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
+
+    await screen.findByText('Henter teamoversigt…')
+    expect(screen.getByRole('button', { name: 'Godkend 1 valgte' })).toBeDisabled()
+    await reload.release(response({ employees: teamFor(3) }))
+    expect(screen.getByRole('button', { name: 'Godkend 1 valgte' })).toBeEnabled()
+  })
+
+  // RED conditions: the button is enabled while a single row approval is in flight.
+  it('disables the bulk button while a single row approval runs', async () => {
+    const user = userEvent.setup()
+    const answer = held()
+    serve(() => answer.promise)
+    await renderPage()
+    await user.click(box('Emil Holm'))
+    await user.click(rowButton('emp001', 'Godkend'))
+
+    expect(screen.getByRole('button', { name: 'Godkend 1 valgte' })).toBeDisabled()
+    await answer.release(response({ status: 'APPROVED' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Godkend 1 valgte' })).toBeEnabled())
+  })
+
+  // RED conditions: Anna's tick comes back, unasked, when her re-sent month is loaded.
+  it('drops a tick when its month is reopened, and does not restore it when sent again', async () => {
+    const user = userEvent.setup()
+    serve()
+    await renderPage()
+    await user.click(box('Anna Berg'))
+
+    moved = { emp001: 'DRAFT' }
+    await user.click(rowButton('emp005', 'Godkend'))
+    await waitFor(() => expect(box('Anna Berg')).toBeDisabled())
+    expect(box('Anna Berg')).not.toBeChecked()
+
+    moved = {}
+    await user.click(rowButton('emp005', 'Godkend'))
+    await waitFor(() => expect(box('Anna Berg')).toBeEnabled())
     expect(box('Anna Berg')).not.toBeChecked()
     expect(bulkButton()).toBeNull()
   })
@@ -203,15 +281,16 @@ describe('TeamOversigt — failed approvals are named (AC-24)', () => {
   // RED conditions: no alert to begin with.
   it('removes the message when the next approval starts', async () => {
     const user = userEvent.setup()
-    let fail = true
-    serve(id => (fail && id.startsWith('anna') ? conflict() : response({ status: 'APPROVED' })))
+    let second: ReturnType<typeof held> | null = null
+    serve(id => second?.promise ?? (id.startsWith('anna') ? conflict() : response({ status: 'APPROVED' })))
     await renderPage()
     await approveBoth(user)
     await screen.findByRole('alert')
 
-    fail = false
+    second = held()
     await user.click(await screen.findByRole('button', { name: 'Godkend 1 valgte' }))
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
+    await second.release(response({ status: 'APPROVED' }))
   })
 
   // RED conditions: the single row "Godkend" does not clear the message (there is none today).
@@ -242,7 +321,7 @@ describe('TeamOversigt — failed approvals are named (AC-24)', () => {
     mockFetch.mockClear()
     await act(async () => { release(response({ status: 'APPROVED' })) })
 
-    await screen.findByText('Anna Berg godkendt.')
+    await screen.findByText('Anna Berg godkendt for marts 2026.')
     const reloads = mockFetch.mock.calls.map(c => String(c[0])).filter(u => u.includes('team-overview'))
     expect(reloads).toHaveLength(1)
     expect(reloads[0]).toMatch(/month=4(?!\d)/)
@@ -263,8 +342,123 @@ describe('TeamOversigt — failed approvals are named (AC-24)', () => {
     await user.click(box('Anna Berg'))
     await act(async () => { release(response({ status: 'APPROVED' })) })
 
-    await screen.findByText('1 godkendt')
+    await screen.findByText('1 godkendt for marts 2026')
     expect(box('Anna Berg')).toBeChecked()
     expect(approved).toEqual(['anna-3'])
+  })
+})
+
+describe('TeamOversigt — what a late or missing answer says (AC-24)', () => {
+  const lost = () => Promise.reject(new TypeError('Failed to fetch'))
+  const unknown = 'intet svar fra serveren – se status i listen'
+
+  // RED conditions: the line reads "ingen forbindelse til serveren" under "Kunne ikke godkende".
+  it('words a lost answer as unknown, not as a failure', async () => {
+    const user = userEvent.setup()
+    serve(id => (id.startsWith('anna') ? lost() : response({ status: 'APPROVED' })))
+    await renderPage()
+    await user.click(screen.getByRole('checkbox', { name: 'Vælg alle' }))
+    await user.click(screen.getByRole('button', { name: 'Godkend 2 valgte' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Ukendt resultat for marts 2026')
+    expect(alert).toHaveTextContent(`Anna Berg: ${unknown}`)
+    expect(alert).not.toHaveTextContent('Kunne ikke godkende')
+  })
+
+  // RED conditions: the line stays although the reloaded list shows the month approved.
+  it('removes an unknown line when the reload shows the month approved', async () => {
+    const user = userEvent.setup()
+    serve(id => {
+      if (!id.startsWith('anna')) return response({ error: 'x' }, 409)
+      moved = { emp001: 'APPROVED' }
+      return lost()
+    })
+    await renderPage()
+    await user.click(screen.getByRole('checkbox', { name: 'Vælg alle' }))
+    await user.click(screen.getByRole('button', { name: 'Godkend 2 valgte' }))
+
+    await waitFor(() => expect(box('Anna Berg')).toBeDisabled())
+    const alert = screen.getByRole('alert')
+    expect(alert).not.toHaveTextContent('Anna Berg')
+    expect(alert).not.toHaveTextContent('Ukendt resultat')
+    expect(alert).toHaveTextContent('Emil Holm')
+  })
+
+  // RED conditions: the single "Godkend" says "Kunne ikke godkende Anna Berg." and does not reload.
+  it('words a lost answer to a single approval as unknown and reloads', async () => {
+    const user = userEvent.setup()
+    serve(() => { moved = { emp001: 'APPROVED' }; return lost() })
+    await renderPage()
+    await user.click(rowButton('emp001', 'Godkend'))
+
+    await screen.findByText(`Anna Berg: ${unknown}.`)
+    await waitFor(() => expect(box('Anna Berg')).toBeDisabled())
+  })
+
+  // GUARD. Mutation: delete the 404 or the self-approval line of refusalReason.
+  it.each([
+    [409, { error: 'x' }, 'måneden er ændret eller behandlet i mellemtiden'],
+    [403, { reason: 'the sender of a month cannot approve or reject it (four-eyes)' }, 'du har selv indsendt måneden og kan derfor ikke godkende den'],
+    [403, { reason: 'self-approval is not permitted (segregation of duties)' }, 'du kan ikke godkende din egen måned'],
+    [403, { reason: 'No scopes assigned' }, 'du har ikke adgang til at godkende måneden'],
+    [404, { error: 'Period not found' }, 'perioden findes ikke længere'],
+    [422, { message: 'Måneden ligger uden for ansættelsesperioden.' }, 'Måneden ligger uden for ansættelsesperioden.'],
+    [500, {}, 'serveren svarede med en fejl (500)'],
+  ])('words a %i refusal %j', async (status, body, text) => {
+    const user = userEvent.setup()
+    serve(() => response(body, status))
+    await renderPage()
+    await user.click(box('Anna Berg'))
+    await user.click(screen.getByRole('button', { name: 'Godkend 1 valgte' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(`Anna Berg: ${text}`)
+  })
+
+  // RED conditions: the button reads "Godkender…" for good after the loop throws.
+  it('leaves the running state when the approval loop throws', async () => {
+    const user = userEvent.setup()
+    serve()
+    await renderPage()
+    await user.click(box('Anna Berg'))
+    const post = vi.spyOn(apiClient, 'post').mockRejectedValueOnce(new Error('boom'))
+    // The click handler's rejection is the thing under test; keep it from failing the run.
+    const listeners = process.listeners('unhandledRejection')
+    process.removeAllListeners('unhandledRejection')
+    const seen: unknown[] = []
+    process.on('unhandledRejection', e => { seen.push(e) })
+    try {
+      await user.click(screen.getByRole('button', { name: 'Godkend 1 valgte' }))
+      await waitFor(() => expect(seen).toHaveLength(1))
+      expect(screen.getByRole('button', { name: 'Godkend 1 valgte' })).toBeEnabled()
+    } finally {
+      process.removeAllListeners('unhandledRejection')
+      listeners.forEach(l => process.on('unhandledRejection', l))
+      post.mockRestore()
+    }
+  })
+
+  // RED conditions: the toast over April's list does not say the month that was reopened / rejected.
+  it('names the month when a reopen ends after a month change', async () => {
+    const user = userEvent.setup()
+    const answer = held()
+    serve(undefined, () => answer.promise)
+    await renderPage()
+    await user.click(rowButton('emp002', 'Genåbn'))
+    await user.click(screen.getByRole('button', { name: /Næste/ }))
+    await answer.release(response({}))
+    await screen.findByText('Bo Dahl genåbnet for marts 2026.')
+  })
+
+  it('names the month when a rejection ends after a month change', async () => {
+    const user = userEvent.setup()
+    const answer = held()
+    serve(undefined, () => answer.promise)
+    await renderPage()
+    await user.click(rowButton('emp001', 'Afvis'))
+    await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
+    await user.click(screen.getByRole('button', { name: 'Annullér' }))
+    await user.click(screen.getByRole('button', { name: /Næste/ }))
+    await answer.release(response({}))
+    await screen.findByText('Anna Berg afvist for marts 2026.')
   })
 })
