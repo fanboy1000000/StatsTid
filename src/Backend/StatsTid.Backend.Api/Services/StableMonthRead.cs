@@ -65,7 +65,7 @@ public static class StableMonthRead
 /// <summary>
 /// What decides what a reader may be shown of a month: its approval period and, where the caller shows days of a
 /// neighbouring month, that month's too (null when it has none, or was not asked for). Two stamps are equal when
-/// every month in them has the same status and version.
+/// every month in them is the same period with the same status and version.
 /// </summary>
 public sealed record MonthStamp(ApprovalPeriod? Month, ApprovalPeriod? Previous, ApprovalPeriod? Next)
 {
@@ -86,6 +86,10 @@ public sealed record MonthStamp(ApprovalPeriod? Month, ApprovalPeriod? Previous,
 
     public override int GetHashCode() => Key.GetHashCode();
 
-    private (string?, long?, string?, long?, string?, long?) Key =>
-        (Month?.Status, Month?.Version, Previous?.Status, Previous?.Version, Next?.Status, Next?.Version);
+    private (PeriodKey?, PeriodKey?, PeriodKey?) Key => (KeyOf(Month), KeyOf(Previous), KeyOf(Next));
+
+    private static PeriodKey? KeyOf(ApprovalPeriod? period) =>
+        period is null ? null : new PeriodKey(period.PeriodId, period.Status, period.Version);
+
+    private sealed record PeriodKey(Guid PeriodId, string Status, long Version);
 }

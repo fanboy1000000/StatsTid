@@ -1,4 +1,5 @@
 using StatsTid.Backend.Api.Services;
+using StatsTid.SharedKernel.Models;
 
 namespace StatsTid.Tests.Unit;
 
@@ -104,4 +105,37 @@ public sealed class StableMonthReadTests
         Assert.Null(result.Content);
         Assert.Equal(new[] { "SENT" }, script.ContentReadFor);
     }
+
+    /// <summary>The same status and version on another period is a change, in each month a stamp holds: a row that
+    /// was deleted and made again is not the month that was read.
+    /// <para><b>Red condition (mutation):</b> leave the period's id out of the stamp's key.</para></summary>
+    [Theory]
+    [InlineData("month")]
+    [InlineData("previous")]
+    [InlineData("next")]
+    public void AnotherPeriod_WithTheSameStatusAndVersion_IsAnotherStamp(string changed)
+    {
+        var (id, other) = (Guid.NewGuid(), Guid.NewGuid());
+        MonthStamp Stamp(string? replaced) => new(
+            Period(replaced == "month" ? other : id),
+            Period(replaced == "previous" ? other : id),
+            Period(replaced == "next" ? other : id));
+
+        Assert.Equal(Stamp(null), Stamp(null)); // two reads of the same rows
+        Assert.NotEqual(Stamp(null), Stamp(changed));
+    }
+
+    private static ApprovalPeriod Period(Guid periodId) => new()
+    {
+        PeriodId = periodId,
+        EmployeeId = "emp",
+        OrgId = "org",
+        PeriodStart = new DateOnly(2026, 3, 1),
+        PeriodEnd = new DateOnly(2026, 3, 31),
+        PeriodType = "MONTHLY",
+        Status = "EMPLOYEE_APPROVED",
+        AgreementCode = "HK",
+        OkVersion = "OK24",
+        Version = 2,
+    };
 }

@@ -175,6 +175,8 @@ public sealed class HrFollowUpApprovalEndpointTests : IAsyncLifetime
         var october = Assert.Single(doc.RootElement.GetProperty("employeeLate").EnumerateArray(),
             i => i.GetProperty("employeeId").GetString() == employeeId && i.GetProperty("year").GetInt32() == 2025 && i.GetProperty("month").GetInt32() == 10);
         Assert.Equal("NONE", october.GetProperty("periodStatus").GetString());
+        // Red: `?? 1` on the version in the row's mapping, which the three HR lists share.
+        Assert.Equal(JsonValueKind.Null, october.GetProperty("periodVersion").ValueKind);
         Assert.Equal("computed", october.GetProperty("deadlineSource").GetString());
         Assert.Equal(new DateOnly(2025, 11, 2), ReadDate(october.GetProperty("ageAnchor"))); // 31 Oct + 2
 

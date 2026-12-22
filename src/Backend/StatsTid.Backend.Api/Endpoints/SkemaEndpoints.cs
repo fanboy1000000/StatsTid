@@ -672,9 +672,8 @@ public static class SkemaEndpoints
                         CreditedHours: creditedByEventId.GetValueOrDefault(e.EventId)))
                     .ToList();
 
-                // Get approval period for this month. S120 / TASK-12000 — the nullable-complex
-                // member (the S117 allOf wrapper's application #4); minted new after the
-                // sibling-CHECK against the S116 ApprovalResponses family (no 6-key sibling).
+                // The month's approval period, null when the month has none. SkemaApprovalInfo is its own record:
+                // no record in ApprovalResponses.cs has the same members.
                 var period = stamp.Month;
 
                 // ── S72 / TASK-7201 — boundary-day workTime (SPRINT-72 R6 input) ──
