@@ -46,6 +46,7 @@ import skemaPageSource from '../SkemaPage.tsx?raw'
 import skemaGridSource from '../../components/SkemaGrid.tsx?raw'
 import useBalanceSummarySource from '../../hooks/useBalanceSummary.ts?raw'
 import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
 import { lock } from '../../lib/pageSaves'
 import {
   computeDayDiffs,
@@ -409,6 +410,8 @@ function balanceCard(label: string): HTMLElement {
   expect(cardLabels).toHaveLength(1)
   return cardLabels[0].closest('[class*="card"]') as HTMLElement
 }
+
+beforeEach(() => { storeTestLogin() })
 
 describe('SkemaPage — page chrome (handoff §1)', () => {
   it('renders month nav, Administrer projekter, EXACTLY 4 balance cards, the kept ComplianceWarnings, the grid and the footer — with the legacy surfaces gone (R9)', async () => {

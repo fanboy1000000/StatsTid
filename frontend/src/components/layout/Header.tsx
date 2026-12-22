@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
-import { flushAndLock, type SaveKind } from '../../lib/pageSaves'
+import { endLogin, flushAndLock, type SaveKind } from '../../lib/pageSaves'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -11,8 +11,9 @@ const NOTICE_LINES: Record<SaveKind, string> = {
   save: 'Nogle af dine seneste registreringer blev ikke gemt. Hvis du logger ud nu, kan de gå tabt.',
   approve: 'Din måned er måske ikke sendt til godkendelse. Hvis du logger ud nu, kan afsendelsen gå tabt.',
   preferences: 'Din ændring af rækkerne blev ikke gemt. Hvis du logger ud nu, kan den gå tabt.',
+  agreement: 'Dine ændringer i overenskomsten er ikke gemt. Hvis du logger ud nu, går de tabt.',
 }
-const NOTICE_ORDER: SaveKind[] = ['save', 'approve', 'preferences']
+const NOTICE_ORDER: SaveKind[] = ['save', 'approve', 'preferences', 'agreement']
 
 export function Header() {
   const { user, role, orgId, logout } = useAuth()
@@ -45,20 +46,20 @@ export function Header() {
     if (startedRef.current) return
     startedRef.current = true
     setPhase('waiting')
-    const { outcome, kinds: unsettled, release: releaseHolder } = await flushAndLock()
-    if (unmountedRef.current) {
-      releaseHolder()
-      return
-    }
+    const { release: releaseHolder, answer, shown } = flushAndLock()
     releaseRef.current = releaseHolder
+    const { outcome, kinds: unsettled } = await answer
+    if (unmountedRef.current) return // the unmount released the holder
     if (outcome === 'saved') {
       release()
+      endLogin()
       logout()
       setPhase('idle')
       return
     }
     setKinds(unsettled.length > 0 ? unsettled : ['save'])
     setPhase('notice')
+    shown()
   }
 
   const stay = () => {
@@ -68,6 +69,7 @@ export function Header() {
 
   const logoutAnyway = () => {
     release()
+    endLogin() // before the login goes: what still waits must not be sent under the next one
     logout()
     setPhase('idle')
   }

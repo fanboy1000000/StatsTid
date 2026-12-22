@@ -9,6 +9,7 @@ import type {
 // from, structurally closing the S97→S99→S100 "fetchEnheder" shape-mismatch class
 // for the wired reads.
 import type { components, paths } from './api-types'
+import { decodeJwt } from './jwt'
 
 const TOKEN_KEY = 'statstid_token'
 const USER_KEY = 'statstid_user'
@@ -36,6 +37,18 @@ export type ApiResponseWithEtag<T> = {
 
 function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
+}
+
+/** Who the stored login is (the token's `sub`; the token itself if it cannot be decoded), or null
+    when nobody is logged in. A renewed token of the same person answers the same. */
+export function storedLoginSubject(): string | null {
+  const token = getToken()
+  if (!token) return null
+  try {
+    return decodeJwt(token).sub
+  } catch {
+    return token
+  }
 }
 
 function handle401() {

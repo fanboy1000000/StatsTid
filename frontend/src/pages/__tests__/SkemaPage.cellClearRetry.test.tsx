@@ -10,6 +10,7 @@ import { screen, waitFor, fireEvent, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
 
 vi.mock('../../contexts/AuthContext', () => ({
@@ -144,6 +145,8 @@ const answers: [string, { status: number; body: unknown } | 'network'][] = [
   ['network failure', 'network'],
 ]
 
+beforeEach(() => { storeTestLogin() })
+
 describe('SkemaPage — a failed clear keeps the cell empty and retries (AC-CL-29 (2), F)', () => {
   it.each(answers)('%s: the cell stays empty, the not-saved alert shows, and the removal is re-queued', async (_name, answer) => {
     saveAnswer = (n) => (n === 1 ? answer : { status: 200, body: {} })
@@ -151,7 +154,7 @@ describe('SkemaPage — a failed clear keeps the cell empty and retries (AC-CL-2
     await editCell('Drift & support dag 5', '')
     await waitFor(() => expect(saveBodies).toHaveLength(1))
     expect(saveBodies[0].cleared?.entries).toEqual([{ date: '2026-03-05', projectCode: 'DRIFT' }])
-    await screen.findByRole('alert')
+    await screen.findByText(/Kunne ikke gemme/) // beside the cell's own "kendes ikke" (QUAL-312)
     expect((screen.getByLabelText('Drift & support dag 5') as HTMLInputElement).value).toBe('')
 
     // The failure re-queued the removal from live state; the next fire posts it again.

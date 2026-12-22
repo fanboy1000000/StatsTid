@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Navigate, Outlet } from 'react-router'
 import { useAuth } from '../../contexts/AuthContext'
+import { endLogin } from '../../lib/pageSaves'
 import { useCalendarBootstrap } from '../../hooks/useCalendarBootstrap'
 import { CalendarContext } from '../../contexts/CalendarContext'
 import { CalendarLoadingScreen } from './CalendarLoadingScreen'
@@ -71,6 +72,7 @@ export function RequireAuth() {
   // `logout()` is idempotent regardless, but this avoids a repeated no-op call.
   useEffect(() => {
     if (phase.kind === 'unauthorized') {
+      endLogin() // what still waits was typed under the ended session and is not sent
       logout()
     }
   }, [phase.kind, logout])

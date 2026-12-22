@@ -5,7 +5,7 @@
 // revert). MF-9: a release clears the lock outright. Red conditions: the first two cases go red
 // (the count is the contract).
 import { describe, it, expect, vi } from 'vitest'
-import { flushAndLock, isPageLocked, lock, registerPageSaves, worstOutcome } from '../pageSaves'
+import { currentLogin, endLogin, flushAndLock, isPageLocked, lock, loginHolds, registerPageSaves, trackSave, worstOutcome } from '../pageSaves'
 
 describe('pageSaves', () => {
   it('two holders, one releases: still locked', () => {
@@ -30,7 +30,8 @@ describe('pageSaves', () => {
   it('nothing registered: lock() sends nothing and flushAndLock() answers saved; its holder counts until released', async () => {
     const release = lock()
     release()
-    const { outcome, release: release2 } = await flushAndLock()
+    const { release: release2, answer } = flushAndLock()
+    const { outcome } = await answer
     expect(outcome).toBe('saved')
     expect(isPageLocked()).toBe(true)
     release2()
@@ -49,7 +50,8 @@ describe('pageSaves', () => {
   it('flushAndLock() runs the registered flush, answers its outcome and keeps the lock until the release', async () => {
     const flush = vi.fn(async () => 'refused' as const)
     const unregister = registerPageSaves(flush)
-    const { outcome, release } = await flushAndLock()
+    const { release, answer } = flushAndLock()
+    const { outcome } = await answer
     expect(flush).toHaveBeenCalledTimes(1)
     expect(outcome).toBe('refused')
     expect(isPageLocked()).toBe(true)
@@ -64,25 +66,57 @@ describe('pageSaves', () => {
   it('a flush answering a bare outcome: refused and a throw name `save`, saved names nothing', async () => {
     for (const [answer, outcome, kinds] of [['refused', 'refused', ['save']], ['saved', 'saved', []]] as const) {
       const unregister = registerPageSaves(async () => answer)
-      const r = await flushAndLock()
+      const held = flushAndLock()
+      const r = await held.answer
       expect({ outcome: r.outcome, kinds: r.kinds }).toEqual({ outcome, kinds })
-      r.release()
+      held.release()
       unregister()
     }
     const unregister = registerPageSaves(async () => { throw new Error('x') })
-    const r = await flushAndLock()
+    const held = flushAndLock()
+    const r = await held.answer
     expect({ outcome: r.outcome, kinds: r.kinds }).toEqual({ outcome: 'failed', kinds: ['save'] })
-    r.release()
+    held.release()
     unregister()
   })
 
   it('an unregistered page is no longer flushed', async () => {
     const flush = vi.fn(async () => 'failed' as const)
     registerPageSaves(flush)()
-    const { outcome, release } = await flushAndLock()
+    const { release, answer } = flushAndLock()
+    const { outcome } = await answer
     expect(flush).not.toHaveBeenCalled()
     expect(outcome).toBe('saved')
     release()
+  })
+
+  // Codex B6.
+  it('no login never holds, also one captured with no login', () => {
+    localStorage.clear()
+    expect(loginHolds(currentLogin())).toBe(false)
+  })
+
+  // TASK-15244 point 1: the lock can be given up while the flush is unanswered.
+  it('flushAndLock() hands out its release at once', () => {
+    const unregister = registerPageSaves(() => new Promise(() => {}))
+    const { release } = flushAndLock()
+    expect(isPageLocked()).toBe(true)
+    release()
+    expect(isPageLocked()).toBe(false)
+    unregister()
+  })
+
+  // Codex c2-3, Fable c2 N2: an answer nobody showed forgets nothing.
+  it('a failure after its page is gone is kept until it has been shown', async () => {
+    trackSave(Promise.resolve('failed'), 'save', () => true)
+    await Promise.resolve()
+    const unseen = flushAndLock()
+    unseen.release()
+    await unseen.answer
+    const again = flushAndLock()
+    again.release()
+    expect((await again.answer).kinds).toEqual(['save'])
+    endLogin()
   })
 
   it('the worst outcome wins: failed over refused over saved', () => {

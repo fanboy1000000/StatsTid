@@ -86,6 +86,7 @@ vi.mock('../../components/SkemaDayPanel', () => ({ SkemaDayPanel: () => null }))
 vi.mock('../../components/SkemaProjectManager', () => ({ SkemaProjectManager: () => null }))
 
 import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
 
 function renderAt(url: string, today: string) {
   return renderWithCalendar(
@@ -99,6 +100,8 @@ function renderAt(url: string, today: string) {
 beforeEach(() => {
   vi.useRealTimers()
 })
+
+beforeEach(() => { storeTestLogin() })
 
 describe('SkemaPage drill-in param init', () => {
   it('seeds the period from ?year=&month= (the Årsoversigt drill-in target)', () => {

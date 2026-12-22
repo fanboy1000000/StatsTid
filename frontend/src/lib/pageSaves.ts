@@ -12,13 +12,15 @@
 // (the count outlives a logout, because logout does not reload), so a page that registers while a
 // holder holds starts locked.
 
+import { storedLoginSubject } from './api'
+
 /** How one save, or a whole set of saves, ended. `refused` is the server's 422 (the page has put
     the stored value back); `failed` is every other failure or no answer in time. Worst wins:
     failed > refused > saved. */
 export type SaveOutcome = 'saved' | 'refused' | 'failed'
 
 /** What did not settle as saved: waiting saves, the page's "send month", a row-preference change. */
-export type SaveKind = 'save' | 'approve' | 'preferences'
+export type SaveKind = 'save' | 'approve' | 'preferences' | 'agreement'
 
 /** A flush's full answer: the worst outcome and the kinds that did not settle (none when saved).
     A flush may also answer a bare outcome; that reads as the `save` kind when not saved. */
@@ -41,6 +43,70 @@ type Flush = () => Promise<SaveOutcome | SaveReport>
 let registeredFlush: Flush | null = null
 let holders = 0
 const listeners = new Set<() => void>()
+
+/** Every save (and "send month") asked for and not yet answered, whichever page asked: the page may
+    be gone while its save still waits behind another (QUAL-337). */
+const unsettled = new Map<Promise<SaveOutcome>, SaveKind>()
+/** What did not get through after its page was gone and has not yet been named to the person. */
+const lost = new Set<SaveKind>()
+/** Goes up at every "Log ud": a save typed before it is not sent after it. */
+let loginEpoch = 0
+
+/** The one limit on a flush and on the saves it waits for. */
+export const FLUSH_DEADLINE_MS = 15_000
+
+/** The login something was typed under. */
+export interface LoginTag {
+  person: string | null
+  epoch: number
+}
+
+export function currentLogin(): LoginTag {
+  return { person: storedLoginSubject(), epoch: loginEpoch }
+}
+
+/** False with no login, or once that login is gone or replaced; the same person's renewed token
+    still holds. */
+export function loginHolds(tag: LoginTag): boolean {
+  return tag.person !== null && tag.epoch === loginEpoch && tag.person === storedLoginSubject()
+}
+
+/** The person logged out: what still waits is never sent, and is no longer waited for. */
+export function endLogin(): void {
+  loginEpoch += 1
+  unsettled.clear()
+  lost.clear()
+}
+
+/** Counts a page's save until it is answered. One that does not end as saved after its page is gone
+    (`pageGone`) has nobody to tell the person, so it is kept here and named at "Log ud". */
+export function trackSave(save: Promise<SaveOutcome>, kind: SaveKind, pageGone: () => boolean): void {
+  const epoch = loginEpoch
+  unsettled.set(save, kind)
+  const settle = (outcome: SaveOutcome) => {
+    unsettled.delete(save)
+    if (outcome !== 'saved' && epoch === loginEpoch && pageGone()) lost.add(kind)
+  }
+  save.then(settle, () => settle('failed'))
+}
+
+/** How the saves now unsettled end; one still unanswered at the deadline is failed. */
+async function settleUnsettled(): Promise<SaveReport> {
+  const saves = [...unsettled]
+  if (saves.length === 0) return { outcome: 'saved', kinds: [] }
+  const outcomes: (SaveOutcome | undefined)[] = []
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    Promise.all(saves.map(([save], i) => save.then((o) => { outcomes[i] = o }, () => { outcomes[i] = 'failed' }))),
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, FLUSH_DEADLINE_MS) }),
+  ])
+  clearTimeout(timer)
+  const final = saves.map(([, kind], i) => ({ kind, outcome: outcomes[i] ?? ('failed' as SaveOutcome) }))
+  return {
+    outcome: worstOutcome(final.map((f) => f.outcome)),
+    kinds: final.filter((f) => f.outcome !== 'saved').map((f) => f.kind),
+  }
+}
 
 function emit() {
   for (const l of [...listeners]) l()
@@ -83,17 +149,35 @@ export function lock(): () => void {
   return take()
 }
 
-/** Takes one holder's lock, then runs the page's coordinated flush. With no page registered the
-    answer is `saved` at once; the holder still counts until `release` is called. */
-export async function flushAndLock(): Promise<{ outcome: SaveOutcome; kinds: SaveKind[]; release: () => void }> {
+/** Takes one holder's lock at once and hands out its release at once, so that it can be given up
+    while the answer is still waited for. `answer` is the page's coordinated flush together with,
+    under the same deadline, every save still unsettled, also one whose page has gone, and the failures
+    of gone pages; the caller calls `shown` once it has told the person about them. With neither
+    it is `saved`. The holder counts until `release` is called. */
+export function flushAndLock(): { release: () => void; answer: Promise<SaveReport>; shown: () => void } {
   const release = take()
-  const flush = registeredFlush
-  if (!flush) return { outcome: 'saved', kinds: [], release }
+  const earlier = settleUnsettled()
+  const page = runFlush(registeredFlush)
+  let gone: SaveKind[] = []
+  const answer = Promise.all([earlier, page]).then(([waited, report]): SaveReport => {
+    gone = [...lost]
+    return {
+      outcome: worstOutcome([waited.outcome, report.outcome, gone.length > 0 ? 'failed' : 'saved']),
+      kinds: [...new Set([...report.kinds, ...waited.kinds, ...gone])],
+    }
+  })
+  // Only what has been put in front of the person is forgotten.
+  const shown = () => { for (const kind of gone) lost.delete(kind) }
+  return { release, answer, shown }
+}
+
+async function runFlush(flush: Flush | null): Promise<SaveReport> {
+  if (!flush) return { outcome: 'saved', kinds: [] }
   try {
     const answer = await flush()
-    if (typeof answer !== 'string') return { outcome: answer.outcome, kinds: answer.kinds, release }
-    return { outcome: answer, kinds: answer === 'saved' ? [] : ['save'], release }
+    if (typeof answer !== 'string') return answer
+    return { outcome: answer, kinds: answer === 'saved' ? [] : ['save'] }
   } catch {
-    return { outcome: 'failed', kinds: ['save'], release }
+    return { outcome: 'failed', kinds: ['save'] }
   }
 }

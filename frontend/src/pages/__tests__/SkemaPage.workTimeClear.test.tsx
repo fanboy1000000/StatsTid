@@ -12,6 +12,7 @@ import { screen, waitFor, fireEvent, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
 
 vi.mock('../../contexts/AuthContext', () => ({
@@ -181,6 +182,8 @@ async function sendNineToSixteenHeld(held: unknown[]) {
 
 // The grid must match the server once in-flight saves settle (kind F; red on the code that
 // restored a half-typed day to server truth only and never reconciled on the answer).
+beforeEach(() => { storeTestLogin() })
+
 describe('SkemaPage — the grid follows the newest unanswered work-time save (AC-CL-28, F)', () => {
   it('edit sent and held, second edit, then half-typed: the 200 leaves the grid at the sent times and nothing more is posted', async () => {
     const held = holdSaves()

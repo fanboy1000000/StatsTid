@@ -233,7 +233,7 @@ export function AgreementConfigEditor() {
       const to = a.pathname + a.search + a.hash
       setPending(() => () => navigate(to))
     }
-    const unregister = registerPageSaves(async () => 'failed')
+    const unregister = registerPageSaves(async () => ({ outcome: 'failed', kinds: ['agreement'] }))
     window.addEventListener('beforeunload', onUnload)
     document.addEventListener('click', onClick, true)
     return () => {

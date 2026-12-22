@@ -12,6 +12,7 @@ import { screen, waitFor, fireEvent, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
 
 vi.mock('../../contexts/AuthContext', () => ({
@@ -139,6 +140,8 @@ async function editCell(label: string, value: string) {
   await act(async () => { await vi.advanceTimersByTimeAsync(1100) })
   vi.useRealTimers()
 }
+
+beforeEach(() => { storeTestLogin() })
 
 describe('SkemaPage — an emptied cell is posted as a removal (AC-CL-27, F)', () => {
   it('an emptied project cell posts cleared.entries (date + project code) and no entry', async () => {
