@@ -343,10 +343,16 @@ describe('the panel approves only what its three reads show (AC-27)', () => {
 
   it('reads disagreeing for good: one reload, then a sentence and "Prøv igen", never a loop', async () => {
     versions.compliance = 5
+    // A list that answers late, as over a network: the loading table takes the panel down, and the
+    // new panel disagrees again.
+    const impl = mockFetch.getMockImplementation()!
+    mockFetch.mockImplementation((url: string, init?: RequestInit) =>
+      url.includes('team-overview') ? new Promise(r => setTimeout(() => r(impl(url, init)), 20)) : impl(url, init))
     const user = userEvent.setup()
     await renderPage()
     const before = overviewReads
     await openPanel(user)
+    await act(async () => { await new Promise(r => setTimeout(r, 200)) })
     await within(await screen.findByTestId('team-detail-row-emp001')).findByRole('button', { name: 'Prøv igen' })
     await act(async () => { await new Promise(r => setTimeout(r, 50)) })
     expect(overviewReads).toBe(before + 1)
