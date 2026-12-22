@@ -93,13 +93,19 @@ function notPaid(row: Row | undefined, who: string): void {
   }
 }
 
+/** The version of the month the row shows: reject and reopen refuse a call without it (C1). */
+function ifMatch(token: string, row: Row): Record<string, string> {
+  if (row.periodVersion === null) throw new Error(`${row.displayName} has no month version: ${RELOAD_ADVICE}.`)
+  return { ...bearer(token), 'If-Match': `"${row.periodVersion}"` }
+}
+
 async function ok(res: { ok(): boolean; status(): number; text(): Promise<string> }, what: string): Promise<void> {
   expect(res.ok(), `${what}: HTTP ${res.status()} ${res.ok() ? '' : await res.text()}`).toBe(true)
 }
 
 export async function reopen(request: APIRequestContext, leaderToken: string, row: Row): Promise<void> {
   notPaid(row, row.displayName)
-  await ok(await request.post(`/api/approval/${row.periodId}/reopen`, { headers: bearer(leaderToken), data: { reason: 'Testpanel: start state' } }), `reopen ${row.displayName}`)
+  await ok(await request.post(`/api/approval/${row.periodId}/reopen`, { headers: ifMatch(leaderToken, row), data: { reason: 'Testpanel: start state' } }), `reopen ${row.displayName}`)
 }
 
 /** The employee sends the month: by id when a period exists, else as a first send. */
@@ -110,8 +116,8 @@ export async function send(request: APIRequestContext, employeeToken: string, em
   await ok(res, `send ${employeeId}`)
 }
 
-export async function reject(request: APIRequestContext, leaderToken: string, periodId: string, reason: string): Promise<void> {
-  await ok(await request.post(`/api/approval/${periodId}/reject`, { headers: bearer(leaderToken), data: { reason } }), 'reject')
+export async function reject(request: APIRequestContext, leaderToken: string, row: Row, reason: string): Promise<void> {
+  await ok(await request.post(`/api/approval/${row.periodId}/reject`, { headers: ifMatch(leaderToken, row), data: { reason } }), 'reject')
 }
 
 // ── The browser ─────────────────────────────────────────────────────────────────────────────

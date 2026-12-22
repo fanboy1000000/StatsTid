@@ -37,6 +37,8 @@ import { renderWithCalendar } from '../../../../test/renderWithCalendar'
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('../../../../lib/api', () => ({
   apiClient: { get: api.get, post: api.post, put: vi.fn(), delete: vi.fn() },
+  // Approve and reject carry If-Match; recorded on the same spy.
+  apiFetchWithEtag: (path: string, { method: _method, ...options }: { method: string }) => api.post(path, options),
 }))
 
 const stable = vi.hoisted(() => {
@@ -73,7 +75,7 @@ function renderList(items: HrFollowUpMonthItem[], onResolved: () => void = () =>
   return renderWithCalendar(
     '2026-04-14',
     <MemoryRouter>
-      <LeaverFinalMonthList data={data} loading={false} error={null} onResolved={onResolved} />
+      <LeaverFinalMonthList data={data} loading={false} error={null} onResolved={onResolved} onStale={() => {}} />
     </MemoryRouter>,
   )
 }
@@ -114,7 +116,7 @@ describe('LeaverFinalMonthList row actions', () => {
     expect(out).toHaveTextContent('fire-øjne-princippet')
     expect(out).toHaveTextContent('en anden HR-medarbejder')
     expect(out).not.toHaveTextContent('{')
-    expect(api.post).toHaveBeenCalledWith('/api/approval/{periodId}/approve', { params: { path: { periodId: PID } } })
+    expect(api.post).toHaveBeenCalledWith('/api/approval/{periodId}/approve', { params: { path: { periodId: PID } }, ifMatch: '"2"' })
   })
 
   it('shows the server message for a month outside the employment period (422)', async () => {
@@ -172,6 +174,7 @@ describe('LeaverFinalMonthList row actions', () => {
     await waitFor(() => expect(screen.getByTestId(id('status'))).toHaveTextContent('Afvist'))
     expect(api.post).toHaveBeenCalledWith('/api/approval/{periodId}/reject', {
       params: { path: { periodId: PID } },
+      ifMatch: '"2"',
       body: { reason: 'mangler dage' },
     })
   })

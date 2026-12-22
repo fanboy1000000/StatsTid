@@ -40,7 +40,7 @@ test('[AC-1b] Charlotte corrects a rejected month and sends it again; Marianne a
   await send(request, charlotte, CHARLOTTE, target, row)
   row = await teamRow(request, marianne, CHARLOTTE, target)
   if (!row?.periodId) throw new Error('Charlotte has no period for the guaranteed month after the send: reload the demo')
-  await reject(request, marianne, row.periodId, reason)
+  await reject(request, marianne, row, reason)
   const rejected = await teamRow(request, marianne, CHARLOTTE, target)
   // The journey's prerequisite, asserted: REJECTED carrying this run's own reason (not the seed's
   // "Demo: returneret til korrektion."; the repair rejects it again with the test's reason).

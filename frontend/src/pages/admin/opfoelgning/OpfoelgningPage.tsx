@@ -82,8 +82,9 @@ function useFollowUpLoad<T>(fetcher: () => Promise<ApiResult<T>>): Loaded<T> {
 function useLazyFollowUpLoad<T>(
   active: boolean,
   fetcher: () => Promise<ApiResult<T>>,
-): LoadState<T> & { invalidate: () => void } {
+): LoadState<T> & { invalidate: () => void; reload: () => void } {
   const [state, setState] = useState<LoadState<T>>({ loading: false, error: null, data: null })
+  const [reloads, setReloads] = useState(0)
   // S147 TIDY-4 fix-up 1 + 2: true while the list still owes a fetch. It starts true, `invalidate` sets
   // it (the next ACTIVATION refetches; an open list is never reloaded in place, because the effect only
   // runs when `active` changes), and a fetch that is cancelled before it lands sets it back (cleanup:
@@ -93,6 +94,11 @@ function useLazyFollowUpLoad<T>(
   const needsFetchRef = useRef(true)
   const invalidate = useCallback(() => {
     needsFetchRef.current = true
+  }, [])
+  // Fetches again while the list is open (an old version of a month was refused; QUAL-309).
+  const reload = useCallback(() => {
+    needsFetchRef.current = true
+    setReloads((n) => n + 1)
   }, [])
   useEffect(() => {
     if (!active || !needsFetchRef.current) return
@@ -111,8 +117,8 @@ function useLazyFollowUpLoad<T>(
       if (!landed) needsFetchRef.current = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active])
-  return { ...state, invalidate }
+  }, [active, reloads])
+  return { ...state, invalidate, reload }
 }
 
 const TILE_KEYS = [
@@ -194,6 +200,11 @@ export function OpfoelgningPage() {
     invalidateLeaverFull()
     invalidatePastDeadlineFull()
   }, [reloadLeaverSummary, reloadApprovedNotExported, reloadPastDeadlineSummary, invalidateLeaverFull, invalidatePastDeadlineFull])
+  const reloadLeaverFull = leaverFull.reload
+  const onLeaverMonthStale = useCallback(() => {
+    onLeaverMonthResolved()
+    reloadLeaverFull()
+  }, [onLeaverMonthResolved, reloadLeaverFull])
   const uncoveredApprovers = useFollowUpLoad(fetchUncoveredApprovers)
   const cannotRegister = useFollowUpLoad(fetchCannotRegister)
   const settlementReviews = useFollowUpLoad(fetchSettlementReviews)
@@ -414,6 +425,7 @@ export function OpfoelgningPage() {
               loading={leaverFull.loading}
               error={leaverFull.error}
               onResolved={onLeaverMonthResolved}
+              onStale={onLeaverMonthStale}
             />
           )}
           {activeTile === 'approved-not-exported' && (

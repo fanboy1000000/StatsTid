@@ -22,7 +22,10 @@
 // but the discipline is kept as the inner layer rather than relying on the outer one.
 import { useMemo } from 'react'
 import { SkemaGrid } from '../../components/SkemaGrid'
+import { Button } from '../../components/ui/Button'
 import { useSkema, deriveSkemaRowBasis, creditedRowMarks } from '../../hooks/useSkema'
+import { monthChangingMessage } from '../../lib/monthVersion'
+import type { SkemaMonthData } from '../../types'
 import styles from './ManagerSkemaGrid.module.css'
 
 interface ManagerSkemaGridProps {
@@ -32,7 +35,23 @@ interface ManagerSkemaGridProps {
 }
 
 export function ManagerSkemaGrid({ employeeId, year, month }: ManagerSkemaGridProps) {
-  const { data, loading, error } = useSkema(employeeId, year, month)
+  const { data, loading, error, refetch } = useSkema(employeeId, year, month)
+  return (
+    <ManagerSkemaView
+      employeeId={employeeId} year={year} month={month}
+      data={data} loading={loading} error={error} onRetry={() => void refetch()}
+    />
+  )
+}
+
+/** The grid over a month read that the caller makes. */
+export function ManagerSkemaView({ employeeId, year, month, data, loading, error, onRetry }: ManagerSkemaGridProps & {
+  data: SkemaMonthData | null
+  loading: boolean
+  error: string | null
+  onRetry: () => void
+}) {
+  const changing = monthChangingMessage(error)
 
   // The row/arithmetic basis, derived exactly as the employee's own page derives it, so the leader
   // sees the same rows the employee filled in.
@@ -102,7 +121,8 @@ export function ManagerSkemaGrid({ employeeId, year, month }: ManagerSkemaGridPr
       {loading && <div className={styles.status} data-testid="manager-skema-loading">Henter skema…</div>}
       {error && (
         <div className={styles.statusError} role="alert" data-testid="manager-skema-error">
-          Kunne ikke hente skemaet.
+          {changing ?? 'Kunne ikke hente skemaet.'}
+          {changing && <Button variant="secondary" size="sm" onClick={onRetry}>Prøv igen</Button>}
         </div>
       )}
       {!loading && !error && data && (

@@ -110,6 +110,7 @@ const cleanBreakdown = {
   underAllocated: 0,
   overAllocated: 0,
   hasAllocationImbalance: false,
+  periodVersion: 2,
 }
 
 // S124 / TASK-12403 - a served month with hours on SPECIFIC DAYS. The whole point of the grid is
@@ -151,7 +152,7 @@ const cleanSkemaMonth = {
   },
   rowPreferences: null,
   approval: {
-    status: 'SUBMITTED', periodId: 'p-1', submittedAt: '2026-03-29T10:00:00Z',
+    status: 'SUBMITTED', periodId: 'p-1', version: 2, submittedAt: '2026-03-29T10:00:00Z',
     approvedAt: null, rejectionReason: null, payrollExported: false,
   },
   entitlementEligibility: null,
@@ -165,6 +166,7 @@ const cleanCompliance = {
   violations: [],
   warnings: [],
   restNotCheckedDays: [], // S147 / TASK-14707: required since the regen
+  periodVersion: 2,
 }
 
 interface Routes {
@@ -554,7 +556,8 @@ describe('TeamRowDetail — footer reuses the parent handlers (no second save pa
     renderPage()
     await expandFirstRow(user)
     // The detail footer's "Godkend måned" button reuses the parent handleApprove.
-    await user.click(await screen.findByRole('button', { name: 'Godkend måned' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Godkend måned' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Godkend måned' }))
     // A single-shot approve POST fires (no confirm dialog, no second request).
     await waitFor(() => expect(approveCalls.length).toBe(1))
     expect(approveCalls[0]).toContain('/api/approval/p-1/approve')
@@ -572,9 +575,10 @@ describe('TeamRowDetail — footer reuses the parent handlers (no second save pa
     })
     renderPage()
     await expandFirstRow(user)
-    await user.click(await screen.findByRole('button', { name: 'Godkend måned' }))
-    // The parent handleApprove surfaces the 409 via a toast ("ændret af en anden").
-    await waitFor(() => expect(screen.getByText(/ændret af en anden/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Godkend måned' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Godkend måned' }))
+    // The parent handleApprove names the refusal in its message.
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('ændret eller behandlet'))
   })
 
   it('"Afvis måned" in the footer opens the PARENT reject dialog (not a re-implemented mutation)', async () => {
@@ -582,7 +586,8 @@ describe('TeamRowDetail — footer reuses the parent handlers (no second save pa
     mockRoutes()
     renderPage()
     await expandFirstRow(user)
-    await user.click(await screen.findByRole('button', { name: 'Afvis måned' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Afvis måned' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
     const dialog = await screen.findByRole('dialog')
     // The parent reject dialog (kit Radix Dialog) — confirm button + textarea.
     expect(within(dialog).getByRole('button', { name: 'Afvis måned' })).toBeInTheDocument()

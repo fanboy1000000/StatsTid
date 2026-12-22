@@ -1,5 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
-import { apiClient } from '../lib/api'
+import { apiClient, apiFetchWithEtag } from '../lib/api'
+import { formatVersionAsIfMatch } from '../lib/etag'
+import { MONTH_CHANGED } from '../lib/monthVersion'
 import type { components } from '../lib/api-types'
 import type { SkemaMonthData, SkemaRow, WorkTimeDay, WorkTimeInterval } from '../types'
 
@@ -184,7 +186,7 @@ interface UseSkemaResult {
   clearAbsenceRuleError: () => void
   clearAbsenceCapError: () => void
   clearApprovalValidationError: () => void
-  refetch: () => Promise<void>
+  refetch: () => Promise<unknown>
   /** S73 R4 — returns the discriminated outcome so the page can split revert (422)
       vs retry (other non-2xx) inside `fireCellSave`. */
   saveMonth: (
@@ -199,7 +201,7 @@ interface UseSkemaResult {
       {employeeId, year, month}; org, agreement code and OK version are all
       server-resolved, so the old `(orgId, agreementCode)` pair is gone. */
   submitAndApprove: () => Promise<ApprovalAnswer>
-  reopenPeriod: (periodId: string, reason?: string) => Promise<void>
+  reopenPeriod: (periodId: string, version: number, reason?: string) => Promise<void>
 }
 
 /** Parse a 422 approval-gate body into a discriminated ApprovalValidationError, or null. */
@@ -241,6 +243,17 @@ function batchDates(batch: SaveBatch): string[] {
   for (const a of batch.cleared?.absences ?? []) set.add(a.date)
   for (const w of batch.cleared?.workTime ?? []) set.add(w.date)
   return [...set].sort()
+}
+
+/** Why a reopen was refused, in Danish; the server's own body is never shown. */
+function reopenRefusal(status: number, errorBody: string, moved: boolean | null): string {
+  if (errorBody.includes('"payroll-locked"')) return 'Måneden er sendt til lønkørsel og kan ikke genåbnes.'
+  // The server sends no code for this refusal; its reason text names it.
+  if (errorBody.includes('self-reopen')) return 'Du kan ikke genåbne din egen godkendte måned.'
+  if (moved === null) return 'Måneden kunne ikke genåbnes. Genindlæs siden for at se dens status.'
+  if (moved) return 'Måneden er ændret eller behandlet i mellemtiden.'
+  if (status === 403) return 'Du har ikke adgang til at genåbne måneden.'
+  return `Serveren afviste at genåbne måneden (${status}).`
 }
 
 export function useSkema(
@@ -410,6 +423,7 @@ export function useSkema(
       setError(result.error)
     }
     setLoading(false)
+    return result.ok ? result.data : undefined
   }, [])
 
   useEffect(() => {
@@ -669,21 +683,43 @@ export function useSkema(
     [employeeId],
   )
 
+  // `version` is the version of the month on screen (If-Match; QUAL-309).
   const reopenPeriod = useCallback(
-    async (periodId: string, reason?: string) => {
+    async (periodId: string, version: number, reason?: string) => {
       const { year: ry, month: rm } = identityRef.current
-      const result = await apiClient.post('/api/approval/{periodId}/reopen', {
+      const result = await apiFetchWithEtag('/api/approval/{periodId}/reopen', {
+        method: 'POST',
         params: { path: { periodId } },
+        ifMatch: formatVersionAsIfMatch(version),
         body: { reason: reason ?? 'Genåbnet af medarbejder' },
       })
       if (result.ok) {
         succeedAction('reopen', ry, rm)
         await fetchData()
+      } else if (result.status === 412) {
+        failAction('reopen', `${MONTH_CHANGED}.`, ry, rm)
+        await fetchData()
+      } else if (result.status === 0 || result.status >= 500) {
+        // A commit whose acknowledgement fails also answers 500.
+        const message = result.status === 0 ? 'intet svar fra serveren' : 'serveren svarede med en fejl'
+        reportActionError({ kind: 'reopen', message, year: ry, month: rm, uncertain: true })
+        await fetchData()
       } else {
-        failAction('reopen', result.error, ry, rm)
+        // The server refuses a month that has moved on with 403 or 409 before it judges the version
+        // (C1), so the month is read again and the sentence follows from what it now is.
+        // `moved` is null when that read failed, was replaced or is of another month: nothing is
+        // known then about the month that was reopened.
+        let moved: boolean | null = false
+        if (result.status === 403 || result.status === 409) {
+          const fresh = await fetchData()
+          moved = fresh?.year === ry && fresh.month === rm
+            ? fresh.approval != null && fresh.approval.version !== version
+            : null
+        }
+        failAction('reopen', reopenRefusal(result.status, result.error, moved), ry, rm)
       }
     },
-    [fetchData, failAction, succeedAction]
+    [fetchData, failAction, succeedAction, reportActionError]
   )
 
   return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
