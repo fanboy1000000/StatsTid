@@ -6,7 +6,7 @@ namespace StatsTid.Tests.Unit.Serialization;
 /// <summary>
 /// S152 / TASK-15222 (contract C5; DEP-003) — an event stored before the mapping events carried dates still reads, with no
 /// dates, and is written back as the same bytes. The stored text is the G1 golden line from before the dates.
-/// <para><b>Red conditions.</b> Mutation: mark <c>EffectiveFrom</c> <c>required</c> on the event: reading the stored text
+/// <para><b>Red conditions.</b> Mutation: mark <c>EffectiveFrom</c> <c>[JsonRequired]</c> on the event: reading the stored text
 /// throws a <c>JsonException</c> about the missing member.</para>
 /// </summary>
 [Trait("S152", "GATE")]
