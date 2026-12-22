@@ -111,6 +111,35 @@ describe.each([
     expect(field().getAttribute('aria-describedby')).toContain(screen.getByRole('alert').id)
   })
 
+  it('says nothing while the person is still typing, and marks the field when it is left', () => {
+    render(ui(vi.fn()))
+    fireEvent.focus(field())
+    for (const text of ['7', '7:', '7:3']) {
+      fireEvent.change(field(), { target: { value: text } })
+      expect(field().getAttribute('aria-invalid')).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+    }
+    fireEvent.blur(field())
+    expect(field().getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole('alert').textContent).toContain(GENERIC_MESSAGE)
+  })
+
+  it('a marked field loses the mark as soon as its text can be read, until it is left again', () => {
+    render(ui(vi.fn()))
+    type(field(), 'abc')
+    fireEvent.blur(field())
+    fireEvent.focus(field())
+    fireEvent.change(field(), { target: { value: 'abcd' } })
+    expect(field().getAttribute('aria-invalid')).toBe('true')
+    for (const text of ['7', '7:']) {
+      fireEvent.change(field(), { target: { value: text } })
+      expect(field().getAttribute('aria-invalid')).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+    }
+    fireEvent.blur(field())
+    expect(field().getAttribute('aria-invalid')).toBe('true')
+  })
+
   it('a refused text is still there on the next focus, and a readable one replaces it', () => {
     const spy = vi.fn()
     render(ui(spy))
@@ -144,6 +173,29 @@ describe('AC-1 grid: no green flash for a refused text', () => {
     const input = screen.getByLabelText('Drift dag 2') as HTMLInputElement
     type(input, '7.30')
     fireEvent.blur(input)
+    expect((input.closest('td') as HTMLElement).className).not.toContain('recent')
+  })
+})
+
+describe('AC-1 grid: a blocked full-day cell saved nothing', () => {
+  it('gives no green flash on leaving', () => {
+    const spy = vi.fn()
+    render(
+      <CalendarTestProvider today="2026-03-15">
+        <SkemaGrid
+          year={2026}
+          month={3}
+          rows={[{ type: 'absence', key: 'CARE_DAY', label: 'Omsorgsdage', fullDayOnly: true }]}
+          cellValues={new Map()}
+          readOnly={false}
+          onCellChange={spy}
+        />
+      </CalendarTestProvider>,
+    )
+    const input = screen.getByLabelText('Omsorgsdage dag 2') as HTMLInputElement
+    type(input, '3')
+    fireEvent.blur(input)
+    expect(spy).not.toHaveBeenCalled()
     expect((input.closest('td') as HTMLElement).className).not.toContain('recent')
   })
 })

@@ -327,13 +327,17 @@ export function SkemaGrid({
   // user changes the value or leaves the cell. `-0` is not negative (`-0 < 0` is false).
   const [negativeCell, setNegativeCell] = useState<string | null>(null)
 
-  // A text that cannot be read as hours stays in its cell as typed, and is never passed on. It is
-  // shown while the cell's value is still the one it was typed over; a value changed since wins.
-  const [unreadable, setUnreadable] = useState<ReadonlyMap<string, { raw: string; over: number | undefined }>>(new Map())
-  const unreadableText = (cellKey: string): string | undefined => {
+  // A text that cannot be read as hours is never passed on. It stays in its cell as typed while the
+  // value is still the one it was typed over; a value changed since wins. It is marked only once the
+  // cell is left, so a half-typed "7:" says nothing; a marked cell loses the mark as soon as its
+  // text can be read.
+  const [unreadable, setUnreadable] = useState<ReadonlyMap<string, { raw: string; over: number | undefined; marked: boolean }>>(new Map())
+  const keptEntry = (cellKey: string) => {
     const kept = unreadable.get(cellKey)
-    return kept && kept.over === cellValues.get(cellKey) ? kept.raw : undefined
+    return kept && kept.over === cellValues.get(cellKey) ? kept : undefined
   }
+  const unreadableText = (cellKey: string): string | undefined => keptEntry(cellKey)?.raw
+  const markedText = (cellKey: string): string | undefined => (keptEntry(cellKey)?.marked ? keptEntry(cellKey)?.raw : undefined)
 
   // ── Recently-changed flash (--color-success-light → transparent, 1.2s) ──
   const [recentKey, setRecentKey] = useState<string | null>(null)
@@ -599,8 +603,10 @@ export function SkemaGrid({
       setUnreadable((cur) => {
         if (reading.ok && !cur.has(cellKey)) return cur
         const next = new Map(cur)
+        const over = cellValues.get(cellKey)
+        const was = cur.get(cellKey)
         if (reading.ok) next.delete(cellKey)
-        else next.set(cellKey, { raw: value, over: cellValues.get(cellKey) })
+        else next.set(cellKey, { raw: value, over, marked: !!was?.marked && was.over === over })
         return next
       })
       if (!reading.ok) return // QUAL-312: unreadable text is not passed on
@@ -639,15 +645,23 @@ export function SkemaGrid({
           }
         }
       }
-      // No green "changed" flash for a refused negative (S145) or unreadable text (QUAL-312).
-      if (editing && editing.raw !== editing.initial && negativeCell !== editing.key && readHours(editing.raw).ok) {
+      const readable = !editing || readHours(editing.raw).ok
+      if (editing && !readable) {
+        setUnreadable((cur) => {
+          const kept = cur.get(editing.key)
+          return kept ? new Map(cur).set(editing.key, { ...kept, marked: true }) : cur
+        })
+      }
+      // No green "changed" flash where nothing was passed on: a refused negative (S145), unreadable
+      // text (QUAL-312) or a blocked full-day entry (S123).
+      if (editing && editing.raw !== editing.initial && readable && negativeCell !== editing.key && noBasisCell !== editing.key) {
         triggerFlash(editing.key)
       }
       setEditing(null)
       setNoBasisCell(null)
       setNegativeCell(null)
     },
-    [editing, triggerFlash, consumptionBasis, onCellChange, negativeCell],
+    [editing, triggerFlash, consumptionBasis, onCellChange, negativeCell, noBasisCell],
   )
 
   const toggleGroup = useCallback((id: 'projects' | 'absences') => {
@@ -692,7 +706,7 @@ export function SkemaGrid({
           }
           const fmt = val != null ? formatCell(val) : ''
           const display = editing && editing.key === cellKey ? editing.raw : (unreadableText(cellKey) ?? fmt)
-          const reading = readHours(display)
+          const reading = readHours(markedText(cellKey) ?? '')
           // Inline cap/no-basis flag (aria-invalid + title). Absence cells on a day the save would refuse
           // (over the room it judges, or unpaid leave beside a whole day) are flagged; a full-day cell
           // with no resolvable basis is flagged while the user is mid-entry (the blocked partial).
@@ -803,14 +817,13 @@ export function SkemaGrid({
     const served = servedDays?.get(dateKey)
     return served?.customaryDay === true && served.customaryDayHours === null
   })
-  // Every shown cell that holds unreadable text, the one being typed in included, for the notes.
+  // The note of each marked cell of the month.
   const unreadableNotes = readOnly
     ? []
-    : [...new Set([...unreadable.keys(), ...(editing ? [editing.key] : [])])].flatMap((cellKey) => {
+    : [...unreadable.keys()].flatMap((cellKey) => {
         const dateKey = cellKey.slice(-10)
-        const text = editing?.key === cellKey ? editing.raw : unreadableText(cellKey)
-        const reading = text === undefined ? undefined : readHours(text)
-        if (!dateKeys.includes(dateKey) || !reading || reading.ok) return []
+        const reading = readHours(markedText(cellKey) ?? '')
+        if (!dateKeys.includes(dateKey) || reading.ok) return []
         return [{ cellKey, text: `${rowLabelOf(cellKey.slice(0, -11))} ${dayText(dateKey)}: ${reading.message}` }]
       })
   const markedRows = [...(creditedMarks ?? [])].filter(([cellKey]) => dateKeys.includes(cellKey.slice(-10)))

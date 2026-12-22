@@ -245,13 +245,15 @@ export function SkemaDayPanel({
     setEditingAlloc({ key: editingAlloc.key, raw: value != null && value !== 0 ? formatDanishNumber(value, 1) : '' })
   }, [allocations, editingAlloc])
 
-  // A text that cannot be read as hours stays in its field as typed, and is never passed on. It is
-  // shown while the allocation is still the one it was typed over; a value changed since wins.
-  const [unreadableAlloc, setUnreadableAlloc] = useState<ReadonlyMap<string, { raw: string; over: number | undefined }>>(new Map())
-  const unreadableText = (key: string): string | undefined => {
+  // A text that cannot be read as hours is never passed on. As in the grid, it stays in its field
+  // while the allocation is still the one it was typed over, and is marked only once the field is left.
+  const [unreadableAlloc, setUnreadableAlloc] = useState<ReadonlyMap<string, { raw: string; over: number | undefined; marked: boolean }>>(new Map())
+  const keptEntry = (key: string) => {
     const kept = unreadableAlloc.get(`${date}:${key}`)
-    return kept && kept.over === allocations.get(key) ? kept.raw : undefined
+    return kept && kept.over === allocations.get(key) ? kept : undefined
   }
+  const unreadableText = (key: string): string | undefined => keptEntry(key)?.raw
+  const markedText = (key: string): string | undefined => (keptEntry(key)?.marked ? keptEntry(key)?.raw : undefined)
 
   const allocDisplay = (key: string): string => {
     if (editingAlloc && editingAlloc.key === key) return editingAlloc.raw
@@ -273,8 +275,10 @@ export function SkemaDayPanel({
       const id = `${date}:${key}`
       if (reading.ok && !cur.has(id)) return cur
       const next = new Map(cur)
+      const over = allocations.get(key)
+      const was = cur.get(id)
       if (reading.ok) next.delete(id)
-      else next.set(id, { raw, over: allocations.get(key) })
+      else next.set(id, { raw, over, marked: !!was?.marked && was.over === over })
       return next
     })
     if (num !== null && num < 0) {
@@ -430,7 +434,7 @@ export function SkemaDayPanel({
           </p>
           <div className={styles.formTight}>
             {projectRows.map((p) => {
-              const reading = readHours(allocDisplay(p.key))
+              const reading = readHours(markedText(p.key) ?? '')
               const describedBy = [
                 negativeAlloc === p.key ? 'alloc-negative-note' : null,
                 reading.ok ? null : `alloc-unreadable-${p.key}`,
@@ -456,6 +460,11 @@ export function SkemaDayPanel({
                   }}
                   onChange={(e) => handleAllocInput(p.key, e.target.value)}
                   onBlur={() => {
+                    setUnreadableAlloc((cur) => {
+                      const id = `${date}:${p.key}`
+                      const kept = cur.get(id)
+                      return kept && !kept.marked ? new Map(cur).set(id, { ...kept, marked: true }) : cur
+                    })
                     setEditingAlloc(null)
                     setNegativeAlloc(null)
                   }}
@@ -469,7 +478,7 @@ export function SkemaDayPanel({
               )
             })}
             {projectRows.map((p) => {
-              const reading = readHours(allocDisplay(p.key))
+              const reading = readHours(markedText(p.key) ?? '')
               return reading.ok ? null : (
                 <p key={p.key} id={`alloc-unreadable-${p.key}`} role="alert" className={styles.negativeNote}>
                   {`${p.label}: ${reading.message}`}
