@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-22, on branch `s152-review-fixes`; S151 is not closed yet.** The refinement is approved on both lenses (r4, Step 4 cycle 3; r5 and r6 are edits from the plan review). The plan is FINAL (Step 0b closed at cycle 3). CI-1 is read; 15230, 15231, 15220 and 15210 are merged. |
+| **Status** | **OPEN 2026-12-22, on branch `s152-review-fixes`; S151 is not closed yet.** The refinement is approved on both lenses (r4, Step 4 cycle 3; r5 and r6 are edits from the plan review). The plan is FINAL (Step 0b closed at cycle 3). CI-1 is read; the eight fixes that wait for nothing are merged, and CI-2 runs on them. The approval work is under way on `s152-approval`. |
 | **Plan** | `.claude/plans/PLAN-s152.md`, by the `planner`. Rulings: `.claude/plans/s152/rulings/`. |
 | **Theme** | The most serious findings of the 2026-12-22 whole-project review: places where the system does something other than what the person sees, and says nothing. Findings: QUAL-259, 276, 288, 304, 307, 309, 310, 311, 312, 313, 314 and SEC-077. |
 | **Owner rulings in force** | 2026-12-22: fix the findings in priority order. Role administration gets little work, because Statens Brugeradministration and SSO come before go-live. **OQ-1:** a missing pay code may be added back in time only to fill a gap. **OQ-2:** "7.30" is refused with "Skriv 7,30 eller 7:30". **OQ-3:** two sprints; payroll delivery (QUAL-305, 306, 258) is S153. 2026-11-19, option (a): QUAL-259 is closed by storing each line's pay code in the month's proof. Standing: reseed, never migrate; fix now or later is told, not asked. |
@@ -85,3 +85,30 @@ In the plan: `.claude/plans/PLAN-s152.md` § "Task ledger". Outcomes are recorde
 **Constraint validator on these four:** every code check passes; 20 files outside the ledger rows read and accepted (ruling 55).
 
 **An unsteady test found on the way:** `LeaverAccrualEndCapTests` raced the job that switches leavers off. The job is off in that class now (ruling 50).
+
+### TASK-15211: an Employee role gives no authority over others (`security`, Sonnet; **MERGED** `87781a68`)
+
+- **Now true:** reach over colleagues comes only from a role that is high enough in that organisation; one's own record keeps working (SEC-077). Reads that ask for no minimum role are named in the closing note.
+- **Evidence:** 567 passed in the wide run, whose one failure was the leaver race above; 65 of 65 on the final head; nine of nine mutations caught.
+- **Step 5a:** Fable BLOCKED, then APPROVED in cycle 2; Codex APPROVED-WITH-WARNINGS, closed. `(unproven)`: 2 + 1.
+
+### TASK-15221: a month keeps its pay codes (`payroll-integration`, Opus; **MERGED** `511cf98e`)
+
+- **Now true:** the month's proof stores each line's pay code, and a replay reads only those (QUAL-259).
+- **Evidence:** 142 passed; five of five database mutations caught.
+- **Step 5a:** Fable APPROVED; Codex BLOCKED (an empty code), APPROVED in cycle 2 on condition that 15222 merges with it, as it did. `(unproven)`: 1 + 1.
+
+### TASK-15222: filling a missing pay code (`payroll-integration`, Opus; **MERGED** `be2566e1`)
+
+- **Now true:** a missing code can be added back in time, only for days nothing covers; an empty code is refused. A mapping's version is never used twice, so a stale change cannot overwrite a newer one (QUAL-304, 282).
+- **Evidence:** 126 of 136 passed; the other ten need Docker and first run in CI-2. Both version mutations and Codex's own mutation caught.
+- **Step 5a:** Fable BLOCKED, APPROVED in cycles 2 and 3; Codex BLOCKED (QUAL-282), APPROVED in cycle 2. `(unproven)`: 2 + 2, Codex's last settled in ruling 59.
+
+### TASK-15223: the screen for it (`ux`, Sonnet; **MERGED** `0fbc4e7f`)
+
+- **Now true:** an administrator can fill a gap from the mapping page, with every refusal in Danish. Codex did not review it (not planned).
+- **Step 5a:** Fable APPROVED in cycle 2. `(unproven)`: 1.
+
+**Constraint validator:** every code check passes; files outside the rows accepted in ruling 61.
+
+**The merged code `0fbc4e7f`:** Unit 2578, DemoSeed 208, vitest 1914, CA2100 count 114 of 114, documentation check and API description in step. **CI-2 runs without TASK-15250,** which holds only tests and comes with CI-3.
