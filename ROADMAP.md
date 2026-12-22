@@ -167,6 +167,10 @@ minor suggestions stay in `.claude/plans/review-2026-12/out/`. Size: S under a d
 6. **Worked months frozen as a test, before ADR-043 stage 2** (M): QUAL-307.
 7. **Vacation for part months** (research S, change M): source-check the law, then an owner ruling, QUAL-308.
 
+**Added 2026-12-22, found and ruled by the owner in the demo** (`.claude/plans/owner-findings/`; both start with Step 4 again)
+- **A blank weekday warns instead of blocking the send** (M): QUAL-335. After S152's approval work, which rewrites the same path.
+- **The project page: choose the organisation, code order, audited changes** (M): QUAL-336 with QUAL-283.
+
 **Next: soon**
 8. **A complete audit trail** (M): QUAL-315, QUAL-316, SEC-080, SEC-048.
 9. **Safer defaults around access** (M): login required by default, SEC-081 (S). Acting
