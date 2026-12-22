@@ -91,7 +91,7 @@ export function useWageTypeMappings() {
   useEffect(() => { fetchAll() }, [fetchAll])
 
   // UNCONDITIONED create (no precondition — S118 demand map). 201 → the row
-  // envelope (version = 1; ETag: "1" stamped).
+  // envelope (the key's next version, in the ETag too).
   const create = async (
     body: WageTypeMappingCreateRequest,
   ): Promise<WithEtag<WageTypeMappingItem>> => {
