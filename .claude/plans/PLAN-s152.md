@@ -235,6 +235,7 @@ Each task writes its own new files, so any two can run together. All can be buil
 | **TASK-15241** | `ux` | Restore an unreadable cell, read back after a lost answer, stop "Godkend måned"; half-typed periods; the "ugyldig" mark from `invalid`. `pages/SkemaPage.tsx`, `SkemaGrid.tsx`, `SkemaDayPanel.tsx`, `hooks/useSkema.ts`, tests | 2-5, 7 (mark) | **S151 closed;** 15201, 15210 | Sprint, with 15201 | I, C (NOTE below) |
 | **TASK-15242** | `ux` | Ticks belong to one month and to visible rows; failures are named. `pages/approval/TeamOversigt.tsx`, tests | 24 | **S151 closed** | Sprint | I |
 | **TASK-15243** | `ux` | Every screen sends the version it showed; the panel reloads; the 412 and "måneden er ved at blive ændret" texts. `TeamOversigt.tsx`, `ManagerSkemaGrid.tsx`, **`pages/SkemaPage.tsx`**, `hooks/useAllocationBreakdown.ts`, `useTeamOverview.ts`, `useSkema.ts`, `useHrFollowUp.ts`, `opfoelgning/FollowUpLists.tsx`, `e2e-testpanel/demo-stack/support.ts`, tests | 27, 29, 41 (screen) | 15213; 15241 and 15242 on the approval branch | **Approval branch.** Then the whole goes to sprint | I, C (approval) |
+| **TASK-15244** | `ux` | Added by ruling 74: the test panel and its checks, from S151's Step 7a. `src/testpanel/**`, `scripts/run-panel-tests.mjs`, `e2e/logout-waits.spec.ts`, `e2e-testpanel/**` except `demo-stack/support.ts` | S151 Step 7a | **S151 closed** | Sprint | I |
 
 **Reserved for fallout:** TASK-15260 to 15264, dropped if unused.
 
