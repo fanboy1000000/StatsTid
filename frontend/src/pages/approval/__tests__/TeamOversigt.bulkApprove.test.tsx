@@ -142,6 +142,20 @@ describe('TeamOversigt — ticks belong to one month and to visible rows (AC-24)
     expect(bulkButton()).toBeNull()
   })
 
+  // GUARD. Mutation: delete setSelected({}) from that arrow's handler. The old month's count then
+  // stays on the button, under the new month's heading, until the new list arrives.
+  it.each(['Forrige', 'Næste'])('%s drops the ticks before the new list has loaded', async arrow => {
+    const user = userEvent.setup()
+    serve()
+    await renderPage()
+    await user.click(box('Anna Berg'))
+    heldOverview = held().promise
+    await user.click(screen.getByRole('button', { name: new RegExp(arrow) }))
+
+    await screen.findByText('Henter teamoversigt…')
+    expect(bulkButton()).toBeNull()
+  })
+
   // RED conditions: the button stays enabled while the table is replaced by "Henter teamoversigt…".
   it('disables the bulk button while the list loads', async () => {
     const user = userEvent.setup()
@@ -422,6 +436,14 @@ describe('TeamOversigt — what a late or missing answer says (AC-24)', () => {
     await user.click(box('Anna Berg'))
     const post = vi.spyOn(apiClient, 'post').mockRejectedValueOnce(new Error('boom'))
     // The click handler's rejection is the thing under test; keep it from failing the run.
+    // Typed here because the app's tsconfig carries no Node types.
+    const { process } = globalThis as unknown as {
+      process: {
+        listeners(event: 'unhandledRejection'): ((e: unknown) => void)[]
+        removeAllListeners(event: 'unhandledRejection'): void
+        on(event: 'unhandledRejection', listener: (e: unknown) => void): void
+      }
+    }
     const listeners = process.listeners('unhandledRejection')
     process.removeAllListeners('unhandledRejection')
     const seen: unknown[] = []
