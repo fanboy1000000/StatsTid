@@ -1,3 +1,4 @@
+using System.Data;
 using System.Text.Json;
 using Npgsql;
 using StatsTid.Auth;
@@ -51,19 +52,22 @@ public static class WageTypeMappingEndpoints
         // ═══════════════════════════════════════════
         // 3. POST /api/admin/wage-type-mappings — Create mapping
         //
+        // Every branch below takes the key's next version (never one an earlier row had), so an If-Match
+        // from before a delete, a change or a fill cannot match a later row (ADR-019).
+        //
         // S29 / TASK-2908 — ADR-020 D2 three-case routing under a same-tx natural-key
         // `SELECT ... FOR UPDATE WHERE effective_to = today` lock:
         //
         //   Case A (0 rows — no closed-on-today predecessor)
-        //     → fresh INSERT at version=1, CREATED audit, WageTypeMappingCreated outbox event.
-        //     The partial-unique-index `idx_wtm_natural_key_open WHERE effective_to IS NULL`
-        //     enforces at-most-one-open-row; a racing concurrent CREATE wins on the index and
-        //     surfaces here as PostgresException 23505 → translated to 412 (mirror of S22
-        //     `LocalAgreementProfileRepository.SupersedeAndCreateAsync` empty-slot precedent).
+        //     → fresh INSERT, CREATED audit, WageTypeMappingCreated outbox event.
+        //
+        //   In every case the partial-unique-index `idx_wtm_natural_key_open WHERE effective_to
+        //   IS NULL` enforces at-most-one-open-row: when an open row exists (a concurrent create or
+        //   an open-ended fill came first), the write surfaces as PostgresException 23505 → 412.
         //
         //   Case B (1 row, predecessor.effective_from < today)
         //     → predecessor stays closed at (predecessor.effective_from, today). Fresh INSERT
-        //     new open row at (effective_from=today, version=1). CREATED audit (the
+        //     new open row at (effective_from=today). CREATED audit (the
         //     predecessor's DELETED was already audited at its own DELETE request).
         //     WageTypeMappingCreated outbox event.
         //
@@ -81,7 +85,8 @@ public static class WageTypeMappingEndpoints
         // ADR-018 D3 atomic write: the state mutation, audit-row INSERT, and outbox enqueue
         // all commit in a single PostgreSQL transaction; the publisher drains at-least-once
         // (ADR-018 D4). Sets `ETag: "<version>"` on the 201 response so the next PUT/DELETE
-        // can If-Match on this version.
+        // can If-Match on this version. The transaction's first statement is the per-key write
+        // lock (WageTypeMappingRepository.AcquireWriteLockAsync), as in the other three writes.
         // ═══════════════════════════════════════════
         app.MapPost("/api/admin/wage-type-mappings", async (
             CreateWageTypeMappingRequest body,
@@ -121,19 +126,27 @@ public static class WageTypeMappingEndpoints
                 });
             }
 
+            if (string.IsNullOrWhiteSpace(body.WageType))
+                return WageTypeMissing();
+
             var position = body.Position ?? "";
             var streamId = $"wage-type-mapping-{body.AgreementCode}-{body.OkVersion}-{body.TimeType}";
 
             await using var conn = connectionFactory.Create();
             await conn.OpenAsync(ct);
-            await using var tx = await conn.BeginTransactionAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             try
             {
+                await WageTypeMappingRepository.AcquireWriteLockAsync(
+                    conn, tx, body.AgreementCode, body.OkVersion, body.TimeType, ct);
+
                 // 2. Acquire the natural-key lock on any row CLOSED-TODAY (effective_to = today).
                 //    Routes the three ADR-020 D2 cases:
                 //      0 rows                                → Case A (no predecessor closed today)
                 //      1 row, effective_from < today         → Case B (cross-day reopen)
                 //      1 row, effective_from = today         → Case C (zero-width reopen / UPDATE)
+                //    Two rows can end today: a longer one and the empty [today, today). The empty one
+                //    decides, because it holds the key's start date of today.
                 WageTypeMapping? closedToday = null;
                 await using (var lockCmd = new NpgsqlCommand(
                     """
@@ -145,6 +158,8 @@ public static class WageTypeMappingEndpoints
                       AND agreement_code = @agreementCode
                       AND position = @position
                       AND effective_to = @today
+                    ORDER BY effective_from DESC
+                    LIMIT 1
                     FOR UPDATE
                     """, conn, tx))
                 {
@@ -179,12 +194,7 @@ public static class WageTypeMappingEndpoints
 
                 if (closedToday is null)
                 {
-                    // ── Case A — no closed-today predecessor → fresh INSERT (version=1).
-                    //
-                    //   The partial-unique-index idx_wtm_natural_key_open enforces
-                    //   at-most-one-open-row per natural key. A concurrent CREATE that wins
-                    //   the race surfaces here as PostgresException 23505 → 412 (mirrors S22
-                    //   LocalAgreementProfileRepository empty-slot precedent at L317-336).
+                    // ── Case A — no closed-today predecessor → fresh INSERT.
                     var mapping = new WageTypeMapping
                     {
                         TimeType = body.TimeType,
@@ -195,27 +205,7 @@ public static class WageTypeMappingEndpoints
                         Description = body.Description,
                         EffectiveFrom = today,
                     };
-                    try
-                    {
-                        await repo.CreateAsync(conn, tx, mapping, ct);
-                    }
-                    catch (PostgresException ex) when (
-                        ex.SqlState == "23505" && ex.ConstraintName == "idx_wtm_natural_key_open")
-                    {
-                        // Concurrent CREATE for the same natural key won the partial-unique-index
-                        // race. Roll back our tx and surface 412 (current state changed under us);
-                        // the caller's retry can read the freshly-current open row and proceed.
-                        await tx.RollbackAsync(ct);
-                        var currentState = await repo.GetByKeyAsync(
-                            body.TimeType, body.OkVersion, body.AgreementCode, position, ct);
-                        return Results.Json(new
-                        {
-                            error = "Concurrency precondition failed",
-                            message = "Another mapping was created concurrently for this natural key; refresh and retry.",
-                            currentState = currentState is null ? null : MapToResponse(currentState),
-                        }, statusCode: 412);
-                    }
-                    persistedVersion = 1L;
+                    persistedVersion = await repo.CreateAsync(conn, tx, mapping, ct);
                     auditAction = "CREATED";
                     previousDataJson = null;
                     @event = new WageTypeMappingCreated
@@ -225,6 +215,7 @@ public static class WageTypeMappingEndpoints
                         OkVersion = body.OkVersion,
                         AgreementCode = body.AgreementCode,
                         Position = position,
+                        EffectiveFrom = today,
                         ActorId = actorId,
                         ActorRole = actorRole,
                         CorrelationId = actor.CorrelationId,
@@ -233,7 +224,7 @@ public static class WageTypeMappingEndpoints
                 else if (closedToday.EffectiveFrom < today)
                 {
                     // ── Case B — cross-day reopen. Predecessor stays closed at
-                    //     (effective_from, today); INSERT new open row at (today, NULL, v=1).
+                    //     (effective_from, today); INSERT new open row at (today, NULL).
                     //
                     //   Note: the predecessor's own DELETED audit was emitted at its DELETE
                     //   request; we do NOT re-audit it now. We audit ONLY the new row as
@@ -248,8 +239,7 @@ public static class WageTypeMappingEndpoints
                         Description = body.Description,
                         EffectiveFrom = today,
                     };
-                    await repo.CreateAsync(conn, tx, mapping, ct);
-                    persistedVersion = 1L;
+                    persistedVersion = await repo.CreateAsync(conn, tx, mapping, ct);
                     auditAction = "CREATED";
                     previousDataJson = null;
                     @event = new WageTypeMappingCreated
@@ -259,6 +249,7 @@ public static class WageTypeMappingEndpoints
                         OkVersion = body.OkVersion,
                         AgreementCode = body.AgreementCode,
                         Position = position,
+                        EffectiveFrom = today,
                         ActorId = actorId,
                         ActorRole = actorRole,
                         CorrelationId = actor.CorrelationId,
@@ -271,32 +262,8 @@ public static class WageTypeMappingEndpoints
                     //     followed by a re-CREATE). Collapse intent into an in-place UPDATE
                     //     that reopens the row (effective_to = NULL), bumps version, and
                     //     replaces the field values. UPDATED audit, WageTypeMappingUpdated.
-                    long updatedVersion;
-                    await using (var reopenCmd = new NpgsqlCommand(
-                        """
-                        UPDATE wage_type_mappings SET
-                            wage_type    = @wageType,
-                            description  = @description,
-                            effective_to = NULL,
-                            version      = version + 1
-                        WHERE mapping_id = @mappingId
-                        RETURNING version
-                        """, conn, tx))
-                    {
-                        reopenCmd.Parameters.AddWithValue("wageType", body.WageType);
-                        reopenCmd.Parameters.AddWithValue("description",
-                            (object?)body.Description ?? DBNull.Value);
-                        reopenCmd.Parameters.AddWithValue("mappingId", closedToday.MappingId);
-                        var versionObj = await reopenCmd.ExecuteScalarAsync(ct);
-                        if (versionObj is null)
-                        {
-                            // Defense-in-depth — unreachable while FOR UPDATE holds the lock.
-                            throw new InvalidOperationException(
-                                "Case-C reopen UPDATE produced no row despite holding FOR UPDATE lock.");
-                        }
-                        updatedVersion = (long)versionObj;
-                    }
-                    persistedVersion = updatedVersion;
+                    persistedVersion = await repo.ReopenAsync(
+                        conn, tx, closedToday.MappingId, body.WageType, body.Description, effectiveTo: null, ct);
                     auditAction = "UPDATED";
                     previousDataJson = JsonSerializer.Serialize(closedToday);
                     @event = new WageTypeMappingUpdated
@@ -306,34 +273,22 @@ public static class WageTypeMappingEndpoints
                         OkVersion = body.OkVersion,
                         AgreementCode = body.AgreementCode,
                         Position = position,
+                        EffectiveFrom = today,
                         ActorId = actorId,
                         ActorRole = actorRole,
                         CorrelationId = actor.CorrelationId,
                     };
                 }
 
-                // 3. Audit + outbox (ADR-018 D3 atomic — same conn+tx). Case A/B use the v2
-                //    overload (first-create, no prior version); Case C uses the v3 overload
-                //    (UPDATED records the version transition).
-                if (auditAction == "UPDATED")
-                {
-                    await repo.AppendAuditAsync(
-                        conn, tx,
-                        body.TimeType, body.OkVersion, body.AgreementCode, position,
-                        auditAction,
-                        previousDataJson,
-                        JsonSerializer.Serialize(body),
-                        actorId, actorRole,
-                        versionBefore: closedToday!.Version, versionAfter: persistedVersion, ct);
-                }
-                else
-                {
-                    await repo.AppendAuditAsync(
-                        conn, tx,
-                        body.TimeType, body.OkVersion, body.AgreementCode, position,
-                        auditAction, previousDataJson, JsonSerializer.Serialize(body),
-                        actorId, actorRole, ct);
-                }
+                // 3. Audit + outbox (ADR-018 D3 atomic — same conn+tx). A created row has no version
+                //    before it (null); a reopened one records the transition.
+                await repo.AppendAuditAsync(
+                    conn, tx,
+                    body.TimeType, body.OkVersion, body.AgreementCode, position,
+                    auditAction, previousDataJson, JsonSerializer.Serialize(body),
+                    actorId, actorRole,
+                    versionBefore: auditAction == "UPDATED" ? closedToday!.Version : null,
+                    versionAfter: persistedVersion, ct);
                 // S44 TASK-4413: capture outbox_id for audit_projection insert
                 // (ADR-026 D2 sync-in-tx projection write — atomic with the
                 // wage_type_mappings row + outbox row per ADR-018 D3/D13).
@@ -366,6 +321,21 @@ public static class WageTypeMappingEndpoints
                         Description: body.Description,
                         Version: persistedVersion));
             }
+            catch (PostgresException ex) when (
+                ex.SqlState == "23505" && ex.ConstraintName == "idx_wtm_natural_key_open")
+            {
+                // An open row for the same natural key came first. Roll back and surface 412 (current
+                // state changed under us); the caller's retry can read the open row and proceed.
+                await tx.RollbackAsync(ct);
+                var currentState = await repo.GetByKeyAsync(
+                    body.TimeType, body.OkVersion, body.AgreementCode, position, ct);
+                return Results.Json(new
+                {
+                    error = "Concurrency precondition failed",
+                    message = "Another mapping was created concurrently for this natural key; refresh and retry.",
+                    currentState = currentState is null ? null : MapToResponse(currentState),
+                }, statusCode: 412);
+            }
             catch
             {
                 if (tx.Connection is not null)
@@ -388,8 +358,9 @@ public static class WageTypeMappingEndpoints
         //
         //   Cross-day (predecessor.EffectiveFrom < today, body.EffectiveFrom == today)
         //     → close predecessor at (effective_to = today) + INSERT new open row at
-        //     (effective_from = today, version = 1). SUPERSEDED audit; WageTypeMappingSuperseded
-        //     outbox event. This is the typical admin flow for day-old / seed predecessors.
+        //     (effective_from = today; an empty row already on that day is reopened).
+        //     SUPERSEDED audit; WageTypeMappingSuperseded outbox event. This is the typical admin
+        //     flow for day-old / seed predecessors.
         //
         // The cycle 3 symmetric-forbid validator constrains the REQUESTED effective_from to
         // today; the predecessor's age determines the routing. Backdates (body.EffectiveFrom
@@ -441,20 +412,16 @@ public static class WageTypeMappingEndpoints
                 });
             }
 
+            if (string.IsNullOrWhiteSpace(body.WageType))
+                return WageTypeMissing();
+
             // 2. Parse If-Match (admin-strict mode — rejects If-None-Match: *).
             //    Missing or malformed → 428 Precondition Required with the helper's hint.
             if (!EtagHeaderHelper.TryParseIfMatch(
                     context.Request, out var expectedVersion, out var headerError))
                 return Results.Json(new { error = headerError }, statusCode: 428);
 
-            // 3. Pre-flight existence check — gives the caller a clean 404 before we open a
-            //    tx, AND lets us echo `currentState` in any subsequent 412 response below.
             var position = body.Position ?? "";
-            var previous = await repo.GetByKeyAsync(
-                body.TimeType, body.OkVersion, body.AgreementCode, position, ct);
-            if (previous is null)
-                return Results.NotFound(new { error = "Wage type mapping not found" });
-
             var newMapping = new WageTypeMapping
             {
                 TimeType = body.TimeType,
@@ -466,7 +433,7 @@ public static class WageTypeMappingEndpoints
                 EffectiveFrom = requestedEffectiveFrom,
             };
 
-            // 4. Atomic supersession + audit (version-transition pair) + outbox enqueue
+            // 3. Atomic supersession + audit (version-transition pair) + outbox enqueue
             //    (ADR-018 D3). SupersedeAndCreateAsync routes same-day vs cross-day inside
             //    the repo under SELECT ... FOR UPDATE.
             SaveWageTypeMappingResult saveResult;
@@ -475,9 +442,21 @@ public static class WageTypeMappingEndpoints
             {
                 await using var conn = connectionFactory.Create();
                 await conn.OpenAsync(ct);
-                await using var tx = await conn.BeginTransactionAsync(ct);
+                await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
                 try
                 {
+                    // The write lock comes before the read of the row, so a change that waited for a
+                    // fill sees the filled row, and the audit's previous_data is the row it replaces.
+                    await WageTypeMappingRepository.AcquireWriteLockAsync(
+                        conn, tx, body.AgreementCode, body.OkVersion, body.TimeType, ct);
+                    var previous = await repo.GetByKeyAsync(
+                        conn, tx, body.TimeType, body.OkVersion, body.AgreementCode, position, ct);
+                    if (previous is null)
+                    {
+                        await tx.RollbackAsync(ct);
+                        return Results.NotFound(new { error = "Wage type mapping not found" });
+                    }
+
                     saveResult = await repo.SupersedeAndCreateAsync(
                         conn, tx, newMapping, expectedCurrentVersion: expectedVersion, ct);
 
@@ -514,6 +493,8 @@ public static class WageTypeMappingEndpoints
                             OkVersion = body.OkVersion,
                             AgreementCode = body.AgreementCode,
                             Position = position,
+                            EffectiveFrom = saveResult.Mapping.EffectiveFrom,
+                            EffectiveTo = saveResult.Mapping.EffectiveTo,
                             ActorId = actorId,
                             ActorRole = actorRole,
                             CorrelationId = actor.CorrelationId,
@@ -545,11 +526,7 @@ public static class WageTypeMappingEndpoints
                     throw;
                 }
             }
-            catch (KeyNotFoundException)
-            {
-                // Concurrent delete between pre-check and our FOR UPDATE — surface as 404.
-                return Results.NotFound(new { error = "Wage type mapping not found" });
-            }
+
             catch (OptimisticConcurrencyException ex)
             {
                 // ADR-018 D7: 412 Precondition Failed with the actual current state surfaced
@@ -565,7 +542,7 @@ public static class WageTypeMappingEndpoints
                 }, statusCode: 412);
             }
 
-            // 5. Set ETag for the next If-Match and return the post-write snapshot.
+            // 4. Set ETag for the next If-Match and return the post-write snapshot.
             context.Response.Headers.ETag = $"\"{saveResult.Version}\"";
             return Results.Ok(MapToResponse(saveResult.Mapping));
         }).RequireAuthorization("GlobalAdminOnly")
@@ -576,9 +553,8 @@ public static class WageTypeMappingEndpoints
         //
         // ADR-018 D3 atomic write — see POST handler above for rationale.
         //
-        // S29 / TASK-2904 — soft-delete via `effective_to = today` (preserves replay
-        // determinism through the closed row). Migrated in commit e3f851e — DO NOT
-        // re-migrate. Admin-strict If-Match: "<version>" required. 204 No Content on
+        // Soft-delete via `effective_to = today` (ADR-020 D2): the closed row keeps its earlier
+        // days' code. Admin-strict If-Match: "<version>" required. 204 No Content on
         // success — NO ETag header (resource gone; nothing to ETag).
         // ═══════════════════════════════════════════
         app.MapDelete("/api/admin/wage-type-mappings", async (
@@ -606,35 +582,27 @@ public static class WageTypeMappingEndpoints
                     context.Request, out var expectedVersion, out var headerError))
                 return Results.Json(new { error = headerError }, statusCode: 428);
 
-            // 2. Pre-flight existence check (also captures the data for the audit row).
-            var existing = await repo.GetByKeyAsync(timeType, okVersion, agreementCode, pos, ct);
-            if (existing is null)
-                return Results.NotFound(new { error = "Wage type mapping not found" });
-
-            // 3. Atomic soft-delete (ADR-018 D3 + ADR-020 D2). SoftDeleteAsync stamps
-            //    effective_to = today under SELECT ... FOR UPDATE; concurrent delete
-            //    between pre-check and our FOR UPDATE manifests as `false` → 404.
+            // 2. Atomic soft-delete (ADR-018 D3 + ADR-020 D2). SoftDeleteAsync stamps
+            //    effective_to = today under SELECT ... FOR UPDATE.
             try
             {
                 await using var conn = connectionFactory.Create();
                 await conn.OpenAsync(ct);
-                await using var tx = await conn.BeginTransactionAsync(ct);
+                await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
                 try
                 {
-                    // S29 / TASK-2904: hard DeleteAsync(conn, tx, ..., expectedVersion) was
-                    // replaced by SoftDeleteAsync (sets effective_to = today on the open row)
-                    // per ADR-020 D2. Replay determinism preserved — past forward-calcs against
-                    // the (then-open) row continue to read the closed row via GetByKeyAtAsync.
-                    // S142 / TASK-14201 (census row 34): that effective_to stamp is a BUSINESS
-                    // date (end-exclusive, ADR-018 D9), so it is the EUROPE/COPENHAGEN calendar
-                    // day off the injected TimeProvider — not the UTC day, which closed the row
-                    // a day early for any admin deleting after Danish midnight.
+                    // The write lock comes before the read of the row, whose data the audit row keeps.
+                    await WageTypeMappingRepository.AcquireWriteLockAsync(
+                        conn, tx, agreementCode, okVersion, timeType, ct);
+                    var existing = await repo.GetByKeyAsync(
+                        conn, tx, timeType, okVersion, agreementCode, pos, ct);
+
+                    // The effective_to stamp is a BUSINESS date (end-exclusive, ADR-018 D9), so it is
+                    // the EUROPE/COPENHAGEN calendar day off the injected TimeProvider, not the UTC day.
                     var today = CopenhagenBusinessDate.Today(timeProvider);
-                    var success = await repo.SoftDeleteAsync(
-                        conn, tx, timeType, okVersion, agreementCode, pos, expectedVersion, today, ct);
-                    if (!success)
+                    if (existing is null || !await repo.SoftDeleteAsync(
+                            conn, tx, timeType, okVersion, agreementCode, pos, expectedVersion, today, ct))
                     {
-                        // Row vanished between pre-check and our FOR UPDATE — surface 404.
                         await tx.RollbackAsync(ct);
                         return Results.NotFound(new { error = "Wage type mapping not found" });
                     }
@@ -706,8 +674,195 @@ public static class WageTypeMappingEndpoints
         }).RequireAuthorization("GlobalAdminOnly")
         .Produces(StatusCodes.Status204NoContent); // S118 / TASK-11800 — declared-204 (no body, intentionally)
 
+        // ═══════════════════════════════════════════
+        // 6. POST /api/admin/wage-type-mappings/gap-fills — Give past days without a code a code
+        //
+        // Payroll looks a code up on a segment's first day, so a month whose days lack one stays refused
+        // until the gap is filled (QUAL-304). The other writes accept today only; this route is the one
+        // that dates a mapping back, and it only fills gaps: a stretch that touches a day payroll's lookup
+        // already answers (the position's row, or the general one) is refused whole.
+        //
+        // It does not take PayInputsLock. A calculation reads all its codes in one statement, so it either
+        // refuses at the gap or records the filled code. A fill may cover days of a recorded month (its
+        // mapping was deleted afterwards); a replay of that month reads the codes stored in its proof
+        // (QUAL-259), while a later correction is a fresh calculation and may use the filled code.
+        //
+        // An empty row [from, from) holds the start date's unique key, so it is reopened (UPDATED
+        // audit, WageTypeMappingUpdated); otherwise a row is inserted (CREATED audit,
+        // WageTypeMappingCreated). ADR-018 D3 atomic write, as above.
+        // ═══════════════════════════════════════════
+        app.MapPost("/api/admin/wage-type-mappings/gap-fills", async (
+            FillWageTypeMappingGapRequest body,
+            WageTypeMappingRepository repo,
+            DbConnectionFactory connectionFactory,
+            IOutboxEnqueue outbox,
+            IAuditProjectionMapper<WageTypeMappingCreated> createdMapper,
+            IAuditProjectionMapper<WageTypeMappingUpdated> updatedMapper,
+            AuditProjectionRepository auditRepo,
+            TimeProvider timeProvider,
+            HttpContext context,
+            CancellationToken ct) =>
+        {
+            var actor = context.GetActorContext();
+            var actorId = actor.ActorId ?? "unknown";
+            var actorRole = actor.ActorRole ?? "unknown";
+
+            // The end is the first day NOT covered, so it may be today: nothing is mapped from a future
+            // date, and a later end would only leave a new gap after it.
+            var today = CopenhagenBusinessDate.Today(timeProvider);
+            if (body.EffectiveFrom >= today || body.EffectiveTo <= body.EffectiveFrom || body.EffectiveTo > today)
+            {
+                return Results.UnprocessableEntity(new
+                {
+                    error = "gap_fill_dates_invalid",
+                    suppliedEffectiveFrom = body.EffectiveFrom,
+                    suppliedEffectiveTo = body.EffectiveTo,
+                    today,
+                    message = "Startdatoen skal ligge før i dag. Slutdatoen skal ligge efter startdatoen og må ikke ligge efter i dag.",
+                });
+            }
+
+            if (string.IsNullOrWhiteSpace(body.WageType))
+                return WageTypeMissing();
+
+            var position = body.Position ?? "";
+
+            await using var conn = connectionFactory.Create();
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+            try
+            {
+                await WageTypeMappingRepository.AcquireWriteLockAsync(
+                    conn, tx, body.AgreementCode, body.OkVersion, body.TimeType, ct);
+
+                var coveredDate = await repo.GetFirstCoveredDayAsync(
+                    conn, tx, body.TimeType, body.OkVersion, body.AgreementCode, position,
+                    body.EffectiveFrom, body.EffectiveTo, ct);
+                if (coveredDate is not null)
+                {
+                    await tx.RollbackAsync(ct);
+                    return Results.Conflict(new
+                    {
+                        error = "gap_fill_day_covered",
+                        coveredDate,
+                        message = $"Der er allerede en lønart den {coveredDate:dd-MM-yyyy}. Kun dage uden lønart kan udfyldes. Intet er gemt.",
+                    });
+                }
+
+                var emptyRow = await repo.GetEmptyRowAsync(
+                    conn, tx, body.TimeType, body.OkVersion, body.AgreementCode, position, body.EffectiveFrom, ct);
+
+                long persistedVersion;
+                IDomainEvent @event;
+                if (emptyRow is null)
+                {
+                    persistedVersion = await repo.CreateAsync(conn, tx, new WageTypeMapping
+                    {
+                        TimeType = body.TimeType,
+                        WageType = body.WageType,
+                        OkVersion = body.OkVersion,
+                        AgreementCode = body.AgreementCode,
+                        Position = position,
+                        Description = body.Description,
+                        EffectiveFrom = body.EffectiveFrom,
+                        EffectiveTo = body.EffectiveTo,
+                    }, ct);
+                    await repo.AppendAuditAsync(
+                        conn, tx,
+                        body.TimeType, body.OkVersion, body.AgreementCode, position,
+                        "CREATED", null, JsonSerializer.Serialize(body),
+                        actorId, actorRole,
+                        versionBefore: null, versionAfter: persistedVersion, ct);
+                    @event = new WageTypeMappingCreated
+                    {
+                        TimeType = body.TimeType,
+                        WageType = body.WageType,
+                        OkVersion = body.OkVersion,
+                        AgreementCode = body.AgreementCode,
+                        Position = position,
+                        EffectiveFrom = body.EffectiveFrom,
+                        EffectiveTo = body.EffectiveTo,
+                        ActorId = actorId,
+                        ActorRole = actorRole,
+                        CorrelationId = actor.CorrelationId,
+                    };
+                }
+                else
+                {
+                    persistedVersion = await repo.ReopenAsync(
+                        conn, tx, emptyRow.MappingId, body.WageType, body.Description, body.EffectiveTo, ct);
+                    await repo.AppendAuditAsync(
+                        conn, tx,
+                        body.TimeType, body.OkVersion, body.AgreementCode, position,
+                        "UPDATED", JsonSerializer.Serialize(emptyRow), JsonSerializer.Serialize(body),
+                        actorId, actorRole,
+                        versionBefore: emptyRow.Version, versionAfter: persistedVersion, ct);
+                    @event = new WageTypeMappingUpdated
+                    {
+                        TimeType = body.TimeType,
+                        WageType = body.WageType,
+                        OkVersion = body.OkVersion,
+                        AgreementCode = body.AgreementCode,
+                        Position = position,
+                        EffectiveFrom = body.EffectiveFrom,
+                        EffectiveTo = body.EffectiveTo,
+                        ActorId = actorId,
+                        ActorRole = actorRole,
+                        CorrelationId = actor.CorrelationId,
+                    };
+                }
+
+                var outboxId = await outbox.EnqueueAndReturnIdAsync(
+                    conn, tx,
+                    $"wage-type-mapping-{body.AgreementCode}-{body.OkVersion}-{body.TimeType}",
+                    @event, ct);
+                var auditCtx = new AuditProjectionContext(
+                    ActorId: actor.ActorId,
+                    ActorPrimaryOrgId: actor.OrgId,
+                    CorrelationId: actor.CorrelationId,
+                    OccurredAt: new DateTimeOffset(@event.OccurredAt));
+                var auditRow = @event is WageTypeMappingCreated createdEvt
+                    ? createdMapper.Map(createdEvt, auditCtx)
+                    : updatedMapper.Map((WageTypeMappingUpdated)@event, auditCtx);
+                await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
+
+                await tx.CommitAsync(ct);
+
+                context.Response.Headers.ETag = $"\"{persistedVersion}\"";
+                return Results.Created(
+                    $"/api/admin/wage-type-mappings/agreement/{body.AgreementCode}/{body.OkVersion}",
+                    new WageTypeMappingGapFillResponse(
+                        TimeType: body.TimeType,
+                        WageType: body.WageType,
+                        OkVersion: body.OkVersion,
+                        AgreementCode: body.AgreementCode,
+                        Position: position,
+                        Description: body.Description,
+                        Version: persistedVersion,
+                        EffectiveFrom: body.EffectiveFrom,
+                        EffectiveTo: body.EffectiveTo));
+            }
+            catch
+            {
+                if (tx.Connection is not null)
+                    await tx.RollbackAsync(ct);
+                throw;
+            }
+        }).RequireAuthorization("GlobalAdminOnly")
+        .Produces<WageTypeMappingGapFillResponse>(StatusCodes.Status201Created);
+
         return app;
     }
+
+    /// <summary>
+    /// A mapping without a pay code is refused on every write: payroll would export the blank text as a code. The table
+    /// has the same rule as a CHECK.
+    /// </summary>
+    private static IResult WageTypeMissing() => Results.UnprocessableEntity(new
+    {
+        error = "wage_type_missing",
+        message = "Angiv en lønart. Feltet må ikke være tomt.",
+    });
 
     // ── Response Mapping ──
 
@@ -767,5 +922,21 @@ public static class WageTypeMappingEndpoints
         // S29 / TASK-2908 → S121 / TASK-12100 (ruling #1): optional, server-defaulted to
         // today when omitted. Validator rejects explicitly-sent != today with 422.
         public DateOnly? EffectiveFrom { get; init; }
+    }
+
+    /// <summary>
+    /// Gap-fill request body. <see cref="EffectiveFrom"/> is the first day covered, and <see cref="EffectiveTo"/> the
+    /// first day NOT covered; left out, the fill is open-ended.
+    /// </summary>
+    private sealed class FillWageTypeMappingGapRequest
+    {
+        public required string TimeType { get; init; }
+        public required string WageType { get; init; }
+        public required string OkVersion { get; init; }
+        public required string AgreementCode { get; init; }
+        public string? Position { get; init; }
+        public string? Description { get; init; }
+        public required DateOnly EffectiveFrom { get; init; }
+        public DateOnly? EffectiveTo { get; init; }
     }
 }

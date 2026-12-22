@@ -141,7 +141,7 @@ CREATE TABLE IF NOT EXISTS rule_versions (
 CREATE TABLE IF NOT EXISTS wage_type_mappings (
     mapping_id      UUID        NOT NULL DEFAULT gen_random_uuid(),
     time_type       TEXT        NOT NULL,
-    wage_type       TEXT        NOT NULL,
+    wage_type       TEXT        NOT NULL CHECK (wage_type ~ '\S'), -- never blank: payroll would export it as a code
     ok_version      TEXT        NOT NULL,
     agreement_code  TEXT        NOT NULL,
     position        TEXT        NOT NULL DEFAULT '',
