@@ -246,8 +246,11 @@ function batchDates(batch: SaveBatch): string[] {
 }
 
 /** Why a reopen was refused, in Danish; the server's own body is never shown. */
-function reopenRefusal(status: number, errorBody: string, moved: boolean): string {
+function reopenRefusal(status: number, errorBody: string, moved: boolean | null): string {
   if (errorBody.includes('"payroll-locked"')) return 'Måneden er sendt til lønkørsel og kan ikke genåbnes.'
+  // The server sends no code for this refusal; its reason text names it.
+  if (errorBody.includes('self-reopen')) return 'Du kan ikke genåbne din egen godkendte måned.'
+  if (moved === null) return 'Måneden kunne ikke genåbnes. Genindlæs siden for at se dens status.'
   if (moved) return 'Måneden er ændret eller behandlet i mellemtiden.'
   if (status === 403) return 'Du har ikke adgang til at genåbne måneden.'
   return `Serveren afviste at genåbne måneden (${status}).`
@@ -704,8 +707,15 @@ export function useSkema(
       } else {
         // The server refuses a month that has moved on with 403 or 409 before it judges the version
         // (C1), so the month is read again and the sentence follows from what it now is.
-        const fresh = result.status === 403 || result.status === 409 ? await fetchData() : undefined
-        const moved = fresh?.approval != null && fresh.approval.version !== version
+        // `moved` is null when that read failed, was replaced or is of another month: nothing is
+        // known then about the month that was reopened.
+        let moved: boolean | null = false
+        if (result.status === 403 || result.status === 409) {
+          const fresh = await fetchData()
+          moved = fresh?.year === ry && fresh.month === rm
+            ? fresh.approval != null && fresh.approval.version !== version
+            : null
+        }
         failAction('reopen', reopenRefusal(result.status, result.error, moved), ry, rm)
       }
     },

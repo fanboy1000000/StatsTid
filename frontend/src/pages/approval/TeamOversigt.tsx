@@ -152,6 +152,8 @@ function refusalReason(status: number, errorBody: string, verb: Verb): string {
     return 'måneden er ændret eller behandlet i mellemtiden'
   }
   if (status === 403) {
+    // The server sends no code for this refusal; its reason text names it.
+    if (body.reason?.startsWith('self-reopen')) return 'du kan ikke genåbne din egen godkendte måned'
     if (body.reason?.includes('four-eyes')) return `du har selv indsendt måneden og kan derfor ikke ${verb} den`
     if (body.reason?.startsWith('self-approval')) return `du kan ikke ${verb} din egen måned`
     return `du har ikke adgang til at ${verb} måneden`
@@ -256,11 +258,14 @@ function TeamRowDetail({
   }, [periodId, moved, agreed, onStale, onAgreed])
   const changing =
     monthChangingMessage(bdError) ?? monthChangingMessage(compError) ?? monthChangingMessage(skema.error)
-  const notRead = [
-    bdError !== null && 'Fordelingen',
-    compError !== null && 'Advarslerne',
-    skema.error !== null && 'Skemaet',
-  ].filter(Boolean).join(' og ')
+  const failedReads = [
+    bdError !== null && 'fordelingen',
+    compError !== null && 'advarslerne',
+    skema.error !== null && 'skemaet',
+  ].filter((name): name is string => name !== false)
+  const listed = failedReads.map((name, i) =>
+    i === 0 ? name : `${i === failedReads.length - 1 ? ' og ' : ', '}${name}`).join('')
+  const notRead = listed.charAt(0).toUpperCase() + listed.slice(1)
   const retry = () => { if (periodId) onRetry(periodId) }
 
   const overtimeLabel = row.agreement === 'AC' ? 'Merarbejde' : 'Overarbejde'
