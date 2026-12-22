@@ -23,8 +23,9 @@ public static class PeriodLoadPlanner
 {
     /// <summary>One period row as observed by the by-month probe: the SERVER period id + its
     /// current <c>approval_periods.status</c>. The id is what lets a resume plan approve/reject
-    /// WITHOUT a fresh send (the send response used to be the only id source).</summary>
-    public sealed record ObservedPeriod(Guid PeriodId, string Status);
+    /// WITHOUT a fresh send, and the version is what that act must name in If-Match (null if the
+    /// answer carried none; the loader then refuses to decide).</summary>
+    public sealed record ObservedPeriod(Guid PeriodId, string Status, long? Version);
 
     /// <summary>The executable steps. <see cref="Send"/> yields a fresh period id; on a plan that
     /// STARTS with <see cref="Approve"/>/<see cref="Reject"/> the loader targets the OBSERVED id.</summary>

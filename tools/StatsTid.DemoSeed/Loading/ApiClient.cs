@@ -105,17 +105,25 @@ public sealed class ApiClient : IDisposable
     /// The probe stays: it keeps a re-run from appending redundant events to the stream. The counts
     /// are of current rows only. Work time was already latest-wins (upsert under the outbox_id
     /// guard).</para>
+    ///
+    /// <para>A 409 <c>month_changing</c> means the month changed while it was being read, so the read is
+    /// repeated, at most three times in all. After that the caller sees the 409, as any other failed
+    /// probe.</para>
     /// </summary>
     public async Task<(HttpStatusCode Status, int AbsenceCount, int EntryCount, int WorkTimeCount)> GetSkemaMonthCountsAsync(
         string employeeId, int year, int month, CancellationToken ct)
     {
-        var req = new HttpRequestMessage(HttpMethod.Get, $"/api/skema/{employeeId}/month?year={year}&month={month}");
-        var resp = await _http.SendAsync(req, ct);
-        var body = await resp.Content.ReadAsStringAsync(ct);
+        var path = $"/api/skema/{employeeId}/month?year={year}&month={month}";
+        var (status, body) = await SendAsync(HttpMethod.Get, path, null, null, ct);
+        for (var reads = 1; reads < 3 && status == HttpStatusCode.Conflict && body.Contains("\"month_changing\""); reads++)
+        {
+            await Task.Delay(200, ct);
+            (status, body) = await SendAsync(HttpMethod.Get, path, null, null, ct);
+        }
         var absences = 0;
         var entries = 0;
         var workTime = 0;
-        if (resp.StatusCode == HttpStatusCode.OK)
+        if (status == HttpStatusCode.OK)
         {
             try
             {
@@ -126,7 +134,7 @@ public sealed class ApiClient : IDisposable
             }
             catch (JsonException) { /* leave 0 */ }
         }
-        return (resp.StatusCode, absences, entries, workTime);
+        return (status, absences, entries, workTime);
     }
 
     private static int ArrayLength(JsonElement root, string property)
@@ -135,7 +143,8 @@ public sealed class ApiClient : IDisposable
             : 0;
 
     /// <summary>
-    /// S127 / TASK-12701b — POST /api/approval/send → (status, periodId-from-body).
+    /// S127 / TASK-12701b — POST /api/approval/send → (status, periodId and version from the body). The
+    /// version is the month as it was sent: what approve and reject must name (ADR-019).
     ///
     /// <para>Replaces the retired <c>POST /api/approval/submit</c> (TASK-12703). The body is
     /// MONTH-KEYED — <c>{employeeId, year, month}</c> and nothing else. The five fields the old
@@ -150,12 +159,13 @@ public sealed class ApiClient : IDisposable
     /// 409 (already past a sendable source state — the idempotent re-run path), 422 (coverage or
     /// allocation refused the month — a REAL failure of the seeded world, never a skip).</para>
     /// </summary>
-    public async Task<(HttpStatusCode Status, Guid? PeriodId, string Body)> SendPeriodAsync(
+    public async Task<(HttpStatusCode Status, Guid? PeriodId, long? Version, string Body)> SendPeriodAsync(
         string employeeId, int year, int month, CancellationToken ct)
     {
         var (status, body) = await SendAsync(HttpMethod.Post, "/api/approval/send",
             new { employeeId, year, month }, null, ct);
         Guid? periodId = null;
+        long? version = null;
         if (status == HttpStatusCode.OK)
         {
             try
@@ -163,16 +173,20 @@ public sealed class ApiClient : IDisposable
                 using var doc = JsonDocument.Parse(body);
                 if (doc.RootElement.TryGetProperty("periodId", out var pid) && pid.TryGetGuid(out var g))
                     periodId = g;
+                version = VersionOf(doc.RootElement);
             }
             catch (JsonException) { /* leave null */ }
         }
-        return (status, periodId, body);
+        return (status, periodId, version, body);
     }
+
+    private static long? VersionOf(JsonElement month)
+        => month.TryGetProperty("version", out var el) && el.TryGetInt64(out var version) ? version : null;
 
     /// <summary>
     /// S128 / TASK-12802 — GET /api/approval/by-month?year=&amp;month= → (status, employeeId →
     /// observed period, raw body). The period-stage idempotency probe: under the demo GLOBAL_ADMIN
-    /// the endpoint returns EVERY period for the month (bare array of the shared 9-field
+    /// the endpoint returns EVERY period for the month (bare array of the shared
     /// pending/by-month element), so ONE call covers the whole manifest month and lets
     /// <see cref="PeriodLoadPlanner"/> plan zero writes for rows already in their target state —
     /// the fix for the re-send/re-reject event pollution on re-runs (S127 FU-C).
@@ -204,7 +218,7 @@ public sealed class ApiClient : IDisposable
                             continue;
                         // The (employee, period_start, period_end) unique key means one row per
                         // employee for a monthly period; last-wins is a harmless tiebreak.
-                        periods[employeeId] = new PeriodLoadPlanner.ObservedPeriod(periodId, status);
+                        periods[employeeId] = new PeriodLoadPlanner.ObservedPeriod(periodId, status, VersionOf(el));
                     }
                 }
             }
@@ -213,11 +227,14 @@ public sealed class ApiClient : IDisposable
         return (resp.StatusCode, periods, body);
     }
 
-    public Task<(HttpStatusCode Status, string Body)> ApprovePeriodAsync(Guid periodId, CancellationToken ct)
-        => SendAsync(HttpMethod.Post, $"/api/approval/{periodId}/approve", new { }, null, ct);
+    /// <summary>POST /api/approval/{id}/approve with If-Match: "version" — the version the caller saw. An
+    /// older one is refused with 412, a missing one with 428.</summary>
+    public Task<(HttpStatusCode Status, string Body)> ApprovePeriodAsync(Guid periodId, long ifMatchVersion, CancellationToken ct)
+        => SendAsync(HttpMethod.Post, $"/api/approval/{periodId}/approve", new { }, $"\"{ifMatchVersion}\"", ct);
 
-    public Task<(HttpStatusCode Status, string Body)> RejectPeriodAsync(Guid periodId, string reason, CancellationToken ct)
-        => SendAsync(HttpMethod.Post, $"/api/approval/{periodId}/reject", new { reason }, null, ct);
+    /// <summary>POST /api/approval/{id}/reject with If-Match: "version", as for approve.</summary>
+    public Task<(HttpStatusCode Status, string Body)> RejectPeriodAsync(Guid periodId, string reason, long ifMatchVersion, CancellationToken ct)
+        => SendAsync(HttpMethod.Post, $"/api/approval/{periodId}/reject", new { reason }, $"\"{ifMatchVersion}\"", ct);
 
     /// <summary>GET /api/admin/reporting-lines/{managerId}/vikar — used as the idempotency probe.</summary>
     public async Task<(HttpStatusCode Status, string Body)> GetVikarAsync(string managerId, CancellationToken ct)

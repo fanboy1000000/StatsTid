@@ -744,14 +744,17 @@ public sealed class DemoLoader
                 decider = await SignerAsync(treeRoot!, ct);
             }
 
-            // Steps run in order; a Send supplies the period id for the acts that follow it, and a
-            // plan that starts with an act targets the OBSERVED id (the resume-without-re-send path).
+            // Steps run in order; a Send supplies the period id and version for the acts that follow it,
+            // and a plan that starts with an act targets the OBSERVED ones (the resume-without-re-send
+            // path). The version is never read again before the act: the loader decides on the month it
+            // sent or observed, so a month changed since then is refused (412) and counted as a failure.
             var currentPeriodId = observed?.PeriodId;
+            var currentVersion = observed?.Version;
             foreach (var step in plan.Steps)
             {
                 if (step == PeriodLoadPlanner.PeriodStep.Send)
                 {
-                    var (sendStatus, periodId, sendBody) = await sender.SendPeriodAsync(a.EmployeeId, a.Year, a.Month, ct);
+                    var (sendStatus, periodId, version, sendBody) = await sender.SendPeriodAsync(a.EmployeeId, a.Year, a.Month, ct);
 
                     if (sendStatus == HttpStatusCode.Conflict)
                     {
@@ -777,21 +780,22 @@ public sealed class DemoLoader
                     }
                     result.PeriodsSent++;
                     currentPeriodId = periodId;
+                    currentVersion = version;
                     continue;
                 }
 
-                if (currentPeriodId is not Guid actTarget)
+                if (currentPeriodId is not Guid actTarget || currentVersion is not long actVersion)
                 {
-                    // Defensive: an act step with no id to address (cannot happen — a plan either
-                    // starts with Send or was derived from an observed row).
+                    // Defensive: an act step with no id or no version to name. A plan either starts with
+                    // Send or was derived from an observed row, and both answers carry the two.
                     result.PeriodOutcomeFailures++;
-                    result.Warnings.Add($"{step} {a.EmployeeId} {a.Year}-{a.Month:00} → no period id available");
+                    result.Warnings.Add($"{step} {a.EmployeeId} {a.Year}-{a.Month:00} → no period id or version available");
                     break;
                 }
 
                 if (step == PeriodLoadPlanner.PeriodStep.Approve)
                 {
-                    var (apStatus, apBody) = await decider.ApprovePeriodAsync(actTarget, ct);
+                    var (apStatus, apBody) = await decider.ApprovePeriodAsync(actTarget, actVersion, ct);
                     if (apStatus == HttpStatusCode.OK) result.PeriodsApproved++;
                     else
                     {
@@ -801,7 +805,7 @@ public sealed class DemoLoader
                 }
                 else // PeriodStep.Reject
                 {
-                    var (rjStatus, rjBody) = await decider.RejectPeriodAsync(actTarget, "Demo: returneret til korrektion.", ct);
+                    var (rjStatus, rjBody) = await decider.RejectPeriodAsync(actTarget, "Demo: returneret til korrektion.", actVersion, ct);
                     if (rjStatus == HttpStatusCode.OK) result.PeriodsRejected++;
                     else
                     {
