@@ -80,9 +80,7 @@ internal static class ReplayTestKit
             MapEchoedTimeTypes(harness, response);
             return response;
         }));
-        var wtmRepo = new WageTypeMappingRepository(harness.Factory);
-        var mappingService = new PayrollMappingService(
-            harness.Factory, NullLogger<PayrollMappingService>.Instance, wtmRepo);
+        var mappingService = new PayrollMappingService(harness.Factory);
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {

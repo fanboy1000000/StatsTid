@@ -453,9 +453,7 @@ public sealed class EmploymentWindowPayrollTests : IAsyncLifetime
         RecordingRuleEngine engine, IRecordedHoursReader hoursReader, IFlexLedgerReader? flexLedgerReader = null)
     {
         var httpFactory = new SingleClientFactory(engine);
-        var wtmRepo = new WageTypeMappingRepository(_harness.Factory);
-        var mappingService = new PayrollMappingService(
-            _harness.Factory, NullLogger<PayrollMappingService>.Instance, wtmRepo);
+        var mappingService = new PayrollMappingService(_harness.Factory);
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {

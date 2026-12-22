@@ -184,7 +184,7 @@ internal static class TestFixtures
     /// <c>PeriodCalculationService.BuildPlanWithHistoriesAsync</c>, which registers this seam
     /// on the plans the service builds itself, so every segment's
     /// snapshot carries the (OkVersion, AgreementCode, Position) triple that
-    /// <c>MapSegmentToExportLinesAsync</c> reads back to drive the dated wage-type-mapping
+    /// <c>PeriodCalculationService.LookUpWageTypeCodesAsync</c> reads back to drive the dated wage-type-mapping
     /// lookup. The straddle round-trip tests call <see cref="PeriodPlanner.Plan"/> DIRECTLY
     /// (to assert the segment count) and then <c>CalculateAsync(plan, …)</c>, so they must
     /// register the SAME enrollment + pass the profile here — otherwise the segment snapshot
@@ -244,12 +244,8 @@ internal static class TestFixtures
     /// shape returns a fresh <see cref="CalculationResult"/> for every rule call.
     ///
     /// <para>
-    /// S29 / TASK-2909 D-test #6 (replay-determinism marquee): <see cref="PayrollMappingService"/>
-    /// now receives a <see cref="WageTypeMappingRepository"/> so the dated-read path
-    /// (<c>asOfDate = segmentStart</c> per <c>PCS.MapSegmentToExportLinesAsync</c>) functions
-    /// in tests. Without the repo, any test going through the planner-driven export with a
-    /// segment snapshot containing <c>WtmNaturalKey</c> would throw
-    /// <see cref="InvalidOperationException"/> from <see cref="PayrollMappingService.GetMappingAsync"/>.
+    /// The <see cref="PayrollMappingService"/> is the shipped one over the harness database: a calculation looks its pay
+    /// codes up there on each segment's first day (<see cref="PayrollMappingService.GetWageTypesAtAsync"/>).
     /// </para>
     /// </summary>
     public static PeriodCalculationService BuildPcs(
@@ -262,8 +258,7 @@ internal static class TestFixtures
         var stubHandler = new StubHandler(handler ?? DefaultRuleEngineHandler);
         var httpFactory = new SingleClientFactory(stubHandler);
 
-        var wtmRepo = new WageTypeMappingRepository(factory);
-        var mappingService = new PayrollMappingService(factory, NullLogger<PayrollMappingService>.Instance, wtmRepo);
+        var mappingService = new PayrollMappingService(factory);
 
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
