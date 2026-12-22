@@ -331,7 +331,7 @@ public sealed class ApprovalPeriodSendPrimitivesTests : IClassFixture<ApprovalPe
         var previous = await _repo.TryUpdateStatusConditionalAsync(
             conn, tx, periodId, "EMPLOYEE_APPROVED",
             new[] { "DRAFT", "SUBMITTED", "REJECTED" }, actorId);
-        Assert.Equal("DRAFT", previous);
+        Assert.Equal("DRAFT", previous?.PreviousStatus);
 
         // (1) The EMPLOYEE_APPROVED branch of the status switch does NOT stamp submitted_at.
         Assert.Null(await NullableScalarAsync(conn, tx,
@@ -354,7 +354,7 @@ public sealed class ApprovalPeriodSendPrimitivesTests : IClassFixture<ApprovalPe
         // (2) Reopen still clears the whole decision record, submitted_at included.
         var beforeReopen = await _repo.TryUpdateStatusConditionalAsync(
             conn, tx, periodId, "DRAFT", new[] { "EMPLOYEE_APPROVED" }, actorId);
-        Assert.Equal("EMPLOYEE_APPROVED", beforeReopen);
+        Assert.Equal("EMPLOYEE_APPROVED", beforeReopen?.PreviousStatus);
         var reopened = await _repo.GetByEmployeeAndPeriodAsync(conn, tx, employeeId, MayStart, MayEnd);
         Assert.NotNull(reopened);
         Assert.Equal("DRAFT", reopened!.Status);
