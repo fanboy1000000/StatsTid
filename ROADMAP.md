@@ -91,7 +91,9 @@ Not commitments or dates — direction.
    **Its checklist is the conformance register** (owner-raised 2026-10-26; see §2 "Governance / docs",
    *Standards and requirements conformance*): ISO 27001, the tekniske minimumskrav, NIS2, GDPR, Rigsarkivet,
    accessibility.
-   A precondition for any go-live. **Includes authentication through Statens SSO** (owner-raised 2026-10-16;
+   A precondition for any go-live. **Includes two integrations, both before go-live (owner, 2026-12-22): sign-in through
+   Statens SSO, and user and role administration through Statens Brugeradministration** (§2 "Security & access
+   control", the SSO and E7 rows). **Statens SSO** (owner-raised 2026-10-16;
    SAML 2.0 / OIOSAML Service Provider; see §2 "Security & access control"). Since the tender review (2026-11-13) SSO
    is also product scope, as part of epic E7 (item 7); its sign-in half can be built before this pass.
 6. **Go-to-production decision** — owner's call; not on the near horizon. (It stays the last step whatever the
@@ -144,6 +146,39 @@ baseline and one question per sprint), not a hard limit.
 
 Concrete items explicitly deferred, each with its source. Grouped by theme. Promote into a sprint to
 action; delete the row when done.
+
+### ★ Whole-project review 2026-12-22: ranked pickup list
+Two models (Opus 5.6 and Fable) reviewed ten slices each and made 251 suggestions. The Orchestrator merged them and
+kept the important ones here; each row's detail and how far it was checked is in the QUAL and SEC registers. The
+minor suggestions stay in `.claude/plans/review-2026-12/out/`. Size: S under a day, M a task, L a sprint.
+
+**First: fix before more is built**
+1. **No hours lost on the way to payroll** (L): refuse a month with an unmapped pay line, QUAL-304 (M). Store and
+   queue correction lines, QUAL-305 (M). Send again after a failed delivery, QUAL-306 with QUAL-258 (M).
+2. **Access** (M): an employee role must not count as leader, SEC-077. StatsTid keeps deciding what a role may see,
+   wherever the role comes from. **The role-administration findings SEC-078, SEC-079, SEC-082 and SEC-084 wait for
+   Statens Brugeradministration** (owner, 2026-12-22; the E7 row below).
+3. **Skema must not lose or change hours** (M): "7:30" becoming 7, QUAL-312 (S). A period deleted while retyped,
+   QUAL-313 (S). Unreadable clock times stored, QUAL-276 with QUAL-288 (S).
+4. **A leader approves only what they saw** (M): bulk approval limited to the screen, QUAL-314 (S). Approval tied to
+   the month's version, QUAL-309 (M).
+5. **Agreements can be maintained safely** (M): "Publicer" refuses unsaved edits, QUAL-311 (S). Quotas editable after
+   a publish, with number checks, QUAL-310 (S to M).
+6. **Worked months frozen as a test, before ADR-043 stage 2** (M): QUAL-307.
+7. **Vacation for part months** (research S, change M): source-check the law, then an owner ruling, QUAL-308.
+
+**Next: soon**
+8. **A complete audit trail** (M): QUAL-315, QUAL-316, SEC-080, SEC-048.
+9. **Safer defaults around access** (M): login required by default, SEC-081 (S). Acting
+   manager side door, SEC-083 (S). HR deciding their own settlement, SEC-065 (S).
+10. **Approval, overtime and yearly overview corrections** (M): QUAL-317, QUAL-318, QUAL-319, QUAL-321, QUAL-330.
+11. **Admin screens that tell the truth** (M to L): QUAL-322 with QUAL-279, QUAL-323, QUAL-324; checks, QUAL-320.
+12. **The database and the restart protect dated facts** (M): QUAL-274, QUAL-325.
+13. **Checks that prove what they claim** (M): QUAL-326, QUAL-327, QUAL-328.
+14. **Documents that match the code** (M): QUAL-329; then the comment cleanup under Governance / docs.
+
+**Owner rulings needed:** part-month vacation (item 7, after the research); whether a leader may read everyone in the institution or only their own
+people (SEC-006 and RES-002; `SYSTEM_TARGET.md:162` says the institution).
 
 ### Security & access control
 *(The WS5 sweep RAN round 1, 2026-08-14 — calibration 3/3, findings in
@@ -275,7 +310,14 @@ tracked as SEC-NNN rows there; this list is the pickup summary.)*
   from an external user-administration system (EM A34); StatsTid keeps its own role model and adds a shift planner
   and a shift user with shift planning (VD 8). **Owner ruling 2026-11-13: the feeds are the source for what they
   carry.** A fed fact is read-only in StatsTid and corrected at the source; StatsTid edits only what no feed
-  carries. Until a feed is built, today's editors stay the source and nothing changes. Once it is, the termination
+  carries. **Owner ruling 2026-12-22: the user-administration system is Statens Brugeradministration, and StatsTid
+  integrates with it before go-live, together with Statens SSO** ("We should not spend too much time on the role
+  management, as we will integrate to an external user administration system, Statens Brugeradministration, before we
+  go live"). So StatsTid's own role administration gets no more than it needs until then. **Four findings wait for
+  this work, and it closes only when each is fixed or its route is gone:** SEC-078 (a removed administrator grants the
+  role back), SEC-079 (roles given again, leavers' roles, duplicate global roles), SEC-082 (deactivation) and SEC-084
+  (roles kept on transfer). Not covered by this: how StatsTid interprets the roles it is given, SEC-077.
+  Until a feed is built, today's editors stay the source and nothing changes. Once it is, the termination
   screen, the effective-date picker and the role-grant screen become views for fed facts, and dev/test needs a
   stand-in feed (the `mock-payroll` pattern). **Needs:** an ADR for the inbound people feed, in which fed changes
   are written through ADR-040's dated writers, each recorded with its source, so the audit trail and the backdate
@@ -1011,6 +1053,27 @@ EM B1). Every row here waits on those specifications, except the machine login E
   - **The plan's size.** S145's plan reached 1913 lines, about two thirds of it per-task briefs plus history and
     bookkeeping. For S145, the Fable seat moved that material into per-task brief files and the sprint log (R66b).
     Whether this should become the norm is for the review.
+- **Code comments are bloated: clean up the old ones and stop new ones** (owner, 2026-12-22: *"we had a previous
+  problem that our comments were bloated"*; added to the backlog on the owner's yes the same day).
+  - **Why it matters.** Comments are the one piece of project knowledge an agent is certain to read. Long or
+    historical ones cost reading time on every change, hide the reasons that matter, and go stale (PAT-032 lists
+    seven register rows that were misinforming comments).
+  - **Measured with PAT-032's own count** (whole-line `//` comments in the C# under `src/`): 40,969 of 102,462 lines
+    on 2026-11-08, and 48,128 of 119,565 on 2026-12-22. Both are 40 %. Of the net 17,103 lines added between them,
+    7,159 (42 %) are comments, so the forward-only rule has not lowered the share. The count shows volume, not
+    quality: some of those lines carry legal sources and rulings that must stay.
+  - **Proposed, part 1: a cleanup, area by area**, starting with `src/SharedKernel` (about half comments). Remove
+    history and restatements of the code; keep legal sources, reasons, rulings, lock orders, test "Red conditions"
+    and `shortcut(<tag>)` comments. Comment-only changes, proven by a check that the code itself is unchanged.
+  - **Proposed, part 2: a guard on new comments**, for example a CI check on sprint and task references. It must
+    still allow the register, ADR and KB ids that PAT-032 asks for.
+  - **Owner ruling 2026-12-22: the cleanup is allowed, one area at a time, and done meticulously** (*"I agree with
+    your recommendation. We need to be meticiously when doing it"*). PAT-032 § 1 barred a bulk sweep because it could
+    drop a load-bearing reason with nothing to catch it, and a check that the code is unchanged does not catch that.
+    So, for each area: a reviewer reads **every** removed or rewritten comment, not a sample, and confirms that no
+    reason, legal source or ruling was lost; the check proves the code is unchanged; an area is finished before the
+    next one starts; a comment in doubt stays. Part 2, the guard, can go first. PAT-032 § 1 carries the exception.
+  - **Timing:** after the 2026-12 whole-project review, whose findings cite line numbers a cleanup would move.
 - **KB Tag & Domain indexes** — frozen ~S17, omit newer entries (completeness of the main INDEX is
   CI-checked; these secondary indexes are not). [WS3 / C4] *S131 additive facts: the gate gap is
   structural — `check_docs.py:59-76` checks link-PRESENCE only, so table placement/completeness is

@@ -6,6 +6,8 @@
   backlog. And do all 10 slices now."
 
 **Who runs it:** two read-only lenses, `review-opus-5-6` and `review-mythos-5-2` (`.claude/agents/`).
+- **Changed 2026-12-22 (owner):** Mythos 5.2 is not available on this account (API 404), so the second lens is Fable, run
+  through the `reviewer` agent. Read "Mythos 5.2" below and above as "Fable".
 - Each lens reviews every slice independently, without seeing the other's output.
 - The Orchestrator then cross-checks, dedupes and ranks the suggestions.
 - Important ones go into `ROADMAP.md`'s backlog; a defect also gets its QUAL or SEC register row.

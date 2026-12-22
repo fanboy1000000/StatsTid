@@ -39,7 +39,9 @@ does — with the register, ADR or KB id(s) where the history lives. The history
 round, what the code used to do) belongs in the sprint log, the register and git. A test pin's "Red conditions"
 docstring (`docs/AGENTS.md` § RED evidence) is a reason, and is kept. **Forward only:** an old history comment is
 rewritten only where that code is being changed anyway, never in a bulk sweep (a bulk rewrite could drop a
-load-bearing reason with nothing to catch it).
+load-bearing reason with nothing to catch it). **One exception (owner, 2026-12-22):** the planned comment cleanup in
+`ROADMAP.md` § Governance / docs, one area at a time, where a reviewer reads every removed or rewritten comment and a
+check proves the code is unchanged. Every other task stays forward only.
 
 **Worked example — "deletion beats addition"** (`ReportingLineEndpoints.cs`, 2026-11-08). After the call to
 `ValidateSameOrganisationAsync` stood a nine-line block: "S78 R9 — the S74-7403 stale-key residual is now CLOSED …
