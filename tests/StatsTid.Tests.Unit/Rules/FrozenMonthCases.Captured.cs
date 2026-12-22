@@ -33,6 +33,8 @@ internal static partial class FrozenMonthCases
         PartTime0625HalfEvenSeptember2026(),
         LeaverWithCapAndExceptionSeptember2026(),
         StartsMidMonthSeptember2026(),
+        CustomsAndRoundingJanuary2027(),
+        OffFlexWholeMonth(),
     ];
 
     // Skaertorsdag 2, Langfredag 3, 2. Paaskedag 6 April; work on the 3rd, a sick day the 7th.
@@ -105,6 +107,8 @@ internal static partial class FrozenMonthCases
             Absent(D(2026, 9, 23), AbsenceTypes.LeaveWithPay, 2.5m),
         ]);
 
+    // Records today's behaviour, not the rule: an on-call hour is paid at the on-call rate and also counted
+    // as worked (QUAL-232).
     private static FrozenMonthCase OnCallMonth() => Month(
         "17-on-call-september-2026", 2026, 9,
         [Piece(D(2026, 9, 1), D(2026, 9, 30), Config("HK", D(2026, 9, 1)))],
@@ -133,4 +137,36 @@ internal static partial class FrozenMonthCases
         Work(2026, 9, 7.00m, Sep26Weekdays),
         opening: 2.00m,
         onFlexDayAfter: false);
+
+    // 40 h week (a day is 8.00). 1 January is worked. 4 January: vacation booked on a paid customary day.
+    // 5 January: closure day. 6 January: on-request custom. 7 January: a 0-hour sick day. 8 January:
+    // hours with three decimals beside a vacation day. It records today's behaviour for the 0-hour row: it
+    // counts 7.40 (the 37 h basis), not the day's 8.00.
+    private static FrozenMonthCase CustomsAndRoundingJanuary2027() => Month(
+        "24-customs-and-rounding-january-2027", 2027, 1,
+        [Piece(D(2027, 1, 1), D(2027, 1, 31), Config("HK", D(2027, 1, 1), weekly: 40m))],
+        [
+            .. Work(2027, 1, 2.00m, 1),
+            .. Work(2027, 1, 3.125m, 8),
+            .. Work(2027, 1, 8.00m, 11, 12, 13, 14, 15, 18, 19, 20, 21, 22, 25, 26, 27, 28, 29),
+        ],
+        absences:
+        [
+            Absent(D(2027, 1, 4), AbsenceTypes.Vacation, 8.0m),
+            Absent(D(2027, 1, 7), AbsenceTypes.SickDay, 0m),
+            Absent(D(2027, 1, 8), AbsenceTypes.Vacation, 8.0m),
+        ],
+        customs:
+        [
+            PaidDayOff(D(2027, 1, 4)),
+            new(D(2027, 1, 5), "CLOSURE_DAY", "WHOLE_DAY", null, null, null),
+            new(D(2027, 1, 6), "PAID_DAY_OFF", "WHOLE_DAY", null, null, "ON_REQUEST"),
+        ]);
+
+    private static FrozenMonthCase OffFlexWholeMonth() => Month(
+        "25-off-flex-the-whole-month-october-2026", 2026, 10,
+        [Piece(D(2026, 10, 1), D(2026, 10, 31), Config("HK", D(2026, 10, 1)), onFlex: false)],
+        Work(2026, 10, 8.00m, 1, 2, 5, 6, 7, 8, 9),
+        opening: 4.25m,
+        absences: [Absent(D(2026, 10, 12), AbsenceTypes.Vacation, 7.4m)]);
 }
