@@ -6863,6 +6863,8 @@ export interface components {
             periodId: string;
             /** @enum {string} */
             status: "DRAFT" | "SUBMITTED" | "EMPLOYEE_APPROVED" | "APPROVED" | "REJECTED";
+            /** Format: int64 */
+            version: number;
         };
         "StatsTid.Backend.Api.Contracts.PeriodRejectResponse": {
             /** Format: uuid */
@@ -6870,6 +6872,8 @@ export interface components {
             /** @enum {string} */
             status: "DRAFT" | "SUBMITTED" | "EMPLOYEE_APPROVED" | "APPROVED" | "REJECTED";
             reason: string;
+            /** Format: int64 */
+            version: number;
         };
         "StatsTid.Backend.Api.Contracts.PersonSearchResult": {
             userId: string;

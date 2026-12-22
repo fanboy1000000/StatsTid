@@ -9795,7 +9795,8 @@
       "StatsTid.Backend.Api.Contracts.PeriodActionResponse": {
         "required": [
           "periodId",
-          "status"
+          "status",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9812,6 +9813,10 @@
               "REJECTED"
             ],
             "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "additionalProperties": false
@@ -9820,7 +9825,8 @@
         "required": [
           "periodId",
           "reason",
-          "status"
+          "status",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -9840,6 +9846,10 @@
           },
           "reason": {
             "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "additionalProperties": false

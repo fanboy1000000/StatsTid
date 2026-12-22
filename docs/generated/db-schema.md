@@ -680,6 +680,7 @@
 | agreement_code | TEXT | No |  |  |
 | ok_version | TEXT | No |  |  |
 | created_at | TIMESTAMPTZ | No |  | NOW() |
+| version | BIGINT | No |  | 1 |
 | employee_approved_at | TIMESTAMPTZ | Yes |  |  |
 | employee_approved_by | TEXT | Yes |  |  |
 | employee_deadline | DATE | Yes |  |  |
@@ -708,6 +709,8 @@
 | actor_role | TEXT | No |  |  |
 | comment | TEXT | Yes |  |  |
 | timestamp | TIMESTAMPTZ | No |  | NOW() |
+| version_before | BIGINT | Yes |  |  |
+| version_after | BIGINT | Yes |  |  |
 
 **Indexes:**
 - `idx_approval_audit_period` on (period_id)
