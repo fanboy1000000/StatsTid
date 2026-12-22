@@ -24,7 +24,8 @@ export interface Cast {
 export const cast: Cast = castFile
 
 /** The demo load's usernames (`demo_admin`, `demo_<organisation>_<number>`): the only people the panel
-    logs in as. The shared password also opens other test accounts, which are not the panel's. */
+    switches to. The shared password also opens other test accounts. (The hourly renewal keeps
+    whoever logged in themselves, demo or not: loginKeeper.ts.) */
 export function isDemoUsername(username: string): boolean {
   return /^demo_(admin|[a-z0-9]+_\d{4,})$/.test(username)
 }
