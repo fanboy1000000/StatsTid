@@ -119,7 +119,7 @@ A background service in payroll. It repeats turns until nothing is due, then wai
 
 1. Find one due, undelivered message with **no earlier undelivered message for the same employee**. Lock the row, skipping rows another copy has locked.
 2. Send the stored text, waiting at most 30 seconds.
-3. Success (2xx): set `delivered_at`. Otherwise: add one to `attempt_count`, save the status code or a shortened error, and set `next_attempt_at`. Commit. Log each attempt with message id and attempt number.
+3. Add one to `attempt_count`. Success (2xx): set `delivered_at`. Otherwise: save the status code or a shortened error, and set `next_attempt_at`. Commit. Log each attempt with message id, employee, month, attempt number and status.
 
 | Situation | What happens |
 |---|---|
@@ -202,7 +202,7 @@ Both sides hold the same employee lock, so they cannot pass each other. This is 
 | A fault at payroll | the last answer was 5xx, or anything else that is not a yes |
 | Payroll could not be reached | the last attempt got no answer |
 | Waiting for a pay code, and which one | `missing_pay_code` is filled |
-| Given up | the payout ended after ten tries |
+| Given up | payroll's preparation has stopped trying: after ten tries, or after one when the event cannot be read or the payout collides with an existing line. The number of tries is shown beside it |
 
 A message waiting behind an earlier one, or not yet tried, shows only its waiting time.
 
@@ -313,6 +313,7 @@ Levels: **U** = unit, **D** = database test in CI, **H** = payroll test host, **
 | `Config/EmployeeHrFactsTests.cs:614-617` | A shared helper expects 409. In its regime-only case (:566) the repeat is, by reading, now unchanged and gives 200. **CI must confirm** |
 | `Payroll/RetroactiveCorrectionManifestTests.cs`, about :385-475, :554-561 | The marker and thrown duplicate become the stored answer |
 | `Payroll/FlexLedgerHostTests.cs:400-416`, :1047-1074; `FlexLedgerHostHarness.cs:618` | Pre-marks a token in `outbox_messages` |
+| `tests/StatsTid.Tests.Unit/Slice3bSentinelCoverageTests.cs:157-169` | Requires the refusal of placeholder pay codes to be in PES. The refusal moves to the shared way in, so the test must point there |
 | `Payroll/MissingPayCodeRefusalTests.cs:133` | Checks that the old sentence is absent |
 | **New grain:** `Payroll/RetroactiveCorrectionWindowTests.cs:185-196` | A leaver on 15 April: today one line for the month; now 1-30 April to 0, and 1-15 April new |
 | **New grain:** `Payroll/TransferPayrollNormTests.cs:127-143` | Pins "a pure transfer sends nothing" and names this key as its red condition; becomes three lines per key, sum 0 |
@@ -415,6 +416,7 @@ To go deeper, consider: *what should HR do when an employee has been held back f
 
 ## Revision history
 
+- **r3, edited** 2026-12-23 after the plan review, cycle 1 (`step0b-c1.md`, rulings 4, 8 and 16): the attempt count also rises on success, one more existing test must change, and "given up" is not always after ten tries.
 - **r3**, 2026-12-23: the eight rulings of review cycle 2. New: `FlexDelta` per key, both checks for særlige feriedage, five reasons instead of four, criteria P-6d, P-13c and P-14b, and what stays if the waiting part is cut. Added by the drafter: a payout already prepared is not one HR can clear, since the manual route refuses it.
 - **r2**, 2026-12-23: after review cycle 1 and both owner rulings. New: part-by-part corrections, the own-month rule, fixed reasons for HR, the manual-settlement check for særlige feriedage, seven more criteria. Changed: the order promise, `delivery`, the HR text, size and cut order.
 - **r1**, 2026-12-23: first draft.
