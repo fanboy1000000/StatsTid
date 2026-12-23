@@ -19,8 +19,8 @@ Start test mode (`npm --prefix frontend run dev:test`, http://localhost:3002). T
 |---|---|---|---|
 | 1 | Dorte | Type `7:30` in an hours cell, then leave it | 7,5 |
 | 2 | Dorte | Type `7.30`, then leave it | "Skriv 7,30 eller 7:30", and the earlier value is kept |
-| 3 | Dorte | Send the month. Then look at "Mine perioder" | No button that sends from the list; a month to correct has "Åbn måneden" |
-| 4 | Marianne, in two browser tabs | Open the team overview in both. Reject Klaus's month in the first, then approve it in the second without reloading | The second refuses, says that the month has changed, and shows the new status |
+| 3 | Dorte, then Marianne, then Dorte | Dorte sends the month. Marianne rejects it. Dorte opens "Mine perioder" | The rejected month has "Åbn måneden", which opens it on the month page. No button sends it from the list |
+| 4 | Marianne, in two browser tabs | Open the team overview in both. Reject Klaus's month in the first, then approve it in the second without reloading | The second refuses with "måneden er ændret eller behandlet i mellemtiden", and shows the new status |
 | 5 | Marianne | Open the panel for one person | Hours, warnings and distribution are there, and the buttons work |
 | 6 | Demo admin | Open the pay codes, change one, and look at "fill a gap" | The texts can be understood, and the conflict and gap forms look right |
 | 7 | Demo admin | Open an agreement, press "Klon som kladde", change a rate in the copy, and press "Publicer" without saving. Do not publish it for real | It refuses and says why |
