@@ -28,6 +28,20 @@ function formatTimestamp(iso: string): string {
   }
 }
 
+/** The server words its 400s in Danish (`{ error }`), and they are shown as they are. No other
+    answer is text for a person: other statuses carry English or nothing. */
+function auditErrorText(status: number, rawError: string): string {
+  if (status === 400) {
+    try {
+      const body = JSON.parse(rawError) as { error?: unknown } | null
+      if (typeof body?.error === 'string' && body.error) return body.error
+    } catch {
+      // not JSON
+    }
+  }
+  return 'Auditloggen kunne ikke hentes. Prøv igen.'
+}
+
 export function AuditLogView() {
   const [rows, setRows] = useState<AuditRow[]>([])
   const [totalCount, setTotalCount] = useState(0)
@@ -57,6 +71,14 @@ export function AuditLogView() {
       const requestId = ++latestAuditRequestId.current
       setLoading(true)
       setError(null)
+      // Rows and pager belong to the search that brought them, so a refusal or a failure removes
+      // them: they would stand beside filter values they do not match.
+      const fail = (message: string) => {
+        setError(message)
+        setRows([])
+        setTotalCount(0)
+        setPage(1)
+      }
       try {
         // S115 / TASK-11502 — typed spec-keyed GET with the structured `query`
         // (the S112 users-search precedent): `buildUrl` skips undefined values
@@ -76,14 +98,15 @@ export function AuditLogView() {
         // A newer request superseded this one while it was in flight — drop it.
         if (requestId !== latestAuditRequestId.current) return
         if (!result.ok) {
-          throw new Error(result.error)
+          fail(auditErrorText(result.status, result.error))
+          return
         }
         setRows(result.data.rows)
         setTotalCount(result.data.totalCount)
         setPage(result.data.page)
-      } catch (err) {
+      } catch {
         if (requestId !== latestAuditRequestId.current) return
-        setError(err instanceof Error ? err.message : String(err))
+        fail(auditErrorText(0, ''))
       } finally {
         // Only the current request may clear the spinner; a superseded one settling would report
         // "done" while the request the user is waiting on is still running.
@@ -210,7 +233,7 @@ export function AuditLogView() {
         </button>
       </div>
 
-      {error && <div className={styles.alert}>{error}</div>}
+      {error && <div className={styles.alert} role="alert">{error}</div>}
 
       {loading && <div className={styles.spinner}><Spinner size="lg" /></div>}
 

@@ -129,3 +129,27 @@ describe('S154 GUARD the page stays usable after a refusal', () => {
     })
   })
 })
+
+// TASK-15408 (the implementer's, not 15408-T's): rows and pager belong to the search that brought
+// them. Red on the base: both stay under the message, beside filter values they do not match.
+describe('S154 RED a refused or failed search takes the previous rows away', () => {
+  it.each([
+    ['refused', badRequest(FROM_AFTER_TO)],
+    ['failed', refusal(0, 'TypeError: Failed to fetch')],
+  ])('%s: no rows, no pager', async (_name, answer) => {
+    const first = page('ProjectCreated')
+    api.get.mockResolvedValueOnce({ ...first, data: { ...first.data, totalCount: 120 } })
+    render(<AuditLogView />)
+    await screen.findByText('ProjectCreated')
+    expect(screen.getByText('Side 1 af 3')).toBeInTheDocument()
+
+    api.get.mockResolvedValueOnce(answer)
+    search()
+    await waitFor(() => expect(messageBox()).not.toBeNull())
+
+    expect(screen.queryByText('ProjectCreated')).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText(/^Side \d/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Næste' })).toBeNull()
+  })
+})
