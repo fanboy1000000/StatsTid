@@ -138,6 +138,8 @@ describe('a real change by a colleague', () => {
     expect(within(await comparison()).getByText('Aarlig kvote: 6')).toBeInTheDocument()
     expect(quota()).toBe('7')
     expect(screen.queryByRole('button', { name: 'Opret' })).toBeNull()
+    fireEvent.submit(screen.getByLabelText(/^Aarlig kvote/).closest('form') as HTMLFormElement)
+    expect(writes()).toHaveLength(1)
     click('Gem mine i stedet')
     await waitFor(() => expect(writes()).toHaveLength(2))
     expect(writes()[1]).toMatchObject({ method: 'PUT', ifMatch: '"1"' })

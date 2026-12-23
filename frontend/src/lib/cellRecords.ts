@@ -214,9 +214,7 @@ export class CellRecords {
     const r = this.at(key)
     const seq = ++this.seq
     r.writes.set(seq, { restore: false, sent: request })
-    r.newest = seq
-    r.changes += 1
-    this.duringLoad.add(key)
+    r.changes += 1 // a read begun before is out of date
     this.lose(key)
     return seq
   }

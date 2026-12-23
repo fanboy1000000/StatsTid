@@ -222,6 +222,30 @@ describe('a save an earlier page left unanswered', () => {
     expect((within(await screen.findByRole('dialog')).getByLabelText('Til') as HTMLInputElement).value).toBe('14:00')
   })
 
+  it('keeps clock times typed while the day is being read', async () => {
+    const first = open()
+    await screen.findByText('Drift & support')
+    fireEvent.click(workDay())
+    fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText('Til'), { target: { value: '14:00' } })
+    first.unmount()
+    await pass(100)
+    open()
+    await pass(16_000)
+    fireEvent.click(workDay())
+    const to = () => within(screen.getByRole('dialog')).getByLabelText('Til') as HTMLInputElement
+    let release = () => {}
+    const held = new Promise<void>((r) => { release = r })
+    const server = mockFetch.getMockImplementation()!
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes('/api/skema/emp001/month')) await held
+      return server(url, init)
+    })
+    await saves[0].answer()
+    fireEvent.change(to(), { target: { value: '15:00' } })
+    await act(async () => { release(); await vi.advanceTimersByTimeAsync(100) })
+    expect(to().value).toBe('15:00')
+  })
+
   it('also holds a month reached later, from another month', async () => {
     await typeAndLeave()
     open(4)

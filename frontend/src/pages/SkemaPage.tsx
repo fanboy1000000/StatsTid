@@ -1423,20 +1423,18 @@ export function SkemaPage() {
     for (const earlier of outlived) {
       const writes = [...earlier.cells, ...earlier.days.map((d) => `${CLOCK_TIMES}:${d}`)]
         .map((key) => ({ key, seq: records.adopt(key, earlier.save) }))
-      const answered = async () => {
-        // A day's own clock times still waiting are sent before the day is read.
-        if (earlier.days.length > 0) await flushWorkTimeSave()
+      const answered = () => {
         const toRead = writes
           .filter((w) => records.answer(w.key, w.seq, 'stored'))
           .map((w) => {
             const rowKey = w.key.slice(0, -11)
             return { rowKey, date: w.key.slice(-10), hours: null, isAbsence: data.absenceTypes.some((a) => a.type === rowKey) }
           })
-        if (toRead.length > 0) await readBack(env, toRead, false)
+        if (toRead.length > 0) void readBack(env, toRead, false)
       }
       void earlier.save.then(answered, answered)
     }
-  }, [data, records, readBack, flushWorkTimeSave])
+  }, [data, records, readBack])
 
   // The page registers its coordinated flush for as long as it is mounted. Through a ref, so a
   // re-created callback never leaves a gap in the registration.
