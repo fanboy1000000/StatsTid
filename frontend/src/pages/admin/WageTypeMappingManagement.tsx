@@ -8,6 +8,7 @@ import {
 } from '../../hooks/useWageTypeMappings'
 import { Alert, Button, Dialog, FormField, Input, Spinner } from '../../components/ui'
 import { useCalendarToday } from '../../contexts/CalendarContext'
+import { isUnknownOutcome, unknownOutcomeText } from '../../lib/unknownOutcome'
 import styles from './WageTypeMappingManagement.module.css'
 
 interface CreateForm {
@@ -110,7 +111,13 @@ const fillFields: {
   { name: 'lastDay', label: 'Sidste dag', date: true, help: 'Lad feltet stå tomt, hvis hullet går til og med i dag.' },
 ]
 
+function mappingLabel(m: WageTypeMappingItem): string {
+  return `${m.timeType} (${m.agreementCode} ${m.okVersion}${m.position ? `, ${m.position}` : ''})`
+}
+
 interface GapFillFormProps {
+  /** Reads the list again after a write of unknown outcome and answers with what to say. */
+  readAfterUnknown: (status: number, what: string) => Promise<string>
   busy: boolean
   setBusy: (busy: boolean) => void
   fillGap: (body: WageTypeMappingGapFillRequest) => Promise<void>
@@ -121,7 +128,7 @@ interface GapFillFormProps {
 
 /** Gives past days without a pay code a code. A wrong fill cannot be changed for those days
     afterwards (every change starts today), so the days and the code are confirmed first. */
-function GapFillForm({ busy, setBusy, fillGap, onFilled, onCancel, onOrdinaryCreate }: GapFillFormProps) {
+function GapFillForm({ readAfterUnknown, busy, setBusy, fillGap, onFilled, onCancel, onOrdinaryCreate }: GapFillFormProps) {
   const [values, setValues] = useState(emptyFill)
   const [confirming, setConfirming] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -163,8 +170,12 @@ function GapFillForm({ busy, setBusy, fillGap, onFilled, onCancel, onOrdinaryCre
       })
       onFilled()
     } catch (err) {
+      const { status } = err as Partial<WageTypeMappingMutationError>
       if (isWageTypeMissing(err)) setWageTypeMissing(true)
-      else setRefusal(gapFillErrorText(err))
+      else if (isUnknownOutcome(status)) {
+        const said = await readAfterUnknown(status, 'udfyldningen blev gemt')
+        setRefusal(`${said} En udfyldning med slutdato vises ikke i listen. Er den gemt, svarer et nyt forsøg, at dagene allerede har en lønart.`)
+      } else setRefusal(gapFillErrorText(err))
       setConfirming(false)
     } finally {
       setBusy(false)
@@ -275,15 +286,18 @@ export function WageTypeMappingManagement() {
   const [form, setForm] = useState<CreateForm>(emptyForm)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
-  const [editingKey, setEditingKey] = useState<string | null>(null)
+  // The row as it was when the edit was opened: a change is sent for this version, or for the one
+  // the person has seen and chosen, never for one merely read since (QUAL-309's rule).
+  const [editing, setEditing] = useState<WithEtag<WageTypeMappingItem> | null>(null)
   const [editForm, setEditForm] = useState<{ wageType: string; description: string }>({ wageType: '', description: '' })
   // S25 / TASK-2506 (ADR-019 pending) banner-with-retry precedent
   // (mirrors ProfileEditor.tsx:135). 412 from update / delete sets
   // `staleConflict`; the "Genindlæs" button refetches the list and clears it.
   const [staleConflict, setStaleConflict] = useState<{ expected?: number; actual?: number } | null>(null)
 
-  // A refused change or delete is said in the row it was made from.
-  const [rowError, setRowError] = useState<{ key: string; text: string } | null>(null)
+  // A change or delete that was not confirmed is said in the row it was made from, and above the
+  // list when the row is gone.
+  const [rowError, setRowError] = useState<{ key: string; label: string; text: string } | null>(null)
   // The create form was opened from the fill, so its first field takes the focus.
   const [fromFill, setFromFill] = useState(false)
 
@@ -308,11 +322,25 @@ export function WageTypeMappingManagement() {
     setFromFill(false)
   }
 
-  const handleRowError = (item: WageTypeMappingItem, action: 'change' | 'delete', err: unknown) => {
+  const readAfterUnknown = async (status: number, what: string) => {
+    const read = await refetch()
+    return `${unknownOutcomeText(status, what)} ${read
+      ? 'Listen er hentet igen.'
+      : 'Listen kunne ikke hentes igen. Genindlæs siden, før du prøver igen.'}`
+  }
+
+  const handleRowError = async (item: WageTypeMappingItem, action: 'change' | 'delete', err: unknown) => {
     const { status, body } = err as Partial<WageTypeMappingMutationError>
+    const say = (text: string) => setRowError({ key: mappingKey(item), label: mappingLabel(item), text })
+    if (isUnknownOutcome(status)) {
+      say(await readAfterUnknown(status, action === 'change' ? 'ændringen blev gemt' : 'tilknytningen blev slettet'))
+      return
+    }
     // A stale version also raises the banner, which holds the reload.
     if (status === 412) setStaleConflict({ expected: body?.expectedVersion, actual: body?.actualVersion })
-    setRowError({ key: mappingKey(item), text: rowErrorText(action, status) })
+    say(rowErrorText(action, status))
+    // The row is gone: the list is read again so that the screen stops showing it.
+    if (status === 404) await refetch()
   }
 
   const handleStaleRefresh = async () => {
@@ -338,6 +366,9 @@ export function WageTypeMappingManagement() {
     } catch (err) {
       const { status, body } = err as Partial<WageTypeMappingMutationError>
       if (isWageTypeMissing(err)) setCreateMissing(true)
+      else if (isUnknownOutcome(status)) {
+        setFormError(await readAfterUnknown(status, 'tilknytningen blev oprettet'))
+      }
       // A create sends no version, so a 412 without one means the key is taken.
       else if (status === 412 && body?.expectedVersion === undefined) {
         setFormError('Der findes allerede en tilknytning for denne kombination.')
@@ -348,7 +379,7 @@ export function WageTypeMappingManagement() {
   }
 
   const startEdit = (item: WithEtag<WageTypeMappingItem>) => {
-    setEditingKey(mappingKey(item))
+    setEditing(item)
     setEditMissing(false)
     setRowError(null)
     setEditForm({
@@ -358,29 +389,32 @@ export function WageTypeMappingManagement() {
   }
 
   const cancelEdit = () => {
-    setEditingKey(null)
+    setEditing(null)
     setEditMissing(false)
     setRowError(null)
     setEditForm({ wageType: '', description: '' })
   }
 
-  const saveEdit = async (item: WithEtag<WageTypeMappingItem>) => {
+  /** `base`: the row the person opened, or the stored row shown beside the typed values when they
+      chose theirs over it. */
+  const saveEdit = async (base: WithEtag<WageTypeMappingItem>) => {
+    setEditing(base)
     setSubmitting(true)
     setEditMissing(false)
     setRowError(null)
     try {
-      await updateMapping(item.etag, {
-        timeType: item.timeType,
+      await updateMapping(base.etag, {
+        timeType: base.timeType,
         wageType: editForm.wageType.trim(),
-        okVersion: item.okVersion,
-        agreementCode: item.agreementCode,
-        position: item.position,
+        okVersion: base.okVersion,
+        agreementCode: base.agreementCode,
+        position: base.position,
         description: editForm.description || null,
       })
       cancelEdit()
     } catch (err) {
       if (isWageTypeMissing(err)) setEditMissing(true)
-      else handleRowError(item, 'change', err)
+      else await handleRowError(base, 'change', err)
     } finally {
       setSubmitting(false)
     }
@@ -394,9 +428,17 @@ export function WageTypeMappingManagement() {
     try {
       await deleteMapping(item.timeType, item.okVersion, item.agreementCode, item.position, item.etag)
     } catch (err) {
-      handleRowError(item, 'delete', err)
+      await handleRowError(item, 'delete', err)
     }
   }
+
+  const editingKey = editing ? mappingKey(editing) : null
+  // Not judged while a write or a read is under way: the list and the opened row differ then.
+  const settled = !loading && !submitting
+  const storedRow = data.find((m) => mappingKey(m) === editingKey)
+  const changedSince = settled && editing && storedRow && storedRow.version !== editing.version ? storedRow : null
+  const goneEdit = settled && !storedRow ? editing : null
+  const orphanError = !loading && rowError && !data.some((m) => mappingKey(m) === rowError.key) ? rowError : null
 
   return (
     <div className={styles.page}>
@@ -432,6 +474,7 @@ export function WageTypeMappingManagement() {
           busy={submitting}
           setBusy={setSubmitting}
           fillGap={fillGap}
+          readAfterUnknown={readAfterUnknown}
           onFilled={() => {
             setShowFill(false)
             setFilled(true)
@@ -457,6 +500,20 @@ export function WageTypeMappingManagement() {
         </div>
       )}
       {error && <div className={styles.alert}>{error}</div>}
+
+      {goneEdit ? (
+        <div className={styles.alert} role="alert">
+          {orphanError?.key === editingKey && <>{orphanError.text} </>}
+          Tilknytningen {mappingLabel(goneEdit)} findes ikke længere. Du skrev lønart “{editForm.wageType}”
+          {editForm.description && <> og beskrivelse “{editForm.description}”</>}.{' '}
+          <button type="button" className={styles.actionBtn} onClick={cancelEdit}>Luk</button>
+        </div>
+      ) : orphanError && (
+        <div className={styles.alert} role="alert">
+          {orphanError.label}: {orphanError.text}{' '}
+          <button type="button" className={styles.actionBtn} onClick={() => setRowError(null)}>Luk</button>
+        </div>
+      )}
 
       {showCreate && (
         <div className={styles.createForm}>
@@ -624,6 +681,7 @@ export function WageTypeMappingManagement() {
                             {WAGE_TYPE_MISSING}
                           </span>
                         )}
+                        {changedSince && <span className={styles.storedValue}>Gemt nu: {changedSince.wageType}</span>}
                       </>
                     ) : (
                       item.wageType
@@ -640,24 +698,42 @@ export function WageTypeMappingManagement() {
                   </td>
                   <td>
                     {isEditing ? (
-                      <input
-                        className={styles.inlineInput}
-                        type="text"
-                        disabled={submitting}
-                        value={editForm.description}
-                        onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
-                        style={{ width: '140px' }}
-                      />
+                      <>
+                        <input
+                          className={styles.inlineInput}
+                          type="text"
+                          disabled={submitting}
+                          value={editForm.description}
+                          onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
+                          style={{ width: '140px' }}
+                        />
+                        {changedSince && (
+                          <span className={styles.storedValue}>Gemt nu: {changedSince.description || '(ingen)'}</span>
+                        )}
+                      </>
                     ) : (
                       item.description ?? '—'
                     )}
                   </td>
                   <td>
-                    {isEditing ? (
+                    {isEditing && changedSince ? (
+                      <>
+                        <span className={styles.fieldError} role="alert">
+                          Tilknytningen er ændret, siden du åbnede den. Vælg, hvad der skal gælde.
+                        </span>
+                        <button key="mine" className={styles.saveBtn} onClick={() => saveEdit(changedSince)}>
+                          Gem mine i stedet
+                        </button>
+                        <button className={styles.actionBtn} onClick={cancelEdit}>
+                          Behold det gemte
+                        </button>
+                      </>
+                    ) : isEditing && editing ? (
                       <>
                         <button
+                          key="save"
                           className={styles.saveBtn}
-                          onClick={() => saveEdit(item)}
+                          onClick={() => saveEdit(editing)}
                           disabled={submitting}
                         >
                           Gem

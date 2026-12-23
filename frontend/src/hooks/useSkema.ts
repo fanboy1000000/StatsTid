@@ -76,10 +76,10 @@ export interface QuotaError {
 
 /**
  * S73 R4 — the save-month outcome, discriminated so the page's `fireCellSave`
- * can split the rejected-save policy: a `rejected` (HTTP 422) delta REVERTS the
- * affected cells to server truth (with the overlap guard) and counts RESOLVED
- * for the flush; every `failed` (400/401/403/404/409/5xx/network) keeps the
- * local edits + the B2 re-queue/retry posture (401/403 are credential-shaped —
+ * can split the rejected-save policy: a `rejected` delta (HTTP 422, or a 400 with
+ * a name in REFUSED_FOR_GOOD) REVERTS the affected cells to server truth (with the
+ * overlap guard) and counts RESOLVED for the flush; every `failed` (any other
+ * 400, 401/403/404/409/5xx/network) keeps the local edits + the B2 re-queue/retry posture (401/403 are credential-shaped —
  * a mid-edit session expiry never discards typed cells).
  */
 export type SaveMonthResult =
@@ -202,6 +202,19 @@ interface UseSkemaResult {
       server-resolved, so the old `(orgId, agreementCode)` pair is gone. */
   submitAndApprove: () => Promise<ApprovalAnswer>
   reopenPeriod: (periodId: string, version: number, reason?: string) => Promise<void>
+}
+
+/** 400 names that refuse what was typed: sending the same again can only be refused again. */
+const REFUSED_FOR_GOOD = ['work_time_interval_unreadable', 'skema_cell_hours_over_24']
+
+/** The server's Danish sentence in an error body named one of `names`, or null. */
+function namedMessage(raw: string, names: string[]): string | null {
+  try {
+    const body = JSON.parse(raw)
+    return names.includes(body.error) && typeof body.message === 'string' ? body.message : null
+  } catch {
+    return null
+  }
 }
 
 /** Parse a 422 approval-gate body into a discriminated ApprovalValidationError, or null. */
@@ -539,6 +552,11 @@ export function useSkema(
         }
         return { status: 'rejected', httpStatus: 422 }
       }
+      const refused = result.status === 400 ? namedMessage(result.error, REFUSED_FOR_GOOD) : null
+      if (refused !== null) {
+        failAction('save', refused, batch.year, batch.month, batchDates(batch), batch.isDropped?.())
+        return { status: 'rejected', httpStatus: 400 }
+      }
       // Everything else (400/401/403/404/409/5xx/network) — keep local edits, retry.
       failAction('save', result.error, batch.year, batch.month, batchDates(batch), batch.isDropped?.())
       return { status: 'failed', httpStatus: result.status, error: result.error }
@@ -608,9 +626,10 @@ export function useSkema(
             return 'rejected'
           }
         }
-        failAction('approve', result.error, ay, am)
+        const unreadable = result.status === 422 ? namedMessage(result.error, ['work_time_interval_unreadable']) : null
+        failAction('approve', unreadable ?? result.error, ay, am)
         await fetchData()
-        return 'failed'
+        return unreadable !== null ? 'rejected' : 'failed'
       }
     },
     [fetchData, failAction, succeedAction]
@@ -660,12 +679,13 @@ export function useSkema(
           return 'rejected'
         }
       }
-      failAction('approve', result.error, year, month)
+      const unreadable = result.status === 422 ? namedMessage(result.error, ['work_time_interval_unreadable']) : null
+      failAction('approve', unreadable ?? result.error, year, month)
       // Refetch on every failure: the send is atomic, but a 409 means someone
       // else moved the month (a concurrent send, or a manager decision), so the
       // grid must re-read rather than keep showing the pre-attempt state.
       await fetchData()
-      return 'failed'
+      return unreadable !== null ? 'rejected' : 'failed'
     },
     [employeeId, year, month, fetchData, failAction, succeedAction]
   )

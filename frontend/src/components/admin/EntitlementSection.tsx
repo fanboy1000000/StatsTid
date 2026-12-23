@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { apiFetchWithEtag } from '../../lib/api'
 import { useKeepFocus } from '../../hooks/useKeepFocus'
+import { isUnknownOutcome, unknownOutcomeText } from '../../lib/unknownOutcome'
 import type { components } from '../../lib/api-types'
 import { formatVersionAsIfMatch } from '../../lib/etag'
 import {
@@ -227,9 +228,18 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
     }
   }
 
+  // No answer or a server fault: the write may be stored. The dialog and what was typed stay, and
+  // the quotas are read again. `what` completes "det er uvist, om …".
   // 404, 409 and 412 mean the row on screen is out of date: close the dialog and read the quotas
   // again. Only the quotas, so the agreement's unsaved edits stay.
-  const showRefusal = async (status: number, body: unknown) => {
+  const showRefusal = async (status: number, body: unknown, what: string) => {
+    if (isUnknownOutcome(status)) {
+      const said = unknownOutcomeText(status, what)
+      const read = `${said} Kvoterne er hentet igen.`
+      setError(read)
+      await reload(`${said} Kvoterne kunne ikke hentes igen.`, read)
+      return
+    }
     if (typeof body === 'object' && body !== null) {
       // Neither is cured by reading the quotas again or by another try.
       const final = status === 404 && 'error' in body && body.error === 'Agreement config not found'
@@ -330,7 +340,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
         body: formToCreateBody(form),
       })
       if (!result.ok) {
-        await showRefusal(result.status, result.body)
+        await showRefusal(result.status, result.body, 'kvoten blev oprettet')
       } else {
         setSuccess('Berettigelse oprettet')
         closeDialog()
@@ -364,7 +374,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
         },
       )
       if (!result.ok) {
-        await showRefusal(result.status, result.body)
+        await showRefusal(result.status, result.body, 'kvoten blev gemt')
       } else {
         setSuccess('Berettigelse opdateret')
         closeDialog()
@@ -395,7 +405,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
         },
       )
       if (!result.ok) {
-        await showRefusal(result.status, result.body)
+        await showRefusal(result.status, result.body, 'kvoten blev slettet')
       } else {
         setSuccess('Berettigelse slettet')
         await reload('Kvoterne kunne ikke hentes igen.', null)
@@ -506,7 +516,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     value={form.entitlementType}
                     onChange={setField('entitlementType')}
                   >
-                    {freeTypes.map((t) => (
+                    {TYPE_OPTIONS.filter((t) => t === form.entitlementType || freeTypes.includes(t)).map((t) => (
                       <option key={t} value={t}>{TYPE_LABELS[t]}</option>
                     ))}
                   </select>

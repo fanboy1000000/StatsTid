@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { Link } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
 import { apiClient } from '../../lib/api'
 import type { components } from '../../lib/api-types'
@@ -63,6 +64,12 @@ function formatDate(dateStr: string | null): string {
   }
 }
 
+/** The month page on the month that starts at `periodStart` (yyyy-mm-dd, read by position: no time
+    zone is involved). The page shows the logged-in person's own month only. */
+function monthAddress(periodStart: string): string {
+  return `/tid/registrering?year=${Number(periodStart.slice(0, 4))}&month=${Number(periodStart.slice(5, 7))}`
+}
+
 export function MyPeriods() {
   const { user } = useAuth()
   const employeeId = user?.employeeId ?? ''
@@ -70,16 +77,6 @@ export function MyPeriods() {
   const [periods, setPeriods] = useState<ApprovalPeriod[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [successMsg, setSuccessMsg] = useState<string | null>(null)
-
-  // S127 / TASK-12707 (R3) — the form state is GONE: periodType / periodStart /
-  // periodEnd / agreementCode / okVersion / submitting / formError, plus the
-  // `orgId` read that fed the retired body. This page no longer originates a
-  // send; Skema does, over the month it is showing. `useAuth` stays for
-  // `user.employeeId`, which the list read is keyed on.
-
-  // Track which row is being resubmitted
-  const [resubmittingId, setResubmittingId] = useState<string | null>(null)
 
     const latestPeriodsRequestId = useRef(0)
 
@@ -103,50 +100,12 @@ const fetchPeriods = useCallback(async () => {
 
   useEffect(() => { fetchPeriods() }, [fetchPeriods])
 
-  // S127 / TASK-12707 (R3) — `submitPeriod` DELETED with its route. The
-  // caller-supplied date range it posted to `POST /api/approval/submit` was the
-  // defect S127 closes: it let an employee certify an arbitrary window that no
-  // coverage or allocation rule was written for. The one remaining send from
-  // this page is the by-id arm below, over a period that already exists.
-
-  const resubmitPeriod = async (periodId: string) => {
-    // S116 (L1 fix) — same overclaim corrected: the typed form derives the
-    // `{periodId, status}` reality. (This call never sent a body — no delta.)
-    const result = await apiClient.post('/api/approval/{periodId}/employee-approve', {
-      params: { path: { periodId } },
-    })
-    if (!result.ok) throw new Error(result.error)
-    return result.data
-  }
-
-  const handleResubmit = async (periodId: string) => {
-    setResubmittingId(periodId)
-    setSuccessMsg(null)
-    try {
-      await resubmitPeriod(periodId)
-      setSuccessMsg('Periode genindsendt.')
-      await fetchPeriods()
-    } catch (e) {
-      setError(String(e instanceof Error ? e.message : e))
-    } finally {
-      setResubmittingId(null)
-    }
-  }
-
   return (
     <div className={styles.page}>
       <h2 className={styles.pageTitle}>Mine perioder</h2>
 
-      {successMsg && (
-        <div className={styles.alertSuccess}>{successMsg}</div>
-      )}
-
-      {/* S127 / TASK-12707 (owner ruling R3) — the "Indsend periode" card is
-          REMOVED. It let an employee send an arbitrary date range typed into two
-          date inputs; the send command validates a whole month, so the form could
-          only ever produce rows the new rule was not written for. Sending now
-          happens on Skema, over the month being looked at. What stays is this
-          page's honest job: the list, and re-sending a month that came back. */}
+      {/* The page sends nothing. A month is sent from the month page, where the person sees the
+          hours and where an unsaved or unknown cell stops the send (S152 ruling 101). */}
 
       {/* Periods table */}
       <div className={styles.card}>
@@ -198,13 +157,9 @@ const fetchPeriods = useCallback(async () => {
                   </td>
                   <td>
                     {(p.status === 'DRAFT' || p.status === 'REJECTED') && (
-                      <button
-                        className={styles.resubmitButton}
-                        onClick={() => handleResubmit(p.periodId)}
-                        disabled={resubmittingId === p.periodId}
-                      >
-                        {resubmittingId === p.periodId ? 'Indsender...' : 'Indsend'}
-                      </button>
+                      <Link className={styles.openLink} to={monthAddress(p.periodStart)}>
+                        Åbn måneden
+                      </Link>
                     )}
                   </td>
                 </tr>

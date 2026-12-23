@@ -1080,13 +1080,13 @@ export function SkemaPage() {
       policy INSIDE the failure handler:
 
       • status 'ok'        → resolved (returns true).
-      • status 'rejected'  (HTTP 422 ONLY) → REVERT the affected cells to server
+      • status 'rejected'  (422, or a 400 refused for good — see useSkema) → REVERT the affected cells to server
         truth + surface the alert; counts RESOLVED (returns true) so the flush
         proceeds (dropped + reverted leaves nothing stale). The revert is GUARDED
         by the S72-c3 overlap shape: a cell reverts ONLY when its CURRENT local
         value still equals the value the rejected save SENT (and no newer pending
         edit owns it) — a newer edit keeps the cell.
-      • status 'failed'    (400/401/403/404/409/5xx/network) → KEEP the edits + the B2
+      • status 'failed'    (any other 400, 401/403/404/409/5xx/network) → KEEP the edits + the B2
         re-queue/retry posture (returns false). 401/403 are credential-shaped — a
         mid-edit session expiry must never discard typed cells. For the month still on
         screen the re-queue rebuilds FROM LIVE LOCAL STATE (Step-7a c2/c3), never the
@@ -1162,7 +1162,7 @@ export function SkemaPage() {
         return settle()
       }
       if (result.status === 'rejected') {
-        // 422 — revert the affected cells to server truth, overlap-guarded.
+        // Refused — revert the affected cells to server truth, overlap-guarded.
         const reverts: { rowKey: string; date: string; hours: number | null }[] = []
         for (const c of changes) {
           const cellKey = `${c.rowKey}:${c.date}`

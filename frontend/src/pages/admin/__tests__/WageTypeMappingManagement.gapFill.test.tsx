@@ -192,8 +192,8 @@ describe('filling a missing pay code', () => {
     expect(field(/^Sidste dag/).getAttribute('aria-describedby')).toBe(hint.id)
   })
 
-  it('says that an unknown refusal was not saved, without a cause', async () => {
-    serve(() => answer(500, { error: 'boom' }))
+  it('says that an unrecognised refusal was not saved, without a cause', async () => {
+    serve(() => answer(409, { error: 'boom' }))
     const user = await openFill()
     await fillAndConfirm(user)
     await screen.findByText('Udfyldningen blev ikke gemt. Prøv igen.')
@@ -217,7 +217,7 @@ describe('a refused create', () => {
 
   it.each([
     [412, { error: 'Concurrency precondition failed', message: 'x' }, 'Der findes allerede en tilknytning for denne kombination.'],
-    [500, { error: 'boom' }, 'Tilknytningen blev ikke oprettet. Prøv igen.'],
+    [400, { error: 'boom' }, 'Tilknytningen blev ikke oprettet. Prøv igen.'],
   ])('answered %i: says so in the form, in Danish', async (status, body, sentence) => {
     await createRefused(status, body)
     await screen.findByText(sentence)
@@ -382,7 +382,7 @@ describe('a refused change or delete, with the create form closed', () => {
   }
 
   it.each([
-    [500, { error: 'boom' }, 'Ændringen blev ikke gemt. Prøv igen.'],
+    [400, { error: 'boom' }, 'Ændringen blev ikke gemt. Prøv igen.'],
     [404, { error: 'Wage type mapping not found' }, 'Ændringen blev ikke gemt. Tilknytningen findes ikke længere.'],
     [412, { expectedVersion: 3, actualVersion: 4 }, 'Ændringen blev ikke gemt. Tilknytningen er ændret i mellemtiden.'],
   ])('change answered %i: says so in the row and keeps what was typed', async (status, body, sentence) => {
@@ -393,7 +393,7 @@ describe('a refused change or delete, with the create form closed', () => {
   })
 
   it.each([
-    [500, { error: 'boom' }, 'Tilknytningen blev ikke slettet. Prøv igen.'],
+    [400, { error: 'boom' }, 'Tilknytningen blev ikke slettet. Prøv igen.'],
     [404, { error: 'Wage type mapping not found' }, 'Tilknytningen blev ikke slettet. Den findes ikke længere.'],
     [412, { expectedVersion: 3, actualVersion: 4 }, 'Tilknytningen blev ikke slettet. Den er ændret i mellemtiden.'],
   ])('delete answered %i: says so in the row', async (status, body, sentence) => {
@@ -403,7 +403,7 @@ describe('a refused change or delete, with the create form closed', () => {
   })
 
   it('drops the sentence when the change is cancelled', async () => {
-    const user = await change(() => answer(500, {}))
+    const user = await change(() => answer(400, {}))
     await screen.findByText('Ændringen blev ikke gemt. Prøv igen.')
     await user.click(within(rowOf()).getByRole('button', { name: 'Annuller' }))
     expect(screen.queryByText('Ændringen blev ikke gemt. Prøv igen.')).toBeNull()

@@ -76,6 +76,7 @@ export function useWageTypeMappings() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  /** False when the list could not be read; the rows held then are the earlier ones. */
   const fetchAll = useCallback(async () => {
     setLoading(true)
     const result = await apiClient.get('/api/admin/wage-type-mappings')
@@ -86,6 +87,7 @@ export function useWageTypeMappings() {
       setError(result.error)
     }
     setLoading(false)
+    return result.ok
   }, [])
 
   useEffect(() => { fetchAll() }, [fetchAll])
