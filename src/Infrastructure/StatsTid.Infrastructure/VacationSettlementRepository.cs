@@ -374,10 +374,10 @@ public sealed record VacationSettlementRow
     /// <summary>§34 forfeiture-candidate days (auto-resolved only via the D10 manual path).</summary>
     public decimal ForfeitDays { get; init; }
 
-    /// <summary>§24 manual-reconciliation marker timestamp (paired-nullable; S69 honors it).</summary>
+    /// <summary>Manual-reconciliation marker timestamp, ordinary holiday (§24) and særlige feriedage (paired-nullable; S69 honors it).</summary>
     public DateTime? PayoutReconciledAt { get; init; }
 
-    /// <summary>§24 manual-reconciliation actor (paired-nullable with <see cref="PayoutReconciledAt"/>).</summary>
+    /// <summary>Manual-reconciliation actor (paired-nullable with <see cref="PayoutReconciledAt"/>).</summary>
     public string? PayoutReconciledBy { get; init; }
 
     /// <summary>PENDING_REVIEW operator outcome: FORFEIT / DEFER / MODREGNING / WAIVED
