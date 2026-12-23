@@ -803,6 +803,9 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
         Assert.Equal("UNTRACKED", Str(evt.RootElement, "flexProvenance"));
         Assert.False(Has(evt.RootElement, "openingFlexBalanceUsed"));
         Assert.False(Has(evt.RootElement, "closingFlexBalanceAfter"));
+        // The event claims no change either: the payout is set aside from its total as from the lines (ADR-034 D5).
+        Assert.Equal(0, evt.RootElement.GetProperty("correctionLineCount").GetInt32());
+        Assert.Equal(0m, evt.RootElement.GetProperty("totalDifferenceHours").GetDecimal());
     }
 
     // ═════════════════════════════════════════════════════════════════════

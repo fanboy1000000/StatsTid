@@ -231,6 +231,8 @@ public sealed class CorrectionLineBuilderTests
             Line(1m, end: Jun14),
             Line(1m, end: Jun14, ok: "OK24"),
             Line(1m, end: Jun14, ok: "OK24", type: "CARE_DAY"),
+            Line(1m, start: Jun15, end: Jun17),
+            Line(1m, end: Jun14, type: "CARE_DAY"),
         };
 
         var lines = CorrectionLineBuilder.Build(Emp, [], scrambled);
@@ -240,8 +242,10 @@ public sealed class CorrectionLineBuilderTests
             {
                 ("SLS_0110", Jun01, Jun14, "OK24", (string?)"CARE_DAY"),
                 ("SLS_0110", Jun01, Jun14, "OK24", Normal),
+                ("SLS_0110", Jun01, Jun14, "OK26", "CARE_DAY"),
                 ("SLS_0110", Jun01, Jun14, "OK26", Normal),
                 ("SLS_0110", Jun01, Jun30, "OK26", Normal),
+                ("SLS_0110", Jun15, Jun17, "OK26", Normal),
                 ("SLS_0110", Jun15, Jun30, "OK26", Normal),
                 ("SLS_0210", Jun01, Jun30, "OK26", Normal),
             },
