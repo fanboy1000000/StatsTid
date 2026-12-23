@@ -315,7 +315,9 @@ public sealed class SettlementPayoutWaitingGateTests : IAsyncLifetime
     {
         await using var conn = new NpgsqlConnection(Cs);
         await conn.OpenAsync();
+#pragma warning disable CA2100 // every text is a literal of this class, once with an id the class made (DDL takes no parameters).
         await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
         foreach (var (name, value) in parameters)
             cmd.Parameters.AddWithValue(name, value);
         await cmd.ExecuteNonQueryAsync();
@@ -325,7 +327,9 @@ public sealed class SettlementPayoutWaitingGateTests : IAsyncLifetime
     {
         await using var conn = new NpgsqlConnection(Cs);
         await conn.OpenAsync();
+#pragma warning disable CA2100 // every text is a literal of this class, once with an id the class made (DDL takes no parameters).
         await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
         foreach (var (name, value) in parameters)
             cmd.Parameters.AddWithValue(name, value);
         return Convert.ToInt64(await cmd.ExecuteScalarAsync());
