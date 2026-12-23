@@ -905,3 +905,81 @@ describe('a month that is no longer shown', () => {
     expect((await logOutWarns()).outcome).toBe('saved')
   })
 })
+
+// S153 ruling 2 — "Godkend måned" sends what was on screen at the press, or nothing: a refusal or a
+// read that changes a value during the approval stops it, and the next press sends.
+describe('"Godkend måned" and a value changed while it was being sent', () => {
+  const stopped = () => screen.queryByText(/Måneden blev ikke sendt til godkendelse/)?.parentElement?.textContent ?? ''
+
+  async function thenTheNextPressSends() {
+    expect(sends).toBe(0)
+    expect(stopped()).toContain('Drift & support 10. marts')
+    await approve()
+    expect(sends).toBe(1)
+  }
+
+  it('a save refused during the approval', async () => {
+    answers = (i) => (i === 0 ? 'refused' : 'ok')
+    await renderLoaded()
+    type(cell(), '6')
+    await approve()
+    expect(cell().value).toBe('8')
+    await thenTheNextPressSends()
+  })
+
+  /** Two saves out at once, then "Godkend måned"; `last` is the one the server stores last. */
+  async function twoOutThenApprove(first: 0 | 1, last: 0 | 1) {
+    answers = (i) => (i < 2 ? 'hold' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    type(cell(), '6')
+    await advance(17_000)
+    await approve()
+    await act(async () => { held[first]('ok') })
+    await act(async () => { held[last]('ok') })
+    await advance(1000)
+  }
+
+  it('a read during the approval that shows another value', async () => {
+    await twoOutThenApprove(1, 0)
+    expect(cell().value).toBe('7')
+    await thenTheNextPressSends()
+  })
+
+  it('a read during the approval that confirms the value shown stops nothing', async () => {
+    await twoOutThenApprove(0, 1)
+    expect(cell().value).toBe('6')
+    expect(sends).toBe(1)
+  })
+
+  it('a save that failed during the approval stops it, though the value shown is the one stored', async () => {
+    answers = (i) => (i === 0 ? 'hold' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    type(cell(), '6')
+    await advance(17_000)
+    await approve()
+    await act(async () => { held[0]('dropped') })
+    await advance(1000)
+    expect(cell().value).toBe('6')
+    expect(stored).toBe(6)
+    expect(sends).toBe(0)
+    await approve()
+    expect(sends).toBe(1)
+  })
+
+  it('a read after an answered save that never answers: the day is not known, nothing is "not saved"', async () => {
+    answers = (i) => (i === 0 ? 'dropped' : 'ok')
+    await renderLoaded()
+    type(cell(), '7')
+    await advance(1100)
+    holdReads = true
+    await approve()
+    await advance(16_000)
+    expect(sends).toBe(0)
+    expect(stopped()).toContain('det vides endnu ikke, hvad der er gemt i: Drift & support 10. marts')
+    expect(screen.queryByText(/inden for 15 sekunder/)).toBeNull()
+  })
+})

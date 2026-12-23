@@ -666,6 +666,9 @@ export function SkemaPage() {
   // get wrong. It is a COUNTER, not a flag: overlapping sequences (two modal actions in a row)
   // must keep the lock until the LAST one has finished.
   const monthMismatch = data != null && (data.year !== year || data.month !== month)
+  // The month chosen on screen ("2026-03-"), for work that outlives the render it began in.
+  const chosenMonthRef = useRef('')
+  useLayoutEffect(() => { chosenMonthRef.current = `${year}-${String(month).padStart(2, '0')}-` }, [year, month])
   const [busyCount, setBusyCount] = useState(0)
   const busy = busyCount > 0
   // Any month load in flight locks editing too (a reload — including one that first waits for
@@ -697,6 +700,14 @@ export function SkemaPage() {
       server strictly one at a time in send order. A request that outlives the bound is neither
       aborted nor replayed (its outcome is unknown) and may still land after later saves. */
   const saveTailRef = useRef<Promise<unknown>>(Promise.resolve())
+  // A save that is read back afterwards is two waits. Its request alone, and whether that has been
+  // answered: an answered save with only its read out is not an unanswered save.
+  const requestsRef = useRef(new WeakMap<Promise<SaveOutcome>, Promise<SaveOutcome>>())
+  const answeredRef = useRef(new WeakSet<Promise<SaveOutcome>>())
+  const noteRequest = useCallback((save: Promise<SaveOutcome>, request: Promise<SaveOutcome>) => {
+    requestsRef.current.set(save, request)
+    void request.then(() => { answeredRef.current.add(save) })
+  }, [])
   /** Saves whose queue bound passed while they were still unanswered (oldest first), keyed by an
       identity token; removed when the save finally settles or once a notice has named it. */
   const hungSavesRef = useRef<Map<object, MonthEnv>>(new Map())
@@ -806,6 +817,21 @@ export function SkemaPage() {
     })
   }, [restoreTarget])
 
+  /** Shows values that nobody typed (a read, a refusal). The ref is patched at once, not at the
+      next render: "Godkend måned" compares what is shown right before it sends. */
+  const showCells = useCallback((changes: [string, number | undefined][]) => {
+    const apply = (prev: Map<string, number>) => {
+      const next = new Map(prev)
+      for (const [key, value] of changes) {
+        if (value === undefined) next.delete(key)
+        else next.set(key, value)
+      }
+      return next
+    }
+    localCellsRef.current = apply(localCellsRef.current)
+    setLocalCells(apply)
+  }, [])
+
   /** Read the month back and show what the server holds for these cells. A cell with a write out,
       or a newer one since the read began, is left to that write's own answer. If the month cannot
       be read, the value is unknown and is not shown. `notStored`: these cells' restoring save was
@@ -848,21 +874,16 @@ export function SkemaPage() {
       const value = found === 0 ? undefined : found
       if (value === undefined) serverCellsRef.current.delete(key)
       else serverCellsRef.current.set(key, value)
-      setLocalCells((prev) => {
-        const next = new Map(prev)
-        if (value === undefined) next.delete(key)
-        else next.set(key, value)
-        return next
-      })
       const wanted = c.hours === 0 ? undefined : (c.hours ?? undefined)
       // Said when what is stored is not what was asked for or what the field last showed.
       const shown = localCellsRef.current.get(key)
+      showCells([[key, value]])
       records.read(key, notStored && value !== wanted ? 'restore' : value !== shown ? 'replaced' : null)
       if (notStored && value === wanted) confirmed.push(c.date)
     })
     // What was asked for is stored after all: its "Ikke gemt" message goes.
     if (confirmed.length > 0) confirmSaved(env.year, env.month, confirmed)
-  }, [readMonth, records, holds, confirmSaved, restoreWorkTimeDays])
+  }, [readMonth, records, holds, confirmSaved, restoreWorkTimeDays, showCells])
 
   // A day's clock times have the record of an hours cell (`CLOCK_TIMES`): every edit and every save
   // is a write of it, so a read begun before is dropped and the day is read after the last answer.
@@ -924,7 +945,7 @@ export function SkemaPage() {
         if (outstanding?.size === 0) workTimeInFlightRef.current.delete(d)
       }
     }
-    const save = saveSerial({
+    const request = saveSerial({
       year: env.year,
       month: env.month,
       entries: null,
@@ -932,7 +953,8 @@ export function SkemaPage() {
       workTime: payload,
       cleared: { entries: null, absences: null, workTime: clearedDates.map((date) => ({ date })) },
       isDropped: () => epoch !== hydrationEpochRef.current,
-    }, undefined, () => { for (const w of writes) records.departed(`${CLOCK_TIMES}:${w.date}`, w.seq) }).then((result) => {
+    }, undefined, () => { for (const w of writes) records.departed(`${CLOCK_TIMES}:${w.date}`, w.seq) })
+    const save = request.then((result) => {
       const current = dataMonthRef.current
       const here =
         current != null && current.year === env.year && current.month === env.month && epoch === hydrationEpochRef.current
@@ -1012,6 +1034,7 @@ export function SkemaPage() {
     })
     workTimeSavesInFlightRef.current.set(save, env)
     unsettledSavesRef.current.set(save, env)
+    noteRequest(save, request.then((r) => outcomeOf(r.status)))
     trackSave(save, 'save', pageGone, { login, year: env.year, month: env.month, cells: [], days: dates })
     for (const w of writes) records.send(`${CLOCK_TIMES}:${w.date}`, w.seq, save)
     void save.finally(() => {
@@ -1019,7 +1042,7 @@ export function SkemaPage() {
       unsettledSavesRef.current.delete(save)
     })
     return save
-  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login, records, markClockDirty, answerClockWrites])
+  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login, records, markClockDirty, answerClockWrites, noteRequest])
 
   /** Fire a workTime save for the given dirty dates (the month on screen; the payload is built
       from the live refs NOW). A day with intervals is posted; a day whose period rows were all
@@ -1038,6 +1061,7 @@ export function SkemaPage() {
     if (dropped.length > 0) {
       workTimeSavesInFlightRef.current.set(read, env)
       unsettledSavesRef.current.set(read, env)
+      noteRequest(read, Promise.resolve('saved'))
       void read.finally(() => {
         workTimeSavesInFlightRef.current.delete(read)
         unsettledSavesRef.current.delete(read)
@@ -1054,29 +1078,35 @@ export function SkemaPage() {
     }
     const sent = sendWorkTime(env, buildWorkTimePayload(posted, workIntervalsRef.current), removed)
     return Promise.all([sent, read]).then(([outcome]) => outcome)
-  }, [sendWorkTime, withdrawClockWrites])
+  }, [sendWorkTime, withdrawClockWrites, noteRequest])
 
   /** Bound a WHOLE flush (the in-flight saves it awaits AND the saves it fires itself). On timeout
       the flush is abandoned (it fires nothing more), the saves still unanswered are released from
       the in-flight set, the "uvist" notice names the month of the first of them, and the flush
-      counts as failed. Nothing is aborted or replayed. */
+      counts as failed. Nothing is aborted or replayed.
+      A read is not an unanswered save: when only reads are out at the deadline nothing is named
+      (the cells being read are unknown, which "Godkend måned" says). Of another month only the
+      save's request is waited for. */
   const flushBounded = useCallback(
     async (
       inFlightRef: { current: Map<Promise<SaveOutcome>, MonthEnv> },
-      body: (tracked: Map<Promise<SaveOutcome>, MonthEnv>, isAbandoned: () => boolean) => Promise<boolean>,
+      body: (answers: () => Promise<SaveOutcome[]>, tracked: Map<Promise<SaveOutcome>, MonthEnv>, isAbandoned: () => boolean) => Promise<boolean>,
     ): Promise<boolean> => {
+      const shown = dataMonthRef.current
       const tracked = new Map(inFlightRef.current)
       let abandoned = false
-      const outcome = await runBounded(body(tracked, () => abandoned), SAVE_QUEUE_WAIT_MS)
+      const answers = () => Promise.all([...tracked].map(([save, env]) =>
+        env.year === shown?.year && env.month === shown?.month ? save : requestsRef.current.get(save) ?? save))
+      const outcome = await runBounded(body(answers, tracked, () => abandoned), SAVE_QUEUE_WAIT_MS)
       if (!outcome.timedOut) return outcome.ok
       abandoned = true
       const hung: MonthEnv[] = []
       for (const [pr, env] of tracked) {
         if (!inFlightRef.current.has(pr)) continue // it did answer
-        hung.push(env)
+        if (!answeredRef.current.has(pr)) hung.push(env)
         inFlightRef.current.delete(pr)
       }
-      reportUnanswered(hung[0] ?? null)
+      if (hung.length > 0) reportUnanswered(hung[0])
       return false
     },
     [reportUnanswered],
@@ -1092,13 +1122,13 @@ export function SkemaPage() {
       clearTimeout(workTimeSaveTimerRef.current)
       workTimeSaveTimerRef.current = null
     }
-    return flushBounded(workTimeSavesInFlightRef, async (tracked, isAbandoned) => {
+    return flushBounded(workTimeSavesInFlightRef, async (answers, tracked, isAbandoned) => {
       // Await every POST that already left (B2: sets, so no save is evicted) —
       // their outcomes count toward the flush result; failures re-queue, so the
       // retry below picks them up in the same flush.
       let settledOk: boolean
       try {
-        settledOk = (await Promise.all([...tracked.keys()])).every(isNotFailed)
+        settledOk = (await answers()).every(isNotFailed)
       } catch {
         settledOk = false
       }
@@ -1197,8 +1227,9 @@ export function SkemaPage() {
       else entries.push({ date: c.date, projectCode: c.rowKey, hours: c.hours })
     }
     const cleared = { entries: clearedEntries, absences: clearedAbsences, workTime: null }
-    const save = saveSerial({ year: env.year, month: env.month, entries, absences, workTime: null, cleared, isDropped: () => epoch !== hydrationEpochRef.current }, after,
-      () => { for (const c of changes) records.departed(`${c.rowKey}:${c.date}`, c.seq) }).then((result) => {
+    const request = saveSerial({ year: env.year, month: env.month, entries, absences, workTime: null, cleared, isDropped: () => epoch !== hydrationEpochRef.current }, after,
+      () => { for (const c of changes) records.departed(`${c.rowKey}:${c.date}`, c.seq) })
+    const save = request.then((result) => {
       const current = dataMonthRef.current
       const here =
         current != null && current.year === env.year && current.month === env.month && epoch === hydrationEpochRef.current
@@ -1255,17 +1286,7 @@ export function SkemaPage() {
           const truth = serverCellsRef.current.get(cellKey)
           reverts.push({ rowKey: c.rowKey, date: c.date, hours: truth ?? null })
         }
-        if (reverts.length > 0) {
-          setLocalCells((prev) => {
-            const next = new Map(prev)
-            for (const r of reverts) {
-              const key = `${r.rowKey}:${r.date}`
-              if (r.hours === null) next.delete(key)
-              else next.set(key, r.hours)
-            }
-            return next
-          })
-        }
+        if (reverts.length > 0) showCells(reverts.map((r) => [`${r.rowKey}:${r.date}`, r.hours ?? undefined]))
         // Resolved: the rejected deltas dropped + reverted → nothing stale.
         return settle()
       }
@@ -1283,6 +1304,7 @@ export function SkemaPage() {
     })
     cellSavesInFlightRef.current.set(save, env)
     unsettledSavesRef.current.set(save, env)
+    noteRequest(save, request.then((r) => outcomeOf(r.status)))
     trackSave(save, 'save', pageGone, { login, year: env.year, month: env.month, cells: keys, days: [] })
     for (const c of changes) records.send(`${c.rowKey}:${c.date}`, c.seq, save)
     void save.finally(() => {
@@ -1290,7 +1312,7 @@ export function SkemaPage() {
       unsettledSavesRef.current.delete(save)
     })
     return save
-  }, [saveSerial, announceRemoval, records, readBack, pageGone, login])
+  }, [saveSerial, announceRemoval, records, readBack, pageGone, login, noteRequest, showCells])
 
   const fireCellSave = useCallback((changes: PendingCell[]): Promise<SaveOutcome> => {
     const groups = new Map<string, PendingCell[]>()
@@ -1385,10 +1407,10 @@ export function SkemaPage() {
     // Await every POST that already left (B2: sets, so no save is evicted) —
     // failures re-queue, so the retry below picks them up in the same flush. BOUNDED as a whole
     // (see flushWorkTimeSave): a POST that never answers is a failed flush, not a permanent wait.
-    return flushBounded(cellSavesInFlightRef, async (tracked, isAbandoned) => {
+    return flushBounded(cellSavesInFlightRef, async (answers, tracked, isAbandoned) => {
       let settledOk: boolean
       try {
-        settledOk = (await Promise.all([...tracked.keys()])).every(isNotFailed)
+        settledOk = (await answers()).every(isNotFailed)
       } catch {
         settledOk = false
       }
@@ -1454,7 +1476,7 @@ export function SkemaPage() {
     const hung: MonthEnv[] = []
     for (const [pr, env] of tracked) {
       if (!unsettledSavesRef.current.has(pr)) continue // it did answer
-      hung.push(env)
+      if (!answeredRef.current.has(pr)) hung.push(env)
       // Stop waiting for it in the single flushes; it stays in `unsettledSavesRef` until it answers.
       cellSavesInFlightRef.current.delete(pr)
       workTimeSavesInFlightRef.current.delete(pr)
@@ -1915,10 +1937,12 @@ export function SkemaPage() {
         if (monthMismatch) return 'saved' // S147: never approve the previous month under the new month's title
         clearApprovalValidationError()
         setApprovalBlocked(null)
-        // Hours that are not settled are never sent for approval.
+        // Hours that are not settled are never sent for approval. `flushed` is false once a save or
+        // the wait for it has failed.
+        let flushed = true
         const block = (reason: string): SaveOutcome => {
           setApprovalBlocked(reason)
-          return 'refused'
+          return flushed ? 'refused' : 'failed'
         }
         if (openDayRef.current !== null && unsavedPeriodRef.current) {
           setUnsavedDay(openDayRef.current)
@@ -1929,14 +1953,36 @@ export function SkemaPage() {
         if (records.unreadableKeys((key) => localCellsRef.current.get(key)).some(ofMonth))
           return block('ret de timer, der er markeret, fordi de ikke kan læses.')
 
+        // What the person sees now is what is sent, or nothing is.
+        const shownValues = () => ({
+          cells: new Map([...localCellsRef.current].filter(([key]) => ofMonth(key))),
+          days: new Map([...workIntervalsRef.current].filter(([date]) => date.startsWith(shownMonth))),
+        })
+        const pressed = shownValues()
+
         // Flush any pending debounced saves (cells, then work-time) before approving
-        const cellsSaved = await flushCellSave()
-        if (!cellsSaved) return 'failed'
-        const workTimeSaved = await flushWorkTimeSave()
-        if (!workTimeSaved) return 'failed'
+        flushed = (await flushCellSave()) && (await flushWorkTimeSave())
+        // The one check before the send. A page that was left has no month on screen to differ.
+        const dataMonth = dataMonthRef.current
+        if (mountedRef.current && (chosenMonthRef.current !== shownMonth || dataMonth?.year !== year || dataMonth.month !== month)) {
+          const name = formatMonthLabel(year, month).toLowerCase()
+          return block(`du skiftede måned, før ${name} blev sendt. Gå tilbage til ${name}, og tryk »Godkend måned« igen.`)
+        }
         const unsettled = records.unsettledKeys().filter(ofMonth)
         if (unsettled.length > 0)
           return block(`det vides endnu ikke, hvad der er gemt i: ${unsettled.map(cellName).join(', ')}. ${RELOAD_HINT}`)
+        if (!flushed) return 'failed'
+        // Another month's values are on screen only for a left page that had changed month.
+        const now = dataMonth?.year === year && dataMonth.month === month ? shownValues() : pressed
+        const changed = [
+          ...[...new Set([...pressed.cells.keys(), ...now.cells.keys()])]
+            .filter((key) => pressed.cells.get(key) !== now.cells.get(key)),
+          ...[...new Set([...pressed.days.keys(), ...now.days.keys()])]
+            .filter((date) => !workTimeDayEquals(pressed.days.get(date) ?? [], now.days.get(date) ?? []))
+            .map((date) => `${CLOCK_TIMES}:${date}`),
+        ]
+        if (changed.length > 0)
+          return block(`det viste ændrede sig, mens måneden blev sendt, i: ${changed.map(cellName).join(', ')}. Se efter, og tryk »Godkend måned« igen.`)
         if (!holds()) return 'failed'
 
         setApproving(true)
