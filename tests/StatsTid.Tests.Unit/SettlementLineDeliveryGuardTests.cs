@@ -35,7 +35,7 @@ public sealed class SettlementLineDeliveryGuardTests
     // so the null PeriodId here is still never reached by the refusal tests; the one fact that lets the batch past
     // the guard (NonSettlementOnlyBatch_GuardIsNoOp_...) now meets that refusal and says so.
     private static PayrollExportContext ExportContext() =>
-        new() { Source = "EXPORT", PeriodId = null, ActorId = "test-actor", ResolvedTargetOrgId = "ORG_X" };
+        new() { Source = "EXPORT", PeriodId = null, ActorId = "test-actor", ActorOrgId = "ORG_X" };
 
     // A normal (non-settlement) line — the guard is a no-op for it.
     private static PayrollExportLine NormalLine() => new()

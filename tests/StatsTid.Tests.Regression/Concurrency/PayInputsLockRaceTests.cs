@@ -339,6 +339,82 @@ public sealed class PayInputsLockRaceTests : DatedConfigDockerFixture, IDisposab
     }
 
     // ═════════════════════════════════════════════════════════════════════
+    // S154 AC C-15 — the audit row names the organisation at the time payroll writes it
+    // ═════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// <b>RED (CI).</b> S154 AC C-15, the run after a transfer, on both routes. The transfer STY01 to STY02 is dated 1 April
+    /// 2026, after the month that is paid, so March's inputs do not change and the run records it (no 409). The transfer is
+    /// seen waiting for the lock first and the payroll run second, so the run calculates while the person is still in STY01
+    /// and writes its audit row after the transfer committed. The row must say STY02, where the person belongs when the row
+    /// is written; the request still names STY01, the organisation from before.
+    /// <para><b>Red conditions.</b> Today the row takes the organisation from the request:
+    /// <c>Assert.Equal() Failure</c>, expected <c>STY02</c>, actual <c>STY01</c>. Mutation M12 (payroll reads the
+    /// organisation before it takes the pay-inputs lock) fails the same way.</para>
+    /// </summary>
+    [Theory]
+    [Trait("S154", "RED")]
+    [InlineData("export")]
+    [InlineData("correction")]
+    public async Task TransferFirst_PayrollAuditRow_HasNewOrganisation(string route)
+    {
+        var s = await SceneAsync(Clock);
+        var correcting = route == "correction";
+        var eventType = correcting ? "RetroactiveCorrectionRequested" : "PayrollExportGenerated";
+        if (correcting)
+        {
+            using var first = await s.Payroll.ExportAsync(s.Employee, Org, Mar01, Mar31);
+            Assert.True(first.StatusCode == HttpStatusCode.OK, $"the first export: {await first.Content.ReadAsStringAsync()}");
+        }
+
+        var (transfer, run) = await RunInOrderAsync(
+            () => PutUserAsync(s.Admin, ConnectionString, s.Employee, new { primaryOrgId = "STY02", effectiveFrom = "2026-04-01" }),
+            "the transfer",
+            () => correcting
+                ? s.Payroll.RecalculateAsync(s.Employee, Org, Mar01, Mar31, Guid.NewGuid())
+                : s.Payroll.ExportAsync(s.Employee, Org, Mar01, Mar31),
+            $"the {route} of March");
+
+        using (transfer)
+            Assert.True(transfer.StatusCode == HttpStatusCode.OK, $"the transfer: {await transfer.Content.ReadAsStringAsync()}");
+        using (run)
+            Assert.True(run.StatusCode == HttpStatusCode.OK, $"the {route}: {await run.Content.ReadAsStringAsync()}");
+        Assert.Equal("STY02", await ScalarAsync<string>("SELECT primary_org_id FROM users WHERE user_id = @e", ("e", s.Employee)));
+        Assert.Equal("STY02", await ScalarAsync<string>(
+            "SELECT target_org_id FROM audit_projection WHERE event_type = @t AND target_resource_id = @e",
+            ("t", eventType), ("e", s.Employee)));
+    }
+
+    /// <summary>
+    /// <b>GUARD (CI).</b> S154 AC C-15, the transfer during a run. The export is seen waiting first, then the transfer
+    /// STY01 to STY02. The export goes first and the transfer waits for it, so the export's audit row keeps STY01, the
+    /// organisation from before the transfer, although the person is in STY02 once both have answered.
+    /// <para><b>Red conditions.</b> Mutation: the export takes no shared pay-inputs lock
+    /// (<c>PayInputsLock.AcquireSharedAsync</c> removed from <c>ExportAsync</c>): it is never observed waiting and the first
+    /// <c>AssertWaitingAsync</c> fails.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S154", "GUARD")]
+    public async Task ExportFirst_PayrollAuditRow_KeepsOrganisationFromBeforeTransfer()
+    {
+        var s = await SceneAsync(Clock);
+
+        var (export, transfer) = await RunInOrderAsync(
+            () => s.Payroll.ExportAsync(s.Employee, Org, Mar01, Mar31), "the export of March",
+            () => PutUserAsync(s.Admin, ConnectionString, s.Employee, new { primaryOrgId = "STY02", effectiveFrom = "2026-02-02" }),
+            "the transfer");
+
+        using (export)
+            Assert.True(export.StatusCode == HttpStatusCode.OK, $"the export: {await export.Content.ReadAsStringAsync()}");
+        using (transfer)
+            Assert.True(transfer.StatusCode == HttpStatusCode.OK, $"the transfer: {await transfer.Content.ReadAsStringAsync()}");
+        Assert.Equal("STY02", await ScalarAsync<string>("SELECT primary_org_id FROM users WHERE user_id = @e", ("e", s.Employee)));
+        Assert.Equal("STY01", await ScalarAsync<string>(
+            "SELECT target_org_id FROM audit_projection WHERE event_type = 'PayrollExportGenerated' AND target_resource_id = @e",
+            ("e", s.Employee)));
+    }
+
+    // ═════════════════════════════════════════════════════════════════════
     // AC-PIL-g (1), (2) — the profile close on Tuesday 31 March 2026
     // ═════════════════════════════════════════════════════════════════════
 

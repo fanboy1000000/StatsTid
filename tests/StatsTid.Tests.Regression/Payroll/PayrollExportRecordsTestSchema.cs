@@ -152,4 +152,24 @@ internal static class PayrollExportRecordsTestSchema
         await using var cmd = new NpgsqlCommand(Ddl, conn);
         await cmd.ExecuteNonQueryAsync(ct);
     }
+
+    /// <summary>
+    /// The employee's <c>users</c> row (the table comes from <see cref="PhaseE.AuditProjectionTestSchema"/>): payroll reads the
+    /// organisation of its audit row there. Idempotent.
+    /// </summary>
+    public static async Task SeedUserAsync(
+        string connectionString, string employeeId, string orgId, CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(ct);
+        await using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO users (user_id, username, password_hash, display_name, primary_org_id)
+            VALUES (@id, @id, 'dev-only', @id, @org)
+            ON CONFLICT (user_id) DO NOTHING
+            """, conn);
+        cmd.Parameters.AddWithValue("id", employeeId);
+        cmd.Parameters.AddWithValue("org", orgId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
 }

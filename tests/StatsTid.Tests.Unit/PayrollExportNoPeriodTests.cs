@@ -50,7 +50,7 @@ public sealed class PayrollExportNoPeriodTests
         PeriodId = periodId,
         ActorId = "test-actor",
         ActorRole = "GlobalAdmin",
-        ResolvedTargetOrgId = "ORG_X",
+        ActorOrgId = "ORG_X",
     };
 
     /// <summary>
