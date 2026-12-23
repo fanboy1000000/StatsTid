@@ -262,6 +262,30 @@ describe('S154 GATE BlankDaysDialog — keyboard', () => {
   })
 })
 
+// TASK-15409's own (not 15409-T's): a disabled button must not leave the focus on itself or on the page.
+describe('BlankDaysDialog — focus while a send is in progress', () => {
+  it('keeps the focus in the window, on nothing disabled', async () => {
+    const element = (busy: boolean) => (
+      <BlankDaysDialog
+        refusal={refusalOf(fourFridays)}
+        audience="self"
+        busy={busy}
+        onSendAnyway={() => {}}
+        onClose={() => {}}
+      />
+    )
+    const view = render(element(false))
+    const dialog = screen.getByRole('dialog')
+    await userEvent.click(sendButton(dialog)!)
+    expect(sendButton(dialog)).toHaveFocus()
+
+    view.rerender(element(true))
+
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    expect(document.activeElement).not.toBeDisabled()
+  })
+})
+
 describe('S154 GATE parseBlankDaysRefusal', () => {
   const parsed = refusalOf(fourFridays)
   const raw = JSON.stringify(fourFridays)

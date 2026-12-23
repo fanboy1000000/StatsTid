@@ -1,6 +1,6 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import type { BlankDayReason, BlankDaysRefusal } from '../lib/blankDays'
-import { formatDanishNumber } from '../lib/locale'
+import { DANISH_MONTHS, formatDanishNumber } from '../lib/locale'
 import { Button } from './ui/Button'
 import { Dialog } from './ui/Dialog'
 import styles from './BlankDaysDialog.module.css'
@@ -15,11 +15,14 @@ export interface BlankDaysDialogProps {
   onClose: () => void
 }
 
-/** "fre 6." */
-function shortDay(iso: string): string {
+// As the month grid writes them (`SkemaGrid`).
+const WEEKDAYS = ['søn', 'man', 'tir', 'ons', 'tor', 'fre', 'lør']
+
+/** "fre 6."; with the month, "fre 6. marts". */
+function shortDay(iso: string, withMonth: boolean): string {
   const date = new Date(`${iso}T00:00:00Z`)
-  const weekday = date.toLocaleDateString('da-DK', { weekday: 'short', timeZone: 'UTC' }).replace('.', '')
-  return `${weekday} ${date.getUTCDate()}.`
+  const day = `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()}.`
+  return withMonth ? `${day} ${DANISH_MONTHS[date.getUTCMonth()].toLowerCase()}` : day
 }
 
 /** "fre 6., fre 13. og fre 20." */
@@ -29,16 +32,16 @@ function listed(days: string[]): string {
 
 /** One sentence per reason that stops the send, naming its days (REF A2). */
 function reasonSentence(reason: BlankDayReason, dates: string[], self: boolean): string {
-  const days = listed(dates.map(shortDay))
-  const contactHr = self ? ' Kontakt HR.' : ''
-  // A short day ends in its own full stop, so no sentence adds one after it.
+  const days = listed(dates.map((date) => shortDay(date, !self)))
+  // For the employee the last day ends in its own full stop; a month's name (HR) does not.
+  const end = self ? ' Kontakt HR.' : '.'
   switch (reason) {
     case 'no-employment-record':
-      return `Der mangler oplysninger om ${self ? 'din' : 'medarbejderens'} ansættelse den ${days}${contactHr}`
+      return `Der mangler oplysninger om ${self ? 'din' : 'medarbejderens'} ansættelse den ${days}${end}`
     case 'no-agreement-configuration':
-      return `Der mangler en aftaleopsætning den ${days}${contactHr}`
+      return `Der mangler en aftaleopsætning den ${days}${end}`
     case 'no-office-hours':
-      return `Der mangler kontortid for ${days}${contactHr}`
+      return `Der mangler kontortid for ${days}${end}`
     case 'ahead':
       return `Du kan først sende, når ${days} er gået, eller når ${self ? 'du' : 'medarbejderen'} har registreret noget på ${dates.length === 1 ? 'dagen' : 'dagene'}.`
   }
@@ -46,11 +49,18 @@ function reasonSentence(reason: BlankDayReason, dates: string[], self: boolean):
 
 /**
  * What a send with blank weekdays answers (REF A2, A4, A8). "Send alligevel" stands only when every
- * day can be accepted. `audience="other"` is HR sending for an employee. The page owns whether the
+ * day can be accepted. `audience="other"` is HR sending for an employee, whose list shows several
+ * months, so each date names its month. The page owns whether the
  * window is open, `busy` and any error; a new `refusal` replaces what is shown.
  */
 export function BlankDaysDialog({ refusal, audience, busy, onSendAnyway, onClose }: BlankDaysDialogProps) {
   const textId = useId()
+  const textRef = useRef<HTMLDivElement>(null)
+  // A disabled button cannot hold the focus, so a send in progress would drop it onto the page
+  // behind. The window's text takes it instead.
+  useEffect(() => {
+    if (busy) textRef.current?.focus()
+  }, [busy])
   const self = audience === 'self'
   const { blankDays, hoursUnderNorm } = refusal
   const dates = blankDays.map((d) => d.date)
@@ -67,10 +77,10 @@ export function BlankDaysDialog({ refusal, audience, busy, onSendAnyway, onClose
       title="Dage uden registrering"
       describedBy={textId}
     >
-      <div id={textId}>
+      <div id={textId} ref={textRef} tabIndex={-1} className={styles.body}>
         <p className={styles.text}>{self ? 'Du' : 'Medarbejderen'} har ikke registreret noget på</p>
         <ul className={styles.days}>
-          {dates.map((date) => <li key={date}>{shortDay(date)}</li>)}
+          {dates.map((date) => <li key={date}>{shortDay(date, !self)}</li>)}
         </ul>
         {canSend ? (
           <>
