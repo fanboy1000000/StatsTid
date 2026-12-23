@@ -119,6 +119,7 @@ public sealed class MembershipCustomsRecheckTests : DatedConfigDockerFixture, ID
         using var retry = await payroll.ExportAsync(employee, Org, Mar01, Mar31);
         Assert.True(retry.StatusCode == HttpStatusCode.OK, $"the retry: {await retry.Content.ReadAsStringAsync()}");
         Assert.Equal(1L, await ExportRecordCountAsync(employee, 3));
+        Assert.Equal(1L, await CountAsync("SELECT COUNT(*) FROM payroll_deliveries WHERE employee_id = @e", ("e", employee)));
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -209,7 +210,7 @@ public sealed class MembershipCustomsRecheckTests : DatedConfigDockerFixture, ID
     {
         Assert.Equal(0L, await ExportRecordCountAsync(employee, 3));
         Assert.Equal(0L, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE destination = 'payroll' AND payload::text LIKE '%' || @e || '%'",
+            "SELECT COUNT(*) FROM payroll_deliveries WHERE employee_id = @e",
             ("e", employee)));
         Assert.Equal(0L, await CountAsync(
             "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'PayrollExportGenerated'",

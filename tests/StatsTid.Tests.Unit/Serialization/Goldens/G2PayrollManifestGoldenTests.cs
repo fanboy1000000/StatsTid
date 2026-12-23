@@ -7,10 +7,10 @@ namespace StatsTid.Tests.Unit.Serialization.Goldens;
 /// G-2 (TASK-14900, ADR-045; ADR-034 D1) — the payroll export manifest's stored text and its content hash.
 ///
 /// <para>
-/// <b>Plain language.</b> <c>payroll_export_records.content_hash</c> is the SHA-256 of the manifest JSON. Payroll
-/// treats "same key and same hash" as a repeated export (nothing to do) and "same key and a different hash" as
-/// a conflicting one (refused). So the JSON bytes must never move: a moved byte would make an unchanged
-/// export look like a conflict. The literals in <c>G2-manifest.golden</c> are the order the lines are sorted
+/// <b>Plain language.</b> <c>payroll_export_records.content_hash</c> is the SHA-256 of the manifest JSON. HR's
+/// worklist compares it with an earlier value to see whether a month's stored lines were replaced. So the JSON
+/// bytes must never move: a moved byte would make unchanged lines look replaced. (A repeated export is compared
+/// line by line, <see cref="PayrollExportManifest.SameLines"/>, not by the hash.) The literals in <c>G2-manifest.golden</c> are the order the lines are sorted
 /// into, the JSON, its hash (64 uppercase hex), and the same two for the empty list. The lines are given in
 /// unsorted order; two differ only in <c>Amount</c>; one amount is negative; hours are <c>7.40</c> and
 /// <c>0.5</c>; a rule id carries Danish letters and escaped characters; one optional text is null.

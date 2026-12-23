@@ -107,7 +107,7 @@ internal sealed class FlexLedgerStubEngine
         if (request.Method == HttpMethod.Post
             && string.Equals(path, "/api/payroll/receive", StringComparison.Ordinal))
         {
-            return new HttpResponseMessage(HttpStatusCode.OK); // the post-commit delivery
+            return new HttpResponseMessage(HttpStatusCode.OK); // payroll's receive address; no request of this host calls it
         }
 
         var body = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? "{}";

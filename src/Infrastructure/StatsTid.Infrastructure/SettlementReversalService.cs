@@ -285,8 +285,8 @@ public sealed class SettlementReversalService
             if (active.PayoutReconciledAt is not null)
             {
                 return await FailAsync(tx, SettlementReversalFailure.ReconciledRow,
-                    $"Settlement sequence {active.Sequence} carries an operator-reconciled §24 " +
-                    $"disposition (payout_reconciled_at={active.PayoutReconciledAt:O} by " +
+                    $"Settlement sequence {active.Sequence} carries an operator-reconciled " +
+                    $"payout (payout_reconciled_at={active.PayoutReconciledAt:O} by " +
                     $"'{active.PayoutReconciledBy}') — externally-reconciled dispositions are not " +
                     "reversible in 3b (reversing would re-stage a real line despite the recorded " +
                     "external payment; the delivery-wiring overlap item owns this).", ct);
