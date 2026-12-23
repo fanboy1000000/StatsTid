@@ -26,6 +26,7 @@
 - A test, or a changed count, that names a new table or type goes in the last commit, alone. A changed count needs a positive case beside it.
 - In a payroll test host an unhandled error reaches the test as an exception, not as a 500. A test that expects "never 500" catches both.
 - One Smoke class may run locally, against a plain process: `PayrollStandInSmokeTests` (the plan, "Where they run").
+- **CI counts warnings CA2100** (a query given as a variable) and stops above 114. A query helper that takes `string sql` says why its text is safe, with the `#pragma` form its neighbours use.
 
 ---
 
