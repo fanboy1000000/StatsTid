@@ -78,7 +78,7 @@ JSON is camelCase. **R/** = `tests/StatsTid.Tests.Regression/`, **U/** = `tests/
 - The audit row belongs to the project's organisation. Details: `projectId`, `projectCode`, `nameBefore`, `nameAfter`.
 - The order is `project_code COLLATE "C"`, in both reads. That is character by character, whatever sorting rule the database was made with.
 - A used code answers 409. The insert uses `ON CONFLICT DO NOTHING`, because a caught error would leave the transaction unusable.
-- `POST` answers 400 for a MAO (a ministry) and for an unknown organisation, after the 403.
+- `POST` answers 400 for a MAO (a ministry), after the 403. An unknown or closed organisation answers 403 to everybody, as today (`OrgScopeValidator.cs:509-511`).
 - The 400 and the 409 have the body `{ error }`, a Danish sentence the page shows as it is.
 - An unchanged name answers 200, and a repeated deactivation 204, as today. Neither records anything.
 - `ProjectResponse` keeps `sortOrder`. Only the two request types lose it.
@@ -318,7 +318,7 @@ One error at a time in the finished code. The named test must fail with a fittin
 
 | # | Task | The error | Caught by | DB |
 |---|---|---|---|---|
-| M1 | 15401 | Order without `COLLATE "C"` | `ProjectOrderTests`: codes `B`, `a`, `Å`, after the test gives the column the sorting rule `"da-x-icu"` in its own database, and first asserts that this rule sorts the three differently. The local and CI databases sort like "C" by default, so a plain test would not see this | DB |
+| M1 | 15401 | Order without `COLLATE "C"` | `ProjectOrderTests`: codes `B`, `a`, `AA1`, `Z1`, `AE`, after the test gives the column the sorting rule `"da-x-icu"` in its own database, and first asserts that this rule sorts them differently. The local and CI databases sort like "C" by default, so a plain test would not see this | DB |
 | M2 | 15401 | Read the old name on a separate connection, without the lock | `ProjectAuditTests`: two renames at once give one unbroken chain of names | DB |
 | M3 | 15401 | Record a rename to the same name | `ProjectAuditTests`: 0 rows | DB |
 | M4 | 15401 | Put the 400 before the access check | `ProjectWriteTests`: 403 for the local administrator | DB |
@@ -399,3 +399,4 @@ No requirement was found that cannot be built. The two points raised in draft 1 
 - **Draft 2**, 2026-12-23: Step 0b cycle 1 (`rulings/step0b-c1.md`).
 - **Draft 2a**, 2026-12-23: K4, a server timeout after the answer has started (Codex, cycle 2).
 - **Draft 2b**, 2026-12-23: Fable's cycle 2 points on K3, K4, K6 and the guard. Step 0b ends here: both lenses approve, no blocker.
+- **Draft 2c**, 2026-12-23: K2, an unknown organisation stays 403 (found by 15401-T); M1's codes.
