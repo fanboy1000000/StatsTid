@@ -613,18 +613,21 @@ public sealed class FlexLedgerHostFixture : IAsyncLifetime
     }
 #pragma warning restore CA2100
 
-    /// <summary>Marks an idempotency token as already delivered, the way the correction's own marker does
-    /// (<c>outbox_messages</c> status 'delivered'), so <c>IdempotencyGuard.HasBeenDeliveredAsync</c> answers true.</summary>
-    internal async Task PreMarkTokenDeliveredAsync(Guid token)
+    /// <summary>Stores a used correction token for <paramref name="employeeId"/> in <c>payroll_corrections</c>, for January
+    /// 2020, a month no fact requests: a valid request with this token is answered 409
+    /// <c>payroll-correction-token-used</c> (C7 row 5), so a refusal that answers instead of it came before the lookup.</summary>
+    internal async Task PreMarkTokenUsedAsync(Guid token, string employeeId)
     {
         await using var conn = Db.Create();
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
             """
-            INSERT INTO outbox_messages (destination, payload, status, delivered_at, idempotency_token)
-            VALUES ('retroactive-correction', '{}', 'delivered', NOW(), @t)
+            INSERT INTO payroll_corrections (
+                correction_id, idempotency_token, employee_id, year, month, answer, created_at)
+            VALUES (gen_random_uuid(), @t, @e, 2020, 1, '{}', NOW())
             """, conn);
         cmd.Parameters.AddWithValue("t", token);
+        cmd.Parameters.AddWithValue("e", employeeId);
         Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
     }
 

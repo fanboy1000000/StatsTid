@@ -371,11 +371,11 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
 
     /// <summary>
     /// AC-C2, /recalculate (kind F, Docker). A body carrying <c>previousFlexBalance</c> (0 included) answers 400
-    /// <c>payroll-opening-balance-not-accepted</c>. The request carries a token that is ALREADY DELIVERED (pre-marked in
-    /// <c>outbox_messages</c> as the idempotency guard reads it), so a handler that moved the refusal after the idempotency
-    /// lookup would answer 200 "Correction already processed", not 400: the 400 proves the refusal precedes the idempotency
-    /// lookup's answer. The month's record (a ledger record closing at 10), the correction events, the audit rows and the marker
-    /// (still exactly the one pre-mark) are untouched, and the rule engine was never called. That NO read at all happens before
+    /// <c>payroll-opening-balance-not-accepted</c>. The request carries a token that is ALREADY USED (a row seeded in
+    /// <c>payroll_corrections</c> for another month), so a handler that moved the refusal after the token lookup would answer
+    /// 409 <c>payroll-correction-token-used</c>, not 400: the 400 proves the refusal precedes the lookup's answer. The month's
+    /// record (a ledger record closing at 10), the correction events, the audit rows and the token's row (still exactly the
+    /// seeded one) are untouched, and the rule engine was never called. That NO read at all happens before
     /// the refusal is verified by code reading (<c>Program.cs:613-619</c>), not by this fact.
     ///
     /// <para><b>Red conditions.</b> Pre-S146 the member was accepted and ignored: the correction ran (status 200, a correction
@@ -388,7 +388,7 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
         await _fx.SeedLedgerRecordAsync(employeeId, Jun, closing: 10m);
         _fx.Engine.Configure(employeeId, Jun, closing: 99m);
         var token = Guid.NewGuid();
-        await _fx.PreMarkTokenDeliveredAsync(token);
+        await _fx.PreMarkTokenUsedAsync(token, employeeId);
         var before = await _fx.RequireRecordAsync(employeeId, Jun);
 
         var response = await _fx.RecalculateAsync(
@@ -401,16 +401,16 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
         Assert.Equal(0, await _fx.CountCorrectionEventsAsync(employeeId));
         Assert.Equal(0, await _fx.CountAuditRowsAsync(employeeId, "RetroactiveCorrectionRequested"));
         Assert.Equal(1, await _fx.CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t", ("t", token))); // the pre-mark only
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token))); // the seeded row only
         Assert.Equal(0, _fx.Engine.CallCountFor(employeeId));
 
-        // 5a c2 positive control: the SAME pre-marked token on a VALID whole-month request is short-circuited by the
-        // idempotency guard (200 "Correction already processed"), so the pre-mark is live and the 400 above cannot be vacuous.
+        // Positive control: the SAME used token on a VALID whole-month request is refused by the token lookup (409), so the
+        // seeded row is live and the 400 above cannot be vacuous.
         var control = await _fx.RecalculateMonthAsync(employeeId, Jun, token);
-        AssertStatus(HttpStatusCode.OK, control);
-        Assert.Contains("Correction already processed", control.Json);
+        AssertStatus(HttpStatusCode.Conflict, control);
+        Assert.Contains(CorrectionCaller.TokenUsedKind, control.Json);
         Assert.Equal(1, await _fx.CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t", ("t", token)));
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
         Assert.Equal(0, _fx.Engine.CallCountFor(employeeId));
     }
 
@@ -464,9 +464,12 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
         await _fx.SeedRawRecordAsync(employeeId, Jun);
         _fx.Engine.Configure(employeeId, Jun, closing: 6m);
 
-        var response = await _fx.RecalculateMonthAsync(employeeId, Jun);
+        var storedToken = Guid.NewGuid();
+        var response = await _fx.RecalculateMonthAsync(employeeId, Jun, storedToken);
 
         AssertStatus(HttpStatusCode.OK, response);
+        Assert.Equal(1, await _fx.CountAsync(
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", storedToken)));
         var result = ReadCorrection(response.Json);
         Assert.Equal(0m, result.OpeningFlexBalanceUsed);
         Assert.Null(result.ClosingFlexBalanceBefore);
@@ -1043,9 +1046,9 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
     /// <summary>
     /// R-47, /recalculate (kind F, Docker). After a whole-month export (June, closing 10), a correction request for 1-15 June
     /// answers 400 <c>payroll-period-not-a-month</c> with the lines, the triple, the events and the marker unchanged. The
-    /// request carries a token that is ALREADY DELIVERED (pre-marked), so a refusal moved after the idempotency lookup would
-    /// answer 200 "Correction already processed": the 400 proves the refusal precedes the idempotency lookup's answer. The
-    /// marker stays exactly the one pre-mark. "No read at all" is verified by code reading (<c>Program.cs:613-619</c>).
+    /// request carries a token that is ALREADY USED (a seeded <c>payroll_corrections</c> row), so a refusal moved after the
+    /// token lookup would answer 409: the 400 proves the refusal precedes the lookup's answer. The token keeps exactly the
+    /// seeded row. "No read at all" is verified by code reading (<c>Program.cs:613-619</c>).
     ///
     /// <para><b>Red conditions.</b> Without the guard the partial period replaces the month's baseline lines and stores a
     /// part-month closing: the status is 200 (or the record changes), so the status and the unchanged-record assertions fail.</para>
@@ -1062,7 +1065,7 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
         var callsBefore = _fx.Engine.CallCountFor(employeeId);
         var eventsBefore = await _fx.CountExportEventsAsync(employeeId);
         var token = Guid.NewGuid();
-        await _fx.PreMarkTokenDeliveredAsync(token);
+        await _fx.PreMarkTokenUsedAsync(token, employeeId);
 
         var response = await _fx.RecalculateAsync(employeeId, Jun, new DateOnly(2026, 6, 15), token);
 
@@ -1071,7 +1074,7 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
         Assert.Equal(eventsBefore, await _fx.CountExportEventsAsync(employeeId));
         Assert.Equal(0, await _fx.CountCorrectionEventsAsync(employeeId));
         Assert.Equal(1, await _fx.CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t", ("t", token))); // the pre-mark only
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token))); // the seeded row only
         Assert.Equal(callsBefore, _fx.Engine.CallCountFor(employeeId));
     }
 

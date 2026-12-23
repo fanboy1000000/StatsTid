@@ -180,6 +180,12 @@ public sealed class RecalculateDepartedSelfTests : IClassFixture<DepartedPayroll
         using var doc = JsonDocument.Parse(json);
         Assert.True(doc.RootElement.GetProperty("success").GetBoolean());
         Assert.Equal(1, await CountCorrectionEventsAsync(other));
+        await using var conn = _fx.Db.Create();
+        await conn.OpenAsync();
+        await using var stored = new NpgsqlCommand(
+            "SELECT COUNT(*) FROM payroll_corrections WHERE employee_id = @e", conn);
+        stored.Parameters.AddWithValue("e", other);
+        Assert.Equal(1, Convert.ToInt32(await stored.ExecuteScalarAsync()));
     }
 
     /// <summary>
@@ -404,7 +410,7 @@ public sealed class RecalculateDepartedSelfTests : IClassFixture<DepartedPayroll
             Assert.Equal(0, Convert.ToInt32(await audit.ExecuteScalarAsync()));
         }
         await using (var marker = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t", conn))
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", conn))
         {
             marker.Parameters.AddWithValue("t", token);
             Assert.Equal(0, Convert.ToInt32(await marker.ExecuteScalarAsync()));

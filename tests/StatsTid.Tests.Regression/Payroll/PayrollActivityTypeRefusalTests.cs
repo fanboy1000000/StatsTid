@@ -122,7 +122,19 @@ public sealed class PayrollActivityTypeRefusalTests : IClassFixture<FlexLedgerHo
         Assert.Equal(1, await _fx.CountRecordsAsync(recalc));
         Assert.Equal(recordBefore, await _fx.RequireRecordAsync(recalc, Jun)); // lines, balances, hash: unchanged
         Assert.Equal(0, await _fx.CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t", ("t", token))); // the token was not marked
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token))); // the token was not stored
+
+        // Positive case for the count above: a correction that is not refused stores one row.
+        var clean = "EMP-S148-AT-CLEAN";
+        await _fx.SeedEmployeeAsync(clean);
+        await _fx.SeedApprovedMonthAsync(clean, Jun);
+        await _fx.SeedWeekdayHoursAsync(clean, Jun, new DateOnly(2026, 6, 30));
+        _fx.Engine.Configure(clean, Jun, closing: 5m);
+        Assert.Equal(HttpStatusCode.OK, (await _fx.CalculateAndExportMonthAsync(clean, Jun)).Status);
+        var cleanToken = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.OK, (await _fx.RecalculateMonthAsync(clean, Jun, cleanToken)).Status);
+        Assert.Equal(1, await _fx.CountAsync(
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", cleanToken)));
 
         // ── the day before the month: Wednesday 30 September 2026, the first day of October's hours window ──
         var ctx = "EMP-S148-AT-CTX";
@@ -261,7 +273,7 @@ public sealed class PayrollActivityTypeRefusalTests : IClassFixture<FlexLedgerHo
         Assert.Equal(exportEventsBefore, await _fx.CountExportEventsAsync(emp));
         Assert.Equal(recordBefore, await _fx.RequireRecordAsync(emp, Jun));
         Assert.Equal(0, await _fx.CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t", ("t", token)));
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
     }
 
     // ═════════════════════════════════════════════════════════════════════

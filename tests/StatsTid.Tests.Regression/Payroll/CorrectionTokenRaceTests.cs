@@ -25,7 +25,9 @@ public sealed class CorrectionTokenRaceTests : IClassFixture<FlexLedgerHostFixtu
 
     public CorrectionTokenRaceTests(FlexLedgerHostFixture fixture) => _fx = fixture;
 
-    private async Task<string> SeedCorrectableJuneAsync(string tag)
+    private Task<string> SeedCorrectableJuneAsync(string tag) => SeedCorrectableJuneAsync(_fx, tag);
+
+    internal static async Task<string> SeedCorrectableJuneAsync(FlexLedgerHostFixture _fx, string tag)
     {
         var employeeId = $"EMP-S153-RACE-{tag}-{Guid.NewGuid().ToString("N")[..6]}";
         await _fx.SeedEmployeeAsync(employeeId);
@@ -38,7 +40,7 @@ public sealed class CorrectionTokenRaceTests : IClassFixture<FlexLedgerHostFixtu
         return employeeId;
     }
 
-    private static Task<(HttpStatusCode Status, string Json)> StartAsync(
+    internal static Task<(HttpStatusCode Status, string Json)> StartAsync(
         HttpClient client, string employeeId, Guid token) =>
         Task.Run(() => CorrectionCaller.PostNeverThrowAsync(
             client, MintGlobalAdminToken(), CorrectionCaller.Body(employeeId, Jun, token)));

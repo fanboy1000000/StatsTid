@@ -376,10 +376,9 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
     }
 
     // ════════════════════════════════════════════════════════════════════════
-    //  7. QUAL-006 (S132) — the idempotency marker is written ATOMICALLY inside
-    //     the correction tx (was a separate, swallowed post-commit write in the
-    //     /recalculate endpoint). So a same-token retry can no longer emit a
-    //     phantom second correction event + audit row.
+    //  7. QUAL-006, S153 C7 — the correction's token is stored ATOMICALLY inside
+    //     the correction tx, with its answer. A same-token retry answers that
+    //     stored result and writes no second correction event or audit row.
     // ════════════════════════════════════════════════════════════════════════
 
     [Fact]
@@ -407,16 +406,14 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
 
         Assert.True(result.Success);
 
-        // RED-on-old: pre-S132 RecalculateAsync wrote NO marker (the endpoint did, in a separate tx
-        // this service-level test never runs), so this delivered-mark count was 0 while the correction
-        // event was 1 — the marker and the event it guards were NOT atomic. Post-S132 the marker is
-        // committed in the SAME tx as the event, so both are present together.
-        Assert.Equal(1, await CountDeliveredMarksAsync(token));
+        // The token's row (payroll_corrections) is written in the SAME transaction as the correction event, so a service
+        // call that never goes through the route still stores it (S153 C7; QUAL-006). Red: no row for the token.
+        Assert.Equal(1, await CountStoredCorrectionsAsync(token));
         Assert.Equal(1, await CountCorrectionEventsAsync(emp));
     }
 
     [Fact]
-    public async Task SameTokenRetry_FailsClosed_NoPhantomSecondCorrection()
+    public async Task SameTokenRetry_ReturnsStoredAnswer_NoSecondCorrection()
     {
         const string emp = "EMP_IDEMPO_RETRY";
         const int year = 2026, month = 8;
@@ -430,29 +427,30 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
         var ps = new DateOnly(year, month, 1);
         var pe = new DateOnly(year, month, DateTime.DaysInMonth(year, month));
 
-        // First correction with token T: succeeds and marks T delivered atomically with the event.
+        // First correction with token T: succeeds and stores T with its answer, atomically with the event.
         var first = await service.RecalculateAsync(
             profile, periodStart: ps, periodEnd: pe,
             reason: "first", actorId: actor, idempotencyToken: token);
         Assert.True(first.Success);
         Assert.Equal(1, await CountCorrectionEventsAsync(emp));
         Assert.Equal(1, await CountCorrectionAuditRowsAsync(actor));
-        Assert.Equal(1, await CountDeliveredMarksAsync(token));
+        Assert.Equal(1, await CountStoredCorrectionsAsync(token));
 
-        // A same-token retry reaching RecalculateAsync again (e.g. the endpoint's HasBeenDelivered
-        // pre-check lost a race, or an at-least-once redelivery). Post-S132 the atomic marker's UNIQUE
-        // constraint fails the write CLOSED (23505) → the whole correction rolls back → it THROWS, and
-        // NO phantom second event/audit row is committed.
-        // RED-on-old: pre-S132 RecalculateAsync had no marker of its own, so this second call re-ran
-        // and committed a PHANTOM second correction event + audit row (Success, no throw).
-        await Assert.ThrowsAnyAsync<Exception>(() => service.RecalculateAsync(
+        // A same-token retry reaching RecalculateAsync again (the route's own lookup lost a race, or a redelivery) answers
+        // the stored result: it is found under the ledger lock, before any re-check (S153 C7), so no second event or audit
+        // row is written. Red: the call throws (a duplicate token), or answers a different correction.
+        var retry = await service.RecalculateAsync(
             profile, periodStart: ps, periodEnd: pe,
-            reason: "retry", actorId: actor, idempotencyToken: token));
+            reason: "retry", actorId: actor, idempotencyToken: token);
+        Assert.True(retry.Success);
+        Assert.Equal(
+            System.Text.Json.JsonSerializer.Serialize(first.CorrectionLines),
+            System.Text.Json.JsonSerializer.Serialize(retry.CorrectionLines));
 
-        // Still exactly ONE correction event + ONE audit row + ONE delivered marker — no phantom.
+        // Still exactly ONE correction event, ONE audit row and ONE stored token.
         Assert.Equal(1, await CountCorrectionEventsAsync(emp));
         Assert.Equal(1, await CountCorrectionAuditRowsAsync(actor));
-        Assert.Equal(1, await CountDeliveredMarksAsync(token));
+        Assert.Equal(1, await CountStoredCorrectionsAsync(token));
     }
 
     // ── service / profile builders + counters ─────────────────────────────────
@@ -551,14 +549,14 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
         return Convert.ToInt32(await cmd.ExecuteScalarAsync());
     }
 
-    // QUAL-006 (S132) counters: the delivered idempotency marker (outbox_messages) and the
+    // Counters: the stored correction token (payroll_corrections) and the
     // correction audit row (audit_projection). Both must stay at 1 across a same-token retry.
-    private async Task<int> CountDeliveredMarksAsync(Guid token)
+    private async Task<int> CountStoredCorrectionsAsync(Guid token)
     {
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token=@t AND status='delivered'", conn);
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", conn);
         cmd.Parameters.AddWithValue("t", token);
         return Convert.ToInt32(await cmd.ExecuteScalarAsync());
     }
