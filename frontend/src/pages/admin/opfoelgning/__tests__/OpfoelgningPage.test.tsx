@@ -1,6 +1,6 @@
 // SPRINT-140 / TASK-14006 (refinement B4) — the HR follow-up landing page.
 // Pins, each independently falsifiable:
-//  - all TEN tiles render;
+//  - all ELEVEN tiles render;
 //  - the §21 tile shows its closed state at an "October" anchor and its open
 //    state (count + days-to-deadline) at a "November" anchor;
 //  - colour appears on exactly the four decision-ready tiles (§21, leaver's
@@ -170,6 +170,9 @@ function installFetchMock(
     if (url.includes('/api/hr/follow-up/termination-payouts-unrequested')) return jsonResponse(terminationPayoutsResponse)
     if (url.includes('/api/hr/follow-up/transfer-agreements-needed')) return jsonResponse(transferAgreements)
     if (url.includes('/api/vacation-settlements/payout-pending')) return jsonResponse(payoutPendingResponse)
+    if (url.includes('/api/hr/follow-up/payroll-undelivered')) {
+      return jsonResponse({ today: TODAY, count: 0, oldestAnchor: null, items: url.includes('summary=true') ? null : [] })
+    }
     throw new Error(`Unmocked fetch in OpfoelgningPage test: ${url}`)
   })
 }
@@ -194,14 +197,18 @@ beforeEach(() => {
   mockFetch.mockReset()
 })
 
-describe('OpfoelgningPage — the ten tiles', () => {
-  it('renders all ten tiles', async () => {
+describe('OpfoelgningPage — the eleven tiles', () => {
+  // S153 [RED] P-9: the eleventh tile. Red conditions: the base has ten, so
+  // `tile-payroll-undelivered` is not found.
+  it('renders all eleven tiles', async () => {
     installFetchMock(transferAgreementsOpen)
     renderPage()
     await waitFor(() => expect(screen.getByTestId('tile-worklist-count')).toBeInTheDocument())
-    for (const id of [...READY_TILE_TESTIDS, ...NOT_READY_TILE_TESTIDS]) {
+    for (const id of [...READY_TILE_TESTIDS, ...NOT_READY_TILE_TESTIDS, 'tile-payroll-undelivered']) {
       expect(screen.getByTestId(id)).toBeInTheDocument()
     }
+    // Each ProcessTile's wrapper ends in "-tile".
+    expect(screen.getByTestId('opfoelgning-tile-grid').querySelectorAll('[data-testid$="-tile"]')).toHaveLength(11)
   })
 
   it('colour appears on exactly the four decision-ready tiles, and on none of the other six — despite every tile here having a non-zero count', async () => {
