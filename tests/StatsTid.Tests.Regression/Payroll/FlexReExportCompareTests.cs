@@ -21,9 +21,9 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// </para>
 ///
 /// <para>
-/// <b>Why every month here has no hours (R-54).</b> Each calculation stamps its lines with its own manifest id, and the
-/// content hash covers the lines, so a re-export of a month WITH lines always has a different hash and meets the "different
-/// content" 409 first. Only a month with no lines reaches the flex compare. By hand: June 2026 has 22 weekdays and no
+/// <b>Why every month here has no hours.</b> The lines are compared before the flex. With no lines on either side they are
+/// equal by construction, so every answer here is the flex compare's (a month with lines: <see cref="PayrollExportRepeatTests"/>).
+/// By hand: June 2026 has 22 weekdays and no
 /// holiday, so with no hours worked the delta is -22 x 7.40 = <b>-162.80</b> and the month closes at -162.80 from a
 /// <c>LEDGER_START</c> 0; August 2026 (Saturday 1 to Monday 31) has 21 weekdays, -21 x 7.40 = <b>-155.40</b>. HK OK26,
 /// fraction 1.0, the real Rule Engine.

@@ -357,10 +357,10 @@ public sealed class FlexLedgerRaceTests : IClassFixture<FlexLedgerHostFixture>
     /// <summary>
     /// AC-C4 (iii), the SAME month exported twice at once (kind R, "regression pin — holds today through the approval-row lock
     /// and ON CONFLICT"; under R-16 it pins the triple). Both requests calculate <c>LEDGER_START 0 -> 7</c>; one writes June, the
-    /// other finds the record, sees the same lines AND the same (opening, provenance, closing) and takes the same-hash no-op path.
+    /// other finds the record, sees the same lines AND the same (opening, provenance, closing) and takes the same-lines no-op path.
     /// Both answer 200, exactly one record exists and exactly one <c>PayrollExportGenerated</c> event and audit row were written.
     ///
-    /// <para><b>Red conditions.</b> Holds today for the lines; the triple half is the S146 addition: a same-hash path that
+    /// <para><b>Red conditions.</b> Holds today for the lines; the triple half is the S146 addition: a same-lines path that
     /// compared the lines only would still pass, so the discriminating assertions are the single record, single event, and that
     /// the loser did NOT 409 (a triple compare that took the derived opening as changed under the lock, e.g. a case-1 recheck
     /// that re-derived 0 from a null ledger, would refuse the loser).</para>

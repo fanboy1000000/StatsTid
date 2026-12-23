@@ -47,8 +47,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <para>
 /// <b>Why these facts speak only HTTP and SQL.</b> Every fact compiles against the code before and after S150 TASK-15070, so
 /// each F fact's red is observed on <c>0bd46dfa</c> (see each fact's Red conditions). Everything is the stub engine behind the
-/// real host: the statuses under test are decided before any rule runs, or are 200 from the stub. The host answers its
-/// post-commit delivery POST with 200 (the S144 (c) rationale), so a calculation that does export is a clean 200.
+/// real host: the statuses under test are decided before any rule runs, or are 200 from the stub. An export
+/// only queues its message and contacts nobody, so a calculation that does export is a clean 200.
 /// </para>
 ///
 /// <para>
@@ -120,9 +120,9 @@ public sealed class PayrollHostWeeklyTests : IAsyncLifetime
             await _container.DisposeAsync();
     }
 
-    /// <summary>The shared host with ONE swap on top: the post-commit delivery POST to mock payroll
-    /// (<c>/api/payroll/receive</c>) answers 200; every other outbound call still goes to the shared
-    /// Rule Engine stub. Built once per fact; derived factories are disposed with
+    /// <summary>The shared host with ONE swap on top: payroll's receive address
+    /// (<c>/api/payroll/receive</c>) would answer 200, though no request of this host calls it (an export only queues its
+    /// message); every other outbound call goes to the shared Rule Engine stub. Built once per fact; derived factories are disposed with
     /// <see cref="_factory"/>.</summary>
     private WebApplicationFactory<RetroactiveCorrectionService> Host =>
         _host ??= _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -148,8 +148,8 @@ public sealed class PayrollHostWeeklyTests : IAsyncLifetime
     /// </para>
     ///
     /// Red conditions (Docker-gated — cannot run locally; CI-verified):
-    /// (1) before TASK-14508 the host accepts the hours: the month calculates, exports and the
-    /// delivery stub answers <b>200</b> — <c>Assert.True(status == 400)</c> trips (and an export
+    /// (1) before TASK-14508 the host accepts the hours: the month calculates and exports, and
+    /// the answer is <b>200</b> — <c>Assert.True(status == 400)</c> trips (and an export
     /// record exists). (2) mutation MD-19 (plan § "RED evidence") — the non-empty-list 400 is removed
     /// from the calculating handlers → the same 200, the same assertion.
     /// </summary>
@@ -575,8 +575,7 @@ public sealed class PayrollHostWeeklyTests : IAsyncLifetime
 
     private sealed class DeliveringClientFactory : IHttpClientFactory
     {
-        // Exactly POST /api/payroll/receive — the path PayrollExportService posts delivery to
-        // ({ServiceUrls:MockPayroll}/api/payroll/receive, via PostAsJsonAsync).
+        // POST /api/payroll/receive is payroll's receive address; no request of this host calls it.
         private readonly HttpMessageHandler _handler = new TestFixtures.StubHandler(request =>
             request.Method == HttpMethod.Post
             && string.Equals(request.RequestUri?.AbsolutePath, "/api/payroll/receive", StringComparison.Ordinal)

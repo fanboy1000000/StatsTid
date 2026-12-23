@@ -27,9 +27,10 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <c>WebApplicationFactory&lt;RetroactiveCorrectionService&gt;</c> (the marker type and why:
 /// <see cref="PayrollHostFactory"/>), in <see cref="Environments.Development"/>, with the dev JWT settings in HOST
 /// configuration as <c>PayrollHostFactory.CreateHost</c> supplies them and a connection string that reaches no
-/// database (nothing in the build opens one). <b>What is removed:</b> the two background pollers
-/// (<see cref="OutboxPublisher"/>, <see cref="SettlementExportEmitter"/>), because a started poller would poll the
-/// absent database; they are the only registrations whose ingredients this fact does not validate. Everything else,
+/// database (nothing in the build opens one). <b>What is removed:</b> the three background services
+/// (<see cref="OutboxPublisher"/>, <see cref="SettlementExportEmitter"/>, <see cref="PayrollDeliverySender"/>),
+/// because a started one would poll the absent database; they are the only registrations whose ingredients this fact
+/// does not validate. Everything else,
 /// the configuration lookup and its repositories included, is the production registration.
 /// </para>
 ///
@@ -86,7 +87,8 @@ public sealed class PayrollHostValidateOnBuildTests
                 var pollers = services
                     .Where(d => d.ServiceType == typeof(IHostedService)
                         && (d.ImplementationType == typeof(OutboxPublisher)
-                            || d.ImplementationType == typeof(SettlementExportEmitter)))
+                            || d.ImplementationType == typeof(SettlementExportEmitter)
+                            || d.ImplementationType == typeof(PayrollDeliverySender)))
                     .ToList();
                 foreach (var poller in pollers)
                     services.Remove(poller);

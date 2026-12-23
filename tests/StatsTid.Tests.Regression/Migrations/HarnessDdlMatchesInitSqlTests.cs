@@ -15,7 +15,8 @@ namespace StatsTid.Tests.Regression.Migrations;
 /// tables, again), <c>TestFixtures.DockerHarness.SchemaDdl</c> (<c>segment_manifests</c> from S145, and
 /// <c>outbox_events</c> from S146 / TASK-14609: the copy and its guard row are in force now, ahead of
 /// TASK-14604 moving the manifest onto the outbox) and
-/// <c>PayrollExportRecordsTestSchema</c> (<c>payroll_export_records</c>, S146 / TASK-14601-T), and the
+/// <c>PayrollExportRecordsTestSchema</c> (<c>payroll_export_records</c>, <c>payroll_deliveries</c>,
+/// <c>payroll_corrections</c>), and the
 /// copies of <c>approval_periods</c> and <c>approval_audit</c> (<c>TxContractTests</c>,
 /// <c>ForcedRollbackHarness</c>; <c>PayrollExportRecordsTestSchema</c> has the first only), and the copies of
 /// <c>wage_type_mappings</c> (<c>TestFixtures.DockerHarness.SchemaDdl</c>, <c>ForcedRollbackHarness</c>). A copy
@@ -94,7 +95,7 @@ public sealed class HarnessDdlMatchesInitSqlTests : IAsyncLifetime
 
     private static readonly string[] HoursTables = { "time_entries_projection", "absences_projection" };
     private static readonly string[] ManifestTables = { "segment_manifests" };
-    private static readonly string[] PayrollExportTables = { "payroll_export_records" };
+    private static readonly string[] PayrollExportTables = { "payroll_export_records", "payroll_deliveries", "payroll_corrections" };
     private static readonly string[] OutboxTables = { "outbox_events" };
     private static readonly string[] ApprovalTables = { "approval_periods", "approval_audit" };
     private static readonly string[] WageTypeMappingTables = { "wage_type_mappings" };
