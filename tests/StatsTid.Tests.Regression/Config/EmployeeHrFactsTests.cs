@@ -1178,7 +1178,7 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
             periodStart = start,
             periodEnd = end,
         };
-        // The delivering host (as TransferPayrollBoundaryTests): after a committed export payroll posts to mock payroll.
+        // Outbound calls go to the shared Rule Engine stub; an export only queues its message and calls nobody.
         var client = payroll.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IHttpClientFactory>();

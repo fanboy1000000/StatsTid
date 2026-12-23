@@ -49,7 +49,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 ///
 /// <para>
 /// <b>Harness.</b> The house host harness (<see cref="PayrollHostFactory"/> over a Testcontainers Postgres with
-/// the full <c>init.sql</c>), the shared Rule Engine stub, and the delivery POST answered 200. The host runs no
+/// the full <c>init.sql</c>), and the shared Rule Engine stub. The host runs no
 /// <c>OutboxPublisher</c> (<c>PayrollHostFactory.cs</c> removes it), so a calculation's events are observed on
 /// <c>outbox_events</c> and the canonical <c>events</c> table stays empty of them. June 2026 is used because it
 /// opens on a Monday: its first week holds no day of May, so no previous-month approval is involved.
@@ -317,8 +317,7 @@ public sealed class ManifestPersistenceHostTests : IAsyncLifetime
     // Host calls
     // ═════════════════════════════════════════════════════════════════════
 
-    /// <summary>The shared host with the post-commit delivery POST answered 200 (as the sibling host suites'
-    /// delivering factories do), so a committed export reads as 200 rather than a 422 delivery refusal.</summary>
+    /// <summary>The shared host with <see cref="DeliveringClientFactory"/> for its outbound calls.</summary>
     private WebApplicationFactory<RetroactiveCorrectionService> DeliveringHost() =>
         _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
@@ -412,8 +411,8 @@ public sealed class ManifestPersistenceHostTests : IAsyncLifetime
             scopes: new[] { new RoleScope(StatsTidRoles.GlobalAdmin, null, "GLOBAL") });
     }
 
-    /// <summary>POST <c>/api/payroll/receive</c> (the post-commit delivery) answers 200; every other outbound
-    /// call goes to the shared Rule Engine stub. Same shape as the sibling host suites' delivering factories.</summary>
+    /// <summary>POST <c>/api/payroll/receive</c> answers 200, though no request of this host calls it (an export
+    /// only queues its message); every other outbound call goes to the shared Rule Engine stub. Same shape as the sibling host suites' delivering factories.</summary>
     private sealed class DeliveringClientFactory : IHttpClientFactory
     {
         private readonly HttpMessageHandler _handler = new TestFixtures.StubHandler(request =>

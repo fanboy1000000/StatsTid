@@ -205,7 +205,7 @@ public sealed class PayrollExportRecordTests : IAsyncLifetime
         var b = Line(emp, 2026, 3, wageType: "SLS_0220", amount: 200m);
 
         var first = await _service.ExportAsync(new[] { a, b }, CalcAndExportContext(periodId));
-        // Reordered → same content hash → idempotent no-op (not a 409).
+        // Reordered → the same lines → idempotent no-op (not a 409).
         var second = await _service.ExportAsync(new[] { b, a }, CalcAndExportContext(periodId));
 
         Assert.Equal(first.ExportId, second.ExportId);
