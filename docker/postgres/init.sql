@@ -3721,8 +3721,9 @@ $$;
 -- (or the §26 request VOIDED) before this consumer staged → no line, terminal.
 -- DEAD_LETTER parks an exhausted-retry/poison/collision row for operator
 -- inspection (last_error carries the cause). A payout that lacks a pay code is
--- RETRY_PENDING with missing_pay_code filled: it waits, uses none of its tries and
--- is never given up (QUAL-066).
+-- RETRY_PENDING with missing_pay_code filled: it waits and uses none of its
+-- tries, so it is not given up for lacking a code; other faults still count
+-- (QUAL-066, QUAL-351).
 --
 -- The '_EVENT' sentinel bucket (SPRINT-71 R7): EVENT-level rows that are not
 -- bucket-scoped key at bucket = '_EVENT'. A TERMINAL '_EVENT' row (DEAD_LETTER —

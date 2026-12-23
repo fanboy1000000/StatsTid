@@ -68,8 +68,17 @@ public sealed class SettlementInboxLineRepository
         _connectionFactory = connectionFactory;
     }
 
-    /// <summary>One raw settlement-event row to consume: <c>events.event_id</c> + type + JSONB body.</summary>
-    public readonly record struct PendingEvent(Guid EventId, string EventType, string Data);
+    /// <summary>One raw settlement-event row to consume: <c>events.event_id</c> + type + JSONB body + position.</summary>
+    public readonly record struct PendingEvent(Guid EventId, string EventType, string Data, long GlobalPosition);
+
+    /// <summary>The highest <c>events.global_position</c> now, 0 when there are no events: where a drain ends.</summary>
+    public async Task<long> GetHighestEventPositionAsync(CancellationToken ct)
+    {
+        await using var conn = _connectionFactory.Create();
+        await conn.OpenAsync(ct);
+        await using var cmd = new NpgsqlCommand("SELECT COALESCE(MAX(global_position), 0) FROM events", conn);
+        return (long)(await cmd.ExecuteScalarAsync(ct))!;
+    }
 
     /// <summary>
     /// The authoritative poll selection (S69 Step-0b B1/W8; S71 type-discriminated; S80 R7 adds the
@@ -82,18 +91,21 @@ public sealed class SettlementInboxLineRepository
     /// event writes ALL its bucket checkpoints atomically in one tx (R7: no partial subset can ever
     /// commit). A payout waiting for its pay code is left out until <paramref name="now"/> reaches its
     /// <c>next_attempt_at</c> (QUAL-066). Ordered by <c>global_position</c> for stable cross-type
-    /// progress; no cursor table (events are rare; the inbox is the dedup).
+    /// progress, and read page by page: after <paramref name="afterPosition"/>, up to and including
+    /// <paramref name="upToPosition"/>. No position is stored between drains (events are rare; the inbox is
+    /// the dedup).
     /// </summary>
     public async Task<IReadOnlyList<PendingEvent>> GetUnconsumedSettlementEventsAsync(
-        int batchSize, DateTimeOffset now, CancellationToken ct)
+        int batchSize, DateTimeOffset now, long afterPosition, long upToPosition, CancellationToken ct)
     {
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);
         await using var cmd = new NpgsqlCommand(
             $"""
-            SELECT e.event_id, e.event_type, e.data::text
+            SELECT e.event_id, e.event_type, e.data::text, e.global_position
             FROM events e
-            WHERE e.event_type IN ('VacationAutoPaidOut', 'TerminationPayoutRequested', 'SettlementReversed', 'SaerligeFeriedagePaidOut')
+            WHERE e.global_position > @afterPosition AND e.global_position <= @upToPosition
+              AND e.event_type IN ('VacationAutoPaidOut', 'TerminationPayoutRequested', 'SettlementReversed', 'SaerligeFeriedagePaidOut')
               AND NOT EXISTS (
                     SELECT 1 FROM settlement_payroll_inbox i
                     WHERE i.source_event_id = e.event_id
@@ -103,11 +115,13 @@ public sealed class SettlementInboxLineRepository
             """, conn);
         cmd.Parameters.AddWithValue("batchSize", batchSize);
         cmd.Parameters.AddWithValue("now", now);
+        cmd.Parameters.AddWithValue("afterPosition", afterPosition);
+        cmd.Parameters.AddWithValue("upToPosition", upToPosition);
 
         var result = new List<PendingEvent>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
-            result.Add(new PendingEvent(reader.GetGuid(0), reader.GetString(1), reader.GetString(2)));
+            result.Add(new PendingEvent(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3)));
         return result;
     }
 
@@ -613,8 +627,8 @@ public sealed class SettlementInboxLineRepository
 
             // The status is decided server-side off the POST-increment attempts (UPDATE branch) or the
             // first attempt = 1 (INSERT branch). @forceDeadLetter short-circuits both to DEAD_LETTER.
-            // shortcut(pending): a new row's created_at is the database clock's; upgrade when the two clocks can differ by more than seconds.
-            // shortcut(pending): tries never reset, so ten unrelated faults during a long wait give the payout up; upgrade when payouts wait for months.
+            // shortcut(QUAL-351): a new row's created_at is the database clock's; upgrade when the two clocks can differ by more than seconds.
+            // shortcut(QUAL-351): tries never reset, so ten unrelated faults during a long wait give the payout up; upgrade before real pay codes are loaded.
             await using var cmd = new NpgsqlCommand(
                 """
                 INSERT INTO settlement_payroll_inbox (
@@ -660,12 +674,13 @@ public sealed class SettlementInboxLineRepository
 
     /// <summary>
     /// Records that a payout waits for a pay code that does not exist yet (QUAL-066). That is nobody's failed
-    /// attempt, so <c>attempts</c> is untouched and the payout is never given up. The pause equals the row's
-    /// age, held between 30 seconds and 1 hour. Runs after the rollback in its own re-locked transaction, and
+    /// attempt, so <c>attempts</c> is untouched: the payout is not given up for lacking a code, though other
+    /// faults still count (QUAL-351). The pause equals the row's age, held between 30 seconds and 1 hour. Runs after the rollback in its own re-locked transaction, and
     /// writes nothing when the event is already finished, for the reasons given at
-    /// <see cref="WriteDiagnosticsAsync"/>.
+    /// <see cref="WriteDiagnosticsAsync"/>. Answers whether the payout was not waiting before, or <c>null</c>
+    /// when nothing was written.
     /// </summary>
-    public async Task WriteWaitingAsync(
+    public async Task<bool?> WriteWaitingAsync(
         Guid eventId, SettlementIdentity identity, string missingPayCode, string error, DateTimeOffset now, CancellationToken ct)
     {
         await using var conn = _connectionFactory.Create();
@@ -674,8 +689,9 @@ public sealed class SettlementInboxLineRepository
         await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
         await AcquireEmployeeLockAsync(conn, tx, identity.EmployeeId, ct);
         if (await GetTerminalStatusAsync(conn, tx, eventId, bucket: null, ct) is not null)
-            return;
+            return null;
 
+        // The subquery in RETURNING sees the row as it was before this statement.
         await using var cmd = new NpgsqlCommand(
             """
             INSERT INTO settlement_payroll_inbox (
@@ -691,13 +707,18 @@ public sealed class SettlementInboxLineRepository
                       GREATEST(@now - settlement_payroll_inbox.created_at, INTERVAL '30 seconds'), INTERVAL '1 hour'),
                   updated_at = @now
               WHERE settlement_payroll_inbox.processing_status = 'RETRY_PENDING'
+            RETURNING NOT EXISTS (
+                SELECT 1 FROM settlement_payroll_inbox was
+                WHERE was.source_event_id = @eventId AND was.bucket = @bucket
+                  AND was.missing_pay_code IS NOT NULL)
             """, conn, tx);
         BindIdentity(cmd, eventId, identity, EventLevelBucket);
         cmd.Parameters.AddWithValue("error", error);
         cmd.Parameters.AddWithValue("missingPayCode", missingPayCode);
         cmd.Parameters.AddWithValue("now", now);
-        await cmd.ExecuteNonQueryAsync(ct);
+        var newlyWaiting = await cmd.ExecuteScalarAsync(ct) as bool?;
         await tx.CommitAsync(ct);
+        return newlyWaiting;
     }
 
     /// <summary>

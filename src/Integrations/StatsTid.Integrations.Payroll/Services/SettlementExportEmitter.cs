@@ -58,8 +58,8 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// date) with the key components read from the settlement ROW's immutable snapshot under the
 /// lock. A missing snapshot / key datum produces NO line and fails closed (RETRY_PENDING →
 /// DEAD_LETTER on budget), never a live, empty-key, or hard-coded fallback. A missing MAPPING also
-/// produces no line, but the payout waits for the pay code: it costs no try and is never given up
-/// (QUAL-066).
+/// produces no line, but the payout waits for the pay code: that costs no try, so it is not given up
+/// for lacking a code, though other faults still count (QUAL-066, QUAL-351).
 /// Lines are money-free: <c>hours</c> = a day-count, <c>amount = 0</c> (pinned in SQL), no rate
 /// read (SLS owns the kroner). Compensating lines COPY the compensated line's
 /// mapping/period/quantity (R8) — direction is <c>line_kind</c>, never a negative quantity.
@@ -108,7 +108,7 @@ public sealed class SettlementExportEmitter : BackgroundService
     /// </summary>
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(30);
 
-    /// <summary>Max events drained per poll — small; settlement events are rare.</summary>
+    /// <summary>Max events read at a time; a drain reads batch after batch.</summary>
     private const int BatchSize = 100;
 
     /// <summary>
@@ -182,23 +182,25 @@ public sealed class SettlementExportEmitter : BackgroundService
     }
 
     /// <summary>
-    /// Reads batches until one holds nothing new, so a full batch of due waiting payouts never stands in front
-    /// of a ready one (QUAL-066). Each event is tried at most once per drain.
+    /// Reads batch after batch, each after the last position read, up to the highest position at the start. So
+    /// each event is tried at most once per drain whatever becomes of it, a payout that waits or fails never
+    /// stands in front of a ready one (QUAL-066), and the drain ends. Every drain starts from the beginning, so
+    /// an event that commits late with a lower position is not missed.
     /// </summary>
     private async Task DrainOnceAsync(CancellationToken ct)
     {
-        // One "now" for the whole drain: a payout that starts waiting during it is not due again before the next.
-        var now = _clock.GetUtcNow();
-        var tried = new HashSet<Guid>();
+        var lastPosition = await _repo.GetHighestEventPositionAsync(ct);
+        var position = 0L;
         while (true)
         {
-            var batch = await _repo.GetUnconsumedSettlementEventsAsync(BatchSize, now, ct);
-            var events = batch.Where(e => tried.Add(e.EventId)).ToList();
+            var events = await _repo.GetUnconsumedSettlementEventsAsync(
+                BatchSize, _clock.GetUtcNow(), position, lastPosition, ct);
             if (events.Count == 0) return;
 
             _logger.LogInformation("SettlementExportEmitter: {Count} unconsumed settlement event(s) to stage", events.Count);
             await ProcessBatchAsync(events, ct);
-            if (batch.Count < BatchSize) return;
+            if (events.Count < BatchSize) return;
+            position = events[^1].GlobalPosition;
         }
     }
 
@@ -1016,18 +1018,21 @@ public sealed class SettlementExportEmitter : BackgroundService
         SettlementInboxLineRepository.PendingEvent pending, SettlementIdentity identity,
         string missingPayCode, string error, CancellationToken ct)
     {
-        _logger.LogWarning(
-            "SettlementExportEmitter: event {EventId} ({EventType}) for {EmployeeId}/{Type}/{Year} waits for a pay code: {Error}",
-            pending.EventId, pending.EventType, identity.EmployeeId, identity.EntitlementType, identity.EntitlementYear, error);
         try
         {
-            await _repo.WriteWaitingAsync(pending.EventId, identity, missingPayCode, error, _clock.GetUtcNow(), ct);
+            var newlyWaiting = await _repo.WriteWaitingAsync(
+                pending.EventId, identity, missingPayCode, error, _clock.GetUtcNow(), ct);
+            if (newlyWaiting is null) return; // finished by another copy
+
+            _logger.Log(newlyWaiting.Value ? LogLevel.Warning : LogLevel.Information,
+                "SettlementExportEmitter: event {EventId} ({EventType}) for {EmployeeId}/{Type}/{Year} waits for a pay code: {Error}",
+                pending.EventId, pending.EventType, identity.EmployeeId, identity.EntitlementType, identity.EntitlementYear, error);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex,
-                "SettlementExportEmitter: failed to record that event {EventId} waits for a pay code; will retry on next poll.",
-                pending.EventId);
+                "SettlementExportEmitter: failed to record that event {EventId} waits for a pay code ({MissingPayCode}); will retry on next poll.",
+                pending.EventId, missingPayCode);
         }
     }
 
