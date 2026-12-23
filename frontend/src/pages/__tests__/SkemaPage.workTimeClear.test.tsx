@@ -301,8 +301,10 @@ describe('SkemaPage — the grid follows the newest unanswered work-time save (A
     held[0](200) // A, older than C
     await settle()
     expect(times(await reopen('2026-03-02'))).toEqual(['11:00', '16:00'])
+    // Three saves were out at once, so the day is read after the last answer: the server holds C.
+    monthData = makeMonth({ workTime: [{ date: '2026-03-02', intervals: [{ start: '11:00', end: '16:00', invalid: false }] }] })
     held[1](500) // B, superseded by C
-    await screen.findByRole('alert')
+    await screen.findByText(/Kunne ikke gemme/) // beside the day's own "kendes ikke" (QUAL-312)
     expect(times(await reopen('2026-03-02'))).toEqual(['11:00', '16:00'])
     fireEvent.click(screen.getByRole('button', { name: /Næste/ }))
     await settle()
@@ -323,6 +325,8 @@ describe('SkemaPage — the grid follows the newest unanswered work-time save (A
     await waitFor(() => expect(held).toHaveLength(2))
     held[1](422) // B refused first
     await settle()
+    // What the server holds once A answers: with two saves out at once the day is read again.
+    monthData = makeMonth({ workTime: [{ date: '2026-03-02', intervals: [{ start: '09:00', end: '16:00', invalid: false }] }] })
     held[0](200) // then A answers
     await settle()
     expect(times(await reopen('2026-03-02'))).toEqual(['09:00', '16:00'])

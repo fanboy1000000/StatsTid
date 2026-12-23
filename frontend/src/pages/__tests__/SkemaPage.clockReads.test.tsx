@@ -1,0 +1,429 @@
+// S152 ruling 103 — a day's clock times are recorded as an hours cell is: a read begun before an
+// edit or a save of the day is dropped, and the day is read again after the last write has answered.
+//
+// The named orders, and random ones from fixed seeds against a small server. THE PROPERTY: whenever
+// the day counts as known (nothing typed waits, no save is out, no "kendes ikke"), the month shown
+// holds what the server holds; and once everything has answered the day becomes known.
+//
+// The server stores a save at any time between its arrival and its answer, or never. A month read
+// is answered with what was stored when it arrived, however late the answer is.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { screen, fireEvent, act, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { renderWithCalendar } from '../../test/renderWithCalendar'
+import { SkemaPage } from '../SkemaPage'
+import { storeTestLogin } from '../../test/login'
+import { endLogin } from '../../lib/pageSaves'
+import type { SkemaMonthData } from '../../types'
+
+vi.mock('../../contexts/AuthContext', () => ({
+  useAuth: () => ({
+    user: { employeeId: 'emp001', role: 'Employee' },
+    role: 'Employee',
+    orgId: 'STY01',
+    agreementCode: 'AC',
+    isAuthenticated: true,
+    login: vi.fn(),
+    logout: vi.fn(),
+  }),
+}))
+
+const mockFetch = vi.fn()
+vi.stubGlobal('fetch', mockFetch)
+
+const drift = { projectId: 'p-drift', projectCode: 'DRIFT', projectName: 'Drift & support', sortOrder: 0 }
+
+/** When the day's one work period (from 08:00) ends on the server; null when it has none. */
+let stored: string | null
+
+function makeMonth(month: number, end: string | null): SkemaMonthData {
+  const mm = String(month).padStart(2, '0')
+  const days = Array.from({ length: 30 }, (_, i) => `2026-${mm}-${String(i + 1).padStart(2, '0')}`)
+  const march = month === 3
+  return {
+    year: 2026, month, daysInMonth: 30, projects: [drift], absenceTypes: [],
+    entries: march ? [{ date: '2026-03-05', projectCode: 'DRIFT', hours: 8 }] : [],
+    absences: [],
+    approval: march ? { periodId: 'p-1', status: 'REJECTED', version: 2 } as SkemaMonthData['approval'] : null,
+    employeeDeadline: '2026-04-05', managerDeadline: '2026-04-10',
+    workTime: march && end ? [{ date: '2026-03-05', intervals: [{ start: '08:00', end, invalid: false }] }] : [],
+    dailyNorm: days.map((date) => ({ date, hours: 7.4 })),
+    rowPreferences: { configured: true, projects: [drift], absenceTypes: [] },
+    catalogs: { projects: [drift], absenceTypes: [] },
+    boundaryWorkTime: [], fullDayNormAtMonthEnd: 7.4, consumptionBasis: [], minimumRest: [],
+    days: days.map((date) => ({ date, plannedHours: 7.4, closureDay: false, customaryDay: false, customaryDayHours: 0, onFlexScheme: true, flexDailyCreditCapHours: null })),
+  }
+}
+
+const summary = {
+  employeeId: 'emp001', year: 2026, month: 3, flexBalance: 0, flexBalanceMonth: '2026-02', flexDelta: 0,
+  vacationDaysUsed: 0, vacationDaysEntitlement: 25, normHoursExpected: 162.8, normHoursActual: 0,
+  overtimeHours: 0, agreementCode: 'AC', hasMerarbejde: true, entitlements: [], overtimeBalance: null,
+}
+
+function json(body: unknown, status = 200) {
+  return { ok: status >= 200 && status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) }
+}
+
+type SaveBody = {
+  workTime: { intervals: { end: string }[] }[] | null
+  cleared?: { workTime: unknown[] | null }
+}
+interface Save {
+  stored: boolean
+  answered: boolean
+  store: () => void
+  answer: (status?: number) => Promise<void>
+}
+let saves: Save[]
+let reads: { release: () => Promise<void>; released: boolean }[]
+/** While true, a month read waits until the test releases it. */
+let holdReads: boolean
+let sends: number
+
+beforeEach(() => {
+  storeTestLogin()
+  stored = '15:00'
+  saves = []
+  reads = []
+  holdReads = false
+  sends = 0
+  mockFetch.mockReset()
+  mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.includes('/api/skema/emp001/month')) {
+      const answer = json(makeMonth(Number(new URL(url, 'http://x').searchParams.get('month')), stored))
+      if (!holdReads) return answer
+      return new Promise((resolve) => {
+        const read = {
+          released: false,
+          release: async () => {
+            read.released = true
+            await act(async () => { resolve(answer); await vi.advanceTimersByTimeAsync(100) })
+          },
+        }
+        reads.push(read)
+      })
+    }
+    if (url.includes('/api/balance/emp001/summary')) return json(summary)
+    if (url.includes('/api/compliance/')) return json({ ruleId: 'EU_WTD', employeeId: 'emp001', success: true, violations: [], warnings: [] })
+    if (url.includes('/api/skema/emp001/save') && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as SaveBody
+      return new Promise((resolve) => {
+        const save: Save = {
+          stored: false,
+          answered: false,
+          store: () => {
+            save.stored = true
+            if (body.workTime?.length) stored = body.workTime[0].intervals[0].end
+            else if (body.cleared?.workTime?.length) stored = null
+          },
+          answer: async (status = 200) => {
+            if (status === 200 && !save.stored) save.store()
+            save.answered = true
+            await act(async () => { resolve(json(status === 200 ? {} : { error: 'boom' }, status)); await vi.advanceTimersByTimeAsync(100) })
+          },
+        }
+        saves.push(save)
+      })
+    }
+    if (url.includes('/employee-approve')) sends += 1
+    return json({})
+  })
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+})
+afterEach(() => { vi.useRealTimers() })
+
+const open = () =>
+  renderWithCalendar(
+    '2026-03-15',
+    <MemoryRouter initialEntries={['/tid/registrering?year=2026&month=3']}>
+      <SkemaPage />
+    </MemoryRouter>,
+  )
+const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+const DAY = { name: 'Registrér arbejdstid 2026-03-05' }
+const workDay = () => screen.getByRole('button', DAY)
+const field = (name: 'Fra' | 'Til') => within(screen.getByRole('dialog')).getByLabelText(name) as HTMLInputElement
+const type = (name: 'Fra' | 'Til', value: string) => { fireEvent.change(field(name), { target: { value } }) }
+const unknown = () => screen.queryByText(/Arbejdstid 5\. marts: Den gemte værdi kendes ikke|Arbejdstid 5\. marts: Dine timer er måske ikke gemt/)
+const replaced = () => screen.queryByText(/Der er gemt en anden værdi/)
+
+async function approve() {
+  fireEvent.click(screen.getByRole('button', { name: 'Godkend måned' }))
+  await pass(100)
+}
+
+/** An earlier page sends 14:00 and is left; this page outwaits it and opens the day. Its answer
+    then comes, and the read made after it is held. */
+async function lateReadHeld() {
+  stored = '16:00' // so that the times typed below are a change
+  const first = open()
+  await screen.findByText('Drift & support')
+  fireEvent.click(workDay())
+  type('Til', '14:00')
+  first.unmount()
+  await pass(100)
+  open()
+  await pass(16_000)
+  fireEvent.click(workDay())
+  holdReads = true
+  await saves[0].answer()
+  expect(reads).toHaveLength(1)
+  holdReads = false
+}
+
+/** The day is known, shows `end` on grid and panel, and the month can be sent. */
+async function expectKnown(end: string, grid: string) {
+  expect(unknown()).toBeNull()
+  expect(replaced()).toBeNull()
+  expect(field('Til').value).toBe(end)
+  expect(workDay().textContent).toBe(grid)
+  expect(stored).toBe(end)
+  await approve()
+  expect(sends).toBe(1)
+}
+
+describe('a read begun before clock times were edited or saved', () => {
+  it('answering after the newer save is dropped', async () => {
+    await lateReadHeld()
+    type('Til', '15:00')
+    await pass(1_100)
+    await saves[1].answer()
+    await reads[0].release()
+    await expectKnown('15:00', '+1,0')
+  })
+
+  it('answering between the edit and the send is dropped', async () => {
+    await lateReadHeld()
+    type('Til', '15:00')
+    await reads[0].release()
+    expect(field('Til').value).toBe('15:00')
+    expect(unknown()).not.toBeNull()
+    expect(replaced()).toBeNull()
+    await pass(1_100)
+    await saves[1].answer()
+    await expectKnown('15:00', '+1,0')
+  })
+
+  it('answering between the send and its answer is dropped, and the month waits', async () => {
+    await lateReadHeld()
+    type('Til', '15:00')
+    await pass(1_100)
+    await reads[0].release()
+    expect(field('Til').value).toBe('15:00')
+    expect(unknown()).not.toBeNull()
+    await approve() // waits for the save, and for the read after it
+    expect(sends).toBe(0)
+    holdReads = true
+    await saves[1].answer()
+    expect(sends).toBe(0)
+    expect(screen.queryByText(/Måneden blev ikke sendt/)).toBeNull()
+    await reads[1].release()
+    expect(sends).toBe(1)
+    expect(stored).toBe('15:00')
+    expect(field('Til').value).toBe('15:00')
+    expect(unknown()).toBeNull()
+  })
+
+  it('answering after a failed save leaves the typed times unconfirmed until "Læs igen" has sent them', async () => {
+    await lateReadHeld()
+    type('Til', '15:00')
+    await pass(1_100)
+    await saves[1].answer(500)
+    await reads[0].release()
+    expect(field('Til').value).toBe('15:00')
+    expect(unknown()).not.toBeNull()
+    expect(workDay().textContent).toBe('?')
+    fireEvent.click(screen.getByRole('button', { name: /Læs igen/ }))
+    await pass(100)
+    expect(saves).toHaveLength(3)
+    await saves[2].answer()
+    await expectKnown('15:00', '+1,0')
+  })
+
+  it('answering after a refused save is dropped, and the day is read again', async () => {
+    await lateReadHeld()
+    type('Til', '15:00')
+    await pass(1_100)
+    stored = '13:00' // what the server holds now is not what the held read saw
+    await saves[1].answer(422)
+    await reads[0].release()
+    expect(unknown()).toBeNull()
+    expect(field('Til').value).toBe('13:00')
+    expect(workDay().textContent).toBe('+3,0')
+    await approve()
+    expect(sends).toBe(1)
+  })
+
+  it('a change withdrawn by half-typing before it is sent: the day is read, and the half-typed field stays', async () => {
+    await lateReadHeld()
+    type('Til', '15:00')
+    type('Til', '')
+    await pass(100)
+    expect(unknown()).toBeNull()
+    expect(workDay().textContent).toBe('+2,0')
+    expect(field('Til').value).toBe('')
+    await pass(1_100)
+    expect(saves).toHaveLength(1)
+  })
+})
+
+describe('a save of clock times that proves nothing about what is stored', () => {
+  async function openDay() {
+    open()
+    await screen.findByText('Drift & support')
+    fireEvent.click(workDay())
+  }
+
+  it('answered with a server fault: the day is unknown, though it may have been stored', async () => {
+    await openDay()
+    type('Til', '14:00')
+    await pass(1_100)
+    await saves[0].answer(500)
+    expect(unknown()).not.toBeNull()
+    expect(workDay().textContent).toBe('?')
+  })
+
+  it('out at the same time as a later one: the day is read after the last answer', async () => {
+    await openDay()
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '13:00')
+    await pass(16_000) // the later save stops waiting for the earlier one and leaves
+    expect(saves).toHaveLength(2)
+    await saves[1].answer()
+    await saves[0].answer() // stored last
+    expect(field('Til').value).toBe('14:00')
+    expect(workDay().textContent).toBe('+2,0')
+    expect(replaced()).not.toBeNull()
+  })
+})
+
+/** mulberry32: a small seeded generator. */
+function generator(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+async function run(seed: number, steps: number) {
+  const random = generator(seed)
+  const chance = (p: number) => random() < p
+  const pick = <T,>(list: T[]): T | undefined => list[Math.floor(random() * list.length)]
+  const log: string[] = []
+  // What the person entered and no save has carried successfully or refused.
+  let waits = false
+  let carried = 0
+
+  stored = '15:00'
+  saves = []
+  reads = []
+  holdReads = false
+  let page = open()
+  await screen.findByText('Drift & support')
+  if (chance(0.8)) {
+    // An earlier page leaves a save behind, which may or may not outlive the next page's wait.
+    fireEvent.click(workDay())
+    type('Til', '14:00')
+    page.unmount()
+    await pass(100)
+    carried = saves.length
+    page = open()
+    await pass(16_000)
+    // Its answer is what starts a late read: the run begins with reads mostly held.
+    holdReads = chance(0.8)
+    log.push('earlierPage')
+  }
+
+  const shown = () => screen.queryByRole('button', DAY)
+  const march = () => !!shown() && !!screen.queryByText('Marts 2026')
+  const panel = () => {
+    if (!march()) return false
+    if (!screen.queryByRole('dialog')) fireEvent.click(workDay())
+    return true
+  }
+  const open_ = () => saves.filter((s) => !s.answered)
+  const answer = async (save: Save, status: number) => {
+    const newest = save === saves[saves.length - 1]
+    await save.answer(status)
+    // A failure the person still has on screen is re-queued; a refusal or a success is not.
+    if (newest && status !== 200 && status !== 422) waits = true
+  }
+
+  const operations: [string, number, () => Promise<unknown> | unknown][] = [
+    ['type', 5, () => { if (panel()) { if (!field('Fra').value) type('Fra', '08:00'); type('Til', pick(['11:00', '12:00', '13:00', '14:00', '15:00'])!) } }],
+    // A half-typed row withdraws the unsent change, or keeps the value last sent and sends that: once
+    // the timer has run, nothing typed waits either way.
+    ['halfType', 2, async () => { if (panel() && field('Fra').value) { type('Til', ''); await pass(1_100); waits = false } }],
+    ['remove', 1, () => { if (panel() && field('Fra').value) { type('Fra', ''); type('Til', '') } }],
+    ['timer', 6, () => pass(1_100)],
+    ['outwait', 2, () => pass(16_000)],
+    ['store', 3, () => pick(open_().filter((x) => !x.stored))?.store()],
+    ['answer', 7, () => { const s = pick(open_()); if (s) return answer(s, s.stored ? pick([200, 200, 500])! : pick([200, 422, 500, 403])!) }],
+    ['holdReads', 4, () => { holdReads = !holdReads }],
+    ['release', 4, () => pick(reads.filter((r) => !r.released))?.release()],
+    ['next', 1, () => { if (march()) fireEvent.click(screen.getByRole('button', { name: /Næste/ })) }],
+    ['back', 2, () => { if (screen.queryByText('April 2026')) fireEvent.click(screen.getByRole('button', { name: /Forrige/ })) }],
+    ['readAgain', 1, () => { const b = screen.queryByRole('button', { name: /Læs igen/ }); if (b) fireEvent.click(b) }],
+  ]
+  const deck = operations.flatMap(([name, weight, op]) => Array.from({ length: weight }, () => ({ name, op })))
+
+  const problem = (why: string) => `seed ${seed}: ${why}; stored ${stored}\n  ${log.join(' | ')}`
+  const check = () => {
+    // Each save carries what was entered before it left.
+    if (saves.length > carried) { carried = saves.length; waits = false }
+    if (!march() || waits || open_().length > 0 || unknown()) return null
+    const grid = workDay().textContent
+    const worked = stored ? Number(stored.slice(0, 2)) - 8 : null
+    if (worked !== null ? grid !== `+${8 - worked},0` : /^\+[1-5],0$/.test(grid ?? '')) return problem(`known, but the grid says "${grid}"`)
+    return null
+  }
+
+  for (let i = 0; i < steps; i++) {
+    const { name, op } = pick(deck)!
+    const before = saves.length
+    await op()
+    await pass(10)
+    log.push(name + '[' + (march() ? workDay().textContent : '-') + ' ' + stored + ' ' + open_().length + (waits ? 'w' : '') + (unknown() ? 'u' : '') + ']')
+    if (name === 'type' || name === 'remove') { if (saves.length === before && march()) waits = true }
+    const failed = check()
+    if (failed) { page.unmount(); return failed }
+  }
+
+  // Everything is answered, and every read succeeds.
+  holdReads = false
+  for (let i = 0; i < 8; i++) {
+    for (const r of reads.filter((x) => !x.released)) await r.release()
+    for (const s of open_()) await answer(s, 200)
+    await pass(16_000)
+    if (screen.queryByText('April 2026')) fireEvent.click(screen.getByRole('button', { name: /Forrige/ }))
+    const again = screen.queryByRole('button', { name: /Læs igen/ })
+    if (again) fireEvent.click(again)
+    await pass(1_100)
+    if (march() && !unknown() && open_().length === 0 && !waits && reads.every((r) => r.released)) break
+  }
+  const end = !march() ? problem('March is not shown at the end')
+    : unknown() || open_().length > 0 ? problem('never becomes known')
+    : check()
+  page.unmount()
+  return end
+}
+
+const SEEDS = 30
+
+describe('clock times in random orders', () => {
+  it('a day that counts as known shows what is stored, and every day becomes known', async () => {
+    const failures: string[] = []
+    for (let seed = 1; seed <= SEEDS && failures.length < 3; seed++) {
+      endLogin() // nothing of the run before is waited for
+      storeTestLogin()
+      const failure = await run(seed, 25)
+      if (failure) failures.push(failure)
+      document.body.innerHTML = ''
+    }
+    expect(failures).toEqual([])
+  }, 300_000)
+})

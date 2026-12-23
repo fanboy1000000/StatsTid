@@ -147,6 +147,30 @@ describe('a real change by a colleague', () => {
     expect(writes()[1].body.annualQuota).toBe(7)
   })
 
+  it.each([
+    ['unknown, and was stored', 500],
+    ['refused: the type already has one', 409],
+  ])('a create with other fixed fields that was %s: the stored ones are sent and shown', async (_name, status) => {
+    stored = []
+    serve(() => { stored = [{ ...row, accrualModel: 'IMMEDIATE', resetMonth: 1, version: 1 }]; return response(status, {}) },
+      () => response(500, {}))
+    render(<Harness initial={[]} />)
+    click('Tilfoej berettigelse')
+    set(/^Type/, 'CARE_DAY')
+    set(/^Akkumuleringsmodel/, 'MONTHLY_ACCRUAL')
+    set(/^Nulstillingsmaaned/, '9')
+    set(/^Aarlig kvote/, '7')
+    click('Opret')
+    await comparison()
+    expect(writes()[0].body).toMatchObject({ accrualModel: 'MONTHLY_ACCRUAL', resetMonth: 9 })
+    click('Gem mine i stedet')
+    await waitFor(() => expect(writes()).toHaveLength(2))
+    expect(writes()[1].body).toMatchObject({ accrualModel: 'IMMEDIATE', resetMonth: 1, annualQuota: 7 })
+    expect((screen.getByLabelText(/^Akkumuleringsmodel/) as HTMLInputElement).value).toBe('Straks')
+    expect((screen.getByLabelText(/^Nulstillingsmaaned/) as HTMLInputElement).value).toBe('Januar')
+    expect(quota()).toBe('7')
+  })
+
   it('nothing is compared while the save is out', async () => {
     serve(() => new Promise(() => {}))
     edit('9')

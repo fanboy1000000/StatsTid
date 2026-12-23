@@ -562,6 +562,8 @@ export function SkemaPage() {
   const hydrationEpochRef = useRef(0)
 
   const workTimeDirtyRef = useRef<Set<string>>(new Set())
+  // Per dirty day, the number of the write that waits in its record.
+  const workTimeQueuedRef = useRef<Map<string, number>>(new Map())
   // Days whose period rows were all removed (and not re-entered since): posted as removals.
   const workTimeRemovedRef = useRef<Set<string>>(new Set())
   // Re-seeds the open day panel's rows for reverted days (set once the panel state exists below).
@@ -641,6 +643,7 @@ export function SkemaPage() {
     serverWorkIntervalsRef.current = new Map(workIntervalsFromData)
     pendingChangesRef.current = []
     workTimeDirtyRef.current = new Set()
+    workTimeQueuedRef.current = new Map() // hydrate() drops the unsent writes themselves
     workTimeRemovedRef.current = new Set()
     workTimeInFlightRef.current = new Map()
     halfTypedDaysRef.current = new Set()
@@ -803,6 +806,93 @@ export function SkemaPage() {
     })
   }, [restoreTarget])
 
+  /** Read the month back and show what the server holds for these cells. A cell with a write out,
+      or a newer one since the read began, is left to that write's own answer. If the month cannot
+      be read, the value is unknown and is not shown. `notStored`: these cells' restoring save was
+      answered as not stored. */
+  const readBack = useCallback(async (env: MonthEnv, cells: { rowKey: string; date: string; hours: number | null; isAbsence: boolean }[], notStored: boolean) => {
+    const epoch = hydrationEpochRef.current
+    const marks = cells.map((c) => records.beginRead(`${c.rowKey}:${c.date}`))
+    // Bounded: a read that does not answer leaves the value unknown, and "Læs igen" is the way out.
+    let month: Awaited<ReturnType<typeof readMonth>> = null
+    if (holds()) {
+      await waitBounded(readMonth(env.year, env.month).then((m) => { month = m }), SAVE_QUEUE_WAIT_MS)
+    }
+    const answered = month as Awaited<ReturnType<typeof readMonth>>
+    // A month no longer shown is settled in the records only; the shown cells are another month's.
+    const current = dataMonthRef.current
+    const onScreen = current != null && current.year === env.year && current.month === env.month
+    // The same month loaded again is left to that load's own read.
+    if (onScreen && epoch !== hydrationEpochRef.current) return
+    const confirmed: string[] = []
+    cells.forEach((c, i) => {
+      const key = `${c.rowKey}:${c.date}`
+      if (!records.readable(key, marks[i])) return
+      if (!answered) { records.lose(key); return }
+      if (!onScreen) { records.read(key, null); return }
+      if (c.rowKey === CLOCK_TIMES) {
+        const found = answered.workTime.find((w) => w.date === c.date)?.intervals ?? []
+        const changed = !workTimeDayEquals(found, workIntervalsRef.current.get(c.date) ?? [])
+        if (found.length > 0) serverWorkIntervalsRef.current.set(c.date, found.map((iv) => ({ start: iv.start, end: iv.end, ...(iv.invalid ? { invalid: true } : {}) })))
+        else serverWorkIntervalsRef.current.delete(c.date)
+        // Times typed since would have made this read out of date, so nothing typed is replaced. A
+        // half-typed day has no write: the panel keeps its text.
+        restoreWorkTimeDays([c.date])
+        if (!halfTypedDaysRef.current.has(c.date)) reseedPanelRef.current([c.date])
+        records.read(key, changed ? 'replaced' : null)
+        return
+      }
+      const found = c.isAbsence
+        ? answered.absences.find((a) => a.absenceType === c.rowKey && a.date === c.date)?.hours
+        : answered.entries.find((e) => (e.projectCode ?? '') === c.rowKey && e.date === c.date)?.hours
+      const value = found === 0 ? undefined : found
+      if (value === undefined) serverCellsRef.current.delete(key)
+      else serverCellsRef.current.set(key, value)
+      setLocalCells((prev) => {
+        const next = new Map(prev)
+        if (value === undefined) next.delete(key)
+        else next.set(key, value)
+        return next
+      })
+      const wanted = c.hours === 0 ? undefined : (c.hours ?? undefined)
+      // Said when what is stored is not what was asked for or what the field last showed.
+      const shown = localCellsRef.current.get(key)
+      records.read(key, notStored && value !== wanted ? 'restore' : value !== shown ? 'replaced' : null)
+      if (notStored && value === wanted) confirmed.push(c.date)
+    })
+    // What was asked for is stored after all: its "Ikke gemt" message goes.
+    if (confirmed.length > 0) confirmSaved(env.year, env.month, confirmed)
+  }, [readMonth, records, holds, confirmSaved, restoreWorkTimeDays])
+
+  // A day's clock times have the record of an hours cell (`CLOCK_TIMES`): every edit and every save
+  // is a write of it, so a read begun before is dropped and the day is read after the last answer.
+
+  /** The day has times to send: a write waits in its record (it replaces one never sent). */
+  const markClockDirty = useCallback((date: string) => {
+    workTimeDirtyRef.current.add(date)
+    workTimeQueuedRef.current.set(date, records.queue(`${CLOCK_TIMES}:${date}`, false))
+  }, [records])
+
+  /** Records the answer of each day's write and reads back the days it leaves in doubt. */
+  const answerClockWrites = useCallback((env: MonthEnv, writes: { date: string; seq: number }[], answer: WriteAnswer): Promise<void> => {
+    const toRead = writes
+      .filter((w) => records.answer(`${CLOCK_TIMES}:${w.date}`, w.seq, answer))
+      .map((w) => ({ rowKey: CLOCK_TIMES, date: w.date, hours: null, isAbsence: false }))
+    return toRead.length > 0 ? readBack(env, toRead, false) : Promise.resolve()
+  }, [records, readBack])
+
+  /** Days that will not send after all: their waiting writes go, as refused (nothing of the
+      person's waits). */
+  const withdrawClockWrites = useCallback((dates: string[]) => {
+    const env = dataMonthRef.current
+    const writes = dates.flatMap((date) => {
+      const seq = workTimeQueuedRef.current.get(date)
+      workTimeQueuedRef.current.delete(date)
+      return seq === undefined ? [] : [{ date, seq }]
+    })
+    if (env) void answerClockWrites(env, writes, 'refused')
+  }, [answerClockWrites])
+
   /** Send work-time rows under their own month (the month on screen when they were queued). On
       FAILURE: while that month is still the data on screen the dates go back to the dirty set
       (the local refs still hold the edits, so a retry rebuilds from live state); once it has
@@ -825,6 +915,15 @@ export function SkemaPage() {
       outstanding.set(seq, sentByDate.get(d)!.intervals)
       workTimeInFlightRef.current.set(d, outstanding)
     }
+    const writes = dates.map((date) => ({ date, seq: workTimeQueuedRef.current.get(date)! }))
+    for (const d of dates) workTimeQueuedRef.current.delete(d)
+    const forgetInFlight = () => {
+      for (const d of dates) {
+        const outstanding = workTimeInFlightRef.current.get(d)
+        outstanding?.delete(seq)
+        if (outstanding?.size === 0) workTimeInFlightRef.current.delete(d)
+      }
+    }
     const save = saveSerial({
       year: env.year,
       month: env.month,
@@ -833,14 +932,21 @@ export function SkemaPage() {
       workTime: payload,
       cleared: { entries: null, absences: null, workTime: clearedDates.map((date) => ({ date })) },
       isDropped: () => epoch !== hydrationEpochRef.current,
-    }).then((result) => {
+    }, undefined, () => { for (const w of writes) records.departed(`${CLOCK_TIMES}:${w.date}`, w.seq) }).then((result) => {
       const current = dataMonthRef.current
       const here =
         current != null && current.year === env.year && current.month === env.month && epoch === hydrationEpochRef.current
+      // Answered: it is no longer what a restore or a read-back may show.
+      forgetInFlight()
+      // No answer, or a server fault: the save may or may not be stored.
+      const answer: WriteAnswer = result.status === 'ok' ? 'stored' : result.status === 'rejected' ? 'refused'
+        : result.httpStatus === 0 || result.httpStatus >= 500 ? 'lost' : 'failed'
+      /** The read-back is part of the save: a flush waits for it too. */
+      const settle = () => answerClockWrites(env, writes, answer).then(() => outcomeOf(result.status))
       if (!here) {
         // Not the data now held (month navigation, refetch): never touch the current local or
         // server-truth state with it. A failure is DROPPED (the alert comes from the hook).
-        return outcomeOf(result.status)
+        return settle()
       }
       if (result.status === 'rejected') {
         // 422 — REVERT each affected day's work-time to the newest save still outstanding, else
@@ -860,7 +966,7 @@ export function SkemaPage() {
           restoreWorkTimeDays(revertDates, seq)
           reseedPanelRef.current(revertDates, seq)
         }
-        return 'refused' // resolved: reverted to the newest outstanding save, else server truth.
+        return settle() // resolved: reverted to the newest outstanding save, else server truth.
       }
       if (result.status === 'ok') {
         // S73 Step-7a cycle-2 B2 — ADVANCE server truth on a SUCCESSFUL save, so a later 422
@@ -883,7 +989,7 @@ export function SkemaPage() {
         // after this one that is still outstanding, else server truth (which this save advanced).
         const settled = dates.filter((d) => !workTimeDirtyRef.current.has(d))
         if (settled.length > 0) restoreWorkTimeDays(settled, seq, seq)
-        return 'saved'
+        return settle()
       }
       // status 'failed' (400/401/403/404/409/5xx/network) — re-queue the dirty dates (B2 retry;
       // the local refs still hold the edits), EXCEPT a day whose panel is half-typed: that day
@@ -893,7 +999,7 @@ export function SkemaPage() {
       const halfTyped = dates.filter((d) => halfTypedDaysRef.current.has(d))
       for (const d of dates) {
         if (halfTyped.includes(d) || (workTimeAdvancedSeqRef.current.get(d) ?? 0) > seq) continue
-        workTimeDirtyRef.current.add(d)
+        markClockDirty(d)
         // A removal that failed while the grid shows the day empty is retried as a removal (a
         // half-typed withdrawal may have dropped its mark).
         if (clearedDates.includes(d) && (workIntervalsRef.current.get(d)?.length ?? 0) === 0) workTimeRemovedRef.current.add(d)
@@ -902,22 +1008,18 @@ export function SkemaPage() {
         for (const d of halfTyped) workTimeRemovedRef.current.delete(d)
         restoreWorkTimeDays(halfTyped, seq)
       }
-      return 'failed'
+      return settle()
     })
     workTimeSavesInFlightRef.current.set(save, env)
     unsettledSavesRef.current.set(save, env)
     trackSave(save, 'save', pageGone, { login, year: env.year, month: env.month, cells: [], days: dates })
+    for (const w of writes) records.send(`${CLOCK_TIMES}:${w.date}`, w.seq, save)
     void save.finally(() => {
       workTimeSavesInFlightRef.current.delete(save)
       unsettledSavesRef.current.delete(save)
-      for (const d of dates) {
-        const outstanding = workTimeInFlightRef.current.get(d)
-        outstanding?.delete(seq)
-        if (outstanding?.size === 0) workTimeInFlightRef.current.delete(d)
-      }
     })
     return save
-  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login])
+  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login, records, markClockDirty, answerClockWrites])
 
   /** Fire a workTime save for the given dirty dates (the month on screen; the payload is built
       from the live refs NOW). A day with intervals is posted; a day whose period rows were all
@@ -929,6 +1031,7 @@ export function SkemaPage() {
     if (!env) return Promise.resolve('saved')
     const posted = dates.filter((d) => (workIntervalsRef.current.get(d)?.length ?? 0) > 0)
     const removed = dates.filter((d) => !posted.includes(d) && workTimeRemovedRef.current.has(d))
+    withdrawClockWrites(dates.filter((d) => !posted.includes(d) && !removed.includes(d)))
     const open = openDayRef.current
     if (open !== null && dates.includes(open)) {
       for (const p of panelPeriodsRef.current) {
@@ -939,7 +1042,7 @@ export function SkemaPage() {
       }
     }
     return sendWorkTime(env, buildWorkTimePayload(posted, workIntervalsRef.current), removed)
-  }, [sendWorkTime])
+  }, [sendWorkTime, withdrawClockWrites])
 
   /** Bound a WHOLE flush (the in-flight saves it awaits AND the saves it fires itself). On timeout
       the flush is abandoned (it fires nothing more), the saves still unanswered are released from
@@ -1000,7 +1103,7 @@ export function SkemaPage() {
   }, [fireWorkTimeSave, flushBounded])
 
   const scheduleWorkTimeSave = useCallback((date: string) => {
-    workTimeDirtyRef.current.add(date)
+    markClockDirty(date)
     if (workTimeSaveTimerRef.current) clearTimeout(workTimeSaveTimerRef.current)
     workTimeSaveTimerRef.current = setTimeout(() => {
       workTimeSaveTimerRef.current = null
@@ -1008,7 +1111,7 @@ export function SkemaPage() {
       workTimeDirtyRef.current = new Set()
       void fireWorkTimeSave(dates)
     }, 1000)
-  }, [fireWorkTimeSave])
+  }, [fireWorkTimeSave, markClockDirty])
 
   /** `intervals` is the day's valid set; an empty set is an explicit removal of the day (the
       caller guarantees every row of the day panel is blank). */
@@ -1039,65 +1142,6 @@ export function SkemaPage() {
   // The day panel closes only for the two "wrong data" reasons, not for a prefs sequence
   // (the manager modal opens FROM the panel; closing it per action would lose the context).
   const panelBlocked = isPeriodReadOnly || monthMismatch
-
-  /** Read the month back and show what the server holds for these cells. A cell with a write out,
-      or a newer one since the read began, is left to that write's own answer. If the month cannot
-      be read, the value is unknown and is not shown. `refused`: the cells whose restoring save was
-      answered as not stored. */
-  const readBack = useCallback(async (env: MonthEnv, cells: { rowKey: string; date: string; hours: number | null; isAbsence: boolean }[], notStored: boolean) => {
-    const epoch = hydrationEpochRef.current
-    const marks = cells.map((c) => records.beginRead(`${c.rowKey}:${c.date}`))
-    // Bounded: a read that does not answer leaves the value unknown, and "Læs igen" is the way out.
-    let month: Awaited<ReturnType<typeof readMonth>> = null
-    if (holds()) {
-      await waitBounded(readMonth(env.year, env.month).then((m) => { month = m }), SAVE_QUEUE_WAIT_MS)
-    }
-    const answered = month as Awaited<ReturnType<typeof readMonth>>
-    // A month no longer shown is settled in the records only; the shown cells are another month's.
-    const current = dataMonthRef.current
-    const onScreen = current != null && current.year === env.year && current.month === env.month
-    // The same month loaded again is left to that load's own read.
-    if (onScreen && epoch !== hydrationEpochRef.current) return
-    const confirmed: string[] = []
-    cells.forEach((c, i) => {
-      const key = `${c.rowKey}:${c.date}`
-      if (!records.readable(key, marks[i])) return
-      if (!answered) { records.lose(key); return }
-      if (!onScreen) { records.read(key, null); return }
-      if (c.rowKey === CLOCK_TIMES) {
-        const found = answered.workTime.find((w) => w.date === c.date)?.intervals ?? []
-        const changed = !workTimeDayEquals(found, workIntervalsRef.current.get(c.date) ?? [])
-        if (found.length > 0) serverWorkIntervalsRef.current.set(c.date, found.map((iv) => ({ start: iv.start, end: iv.end, ...(iv.invalid ? { invalid: true } : {}) })))
-        else serverWorkIntervalsRef.current.delete(c.date)
-        // Times typed since and not yet sent stay; else the grid and an open panel show what is stored.
-        if (!workTimeDirtyRef.current.has(c.date)) {
-          restoreWorkTimeDays([c.date])
-          reseedPanelRef.current([c.date])
-        }
-        records.read(key, changed ? 'replaced' : null)
-        return
-      }
-      const found = c.isAbsence
-        ? answered.absences.find((a) => a.absenceType === c.rowKey && a.date === c.date)?.hours
-        : answered.entries.find((e) => (e.projectCode ?? '') === c.rowKey && e.date === c.date)?.hours
-      const value = found === 0 ? undefined : found
-      if (value === undefined) serverCellsRef.current.delete(key)
-      else serverCellsRef.current.set(key, value)
-      setLocalCells((prev) => {
-        const next = new Map(prev)
-        if (value === undefined) next.delete(key)
-        else next.set(key, value)
-        return next
-      })
-      const wanted = c.hours === 0 ? undefined : (c.hours ?? undefined)
-      // Said when what is stored is not what was asked for or what the field last showed.
-      const shown = localCellsRef.current.get(key)
-      records.read(key, notStored && value !== wanted ? 'restore' : value !== shown ? 'replaced' : null)
-      if (notStored && value === wanted) confirmed.push(c.date)
-    })
-    // What was asked for is stored after all: its "Ikke gemt" message goes.
-    if (confirmed.length > 0) confirmSaved(env.year, env.month, confirmed)
-  }, [readMonth, records, holds, confirmSaved, restoreWorkTimeDays])
 
   /** S73 R4 — fire a cell save for the given changes and split the rejected-save
       policy INSIDE the failure handler:
@@ -1593,6 +1637,7 @@ export function SkemaPage() {
         halfTypedDaysRef.current.add(date)
         if (workTimeDirtyRef.current.delete(date)) {
           workTimeRemovedRef.current.delete(date)
+          withdrawClockWrites([date])
           restoreWorkTimeDays([date])
         }
         return
@@ -1600,7 +1645,7 @@ export function SkemaPage() {
       halfTypedDaysRef.current.delete(date)
       handleWorkIntervalsChange(date, intervals)
     },
-    [handleWorkIntervalsChange, restoreWorkTimeDays, restoreTarget, editLocked],
+    [handleWorkIntervalsChange, restoreWorkTimeDays, restoreTarget, editLocked, withdrawClockWrites],
   )
 
   const handlePanelAllocationChange = useCallback(
@@ -1985,13 +2030,13 @@ export function SkemaPage() {
               {records.sending(key) ? (
                 `En ændring er stadig på vej. ${RELOAD_HINT}`
               ) : (<>
-                {unconfirmedCells.has(key) && 'De sendes igen, når du trykker »Læs igen«, »Godkend måned« eller retter timer i et felt. '}
+                {unconfirmedCells.has(key) && `De sendes igen, når du trykker »Læs igen«, »Godkend måned« eller retter ${rowKey === CLOCK_TIMES ? 'arbejdstiden' : 'timer i et felt'}. `}
                 <Button
                   variant="ghost"
                   size="sm"
                   // A save that waits to be sent again is sent first; its answer reads the month.
                   onClick={() => void (records.writing(key)
-                    ? flushCellSave()
+                    ? (rowKey === CLOCK_TIMES ? flushWorkTimeSave() : flushCellSave())
                     : readBack({ year, month }, [{ rowKey, date, hours: null, isAbsence: absenceTypeSet.has(rowKey) }], false))}
                 >
                   Læs igen
