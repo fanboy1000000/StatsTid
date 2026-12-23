@@ -313,7 +313,7 @@ describe('PersonDrawer - the HR flex cap exception section (S150 TASK-15095)', (
     await user.click(within(dialog).getByRole('button', { name: 'Giv undtagelse' }))
     await within(dialog).findByRole('button', { name: 'Gemmer…' })
     // The saving buttons are disabled, so Escape would go to <body>, outside the drawer; focus an enabled element inside the dialog first.
-    within(dialog).getByRole('button', { name: 'Close' }).focus()
+    within(dialog).getByRole('button', { name: 'Luk' }).focus()
     await user.keyboard('{Escape}')
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog', { name: GRANT })).toBeInTheDocument()
@@ -329,7 +329,7 @@ describe('PersonDrawer - the HR flex cap exception section (S150 TASK-15095)', (
     const dialog = await openGrantDialog(user)
     act(() => raiseToast.current!())
     await screen.findByText('Profilen er oprettet.')
-    within(dialog).getByRole('button', { name: 'Close' }).focus()
+    within(dialog).getByRole('button', { name: 'Luk' }).focus()
     await user.keyboard('{Escape}')
     expect(onClose).not.toHaveBeenCalled()
   })

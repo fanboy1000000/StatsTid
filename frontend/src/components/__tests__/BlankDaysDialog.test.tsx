@@ -8,7 +8,7 @@
 // Texts pinned word for word are the ones REF gives. The self text is REF A4's suggested text; the
 // text for HR (`audience="other"`) has no wording in REF, so it is pinned only by what it must and
 // must not say.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { BlankDaysDialog } from '../BlankDaysDialog'
@@ -259,6 +259,75 @@ describe('S154 GATE BlankDaysDialog — keyboard', () => {
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await waitFor(() => expect(opener).toHaveFocus())
+  })
+})
+
+// TASK-15409's own (not 15409-T's): a disabled button must not leave the focus on itself or on the page.
+describe('BlankDaysDialog — focus while a send is in progress', () => {
+  it('keeps the focus in the window, on nothing disabled', async () => {
+    const element = (busy: boolean) => (
+      <BlankDaysDialog
+        refusal={refusalOf(fourFridays)}
+        audience="self"
+        busy={busy}
+        onSendAnyway={() => {}}
+        onClose={() => {}}
+      />
+    )
+    const view = render(element(false))
+    const dialog = screen.getByRole('dialog')
+    await userEvent.click(sendButton(dialog)!)
+    expect(sendButton(dialog)).toHaveFocus()
+
+    view.rerender(element(true))
+
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    expect(document.activeElement).not.toBeDisabled()
+  })
+})
+
+// TASK-15409's own (not 15409-T's).
+describe('BlankDaysDialog — the element the page names', () => {
+  it('is passed on to the window: it gets the focus back after closing', async () => {
+    const user = userEvent.setup()
+    function Page() {
+      const [open, setOpen] = useState(false)
+      const send = useRef<HTMLButtonElement>(null)
+      return (
+        <>
+          <button ref={send}>Send måneden</button>
+          {/* Stands for whatever has the focus when the answer arrives: not the send button. */}
+          <button onClick={() => setOpen(true)}>answer</button>
+          {open && (
+            <BlankDaysDialog
+              refusal={refusalOf(fourFridays)}
+              audience="self"
+              busy={false}
+              onSendAnyway={() => {}}
+              onClose={() => setOpen(false)}
+              returnFocusTo={send}
+            />
+          )}
+        </>
+      )
+    }
+    render(<Page />)
+    await user.click(screen.getByRole('button', { name: 'answer' }))
+    await user.click(backButton(screen.getByRole('dialog')))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send måneden' })).toHaveFocus())
+  })
+})
+
+// TASK-15409's own (not 15409-T's).
+describe('parseBlankDaysRefusal — a date that does not exist', () => {
+  it.each(['2026-02-30', '2026-13-01', '2026-04-31', '2027-02-29', '2026-00-10'])('answers null for %s', (date) => {
+    const bad = { ...fourFridays, blankDays: [{ date, canAccept: true, reason: null }] }
+    expect(parseBlankDaysRefusal(422, JSON.stringify(bad))).toBeNull()
+  })
+
+  it('reads 29 February of a leap year', () => {
+    const leap = { ...fourFridays, blankDays: [{ date: '2028-02-29', canAccept: true, reason: null }] }
+    expect(parseBlankDaysRefusal(422, JSON.stringify(leap))?.blankDays[0].date).toBe('2028-02-29')
   })
 })
 
