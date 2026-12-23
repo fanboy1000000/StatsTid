@@ -976,9 +976,12 @@ describe('PersonDrawer — TASK-14836 FU-1 (C1-R1): the section validates and fo
     fireEvent.click(screen.getByTestId('pd-hrf-flex-no'))
     putResult = res(400, { fields: [{ field: 'EffectiveFrom', code: 'BEFORE_CURRENT_ROW', nearestValid: ['2026-03-09'] }] })
     fireEvent.click(screen.getByTestId('pd-hrf-save'))
-    await waitFor(() => expect(document.getElementById('pd-hrf-date-error')?.textContent).toBe('Datoen kan tidligst være 9. marts 2026.'))
+    // The focus is moved in an effect after the text is committed, so both are waited for.
+    await waitFor(() => {
+      expect(document.getElementById('pd-hrf-date-error')?.textContent).toBe('Datoen kan tidligst være 9. marts 2026.')
+      expect(document.activeElement).toBe(screen.getByTestId('pd-hrf-date'))
+    })
     expect(screen.getByTestId('pd-hrf-date').getAttribute('aria-invalid')).toBe('true')
-    expect(document.activeElement).toBe(screen.getByTestId('pd-hrf-date'))
   })
 
   it('(i5) R: 403 and 404 on save show their Danish texts', async () => {
