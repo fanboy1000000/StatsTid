@@ -128,7 +128,7 @@ public sealed class ProjectWriteTests : IClassFixture<ProjectHostFixture>
         using var response = await admin.PostAsJsonAsync($"/api/projects/{org}", CreateBody(field, kind));
 
         Assert.Equal(400, (int)response.StatusCode);
-        await AssertErrorBodyAsync(response);
+        await AssertErrorBodyAsync(response, "Projektet skal have");
         await AssertNothingCreatedAsync(org);
     }
 
@@ -153,7 +153,7 @@ public sealed class ProjectWriteTests : IClassFixture<ProjectHostFixture>
         using var response = await admin.PutAsJsonAsync($"/api/projects/{org}/{id}", RenameBody(kind));
 
         Assert.Equal(400, (int)response.StatusCode);
-        await AssertErrorBodyAsync(response);
+        await AssertErrorBodyAsync(response, "Projektet skal have");
         await AssertUntouchedAsync(org, id);
     }
 
@@ -458,11 +458,12 @@ public sealed class ProjectWriteTests : IClassFixture<ProjectHostFixture>
         => (long)(await _fx.ScalarAsync("SELECT COUNT(*) FROM audit_projection WHERE target_org_id = @p0", org))!;
 
     /// <summary>K2: the body of a 400 or 409 is <c>{ error }</c>, a sentence the page shows as it is.</summary>
-    private static async Task AssertErrorBodyAsync(HttpResponseMessage response)
+    private static async Task AssertErrorBodyAsync(HttpResponseMessage response, string expectedText = "")
     {
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         var member = Assert.Single(body.EnumerateObject().ToList());
         Assert.Equal("error", member.Name);
         Assert.False(string.IsNullOrWhiteSpace(member.Value.GetString()));
+        Assert.Contains(expectedText, member.Value.GetString());
     }
 }
