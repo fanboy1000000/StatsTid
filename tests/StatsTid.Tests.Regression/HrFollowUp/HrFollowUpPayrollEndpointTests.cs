@@ -187,8 +187,8 @@ public sealed class HrFollowUpPayrollEndpointTests : HrPayrollUndeliveredFixture
         await SeedEmployeeAsync("up_vac", OrgA);
         await SeedSettlementAsync("up_vac", sequence: 1, state: "REVERSED");
         await SeedPreparedLineAsync("up_vac", sequence: 1); // the earlier generation's line
-        await SeedSettlementAsync("up_vac", sequence: 2);
-        await SeedGivenUpAsync("up_vac", At("2025-11-07T09:00:00Z"), sequence: 2, attempts: 10);
+        await SeedSettlementAsync("up_vac", sequence: 3); // settlement rows are odd, reversals even
+        await SeedGivenUpAsync("up_vac", At("2025-11-07T09:00:00Z"), sequence: 3, attempts: 10);
         await SeedEmployeeAsync("up_special", OrgA);
         await SeedSettlementAsync("up_special", type: SpecialHoliday);
         await SeedGivenUpAsync("up_special", At("2025-11-08T09:00:00Z"), type: SpecialHoliday, attempts: 1);

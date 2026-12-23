@@ -61,6 +61,25 @@ public sealed class HrFollowUpPayrollWaitingTests : HrPayrollUndeliveredFixture
         Assert.Equal("RAW-WAITING", Items(admin)[0].GetProperty("errorDetail").GetString());
     }
 
+    /// <summary>C9 limits given-up payouts only: a waiting one clears itself once the code exists, also for
+    /// someone who has left. Red conditions: apply the given-up rule to waiting payouts; filter on active
+    /// people.</summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task WaitingPayout_OfSomeoneWhoHasLeft_IsShownToHr()
+    {
+        const string code = "VACATION_TERMINATION_PAYOUT, AC, OK24";
+        await SeedEmployeeAsync("wait_left", OrgA);
+        await MarkLeaverAsync("wait_left");
+        await SeedSettlementAsync("wait_left", trigger: "TERMINATION", payoutDays: 0m);
+        await SeedRetryAsync("wait_left", At("2025-11-10T09:00:00Z"), code);
+
+        var item = Item(await ReadAsync(Hr()), "wait_left");
+
+        Assert.Equal("WAITING_PAY_CODE", item.GetProperty("reason").GetString());
+        Assert.Equal(code, item.GetProperty("missingPayCode").GetString());
+    }
+
     /// <summary>The inbox still says "waiting" for the first two: the list reads the settlement row.
     /// Red conditions: read the inbox instead of the settlement row; keep a row that has been
     /// prepared.</summary>
