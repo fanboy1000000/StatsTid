@@ -298,7 +298,7 @@ HR sees its own organisations and fixed reasons. The error text is for global sc
 **D5: a correction describes the month part by part.**
 - **Key:** pay code, part start, part end, OK version, pay type. Lines of one key are added together. "Corrected" is the new total for the key; 0 means it is gone. A month's messages, applied in order, give the record's current lines.
 - A pure transfer in a paid month therefore sends lines although the pay is the same.
-- **The answer is stored** in `payroll_corrections`, bound to its token, employee and month. The same token gives the same answer.
+- **The answer is stored** in `payroll_corrections`, bound to its token, employee and month. The same token gives the same answer. A caller who sent no token gets one: in the answer, and in both 503s, "it is not known whether it was saved" and "it is saved, but its full answer could not be read".
 - **Nobody corrects their own month.** Another GlobalAdmin must. One person can still correct other people's months alone (SEC-054's residual, now with this limit).
 - `POST /api/payroll/export-corrections` is retired: it turned lines written by the caller into payroll text.
 
