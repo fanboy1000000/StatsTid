@@ -33,3 +33,8 @@
 
 22. Question 1, option (a): the wait can last weeks, when someone with a fixed day off starts a leave in mid-month. The owner has been told. The middle option, days ahead behind a second tick, is in r2's table but not recommended: it is a click past the same protection.
 23. Question 2, option (b): an ordinary leader cannot open the audit page, so (b) means the leader does not see it at all. It no longer removes the column.
+
+## On r2's two questions
+
+24. **Ruling 23, corrected:** under every answer to question 2 the leader's opened month shows the blank days' difference, because it is the same grid and must show payroll's total. Option (b) means "no mark and no dates called out".
+25. **Ruling 7 also covers** a paid day off with no office hours set up: payroll refuses that month as well.
