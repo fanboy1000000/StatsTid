@@ -1,5 +1,15 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+using StatsTid.Auth;
+using StatsTid.Infrastructure;
+using StatsTid.Infrastructure.Security;
+using StatsTid.Orchestrator.Contracts;
+using StatsTid.Orchestrator.Services;
 
 namespace StatsTid.Tests.Regression.Security;
 
@@ -35,11 +45,11 @@ public sealed class GivenUpRequestRedTests(GivenUpHosts hosts) : IClassFixture<G
     }
 
     /// <summary>
-    /// Point 2. The final status is one of the two words a task can end with that are not success; the ruling names
-    /// none, so either is accepted. <para><b>Red conditions</b> (RED): the status write uses the cancelled token, so the
-    /// row stays "assigned": Assert.Contains fails, "Not found: assigned". The log line is already "cancelled" today; it
-    /// also guards that the cancellation goes on after the write (mutation: swallow it and answer 422, and the line
-    /// becomes "failure").</para>
+    /// Point 2 (ruling 5a-w1): a given-up task ends as "failed", its error text says that the caller gave up, and the
+    /// request is logged as cancelled. <para><b>Red conditions</b> (RED): a status write on the request's token leaves
+    /// the row "assigned": "Expected: failed, Actual: assigned". A text for an ordinary dispatch error fails
+    /// Assert.Contains on "caller gave up". Swallowing the cancellation and answering 422 makes the line
+    /// "failure".</para>
     /// </summary>
     [Fact]
     [Trait("S154", "RED")]
@@ -51,11 +61,65 @@ public sealed class GivenUpRequestRedTests(GivenUpHosts hosts) : IClassFixture<G
 
         await GivenUp.GiveUpWhileCallingOutAsync(host, GivenUp.Execute(id, marker), id, call);
 
-        var (status, _) = await GivenUp.TaskRowAsync(hosts.ConnectionString, marker);
-        Assert.Contains(status, new[] { "failed", "cancelled" });
+        var (status, error) = await GivenUp.TaskRowAsync(hosts.ConnectionString, marker);
+        Assert.Equal("failed", status);
+        Assert.Contains("caller gave up", error ?? "", StringComparison.OrdinalIgnoreCase);
         var line = await GivenUp.LineAsync(hosts, host, id);
         Assert.Equal(
             ("cancelled", (int?)null, (string?)null), (line.Result, line.HttpStatus, line.Details));
+    }
+
+    /// <summary>
+    /// Point 2, a task type with no dispatch route: the caller gives up while the final status is being written. The
+    /// route lets no such type through (<c>OrchestratorScopeHelpers.AllowedExecuteTaskTypes</c>), so the control loop is
+    /// called directly, inside the real access-log middleware, as the route calls it (422 for a task that did not
+    /// complete). The row is locked when the dispatcher reports that it has no route, which is between the "assigned"
+    /// write and the final one.
+    /// <para><b>Red conditions</b> (RED): the no-route branch returns without looking at the token, so the line is an
+    /// ordinary failed answer: "Expected: (cancelled, null) Actual: (failure, 422)". A final write on the request's
+    /// token leaves the row "assigned".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S154", "RED")]
+    public async Task ExecuteWithNoRouteGivenUpWhileWritingTheStatus_StoresItAndLogsCancelled()
+    {
+        var taskType = $"no-route-{Guid.NewGuid():N}";
+        var correlationId = Guid.NewGuid();
+        var factory = new DbConnectionFactory(hosts.ConnectionString);
+        using var rowLock = new LockTaskRowOnWarning(hosts.ConnectionString, taskType);
+        var loop = new OrchestratorControlLoop(
+            new TaskDispatcher(new ScriptedOutbound(), rowLock, new ConfigurationBuilder().Build()),
+            new OutputValidator(NullLogger<OutputValidator>.Instance),
+            factory,
+            NullLogger<OrchestratorControlLoop>.Instance);
+
+        using var caller = new CancellationTokenSource();
+        var context = new DefaultHttpContext { RequestAborted = caller.Token };
+        context.Request.Method = "POST";
+        context.Request.Path = GivenUp.ExecutePath;
+        context.Items[CorrelationIdMiddleware.ItemKey] = correlationId;
+        var log = new AuditLoggingMiddleware(
+            async http =>
+            {
+                var task = await loop.ExecuteAsync(
+                    new ExecuteRequest { TaskType = taskType, Parameters = new Dictionary<string, object>() },
+                    correlationId: correlationId, ct: http.RequestAborted);
+                http.Response.StatusCode = task.Status == "completed" ? 200 : 422;
+            },
+            NullLogger<AuditLoggingMiddleware>.Instance);
+
+        var request = Task.Run(() => log.InvokeAsync(context, new AuditLogRepository(factory)));
+        await WaitForTheBlockedWriteAsync(request);
+        caller.Cancel();
+        rowLock.Release();
+        var error = await Record.ExceptionAsync(() => request.WaitAsync(ScriptedOutbound.Limit));
+
+        Assert.Equal("failed", await TaskStatusAsync(taskType));
+        var probe = new AccessLogProbe();
+        probe.For(correlationId).Ended.TrySetResult();
+        var line = AccessLog.Single(await AccessLog.LinesAsync(probe, hosts.ConnectionString, correlationId));
+        Assert.Equal(("cancelled", (int?)null), (line.Result, line.HttpStatus));
+        Assert.IsAssignableFrom<OperationCanceledException>(error);
     }
 
     /// <summary>
@@ -119,6 +183,79 @@ public sealed class GivenUpRequestRedTests(GivenUpHosts hosts) : IClassFixture<G
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains(taskId.ToString(), body);
         Assert.DoesNotContain(Secret, body);
+    }
+
+    private async Task WaitForTheBlockedWriteAsync(Task request)
+    {
+        var deadline = DateTime.UtcNow + ScriptedOutbound.Limit;
+        await using var conn = new NpgsqlConnection(hosts.ConnectionString);
+        await conn.OpenAsync();
+        while (DateTime.UtcNow < deadline)
+        {
+            Assert.False(request.IsCompleted, $"the request ended before its write was blocked: {request.Exception}");
+            await using var cmd = new NpgsqlCommand(
+                """
+                SELECT COUNT(*) FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'
+                  AND query LIKE '%UPDATE orchestrator_tasks%'
+                """, conn);
+            if ((long)(await cmd.ExecuteScalarAsync())! > 0)
+                return;
+            await Task.Delay(50);
+        }
+
+        Assert.Fail("the final status write never waited for the row lock");
+    }
+
+    private async Task<string?> TaskStatusAsync(string taskType)
+    {
+        await using var conn = new NpgsqlConnection(hosts.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT status FROM orchestrator_tasks WHERE task_type = @t", conn);
+        cmd.Parameters.AddWithValue("t", taskType);
+        return (string?)await cmd.ExecuteScalarAsync();
+    }
+
+    /// <summary>The dispatcher's logger: its "no route" warning takes a row lock on the task, held until
+    /// <see cref="Release"/> (or the end of the test).</summary>
+    private sealed class LockTaskRowOnWarning(string connectionString, string taskType)
+        : ILogger<TaskDispatcher>, IDisposable
+    {
+        private NpgsqlConnection? _conn;
+        private NpgsqlTransaction? _tx;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel != LogLevel.Warning || _conn is not null)
+                return;
+            _conn = new NpgsqlConnection(connectionString);
+            _conn.Open();
+            _tx = _conn.BeginTransaction();
+            using var cmd = new NpgsqlCommand(
+                "SELECT status FROM orchestrator_tasks WHERE task_type = @t FOR UPDATE", _conn, _tx);
+            cmd.Parameters.AddWithValue("t", taskType);
+            Assert.Equal("assigned", cmd.ExecuteScalar());
+        }
+
+        public void Release()
+        {
+            _tx?.Commit();
+            _tx?.Dispose();
+            _tx = null;
+        }
+
+        public void Dispose()
+        {
+            _tx?.Dispose();
+            _conn?.Dispose();
+        }
     }
 
     private static Task<(string Body, string? Error)> FailingSendAsync(GivenUpHosts.Host host, string secret)
