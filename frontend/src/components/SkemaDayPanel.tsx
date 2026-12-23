@@ -88,6 +88,8 @@ interface SkemaDayPanelProps {
   dailyNorm: number | null
   /** The day's served row (`days[]`: planned hours, closure, the paid custom, flex membership). */
   servedDay: SkemaDayRow | undefined
+  /** The month was sent with this day blank, so it shows its difference. */
+  acceptedBlank?: boolean
   /** The day's absence and project cells as the grid holds them (useSkema.dayCellsOf), so the panel's
       difference is the grid's for the same day and state (R-5a-144 item 4). */
   dayCells: DayCells
@@ -167,6 +169,7 @@ export function SkemaDayPanel({
   allocations,
   dailyNorm,
   servedDay,
+  acceptedBlank,
   dayCells,
   monthWorkTime,
   boundaryWorkTime,
@@ -214,7 +217,7 @@ export function SkemaDayPanel({
 
   // "Diff. fra normtid": the grid's one-day arithmetic over the panel's live periods and the day's cells
   // (useSkema.computeDayDiff), never a second formula; null where the grid's day is blank.
-  const dayDiff = computeDayDiff(dailyNorm, servedDay, worked, dayCells)
+  const dayDiff = computeDayDiff(dailyNorm, servedDay, worked, dayCells, acceptedBlank)
 
   const minimumByDate = useMemo(() => new Map((minimumRest ?? []).map((r) => [r.date, r.hours])), [minimumRest])
   const openMinimum = minimumByDate.get(date) ?? null

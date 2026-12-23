@@ -34,7 +34,7 @@
 //   R9  — AllocationSummary + ProjectPicker retired; ComplianceWarnings kept;
 //         the legacy add-row wiring (onWorkIntervalsChange grid plumbing for
 //         the deleted "Tilføj periode" row) removed from the page side.
-import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect, useSyncExternalStore, type Ref } from 'react'
 import { useSearchParams } from 'react-router'
 import { useAuth } from '../contexts/AuthContext'
 import { useCalendarToday } from '../contexts/CalendarContext'
@@ -50,6 +50,7 @@ import {
 } from '../components/SkemaGrid'
 import { SkemaDayPanel, isStoredInvalid, type DayPanelPeriod, type DayPanelProjectRow } from '../components/SkemaDayPanel'
 import { SkemaProjectManager } from '../components/SkemaProjectManager'
+import { BlankDaysDialog } from '../components/BlankDaysDialog'
 import { BalanceSummary } from '../components/BalanceSummary'
 import { ComplianceWarnings } from '../components/ComplianceWarnings'
 import { monthChangingMessage } from '../lib/monthVersion'
@@ -403,7 +404,7 @@ export function SkemaPage() {
   const awaitSavesIdle = useCallback((y: number, m: number) => savesIdleRef.current(y, m), [])
   // Per month ("2026-3"), the saves of earlier pages that outlived the wait before its load.
   const outlivedRef = useRef(new Map<string, ReturnType<typeof unansweredSaves>>())
-  const { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
+  const { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
   // S127 / TASK-12707 — the `useAuth()` read here is gone with the send body it
   // fed: `orgId`/`agreementCode` were only ever arguments to the retired
   // `/api/approval/submit` payload. (`ApprovalFooter` keeps its own `useAuth()`
@@ -1834,6 +1835,9 @@ export function SkemaPage() {
   const projectKeys = rowBasis.projectKeys
   const absenceKeys = rowBasis.absenceKeys
 
+  // The blank weekdays a sent month was accepted with, as served (the page never works them out).
+  const acceptedBlankDays = useMemo(() => new Set(data?.approval?.blankWeekdays), [data])
+
   // R2: the Flex card's "Denne måned" computes over the SAME local month state
   // the grid renders (cells + intervals + served norms) — never from
   // /summary, never refetched.
@@ -1848,8 +1852,9 @@ export function SkemaPage() {
       workIntervals: localWorkIntervals,
       dailyNorm,
       days: servedDays,
+      blankDays: acceptedBlankDays,
     })
-  }, [data, year, month, localCells, projectKeys, absenceKeys, localWorkIntervals, dailyNorm, servedDays])
+  }, [data, year, month, localCells, projectKeys, absenceKeys, localWorkIntervals, dailyNorm, servedDays, acceptedBlankDays])
 
   // What cannot be trusted as shown, from the records.
   const unknownCells = useMemo(
@@ -1926,6 +1931,25 @@ export function SkemaPage() {
   const [approvalBlocked, setApprovalBlocked] = useState<string | null>(null)
 
   const [approving, setApproving] = useState(false)
+  // The dialog for blank days: it stays open, with both buttons off, while "Send alligevel" runs.
+  const [sendingAnyway, setSendingAnyway] = useState(false)
+  const dialogDays = blankDays && blankDays.year === year && blankDays.month === month ? blankDays : null
+  // It belongs to one month: a refusal of another month than the one chosen is forgotten.
+  useEffect(() => {
+    if (blankDays && (blankDays.year !== year || blankDays.month !== month)) clearBlankDays()
+  }, [blankDays, year, month, clearBlankDays])
+  // Where the focus goes when the dialog closes: the send button, or, once the month is sent and
+  // that button is gone, the month's status.
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+  const statusRef = useRef<HTMLSpanElement>(null)
+  const [sentCount, setSentCount] = useState(0)
+  useEffect(() => {
+    const status = statusRef.current
+    if (!sentCount || !status) return
+    returnFocusRef.current = status
+    // Without a dialog the focus fell to the page when the button went; elsewhere it is left alone.
+    if (document.activeElement === document.body) status.focus()
+  }, [sentCount])
 
   // A month has been loaded: a cell of it that is still unknown is settled only by a read of its own.
   useEffect(() => {
@@ -1938,7 +1962,7 @@ export function SkemaPage() {
   }, [data, records, readBack, absenceTypeSet])
 
   const handleApprove = useCallback(
-    () => {
+    (acknowledgedBlankDays?: string[]) => {
       // A new "Godkend måned" cannot start while "Log ud" (any holder) holds the page (QUAL-302).
       if (isPageLocked()) return Promise.resolve('saved' as SaveOutcome)
       return trackAction('approve', () => withBusy(async (): Promise<SaveOutcome> => {
@@ -1998,16 +2022,19 @@ export function SkemaPage() {
 
         setApproving(true)
         try {
+          let answer: Awaited<ReturnType<typeof submitAndApprove>>
           if (data?.approval?.periodId) {
-            return outcomeOf(await employeeApprove(data.approval.periodId))
+            answer = await employeeApprove(data.approval.periodId, acknowledgedBlankDays)
           } else {
             // S127 / TASK-12707 — the `orgId && agreementCode` guard is GONE with the
             // arguments it guarded. `/api/approval/send` resolves org, agreement code
             // and OK version server-side, so those two auth-context values are no
             // longer inputs — and the guard had become a silent dead end: a missing
             // agreementCode made "Godkend måned" do nothing at all, with no error.
-            return outcomeOf(await submitAndApprove())
+            answer = await submitAndApprove(acknowledgedBlankDays)
           }
+          if (answer === 'ok') setSentCount((n) => n + 1)
+          return outcomeOf(answer)
         } finally {
           setApproving(false)
         }
@@ -2015,6 +2042,21 @@ export function SkemaPage() {
     },
     [data, monthMismatch, employeeApprove, submitAndApprove, flushCellSave, flushWorkTimeSave, clearApprovalValidationError, withBusy, trackAction, holds, records, year, month, cellName],
   )
+
+  /** "Send alligevel": the same guarded send as the first press, with the dates the dialog showed. */
+  const handleSendAnyway = async (dates: string[]) => {
+    const shown = dialogDays
+    if (!shown) return
+    setSendingAnyway(true)
+    try {
+      await handleApprove(dates)
+    } finally {
+      setSendingAnyway(false)
+      // Whatever stopped or answered the send is told on the page, so the dialog closes; a new
+      // refusal for blank days has replaced `shown` and stays.
+      clearBlankDays(shown)
+    }
+  }
 
   if (loading && !data) {
     return (
@@ -2240,6 +2282,7 @@ export function SkemaPage() {
         consumptionBasis={consumptionBasis}
         servedDays={servedDays}
         creditedMarks={creditedMarks}
+        blankDays={acceptedBlankDays}
         rowPreferences={effectivePrefs}
         onOpenDay={handleOpenDay}
         onOpenManager={openManager}
@@ -2249,13 +2292,28 @@ export function SkemaPage() {
       <div className={styles.footer}>
         <ApprovalFooter
           approval={data?.approval ?? null}
-          onApprove={handleApprove}
+          onApprove={(button) => {
+            returnFocusRef.current = button
+            void handleApprove()
+          }}
+          statusRef={statusRef}
           onReopen={monthMismatch ? async () => {} : reopenPeriod}
           approving={approving}
           locked={editLocked}
         />
       </div>
       </div>
+
+      {dialogDays && (
+        <BlankDaysDialog
+          refusal={dialogDays.refusal}
+          audience="self"
+          busy={sendingAnyway}
+          onSendAnyway={(dates) => void handleSendAnyway(dates)}
+          onClose={() => clearBlankDays()}
+          returnFocusTo={returnFocusRef}
+        />
+      )}
 
       {/* Day panel drawer (R5: unreachable on locked months) */}
       {openDayDate !== null && !panelBlocked && (
@@ -2267,6 +2325,7 @@ export function SkemaPage() {
           allocations={panelAllocations}
           dailyNorm={dailyNorm.get(openDayDate) ?? null}
           servedDay={servedDays.get(openDayDate)}
+          acceptedBlank={acceptedBlankDays.has(openDayDate)}
           dayCells={dayCellsOf(localCells, absenceKeys, projectKeys, openDayDate)}
           monthWorkTime={localMonthWorkTime}
           boundaryWorkTime={data?.boundaryWorkTime}
@@ -2308,7 +2367,9 @@ interface ApprovalFooterProps {
     employeeApprovedAt: string | null
     rejectionReason: string | null
   } | null
-  onApprove: () => void
+  onApprove: (button: HTMLElement) => void
+  /** The status of a sent month, which can take the focus. */
+  statusRef: Ref<HTMLSpanElement>
   onReopen: (periodId: string, version: number, reason?: string) => Promise<void>
   approving?: boolean
   /** S147 fix-up 1 — the held data is for another month than the one shown: approve, send
@@ -2316,7 +2377,7 @@ interface ApprovalFooterProps {
   locked?: boolean
 }
 
-function ApprovalFooter({ approval, onApprove, onReopen, approving, locked = false }: ApprovalFooterProps) {
+function ApprovalFooter({ approval, statusRef, onApprove, onReopen, approving, locked = false }: ApprovalFooterProps) {
   const [reopening, setReopening] = useState(false)
   const { role } = useAuth()
 
@@ -2340,7 +2401,7 @@ function ApprovalFooter({ approval, onApprove, onReopen, approving, locked = fal
         <Alert variant="error">
           Afvist: {approval.rejectionReason ?? 'Ingen begrundelse'}
         </Alert>
-        <Button variant="primary" onClick={onApprove} disabled={approving || locked}>
+        <Button variant="primary" onClick={(e) => onApprove(e.currentTarget)} disabled={approving || locked}>
           {approving ? 'Godkender...' : 'Godkend måned'}
         </Button>
       </div>
@@ -2361,7 +2422,7 @@ function ApprovalFooter({ approval, onApprove, onReopen, approving, locked = fal
             Frist: {formatDeadline(approval.employeeDeadline)}
           </span>
         )}
-        <Button variant="primary" onClick={onApprove} disabled={approving || locked}>
+        <Button variant="primary" onClick={(e) => onApprove(e.currentTarget)} disabled={approving || locked}>
           {approving ? 'Godkender...' : 'Godkend måned'}
         </Button>
       </div>
@@ -2371,8 +2432,10 @@ function ApprovalFooter({ approval, onApprove, onReopen, approving, locked = fal
   if (approval.status === 'EMPLOYEE_APPROVED') {
     return (
       <div className={styles.footerContent}>
-        <Badge variant="info">Indsendt</Badge>
-        <span className={styles.footerText}>Afventer leder godkendelse</span>
+        <span ref={statusRef} tabIndex={-1} className={styles.footerStatus}>
+          <Badge variant="info">Indsendt</Badge>
+          <span className={styles.footerText}>Afventer leder godkendelse</span>
+        </span>
         {approval.managerDeadline && (
           <span className={styles.deadline}>
             Lederfrist: {formatDeadline(approval.managerDeadline)}
@@ -2389,7 +2452,9 @@ function ApprovalFooter({ approval, onApprove, onReopen, approving, locked = fal
     const canReopen = hasMinRole(role, 'LocalLeader')
     return (
       <div className={styles.footerContent}>
-        <Badge variant="success">Godkendt</Badge>
+        <span ref={statusRef} tabIndex={-1} className={styles.footerStatus}>
+          <Badge variant="success">Godkendt</Badge>
+        </span>
         {canReopen && (
           <Button variant="secondary" onClick={handleReopen} disabled={reopening || locked || approval.version == null}>
             {reopening ? 'Genåbner...' : 'Genåbn'}
