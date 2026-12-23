@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-run_test_shard.py: run one part ("shard") of a test project, and prove that the part ran in full.
+run_test_shard.py: run one part ("shard") of a test project, and prove that every test method in the part ran.
 
 WHY. The regression suite runs one class at a time and took three hours in one CI job (S153). CI now runs it as
 several jobs side by side, each on its own machine, so the classes still never run at the same time on one database.
@@ -10,7 +10,7 @@ HOW NO TEST IS LOST
   2. partition() deals whole classes out to the shards. It is a pure function of that list, so every job works out the
      same split, and it raises unless every class is in exactly one shard.
   3. After the run, the methods in the result file must be exactly the planned ones, and none may be skipped.
-  A missing, extra or skipped test therefore fails its own job. A new test class needs no registration.
+  A missing, extra or skipped test method therefore fails its own job. A theory that yields fewer cases is not seen. A new test class needs no registration.
 
 USAGE
   python tools/run_test_shard.py --project tests/StatsTid.Tests.Regression --index 1 --total 10
