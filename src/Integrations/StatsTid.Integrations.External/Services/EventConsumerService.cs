@@ -71,7 +71,8 @@ public sealed class EventConsumerService : BackgroundService
                             _circuitBreaker.RecordFailure();
                         }
                     }
-                    catch (Exception ex)
+                    // A send cut off by shutdown is no failed attempt: the message stays as it was for the next run.
+                    catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                     {
                         await _tracker.MarkFailedAsync(messageId, ex.Message, stoppingToken);
                         _circuitBreaker.RecordFailure();

@@ -7,6 +7,11 @@ namespace StatsTid.Orchestrator.Services;
 
 public sealed class OrchestratorControlLoop
 {
+    // What a task's error_message says of an exception. The caller reads it (the execute answer and the task read), and an
+    // exception's message is internal text, so the error itself goes to the server's log only.
+    private const string DispatchFailed = "The task failed. The server log holds the error.";
+    private const string CallerGaveUp = "The caller gave up before the task finished.";
+
     private readonly TaskDispatcher _dispatcher;
     private readonly OutputValidator _validator;
     private readonly DbConnectionFactory _connectionFactory;
@@ -37,15 +42,18 @@ public sealed class OrchestratorControlLoop
             InputData = request.Parameters
         };
 
+        // The task's writes take no cancellation token: a caller who gives up must not leave a row unfinished. The
+        // dispatch takes it, so the caller's cancellation still stops the work.
+
         // 1. Log task creation
-        await PersistTaskAsync(task, ct);
+        await PersistTaskAsync(task);
         _logger.LogInformation("Task {TaskId} created: {TaskType}", task.TaskId, task.TaskType);
 
         // 2. Assign to agent
         task.AssignedAgent = ResolveAgent(request.TaskType);
         task.Status = "assigned";
         task.StartedAt = DateTime.UtcNow;
-        await UpdateTaskAsync(task, ct);
+        await UpdateTaskAsync(task);
         _logger.LogInformation("Task {TaskId} assigned to {Agent}", task.TaskId, task.AssignedAgent);
 
         // 3. Dispatch to service (single-rule path)
@@ -57,7 +65,7 @@ public sealed class OrchestratorControlLoop
             {
                 task.Status = "failed";
                 task.ErrorMessage = $"No route for task type: {request.TaskType}";
-                await UpdateTaskAsync(task, ct);
+                await UpdateTaskAsync(task);
                 return task;
             }
 
@@ -78,14 +86,24 @@ public sealed class OrchestratorControlLoop
                 _logger.LogWarning("Task {TaskId} failed: {Error}", task.TaskId, task.ErrorMessage);
             }
         }
+        // Only the caller's own cancellation: a dispatch that timed out while the caller waits is a failed task.
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            task.Status = "failed";
+            task.ErrorMessage = CallerGaveUp;
+            await UpdateTaskAsync(task);
+            throw;
+        }
         catch (Exception ex)
         {
             task.Status = "failed";
-            task.ErrorMessage = ex.Message;
+            task.ErrorMessage = DispatchFailed;
             _logger.LogError(ex, "Task {TaskId} failed with exception", task.TaskId);
         }
 
-        await UpdateTaskAsync(task, ct);
+        await UpdateTaskAsync(task);
+        // A caller who gave up after the work was done still gave up: the request ends as cancelled, not as answered.
+        ct.ThrowIfCancellationRequested();
         return task;
     }
 
@@ -179,10 +197,10 @@ public sealed class OrchestratorControlLoop
         };
     }
 
-    private async Task PersistTaskAsync(OrchestratorTask task, CancellationToken ct)
+    private async Task PersistTaskAsync(OrchestratorTask task)
     {
         await using var conn = _connectionFactory.Create();
-        await conn.OpenAsync(ct);
+        await conn.OpenAsync();
 
         await using var cmd = new NpgsqlCommand(
             """
@@ -196,13 +214,13 @@ public sealed class OrchestratorControlLoop
             task.InputData is not null ? JsonSerializer.Serialize(task.InputData) : (object)DBNull.Value);
         cmd.Parameters.AddWithValue("createdAt", task.CreatedAt);
 
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync();
     }
 
-    private async Task UpdateTaskAsync(OrchestratorTask task, CancellationToken ct)
+    private async Task UpdateTaskAsync(OrchestratorTask task)
     {
         await using var conn = _connectionFactory.Create();
-        await conn.OpenAsync(ct);
+        await conn.OpenAsync();
 
         await using var cmd = new NpgsqlCommand(
             """
@@ -224,6 +242,6 @@ public sealed class OrchestratorControlLoop
         cmd.Parameters.AddWithValue("completedAt", (object?)task.CompletedAt ?? DBNull.Value);
         cmd.Parameters.AddWithValue("errorMessage", (object?)task.ErrorMessage ?? DBNull.Value);
 
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync();
     }
 }

@@ -4,6 +4,9 @@ namespace StatsTid.Integrations.External.Services;
 
 public sealed class ExternalApiClient
 {
+    // An exception's message is internal text: the caller of a failed send gets this instead, the server's log the error.
+    private const string SendFailed = "The message could not be sent to the external system.";
+
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<ExternalApiClient> _logger;
     private readonly string _mockExternalUrl;
@@ -43,10 +46,11 @@ public sealed class ExternalApiClient
 
             return new ExternalSendResult { Success = false, ErrorMessage = body };
         }
-        catch (Exception ex)
+        // The caller's own cancellation is not a failed send and goes on; a timeout of the call itself is a failed send.
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             _logger.LogError(ex, "Failed to send to external API");
-            return new ExternalSendResult { Success = false, ErrorMessage = ex.Message };
+            return new ExternalSendResult { Success = false, ErrorMessage = SendFailed };
         }
     }
 }
