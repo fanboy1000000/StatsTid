@@ -102,12 +102,8 @@ public static class CalendarEndpoints
     /// from this one, so the guarantee was unproven.</para>
     ///
     /// <para><b>The DST-safe duration, and why the obvious implementations are wrong.</b> The value
-    /// is derived as: take tomorrow's Copenhagen calendar date → its LOCAL midnight as an
-    /// <see cref="DateTimeKind.Unspecified"/> <see cref="DateTime"/> (unspecified is required:
-    /// <see cref="TimeZoneInfo.ConvertTimeToUtc(DateTime, TimeZoneInfo)"/> rejects a UTC- or
-    /// Local-kinded input against a named zone) → convert it to UTC through the real
-    /// <c>CopenhagenBusinessDate.Zone</c> → subtract the captured instant. Two shortcuts that look
-    /// right both fail:
+    /// is the start of tomorrow's Danish day (<c>CopenhagenBusinessDate.StartOfDayUtc</c>) minus the
+    /// captured instant. Two shortcuts that look right both fail:
     /// <list type="bullet">
     ///   <item><description><b>Adding 24 hours</b> to the start of the day is wrong on both
     ///     transition days — the Danish day is 23 hours on the last Sunday of March (02:00 CET jumps
@@ -115,30 +111,9 @@ public static class CalendarEndpoints
     ///     02:00 CET).</description></item>
     ///   <item><description><b>Reusing TODAY's UTC offset</b> to place tomorrow's midnight is wrong
     ///     across either transition for the same reason: tomorrow's midnight is governed by
-    ///     TOMORROW's offset, and on a transition day the two differ by an hour. Converting the
-    ///     tomorrow-local value through the zone asks the zone which offset applies THEN, which is
-    ///     the only correct question.</description></item>
+    ///     TOMORROW's offset, and on a transition day the two differ by an hour.</description></item>
     /// </list>
     /// Both wrong answers are pinned RED by <c>CalendarServerDayTests</c>.</para>
-    ///
-    /// <para><b>Midnight is never a skipped or ambiguous local time on any date this endpoint can be
-    /// asked about</b> — under the modern EU rule the transitions happen at 02:00 and 03:00 local, so
-    /// the conversion above can neither throw on an invalid time nor have to disambiguate a repeated
-    /// one. The input here is always "now", so "any date this endpoint can be asked about" means
-    /// today and tomorrow, forever forward.</para>
-    ///
-    /// <para>The qualifier is deliberate and was added after review, because the UNQUALIFIED claim
-    /// this sentence used to make ("midnight is never invalid in Copenhagen") is historically false:
-    /// the IANA database records Denmark starting daylight-saving time at 00:00 on <b>15 May
-    /// 1940</b>, so local midnight genuinely did not exist that day. For every date the product can
-    /// serve the guarantee is solid — both zone sources this codebase can resolve (IANA
-    /// <c>Europe/Copenhagen</c> and the Windows <c>Romance Standard Time</c>) transition at 01:00Z,
-    /// i.e. 02:00 CET / 03:00 CEST, nowhere near midnight. (Independently measured on the Windows
-    /// host this was written on: a scan of every local midnight from 1900 to 2099 found zero invalid
-    /// and zero ambiguous.) No invalid-midnight branch is added here, deliberately — there is
-    /// nothing to handle, and a branch for a case this endpoint cannot reach would be unreachable
-    /// code claiming to handle something. Only a future reuse of this derivation for an ARBITRARY
-    /// historical date would need <see cref="TimeZoneInfo.IsInvalidTime"/> first.</para>
     ///
     /// <para><b>Rounded UP.</b> The client consumes the value as a timer delay. Truncating would let
     /// the timer fire a fraction of a second BEFORE the rollover, re-read the day it already had, and
@@ -160,13 +135,7 @@ public static class CalendarEndpoints
         var capturedUtc = timeProvider.GetUtcNow();
         var today = CopenhagenBusinessDate.Today(new CapturedInstantTimeProvider(capturedUtc));
 
-        // Tomorrow's LOCAL midnight, kind-unspecified, then asked of the real zone what UTC instant
-        // that is. The zone answers with TOMORROW's offset, which is what makes both transition days
-        // come out right.
-        var tomorrowLocalMidnight = today.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
-        var tomorrowMidnightUtc = TimeZoneInfo.ConvertTimeToUtc(tomorrowLocalMidnight, CopenhagenBusinessDate.Zone);
-
-        var remaining = tomorrowMidnightUtc - capturedUtc.UtcDateTime;
+        var remaining = CopenhagenBusinessDate.StartOfDayUtc(today.AddDays(1)) - capturedUtc;
         return new CalendarTodayResponse(today, (int)Math.Ceiling(remaining.TotalSeconds));
     }
 

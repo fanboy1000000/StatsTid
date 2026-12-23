@@ -200,4 +200,58 @@ public class CopenhagenBusinessDateTests
         Assert.Equal(expected, CopenhagenBusinessDate.FromInstant(asPlusFive));
         Assert.Equal(expected, CopenhagenBusinessDate.FromInstant(asMinusFour));
     }
+
+    // =====================================================================================
+    // S154 TASK-15402 (C-7, contract K3) -- "start of the Danish day" as a query bound
+    // =====================================================================================
+
+    /// <summary>
+    /// <c>StartOfDayUtc(day)</c> is the UTC instant of that day's Danish midnight, at offset zero,
+    /// on ordinary days, on and after both clock changes, and at the ends of the accepted range.
+    /// The expected instants are hand-written literals.
+    ///
+    /// <para><b>Red conditions.</b> GATE: the method does not exist before TASK-15402. Mutation:
+    /// the offset of the day AFTER the one asked for (or a fixed +01:00 / +02:00) puts
+    /// 29 March / 25 October one hour off — <c>Assert.Equal() Failure</c> on the instant.</para>
+    /// </summary>
+    [Theory]
+    [Trait("S154", "GATE")]
+    [InlineData(2026, 2, 10, 2026, 2, 9, 23)]
+    [InlineData(2026, 6, 10, 2026, 6, 9, 22)]
+    [InlineData(2026, 3, 29, 2026, 3, 28, 23)]
+    [InlineData(2026, 3, 30, 2026, 3, 29, 22)]
+    [InlineData(2026, 10, 25, 2026, 10, 24, 22)]
+    [InlineData(2026, 10, 26, 2026, 10, 25, 23)]
+    [InlineData(2000, 1, 1, 1999, 12, 31, 23)]
+    [InlineData(2101, 1, 1, 2100, 12, 31, 23)]
+    public void StartOfDayUtc_IsTheDanishMidnight_AtOffsetZero(
+        int year, int month, int day, int utcYear, int utcMonth, int utcDay, int utcHour)
+    {
+        var start = CopenhagenBusinessDate.StartOfDayUtc(new DateOnly(year, month, day));
+
+        Assert.Equal(new DateTimeOffset(utcYear, utcMonth, utcDay, utcHour, 0, 0, TimeSpan.Zero), start);
+        Assert.Equal(TimeSpan.Zero, start.Offset);
+    }
+
+    /// <summary>
+    /// From one Danish midnight to the next is 23 hours on 29 March 2026, 25 on 25 October 2026
+    /// and 24 otherwise, so the end of a range is the next day's start and never "start + 24h".
+    ///
+    /// <para><b>Red conditions.</b> GATE. Mutation M5 inside the method's arithmetic (a day is
+    /// always 24 hours) answers 24 for both clock-change days.</para>
+    /// </summary>
+    [Theory]
+    [Trait("S154", "GATE")]
+    [InlineData(2026, 3, 29, 23)]
+    [InlineData(2026, 10, 25, 25)]
+    [InlineData(2026, 6, 10, 24)]
+    public void StartOfDayUtc_ToTheNextDay_HasTheDanishDaysLength(int year, int month, int day, int hours)
+    {
+        var date = new DateOnly(year, month, day);
+
+        var length = CopenhagenBusinessDate.StartOfDayUtc(date.AddDays(1))
+                     - CopenhagenBusinessDate.StartOfDayUtc(date);
+
+        Assert.Equal(TimeSpan.FromHours(hours), length);
+    }
 }

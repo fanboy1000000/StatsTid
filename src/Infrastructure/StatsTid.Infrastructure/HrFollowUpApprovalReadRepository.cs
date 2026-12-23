@@ -809,15 +809,10 @@ public sealed class HrFollowUpApprovalReadRepository
     /// day this method reports as <c>ExpiredAt</c> and the same day <c>DaysSinceExpiry</c> counts
     /// from. One boundary, one zone, no drift.</para>
     ///
-    /// <para><b>The bug this replaces (S140 sprint-end review).</b> The floor used to be built as
-    /// <c>ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)</c> — it LABELLED a Copenhagen calendar
-    /// date as a UTC instant instead of CONVERTING it. Because Copenhagen midnight is 22:00 or
-    /// 23:00Z on the PREVIOUS day, that floor landed one to two hours LATE, so for the first one
-    /// to two hours of every Copenhagen day a delegation that expired exactly 30 days ago dropped
-    /// off the list and HR briefly could not see an uncovered approver. The old doc comment claimed
-    /// "an event recorded at any time of that day is included"; that was false for exactly that
-    /// window. Copenhagen local midnight is never inside a DST spring-forward gap (the EU
-    /// transition is at 02:00 local), so the conversion is always well defined.</para>
+    /// <para><b>The day must be CONVERTED, never labelled as UTC.</b> Danish midnight is 22:00 or
+    /// 23:00Z on the PREVIOUS day, so a floor at 00:00Z would be one to two hours late, and a
+    /// delegation that expired in the first hours of the window's first day would drop off the list.
+    /// </para>
     /// </summary>
     public async Task<IReadOnlyList<HrExpiredDelegationItem>> GetExpiredDelegationsAsync(
         IReadOnlyCollection<string>? accessibleOrgIds, DateOnly today, CancellationToken ct = default)
@@ -825,15 +820,7 @@ public sealed class HrFollowUpApprovalReadRepository
         if (accessibleOrgIds is { Count: 0 })
             return Array.Empty<HrExpiredDelegationItem>();
 
-        // Copenhagen midnight of `today − 30`, expressed as its UTC instant. Kind = Unspecified is
-        // required by ConvertTimeToUtc when the source zone is not UTC, and it is the honest kind:
-        // the value IS a wall-clock reading in CopenhagenBusinessDate.Zone, not an instant yet.
-        var windowStartLocal = today
-            .AddDays(-ExpiredDelegationWindowDays)
-            .ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
-        var since = new DateTimeOffset(
-            TimeZoneInfo.ConvertTimeToUtc(windowStartLocal, CopenhagenBusinessDate.Zone),
-            TimeSpan.Zero);
+        var since = CopenhagenBusinessDate.StartOfDayUtc(today.AddDays(-ExpiredDelegationWindowDays));
 
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);

@@ -1,14 +1,21 @@
+using System.Globalization;
 using StatsTid.Auth;
 using StatsTid.Backend.Api.Contracts;
 using StatsTid.Infrastructure;
 using StatsTid.Infrastructure.Security;
 using StatsTid.SharedKernel.Audit;
+using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Security;
 
 namespace StatsTid.Backend.Api.Endpoints;
 
 public static class AuditEndpointsExtension
 {
+    // The accepted days, both included. The limit also keeps "the day after" within what DateOnly
+    // can hold.
+    private static readonly DateOnly FirstDay = new(2000, 1, 1);
+    private static readonly DateOnly LastDay = new(2100, 12, 31);
+
     public static void MapAuditEndpoints(this WebApplication app)
     {
         app.MapGet("/api/admin/audit", async (
@@ -34,12 +41,20 @@ public static class AuditEndpointsExtension
             if (accessibleOrgIds is { Count: 0 })
                 return Results.Forbid();
 
+            // After the access check: a caller without access gets 403 whatever the dates look like.
+            if (!TryReadDay(from, out var fromDay) || !TryReadDay(to, out var toDay))
+                return Results.BadRequest(new { error = "Datoen kan ikke læses. Den skal skrives som åååå-mm-dd, for eksempel 2026-12-31." });
+            if (IsOutsideAcceptedDays(fromDay) || IsOutsideAcceptedDays(toDay))
+                return Results.BadRequest(new { error = "Datoen skal ligge fra 2000-01-01 til 2100-12-31." });
+            if (fromDay > toDay)
+                return Results.BadRequest(new { error = "Fra-datoen må ikke ligge efter til-datoen." });
+
             var filter = new AuditQueryFilter(
                 EventTypes: string.IsNullOrWhiteSpace(eventTypes) ? null : eventTypes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
                 TargetOrgId: targetOrgId,
                 ActorId: actorId,
-                OccurredAtFrom: DateTimeOffset.TryParse(from, out var parsedFrom) ? parsedFrom : null,
-                OccurredAtTo: DateTimeOffset.TryParse(to, out var parsedTo) ? parsedTo : null);
+                OccurredAtFrom: fromDay is { } first ? CopenhagenBusinessDate.StartOfDayUtc(first) : null,
+                OccurredAtToExclusive: toDay is { } last ? CopenhagenBusinessDate.StartOfDayUtc(last.AddDays(1)) : null);
 
             var (rows, totalCount) = await auditRepo.QueryByOrgScopeAsync(accessibleOrgIds, filter, page, pageSize, ct);
 
@@ -66,4 +81,19 @@ public static class AuditEndpointsExtension
         }).RequireAuthorization("HROrAbove")
         .Produces<AuditLogResponse>(StatusCodes.Status200OK); // S115 / TASK-11501
     }
+
+    /// <summary>Reads an optional <c>yyyy-MM-dd</c> day. Absent means no bound; anything else that
+    /// is not a day in that form, an empty value included, is refused.</summary>
+    private static bool TryReadDay(string? raw, out DateOnly? day)
+    {
+        day = null;
+        if (raw is null)
+            return true;
+        if (!DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+            return false;
+        day = parsed;
+        return true;
+    }
+
+    private static bool IsOutsideAcceptedDays(DateOnly? day) => day < FirstDay || day > LastDay;
 }
