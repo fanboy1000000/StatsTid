@@ -201,12 +201,8 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     /// APPROVED too) with an agreement-code change on MONDAY 16 March → <b>200</b>: ONE
     /// <c>payroll_export_records</c> row, and ONE <c>segment_manifests</c> row with two EMPLOYED segments and
     /// <c>AgreementCodeChange</c>. No per-line wage-type assertion here (the per-part codes are pinned at
-    /// service level, <c>RecalcBlockedLiveRulesetTests</c>). This fact runs on <see cref="DeliveringFactory"/>
-    /// (S145 B2, R-58): the shared host's stub answers the post-commit delivery POST with 404, which would turn
-    /// the committed export into a 422 even though the month was paid; the delivering host answers 200, so a 200
-    /// means what it says. <i>Plain language: after a successful export, payroll posts the file to the mock
-    /// payroll system; the shared test host answers that post with "not found", which the route reports as a
-    /// 422. The delivering host answers "OK".</i>
+    /// service level, <c>RecalcBlockedLiveRulesetTests</c>). The export only queues its message and contacts
+    /// nobody, so the 200 means the month is recorded, not that payroll has received it.
     ///
     /// <para>
     /// <b>Red conditions</b> (Docker-gated — cannot run locally; CI-verified). MB-7 (the evaluated-set filter
@@ -233,7 +229,6 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
             // S146 R-14: no opening balance in the body — it comes from the recorded ledger; any value is now a 400.
         };
 
-        // S145 B2 (R-58): the delivering host, so a committed export answers 200, not a look-alike 422.
         var response = await PostAsGlobalAdminAsync(DeliveringFactory(), "/api/payroll/calculate-and-export", body);
         var json = await response.Content.ReadAsStringAsync();
 
@@ -275,7 +270,7 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     //
     // These facts run on UnavailableRulesFactory(): the REAL HttpRuleClassificationProvider over a
     // client whose every call answers 503 (so the real provider throws inside the real host, and the
-    // real handler maps it), plus the (c) delivering handler — so that a provider reverted to "empty"
+    // real handler maps it), over the shared Rule Engine stub, so that a provider reverted to "empty"
     // answers something other than the 503: before S145 B2 a clean 200 export, since B2 the Q6 (a)
     // single-profile 422 for the split March. Either way the 503 assertion trips.
 
@@ -287,7 +282,7 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
     ///
     /// Red conditions (Docker-gated — cannot run locally; CI-verified):
     /// (1) the provider reverts to returning an empty set on failure → the planner does not refuse,
-    /// the month calculates and exports, delivery answers → <b>200</b> plus a record and a manifest;
+    /// the month calculates and exports → <b>200</b> plus a record and a manifest;
     /// the 503 assertion trips.
     /// (2) the <c>RuleClassificationsUnavailableException</c> catch around
     /// <c>CalculateWithOutcomeAsync</c> is removed → escapes (500 on Kestrel); the fact fails before or at the 503 assertion.
@@ -355,9 +350,9 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
         Assert.Equal(linesBefore, await ReadCurrentEffectiveLinesAsync(employeeId));
     }
 
-    /// <summary>The shared host with TWO swaps on top: (1) the (c) delivering handler for every
-    /// outbound client (POST <c>/api/payroll/receive</c> answers 200, everything else goes to the
-    /// shared Rule Engine stub); (2) the REAL <see cref="HttpRuleClassificationProvider"/> in place
+    /// <summary>The shared host with TWO swaps on top: (1) one handler for every
+    /// outbound client (POST <c>/api/payroll/receive</c>, which no request of this host calls, answers 200; everything
+    /// else goes to the shared Rule Engine stub); (2) the REAL <see cref="HttpRuleClassificationProvider"/> in place
     /// of the in-memory set, over its own client whose every response is 503, with
     /// <see cref="JwtTokenService"/> and the logger taken from the host's own container. Derived
     /// factories are disposed with <see cref="_factory"/>.</summary>
@@ -399,9 +394,9 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
         Assert.DoesNotContain(employeeId, json);
     }
 
-    /// <summary>The shared host with ONE swap on top: the post-commit delivery POST to mock payroll
-    /// (<c>/api/payroll/receive</c>) answers 200; every other outbound call still goes to the shared
-    /// Rule Engine stub. Derived factories are disposed with <see cref="_factory"/>.</summary>
+    /// <summary>The shared host with ONE swap on top: payroll's receive address
+    /// (<c>/api/payroll/receive</c>) would answer 200, though no request of this host calls it (an export only queues its
+    /// message); every other outbound call goes to the shared Rule Engine stub. Derived factories are disposed with <see cref="_factory"/>.</summary>
     private WebApplicationFactory<RetroactiveCorrectionService> DeliveringFactory() =>
         _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
@@ -411,8 +406,7 @@ public sealed class PayrollHostRecalcBlockedTests : IAsyncLifetime
 
     private sealed class DeliveringClientFactory : IHttpClientFactory
     {
-        // Exactly POST /api/payroll/receive — the path PayrollExportService posts delivery to
-        // ({ServiceUrls:MockPayroll}/api/payroll/receive, via PostAsJsonAsync).
+        // POST /api/payroll/receive is payroll's receive address; no request of this host calls it.
         private readonly HttpMessageHandler _handler = new TestFixtures.StubHandler(request =>
             request.Method == HttpMethod.Post
             && string.Equals(request.RequestUri?.AbsolutePath, "/api/payroll/receive", StringComparison.Ordinal)

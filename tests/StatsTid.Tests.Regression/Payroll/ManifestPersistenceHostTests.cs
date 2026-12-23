@@ -49,7 +49,7 @@ namespace StatsTid.Tests.Regression.Payroll;
 ///
 /// <para>
 /// <b>Harness.</b> The house host harness (<see cref="PayrollHostFactory"/> over a Testcontainers Postgres with
-/// the full <c>init.sql</c>), the shared Rule Engine stub, and the delivery POST answered 200. The host runs no
+/// the full <c>init.sql</c>), and the shared Rule Engine stub. The host runs no
 /// <c>OutboxPublisher</c> (<c>PayrollHostFactory.cs</c> removes it), so a calculation's events are observed on
 /// <c>outbox_events</c> and the canonical <c>events</c> table stays empty of them. June 2026 is used because it
 /// opens on a Monday: its first week holds no day of May, so no previous-month approval is involved.
@@ -142,7 +142,7 @@ public sealed class ManifestPersistenceHostTests : IAsyncLifetime
         Assert.Equal(0, await CountAsync(
             "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'PayrollExportGenerated'",
             ("s", $"employee-{employeeId}")));
-        Assert.Equal(0, await CountAsync("SELECT COUNT(*) FROM outbox_messages WHERE destination = 'payroll'"));
+        Assert.Equal(0, await CountAsync("SELECT COUNT(*) FROM payroll_deliveries"));
         Assert.Equal(0, await CountAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'PayrollExportGenerated'"));
         Assert.Equal(0, await CountAsync(
@@ -159,6 +159,7 @@ public sealed class ManifestPersistenceHostTests : IAsyncLifetime
         await DropManifestInsertTriggerAsync();
         var (retryStatus, retryJson) = await PostCalculateAndExportAsync(host, employeeId);
         Assert.True(retryStatus == HttpStatusCode.OK, $"retry expected 200, got {(int)retryStatus}: {retryJson}");
+        Assert.Equal(1, await CountAsync("SELECT COUNT(*) FROM payroll_deliveries WHERE employee_id = @e", ("e", employeeId)));
         Assert.Equal(1, await CountAsync(
             "SELECT COUNT(*) FROM payroll_export_records WHERE employee_id = @e", ("e", employeeId)));
     }
@@ -316,8 +317,7 @@ public sealed class ManifestPersistenceHostTests : IAsyncLifetime
     // Host calls
     // ═════════════════════════════════════════════════════════════════════
 
-    /// <summary>The shared host with the post-commit delivery POST answered 200 (as the sibling host suites'
-    /// delivering factories do), so a committed export reads as 200 rather than a 422 delivery refusal.</summary>
+    /// <summary>The shared host with <see cref="DeliveringClientFactory"/> for its outbound calls.</summary>
     private WebApplicationFactory<RetroactiveCorrectionService> DeliveringHost() =>
         _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
@@ -411,8 +411,8 @@ public sealed class ManifestPersistenceHostTests : IAsyncLifetime
             scopes: new[] { new RoleScope(StatsTidRoles.GlobalAdmin, null, "GLOBAL") });
     }
 
-    /// <summary>POST <c>/api/payroll/receive</c> (the post-commit delivery) answers 200; every other outbound
-    /// call goes to the shared Rule Engine stub. Same shape as the sibling host suites' delivering factories.</summary>
+    /// <summary>POST <c>/api/payroll/receive</c> answers 200, though no request of this host calls it (an export
+    /// only queues its message); every other outbound call goes to the shared Rule Engine stub. Same shape as the sibling host suites' delivering factories.</summary>
     private sealed class DeliveringClientFactory : IHttpClientFactory
     {
         private readonly HttpMessageHandler _handler = new TestFixtures.StubHandler(request =>

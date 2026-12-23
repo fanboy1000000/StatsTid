@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using StatsTid.Infrastructure;
@@ -13,8 +12,8 @@ namespace StatsTid.Tests.Unit;
 /// S71 / TASK-7105 (SPRINT-71 R11) — sentinel coverage for the NEW §26 placeholder lønart
 /// <c>SLS_TBD_S26</c> + the unwired-delivery census assertion. R11 pins that the deliverable is
 /// coverage TESTS, not new guard code: the EXISTING <c>SLS_TBD_</c> prefix refusal in
-/// <see cref="PayrollExportService"/> (the single outbound delivery point, before the
-/// <c>outbox_messages</c> INSERT) already rejects every sentinel unconditionally — these tests
+/// <c>PayrollDeliveryRepository</c> (the one way a message to payroll is written; the export service also checks early)
+/// rejects every sentinel unconditionally — these tests
 /// prove it holds for the §26 lønart exactly as <see cref="SettlementLineDeliveryGuardTests"/>
 /// proved it for <c>SLS_TBD_S24</c>, and the census test proves (the S69 "delivery-unwired"
 /// proof, source-level) that NO Payroll delivery path reads the staged
@@ -154,21 +153,30 @@ public sealed class Slice3bSentinelCoverageTests
         Assert.Equal(new[] { "SettlementInboxLineRepository.cs" }, accessing!);
     }
 
-    /// <summary>The companion census direction: the outbound delivery point itself
-    /// (<see cref="PayrollExportService"/>) carries the <c>SLS_TBD_</c> prefix guard and never
-    /// references the staged-line table — pinned textually so a refactor that moves or weakens the
-    /// prefix refusal fails THIS test, not just the behavioral ones above.</summary>
+    /// <summary>The companion census direction: the one way a message is written (<c>PayrollDeliveryRepository</c>, contract
+    /// C2) carries the <c>SLS_TBD_</c> prefix guard, and neither it nor the export service references the staged-line table —
+    /// pinned textually so a refactor that moves or weakens the prefix refusal fails THIS test, not just the behavioural ones.
+    /// Comments are removed first, so a comment alone cannot satisfy it.
+    /// <para><b>Red conditions (GATE).</b> The repository does not exist before TASK-15310. Mutations: keep the prefix only in a
+    /// comment there; remove the prefix rule.</para></summary>
     [Fact]
+    [Trait("S153", "GATE")]
     public void UnwiredDeliveryCensus_OutboundPoint_HasPrefixGuard_AndNoStagedLineRead()
     {
-        var exportServicePath = Path.Combine(
-            LocateRepoRoot(), "src", "Integrations", "StatsTid.Integrations.Payroll",
-            "Services", "PayrollExportService.cs");
-        var source = File.ReadAllText(exportServicePath);
+        var servicesPath = Path.Combine(
+            LocateRepoRoot(), "src", "Integrations", "StatsTid.Integrations.Payroll", "Services");
+        var repository = WithoutComments(File.ReadAllText(Path.Combine(servicesPath, "PayrollDeliveryRepository.cs")));
+        var exportService = WithoutComments(File.ReadAllText(Path.Combine(servicesPath, "PayrollExportService.cs")));
 
-        Assert.Contains("SLS_TBD_", source, StringComparison.Ordinal);          // the prefix sentinel lives here
-        Assert.DoesNotContain("settlement_export_lines", source, StringComparison.Ordinal); // and it never reads staged lines
+        Assert.Contains("SLS_TBD_", repository, StringComparison.Ordinal);          // the prefix sentinel lives here
+        Assert.DoesNotContain("settlement_export_lines", repository, StringComparison.Ordinal); // and it never reads staged lines
+        Assert.DoesNotContain("settlement_export_lines", exportService, StringComparison.Ordinal);
     }
+
+    /// <summary>The C# source without its comments; string literals are kept (they may contain "//").</summary>
+    private static string WithoutComments(string source) =>
+        System.Text.RegularExpressions.Regex.Replace(
+            source, @"(""(?:\\.|[^""\\\n])*"")|//[^\n]*|/\*[\s\S]*?\*/", "$1");
 
     // ─────────────────────────────── construction ───────────────────────────────
 
@@ -186,12 +194,11 @@ public sealed class Slice3bSentinelCoverageTests
         var factory = new DbConnectionFactory(connectionString);
         var eventStore = new PostgresEventStore(factory, new OutboxServiceContext("payroll"));
         return new PayrollExportService(
-            new NoopHttpClientFactory(),
             factory,
             eventStore,
             new AuditProjectionRepository(factory),
             new PayrollExportGeneratedAuditMapper(),
-            configuration,
+            new PayrollDeliveryRepository(factory, configuration, TimeProvider.System),
             NullLogger<PayrollExportService>.Instance);
     }
 
@@ -208,13 +215,4 @@ public sealed class Slice3bSentinelCoverageTests
             $"Could not locate the repo root by walking up from AppContext.BaseDirectory='{AppContext.BaseDirectory}'.");
     }
 
-    private sealed class NoopHttpClientFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new NoopHandler());
-        private sealed class NoopHandler : HttpMessageHandler
-        {
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-                => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
-        }
-    }
 }

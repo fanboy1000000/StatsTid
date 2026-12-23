@@ -198,7 +198,7 @@ internal static class PayInputsLockTestKit
     // ─── a payroll host that records what it asks the Rule Engine ─────────
 
     /// <summary>The Rule Engine stand-in of a payroll host: every call is answered by the shared stub
-    /// (<see cref="TestFixtures.DefaultRuleEngineHandler"/>), the post-commit delivery POST is answered 200, and the body of
+    /// (<see cref="TestFixtures.DefaultRuleEngineHandler"/>), payroll's receive address (which no request of the host calls) answers 200, and the body of
     /// every <c>evaluate-timeline</c> call is kept, so a fact can read which configuration each piece was sent with.</summary>
     internal sealed class RecordingEngine : IHttpClientFactory
     {

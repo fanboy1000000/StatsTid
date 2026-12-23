@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
@@ -77,15 +76,12 @@ public sealed class PayrollExportPeriodIdentityTests : IAsyncLifetime
         }
 
         var factory = _harness.Factory;
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["ServiceUrls:MockPayroll"] = "http://mock-payroll-test" }).Build();
         _service = new PayrollExportService(
-            new OkHttpClientFactory(),
             factory,
             new PostgresEventStore(factory, new OutboxServiceContext("payroll")),
             new AuditProjectionRepository(factory),
             new PayrollExportGeneratedAuditMapper(),
-            configuration,
+            new PayrollDeliveryRepository(factory, new ConfigurationBuilder().Build(), TimeProvider.System),
             NullLogger<PayrollExportService>.Instance);
     }
 
@@ -333,13 +329,4 @@ public sealed class PayrollExportPeriodIdentityTests : IAsyncLifetime
         return Convert.ToInt32(await cmd.ExecuteScalarAsync());
     }
 
-    private sealed class OkHttpClientFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new OkHandler());
-        private sealed class OkHandler : HttpMessageHandler
-        {
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-                => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
-        }
-    }
 }
