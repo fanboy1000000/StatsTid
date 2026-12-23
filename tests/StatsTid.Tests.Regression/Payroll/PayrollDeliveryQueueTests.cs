@@ -36,9 +36,11 @@ public sealed class PayrollDeliveryQueueTests : IClassFixture<FlexLedgerHostFixt
     /// <summary>
     /// A new export answers 200 with the record's export id and <c>delivery: PENDING</c>, and queues exactly one message: the
     /// export id is its message id, it is of kind EXPORT for June, its text holds the lines, and it is due now (the injected
-    /// clock's instant, not the database's).
+    /// clock's instant, not the database's). The time of the export is that same instant, in the message and in the record
+    /// (Step 7a, ruling 3).
     /// <para><b>Red conditions (GATE).</b> Mutations: answer <c>DELIVERED</c> always; stamp <c>created_at</c> or
-    /// <c>next_attempt_at</c> with SQL <c>NOW()</c>; queue no message.</para>
+    /// <c>next_attempt_at</c> with SQL <c>NOW()</c>; take the time of the export from the system clock; queue no
+    /// message.</para>
     /// </summary>
     [Fact]
     [Trait("S153", "GATE")]
@@ -79,6 +81,10 @@ public sealed class PayrollDeliveryQueueTests : IClassFixture<FlexLedgerHostFixt
         Assert.Equal("EXPORT", Str(body.RootElement, "kind"));
         Assert.Equal(exportId, Str(body.RootElement, "exportId"));
         Assert.Matches("(Z|[+]00:00)$", Str(body.RootElement, "exportedAt")!); // times are UTC (C2)
+        Assert.Equal(now, body.RootElement.GetProperty("exportedAt").GetDateTimeOffset());
+        Assert.Equal(1, await _fx.CountAsync(
+            "SELECT COUNT(*) FROM payroll_export_records WHERE employee_id = @e AND exported_at = @now",
+            ("e", employeeId), ("now", now)));
 
         var lines = body.RootElement.GetProperty("lines").EnumerateArray().ToList();
         Assert.Equal(record.CurrentLines.Count, lines.Count);
