@@ -1,7 +1,8 @@
 // SPRINT-140 / TASK-14006 (refinement B4) — the process lists behind the HR
 // follow-up landing page's tiles (the backdate worklist is `WorklistList.tsx`).
 //
-// EVERY LIST HERE IS READ-ONLY (owner ruling OQ-4, 2026-09-08): none of the
+// EVERY LIST HERE IS READ-ONLY except the leaver's final month, which sends,
+// approves and rejects. Owner ruling OQ-4 (2026-09-08): none of the
 // process actions these lists point at — reconcile a payout, resolve a
 // flagged settlement, record a §21 transfer agreement, the settlement
 // reversal a SETTLED_YEAR worklist row names, or record a §26 payout
@@ -19,7 +20,7 @@ import { Alert, Badge, Button, Spinner, Table, Textarea } from '../../../compone
 import { useLeaverMonthActions } from '../../../hooks/useHrFollowUp'
 import { ManagerSkemaGrid } from '../../approval/ManagerSkemaGrid'
 import { formatMonthLabel } from '../../../lib/locale'
-import { TYPE_LABELS, type EntitlementType } from '../../../lib/entitlementConstants'
+import { entitlementBalanceLabel } from '../../../lib/entitlementConstants'
 import { MONTH_CHANGED } from '../../../lib/monthVersion'
 import { daysLabel, formatDaDate, formatDaLongDate } from './followUpFormat'
 import type {
@@ -630,7 +631,7 @@ export function SettlementReviewsList({
             data-testid={`list-settlement-reviews-row-${item.employeeId}-${item.entitlementYear}`}
           >
             <td>{item.employeeId}</td>
-            <td>{item.entitlementType} {item.entitlementYear}</td>
+            <td>{entitlementBalanceLabel(item.entitlementType)} {item.entitlementYear}</td>
             <td>
               <Badge variant={item.source === 'event' ? 'warning' : 'default'}>
                 {item.source === 'event' ? 'Konflikt (event)' : 'Ventende gennemgang'}
@@ -670,7 +671,7 @@ export function TerminationPayoutsList({
             data-testid={`list-termination-payouts-row-${item.employeeId}-${item.entitlementYear}`}
           >
             <td>{item.employeeId}</td>
-            <td>{item.entitlementType} {item.entitlementYear}</td>
+            <td>{entitlementBalanceLabel(item.entitlementType)} {item.entitlementYear}</td>
             <td>{item.crystallizedDays}</td>
             <td>{daysLabel(item.ageDays)}</td>
           </tr>
@@ -765,7 +766,7 @@ export function PayoutPendingList({
             data-testid={`list-payout-pending-row-${item.employeeId}-${item.entitlementYear}`}
           >
             <td>{item.employeeId}</td>
-            <td>{item.entitlementType} {item.entitlementYear}</td>
+            <td>{entitlementBalanceLabel(item.entitlementType)} {item.entitlementYear}</td>
             <td>{item.payoutDays}</td>
             <td>{formatDaDate(item.settledAt)}</td>
           </tr>
@@ -774,7 +775,6 @@ export function PayoutPendingList({
     </ListShell>
   )
 }
-
 
 // ── payroll-undelivered ─────────────────────────────────────────────────────
 // Read-only by ruling (S153 OQ-1 = B): no "send now", nothing to click on a row.
@@ -806,8 +806,7 @@ function undeliveredReason(item: HrPayrollUndeliveredItem): string {
 function undeliveredPeriod(item: HrPayrollUndeliveredItem): string {
   if (item.year !== null && item.month !== null) return formatMonthLabel(item.year, item.month)
   if (item.entitlementType === null) return '—'
-  const type = TYPE_LABELS[item.entitlementType as EntitlementType] ?? item.entitlementType
-  return `${type} ${item.entitlementYear ?? ''}`.trim()
+  return `${entitlementBalanceLabel(item.entitlementType)} ${item.entitlementYear ?? ''}`.trim()
 }
 
 export function PayrollUndeliveredList({
@@ -823,7 +822,7 @@ export function PayrollUndeliveredList({
       isEmpty={items.length === 0}
       emptyText="Alt er modtaget af løn."
     >
-      <Table headers={['Medarbejder', 'Type', 'Måned/år', 'Alder', 'Forsøg', 'Årsag']}>
+      <Table headers={['Medarbejder', 'Type', 'Periode', 'Alder', 'Forsøg', 'Årsag']}>
         {items.map((item, index) => (
           // The answer carries no row id, and the list is only ever replaced whole.
           <tr key={index}>

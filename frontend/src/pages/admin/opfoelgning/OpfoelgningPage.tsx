@@ -5,7 +5,7 @@
 // per process — an open count and the age of the oldest item — with each
 // process's own list behind its tile, on the SAME page (a route param, not a
 // navigation away). This is that page: it owns every fetch and renders one
-// `ProcessTile` per process (`components/ui/ProcessTile.tsx`), plus whichever list the
+// `ProcessTile` per process (`./ProcessTile`), plus whichever list the
 // route param selects.
 //
 // COLOUR IS LICENSED, NOT DERIVED (S139 OQ-2 (b)): only four of the
@@ -284,8 +284,15 @@ export function OpfoelgningPage() {
   const payrollUndeliveredOldest = useMemo(() => {
     const d = payrollUndelivered.data
     if (!d?.oldestAnchor) return null
-    return daysBetween(d.oldestAnchor, d.today)
+    return Math.max(0, daysBetween(d.oldestAnchor, d.today))
   }, [payrollUndelivered.data])
+
+  // A failed or pending read must not look like "payroll has received everything".
+  const payrollUndeliveredState = payrollUndelivered.error
+    ? 'Kunne ikke hentes'
+    : payrollUndelivered.loading
+      ? 'Henter…'
+      : undefined
 
   const worklistCount = worklist.data?.length ?? 0
 
@@ -293,7 +300,7 @@ export function OpfoelgningPage() {
     <div className={styles.root}>
       <h1 className={styles.pageTitle}>Opfølgning</h1>
       <p className={styles.pageIntro}>
-        Åbne opgaver systemet overlader til HR — ét fliser pr. proces, med den ældste sag øverst i hver liste.
+        Åbne opgaver systemet overlader til HR — én flise pr. proces, med den ældste sag øverst i hver liste.
       </p>
 
       <div className={styles.grid} data-testid="opfoelgning-tile-grid">
@@ -422,6 +429,7 @@ export function OpfoelgningPage() {
           testId="tile-payroll-undelivered"
           decisionReady={false}
           onOpen={() => openTile('payroll-undelivered')}
+          stateMessage={payrollUndeliveredState}
           count={payrollUndelivered.data?.count ?? 0}
           countLabel="sager"
           oldestLabel={payrollUndeliveredOldest !== null ? daysLabel(payrollUndeliveredOldest) : null}
