@@ -254,12 +254,7 @@ public sealed class SettlementPayoutWaitingGateTests : IAsyncLifetime
     [Trait("S153", "GATE")]
     public async Task HundredDuePayoutsWithoutACode_DoNotHoldBackAReadyOne()
     {
-        var waitingEmployee = await Fx.SeedEmployeeAsync(Cs, "emp_s153_");
-        for (var sequence = 1; sequence <= 100; sequence++)
-            await Fx.WriteAutoPaidOutEventAsync(
-                Factory, waitingEmployee, payoutDays: 5m, agreementCode: Fx.NoCodeAgreement, sequence: sequence);
-        var readyEmployee = await Fx.SeedEmployeeAsync(Cs, "emp_s153_ok_");
-        var ready = await Fx.WriteAutoPaidOutEventAsync(Factory, readyEmployee, payoutDays: 5m);
+        var (waitingEmployee, readyEmployee, ready) = await SeedHundredThenAReadyOneAsync(Fx.NoCodeAgreement);
 
         await Fx.ProcessOnceAsync(BuildEmitter(),
             until: async () => await Fx.InboxStatusAsync(Cs, ready) == "PROCESSED");
@@ -273,6 +268,126 @@ public sealed class SettlementPayoutWaitingGateTests : IAsyncLifetime
               AND next_attempt_at = @next
             """,
             ("e", waitingEmployee), ("next", Start.AddSeconds(30))));
+    }
+
+    /// <summary>
+    /// As above, but the waiting write itself fails for all 100, so they stay due with no row. The ready one
+    /// behind them is still prepared.
+    /// <para><b>Red conditions</b> (GATE): start each batch from the first due event instead of after the last one
+    /// read — the ready payout is not reached (<c>Expected: "PROCESSED", Actual: null</c>).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task HundredPayoutsWhoseWaitingWriteFails_DoNotHoldBackAReadyOne()
+    {
+        var (waitingEmployee, readyEmployee, ready) = await SeedHundredThenAReadyOneAsync(Fx.NoCodeAgreement);
+        await ExecuteAsync(
+            """
+            CREATE FUNCTION s153_refuse_waiting() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                RAISE EXCEPTION 'S153 induced waiting-write failure';
+            END $$;
+            CREATE TRIGGER s153_refuse_waiting BEFORE INSERT OR UPDATE ON settlement_payroll_inbox
+                FOR EACH ROW WHEN (NEW.missing_pay_code IS NOT NULL) EXECUTE FUNCTION s153_refuse_waiting();
+            """);
+
+        await Fx.ProcessOnceAsync(BuildEmitter(),
+            until: async () => await Fx.InboxStatusAsync(Cs, ready) == "PROCESSED");
+
+        Assert.Equal("PROCESSED", await Fx.InboxStatusAsync(Cs, ready));
+        Assert.Equal(1L, await Fx.TotalLineCountAsync(Cs, readyEmployee));
+        Assert.Equal(0L, await ScalarAsync(
+            "SELECT COUNT(*) FROM settlement_payroll_inbox WHERE employee_id = @e", ("e", waitingEmployee)));
+    }
+
+    /// <summary>
+    /// 100 payouts that fail for another cause use exactly one try each per drain, and the ready one behind them
+    /// is prepared in the same drain.
+    /// <para><b>Red conditions</b> (GATE): start each batch from the first due event — either the 100 use several
+    /// tries (<c>Expected: 100, Actual: 0</c>), or, with tried events left out after the read, the ready payout is
+    /// not reached (<c>Expected: "PROCESSED", Actual: null</c>).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task HundredPayoutsFailingForAnotherCause_UseOneTryEach_AndDoNotHoldBackAReadyOne()
+    {
+        var (failingEmployee, readyEmployee, ready) = await SeedHundredThenAReadyOneAsync(agreementCode: null);
+
+        await Fx.ProcessOnceAsync(BuildEmitter(),
+            until: async () => await Fx.InboxStatusAsync(Cs, ready) == "PROCESSED");
+
+        Assert.Equal(100L, await ScalarAsync(
+            """
+            SELECT COUNT(*) FROM settlement_payroll_inbox
+            WHERE employee_id = @e AND processing_status = 'RETRY_PENDING' AND attempts = 1
+            """,
+            ("e", failingEmployee)));
+        Assert.Equal("PROCESSED", await Fx.InboxStatusAsync(Cs, ready));
+        Assert.Equal(1L, await Fx.TotalLineCountAsync(Cs, readyEmployee));
+    }
+
+    /// <summary>
+    /// A payout another copy finished first is not made waiting (C8): the late waiting write leaves only the
+    /// finished row.
+    /// <para><b>Red conditions</b> (GATE): remove the finished check in <c>WriteWaitingAsync</c> — a second,
+    /// RETRY_PENDING row appears at <c>_EVENT</c>.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task WaitingWriteForAFinishedPayout_WritesNothing()
+    {
+        var payout = await Fx.SeedPayoutAsync(Cs, Factory, PayoutKind.AutoPayout, agreementCode: "AC");
+        await DrainAsync(BuildEmitter());
+        Assert.Equal("PROCESSED", await Fx.InboxStatusAsync(Cs, payout.EventId));
+
+        await new SettlementInboxLineRepository(Factory).WriteWaitingAsync(
+            payout.EventId,
+            new SettlementIdentity(payout.EmployeeId, Fx.VacationType, 2024, 1, Fx.AutoPayoutBucket),
+            "VACATION_SETTLEMENT_PAYOUT, AC, OK24", "late waiting write", Start, CancellationToken.None);
+
+        var row = Assert.Single(await Fx.InboxRowsAsync(Cs, payout.EventId));
+        Assert.Equal(Fx.AutoPayoutBucket, row.Key);
+        Assert.Equal("PROCESSED", row.Value);
+    }
+
+    /// <summary>
+    /// A payout that collides with another event's line is given up at once, with exactly one Error in the log.
+    /// <para><b>Red conditions</b> (GATE): log the collision itself as an Error too (two).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task Collision_IsGivenUpAtOnce_WithOneErrorInTheLog()
+    {
+        var emp = await Fx.SeedEmployeeAsync(Cs, "emp_s153_");
+        var first = await Fx.WriteAutoPaidOutEventAsync(Factory, emp, payoutDays: 9m);
+        var second = await Fx.WriteAutoPaidOutEventAsync(Factory, emp, payoutDays: 5m); // the same settlement
+
+        await DrainAsync(BuildEmitter());
+
+        Assert.Equal("PROCESSED", await Fx.InboxStatusAsync(Cs, first));
+        Assert.Equal("DEAD_LETTER", await Fx.InboxStatusAsync(Cs, second));
+        Assert.Equal(1, await Fx.InboxAttemptsAsync(Cs, second));
+        Assert.Single(_log.Errors);
+    }
+
+    /// <summary>
+    /// A payout is a Warning in the log the first time it is found waiting, and Information on later tries.
+    /// <para><b>Red conditions</b> (GATE): log every wait as a Warning (three).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task Waiting_IsAWarningTheFirstTime_ThenInformation()
+    {
+        var payout = await Fx.SeedPayoutAsync(Cs, Factory, PayoutKind.AutoPayout);
+        var emitter = BuildEmitter();
+        for (var drain = 0; drain < 3; drain++)
+        {
+            await DrainAsync(emitter);
+            _clock.Now = _clock.Now.AddHours(1).AddSeconds(1);
+        }
+
+        var levels = _log.Entries.Where(e => e.Message.Contains(payout.EventId.ToString())).Select(e => e.Level);
+        Assert.Equal([LogLevel.Warning, LogLevel.Information, LogLevel.Information], levels);
     }
 
     /// <summary>
@@ -318,6 +433,18 @@ public sealed class SettlementPayoutWaitingGateTests : IAsyncLifetime
 
     private SettlementExportEmitter BuildEmitter() => new(
         new SettlementInboxLineRepository(Factory), new WageTypeMappingRepository(Factory), _clock, _log);
+
+    /// <summary>One full batch of due payouts for the given agreement, then one that has its pay code.</summary>
+    private async Task<(string HundredEmployee, string ReadyEmployee, Guid Ready)> SeedHundredThenAReadyOneAsync(
+        string? agreementCode)
+    {
+        var hundred = await Fx.SeedEmployeeAsync(Cs, "emp_s153_");
+        for (var sequence = 1; sequence <= 100; sequence++)
+            await Fx.WriteAutoPaidOutEventAsync(
+                Factory, hundred, payoutDays: 5m, agreementCode: agreementCode, sequence: sequence);
+        var readyEmployee = await Fx.SeedEmployeeAsync(Cs, "emp_s153_ok_");
+        return (hundred, readyEmployee, await Fx.WriteAutoPaidOutEventAsync(Factory, readyEmployee, payoutDays: 5m));
+    }
 
     private Task DrainAsync(SettlementExportEmitter emitter) => Fx.DrainWithSentinelAsync(Cs, Factory, emitter);
 
@@ -377,6 +504,8 @@ public sealed class SettlementPayoutWaitingGateTests : IAsyncLifetime
     {
         public System.Collections.Concurrent.ConcurrentQueue<string> Errors { get; } = new();
 
+        public System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
+
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
         public bool IsEnabled(LogLevel logLevel) => true;
@@ -385,6 +514,7 @@ public sealed class SettlementPayoutWaitingGateTests : IAsyncLifetime
             LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
+            Entries.Enqueue((logLevel, formatter(state, exception)));
             if (logLevel >= LogLevel.Error)
                 Errors.Enqueue(formatter(state, exception));
         }
