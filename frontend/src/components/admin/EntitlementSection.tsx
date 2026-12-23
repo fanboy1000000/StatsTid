@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { apiFetchWithEtag } from '../../lib/api'
 import { useKeepFocus } from '../../hooks/useKeepFocus'
+import { isUnknownOutcome, unknownOutcomeText } from '../../lib/unknownOutcome'
 import type { components } from '../../lib/api-types'
 import { formatVersionAsIfMatch } from '../../lib/etag'
 import {
@@ -165,7 +166,24 @@ function formatDate(iso: string): string {
   }
 }
 
-const CONFLICT = 'Kvoterne er ændret af en anden og er hentet igen. Åbn rækken igen.'
+// Names nobody: the change can be the person's own, sent without an answer.
+const CONFLICT = 'Kvoterne er ændret i mellemtiden og er hentet igen. Åbn rækken igen.'
+const READING = 'Kvoterne hentes igen.'
+
+/** The stored quota, field by field, as it is compared with what was typed. */
+function storedLines(e: Entitlement): string[] {
+  const yesNo = (on: boolean) => (on ? 'ja' : 'nej')
+  return [
+    `Aarlig kvote: ${e.annualQuota}`,
+    `Maks overfoersel: ${e.carryoverMax}`,
+    `Min. alder: ${e.minAge ?? 'ingen'}`,
+    `Pro-rata for deltid: ${yesNo(e.proRateByPartTime)}`,
+    `Per episode: ${yesNo(e.isPerEpisode)}`,
+    `Akkumuleringsmodel: ${accrualModelLabel(e.accrualModel)}`,
+    `Nulstillingsmaaned: ${MONTH_LABELS[e.resetMonth] ?? e.resetMonth}`,
+    `Beskrivelse: ${e.description || '(ingen)'}`,
+  ]
+}
 
 // The server words its refusals in English; these are the sentences the screen shows.
 const RANGE_REFUSALS: Record<string, string> = {
@@ -227,9 +245,18 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
     }
   }
 
-  // 404, 409 and 412 mean the row on screen is out of date: close the dialog and read the quotas
-  // again. Only the quotas, so the agreement's unsaved edits stay.
-  const showRefusal = async (status: number, body: unknown) => {
+  // No answer or a server fault: the write may be stored. The dialog and what was typed stay, and
+  // the quotas are read again. `what` completes "det er uvist, om …".
+  // 404, 409 and 412 mean the row on screen is out of date: read the quotas again. Only the quotas,
+  // so the agreement's unsaved edits stay. An open dialog stays with what was typed, and shows what
+  // is stored now beside it.
+  const showRefusal = async (status: number, body: unknown, what: string) => {
+    if (isUnknownOutcome(status)) {
+      const said = unknownOutcomeText(status, what)
+      setError(`${said} ${READING}`)
+      await reload(`${said} Kvoterne kunne ikke hentes igen.`, `${said} Kvoterne er hentet igen.`)
+      return
+    }
     if (typeof body === 'object' && body !== null) {
       // Neither is cured by reading the quotas again or by another try.
       const final = status === 404 && 'error' in body && body.error === 'Agreement config not found'
@@ -247,17 +274,21 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
       setError(refusalText(status, body))
       return
     }
-    closeDialog()
     if (typeof body === 'object' && body !== null
       && 'error' in body && body.error === 'entitlements_read_only' && 'message' in body) {
+      closeDialog()
       const message = String(body.message)
       if ('activeConfigId' in body && typeof body.activeConfigId === 'string') {
         setActiveConfigId(body.activeConfigId)
       }
       setError(message)
       await reload(message, message)
+    } else if (showCreate || editing) {
+      setError(`Kvoten blev ikke gemt. ${READING}`)
+      await reload('Kvoten blev ikke gemt. Kvoterne kunne ikke hentes igen.', 'Kvoten blev ikke gemt. Kvoterne er hentet igen.')
     } else {
-      await reload('Kvoterne er ændret af en anden, men kunne ikke hentes igen.', CONFLICT)
+      setError(READING)
+      await reload('Kvoterne er ændret i mellemtiden, men kunne ikke hentes igen.', CONFLICT)
     }
   }
 
@@ -293,6 +324,15 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
     resetMonth: (freeTypes[0] ?? 'VACATION') === 'VACATION' ? '9' : '1',
   }
 
+  // What is stored for the open dialog's type, when it is not what the dialog was opened on: the
+  // person chooses between that and what they typed. Not judged while a write is out.
+  const dialogType = showCreate ? form.entitlementType : editing?.entitlementType
+  const storedNow = entitlements.find((e) => e.entitlementType === dialogType)
+  const changedSince = !submitting && storedNow
+    && (showCreate || (editing && (storedNow.version !== editing.version || storedNow.configId !== editing.configId)))
+    ? storedNow : null
+  const gone = !submitting && editing !== null && !storedNow
+
   const openCreate = () => {
     setForm(newForm)
     clearMessages()
@@ -319,7 +359,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
   // (server-defaulted today) — see the header note.
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault()
-    if (hasEmptied) return
+    if (hasEmptied || changedSince) return
     keepFocus()
     setSubmitting(true)
     clearMessages()
@@ -330,7 +370,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
         body: formToCreateBody(form),
       })
       if (!result.ok) {
-        await showRefusal(result.status, result.body)
+        await showRefusal(result.status, result.body, 'kvoten blev oprettet')
       } else {
         setSuccess('Berettigelse oprettet')
         closeDialog()
@@ -348,23 +388,31 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
   // `effectiveFrom` omitted (server-defaulted today).
   const handleUpdate = async (e: FormEvent) => {
     e.preventDefault()
-    if (!editing || hasEmptied) return
+    if (!editing || hasEmptied || changedSince || gone) return
+    await update(editing)
+  }
+
+  /** `base`: the row the dialog was opened on, or the stored row shown beside the typed values when
+      the person chose theirs over it. */
+  const update = async (base: Entitlement) => {
+    setEditing(base)
+    setShowCreate(false)
     keepFocus()
     setSubmitting(true)
     clearMessages()
     try {
-      const ifMatch = formatVersionAsIfMatch(editing.version)
+      const ifMatch = formatVersionAsIfMatch(base.version)
       const result = await apiFetchWithEtag(
         '/api/agreement-configs/{configId}/entitlements/{entitlementConfigId}',
         {
           method: 'PUT',
-          params: { path: { configId, entitlementConfigId: editing.configId } },
+          params: { path: { configId, entitlementConfigId: base.configId } },
           ifMatch,
-          body: formToUpdateBody(form, editing.fullDayOnly),
+          body: formToUpdateBody(form, base.fullDayOnly),
         },
       )
       if (!result.ok) {
-        await showRefusal(result.status, result.body)
+        await showRefusal(result.status, result.body, 'kvoten blev gemt')
       } else {
         setSuccess('Berettigelse opdateret')
         closeDialog()
@@ -395,7 +443,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
         },
       )
       if (!result.ok) {
-        await showRefusal(result.status, result.body)
+        await showRefusal(result.status, result.body, 'kvoten blev slettet')
       } else {
         setSuccess('Berettigelse slettet')
         await reload('Kvoterne kunne ikke hentes igen.', null)
@@ -418,6 +466,57 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
     return () => onDirtyChange?.(false)
   }, [changed, onDirtyChange])
 
+  const retryButton = retry && (
+    <button type="button" className={styles.actionBtn} onClick={() => reload(retry.failed, retry.done)}>Prøv igen</button>
+  )
+
+  const comparison = changedSince && (
+    <div className={styles.alert} role="group" aria-label="Gemt nu">
+      <p>
+        {editing ? 'Kvoten er ændret, siden du åbnede den.' : 'Der er nu en kvote af denne type.'} Vælg, hvad der skal gælde.
+      </p>
+      <p>Gemt nu:</p>
+      <ul>
+        {storedLines(changedSince).map((line) => <li key={line}>{line}</li>)}
+      </ul>
+    </div>
+  )
+
+  // The dialog's last row: the choice when the stored quota has changed, else the ordinary buttons.
+  const dialogActions = (saveLabel: string) => (
+    <>
+      {comparison}
+      {gone && (
+        <div className={styles.alert} role="alert">
+          Kvoten findes ikke længere. Det, du har skrevet, står stadig i felterne.
+        </div>
+      )}
+      <div className={styles.dialogActions}>
+        {changedSince ? (
+          <>
+            <button type="button" className={styles.cancelBtn} onClick={closeDialog}>
+              Behold det gemte
+            </button>
+            <button key="mine" type="button" className={styles.saveBtn} disabled={hasEmptied} onClick={() => update(changedSince)}>
+              Gem mine i stedet
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className={styles.cancelBtn} onClick={closeDialog}>
+              Annuller
+            </button>
+            {!gone && (
+              <button key="save" type="submit" className={styles.saveBtn} disabled={submitting || hasEmptied}>
+                {saveLabel}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  )
+
   return (
     <div className={styles.section}>
       <div className={styles.sectionHeader}>
@@ -439,9 +538,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
           {activeConfigId && (
             <> <Link to={`/global/overenskomster/${activeConfigId}`}>Gå til den aktive version</Link></>
           )}
-          {retry && (
-            <> <button type="button" className={styles.actionBtn} onClick={() => reload(retry.failed, retry.done)}>Prøv igen</button></>
-          )}
+          {retryButton && <> {retryButton}</>}
         </div>
       )}
       {success && <div className={styles.success}>{success}</div>}
@@ -506,7 +603,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                     value={form.entitlementType}
                     onChange={setField('entitlementType')}
                   >
-                    {freeTypes.map((t) => (
+                    {TYPE_OPTIONS.filter((t) => t === form.entitlementType || freeTypes.includes(t)).map((t) => (
                       <option key={t} value={t}>{TYPE_LABELS[t]}</option>
                     ))}
                   </select>
@@ -624,16 +721,9 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                 </div>
               </fieldset>
 
-              {error && <div className={styles.alert}>{error}</div>}
+              {error && <div className={styles.alert}>{error}{retryButton && <> {retryButton}</>}</div>}
 
-              <div className={styles.dialogActions}>
-                <button type="button" className={styles.cancelBtn} onClick={closeDialog}>
-                  Annuller
-                </button>
-                <button type="submit" className={styles.saveBtn} disabled={submitting || hasEmptied}>
-                  {submitting ? 'Opretter...' : 'Opret'}
-                </button>
-              </div>
+              {dialogActions(submitting ? 'Opretter...' : 'Opret')}
             </form>
           </div>
         </div>
@@ -772,16 +862,9 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                 </div>
               </fieldset>
 
-              {error && <div className={styles.alert}>{error}</div>}
+              {error && <div className={styles.alert}>{error}{retryButton && <> {retryButton}</>}</div>}
 
-              <div className={styles.dialogActions}>
-                <button type="button" className={styles.cancelBtn} onClick={closeDialog}>
-                  Annuller
-                </button>
-                <button type="submit" className={styles.saveBtn} disabled={submitting || hasEmptied}>
-                  {submitting ? 'Gemmer...' : 'Gem'}
-                </button>
-              </div>
+              {dialogActions(submitting ? 'Gemmer...' : 'Gem')}
             </form>
           </div>
         </div>

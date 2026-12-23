@@ -44,9 +44,19 @@ let registeredFlush: Flush | null = null
 let holders = 0
 const listeners = new Set<() => void>()
 
+/** Which month a save of hours writes, under which login, and what in it: the hours cells
+    (`${rowKey}:${date}`) and the days whose clock times it writes. */
+export interface SaveTarget {
+  login: LoginTag
+  year: number
+  month: number
+  cells: string[]
+  days: string[]
+}
+
 /** Every save (and "send month") asked for and not yet answered, whichever page asked: the page may
     be gone while its save still waits behind another (QUAL-337). */
-const unsettled = new Map<Promise<SaveOutcome>, SaveKind>()
+const unsettled = new Map<Promise<SaveOutcome>, { kind: SaveKind; target?: SaveTarget }>()
 /** What did not get through after its page was gone and has not yet been named to the person. */
 const lost = new Set<SaveKind>()
 /** Goes up at every "Log ud": a save typed before it is not sent after it. */
@@ -80,14 +90,21 @@ export function endLogin(): void {
 
 /** Counts a page's save until it is answered. One that does not end as saved after its page is gone
     (`pageGone`) has nobody to tell the person, so it is kept here and named at "Log ud". */
-export function trackSave(save: Promise<SaveOutcome>, kind: SaveKind, pageGone: () => boolean): void {
+export function trackSave(save: Promise<SaveOutcome>, kind: SaveKind, pageGone: () => boolean, target?: SaveTarget): void {
   const epoch = loginEpoch
-  unsettled.set(save, kind)
+  unsettled.set(save, { kind, target })
   const settle = (outcome: SaveOutcome) => {
     unsettled.delete(save)
     if (outcome !== 'saved' && epoch === loginEpoch && pageGone()) lost.add(kind)
   }
   save.then(settle, () => settle('failed'))
+}
+
+/** The unanswered saves of a month made under the login that holds now, also by a page since gone:
+    a page that reads the month must not take what it reads for settled while one is out. */
+export function unansweredSaves(year: number, month: number): (SaveTarget & { save: Promise<SaveOutcome> })[] {
+  return [...unsettled].flatMap(([save, { target }]) =>
+    target && target.year === year && target.month === month && loginHolds(target.login) ? [{ ...target, save }] : [])
 }
 
 /** How the saves now unsettled end; one still unanswered at the deadline is failed. */
@@ -101,7 +118,7 @@ async function settleUnsettled(): Promise<SaveReport> {
     new Promise<void>((resolve) => { timer = setTimeout(resolve, FLUSH_DEADLINE_MS) }),
   ])
   clearTimeout(timer)
-  const final = saves.map(([, kind], i) => ({ kind, outcome: outcomes[i] ?? ('failed' as SaveOutcome) }))
+  const final = saves.map(([, { kind }], i) => ({ kind, outcome: outcomes[i] ?? ('failed' as SaveOutcome) }))
   return {
     outcome: worstOutcome(final.map((f) => f.outcome)),
     kinds: final.filter((f) => f.outcome !== 'saved').map((f) => f.kind),

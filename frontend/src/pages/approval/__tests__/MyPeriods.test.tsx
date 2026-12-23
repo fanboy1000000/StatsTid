@@ -9,8 +9,8 @@
 // guard — were deleted rather than adapted. There is nothing left of that bug to
 // regress: the field, the form and the endpoint are all gone.
 //
-// What this file covers NOW: the mount read, the by-id re-send (the page's only
-// remaining write), the ABSENCE of the send form, and the status vocabulary.
+// What this file covers NOW: the mount read, the way to the month page (the page
+// sends nothing), the ABSENCE of the send form, and the status vocabulary.
 //
 // Mirrors the SIBLING ApprovalDashboard.test.tsx harness: mock the AuthContext
 // module (the useAuth re-export resolves through it), stub globalThis.fetch +
@@ -18,7 +18,24 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { MyPeriods } from '../MyPeriods'
+
+/** Stands where the month page is routed and prints the address it was opened on. */
+function MonthAddress() {
+  const { pathname, search } = useLocation()
+  return <p>opened {pathname + search}</p>
+}
+
+const renderPage = () =>
+  render(
+    <MemoryRouter initialEntries={['/tid/mine-perioder']}>
+      <Routes>
+        <Route path="/tid/mine-perioder" element={<MyPeriods />} />
+        <Route path="/tid/registrering" element={<MonthAddress />} />
+      </Routes>
+    </MemoryRouter>,
+  )
 
 // --- Auth mock (per-test mutable so the missing-orgId guard test can null it) ---
 // MyPeriods imports useAuth from '../../hooks/useAuth', which RE-EXPORTS from
@@ -116,7 +133,7 @@ beforeEach(() => {
 describe('MyPeriods — the free-range send form is GONE (S127 / TASK-12707, owner ruling R3)', () => {
   it('renders NO send form: no date inputs, no periodetype/overenskomst selects, no "Indsend periode" button', async () => {
     mockFetches()
-    render(<MyPeriods />)
+    renderPage()
     // Mount read settled — the list card is up.
     await waitFor(() => expect(screen.getByText('Ingen perioder fundet.')).toBeInTheDocument())
 
@@ -134,9 +151,9 @@ describe('MyPeriods — the free-range send form is GONE (S127 / TASK-12707, own
     expect(screen.getByText('Perioder')).toBeInTheDocument()
   })
 
-  it('issues NO write on mount — the page is read-only until a re-send is pressed', async () => {
+  it('issues NO write on mount — the page is read-only', async () => {
     mockFetches([{ ...periodItem, status: 'REJECTED', rejectionReason: 'Mangler' }])
-    render(<MyPeriods />)
+    renderPage()
     await waitFor(() => expect(screen.getByText('Afvist', { selector: '.badge' })).toBeInTheDocument())
     expect(postCalls()).toHaveLength(0)
   })
@@ -152,7 +169,7 @@ describe('MyPeriods — status vocabulary', () => {
   // header is also the word "Indsendt", so an unscoped query matches two nodes.
   it('EMPLOYEE_APPROVED renders the Danish label, never the raw enum', async () => {
     mockFetches([periodItem])
-    render(<MyPeriods />)
+    renderPage()
     await waitFor(() => expect(screen.getByText('Indsendt', { selector: '.badge' })).toBeInTheDocument())
     // The discriminating half: before the fix this cell read "EMPLOYEE_APPROVED".
     expect(screen.queryByText('EMPLOYEE_APPROVED')).toBeNull()
@@ -168,7 +185,7 @@ describe('MyPeriods — status vocabulary', () => {
       { ...periodItem, periodId: 'p-a', status: 'APPROVED' },
       { ...periodItem, periodId: 'p-r', status: 'REJECTED' },
     ])
-    render(<MyPeriods />)
+    renderPage()
     await waitFor(() => expect(screen.getByText('Kladde', { selector: '.badge' })).toBeInTheDocument())
     expect(screen.getByText('Indsendt', { selector: '.badge' })).toBeInTheDocument()
     expect(screen.getByText('Godkendt', { selector: '.badge' })).toBeInTheDocument()
@@ -185,7 +202,7 @@ describe('MyPeriods — status vocabulary', () => {
 describe('MyPeriods — S116 typed-switch wire pins', () => {
   it('the mount read hits GET /api/approval/{employeeId} (interpolated, exact)', async () => {
     mockFetches()
-    render(<MyPeriods />)
+    renderPage()
     // S127: the form button this used to wait on is gone; the empty-state marks the
     // same moment (the mount read has resolved and the list card has rendered).
     await waitFor(() => {
@@ -197,38 +214,25 @@ describe('MyPeriods — S116 typed-switch wire pins', () => {
     })
     expect(mountRead?.[0]).toBe('/api/approval/EMP_SELF')
   })
+})
 
-  it('resubmit (Indsend on a REJECTED row) → POST /api/approval/{periodId}/employee-approve with NO body', async () => {
+// ── A month is sent from the month page only (S152, ruling 101) ──────────────
+describe('MyPeriods — a month that came back is opened, not sent', () => {
+  it.each(['REJECTED', 'DRAFT'])('a %s row opens its own month on the month page and posts nothing', async (status) => {
     const user = userEvent.setup()
-    const captured: Array<{ url: string; method: string; body: unknown }> = []
-    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      captured.push({
-        url,
-        method: init?.method ?? 'GET',
-        body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
-      })
-      if (typeof url === 'string' && url.includes('/employee-approve')) {
-        return jsonResponse({ periodId: 'p-rej-1', status: 'EMPLOYEE_APPROVED' })
-      }
-      if (typeof url === 'string' && /\/api\/approval\/[^/]+$/.test(url)) {
-        return jsonResponse([{ ...periodItem, periodId: 'p-rej-1', status: 'REJECTED', rejectionReason: 'Mangler' }])
-      }
-      return jsonResponse({})
-    })
+    mockFetches([{ ...periodItem, periodStart: '2025-11-01', periodEnd: '2025-11-30', status }])
+    renderPage()
+    const link = await screen.findByRole('link', { name: 'Åbn måneden' })
+    expect(screen.queryByRole('button', { name: /Indsend/ })).toBeNull()
+    await user.click(link)
+    expect(screen.getByText('opened /tid/registrering?year=2025&month=11')).toBeInTheDocument()
+    expect(postCalls()).toHaveLength(0)
+  })
 
-    render(<MyPeriods />)
-    // The REJECTED row renders an "Indsend" row action.
-    const resubmitBtn = await screen.findByRole('button', { name: 'Indsend' })
-    await user.click(resubmitBtn)
-
-    await waitFor(() => {
-      const post = captured.find(c => c.method === 'POST')
-      expect(post?.url).toBe('/api/approval/p-rej-1/employee-approve')
-      expect(post?.body).toBeUndefined()
-    })
-    // The success banner confirms the 200 path ran end-to-end.
-    await waitFor(() => {
-      expect(screen.getByText('Periode genindsendt.')).toBeDefined()
-    })
+  it.each(['SUBMITTED', 'EMPLOYEE_APPROVED', 'APPROVED'])('a %s row has no action', async (status) => {
+    mockFetches([{ ...periodItem, status }])
+    renderPage()
+    await screen.findByText('AC')
+    expect(screen.queryByRole('link')).toBeNull()
   })
 })
