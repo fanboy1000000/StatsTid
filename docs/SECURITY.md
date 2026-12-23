@@ -288,6 +288,7 @@ NEVER serialize `RoleScope` via anonymous types (e.g. `new { role = ..., orgId =
 ## Audit Trail
 
 - **Append-only `audit_log` table** in PostgreSQL: records all security-relevant operations
+- **Access log (`audit_log`)**: Backend, Payroll, Orchestrator and External write one line per request. The Rule Engine writes none. A request that crashes leaves a `failure` line with the status the caller got and only the error's type name, never its text. A request the client gave up leaves a `cancelled` line, without a status if no answer had started. An address that matches no route leaves a line too, also without a login. A failed log write never changes the caller's answer
 - **Domain event tracking**: All domain events extend `DomainEventBase` with `ActorId`, `ActorRole`, `CorrelationId` (nullable, backward compatible). Reference: [PAT-004](knowledge-base/patterns/PAT-004-domain-events-extend-base-with-actor-tracking.md)
 - **Role assignment audit**: `role_assignment_audit` table tracks all role grant/revoke operations with actor context
 - **Correlation IDs**: Every HTTP request gets a `CorrelationId` (from header or auto-generated), threaded through all events and logs for end-to-end traceability

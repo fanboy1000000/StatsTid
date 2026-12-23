@@ -90,6 +90,9 @@ public static class ReportingLineEndpoints
             OrgScopeValidator scopeValidator,
             DbConnectionFactory connectionFactory,
             IOutboxEnqueue outbox,
+            AuditProjectionRepository auditRepo,
+            IAuditProjectionMapper<ReportingLineAssigned> assignedAuditMapper,
+            IAuditProjectionMapper<ReportingLineSuperseded> supersededAuditMapper,
             // SEC-062 — the organisation-drift guard's WARNING.
             ILoggerFactory loggerFactory,
             HttpContext context,
@@ -121,18 +124,13 @@ public static class ReportingLineEndpoints
                     context.Request, out var expectedVersion, out var headerError))
                 return Results.Json(new { error = headerError }, statusCode: 428);
 
-            // 3. Fetch predecessor (if any) BEFORE the write tx to determine if this is
-            //    a first assignment or a supersession — needed for audit action routing.
-            var predecessor = expectedVersion is not null
-                ? await repo.GetActiveByEmployeeAndRelationshipAsync(request.EmployeeId, relationship, ct)
-                : null;
-
-            // 4. Single-transaction: state + audit + outbox (ADR-018 D3).
+            // 3. Single-transaction: state + audit + outbox (ADR-018 D3).
             //    S74-7403 B1/B1-companion: the same-tree + manager-active validation now runs
             //    IN-TX, AFTER the tree lock, under ReadCommitted — so a concurrent R10 delete cannot
             //    deactivate the manager between validation and insert and leave an active edge to an
             //    inactive manager (orphan). Order: open tx → resolve employee tree root → acquire
             //    tree lock → validate same-tree/manager-active in-tx → cycle guard → AssignAsync.
+            ReportingLine? predecessor;
             ReportingLine persisted;
             try
             {
@@ -202,6 +200,12 @@ public static class ReportingLineEndpoints
                         CreatedAt = DateTime.UtcNow,
                     };
 
+                    // The line this assignment closes (null for a first one), for the event and the audit rows.
+                    // Read under the organisation's reporting lock, which every writer of these lines holds:
+                    // versions start again at 1 for a new line, so an earlier read could name another line
+                    // that has the same version.
+                    predecessor = (await repo.GetActiveByEmployeeInTxAsync(conn, tx, request.EmployeeId, ct))
+                        .SingleOrDefault(l => l.Relationship == relationship);
                     persisted = await repo.AssignAsync(conn, tx, expectedVersion, newLine, ct);
 
                     // Determine audit action.
@@ -241,7 +245,8 @@ public static class ReportingLineEndpoints
                         ActorRole = actor.ActorRole,
                         CorrelationId = actor.CorrelationId,
                     };
-                    await outbox.EnqueueAsync(conn, tx, streamId, assignedEvent, ct);
+                    await EmitWithAuditRowAsync(
+                        outbox, auditRepo, assignedAuditMapper, conn, tx, actor, streamId, assignedEvent, ct);
 
                     // If supersession, also emit ReportingLineSuperseded for the closed predecessor.
                     if (isSupersession)
@@ -260,7 +265,8 @@ public static class ReportingLineEndpoints
                             ActorRole = actor.ActorRole,
                             CorrelationId = actor.CorrelationId,
                         };
-                        await outbox.EnqueueAsync(conn, tx, streamId, supersededEvent, ct);
+                        await EmitWithAuditRowAsync(
+                            outbox, auditRepo, supersededAuditMapper, conn, tx, actor, streamId, supersededEvent, ct);
                     }
 
                     await tx.CommitAsync(ct);
@@ -321,6 +327,8 @@ public static class ReportingLineEndpoints
             OrgScopeValidator scopeValidator,
             DbConnectionFactory connectionFactory,
             IOutboxEnqueue outbox,
+            AuditProjectionRepository auditRepo,
+            IAuditProjectionMapper<ReportingLineSuperseded> supersededAuditMapper,
             // SEC-062 — the organisation-drift guard's WARNING.
             ILoggerFactory loggerFactory,
             HttpContext context,
@@ -464,7 +472,8 @@ public static class ReportingLineEndpoints
                         ActorRole = actor.ActorRole,
                         CorrelationId = actor.CorrelationId,
                     };
-                    await outbox.EnqueueAsync(conn, tx, streamId, supersededEvent, ct);
+                    await EmitWithAuditRowAsync(
+                        outbox, auditRepo, supersededAuditMapper, conn, tx, actor, streamId, supersededEvent, ct);
 
                     await tx.CommitAsync(ct);
                 }
@@ -632,6 +641,9 @@ public static class ReportingLineEndpoints
             OrgScopeValidator scopeValidator,
             DbConnectionFactory connectionFactory,
             IOutboxEnqueue outbox,
+            AuditProjectionRepository auditRepo,
+            IAuditProjectionMapper<ReportingLineAssigned> assignedAuditMapper,
+            IAuditProjectionMapper<ReportingLineSuperseded> supersededAuditMapper,
             // SEC-062 — the organisation-drift guard's WARNING.
             ILoggerFactory loggerFactory,
             HttpContext context,
@@ -655,17 +667,13 @@ public static class ReportingLineEndpoints
                     context.Request, out var expectedVersion, out var headerError))
                 return Results.Json(new { error = headerError }, statusCode: 428);
 
-            // 3. Fetch predecessor for audit routing.
-            var predecessor = expectedVersion is not null
-                ? await repo.GetActiveByEmployeeAndRelationshipAsync(employeeId, "ACTING", ct)
-                : null;
-
-            // 4. Atomic tx.
+            // 3. Atomic tx.
             //    S74-7403 B1/B1-companion: same-tree + manager-active validation runs IN-TX, after
             //    the tree lock, under ReadCommitted (an ACTING edge to a concurrently-deactivated
             //    manager would be an orphan just like a PRIMARY one). Order: open tx → resolve
             //    employee tree root → acquire tree lock → validate same-tree/manager-active in-tx →
             //    cycle guard → AssignAsync.
+            ReportingLine? predecessor;
             ReportingLine persisted;
             try
             {
@@ -725,6 +733,10 @@ public static class ReportingLineEndpoints
                         CreatedAt = DateTime.UtcNow,
                     };
 
+                    // The line this assignment closes, read under the lock for the same reason as on the
+                    // PRIMARY assign.
+                    predecessor = (await repo.GetActiveByEmployeeInTxAsync(conn, tx, employeeId, ct))
+                        .SingleOrDefault(l => l.Relationship == "ACTING");
                     persisted = await repo.AssignAsync(conn, tx, expectedVersion, newLine, ct);
 
                     var isSupersession = predecessor is not null;
@@ -763,7 +775,8 @@ public static class ReportingLineEndpoints
                         ActorRole = actor.ActorRole,
                         CorrelationId = actor.CorrelationId,
                     };
-                    await outbox.EnqueueAsync(conn, tx, streamId, assignedEvent, ct);
+                    await EmitWithAuditRowAsync(
+                        outbox, auditRepo, assignedAuditMapper, conn, tx, actor, streamId, assignedEvent, ct);
 
                     // If supersession, emit ReportingLineSuperseded for the closed predecessor.
                     if (isSupersession)
@@ -782,7 +795,8 @@ public static class ReportingLineEndpoints
                             ActorRole = actor.ActorRole,
                             CorrelationId = actor.CorrelationId,
                         };
-                        await outbox.EnqueueAsync(conn, tx, streamId, supersededEvent, ct);
+                        await EmitWithAuditRowAsync(
+                            outbox, auditRepo, supersededAuditMapper, conn, tx, actor, streamId, supersededEvent, ct);
                     }
 
                     await tx.CommitAsync(ct);
@@ -839,6 +853,8 @@ public static class ReportingLineEndpoints
             OrgScopeValidator scopeValidator,
             DbConnectionFactory connectionFactory,
             IOutboxEnqueue outbox,
+            AuditProjectionRepository auditRepo,
+            IAuditProjectionMapper<ReportingLineSuperseded> supersededAuditMapper,
             // SEC-062 — the organisation-drift guard's WARNING.
             ILoggerFactory loggerFactory,
             HttpContext context,
@@ -927,7 +943,8 @@ public static class ReportingLineEndpoints
                         ActorRole = actor.ActorRole,
                         CorrelationId = actor.CorrelationId,
                     };
-                    await outbox.EnqueueAsync(conn, tx, streamId, supersededEvent, ct);
+                    await EmitWithAuditRowAsync(
+                        outbox, auditRepo, supersededAuditMapper, conn, tx, actor, streamId, supersededEvent, ct);
 
                     await tx.CommitAsync(ct);
                 }
@@ -967,6 +984,10 @@ public static class ReportingLineEndpoints
             OrgScopeValidator scopeValidator,
             DbConnectionFactory connectionFactory,
             IOutboxEnqueue outbox,
+            AuditProjectionRepository auditRepo,
+            IAuditProjectionMapper<ReportingLineAssigned> assignedAuditMapper,
+            IAuditProjectionMapper<ReportingLineSuperseded> supersededAuditMapper,
+            IAuditProjectionMapper<ReportingLineBulkImported> bulkImportedAuditMapper,
             ILoggerFactory loggerFactory,
             // S147 / TASK-14703 (NR-1 = (a), census B5) — the departed-self guard's deny-only read + clock.
             UserRepository userRepo,
@@ -1255,9 +1276,44 @@ public static class ReportingLineEndpoints
                         auditCmd.Parameters.AddWithValue("versionAfter", (object)persisted.Version);
                         auditCmd.Parameters.AddWithValue("metadata", (object?)null ?? DBNull.Value);
                         await auditCmd.ExecuteNonQueryAsync(ct);
+
+                        // The same events as a single assignment, so the audit page says who was moved;
+                        // the batch event below carries only a count.
+                        var streamId = $"reporting-line-{persisted.EmployeeId}";
+                        await EmitWithAuditRowAsync(outbox, auditRepo, assignedAuditMapper, conn, tx, actor, streamId, new ReportingLineAssigned
+                        {
+                            ReportingLineId = persisted.ReportingLineId,
+                            EmployeeId = persisted.EmployeeId,
+                            ManagerId = persisted.ManagerId,
+                            OrganisationId = persisted.OrganisationId,
+                            Relationship = persisted.Relationship,
+                            EffectiveFrom = persisted.EffectiveFrom,
+                            Source = persisted.Source,
+                            RowVersion = persisted.Version,
+                            ActorId = actor.ActorId,
+                            ActorRole = actor.ActorRole,
+                            CorrelationId = actor.CorrelationId,
+                        }, ct);
+                        if (current is not null)
+                        {
+                            await EmitWithAuditRowAsync(outbox, auditRepo, supersededAuditMapper, conn, tx, actor, streamId, new ReportingLineSuperseded
+                            {
+                                ReportingLineId = current.ReportingLineId,
+                                EmployeeId = current.EmployeeId,
+                                PreviousManagerId = current.ManagerId,
+                                NewManagerId = persisted.ManagerId,
+                                OrganisationId = current.OrganisationId,
+                                EffectiveFrom = current.EffectiveFrom,
+                                EffectiveTo = persisted.EffectiveFrom,
+                                RowVersion = current.Version + 1,
+                                ActorId = actor.ActorId,
+                                ActorRole = actor.ActorRole,
+                                CorrelationId = actor.CorrelationId,
+                            }, ct);
+                        }
                     }
 
-                    // Emit a single batch event via outbox.
+                    // The summary event for the whole batch.
                     var batchEvent = new ReportingLineBulkImported
                     {
                         BatchId = Guid.NewGuid(),
@@ -1268,7 +1324,9 @@ public static class ReportingLineEndpoints
                         ActorRole = actor.ActorRole,
                         CorrelationId = actor.CorrelationId,
                     };
-                    await outbox.EnqueueAsync(conn, tx, $"reporting-line-import-{request.OrganisationId}", batchEvent, ct);
+                    await EmitWithAuditRowAsync(
+                        outbox, auditRepo, bulkImportedAuditMapper, conn, tx, actor,
+                        $"reporting-line-import-{request.OrganisationId}", batchEvent, ct);
 
                     await tx.CommitAsync(ct);
                 }
@@ -1362,6 +1420,8 @@ public static class ReportingLineEndpoints
             DbConnectionFactory connectionFactory,
             IOutboxEnqueue outbox,
             AuditProjectionRepository auditRepo,
+            IAuditProjectionMapper<ReportingLineAssigned> assignedAuditMapper,
+            IAuditProjectionMapper<ReportingLineSuperseded> supersededAuditMapper,
             IAuditProjectionMapper<ManagerVikarEnded> vikarEndedAuditMapper,
             IAuditProjectionMapper<UserUpdated> userUpdatedAuditMapper,
             // S140 / TASK-14001 — the server-"today" seam (TimeProvider.System in production).
@@ -1621,7 +1681,7 @@ public static class ReportingLineEndpoints
                             actor, versionBefore: null, versionAfter: persisted.Version, ct);
 
                         var streamId = $"reporting-line-{rep.EmployeeId}";
-                        await outbox.EnqueueAsync(conn, tx, streamId, new ReportingLineSuperseded
+                        await EmitWithAuditRowAsync(outbox, auditRepo, supersededAuditMapper, conn, tx, actor, streamId, new ReportingLineSuperseded
                         {
                             ReportingLineId = rep.ReportingLineId,
                             EmployeeId = rep.EmployeeId,
@@ -1635,7 +1695,7 @@ public static class ReportingLineEndpoints
                             ActorRole = actor.ActorRole,
                             CorrelationId = actor.CorrelationId,
                         }, ct);
-                        await outbox.EnqueueAsync(conn, tx, streamId, new ReportingLineAssigned
+                        await EmitWithAuditRowAsync(outbox, auditRepo, assignedAuditMapper, conn, tx, actor, streamId, new ReportingLineAssigned
                         {
                             ReportingLineId = persisted.ReportingLineId,
                             EmployeeId = persisted.EmployeeId,
@@ -1662,7 +1722,7 @@ public static class ReportingLineEndpoints
                             conn, tx, act.Version, act.EmployeeId, "ACTING", closeDate: today, ct: ct);
                         await InsertReportingLineAuditAsync(conn, tx, closed.ReportingLineId, "ACTING_ENDED",
                             actor, versionBefore: act.Version, versionAfter: closed.Version, ct);
-                        await outbox.EnqueueAsync(conn, tx, $"reporting-line-{act.EmployeeId}", new ReportingLineSuperseded
+                        await EmitWithAuditRowAsync(outbox, auditRepo, supersededAuditMapper, conn, tx, actor, $"reporting-line-{act.EmployeeId}", new ReportingLineSuperseded
                         {
                             ReportingLineId = closed.ReportingLineId,
                             EmployeeId = closed.EmployeeId,
@@ -1690,7 +1750,7 @@ public static class ReportingLineEndpoints
                         await InsertReportingLineAuditAsync(conn, tx, closed.ReportingLineId,
                             own.Relationship == "ACTING" ? "ACTING_ENDED" : "SUPERSEDED",
                             actor, versionBefore: own.Version, versionAfter: closed.Version, ct);
-                        await outbox.EnqueueAsync(conn, tx, $"reporting-line-{employeeId}", new ReportingLineSuperseded
+                        await EmitWithAuditRowAsync(outbox, auditRepo, supersededAuditMapper, conn, tx, actor, $"reporting-line-{employeeId}", new ReportingLineSuperseded
                         {
                             ReportingLineId = closed.ReportingLineId,
                             EmployeeId = closed.EmployeeId,
@@ -3037,6 +3097,35 @@ public static class ReportingLineEndpoints
             "Access denied ({Clause}): Actor={ActorId} Role={ActorRole} Route={Route} CorrelationId={CorrelationId}",
             DepartedSubject.ClauseName, actor.ActorId, actor.ActorRole, route, actor.CorrelationId);
         return Results.Json(new { error = "Access denied", reason = DepartedSubject.DenyReason }, statusCode: 403);
+    }
+
+    // ── Helper: event + audit row (also used by AdminEndpoints) ──
+
+    /// <summary>
+    /// Queues <paramref name="event"/> and writes its <c>audit_projection</c> row in the caller's transaction
+    /// (ADR-018 D3, ADR-026 D2). The row's target organisation comes from the event, through its mapper; the
+    /// actor's organisation comes from the login. The two can differ.
+    /// </summary>
+    internal static async Task EmitWithAuditRowAsync<TEvent>(
+        IOutboxEnqueue outbox,
+        AuditProjectionRepository auditRepo,
+        IAuditProjectionMapper<TEvent> mapper,
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        ActorContext actor,
+        string streamId,
+        TEvent @event,
+        CancellationToken ct)
+        where TEvent : DomainEventBase
+    {
+        var outboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, @event, ct);
+        var auditCtx = new AuditProjectionContext(
+            ActorId: actor.ActorId,
+            ActorPrimaryOrgId: actor.OrgId,
+            CorrelationId: actor.CorrelationId,
+            OccurredAt: new DateTimeOffset(@event.OccurredAt));
+        var auditRow = mapper.Map(@event, auditCtx);
+        await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
     }
 
     // ── Helper: MapReaderForImport — inline reader mapper for import endpoint ──

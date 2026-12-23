@@ -110,7 +110,7 @@ The future Test #1 (catalog ↔ DI registrations ↔ EventSerializer parity) par
 | `PeriodSubmitted` | TENANT_TARGETED | `employee → users.primary_org_id` | `period_id` | `{period_id, employee_id, period_start, period_end, period_type}` | interface | S44b |
 | `PeriodApproved` | TENANT_TARGETED | `employee → users.primary_org_id` | `period_id` | `{period_id, employee_id, period_start, period_end, approved_by}` | interface | S44b |
 | `PeriodRejected` | TENANT_TARGETED | `employee → users.primary_org_id` | `period_id` | `{period_id, employee_id, period_start, period_end, rejected_by, rejection_reason}` | interface | S44b |
-| `PeriodEmployeeApproved` | TENANT_TARGETED | `employee → users.primary_org_id` | `period_id` | `{period_id, employee_id, period_start, period_end}` | interface | S44b |
+| `PeriodEmployeeApproved` | TENANT_TARGETED | `employee → users.primary_org_id` | `period_id` | `{period_id, employee_id, period_start, period_end, blankWeekdays}` (the last from S154: the blank weekdays the sender accepted; left out on older events) | interface | S44b |
 | `PeriodReopened` | TENANT_TARGETED | `employee → users.primary_org_id` | `period_id` | `{period_id, employee_id, period_start, period_end, reason}` | interface | S44b |
 | `OvertimePreApprovalCreated` | TENANT_TARGETED | `employee → users.primary_org_id` | `employee_id` | `{employee_id, period_start, period_end, max_hours, status}` | interface | S44b |
 | `OvertimePreApprovalApproved` | TENANT_TARGETED | `employee → users.primary_org_id` | `preapproval_id` | `{preapproval_id, employee_id, approved_by, reason}` | interface | S44b |
@@ -152,6 +152,9 @@ The future Test #1 (catalog ↔ DI registrations ↔ EventSerializer parity) par
 | `CustomaryDayChanged` | TENANT_TARGETED | payload `orgId` (the organisation the customary day belongs to) | `custom_id` | `{customId, orgId, action, agreementCode?, recurringMonth?, recurringDay?, singleDate?, kind, part, partFromTime?, partHours?, paidMode?, validFrom, validTo?, precedingCustomId?, versionBefore?, versionAfter}` | interface (S148 TASK-14815 — `CustomaryDayChangedAuditMapper`; emitted since TASK-14834, the customary-days routes) | S148 (TASK-14815) |
 | `EmployeeHrFactsChanged` | TENANT_TARGETED | `employee → users.primary_org_id` (context) | `employee_id` | `{employeeId, factsId, action, overtimeRegime?, onFlexScheme?, effectiveFrom, effectiveTo?, precedingFactsId?, versionBefore?, versionAfter}` | interface (S148 TASK-14815 — `EmployeeHrFactsChangedAuditMapper`; emitted since TASK-14836, the HR-facts PUT) | S148 (TASK-14815) |
 | `FlexCapExceptionChanged` | TENANT_TARGETED | `employee → users.primary_org_id` as the in-transaction tree lock returned it, terminated-inclusive (context) | `employee_id` | `{employeeId, exceptionId, action, year, month, status, decidedBy, decidedVia, decidedAt, revokedBy?, revokedVia?, revokedAt?, versionBefore?, versionAfter}` | interface (`FlexCapExceptionChangedAuditMapper`; emitted by the flex-cap exception grant and revoke routes, inline row; S150 TASK-15060) |
+| `ReportingLineAssigned` | TENANT_TARGETED | event `OrganisationId` | `reporting_line_id` | `{reportingLineId, employeeId, managerId, organisationId, relationship, effectiveFrom, source}` | interface | S154 |
+| `ReportingLineSuperseded` | TENANT_TARGETED | event `OrganisationId` | `reporting_line_id` | `{reportingLineId, employeeId, previousManagerId, newManagerId?, organisationId, effectiveFrom, effectiveTo}` | interface | S154 |
+| `ReportingLineBulkImported` | TENANT_TARGETED | event `OrganisationId` | `batch_id` | `{batchId, organisationId, lineCount, source}` (one per import, beside a row for each person moved) | interface | S154 |
 | `ProjectCreated` | TENANT_TARGETED | event `OrganisationId` | `project_id` | `{projectId, projectCode, nameBefore, nameAfter}` (`nameBefore` is left out: there is none) | interface | S154 |
 | `ProjectRenamed` | TENANT_TARGETED | event `OrganisationId` | `project_id` | `{projectId, projectCode, nameBefore, nameAfter}` | interface | S154 |
 | `ProjectDeactivated` | TENANT_TARGETED | event `OrganisationId` | `project_id` | `{projectId, projectCode, nameBefore, nameAfter}` (the two names are the same) | interface | S154 |
@@ -177,7 +180,8 @@ The future Test #1 (catalog ↔ DI registrations ↔ EventSerializer parity) par
 
 For reference (these do NOT get rows in audit_projection):
 
-- `TimeEntryRegistered`, `AbsenceRegistered` (high-volume; visible via S27 projections)
+- `TimeEntryRegistered`, `AbsenceRegistered`, `WorkTimeRegistered` (high-volume; visible via S27 projections)
+- `ReportingLineManagerDeactivated` (each line it touches is closed by its own event, which has a row), `FallbackTraversalWarning` (a warning about how an approver was found; it changes nothing)
 - `TimerCheckedIn`, `TimerCheckedOut` (operational)
 - `NormCheckCompleted`, `FlexBalanceUpdated` (never emitted; deleted in S146 TASK-14607), `SupplementCalculated`, `OvertimeCalculated`, `PeriodCalculationCompleted` (rule-engine internals); `OvertimeCompensationApplied` (emitted by the Backend's compensate route, `OvertimeEndpoints.cs:713`, with no audit row by design, ADR-018 D3 Pattern C, `:704-705`; the "rule-engine internals" label was wrong, corrected 2026-11-25 from the TASK-14805 report's F-3)
 - `RestPeriodViolationDetected`, `CompensatoryRestGranted` (compliance flags; future revisit)
