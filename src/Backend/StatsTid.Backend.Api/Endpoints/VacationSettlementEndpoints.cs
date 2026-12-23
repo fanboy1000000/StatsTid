@@ -1213,7 +1213,7 @@ public static class VacationSettlementEndpoints
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // 3b. POST .../reconcile-payout  — §24 manual-reconciliation marker (audited CAS)
+    // 3b. POST .../reconcile-payout  — manual-reconciliation marker, ordinary holiday (§24) and særlige feriedage (audited CAS)
     // ═══════════════════════════════════════════════════════════════════════
     private static void MapReconcilePayout(WebApplication app)
     {
@@ -1262,7 +1262,8 @@ public static class VacationSettlementEndpoints
                 // S69 TASK-6905 (ADR-033 D4 / ADR-032 D4) — claim/reconcile MUTUAL EXCLUSION.
                 // Acquire the employee advisory lock FIRST (held to commit; the SAME key the Payroll
                 // SettlementExportEmitter + the Backend close service take). Without it, the operator's
-                // reconcile and the emitter's §24 claim could both succeed (double-pay): the emitter
+                // reconcile and the emitter's claim (ordinary holiday's §24 payout or særlige feriedage)
+                // could both succeed (double-pay): the emitter
                 // skips when payout_reconciled_at is set, this endpoint refuses (409) when the emitter
                 // already staged the bucket — but only the shared lock makes "set marker" and "stage
                 // line" mutually exclusive. Across {close, reconcile, emitter} exactly one disposition
@@ -1298,8 +1299,8 @@ public static class VacationSettlementEndpoints
                     return Results.NotFound(new { error = "No active settlement found for this (employee, type, year)." });
                 }
 
-                // S70 / TASK-7004 (SPRINT-70 R5) — the §24 reconcile-payout marker does NOT apply to
-                // trigger=TERMINATION rows in 3a: a TERMINATION row carries NO §24 bucket (all bucket
+                // S70 / TASK-7004 (SPRINT-70 R5) — the reconcile-payout marker (ordinary holiday and særlige
+                // feriedage) does NOT apply to trigger=TERMINATION rows: they carry NO payout bucket (all bucket
                 // columns are zero on SETTLED; the crystallized §26 quantity lives in the snapshot, and
                 // the launch-time payout is recorded OUTSIDE the system). The payout_days <= 0 check
                 // below would already 409 these zero-bucket rows — this explicit 422 makes the contract
@@ -1326,7 +1327,7 @@ public static class VacationSettlementEndpoints
                 if (current.PayoutDays <= 0m)
                 {
                     await tx.RollbackAsync(ct);
-                    return Results.Json(new { error = "Settlement has no §24 payout bucket to reconcile." }, statusCode: 409);
+                    return Results.Json(new { error = "Settlement has no payout to reconcile." }, statusCode: 409);
                 }
                 if (current.PayoutReconciledAt is not null)
                 {

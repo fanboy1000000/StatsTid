@@ -165,6 +165,30 @@ public sealed class SpecialHolidayOneWayOnlyTests : IAsyncLifetime
             entitlementType: SettlementEmitterFixture.SpecialHolidayType));
     }
 
+    /// <summary>
+    /// A hand-settled, reversed sequence 1 does not stop the machine preparing sequence 3. The reversal
+    /// is set by SQL: no route reverses a hand-settled payout today.
+    /// Red conditions (mutation): drop <c>sequence = @sequence</c> from the emitter's hand-settled
+    /// check; the line count at sequence 3 then fails with "Expected: 1, Actual: 0".
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GUARD")]
+    public async Task SettledByHandThenReversedAndSettledAgain_ByMachine_IsStillPrepared()
+    {
+        var emp = await SettlementEmitterFixture.SeedEmployeeAsync(Cs, "emp_s153_");
+        await SeedSpecialHolidayRowAsync(emp, sequence: 1);
+        Assert.Equal(HttpStatusCode.OK, (await ReconcileAsync(emp, SettlementEmitterFixture.SpecialHolidayType, Year)).StatusCode);
+        await ReverseSequence1Async(emp);
+        await SeedSpecialHolidayRowAsync(emp, sequence: 3);
+        var eventId = await WriteSpecialHolidayEventAsync(emp, sequence: 3);
+
+        await DrainAsync(eventId);
+
+        Assert.Equal(1L, await SettlementEmitterFixture.LineCountAsync(
+            Cs, emp, year: Year, sequence: 3, bucket: SettlementEmitterFixture.GodtgoerelseBucket,
+            entitlementType: SettlementEmitterFixture.SpecialHolidayType));
+    }
+
     // ───────────────────────────── ordinary holiday, unchanged ─────────────────────────────
 
     /// <summary>
@@ -219,14 +243,16 @@ public sealed class SpecialHolidayOneWayOnlyTests : IAsyncLifetime
         var eventId = await WriteSpecialHolidayEventAsync(employeeId, sequence: 1);
         await DrainAsync(eventId);
         Assert.Equal(1L, await SettlementEmitterFixture.TotalLineCountAsync(Cs, employeeId));
-        await ExecuteAsync(
-            """
-            UPDATE vacation_settlements SET settlement_state = 'REVERSED', version = version + 1
-            WHERE employee_id = @e AND entitlement_type = 'SPECIAL_HOLIDAY' AND entitlement_year = 2022 AND sequence = 1
-            """,
-            ("e", employeeId));
+        await ReverseSequence1Async(employeeId);
         await SeedSpecialHolidayRowAsync(employeeId, sequence: 3);
     }
+
+    private Task ReverseSequence1Async(string employeeId) => ExecuteAsync(
+        """
+        UPDATE vacation_settlements SET settlement_state = 'REVERSED', version = version + 1
+        WHERE employee_id = @e AND entitlement_type = 'SPECIAL_HOLIDAY' AND entitlement_year = 2022 AND sequence = 1
+        """,
+        ("e", employeeId));
 
     /// <summary>A SETTLED year-end særlige-feriedage row with 5 payout days, version 1.</summary>
     private Task SeedSpecialHolidayRowAsync(string employeeId, int sequence) => ExecuteAsync(
