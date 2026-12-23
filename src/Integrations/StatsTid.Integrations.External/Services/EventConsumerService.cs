@@ -62,7 +62,9 @@ public sealed class EventConsumerService : BackgroundService
 
                         if (result.Success)
                         {
-                            await _tracker.MarkDeliveredAsync(messageId, stoppingToken);
+                            // Without the stop token: the outside system has the event, so a stop must not leave it
+                            // pending, to be sent again.
+                            await _tracker.MarkDeliveredAsync(messageId, CancellationToken.None);
                             _circuitBreaker.RecordSuccess();
                         }
                         else
@@ -71,7 +73,8 @@ public sealed class EventConsumerService : BackgroundService
                             _circuitBreaker.RecordFailure();
                         }
                     }
-                    catch (Exception ex)
+                    // A send cut off by shutdown is no failed attempt: the message stays as it was for the next run.
+                    catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                     {
                         await _tracker.MarkFailedAsync(messageId, ex.Message, stoppingToken);
                         _circuitBreaker.RecordFailure();

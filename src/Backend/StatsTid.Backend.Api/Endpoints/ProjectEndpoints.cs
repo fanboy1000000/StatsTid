@@ -64,6 +64,10 @@ public static class ProjectEndpoints
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
+            // `required` refuses a missing member, not a null or blank one.
+            if (string.IsNullOrWhiteSpace(request.ProjectCode) || string.IsNullOrWhiteSpace(request.ProjectName))
+                return Results.BadRequest(new { error = "Projektet skal have både en kode og et navn." });
+
             // After the access check, so a caller without access learns nothing about the organisation.
             var org = await orgRepo.GetByIdAsync(orgId, ct);
             if (!string.Equals(org?.OrgType, "ORGANISATION", StringComparison.Ordinal))
@@ -166,6 +170,10 @@ public static class ProjectEndpoints
             var (allowed, reason) = await scopeValidator.ValidateOrgAccessAsync(actor, orgId, StatsTidRoles.LocalAdmin, ct);
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
+
+            // As in the POST: a null or blank name is refused before the project is looked up.
+            if (string.IsNullOrWhiteSpace(request.ProjectName))
+                return Results.BadRequest(new { error = "Projektet skal have et navn." });
 
             await using var conn = dbFactory.Create();
             await conn.OpenAsync(ct);

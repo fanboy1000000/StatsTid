@@ -13,8 +13,8 @@ namespace StatsTid.Tests.Regression.ReportingLine;
 ///
 /// <para>
 /// <b>Red conditions</b>: RED today as "Expected: Tuple (5, 1) / Actual: Tuple (0, 0)" (line rows, summary rows).
-/// After TASK-15406, mutations: M25 (rows for every imported row, also the unchanged person) turns the count to 7 or
-/// 6 line rows; M22 on the import's queue call gives a summary count of 0.
+/// After TASK-15406, mutations: M25 (rows for every imported row, also the unchanged person) turns the count to 6
+/// line rows; M22 on the import's queue call gives a summary count of 0.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]

@@ -305,6 +305,7 @@ public sealed class S152MonthRaceHarness : IAsyncDisposable
                    submitted_at, submitted_by, approved_by, approved_at, rejection_reason,
                    agreement_code, ok_version, created_at, employee_approved_at, employee_approved_by,
                    employee_deadline, manager_deadline, designated_approver_id, approval_method,
+                   blank_weekdays,
                    nextval('s152_month_version') AS version
             FROM approval_periods_real;
         """);

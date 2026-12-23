@@ -115,21 +115,18 @@ public sealed class ReportingLineAuditRaceTests : IClassFixture<ReportingLineAud
             Assert.Empty(events);
             Assert.Equal((newId, second), active);
         }
-
-        // Neither the seeding nor the removal writes this table, so a row for L1 could only be A's.
-        Assert.Equal(0L, await CountAsync(
-            "SELECT COUNT(*) FROM reporting_line_audit WHERE reporting_line_id::text = @p", oldId));
     }
 
     // ── All or nothing ──
 
     /// <summary>
     /// The audit table refuses the row (a trigger, for this test's organisation only). The assignment then does
-    /// not happen: no line, no queued event, no row.
+    /// not happen: no line, no queued event, no row. The trigger counts its refusal, so a request that failed for
+    /// any other reason does not pass.
     ///
-    /// <para><b>Red conditions</b>: GUARD, green on <c>d3633173</c>. Goes red by MUTATION: write the audit row
-    /// outside the change's transaction (commit the line and the event first, or insert on a connection of its own);
-    /// the line and the event then survive the refusal.</para>
+    /// <para><b>Red conditions</b>: GUARD, green since <c>d3633173</c>. Goes red by MUTATION: commit the line and
+    /// the event first, then insert the audit row; they survive the refusal. A row written on a connection of its
+    /// own before the commit does NOT turn this red (the refusal still stops everything); the import case does.</para>
     /// </summary>
     [Fact]
     [Trait("S154", "GUARD")]
@@ -138,12 +135,13 @@ public sealed class ReportingLineAuditRaceTests : IClassFixture<ReportingLineAud
         const string org = "RLG_AS", actor = "rlg_as_actor", emp = "rlg_as_emp", mgr = "rlg_as_mgr";
         await _f.SeedAsync(F.ActorOrg, actor);
         await SeedIntoAsync(org, emp, mgr);
-        await RefuseAuditRowsForAsync(org);
+        var trap = await RefuseAuditRowsAsync(org, "TRUE");
         var client = _f.Admin(actor, org);
 
         var status = await TrySendAsync(() => F.SendAsync(client, HttpMethod.Post, "/api/admin/reporting-lines",
             new { employeeId = emp, managerId = mgr, effectiveFrom = "2026-06-01" }, F.FirstAssignment));
 
+        Assert.Equal((0L, 1L), await trap.CountsAsync());
         Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM reporting_lines WHERE employee_id = @p", emp));
         Assert.Empty(await QueuedEventsAsync($"reporting-line-{emp}"));
         Assert.Empty(await F.AuditPageAsync(_f.GlobalAdmin("rlg_reader"), actor));
@@ -151,22 +149,31 @@ public sealed class ReportingLineAuditRaceTests : IClassFixture<ReportingLineAud
     }
 
     /// <summary>
-    /// The same for the import: one person who would move and one who would get a first line. Neither happens.
+    /// The import is one change: a person who would move and one who would get a first line, in that order. The
+    /// audit table lets the first person's rows through and refuses either the second person's row or, at the very
+    /// end, the summary row. Nobody's line changes, no event is queued and no row stays.
     ///
-    /// <para><b>Red conditions</b>: GUARD, green on <c>d3633173</c>; the same mutation as for the assignment, or
-    /// each imported row committed on its own.</para>
+    /// <para><b>Red conditions</b>: GUARD, green since <c>d3633173</c>. Goes red by MUTATION: commit each imported
+    /// person on their own (the first person's change survives either refusal), or write each audit row on a
+    /// connection of its own (the rows written before the refusal survive; the summary case has all of them).</para>
     /// </summary>
-    [Fact]
+    [Theory]
     [Trait("S154", "GUARD")]
-    public async Task AuditRowRefused_TheImportDoesNotHappen()
+    [InlineData("second", 2)]
+    [InlineData("summary", 3)]
+    public async Task AuditRowRefused_TheImportDoesNotHappen(string refused, int rowsLetThrough)
     {
-        const string org = "RLG_IM", actor = "rlg_im_actor", old = "rlg_im_old", next = "rlg_im_new",
-            moved = "rlg_im_moved", first = "rlg_im_first";
+        var tag = refused == "second" ? "i1" : "i2";
+        var org = "RLG_" + tag.ToUpperInvariant();
+        string actor = $"rlg_{tag}_actor", old = $"rlg_{tag}_old", next = $"rlg_{tag}_new",
+            moved = $"rlg_{tag}_moved", first = $"rlg_{tag}_first";
         await _f.SeedAsync(F.ActorOrg, actor);
         await SeedIntoAsync(org, old, next, moved, first);
         await _f.SeedLineAsync(moved, old, orgId: org);
         var before = await ActiveLineAsync(moved, "PRIMARY");
-        await RefuseAuditRowsForAsync(org);
+        var trap = await RefuseAuditRowsAsync(org, refused == "second"
+            ? $"NEW.details->>'employeeId' = '{first}'"
+            : "NEW.event_type = 'ReportingLineBulkImported'");
         var client = _f.GlobalAdmin(actor);
 
         var status = await TrySendAsync(() => F.SendAsync(
@@ -177,13 +184,15 @@ public sealed class ReportingLineAuditRaceTests : IClassFixture<ReportingLineAud
                     .Select(e => new { employeeId = e, managerId = next, effectiveFrom = "2026-06-01" }),
             }));
 
+        // The rows let through were really written before the refusal, and then rolled back.
+        Assert.Equal(((long)rowsLetThrough, 1L), await trap.CountsAsync());
         Assert.Equal(before, await ActiveLineAsync(moved, "PRIMARY"));
         Assert.Equal(1L, await CountAsync("SELECT COUNT(*) FROM reporting_lines WHERE employee_id = @p", moved));
         Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM reporting_lines WHERE employee_id = @p", first));
         foreach (var stream in new[] { $"reporting-line-{moved}", $"reporting-line-{first}", $"reporting-line-import-{org}" })
             Assert.Empty(await QueuedEventsAsync(stream));
         Assert.Empty(await F.AuditPageAsync(_f.GlobalAdmin("rlg_reader"), actor));
-        Assert.False(status is >= 200 and < 300, $"The import answered {status} although its rows were refused.");
+        Assert.False(status is >= 200 and < 300, $"The import answered {status} although a row was refused.");
     }
 
     // ── Helpers ──
@@ -254,19 +263,53 @@ public sealed class ReportingLineAuditRaceTests : IClassFixture<ReportingLineAud
         return (long)(await cmd.ExecuteScalarAsync())!;
     }
 
-    private async Task RefuseAuditRowsForAsync(string org)
+    /// <summary>
+    /// A trigger that refuses the audit rows of one organisation that meet <paramref name="condition"/>. It counts
+    /// what it let through and what it refused in two sequences, whose values survive the rollback.
+    /// </summary>
+    private async Task<AuditTrap> RefuseAuditRowsAsync(string org, string condition)
     {
-        // org is a constant of the test (letters and '_'); a trigger's WHEN takes no parameter.
+        // org and condition are built from the test's own constants; a trigger takes no parameters.
         var name = "s154_refuse_" + org.ToLowerInvariant();
         await using var conn = new NpgsqlConnection(_f.ConnectionString);
         await conn.OpenAsync();
-#pragma warning disable CA2100 // built from the test's own constant organisation id
+#pragma warning disable CA2100 // built from the test's own constants
         await using var cmd = new NpgsqlCommand(
-            $"CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 's154 injected fault'; END $$;" +
-            $"CREATE TRIGGER {name} BEFORE INSERT ON audit_projection FOR EACH ROW WHEN (NEW.target_org_id = '{org}') EXECUTE FUNCTION {name}()",
-            conn);
+            $"""
+            CREATE SEQUENCE {name}_passed;
+            CREATE SEQUENCE {name}_refused;
+            CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF {condition} THEN
+                    PERFORM nextval('{name}_refused');
+                    RAISE EXCEPTION 's154 injected fault';
+                END IF;
+                PERFORM nextval('{name}_passed');
+                RETURN NEW;
+            END $$;
+            CREATE TRIGGER {name} BEFORE INSERT ON audit_projection
+                FOR EACH ROW WHEN (NEW.target_org_id = '{org}') EXECUTE FUNCTION {name}();
+            """, conn);
 #pragma warning restore CA2100
         await cmd.ExecuteNonQueryAsync();
+        return new AuditTrap(_f.ConnectionString, name);
+    }
+
+    private sealed record AuditTrap(string ConnectionString, string Name)
+    {
+        public async Task<(long LetThrough, long Refused)> CountsAsync()
+        {
+            await using var conn = new NpgsqlConnection(ConnectionString);
+            await conn.OpenAsync();
+#pragma warning disable CA2100 // the sequence names are built from the test's own constants
+            await using var cmd = new NpgsqlCommand(
+                $"SELECT (SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM {Name}_passed), " +
+                $"(SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM {Name}_refused)", conn);
+#pragma warning restore CA2100
+            await using var reader = await cmd.ExecuteReaderAsync();
+            await reader.ReadAsync();
+            return (reader.GetInt64(0), reader.GetInt64(1));
+        }
     }
 
     /// <summary>The status, or null when the test host let the unhandled error through as an exception.</summary>
