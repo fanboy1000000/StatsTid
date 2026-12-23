@@ -15,8 +15,9 @@ namespace StatsTid.Tests.Regression.Approval;
 /// <summary>
 /// S154 TASK-15405-T, A-11: the hours the send refusal says the blank days count under the norm are what payroll
 /// subtracts. One database, both hosts: the Backend answers the 422 (which stores nothing), then the month is
-/// approved by SQL and the Payroll host, with the real Rule Engine, calculates it; its flex for the month (the export
-/// record's closing balance, opening 0 as the person's first month) is compared. Every other weekday is worked at the
+/// approved by SQL and the Payroll host, with the real Rule Engine, calculates it; the month's flex movement, read from
+/// the export record (opening 0 as the person's first month: closing balance + cap-removed + exit-forfeited -
+/// exit-deficit), is compared. Every other weekday is worked at the
 /// day's own norm (the first case at 7.40 h), so the month's flex is what was worked over norm minus the blank days.
 ///
 /// <para><b>Red conditions, all four.</b> Payroll's figure is asserted first and passes today; then
@@ -96,12 +97,20 @@ public sealed class SendBlankDaysPayrollParityTests : SendBlankDaysTestBase
             ("e", emp), ("f", Mar(16)));
         await EnterHoursAsync(emp, 2026, 3, _ => 7.4m, Mar(6), Mar(20));
 
-        await AssertParityAsync(emp, org, expectedHours: 7.40m, expectedFlex: -7.40m, [Ok(Mar(6)), Ok(Mar(20))]);
+        // Leaving the scheme is an exit (FlexBalanceRule): the -7.40 is recorded as a deficit and the balance closes at 0.
+        await AssertParityAsync(emp, org, expectedHours: 7.40m, expectedFlex: -7.40m, [Ok(Mar(6)), Ok(Mar(20))],
+            payroll =>
+            {
+                Assert.Equal("LEFT_SCHEME", payroll.ExitKind);
+                Assert.Equal(new DateOnly(2026, 3, 15), payroll.ExitDate);
+                Assert.Equal(7.40m, payroll.ExitDeficit);
+                Assert.Equal(0m, payroll.Closing);
+            });
     }
 
     private async Task AssertParityAsync(
         string emp, string org, decimal expectedHours, decimal expectedFlex,
-        (DateOnly, bool, string?)[] blankDays)
+        (DateOnly, bool, string?)[] blankDays, Action<PayrollMonth>? alsoPayroll = null)
     {
         using var client = EmployeeClient(emp, org);
         var rsp = await PostSendAsync(client, emp);
@@ -110,14 +119,18 @@ public sealed class SendBlankDaysPayrollParityTests : SendBlankDaysTestBase
         var root = JsonDocument.Parse(raw).RootElement;
 
         // Payroll first: this half passes on today's code, so the failure today is the missing figure, not the set-up.
-        Assert.Equal(expectedFlex, await PayrollMarchFlexAsync(emp, org));
+        var payroll = await PayrollMarchFlexAsync(emp, org);
+        Assert.Equal(expectedFlex, payroll.Movement);
+        alsoPayroll?.Invoke(payroll);
         AssertHoursUnderNorm(root, expectedHours);
         Assert.Equal("coverage", root.GetProperty("kind").GetString());
         AssertBlankDays(root, blankDays);
     }
 
-    /// <summary>Approves March by SQL and returns the flex payroll's real calculation records for it (opening 0).</summary>
-    private async Task<decimal> PayrollMarchFlexAsync(string emp, string org)
+    private sealed record PayrollMonth(decimal Movement, decimal Closing, string? ExitKind, DateOnly? ExitDate, decimal ExitDeficit);
+
+    /// <summary>Approves March by SQL and returns what payroll's real calculation records for it (opening 0).</summary>
+    private async Task<PayrollMonth> PayrollMarchFlexAsync(string emp, string org)
     {
         await ExecAsync(
             """
@@ -154,9 +167,19 @@ public sealed class SendBlankDaysPayrollParityTests : SendBlankDaysTestBase
         await using var conn = new NpgsqlConnection(Fx.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
-            "SELECT closing_balance FROM payroll_export_records WHERE employee_id = @e AND year = 2026 AND month = 3 AND opening_balance = 0", conn);
+            """
+            SELECT closing_balance, COALESCE(flex_cap_removed_hours, 0), COALESCE(flex_exit_forfeited_hours, 0),
+                   COALESCE(flex_exit_deficit_hours, 0), flex_exit_kind, flex_exit_date
+            FROM payroll_export_records WHERE employee_id = @e AND year = 2026 AND month = 3 AND opening_balance = 0
+            """, conn);
         cmd.Parameters.AddWithValue("e", emp);
-        return (decimal)(await cmd.ExecuteScalarAsync()
-            ?? throw new InvalidOperationException("payroll wrote no March export record with opening balance 0"));
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync(), "payroll wrote no March export record with opening balance 0");
+        var closing = reader.GetDecimal(0);
+        var deficit = reader.GetDecimal(3);
+        return new PayrollMonth(
+            closing + reader.GetDecimal(1) + reader.GetDecimal(2) - deficit, closing,
+            reader.IsDBNull(4) ? null : reader.GetString(4),
+            reader.IsDBNull(5) ? null : reader.GetFieldValue<DateOnly>(5), deficit);
     }
 }
