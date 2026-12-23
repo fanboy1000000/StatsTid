@@ -541,3 +541,46 @@ describe('WorklistList — Resolve / If-Match', () => {
     expect(mockFetch).toHaveBeenCalledTimes(2)
   })
 })
+
+// S153 [RED] P-5: the line about the month's stored pay lines, HR's text word for word from REF section 7.
+// Red conditions (on the base): the row reads "Lønoplysningerne er ændret siden denne rettelse: Ja/Nej" with the
+// caveat "Viser om de underliggende data er ændret siden — ...", so no element carries the texts below
+// ("Unable to find an element with the text: ..."). Mutation: show the caveat's first two sentences on a
+// settled-year row, and the settled-year case fails on its `not.toContain`.
+describe('WorklistList — S153: what "the pay lines were replaced" means (P-5)', () => {
+  const LABEL = 'Månedens gemte lønlinjer er skiftet ud siden denne rettelse:'
+  const SENTENCE_YES = '"Ja" betyder, at måneden er genberegnet, også hvis lønnen er den samme.'
+  const SENTENCE_NO = '"Nej" kan også være en genberegning af en måned uden lønlinjer.'
+  const SENTENCE_AGE = 'Viser ikke, hvor længe sagen har ventet.'
+
+  /** The element whose whole text is `text`: a paragraph may be split over several text nodes. */
+  const wholeText = (text: string) => (_: string, el: Element | null) =>
+    el?.textContent?.replace(/\s+/g, ' ').trim() === text
+
+  it.each([
+    { recalculatedSince: true, answer: 'Ja' },
+    { recalculatedSince: false, answer: 'Nej' },
+  ])('a month row reads the new line with $answer and the whole new caveat', async ({ recalculatedSince, answer }) => {
+    mockFetch.mockImplementationOnce(async () => jsonResponse([exportedMonthRow({ recalculatedSince })]))
+
+    render(<WorklistList onResolved={vi.fn()} />)
+    await waitFor(() => expect(screen.getByTestId('worklist-resolve-open-wl-1')).toBeDefined())
+
+    expect(screen.getByText(wholeText(`${LABEL} ${answer}`))).toBeInTheDocument()
+    expect(screen.getByText(wholeText(`${SENTENCE_YES} ${SENTENCE_NO} ${SENTENCE_AGE}`))).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('Lønoplysningerne er ændret')
+  })
+
+  it('a settled-year row has neither of the month-only sentences, only the sentence about waiting time', async () => {
+    mockFetch.mockImplementationOnce(async () => jsonResponse([settledYearRow()]))
+
+    render(<WorklistList onResolved={vi.fn()} />)
+    await waitFor(() => expect(screen.getByTestId('worklist-resolve-open-wl-3')).toBeDefined())
+
+    expect(screen.getByText(wholeText(SENTENCE_AGE))).toBeInTheDocument()
+    expect(document.body.textContent).toContain('Afregningen er ændret siden denne rettelse: Nej')
+    expect(document.body.textContent).not.toContain(SENTENCE_YES)
+    expect(document.body.textContent).not.toContain(SENTENCE_NO)
+    expect(document.body.textContent).not.toContain('Månedens gemte lønlinjer')
+  })
+})
