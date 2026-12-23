@@ -225,7 +225,7 @@ public sealed record StoredCorrection(
 - **A given-up payout is shown below global scope only if** its settlement row is `SETTLED`, has `payout_days > 0`, is not `TERMINATION`, is not reconciled, and has no prepared line.
 - New files: `src/Backend/StatsTid.Backend.Api/Contracts/HrPayrollUndeliveredResponses.cs`, `src/Backend/StatsTid.Backend.Api/Endpoints/HrFollowUpPayrollEndpoints.cs`, `src/Infrastructure/StatsTid.Infrastructure/HrFollowUpPayrollReadRepository.cs`.
 
-**Tile** `payroll-undelivered`: title "Ikke modtaget af løn". Reasons in Danish: "Afvist af løn", "Fejl hos løn", "Løn kunne ikke nås", "Venter på lønkode: …", "Opgivet"; the number of tries stands beside it, never inside the text; no reason: "Venter på at blive sendt". Empty list: "Alt er modtaget af løn." The HR text is REF section 7, word for word.
+**Tile** `payroll-undelivered`: title "Ikke modtaget af løn". Reasons in Danish: "Afvist af løn", "Fejl hos løn", "Løn kunne ikke nås", "Venter på lønkode: …", "Opgivet"; the number of tries stands beside it, never inside the text; no reason: "Venter på at blive sendt". Empty list: "Alle eksporterede måneder og rettelser er modtaget af løn." The HR text is REF section 7, word for word.
 
 ## Task ledger
 
@@ -428,3 +428,10 @@ Levels as in REF: U, D, H, B, S, F.
 
 - **Draft 2**, 2026-12-23: the 18 rulings of `step0b-c1.md`. The sender's row condition, limits and lost connection (C5); exact wording in C4 and C7; proof that a refusal reads nothing; a local proof for the stand-in; a source scan of the Backend's reads; waves W0 and W4; the cut of 15314 as a variant; "Opgivet"; records; a fuller owner's run.
 - **Draft 1**, 2026-12-23: for Step 0b.
+
+## Step 7a fixes (2026-12-23, after cycle 1; `rulings/step7a-c1.md`)
+
+| Task | Agent | What |
+|---|---|---|
+| TASK-15322 | `payroll-integration` | Rulings 1 to 3: the leaked connection, the saved correction's 503, one clock |
+| TASK-15323 | `ux` | Rulings 4 and 5: the payroll list reads again when opened; the empty list's sentence |

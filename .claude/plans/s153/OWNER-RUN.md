@@ -28,8 +28,8 @@ For Claude Code there:
 
 | # | Do | You should see or be told |
 |---|---|---|
-| 1 | Look at the tile "Ikke modtaget af løn" before anything is done | 0 sager, and the list says "Alt er modtaget af løn." |
-| 2 | Stop the stand-in payroll (`docker stop statstid-mock-payroll`). Export one approved month | One row: "Måned", and within a few seconds "Løn kunne ikke nås" |
+| 1 | Look at the tile "Ikke modtaget af løn" before anything is done | 0 sager, and the list says "Alle eksporterede måneder og rettelser er modtaget af løn." |
+| 2 | Stop the stand-in payroll (`docker stop statstid-mock-payroll`). Export one approved month | One row: "Måned", and within about half a minute "Løn kunne ikke nås" |
 | 3 | Export the same month again | The same export id, and still one row |
 | 4 | Record a transfer in the middle of that month, then correct the month as `admin01` | Two rows. The new one is "Rettelse" and says "Venter på at blive sendt" |
 | 5 | Start the stand-in again (`docker start statstid-mock-payroll`), if possible within two minutes of stopping it | Both rows are gone within about three minutes. The stand-in has the month first, then the correction. After a longer stop, the wait can be about as long as the stop was |
