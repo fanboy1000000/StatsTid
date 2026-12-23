@@ -198,7 +198,7 @@ public sealed class PayrollCalcAuditSmokeTests
     /// and never removes another row of the employee and date. A failing delete is logged, not thrown: a dead
     /// connection must not replace the assertion that failed first.
     /// </summary>
-    private sealed class SeededAbsenceCleanup : IAsyncDisposable
+    internal sealed class SeededAbsenceCleanup : IAsyncDisposable
     {
         private readonly NpgsqlConnection _conn;
         private readonly Guid _eventId;
@@ -227,7 +227,7 @@ public sealed class PayrollCalcAuditSmokeTests
     /// Both are normally backfilled by the backend seeder on startup; seeded here (only when absent)
     /// so the probe does not silently depend on seeder ordering.
     /// </summary>
-    private static async Task EnsureEmployeeProvisionedAsync(NpgsqlConnection conn, string employeeId)
+    internal static async Task EnsureEmployeeProvisionedAsync(NpgsqlConnection conn, string employeeId)
     {
         await ExecAsync(conn,
             """
@@ -266,7 +266,7 @@ public sealed class PayrollCalcAuditSmokeTests
     /// One stored VACATION row on <paramref name="day"/> at <paramref name="hours"/> (raw SQL, so no day bound
     /// applies), replacing any left by an earlier run. Returns the new row's <c>event_id</c>, the key the cleanup deletes by.
     /// </summary>
-    private static async Task<Guid> SeedStoredVacationAsync(NpgsqlConnection conn, string employeeId, DateOnly day, decimal hours)
+    internal static async Task<Guid> SeedStoredVacationAsync(NpgsqlConnection conn, string employeeId, DateOnly day, decimal hours)
     {
         await ExecAsync(conn, "DELETE FROM absences_projection WHERE employee_id = @emp AND date = @d",
             ("emp", employeeId), ("d", day));
@@ -288,7 +288,7 @@ public sealed class PayrollCalcAuditSmokeTests
     /// guard requires status='APPROVED'. Idempotent via the (employee_id, period_start, period_end)
     /// unique key: a re-run forces the row back to APPROVED.
     /// </summary>
-    private static async Task EnsureApprovedPeriodAsync(
+    internal static async Task EnsureApprovedPeriodAsync(
         NpgsqlConnection conn, string employeeId, string orgId, DateOnly periodStart, DateOnly periodEnd)
     {
         await ExecAsync(conn,
@@ -363,7 +363,7 @@ public sealed class PayrollCalcAuditSmokeTests
     //  JWT (GlobalAdmin) — mirrors SmokeTests.GenerateTestToken
     // ──────────────────────────────────────────────────────────────────────
 
-    private static string GenerateGlobalAdminToken()
+    internal static string GenerateGlobalAdminToken()
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(JwtSigningKey));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
