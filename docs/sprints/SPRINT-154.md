@@ -13,7 +13,7 @@
 
 | Task | Outcome | What |
 |---|---|---|
-| TASK-15400 | In progress (Orchestrator, a CI file and one tool): Step 5a cycle 1, Codex APPROVED, Fable APPROVED-WITH-WARNINGS; the warning is corrected. The first ten-part run is `51436002978`, PR #119 | CI runs the regression tests as ten parts |
+| TASK-15400 | DONE (Orchestrator, a CI file and one tool). Step 5a cycle 1: Codex APPROVED, Fable APPROVED-WITH-WARNINGS, the warning corrected. Run `51436002978` (PR #119, `27e7ea79`): all ten parts green, 4206 tests as before, the slowest part 21 min 30 s against 3 h 1 min. That run's documentation check was red only because this log did not exist yet | CI runs the regression tests as ten parts |
 
 ## Told, not asked
 
