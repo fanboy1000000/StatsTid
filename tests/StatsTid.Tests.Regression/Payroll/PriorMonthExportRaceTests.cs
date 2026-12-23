@@ -90,15 +90,12 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
 
         var factory = _harness.Factory;
         var eventStore = new PostgresEventStore(factory, new OutboxServiceContext("payroll"));
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["ServiceUrls:MockPayroll"] = "http://mock-payroll-test" }).Build();
         _service = new PayrollExportService(
-            new OkHttpClientFactory(),
             factory,
             eventStore,
             new AuditProjectionRepository(factory),
             new PayrollExportGeneratedAuditMapper(),
-            configuration,
+            new PayrollDeliveryRepository(factory, new ConfigurationBuilder().Build(), TimeProvider.System),
             NullLogger<PayrollExportService>.Instance);
     }
 
@@ -262,16 +259,6 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
     }
 #pragma warning restore CA2100
 
-    private sealed class OkHttpClientFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new OkHandler());
-
-        private sealed class OkHandler : HttpMessageHandler
-        {
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-                => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
-        }
-    }
 }
 
 /// <summary>
@@ -288,8 +275,7 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
 ///
 /// <para>
 /// <b>Harness.</b> The house host harness (<c>PayrollHostFactory</c> over a Testcontainers Postgres with the full <c>init.sql</c>,
-/// exactly as <c>PayrollHostWeeklyTests</c> sets it up), with the shared Rule Engine STUB behind it plus the
-/// delivery-POST-answers-200 swap. The stub's default handler returns a <c>NORMAL_HOURS</c> line item per recorded entry, so
+/// exactly as <c>PayrollHostWeeklyTests</c> sets it up), with the shared Rule Engine STUB behind it. The stub's default handler returns a <c>NORMAL_HOURS</c> line item per recorded entry, so
 /// seeding October's weekdays as <c>time_entries_projection</c> rows (payroll reads its own hours; the body carries none) gives the
 /// calculation export lines. No real engine is needed: no figure is asserted, only the status and what was written.
 /// </para>
@@ -481,8 +467,8 @@ public sealed class PriorMonthExportRaceHostTests : IAsyncLifetime
             scopes: new[] { new RoleScope(StatsTidRoles.GlobalAdmin, null, "GLOBAL") });
     }
 
-    /// <summary>POST /api/payroll/receive (the post-commit delivery) answers 200; every other outbound
-    /// call goes to the shared Rule Engine stub. Same shape as the host suites' delivering factory.</summary>
+    /// <summary>POST /api/payroll/receive answers 200, though no request of this host calls it (an export only
+    /// queues its message); every other outbound call goes to the shared Rule Engine stub. Same shape as the host suites' delivering factory.</summary>
     private sealed class DeliveringClientFactory : IHttpClientFactory
     {
         private readonly HttpMessageHandler _handler = new Segmentation.TestFixtures.StubHandler(request =>
