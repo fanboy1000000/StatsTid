@@ -9,8 +9,10 @@ namespace StatsTid.Tests.Regression.Projects;
 /// <summary>
 /// S154 / TASK-15401-T, criteria B-3 and B-8 (contract K2): a project can be created only on an
 /// organisation, and a code that is already used answers 409 instead of failing. TASK-15414
-/// (rulings/5a-w1.md, points 4 and 5): a code or name that is missing, null, empty or only blanks
-/// answers 400, after the access check.
+/// (rulings/5a-w1.md, points 4 and 5): a code or name that is null, empty or only blanks answers
+/// 400 with <c>{ error }</c>, after the access check and before the ministry check and the 404. A
+/// missing member stays refused by the framework's binding, because both are required in the request
+/// types (so the generated client types keep them mandatory).
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class ProjectWriteTests : IClassFixture<ProjectHostFixture>
@@ -104,20 +106,17 @@ public sealed class ProjectWriteTests : IClassFixture<ProjectHostFixture>
     }
 
     /// <summary>
-    /// A create whose code or name is missing, null, empty or only blanks answers 400 with one
+    /// A create whose code or name is null, empty or only blanks answers 400 with one
     /// Danish sentence to an administrator who has access, and stores nothing.
     /// <para><b>Red conditions (RED).</b> Before the check exists: empty and blanks answer
     /// "Expected: 400, Actual: 201"; null answers "Expected: 400, Actual: 500" (or the unhandled
-    /// error reaches the test); a missing member answers without the <c>{ error }</c> body
-    /// (a <c>JsonException</c> reading it).</para>
+    /// error reaches the test).</para>
     /// </summary>
     [Theory]
     [Trait("S154", "RED")]
-    [InlineData("projectCode", "missing")]
     [InlineData("projectCode", "null")]
     [InlineData("projectCode", "empty")]
     [InlineData("projectCode", "blanks")]
-    [InlineData("projectName", "missing")]
     [InlineData("projectName", "null")]
     [InlineData("projectName", "empty")]
     [InlineData("projectName", "blanks")]
@@ -134,15 +133,14 @@ public sealed class ProjectWriteTests : IClassFixture<ProjectHostFixture>
     }
 
     /// <summary>
-    /// A rename to a name that is missing, null, empty or only blanks answers 400 with one Danish
+    /// A rename to a name that is null, empty or only blanks answers 400 with one Danish
     /// sentence, and the project is as it was: no event, no audit row.
     /// <para><b>Red conditions (RED).</b> Before the check exists: empty and blanks answer
     /// "Expected: 400, Actual: 200"; null answers "Expected: 400, Actual: 500" (or the unhandled
-    /// error reaches the test); a missing member answers without the <c>{ error }</c> body.</para>
+    /// error reaches the test).</para>
     /// </summary>
     [Theory]
     [Trait("S154", "RED")]
-    [InlineData("missing")]
     [InlineData("null")]
     [InlineData("empty")]
     [InlineData("blanks")]
@@ -160,18 +158,88 @@ public sealed class ProjectWriteTests : IClassFixture<ProjectHostFixture>
     }
 
     /// <summary>
-    /// The access check also comes before a missing member: an administrator of another
-    /// organisation gets 403, not 400. The organisation's own administrator then creates and
-    /// renames.
-    /// <para><b>Red conditions (RED).</b> While the request types make the members required, the
-    /// body is refused before the access check: "Expected: 403, Actual: 400" (or 500).</para>
+    /// A missing member is refused with 400 by the framework's binding, before the access check, and
+    /// nothing is stored: a create by the organisation's administrator or by another's, and a
+    /// rename.
+    /// <para><b>Red conditions (GUARD).</b> Mutation: remove <c>required</c> from the member and
+    /// check it in the handler; the outsider then gets "Expected: 400, Actual: 403".</para>
     /// </summary>
     [Theory]
+    [Trait("S154", "GUARD")]
+    [InlineData("create", "projectCode", false)]
+    [InlineData("create", "projectName", false)]
+    [InlineData("rename", "projectName", false)]
+    [InlineData("create", "projectCode", true)]
+    [InlineData("create", "projectName", true)]
+    [InlineData("rename", "projectName", true)]
+    public async Task MissingMember_400_AndNothingStored(string write, string field, bool outsider)
+    {
+        var org = await _fx.InsertOrgAsync();
+        var elsewhere = await _fx.InsertOrgAsync();
+        var id = await _fx.InsertProjectAsync(org, NewId("C"), "Uroert");
+        using var admin = _fx.LocalAdmin(outsider ? elsewhere : org);
+
+        var status = await StatusOfAsync(() => write == "create"
+            ? admin.PostAsJsonAsync($"/api/projects/{org}", CreateBody(field, "missing"))
+            : admin.PutAsJsonAsync($"/api/projects/{org}/{id}", RenameBody("missing")));
+
+        Assert.Equal(400, status);
+        Assert.Equal(1L, await _fx.CountProjectsAsync(org));
+        Assert.Equal(("Uroert", 0, true), await _fx.ReadProjectAsync(id));
+        Assert.Equal(0L, await CountEventsNamingAsync(org));
+        Assert.Equal(0L, await CountAuditRowsAsync(org));
+    }
+
+    /// <summary>
+    /// The blank-value 400 comes before the ministry check: a blank name on a ministry gets the same
+    /// sentence as a blank name on an organisation, not the ministry's sentence. The wording is not
+    /// pinned.
+    /// <para><b>Red conditions (RED).</b> Before the check exists, the create on the organisation
+    /// answers "Expected: 400, Actual: 201". Mutation: check the blank value below the ministry
+    /// check; the two sentences for a blank name then differ.</para>
+    /// </summary>
+    [Fact]
     [Trait("S154", "RED")]
-    [InlineData("projectCode")]
-    [InlineData("projectName")]
-    public async Task MissingMember_WithoutAccess_403(string field)
-        => await AssertRefusedWithoutAccessAsync(field, "missing");
+    public async Task BlankValue_OnAMinistry_GetsTheBlankValueAnswer()
+    {
+        var org = await _fx.InsertOrgAsync();
+        var ministry = await _fx.InsertOrgAsync("MAO");
+        using var admin = _fx.GlobalAdmin("p154_gadmin_order_mao", ministry);
+
+        var onOrganisation = await ErrorOf400Async(
+            await admin.PostAsJsonAsync($"/api/projects/{org}", CreateBody("projectName", "blanks")));
+        var onMinistry = await ErrorOf400Async(
+            await admin.PostAsJsonAsync($"/api/projects/{ministry}", CreateBody("projectName", "blanks")));
+        var validOnMinistry = await ErrorOf400Async(
+            await admin.PostAsJsonAsync($"/api/projects/{ministry}", new { projectCode = NewId("C"), projectName = "Navn" }));
+
+        Assert.Equal(onOrganisation, onMinistry);
+        Assert.NotEqual(validOnMinistry, onMinistry);
+        await AssertNothingCreatedAsync(org);
+        await AssertNothingCreatedAsync(ministry);
+    }
+
+    /// <summary>
+    /// The blank-value 400 comes before the 404 for an unknown project. The control is a valid name
+    /// on the same unknown id, which answers 404.
+    /// <para><b>Red conditions (RED).</b> Before the check exists: "Expected: 400, Actual: 404".
+    /// Mutation: check the blank value after the project is looked up.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S154", "RED")]
+    public async Task BlankName_ForAnUnknownProject_400_Not404()
+    {
+        var org = await _fx.InsertOrgAsync();
+        var unknown = Guid.NewGuid();
+        using var admin = _fx.LocalAdmin(org);
+
+        using var blank = await admin.PutAsJsonAsync($"/api/projects/{org}/{unknown}", RenameBody("blanks"));
+        Assert.Equal(400, (int)blank.StatusCode);
+        await AssertErrorBodyAsync(blank);
+
+        using var valid = await admin.PutAsJsonAsync($"/api/projects/{org}/{unknown}", new { projectName = "Navn" });
+        Assert.Equal(404, (int)valid.StatusCode);
+    }
 
     /// <summary>
     /// Without access, a null, empty or blank code or name is 403 as any other body.
@@ -294,6 +362,31 @@ public sealed class ProjectWriteTests : IClassFixture<ProjectHostFixture>
     }
 
     // ── helpers ──
+
+    /// <summary>The status, also when the test host lets the binding's refusal through as an
+    /// exception.</summary>
+    private static async Task<int> StatusOfAsync(Func<Task<HttpResponseMessage>> send)
+    {
+        try
+        {
+            using var response = await send();
+            return (int)response.StatusCode;
+        }
+        catch (Microsoft.AspNetCore.Http.BadHttpRequestException refusal)
+        {
+            return refusal.StatusCode;
+        }
+    }
+
+    private static async Task<string> ErrorOf400Async(HttpResponseMessage response)
+    {
+        using (response)
+        {
+            Assert.Equal(400, (int)response.StatusCode);
+            await AssertErrorBodyAsync(response);
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()!;
+        }
+    }
 
     /// <summary>A create body with one member made missing, null, empty or blank.</summary>
     private static Dictionary<string, string?> CreateBody(string field, string kind)
