@@ -10,7 +10,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <b>In plain language.</b> Mette (HK) works at STY01 and moves to STY02 on Monday 15 June 2026. Each institution may
 /// have its own local agreement profile, so June is priced in two parts, each under its own institution's profile. A
 /// transfer that changes nothing else (the same agreement, no profiles) must not move one øre: June's totals are the same
-/// with and without it, and a recalculation after such a transfer reverses and reissues nothing.
+/// with and without it. A recalculation after such a transfer reissues the month part by part (S153, QUAL-347): the
+/// old part to 0 and the new parts in, with the month's total unchanged.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -111,20 +112,23 @@ public sealed class TransferPayrollNormTests : DatedPayrollFixture
     }
 
     /// <summary>
-    /// <b>Kind R (CI).</b> C2-R5. June 2026 is exported for an HK full-timer in STY01, then a transfer to STY02 effective Monday
-    /// 15 June 2026 is recorded (it changes nothing else), then a GlobalAdmin's <c>POST /api/payroll/recalculate</c> of June
-    /// runs. The recalculation answers 200 and emits <b>no correction line</b>: the diff key is the wage type alone
-    /// (<c>RetroactiveCorrectionService.ProduceCorrectionLines</c> groups lines by <c>WageType</c> and sums hours and amounts,
-    /// so a line's period is not part of the key), the hours and amounts are unchanged, so nothing is reversed and reissued. The
+    /// <b>P-13, P-13c (QUAL-347; plan contract C4).</b> June 2026 is exported for an HK full-timer in STY01, then a transfer
+    /// to STY02 effective Monday 15 June 2026 is recorded (it changes nothing else), then a GlobalAdmin's
+    /// <c>POST /api/payroll/recalculate</c> of June runs. A line is identified by pay code, part start, part end, OK version
+    /// and pay type, so the correction has THREE lines, ordered by part start then part end: 1-14 June 0 to 74.00 h (10
+    /// weekdays at 7.4), 1-30 June 162.80 to 0 h (22 weekdays), 15-30 June 0 to 88.80 h (12 weekdays). The differences add up
+    /// to 0 and no øre moves; the event's <c>totalDifferenceHours</c>, the change per pay code over the month, is 0. The
     /// recalculation's own manifest has two segments, which proves it saw the transfer.
     ///
     /// <para>
-    /// <b>Red conditions.</b> R: it fails if the correction keyed lines by (wage type, period): the 1-30 June line would be
-    /// reversed and 1-14 and 15-30 June lines issued, so <c>correctionLines</c> would be non-empty.
+    /// <b>Red conditions.</b> Today lines are grouped by pay code alone and June's total is unchanged, so
+    /// <c>correctionLines</c> is empty: "Assert.Equal() Failure: Collections differ ... Actual: []". Mutation
+    /// afterwards: add the lines' absolute differences into the event's total: 325.60, not 0.
     /// </para>
     /// </summary>
     [Fact]
-    public async Task RecalculateAfterAPureTransfer_EmitsNothing()
+    [Trait("S153", "RED")]
+    public async Task RecalculateAfterAPureTransfer_ReissuesTheMonthPartByPart()
     {
         const string employeeId = "EMP-S148-PAY-C2R5";
         await SeedEmployeeAsync(employeeId, FromOrg, "HK");
@@ -134,14 +138,44 @@ public sealed class TransferPayrollNormTests : DatedPayrollFixture
         var exported = await CalculateAndExportAsync(employeeId, "HK", Ok26, FromOrg, Jun01, Jun30);
         AssertOk(exported);
         Assert.Single(await ManifestSegmentsAsync(employeeId));
+        var heldAmount = ReadResult(exported.Json).ExportLines.Sum(l => l.Amount);
 
         await RecordTransferAsync(employeeId, Jun15);
         var recalculated = await RecalculateAsync(employeeId, "HK", Ok26, ToOrg, Jun01, Jun30);
 
         AssertOk(recalculated);
         using var doc = JsonDocument.Parse(recalculated.Json);
-        Assert.Equal(0, doc.RootElement.GetProperty("correctionLines").GetArrayLength());
+        var lines = doc.RootElement.GetProperty("correctionLines")
+            .Deserialize<List<StatsTid.SharedKernel.Models.CorrectionExportLine>>(
+                new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.Equal(
+            new[]
+            {
+                (Jun01, Jun14, 0m, 74.00m, 74.00m),
+                (Jun01, Jun30, 162.80m, 0m, -162.80m),
+                (Jun15, Jun30, 0m, 88.80m, 88.80m),
+            },
+            lines.Select(l => (l.PeriodStart, l.PeriodEnd, l.OriginalHours, l.CorrectedHours, l.DifferenceHours)).ToArray());
+        Assert.All(lines, l => Assert.Equal(("SLS_0110", "OK26", "NORMAL_HOURS"), (l.WageType, l.OkVersion, l.SourceTimeType)));
+        Assert.Equal(0m, lines.Sum(l => l.DifferenceHours));
+        Assert.Equal(0m, lines.Sum(l => l.DifferenceAmount));
+        Assert.Equal(heldAmount, lines.Single(l => l.PeriodEnd == Jun30 && l.PeriodStart == Jun01).OriginalAmount);
         Assert.Equal(2, (await ManifestSegmentsAsync(employeeId)).Count);
+        Assert.Equal(0m, await CorrectionEventTotalHoursAsync(employeeId));
+    }
+
+    private async Task<decimal> CorrectionEventTotalHoursAsync(string employeeId)
+    {
+        await using var conn = new Npgsql.NpgsqlConnection(ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new Npgsql.NpgsqlCommand(
+            """
+            SELECT (event_payload ->> 'totalDifferenceHours')::numeric FROM outbox_events
+            WHERE event_type = 'RetroactiveCorrectionRequested' AND stream_id LIKE @s
+            ORDER BY outbox_id DESC LIMIT 1
+            """, conn);
+        cmd.Parameters.AddWithValue("s", $"retro-correction-{employeeId}-%");
+        return (decimal)(await cmd.ExecuteScalarAsync())!;
     }
 
     private static SortedDictionary<string, (decimal Hours, decimal Amount)> LineTotals(StatsTid.SharedKernel.Models.PeriodCalculationResult result) =>
