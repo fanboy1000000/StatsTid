@@ -121,7 +121,7 @@ public sealed class RetroactiveCorrectionTrailTests : IAsyncLifetime
         var result = await service.RecalculateAsync(
             body, periodStart, periodEnd,
             reason: "R-11: the event records what ran",
-            actorId: "admin-r11");
+            actorId: "admin-r11", actorOrgId: OrgId);
         Assert.True(result.Success, result.ErrorMessage);
 
         var payload = await ReadCorrectionEventPayloadAsync();
@@ -198,7 +198,7 @@ public sealed class RetroactiveCorrectionTrailTests : IAsyncLifetime
         var result = await service.RecalculateAsync(
             body, periodStart, periodEnd,
             reason: "R-19: the event links the manifest it wrote",
-            actorId: "admin-r19");
+            actorId: "admin-r19", actorOrgId: OrgId);
         Assert.True(result.Success, result.ErrorMessage);
 
         var payload = await ReadCorrectionEventPayloadAsync();

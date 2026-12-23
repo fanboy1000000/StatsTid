@@ -26,7 +26,7 @@ public sealed class Slice3bSentinelCoverageTests
     // S90 / TASK-9002: ExportAsync now takes a PayrollExportContext. The sentinel guard runs first,
     // so the context content is irrelevant to these refusal tests.
     private static PayrollExportContext ExportContext() =>
-        new() { Source = "EXPORT", PeriodId = null, ActorId = "test-actor", ResolvedTargetOrgId = "ORG_X" };
+        new() { Source = "EXPORT", PeriodId = null, ActorId = "test-actor", ActorOrgId = "ORG_X" };
 
     // The §26 staged-line shape: the placeholder sentinel lønart + the NEW time_type. NOTE the
     // SourceTimeType is VACATION_TERMINATION_PAYOUT — NOT the §24 VACATION_SETTLEMENT_PAYOUT the

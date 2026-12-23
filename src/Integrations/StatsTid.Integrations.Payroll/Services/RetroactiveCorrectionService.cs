@@ -174,6 +174,11 @@ public sealed class RetroactiveCorrectionService
     /// lines, queues the message to payroll. For a token already stored, that answer is returned and no further
     /// correction is written; the calculation may have run, and its manifest then stays. Without a token the service makes one, so the call is a correction of its own.
     /// </para>
+    /// <para>
+    /// <strong>Whose organisation the audit row names (SEC-048).</strong> <paramref name="actorOrgId"/> is the acting
+    /// user's own, from the sign-in. The employee's is read here
+    /// (<see cref="PayrollExportService.ReadEmployeeOrgAsync"/>), never taken from <paramref name="profile"/>.
+    /// </para>
     /// </summary>
     /// <exception cref="CorrectionTokenUsedException">The token was used for another employee or month; nothing was
     /// written.</exception>
@@ -187,6 +192,7 @@ public sealed class RetroactiveCorrectionService
         DateOnly periodEnd,
         string reason,
         string actorId,
+        string? actorOrgId,
         string? authorizationHeader = null,
         Guid? correlationId = null,
         Guid? idempotencyToken = null,
@@ -351,9 +357,6 @@ public sealed class RetroactiveCorrectionService
                 $"{profile.EmployeeId} derived a {flexOpening.Provenance} opening but settled no flex outcome. " +
                 $"ManifestId={outcome.ManifestId}.");
 
-        var resolvedOrgId = profile.OrgId
-            ?? throw new InvalidOperationException(
-                $"Audit projection: employee {profile.EmployeeId} has no OrgId; cannot resolve target_org_id.");
         // S145 ruling R-19: the manifest this recalculation persisted, straight from the outcome. Never derived
         // from the first rule result: a month with no EMPLOYED day evaluates nothing and has no rule results,
         // yet its manifest is still written, and the event must still link it.
@@ -548,12 +551,13 @@ public sealed class RetroactiveCorrectionService
 
             var streamId = $"retro-correction-{profile.EmployeeId}-{periodStart:yyyy-MM-dd}";
             var outboxId = await _outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, correctionEvent, ct);
+            var employeeOrgId = await PayrollExportService.ReadEmployeeOrgAsync(conn, tx, profile.EmployeeId, ct);
             var auditCtx = new AuditProjectionContext(
                 ActorId: actorId,
-                ActorPrimaryOrgId: resolvedOrgId,
+                ActorPrimaryOrgId: actorOrgId,
                 CorrelationId: correlationId,
                 OccurredAt: new DateTimeOffset(correctionEvent.OccurredAt),
-                ResolvedTargetOrgId: resolvedOrgId);
+                ResolvedTargetOrgId: employeeOrgId);
             var auditRow = _auditMapper.Map(correctionEvent, auditCtx);
             await _auditRepo.InsertAsync(conn, tx, correctionEvent.EventId, outboxId, correctionEvent.EventType, auditRow, auditCtx, ct);
 

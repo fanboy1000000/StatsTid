@@ -75,6 +75,10 @@ public sealed class PayrollExportPeriodIdentityTests : IAsyncLifetime
             await cmd.ExecuteNonQueryAsync();
         }
 
+        // Everyone has a users row, so only the period's identity can refuse an export here.
+        foreach (var id in new[] { "EMP_IDENT_A", "EMP_IDENT_B", "EMP_IDENT_C", "EMP_IDENT_D", "EMP_IDENT_E", "EMP_IDENT_F" })
+            await PayrollExportRecordsTestSchema.SeedUserAsync(_harness.ConnectionString, id, OrgId);
+
         var factory = _harness.Factory;
         _service = new PayrollExportService(
             factory,
@@ -256,7 +260,7 @@ public sealed class PayrollExportPeriodIdentityTests : IAsyncLifetime
         Source = "CALCULATE_AND_EXPORT",
         ActorId = "admin-test",
         ActorRole = "GlobalAdmin",
-        ResolvedTargetOrgId = OrgId,
+        ActorOrgId = OrgId,
     };
 
     private static PayrollExportLine Line(string employeeId, int year, int month) => new()

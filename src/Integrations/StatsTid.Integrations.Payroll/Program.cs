@@ -518,7 +518,7 @@ app.MapPost("/api/payroll/calculate-and-export", async (
             Source = "CALCULATE_AND_EXPORT",
             ActorId = actorId,
             ActorRole = actor.ActorRole,
-            ResolvedTargetOrgId = request.Profile.OrgId,
+            ActorOrgId = actor.OrgId,
             CorrelationId = correlationId,
         };
         ExportResult exportResult;
@@ -750,6 +750,7 @@ app.MapPost("/api/payroll/recalculate", async (
                 request.PeriodEnd,
                 request.Reason,
                 actor.ActorId!,
+                actor.OrgId,
                 authHeader,
                 correlationId,
                 token,

@@ -52,7 +52,7 @@ public sealed class PayrollExportMoreThanOneMonthTests
         PeriodId = Guid.NewGuid(),
         ActorId = "test-actor",
         ActorRole = "GlobalAdmin",
-        ResolvedTargetOrgId = "ORG_X",
+        ActorOrgId = "ORG_X",
         FlexLedger = flex,
         ManifestId = flex is null ? null : Guid.NewGuid(),
     };
